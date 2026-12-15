@@ -4,20 +4,27 @@ A reusable GitHub Action for **Chromatic-style visual regression on Storybook** 
 **single, auto-updating PR comment** with before/after/diff images, gated by comment approval.
 No external services; works in **private repos**.
 
-> Formerly `krystxf/storybook-vrt`. To migrate, replace `krystxf/storybook-vrt@…` with
-> `krystxf/storydiff@…`. Inputs, the `VRT_ATTACHMENT_TOKEN` secret and the `visual-regression`
-> status are unchanged. Old references keep working from the archived repo, but new releases ship here.
+> Formerly `krystxf/storybook-vrt`. To migrate:
+>
+> 1. Replace `krystxf/storybook-vrt@…` with `krystxf/storydiff@…`.
+> 2. In branch protection, require the **`storydiff`** status instead of `visual-regression`
+>    (since v2.4.0).
+> 3. Optionally rename your `VRT_ATTACHMENT_TOKEN` secret to `STORYDIFF_ATTACHMENT_TOKEN`. The
+>    secret name only appears in your workflow, so this is cosmetic.
+>
+> Inputs and approval comments are unchanged. Existing report comments are rewritten in place.
+> Old references keep working from the archived repo, but new releases ship here.
 
 ## Quickstart
 
-Create a repository Actions secret named `VRT_ATTACHMENT_TOKEN` containing a user PAT or OAuth
+Create a repository Actions secret named `STORYDIFF_ATTACHMENT_TOKEN` containing a user PAT or OAuth
 token with push access to the repository. The built-in Actions `GITHUB_TOKEN` cannot upload
 attachments. Keep this token scoped to repositories that need screenshot publishing.
 
-Add one workflow to your repo (e.g. `.github/workflows/visual-regression.yml`):
+Add one workflow to your repo (e.g. `.github/workflows/storydiff.yml`):
 
 ```yaml
-name: Visual regression
+name: Storydiff
 on:
   pull_request:
     types: [opened, synchronize, reopened]
@@ -31,7 +38,7 @@ permissions:
   statuses: write       # set the blocking commit status
 
 jobs:
-  visual-regression:
+  storydiff:
     if: >
       github.event_name == 'pull_request' ||
       (github.event.issue.pull_request && github.event.comment.user.type != 'Bot' &&
@@ -49,7 +56,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - uses: krystxf/storydiff@v2
         with:
-          attachment-token: ${{ secrets.VRT_ATTACHMENT_TOKEN }}
+          attachment-token: ${{ secrets.STORYDIFF_ATTACHMENT_TOKEN }}
           build-command: pnpm build-storybook
           ignore-story-names: "All Variants" # optional; comma-separated, case-insensitive
 ```
@@ -89,18 +96,18 @@ Deleting (or editing out) an approval comment **revokes** it. Added/removed stor
 - **`fetch-depth: 0`** in `actions/checkout` so the base commit can be built.
 - The `issue_comment` trigger runs from your repo's **default branch**, so this workflow must be
   on `main` before approvals take effect.
-- To make the gate *hard-block* merges, add the **`visual-regression`** status as a required check
+- To make the gate *hard-block* merges, add the **`storydiff`** status as a required check
   in branch protection (needs GitHub Pro or a public repo for private repositories).
-- While the job runs, the `visual-regression` status is pending and shows progress, such as
+- While the job runs, the `storydiff` status is pending and shows progress, such as
   `Uploading images: batch 2/6`. If the job fails or is cancelled, the status becomes `error`.
-- Create a `VRT_ATTACHMENT_TOKEN` repository secret containing a user PAT with repository push access.
+- Create a `STORYDIFF_ATTACHMENT_TOKEN` repository secret containing a user PAT with repository push access.
   GitHub App installation tokens, including Actions `GITHUB_TOKEN`, cannot upload attachments.
   The separate `github-token` input still defaults to the normal workflow token for comments and statuses.
 - GitHub CLI ≥ 2.99 with `gh pr comment --attach` support is required. The publisher batches uploads
   at 50 images per command and rejects images over 10 MiB.
 - Temporary upload comments are deleted only after the sticky report embeds their hosted image URLs.
 - Approval checks read an Actions report artifact for the exact PR head SHA. Reports follow the
-  repository's artifact retention policy; after expiry, rerun visual regression before approving.
+  repository's artifact retention policy; after expiry, rerun storydiff before approving.
 - Fork PR workflows normally lack the secrets and write permissions required to publish reports.
 
 ## Demo
