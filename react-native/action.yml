@@ -1,12 +1,12 @@
-name: 'Storydiff (React Native)'
+name: 'Storydiff for React Native'
 description: 'React Native Storybook visual regression on iOS and Android, posted inline on PRs'
 author: 'krystxf'
 
-# Two modes, used by two jobs (see .github/workflows/visual-regression.yml):
+# Two modes, used by two jobs (see the README for the workflow):
 #   capture  one platform per job (matrix): screenshots of the PR head and its base on an iOS
 #            simulator (macOS runner) or Android emulator (Linux runner), uploaded as an artifact.
 #   report   diffs every platform against its own base, posts the sticky PR comment and sets the
-#            `visual-regression` status. On approval comments it only re-evaluates the gate.
+#            `storydiff-rn` status. On approval comments it only re-evaluates the gate.
 
 inputs:
   mode:
@@ -247,7 +247,7 @@ runs:
       env:
         STATUS_TOKEN: ${{ inputs.github-token }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      run: node "${{ steps.action.outputs.dir }}/scripts/status.mts" error "Visual regression did not finish. Open the run for details."
+      run: node "${{ steps.action.outputs.dir }}/scripts/status.mts" error "Storydiff did not finish. Open the run for details."
 
     # ---- issue_comment: re-evaluate the approval gate (no re-screenshot) ----
     - name: Re-evaluate approvals
@@ -269,5 +269,5 @@ runs:
           unzip -oq .vrt/report.zip -d .vrt/out
           HEAD_SHA="$HEAD_SHA" node "${{ steps.action.outputs.dir }}/scripts/evaluate.mts"
         else
-          echo "No retained report for PR ${PR_NUMBER} at ${HEAD_SHA}; rerun visual regression to evaluate approvals."
+          echo "No retained report for PR ${PR_NUMBER} at ${HEAD_SHA}; rerun storydiff-rn to evaluate approvals."
         fi

@@ -1,4 +1,4 @@
-// Render the sticky PR comment AND set the `visual-regression` commit status.
+// Render the sticky PR comment AND set the `storydiff-rn` commit status.
 //
 // Visual *changes* block the PR (status = failure) until approved by commenting:
 //   approve changes UI/Button            -> every variant of that component
@@ -18,13 +18,13 @@ const repo = process.env.GITHUB_REPOSITORY;
 const pr = process.env.PR_NUMBER;
 const server = process.env.GITHUB_SERVER_URL || 'https://github.com';
 const headSha = process.env.HEAD_SHA || process.env.COMMIT_SHA || '';
-const MARKER = '<!-- visual-regression-bot -->';
+const MARKER = '<!-- storydiff-rn-bot -->';
 // Reports over GitHub's comment limit continue in extra comments, each tagged with its part number.
-const partMarker = (n: number): string => (n === 1 ? MARKER : `<!-- visual-regression-bot part=${n} -->`);
-const PART_RE = /^<!-- visual-regression-bot part=(\d+) -->/;
+const partMarker = (n: number): string => (n === 1 ? MARKER : `<!-- storydiff-rn-bot part=${n} -->`);
+const PART_RE = /^<!-- storydiff-rn-bot part=(\d+) -->/;
 const COMMENT_LIMIT = 65536 - 1000; // headroom for the part header and footer
-const HEADING = '## 📱 Storydiff';
-const STATUS_CONTEXT = 'visual-regression';
+const HEADING = '## 📱 Storydiff · React Native';
+const STATUS_CONTEXT = 'storydiff-rn';
 const APPROVER_ROLES = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 
 if (!token || !repo || !pr) {
@@ -46,7 +46,7 @@ const headers: Record<string, string> = {
   accept: 'application/vnd.github+json',
   'x-github-api-version': '2022-11-28',
   'content-type': 'application/json',
-  'user-agent': 'visual-regression-bot',
+  'user-agent': 'storydiff-rn',
 };
 async function gh<T = unknown>(method: string, url: string, bodyObj?: unknown): Promise<T> {
   const res = await fetch(url, { method, headers, body: bodyObj ? JSON.stringify(bodyObj) : undefined });

@@ -1,4 +1,4 @@
-// Show progress in the `visual-regression` commit status while the job runs.
+// Show progress in the `storydiff-rn` commit status while the job runs.
 // evaluate.mts replaces it with the final success/failure status.
 //
 // CLI:  node status.mts <pending|error> "<description>"
@@ -23,11 +23,11 @@ export async function setProgress(state: 'pending' | 'error', description: strin
         accept: 'application/vnd.github+json',
         'x-github-api-version': '2022-11-28',
         'content-type': 'application/json',
-        'user-agent': 'visual-regression-bot',
+        'user-agent': 'storydiff-rn',
       },
       body: JSON.stringify({
         state,
-        context: 'visual-regression',
+        context: 'storydiff-rn',
         description: description.slice(0, 140),
         target_url: runId ? `${server}/${repo}/actions/runs/${runId}` : undefined,
       }),
