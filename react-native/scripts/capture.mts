@@ -16,7 +16,8 @@
 // lists stories (GET /index.json) and switches them (POST /select-story-sync/:id, answered once
 // the story rendered). Each "theme" is the device appearance (light/dark).
 //
-// Writes <out>/<storyId>__<theme>.png, <out>/manifest.json and <out>/metro.log.
+// Writes <out>/<storyId>__<theme>.png, <out>/manifest.json and <out>/metro.log (plus
+// <out>/failure.png, the device screen, when the capture fails).
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
@@ -298,6 +299,7 @@ try {
   }
 } catch (e) {
   console.error((e as Error).message);
+  await device.screenshot().then((png) => fs.writeFileSync(path.join(outDir, 'failure.png'), png), () => {});
   const tail = fs.readFileSync(logFile, 'utf8').split('\n').slice(-40).join('\n');
   console.error(`--- last lines of ${logFile} ---\n${tail}`);
   process.exitCode = 1;

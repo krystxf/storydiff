@@ -162,7 +162,9 @@ runs:
       uses: actions/upload-artifact@v4
       with:
         name: vrt-metro-logs-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-${{ inputs.platform }}
-        path: .vrt/captures/${{ inputs.platform }}/*/metro.log
+        path: |
+          .vrt/captures/${{ inputs.platform }}/*/metro.log
+          .vrt/captures/${{ inputs.platform }}/*/failure.png
         if-no-files-found: ignore
         overwrite: true
 
