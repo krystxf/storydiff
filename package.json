@@ -1,8 +1,8 @@
 {
-  "name": "storybook-vrt",
+  "name": "storydiff",
   "version": "2.0.0",
   "private": true,
-  "description": "Screenshot/diff/comment scripts for the Storybook Visual Regression GitHub Action.",
+  "description": "Screenshot/diff/comment scripts for the Storydiff GitHub Action.",
   "license": "MIT",
   "scripts": {
     "typecheck": "tsc"
