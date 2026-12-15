@@ -144,7 +144,7 @@ An approval covers both platforms and both themes. Deleting the comment, or edit
 
 - **iOS runner:** `macos-15-intel` is used because hosted arm64 macOS runners often go unassigned for lack of capacity. Expo Go's simulator build is universal. Booting the simulator there can take about 10 minutes, so keep `timeout-minutes` generous.
 - **Expo Go on Android** relaunches its cached production bundle. Each pass clears Expo Go's data, so the base pass really runs the base code.
-- **Recovery:** if Expo Go fails to load the bundle, the app is reopened when no story has rendered 180 s after it opened (at most twice). A failed capture uploads Metro logs and a screenshot of the device.
+- **Recovery:** Expo Go can fail to load the bundle or crash mid-capture. If no story renders within 180 s of opening, the app is reopened (at most 3 times). If a story stops rendering mid-capture, the app is reopened and that story retried (at most 3 times per pass). Every launch, including a reopen, happens in the first theme, so screenshots don't depend on whether a reopen happened. A failed capture uploads Metro logs, a screenshot of the device and Expo Go's crash logs.
 - **Fork PRs** normally lack the secret and write permissions that publishing needs.
 
 ## Demo
