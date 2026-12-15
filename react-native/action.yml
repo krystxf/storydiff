@@ -49,8 +49,8 @@ inputs:
     description: 'report: ignore diffs smaller than this many pixels.'
     default: '20'
   pixelmatch-threshold:
-    description: 'report: per-pixel color sensitivity (0–1).'
-    default: '0.1'
+    description: 'report: per-pixel color tolerance (0–1, lower is stricter). Base and head come from the same device, so unchanged stories match exactly.'
+    default: '0.03'
   attachment-token:
     description: 'report: user token (PAT or OAuth) with repository push access; Actions GITHUB_TOKEN is unsupported for uploads.'
     default: ''

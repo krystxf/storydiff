@@ -5,7 +5,7 @@
 // <captures> holds one folder per platform (ios, android), each with head/ and base/ from
 // capture.mts. Every platform is compared only with its own base.
 //
-// Env: MIN_DIFF_PIXELS (default 20), PIXELMATCH_THRESHOLD (default 0.1)
+// Env: MIN_DIFF_PIXELS (default 20), PIXELMATCH_THRESHOLD (default 0.03)
 import fs from 'node:fs';
 import path from 'node:path';
 import pixelmatch from 'pixelmatch';
@@ -19,7 +19,7 @@ const args = parseArgs(process.argv.slice(2));
 const capturesDir = args.captures as string | undefined;
 const outDir = args.out as string | undefined;
 const minPixels = parseInt(process.env.MIN_DIFF_PIXELS ?? '20', 10);
-const threshold = parseFloat(process.env.PIXELMATCH_THRESHOLD ?? '0.1');
+const threshold = parseFloat(process.env.PIXELMATCH_THRESHOLD ?? '0.03');
 
 if (!capturesDir || !outDir) {
   console.error('Usage: diff.mts --captures <dir> --out <dir>');

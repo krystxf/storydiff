@@ -41,7 +41,7 @@ See [`visual-regression.yml`](../../workflows/visual-regression.yml) for the mat
 | `ready-timeout` | `600` | Seconds to wait for Metro and the app (includes installing Expo Go). |
 | `ignore-story-names` | `All Variants` | Comma-separated story-name substrings to skip. |
 | `min-diff-pixels` | `20` | `report`: ignore smaller diffs. |
-| `pixelmatch-threshold` | `0.1` | `report`: per-pixel color sensitivity (0–1). |
+| `pixelmatch-threshold` | `0.03` | `report`: per-pixel color tolerance (0–1, lower is stricter). Stricter than storybook-vrt's 0.1, which misses subtle color-token changes. Base and head come from the same device, so unchanged stories match exactly. |
 | `attachment-token` | | `report`: user PAT or OAuth token with push access, for image uploads. |
 | `github-token` | `${{ github.token }}` | Comments, statuses, artifacts. |
 
