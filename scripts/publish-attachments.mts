@@ -50,8 +50,8 @@ for (let start = 0; start < files.length; start += 50) {
   }
   const bodyFile = path.join(path.dirname(reportPath), 'attachments.md');
   // Collapse the images so the temporary upload comment stays compact in the PR timeline.
-  fs.writeFileSync(bodyFile, `<details><summary>Uploading visual regression images · ${progress}…</summary>\n\n`
-    + localFiles.map((file, i) => `![vrt-${i}](${file})`).join('\n') + '\n\n</details>');
+  fs.writeFileSync(bodyFile, `<details><summary>Uploading storydiff images · ${progress}…</summary>\n\n`
+    + localFiles.map((file, i) => `![storydiff-${i}](${file})`).join('\n') + '\n\n</details>');
   let url: string;
   try {
     url = cli(['pr', 'comment', pr, '--repo', repo, '--body-file', bodyFile,
@@ -70,7 +70,7 @@ for (let start = 0; start < files.length; start += 50) {
   const endpoint = `repos/${repo}/issues/comments/${id}`;
   const comment = JSON.parse(cli(['api', endpoint])) as { body: string };
   for (let i = 0; i < batch.length; i++) {
-    const uploaded = comment.body.match(new RegExp(`!\\[vrt-${i}\\]\\((https://[^\\s)]+)\\)`))?.[1];
+    const uploaded = comment.body.match(new RegExp(`!\\[storydiff-${i}\\]\\((https://[^\\s)]+)\\)`))?.[1];
     if (!uploaded) throw new Error(`Missing attachment URL for ${batch[i]}`);
     report.imageUrls[batch[i]] = uploaded;
   }

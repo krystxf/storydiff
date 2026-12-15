@@ -125,7 +125,7 @@ runs:
       env:
         STATUS_TOKEN: ${{ inputs.github-token }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      run: node "${{ github.action_path }}/scripts/status.mts" error "Visual regression did not finish. Open the run for details."
+      run: node "${{ github.action_path }}/scripts/status.mts" error "Storydiff did not finish. Open the run for details."
 
     # ---- issue_comment: re-evaluate the approval gate (no re-screenshot) ----
     - name: Re-evaluate approvals

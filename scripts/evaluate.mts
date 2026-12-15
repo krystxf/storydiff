@@ -1,4 +1,4 @@
-// Render the sticky PR comment AND set the `visual-regression` commit status.
+// Render the sticky PR comment AND set the `storydiff` commit status.
 //
 // Visual *changes* block the PR (status = failure) until approved by commenting:
 //   approve changes UI/Button            -> every variant of that component
@@ -17,13 +17,21 @@ const repo = process.env.GITHUB_REPOSITORY;
 const pr = process.env.PR_NUMBER;
 const server = process.env.GITHUB_SERVER_URL || 'https://github.com';
 const headSha = process.env.HEAD_SHA || process.env.COMMIT_SHA || '';
-const MARKER = '<!-- visual-regression-bot -->';
+const MARKER = '<!-- storydiff-bot -->';
 // Reports over GitHub's comment limit continue in extra comments, each tagged with its part number.
-const partMarker = (n: number): string => (n === 1 ? MARKER : `<!-- visual-regression-bot part=${n} -->`);
-const PART_RE = /^<!-- visual-regression-bot part=(\d+) -->/;
+const partMarker = (n: number): string => (n === 1 ? MARKER : `<!-- storydiff-bot part=${n} -->`);
+const PART_RE = /^<!-- storydiff-bot part=(\d+) -->/;
+// Reports posted before the rename (v2.3.0 and older) are taken over and rewritten in place.
+const LEGACY_MARKER = '<!-- visual-regression-bot -->';
+const LEGACY_PART_RE = /^<!-- visual-regression-bot part=(\d+) -->/;
+/** Which part of the report a comment is (1 = the main comment), or 0 if it is not one. */
+const reportPart = (body = ''): number =>
+  body.startsWith(MARKER) || body.startsWith(LEGACY_MARKER)
+    ? 1
+    : Number((body.match(PART_RE) ?? body.match(LEGACY_PART_RE))?.[1] ?? 0);
 const COMMENT_LIMIT = 65536 - 1000; // headroom for the part header and footer
 const HEADING = '## 🖼️ Storydiff';
-const STATUS_CONTEXT = 'visual-regression';
+const STATUS_CONTEXT = 'storydiff';
 const APPROVER_ROLES = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 
 if (!token || !repo || !pr) {
@@ -45,7 +53,7 @@ const headers: Record<string, string> = {
   accept: 'application/vnd.github+json',
   'x-github-api-version': '2022-11-28',
   'content-type': 'application/json',
-  'user-agent': 'visual-regression-bot',
+  'user-agent': 'storydiff',
 };
 async function gh<T = unknown>(method: string, url: string, bodyObj?: unknown): Promise<T> {
   const res = await fetch(url, { method, headers, body: bodyObj ? JSON.stringify(bodyObj) : undefined });
@@ -72,7 +80,7 @@ async function fetchComments(): Promise<GhComment[]> {
 function parseApprovals(comments: GhComment[]): Set<string> {
   const set = new Set<string>();
   for (const c of comments) {
-    if (!c.body || c.body.includes(MARKER) || PART_RE.test(c.body)) continue; // skip the bot's own comments
+    if (!c.body || c.body.includes(MARKER) || c.body.includes(LEGACY_MARKER) || reportPart(c.body)) continue; // skip the bot's own comments
     if (c.user && (c.user.type === 'Bot' || /\[bot\]$/i.test(c.user.login ?? ''))) continue; // never trust bots
     if (!APPROVER_ROLES.has(c.author_association)) continue; // owners/members/collaborators only
     // Ignore lines inside ``` fences so our own copy-paste instructions can never self-approve.
@@ -115,7 +123,7 @@ async function upsert(parts: string[], comments: GhComment[]): Promise<string | 
   let firstUrl: string | undefined;
   for (let n = 1; n <= parts.length; n++) {
     const body = parts[n - 1];
-    const existing = comments.find((c) => c.body?.startsWith(partMarker(n)));
+    const existing = comments.find((c) => reportPart(c.body) === n);
     const c = existing
       ? await gh<GhComment>('PATCH', `${api}/repos/${repo}/issues/comments/${existing.id}`, { body })
       : await gh<GhComment>('POST', `${api}/repos/${repo}/issues/${pr}/comments`, { body });
@@ -123,7 +131,7 @@ async function upsert(parts: string[], comments: GhComment[]): Promise<string | 
     if (n === 1) firstUrl = c.html_url;
   }
   for (const c of comments) {
-    const n = Number(c.body?.match(PART_RE)?.[1]);
+    const n = reportPart(c.body);
     if (n > parts.length) {
       await gh('DELETE', `${api}/repos/${repo}/issues/comments/${c.id}`);
       console.log(`deleted stale comment ${c.id} (part ${n})`);
