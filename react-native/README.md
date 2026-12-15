@@ -1,6 +1,102 @@
-# storydiff-react-native
+# storydiff-rn
 
-Visual regression for [React Native Storybook](https://storybookjs.github.io/react-native/docs/intro/) on iOS and Android, posted as a single, updating PR comment with before/after/diff images. A React Native port of [krystxf/storydiff](https://github.com/krystxf/storydiff). The comment, attachment upload, approval and status logic are the same.
+Visual regression for [React Native Storybook](https://storybookjs.github.io/react-native/docs/intro/) on **iOS and Android**. Every story is captured on an iOS simulator and an Android emulator, in light and dark mode. Each platform is compared with that platform's screenshots of the PR's base commit. The result is a **single, auto-updating PR comment** with before/after/diff images, and changed stories block the `storydiff-rn` status until someone approves them. No external services; works in private repos.
+
+The React Native companion of [storydiff](https://github.com/krystxf/storydiff), which does the same for web Storybook. Both can run in one repo: they report under different names (`storydiff` and `storydiff-rn`).
+
+## Requirements
+
+- An Expo app that runs in Expo Go, with [React Native Storybook](https://storybookjs.github.io/react-native/docs/intro/) (tested with v11) in `.rnstorybook/`.
+- Metro wrapped with `withStorybook`, so that `STORYBOOK_ENABLED=true` swaps the app entry for Storybook.
+- Node 24 in the workflow. The scripts are TypeScript, run through Node's type stripping.
+
+## Quickstart
+
+1. Create a repository Actions secret named `STORYDIFF_ATTACHMENT_TOKEN`. Its value must be a user PAT or OAuth token with push access to the repository. The Actions `GITHUB_TOKEN` can't upload images as PR attachments.
+2. Add a workflow, for example `.github/workflows/storydiff-rn.yml`:
+
+```yaml
+name: Storydiff (React Native)
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  issue_comment:
+    types: [created, edited, deleted]
+
+permissions:
+  contents: read        # check out the PR and its base commit
+  actions: read         # read reports back for approval checks
+  pull-requests: write  # upsert the sticky comment
+  statuses: write       # set the storydiff-rn status
+
+concurrency:
+  group: storydiff-rn-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Screenshots of the PR and its base, per platform, in parallel.
+  capture:
+    if: github.event_name == 'pull_request'
+    name: capture (${{ matrix.platform }})
+    strategy:
+      fail-fast: false # one platform failing must not cancel the other
+      matrix:
+        include:
+          - platform: ios
+            runner: macos-15-intel
+          - platform: android
+            runner: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # needed to capture the base commit
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: krystxf/storydiff-rn@v1
+        with:
+          mode: capture
+          platform: ${{ matrix.platform }}
+
+  # One comment and status for both platforms. Approval comments only re-run this job.
+  report:
+    needs: capture
+    if: >
+      !cancelled() && (
+        (github.event_name == 'pull_request' && needs.capture.result == 'success') ||
+        (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+         github.event.comment.user.type != 'Bot' && contains(github.event.comment.body, 'approve changes'))
+      )
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: krystxf/storydiff-rn@v1
+        with:
+          mode: report
+          attachment-token: ${{ secrets.STORYDIFF_ATTACHMENT_TOKEN }}
+```
+
+3. Keep the workflow on the default branch, because GitHub runs `issue_comment` workflows from there.
+4. Optionally, require the **`storydiff-rn`** status in branch protection.
+
+**Monorepos:** point `working-directory` at the app, for example `working-directory: apps/native`, and install dependencies with your package manager (pnpm works). A base commit that doesn't have the app yet records no stories, so every story shows up as added.
+
+## Approving changes
+
+Repository owners, members and collaborators can comment, one line per item:
+
+```text
+approve changes Components/HintRow            # every story of the component
+approve changes Components/HintRow › Default  # a single story
+```
+
+An approval covers both platforms and both themes. Deleting the comment, or editing the line out, revokes the approval. Added and removed stories never block.
 
 ## Modes
 
@@ -8,9 +104,7 @@ Visual regression for [React Native Storybook](https://storybookjs.github.io/rea
 | --- | --- | --- |
 | `capture` + `platform: ios` | macOS runner | Boots an iOS simulator and captures every story for the PR head and its base. Uploads the screenshots as an artifact. |
 | `capture` + `platform: android` | Linux runner (KVM) | The same on an Android emulator ([android-emulator-runner](https://github.com/ReactiveCircus/android-emulator-runner)). |
-| `report` | any | Diffs each platform against its own base, posts the comment and sets the `visual-regression` status. On `approve changes …` comments it only re-checks approvals. |
-
-See [`visual-regression.yml`](../../workflows/visual-regression.yml) for the matrix and report jobs.
+| `report` | any | Diffs each platform against its own base, posts the comment and sets the `storydiff-rn` status. On `approve changes …` comments it only re-checks approvals. |
 
 ## How screenshots are taken
 
@@ -18,11 +112,11 @@ See [`visual-regression.yml`](../../workflows/visual-regression.yml) for the mat
    - the status bar shows 9:41 with full battery
    - animations are off
    - on Android, Expo Go is pre-installed with its runtime permissions granted
-2. `capture.mts` starts `npx expo start --<platform> --localhost --no-dev --minify` with:
+2. `capture.mts` starts `npx expo start --<platform> --localhost --no-dev --minify` in `working-directory` with:
    - `STORYBOOK_ENABLED=true`: Metro swaps the app entry for `.rnstorybook/index.ts`
    - `STORYBOOK_DISABLE_UI=true`: the story renders without the on-device sidebar
    - `STORYBOOK_WS_HOST/PORT`: the address of the channel server the app connects to
-3. Stories come from the channel server's `GET /index.json`. Each one is opened with `POST /select-story-sync/<id>`, and the screen is captured once two frames match. This repeats for each appearance (`light`, `dark`).
+3. Stories come from the channel server's `GET /index.json`. Each one is opened with `POST /select-story-sync/<id>`. The screen is captured once it has moved off the previous story and two frames match. This repeats for each appearance (`light`, `dark`).
 4. `capture-pr.sh` does this for the PR head, then runs `git checkout --force` to the base commit and does it again on the same device.
 
 ## Inputs
@@ -31,23 +125,28 @@ See [`visual-regression.yml`](../../workflows/visual-regression.yml) for the mat
 | --- | --- | --- |
 | `mode` | required | `capture` or `report`. |
 | `platform` | | `capture`: `ios` or `android`. |
-| `start-command` | `npx expo start --<platform> --localhost --no-dev --minify` | Starts Metro and opens the app on the device. |
-| `config-path` | `.rnstorybook` | Storybook config folder. A commit without it records no stories. |
-| `ios-device` | first iPhone on the newest runtime | Simulator name, e.g. `iPhone 16`. |
-| `android-api-level` | `34` | Emulator API level. |
-| `android-profile` | `pixel_7` | Emulator hardware profile. |
-| `themes` | `light,dark` | Device appearances to capture. |
-| `ws-port` | `7007` | Storybook channel server port. |
-| `ready-timeout` | `600` | Seconds to wait for Metro and the app (includes installing Expo Go). |
-| `ignore-story-names` | `All Variants` | Comma-separated story-name substrings to skip. |
+| `working-directory` | `.` | `capture`: the Expo app's folder, relative to the repository root (for monorepos). |
+| `start-command` | `npx expo start --<platform> --localhost --no-dev --minify` | `capture`: starts Metro in `working-directory` and opens the app on the device. |
+| `config-path` | `.rnstorybook` | `capture`: Storybook config folder, relative to `working-directory`. A commit without it records no stories. |
+| `ios-device` | first iPhone on the newest runtime | `capture`: simulator name, e.g. `iPhone 16`. |
+| `android-api-level` | `34` | `capture`: emulator API level. |
+| `android-profile` | `pixel_7` | `capture`: emulator hardware profile. |
+| `themes` | `light,dark` | `capture`: device appearances to capture. |
+| `ws-port` | `7007` | `capture`: Storybook channel server port. |
+| `ready-timeout` | `600` | `capture`: seconds to wait for Metro and the app (includes installing Expo Go). |
+| `ignore-story-names` | `All Variants` | `capture`: comma-separated story-name substrings to skip. |
 | `min-diff-pixels` | `20` | `report`: ignore smaller diffs. |
-| `pixelmatch-threshold` | `0.03` | `report`: per-pixel color tolerance (0–1, lower is stricter). Stricter than storydiff's 0.1, which misses subtle color-token changes. Base and head come from the same device, so unchanged stories match exactly. |
+| `pixelmatch-threshold` | `0.03` | `report`: per-pixel color tolerance (0–1, lower is stricter). Base and head come from the same device, so unchanged stories match exactly; storydiff's 0.1 would miss subtle color-token changes. |
 | `attachment-token` | | `report`: user PAT or OAuth token with push access, for image uploads. |
 | `github-token` | `${{ github.token }}` | Comments, statuses, artifacts. |
 
 ## Notes
 
-- Node 24 is required. The scripts are TypeScript run through Node's type stripping (`npm run typecheck` checks them).
-- The action copies itself to `$RUNNER_TEMP` before capturing, because checking out the base commit changes the workspace.
-- On Android, Expo Go relaunches its cached production bundle. Each pass clears Expo Go's data so the base pass really runs base code.
-- Fork PRs normally lack the secret and write permissions that publishing needs.
+- **iOS runner:** `macos-15-intel` is used because hosted arm64 macOS runners often go unassigned for lack of capacity. Expo Go's simulator build is universal. Booting the simulator there can take about 10 minutes, so keep `timeout-minutes` generous.
+- **Expo Go on Android** relaunches its cached production bundle. Each pass clears Expo Go's data, so the base pass really runs the base code.
+- **Recovery:** if Expo Go fails to load the bundle, the app is reopened when no story has rendered 180 s after it opened (at most twice). A failed capture uploads Metro logs and a screenshot of the device.
+- **Fork PRs** normally lack the secret and write permissions that publishing needs.
+
+## Demo
+
+[storydiff-demo](https://github.com/krystxf/storydiff-demo) runs storydiff-rn for its Expo app in `apps/native`, next to storydiff for its web app.
