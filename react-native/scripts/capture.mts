@@ -34,6 +34,8 @@ const THEMES = new Set(['light', 'dark']);
 /** Reopen the app when no story rendered this long after the start command opened it. */
 const RELAUNCH_AFTER_MS = 180_000;
 const MAX_RELAUNCHES = 2;
+/** How long to wait for the screen to move off the previous story (two stories may look alike). */
+const CHANGE_TIMEOUT_MS = 6000;
 
 const args = parseArgs(process.argv.slice(2));
 const platform = args.platform;
@@ -228,18 +230,28 @@ async function selectStory(id: string, tries: number): Promise<boolean> {
   return false;
 }
 
-/** Capture until two consecutive frames match, so late images and animations have settled. */
-async function stableScreenshot(): Promise<Buffer> {
+/**
+ * Capture the selected story once it is on screen and settled. The app reports a story rendered
+ * before the device has necessarily painted it (a slow CI simulator showed the previous story for
+ * two whole frames), so first wait for the screen to differ from the previous story's capture,
+ * then until two consecutive frames match, so late images and animations have settled too.
+ */
+async function storyScreenshot(previous: Buffer | null): Promise<Buffer> {
   await sleep(200);
-  let prev = await device.screenshot();
+  let frame = await device.screenshot();
+  const changeDeadline = Date.now() + CHANGE_TIMEOUT_MS;
+  while (previous && frame.equals(previous) && Date.now() < changeDeadline) {
+    await sleep(300);
+    frame = await device.screenshot();
+  }
   for (let i = 0; i < 10; i++) {
     await sleep(300);
     const next = await device.screenshot();
-    if (next.equals(prev)) return next;
-    prev = next;
+    if (next.equals(frame)) return next;
+    frame = next;
   }
   console.warn('  ! screen never settled; keeping the last frame');
-  return prev;
+  return frame;
 }
 
 const manifest: ManifestEntry[] = [];
@@ -283,12 +295,15 @@ try {
       // Some apps restart their activity on a dark-mode switch; wait until stories render again.
       await sleep(1000);
       await appReady(120_000);
+      let previous: Buffer | null = null; // the first story is already on screen (appReady)
       for (const story of stories) {
         const entry = { id: story.id, title: story.title, name: story.name, platform: platform as Platform, theme };
         const file = `${safe(story.id)}__${theme}.png`;
         try {
           if (!(await selectStory(story.id, 15))) throw new Error('story did not render');
-          fs.writeFileSync(path.join(outDir, file), await stableScreenshot());
+          const png = await storyScreenshot(previous);
+          fs.writeFileSync(path.join(outDir, file), png);
+          previous = png;
           manifest.push({ ...entry, file });
         } catch (e) {
           console.error(`  ✗ ${story.id} [${platform}, ${theme}]: ${(e as Error).message}`);
