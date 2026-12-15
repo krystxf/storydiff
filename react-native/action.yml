@@ -1,4 +1,4 @@
-name: 'Storybook Visual Regression (React Native)'
+name: 'Storydiff (React Native)'
 description: 'React Native Storybook visual regression on iOS and Android, posted inline on PRs'
 author: 'krystxf'
 
@@ -78,7 +78,7 @@ runs:
       id: action
       shell: bash
       run: |
-        dir="$RUNNER_TEMP/storybook-vrt-native"
+        dir="$RUNNER_TEMP/storydiff-react-native"
         rm -rf "$dir"
         cp -R "${{ github.action_path }}" "$dir"
         echo "dir=$dir" >> "$GITHUB_OUTPUT"

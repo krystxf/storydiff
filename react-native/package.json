@@ -1,8 +1,8 @@
 {
-  "name": "storybook-vrt-native-action",
+  "name": "storydiff-react-native-action",
   "version": "1.0.0",
   "private": true,
-  "description": "Screenshot/diff/comment scripts for React Native Storybook visual regression on an iOS simulator.",
+  "description": "Screenshot/diff/comment scripts for React Native Storybook visual regression on iOS simulators and Android emulators.",
   "license": "MIT",
   "scripts": {
     "typecheck": "tsc"

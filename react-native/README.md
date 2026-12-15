@@ -1,4 +1,4 @@
-# storybook-vrt-native
+# storydiff-react-native
 
 Visual regression for [React Native Storybook](https://storybookjs.github.io/react-native/docs/intro/) on iOS and Android, posted as a single, updating PR comment with before/after/diff images. A React Native port of [krystxf/storybook-vrt](https://github.com/krystxf/storybook-vrt). The comment, attachment upload, approval and status logic are the same.
 
