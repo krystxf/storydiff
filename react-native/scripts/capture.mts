@@ -30,6 +30,9 @@ import {
 
 const run = promisify(execFile);
 const THEMES = new Set(['light', 'dark']);
+/** Reopen the app when no story rendered this long after the start command opened it. */
+const RELAUNCH_AFTER_MS = 180_000;
+const MAX_RELAUNCHES = 2;
 
 const args = parseArgs(process.argv.slice(2));
 const platform = args.platform;
@@ -58,6 +61,8 @@ interface Driver {
   /** Stop the app and drop anything that would let it skip loading this pass's bundle. */
   resetApp(): Promise<void>;
   stopApp(): Promise<void>;
+  /** Open the app on a URL (the one the start command opened it with). */
+  openUrl(url: string): Promise<void>;
   screenshot(): Promise<Buffer>;
   getAppearance(): Promise<string>;
   setAppearance(theme: string): Promise<void>;
@@ -70,6 +75,7 @@ function iosDriver(udid: string): Driver {
     async prepare() {},
     async resetApp() { await this.stopApp(); },
     async stopApp() { await simctl('terminate', udid, 'host.exp.Exponent').catch(() => {}); },
+    async openUrl(url) { await simctl('openurl', udid, url); },
     async screenshot() {
       await simctl('io', udid, 'screenshot', '--type=png', shotFile);
       const buf = fs.readFileSync(shotFile);
@@ -94,6 +100,10 @@ function androidDriver(serial: string): Driver {
       await adb('shell', 'pm', 'grant', 'host.exp.exponent', 'android.permission.POST_NOTIFICATIONS').catch(() => {});
     },
     async stopApp() { await adb('shell', 'am', 'force-stop', 'host.exp.exponent').catch(() => {}); },
+    // adb shell joins its arguments into one device shell command line: quote the URL's "&"s.
+    async openUrl(url) {
+      await adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', `'${url.replaceAll("'", '')}'`, 'host.exp.exponent');
+    },
     async screenshot() {
       const { stdout } = await run('adb', ['-s', serial, 'exec-out', 'screencap', '-p'], {
         encoding: 'buffer',
@@ -201,6 +211,12 @@ async function waitFor<T>(what: string, attempt: () => Promise<T | null>, timeou
   }
 }
 
+/** The URL the start command opened the app with (Expo CLI logs "› Opening <url> on <device>"). */
+function openedUrl(): string | null {
+  const log = fs.readFileSync(logFile, 'utf8').replace(/\x1b\[[0-9;]*m/g, '');
+  return log.match(/\u203A Opening (\S+) on /)?.[1] ?? null;
+}
+
 /** Select a story; the channel server answers once the app reports it rendered (1 s budget per try). */
 async function selectStory(id: string, tries: number): Promise<boolean> {
   for (let i = 0; i < tries; i++) {
@@ -239,10 +255,27 @@ try {
   console.log(`${platform}: ${stories.length} stories × ${themes.length} themes`);
 
   if (stories.length) {
-    // The first launch may install Expo Go, then bundle: allow the full ready timeout.
     const appReady = (timeoutMs?: number) =>
       waitFor('the app to connect and render a story', async () => (await selectStory(stories[0].id, 1)) || null, timeoutMs);
-    await appReady();
+
+    // The first launch may install Expo Go, then bundle: allow the full ready timeout. Expo Go
+    // sometimes fails to download the bundle Metro is still building ("Failed to download asset
+    // bundle") and then sits on its error screen, so reopen it when no story rendered in time.
+    let openedAt = 0;
+    let relaunches = 0;
+    await waitFor('the app to connect and render a story', async () => {
+      if (await selectStory(stories[0].id, 1)) return true;
+      const url = openedUrl();
+      if (url && !openedAt) openedAt = Date.now();
+      if (url && relaunches < MAX_RELAUNCHES && Date.now() - openedAt > RELAUNCH_AFTER_MS) {
+        relaunches++;
+        console.warn(`  ! no story rendered ${RELAUNCH_AFTER_MS / 1000}s after the app opened; reopening it (${relaunches}/${MAX_RELAUNCHES})`);
+        await device.resetApp();
+        await device.openUrl(url);
+        openedAt = Date.now();
+      }
+      return null;
+    });
 
     for (const theme of themes) {
       await device.setAppearance(theme);
