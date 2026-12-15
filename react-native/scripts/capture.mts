@@ -17,9 +17,11 @@
 // the story rendered). Each "theme" is the device appearance (light/dark).
 //
 // Writes <out>/<storyId>__<theme>.png, <out>/manifest.json and <out>/metro.log (plus
-// <out>/failure.png, the device screen, when the capture fails).
+// <out>/failure.png, the device screen, and any Expo Go crash logs as <out>/crash-*, when the
+// capture fails).
 import fs from 'node:fs';
 import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -33,7 +35,12 @@ const run = promisify(execFile);
 const THEMES = new Set(['light', 'dark']);
 /** Reopen the app when no story rendered this long after the start command opened it. */
 const RELAUNCH_AFTER_MS = 180_000;
-const MAX_RELAUNCHES = 2;
+const MAX_RELAUNCHES = 3;
+/** Reopens per pass after the app stopped answering mid-capture (e.g. Expo Go crashed). */
+const MAX_RECOVERIES = 3;
+/** A slow simulator can time out opening the app; then try again this soon. */
+const REOPEN_RETRY_MS = 30_000;
+const startedAt = Date.now();
 /** How long to wait for the screen to move off the previous story (two stories may look alike). */
 const CHANGE_TIMEOUT_MS = 6000;
 
@@ -69,6 +76,8 @@ interface Driver {
   /** Open the app on a URL (the one the start command opened it with). */
   openUrl(url: string): Promise<void>;
   screenshot(): Promise<Buffer>;
+  /** Copy the app's crash logs written since `since` (ms) into `dir`; returns the files. */
+  saveCrashLogs(dir: string, since: number): Promise<string[]>;
   getAppearance(): Promise<string>;
   setAppearance(theme: string): Promise<void>;
 }
@@ -86,6 +95,20 @@ function iosDriver(udid: string): Driver {
       const buf = fs.readFileSync(shotFile);
       fs.rmSync(shotFile, { force: true });
       return buf;
+    },
+    // Simulator app crashes are reported on the host, as "Expo Go-<date>.ips".
+    async saveCrashLogs(dir, since) {
+      const reports = path.join(os.homedir(), 'Library/Logs/DiagnosticReports');
+      if (!fs.existsSync(reports)) return [];
+      const saved: string[] = [];
+      for (const name of fs.readdirSync(reports)) {
+        const file = path.join(reports, name);
+        if (!/^(Expo ?Go|Exponent)/i.test(name) || fs.statSync(file).mtimeMs < since) continue;
+        const to = path.join(dir, `crash-${name.replace(/[^\w.-]+/g, '_')}`);
+        fs.copyFileSync(file, to);
+        saved.push(to);
+      }
+      return saved;
     },
     async getAppearance() { return (await simctl('ui', udid, 'appearance')).stdout.trim(); },
     async setAppearance(theme) { await simctl('ui', udid, 'appearance', theme); },
@@ -115,6 +138,14 @@ function androidDriver(serial: string): Driver {
         maxBuffer: 64 * 1024 * 1024,
       });
       return stdout;
+    },
+    // The crash buffer holds Java crashes since boot (the emulator is fresh for each job).
+    async saveCrashLogs(dir) {
+      const { stdout } = await adb('logcat', '-d', '-b', 'crash');
+      if (!stdout.trim()) return [];
+      const to = path.join(dir, 'crash-logcat.txt');
+      fs.writeFileSync(to, stdout);
+      return [to];
     },
     async getAppearance() {
       const { stdout } = await adb('shell', 'cmd', 'uimode', 'night');
@@ -217,6 +248,17 @@ async function waitFor<T>(what: string, attempt: () => Promise<T | null>, timeou
   }
 }
 
+/** Stop the app, drop its cached bundle and open it again on the start command's URL. */
+async function reopenApp(url: string): Promise<void> {
+  await device.resetApp();
+  await device.openUrl(url);
+}
+
+/** The last line of an error, e.g. "Operation timed out" from a failed simctl command. */
+function lastLine(e: unknown): string {
+  return ((e as Error).message ?? String(e)).trim().split('\n').at(-1)?.trim() ?? '';
+}
+
 /** The URL the start command opened the app with (Expo CLI logs "› Opening <url> on <device>"). */
 function openedUrl(): string | null {
   const log = fs.readFileSync(logFile, 'utf8').replace(/\x1b\[[0-9;]*m/g, '');
@@ -276,34 +318,69 @@ try {
 
     // The first launch may install Expo Go, then bundle: allow the full ready timeout. Expo Go
     // sometimes fails to download the bundle Metro is still building ("Failed to download asset
-    // bundle") and then sits on its error screen, so reopen it when no story rendered in time.
-    let openedAt = 0;
+    // bundle") and then sits on its error screen, or it quits on a busy simulator, so reopen it
+    // when no story rendered in time.
+    let reopenAt = 0;
     let relaunches = 0;
     await waitFor('the app to connect and render a story', async () => {
       if (await selectStory(stories[0].id, 1)) return true;
       const url = openedUrl();
-      if (url && !openedAt) openedAt = Date.now();
-      if (url && relaunches < MAX_RELAUNCHES && Date.now() - openedAt > RELAUNCH_AFTER_MS) {
+      if (url && !reopenAt) reopenAt = Date.now() + RELAUNCH_AFTER_MS;
+      if (url && relaunches < MAX_RELAUNCHES && Date.now() > reopenAt) {
         relaunches++;
-        console.warn(`  ! no story rendered ${RELAUNCH_AFTER_MS / 1000}s after the app opened; reopening it (${relaunches}/${MAX_RELAUNCHES})`);
-        await device.resetApp();
-        await device.openUrl(url);
-        openedAt = Date.now();
+        console.warn(`  ! no story rendered yet; reopening the app (${relaunches}/${MAX_RELAUNCHES})`);
+        reopenAt = Date.now() + RELAUNCH_AFTER_MS;
+        try {
+          await reopenApp(url);
+        } catch (e) {
+          // e.g. simctl openurl: "Operation timed out". Not fatal: try again soon.
+          console.warn(`  ! reopening failed (${lastLine(e)}); trying again in ${REOPEN_RETRY_MS / 1000}s`);
+          reopenAt = Date.now() + REOPEN_RETRY_MS;
+        }
       }
       return null;
     });
+
+    // Expo Go can crash mid-capture (seen: SIGSEGV in React Native's Scheduler while stories
+    // switch). Then reopen it, wait for a story, and carry on, a few times per pass.
+    let recoveries = 0;
+    const recover = async (why: string): Promise<boolean> => {
+      const url = openedUrl();
+      if (!url || recoveries >= MAX_RECOVERIES) return false;
+      recoveries++;
+      console.warn(`  ! ${why}; reopening the app (${recoveries}/${MAX_RECOVERIES})`);
+      for (let attempt = 1; ; attempt++) {
+        try {
+          await reopenApp(url);
+          break;
+        } catch (e) {
+          if (attempt >= 3) throw e;
+          console.warn(`  ! reopening failed (${lastLine(e)}); trying again in ${REOPEN_RETRY_MS / 1000}s`);
+          await sleep(REOPEN_RETRY_MS);
+        }
+      }
+      await appReady(RELAUNCH_AFTER_MS);
+      return true;
+    };
 
     for (const theme of themes) {
       await device.setAppearance(theme);
       // Some apps restart their activity on a dark-mode switch; wait until stories render again.
       await sleep(1000);
-      await appReady(120_000);
+      await appReady(120_000).catch(async (e: Error) => {
+        if (!(await recover(`no story rendered after switching to ${theme}`))) throw e;
+      });
       let previous: Buffer | null = null; // the first story is already on screen (appReady)
       for (const story of stories) {
         const entry = { id: story.id, title: story.title, name: story.name, platform: platform as Platform, theme };
         const file = `${safe(story.id)}__${theme}.png`;
         try {
-          if (!(await selectStory(story.id, 15))) throw new Error('story did not render');
+          let rendered = await selectStory(story.id, 15);
+          if (!rendered && (await recover(`${story.id} did not render`))) {
+            previous = null; // the screen now shows the first story, not the previous capture
+            rendered = await selectStory(story.id, 15);
+          }
+          if (!rendered) throw new Error('story did not render');
           const png = await storyScreenshot(previous);
           fs.writeFileSync(path.join(outDir, file), png);
           previous = png;
@@ -318,6 +395,8 @@ try {
 } catch (e) {
   console.error((e as Error).message);
   await device.screenshot().then((png) => fs.writeFileSync(path.join(outDir, 'failure.png'), png), () => {});
+  const crashes = await device.saveCrashLogs(outDir, startedAt).catch((): string[] => []);
+  console.error(crashes.length ? `Expo Go crash logs: ${crashes.map((f) => path.basename(f)).join(', ')}` : 'No Expo Go crash logs.');
   const tail = fs.readFileSync(logFile, 'utf8').split('\n').slice(-40).join('\n');
   console.error(`--- last lines of ${logFile} ---\n${tail}`);
   process.exitCode = 1;

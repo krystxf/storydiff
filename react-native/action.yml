@@ -172,6 +172,7 @@ runs:
         path: |
           .storydiff-rn/captures/${{ inputs.platform }}/*/metro.log
           .storydiff-rn/captures/${{ inputs.platform }}/*/failure.png
+          .storydiff-rn/captures/${{ inputs.platform }}/*/crash-*
         if-no-files-found: ignore
         overwrite: true
 
