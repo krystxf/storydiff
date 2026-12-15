@@ -57,7 +57,7 @@ interface StorybookIndexEntry {
 
 // Story names to skip (case-insensitive substring match). Composite stories like
 // "All Variants" duplicate coverage already in the individual variant stories.
-const IGNORE_STORY_NAMES = (process.env.VRT_IGNORE_STORY_NAMES ?? 'All Variants')
+const IGNORE_STORY_NAMES = (process.env.STORYDIFF_IGNORE_STORY_NAMES ?? 'All Variants')
   .split(',')
   .map((s) => s.trim().toLowerCase())
   .filter(Boolean);

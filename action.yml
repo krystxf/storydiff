@@ -64,21 +64,21 @@ runs:
         BASE_SHA: ${{ github.event.pull_request.base.sha }}
         MIN_DIFF_PIXELS: ${{ inputs.min-diff-pixels }}
         PIXELMATCH_THRESHOLD: ${{ inputs.pixelmatch-threshold }}
-        VRT_IGNORE_STORY_NAMES: ${{ inputs.ignore-story-names }}
+        STORYDIFF_IGNORE_STORY_NAMES: ${{ inputs.ignore-story-names }}
         NODE_OPTIONS: --disable-warning=ExperimentalWarning
       run: |
         set -euo pipefail
         # HEAD (the checked-out ref, typically the PR merge result)
         eval "$BUILD_COMMAND"
-        node "$ACTION_PATH/scripts/capture.mts" --static "$STATIC_DIR" --out .vrt/head --themes "$THEMES"
+        node "$ACTION_PATH/scripts/capture.mts" --static "$STATIC_DIR" --out .storydiff/head --themes "$THEMES"
         # BASE: flip the working tree to base, rebuild, restore. Reuses the workspace's
         # node_modules so the consumer's build-command resolves normally (no bin gymnastics).
         ORIG="$(git rev-parse HEAD)"
         git checkout -q --detach "$BASE_SHA"
         eval "$BUILD_COMMAND"
-        node "$ACTION_PATH/scripts/capture.mts" --static "$STATIC_DIR" --out .vrt/base --themes "$THEMES"
+        node "$ACTION_PATH/scripts/capture.mts" --static "$STATIC_DIR" --out .storydiff/base --themes "$THEMES"
         git checkout -q --detach "$ORIG"
-        node "$ACTION_PATH/scripts/diff.mts" --base .vrt/base --head .vrt/head --out .vrt/out
+        node "$ACTION_PATH/scripts/diff.mts" --base .storydiff/base --head .storydiff/head --out .storydiff/out
 
     - name: Upload screenshot attachments
       if: github.event_name == 'pull_request'
@@ -94,8 +94,8 @@ runs:
       if: github.event_name == 'pull_request'
       uses: actions/upload-artifact@v4
       with:
-        name: vrt-report-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
-        path: .vrt/out/report.json
+        name: storydiff-report-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+        path: .storydiff/out/report.json
         overwrite: true
 
     - name: Comment & set status
@@ -139,13 +139,13 @@ runs:
       run: |
         set -euo pipefail
         HEAD_SHA=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .head.sha)
-        ARTIFACT_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=vrt-report-${PR_NUMBER}-${HEAD_SHA}&per_page=100" \
+        ARTIFACT_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=storydiff-report-${PR_NUMBER}-${HEAD_SHA}&per_page=100" \
           --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | last | .id // empty')
         if [ -n "$ARTIFACT_ID" ]; then
-          mkdir -p .vrt/out
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > .vrt/report.zip
-          unzip -oq .vrt/report.zip -d .vrt/out
+          mkdir -p .storydiff/out
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > .storydiff/report.zip
+          unzip -oq .storydiff/report.zip -d .storydiff/out
           HEAD_SHA="$HEAD_SHA" node "${{ github.action_path }}/scripts/evaluate.mts"
         else
-          echo "No retained report for PR ${PR_NUMBER} at ${HEAD_SHA}; rerun visual regression to evaluate approvals."
+          echo "No retained report for PR ${PR_NUMBER} at ${HEAD_SHA}; rerun storydiff to evaluate approvals."
         fi
