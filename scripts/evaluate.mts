@@ -22,7 +22,7 @@ const MARKER = '<!-- visual-regression-bot -->';
 const partMarker = (n: number): string => (n === 1 ? MARKER : `<!-- visual-regression-bot part=${n} -->`);
 const PART_RE = /^<!-- visual-regression-bot part=(\d+) -->/;
 const COMMENT_LIMIT = 65536 - 1000; // headroom for the part header and footer
-const HEADING = '## 🖼️ Visual regression';
+const HEADING = '## 🖼️ Storydiff';
 const STATUS_CONTEXT = 'visual-regression';
 const APPROVER_ROLES = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 
@@ -220,7 +220,7 @@ if (!hasDiffs) {
   section(`### ⚪ Removed <sub>(won't block)</sub>`, removed.map((i) =>
     `<details>\n<summary><b>${titleOf(i)}</b> — removed</summary>\n\n${img(i.images!.before!, 320)}\n\n</details>\n\n`));
 }
-const footer = `\n<sub>🤖 Visual regression bot · compares against the base branch · updates on every push. Approve with <code>approve changes &lt;Component&gt;</code>.</sub>`;
+const footer = `\n<sub>🤖 Storydiff · compares against the base branch · updates on every push. Approve with <code>approve changes &lt;Component&gt;</code>.</sub>`;
 const bodies = paginate(head, blocks, footer);
 
 let desc: string;

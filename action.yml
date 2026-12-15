@@ -1,4 +1,4 @@
-name: 'Storybook Visual Regression'
+name: 'Storydiff'
 description: 'Storybook visual regression posted inline on PRs'
 author: 'krystxf'
 branding:
