@@ -178,7 +178,7 @@ An approval covers both themes. Deleting the comment, or editing the line out, r
 
 `Demo/` is a SwiftUI app (`StorydiffDemo.xcodeproj`) that mirrors the components of the Expo app in [storydiff-demo](https://github.com/krystxf/storydiff-demo) (`apps/native`), each with stories. Run the app to browse them in `StoryBrowser`.
 
-[`.github/workflows/storydiff.yml`](.github/workflows/storydiff.yml) runs this repository's own action (`uses: ./`) on the demo for every PR, so a change to the action is checked with its own code. [This PR](DEMO_PR_URL) changes some components and shows the resulting comment.
+[`.github/workflows/storydiff.yml`](.github/workflows/storydiff.yml) runs this repository's own action (`uses: ./`) on the demo for every PR, so a change to the action is checked with its own code. [This PR](https://github.com/krystxf/storydiff-ios/pull/1) changes some components and shows the resulting comment.
 
 ## Notes
 
