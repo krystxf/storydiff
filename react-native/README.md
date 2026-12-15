@@ -1,6 +1,6 @@
 # storydiff-react-native
 
-Visual regression for [React Native Storybook](https://storybookjs.github.io/react-native/docs/intro/) on iOS and Android, posted as a single, updating PR comment with before/after/diff images. A React Native port of [krystxf/storybook-vrt](https://github.com/krystxf/storybook-vrt). The comment, attachment upload, approval and status logic are the same.
+Visual regression for [React Native Storybook](https://storybookjs.github.io/react-native/docs/intro/) on iOS and Android, posted as a single, updating PR comment with before/after/diff images. A React Native port of [krystxf/storydiff](https://github.com/krystxf/storydiff). The comment, attachment upload, approval and status logic are the same.
 
 ## Modes
 
@@ -41,7 +41,7 @@ See [`visual-regression.yml`](../../workflows/visual-regression.yml) for the mat
 | `ready-timeout` | `600` | Seconds to wait for Metro and the app (includes installing Expo Go). |
 | `ignore-story-names` | `All Variants` | Comma-separated story-name substrings to skip. |
 | `min-diff-pixels` | `20` | `report`: ignore smaller diffs. |
-| `pixelmatch-threshold` | `0.03` | `report`: per-pixel color tolerance (0–1, lower is stricter). Stricter than storybook-vrt's 0.1, which misses subtle color-token changes. Base and head come from the same device, so unchanged stories match exactly. |
+| `pixelmatch-threshold` | `0.03` | `report`: per-pixel color tolerance (0–1, lower is stricter). Stricter than storydiff's 0.1, which misses subtle color-token changes. Base and head come from the same device, so unchanged stories match exactly. |
 | `attachment-token` | | `report`: user PAT or OAuth token with push access, for image uploads. |
 | `github-token` | `${{ github.token }}` | Comments, statuses, artifacts. |
 
