@@ -119,6 +119,17 @@ async function prepareEmulator(): Promise<string> {
     shell(`settings put global ${key} 0`);
   }
 
+  // No crash or "isn't responding" dialogs. On a slow CI emulator the launcher can stop
+  // responding while Metro bundles, and its dialog then dims every later screenshot. With
+  // dialogs hidden, Android kills the stuck app instead. A dialog that is already open closes
+  // when its app is stopped.
+  shell('settings put global hide_error_dialogs 1');
+  const windows = shell('dumpsys window windows');
+  for (const [, proc] of windows.matchAll(/Application (?:Not Responding|Error): ([\w.]+)/g)) {
+    log(`Closing the error dialog of ${proc}`);
+    shell(`am force-stop ${proc}`);
+  }
+
   // System UI demo mode: fixed clock and icons, no notifications.
   shell('settings put global sysui_demo_allowed 1');
   const demo = (extras: string): string => shell(`am broadcast -a com.android.systemui.demo -e command ${extras}`);
