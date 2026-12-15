@@ -203,6 +203,11 @@ function freePort(): Promise<number> {
 
 await device.prepare();
 await device.resetApp();
+// The app takes some styling from the appearance it launches in (iOS and Android paint the
+// system-bar areas in it), so always launch in the first theme: every pass, and every reopen
+// below, then starts from the same state.
+const initialAppearance = await device.getAppearance().catch(() => '');
+await device.setAppearance(themes[0]);
 
 // A fresh Metro port per pass, so it never clashes with the previous pass's server shutting down.
 const metroPort = await freePort();
@@ -301,7 +306,6 @@ async function storyScreenshot(previous: Buffer | null): Promise<Buffer> {
 
 const manifest: ManifestEntry[] = [];
 let total = 0;
-const initialAppearance = await device.getAppearance().catch(() => '');
 
 try {
   const index = await waitFor('the Storybook channel server', async () => {
@@ -344,11 +348,12 @@ try {
     // Expo Go can crash mid-capture (seen: SIGSEGV in React Native's Scheduler while stories
     // switch). Then reopen it, wait for a story, and carry on, a few times per pass.
     let recoveries = 0;
-    const recover = async (why: string): Promise<boolean> => {
+    const recover = async (why: string, theme: string): Promise<boolean> => {
       const url = openedUrl();
       if (!url || recoveries >= MAX_RECOVERIES) return false;
       recoveries++;
       console.warn(`  ! ${why}; reopening the app (${recoveries}/${MAX_RECOVERIES})`);
+      await device.setAppearance(themes[0]); // launch as the start command did
       for (let attempt = 1; ; attempt++) {
         try {
           await reopenApp(url);
@@ -360,6 +365,11 @@ try {
         }
       }
       await appReady(RELAUNCH_AFTER_MS);
+      if (theme !== themes[0]) {
+        await device.setAppearance(theme);
+        await sleep(1000);
+        await appReady(120_000);
+      }
       return true;
     };
 
@@ -368,7 +378,7 @@ try {
       // Some apps restart their activity on a dark-mode switch; wait until stories render again.
       await sleep(1000);
       await appReady(120_000).catch(async (e: Error) => {
-        if (!(await recover(`no story rendered after switching to ${theme}`))) throw e;
+        if (!(await recover(`no story rendered after switching to ${theme}`, theme))) throw e;
       });
       let previous: Buffer | null = null; // the first story is already on screen (appReady)
       for (const story of stories) {
@@ -376,7 +386,7 @@ try {
         const file = `${safe(story.id)}__${theme}.png`;
         try {
           let rendered = await selectStory(story.id, 15);
-          if (!rendered && (await recover(`${story.id} did not render`))) {
+          if (!rendered && (await recover(`${story.id} did not render`, theme))) {
             previous = null; // the screen now shows the first story, not the previous capture
             rendered = await selectStory(story.id, 15);
           }
