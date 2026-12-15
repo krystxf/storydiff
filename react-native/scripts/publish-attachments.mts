@@ -9,7 +9,7 @@ import { setProgress } from './status.mts';
 const repo = process.env.GITHUB_REPOSITORY;
 const pr = process.env.PR_NUMBER;
 if (!repo || !pr) throw new Error('Missing GITHUB_REPOSITORY / PR_NUMBER');
-const reportPath = process.env.REPORT || '.vrt/out/report.json';
+const reportPath = process.env.REPORT || '.storydiff-rn/out/report.json';
 const report = JSON.parse(fs.readFileSync(reportPath, 'utf8')) as Report;
 const files = [...new Set(report.items.flatMap(i => Object.values(i.images || {})))];
 const cli = (args: string[]) => execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });

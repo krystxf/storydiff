@@ -147,7 +147,7 @@ async function setStatus(state: 'success' | 'failure', description: string, targ
   console.log(`status=${state} · ${description}`);
 }
 
-const reportPath = process.env.REPORT || '.vrt/out/report.json';
+const reportPath = process.env.REPORT || '.storydiff-rn/out/report.json';
 const report = JSON.parse(fs.readFileSync(reportPath, 'utf8')) as Report;
 const { totals, items } = report;
 const short = headSha ? headSha.slice(0, 7) : '';

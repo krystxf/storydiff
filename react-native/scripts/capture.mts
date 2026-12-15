@@ -3,16 +3,16 @@
 //   node capture.mts --platform ios|android --device-id <udid|serial> --out <dir>
 //                    [--themes light,dark] [--app-dir .] [--config-path .rnstorybook]
 //
-// Env: VRT_START_COMMAND  starts Metro and opens the app on the device
+// Env: STORYDIFF_START_COMMAND  starts Metro and opens the app on the device
 //                         (default: npx expo start --<platform> --localhost --no-dev --minify)
-//      VRT_WS_PORT        Storybook channel server port (default 7007); Metro gets a free port
+//      STORYDIFF_WS_PORT        Storybook channel server port (default 7007); Metro gets a free port
 //                         through RCT_METRO_PORT
-//      VRT_READY_TIMEOUT  seconds to wait for Metro + the app to come up (default 600)
-//      VRT_IGNORE_STORY_NAMES
+//      STORYDIFF_READY_TIMEOUT  seconds to wait for Metro + the app to come up (default 600)
+//      STORYDIFF_IGNORE_STORY_NAMES
 //
 // The start command runs with STORYBOOK_ENABLED=true (Metro swaps the app entry for Storybook),
 // STORYBOOK_DISABLE_UI=true (the story renders alone, without the on-device sidebar) and the
-// Storybook channel server on 127.0.0.1:VRT_WS_PORT. The app connects to that server, which
+// Storybook channel server on 127.0.0.1:STORYDIFF_WS_PORT. The app connects to that server, which
 // lists stories (GET /index.json) and switches them (POST /select-story-sync/:id, answered once
 // the story rendered). Each "theme" is the device appearance (light/dark).
 //
@@ -45,8 +45,8 @@ const outDir = typeof args.out === 'string' ? args.out : '';
 const appDir = String(args['app-dir'] ?? '.');
 const configPath = String(args['config-path'] ?? '.rnstorybook');
 const themes = String(args.themes ?? 'light').split(',').map((s) => s.trim()).filter(Boolean);
-const wsPort = parseInt(process.env.VRT_WS_PORT || '7007', 10);
-const readyTimeoutMs = parseInt(process.env.VRT_READY_TIMEOUT || '600', 10) * 1000;
+const wsPort = parseInt(process.env.STORYDIFF_WS_PORT || '7007', 10);
+const readyTimeoutMs = parseInt(process.env.STORYDIFF_READY_TIMEOUT || '600', 10) * 1000;
 
 if (!isPlatform(platform) || !deviceId || !outDir) {
   console.error('Usage: capture.mts --platform ios|android --device-id <udid|serial> --out <dir> [--themes light,dark] [--app-dir .] [--config-path .rnstorybook]');
@@ -57,7 +57,7 @@ if (badTheme) {
   console.error(`Unsupported theme "${badTheme}": themes are device appearances (light, dark).`);
   process.exit(1);
 }
-const startCommand = process.env.VRT_START_COMMAND || `npx expo start --${platform} --localhost --no-dev --minify`;
+const startCommand = process.env.STORYDIFF_START_COMMAND || `npx expo start --${platform} --localhost --no-dev --minify`;
 
 /** The few device operations capture needs, per platform. */
 interface Driver {
@@ -154,7 +154,7 @@ function portInUse(port: number): Promise<boolean> {
 }
 
 if (await portInUse(wsPort)) {
-  console.error(`Port ${wsPort} is already in use. Stop any running Storybook/Metro or set VRT_WS_PORT.`);
+  console.error(`Port ${wsPort} is already in use. Stop any running Storybook/Metro or set STORYDIFF_WS_PORT.`);
   process.exit(1);
 }
 

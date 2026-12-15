@@ -1,5 +1,5 @@
 {
-  "name": "storydiff-react-native-action",
+  "name": "storydiff-rn",
   "version": "1.0.0",
   "private": true,
   "description": "Screenshot/diff/comment scripts for React Native Storybook visual regression on iOS simulators and Android emulators.",

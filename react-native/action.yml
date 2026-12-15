@@ -108,20 +108,20 @@ runs:
       if: inputs.mode == 'capture' && github.event_name == 'pull_request'
       shell: bash
       env:
-        VRT_ACTION_DIR: ${{ steps.action.outputs.dir }}
-        VRT_PLATFORM: ${{ inputs.platform }}
-        VRT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        VRT_DEVICE: ${{ inputs.platform == 'ios' && inputs.ios-device || '' }}
-        VRT_START_COMMAND: ${{ inputs.start-command }}
-        VRT_APP_DIR: ${{ inputs.working-directory }}
-        VRT_CONFIG_PATH: ${{ inputs.config-path }}
-        VRT_THEMES: ${{ inputs.themes }}
-        VRT_WS_PORT: ${{ inputs.ws-port }}
-        VRT_READY_TIMEOUT: ${{ inputs.ready-timeout }}
-        VRT_IGNORE_STORY_NAMES: ${{ inputs.ignore-story-names }}
+        STORYDIFF_ACTION_DIR: ${{ steps.action.outputs.dir }}
+        STORYDIFF_PLATFORM: ${{ inputs.platform }}
+        STORYDIFF_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        STORYDIFF_DEVICE: ${{ inputs.platform == 'ios' && inputs.ios-device || '' }}
+        STORYDIFF_START_COMMAND: ${{ inputs.start-command }}
+        STORYDIFF_APP_DIR: ${{ inputs.working-directory }}
+        STORYDIFF_CONFIG_PATH: ${{ inputs.config-path }}
+        STORYDIFF_THEMES: ${{ inputs.themes }}
+        STORYDIFF_WS_PORT: ${{ inputs.ws-port }}
+        STORYDIFF_READY_TIMEOUT: ${{ inputs.ready-timeout }}
+        STORYDIFF_IGNORE_STORY_NAMES: ${{ inputs.ignore-story-names }}
       run: |
-        for name in VRT_ACTION_DIR VRT_PLATFORM VRT_BASE_SHA VRT_DEVICE VRT_START_COMMAND VRT_APP_DIR VRT_CONFIG_PATH \
-                    VRT_THEMES VRT_WS_PORT VRT_READY_TIMEOUT VRT_IGNORE_STORY_NAMES; do
+        for name in STORYDIFF_ACTION_DIR STORYDIFF_PLATFORM STORYDIFF_BASE_SHA STORYDIFF_DEVICE STORYDIFF_START_COMMAND STORYDIFF_APP_DIR STORYDIFF_CONFIG_PATH \
+                    STORYDIFF_THEMES STORYDIFF_WS_PORT STORYDIFF_READY_TIMEOUT STORYDIFF_IGNORE_STORY_NAMES; do
           value="${!name}"
           if [[ "$value" == *$'\n'* ]]; then echo "::error::$name must be a single line"; exit 1; fi
           echo "$name=$value" >> "$GITHUB_ENV"
@@ -130,7 +130,7 @@ runs:
     - name: Capture iOS screenshots
       if: inputs.mode == 'capture' && inputs.platform == 'ios' && github.event_name == 'pull_request'
       shell: bash
-      run: bash "$VRT_ACTION_DIR/scripts/capture-pr.sh"
+      run: bash "$STORYDIFF_ACTION_DIR/scripts/capture-pr.sh"
 
     - name: Enable KVM
       if: inputs.mode == 'capture' && inputs.platform == 'android' && github.event_name == 'pull_request' && runner.os == 'Linux'
@@ -150,14 +150,14 @@ runs:
         profile: ${{ inputs.android-profile }}
         emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
         disable-animations: true
-        script: bash "$VRT_ACTION_DIR/scripts/capture-pr.sh"
+        script: bash "$STORYDIFF_ACTION_DIR/scripts/capture-pr.sh"
 
     - name: Upload captures
       if: inputs.mode == 'capture' && github.event_name == 'pull_request'
       uses: actions/upload-artifact@v4
       with:
-        name: vrt-captures-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-${{ inputs.platform }}
-        path: .vrt/captures/${{ inputs.platform }}
+        name: storydiff-rn-captures-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-${{ inputs.platform }}
+        path: .storydiff-rn/captures/${{ inputs.platform }}
         retention-days: 1
         overwrite: true
 
@@ -165,10 +165,10 @@ runs:
       if: failure() && inputs.mode == 'capture' && github.event_name == 'pull_request'
       uses: actions/upload-artifact@v4
       with:
-        name: vrt-metro-logs-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-${{ inputs.platform }}
+        name: storydiff-rn-logs-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-${{ inputs.platform }}
         path: |
-          .vrt/captures/${{ inputs.platform }}/*/metro.log
-          .vrt/captures/${{ inputs.platform }}/*/failure.png
+          .storydiff-rn/captures/${{ inputs.platform }}/*/metro.log
+          .storydiff-rn/captures/${{ inputs.platform }}/*/failure.png
         if-no-files-found: ignore
         overwrite: true
 
@@ -186,8 +186,8 @@ runs:
       if: inputs.mode == 'report' && github.event_name == 'pull_request'
       uses: actions/download-artifact@v4
       with:
-        pattern: vrt-captures-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-*
-        path: .vrt/downloads
+        pattern: storydiff-rn-captures-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-*
+        path: .storydiff-rn/downloads
 
     - name: Diff
       if: inputs.mode == 'report' && github.event_name == 'pull_request'
@@ -198,10 +198,10 @@ runs:
         NODE_OPTIONS: --disable-warning=ExperimentalWarning
       run: |
         set -euo pipefail
-        mkdir -p .vrt/captures
-        # vrt-captures-<pr>-<sha>-<platform> -> .vrt/captures/<platform>
-        for dir in .vrt/downloads/vrt-captures-*; do mv "$dir" ".vrt/captures/${dir##*-}"; done
-        node "${{ steps.action.outputs.dir }}/scripts/diff.mts" --captures .vrt/captures --out .vrt/out
+        mkdir -p .storydiff-rn/captures
+        # storydiff-rn-captures-<pr>-<sha>-<platform> -> .storydiff-rn/captures/<platform>
+        for dir in .storydiff-rn/downloads/storydiff-rn-captures-*; do mv "$dir" ".storydiff-rn/captures/${dir##*-}"; done
+        node "${{ steps.action.outputs.dir }}/scripts/diff.mts" --captures .storydiff-rn/captures --out .storydiff-rn/out
 
     - name: Upload screenshot attachments
       if: inputs.mode == 'report' && github.event_name == 'pull_request'
@@ -217,8 +217,8 @@ runs:
       if: inputs.mode == 'report' && github.event_name == 'pull_request'
       uses: actions/upload-artifact@v4
       with:
-        name: vrt-report-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
-        path: .vrt/out/report.json
+        name: storydiff-rn-report-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+        path: .storydiff-rn/out/report.json
         overwrite: true
 
     - name: Comment & set status
@@ -261,12 +261,12 @@ runs:
       run: |
         set -euo pipefail
         HEAD_SHA=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .head.sha)
-        ARTIFACT_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=vrt-report-${PR_NUMBER}-${HEAD_SHA}&per_page=100" \
+        ARTIFACT_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=storydiff-rn-report-${PR_NUMBER}-${HEAD_SHA}&per_page=100" \
           --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | last | .id // empty')
         if [ -n "$ARTIFACT_ID" ]; then
-          mkdir -p .vrt/out
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > .vrt/report.zip
-          unzip -oq .vrt/report.zip -d .vrt/out
+          mkdir -p .storydiff-rn/out
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > .storydiff-rn/report.zip
+          unzip -oq .storydiff-rn/report.zip -d .storydiff-rn/out
           HEAD_SHA="$HEAD_SHA" node "${{ steps.action.outputs.dir }}/scripts/evaluate.mts"
         else
           echo "No retained report for PR ${PR_NUMBER} at ${HEAD_SHA}; rerun storydiff-rn to evaluate approvals."
