@@ -115,5 +115,5 @@ Deleting (or editing out) an approval comment **revokes** it. Added/removed stor
 See the [demo PR](https://github.com/krystxf/storydiff-demo/pull/21)
 for before/after/diff comparisons and comment-based approvals.
 
-For React Native Storybook on iOS and Android, see
-[storydiff-rn-demo](https://github.com/krystxf/storydiff-rn-demo).
+For React Native Storybook on iOS simulators and Android emulators, use
+[storydiff-rn](https://github.com/krystxf/storydiff-rn).
