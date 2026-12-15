@@ -1,7 +1,7 @@
 // Screenshot every React Native Storybook story (per appearance) on a prepared device.
 //
 //   node capture.mts --platform ios|android --device-id <udid|serial> --out <dir>
-//                    [--themes light,dark] [--config-path .rnstorybook]
+//                    [--themes light,dark] [--app-dir .] [--config-path .rnstorybook]
 //
 // Env: VRT_START_COMMAND  starts Metro and opens the app on the device
 //                         (default: npx expo start --<platform> --localhost --no-dev --minify)
@@ -41,13 +41,15 @@ const args = parseArgs(process.argv.slice(2));
 const platform = args.platform;
 const deviceId = typeof args['device-id'] === 'string' ? args['device-id'] : '';
 const outDir = typeof args.out === 'string' ? args.out : '';
+/** The Expo app's folder: Metro starts there, and configPath is relative to it. */
+const appDir = String(args['app-dir'] ?? '.');
 const configPath = String(args['config-path'] ?? '.rnstorybook');
 const themes = String(args.themes ?? 'light').split(',').map((s) => s.trim()).filter(Boolean);
 const wsPort = parseInt(process.env.VRT_WS_PORT || '7007', 10);
 const readyTimeoutMs = parseInt(process.env.VRT_READY_TIMEOUT || '600', 10) * 1000;
 
 if (!isPlatform(platform) || !deviceId || !outDir) {
-  console.error('Usage: capture.mts --platform ios|android --device-id <udid|serial> --out <dir> [--themes light,dark] [--config-path .rnstorybook]');
+  console.error('Usage: capture.mts --platform ios|android --device-id <udid|serial> --out <dir> [--themes light,dark] [--app-dir .] [--config-path .rnstorybook]');
   process.exit(1);
 }
 const badTheme = themes.find((t) => !THEMES.has(t));
@@ -126,8 +128,8 @@ ensureDir(outDir);
 const manifestPath = path.join(outDir, 'manifest.json');
 
 // The base commit may predate Storybook: every head story then reports as added.
-if (!fs.existsSync(configPath)) {
-  console.log(`No ${configPath} in this commit; recording no stories.`);
+if (!fs.existsSync(path.join(appDir, configPath))) {
+  console.log(`No ${path.join(appDir, configPath)} in this commit; recording no stories.`);
   fs.writeFileSync(manifestPath, '[]');
   process.exit(0);
 }
@@ -177,6 +179,7 @@ const metroPort = await freePort();
 const logFile = path.join(outDir, 'metro.log');
 const logFd = fs.openSync(logFile, 'w');
 const metro = spawn('bash', ['-c', startCommand], {
+  cwd: appDir,
   detached: true, // own process group, so the whole Metro tree can be stopped at once
   stdio: ['ignore', logFd, logFd],
   env: {

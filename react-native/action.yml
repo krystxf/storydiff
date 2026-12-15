@@ -21,8 +21,11 @@ inputs:
       STORYBOOK_ENABLED, STORYBOOK_DISABLE_UI and STORYBOOK_WS_HOST/PORT set).
       Empty runs `npx expo start --<platform> --localhost --no-dev --minify`.
     default: ''
+  working-directory:
+    description: 'capture: folder of the Expo app (its package.json and Storybook config), relative to the repository root. Use it for monorepos, e.g. apps/native.'
+    default: '.'
   config-path:
-    description: 'capture: React Native Storybook config folder. A commit without it records no stories.'
+    description: 'capture: React Native Storybook config folder, relative to working-directory. A commit without it records no stories.'
     default: '.rnstorybook'
   ios-device:
     description: 'capture: iOS simulator name, e.g. "iPhone 16". Empty picks the first iPhone on the newest runtime.'
@@ -110,13 +113,14 @@ runs:
         VRT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         VRT_DEVICE: ${{ inputs.platform == 'ios' && inputs.ios-device || '' }}
         VRT_START_COMMAND: ${{ inputs.start-command }}
+        VRT_APP_DIR: ${{ inputs.working-directory }}
         VRT_CONFIG_PATH: ${{ inputs.config-path }}
         VRT_THEMES: ${{ inputs.themes }}
         VRT_WS_PORT: ${{ inputs.ws-port }}
         VRT_READY_TIMEOUT: ${{ inputs.ready-timeout }}
         VRT_IGNORE_STORY_NAMES: ${{ inputs.ignore-story-names }}
       run: |
-        for name in VRT_ACTION_DIR VRT_PLATFORM VRT_BASE_SHA VRT_DEVICE VRT_START_COMMAND VRT_CONFIG_PATH \
+        for name in VRT_ACTION_DIR VRT_PLATFORM VRT_BASE_SHA VRT_DEVICE VRT_START_COMMAND VRT_APP_DIR VRT_CONFIG_PATH \
                     VRT_THEMES VRT_WS_PORT VRT_READY_TIMEOUT VRT_IGNORE_STORY_NAMES; do
           value="${!name}"
           if [[ "$value" == *$'\n'* ]]; then echo "::error::$name must be a single line"; exit 1; fi

@@ -1,7 +1,7 @@
 // Prepare a device for stable screenshots and print its id (simulator UDID / adb serial) on stdout.
 //
 //   node device.mts --platform ios [--device "iPhone 16"]
-//   node device.mts --platform android [--device emulator-5554]
+//   node device.mts --platform android [--device emulator-5554] [--app-dir apps/native]
 //
 // iOS: boots the named simulator (default: a booted iPhone, else the first iPhone on the newest
 //      runtime) and opens Simulator.app so Expo CLI does not wait for it.
@@ -19,6 +19,8 @@ import { parseArgs, isPlatform } from './lib.mts';
 const args = parseArgs(process.argv.slice(2));
 const platform = args.platform;
 const wanted = typeof args.device === 'string' ? args.device.trim() : '';
+/** The Expo app's folder, whose installed `expo` decides which Expo Go to install. */
+const appDir = String(args['app-dir'] ?? '.');
 const log = (msg: string): void => console.error(msg);
 
 if (!isPlatform(platform)) {
@@ -134,7 +136,7 @@ async function prepareEmulator(): Promise<string> {
 
 /** Install the Expo Go build Expo CLI would pick for this SDK, granting all runtime permissions (-g). */
 async function installExpoGo(serial: string, adb: (...a: string[]) => string): Promise<void> {
-  const expoVersion = JSON.parse(fs.readFileSync(path.resolve('node_modules/expo/package.json'), 'utf8')).version as string;
+  const expoVersion = JSON.parse(fs.readFileSync(path.resolve(appDir, 'node_modules/expo/package.json'), 'utf8')).version as string;
   const sdk = `${expoVersion.split('.')[0]}.0.0`;
   const res = await fetch('https://api.expo.dev/v2/versions/latest');
   if (!res.ok) throw new Error(`Cannot read Expo versions: ${res.status}`);
