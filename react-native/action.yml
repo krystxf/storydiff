@@ -1,6 +1,9 @@
 name: 'Storydiff for React Native'
 description: 'React Native Storybook visual regression on iOS and Android, posted inline on PRs'
 author: 'krystxf'
+branding:
+  icon: 'smartphone'
+  color: 'purple'
 
 # Two modes, used by two jobs (see the README for the workflow):
 #   capture  one platform per job (matrix): screenshots of the PR head and its base on an iOS
