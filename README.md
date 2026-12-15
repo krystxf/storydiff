@@ -1,8 +1,12 @@
-# storybook-vrt
+# storydiff
 
 A reusable GitHub Action for **Chromatic-style visual regression on Storybook** — posted as a
 **single, auto-updating PR comment** with before/after/diff images, gated by comment approval.
 No external services; works in **private repos**.
+
+> Formerly `krystxf/storybook-vrt`. To migrate, replace `krystxf/storybook-vrt@…` with
+> `krystxf/storydiff@…`. Inputs, the `VRT_ATTACHMENT_TOKEN` secret and the `visual-regression`
+> status are unchanged. Old references keep working from the archived repo, but new releases ship here.
 
 ## Quickstart
 
@@ -43,7 +47,7 @@ jobs:
           node-version: 24         # >= 24 (or >= 22.18) for native TS type stripping
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - uses: krystxf/storybook-vrt@v2
+      - uses: krystxf/storydiff@v2
         with:
           attachment-token: ${{ secrets.VRT_ATTACHMENT_TOKEN }}
           build-command: pnpm build-storybook
@@ -101,5 +105,8 @@ Deleting (or editing out) an approval comment **revokes** it. Added/removed stor
 
 ## Demo
 
-See the [demo PR](https://github.com/krystxf/storybook-vrt-example/pull/21)
+See the [demo PR](https://github.com/krystxf/storydiff-example/pull/21)
 for before/after/diff comparisons and comment-based approvals.
+
+For React Native Storybook on iOS and Android, see
+[storydiff-react-native-example](https://github.com/krystxf/storydiff-react-native-example).
