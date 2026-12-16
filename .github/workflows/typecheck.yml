@@ -7,16 +7,29 @@ on:
 
 jobs:
   typecheck:
+    name: typecheck (${{ matrix.action }})
+    strategy:
+      fail-fast: false
+      matrix:
+        action: [web, ios, react-native]
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        # Each action has its own package.json and lockfile.
+        working-directory: ${{ matrix.action == 'web' && '.' || matrix.action }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: ${{ matrix.action == 'web' && 'package-lock.json' || format('{0}/package-lock.json', matrix.action) }}
       - name: Install deps
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' # tsc doesn't need browsers
         run: npm ci --no-audit --no-fund
       - name: tsc
         run: npm run typecheck
+      - name: Check capture-pr.sh syntax
+        if: matrix.action != 'web'
+        run: bash -n scripts/capture-pr.sh
