@@ -1,0 +1,7 @@
+node_modules/
+.storydiff-android/
+# Gradle
+.gradle/
+.kotlin/
+build/
+local.properties
