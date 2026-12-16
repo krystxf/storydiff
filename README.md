@@ -11,6 +11,7 @@ and the diffing, and each reports under its own status, so they can run side by 
 |---|---|---|---|
 | `krystxf/storydiff@v2` | Web Storybook, screenshotted in Chromium | `storydiff` | this README |
 | `krystxf/storydiff/ios@v2` | SwiftUI on an iOS simulator (with the `Storydiff` Swift package) | `storydiff-ios` | [`ios/`](ios) |
+| `krystxf/storydiff/android@v2` | Jetpack Compose on an Android emulator (with the Kotlin libraries) | `storydiff-android` | [`android/`](android) |
 | `krystxf/storydiff/react-native@v2` | React Native Storybook on iOS and Android | `storydiff-rn` | [`react-native/`](react-native) |
 
 > `krystxf/storydiff-ios` and `krystxf/storydiff-rn` moved here (since v2.5.0). To migrate,
@@ -130,5 +131,6 @@ Deleting (or editing out) an approval comment **revokes** it. Added/removed stor
 See the [demo PR](https://github.com/krystxf/storydiff-demo/pull/21)
 for before/after/diff comparisons and comment-based approvals.
 
-[storydiff-demo](https://github.com/krystxf/storydiff-demo) runs all three actions: on a
-Next.js app (`apps/web`), an Expo app (`apps/native`) and a SwiftUI app (`apps/ios`).
+[storydiff-demo](https://github.com/krystxf/storydiff-demo) runs all four actions: on a
+Next.js app (`apps/web`), an Expo app (`apps/native`), a SwiftUI app (`apps/ios`) and a
+Compose app (`apps/android`).

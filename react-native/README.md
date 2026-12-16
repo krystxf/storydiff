@@ -2,7 +2,7 @@
 
 Visual regression for [React Native Storybook](https://storybookjs.github.io/react-native/docs/intro/) on **iOS and Android**. Every story is captured on an iOS simulator and an Android emulator, in light and dark mode. Each platform is compared with that platform's screenshots of the PR's base commit. The result is a **single, auto-updating PR comment** with before/after/diff images, and changed stories block the `storydiff-rn` status until someone approves them. No external services; works in private repos.
 
-The React Native member of the storydiff family, `krystxf/storydiff/react-native`. The [web action](../README.md) does the same for web Storybook and [`ios/`](../ios) for SwiftUI. They can all run in one repo: they report under different names (`storydiff`, `storydiff-rn`, `storydiff-ios`).
+The React Native member of the storydiff family, `krystxf/storydiff/react-native`. The [web action](../README.md) does the same for web Storybook, [`ios/`](../ios) for SwiftUI and [`android/`](../android) for Jetpack Compose. They can all run in one repo: they report under different names (`storydiff`, `storydiff-rn`, `storydiff-ios`, `storydiff-android`).
 
 ## Requirements
 
@@ -149,4 +149,4 @@ An approval covers both platforms and both themes. Deleting the comment, or edit
 
 ## Demo
 
-[storydiff-demo](https://github.com/krystxf/storydiff-demo) runs this action for its Expo app in `apps/native`, next to the web action for `apps/web` and the SwiftUI action for `apps/ios`.
+[storydiff-demo](https://github.com/krystxf/storydiff-demo) runs this action for its Expo app in `apps/native`, next to the web action for `apps/web`, the SwiftUI action for `apps/ios` and the Compose action for `apps/android`.

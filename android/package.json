@@ -1,0 +1,19 @@
+{
+  "name": "storydiff-android",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Capture/diff/comment scripts for Jetpack Compose visual regression on an Android emulator.",
+  "license": "MIT",
+  "scripts": {
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "pixelmatch": "^7.2.0",
+    "pngjs": "^7.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^25.9.3",
+    "@types/pngjs": "^6.0.5",
+    "typescript": "^6.0.3"
+  }
+}

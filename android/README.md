@@ -1,0 +1,228 @@
+# storydiff for Jetpack Compose
+
+Visual regression for **Jetpack Compose** on an Android emulator. You describe your composables as stories in Kotlin. An instrumented test renders every story in light and dark mode, for the PR and for its base commit, on the same emulator. The result is a **single, auto-updating PR comment** with before/after/diff images, and changed stories block the `storydiff-android` status until someone approves them. No external services; works in private repos.
+
+This folder holds both halves: the Kotlin libraries (stories, the capture and an in-app story browser), built by [JitPack](https://jitpack.io) from this repository's tags, and the GitHub Action that runs them, `krystxf/storydiff/android`.
+
+It is the Compose member of the storydiff family. The [web action](../README.md) does the same for web Storybook, [`ios/`](../ios) for SwiftUI and [`react-native/`](../react-native) for React Native Storybook. They all use the same comment, approval syntax and diffing, and can run in one repo because each reports under its own name (`storydiff`, `storydiff-ios`, `storydiff-android`, `storydiff-rn`).
+
+## Requirements
+
+- An Android app with Jetpack Compose, built with Gradle (a `gradlew` in the repository), minSdk 24 or higher.
+- A Linux runner with KVM for `capture`; GitHub's `ubuntu-latest` has it, the Android SDK and a JDK. `report` runs on any runner.
+- Node 24 in the workflow (22.18 or newer works). The action's scripts are TypeScript, run through Node's type stripping.
+
+## Quickstart
+
+1. **Add the libraries.** Add JitPack to the repositories in `settings.gradle.kts`:
+
+   ```kotlin
+   dependencyResolutionManagement {
+       repositories {
+           google()
+           mavenCentral()
+           maven("https://jitpack.io") { content { includeGroup("com.github.krystxf.storydiff") } }
+       }
+   }
+   ```
+
+   Then, in the app module, with `<tag>` a release of this repository such as `v2.6.0`:
+
+   ```kotlin
+   dependencies {
+       implementation("com.github.krystxf.storydiff:storydiff:<tag>")
+       androidTestImplementation("com.github.krystxf.storydiff:storydiff-test:<tag>")
+       debugImplementation("androidx.compose.ui:ui-test-manifest") // the activity the test renders in
+   }
+   ```
+
+   The module needs `testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"` in its `defaultConfig`.
+
+2. **Write stories.** A story is a named composable. Group them in a `StoryCollection`, usually an `object` next to the component:
+
+   ```kotlin
+   import dev.storydiff.Story
+   import dev.storydiff.StoryCollection
+
+   object HintRowStories : StoryCollection("Components/HintRow") {
+       override val stories = listOf(
+           Story("Default") { HintRow() },
+           Story("Custom content") { HintRow(title = "Open Storybook", hint = "npm run storybook") },
+           // Story("Screen", layout = StoryLayout.Fullscreen) { … }   layouts: Padded (default), Centered, Fullscreen
+       )
+   }
+   ```
+
+   The title works like a Storybook title (it defaults to the class name without `Stories`): it groups stories, and the PR comment and approvals use it. Story ids follow Storybook's rule, so `Components/HintRow › Custom content` becomes `components-hintrow--custom-content`. Story names must be unique within a title.
+
+3. **List them in a catalog.** Kotlin can't find an app's classes at runtime, so the collections are listed once. The optional decorator wraps every story, typically in the app's theme:
+
+   ```kotlin
+   val AppStories = StoryCatalog(
+       listOf(HintRowStories, ThemedTextStories, HomeScreenStories),
+       decorator = { content -> AppTheme { content() } },
+   )
+   ```
+
+   To browse the stories in the running app, show `StoryBrowser(AppStories, onClose = { … })`, a composable that lists every story with a light/dark switch (the equivalent of on-device Storybook). For example, put it behind a debug menu.
+
+4. **Add the capture test** to `src/androidTest`:
+
+   ```kotlin
+   import androidx.compose.ui.test.junit4.v2.createComposeRule
+   import dev.storydiff.StoryCapture
+   import org.junit.Rule
+   import org.junit.Test
+
+   class StorydiffTest {
+       @get:Rule val compose = createComposeRule()
+
+       @Test fun stories() = StoryCapture.run(compose, AppStories)
+   }
+   ```
+
+5. **Create the secret.** Add a repository Actions secret named `STORYDIFF_ATTACHMENT_TOKEN`. Its value must be a user PAT or OAuth token with push access to the repository. The Actions `GITHUB_TOKEN` can't upload images as PR attachments.
+
+6. **Add the workflow**, for example `.github/workflows/storydiff-android.yml`:
+
+   ```yaml
+   name: Storydiff (Jetpack Compose)
+   on:
+     pull_request:
+       types: [opened, synchronize, reopened]
+     issue_comment:
+       types: [created, edited, deleted]
+
+   permissions:
+     contents: read        # check out the PR and its base commit
+     actions: read         # read reports back for approval checks
+     pull-requests: write  # upsert the sticky comment
+     statuses: write       # set the storydiff-android status
+
+   concurrency:
+     group: storydiff-android-${{ github.event.pull_request.number || github.event.issue.number }}
+     cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+   jobs:
+     # Screenshots of the PR and its base, on one emulator.
+     capture:
+       if: github.event_name == 'pull_request'
+       runs-on: ubuntu-latest
+       timeout-minutes: 60
+       steps:
+         - uses: actions/checkout@v4
+           with:
+             fetch-depth: 0 # needed to capture the base commit
+         - uses: actions/setup-java@v4
+           with:
+             distribution: temurin
+             java-version: 17
+         - uses: gradle/actions/setup-gradle@v4
+         - uses: actions/setup-node@v4
+           with:
+             node-version: 24
+         - uses: krystxf/storydiff/android@v2
+           with:
+             mode: capture
+             module: app
+             test: com.example.StorydiffTest
+
+     # The comment and status. Approval comments only re-run this job.
+     report:
+       needs: capture
+       if: >
+         !cancelled() && (
+           (github.event_name == 'pull_request' && needs.capture.result == 'success') ||
+           (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+            github.event.comment.user.type != 'Bot' && contains(github.event.comment.body, 'approve changes'))
+         )
+       runs-on: ubuntu-latest
+       steps:
+         - uses: actions/setup-node@v4
+           with:
+             node-version: 24
+         - uses: krystxf/storydiff/android@v2
+           with:
+             mode: report
+             attachment-token: ${{ secrets.STORYDIFF_ATTACHMENT_TOKEN }}
+   ```
+
+7. Keep the workflow on the default branch, because GitHub runs `issue_comment` workflows from there.
+8. Optionally, require the **`storydiff-android`** status in branch protection.
+
+**Monorepos:** point `working-directory` at the folder with `gradlew`, for example `working-directory: apps/android`. A base commit that has no stories yet records none, so every story shows up as added.
+
+## Inputs
+
+| Input | Default | Description |
+| --- | --- | --- |
+| `mode` | required | `capture` or `report`. |
+| `working-directory` | `.` | `capture`: folder with the Gradle wrapper, relative to the repository root. Gradle runs here. |
+| `module` | `app` | `capture`: Gradle project with the capture test, e.g. `app` or `feature:catalog`. |
+| `variant` | `debug` | `capture`: build variant to build and test, e.g. `freeDebug`. It must be debuggable. |
+| `test` | all instrumented tests of the module | `capture`: fully qualified class of the capture test, e.g. `com.example.StorydiffTest`. |
+| `api-level` | `35` | `capture`: emulator API level. |
+| `target` | `google_apis` | `capture`: system image target. |
+| `arch` | `x86_64` | `capture`: system image ABI (`arm64-v8a` on Apple silicon runners). |
+| `profile` | `pixel_7` | `capture`: emulator hardware profile. |
+| `themes` | `light,dark` | `capture`: appearances to capture. |
+| `ignore-story-names` | `All Variants` | `capture`: comma-separated, case-insensitive story-name substrings to skip. |
+| `gradle-args` | | `capture`: extra Gradle arguments on one line, split like a shell would. |
+| `min-diff-pixels` | `20` | `report`: ignore smaller diffs. |
+| `pixelmatch-threshold` | `0.03` | `report`: per-pixel color tolerance (0–1, lower is stricter). Base and head come from the same emulator, so unchanged stories match exactly. |
+| `attachment-token` | | `report`: user PAT or OAuth token with push access, for image uploads. |
+| `github-token` | `${{ github.token }}` | Comments, statuses, artifacts. |
+
+## Approving changes
+
+Repository owners, members and collaborators can comment, one line per item:
+
+```text
+approve changes Components/HintRow            # every story of the component
+approve changes Components/HintRow › Default  # a single story
+```
+
+An approval covers both themes. Deleting the comment, or editing the line out, revokes the approval. Added and removed stories never block.
+
+## Modes
+
+| Mode | Runs on | What it does |
+| --- | --- | --- |
+| `capture` | Linux runner with KVM | Starts an emulator ([android-emulator-runner](https://github.com/ReactiveCircus/android-emulator-runner)) and runs the capture test for the PR head and its base. Uploads the screenshots as an artifact. |
+| `report` | any | Diffs head against base, posts the comment and sets the `storydiff-android` status. On `approve changes …` comments it only re-checks approvals. |
+
+## How screenshots are taken
+
+1. `device.mts` waits for the emulator to boot and turns off animations.
+2. `capture.mts` checks whether the commit has stories, meaning some `*.kt` file under `working-directory` imports from `dev.storydiff`. If none does, it records no stories and builds nothing.
+3. Otherwise it runs, in `working-directory`, `./gradlew :app:assembleDebug :app:assembleDebugAndroidTest <gradle-args>`, installs both APKs, and starts the test:
+
+   ```sh
+   adb shell am instrument -w -e class com.example.StorydiffTest \
+     -e storydiffThemes light,dark -e storydiffIgnoreStoryNames 'All Variants' \
+     com.example.test/androidx.test.runner.AndroidJUnitRunner
+   ```
+
+   The Gradle and test output go to `gradle.log` and `instrument.log`, the device log to `logcat.txt`; the job log only shows a short summary.
+4. `StoryCapture.run()` renders each story in the test's activity with night mode forced on or off (so `isSystemInDarkTheme()` and `-night` resources follow it), font scale 1 and locale en-US, and the Compose clock paused, so animations sit at a fixed point in time. A padded or centered story is as tall as its content, captured in screen-sized tiles when it's taller than the screen. It writes `<id>__<theme>.png` per story and theme, plus `manifest.json`, to the app's internal storage, which `capture.mts` copies out with `adb exec-out run-as`.
+5. `capture-pr.sh` does this for the PR head, then runs `git checkout --force` to the base commit and does it again on the same emulator in the same job.
+6. The report job compares every head screenshot with its base screenshot using [pixelmatch](https://github.com/mapbox/pixelmatch).
+
+## Demo
+
+[storydiff-demo](https://github.com/krystxf/storydiff-demo) has a Compose app in `apps/android` that mirrors the components of its Expo app (`apps/native`) and SwiftUI app (`apps/ios`), each with stories. Its [`storydiff-android.yml`](https://github.com/krystxf/storydiff-demo/blob/main/.github/workflows/storydiff-android.yml) workflow runs this action on it for every PR that touches `apps/android`.
+
+To try an unreleased change to the libraries in an app, build it against a checkout of this repository: `./gradlew --include-build path/to/storydiff/android …` replaces the JitPack artifacts with the local modules.
+
+## Notes
+
+- **Emulator:** the capture uses software rendering (`-gpu swiftshader_indirect`), so the same commit always renders the same pixels. Screenshots don't include the status or navigation bar.
+- **Variant:** `run-as` only works for debuggable builds; the default `debug` variant is.
+- **Failures:** a build error, a failing test, a missing `manifest.json` or a story that fails to render fails the capture job. Then the `storydiff-android-logs-<pr>-<sha>-android` artifact holds `gradle.log`, `instrument.log` and `logcat.txt`, for head and base.
+- **Running a capture locally:** with an emulator running (and `ANDROID_SERIAL` set if several devices are connected), run `npm ci` in `android/` of a clone of this repository, then:
+
+  ```sh
+  node scripts/capture.mts --out /tmp/storydiff --app-dir path/to/app --module app --test com.example.StorydiffTest
+  ```
+
+- **Fork PRs** normally lack the secret and write permissions that publishing needs.
