@@ -4,6 +4,21 @@ A reusable GitHub Action for **Chromatic-style visual regression on Storybook** 
 **single, auto-updating PR comment** with before/after/diff images, gated by comment approval.
 No external services; works in **private repos**.
 
+This repository holds the whole storydiff family. They share the comment, the approval syntax
+and the diffing, and each reports under its own status, so they can run side by side:
+
+| Action | For | Status | Docs |
+|---|---|---|---|
+| `krystxf/storydiff@v2` | Web Storybook, screenshotted in Chromium | `storydiff` | this README |
+| `krystxf/storydiff/ios@v2` | SwiftUI on an iOS simulator (with the `Storydiff` Swift package) | `storydiff-ios` | [`ios/`](ios) |
+| `krystxf/storydiff/react-native@v2` | React Native Storybook on iOS and Android | `storydiff-rn` | [`react-native/`](react-native) |
+
+> `krystxf/storydiff-ios` and `krystxf/storydiff-rn` moved here (since v2.5.0). To migrate,
+> replace `krystxf/storydiff-ios@v1` with `krystxf/storydiff/ios@v2` and
+> `krystxf/storydiff-rn@v1` with `krystxf/storydiff/react-native@v2`, and add the Swift package
+> from `https://github.com/krystxf/storydiff` instead of `…/storydiff-ios`. Inputs, statuses and
+> approval comments are unchanged.
+
 > Formerly `krystxf/storybook-vrt`. To migrate:
 >
 > 1. Replace `krystxf/storybook-vrt@…` with `krystxf/storydiff@…`.
@@ -115,5 +130,5 @@ Deleting (or editing out) an approval comment **revokes** it. Added/removed stor
 See the [demo PR](https://github.com/krystxf/storydiff-demo/pull/21)
 for before/after/diff comparisons and comment-based approvals.
 
-For React Native Storybook on iOS simulators and Android emulators, use
-[storydiff-rn](https://github.com/krystxf/storydiff-rn).
+[storydiff-demo](https://github.com/krystxf/storydiff-demo) runs all three actions: on a
+Next.js app (`apps/web`), an Expo app (`apps/native`) and a SwiftUI app (`apps/ios`).
