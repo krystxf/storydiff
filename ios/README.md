@@ -4,7 +4,7 @@ Visual regression for **SwiftUI** on an iOS simulator. You describe your views a
 
 This folder holds both halves: the `Storydiff` Swift package (stories, the capture test and an in-app story browser) and the GitHub Action that runs it, `krystxf/storydiff/ios`. The package's manifest is the repository's root [`Package.swift`](../Package.swift), because Swift Package Manager only reads one there.
 
-It is the SwiftUI member of the storydiff family. The [web action](../README.md) does the same for web Storybook and [`react-native/`](../react-native) for React Native Storybook. They all use the same comment, approval syntax and diffing, and can run in one repo because each reports under its own name (`storydiff`, `storydiff-rn`, `storydiff-ios`).
+It is the SwiftUI member of the storydiff family. The [web action](../README.md) does the same for web Storybook, [`android/`](../android) for Jetpack Compose and [`react-native/`](../react-native) for React Native Storybook. They all use the same comment, approval syntax and diffing, and can run in one repo because each reports under its own name (`storydiff`, `storydiff-ios`, `storydiff-android`, `storydiff-rn`).
 
 ## Requirements
 
