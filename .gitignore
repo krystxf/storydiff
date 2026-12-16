@@ -1,5 +1,10 @@
-/node_modules
 /.storydiff/
 /storybook-static
 *.log
 .DS_Store
+node_modules/
+# Swift package (Package.swift at the root, sources in ios/)
+.build/
+.swiftpm/
+xcuserdata/
+DerivedData/
