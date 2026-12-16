@@ -1,0 +1,26 @@
+name: Android libraries
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'jitpack.yml'
+      - '.github/workflows/android.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      # What JitPack runs for a tag, so a broken release shows up here first.
+      - run: ./gradlew :storydiff:publishToMavenLocal :storydiff-test:publishToMavenLocal --console=plain

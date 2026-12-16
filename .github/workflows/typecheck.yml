@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        action: [web, ios, react-native]
+        action: [web, ios, android, react-native]
     runs-on: ubuntu-latest
     defaults:
       run:
