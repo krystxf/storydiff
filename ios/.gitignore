@@ -1,0 +1,7 @@
+node_modules/
+.storydiff-ios/
+.build/
+.swiftpm/
+xcuserdata/
+DerivedData/
+.DS_Store
