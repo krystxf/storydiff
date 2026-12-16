@@ -1,0 +1,277 @@
+name: 'Storydiff for React Native'
+description: 'React Native Storybook visual regression on iOS and Android, posted inline on PRs'
+author: 'krystxf'
+branding:
+  icon: 'smartphone'
+  color: 'purple'
+
+# Two modes, used by two jobs (see the README for the workflow):
+#   capture  one platform per job (matrix): screenshots of the PR head and its base on an iOS
+#            simulator (macOS runner) or Android emulator (Linux runner), uploaded as an artifact.
+#   report   diffs every platform against its own base, posts the sticky PR comment and sets the
+#            `storydiff-rn` status. On approval comments it only re-evaluates the gate.
+
+inputs:
+  mode:
+    description: 'capture or report.'
+    required: true
+  platform:
+    description: 'capture: ios (macOS runner) or android (Linux runner).'
+    default: ''
+  start-command:
+    description: >
+      capture: starts Metro and opens the app on the device (run for head and base, with
+      STORYBOOK_ENABLED, STORYBOOK_DISABLE_UI and STORYBOOK_WS_HOST/PORT set).
+      Empty runs `npx expo start --<platform> --localhost --no-dev --minify`.
+    default: ''
+  working-directory:
+    description: 'capture: folder of the Expo app (its package.json and Storybook config), relative to the repository root. Use it for monorepos, e.g. apps/native.'
+    default: '.'
+  config-path:
+    description: 'capture: React Native Storybook config folder, relative to working-directory. A commit without it records no stories.'
+    default: '.rnstorybook'
+  ios-device:
+    description: 'capture: iOS simulator name, e.g. "iPhone 16". Empty picks the first iPhone on the newest runtime.'
+    default: ''
+  android-api-level:
+    description: 'capture: Android emulator API level.'
+    default: '34'
+  android-profile:
+    description: 'capture: Android emulator hardware profile (avdmanager list device).'
+    default: 'pixel_7'
+  themes:
+    description: 'capture: comma-separated device appearances to capture (light, dark).'
+    default: 'light,dark'
+  ws-port:
+    description: 'capture: port for the Storybook channel server the app connects to.'
+    default: '7007'
+  ready-timeout:
+    description: 'capture: seconds to wait for Metro to bundle and the app to connect (includes the Expo Go install).'
+    default: '600'
+  ignore-story-names:
+    description: 'capture: comma-separated, case-insensitive story-name substrings to skip (composite stories).'
+    default: 'All Variants'
+  min-diff-pixels:
+    description: 'report: ignore diffs smaller than this many pixels.'
+    default: '20'
+  pixelmatch-threshold:
+    description: 'report: per-pixel color tolerance (0–1, lower is stricter). Base and head come from the same device, so unchanged stories match exactly.'
+    default: '0.03'
+  attachment-token:
+    description: 'report: user token (PAT or OAuth) with repository push access; Actions GITHUB_TOKEN is unsupported for uploads.'
+    default: ''
+  github-token:
+    description: 'Token with pull-requests:write, statuses:write, actions:read.'
+    default: ${{ github.token }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Check inputs
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+        PLATFORM: ${{ inputs.platform }}
+      run: |
+        case "$MODE:$PLATFORM" in
+          capture:ios | capture:android | report:*) ;;
+          *) echo "::error::Set mode to 'capture' (with platform 'ios' or 'android') or 'report'."; exit 1 ;;
+        esac
+
+    # The action lives in the workspace, which the base capture checks out to another commit
+    # (where these scripts may differ or not exist yet). Run a copy from outside it.
+    - name: Copy action scripts
+      id: action
+      shell: bash
+      run: |
+        dir="$RUNNER_TEMP/storydiff-react-native"
+        rm -rf "$dir"
+        cp -R "${{ github.action_path }}" "$dir"
+        echo "dir=$dir" >> "$GITHUB_OUTPUT"
+        echo "label=$([ '${{ inputs.platform }}' = ios ] && echo iOS || echo Android)" >> "$GITHUB_OUTPUT"
+
+    - name: Install screenshot deps
+      if: github.event_name == 'pull_request'
+      shell: bash
+      run: |
+        cd "${{ steps.action.outputs.dir }}"
+        npm ci --omit=dev --no-audit --no-fund
+
+    # ---- capture: one platform, head + base ----
+    - name: Mark check as running
+      if: inputs.mode == 'capture' && github.event_name == 'pull_request'
+      shell: bash
+      env:
+        STATUS_TOKEN: ${{ inputs.github-token }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      run: node "${{ steps.action.outputs.dir }}/scripts/status.mts" pending "Taking ${{ steps.action.outputs.label }} screenshots…"
+
+    # Exported for capture-pr.sh, which the Android step runs inside the emulator action.
+    - name: Configure capture
+      if: inputs.mode == 'capture' && github.event_name == 'pull_request'
+      shell: bash
+      env:
+        STORYDIFF_ACTION_DIR: ${{ steps.action.outputs.dir }}
+        STORYDIFF_PLATFORM: ${{ inputs.platform }}
+        STORYDIFF_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        STORYDIFF_DEVICE: ${{ inputs.platform == 'ios' && inputs.ios-device || '' }}
+        STORYDIFF_START_COMMAND: ${{ inputs.start-command }}
+        STORYDIFF_APP_DIR: ${{ inputs.working-directory }}
+        STORYDIFF_CONFIG_PATH: ${{ inputs.config-path }}
+        STORYDIFF_THEMES: ${{ inputs.themes }}
+        STORYDIFF_WS_PORT: ${{ inputs.ws-port }}
+        STORYDIFF_READY_TIMEOUT: ${{ inputs.ready-timeout }}
+        STORYDIFF_IGNORE_STORY_NAMES: ${{ inputs.ignore-story-names }}
+      run: |
+        for name in STORYDIFF_ACTION_DIR STORYDIFF_PLATFORM STORYDIFF_BASE_SHA STORYDIFF_DEVICE STORYDIFF_START_COMMAND STORYDIFF_APP_DIR STORYDIFF_CONFIG_PATH \
+                    STORYDIFF_THEMES STORYDIFF_WS_PORT STORYDIFF_READY_TIMEOUT STORYDIFF_IGNORE_STORY_NAMES; do
+          value="${!name}"
+          if [[ "$value" == *$'\n'* ]]; then echo "::error::$name must be a single line"; exit 1; fi
+          echo "$name=$value" >> "$GITHUB_ENV"
+        done
+
+    - name: Capture iOS screenshots
+      if: inputs.mode == 'capture' && inputs.platform == 'ios' && github.event_name == 'pull_request'
+      shell: bash
+      run: bash "$STORYDIFF_ACTION_DIR/scripts/capture-pr.sh"
+
+    - name: Enable KVM
+      if: inputs.mode == 'capture' && inputs.platform == 'android' && github.event_name == 'pull_request' && runner.os == 'Linux'
+      shell: bash
+      run: |
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+        sudo udevadm control --reload-rules
+        sudo udevadm trigger --name-match=kvm
+
+    - name: Capture Android screenshots
+      if: inputs.mode == 'capture' && inputs.platform == 'android' && github.event_name == 'pull_request'
+      uses: reactivecircus/android-emulator-runner@v2
+      with:
+        api-level: ${{ inputs.android-api-level }}
+        target: google_apis
+        arch: x86_64
+        profile: ${{ inputs.android-profile }}
+        emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+        disable-animations: true
+        script: bash "$STORYDIFF_ACTION_DIR/scripts/capture-pr.sh"
+
+    - name: Upload captures
+      if: inputs.mode == 'capture' && github.event_name == 'pull_request'
+      uses: actions/upload-artifact@v4
+      with:
+        name: storydiff-rn-captures-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-${{ inputs.platform }}
+        path: .storydiff-rn/captures/${{ inputs.platform }}
+        retention-days: 1
+        overwrite: true
+
+    - name: Upload Metro logs
+      if: failure() && inputs.mode == 'capture' && github.event_name == 'pull_request'
+      uses: actions/upload-artifact@v4
+      with:
+        name: storydiff-rn-logs-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-${{ inputs.platform }}
+        path: |
+          .storydiff-rn/captures/${{ inputs.platform }}/*/metro.log
+          .storydiff-rn/captures/${{ inputs.platform }}/*/failure.png
+          .storydiff-rn/captures/${{ inputs.platform }}/*/crash-*
+        if-no-files-found: ignore
+        overwrite: true
+
+    # Without this, a failed or cancelled run would leave the status pending forever.
+    - name: Mark check as failed
+      if: (failure() || cancelled()) && inputs.mode == 'capture' && github.event_name == 'pull_request'
+      shell: bash
+      env:
+        STATUS_TOKEN: ${{ inputs.github-token }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      run: node "${{ steps.action.outputs.dir }}/scripts/status.mts" error "${{ steps.action.outputs.label }} screenshots did not finish. Open the run for details."
+
+    # ---- report: diff every platform against its own base, comment, status ----
+    - name: Download captures
+      if: inputs.mode == 'report' && github.event_name == 'pull_request'
+      uses: actions/download-artifact@v4
+      with:
+        pattern: storydiff-rn-captures-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-*
+        path: .storydiff-rn/downloads
+
+    - name: Diff
+      if: inputs.mode == 'report' && github.event_name == 'pull_request'
+      shell: bash
+      env:
+        MIN_DIFF_PIXELS: ${{ inputs.min-diff-pixels }}
+        PIXELMATCH_THRESHOLD: ${{ inputs.pixelmatch-threshold }}
+        NODE_OPTIONS: --disable-warning=ExperimentalWarning
+      run: |
+        set -euo pipefail
+        mkdir -p .storydiff-rn/captures
+        # storydiff-rn-captures-<pr>-<sha>-<platform> -> .storydiff-rn/captures/<platform>
+        for dir in .storydiff-rn/downloads/storydiff-rn-captures-*; do mv "$dir" ".storydiff-rn/captures/${dir##*-}"; done
+        node "${{ steps.action.outputs.dir }}/scripts/diff.mts" --captures .storydiff-rn/captures --out .storydiff-rn/out
+
+    - name: Upload screenshot attachments
+      if: inputs.mode == 'report' && github.event_name == 'pull_request'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.attachment-token }}
+        STATUS_TOKEN: ${{ inputs.github-token }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+      run: node "${{ steps.action.outputs.dir }}/scripts/publish-attachments.mts"
+
+    - name: Save report for approval checks
+      if: inputs.mode == 'report' && github.event_name == 'pull_request'
+      uses: actions/upload-artifact@v4
+      with:
+        name: storydiff-rn-report-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+        path: .storydiff-rn/out/report.json
+        overwrite: true
+
+    - name: Comment & set status
+      id: evaluate
+      if: inputs.mode == 'report' && github.event_name == 'pull_request'
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        NODE_OPTIONS: --disable-warning=ExperimentalWarning
+      run: node "${{ steps.action.outputs.dir }}/scripts/evaluate.mts"
+
+    - name: Remove temporary upload comments
+      if: always() && inputs.mode == 'report' && github.event_name == 'pull_request' # also after a failed or cancelled upload
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.attachment-token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+      run: node "${{ steps.action.outputs.dir }}/scripts/publish-attachments.mts" --cleanup
+
+    # Skipped once the report step has set the final status, so a cleanup error cannot overwrite it.
+    - name: Mark check as failed
+      if: (failure() || cancelled()) && inputs.mode == 'report' && github.event_name == 'pull_request' && steps.evaluate.outcome != 'success'
+      shell: bash
+      env:
+        STATUS_TOKEN: ${{ inputs.github-token }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      run: node "${{ steps.action.outputs.dir }}/scripts/status.mts" error "Storydiff did not finish. Open the run for details."
+
+    # ---- issue_comment: re-evaluate the approval gate (no re-screenshot) ----
+    - name: Re-evaluate approvals
+      if: inputs.mode == 'report' && github.event_name == 'issue_comment'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        PR_NUMBER: ${{ github.event.issue.number }}
+        NODE_OPTIONS: --disable-warning=ExperimentalWarning
+      run: |
+        set -euo pipefail
+        HEAD_SHA=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .head.sha)
+        ARTIFACT_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=storydiff-rn-report-${PR_NUMBER}-${HEAD_SHA}&per_page=100" \
+          --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | last | .id // empty')
+        if [ -n "$ARTIFACT_ID" ]; then
+          mkdir -p .storydiff-rn/out
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > .storydiff-rn/report.zip
+          unzip -oq .storydiff-rn/report.zip -d .storydiff-rn/out
+          HEAD_SHA="$HEAD_SHA" node "${{ steps.action.outputs.dir }}/scripts/evaluate.mts"
+        else
+          echo "No retained report for PR ${PR_NUMBER} at ${HEAD_SHA}; rerun storydiff-rn to evaluate approvals."
+        fi
