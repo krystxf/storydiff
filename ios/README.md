@@ -178,7 +178,7 @@ An approval covers both themes. Deleting the comment, or editing the line out, r
 
 [storydiff-demo](https://github.com/krystxf/storydiff-demo) has a SwiftUI app in `apps/ios` (`StorydiffDemo.xcodeproj`) that mirrors the components of its Expo app (`apps/native`), each with stories. Run the app to browse them in `StoryBrowser`.
 
-Its [`storydiff-ios.yml`](https://github.com/krystxf/storydiff-demo/blob/main/.github/workflows/storydiff-ios.yml) workflow runs this action on the demo for every PR that touches `apps/ios`. To check an unreleased change to the action, point that workflow's `uses:` at your branch, e.g. `krystxf/storydiff/ios@my-branch`.
+Its [`storydiff-ios.yml`](https://github.com/krystxf/storydiff-demo/blob/main/.github/workflows/storydiff-ios.yml) workflow runs this action on the demo for every PR that touches `apps/ios`. [This PR](https://github.com/krystxf/storydiff-demo/pull/29) changes some components and shows the resulting comment. To check an unreleased change to the action, point that workflow's `uses:` at your branch, e.g. `krystxf/storydiff/ios@my-branch`.
 
 ## Notes
 
