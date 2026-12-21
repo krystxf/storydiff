@@ -25,11 +25,6 @@
     { id: 'overlay', label: 'Overlay', tip: 'Overlay after on before' },
     { id: 'diff', label: 'Differences', tip: 'Show the differences' },
   ];
-  const BACKDROPS = [
-    { id: 'checker', label: 'Checkerboard' },
-    { id: 'light', label: 'Light' },
-    { id: 'dark', label: 'Dark' },
-  ];
   const SEEDS = [
     { label: 'Violet', hue: 275 },
     { label: 'Ocean', hue: 235 },
@@ -147,7 +142,6 @@
     query: '',
     key: /** @type {string | null} */ (null),
     mode: 'side',
-    backdrop: store.get('backdrop') || 'checker',
     opacity: 50,
     split: 0.5,
     fit: true,
@@ -603,7 +597,6 @@
   function renderStage(swap) {
     const item = current();
     stage.className = 'stage';
-    stage.dataset.backdrop = state.backdrop;
     if (!item) {
       stage.classList.add('stage-empty');
       stage.replaceChildren(
@@ -670,22 +663,27 @@
     applyTransform();
   }
 
-  /** The view may not wander off the story. A story smaller than the pane stays wholly inside it;
-   *  a larger one can be moved until its edge, plus the same margin fit() leaves, and no further. */
+  /** No free roaming: along each axis where the story fits in the pane it stays centred; where it is
+   *  larger (zoomed in), it moves only as far as its edge plus the margin fit() leaves. */
+  let pannable = false;
   function clampPosition() {
     const p = firstPane();
     if (!p) return;
     const pad = Math.min(40, p.clientWidth * 0.06);
+    pannable = false;
     const axis = (at, size, room) => {
-      const [low, high] = size + pad * 2 <= room ? [pad, room - size - pad] : [room - size - pad, pad];
-      return Math.min(Math.max(at, low), high);
+      if (size + pad * 2 <= room) return (room - size) / 2;
+      pannable = true;
+      return Math.min(Math.max(at, room - size - pad), pad);
     };
     state.x = axis(state.x, canvasSize.w * state.zoom, p.clientWidth);
     state.y = axis(state.y, canvasSize.h * state.zoom, p.clientHeight);
   }
 
   function applyTransform() {
-    if (!state.fit) clampPosition(); // fit() centres the story, which is always allowed
+    if (state.fit) pannable = false; // fit() centres the story
+    else clampPosition();
+    stage.classList.toggle('pannable', pannable);
     for (const c of stage.querySelectorAll('.canvas')) {
       c.style.transform = `translate(${state.x}px, ${state.y}px) scale(${state.zoom})`;
       c.style.setProperty('--zoom', String(state.zoom));
@@ -722,13 +720,6 @@
     $('opacity-value').textContent = `${value}%`;
     const after = stage.querySelector('.layer-after');
     if (after) after.style.opacity = state.mode === 'overlay' ? String(value / 100) : '';
-  }
-
-  function setBackdrop(id) {
-    state.backdrop = id;
-    store.set('backdrop', id);
-    stage.dataset.backdrop = id;
-    for (const b of $('backdrops').children) b.setAttribute('aria-pressed', String(b.dataset.backdrop === id));
   }
 
   function setSplit(clientX) {
@@ -855,7 +846,7 @@
       if (e.ctrlKey || e.metaKey) {
         const p = (e.target.closest('.pane') || firstPane()).getBoundingClientRect();
         zoomTo(state.zoom * Math.exp(-e.deltaY * 0.01), e.clientX - p.left, e.clientY - p.top);
-      } else {
+      } else if (pannable) {
         state.x -= e.deltaX;
         state.y -= e.deltaY;
         state.fit = false;
@@ -1120,7 +1111,6 @@
     add('View', app.classList.contains('focused') ? 'Show the story list' : 'Hide the story list', toggleFocus, { hint: 'F', keywords: 'focus fullscreen big sidebar' });
     if (item && item.status !== 'unchanged' && hasSnapshots(item, state.mode)) {
     }
-    for (const b of BACKDROPS) add('View', `${b.label} backdrop`, () => setBackdrop(b.id), { keywords: 'background' });
     if (item && item.status === 'changed' && meta.approvals) add('View', 'Copy the approval comment', copyApproval, { keywords: 'approve' });
     for (const s of SEEDS) add('Color', s.label, () => setSeed(s.hue), { keywords: 'theme palette seed', tone: `oklch(60% 0.17 ${s.hue})` });
     for (const i of browsable) {
@@ -1239,11 +1229,6 @@
   }
 
   $('modes').replaceChildren(...MODES.map((m, n) => h('button', { type: 'button', 'data-mode': m.id, 'aria-pressed': 'false', 'data-tip': m.tip, 'data-keys': String(n + 1), onclick: () => setMode(m.id) }, m.label)));
-  $('backdrops').replaceChildren(
-    ...BACKDROPS.map((b) =>
-      h('button', { type: 'button', 'data-backdrop': b.id, 'aria-pressed': String(b.id === state.backdrop), 'aria-label': `${b.label} backdrop`, 'data-tip': `${b.label} backdrop`, onclick: () => setBackdrop(b.id) }, h('span', { class: `swatch ${b.id}` })),
-    ),
-  );
   $('prev').addEventListener('click', () => step(-1));
   $('next').addEventListener('click', () => step(1));
   $('zoom-in').addEventListener('click', () => zoomTo(state.zoom * 1.5));
