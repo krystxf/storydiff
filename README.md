@@ -85,16 +85,31 @@ approved.
 
 Each run also uploads `storydiff-report.html` as a workflow artifact, linked from the report
 comment and the run summary. It is one self-contained file: a story list next to a compare
-view with side by side, swipe, overlay with opacity and the differences, zoom and pan, and a
+view. The list is a tree like Storybook's (folder, component, story); click a heading to collapse
+or expand it (the choice is kept in your browser), and the folders in a story's title are buttons that
+scroll the list to them. Each story has one row, however many themes it was captured in; pick the
+theme in the select above the story (or press <kbd>T</kbd>), and <kbd>J</kbd>/<kbd>K</kbd> step between stories keeping the
+theme. The header shows the result, how many pixels differ and the accessibility issues, and the
+canvas takes the story's own page background. The compare view has **2 up** (key <kbd>1</kbd>, before on the left, after on the right), **1 up**
+(<kbd>2</kbd>, only the new version; hold <kbd>B</kbd> to see the old one), **Swipe** (<kbd>3</kbd>)
+and **Overlay** with opacity (<kbd>4</kbd>), a story opens at actual size (100%, never scaled up) and scrolls when it is larger than the pane, with
+scrollbars; zoom in to 200% or 400% with <kbd>+</kbd>, or out to **Fit** (offered only for a story larger than
+the pane) with <kbd>−</kbd>, and back to 100% with <kbd>0</kbd>; and a
 command menu (<kbd>⌘K</kbd> / <kbd>Ctrl K</kbd>) to filter, switch views and jump to a story.
 
-- **Viewed marks.** Press <kbd>V</kbd> to mark a story as viewed and <kbd>N</kbd> for the next one
-  you have not. The marks are a private note: they are kept in your browser's storage, sent
+- **Diff, Focus and Flash.** Three buttons above the new version, like Chromatic's. **Diff**
+  (<kbd>D</kbd>, on by default and remembered) paints the changed pixels in bright green over the
+  new version. **Focus** (<kbd>X</kbd>, crosshair) dims everything except the areas that changed.
+  **Flash** (<kbd>S</kbd>, lightning) alternates the highlight between green and purple, about five
+  times a second (once a second with reduced motion), and turns Diff on. They apply to changed
+  stories in every view.
+- **Viewed marks.** Press <kbd>V</kbd> to mark a capture (a story in one theme) as viewed and <kbd>N</kbd> for the next one
+  you have not. A row counts as viewed when every theme that changed is. The marks are a private note: they are kept in your browser's storage, sent
   nowhere, and approve nothing. A mark ends when the story changes again.
 - **Rendered stories.** Every story, unchanged ones included, is shown as the real component: a
   static snapshot of its DOM and CSS (fonts and images inlined), crisp at any zoom, with
   selectable text and `:hover` styles. No JavaScript runs in it. The screenshots and the pixel
-  diff are still what is checked and approved; the Differences view shows that diff.
+  diff are still what is checked and approved; the Diff button shows that diff over the new version.
 - **Size.** The screenshots are embedded as lossless WebP, about half the size of the PNGs with
   the same pixels. This uses the optional `sharp` package; without it the report keeps PNG.
 
@@ -155,13 +170,18 @@ npx storydiff-cli --review
 
 It compares your working tree with the default branch, which is what the pull request will show,
 serves the report on `127.0.0.1` (a free port, or `--port`), opens it in your browser and waits.
-Decide each changed, added and removed story on its own:
+Decide each changed, added and removed story on its own. A story is captured once per theme, and
+each theme is a decision of its own: the buttons act on the theme on screen, and the theme menu
+marks the themes still to decide with a dot (red for a rejected one).
 
-- **Approve** (key `V`) accepts the change. "Approve all" approves every story that is still
+- **Approve** (key `V`) accepts the change. "Approve all" approves every change that is still
   undecided.
 - **Reject** (key `R`) opens a dialog for what is wrong. The reason is optional. Pressing the
-  button again on a rejected story lets you edit the reason or withdraw the rejection.
-- After each decision the report moves on to the next undecided story (`N` does the same).
+  button again on a rejected change lets you edit the reason or withdraw the rejection.
+- After each decision the report moves on to the next undecided change: the story's other theme
+  first, then the next story. `N` goes to the next undecided change at any time.
+- In the list a story reads **Approved** once all its themes are approved, and **Rejected** as soon
+  as one is rejected. The counts (`3 of 9 decided`) are of changes, one per story and theme.
 
 The command ends when every change is approved (exit code **0**, it prints `All N changes
 approved` and the list of approvals), or when you press **Submit review**. Submit works at any
@@ -205,7 +225,10 @@ The server only answers requests for its own address and only changes decisions 
 carry a random token of that run, so other websites open in your browser cannot approve anything.
 
 **Interactive stories.** Served by the CLI, the report can show the real stories instead of
-static snapshots: the "Live" button (key `L`) in the toolbar switches between the two. The built
+static snapshots: the play button (key `L`) in the toolbar switches between the two. A live story
+sits in the compare view as its snapshot does, at the snapshot's size and on its page background,
+with the Diff, Focus and Flash layers over it, in every mode and at every zoom. Only the outlines
+of accessibility issues need the snapshot, so they are not drawn on a live story. The built
 Storybooks of your working tree and of the base commit are served on a second local port (another
 origin than the report, so story code cannot reach the review). The base build is kept next to the
 cached screenshots (`.storydiff/cache/<commit>-<themes>/storybook`), which adds the size of one
@@ -326,7 +349,8 @@ The repository is an npm workspace run with [Turborepo](https://turborepo.com):
 |---|---|
 | `/` (`action.yml`, `scripts/`) | The web action and the `storydiff-cli` npm package. |
 | `ios/`, `android/`, `react-native/` | The other actions. Each installs from its own lockfile at run time, so they are not workspace members. |
-| `apps/site` | The website (Astro), published to GitHub Pages. |
+| `apps/github-pages` | The website (Astro), published to GitHub Pages. |
+| `packages/ui` | The design shared by the report and the website: color tokens, film grain, shapes (plain CSS and JS). |
 | `test/` | End-to-end tests; `test/react` is a real React Storybook used as a fixture. |
 
 ```sh

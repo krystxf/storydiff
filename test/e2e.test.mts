@@ -29,6 +29,8 @@ interface FixtureStory {
   height: number;
   color: string;
   darkColor?: string;
+  page?: string;
+  darkPage?: string;
   dot?: number;
   overflow?: number;
   a11y?: 'img' | 'button';
@@ -41,7 +43,7 @@ const BASE: FixtureStory[] = [
   { id: 'button--all-variants', title: 'UI/Button', name: 'All Variants', width: 400, height: 40, color: '#ff0000' },
   { id: 'card--default', title: 'UI/Card', name: 'Default', width: 300, height: 100, color: '#00aa00' },
   { id: 'badge--tiny', title: 'UI/Badge', name: 'Tiny', width: 100, height: 20, color: '#ffcc00' },
-  { id: 'switch--on', title: 'UI/Switch', name: 'On', width: 64, height: 32, color: '#2222ff', darkColor: '#111111' },
+  { id: 'switch--on', title: 'UI/Switch', name: 'On', width: 64, height: 32, color: '#2222ff', darkColor: '#111111', page: '#f0f0f0', darkPage: '#202020' },
   { id: 'legacy--old', title: 'UI/Legacy', name: 'Old', width: 80, height: 80, color: '#aa00aa', a11y: 'img' },
 ];
 // …and what the pull request does to them.
@@ -438,6 +440,16 @@ describe('capture → diff → reports', () => {
         await tap();
         await page.waitForFunction((z) => parseInt(document.querySelector('#zoom-value')!.textContent!, 10) !== z, pinched);
         assert.notEqual(await zoom(), pinched);
+        assert.equal(await page.locator('#zoom-value').innerText(), '100%'); // a wide story opens at actual size and scrolls
+
+        // Pinch in: down to Fit, and no further.
+        for (let n = 0; n < 2; n++) {
+          await page.waitForTimeout(400); // not a double tap
+          await touch('touchStart', [{ x: 100, y: cy }, { x: 290, y: cy }]);
+          for (let k = 1; k <= 8; k++) await touch('touchMove', [{ x: 100 + k * 11, y: cy }, { x: 290 - k * 11, y: cy }]);
+          await touch('touchEnd', []);
+        }
+        assert.equal(await page.locator('#zoom-value').innerText(), 'Fit');
         await context.close();
       });
 
@@ -487,43 +499,45 @@ describe('capture → diff → reports', () => {
       });
       after(() => browser.close());
 
-      it('opens on the first changed story, side by side', async () => {
-        assert.equal(await text('#story-title'), 'UI/Button › Primary');
-        assert.equal(await text('#position'), '1 of 14');
-        assert.match(await text('#story-facts'), /Changed\s+dark theme\s+32,000 px differ \(15\.63%\)\s+1280 × 40/);
+      it('opens on the first changed story, in 2 up', async () => {
+        assert.equal(await text('#story-title'), 'UI / Button › Primary');
+        assert.equal(await text('#position'), '1 of 7'); // stories, not captures: each is in two themes
         assert.equal(await page.locator('#stage .pane').count(), 2);
         assert.equal(await text('#approve-text'), 'approve changes UI/Button › Primary');
+        assert.equal(await text('h1'), 'storydiff');
+        assert.match(await text('#story-facts'), /^Changed\s+32,000 px differ \(15\.63%\)$/); // no theme, no sizes
       });
 
       it('shows the story name as text, not as markup', async () => {
-        assert.equal(await page.locator('.row .name', { hasText: 'New <b>&' }).count(), 2);
+        assert.equal(await page.locator('.row .name', { hasText: 'New <b>&' }).count(), 1); // one row for both themes
         assert.equal(await page.locator('.row b').count(), 0);
       });
 
       it('filters by result from the tally', async () => {
         assert.deepEqual(await page.locator('#tally .count').allInnerTexts(), ['5', '2', '2', '5']);
         await page.click('#tally button[data-status="added"]');
-        assert.equal(await page.locator('.row').count(), 2);
-        assert.equal(await text('#story-title'), 'UI/Tooltip › New <b>&');
+        assert.equal(await page.locator('.row').count(), 1);
+        assert.equal(await text('#story-title'), 'UI / Tooltip › New <b>&');
         assert.equal(await page.locator('#modes').isHidden(), true); // nothing to compare a new story with
         await page.click('#tally button[data-status="added"]'); // again: back to all
-        assert.equal(await page.locator('.row').count(), 14); // every story, unchanged ones included
+        assert.equal(await page.locator('.row').count(), 7); // every story, unchanged ones included
       });
 
       it('finds a story by name', async () => {
         await page.fill('#search', 'switch');
-        assert.equal(await page.locator('.row').count(), 2); // dark (changed) and light (unchanged)
-        assert.equal(await text('#story-title'), 'UI/Switch › On');
+        assert.equal(await page.locator('.row').count(), 1); // one row: dark (changed) and light (unchanged) are its themes
+        assert.equal(await text('#story-title'), 'UI / Switch › On');
         await page.fill('#search', '');
       });
 
       it('moves between stories and compare modes from the keyboard', async () => {
         await page.click('.row >> nth=0');
         await page.keyboard.press('j');
-        assert.equal(await text('#position'), '2 of 14');
+        assert.equal(await text('#position'), '2 of 7');
         await page.keyboard.press('k');
-        assert.equal(await text('#position'), '1 of 14');
-        await page.keyboard.press('3');
+        assert.equal(await text('#position'), '1 of 7');
+        assert.deepEqual(await page.locator('#modes button').allInnerTexts(), ['2 up', '1 up', 'Swipe', 'Overlay']);
+        await page.keyboard.press('4');
         assert.equal(await pressed('#modes [data-mode="overlay"]'), 'true');
         assert.equal(await page.locator('#stage .pane').count(), 1);
         assert.match(page.url(), /#button--primary__dark:overlay$/);
@@ -546,7 +560,7 @@ describe('capture → diff → reports', () => {
       });
 
       it('swipes between before and after', async () => {
-        await page.keyboard.press('2');
+        await page.keyboard.press('3');
         const clip = (): Promise<string> => page.locator('#stage .layer-after').evaluate((el) => (el as HTMLElement).style.clipPath);
         assert.equal(await clip(), 'inset(0px 0px 0px 640px)'); // the middle of a 1280px wide screenshot
         await page.locator('#stage .divider').focus();
@@ -554,7 +568,7 @@ describe('capture → diff → reports', () => {
         assert.equal(await clip(), 'inset(0px 0px 0px 614.4px)');
       });
 
-      it('zooms in and fits again', async () => {
+      it('zooms in, and back to actual size', async () => {
         const fitted = await text('#zoom-value');
         await page.keyboard.press('+');
         assert.notEqual(await text('#zoom-value'), fitted);
@@ -570,41 +584,53 @@ describe('capture → diff → reports', () => {
         };
         await run('removed');
         assert.equal(await pressed('#tally button[data-status="removed"]'), 'true');
-        assert.equal(await text('#story-title'), 'UI/Legacy › Old');
+        assert.equal(await text('#story-title'), 'UI / Legacy › Old');
         assert.equal(await page.locator('#palette').evaluate((el) => (el as HTMLDialogElement).open), false);
         await run('all stories');
-        assert.equal(await page.locator('.row').count(), 14);
+        assert.equal(await page.locator('.row').count(), 7);
         await run('card light');
-        assert.equal(await text('#story-title'), 'UI/Card › Default');
-        await run('differences');
-        assert.equal(await pressed('#modes [data-mode="diff"]'), 'true');
+        assert.equal(await text('#story-title'), 'UI / Card › Default');
+        assert.equal(await pressed('#diff-toggle'), 'true');
+        await run('changed pixels');
+        assert.equal(await pressed('#diff-toggle'), 'false');
+        await run('changed pixels');
+        assert.equal(await pressed('#diff-toggle'), 'true');
         await run('unchanged');
-        assert.equal(await page.locator('.row').count(), 5);
+        assert.equal(await page.locator('.row').count(), 3); // Ghost, Badge and Switch (light)
         assert.equal(await page.locator('.unchanged-list li').count(), 0); // all have a snapshot
         await run('switch on'); // the Stories group lists unchanged stories too
-        assert.match(await text('#story-title'), /UI\/Switch › On/);
+        assert.match(await text('#story-title'), /UI \/ Switch › On/);
       });
 
       it('marks stories as viewed, for this browser only', async () => {
         await page.goto(`file://${file}`);
         await page.reload();
-        assert.equal(await text('#progress-text'), '0 of 9 viewed');
+        assert.equal(await text('#progress-text'), '0 of 9 viewed'); // captures: story x theme
         assert.match(await text('#progress-note'), /saved in this browser only.*do not approve/i);
         assert.equal(await pressed('#viewed'), 'false');
         await page.keyboard.press('v');
         assert.equal(await pressed('#viewed'), 'true');
         assert.equal(await text('#progress-text'), '1 of 9 viewed');
-        assert.match(await text('.row[aria-current="true"] .sub'), /^Viewed · dark/);
-        await page.keyboard.press('n'); // the next one that is not viewed
-        assert.equal(await text('#position'), '2 of 14');
+        // The story has two themes to look at and only one is viewed: its row is not viewed yet.
+        assert.equal(await page.locator('.row[data-viewed]').count(), 0);
+        assert.match(await text('.row[aria-current="true"] .sub'), /^dark \+ light · /);
+        await page.keyboard.press('t'); // the other theme of the same story
+        assert.equal(await page.locator('#themes').getAttribute('data-value'), 'light');
+        assert.equal(await pressed('#viewed'), 'false'); // a mark belongs to a capture
         await page.locator('#viewed').click();
-        assert.equal(await page.locator('.row[data-viewed]').count(), 2);
+        assert.equal(await page.locator('.row[data-viewed]').count(), 1);
+        assert.match(await text('.row[aria-current="true"] .sub'), /^Viewed · dark \+ light/);
+        await page.keyboard.press('n'); // the next one that is not viewed: not Primary again
+        assert.equal(await text('#story-title'), 'UI / Card › Default');
 
         await page.reload(); // the marks are still there
         assert.equal(await text('#progress-text'), '2 of 9 viewed');
-        assert.equal(await page.locator('.row[data-viewed]').count(), 2);
-        await page.keyboard.press('v'); // the link reopened story 2: take its mark back
-        assert.equal(await text('#progress-text'), '1 of 9 viewed');
+        assert.equal(await page.locator('.row[data-viewed]').count(), 1);
+        assert.equal(await text('#story-title'), 'UI / Card › Default'); // the link reopened Card
+        await page.keyboard.press('v');
+        assert.equal(await text('#progress-text'), '3 of 9 viewed');
+        await page.keyboard.press('v'); // and takes its mark back
+        assert.equal(await text('#progress-text'), '2 of 9 viewed');
         await page.locator('#clear-viewed').click();
         assert.equal(await text('#progress-text'), '0 of 9 viewed');
         assert.equal(await page.locator('#clear-viewed').isHidden(), true);
@@ -616,7 +642,7 @@ describe('capture → diff → reports', () => {
         await page.locator('#modes [data-mode="overlay"]').hover();
         await tip.waitFor({ state: 'visible' });
         assert.ok((await tip.innerText()).includes('Overlay'));
-        assert.equal(await tip.locator('kbd').innerText(), '3');
+        assert.equal(await tip.locator('kbd').innerText(), '4');
         await page.locator('#viewed').hover();
         await page.waitForFunction(() => document.querySelector('[role="tooltip"]')?.textContent?.includes('Mark as viewed'));
         await tip.waitFor({ state: 'visible' });
@@ -630,7 +656,7 @@ describe('capture → diff → reports', () => {
         assert.equal(await page.locator('#app [title]').count(), 0);
       });
 
-      it('shows the rendered stories, and the pixel diff in the differences view', async () => {
+      it('shows the rendered stories in every mode', async () => {
         await page.goto(`file://${file}`);
         await page.reload();
         const stage = page.locator('#stage');
@@ -648,13 +674,13 @@ describe('capture → diff → reports', () => {
         const red = page.frameLocator('#stage iframe').first().locator('#storybook-root > div');
         await red.waitFor();
         assert.equal(await red.evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(255, 0, 0)');
-        // The same keys keep working in the other modes; the differences view is always pixels.
-        await page.keyboard.press('3');
-        assert.equal(await stage.locator('iframe').count(), 2);
-        assert.equal(await stage.locator('.pane').count(), 1);
-        await page.keyboard.press('4');
-        assert.equal(await stage.locator('iframe').count(), 0);
-        assert.ok((await stage.locator('img').count()) > 0);
+        // The same keys keep working in the other modes, which show the stories rendered too.
+        for (const key of ['2', '3', '4']) {
+          await page.keyboard.press(key);
+          assert.equal(await stage.locator('iframe').count(), 2);
+          assert.equal(await stage.locator('.pane').count(), 1);
+        }
+        assert.equal(await stage.locator('img').count(), 0);
         await page.keyboard.press('1');
         assert.equal(await stage.locator('iframe').count(), 2);
         await page.keyboard.press('r'); // R does nothing now
@@ -697,38 +723,37 @@ describe('capture → diff → reports', () => {
         await page.goto(`file://${file}`);
         await page.reload();
         await page.click('#tally button[data-status="unchanged"]');
-        assert.equal(await page.locator('.row').count(), 5);
-        // No screenshot is kept for them: the thumbnail is the rendered story, scaled down, with no scripts.
-        assert.equal(await page.locator('.row[data-status="unchanged"] img').count(), 0);
-        const thumb = page.locator('.row[data-status="unchanged"] .thumb iframe').first();
-        await thumb.waitFor();
-        assert.equal(await thumb.getAttribute('sandbox'), '');
-        assert.doesNotMatch((await thumb.getAttribute('srcdoc'))!, /<script/i);
-        assert.equal(await text('#position'), '1 of 5');
+        assert.equal(await page.locator('.row').count(), 3); // Ghost, Badge and Switch (light)
+        // Rows have no preview: no thumbnail and no frame in the list.
+        assert.equal(await page.locator('#list img, #list iframe, #list .thumb').count(), 0);
+        assert.equal(await text('#position'), '1 of 3');
         assert.match(await text('#story-facts'), /Unchanged/);
         assert.equal(await page.locator('#stage iframe').count(), 1);
         assert.equal(await page.locator('#stage img').count(), 0);
         assert.equal(await page.locator('#viewed').isHidden(), true);
         assert.equal(await page.locator('#modes').isHidden(), true);
         const first = page.url();
-        assert.equal(await page.locator('#stage iframe').count(), 1);
         await page.keyboard.press('j');
-        assert.equal(await text('#position'), '2 of 5');
+        assert.equal(await text('#position'), '2 of 3');
         assert.notEqual(page.url(), first);
         assert.equal(await page.locator('#stage iframe').count(), 1);
         assert.equal(await text('#progress-text'), '0 of 9 viewed'); // progress is for what changed
       });
 
-      it('keeps the story in place, and lets a zoomed-in story move only up to its edges', async () => {
+      it('opens at 100%, keeps a story that fits in place, and limits the zoom to the stops', async () => {
         await page.goto(`file://${file}`);
         await page.reload();
-        assert.equal(await page.locator('#backdrops').count(), 0); // no background switcher
+        await page.keyboard.press('f'); // hide the list: the pane is then wide enough for the 1280px story
+        await page.keyboard.press('2'); // 1 up
+        await page.waitForTimeout(600);
+        assert.equal(await text('#zoom-value'), '100%');
+        assert.equal(await page.locator('#zoom-out').isDisabled(), true); // it fits: nothing below 100%
         const pane = page.locator('#stage .pane').first();
         const box = (await pane.boundingBox())!;
         const canvas = page.locator('#stage .canvas').first();
         const drag = async (dx: number, dy: number): Promise<void> => {
-          // From the pane's corner, so the drag starts on the stage and not on a rendered frame.
-          const [x, y] = [box.x + box.width - 6, box.y + box.height - 6];
+          // From the top of the pane, so the drag starts on the stage and not on a rendered frame.
+          const [x, y] = [box.x + box.width / 2, box.y + 20];
           await page.mouse.move(x, y);
           await page.mouse.down();
           await page.mouse.move(x + dx, y + dy, { steps: 4 });
@@ -738,16 +763,23 @@ describe('capture → diff → reports', () => {
         const wheel = (dx: number, dy: number) =>
           page.locator('#stage').evaluate((el, [x, y]) => el.dispatchEvent(new WheelEvent('wheel', { deltaX: x, deltaY: y, bubbles: true, cancelable: true })), [dx, dy]);
 
-        // Fitted, the story cannot be moved at all. (Wait for its frame to load and be measured first.)
-        await page.waitForTimeout(600);
-        const fitted = (await canvas.boundingBox())!;
+        // At 100% the story is centred at its actual size (1280 × 40), and cannot be moved.
+        const actual = (await canvas.boundingBox())!;
+        assert.equal(Math.round(actual.width), 1280);
+        assert.ok(Math.abs(actual.x - box.x - (box.width - 1280) / 2) < 1, 'centred');
         assert.equal(await page.locator('#stage.pannable').count(), 0);
         await drag(-300, -200);
         await wheel(300, 300);
-        assert.deepEqual(await canvas.boundingBox(), fitted);
+        assert.deepEqual(await canvas.boundingBox(), actual);
 
-        // Zoomed in, it moves, but its edge stops inside the pane.
-        for (let n = 0; n < 5; n++) await page.keyboard.press('+');
+        // 200%, then 400%, and no further; it moves only up to its edges.
+        await page.keyboard.press('+');
+        assert.equal(await text('#zoom-value'), '200%');
+        await page.keyboard.press('+');
+        assert.equal(await text('#zoom-value'), '400%');
+        assert.equal(await page.locator('#zoom-in').isDisabled(), true);
+        await page.keyboard.press('+');
+        assert.equal(await text('#zoom-value'), '400%');
         assert.equal(await page.locator('#stage.pannable').count(), 1);
         const zoomed = (await canvas.boundingBox())!;
         await drag(-5000, 0);
@@ -757,14 +789,231 @@ describe('capture → diff → reports', () => {
         await wheel(-9000, 0);
         const right = (await canvas.boundingBox())!;
         assert.ok(right.x >= box.x && right.x < box.x + 60, `left edge ${right.x} stops at the pane's ${box.x}`);
+        await page.keyboard.press('-');
+        assert.equal(await text('#zoom-value'), '200%');
+        await page.keyboard.press('0');
+        assert.equal(await text('#zoom-value'), '100%');
+        await page.keyboard.press('f'); // the list again
+        await page.keyboard.press('1');
+      });
+
+      it('offers Fit for a story wider than the pane, and no zoom below it', async () => {
+        await page.goto(`file://${file}#button--primary__dark`);
+        await page.reload();
+        await page.waitForTimeout(600);
+        assert.equal(await text('#zoom-value'), '100%'); // 1280px in a pane of about 640: it scrolls
+        assert.equal(await page.locator('#stage.pannable').count(), 1);
+        const canvas = (await page.locator('#stage .canvas').first().boundingBox())!;
+        assert.equal(Math.round(canvas.width), 1280);
+        await page.keyboard.press('-');
+        assert.equal(await text('#zoom-value'), 'Fit');
+        assert.equal(await page.locator('#zoom-out').isDisabled(), true);
+        assert.equal(await page.locator('#stage.pannable').count(), 0);
+        await page.keyboard.press('-');
+        assert.equal(await text('#zoom-value'), 'Fit');
+        await page.keyboard.press('+');
+        assert.equal(await text('#zoom-value'), '100%');
+        await page.keyboard.press('-');
+        await page.keyboard.press('0'); // back to actual size
+        assert.equal(await text('#zoom-value'), '100%');
+        // Ctrl-wheel stays within [Fit, 400%].
+        const ctrlWheel = (dy: number) => page.locator('#stage').evaluate((el, d) => el.dispatchEvent(new WheelEvent('wheel', { deltaY: d, ctrlKey: true, bubbles: true, cancelable: true })), dy);
+        await ctrlWheel(-5000);
+        assert.equal(await text('#zoom-value'), '400%');
+        await ctrlWheel(5000);
+        assert.equal(await text('#zoom-value'), 'Fit');
         await page.keyboard.press('0');
       });
 
       it('reopens on the story and mode in the link', async () => {
         await page.goto(`file://${file}#card--default__light:swipe`);
         await page.reload();
-        assert.equal(await text('#story-title'), 'UI/Card › Default');
+        assert.equal(await text('#story-title'), 'UI / Card › Default');
         assert.equal(await pressed('#modes [data-mode="swipe"]'), 'true');
+      });
+
+      describe('diff controls', () => {
+        const open = async (hash: string): Promise<void> => {
+          await page.goto(`file://${file}${hash}`);
+          await page.evaluate(() => localStorage.clear());
+          await page.reload();
+        };
+
+        it('paints exactly the changed pixels over the new version, by default', async () => {
+          await open('#button--primary__dark');
+          assert.equal(await pressed('#diff-toggle'), 'true');
+          const mask = page.locator('#stage .layer-diff[data-ready]');
+          await mask.waitFor();
+          assert.equal(await page.locator('#stage .layer-diff').count(), 1);
+          assert.equal(await page.locator('#stage .pane >> nth=1').locator('.layer-diff').count(), 1); // in the After pane only
+          assert.equal(await page.locator('#stage .pane >> nth=0').locator('.layer-diff').count(), 0);
+          const info = await mask.evaluate((el) => {
+            const c = el as HTMLCanvasElement;
+            const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+            let opaque = 0;
+            for (let n = 3; n < d.length; n += 4) if (d[n] === 255) opaque++;
+            const s = getComputedStyle(c);
+            return { opaque, w: c.width, h: c.height, cssW: s.width, cssH: s.height, events: s.pointerEvents, opacity: s.opacity, rgb: [d[0], d[1], d[2]] };
+          });
+          assert.equal(info.opaque, 32000);
+          assert.deepEqual([info.w, info.h, info.cssW, info.cssH], [PAGE_WIDTH, 40 * SCALE, '1280px', '40px']);
+          assert.equal(info.events, 'none');
+          assert.equal(info.opacity, '0.85');
+        });
+
+        it('hides and shows it with D, and remembers that', async () => {
+          await page.keyboard.press('d');
+          assert.equal(await page.locator('#stage .layer-diff').count(), 0);
+          assert.equal(await pressed('#diff-toggle'), 'false');
+          await page.reload();
+          assert.equal(await pressed('#diff-toggle'), 'false');
+          assert.equal(await page.locator('#stage .layer-diff').count(), 0);
+          await page.keyboard.press('d');
+          assert.equal(await page.locator('#stage .layer-diff').count(), 1);
+          await page.reload();
+          assert.equal(await pressed('#diff-toggle'), 'true');
+        });
+
+        it('follows the swipe, and is over the after version in 1 up and overlay', async () => {
+          for (const key of ['2', '3', '4']) {
+            await page.keyboard.press(key);
+            assert.equal(await page.locator('#stage .layer-diff').count(), 1, key);
+          }
+          await page.keyboard.press('3');
+          const clips = await page.evaluate(() => ['.layer-after', '.layer-diff'].map((s) => (document.querySelector(`#stage ${s}`) as HTMLElement).style.clipPath));
+          assert.equal(clips[0], clips[1]);
+          assert.notEqual(clips[1], '');
+          await page.keyboard.press('1');
+        });
+
+        it('focuses on the changes with X', async () => {
+          assert.equal(await page.locator('#stage .layer-focus').count(), 0);
+          await page.keyboard.press('x');
+          assert.equal(await pressed('#diff-focus'), 'true');
+          assert.equal(await page.locator('#stage .layer-focus').count(), 1);
+          await page.locator('#stage .layer-focus[data-ready]').waitFor();
+          const alphas = await page.locator('#stage .layer-focus').evaluate((el) => {
+            const c = el as HTMLCanvasElement;
+            const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+            return { first: d[3], last: d[d.length - 1] };
+          });
+          assert.equal(alphas.first, 0); // the 200px box on the left changed: clear
+          assert.ok(alphas.last > 100, `the far right is dimmed: ${alphas.last}`);
+          await page.keyboard.press('x');
+          assert.equal(await page.locator('#stage .layer-focus').count(), 0);
+        });
+
+        it('flashes the changes with S, which turns Diff on', async () => {
+          await page.keyboard.press('d');
+          assert.equal(await page.locator('#stage .layer-diff').count(), 0);
+          await page.keyboard.press('s');
+          assert.equal(await pressed('#diff-flash'), 'true');
+          assert.equal(await pressed('#diff-toggle'), 'true');
+          assert.equal(await page.locator('#stage.flashing').count(), 1);
+          // The highlight alternates between green and purple, in steps; one of the two is always showing.
+          await page.locator('#stage .layer-alt[data-ready]').waitFor();
+          const colors = new Set<string>();
+          for (let n = 0; n < 40; n++) {
+            colors.add(await page.evaluate(() => {
+              const [a, b] = ['.layer-diff', '.layer-alt'].map((s) => Number(getComputedStyle(document.querySelector(`#stage ${s}`)!).opacity));
+              return a > 0 && b === 0 ? 'green' : b > 0 && a === 0 ? 'purple' : `mixed ${a} ${b}`;
+            }));
+            await page.waitForTimeout(37);
+          }
+          assert.deepEqual([...colors].sort(), ['green', 'purple']);
+          const purple = await page.locator('#stage .layer-alt').evaluate((el) => {
+            const c = el as HTMLCanvasElement;
+            const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+            for (let n = 0; n < d.length; n += 4) if (d[n + 3] === 255) return [d[n], d[n + 1], d[n + 2]];
+            return null;
+          });
+          assert.deepEqual(purple, [180, 77, 255]);
+          await page.keyboard.press('d'); // no highlight, nothing to blink
+          assert.equal(await pressed('#diff-flash'), 'false');
+          assert.equal(await page.locator('#stage.flashing').count(), 0);
+          assert.equal(await page.locator('#stage .layer-alt').count(), 0);
+          await page.keyboard.press('d');
+        });
+
+        it('lists the three in the command menu and shows their keys in tooltips', async () => {
+          await page.keyboard.press('ControlOrMeta+k');
+          await page.keyboard.type('diff');
+          assert.equal(await page.locator('.palette-item .label').count(), 3);
+          await page.evaluate(() => (document.getElementById('palette') as HTMLDialogElement).close());
+          const tip = page.locator('[role="tooltip"]');
+          for (const [id, key] of [['#diff-toggle', 'D'], ['#diff-focus', 'X'], ['#diff-flash', 'S']]) {
+            await page.locator(id).hover();
+            await page.waitForFunction((k) => document.querySelector('[role="tooltip"]')?.querySelector('kbd')?.textContent === k, key);
+            await tip.waitFor({ state: 'visible' });
+          }
+          await page.mouse.move(0, 0);
+        });
+
+        it('is hidden, and does nothing, unless the story changed and has a diff', async () => {
+          const group = page.locator('.diff-controls');
+          await open('#button--primary__dark');
+          assert.equal(await group.isVisible(), true);
+          for (const hash of ['#button--ghost__light', '#tooltip--new__light', '#legacy--old__light']) { // unchanged, added, removed
+            await open(hash);
+            assert.equal(await group.isHidden(), true, hash);
+            await page.keyboard.press('d');
+            await page.keyboard.press('x');
+            await page.keyboard.press('s');
+            assert.equal(await page.locator('#stage .layer-diff, #stage .layer-focus, #stage .layer-alt').count(), 0, hash);
+            await page.locator('#stage iframe').first().waitFor();
+          }
+          await open('#button--primary__dark'); // and back
+          assert.equal(await group.isVisible(), true);
+        });
+
+        it('maps the old Differences link to 2 up with the highlight on', async () => {
+          await open('#button--primary__dark:diff');
+          assert.equal(await pressed('#modes [data-mode="2up"]'), 'true');
+          assert.equal(await page.locator('#stage .layer-diff').count(), 1);
+          await open('#card--default__light:side');
+          assert.equal(await pressed('#modes [data-mode="2up"]'), 'true');
+        });
+      });
+
+      describe('scrollbars', () => {
+        const bars = (axis: string): ReturnType<Page['locator']> => page.locator(`#stage .pane >> nth=0`).locator(`.scrollbar.${axis}`);
+        it('are not there while the story is fitted', async () => {
+          await page.goto(`file://${file}#button--primary__dark`);
+          await page.reload();
+          await page.waitForTimeout(500);
+          await page.keyboard.press('-'); // Fit
+          assert.equal(await text('#zoom-value'), 'Fit');
+          assert.equal(await page.locator('#stage .scrollbar:visible').count(), 0);
+        });
+
+        it('show on the axis that overflows, and drag the story', async () => {
+          await page.keyboard.press('0'); // 100%: the 1280px story is wider than the pane
+          assert.equal(await bars('x').isVisible(), true);
+          assert.equal(await bars('y').isVisible(), false); // 40px tall: it fits
+          assert.equal(await page.locator('#stage .pane >> nth=1').locator('.scrollbar.x').isVisible(), true); // every pane has one
+          assert.equal(await bars('x').getAttribute('aria-hidden'), 'true');
+          const pane = (await page.locator('#stage .pane >> nth=0').boundingBox())!;
+          const canvas = page.locator('#stage .pane >> nth=0').locator('.canvas');
+          const thumb = bars('x').locator('.thumb');
+          const t0 = (await thumb.boundingBox())!;
+          const c0 = (await canvas.boundingBox())!;
+          // The wheel pans, and the thumb follows.
+          await page.locator('#stage').evaluate((el) => el.dispatchEvent(new WheelEvent('wheel', { deltaX: 200, deltaY: 0, bubbles: true, cancelable: true })));
+          const t1 = (await thumb.boundingBox())!;
+          assert.notEqual(t1.x, t0.x);
+          // Dragging the thumb to its end brings the story's far edge to the pane's, within the margin.
+          await page.mouse.move(t1.x + t1.width / 2, t1.y + t1.height / 2);
+          await page.mouse.down();
+          await page.mouse.move(t1.x + 5000, t1.y + t1.height / 2, { steps: 5 });
+          await page.mouse.up();
+          const c1 = (await canvas.boundingBox())!;
+          assert.notEqual(c1.x, c0.x);
+          const gap = pane.x + pane.width - (c1.x + c1.width);
+          assert.ok(gap >= 0 && gap <= 42, `far edge is ${gap}px from the pane's`);
+          const t2 = (await thumb.boundingBox())!;
+          const track = (await bars('x').boundingBox())!;
+          assert.ok(Math.abs(t2.x + t2.width - (track.x + track.width)) < 1.5);
+        });
       });
 
       describe('accessibility', () => {
@@ -775,14 +1024,14 @@ describe('capture → diff → reports', () => {
 
         it('badges the rows of the stories with violations, the new ones apart', async () => {
           await open('');
-          const badge = (key: string): ReturnType<Page['locator']> => page.locator(`.row[data-key="${key}"] .a11y-badge`);
-          assert.equal(await page.locator('.a11y-badge').count(), 8); // the removed story's too: its issues were in the base
-          assert.equal(await page.locator('.a11y-badge[data-new]').count(), 4);
-          assert.equal((await badge('card--default__light').innerText()).trim().replace(/\D/g, ''), '1');
-          assert.equal(await badge('card--default__light').getAttribute('data-new'), '');
-          assert.equal(await badge('button--ghost__light').count(), 1);
-          assert.equal(await badge('button--ghost__light').getAttribute('data-new'), null);
-          assert.equal(await badge('badge--tiny__light').count(), 0);
+          const badge = (story: string): ReturnType<Page['locator']> => page.locator(`.row[data-story="${story}"] .a11y-badge`);
+          assert.equal(await page.locator('.a11y-badge').count(), 4); // Card, Ghost, Legacy (its issues were in the base) and Tooltip
+          assert.equal(await page.locator('.a11y-badge[data-new]').count(), 2); // Card and Tooltip
+          assert.equal((await badge('card--default').innerText()).trim().replace(/\D/g, ''), '1');
+          assert.equal(await badge('card--default').getAttribute('data-new'), '');
+          assert.equal(await badge('button--ghost').count(), 1);
+          assert.equal(await badge('button--ghost').getAttribute('data-new'), null);
+          assert.equal(await badge('badge--tiny').count(), 0);
         });
 
         it('says so in the facts line', async () => {
@@ -870,11 +1119,11 @@ describe('capture → diff → reports', () => {
           await page.keyboard.press('ControlOrMeta+k');
           await page.keyboard.type('accessibility issues');
           await page.keyboard.press('Enter');
-          assert.equal(await page.locator('.row').count(), 8);
+          assert.equal(await page.locator('.row').count(), 4);
           await page.keyboard.press('ControlOrMeta+k');
           await page.keyboard.type('all stories');
           await page.keyboard.press('Enter');
-          assert.equal(await page.locator('.row').count(), 14);
+          assert.equal(await page.locator('.row').count(), 7);
           await page.keyboard.press('ControlOrMeta+k');
           await page.keyboard.type('hide accessibility');
           assert.equal(await page.locator('.palette-item .label').first().innerText(), 'Hide accessibility issues');
@@ -890,6 +1139,241 @@ describe('capture → diff → reports', () => {
           assert.ok(panel.width >= 388 && panel.y > stage.y && panel.y + panel.height <= stage.y + stage.height + 1, JSON.stringify({ panel, stage }));
           assert.equal(await narrow.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
           await narrow.close();
+        });
+      });
+
+      describe('sidebar tree, themes and header', () => {
+        const open = async (hash: string): Promise<void> => {
+          await page.goto(`file://${file}${hash}`);
+          await page.evaluate(() => localStorage.clear());
+          await page.reload();
+        };
+        const heading = (title: string): ReturnType<Page['locator']> => page.locator(`.group-toggle[data-title="${title}"]`);
+        const collapsedStored = (): Promise<string[]> => page.evaluate(() => JSON.parse(localStorage.getItem('storydiff-collapsed') || '[]') as string[]);
+
+        it('files the stories as folder, component and story, with counts', async () => {
+          await open('');
+          assert.deepEqual(await page.locator('.group-toggle').evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.title).sort()),
+            ['UI', 'UI/Badge', 'UI/Button', 'UI/Card', 'UI/Legacy', 'UI/Switch', 'UI/Tooltip']);
+          await assert.doesNotReject(heading('UI').and(page.locator('.tree-folder')).waitFor());
+          for (const c of ['Badge', 'Button', 'Card', 'Legacy', 'Switch', 'Tooltip']) {
+            assert.equal(await heading(`UI/${c}`).evaluate((el) => el.classList.contains('tree-component')), true, c);
+          }
+          assert.equal(await heading('UI').getAttribute('aria-expanded'), 'true');
+          assert.equal(await heading('UI').locator('.group-count').innerText(), '7');
+          assert.equal(await heading('UI/Button').locator('.group-count').innerText(), '2'); // Primary and Ghost
+          assert.equal(await heading('UI/Card').locator('.group-count').innerText(), '1');
+          assert.equal(await heading('UI/Button').locator('.group-name').innerText(), 'Button');
+          assert.equal(await page.locator('#list .thumb, #list iframe').count(), 0);
+          // Stories sit under their component.
+          assert.equal(await page.locator('.group-toggle[data-title="UI/Button"] ~ .row').first().locator('.name').innerText(), 'Primary');
+        });
+
+        it('has one row per story, with its themes and worst result', async () => {
+          assert.equal(await page.locator('.row').count(), 7);
+          const stories = await page.locator('.row').evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.story));
+          assert.equal(new Set(stories).size, 7);
+          assert.equal(await text('#position'), '1 of 7');
+          const sub = (story: string): Promise<string> => page.locator(`.row[data-story="${story}"] .sub`).innerText();
+          assert.match(await sub('button--primary'), /^dark \+ light · 32,000 px/);
+          assert.match(await sub('switch--on'), /^dark · [\d,]+ px/); // changed in dark only
+          assert.equal(await page.locator('.row[data-story="switch--on"]').getAttribute('data-status'), 'changed'); // its worst
+          assert.equal(await page.locator('.row[data-story="button--ghost"]').getAttribute('data-status'), 'unchanged');
+          assert.equal(await page.locator('.row[data-story="tooltip--new"]').getAttribute('data-status'), 'added');
+        });
+
+        it('collapses and expands a section, and remembers it', async () => {
+          await open('#button--primary__dark');
+          assert.equal(await page.locator('#toggle-sections').count(), 0);
+          await heading('UI/Card').click();
+          assert.equal(await heading('UI/Card').getAttribute('aria-expanded'), 'false');
+          assert.equal(await page.locator('.row[data-story="card--default"]').count(), 0);
+          assert.equal(await page.locator('.row').count(), 6);
+          assert.deepEqual(await collapsedStored(), ['UI/Card']);
+          await page.reload();
+          assert.equal(await heading('UI/Card').getAttribute('aria-expanded'), 'false');
+          assert.equal(await page.locator('.row').count(), 6);
+          // A folder takes its components with it.
+          await heading('UI').click();
+          assert.equal(await page.locator('.row').count(), 0);
+          assert.equal(await page.locator('.group-toggle').count(), 1);
+          assert.deepEqual((await collapsedStored()).sort(), ['UI', 'UI/Card']);
+          await heading('UI').click();
+          assert.equal(await page.locator('.row').count(), 6);
+          // A search shows every match, collapsed or not.
+          await page.fill('#search', 'card');
+          assert.equal(await page.locator('.row[data-story="card--default"]').count(), 1);
+          await page.fill('#search', ''); // it opened the story it found, and so its section
+          assert.equal(await heading('UI/Card').getAttribute('aria-expanded'), 'true');
+          assert.equal(await page.locator('.row').count(), 7);
+          assert.deepEqual(await collapsedStored(), []);
+        });
+
+        it('opens a collapsed section when stepping into it', async () => {
+          await open('#button--primary__dark');
+          await heading('UI/Card').click();
+          assert.equal(await heading('UI/Card').getAttribute('aria-expanded'), 'false');
+          for (let n = 0; n < 7 && (await text('#story-title')) !== 'UI / Card › Default'; n++) await page.keyboard.press('j');
+          assert.equal(await text('#story-title'), 'UI / Card › Default');
+          assert.equal(await heading('UI/Card').getAttribute('aria-expanded'), 'true');
+          assert.equal(await page.locator('.row[data-story="card--default"]').getAttribute('aria-current'), 'true');
+        });
+
+        it('switches the theme from the select and with T, keeping the story and its row', async () => {
+          await open('#switch--on__dark');
+          assert.equal(await page.locator('#theme-field').isVisible(), true);
+          assert.deepEqual(await page.locator('#theme-menu [role="option"]').allTextContents(), ['Dark', 'Light']);
+          assert.equal(await page.locator('#themes').getAttribute('data-value'), 'dark');
+          assert.match(await text('#story-facts'), /^Changed\s+\d[\d,]* px differ/);
+          await page.click('#themes');
+          assert.equal(await page.locator('#theme-menu').isVisible(), true);
+          assert.equal(await page.locator('#theme-menu [aria-selected="true"]').textContent(), 'Dark');
+          await page.keyboard.press('ArrowDown'); // the page's own keys wait while the menu is open
+          await page.keyboard.press('Enter');
+          assert.equal(await page.locator('#theme-menu').isVisible(), false);
+          assert.match(page.url(), /#switch--on__light/);
+          assert.equal(await text('#story-title'), 'UI / Switch › On');
+          assert.match(await text('#story-facts'), /^Unchanged$/);
+          assert.equal(await page.locator('.row[aria-current="true"]').getAttribute('data-story'), 'switch--on');
+          assert.equal(await page.locator('.row[aria-current="true"]').count(), 1);
+          assert.equal(await page.locator('.row').count(), 7);
+          assert.equal(await text('#position'), `${(await page.locator('.row[aria-current="true"]').evaluate((el) => [...document.querySelectorAll('.row')].indexOf(el))) + 1} of 7`);
+          await page.keyboard.press('t');
+          assert.match(page.url(), /#switch--on__dark/);
+          assert.match(await text('#story-facts'), /^Changed/);
+          assert.equal(await page.locator('#themes').getAttribute('data-value'), 'dark');
+          assert.equal(await page.locator('.row[aria-current="true"]').getAttribute('data-story'), 'switch--on');
+          // J and K keep the theme.
+          await page.keyboard.press('j');
+          assert.equal(await page.locator('#themes').getAttribute('data-value'), 'dark');
+          await page.keyboard.press('k');
+          assert.equal(await page.locator('#themes').getAttribute('data-value'), 'dark');
+          // And the command menu offers the other one.
+          await page.keyboard.press('ControlOrMeta+k');
+          await page.keyboard.type('light theme');
+          assert.equal(await page.locator('.palette-item .label').first().innerText(), 'Light theme');
+          await page.keyboard.press('Enter');
+          assert.match(page.url(), /#switch--on__light/);
+        });
+
+        it('goes to the next story that is not viewed with N, switching theme where needed', async () => {
+          await open('#button--primary__light');
+          await page.click('#tally button[data-status="changed"]'); // Switch then shows its dark capture: the light one did not change
+          assert.equal(await page.locator('#themes').getAttribute('data-value'), 'light');
+          let reached = false;
+          for (let n = 0; n < 6 && !reached; n++) {
+            await page.keyboard.press('n');
+            reached = (await text('#story-title')) === 'UI / Switch › On';
+          }
+          assert.equal(reached, true);
+          assert.equal(await page.locator('#themes').getAttribute('data-value'), 'dark');
+          assert.match(await text('#story-facts'), /^Changed/);
+          assert.equal(await page.locator('.row[aria-current="true"]').getAttribute('data-story'), 'switch--on');
+        });
+
+        it('shows the facts: the result, what differs and the issues, but no theme or size', async () => {
+          await open('#card--default__light');
+          assert.match(await text('#story-facts'), /^Changed\s+\d[\d,]* px differ \(\d+\.\d\d%\)\s+1 accessibility issue \(1 new\)$/);
+          await open('#tooltip--new__light');
+          assert.match(await text('#story-facts'), /^Added\s+1 accessibility issue \(1 new\)$/);
+          await open('#badge--tiny__light');
+          assert.equal((await text('#story-facts')).trim(), 'Unchanged');
+          await open('#legacy--old__dark');
+          assert.match(await text('#story-facts'), /^Removed\s+1 accessibility issue$/);
+          for (const hash of ['#button--primary__dark', '#card--default__light']) {
+            await open(hash);
+            assert.doesNotMatch(await text('#story-facts'), /theme|\d+ × \d+/);
+          }
+        });
+
+        it('has no pane labels, size note, story outline or background switcher', async () => {
+          await open('#card--default__light');
+          assert.equal(await page.locator('.pane-label, .pane-tag, .size-note, .pill, #background, .backgrounds').count(), 0);
+          assert.equal(await page.locator('#stage').getByText(/^(Before|After|New story|Unchanged)$/).count(), 0);
+          assert.doesNotMatch(await text('#stage'), /×/);
+        });
+
+        it('takes the pane background from the story page', async () => {
+          await open('#switch--on__dark');
+          const bg = (n: number): Promise<string> => page.locator('#stage .pane').nth(n).evaluate((el) => getComputedStyle(el).backgroundColor);
+          await page.waitForFunction(() => document.querySelectorAll('#stage .pane[style*="--story-bg"]').length === 2);
+          assert.deepEqual([await bg(0), await bg(1)], ['rgb(32, 32, 32)', 'rgb(32, 32, 32)']); // the dark theme's page
+          await page.keyboard.press('t');
+          await page.waitForFunction(() => document.querySelectorAll('#stage .pane[style*="--story-bg"]').length === 1);
+          assert.equal(await bg(0), 'rgb(240, 240, 240)'); // and the light theme's
+          // A story without a page color of its own gets white.
+          await open('#card--default__light');
+          await page.waitForFunction(() => document.querySelectorAll('#stage .pane[style*="--story-bg"]').length === 2);
+          assert.equal(await page.locator('#stage .pane').first().evaluate((el) => (el as HTMLElement).style.getPropertyValue('--story-bg')), '#fff');
+        });
+
+        it('makes each folder of the title a button that scrolls the list to its heading', async () => {
+          const small = await browser.newPage({ viewport: { width: 1440, height: 640 } });
+          await small.goto(`file://${file}#badge--tiny__light`);
+          await small.evaluate(() => localStorage.clear());
+          await small.reload();
+          assert.deepEqual(await small.locator('#story-title .crumb').allInnerTexts(), ['UI', 'Badge']);
+          assert.equal(await small.locator('#story-title').innerText(), 'UI / Badge › Tiny');
+          const list = small.locator('#list');
+          assert.ok((await list.evaluate((el) => el.scrollTop)) > 0, 'the list is scrolled down to the current row');
+          await small.locator('#story-title .crumb', { hasText: 'UI' }).click();
+          await small.waitForFunction(() => document.getElementById('list')!.scrollTop < 2);
+          // A collapsed section opens first.
+          await small.locator('.group-toggle[data-title="UI/Badge"]').click();
+          assert.equal(await small.locator('.group-toggle[data-title="UI/Badge"]').getAttribute('aria-expanded'), 'false');
+          await small.locator('#story-title .crumb', { hasText: 'Badge' }).click();
+          assert.equal(await small.locator('.group-toggle[data-title="UI/Badge"]').getAttribute('aria-expanded'), 'true');
+          await small.waitForFunction(() => {
+            const el = document.querySelector('.group-toggle[data-title="UI/Badge"]')!.getBoundingClientRect();
+            const list = document.getElementById('list')!.getBoundingClientRect();
+            return el.top >= list.top - 1 && el.bottom <= list.bottom + 1; // in view (the last one cannot reach the top)
+          });
+          await small.close();
+        });
+
+        it('updates the tally in place, and a selected button keeps its width', async () => {
+          await open('');
+          await page.evaluate(() => {
+            (window as unknown as { __tally: Element[] }).__tally = [...document.querySelectorAll('#tally button')];
+          });
+          const widths = async (): Promise<number[]> => page.locator('#tally button').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width));
+          const before = await widths();
+          await page.click('#tally button[data-status="changed"]');
+          assert.equal(await page.locator('.row').count(), 3); // Primary, Card and Switch
+          await page.click('#tally button[data-status="removed"]');
+          await page.click('#tally button[data-status="removed"]');
+          const same = await page.evaluate(() => {
+            const old = (window as unknown as { __tally: Element[] }).__tally;
+            return [...document.querySelectorAll('#tally button')].every((el, n) => el === old[n]) && old.every((el) => el.isConnected);
+          });
+          assert.equal(same, true);
+          await page.click('#tally button[data-status="changed"]');
+          assert.equal(await pressed('#tally button[data-status="changed"]'), 'true');
+          const during = await widths();
+          assert.equal(during[0], before[0], 'the selected one does not change width');
+          await page.click('#tally button[data-status="changed"]');
+        });
+
+        it('shows the drag cursor only while dragging a story that can move', async () => {
+          await open('#button--primary__dark');
+          await page.waitForTimeout(500);
+          const cursor = (): Promise<string> => page.locator('#stage').evaluate((el) => getComputedStyle(el).cursor);
+          assert.equal(await page.locator('#stage.pannable').count(), 1); // 1280px in a narrow pane at 100%
+          assert.equal(await cursor(), 'grab');
+          const box = (await page.locator('#stage .pane').first().boundingBox())!;
+          await page.mouse.move(box.x + box.width / 2, box.y + 10);
+          await page.mouse.down();
+          await page.mouse.move(box.x + box.width / 2 - 30, box.y + 10, { steps: 3 });
+          assert.equal(await page.locator('#stage.pannable.dragging').count(), 1);
+          assert.equal(await cursor(), 'grabbing');
+          await page.mouse.up();
+          assert.equal(await page.locator('#stage.dragging').count(), 0);
+          await page.keyboard.press('-'); // Fit: it cannot move
+          await page.mouse.move(box.x + box.width / 2, box.y + 10);
+          await page.mouse.down();
+          await page.mouse.move(box.x + box.width / 2 - 30, box.y + 10, { steps: 3 });
+          assert.equal(await cursor(), 'auto');
+          await page.mouse.up();
         });
       });
 
@@ -1095,9 +1579,12 @@ describe('storydiff --review', () => {
     const r = spawnSync(process.execPath, cliArgs(...args), { cwd: app, encoding: 'utf8', env: env() });
     return { status: r.status, stdout: r.stdout, stderr: r.stderr };
   };
+  const children = new Set<ReturnType<typeof spawn>>();
   /** Start the CLI and keep it running; resolves once it printed the review URL. */
   async function start(...args: string[]) {
     const child = spawn(process.execPath, cliArgs(...args), { cwd: app, env: env() });
+    children.add(child); // a failed test must not leave it running (the file would never end)
+    child.on('close', () => children.delete(child));
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (c: Buffer) => (stdout += c));
@@ -1134,10 +1621,20 @@ describe('storydiff --review', () => {
   let browser: Browser;
   let page: Page;
   const text = async (selector: string): Promise<string> => (await page.locator(selector).innerText()).trim();
-  // A story's title is the same in both themes, so the open story is told apart by its list row.
-  const openKey = (): Promise<string> => page.evaluate(() => (document.querySelector('.row[aria-current="true"]') as HTMLElement | null)?.dataset.key ?? '');
+  // A story's title is the same in both themes, and its list row is one for all of them: the open
+  // capture (story and theme) is the one in the link.
+  const openKey = (): Promise<string> => page.evaluate(() => decodeURIComponent(location.hash.slice(1)).split(':')[0]);
   const movedFrom = (key: string): Promise<unknown> =>
-    page.waitForFunction((k) => (document.querySelector('.row[aria-current="true"]') as HTMLElement | null)?.dataset.key !== k, key);
+    page.waitForFunction((k) => decodeURIComponent(location.hash.slice(1)).split(':')[0] !== k, key);
+  /** The story title as the CLI prints it: "UI/Button › Primary", where the page shows "UI / Button › Primary". */
+  const asPrinted = (title: string): string => title.replace(/ \/ /g, '/');
+  const progress = (t: string): Promise<unknown> => page.waitForFunction((want) => document.querySelector('#progress-text')?.textContent === want, t);
+  /** Open the review page on a capture. (The page reads the link once, when it loads.) */
+  const openAt = async (url: string, key: string): Promise<void> => {
+    await page.goto('about:blank');
+    await page.goto(`${url}#${key}`);
+    await page.waitForFunction((k) => decodeURIComponent(location.hash.slice(1)).split(':')[0] === k && document.querySelector('#progress-text')?.textContent?.includes('decided'), key);
+  };
 
   before(async () => {
     fs.mkdirSync(app, { recursive: true });
@@ -1154,6 +1651,7 @@ describe('storydiff --review', () => {
     page = await browser.newPage();
   });
   after(async () => {
+    for (const child of children) child.kill('SIGKILL');
     await browser?.close();
   });
 
@@ -1186,7 +1684,7 @@ describe('storydiff --review', () => {
     page.removeAllListeners('request');
   });
 
-  it('moves on to the next undecided story after each approval, and exits 0 once all 9 are approved', async () => {
+  it('moves on to the next undecided change after each approval, and exits 0 once all 9 are approved', async () => {
     const cli = await start('--review');
     assert.match(cli.out(), /Approvals are saved in .*approvals\.json/);
     assert.ok(cli.out().includes(approvalsFile()), 'prints the approvals file path');
@@ -1213,11 +1711,13 @@ describe('storydiff --review', () => {
       await movedFrom(seen[seen.length - 1]);
       seen.push(await openKey());
       if (n === 1) {
-        assert.match(await text('.row[data-viewed] .sub'), /^Approved · /);
+        // A row is a story, and the story is approved once all its themes are.
+        assert.equal(await page.locator('.row[data-viewed]').count(), 0);
         await other.waitForFunction(() => document.querySelector('#progress-text')?.textContent === '1 of 9 decided: 1 approved, 0 rejected'); // the other tab follows
       }
+      if (n === 2) assert.match(await text('.row[data-viewed] .sub'), /^Approved · /);
     }
-    assert.equal(new Set(seen).size, 9, 'every approval moved to a different, undecided story');
+    assert.equal(new Set(seen).size, 9, 'every approval moved to a different, undecided change');
     await page.waitForTimeout(500);
     assert.equal(cli.running(), true, 'still waiting with one change left');
 
@@ -1252,8 +1752,71 @@ describe('storydiff --review', () => {
     assert.ok(!fs.existsSync(file));
   });
 
+  it('decides each theme of a story on its own: the row follows all of them, and the next change can be the other theme', async () => {
+    const cli = await start('--review');
+    // Button/Primary changed in both themes: two decisions for one row.
+    await openAt(cli.url, 'button--primary__dark');
+    const row = page.locator('.row[data-story="button--primary"]');
+    const option = (theme: string): ReturnType<Page['locator']> => page.locator(`#theme-option-${theme}`);
+    assert.equal(await page.locator('#themes').getAttribute('data-decision'), 'open', 'the other theme is still to decide');
+    assert.equal(await option('light').getAttribute('data-decision'), 'open');
+    await page.locator('#viewed').hover();
+    await page.waitForFunction(() => document.querySelector('[role="tooltip"]')?.textContent?.includes('Dark theme only'));
+
+    // Approving the dark one opens the light one of the same story; the row is not approved yet.
+    await page.keyboard.press('v');
+    await progress('1 of 9 decided: 1 approved, 0 rejected');
+    assert.equal(await openKey(), 'button--primary__light');
+    assert.equal(await page.locator('#themes').getAttribute('data-value'), 'light');
+    assert.equal(await row.getAttribute('aria-current'), 'true');
+    assert.equal(await row.getAttribute('data-viewed'), null);
+    assert.doesNotMatch(await row.locator('.sub').innerText(), /Approved/);
+    assert.equal(await text('#viewed span'), 'Approve', 'the buttons act on the capture on screen');
+    assert.equal(await option('dark').getAttribute('data-decision'), null, 'dark is decided');
+    assert.equal(await option('light').getAttribute('data-decision'), 'open');
+    assert.equal(await page.locator('#themes').getAttribute('data-decision'), null);
+
+    // Approving the light one approves the row, and moves on to the next story.
+    await page.keyboard.press('v');
+    await progress('2 of 9 decided: 2 approved, 0 rejected');
+    assert.equal(await openKey(), 'card--default__dark', 'the next story (its themes in order)');
+    assert.equal(await row.getAttribute('data-viewed'), '');
+    assert.match(await row.locator('.sub').innerText(), /^Approved · dark \+ light · /);
+
+    // One rejected theme makes the row rejected, while the other is still to decide.
+    await page.keyboard.press('r');
+    await page.keyboard.type('Too tall.');
+    await page.keyboard.press('Control+Enter');
+    await progress('3 of 9 decided: 2 approved, 1 rejected');
+    assert.equal(await openKey(), 'card--default__light');
+    const card = page.locator('.row[data-story="card--default"]');
+    assert.equal(await card.getAttribute('data-rejected'), '');
+    assert.equal(await card.getAttribute('data-viewed'), null);
+    assert.match(await card.locator('.sub').innerText(), /^Rejected · /);
+    assert.equal(await page.locator('#themes').getAttribute('data-decision'), 'rejected');
+    assert.equal(await option('dark').getAttribute('data-decision'), 'rejected');
+    assert.equal(await option('light').getAttribute('data-decision'), 'open');
+
+    // N goes through every capture still to decide, also the themes a row does not show, and comes back.
+    const undecided = new Set(['card--default__light', 'switch--on__dark', 'tooltip--new__dark', 'tooltip--new__light', 'legacy--old__dark', 'legacy--old__light']);
+    const visited: string[] = [];
+    for (let n = 0; n < undecided.size; n++) {
+      const from = await openKey();
+      await page.keyboard.press('n');
+      await movedFrom(from);
+      visited.push(await openKey());
+    }
+    assert.deepEqual(new Set(visited), undecided, visited.join(', '));
+    assert.equal(visited[visited.length - 1], 'card--default__light', 'round to where it started');
+
+    cli.child.kill('SIGTERM');
+    assert.equal(await cli.exited, 1);
+    assert.match(cli.err(), /Review not finished: 3 of 9 changes decided \(2 approved, 1 rejected, 6 not reviewed\)/);
+    ok(sync('--clear-approvals'));
+  });
+
   let rejectedStories: string[] = [];
-  it('rejects stories one by one in a dialog, and waits for Submit before exiting 1 with the reasons', async () => {
+  it('rejects changes one by one in a dialog, and waits for Submit before exiting 1 with the reasons', async () => {
     const cli = await start('--review');
     await page.goto(cli.url);
     const dialog = page.locator('#reject-dialog');
@@ -1270,8 +1833,8 @@ describe('storydiff --review', () => {
     assert.equal(await page.evaluate(() => document.activeElement?.id), 'reject-story');
     assert.equal(await text('#progress-text'), '0 of 9 decided: 0 approved, 0 rejected');
 
-    // Reject it with a multi-line reason (Ctrl+Enter submits): the next story opens.
-    const first = await text('#story-title');
+    // Reject it with a multi-line reason (Ctrl+Enter submits): the next change opens.
+    const first = `${asPrinted(await text('#story-title'))} (${await page.locator('#themes').getAttribute('data-value')})`;
     const firstKey = await openKey();
     await page.keyboard.press('r');
     await page.keyboard.type('The padding is too tight.');
@@ -1282,8 +1845,8 @@ describe('storydiff --review', () => {
     await page.waitForFunction(() => document.querySelector('#progress-text')?.textContent === '1 of 9 decided: 0 approved, 1 rejected');
     assert.match(await text('.row[data-rejected] .sub'), /^Rejected · /);
 
-    // Second story: an empty reason is fine, via the button.
-    const second = await text('#story-title');
+    // Second change: an empty reason is fine, via the button.
+    const second = `${asPrinted(await text('#story-title'))} (${await page.locator('#themes').getAttribute('data-value')})`;
     const secondKey = await openKey();
     await page.locator('#reject-story').click();
     await page.locator('#reject-submit').click();
@@ -1319,7 +1882,7 @@ describe('storydiff --review', () => {
     assert.equal(await cli.exited, 1, `${cli.out()}\n${cli.err()}`);
     const err = cli.err();
     assert.match(err, /storydiff: review submitted: 7 approved, 2 rejected\n/);
-    assert.ok(err.includes(`✗ ${first} (`) && err.includes(`✗ ${second} (`), err);
+    assert.ok(err.includes(`✗ ${first}\n`) && err.includes(`✗ ${second}\n`), err);
     assert.match(err, /Rejected:\n  ✗ [^\n]+\n      The padding is too tight\.\n      Check the left edge\./);
     assert.match(err, /\(no reason given\)/);
     assert.ok(!err.includes('Not reviewed:'), 'an empty section is left out');
@@ -1426,6 +1989,38 @@ describe('storydiff --review', () => {
     await box.click();
     await box.click();
     assert.equal(await box.getAttribute('data-clicked'), '2');
+
+    // In the stage as a snapshot is: at the recorded size, on the page background of the story's snapshot (a
+    // frame from another origin can be neither measured nor read), under the Diff layer, in every mode.
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+    page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+    await openAt(cli.url, 'switch--on__dark');
+    await page.waitForSelector('.pane iframe.layer-after.live');
+    const bg = (n: number): Promise<string> => page.evaluate((i) => (document.querySelectorAll('.pane')[i] as HTMLElement).style.getPropertyValue('--story-bg'), n);
+    await page.waitForFunction(() => [...document.querySelectorAll('.pane')].every((p) => (p as HTMLElement).style.getPropertyValue('--story-bg') === 'rgb(32, 32, 32)'));
+    assert.deepEqual([await bg(0), await bg(1)], ['rgb(32, 32, 32)', 'rgb(32, 32, 32)']);
+    assert.deepEqual(await page.locator('iframe.layer-after.live').evaluate((f) => [(f as HTMLElement).style.width, (f as HTMLElement).style.height]), [`${PAGE_WIDTH / SCALE}px`, '32px']); // the root spans the page
+    assert.equal(await text('#zoom-value'), '100%');
+    await page.waitForSelector('.canvas:has(iframe.layer-after.live) canvas.layer-diff[data-ready]');
+    assert.equal(await page.locator('iframe.snapshot-probe').count(), 0, 'the hidden copy is gone once read');
+    await page.keyboard.press('3'); // swipe: the new version, and its highlight, from the divider on
+    await page.waitForSelector('.divider');
+    assert.match(await page.locator('iframe.layer-after.live').evaluate((f) => (f as HTMLElement).style.clipPath), /^inset\(/);
+    await page.keyboard.press('4'); // overlay
+    assert.equal(await page.locator('iframe.layer-after.live').evaluate((f) => (f as HTMLElement).style.opacity), '0.5');
+    await page.keyboard.press('2'); // 1 up
+    assert.equal(await page.locator('iframe.layer-before.live').evaluate((f) => getComputedStyle(f).visibility), 'hidden');
+    await page.keyboard.press('+');
+    assert.equal(await text('#zoom-value'), '200%');
+    await page.keyboard.press('1');
+    // Outlining the elements with accessibility issues needs a snapshot: the panel says so.
+    await page.keyboard.press('a');
+    assert.match(await text('#a11y-panel'), /Elements are outlined on the snapshots only/);
+    await page.keyboard.press('a');
+    assert.deepEqual(errors, []);
+    page.removeAllListeners('pageerror');
+    page.removeAllListeners('console');
 
     // The second server: the Storybook, and nothing else.
     const root = `http://127.0.0.1:${a.port}`;
@@ -1546,6 +2141,7 @@ describe('npm package', () => {
     assert.ok(built.startsWith('#!/usr/bin/env node'));
     assert.ok(built.includes('./lib.mjs') && !built.includes('./lib.mts'));
     for (const asset of ['report.html', 'report.css', 'report.js']) assert.ok(fs.existsSync(path.join(root, 'dist', 'report', asset)), asset);
+    assert.ok(fs.existsSync(path.join(root, 'dist', 'review.mjs')), 'review.mjs');
     assert.match(ok(run(process.execPath, [path.join(root, 'dist', 'cli.mjs'), '--help'], root)).stdout, /Usage: storydiff/);
   });
 

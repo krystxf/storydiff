@@ -1,5 +1,5 @@
 {
-  "name": "@storydiff/site",
+  "name": "@storydiff/github-pages",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -11,9 +11,13 @@
     "preview": "astro preview",
     "typecheck": "astro check"
   },
+  "dependencies": {
+    "@storydiff/ui": "*"
+  },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
     "@astrojs/markdown-remark": "^7.4.0",
+    "@astrojs/sitemap": "^3.7.8",
     "astro": "^7.5.2",
     "simple-icons": "^16.41.0"
   }

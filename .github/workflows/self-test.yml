@@ -47,7 +47,7 @@ jobs:
       - uses: actions/setup-node@v4
         if: steps.token.outputs.present == 'true'
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: test/react/package-lock.json
       # The fixture lives outside the workspace, so it is the same Storybook for both commits

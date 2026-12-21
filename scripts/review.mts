@@ -322,6 +322,9 @@ const MIME: Record<string, string> = {
   '.ttf': 'font/ttf', '.otf': 'font/otf', '.wasm': 'application/wasm', '.mp3': 'audio/mpeg', '.mp4': 'video/mp4', '.webm': 'video/webm',
 };
 
+/** Put into a build's iframe.html as it is served: the story's root at the page's top left, as in its snapshot. */
+const LIVE_STYLE = '<style id="storydiff-live">html,body{margin:0!important;padding:0!important}</style>';
+
 export interface StaticServer {
   port: number;
   close(): void;
@@ -352,6 +355,16 @@ export function startStatic(roots: { head: string; base?: string }): Promise<Sta
       if (file !== root && !file.startsWith(root + path.sep)) return fail(403);
       const stat = fs.statSync(file, { throwIfNoEntry: false });
       if (!stat?.isFile()) return fail(404);
+      if (rest.length === 1 && rest[0] === 'iframe.html') {
+        // The page a story runs in. The report shows a story at the size of its root, with no margin or
+        // padding around it (Storybook's "padded" layout), as capture.mts screenshots it: the same here.
+        const html = fs.readFileSync(file, 'utf8');
+        const head = html.search(/<\/head>/i);
+        const at = head >= 0 ? head : (/^\s*<!doctype[^>]*>/i.exec(html)?.[0].length ?? 0); // after the doctype: no quirks mode
+        const page = html.slice(0, at) + LIVE_STYLE + html.slice(at);
+        res.writeHead(200, { 'content-type': MIME['.html'], 'content-length': Buffer.byteLength(page), 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' });
+        return void res.end(req.method === 'HEAD' ? undefined : page);
+      }
       res.writeHead(200, { 'content-type': MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream', 'content-length': stat.size, 'x-content-type-options': 'nosniff' });
       if (req.method === 'HEAD') return void res.end();
       fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
