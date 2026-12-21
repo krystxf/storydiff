@@ -92,13 +92,16 @@ Nothing is uploaded or posted.
 
 ```sh
 cd ~/code/my-app                 # wherever you build Storybook
-npx storydiff                    # compare with the default branch
-npx storydiff develop            # or with another branch, tag or commit
-npx storydiff --build-command "pnpm build-storybook"
+npx storydiff-cli                # compare with the default branch
+npx storydiff-cli develop        # or with another branch, tag or commit
+npx storydiff-cli --build-command "pnpm build-storybook"
 ```
 
 Your working tree is compared with the commit it forked from that branch, like a pull request.
 The first run downloads Chromium. Add `.storydiff/` to your `.gitignore`.
+
+The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on npm; installed
+(`npm i -D storydiff-cli`), the command is `storydiff`.
 
 | Option | Default | Description |
 |---|---|---|

@@ -1,5 +1,5 @@
 {
-  "name": "storydiff",
+  "name": "storydiff-cli",
   "version": "0.1.0",
   "description": "Visual regression for Storybook: a local preview CLI and the scripts behind the Storydiff GitHub Action.",
   "license": "MIT",
