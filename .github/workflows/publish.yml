@@ -52,11 +52,14 @@ jobs:
       - name: Install deps
         if: steps.version.outputs.publish == 'true'
         env:
-          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' # the test step installs Chromium only
         run: npm ci --no-audit --no-fund
       - name: Type check
         if: steps.version.outputs.publish == 'true'
         run: npm run typecheck
+      - name: Test
+        if: steps.version.outputs.publish == 'true'
+        run: npx playwright install --with-deps chromium && npm test
       - name: Publish # prepack builds dist/
         if: steps.version.outputs.publish == 'true'
         run: npm publish --access public
