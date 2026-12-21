@@ -8,7 +8,7 @@ on:
 jobs:
   e2e:
     # Runs the web scripts and the CLI against a fixture Storybook in real Chromium and
-    # compares the results with known values (packages/cli/test/e2e.test.mts).
+    # compares the results with known values (packages/cli/test/*.test.mts).
     name: e2e (web)
     runs-on: ubuntu-latest
     steps:

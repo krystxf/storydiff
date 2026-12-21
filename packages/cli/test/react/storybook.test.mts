@@ -1,6 +1,6 @@
 // One check against a real Storybook (React + Vite), to catch Storybook changing what storydiff
 // relies on: index.json, iframe.html?id=…&globals=theme:… and the #storybook-root element.
-// The logic itself is covered by ../e2e.test.mts on a synthetic fixture.
+// The logic itself is covered by ../*.test.mts on a synthetic fixture.
 //
 //   (cd packages/cli/test/react && npm ci) && npm run test:react
 import assert from 'node:assert/strict';
