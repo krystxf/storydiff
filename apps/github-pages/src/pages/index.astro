@@ -6,11 +6,26 @@ import { cutoutIcons, filledIcons as filled, platformIcons } from '../lib/icons'
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 // The shape behind each platform's logo; it rounds off under the pointer.
 const platformShapes = ['burst', 'clover', 'flower', 'cookie'];
+const description =
+  'Storydiff screenshots every story on your branch and on the base, and posts the differences as one comment on the pull request. Runs in GitHub Actions, with no outside service.';
+const schema = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: 'Storydiff',
+  description,
+  url: new URL(`${base}/`, Astro.site).href,
+  applicationCategory: 'DeveloperApplication',
+  operatingSystem: 'Any',
+  license: 'https://opensource.org/license/mit',
+  codeRepository: 'https://github.com/krystxf/storydiff',
+  offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+};
 ---
 
 <Base
   title="Storydiff: visual regression for Storybook, in your pull request"
-  description="Storydiff screenshots every story on your branch and on the base, and posts the differences as one comment on the pull request. Runs in GitHub Actions, with no outside service."
+  description={description}
+  schema={schema}
 >
   <section class="hero">
     <h1>See what your pull request does to every component.</h1>

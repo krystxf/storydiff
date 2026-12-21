@@ -15,9 +15,29 @@ const html = await renderDoc(doc, base);
 const icon = platformIcons[doc.slug];
 const filled = filledIcons.has(doc.slug);
 const source = `https://github.com/krystxf/storydiff/blob/main/${doc.dir ? `${doc.dir}/` : ''}README.md`;
+const home = new URL(`${base}/`, Astro.site).href;
+const schema = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'TechArticle',
+      headline: doc.title,
+      description: doc.summary,
+      url: new URL(`${base}/docs/${doc.slug}/`, Astro.site).href,
+      isPartOf: { '@type': 'WebSite', name: 'Storydiff', url: home },
+    },
+    {
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Storydiff', item: home },
+        { '@type': 'ListItem', position: 2, name: doc.title, item: new URL(`${base}/docs/${doc.slug}/`, Astro.site).href },
+      ],
+    },
+  ],
+};
 ---
 
-<Base title={`${doc.title} | Storydiff`} description={doc.summary}>
+<Base title={`${doc.title} | Storydiff`} description={doc.summary} type="article" schema={schema}>
   <header class="doc-head">
     <span class="shape logo" style={filled ? `--tone: #${icon.hex}` : undefined} aria-hidden="true">
       {cutoutIcons.has(doc.slug) ? (
