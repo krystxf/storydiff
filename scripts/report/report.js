@@ -16,10 +16,10 @@
   const STATUSES = ['changed', 'added', 'removed', 'unchanged'];
   const STATUS_LABEL = { changed: 'Changed', added: 'Added', removed: 'Removed', unchanged: 'Unchanged' };
   const MODES = [
-    { id: 'side', label: 'Side by side' },
-    { id: 'swipe', label: 'Swipe' },
-    { id: 'overlay', label: 'Overlay' },
-    { id: 'diff', label: 'Differences' },
+    { id: 'side', label: 'Side by side', tip: 'Compare side by side' },
+    { id: 'swipe', label: 'Swipe', tip: 'Swipe between before and after' },
+    { id: 'overlay', label: 'Overlay', tip: 'Overlay after on before' },
+    { id: 'diff', label: 'Differences', tip: 'Show the differences' },
   ];
   const BACKDROPS = [
     { id: 'checker', label: 'Checkerboard' },
@@ -172,7 +172,7 @@
             type: 'button',
             'data-status': s,
             'aria-pressed': String(state.filter === s),
-            title: state.filter === s ? 'Show all stories' : `Show only ${STATUS_LABEL[s].toLowerCase()} stories`,
+            'data-tip': state.filter === s ? 'Show all stories' : `Show only ${STATUS_LABEL[s].toLowerCase()} stories`,
             vars: { '--share': String(Math.max(count(s) / items.length, 0.12)) },
             onclick: () => setFilter(state.filter === s ? 'all' : s),
           },
@@ -238,7 +238,7 @@
     if (item) {
       const on = isViewed(item);
       button.setAttribute('aria-pressed', String(on));
-      button.title = `${on ? 'Mark as not viewed' : 'Mark as viewed'} (V). Saved in this browser only.`;
+      button.setAttribute('data-tip', on ? 'Mark as not viewed' : 'Mark as viewed');
     }
     renderProgress();
   }
@@ -529,6 +529,7 @@
     const on = app.classList.toggle('focused');
     $('focus').setAttribute('aria-pressed', String(on));
     $('focus').setAttribute('aria-label', on ? 'Show the story list' : 'Hide the story list');
+    $('focus').setAttribute('data-tip', on ? 'Show the story list' : 'Hide the story list');
   }
 
   // Drag to move, drag the divider to swipe, pinch or Ctrl-scroll to zoom, scroll to move.
@@ -738,10 +739,10 @@
     setTimeout(() => ($('copy').textContent = 'Copy'), 1600);
   }
 
-  $('modes').replaceChildren(...MODES.map((m) => h('button', { type: 'button', 'data-mode': m.id, 'aria-pressed': 'false', onclick: () => setMode(m.id) }, m.label)));
+  $('modes').replaceChildren(...MODES.map((m, n) => h('button', { type: 'button', 'data-mode': m.id, 'aria-pressed': 'false', 'data-tip': m.tip, 'data-keys': String(n + 1), onclick: () => setMode(m.id) }, m.label)));
   $('backdrops').replaceChildren(
     ...BACKDROPS.map((b) =>
-      h('button', { type: 'button', 'data-backdrop': b.id, 'aria-pressed': String(b.id === state.backdrop), 'aria-label': `${b.label} backdrop`, title: `${b.label} backdrop`, onclick: () => setBackdrop(b.id) }, h('span', { class: `swatch ${b.id}` })),
+      h('button', { type: 'button', 'data-backdrop': b.id, 'aria-pressed': String(b.id === state.backdrop), 'aria-label': `${b.label} backdrop`, 'data-tip': `${b.label} backdrop`, onclick: () => setBackdrop(b.id) }, h('span', { class: `swatch ${b.id}` })),
     ),
   );
   $('prev').addEventListener('click', () => step(-1));
@@ -769,6 +770,71 @@
 
   const mac = /Mac|iPhone|iPad/.test(navigator.platform);
   $('palette-key').textContent = mac ? '⌘K' : 'Ctrl K';
+  $('open-palette').setAttribute('data-keys', mac ? '⌘ K' : 'Ctrl K');
+
+  // ---- tooltips: one element, filled from the data-tip attributes at the moment it shows ----
+  const tip = h('div', { class: 'tooltip', role: 'tooltip' });
+  document.body.append(tip);
+  let tipTarget = null;
+  let tipTimer = 0;
+  const tipObserver = new MutationObserver(() => tipTarget && fillTip());
+  function fillTip() {
+    const keys = (tipTarget.getAttribute('data-keys') || '').split(/\s+/).filter(Boolean);
+    const note = tipTarget.getAttribute('data-tip-note');
+    tip.replaceChildren(
+      h('div', { class: 'tooltip-line' }, h('span', null, tipTarget.getAttribute('data-tip')), keys.map((k) => h('kbd', null, k))),
+      ...(note ? [h('div', { class: 'tooltip-note' }, note)] : []),
+    );
+    placeTip();
+  }
+  function placeTip() {
+    const r = tipTarget.getBoundingClientRect();
+    const w = tip.offsetWidth;
+    const hh = tip.offsetHeight;
+    const gap = 8;
+    const max = (a, b) => Math.max(a, b);
+    let top = r.bottom + gap;
+    if (top + hh > innerHeight - gap && r.top - gap - hh >= gap) top = r.top - gap - hh;
+    const left = Math.min(max(r.left + r.width / 2 - w / 2, gap), max(innerWidth - w - gap, gap));
+    tip.style.left = `${left}px`;
+    tip.style.top = `${max(top, gap)}px`;
+  }
+  function showTip(el) {
+    clearTimeout(tipTimer);
+    tipTarget = el;
+    tipObserver.disconnect();
+    tipObserver.observe(el, { attributes: true, attributeFilter: ['data-tip', 'data-keys', 'data-tip-note'] });
+    fillTip();
+    tip.classList.add('show');
+  }
+  function hideTip() {
+    clearTimeout(tipTimer);
+    tipObserver.disconnect();
+    tipTarget = null;
+    tip.classList.remove('show');
+  }
+  const tipOwner = (e) => (e.target instanceof Element ? e.target.closest('[data-tip]') : null);
+  document.addEventListener('pointerover', (e) => {
+    if (e.pointerType === 'touch') return;
+    const el = tipOwner(e);
+    if (!el || el === tipTarget) return;
+    hideTip();
+    tipTimer = setTimeout(() => showTip(el), 350);
+  });
+  document.addEventListener('pointerout', (e) => {
+    const el = tipOwner(e);
+    if (el && !el.contains(e.relatedTarget)) hideTip();
+  });
+  document.addEventListener('pointerdown', hideTip, true);
+  document.addEventListener('focusin', (e) => {
+    const el = tipOwner(e);
+    // Not for the search field: it counts as focus-visible on a click too, and would be covered while typing.
+    if (el && el.matches(':focus-visible') && !el.matches('input')) showTip(el);
+  });
+  document.addEventListener('focusout', hideTip);
+  document.addEventListener('keydown', (e) => e.key === 'Escape' && hideTip(), true);
+  document.addEventListener('scroll', hideTip, true);
+
 
   document.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
