@@ -54,7 +54,7 @@ const sitemap = new URL(`${base}/sitemap-index.xml`, Astro.site).href;
   <body>
     <div class="wrap">
       <header class="bar">
-        <a class="home" href={`${base}/`}><span class="shape" aria-hidden="true"></span>Storydiff</a>
+        <a class="home" href={`${base}/`}><span class="shape" aria-hidden="true"></span>storydiff</a>
         <nav aria-label="Documentation">
           {docs.map((d) => (
             <a href={`${base}/docs/${d.slug}/`} aria-current={here.includes(`/docs/${d.slug}/`) ? 'page' : undefined}>{d.name}</a>

@@ -9,12 +9,13 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { reportCss, reportJs } from '../scripts/ui.mts';
 
 const repo = path.resolve(import.meta.dirname, '..');
 const { values } = parseArgs({
   options: { from: { type: 'string' }, port: { type: 'string', default: '5178' }, templates: { type: 'string', default: path.join(repo, 'scripts', 'report') } },
 });
-const from = path.resolve(values.from ?? path.join(repo, 'apps', 'site', 'public', 'demo', 'index.html'));
+const from = path.resolve(values.from ?? path.join(repo, 'apps', 'github-pages', 'public', 'demo', 'index.html'));
 const templates = path.resolve(values.templates);
 if (!fs.existsSync(from)) {
   console.error(`No report at ${from}. Pass --from <storydiff-report.html>, or build the sample: npm run demo -w @storydiff/github-pages`);
@@ -36,8 +37,8 @@ const asset = (name) => fs.readFileSync(path.join(templates, name), 'utf8');
 function page() {
   const html = asset('report.html')
     .replace('__TITLE__', () => 'Storydiff report (live preview)')
-    .replace('/*__CSS__*/', () => asset('report.css'))
-    .replace('/*__JS__*/', () => asset('report.js'))
+    .replace('/*__CSS__*/', () => reportCss(asset('report.css')))
+    .replace('/*__JS__*/', () => reportJs(asset('report.js')))
     .replace('"__DATA__"', () => data);
   // The page's own closing tag is the last one: the viewer's script mentions "</body>" too.
   const end = html.lastIndexOf('</body>');

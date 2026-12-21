@@ -1,0 +1,16 @@
+{
+  "name": "@storydiff/ui",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The Storydiff design: color tokens, film grain and shapes, shared by the report and the website.",
+  "exports": {
+    "./tokens.css": "./tokens.css",
+    "./grain.css": "./grain.css",
+    "./wordmark.css": "./wordmark.css",
+    "./shapes.js": {
+      "types": "./shapes.d.ts",
+      "default": "./shapes.js"
+    }
+  }
+}

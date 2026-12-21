@@ -11,6 +11,9 @@
     "preview": "astro preview",
     "typecheck": "astro check"
   },
+  "dependencies": {
+    "@storydiff/ui": "*"
+  },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
     "@astrojs/markdown-remark": "^7.4.0",
