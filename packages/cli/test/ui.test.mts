@@ -15,7 +15,7 @@ describe('packages/ui', () => {
     try {
       fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify({ totals: { changed: 0, added: 0, removed: 0, unchanged: 0 }, items: [], minPixels: 0, threshold: 0 }));
       const out = path.join(dir, 'report.html');
-      const r = spawnSync(process.execPath, [...NODE, path.join(root, 'scripts', 'html-report.mts'), '--report', path.join(dir, 'report.json'), '--out', out], { encoding: 'utf8' });
+      const r = spawnSync(process.execPath, [...NODE, path.join(root, 'src', 'html-report.mts'), '--report', path.join(dir, 'report.json'), '--out', out], { encoding: 'utf8' });
       assert.equal(r.status, 0, r.stderr);
       const html = fs.readFileSync(out, 'utf8');
       const css = html.slice(html.indexOf('<style>'), html.indexOf('</style>'));

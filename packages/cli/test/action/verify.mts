@@ -7,7 +7,7 @@
 //   node verify.mts --cleanup  -> remove the test's comment, so real PRs are not asked to approve it
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import type { Report } from '../../scripts/lib.mts';
+import type { Report } from '../../src/lib.mts';
 
 const { GITHUB_TOKEN: token, GITHUB_REPOSITORY: repo, PR_NUMBER: pr, HEAD_SHA: sha, GITHUB_RUN_ID: runId } = process.env;
 if (!token || !repo || !pr || !sha || !runId) throw new Error('Missing GITHUB_TOKEN / GITHUB_REPOSITORY / PR_NUMBER / HEAD_SHA / GITHUB_RUN_ID');

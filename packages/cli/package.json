@@ -1,0 +1,51 @@
+{
+  "name": "storydiff-cli",
+  "version": "0.3.0",
+  "description": "Visual regression for Storybook: a local preview CLI and the scripts behind the Storydiff GitHub Action.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/krystxf/storydiff.git",
+    "directory": "packages/cli"
+  },
+  "homepage": "https://github.com/krystxf/storydiff#readme",
+  "keywords": [
+    "storybook",
+    "visual-regression",
+    "screenshot",
+    "diff",
+    "cli"
+  ],
+  "bin": {
+    "storydiff": "dist/cli.mjs"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20.11"
+  },
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "node --disable-warning=ExperimentalWarning --test \"test/*.test.mts\"",
+    "test:react": "node --disable-warning=ExperimentalWarning --test test/react/storybook.test.mts",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && cp -R src/report dist/report && mkdir dist/ui && cp ../ui/tokens.css ../ui/grain.css ../ui/wordmark.css ../ui/shapes.js dist/ui/ && chmod +x dist/cli.mjs",
+    "prepack": "npm run build",
+    "report:dev": "node dev/report-server.mjs"
+  },
+  "dependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "pixelmatch": "^7.2.0",
+    "playwright": "^1.61.0",
+    "pngjs": "^7.0.0"
+  },
+  "devDependencies": {
+    "@storydiff/ui": "*",
+    "@types/node": "^25.9.3",
+    "@types/pngjs": "^6.0.5",
+    "typescript": "^6.0.3"
+  },
+  "optionalDependencies": {
+    "sharp": "^0.35.6"
+  }
+}

@@ -10,11 +10,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { pad, parseArgs, readPng, safe, type ManifestEntry, type Snapshot, type Report, type ReportItem } from '../scripts/lib.mts';
+import { pad, parseArgs, readPng, safe, type ManifestEntry, type Snapshot, type Report, type ReportItem } from '../src/lib.mts';
 import { PNG } from 'pngjs';
 import { chromium, type Browser, type Page } from 'playwright';
 import sharp from 'sharp';
-import { terminalApp } from '../scripts/review.mts';
+import { terminalApp } from '../src/review.mts';
 
 const root = path.resolve(import.meta.dirname, '..');
 const fixtureBuild = path.join(import.meta.dirname, 'fixture', 'build.mjs');
@@ -75,7 +75,7 @@ function run(command: string, args: string[], cwd: string, env: NodeJS.ProcessEn
   return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 const script = (name: string, args: string[], cwd: string, env: NodeJS.ProcessEnv = {}): Result =>
-  run(process.execPath, [path.join(root, 'scripts', name), ...args], cwd, env);
+  run(process.execPath, [path.join(root, 'src', name), ...args], cwd, env);
 function ok(r: Result): Result {
   assert.equal(r.status, 0, `exited ${r.status}\n${r.stdout}\n${r.stderr}`);
   return r;
@@ -1573,7 +1573,7 @@ describe('storydiff --review', () => {
   const isolated = path.join(tmp, 'review-tmp'); // the CLI's os.tmpdir(), so the real approvals are never touched
   const git = (...args: string[]): Result =>
     ok(run('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...args], repo));
-  const cliArgs = (...args: string[]): string[] => [path.join(root, 'scripts', 'cli.mts'), 'HEAD', ...args, '--build-command', 'node build.mjs', '--no-open'];
+  const cliArgs = (...args: string[]): string[] => [path.join(root, 'src', 'cli.mts'), 'HEAD', ...args, '--build-command', 'node build.mjs', '--no-open'];
   const env = (): NodeJS.ProcessEnv => ({ ...process.env, NODE_OPTIONS: '--disable-warning=ExperimentalWarning', TMPDIR: isolated });
   const sync = (...args: string[]): Result => {
     const r = spawnSync(process.execPath, cliArgs(...args), { cwd: app, encoding: 'utf8', env: env() });

@@ -2,17 +2,17 @@
 // relies on: index.json, iframe.html?id=…&globals=theme:… and the #storybook-root element.
 // The logic itself is covered by ../e2e.test.mts on a synthetic fixture.
 //
-//   (cd test/react && npm ci) && npm run test:react
+//   (cd packages/cli/test/react && npm ci) && npm run test:react
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { readPng, type ManifestEntry, type Report, type ReportItem } from '../../scripts/lib.mts';
+import { readPng, type ManifestEntry, type Report, type ReportItem } from '../../src/lib.mts';
 
 const fixture = import.meta.dirname;
-const scripts = path.resolve(fixture, '..', '..', 'scripts');
+const scripts = path.resolve(fixture, '..', '..', 'src');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'storydiff-react-'));
 after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
@@ -45,7 +45,7 @@ describe('a real React Storybook', () => {
   };
 
   before(() => {
-    assert.ok(fs.existsSync(path.join(fixture, 'node_modules')), 'Install the fixture first: (cd test/react && npm ci)');
+    assert.ok(fs.existsSync(path.join(fixture, 'node_modules')), 'Install the fixture first: (cd packages/cli/test/react && npm ci)');
     // "head" is the same Storybook with the primary button restyled (see src/Button.tsx).
     for (const side of ['base', 'head']) {
       const out = path.join(tmp, `static-${side}`);

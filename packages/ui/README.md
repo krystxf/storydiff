@@ -1,7 +1,7 @@
 # @storydiff/ui
 
-The Storydiff design, defined once and used by the report viewer (`scripts/report`) and the
-website (`apps/github-pages`).
+The Storydiff design, defined once and used by the report viewer (`packages/cli/src/report`) and
+the website (`apps/github-pages`).
 
 - `wordmark.css`: the font for the name "storydiff" (a subset of Libre Baskerville Bold, inlined) and `--font-wordmark`.
 - `tokens.css`: color roles from one seed hue (`--hue`), light and dark by `prefers-color-scheme`,
@@ -13,7 +13,7 @@ website (`apps/github-pages`).
 
 Rule: this package stays plain CSS and plain ESM JavaScript, with no framework and no build step.
 The report is one HTML file that works offline, so these files are inlined into it as they are
-(`scripts/ui.mts` strips the `export` keywords from `shapes.js`). For the npm package, `npm run
-build` copies them to `dist/ui/`.
+(`packages/cli/src/ui.mts` strips the `export` keywords from `shapes.js`). For the npm package,
+`npm run build` copies them to `packages/cli/dist/ui/`.
 
 Not here yet: the shared component classes (buttons, segmented control, menu, dialog).

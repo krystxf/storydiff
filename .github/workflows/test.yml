@@ -8,7 +8,7 @@ on:
 jobs:
   e2e:
     # Runs the web scripts and the CLI against a fixture Storybook in real Chromium and
-    # compares the results with known values (test/e2e.test.mts).
+    # compares the results with known values (packages/cli/test/e2e.test.mts).
     name: e2e (web)
     runs-on: ubuntu-latest
     steps:
@@ -22,13 +22,13 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' # only Chromium is needed; installed next
         run: npm ci --no-audit --no-fund
       - name: Install Chromium
-        run: bash scripts/install-chromium.sh
+        run: bash packages/cli/src/install-chromium.sh
       - name: Test
         run: npm test
 
   react:
     # One check against a real Storybook, to catch Storybook changing what storydiff reads
-    # (test/react/storybook.test.mts).
+    # (packages/cli/test/react/storybook.test.mts).
     name: e2e (react storybook)
     runs-on: ubuntu-latest
     steps:
@@ -39,14 +39,14 @@ jobs:
           cache: npm
           cache-dependency-path: |
             package-lock.json
-            test/react/package-lock.json
+            packages/cli/test/react/package-lock.json
       - name: Install deps
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
         run: |
           npm ci --no-audit --no-fund
-          npm ci --no-audit --no-fund --prefix test/react
+          npm ci --no-audit --no-fund --prefix packages/cli/test/react
       - name: Install Chromium
-        run: bash scripts/install-chromium.sh
+        run: bash packages/cli/src/install-chromium.sh
       - name: Test
         run: npm run test:react

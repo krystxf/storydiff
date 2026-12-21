@@ -44,17 +44,19 @@ runs:
       env:
         STATUS_TOKEN: ${{ inputs.github-token }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      run: node "${{ github.action_path }}/scripts/status.mts" pending "Building Storybook and taking screenshots…"
+      run: node "${{ github.action_path }}/packages/cli/src/status.mts" pending "Building Storybook and taking screenshots…"
 
     - name: Install screenshot deps
       if: github.event_name == 'pull_request'
       shell: bash
       env:
         PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' # postinstall skips; we install just chromium next
+      # Only the CLI package's runtime dependencies (packages/cli): not the website's or the
+      # repository's tooling. They are hoisted to the action's node_modules, where the scripts find them.
       run: |
         cd "${{ github.action_path }}"
-        npm ci --omit=dev --no-audit --no-fund
-        bash scripts/install-chromium.sh
+        npm ci --omit=dev --no-audit --no-fund --workspace storydiff-cli
+        bash packages/cli/src/install-chromium.sh
 
     - name: Screenshot & diff
       if: github.event_name == 'pull_request'
@@ -74,15 +76,15 @@ runs:
         set -euo pipefail
         # HEAD (the checked-out ref, typically the PR merge result)
         eval "$BUILD_COMMAND"
-        node "$ACTION_PATH/scripts/capture.mts" --static "$STATIC_DIR" --out .storydiff/head --themes "$THEMES"
+        node "$ACTION_PATH/packages/cli/src/capture.mts" --static "$STATIC_DIR" --out .storydiff/head --themes "$THEMES"
         # BASE: flip the working tree to base, rebuild, restore. Reuses the workspace's
         # node_modules so the consumer's build-command resolves normally (no bin gymnastics).
         ORIG="$(git rev-parse HEAD)"
         git checkout -q --detach "$BASE_SHA"
         eval "$BUILD_COMMAND"
-        node "$ACTION_PATH/scripts/capture.mts" --static "$STATIC_DIR" --out .storydiff/base --themes "$THEMES"
+        node "$ACTION_PATH/packages/cli/src/capture.mts" --static "$STATIC_DIR" --out .storydiff/base --themes "$THEMES"
         git checkout -q --detach "$ORIG"
-        node "$ACTION_PATH/scripts/diff.mts" --base .storydiff/base --head .storydiff/head --out .storydiff/out
+        node "$ACTION_PATH/packages/cli/src/diff.mts" --base .storydiff/base --head .storydiff/head --out .storydiff/out
 
     # A standalone report that opens in the browser. Optional: a failure here never blocks the check.
     - name: Build HTML report
@@ -94,7 +96,7 @@ runs:
         PR_NUMBER: ${{ github.event.pull_request.number }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         NODE_OPTIONS: --disable-warning=ExperimentalWarning
-      run: node "${{ github.action_path }}/scripts/html-report.mts"
+      run: node "${{ github.action_path }}/packages/cli/src/html-report.mts"
 
     - name: Upload HTML report
       id: html-artifact
@@ -113,7 +115,7 @@ runs:
       env:
         ARTIFACT_URL: ${{ steps.html-artifact.outputs.artifact-url }}
         NODE_OPTIONS: --disable-warning=ExperimentalWarning
-      run: node "${{ github.action_path }}/scripts/html-report.mts" --record-url "$ARTIFACT_URL"
+      run: node "${{ github.action_path }}/packages/cli/src/html-report.mts" --record-url "$ARTIFACT_URL"
 
     - name: Upload screenshot attachments
       if: github.event_name == 'pull_request'
@@ -123,7 +125,7 @@ runs:
         STATUS_TOKEN: ${{ inputs.github-token }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
-      run: node "${{ github.action_path }}/scripts/publish-attachments.mts"
+      run: node "${{ github.action_path }}/packages/cli/src/publish-attachments.mts"
 
     - name: Save report for approval checks
       if: github.event_name == 'pull_request'
@@ -142,7 +144,7 @@ runs:
         PR_NUMBER: ${{ github.event.pull_request.number }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         NODE_OPTIONS: --disable-warning=ExperimentalWarning
-      run: node "${{ github.action_path }}/scripts/evaluate.mts"
+      run: node "${{ github.action_path }}/packages/cli/src/evaluate.mts"
 
     - name: Remove temporary upload comments
       if: always() && github.event_name == 'pull_request' # also clean up after a failed or cancelled upload
@@ -150,7 +152,7 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.attachment-token }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
-      run: node "${{ github.action_path }}/scripts/publish-attachments.mts" --cleanup
+      run: node "${{ github.action_path }}/packages/cli/src/publish-attachments.mts" --cleanup
 
     # Without this, a failed or cancelled run would leave the status pending forever.
     # Skipped once the report step has set the final status, so a cleanup error cannot overwrite it.
@@ -160,7 +162,7 @@ runs:
       env:
         STATUS_TOKEN: ${{ inputs.github-token }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      run: node "${{ github.action_path }}/scripts/status.mts" error "Storydiff did not finish. Open the run for details."
+      run: node "${{ github.action_path }}/packages/cli/src/status.mts" error "Storydiff did not finish. Open the run for details."
 
     # ---- issue_comment: re-evaluate the approval gate (no re-screenshot) ----
     - name: Re-evaluate approvals
@@ -180,7 +182,7 @@ runs:
           mkdir -p .storydiff/out
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > .storydiff/report.zip
           unzip -oq .storydiff/report.zip -d .storydiff/out
-          HEAD_SHA="$HEAD_SHA" node "${{ github.action_path }}/scripts/evaluate.mts"
+          HEAD_SHA="$HEAD_SHA" node "${{ github.action_path }}/packages/cli/src/evaluate.mts"
         else
           echo "No retained report for PR ${PR_NUMBER} at ${HEAD_SHA}; rerun storydiff to evaluate approvals."
         fi

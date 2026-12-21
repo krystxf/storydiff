@@ -1,24 +1,26 @@
 {
   "$schema": "https://turborepo.com/schema.json",
   "tasks": {
-    "//#typecheck": {
-      "inputs": ["scripts/**", "packages/ui/**", "test/**/*.mts", "tsconfig*.json", "package.json"]
-    },
-    "//#test": {
-      "inputs": ["scripts/**", "packages/ui/**", "test/*.mts", "test/fixture/**", "package.json"]
-    },
-    "//#build": {
-      "inputs": ["scripts/**", "packages/ui/**", "tsconfig*.json", "package.json"],
-      "outputs": ["dist/**"]
-    },
     "typecheck": {},
-    "demo": {
-      "inputs": ["scripts/**", "$TURBO_ROOT$/scripts/**", "$TURBO_ROOT$/packages/ui/**", "$TURBO_ROOT$/test/react/**"],
-      "outputs": ["public/demo/**"]
-    },
+    "test": {},
     "build": {
       "dependsOn": ["demo"],
       "outputs": ["dist/**", ".astro/**"]
+    },
+    "storydiff-cli#typecheck": {
+      "inputs": ["src/**", "test/**/*.mts", "tsconfig*.json", "package.json"]
+    },
+    "storydiff-cli#test": {
+      "dependsOn": ["build"],
+      "inputs": ["src/**", "test/*.mts", "test/fixture/**", "tsconfig*.json", "package.json", "$TURBO_ROOT$/packages/ui/**"]
+    },
+    "storydiff-cli#build": {
+      "inputs": ["src/**", "tsconfig*.json", "package.json", "$TURBO_ROOT$/packages/ui/**"],
+      "outputs": ["dist/**"]
+    },
+    "demo": {
+      "inputs": ["scripts/**", "$TURBO_ROOT$/packages/cli/src/**", "$TURBO_ROOT$/packages/ui/**", "$TURBO_ROOT$/packages/cli/test/react/**"],
+      "outputs": ["public/demo/**"]
     },
     "dev": {
       "dependsOn": ["demo"],
