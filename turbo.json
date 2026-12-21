@@ -2,18 +2,18 @@
   "$schema": "https://turborepo.com/schema.json",
   "tasks": {
     "//#typecheck": {
-      "inputs": ["scripts/**", "test/**/*.mts", "tsconfig*.json", "package.json"]
+      "inputs": ["scripts/**", "packages/ui/**", "test/**/*.mts", "tsconfig*.json", "package.json"]
     },
     "//#test": {
-      "inputs": ["scripts/**", "test/*.mts", "test/fixture/**", "package.json"]
+      "inputs": ["scripts/**", "packages/ui/**", "test/*.mts", "test/fixture/**", "package.json"]
     },
     "//#build": {
-      "inputs": ["scripts/**", "tsconfig*.json", "package.json"],
+      "inputs": ["scripts/**", "packages/ui/**", "tsconfig*.json", "package.json"],
       "outputs": ["dist/**"]
     },
     "typecheck": {},
     "demo": {
-      "inputs": ["scripts/**", "$TURBO_ROOT$/scripts/**", "$TURBO_ROOT$/test/react/**"],
+      "inputs": ["scripts/**", "$TURBO_ROOT$/scripts/**", "$TURBO_ROOT$/packages/ui/**", "$TURBO_ROOT$/test/react/**"],
       "outputs": ["public/demo/**"]
     },
     "build": {

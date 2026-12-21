@@ -27,7 +27,7 @@ The command waits for a human. Use a timeout of at least 30 minutes, or run it i
 
 ## Read the result
 
-Stdout holds exactly one JSON object as its last output; progress goes to stderr. Parse it and branch on `review.result`. Fields you need: `totals`, `changes[]` (`key`, `title`, `name`, `theme`, `images.before/after/diff` as absolute PNG paths), `a11y.issues[]`, and `review.rejected[]` (`key`, `title`, `name`, `theme`, `reason`).
+Stdout holds exactly one JSON object as its last output; progress goes to stderr. Parse it and branch on `review.result`. Fields you need: `totals`, `changes[]` (one per story and theme; `key`, `title`, `name`, `theme`, `images.before/after/diff` as absolute PNG paths), `a11y.issues[]`, and `review.rejected[]` (`key`, `title`, `name`, `theme`, `reason`).
 
 - `approved` (exit 0): report the totals in one line, then continue with what the user asked (for example mark the pull request ready).
 - `rejected`: for each entry in `review.rejected`, state the story and the user's reason. Open `images.after` and `images.diff` of the matching `changes` entry if looking helps. Fix the component, then run the command again. Repeat until approved. An empty `reason` means the user gave none: look at the diff image, and ask the user what is wrong if it is not evident.
@@ -52,7 +52,7 @@ If `a11y` is present, list the issues where `isNew` is true: rule, story, select
 - Nothing changed (`changed`, `added` and `removed` are all 0): say so and continue.
 - The build fails: show the build error, fix it, rerun.
 - No browser can open: rerun with `--no-open` and give the user the URL.
-- The command was interrupted (exit 1, no JSON, Ctrl+C or timeout): nothing was approved. Tell the user and rerun when they are ready; raise `--timeout` if the review simply took longer.
+- The command was interrupted (Ctrl+C or timeout; exit 1, `review.result` is `incomplete`, or there is no JSON at all): nothing new was approved. Tell the user and rerun when they are ready; raise `--timeout` if the review simply took longer.
 
 ## Example
 
