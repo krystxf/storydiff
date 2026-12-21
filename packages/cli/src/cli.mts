@@ -325,13 +325,6 @@ if (args.review) {
   const review = await startReview({ html: fs.readFileSync(reportHtml, 'utf8'), items, token: reviewToken, file, port: wantedPort }).catch((e: Error) =>
     fail(`Cannot start the review server: ${e.message}`),
   );
-  console.log(`\nReview ${items.length} changes (${approvedNow()} approved already): ${review.url}`);
-  console.log('Waiting until every change is approved, or you press Submit review. Ctrl+C stops without approving.');
-  if (!args['no-open']) {
-    openInBrowser(review.url);
-    reviewOpened = true; // the browser took the focus: take it back at the end
-  }
-
   const stop = async (message: string, footer = '', submitted = false): Promise<never> => {
     const result = review.result();
     const details = formatResult(result);
@@ -349,10 +342,19 @@ if (args.review) {
     const r = review.result();
     return `${why}: ${r.approved.length + r.rejected.length} of ${items.length} changes decided (${summary(r)})`;
   };
+  // Before the URL is printed: whoever reads it (a person, a hook, a test) may stop the review at
+  // once, and a signal that comes before its handler would kill the process without the summary.
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(sig, () => void stop(notFinished('Review not finished')));
   const timeout = typeof args.timeout === 'string' ? Number(args.timeout) : 0;
   if (timeout > 0) {
     setTimeout(() => void stop(notFinished(`Review not finished after ${args.timeout} minutes`)), timeout * 60_000).unref();
+  }
+
+  console.log(`\nReview ${items.length} changes (${approvedNow()} approved already): ${review.url}`);
+  console.log('Waiting until every change is approved, or you press Submit review. Ctrl+C stops without approving.');
+  if (!args['no-open']) {
+    openInBrowser(review.url);
+    reviewOpened = true; // the browser took the focus: take it back at the end
   }
 
   const how = await review.ended;
