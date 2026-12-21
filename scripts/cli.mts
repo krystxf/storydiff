@@ -12,8 +12,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { chromium } from 'playwright';
 import crypto from 'node:crypto';
-import { safe } from './lib.mts';
-import { approvalsPath, readApprovals, startReview, type ReviewItem } from './review.mts';
+import { safe, type Report } from './lib.mts';
+import { approvalsPath, focusTerminal, formatResult, readApprovals, resetRejections, startReview, startStatic, summary, type ReviewItem } from './review.mts';
 
 const HELP = `storydiff — local visual diff of your Storybook against a base commit
 
@@ -35,17 +35,22 @@ Usage: storydiff [branch] [options]      (run where you build Storybook)
   --no-cache              Rebuild the base screenshots even if this commit was captured before.
   --no-open               Do not open the report in the browser.
   --fail-on-changes       Exit with code 1 when stories changed.
-  --review                Review before committing: serve the report on 127.0.0.1, wait until every
-                          change is approved in it, then exit 0 (exit 1 if you reject, stop it or
-                          --timeout passes). Approvals are saved in the temp folder, per repository,
-                          and only count for those exact pixels. Works in a git pre-commit hook.
+  --review                Review the changes before you open a pull request (or in a git hook):
+                          serve the report on 127.0.0.1 and wait until every change is approved or
+                          rejected in it. Exit 0 when all are approved; exit 1 when any is rejected
+                          (the reasons are printed), or on Ctrl+C or --timeout. Approvals are saved
+                          in the temp folder, per repository, and only count for those exact pixels.
   --port <n>              Port for --review. Default: a free one.
   --timeout <minutes>     With --review: give up (exit 1) after this long. Default: wait for ever.
+  --json                  Print one JSON object with the result as the last thing on stdout; all other
+                          output goes to stderr. For scripts and coding agents.
+  --no-focus              With --review on macOS, do not bring the terminal back to the front when the
+                          review ends (also: STORYDIFF_NO_FOCUS=1).
   --clear-approvals       Forget this repository's saved approvals and exit.
 `;
 
 // Flags that take no value, so `storydiff --no-open main` still reads `main` as the branch.
-const FLAGS = new Set(['help', 'no-cache', 'no-open', 'no-a11y', 'fail-on-changes', 'review', 'clear-approvals']);
+const FLAGS = new Set(['help', 'no-cache', 'no-open', 'no-a11y', 'fail-on-changes', 'review', 'clear-approvals', 'json', 'no-focus']);
 const args: Record<string, string | boolean> = {};
 const positional: string[] = [];
 const argv = process.argv.slice(2);
@@ -75,6 +80,9 @@ for (const name of ['port', 'timeout']) {
     process.exit(1);
   }
 }
+// With --json stdout holds only the result: progress and messages move to stderr.
+if (args.json) console.log = console.error;
+const childStdio: 'inherit' | ['inherit', number, number] = args.json ? ['inherit', 2, 2] : 'inherit';
 const opt = (name: string, fallback: string): string =>
   typeof args[name] === 'string' ? (args[name] as string) : fallback;
 
@@ -108,13 +116,13 @@ function git(gitArgs: string[], cwd = process.cwd()): string | null {
 }
 /** Run a shell command, streaming its output; false if it failed. */
 function sh(command: string, cwd: string): boolean {
-  return spawnSync(command, { cwd, env, stdio: 'inherit', shell: true }).status === 0;
+  return spawnSync(command, { cwd, env, stdio: childStdio, shell: true }).status === 0;
 }
 /** Run one of the storydiff scripts; false if it failed. */
 function script(name: string, scriptArgs: string[], extraEnv: NodeJS.ProcessEnv = {}): boolean {
   const r = spawnSync(process.execPath, [path.join(scripts, name + ext), ...scriptArgs], {
     env: { ...env, ...extraEnv },
-    stdio: 'inherit',
+    stdio: childStdio,
   });
   return r.status === 0;
 }
@@ -124,7 +132,7 @@ function ensureBrowser(): void {
   if (fs.existsSync(chromium.executablePath())) return;
   step('Downloading Chromium for screenshots (once per Playwright version)');
   const playwrightCli = path.join(path.dirname(createRequire(import.meta.url).resolve('playwright/package.json')), 'cli.js');
-  if (spawnSync(process.execPath, [playwrightCli, 'install', 'chromium'], { stdio: 'inherit' }).status !== 0) {
+  if (spawnSync(process.execPath, [playwrightCli, 'install', 'chromium'], { stdio: childStdio }).status !== 0) {
     fail('Downloading Chromium failed. Try: npx playwright install chromium');
   }
 }
@@ -193,7 +201,10 @@ step('Taking screenshots of your working tree');
 capture(path.resolve(staticDir), headDir);
 
 // ---- base: a throwaway worktree, so your files are never touched ----
-if (!args['no-cache'] && fs.existsSync(path.join(baseDir, 'manifest.json'))) {
+// --review serves the base build too, so it is kept next to the cached screenshots (a cache made without it is rebuilt).
+const baseBuild = path.join(baseDir, 'storybook');
+const cached = fs.existsSync(path.join(baseDir, 'manifest.json')) && (!args.review || fs.existsSync(baseBuild));
+if (!args['no-cache'] && cached) {
   step(`Reusing the cached screenshots of ${shortBase} (--no-cache rebuilds them)`);
 } else {
   const tree = fs.mkdtempSync(path.join(os.tmpdir(), 'storydiff-base-'));
@@ -219,6 +230,7 @@ if (!args['no-cache'] && fs.existsSync(path.join(baseDir, 'manifest.json'))) {
     }
     step(`Taking screenshots of ${shortBase}`);
     capture(path.resolve(treeCwd, staticDir), baseDir);
+    if (args.review) fs.cpSync(path.resolve(treeCwd, staticDir), baseBuild, { recursive: true });
   } finally {
     git(['worktree', 'remove', '--force', tree]);
     fs.rmSync(tree, { recursive: true, force: true });
@@ -234,14 +246,54 @@ const reportJson = path.join(outDir, 'report.json');
 const reportHtml = path.join(outDir, 'storydiff-report.html');
 const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']) ?? 'HEAD';
 const reviewToken = crypto.randomBytes(24).toString('hex');
+// With --review the built Storybooks are served on a second port, so stories can be used in the report.
+const live = args.review
+  ? await startStatic({ head: path.resolve(staticDir), base: fs.existsSync(baseBuild) ? baseBuild : undefined }).catch(() => null)
+  : null;
 const built = script('html-report', ['--report', reportJson, '--out', reportHtml], {
   ...(args.review ? { STORYDIFF_REVIEW_TOKEN: reviewToken } : {}),
+  ...(live ? { STORYDIFF_LIVE_HEAD: `http://127.0.0.1:${live.port}/head`, STORYDIFF_LIVE_BASE: fs.existsSync(baseBuild) ? `http://127.0.0.1:${live.port}/base` : '' } : {}),
   STORYDIFF_LABEL: `working tree (${branch}) vs ${baseLabel} @ ${shortBase}`,
   GITHUB_REPOSITORY: '', PR_NUMBER: '', HEAD_SHA: '',
 });
 if (!built) fail('Writing the HTML report failed.');
 
-const { totals } = JSON.parse(fs.readFileSync(reportJson, 'utf8')) as { totals: Record<string, number> };
+const reportData = JSON.parse(fs.readFileSync(reportJson, 'utf8')) as Report;
+const { totals } = reportData;
+
+type ReviewOutcome = {
+  result: 'approved' | 'rejected' | 'incomplete' | 'not-run';
+  approved: string[];
+  rejected: { key: string; title: string; name: string; theme: string; reason: string }[];
+  notReviewed: string[];
+};
+/** With --json: the result as the last line of stdout. Then exit. */
+let reviewOpened = false;
+function finish(code: number, outcome: ReviewOutcome = { result: 'not-run', approved: [], rejected: [], notReviewed: [] }): never {
+  if (args.json) {
+    const abs = (f?: string): string | undefined => (f ? path.join(outDir, f) : undefined);
+    const changes = reportData.items
+      .filter((i) => i.status !== 'unchanged')
+      .map((i) => ({
+        key: i.key, title: i.title, name: i.name, theme: i.theme, status: i.status, diffPixels: i.diffPixels, ratio: i.ratio,
+        images: { before: abs(i.images?.before), after: abs(i.images?.after), diff: abs(i.images?.diff) },
+      }));
+    const target = (t: (string | string[])[]): string => t.map((x) => (Array.isArray(x) ? x.join(' ') : x)).join(' >> ');
+    const a11y = reportData.a11yTotals && {
+      ...reportData.a11yTotals,
+      issues: reportData.items.flatMap((i) =>
+        (i.a11y?.violations ?? []).map((r) => ({
+          key: i.key, title: i.title, name: i.name, theme: i.theme, rule: r.id, impact: r.impact, help: r.help, helpUrl: r.helpUrl,
+          isNew: i.a11y!.newViolations.includes(r.id), targets: r.nodes.map((n) => target(n.target)),
+        })),
+      ),
+    };
+    const json = { version: 1, base: `${baseLabel}@${baseSha}`, report: reportHtml, reportJson, totals, changes, ...(a11y ? { a11y } : {}), review: outcome };
+    fs.writeSync(1, `${JSON.stringify(json)}\n`);
+  }
+  if (reviewOpened) focusTerminal({ json: Boolean(args.json), disabled: Boolean(args['no-focus']) });
+  process.exit(code);
+}
 console.log(`\n${totals.changed} changed · ${totals.added} added · ${totals.removed} removed · ${totals.unchanged} unchanged`);
 
 function openInBrowser(target: string): void {
@@ -256,7 +308,7 @@ if (args.review) {
   const items = (JSON.parse(fs.readFileSync(path.join(outDir, 'review.json'), 'utf8')) as { items: ReviewItem[] }).items;
   if (!items.length) {
     console.log('Nothing to review');
-    process.exit(0);
+    finish(0, { result: 'approved', approved: [], rejected: [], notReviewed: [] });
   }
   const file = approvalsPath(repoRoot);
   console.log(`Approvals are saved in ${file}`);
@@ -265,23 +317,38 @@ if (args.review) {
     return items.filter((i) => i.look in saved).length;
   };
   if (approvedNow() === items.length) {
+    resetRejections(file);
     console.log(`All ${items.length} changes were already approved`);
-    process.exit(0);
+    finish(0, { result: 'approved', approved: items.map((i) => i.key), rejected: [], notReviewed: [] });
   }
   const wantedPort = typeof args.port === 'string' ? Number(args.port) : 0;
   const review = await startReview({ html: fs.readFileSync(reportHtml, 'utf8'), items, token: reviewToken, file, port: wantedPort }).catch((e: Error) =>
     fail(`Cannot start the review server: ${e.message}`),
   );
   console.log(`\nReview ${items.length} changes (${approvedNow()} approved already): ${review.url}`);
-  console.log('Waiting until every change is approved. Ctrl+C stops without approving.');
-  if (!args['no-open']) openInBrowser(review.url);
+  console.log('Waiting until every change is approved, or you press Submit review. Ctrl+C stops without approving.');
+  if (!args['no-open']) {
+    openInBrowser(review.url);
+    reviewOpened = true; // the browser took the focus: take it back at the end
+  }
 
-  const stop = async (message: string): Promise<never> => {
-    console.error(`\nstorydiff: ${message}`);
+  const stop = async (message: string, footer = '', submitted = false): Promise<never> => {
+    const result = review.result();
+    const details = formatResult(result);
+    console.error(`\nstorydiff: ${message}${details ? `\n\n${details}` : ''}${footer ? `\n\n${footer}` : ''}`);
     await review.close();
-    process.exit(1);
+    finish(1, {
+      // Signals and timeouts leave the review incomplete; a submission is rejected when anything was rejected.
+      result: submitted && result.rejected.length ? 'rejected' : 'incomplete',
+      approved: result.approved.map((i) => i.key),
+      rejected: result.rejected.map(({ item, reason }) => ({ key: item.key, title: item.title, name: item.name, theme: item.theme, reason })),
+      notReviewed: result.undecided.map((i) => i.key),
+    });
   };
-  const notFinished = (why: string): string => `${why}: ${review.approvedCount()} of ${items.length} changes approved`;
+  const notFinished = (why: string): string => {
+    const r = review.result();
+    return `${why}: ${r.approved.length + r.rejected.length} of ${items.length} changes decided (${summary(r)})`;
+  };
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(sig, () => void stop(notFinished('Review not finished')));
   const timeout = typeof args.timeout === 'string' ? Number(args.timeout) : 0;
   if (timeout > 0) {
@@ -289,12 +356,20 @@ if (args.review) {
   }
 
   const how = await review.ended;
-  if (how === 'rejected') await stop('Changes rejected');
-  console.log(`\nAll ${items.length} changes approved`);
+  const result = review.result();
+  if (how === 'submitted') {
+    // Everything goes to stderr when the exit code is 1: a failed hook or tool shows that.
+    await stop(
+      `review submitted: ${summary(result)}`,
+      'Fix the rejected changes and run again. Approved changes stay approved; rejected and unreviewed ones are asked again.',
+      true,
+    );
+  }
+  console.log(`\nAll ${items.length} changes approved\n\n${formatResult(result)}`);
   await review.close();
-  process.exit(0);
+  finish(0, { result: 'approved', approved: result.approved.map((i) => i.key), rejected: [], notReviewed: [] });
 }
 
 console.log(`Report: ${reportHtml}`);
 if (!args['no-open']) openInBrowser(reportHtml);
-if (args['fail-on-changes'] && totals.changed > 0) process.exitCode = 1;
+finish(args['fail-on-changes'] && totals.changed > 0 ? 1 : 0);

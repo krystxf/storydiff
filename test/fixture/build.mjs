@@ -52,6 +52,8 @@ if (story.a11y) {
   if (story.a11y === 'img') bad.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   box.append(bad);
 }
+// Stories are live in the CLI's review: a click counts itself on the box (no pixel changes).
+box.addEventListener('click', () => { box.dataset.clicked = String(Number(box.dataset.clicked || 0) + 1); });
 document.getElementById('storybook-root').append(box);
 </script>
 </body>

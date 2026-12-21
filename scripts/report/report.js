@@ -137,6 +137,10 @@
   })();
   let viewedKept = true;
   const isViewed = (i) => viewedLooks.has(i.look);
+  /** Review mode: the reasons of the rejected stories, by look. */
+  let rejectedReasons = /** @type {Record<string, string>} */ ({});
+  const isRejected = (i) => Boolean(review) && Object.hasOwn(rejectedReasons, i.look);
+  const isDecided = (i) => isViewed(i) || isRejected(i);
   function saveViewed() {
     if (review) return;
     // Newest last; old reports' marks drop off the front.
@@ -154,6 +158,7 @@
     x: 0,
     y: 0,
     a11y: store.get('a11y') === '1',
+    live: Boolean(meta.live) && store.get('live') !== '0', // stories served by the CLI (--review) run for real
   };
   const app = $('app');
   const stage = $('stage');
@@ -232,13 +237,17 @@
     return badge;
   }
 
-  const rowSub = (i) => `${isViewed(i) ? (review ? 'Approved · ' : 'Viewed · ') : ''}${i.theme} · ${fact(i)}`;
+  const rowSub = (i) => `${isViewed(i) ? (review ? 'Approved · ' : 'Viewed · ') : isRejected(i) ? 'Rejected · ' : ''}${i.theme} · ${fact(i)}`;
 
   function renderProgress() {
     const done = visual.filter(isViewed).length;
     $('progress').hidden = !visual.length;
-    $('progress-text').textContent = `${number(done)} of ${number(visual.length)} ${review ? 'approved' : 'viewed'}`;
+    const rejectedCount = review ? visual.filter(isRejected).length : 0;
+    $('progress-text').textContent = review
+      ? `${number(done + rejectedCount)} of ${number(visual.length)} decided: ${number(done)} approved, ${number(rejectedCount)} rejected`
+      : `${number(done)} of ${number(visual.length)} viewed`;
     $('progress-fill').style.width = `${visual.length ? (done / visual.length) * 100 : 0}%`;
+    $('progress-fill-rejected').style.width = `${visual.length ? (rejectedCount / visual.length) * 100 : 0}%`;
     $('clear-viewed').hidden = !done || Boolean(review);
     if (review) return renderReview(done);
     $('progress-note').textContent = viewedKept
@@ -248,7 +257,12 @@
 
   function setViewed(item, on) {
     if (!item || !item.look) return;
-    if (review) return void reviewSend('/approve', { look: item.look, approved: on });
+    if (review) {
+      reviewSend('/decide', { look: item.look, decision: on ? 'approved' : null });
+      // Approving moves on to the next change that still needs a decision (the answer comes back a moment later).
+      if (on && item.key === state.key) nextUnviewed(item);
+      return;
+    }
     viewedLooks.delete(item.look);
     if (on) viewedLooks.add(item.look);
     saveViewed();
@@ -260,6 +274,7 @@
     for (const row of document.querySelectorAll('.row')) {
       const i = browsable.find((v) => v.key === row.dataset.key);
       row.toggleAttribute('data-viewed', isViewed(i));
+      row.toggleAttribute('data-rejected', isRejected(i));
       row.querySelector('.sub').textContent = rowSub(i);
     }
     const item = current();
@@ -270,6 +285,15 @@
       button.setAttribute('aria-pressed', String(on));
       button.setAttribute('data-tip', review ? (on ? 'Withdraw approval' : 'Approve this change') : on ? 'Mark as not viewed' : 'Mark as viewed');
       if (review) button.disabled = Boolean(review.ended);
+    }
+    const rejectButton = $('reject-story');
+    rejectButton.hidden = !review || button.hidden;
+    if (!rejectButton.hidden && item) {
+      const on = isRejected(item);
+      rejectButton.setAttribute('aria-pressed', String(on));
+      rejectButton.setAttribute('data-tip', on ? 'Edit the reason or withdraw the rejection' : 'Reject this change');
+      rejectButton.querySelector('span').textContent = on ? 'Rejected' : 'Reject';
+      rejectButton.disabled = Boolean(review.ended);
     }
     renderProgress();
   }
@@ -282,12 +306,38 @@
 
   // ---- review mode: approvals live in the CLI that opened the report ----
   const reviewHeaders = () => ({ 'content-type': 'application/json', 'x-storydiff-token': review ? meta.review.token : '' });
-  const reviewEndText = () =>
-    `${review.ended === 'approved' ? 'All changes approved. You can close this tab. ' : review.ended === 'rejected' ? 'Changes rejected. ' : ''}The review has ended.`;
+  const reviewEndText = () => {
+    if (review.ended === 'stopped') return 'The review has ended';
+    const approved = visual.filter(isViewed).length;
+    const rejected = visual.filter(isRejected).length;
+    const open = visual.length - approved - rejected;
+    if (review.ended === 'submitted') {
+      return `Review submitted: ${number(approved)} approved, ${number(rejected)} rejected${open ? `, ${number(open)} not reviewed` : ''}`;
+    }
+    return `All ${number(visual.length)} changes approved`;
+  };
+
+  /** The review is over: the page gives way to a plain end screen with nothing to press. */
+  function showEnd() {
+    if (review.over) return;
+    review.over = true;
+    for (const d of document.querySelectorAll('dialog[open]')) d.close();
+    app.hidden = true;
+    document.body.append(
+      h('main', { class: 'review-end', id: 'review-end' }, h('h1', null, 'Storydiff'), h('p', { class: 'review-end-result', id: 'review-end-result' }, reviewEndText()), h('p', null, 'You can close this tab and go back to your terminal.')),
+    );
+    document.title = 'Storydiff review finished';
+    try {
+      window.close(); // browsers only allow it for windows a script opened; the screen stays when it does nothing
+    } catch {
+      // ignore
+    }
+  }
 
   function applyReviewState(s) {
     viewedLooks.clear();
     for (const look of s.approved) viewedLooks.add(look);
+    rejectedReasons = { ...s.rejected };
     if (s.ended) review.ended = s.ended;
     review.error = '';
     renderViewed();
@@ -309,22 +359,42 @@
   }
 
   function renderReview(done) {
-    const finished = done === visual.length || Boolean(review.ended);
+    const finished = visual.every(isDecided) || Boolean(review.ended);
     const note = $('progress-note');
     note.textContent = review.error
       ? review.error
       : review.ended
         ? reviewEndText()
-        : finished
-          ? 'All changes approved. You can close this tab.'
-          : 'Approvals are saved on this computer. When all changes are approved, the command that opened this report continues.';
+        : 'Decisions are saved on this computer. When every change is approved the command that opened this report continues. Otherwise press Submit review to send your decisions.';
     note.classList.toggle('error', Boolean(review.error));
     $('review-actions').hidden = false;
-    for (const id of ['approve-all', 'reject', 'reject-yes']) $(id).disabled = Boolean(review.ended) || (id === 'approve-all' && finished);
-    if (review.ended) $('reject-confirm').hidden = true;
+    $('approve-all').disabled = finished;
+    $('submit-review').disabled = Boolean(review.ended);
+    if (review.ended) showEnd();
     $('viewed').querySelector('span').textContent = isViewed(current() || {}) ? 'Approved' : 'Approve';
     $('viewed').removeAttribute('data-tip-note');
   }
+
+  /** Send the decisions. With changes still undecided the reviewer is asked first. */
+  function askSubmit() {
+    if (!review || review.ended) return;
+    const open = visual.filter((i) => !isDecided(i)).length;
+    if (!open) return void reviewSend('/submit');
+    $('submit-text').textContent = `${number(open)} ${open === 1 ? 'change is' : 'changes are'} not reviewed yet. ${open === 1 ? 'It' : 'They'} will be reported as not reviewed.`;
+    submitOpener = document.activeElement;
+    submitDialog.showModal();
+    $('submit-keep').focus();
+  }
+  const submitDialog = $('submit-dialog');
+  let submitOpener = null;
+  submitDialog.addEventListener('close', () => {
+    if (submitDialog.open) return;
+    // Back to the button that asked (or the page, when the command menu did).
+    const back = submitOpener && submitOpener.isConnected && submitOpener !== document.body ? submitOpener : $('submit-review');
+    submitOpener = null;
+    if (!back.disabled) back.focus();
+  });
+  submitDialog.addEventListener('click', (e) => e.target === submitDialog && submitDialog.close()); // the backdrop
 
   function startReview() {
     const get = () => fetch(`${meta.review.api}/state`).then((r) => r.json());
@@ -346,11 +416,59 @@
     };
   }
 
-  /** Go to the next story in the list that is not viewed yet, wrapping around. */
-  function nextUnviewed() {
+  // The reject dialog: a reason (optional), then the story is rejected and the next one opens.
+  const rejectDialog = $('reject-dialog');
+  let rejecting = null;
+  let rejectOpener = null;
+  function rejectStory(item) {
+    if (!review || review.ended || !item || !item.look || item.status === 'unchanged') return;
+    rejecting = item;
+    rejectOpener = document.activeElement;
+    $('reject-title').textContent = `Reject ${item.name}`;
+    $('reject-story-name').textContent = `${storyName(item)} (${item.theme})`;
+    $('reject-reason').value = isRejected(item) ? rejectedReasons[item.look] : '';
+    $('reject-withdraw').hidden = !isRejected(item);
+    rejectDialog.showModal();
+    $('reject-reason').focus();
+  }
+  function submitReject() {
+    const item = rejecting;
+    rejectDialog.close();
+    if (!item) return;
+    reviewSend('/decide', { look: item.look, decision: 'rejected', reason: $('reject-reason').value.trim() });
+    if (item.key === state.key) nextUnviewed(item);
+  }
+  rejectDialog.addEventListener('close', () => {
+    if (rejectDialog.open) return; // the dialog was opened again before this event came
+    rejecting = null;
+    if (rejectOpener && rejectOpener.isConnected && !rejectOpener.disabled) rejectOpener.focus();
+    rejectOpener = null;
+  });
+  $('reject-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    submitReject();
+  });
+  $('reject-reason').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      submitReject();
+    }
+  });
+  $('reject-cancel').addEventListener('click', () => rejectDialog.close());
+  $('reject-withdraw').addEventListener('click', () => {
+    const item = rejecting;
+    rejectDialog.close();
+    if (item) reviewSend('/decide', { look: item.look, decision: null });
+  });
+  rejectDialog.addEventListener('click', (e) => e.target === rejectDialog && rejectDialog.close()); // the backdrop
+  $('reject-story').addEventListener('click', () => rejectStory(current()));
+
+  /** Go to the next story in the list that is not viewed yet (in review: not decided yet), wrapping around. */
+  /** `skip`: an item that is being decided right now, so it no longer counts. */
+  function nextUnviewed(skip) {
     const list = shown();
     const at = list.findIndex((i) => i.key === state.key);
-    const next = [...list.slice(at + 1), ...list.slice(0, Math.max(at, 0))].find((i) => i.status !== 'unchanged' && !isViewed(i));
+    const next = [...list.slice(at + 1), ...list.slice(0, Math.max(at, 0))].find((i) => i.status !== 'unchanged' && !isDecided(i) && i !== skip);
     if (next) select(next.key);
   }
 
@@ -365,7 +483,7 @@
       nodes.push(
         h(
           'button',
-          { type: 'button', class: 'row', 'data-key': i.key, 'data-status': i.status, 'data-viewed': isViewed(i), 'aria-current': String(i.key === state.key), onclick: () => select(i.key, true) },
+          { type: 'button', class: 'row', 'data-key': i.key, 'data-status': i.status, 'data-viewed': isViewed(i), 'data-rejected': isRejected(i), 'aria-current': String(i.key === state.key), onclick: () => select(i.key, true) },
           // No screenshot is kept for an unchanged story: its preview is the rendered story, scaled down.
           shot ? h('img', { class: 'thumb', src: shot.src, alt: '', loading: 'lazy' }) : thumbFrame(i),
           h('span', null, h('span', { class: 'title-line' }, h('span', { class: 'name' }, i.name), a11yBadge(i)), h('span', { class: 'sub' }, rowSub(i))),
@@ -605,7 +723,32 @@
     resizeCanvas();
   }
 
+  /** Where the CLI serves this layer's story from, when Live is on. The frame is another origin than this page. */
+  function liveUrl(name) {
+    const item = current();
+    if (!state.live || !item || !item.id) return null;
+    const which = name === 'only' ? (item.images && !item.images.after ? 'before' : 'after') : name;
+    const root = which === 'before' ? meta.live.base : which === 'after' ? meta.live.head : null;
+    // The URL capture.mts opens a story with.
+    return root ? `${root}/iframe.html?id=${encodeURIComponent(item.id)}&viewMode=story&globals=theme:${item.theme}` : null;
+  }
+
   function layer(shot, name, snap) {
+    const live = snap && liveUrl(name);
+    if (live) {
+      // The story runs in its own origin (another port), so it cannot reach this page or the review API. Its size
+      // is the recorded one: a frame from another origin cannot be measured.
+      const size = snapSize(snap);
+      return h('iframe', {
+        class: `layer-${name} live`,
+        sandbox: 'allow-scripts allow-same-origin allow-forms',
+        scrolling: 'no',
+        src: live,
+        loading: 'lazy',
+        title: 'Interactive story',
+        style: { width: `${size.w}px`, height: `${size.h}px` },
+      });
+    }
     if (snap) {
       // sandbox="allow-same-origin" and no allow-scripts: nothing in the frame can run (no script, no
       // event handler), and it still has no forms or navigation. The same-origin permission is
@@ -1144,6 +1287,18 @@
     paintA11y();
   }
 
+  function renderLive() {
+    $('live-toggle').hidden = !meta.live;
+    $('live-toggle').setAttribute('aria-pressed', String(state.live));
+  }
+  function setLive(on) {
+    if (!meta.live) return;
+    state.live = on;
+    store.set('live', on ? '1' : '0');
+    renderLive();
+    renderDetail(false);
+  }
+
   function setA11y(on) {
     state.a11y = on;
     store.set('a11y', on ? '1' : '0');
@@ -1183,12 +1338,14 @@
         add('Review', label, () => setViewed(item, !isViewed(item)), { hint: 'V', keywords: 'seen done check local approve' });
       }
     }
-    if (visual.some((i) => !isViewed(i))) add('Review', review ? 'Next story not approved' : 'Next story not viewed', nextUnviewed, { hint: 'N', keywords: 'unviewed unapproved remaining todo' });
+    if (visual.some((i) => !isDecided(i))) add('Review', review ? 'Next undecided story' : 'Next story not viewed', () => nextUnviewed(null), { hint: 'N', keywords: 'unviewed unapproved undecided remaining todo' });
     if (review && !review.ended) {
-      if (visual.some((i) => !isViewed(i))) add('Review', 'Approve all changes', () => reviewSend('/approve-all'), { keywords: 'everything' });
-      add('Review', 'Reject the changes', askReject, { keywords: 'decline stop fail' });
+      if (item && item.status !== 'unchanged') add('Review', isRejected(item) ? 'Edit the rejection' : 'Reject this change', () => rejectStory(item), { hint: 'R', keywords: 'decline wrong fail' });
+      if (visual.some((i) => !isDecided(i))) add('Review', 'Approve all undecided changes', () => reviewSend('/approve-all'), { keywords: 'everything' });
+      add('Review', 'Submit review', askSubmit, { keywords: 'send finish done decisions' });
     }
     if (!review && visual.some(isViewed)) add('Review', 'Clear my viewed marks', clearViewed, { keywords: 'reset unview' });
+    if (meta.live) add('View', state.live ? 'Show static snapshots' : 'Make stories interactive', () => setLive(!state.live), { hint: 'L', keywords: 'live interactive storybook snapshot' });
     add('View', app.classList.contains('focused') ? 'Show the story list' : 'Hide the story list', toggleFocus, { hint: 'F', keywords: 'focus fullscreen big sidebar' });
     if (item && item.status !== 'unchanged' && hasSnapshots(item, state.mode)) {
     }
@@ -1273,6 +1430,7 @@
   }
 
   function openPalette() {
+    if (review && review.over) return;
     if (palette.open) return palette.close();
     paletteInput.value = '';
     active = 0;
@@ -1324,14 +1482,14 @@
   $('copy').addEventListener('click', copyApproval);
   $('viewed').addEventListener('click', () => setViewed(current(), !isViewed(current())));
   $('clear-viewed').addEventListener('click', clearViewed);
-  function askReject() {
-    $('reject-confirm').hidden = false;
-    $('reject-no').focus();
-  }
+  $('live-toggle').addEventListener('click', () => setLive(!state.live));
   $('approve-all').addEventListener('click', () => reviewSend('/approve-all'));
-  $('reject').addEventListener('click', askReject);
-  $('reject-no').addEventListener('click', () => ($('reject-confirm').hidden = true));
-  $('reject-yes').addEventListener('click', () => reviewSend('/reject'));
+  $('submit-review').addEventListener('click', askSubmit);
+  $('submit-keep').addEventListener('click', () => submitDialog.close());
+  $('submit-yes').addEventListener('click', () => {
+    submitDialog.close();
+    reviewSend('/submit');
+  });
   $('open-palette').addEventListener('click', openPalette);
   $('search').addEventListener('input', (e) => {
     state.query = e.target.value.trim().toLowerCase();
@@ -1416,7 +1574,7 @@
       e.preventDefault();
       return openPalette();
     }
-    if (palette.open || e.metaKey || e.ctrlKey || e.altKey) return;
+    if ((review && review.over) || palette.open || rejectDialog.open || submitDialog.open || e.metaKey || e.ctrlKey || e.altKey) return;
     const typing = e.target.matches('input:not([type="range"]), textarea'); // the slider is not text
     if (e.key === 'Escape') {
       if (typing) e.target.blur();
@@ -1440,7 +1598,9 @@
     else if (key === 'f') toggleFocus();
     else if (key === 'a') setA11y(!state.a11y);
     else if (key === 'v') setViewed(current(), !isViewed(current()));
-    else if (key === 'n') nextUnviewed();
+    else if (key === 'n') nextUnviewed(null);
+    else if (key === 'r' && review) rejectStory(current());
+    else if (key === 'l' && meta.live) setLive(!state.live);
     else if (key === 'b') showBefore(true);
     else if (key === '/') $('search').focus();
     else return;
@@ -1462,5 +1622,6 @@
   const start = browsable.find((i) => i.key === hashKey) || browsable[0];
   if (start && start.status === 'changed' && MODES.some((m) => m.id === hashMode)) state.mode = hashMode;
   select(start ? start.key : null);
+  renderLive();
   if (review) startReview();
 })();

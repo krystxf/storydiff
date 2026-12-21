@@ -14,6 +14,7 @@ import { pad, parseArgs, readPng, safe, type ManifestEntry, type Snapshot, type 
 import { PNG } from 'pngjs';
 import { chromium, type Browser, type Page } from 'playwright';
 import sharp from 'sharp';
+import { terminalApp } from '../scripts/review.mts';
 
 const root = path.resolve(import.meta.dirname, '..');
 const fixtureBuild = path.join(import.meta.dirname, 'fixture', 'build.mjs');
@@ -1067,6 +1068,21 @@ describe('storydiff CLI', () => {
   });
 });
 
+describe('terminal focus', () => {
+  it('maps TERM_PROGRAM to the app to activate', () => {
+    assert.equal(terminalApp('Apple_Terminal'), 'Terminal');
+    assert.equal(terminalApp('iTerm.app'), 'iTerm');
+    assert.equal(terminalApp('ghostty'), 'Ghostty');
+    assert.equal(terminalApp('WezTerm'), 'WezTerm');
+    assert.equal(terminalApp('vscode'), 'Visual Studio Code');
+    assert.equal(terminalApp('WarpTerminal'), 'Warp');
+    assert.equal(terminalApp('tmux', 'iTerm2'), 'iTerm');
+    assert.equal(terminalApp('tmux'), undefined);
+    assert.equal(terminalApp('toString'), undefined);
+    assert.equal(terminalApp(undefined), undefined);
+  });
+});
+
 describe('storydiff --review', () => {
   const repo = path.join(tmp, 'review-repo');
   const app = path.join(repo, 'apps', 'web');
@@ -1091,7 +1107,7 @@ describe('storydiff --review', () => {
     const deadline = Date.now() + 120_000;
     let url = '';
     while (!url) {
-      url = stdout.match(/http:\/\/127\.0\.0\.1:\d+\//)?.[0] ?? '';
+      url = (stdout + stderr).match(/http:\/\/127\.0\.0\.1:\d+\//)?.[0] ?? '';
       if (!url && (code !== undefined || Date.now() > deadline)) assert.fail(`no review URL\n${stdout}\n${stderr}`);
       if (!url) await new Promise((r) => setTimeout(r, 50));
     }
@@ -1118,6 +1134,10 @@ describe('storydiff --review', () => {
   let browser: Browser;
   let page: Page;
   const text = async (selector: string): Promise<string> => (await page.locator(selector).innerText()).trim();
+  // A story's title is the same in both themes, so the open story is told apart by its list row.
+  const openKey = (): Promise<string> => page.evaluate(() => (document.querySelector('.row[aria-current="true"]') as HTMLElement | null)?.dataset.key ?? '');
+  const movedFrom = (key: string): Promise<unknown> =>
+    page.waitForFunction((k) => (document.querySelector('.row[aria-current="true"]') as HTMLElement | null)?.dataset.key !== k, key);
 
   before(async () => {
     fs.mkdirSync(app, { recursive: true });
@@ -1158,12 +1178,15 @@ describe('storydiff --review', () => {
     assert.equal(await text('#viewed span'), 'Viewed');
     assert.match(await text('#progress-text'), /^0 of 9 viewed$/);
     assert.match(await text('#progress-note'), /this browser only/);
+    assert.equal(await page.locator('#reject-story').isHidden(), true, 'no Reject outside a review');
+    assert.equal(await page.locator('#live-toggle').isHidden(), true, 'no Live toggle in a file report');
+    assert.equal(await page.locator('iframe.live').count(), 0);
     await page.waitForTimeout(300);
     assert.deepEqual(requests, []);
     page.removeAllListeners('request');
   });
 
-  it('waits until every change is approved in the page, then exits 0', async () => {
+  it('moves on to the next undecided story after each approval, and exits 0 once all 9 are approved', async () => {
     const cli = await start('--review');
     assert.match(cli.out(), /Approvals are saved in .*approvals\.json/);
     assert.ok(cli.out().includes(approvalsFile()), 'prints the approvals file path');
@@ -1172,41 +1195,47 @@ describe('storydiff --review', () => {
     await other.goto(cli.url);
 
     assert.equal(await text('#viewed span'), 'Approve');
-    assert.equal(await text('#progress-text'), '0 of 9 approved');
-    assert.match(await text('#progress-note'), /Approvals are saved on this computer\. When all changes are approved, the command that opened this report continues\./);
+    assert.equal(await text('#reject-story span'), 'Reject');
+    assert.equal(await page.locator('#reject').count(), 0, 'no global Reject button');
+    assert.equal(await text('#progress-text'), '0 of 9 decided: 0 approved, 0 rejected');
+    assert.match(await text('#progress-note'), /Decisions are saved on this computer\. When every change is approved the command that opened this report continues\. Otherwise press Submit review to send your decisions\./);
     assert.equal(await page.locator('#approve').isHidden(), true); // the CI comment footer
     assert.equal(await page.locator('#approve-all').isVisible(), true);
     await page.locator('#viewed').hover();
     await page.waitForFunction(() => document.querySelector('[role="tooltip"]')?.textContent?.includes('Approve this change'));
 
-    const count = (n: number): Promise<unknown> => page.waitForFunction((t) => document.querySelector('#progress-text')?.textContent === t, `${n} of 9 approved`);
+    const count = (n: number): Promise<unknown> =>
+      page.waitForFunction((t) => document.querySelector('#progress-text')?.textContent === t, `${n} of 9 decided: ${n} approved, 0 rejected`);
+    const seen: string[] = [await openKey()];
     for (let n = 1; n <= 8; n++) {
       await page.keyboard.press('v');
       await count(n);
+      await movedFrom(seen[seen.length - 1]);
+      seen.push(await openKey());
       if (n === 1) {
-        assert.equal(await text('#viewed span'), 'Approved');
-        assert.match(await text('.row[aria-current="true"] .sub'), /^Approved · /);
-        await other.waitForFunction(() => document.querySelector('#progress-text')?.textContent === '1 of 9 approved'); // the other tab follows
+        assert.match(await text('.row[data-viewed] .sub'), /^Approved · /);
+        await other.waitForFunction(() => document.querySelector('#progress-text')?.textContent === '1 of 9 decided: 1 approved, 0 rejected'); // the other tab follows
       }
-      await page.keyboard.press('n');
     }
+    assert.equal(new Set(seen).size, 9, 'every approval moved to a different, undecided story');
     await page.waitForTimeout(500);
     assert.equal(cli.running(), true, 'still waiting with one change left');
-    assert.equal(await text('#progress-text'), '8 of 9 approved');
 
-    await page.keyboard.press('v'); // the last one
+    await page.keyboard.press('v'); // the last one: nowhere left to go
     assert.equal(await cli.exited, 0, `${cli.out()}\n${cli.err()}`);
     assert.match(cli.out(), /All 9 changes approved/);
-    const saved = JSON.parse(fs.readFileSync(approvalsFile(), 'utf8')) as { version: number; approved: Record<string, { key: string; at: string }> };
+    const saved = JSON.parse(fs.readFileSync(approvalsFile(), 'utf8')) as { version: number; approved: Record<string, { key: string; at: string }>; lastRejected: unknown[] };
     assert.equal(saved.version, 1);
     assert.equal(Object.keys(saved.approved).length, 9);
+    assert.deepEqual(saved.lastRejected, []);
     assert.ok(Object.values(saved.approved).every((a) => a.key && !Number.isNaN(Date.parse(a.at))));
 
-    // The CLI is gone: the page says so and can no longer approve.
-    await page.waitForFunction(() => document.querySelector('#progress-note')?.textContent?.includes('The review has ended'));
-    assert.match(await text('#progress-note'), /All changes approved\. You can close this tab\./);
-    assert.equal(await page.locator('#approve-all').isDisabled(), true);
-    assert.equal(await page.locator('#viewed').isDisabled(), true);
+    // The CLI is gone: the page says so and can no longer decide.
+    await page.waitForSelector('#review-end');
+    assert.equal(await text('#review-end-result'), 'All 9 changes approved');
+    assert.match(await text('#review-end'), /You can close this tab and go back to your terminal\./);
+    for (const gone of ['#approve-all', '#viewed', '#reject-story', '#submit-review', '#list']) assert.equal(await page.locator(gone).isVisible(), false, gone);
+    assert.equal(await page.locator('#review-end button, #review-end a, #review-end input').count(), 0, 'nothing to press');
     await other.close();
   });
 
@@ -1223,45 +1252,290 @@ describe('storydiff --review', () => {
     assert.ok(!fs.existsSync(file));
   });
 
-  it('refuses requests without the token or from another host, and rejects through the page', async () => {
+  let rejectedStories: string[] = [];
+  it('rejects stories one by one in a dialog, and waits for Submit before exiting 1 with the reasons', async () => {
+    const cli = await start('--review');
+    await page.goto(cli.url);
+    const dialog = page.locator('#reject-dialog');
+
+    // First story: Esc leaves it undecided, and focus returns to where it was.
+    await page.locator('#reject-story').focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await dialog.evaluate((d) => (d as HTMLDialogElement).open), true);
+    assert.match(await text('#reject-title'), /^Reject /);
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'reject-reason');
+    assert.equal(await page.locator('#reject-withdraw').isHidden(), true);
+    await page.keyboard.press('Escape');
+    assert.equal(await dialog.evaluate((d) => (d as HTMLDialogElement).open), false);
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'reject-story');
+    assert.equal(await text('#progress-text'), '0 of 9 decided: 0 approved, 0 rejected');
+
+    // Reject it with a multi-line reason (Ctrl+Enter submits): the next story opens.
+    const first = await text('#story-title');
+    const firstKey = await openKey();
+    await page.keyboard.press('r');
+    await page.keyboard.type('The padding is too tight.');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Check the left edge.');
+    await page.keyboard.press('Control+Enter');
+    await movedFrom(firstKey);
+    await page.waitForFunction(() => document.querySelector('#progress-text')?.textContent === '1 of 9 decided: 0 approved, 1 rejected');
+    assert.match(await text('.row[data-rejected] .sub'), /^Rejected · /);
+
+    // Second story: an empty reason is fine, via the button.
+    const second = await text('#story-title');
+    const secondKey = await openKey();
+    await page.locator('#reject-story').click();
+    await page.locator('#reject-submit').click();
+    await movedFrom(secondKey);
+    await page.waitForFunction(() => document.querySelector('#progress-text')?.textContent === '2 of 9 decided: 0 approved, 2 rejected');
+    rejectedStories = [first, second];
+
+    // Re-opening a rejected story shows its reason.
+    await page.locator(`.row[data-rejected]`).first().click();
+    assert.equal(await text('#reject-story span'), 'Rejected');
+    await page.keyboard.press('r');
+    assert.equal(await page.locator('#reject-reason').inputValue(), 'The padding is too tight.\nCheck the left edge.');
+    assert.equal(await page.locator('#reject-withdraw').isVisible(), true);
+    await page.keyboard.press('Escape');
+
+    // Something is undecided: Submit asks first, and "Keep reviewing" goes back.
+    await page.locator('#submit-review').click();
+    assert.equal(await page.locator('#submit-dialog').evaluate((d) => (d as HTMLDialogElement).open), true);
+    assert.equal(await text('#submit-title'), 'Submit review?');
+    assert.equal(await text('#submit-text'), '7 changes are not reviewed yet. They will be reported as not reviewed.');
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'submit-keep');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#submit-dialog').evaluate((d) => (d as HTMLDialogElement).open), false);
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'submit-review', 'focus returns to the button');
+
+    // Deciding the last undecided story, with rejections among them, does not end the review.
+    await page.locator('#approve-all').click();
+    await page.waitForFunction(() => document.querySelector('#progress-text')?.textContent === '9 of 9 decided: 7 approved, 2 rejected');
+    await page.waitForTimeout(500);
+    assert.equal(cli.running(), true, 'waits for Submit');
+    await page.locator('#submit-review').click(); // nothing undecided: no question
+    assert.equal(await page.locator('#submit-dialog').evaluate((d) => (d as HTMLDialogElement).open), false);
+    assert.equal(await cli.exited, 1, `${cli.out()}\n${cli.err()}`);
+    const err = cli.err();
+    assert.match(err, /storydiff: review submitted: 7 approved, 2 rejected\n/);
+    assert.ok(err.includes(`✗ ${first} (`) && err.includes(`✗ ${second} (`), err);
+    assert.match(err, /Rejected:\n  ✗ [^\n]+\n      The padding is too tight\.\n      Check the left edge\./);
+    assert.match(err, /\(no reason given\)/);
+    assert.ok(!err.includes('Not reviewed:'), 'an empty section is left out');
+    assert.equal((err.match(/^  ✓ /gm) ?? []).length, 7);
+    assert.match(err, /Fix the rejected changes and run again\. Approved changes stay approved; rejected and unreviewed ones are asked again\./);
+    await page.waitForSelector('#review-end');
+    assert.equal(await text('#review-end-result'), 'Review submitted: 7 approved, 2 rejected');
+    assert.equal(await page.locator('#submit-review').isVisible(), false);
+
+    const saved = JSON.parse(fs.readFileSync(approvalsFile(), 'utf8')) as {
+      approved: Record<string, unknown>;
+      lastRejected: { key: string; title: string; name: string; theme: string; reason: string; at: string }[];
+    };
+    assert.equal(Object.keys(saved.approved).length, 7);
+    assert.equal(saved.lastRejected.length, 2);
+    assert.ok(saved.lastRejected.every((r) => r.key && r.title && r.name && r.theme && Date.parse(r.at)));
+    assert.deepEqual(saved.lastRejected.map((r) => r.reason).sort(), ['', 'The padding is too tight.\nCheck the left edge.']);
+  });
+
+  it('asks again only for the rejected stories, and exits 0 when they are approved', async () => {
+    const cli = await start('--review');
+    const file = JSON.parse(fs.readFileSync(approvalsFile(), 'utf8')) as { approved: Record<string, unknown>; lastRejected: unknown[] };
+    assert.deepEqual(file.lastRejected, [], 'the last run\'s rejections are cleared when a run starts');
+    assert.equal(Object.keys(file.approved).length, 7);
+    await page.goto(cli.url);
+    assert.equal(await text('#progress-text'), '7 of 9 decided: 7 approved, 0 rejected');
+    await page.locator('#approve-all').click();
+    assert.equal(await cli.exited, 0, `${cli.out()}\n${cli.err()}`);
+    assert.match(cli.out(), /All 9 changes approved\n\nApproved:\n  ✓ /);
+    assert.equal((cli.out().match(/^  ✓ /gm) ?? []).length, 9, 'lists the approvals on stdout');
+    assert.deepEqual(JSON.parse(fs.readFileSync(approvalsFile(), 'utf8')).lastRejected, []);
+  });
+
+  it('prints one JSON object on stdout with --json, for a plain run and a review with a rejection', async () => {
+    interface Json {
+      version: number; base: string; report: string; reportJson: string; totals: Record<string, number>;
+      changes: { key: string; title: string; name: string; theme: string; status: string; images: Record<string, string | undefined> }[];
+      a11y?: { stories: number; violations: number; new: number; issues: { key: string; rule: string; isNew: boolean; targets: string[]; helpUrl: string }[] };
+      review: { result: string; approved: string[]; rejected: { key: string; title: string; name: string; theme: string; reason: string }[]; notReviewed: string[] };
+    }
+    const plain = ok(sync('--json'));
+    const j = JSON.parse(plain.stdout) as Json; // stdout is the JSON and nothing else
+    assert.equal(plain.stdout.trim().split('\n').length, 1);
+    assert.match(plain.stderr + '', /^$|./); // progress goes to stderr
+    assert.ok(plain.stderr.includes('Comparing'));
+    assert.equal(j.version, 1);
+    assert.match(j.base, /^HEAD@[0-9a-f]{40}$/);
+    assert.deepEqual(j.totals, { changed: 5, added: 2, removed: 2, unchanged: 5 });
+    assert.equal(j.changes.length, 9);
+    assert.ok(fs.existsSync(j.report) && fs.existsSync(j.reportJson));
+    for (const c of j.changes) {
+      assert.ok(c.key && c.title && c.name && c.theme && c.status);
+      for (const f of Object.values(c.images)) if (f) assert.ok(path.isAbsolute(f) && fs.existsSync(f), f);
+    }
+    assert.ok(j.a11y && j.a11y.issues.length > 0 && j.a11y.issues.some((i) => i.isNew) && j.a11y.issues.every((i) => i.rule && i.helpUrl && i.targets.length));
+    assert.deepEqual(j.review, { result: 'not-run', approved: [], rejected: [], notReviewed: [] });
+    assert.equal(JSON.parse(ok(sync('--json', '--no-a11y')).stdout).a11y, undefined);
+
+    ok(sync('--clear-approvals'));
+    const cli = await start('--review', '--json');
+    await page.goto(cli.url);
+    await page.keyboard.press('r');
+    await page.keyboard.type('Wrong color.');
+    await page.keyboard.press('Control+Enter');
+    await page.locator('#approve-all').click();
+    await page.waitForFunction(() => document.querySelector('#progress-text')?.textContent === '9 of 9 decided: 8 approved, 1 rejected');
+    await page.locator('#submit-review').click();
+    assert.equal(await cli.exited, 1);
+    const r = JSON.parse(cli.out()) as Json;
+    assert.equal(r.review.result, 'rejected');
+    assert.equal(r.review.rejected.length, 1);
+    assert.equal(r.review.rejected[0].reason, 'Wrong color.');
+    assert.equal(r.review.approved.length, 8);
+    assert.deepEqual(r.review.notReviewed, []);
+    assert.ok(r.changes.some((c) => c.key === r.review.rejected[0].key));
+    assert.match(cli.err(), /review submitted: 8 approved, 1 rejected/);
+    ok(sync('--clear-approvals'));
+  });
+
+  it('serves the built Storybooks on a second port, and runs the stories live in the compare view', async () => {
+    ok(sync('--clear-approvals'));
+    const cli = await start('--review', '--json');
+    const reviewPort = new URL(cli.url).port;
+    await page.goto(cli.url);
+    await page.waitForSelector('iframe.layer-after.live');
+    assert.equal(await page.locator('#live-toggle').getAttribute('aria-pressed'), 'true');
+    const after = (await page.locator('iframe.layer-after.live').getAttribute('src'))!;
+    const before = (await page.locator('iframe.layer-before.live').getAttribute('src'))!;
+    const a = new URL(after);
+    const b = new URL(before);
+    assert.notEqual(a.port, reviewPort, 'another origin than the review server');
+    assert.equal(a.port, b.port);
+    assert.match(a.pathname, /^\/head\/iframe\.html$/);
+    assert.match(b.pathname, /^\/base\/iframe\.html$/);
+    const key = await openKey();
+    const [id, theme] = key.split('__');
+    assert.equal(a.searchParams.get('id'), id);
+    assert.equal(a.searchParams.get('viewMode'), 'story');
+    assert.equal(a.searchParams.get('globals'), `theme:${theme}`);
+    assert.equal(await page.locator('iframe.layer-after.live').getAttribute('sandbox'), 'allow-scripts allow-same-origin allow-forms');
+
+    // A click reaches the real story.
+    const box = page.frameLocator('iframe.layer-after.live').locator('#storybook-root > div');
+    await box.click();
+    await box.click();
+    assert.equal(await box.getAttribute('data-clicked'), '2');
+
+    // The second server: the Storybook, and nothing else.
+    const root = `http://127.0.0.1:${a.port}`;
+    const get = (route: string, host?: string): Promise<{ status: number; type: string }> =>
+      new Promise((resolve, reject) => {
+        http.get({ host: '127.0.0.1', port: a.port, path: route, headers: host ? { host } : {} }, (res) => {
+          res.resume();
+          resolve({ status: res.statusCode ?? 0, type: String(res.headers['content-type']) });
+        }).on('error', reject);
+      });
+    assert.deepEqual(await get('/head/iframe.html'), { status: 200, type: 'text/html; charset=utf-8' });
+    assert.equal((await get('/base/index.json')).status, 200);
+    assert.equal((await get('/head/iframe.html', 'evil.example')).status, 403);
+    for (const bad of ['/head/../../package.json', '/head/%2e%2e/%2e%2e/package.json', '/head/..%2f..%2fpackage.json', '/head/', '/head', '/', '/other/iframe.html']) {
+      const r = await get(bad);
+      assert.ok(r.status === 403 || r.status === 404, `${bad} -> ${r.status}`);
+    }
+    assert.equal((await fetch(`${root}/head/iframe.html`, { method: 'POST' })).status, 405);
+    assert.ok(fs.readdirSync(path.join(app, '.storydiff', 'cache')).some((d) => fs.existsSync(path.join(app, '.storydiff', 'cache', d, 'storybook', 'iframe.html'))), 'the base build is kept');
+
+    // Live off: the static snapshots again, remembered.
+    await page.locator('#live-toggle').click(); // (the key L works too, but the keyboard focus is in the story now)
+    await page.waitForSelector('iframe.layer-after:not(.live)');
+    assert.equal(await page.locator('iframe.live').count(), 0);
+    assert.notEqual(await page.locator('iframe.layer-after').getAttribute('srcdoc'), null);
+    assert.equal(await page.locator('#live-toggle').getAttribute('aria-pressed'), 'false');
+    await page.reload();
+    await page.waitForSelector('iframe.layer-after');
+    assert.equal(await page.locator('iframe.live').count(), 0);
+    await page.locator('#live-toggle').focus();
+    await page.keyboard.press('l');
+    await page.waitForSelector('iframe.layer-after.live');
+
+    cli.child.kill('SIGTERM');
+    assert.equal(await cli.exited, 1);
+    await page.evaluate(() => localStorage.removeItem('storydiff-live'));
+  });
+
+  it('submits a partial review: rejected, not reviewed and approved all come back on stderr', async () => {
+    ok(sync('--clear-approvals'));
+    const cli = await start('--review');
+    await page.goto(cli.url);
+    await page.keyboard.press('r');
+    await page.keyboard.type('The icon is cut off on the right.');
+    await page.keyboard.press('Control+Enter');
+    await page.locator('#approve-all').click();
+    await page.waitForFunction(() => document.querySelector('#progress-text')?.textContent === '9 of 9 decided: 8 approved, 1 rejected');
+    await page.keyboard.press('v'); // the open story was approved: take it back
+    await page.waitForFunction(() => document.querySelector('#progress-text')?.textContent === '8 of 9 decided: 7 approved, 1 rejected');
+    await page.locator('#submit-review').click();
+    assert.equal(await text('#submit-text'), '1 change is not reviewed yet. It will be reported as not reviewed.');
+    await page.locator('#submit-yes').click();
+    assert.equal(await cli.exited, 1);
+    const err = cli.err();
+    assert.match(err, /storydiff: review submitted: 7 approved, 1 rejected, 1 not reviewed\n\nRejected:\n  ✗ .+\n      The icon is cut off on the right\.\n\nNot reviewed:\n  \? .+\n\nApproved:\n(  ✓ .+\n){6}  ✓ .+\n\nFix the rejected/);
+    await page.waitForSelector('#review-end');
+    assert.equal(await text('#review-end-result'), 'Review submitted: 7 approved, 1 rejected, 1 not reviewed');
+    console.log(`--- submitted review (stderr) ---\n${err}`);
+  });
+
+  it('refuses requests without the token or from another host', async () => {
+    ok(sync('--clear-approvals'));
     const cli = await start('--review');
     const url = cli.url;
     const html = await (await fetch(url)).text();
     const token = html.match(/"review":\{"api":"\/api","token":"([0-9a-f]+)"\}/)![1];
+    const looks = (JSON.parse(html.match(/<script type="application\/json" id="report-data">(.*?)<\/script>/s)![1]) as { items: { look?: string }[] }).items
+      .map((i) => i.look)
+      .filter((l): l is string => !!l);
+    const decide = { look: looks[0], decision: 'approved' };
     assert.equal((await post(url, '/api/approve-all', {})).status, 403);
-    assert.equal((await post(url, '/api/approve-all', { 'x-storydiff-token': 'wrong' })).status, 403);
-    assert.equal((await post(url, '/api/approve-all', { 'x-storydiff-token': token, host: 'evil.example' })).status, 403);
-    assert.equal((await post(url, '/api/approve-all', { 'x-storydiff-token': token, origin: 'http://evil.example' })).status, 403);
-    assert.equal((await post(url, '/api/approve', { 'x-storydiff-token': token }, { look: 'nope', approved: true })).status, 400);
+    assert.equal((await post(url, '/api/submit', {})).status, 403);
+    assert.equal((await post(url, '/api/submit', { 'x-storydiff-token': token, host: 'evil.example' })).status, 403);
+    assert.equal((await post(url, '/api/decide', {}, decide)).status, 403);
+    assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': 'wrong' }, decide)).status, 403);
+    assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token, host: 'evil.example' }, decide)).status, 403);
+    assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token, origin: 'http://evil.example' }, decide)).status, 403);
+    assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token }, { look: 'nope', decision: 'approved' })).status, 400);
+    assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token }, { look: looks[0], decision: 'maybe' })).status, 400);
+    assert.equal((await post(url, '/api/reject', { 'x-storydiff-token': token })).status, 404);
     const foreign = await new Promise<number>((resolve, reject) => {
       http.get({ host: '127.0.0.1', port: new URL(url).port, path: '/api/state', headers: { host: 'evil.example' } }, (res) => resolve(res.statusCode ?? 0)).on('error', reject);
     });
     assert.equal(foreign, 403);
-    const state = (await (await fetch(`${url}api/state`)).json()) as { approved: string[]; total: number; remaining: number };
-    assert.deepEqual([state.approved.length, state.total, state.remaining], [0, 9, 9]);
+    const state = (await (await fetch(`${url}api/state`)).json()) as { approved: string[]; rejected: object; total: number; remaining: number };
+    assert.deepEqual([state.approved.length, state.rejected, state.total, state.remaining], [0, {}, 9, 9]);
     assert.equal(cli.running(), true);
 
-    await page.goto(url);
-    await page.locator('#reject').click();
-    assert.equal(await page.locator('#reject-confirm').isVisible(), true);
-    assert.equal(cli.running(), true, 'asks first');
-    await page.locator('#reject-yes').click();
+    // With the token a decision goes through, and a reason is capped at 2000 characters.
+    const good = await post(url, '/api/decide', { 'x-storydiff-token': token }, { look: looks[0], decision: 'rejected', reason: 'x'.repeat(5000) });
+    assert.equal(good.status, 200);
+    assert.equal(Object.values((JSON.parse(good.body) as { rejected: Record<string, string> }).rejected)[0].length, 2000);
+    cli.child.kill('SIGTERM');
     assert.equal(await cli.exited, 1);
-    assert.match(cli.err(), /Changes rejected/);
-    await page.waitForFunction(() => document.querySelector('#progress-note')?.textContent?.startsWith('Changes rejected'));
+    assert.match(cli.err(), /Review not finished: 1 of 9 changes decided \(0 approved, 1 rejected, 8 not reviewed\)/);
+    assert.match(cli.err(), /Rejected:\n  ✗ .* \(\w+\)\n      x{100}/, 'lists the rejections made so far');
+    assert.match(cli.err(), /Not reviewed:\n  \? /);
   });
 
   it('gives up with exit 1 after --timeout, saying how far it got', async () => {
     const cli = await start('--review', '--timeout', '0.02');
     assert.equal(await cli.exited, 1);
-    assert.match(cli.err(), /Review not finished after 0\.02 minutes: 0 of 9 changes approved/);
+    assert.match(cli.err(), /Review not finished after 0\.02 minutes: 0 of 9 changes decided \(0 approved, 0 rejected, 9 not reviewed\)/);
   });
 
   it('exits 1 on SIGTERM', async () => {
     const cli = await start('--review');
     cli.child.kill('SIGTERM');
     assert.equal(await cli.exited, 1);
-    assert.match(cli.err(), /Review not finished: 0 of 9 changes approved/);
+    assert.match(cli.err(), /Review not finished: 0 of 9 changes decided \(0 approved, 0 rejected, 9 not reviewed\)/);
   });
 });
 

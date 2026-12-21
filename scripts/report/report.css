@@ -209,11 +209,15 @@ kbd { font: 500 11px/1 var(--mono); padding: 4px 6px; border-radius: 6px; color:
 .row .thumb { position: relative; z-index: 6; }
 .row[data-viewed] .thumb, .row[data-viewed] .name { opacity: 0.5; }
 .row[data-viewed] .shape { background: var(--outline); }
+.row[data-rejected] .shape { background: var(--danger); }
+.row[data-rejected] .name { color: var(--danger); }
 
 /* ---- viewed marks ---- */
 .progress { padding: 0 12px 10px; font-size: 13px; color: var(--on-surface-variant); }
 .progress-line { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; color: var(--on-surface); font-weight: 600; }
 .progress-bar { height: 6px; margin: 8px 0; border-radius: 3px; background: var(--surface-highest); overflow: hidden; }
+.progress-bar { display: flex; }
+#progress-fill-rejected { background: var(--danger); width: 0; }
 .progress-bar span { display: block; height: 100%; border-radius: 3px; background: var(--primary); }
 .progress-note { font-size: 12px; line-height: 1.4; }
 .link-button { padding: 0; border: 0; background: none; color: var(--primary); font-size: 13px; font-weight: 600; }
@@ -221,10 +225,27 @@ kbd { font: 500 11px/1 var(--mono); padding: 4px 6px; border-radius: 6px; color:
 .progress-note.error { color: var(--danger); }
 .review-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
 .review-actions .text-button { height: 32px; padding: 0 14px; font-size: 13px; }
-.reject-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; color: var(--on-surface); }
 .text-button:disabled { opacity: 0.5; cursor: default; }
-.danger-button { background: var(--danger-container); color: var(--on-danger-container); }
-.danger-button:hover { background: color-mix(in oklch, var(--danger-container) 86%, var(--on-danger-container)); }
+.submit-button { background: var(--primary); color: var(--on-primary); }
+.submit-button:hover { background: color-mix(in oklch, var(--primary) 88%, var(--on-primary)); }
+.review-end { display: grid; place-content: center; justify-items: center; gap: 10px; height: 100%; padding: 24px; text-align: center; color: var(--on-surface-variant); }
+.review-end h1 { margin: 0 0 6px; font-size: 20px; font-weight: 600; color: var(--primary); }
+.review-end .review-end-result { margin: 0; font-size: 26px; font-weight: 500; color: var(--on-surface); }
+.review-end p { margin: 0; }
+.submit-text { margin: 0 0 8px; color: var(--on-surface-variant); line-height: 1.45; }
+.reject-button[aria-pressed="true"] { background: var(--danger-container); color: var(--on-danger-container); }
+.reject-button[aria-pressed="true"]:hover { background: color-mix(in oklch, var(--danger-container) 86%, var(--on-danger-container)); }
+.reject-dialog form { display: flex; flex-direction: column; gap: 10px; padding: 24px 28px 22px; }
+.reject-dialog h3 { margin: 0; font-size: 22px; font-weight: 500; }
+.reject-story { margin: -6px 0 6px; color: var(--on-surface-variant); font-size: 13px; }
+.reject-dialog label { font-size: 13px; font-weight: 600; color: var(--primary); }
+.reject-dialog textarea { min-height: 120px; padding: 12px 14px; border: 1px solid var(--outline-variant); border-radius: 12px; background: var(--surface); color: inherit; font: inherit; resize: vertical; outline: none; }
+.reject-dialog textarea:focus-visible { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+.reject-buttons { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.reject-spacer { flex: 1; }
+.reject-buttons kbd { margin-left: 6px; padding: 2px 5px; border-radius: 6px; background: color-mix(in oklch, currentColor 12%, transparent); color: inherit; font-size: 11px; opacity: 0.7; }
+.reject-submit { background: var(--primary); color: var(--on-primary); }
+.reject-submit:hover { background: color-mix(in oklch, var(--primary) 88%, var(--on-primary)); }
 .row[aria-current="true"] .shape { rotate: 90deg; scale: 1.3; }
 .unchanged-list { margin: 0; padding: 4px 16px 0; list-style: none; font-size: 13.5px; color: var(--on-surface-variant); }
 .unchanged-list li { padding: 4px 0; overflow-wrap: anywhere; }

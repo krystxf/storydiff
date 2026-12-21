@@ -131,10 +131,12 @@ The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on
 | `--no-cache` | | Rebuild the base screenshots even if that commit was captured before. |
 | `--no-open` | | Do not open the report in the browser. |
 | `--fail-on-changes` | | Exit with code 1 when stories changed. |
-| `--review` | | Wait until every change is approved in the report, then exit 0. See [Review before committing](#review-before-committing). |
+| `--review` | | Wait until every change is approved or rejected in the report; exit 0 if all are approved, 1 otherwise. See [Review before you open a pull request](#review-before-you-open-a-pull-request). |
 | `--port <n>` | a free port | Port of the `--review` server (127.0.0.1 only). |
 | `--timeout <minutes>` | none | With `--review`: exit 1 when this long has passed. |
 | `--clear-approvals` | | Forget the saved approvals of this repository and exit. |
+| `--json` | | Print one JSON object with the result as the last line of stdout; everything else goes to stderr. See [For coding agents](#for-coding-agents). |
+| `--no-focus` | | With `--review` on macOS, do not bring the terminal back to the front at the end. |
 
 The base is built in a temporary git worktree, so your files are never touched. It reuses your
 installed `node_modules` through symlinks; if the base commit needs different dependencies, pass
@@ -142,43 +144,125 @@ installed `node_modules` through symlinks; if the base commit needs different de
 later runs only rebuild your working tree. Local screenshots can differ slightly from the ones
 CI takes on Linux (fonts, antialiasing), so compare local runs with local runs.
 
-### Review before committing
+### Review before you open a pull request
 
-`--review` turns the report into a gate. The CLI serves it on `127.0.0.1` (a free port, or
-`--port`), opens it in your browser, and waits. In this mode "Viewed" reads "Approve": approve
-every changed, added and removed story (or press "Approve all"), and the command prints
-`All N changes approved` and exits 0. Close it with Ctrl+C or press "Reject" and it exits 1, as it
-does when `--timeout` runs out. With nothing to review it exits 0 at once. It needs no terminal, so
-it works in a git hook.
+`--review` turns the report into a checklist you (or a coding agent) work through before you mark
+a pull request as ready. Run it where you build Storybook:
+
+```sh
+npx storydiff-cli --review
+```
+
+It compares your working tree with the default branch, which is what the pull request will show,
+serves the report on `127.0.0.1` (a free port, or `--port`), opens it in your browser and waits.
+Decide each changed, added and removed story on its own:
+
+- **Approve** (key `V`) accepts the change. "Approve all" approves every story that is still
+  undecided.
+- **Reject** (key `R`) opens a dialog for what is wrong. The reason is optional. Pressing the
+  button again on a rejected story lets you edit the reason or withdraw the rejection.
+- After each decision the report moves on to the next undecided story (`N` does the same).
+
+The command ends when every change is approved (exit code **0**, it prints `All N changes
+approved` and the list of approvals), or when you press **Submit review**. Submit works at any
+time; if some stories are undecided, a dialog asks first and reports them as not reviewed. Rejecting
+the last story does not end the review, so you can still change a decision or a reason. After a
+submit with anything rejected or not reviewed the exit code is **1** and everything is printed to
+stderr:
+
+```
+storydiff: review submitted: 11 approved, 2 rejected, 1 not reviewed
+
+Rejected:
+  ✗ UI/Badge › With Icon (dark)
+      The icon is cut off on the right.
+  ✗ UI/Card › Default (dark)
+      (no reason given)
+
+Not reviewed:
+  ? UI/Switch › On (light)
+
+Approved:
+  ✓ UI/Badge › Default (dark)
+  …
+
+Fix the rejected changes and run again. Approved changes stay approved; rejected and unreviewed ones are asked again.
+```
+
+When the review is over, the page turns into a plain "you can close this tab" screen. On macOS the
+terminal is brought back to the front (`--no-focus` or `STORYDIFF_NO_FOCUS=1` turns that off).
+Ctrl+C, SIGTERM or `--timeout <minutes>` while stories are undecided also exit 1, with the same
+sections. With nothing to review it prints `Nothing to review` and exits 0. It needs no terminal.
 
 Approvals are saved in `<temp folder>/storydiff/<id of the repository>/approvals.json` (the path is
-printed). An approval covers exactly the pixels you approved: run again with the same result and it
-passes without opening the browser (`All N changes were already approved`); any story that looks
-different again needs a new approval. `npx storydiff-cli --clear-approvals` forgets them.
+printed). An approval covers exactly the pixels that were approved: run again with the same result
+and it passes without opening the browser (`All N changes were already approved`); a story that
+looks different again needs a new decision. Rejections are not carried over, but the last run's
+are written to `lastRejected` in that file (`key`, `title`, `name`, `theme`, `reason`, `at`) for
+tools to read. `npx storydiff-cli --clear-approvals` forgets everything.
 
-To check every commit, use `HEAD` as the base. Your working tree is then compared with the last
-commit, which is what the commit is about to change, and the base build is cached per commit.
+The server only answers requests for its own address and only changes decisions for requests that
+carry a random token of that run, so other websites open in your browser cannot approve anything.
 
-Plain git, in `.git/hooks/pre-commit` (and `chmod +x` it):
+**Interactive stories.** Served by the CLI, the report can show the real stories instead of
+static snapshots: the "Live" button (key `L`) in the toolbar switches between the two. The built
+Storybooks of your working tree and of the base commit are served on a second local port (another
+origin than the report, so story code cannot reach the review). The base build is kept next to the
+cached screenshots (`.storydiff/cache/<commit>-<themes>/storybook`), which adds the size of one
+Storybook build per cached commit. In CI the report is a file and its stories stay static.
+
+### For coding agents
+
+Run `npx storydiff-cli --review --json` and wait for it (it blocks until a person has decided). With
+`--json`, stdout holds exactly one JSON object and everything else goes to stderr:
+
+```
+{
+  "version": 1,
+  "base": "<ref>@<sha>", "report": "<abs path>/storydiff-report.html", "reportJson": "<abs path>/report.json",
+  "totals": { "changed": 5, "added": 2, "removed": 2, "unchanged": 5 },
+  "changes": [ { "key", "title", "name", "theme", "status", "diffPixels", "ratio",
+                 "images": { "before", "after", "diff" } } ],   // absolute paths; changed, added, removed only
+  "a11y": { "stories": n, "violations": n, "new": n,
+            "issues": [ { "key", "title", "name", "theme", "rule", "impact", "help", "helpUrl", "isNew", "targets": [] } ] },
+  "review": { "result": "approved" | "rejected" | "incomplete" | "not-run",
+              "approved": [keys], "rejected": [ { "key", "title", "name", "theme", "reason" } ], "notReviewed": [keys] }
+}
+```
+
+`a11y` is left out with `--no-a11y`. `review.result` is `not-run` without `--review`, `approved` when
+everything is approved, `rejected` when a submitted review has rejections, and `incomplete` when it
+ended by a signal or timeout, or was submitted with stories not reviewed and none rejected. Exit
+codes: **0** all approved (or nothing to review); **1** rejected, incomplete, or `--fail-on-changes`
+with changes; other failures (a broken build, no git repository) exit 1 with a message on stderr and
+no JSON.
+
+On exit 1, read `review.rejected`, fix those stories and run again: approved changes stay approved,
+only the rest is asked about. `review.notReviewed` means the review is not done.
+
+### As a git hook
+
+The same command works in a hook, because it needs no terminal. A **pre-push** hook is usually the
+better fit: every run builds Storybook and takes screenshots, so a pre-commit hook makes each
+commit take at least as long as your Storybook build does. In `.git/hooks/pre-push` (and `chmod +x`
+it):
+
+```sh
+#!/bin/sh
+exec npx storydiff-cli --review --build-command "npm run build-storybook"
+```
+
+To gate every commit instead, use `HEAD` as the base, which compares your working tree with the
+last commit (`.git/hooks/pre-commit`):
 
 ```sh
 #!/bin/sh
 exec npx storydiff-cli HEAD --review --build-command "npm run build-storybook"
 ```
 
-With [Husky](https://typicode.github.io/husky/), in `.husky/pre-commit`:
-
-```sh
-npx storydiff-cli HEAD --review --build-command "npm run build-storybook"
-```
-
-`git commit` now waits for your approval. Skip it for one commit with `git commit --no-verify`.
-Be aware that every commit builds Storybook and takes screenshots, so a commit takes at least as
-long as your Storybook build does. If that is too slow, run `--review` by hand before you push
-instead.
-
-The server only answers requests for its own address and only changes approvals for requests that
-carry a random token of that run, so other websites open in your browser cannot approve anything.
+With [Husky](https://typicode.github.io/husky/) put the `npx` line in `.husky/pre-push` or
+`.husky/pre-commit`. A rejection makes the hook fail, so `git commit` or `git push` stops and the
+reasons are printed where the agent or you can read them. Skip a hook once with `--no-verify`.
 
 ## Approving / revoking
 
