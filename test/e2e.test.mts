@@ -417,6 +417,26 @@ describe('capture → diff → reports', () => {
         assert.equal(await page.locator('#clear-viewed').isHidden(), true);
       });
 
+      it('shows each control\'s shortcut in a tooltip', async () => {
+        await page.goto(`file://${file}`);
+        const tip = page.locator('[role="tooltip"]');
+        await page.locator('#modes [data-mode="overlay"]').hover();
+        await tip.waitFor({ state: 'visible' });
+        assert.ok((await tip.innerText()).includes('Overlay'));
+        assert.equal(await tip.locator('kbd').innerText(), '3');
+        await page.locator('#viewed').hover();
+        await page.waitForFunction(() => document.querySelector('[role="tooltip"]')?.textContent?.includes('Mark as viewed'));
+        await tip.waitFor({ state: 'visible' });
+        const first = await tip.innerText();
+        assert.ok(first.includes('Mark as viewed') && first.includes('V') && first.includes('this browser only'));
+        await page.keyboard.press('v');
+        await page.waitForFunction(() => document.querySelector('[role="tooltip"]')?.textContent?.includes('Mark as not viewed'));
+        await page.keyboard.press('v');
+        await page.mouse.move(0, 0);
+        await tip.waitFor({ state: 'hidden' });
+        assert.equal(await page.locator('#app [title]').count(), 0);
+      });
+
       it('reopens on the story and mode in the link', async () => {
         await page.goto(`file://${file}#card--default__light:swipe`);
         await page.reload();

@@ -24,8 +24,8 @@
     <div class="tally" id="tally" role="group" aria-label="Show stories by result"></div>
 
     <div class="search">
-      <input type="search" id="search" placeholder="Find a story" aria-label="Find a story" autocomplete="off" spellcheck="false">
-      <button type="button" class="kbd-button" id="open-palette" aria-label="Open the command menu"><kbd id="palette-key">⌘K</kbd></button>
+      <input type="search" id="search" name="storydiff-story-search" data-tip="Find a story" data-keys="/" placeholder="Find a story" aria-label="Find a story" autocomplete="off" spellcheck="false">
+      <button type="button" class="kbd-button" id="open-palette" aria-label="Open the command menu" data-tip="Command menu" data-keys="Ctrl K"><kbd id="palette-key">⌘K</kbd></button>
     </div>
 
     <div class="progress" id="progress" hidden>
@@ -50,14 +50,14 @@
         <p class="facts" id="story-facts"></p>
       </div>
       <div class="pager">
-        <button type="button" class="text-button viewed-button" id="viewed" aria-pressed="false" hidden>
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 8.5 3.2 3.2L13 4.8"/></svg><span>Viewed</span>
+        <button type="button" class="text-button viewed-button" id="viewed" aria-pressed="false" data-tip="Mark as viewed" data-keys="V" data-tip-note="Saved in this browser only" hidden>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 8.5 3.2 3.2L13 4.8"/></svg><span>Viewed</span><kbd aria-hidden="true">V</kbd>
         </button>
         <span class="position" id="position"></span>
-        <button type="button" class="icon-button" id="prev" aria-label="Previous story" title="Previous story (K or ↑)">
+        <button type="button" class="icon-button" id="prev" aria-label="Previous story" data-tip="Previous story" data-keys="K ↑">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>
         </button>
-        <button type="button" class="icon-button" id="next" aria-label="Next story" title="Next story (J or ↓)">
+        <button type="button" class="icon-button" id="next" aria-label="Next story" data-tip="Next story" data-keys="J ↓">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg>
         </button>
       </div>
@@ -68,15 +68,15 @@
       <div class="toolbar-end">
         <div class="segmented compact" id="backdrops" role="group" aria-label="Backdrop behind the screenshot"></div>
         <div class="zoom" role="group" aria-label="Zoom">
-          <button type="button" class="icon-button" id="zoom-out" aria-label="Zoom out" title="Zoom out (−)">
+          <button type="button" class="icon-button" id="zoom-out" aria-label="Zoom out" data-tip="Zoom out" data-keys="−">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10"/></svg>
           </button>
-          <button type="button" class="zoom-value" id="zoom-value" title="Fit to the window (0)"></button>
-          <button type="button" class="icon-button" id="zoom-in" aria-label="Zoom in" title="Zoom in (+)">
+          <button type="button" class="zoom-value" id="zoom-value" data-tip="Fit to the window" data-keys="0"></button>
+          <button type="button" class="icon-button" id="zoom-in" aria-label="Zoom in" data-tip="Zoom in" data-keys="+">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M8 3v10"/></svg>
           </button>
         </div>
-        <button type="button" class="icon-button" id="focus" aria-pressed="false" aria-label="Hide the story list" title="Hide the story list (F)">
+        <button type="button" class="icon-button" id="focus" aria-pressed="false" aria-label="Hide the story list" data-tip="Hide the story list" data-keys="F">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4"/></svg>
         </button>
       </div>
@@ -91,7 +91,7 @@
         <span>After</span>
         <output id="opacity-value" for="opacity"></output>
       </label>
-      <button type="button" class="text-button" id="blink" hidden title="Hold B">Hold to see before</button>
+      <button type="button" class="text-button" id="blink" hidden data-tip="Hold to see the old version" data-keys="B">Hold to see before</button>
       <div class="approve" id="approve" hidden>
         <span>To approve, comment on the pull request:</span>
         <code id="approve-text"></code>
@@ -102,7 +102,7 @@
 </div>
 
 <dialog class="palette" id="palette" aria-label="Command menu">
-  <input type="text" id="palette-input" placeholder="Type a command or a story name" aria-label="Command" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="palette-list">
+  <input type="search" id="palette-input" name="storydiff-command-search" placeholder="Type a command or find a story" aria-label="Command" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="palette-list">
   <div class="palette-list" id="palette-list" role="listbox"></div>
   <p class="palette-hint"><kbd>↑</kbd><kbd>↓</kbd> to move <kbd>↵</kbd> to run <kbd>esc</kbd> to close</p>
 </dialog>
