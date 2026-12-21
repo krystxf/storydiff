@@ -1,7 +1,7 @@
 ---
 import Base from '../layouts/Base.astro';
 import { docs } from '../lib/docs';
-import { filledIcons as filled, platformIcons } from '../lib/icons';
+import { cutoutIcons, filledIcons as filled, platformIcons } from '../lib/icons';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 // The shape behind each platform's logo; it rounds off under the pointer.
@@ -43,7 +43,11 @@ const platformShapes = ['burst', 'clover', 'flower', 'cookie'];
       {docs.filter((d) => d.platform).map((d, n) => (
         <a class="platform" href={`${base}/docs/${d.slug}/`}>
           <span class="shape" style={`--shape: var(--shape-${platformShapes[n]})${filled.has(d.slug) ? `; --tone: #${platformIcons[d.slug].hex}` : ''}`} aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill={filled.has(d.slug) ? '#fff' : `#${platformIcons[d.slug].hex}`}><path d={platformIcons[d.slug].path} /></svg>
+            {cutoutIcons.has(d.slug) ? (
+              <svg viewBox="0 0 24 24"><rect x="1.5" y="1.5" width="21" height="21" rx="4" fill="#fff" /><path d={platformIcons[d.slug].path} fill={`#${platformIcons[d.slug].hex}`} /></svg>
+            ) : (
+              <svg viewBox="0 0 24 24" fill={filled.has(d.slug) ? '#fff' : `#${platformIcons[d.slug].hex}`}><path d={platformIcons[d.slug].path} /></svg>
+            )}
           </span>
           <h3>{d.title}</h3>
           <p>{d.summary}</p>
