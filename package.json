@@ -4,6 +4,9 @@
   "private": true,
   "description": "Screenshot/diff/comment scripts for the Storydiff GitHub Action.",
   "license": "MIT",
+  "bin": {
+    "storydiff": "scripts/cli.mts"
+  },
   "scripts": {
     "typecheck": "tsc"
   },

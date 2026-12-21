@@ -81,6 +81,47 @@ That's it. On each push the action screenshots every story (light + dark) for th
 base branch, diffs them, and posts/updates one comment. Visual **changes block** the PR until
 approved.
 
+Each run also uploads `storydiff-report.html`, a standalone page with every before/after/diff
+image, as a workflow artifact. The report comment and the run summary link to it.
+
+## Local preview
+
+See the same diff before you push. The CLI builds Storybook for your working tree (uncommitted
+changes included) and for the commit your branch started from, then opens an HTML report.
+Nothing is uploaded or posted.
+
+```sh
+git clone https://github.com/krystxf/storydiff && cd storydiff
+npm ci && npx playwright install chromium
+npm link                       # puts `storydiff` on your PATH
+
+cd ~/code/my-app               # wherever you build Storybook
+storydiff --build-command "pnpm build-storybook"
+```
+
+Requires Node >= 22.18. Add `.storydiff/` to your `.gitignore`.
+
+| Option | Default | Description |
+|---|---|---|
+| `--base <ref>` | merge-base with the default branch | Commit to compare against. |
+| `--build-command <cmd>` | `npx storybook build` | Builds Storybook into the static dir. |
+| `--static-dir <dir>` | `storybook-static` | Build output directory. |
+| `--themes <list>` | `light,dark` | Themes to capture. |
+| `--ignore-story-names <list>` | `All Variants` | Story-name substrings to skip. |
+| `--min-diff-pixels <n>` | `20` | Ignore diffs smaller than this. |
+| `--threshold <0-1>` | `0.1` | Per-pixel color sensitivity. |
+| `--out <dir>` | `.storydiff` | Work and output directory. |
+| `--base-install <cmd>` | — | Install dependencies in the base checkout instead of reusing your `node_modules`. |
+| `--no-cache` | | Rebuild the base screenshots even if that commit was captured before. |
+| `--no-open` | | Do not open the report in the browser. |
+| `--fail-on-changes` | | Exit with code 1 when stories changed. |
+
+The base is built in a temporary git worktree, so your files are never touched. It reuses your
+installed `node_modules` through symlinks; if the base commit needs different dependencies, pass
+`--base-install "pnpm install --frozen-lockfile"`. Base screenshots are cached per commit, so
+later runs only rebuild your working tree. Local screenshots can differ slightly from the ones
+CI takes on Linux (fonts, antialiasing), so compare local runs with local runs.
+
 ## Approving / revoking
 
 Comment on the PR (owner/member/collaborator only), one line per item:

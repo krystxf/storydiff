@@ -228,7 +228,8 @@ if (!hasDiffs) {
   section(`### ⚪ Removed <sub>(won't block)</sub>`, removed.map((i) =>
     `<details>\n<summary><b>${titleOf(i)}</b> — removed</summary>\n\n${img(i.images!.before!, 320)}\n\n</details>\n\n`));
 }
-const footer = `\n<sub>🤖 Storydiff · compares against the base branch · updates on every push. Approve with <code>approve changes &lt;Component&gt;</code>.</sub>`;
+const htmlReport = report.htmlReportUrl ? ` · <a href="${report.htmlReportUrl}">Open the HTML report</a>` : '';
+const footer = `\n<sub>🤖 Storydiff · compares against the base branch · updates on every push. Approve with <code>approve changes &lt;Component&gt;</code>.${htmlReport}</sub>`;
 const bodies = paginate(head, blocks, footer);
 
 let desc: string;
