@@ -1,7 +1,7 @@
 ---
 import Base from '../../layouts/Base.astro';
 import { docs, renderDoc, type Doc } from '../../lib/docs';
-import { filledIcons, platformIcons } from '../../lib/icons';
+import { cutoutIcons, filledIcons, platformIcons } from '../../lib/icons';
 
 export function getStaticPaths() {
   return docs.map((doc) => ({ params: { slug: doc.slug }, props: { doc } }));
@@ -20,7 +20,11 @@ const source = `https://github.com/krystxf/storydiff/blob/main/${doc.dir ? `${do
 <Base title={`${doc.title} | Storydiff`} description={doc.summary}>
   <header class="doc-head">
     <span class="shape logo" style={filled ? `--tone: #${icon.hex}` : undefined} aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill={filled ? '#fff' : `#${icon.hex}`}><path d={icon.path} /></svg>
+      {cutoutIcons.has(doc.slug) ? (
+        <svg viewBox="0 0 24 24"><rect x="1.5" y="1.5" width="21" height="21" rx="4" fill="#fff" /><path d={icon.path} fill={`#${icon.hex}`} /></svg>
+      ) : (
+        <svg viewBox="0 0 24 24" fill={filled ? '#fff' : `#${icon.hex}`}><path d={icon.path} /></svg>
+      )}
     </span>
     <h1>{doc.title}</h1>
     <p>{doc.summary}</p>
