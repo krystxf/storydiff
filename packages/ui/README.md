@@ -6,6 +6,7 @@ website (`apps/github-pages`).
 - `wordmark.css`: the font for the name "storydiff" (a subset of Libre Baskerville Bold, inlined) and `--font-wordmark`.
 - `tokens.css`: color roles from one seed hue (`--hue`), light and dark by `prefers-color-scheme`,
   surfaces, outline, status tones, fonts, motion (`--spring`, `--fade`).
+- `tailwind.css`: the same tokens as a Tailwind v4 theme (colors, fonts, easing, radii), for the website only; the report never inlines it.
 - `grain.css`: the film grain, the corner glow and the page background (`--grain-layer` sets its z-index).
 - `shapes.js` (+ `shapes.d.ts`): `polygon`, `scallop`, `superellipse`, `POINTS` and the named
   `shapes` (circle, burst, clover, square, cookie, flower, threeSided, fiveSided, eightSided).

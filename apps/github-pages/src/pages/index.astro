@@ -5,6 +5,15 @@ import { cutoutIcons, filledIcons as filled, platformIcons } from '../lib/icons'
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 // The shape behind each platform's logo; it rounds off under the pointer.
+// Shared by sections: the heading and its intro.
+const h2 = 'max-w-[22ch] text-[clamp(30px,3.6vw,46px)] leading-[1.08] font-bold tracking-[-0.025em] text-balance';
+const intro = 'mt-3.5 max-w-[60ch] text-on-surface-variant';
+const section = 'pt-[72px] max-[640px]:pt-14';
+const button = 'inline-flex h-14 items-center rounded-[28px] px-7 text-[17px] font-semibold no-underline hover:rounded-[18px] active:rounded-[10px] motion-safe:transition-morph';
+const code = 'rounded-xs bg-surface-high px-1.5 py-0.5 text-[0.88em]';
+const stepTitle = 'text-[20px] font-bold tracking-[-0.01em]';
+const stepText = 'mt-1.5 text-[15.5px] text-on-surface-variant';
+const card = 'rounded-xl bg-surface p-6';
 const platformShapes = ['burst', 'clover', 'flower', 'cookie'];
 const description =
   'Storydiff screenshots every story on your branch and on the base, and posts the differences as one comment on the pull request. Runs in GitHub Actions, with no outside service.';
@@ -27,80 +36,80 @@ const schema = {
   description={description}
   schema={schema}
 >
-  <section class="hero">
-    <h1>See what your pull request does to every component.</h1>
-    <p class="lede">
+  <section class="pt-10 pb-7">
+    <h1 class="max-w-[17ch] text-[clamp(40px,6.4vw,84px)] leading-[1.02] font-bold tracking-[-0.035em] text-balance">See what your pull request does to every component.</h1>
+    <p class="mt-6 max-w-[58ch] text-[clamp(18px,1.6vw,21px)] text-on-surface-variant">
       Storydiff screenshots each Storybook story on your branch and on the base branch, then posts the
       differences as one comment on the pull request. A change blocks the merge until someone approves it.
       It runs in GitHub Actions, with no outside service, and works in private repositories.
     </p>
-    <div class="actions">
-      <a class="button" href={`${base}/docs/web/`}>Set it up</a>
-      <a class="button tonal" href={`${base}/demo/`}>Open the sample report</a>
+    <div class="mt-8 flex flex-wrap gap-2.5">
+      <a class={`${button} bg-primary text-on-primary`} href={`${base}/docs/web/`}>Set it up</a>
+      <a class={`${button} bg-secondary-container text-on-secondary-container`} href={`${base}/demo/`}>Open the sample report</a>
     </div>
   </section>
 
-  <div class="demo">
-    <iframe src={`${base}/demo/`} title="A sample Storydiff report" loading="lazy"></iframe>
-    <p class="demo-note">
+  <div class="rounded-2xl bg-surface-highest p-3 max-[640px]:rounded-[28px] max-[640px]:p-1.5">
+    <iframe class="relative z-11 block h-[min(760px,82vh)] w-full rounded-xl border-0 bg-surface max-[640px]:h-[78vh] max-[640px]:rounded-[22px]" src={`${base}/demo/`} title="A sample Storydiff report" loading="lazy"></iframe>
+    <p class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 pt-3.5 pb-1 text-[15px] text-on-surface-variant">
       <span>This is a real report, made from a small React Storybook. Every run produces one.</span>
-      <span>Press <kbd>⌘K</kbd> or <kbd>Ctrl K</kbd> inside it for the command menu.</span>
+      <span>Press <kbd class="rounded-sm bg-surface px-2 py-[3px] font-mono text-[13px] font-medium text-on-surface">⌘K</kbd> or <kbd class="rounded-sm bg-surface px-2 py-[3px] font-mono text-[13px] font-medium text-on-surface">Ctrl K</kbd> inside it for the command menu.</span>
     </p>
   </div>
 
-  <section class="section">
-    <h2>One review flow for web, iOS and Android.</h2>
-    <p class="intro">
+  <section class={section}>
+    <h2 class={h2}>One review flow for web, iOS and Android.</h2>
+    <p class={intro}>
       Each platform has its own action and its own status check. They share the comment, the way you approve
       and the report, so they can run side by side in one repository.
     </p>
-    <div class="platforms">
+    <div class="mt-8 grid grid-cols-[repeat(auto-fit,minmax(250px,1fr))] gap-2">
       {docs.filter((d) => d.platform).map((d, n) => (
-        <a class="platform" href={`${base}/docs/${d.slug}/`}>
-          <span class="shape" style={`--shape: var(--shape-${platformShapes[n]})${filled.has(d.slug) ? `; --tone: #${platformIcons[d.slug].hex}` : ''}`} aria-hidden="true">
+        <a class="group flex flex-col gap-1.5 rounded-xl bg-surface p-6 text-inherit no-underline hover:rounded-[48px] hover:bg-primary-container hover:text-on-primary-container active:rounded-[16px] motion-safe:transition-morph" href={`${base}/docs/${d.slug}/`}>
+          <span class="shape mb-8 [--size:84px] bg-[color:var(--tone,var(--surface-high))] group-hover:scale-110 group-hover:[--shape:var(--shape-circle)] group-hover:[--tone:var(--surface)]" style={`--shape: var(--shape-${platformShapes[n]})${filled.has(d.slug) ? `; --tone: #${platformIcons[d.slug].hex}` : ''}`} aria-hidden="true">
             {cutoutIcons.has(d.slug) ? (
               <svg viewBox="0 0 24 24"><rect x="1.5" y="1.5" width="21" height="21" rx="4" fill="#fff" /><path d={platformIcons[d.slug].path} fill={`#${platformIcons[d.slug].hex}`} /></svg>
             ) : (
               <svg viewBox="0 0 24 24" fill={filled.has(d.slug) ? '#fff' : `#${platformIcons[d.slug].hex}`}><path d={platformIcons[d.slug].path} /></svg>
             )}
           </span>
-          <h3>{d.title}</h3>
-          <p>{d.summary}</p>
+          <h3 class="text-[22px] font-bold tracking-[-0.015em]">{d.title}</h3>
+          <p class="text-[15.5px] text-on-surface-variant group-hover:text-inherit">{d.summary}</p>
         </a>
       ))}
     </div>
   </section>
 
-  <section class="section">
-    <h2>How a review goes.</h2>
-    <ol class="steps">
-      <li>
-        <h3>You push</h3>
-        <p>The action builds Storybook for your branch and for the base branch, and screenshots every story in each theme.</p>
+  <section class={section}>
+    <h2 class={h2}>How a review goes.</h2>
+    <ol class="mt-8 grid list-none grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-2 p-0 [counter-reset:step]">
+      <li class={`step ${card} [--badge-shape:var(--shape-threeSided)] [--badge-nudge:8px]`}>
+        <h3 class={stepTitle}>You push</h3>
+        <p class={stepText}>The action builds Storybook for your branch and for the base branch, and screenshots every story in each theme.</p>
       </li>
-      <li>
-        <h3>One comment shows the changes</h3>
-        <p>Before, after and the difference for each changed story. The comment updates on every push, and the full report is attached to the run.</p>
+      <li class={`step ${card} [--badge-shape:var(--shape-fiveSided)]`}>
+        <h3 class={stepTitle}>One comment shows the changes</h3>
+        <p class={stepText}>Before, after and the difference for each changed story. The comment updates on every push, and the full report is attached to the run.</p>
       </li>
-      <li>
-        <h3>Someone approves</h3>
-        <p>A maintainer comments <code>approve changes UI/Button</code>. The check turns green. Deleting the comment takes the approval back.</p>
+      <li class={`step ${card} [--badge-shape:var(--shape-eightSided)]`}>
+        <h3 class={stepTitle}>Someone approves</h3>
+        <p class={stepText}>A maintainer comments <code class={code}>approve changes UI/Button</code>. The check turns green. Deleting the comment takes the approval back.</p>
       </li>
     </ol>
   </section>
 
-  <section class="section">
-    <h2>Check before you push.</h2>
-    <p class="intro">The same comparison runs on your machine, against the branch you started from.</p>
-    <div class="local">
-      <pre class="terminal"><code><span class="dim"># in the folder where you build Storybook</span>
+  <section class={section}>
+    <h2 class={h2}>Check before you push.</h2>
+    <p class={intro}>The same comparison runs on your machine, against the branch you started from.</p>
+    <div class="mt-8 grid grid-cols-2 gap-2 max-[820px]:grid-cols-1">
+      <pre class="m-0 overflow-x-auto rounded-xl bg-[oklch(20%_0.03_var(--hue))] p-7 text-[15px] leading-[1.7] text-[oklch(92%_0.02_var(--hue))]"><code><span class="text-[oklch(68%_0.04_var(--hue))]"># in the folder where you build Storybook</span>
 npx storydiff-cli
 
-<span class="dim"># or compare with another branch</span>
+<span class="text-[oklch(68%_0.04_var(--hue))]"># or compare with another branch</span>
 npx storydiff-cli develop</code></pre>
-      <div class="text">
-        <p><strong>Your files stay as they are.</strong> The base is built in a temporary git worktree, and uncommitted changes are part of the comparison.</p>
-        <p><strong>Nothing leaves your machine.</strong> The result is one HTML file that opens in your browser, the same report as above.</p>
+      <div class="space-y-3 rounded-xl bg-surface p-7 text-on-surface-variant">
+        <p><strong class="text-on-surface">Your files stay as they are.</strong> The base is built in a temporary git worktree, and uncommitted changes are part of the comparison.</p>
+        <p><strong class="text-on-surface">Nothing leaves your machine.</strong> The result is one HTML file that opens in your browser, the same report as above.</p>
         <p><a href={`${base}/docs/cli/`}>All the options</a></p>
       </div>
     </div>
