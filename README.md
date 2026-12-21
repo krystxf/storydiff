@@ -153,6 +153,18 @@ installed `node_modules` through symlinks; if the base commit needs different de
 later runs only rebuild your working tree. Local screenshots can differ slightly from the ones
 CI takes on Linux (fonts, antialiasing), so compare local runs with local runs.
 
+### Agent skill
+
+The repository ships an agent skill, `skills/storydiff/SKILL.md`. It tells a coding agent to run `storydiff-cli --review --json` before a pull request is marked ready, wait for your review in the browser, and fix the components you reject.
+
+Install it into a project, or globally:
+
+```sh
+npx degit krystxf/storydiff/skills/storydiff .claude/skills/storydiff
+```
+
+or copy `skills/storydiff` into `~/.claude/skills/`. Other agents can be pointed at the same file.
+
 ## Approving / revoking
 
 Comment on the PR (owner/member/collaborator only), one line per item:
