@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<style>
+/*__CSS__*/
+</style>
+</head>
+<body>
+<noscript><p class="noscript">This report needs JavaScript to show the screenshots.</p></noscript>
+
+<div class="app" id="app">
+  <aside class="sidebar" aria-label="Stories">
+    <header class="brand">
+      <h1>Storydiff</h1>
+      <p class="meta" id="meta"></p>
+    </header>
+
+    <div class="tally" id="tally" role="group" aria-label="Show stories by result"></div>
+
+    <div class="search">
+      <input type="search" id="search" placeholder="Find a story" aria-label="Find a story" autocomplete="off" spellcheck="false">
+      <button type="button" class="kbd-button" id="open-palette" aria-label="Open the command menu"><kbd id="palette-key">⌘K</kbd></button>
+    </div>
+
+    <nav class="list" id="list" aria-label="Stories"></nav>
+  </aside>
+
+  <main class="detail" id="detail">
+    <header class="detail-head">
+      <button type="button" class="icon-button only-narrow" id="show-list" aria-label="Show the story list">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12"/></svg>
+      </button>
+      <div class="detail-title">
+        <h2 id="story-title"></h2>
+        <p class="facts" id="story-facts"></p>
+      </div>
+      <div class="pager">
+        <span class="position" id="position"></span>
+        <button type="button" class="icon-button" id="prev" aria-label="Previous story" title="Previous story (K or ↑)">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>
+        </button>
+        <button type="button" class="icon-button" id="next" aria-label="Next story" title="Next story (J or ↓)">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="toolbar" id="toolbar">
+      <div class="segmented" id="modes" role="group" aria-label="How to compare"></div>
+      <div class="toolbar-end">
+        <div class="segmented compact" id="backdrops" role="group" aria-label="Backdrop behind the screenshot"></div>
+        <div class="zoom" role="group" aria-label="Zoom">
+          <button type="button" class="icon-button" id="zoom-out" aria-label="Zoom out" title="Zoom out (−)">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10"/></svg>
+          </button>
+          <button type="button" class="zoom-value" id="zoom-value" title="Fit to the window (0)"></button>
+          <button type="button" class="icon-button" id="zoom-in" aria-label="Zoom in" title="Zoom in (+)">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M8 3v10"/></svg>
+          </button>
+        </div>
+        <button type="button" class="icon-button" id="focus" aria-pressed="false" aria-label="Hide the story list" title="Hide the story list (F)">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="stage" id="stage" tabindex="0" aria-label="Screenshot. Drag to move, pinch or Ctrl-scroll to zoom."></div>
+
+    <footer class="detail-foot" id="foot">
+      <label class="blend" id="blend" hidden>
+        <span>Before</span>
+        <input type="range" id="opacity" min="0" max="100" step="1" value="50" aria-label="How much of the new version shows">
+        <span>After</span>
+        <output id="opacity-value" for="opacity"></output>
+      </label>
+      <button type="button" class="text-button" id="blink" hidden title="Hold B">Hold to see before</button>
+      <div class="approve" id="approve" hidden>
+        <span>To approve, comment on the pull request:</span>
+        <code id="approve-text"></code>
+        <button type="button" class="text-button" id="copy">Copy</button>
+      </div>
+    </footer>
+  </main>
+</div>
+
+<dialog class="palette" id="palette" aria-label="Command menu">
+  <input type="text" id="palette-input" placeholder="Type a command or a story name" aria-label="Command" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="palette-list">
+  <div class="palette-list" id="palette-list" role="listbox"></div>
+  <p class="palette-hint"><kbd>↑</kbd><kbd>↓</kbd> to move <kbd>↵</kbd> to run <kbd>esc</kbd> to close</p>
+</dialog>
+
+<script type="application/json" id="report-data">"__DATA__"</script>
+<script>
+/*__JS__*/
+</script>
+</body>
+</html>
