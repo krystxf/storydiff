@@ -35,7 +35,10 @@ describe('packages/ui', () => {
     assert.equal(built.status, 0, built.stderr);
     const packed = spawnSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: root, encoding: 'utf8' });
     assert.equal(packed.status, 0, packed.stderr);
-    const files = (JSON.parse(packed.stdout)[0].files as { path: string }[]).map((f) => f.path);
+    // npm 10 prints an array of packages, npm 12 an object keyed by package name.
+    const listing = JSON.parse(packed.stdout) as unknown;
+    const entry = (Array.isArray(listing) ? listing[0] : Object.values(listing as object)[0]) as { files: { path: string }[] };
+    const files = entry.files.map((f) => f.path);
     for (const f of ['tokens.css', 'grain.css', 'wordmark.css', 'shapes.js']) assert.ok(files.includes(`dist/ui/${f}`), `dist/ui/${f}`);
     assert.ok(files.includes('dist/ui.mjs'));
   });
