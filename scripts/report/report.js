@@ -634,8 +634,16 @@
     select(key);
   }
 
-  function setSeed(hue) {
+  function applySeed(hue) {
     document.documentElement.style.setProperty('--hue', String(hue));
+    // The browser's own bar follows the accent.
+    for (const m of document.querySelectorAll('meta[name="theme-color"]')) {
+      m.content = m.media.includes('dark') ? `oklch(30% 0.07 ${hue})` : `oklch(88% 0.05 ${hue})`;
+    }
+  }
+
+  function setSeed(hue) {
+    applySeed(hue);
     store.set('hue', String(hue));
   }
 
@@ -796,7 +804,7 @@
 
   // ---- start ----------------------------------------------------------------------------
   const savedHue = store.get('hue');
-  if (savedHue) document.documentElement.style.setProperty('--hue', savedHue);
+  if (savedHue) applySeed(savedHue);
   renderMeta();
   renderTally();
   renderList();
