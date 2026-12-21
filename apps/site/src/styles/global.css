@@ -122,7 +122,7 @@ code, pre { font-family: var(--mono); }
 
 .platforms { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 8px; margin-top: 32px; }
 .platform { display: flex; flex-direction: column; gap: 6px; padding: 24px; border-radius: 28px; background: var(--surface); color: inherit; text-decoration: none; }
-.platform .shape { --size: 84px; margin-bottom: 32px; --tone: var(--surface-high); }
+.platform .shape { --size: 84px; margin-bottom: 32px; background: var(--tone, var(--surface-high)); }
 /* A logo on a shape: the platform's own mark, in its own color. */
 .shape:has(svg) { display: inline-grid; place-items: center; }
 .shape svg { width: 46%; height: 46%; }
@@ -137,8 +137,8 @@ code, pre { font-family: var(--mono); }
 .steps li { counter-increment: step; padding: 24px; border-radius: 28px; background: var(--surface); }
 .steps li::before { content: counter(step); box-sizing: border-box; display: grid; place-items: center; width: 60px; height: 60px; margin-bottom: 20px; background: var(--tertiary-container); color: var(--on-tertiary-container); clip-path: var(--shape-twoSided); font-size: 18px; font-weight: 700; }
 /* The badge has one side more than the step's number: two, three, four. */
-.steps li:nth-child(2)::before { clip-path: var(--shape-threeSided); padding-top: 8px; }
-.steps li:nth-child(3)::before { clip-path: var(--shape-fourSided); }
+.steps li:nth-child(2)::before { clip-path: var(--shape-fiveSided); }
+.steps li:nth-child(3)::before { clip-path: var(--shape-eightSided); }
 .steps h3 { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
 .steps p { margin-top: 6px; color: var(--on-surface-variant); font-size: 15.5px; }
 .steps code { padding: 2px 6px; border-radius: 6px; background: var(--surface-high); font-size: 0.88em; }
