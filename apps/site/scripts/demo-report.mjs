@@ -1,0 +1,42 @@
+// Builds the sample report shown on the home page: the real scripts, run on the React Storybook
+// in test/react, once as it is and once with a few components restyled (STORYBOOK_VARIANT=demo).
+//
+//   npm run demo -w @storydiff/site      (needs Chromium: npx playwright install chromium)
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const site = path.resolve(import.meta.dirname, '..');
+const repo = path.resolve(site, '..', '..');
+const fixture = path.join(repo, 'test', 'react');
+const out = path.join(site, 'public', 'demo');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'storydiff-demo-'));
+
+function run(command, args, options = {}) {
+  const r = spawnSync(command, args, { stdio: 'inherit', ...options, env: { ...process.env, NODE_OPTIONS: '--disable-warning=ExperimentalWarning', ...options.env } });
+  if (r.status !== 0) {
+    console.error(`\nThe sample report could not be built: ${command} ${args.join(' ')} failed.`);
+    process.exit(1);
+  }
+}
+const script = (name, args, env) => run(process.execPath, [path.join(repo, 'scripts', name), ...args], { env });
+
+try {
+  if (!fs.existsSync(path.join(fixture, 'node_modules'))) run('npm', ['ci', '--no-audit', '--no-fund'], { cwd: fixture });
+  for (const [side, variant] of [['base', 'base'], ['head', 'demo']]) {
+    const built = path.join(tmp, `static-${side}`);
+    run('npx', ['storybook', 'build', '--output-dir', built], { cwd: fixture, env: { STORYBOOK_VARIANT: variant } });
+    script('capture.mts', ['--static', built, '--out', path.join(tmp, side), '--themes', 'light,dark']);
+  }
+  script('diff.mts', ['--base', path.join(tmp, 'base'), '--head', path.join(tmp, 'head'), '--out', path.join(tmp, 'out')]);
+  fs.mkdirSync(out, { recursive: true });
+  script('html-report.mts', ['--report', path.join(tmp, 'out', 'report.json'), '--out', path.join(out, 'index.html')], {
+    STORYDIFF_LABEL: 'Sample report',
+    GITHUB_REPOSITORY: '',
+    PR_NUMBER: '',
+    HEAD_SHA: '',
+  });
+} finally {
+  fs.rmSync(tmp, { recursive: true, force: true });
+}

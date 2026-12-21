@@ -1,0 +1,19 @@
+{
+  "name": "@storydiff/site",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The Storydiff website, published to GitHub Pages.",
+  "scripts": {
+    "dev": "astro dev",
+    "demo": "node scripts/demo-report.mjs",
+    "build": "astro build",
+    "preview": "astro preview",
+    "typecheck": "astro check"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@astrojs/markdown-remark": "^7.4.0",
+    "astro": "^7.5.2"
+  }
+}

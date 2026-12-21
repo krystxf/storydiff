@@ -1,0 +1,46 @@
+---
+import '../styles/global.css';
+import { docs } from '../lib/docs';
+import { shapeVariables } from '../lib/shapes';
+
+interface Props {
+  title: string;
+  description: string;
+}
+const { title, description } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const here = Astro.url.pathname;
+---
+
+<!doctype html>
+<html lang="en" style={shapeVariables}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <link rel="icon" type="image/svg+xml" href={`${base}/favicon.svg`} />
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="bar">
+        <a class="home" href={`${base}/`}><span class="shape" aria-hidden="true"></span>Storydiff</a>
+        <nav aria-label="Documentation">
+          {docs.map((d) => (
+            <a href={`${base}/docs/${d.slug}/`} aria-current={here.includes(`/docs/${d.slug}/`) ? 'page' : undefined}>{d.name}</a>
+          ))}
+          <a href="https://github.com/krystxf/storydiff">GitHub</a>
+        </nav>
+      </header>
+      <main><slot /></main>
+      <footer class="foot">
+        <span>Storydiff is open source under the MIT license.</span>
+        <a href="https://github.com/krystxf/storydiff">GitHub</a>
+        <a href="https://www.npmjs.com/package/storydiff-cli">npm</a>
+        <a href={`${base}/demo/`}>Sample report</a>
+      </footer>
+    </div>
+  </body>
+</html>

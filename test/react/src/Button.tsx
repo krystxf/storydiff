@@ -1,8 +1,7 @@
 import type { ReactNode } from 'react';
+import { buttonRestyled } from './variant';
 
-// The test builds this Storybook twice. STORYBOOK_VARIANT=head stands for a pull request
-// that restyles the primary button and nothing else.
-const head = import.meta.env.STORYBOOK_VARIANT === 'head';
+const head = buttonRestyled;
 
 export function Button({ variant = 'primary', children }: { variant?: 'primary' | 'secondary'; children: ReactNode }) {
   const primary = head ? '#16a34a' : '#7c3aed';

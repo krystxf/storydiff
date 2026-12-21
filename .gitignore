@@ -10,3 +10,9 @@ xcuserdata/
 DerivedData/
 # npm package build (npm run build)
 /dist
+
+# Turborepo and the Astro site
+.turbo/
+apps/site/dist/
+apps/site/.astro/
+apps/site/public/demo/
