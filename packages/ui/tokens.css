@@ -1,0 +1,71 @@
+/* The Storydiff design tokens: tonal color from one seed hue (Material 3 Expressive), light and
+   dark by prefers-color-scheme, plus fonts and motion. Plain CSS, shared by the report
+   (scripts/report) and the website (apps/github-pages). Change --hue and everything follows. */
+:root {
+  color-scheme: light dark;
+  --hue: 275; /* the seed; the command menu can change it */
+
+  --primary: oklch(48% 0.17 var(--hue));
+  --on-primary: oklch(99% 0.01 var(--hue));
+  --primary-container: oklch(90% 0.065 var(--hue));
+  --on-primary-container: oklch(27% 0.11 var(--hue));
+  --secondary-container: oklch(91% 0.04 var(--hue));
+  --on-secondary-container: oklch(27% 0.05 var(--hue));
+  --tertiary-container: oklch(91% 0.06 calc(var(--hue) + 70));
+  --on-tertiary-container: oklch(28% 0.08 calc(var(--hue) + 70));
+  --surface: oklch(98.5% 0.008 var(--hue));
+  --surface-low: oklch(96.3% 0.012 var(--hue));
+  --surface-container: oklch(94.3% 0.016 var(--hue));
+  --surface-high: oklch(92.2% 0.019 var(--hue));
+  --surface-highest: oklch(90% 0.022 var(--hue));
+  --on-surface: oklch(21% 0.02 var(--hue));
+  --on-surface-variant: oklch(42% 0.035 var(--hue));
+  --outline: oklch(58% 0.03 var(--hue));
+  --outline-variant: oklch(84% 0.028 var(--hue));
+  --scrim: oklch(20% 0.03 var(--hue) / 45%);
+
+  /* What happened to a story. Fixed hues, so they never drift with the seed. */
+  --changed: oklch(55% 0.2 35);
+  --changed-container: oklch(91% 0.06 35);
+  --added: oklch(50% 0.13 155);
+  --added-container: oklch(91% 0.07 155);
+  --removed: oklch(48% 0.02 var(--hue));
+  --removed-container: var(--surface-highest);
+  --unchanged: oklch(70% 0.02 var(--hue));
+  --unchanged-container: var(--surface-high);
+
+  --font: "Google Sans Flex", "Google Sans", "Roboto Flex", Roboto, "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --mono: "Google Sans Code", "Roboto Mono", ui-monospace, Menlo, monospace;
+  /* Material's expressive spatial spring: it overshoots, then settles. */
+  --spring: linear(0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 12.9%, 0.938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, 0.991, 0.977 51%, 0.974 53.8%, 0.975 57.1%, 0.997 69.8%, 1.003 76.9%, 1.004 83.8%, 1);
+  --spring-time: 0.55s;
+  --fade: cubic-bezier(0.2, 0, 0, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --primary: oklch(82% 0.115 var(--hue));
+    --on-primary: oklch(27% 0.11 var(--hue));
+    --primary-container: oklch(38% 0.12 var(--hue));
+    --on-primary-container: oklch(92% 0.05 var(--hue));
+    --secondary-container: oklch(33% 0.045 var(--hue));
+    --on-secondary-container: oklch(92% 0.03 var(--hue));
+    --tertiary-container: oklch(36% 0.07 calc(var(--hue) + 70));
+    --on-tertiary-container: oklch(92% 0.05 calc(var(--hue) + 70));
+    --surface: oklch(16% 0.012 var(--hue));
+    --surface-low: oklch(19% 0.015 var(--hue));
+    --surface-container: oklch(21.5% 0.018 var(--hue));
+    --surface-high: oklch(25% 0.02 var(--hue));
+    --surface-highest: oklch(29% 0.023 var(--hue));
+    --on-surface: oklch(92% 0.012 var(--hue));
+    --on-surface-variant: oklch(80% 0.028 var(--hue));
+    --outline: oklch(62% 0.03 var(--hue));
+    --outline-variant: oklch(36% 0.028 var(--hue));
+    --scrim: oklch(5% 0.02 var(--hue) / 60%);
+    --changed: oklch(78% 0.14 35);
+    --changed-container: oklch(36% 0.1 35);
+    --added: oklch(80% 0.13 155);
+    --added-container: oklch(34% 0.07 155);
+    --removed: oklch(78% 0.02 var(--hue));
+    --unchanged: oklch(55% 0.02 var(--hue));
+  }
+}

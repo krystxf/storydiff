@@ -10,6 +10,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, type Report, type Snapshot } from './lib.mts';
+import { reportCss, reportJs } from './ui.mts';
 
 const args = parseArgs(process.argv.slice(2));
 const reportPath = (args.report as string) || process.env.REPORT || '.storydiff/out/report.json';
@@ -131,8 +132,8 @@ const escapeHtml = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.ch
 // Replacement functions, so that `$` in the assets or the data is never read as a pattern.
 const html = asset('report.html')
   .replace('__TITLE__', () => escapeHtml(`Storydiff report${pr ? ` #${pr}` : ''}`))
-  .replace('/*__CSS__*/', () => asset('report.css'))
-  .replace('/*__JS__*/', () => asset('report.js'))
+  .replace('/*__CSS__*/', () => reportCss(asset('report.css')))
+  .replace('/*__JS__*/', () => reportJs(asset('report.js')))
   // "<" is escaped so that no story name can close the script element.
   .replace('"__DATA__"', () => JSON.stringify(data).replace(/</g, '\\u003c'));
 

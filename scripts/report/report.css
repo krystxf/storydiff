@@ -1,82 +1,8 @@
 /* The standalone Storydiff report, in the manner of Material 3 Expressive on Android:
    tonal color from one seed hue, large rounded containers, springy motion, and shapes that
    morph. Inlined into report.html by html-report.mts. */
-:root {
-  color-scheme: light dark;
-  --hue: 275; /* the seed; the command menu can change it */
-
-  --primary: oklch(48% 0.17 var(--hue));
-  --on-primary: oklch(99% 0.01 var(--hue));
-  --primary-container: oklch(90% 0.065 var(--hue));
-  --on-primary-container: oklch(27% 0.11 var(--hue));
-  --secondary-container: oklch(91% 0.04 var(--hue));
-  --on-secondary-container: oklch(27% 0.05 var(--hue));
-  --tertiary-container: oklch(91% 0.06 calc(var(--hue) + 70));
-  --on-tertiary-container: oklch(28% 0.08 calc(var(--hue) + 70));
-  --surface: oklch(98.5% 0.008 var(--hue));
-  --surface-low: oklch(96.3% 0.012 var(--hue));
-  --surface-container: oklch(94.3% 0.016 var(--hue));
-  --surface-high: oklch(92.2% 0.019 var(--hue));
-  --surface-highest: oklch(90% 0.022 var(--hue));
-  --on-surface: oklch(21% 0.02 var(--hue));
-  --on-surface-variant: oklch(42% 0.035 var(--hue));
-  --outline: oklch(58% 0.03 var(--hue));
-  --outline-variant: oklch(84% 0.028 var(--hue));
-  --scrim: oklch(20% 0.03 var(--hue) / 45%);
-
-  /* What happened to a story. Fixed hues, so they never drift with the seed. */
-  --changed: oklch(55% 0.2 35);
-  --changed-container: oklch(91% 0.06 35);
-  --added: oklch(50% 0.13 155);
-  --added-container: oklch(91% 0.07 155);
-  --removed: oklch(48% 0.02 var(--hue));
-  --removed-container: var(--surface-highest);
-  --unchanged: oklch(70% 0.02 var(--hue));
-  --unchanged-container: var(--surface-high);
-
-  --font: "Google Sans Flex", "Google Sans", "Roboto Flex", Roboto, "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
-  --mono: "Google Sans Code", "Roboto Mono", ui-monospace, Menlo, monospace;
-  /* Material's expressive spatial spring: it overshoots, then settles. */
-  --spring: linear(0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 12.9%, 0.938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, 0.991, 0.977 51%, 0.974 53.8%, 0.975 57.1%, 0.997 69.8%, 1.003 76.9%, 1.004 83.8%, 1);
-  --spring-time: 0.55s;
-  --fade: cubic-bezier(0.2, 0, 0, 1);
-  /* Film grain: fine gray noise laid over the page, never over the screenshots. */
-  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='1.2 1.2 1.2 0 -1.3 1.2 1.2 1.2 0 -1.3 1.2 1.2 1.2 0 -1.3 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  --grain-strength: 0.22;
-  --glow: oklch(70% 0.13 var(--hue) / 0.28);
-  --glow-far: oklch(72% 0.11 calc(var(--hue) - 50) / 0.2);
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --primary: oklch(82% 0.115 var(--hue));
-    --on-primary: oklch(27% 0.11 var(--hue));
-    --primary-container: oklch(38% 0.12 var(--hue));
-    --on-primary-container: oklch(92% 0.05 var(--hue));
-    --secondary-container: oklch(33% 0.045 var(--hue));
-    --on-secondary-container: oklch(92% 0.03 var(--hue));
-    --tertiary-container: oklch(36% 0.07 calc(var(--hue) + 70));
-    --on-tertiary-container: oklch(92% 0.05 calc(var(--hue) + 70));
-    --surface: oklch(16% 0.012 var(--hue));
-    --surface-low: oklch(19% 0.015 var(--hue));
-    --surface-container: oklch(21.5% 0.018 var(--hue));
-    --surface-high: oklch(25% 0.02 var(--hue));
-    --surface-highest: oklch(29% 0.023 var(--hue));
-    --on-surface: oklch(92% 0.012 var(--hue));
-    --on-surface-variant: oklch(80% 0.028 var(--hue));
-    --outline: oklch(62% 0.03 var(--hue));
-    --outline-variant: oklch(36% 0.028 var(--hue));
-    --scrim: oklch(5% 0.02 var(--hue) / 60%);
-    --changed: oklch(78% 0.14 35);
-    --changed-container: oklch(36% 0.1 35);
-    --added: oklch(80% 0.13 155);
-    --added-container: oklch(34% 0.07 155);
-    --removed: oklch(78% 0.02 var(--hue));
-    --unchanged: oklch(55% 0.02 var(--hue));
-    --grain-strength: 0.42;
-    --glow: oklch(58% 0.16 var(--hue) / 0.42);
-    --glow-far: oklch(62% 0.13 calc(var(--hue) - 50) / 0.26);
-  }
-}
+/* The color tokens, fonts, motion and film grain are packages/ui (tokens.css and grain.css), put
+   ahead of this file by html-report.mts. */
 [data-status="changed"] { --tone: var(--changed); --tone-container: var(--changed-container); }
 [data-status="added"] { --tone: var(--added); --tone-container: var(--added-container); }
 [data-status="removed"] { --tone: var(--removed); --tone-container: var(--removed-container); }
@@ -86,16 +12,11 @@
 html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 body {
   margin: 0;
-  background:
-    radial-gradient(70vw 60vh at 88% -8%, var(--glow), transparent 70%),
-    radial-gradient(60vw 70vh at 4% 108%, var(--glow-far), transparent 70%),
-    var(--surface-container);
   color: var(--on-surface);
   font: 14px/1.45 var(--font);
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
-body::after { content: ""; position: fixed; inset: 0; z-index: 5; pointer-events: none; background: var(--grain); opacity: var(--grain-strength); mix-blend-mode: overlay; }
 button, input { font: inherit; color: inherit; }
 /* Search fields keep the look of the others: no browser clear button or rounding. */
 input[type="search"] { -webkit-appearance: none; appearance: none; }
@@ -129,8 +50,7 @@ kbd { font: 500 11px/1 var(--mono); padding: 4px 6px; border-radius: 6px; color:
 .brand { padding: 8px 12px 16px; }
 /* The wordmark. Libre Baskerville Bold (SIL Open Font License 1.1), cut down to the letters of
    "storydiff" and inlined, so the report stays one file that works offline. */
-@font-face { font-family: "Storydiff Wordmark"; font-weight: 700; src: url(data:font/woff2;base64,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) format("woff2"); }
-.brand h1 { font-family: "Storydiff Wordmark", "Libre Baskerville", Baskerville, Georgia, serif; font-size: 28px; font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; }
+.brand h1 { font-family: var(--font-wordmark); font-size: 28px; font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; }
 .meta { margin-top: 4px; color: var(--on-surface-variant); font-size: 13px; overflow-wrap: anywhere; }
 .meta a { color: var(--primary); text-underline-offset: 2px; }
 .meta span + span::before { content: ""; display: inline-block; width: 10px; }

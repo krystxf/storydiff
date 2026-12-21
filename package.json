@@ -25,13 +25,14 @@
   },
   "packageManager": "npm@10.9.9",
   "workspaces": [
-    "apps/*"
+    "apps/*",
+    "packages/ui"
   ],
   "scripts": {
     "typecheck": "tsc",
     "test": "node --disable-warning=ExperimentalWarning --test \"test/*.test.mts\"",
     "test:react": "node --disable-warning=ExperimentalWarning --test test/react/storybook.test.mts",
-    "build": "rm -rf dist && tsc -p tsconfig.build.json && cp -R scripts/report dist/report && chmod +x dist/cli.mjs",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && cp -R scripts/report dist/report && mkdir dist/ui && cp packages/ui/tokens.css packages/ui/grain.css packages/ui/wordmark.css packages/ui/shapes.js dist/ui/ && chmod +x dist/cli.mjs",
     "prepack": "npm run build",
     "check": "turbo run typecheck test build",
     "report:dev": "node dev/report-server.mjs",
