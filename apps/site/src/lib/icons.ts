@@ -10,3 +10,6 @@ export const platformIcons: Record<string, SimpleIcon> = {
   'react-native': siReact,
   cli: siNpm,
 };
+
+/** Logos shown in white on a shape of their brand color. React's and Compose's keep their own colors on a neutral shape. */
+export const filledIcons = new Set(['web', 'ios', 'cli']);
