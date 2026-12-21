@@ -258,6 +258,9 @@ kbd { font: 500 11px/1 var(--mono); padding: 4px 6px; border-radius: 6px; color:
 .icon-button:active:not(:disabled) { border-radius: 8px; }
 .icon-button:disabled { opacity: 0.38; cursor: default; }
 .icon-button[aria-pressed="true"] { border-radius: 22px; background: var(--primary); color: var(--on-primary); }
+/* A pressed button stays filled under the pointer: the plain hover above would swap its fill. */
+.icon-button[aria-pressed="true"]:hover:not(:disabled) { background: color-mix(in oklch, var(--primary) 88%, var(--on-primary)); }
+.icon-button[aria-pressed="true"]:active:not(:disabled) { border-radius: 8px; }
 .icon-button.tonal { background: var(--secondary-container); color: var(--on-secondary-container); }
 .text-button { height: 40px; padding: 0 18px; border: 0; border-radius: 20px; background: var(--secondary-container); color: var(--on-secondary-container); font-weight: 600; white-space: nowrap; }
 .text-button:hover { background: color-mix(in oklch, var(--secondary-container) 86%, var(--on-secondary-container)); }
