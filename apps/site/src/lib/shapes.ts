@@ -22,6 +22,10 @@ export const shapes = {
   square: polygon(superellipse(4)),
   cookie: polygon(scallop(6, 0.075)),
   flower: polygon(scallop(12, 0.06)),
+  // Blobs with two, three and four sides, for the numbered steps.
+  twoSided: polygon((a) => 0.86 - 0.14 * Math.cos(2 * (a + Math.PI / 2))), // a flattened circle
+  threeSided: polygon(scallop(3, 0.1)),
+  fourSided: polygon(superellipse(3)),
 };
 
 /** The shapes as CSS custom properties, for a style attribute on <html>. */

@@ -1,9 +1,10 @@
 ---
 import Base from '../layouts/Base.astro';
 import { docs } from '../lib/docs';
+import { platformIcons } from '../lib/icons';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
-// A shape for each place Storydiff runs; they round off under the pointer.
+// The shape behind each platform's logo; it rounds off under the pointer.
 const platformShapes = ['burst', 'clover', 'flower', 'cookie'];
 ---
 
@@ -41,7 +42,9 @@ const platformShapes = ['burst', 'clover', 'flower', 'cookie'];
     <div class="platforms">
       {docs.map((d, n) => (
         <a class="platform" href={`${base}/docs/${d.slug}/`}>
-          <span class="shape" style={`--shape: var(--shape-${platformShapes[n]})`} aria-hidden="true"></span>
+          <span class="shape" style={`--shape: var(--shape-${platformShapes[n]})`} aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill={`#${platformIcons[d.slug].hex}`}><path d={platformIcons[d.slug].path} /></svg>
+          </span>
           <h3>{d.title}</h3>
           <p>{d.summary}</p>
         </a>
