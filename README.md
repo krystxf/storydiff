@@ -91,10 +91,10 @@ command menu (<kbd>⌘K</kbd> / <kbd>Ctrl K</kbd>) to filter, switch views and j
 - **Viewed marks.** Press <kbd>V</kbd> to mark a story as viewed and <kbd>N</kbd> for the next one
   you have not. The marks are a private note: they are kept in your browser's storage, sent
   nowhere, and approve nothing. A mark ends when the story changes again.
-- **Rendered.** Press <kbd>R</kbd> to see each story as the real component instead of a
-  screenshot: a static snapshot of its DOM and CSS (fonts and images inlined), crisp at any zoom,
-  with selectable text and `:hover` styles. No JavaScript runs in it. The screenshots and the
-  pixel diff are still what is checked and approved; Rendered is only a way to look.
+- **Rendered stories.** Every story, unchanged ones included, is shown as the real component: a
+  static snapshot of its DOM and CSS (fonts and images inlined), crisp at any zoom, with
+  selectable text and `:hover` styles. No JavaScript runs in it. The screenshots and the pixel
+  diff are still what is checked and approved; the Differences view shows that diff.
 - **Size.** The screenshots are embedded as lossless WebP, about half the size of the PNGs with
   the same pixels. This uses the optional `sharp` package; without it the report keeps PNG.
 

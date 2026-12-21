@@ -563,12 +563,11 @@ describe('capture → diff → reports', () => {
         assert.equal(await page.locator('#app [title]').count(), 0);
       });
 
-      it('shows the rendered stories by default, and the screenshots on R', async () => {
+      it('shows the rendered stories, and the pixel diff in the differences view', async () => {
         await page.goto(`file://${file}`);
-        await page.evaluate(() => localStorage.removeItem('storydiff-rendered'));
         await page.reload();
         const stage = page.locator('#stage');
-        assert.equal(await pressed('#rendered'), 'true');
+        assert.equal(await page.locator('#rendered').count(), 0); // no screenshot mode to switch to
         assert.equal(await stage.locator('iframe').count(), 2);
         assert.equal(await stage.locator('img').count(), 0);
         for (const frame of await stage.locator('iframe').all()) {
@@ -589,16 +588,10 @@ describe('capture → diff → reports', () => {
         await page.keyboard.press('4');
         assert.equal(await stage.locator('iframe').count(), 0);
         assert.ok((await stage.locator('img').count()) > 0);
-        assert.equal(await pressed('#rendered'), 'true');
         await page.keyboard.press('1');
         assert.equal(await stage.locator('iframe').count(), 2);
-        await page.keyboard.press('r'); // the screenshots, and the choice is kept
-        assert.equal(await pressed('#rendered'), 'false');
-        assert.equal(await stage.locator('iframe').count(), 0);
-        assert.ok((await stage.locator('img').count()) > 0);
-        await page.reload();
-        assert.equal(await pressed('#rendered'), 'false');
-        await page.evaluate(() => localStorage.removeItem('storydiff-rendered'));
+        await page.keyboard.press('r'); // R does nothing now
+        assert.equal(await stage.locator('iframe').count(), 2);
       });
 
       it('fits every rendered frame to its whole story, without scrollbars', async () => {
@@ -645,10 +638,7 @@ describe('capture → diff → reports', () => {
         assert.equal(await page.locator('#stage img').count(), 0);
         assert.equal(await page.locator('#viewed').isHidden(), true);
         assert.equal(await page.locator('#modes').isHidden(), true);
-        assert.equal(await page.locator('#rendered').getAttribute('aria-disabled'), 'true');
-        assert.match((await page.locator('#rendered').getAttribute('data-tip'))!, /No screenshot is kept for unchanged stories/);
         const first = page.url();
-        await page.keyboard.press('r'); // nothing to switch to
         assert.equal(await page.locator('#stage iframe').count(), 1);
         await page.keyboard.press('j');
         assert.equal(await text('#position'), '2 of 5');

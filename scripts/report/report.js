@@ -145,8 +145,6 @@
     key: /** @type {string | null} */ (null),
     mode: 'side',
     backdrop: store.get('backdrop') || 'checker',
-    // Show the rendered stories, where there are any, unless the reader chose the screenshots.
-    rendered: store.get('rendered') !== '0',
     opacity: 50,
     split: 0.5,
     fit: true,
@@ -360,7 +358,6 @@
     if (!item) {
       $('story-title').textContent = browsable.length ? 'No story selected' : 'No visual changes';
       $('story-facts').replaceChildren();
-      renderRenderedButton();
       renderStage(false);
       return;
     }
@@ -388,7 +385,6 @@
     // Nothing to put under the stage: give the room to the screenshot.
     $('foot').hidden = $('blend').hidden && $('blink').hidden && $('approve').hidden;
     $('detail').classList.toggle('no-foot', $('foot').hidden);
-    renderRenderedButton();
     renderStage(swap);
     const hash = `#${encodeURIComponent(item.key)}${changed && state.mode !== 'side' ? `:${state.mode}` : ''}`;
     if (location.hash !== hash) history.replaceState(null, '', hash);
@@ -415,9 +411,9 @@
     const needed = neededSnapshots(item, mode === 'diff' ? 'side' : mode);
     return needed.every(([, which]) => item.snapshots && item.snapshots[which]);
   }
-  /** Whether the stage shows rendered stories now. The toggle stays as the reader set it in the differences view. */
-  // An unchanged story has no screenshot, so it is always shown rendered.
-  const showsRendered = (item) => Boolean(item) && (state.rendered || item.status === 'unchanged') && state.mode !== 'diff' && hasSnapshots(item, state.mode);
+  /** Stories show rendered wherever there is a snapshot. The differences view is a pixel diff, so
+   *  it stays on the screenshots; so does a story whose snapshot failed. */
+  const showsRendered = (item) => Boolean(item) && state.mode !== 'diff' && hasSnapshots(item, state.mode);
 
   const attrEscape = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
   const attrList = (o) =>
@@ -640,26 +636,6 @@
     if (after) after.style.opacity = state.mode === 'overlay' ? String(value / 100) : '';
   }
 
-  /** Show the rendered stories (static HTML and CSS) instead of the screenshots, and back. */
-  function toggleRendered() {
-    const item = current();
-    if (!item || item.status === 'unchanged' || !hasSnapshots(item, state.mode)) return;
-    state.rendered = !state.rendered;
-    store.set('rendered', state.rendered ? '1' : '0');
-    renderDetail(false); // keeps the zoom and position, or the fit
-  }
-
-  function renderRenderedButton() {
-    const item = current();
-    const button = $('rendered');
-    button.hidden = !item || !hasSnapshots(item, state.mode);
-    // Not disabled, so that its tooltip still shows.
-    const fixed = Boolean(item) && item.status === 'unchanged';
-    button.setAttribute('aria-disabled', String(fixed));
-    button.setAttribute('aria-pressed', String(fixed || state.rendered));
-    button.setAttribute('data-tip', fixed ? 'No screenshot is kept for unchanged stories' : state.rendered ? 'Show the screenshot' : 'Show the rendered story');
-  }
-
   function setBackdrop(id) {
     state.backdrop = id;
     store.set('backdrop', id);
@@ -853,7 +829,6 @@
     if (visual.some(isViewed)) add('Review', 'Clear my viewed marks', clearViewed, { keywords: 'reset unview' });
     add('View', app.classList.contains('focused') ? 'Show the story list' : 'Hide the story list', toggleFocus, { hint: 'F', keywords: 'focus fullscreen big sidebar' });
     if (item && item.status !== 'unchanged' && hasSnapshots(item, state.mode)) {
-      add('View', state.rendered ? 'Show screenshots' : 'Show rendered stories', toggleRendered, { hint: 'R', keywords: 'rendered html dom snapshot screenshot image' });
     }
     for (const b of BACKDROPS) add('View', `${b.label} backdrop`, () => setBackdrop(b.id), { keywords: 'background' });
     if (item && item.status === 'changed' && meta.approvals) add('View', 'Copy the approval comment', copyApproval, { keywords: 'approve' });
@@ -979,7 +954,6 @@
       h('button', { type: 'button', 'data-backdrop': b.id, 'aria-pressed': String(b.id === state.backdrop), 'aria-label': `${b.label} backdrop`, 'data-tip': `${b.label} backdrop`, onclick: () => setBackdrop(b.id) }, h('span', { class: `swatch ${b.id}` })),
     ),
   );
-  $('rendered').addEventListener('click', toggleRendered);
   $('prev').addEventListener('click', () => step(-1));
   $('next').addEventListener('click', () => step(1));
   $('zoom-in').addEventListener('click', () => zoomTo(state.zoom * 1.5));
@@ -1097,7 +1071,6 @@
     else if (key === '+' || key === '=') zoomTo(state.zoom * 1.5);
     else if (key === '-') zoomTo(state.zoom / 1.5);
     else if (key === '0') fit();
-    else if (key === 'r') toggleRendered();
     else if (key === 'f') toggleFocus();
     else if (key === 'v') setViewed(current(), !isViewed(current()));
     else if (key === 'n') nextUnviewed();
