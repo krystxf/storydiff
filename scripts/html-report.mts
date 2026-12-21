@@ -6,6 +6,9 @@
 //
 // Env: REPORT, GITHUB_REPOSITORY, PR_NUMBER, HEAD_SHA, GITHUB_SERVER_URL, GITHUB_STEP_SUMMARY,
 //      STORYDIFF_LABEL (what was compared, shown under the title)
+//      STORYDIFF_LIVE_HEAD, STORYDIFF_LIVE_BASE (URLs of the served Storybook builds; base may be empty)
+//      STORYDIFF_REVIEW_TOKEN (set by `storydiff --review`: the page then approves through the
+//      CLI's local server, and the looks to approve are listed in review.json next to the report)
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -31,6 +34,9 @@ const outPath = (args.out as string) || path.join(dir, 'storydiff-report.html');
 const repo = process.env.GITHUB_REPOSITORY ?? '';
 const pr = process.env.PR_NUMBER ?? '';
 const server = process.env.GITHUB_SERVER_URL || 'https://github.com';
+const reviewToken = process.env.STORYDIFF_REVIEW_TOKEN ?? '';
+const liveHead = process.env.STORYDIFF_LIVE_HEAD ?? '';
+const liveBase = process.env.STORYDIFF_LIVE_BASE ?? '';
 
 interface Shot {
   src: string;
@@ -105,12 +111,16 @@ const data = {
     generated: `${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`,
     approvals: Boolean(pr), // approving by comment only exists on a pull request
     scale: 2, // capture.mts screenshots at 2x
+    ...(reviewToken && { review: { api: '/api', token: reviewToken } }),
+    // Where the built Storybooks are served (storydiff --review): the compare view can show them live.
+    ...(liveHead && { live: { head: liveHead, base: liveBase || null } }),
   },
   totals: report.totals,
   a11yTotals: report.a11yTotals,
   items: await Promise.all(
     report.items.map(async (i) => ({
     key: i.key,
+    id: i.id,
     look: i.images ? look(i.key, i.images) : undefined,
     title: i.title,
     name: i.name,
@@ -138,6 +148,11 @@ const html = asset('report.html')
   .replace('"__DATA__"', () => JSON.stringify(data).replace(/</g, '\\u003c'));
 
 fs.writeFileSync(outPath, html);
+if (reviewToken) {
+  // What there is to approve: every changed, added or removed story, by look.
+  const toReview = data.items.filter((i) => i.status !== 'unchanged' && i.look).map((i) => ({ look: i.look, key: i.key, title: i.title, name: i.name, theme: i.theme }));
+  fs.writeFileSync(path.join(path.dirname(outPath), 'review.json'), JSON.stringify({ items: toReview }));
+}
 const withImages = data.items.filter((i) => i.images).length;
 const smaller = saved.png ? Math.round((1 - saved.embedded / saved.png) * 100) : 0;
 console.log(

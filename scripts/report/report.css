@@ -150,15 +150,46 @@ kbd { font: 500 11px/1 var(--mono); padding: 4px 6px; border-radius: 6px; color:
 .row .thumb { position: relative; z-index: 6; }
 .row[data-viewed] .thumb, .row[data-viewed] .name { opacity: 0.5; }
 .row[data-viewed] .shape { background: var(--outline); }
+.row[data-rejected] .shape { background: var(--danger); }
+.row[data-rejected] .name { color: var(--danger); }
 
 /* ---- viewed marks ---- */
 .progress { padding: 0 12px 10px; font-size: 13px; color: var(--on-surface-variant); }
 .progress-line { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; color: var(--on-surface); font-weight: 600; }
 .progress-bar { height: 6px; margin: 8px 0; border-radius: 3px; background: var(--surface-highest); overflow: hidden; }
+.progress-bar { display: flex; }
+#progress-fill-rejected { background: var(--danger); width: 0; }
 .progress-bar span { display: block; height: 100%; border-radius: 3px; background: var(--primary); }
 .progress-note { font-size: 12px; line-height: 1.4; }
 .link-button { padding: 0; border: 0; background: none; color: var(--primary); font-size: 13px; font-weight: 600; }
 .link-button:hover { text-decoration: underline; }
+.progress-note.error { color: var(--danger); }
+.review-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.review-actions .text-button { height: 32px; padding: 0 14px; font-size: 13px; }
+.text-button:disabled { opacity: 0.5; cursor: default; }
+.text-button.submit-button { background: var(--primary); color: var(--on-primary); }
+.text-button.submit-button:hover:not(:disabled) { background: color-mix(in oklch, var(--primary) 88%, var(--on-primary)); }
+/* The end of a review: the page gives way to one card, as an empty stage looks. */
+.review-end { display: grid; place-items: center; height: 100%; padding: 16px; }
+.review-end-card { display: grid; justify-items: center; gap: 10px; width: min(560px, 100%); padding: 40px 32px 36px; border-radius: 28px; background: var(--surface); text-align: center; color: var(--on-surface-variant); }
+.review-end .shape { --size: 96px; --shape: var(--shape-cookie); --tone: var(--primary-container); margin-bottom: 10px; }
+.review-end h1 { font-family: var(--font-wordmark); font-size: 22px; font-weight: 700; color: var(--on-surface); }
+.review-end .review-end-result { font-size: 24px; font-weight: 700; line-height: 1.25; letter-spacing: -0.015em; color: var(--on-surface); }
+@media (prefers-reduced-motion: no-preference) { .review-end .shape { animation: turn 24s linear infinite; } }
+.submit-text { margin: 0 0 8px; color: var(--on-surface-variant); line-height: 1.45; }
+.reject-button[aria-pressed="true"] { background: var(--danger-container); color: var(--on-danger-container); }
+.reject-button[aria-pressed="true"]:hover { background: color-mix(in oklch, var(--danger-container) 86%, var(--on-danger-container)); }
+.reject-dialog form { display: flex; flex-direction: column; gap: 10px; padding: 24px 28px 22px; }
+.reject-dialog h3 { margin: 0; font-size: 22px; font-weight: 500; }
+.reject-story { margin: -6px 0 6px; color: var(--on-surface-variant); font-size: 13px; }
+.reject-dialog label { font-size: 13px; font-weight: 600; color: var(--primary); }
+.reject-dialog textarea { min-height: 120px; padding: 12px 14px; border: 1px solid var(--outline-variant); border-radius: 12px; background: var(--surface); color: inherit; font: inherit; resize: vertical; outline: none; }
+.reject-dialog textarea:focus-visible { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+.reject-buttons { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.reject-spacer { flex: 1; }
+.reject-buttons kbd { margin-left: 6px; padding: 2px 5px; border-radius: 6px; background: color-mix(in oklch, currentColor 12%, transparent); color: inherit; font-size: 11px; opacity: 0.7; }
+.text-button.reject-submit { background: var(--primary); color: var(--on-primary); }
+.text-button.reject-submit:hover { background: color-mix(in oklch, var(--primary) 88%, var(--on-primary)); }
 .row[aria-current="true"] .shape { rotate: 90deg; scale: 1.3; }
 .unchanged-list { margin: 0; padding: 4px 16px 0; list-style: none; font-size: 13.5px; color: var(--on-surface-variant); }
 .unchanged-list li { padding: 4px 0; overflow-wrap: anywhere; }
@@ -240,6 +271,13 @@ kbd { font: 500 11px/1 var(--mono); padding: 4px 6px; border-radius: 6px; color:
 .menu-item[aria-selected="true"] { font-weight: 600; }
 .menu-check { width: 14px; height: 14px; flex: none; }
 .menu-item[aria-selected="true"] .menu-check { background: currentColor; clip-path: polygon(14% 52%, 0 66%, 38% 100%, 100% 24%, 86% 10%, 38% 72%); }
+/* In a review each theme is decided on its own: a dot for a theme still to decide, red for a rejected one. */
+.menu-decision { flex: none; margin-left: auto; }
+.menu-item[data-decision] .menu-decision { width: 8px; height: 8px; margin-left: auto; border-radius: 50%; background: var(--primary); }
+.menu-item[data-decision="rejected"] .menu-decision { background: var(--danger); }
+#themes { position: relative; }
+#themes[data-decision]::after { content: ""; position: absolute; top: 6px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 2px var(--surface); }
+#themes[data-decision="rejected"]::after { background: var(--danger); }
 @media (prefers-reduced-motion: no-preference) {
   .theme-field > button, .theme-field > button svg, .menu-item { transition: background 0.2s var(--fade), border-radius 0.2s var(--fade), rotate 0.2s var(--fade); }
 }
@@ -325,6 +363,8 @@ kbd { font: 500 11px/1 var(--mono); padding: 4px 6px; border-radius: 6px; color:
    hairline at the frame's edges whenever the story sat on a half pixel. */
 .canvas iframe { position: absolute; left: 0; top: 0; display: block; max-width: none; border: 0; background: transparent; color-scheme: normal; }
 .stage.panning .canvas iframe, .stage.touching .canvas iframe { pointer-events: none; }
+/* A hidden copy of a snapshot, read for what a live frame cannot tell (see liveFromSnapshot in report.js). */
+.snapshot-probe { position: fixed; left: -100000px; top: 0; border: 0; visibility: hidden; pointer-events: none; }
 /* A frame would swallow touches, and there is no hover on a touch screen: the stage takes them. */
 @media (pointer: coarse) { .canvas iframe { pointer-events: none; } }
 .scrollbar { position: absolute; z-index: 2; border-radius: 4px; touch-action: none; }

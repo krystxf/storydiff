@@ -33,8 +33,12 @@
         <span id="progress-text"></span>
         <button type="button" class="link-button" id="clear-viewed" hidden>Clear</button>
       </div>
-      <div class="progress-bar" aria-hidden="true"><span id="progress-fill"></span></div>
+      <div class="progress-bar" aria-hidden="true"><span id="progress-fill"></span><span id="progress-fill-rejected"></span></div>
       <p class="progress-note" id="progress-note"></p>
+      <div class="review-actions" id="review-actions" hidden>
+        <button type="button" class="text-button" id="approve-all">Approve all</button>
+        <button type="button" class="text-button submit-button" id="submit-review">Submit review</button>
+      </div>
     </div>
 
     <nav class="list" id="list" aria-label="Stories"></nav>
@@ -52,6 +56,9 @@
       <div class="pager">
         <button type="button" class="text-button viewed-button" id="viewed" aria-pressed="false" data-tip="Mark as viewed" data-keys="V" data-tip-note="Saved in this browser only" hidden>
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 8.5 3.2 3.2L13 4.8"/></svg><span>Viewed</span><kbd aria-hidden="true">V</kbd>
+        </button>
+        <button type="button" class="text-button viewed-button reject-button" id="reject-story" aria-pressed="false" data-tip="Reject this change" data-keys="R" hidden>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg><span>Reject</span><kbd aria-hidden="true">R</kbd>
         </button>
         <span class="position" id="position"></span>
         <button type="button" class="icon-button" id="prev" aria-label="Previous story" data-tip="Previous story" data-keys="K ↑">
@@ -93,6 +100,9 @@
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M8 3v10"/></svg>
           </button>
         </div>
+        <button type="button" class="icon-button" id="live-toggle" aria-pressed="false" aria-label="Interactive stories" data-tip="Interactive stories from your Storybook build" data-keys="L" hidden>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3v10l8-5-8-5Z"/></svg>
+        </button>
         <button type="button" class="icon-button" id="a11y" aria-pressed="false" aria-label="Accessibility issues" data-tip="Accessibility" data-keys="A" aria-controls="a11y-panel">
           <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><circle cx="8" cy="4.9" r=".6"/><path d="M4.6 6.7c2.2.6 4.6.6 6.8 0M8 7.3v2.4M6.2 12.2 8 9.7l1.8 2.5"/></svg>
         </button>
@@ -138,6 +148,33 @@
   <input type="search" id="palette-input" name="storydiff-command-search" placeholder="Type a command or find a story" aria-label="Command" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="palette-list">
   <div class="palette-list" id="palette-list" role="listbox"></div>
   <p class="palette-hint"><kbd>↑</kbd><kbd>↓</kbd> to move <kbd>↵</kbd> to run <kbd>esc</kbd> to close</p>
+</dialog>
+
+<dialog class="palette reject-dialog" id="reject-dialog" aria-labelledby="reject-title">
+  <form id="reject-form" method="dialog">
+    <h3 id="reject-title"></h3>
+    <p class="reject-story" id="reject-story-name"></p>
+    <label for="reject-reason">What is wrong? (optional)</label>
+    <textarea id="reject-reason" name="storydiff-reject-reason" rows="5" maxlength="2000" spellcheck="true"></textarea>
+    <div class="reject-buttons">
+      <button type="button" class="text-button" id="reject-withdraw" hidden>Withdraw rejection</button>
+      <span class="reject-spacer"></span>
+      <button type="button" class="text-button" id="reject-cancel">Cancel <kbd>esc</kbd></button>
+      <button type="submit" class="text-button reject-submit" id="reject-submit">Reject <kbd>⌘↵</kbd></button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="palette reject-dialog" id="submit-dialog" aria-labelledby="submit-title">
+  <form id="submit-form" method="dialog">
+    <h3 id="submit-title">Submit review?</h3>
+    <p class="submit-text" id="submit-text"></p>
+    <div class="reject-buttons">
+      <span class="reject-spacer"></span>
+      <button type="button" class="text-button" id="submit-keep">Keep reviewing <kbd>esc</kbd></button>
+      <button type="button" class="text-button reject-submit" id="submit-yes">Submit</button>
+    </div>
+  </form>
 </dialog>
 
 <script type="application/json" id="report-data">"__DATA__"</script>
