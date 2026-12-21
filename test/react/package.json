@@ -1,0 +1,19 @@
+{
+  "name": "storydiff-react-fixture",
+  "private": true,
+  "type": "module",
+  "description": "A real React Storybook that the storydiff tests build and screenshot.",
+  "scripts": {
+    "build-storybook": "storybook build"
+  },
+  "devDependencies": {
+    "@storybook/react-vite": "^11.0.7",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "storybook": "^11.0.7",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  }
+}

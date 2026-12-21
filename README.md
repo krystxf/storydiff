@@ -169,6 +169,22 @@ Deleting (or editing out) an approval comment **revokes** it. Added/removed stor
   repository's artifact retention policy; after expiry, rerun storydiff before approving.
 - Fork PR workflows normally lack the secrets and write permissions required to publish reports.
 
+## Development
+
+```sh
+npm ci && npx playwright install chromium
+npm run typecheck
+npm test          # end-to-end: a fixture Storybook through capture, diff, the reports and the CLI
+(cd test/react && npm ci) && npm run test:react   # the same scripts on a real React Storybook
+```
+
+The tests in [`test/`](test) build a small fixture Storybook of solid-color components, so the
+expected screenshots and pixel counts are exact on every OS.
+
+On pull requests, the `Action self-test` workflow also runs the web action itself (`uses: ./`)
+on that React Storybook and checks the comment, the status and the uploads it produced. It
+needs a `STORYDIFF_ATTACHMENT_TOKEN` secret in this repository and is skipped without one.
+
 ## Demo
 
 See the [demo PR](https://github.com/krystxf/storydiff-demo/pull/21)
