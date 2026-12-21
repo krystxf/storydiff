@@ -10,8 +10,6 @@ const repo = process.env.GITHUB_REPOSITORY;
 const pr = process.env.PR_NUMBER;
 if (!repo || !pr) throw new Error('Missing GITHUB_REPOSITORY / PR_NUMBER');
 const reportPath = process.env.REPORT || '.storydiff-android/out/report.json';
-const report = JSON.parse(fs.readFileSync(reportPath, 'utf8')) as Report;
-const files = [...new Set(report.items.flatMap(i => Object.values(i.images || {})))];
 const cli = (args: string[]) => execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
 if (!cli(['pr', 'comment', '--help']).includes('--attach')) {
   throw new Error('GitHub CLI with gh pr comment --attach support is required; upgrade gh.');
@@ -32,6 +30,8 @@ if (process.argv.includes('--cleanup')) {
   }
   process.exit(failed ? 1 : 0);
 }
+const report = JSON.parse(fs.readFileSync(reportPath, 'utf8')) as Report;
+const files = [...new Set(report.items.flatMap(i => Object.values(i.images || {})))];
 const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN || '';
 if (!token || /^(ghs_|ghr_)/.test(token)) {
   throw new Error('Set attachment-token to a user PAT or OAuth token with repository push access; Actions GITHUB_TOKEN cannot upload attachments.');
