@@ -91,19 +91,18 @@ changes included) and for the commit your branch started from, then opens an HTM
 Nothing is uploaded or posted.
 
 ```sh
-git clone https://github.com/krystxf/storydiff && cd storydiff
-npm ci && npx playwright install chromium
-npm link                       # puts `storydiff` on your PATH
-
-cd ~/code/my-app               # wherever you build Storybook
-storydiff --build-command "pnpm build-storybook"
+cd ~/code/my-app                 # wherever you build Storybook
+npx storydiff                    # compare with the default branch
+npx storydiff develop            # or with another branch, tag or commit
+npx storydiff --build-command "pnpm build-storybook"
 ```
 
-Requires Node >= 22.18. Add `.storydiff/` to your `.gitignore`.
+Your working tree is compared with the commit it forked from that branch, like a pull request.
+The first run downloads Chromium. Add `.storydiff/` to your `.gitignore`.
 
 | Option | Default | Description |
 |---|---|---|
-| `--base <ref>` | merge-base with the default branch | Commit to compare against. |
+| `[branch]` or `--base <ref>` | the default branch | Branch, tag or commit to compare against. |
 | `--build-command <cmd>` | `npx storybook build` | Builds Storybook into the static dir. |
 | `--static-dir <dir>` | `storybook-static` | Build output directory. |
 | `--themes <list>` | `light,dark` | Themes to capture. |

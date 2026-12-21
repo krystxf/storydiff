@@ -2,20 +2,24 @@
 // Local preview: screenshot the Storybook of your working tree and of a base commit, diff them,
 // and open a standalone HTML report. Nothing is uploaded and nothing is posted anywhere.
 //
-//   storydiff [--base <ref>] [--build-command <cmd>] [--static-dir <dir>] [--themes light,dark]
+//   storydiff [branch] [--build-command <cmd>] [--static-dir <dir>] [--themes light,dark]
 //
 // Run it from the directory you build Storybook in. `storydiff --help` lists every option.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { parseArgs, safe } from './lib.mts';
+import { createRequire } from 'node:module';
+import { chromium } from 'playwright';
+import { safe } from './lib.mts';
 
 const HELP = `storydiff — local visual diff of your Storybook against a base commit
 
-Usage: storydiff [options]      (run where you build Storybook)
+Usage: storydiff [branch] [options]      (run where you build Storybook)
 
-  --base <ref>            Compare against this ref. Default: the merge-base with the default branch.
+  branch                  Branch, tag or commit to compare against. Default: the default branch.
+                          Your working tree is compared with the commit it forked from that branch.
+  --base <ref>            Same as passing the branch as an argument.
   --build-command <cmd>   Builds Storybook into the static dir. Default: npx storybook build
   --static-dir <dir>      Where the build lands. Default: storybook-static
   --themes <list>         Storybook themes to capture. Default: light,dark
@@ -30,15 +34,36 @@ Usage: storydiff [options]      (run where you build Storybook)
   --fail-on-changes       Exit with code 1 when stories changed.
 `;
 
-const args = parseArgs(process.argv.slice(2));
-if (args.help || process.argv.includes('-h')) {
+// Flags that take no value, so `storydiff --no-open main` still reads `main` as the branch.
+const FLAGS = new Set(['help', 'no-cache', 'no-open', 'fail-on-changes']);
+const args: Record<string, string | boolean> = {};
+const positional: string[] = [];
+const argv = process.argv.slice(2);
+for (let i = 0; i < argv.length; i++) {
+  const a = argv[i];
+  if (a === '-h') args.help = true;
+  else if (!a.startsWith('--')) positional.push(a);
+  else if (a.includes('=')) args[a.slice(2, a.indexOf('='))] = a.slice(a.indexOf('=') + 1);
+  else if (FLAGS.has(a.slice(2))) args[a.slice(2)] = true;
+  else if (i + 1 < argv.length) args[a.slice(2)] = argv[++i];
+  else {
+    console.error(`storydiff: ${a} needs a value. See storydiff --help.`);
+    process.exit(1);
+  }
+}
+if (args.help) {
   console.log(HELP);
   process.exit(0);
+}
+if (positional.length > 1) {
+  console.error(`storydiff: expected one branch, got: ${positional.join(' ')}`);
+  process.exit(1);
 }
 const opt = (name: string, fallback: string): string =>
   typeof args[name] === 'string' ? (args[name] as string) : fallback;
 
 const scripts = import.meta.dirname;
+const ext = path.extname(import.meta.filename); // .mts from a checkout, .mjs from the npm package
 const buildCommand = opt('build-command', 'npx storybook build');
 const staticDir = opt('static-dir', 'storybook-static');
 const themes = opt('themes', 'light,dark');
@@ -67,11 +92,21 @@ function sh(command: string, cwd: string): boolean {
 }
 /** Run one of the storydiff scripts; false if it failed. */
 function script(name: string, scriptArgs: string[], extraEnv: NodeJS.ProcessEnv = {}): boolean {
-  const r = spawnSync(process.execPath, [path.join(scripts, name), ...scriptArgs], {
+  const r = spawnSync(process.execPath, [path.join(scripts, name + ext), ...scriptArgs], {
     env: { ...env, ...extraEnv },
     stdio: 'inherit',
   });
   return r.status === 0;
+}
+
+/** Playwright ships without browsers; fetch Chromium the first time (and after Playwright updates). */
+function ensureBrowser(): void {
+  if (fs.existsSync(chromium.executablePath())) return;
+  step('Downloading Chromium for screenshots (once per Playwright version)');
+  const playwrightCli = path.join(path.dirname(createRequire(import.meta.url).resolve('playwright/package.json')), 'cli.js');
+  if (spawnSync(process.execPath, [playwrightCli, 'install', 'chromium'], { stdio: 'inherit' }).status !== 0) {
+    fail('Downloading Chromium failed. Try: npx playwright install chromium');
+  }
 }
 
 function capture(staticPath: string, out: string): void {
@@ -79,9 +114,9 @@ function capture(staticPath: string, out: string): void {
     fail(`No Storybook build at ${staticPath}. Check --build-command and --static-dir.`);
   }
   fs.rmSync(out, { recursive: true, force: true });
-  const ok = script('capture.mts', ['--static', staticPath, '--out', out, '--themes', themes]);
+  const ok = script('capture', ['--static', staticPath, '--out', out, '--themes', themes]);
   if (!fs.existsSync(path.join(out, 'manifest.json'))) {
-    fail('Taking screenshots failed. If Chromium is missing, run: npx playwright install chromium');
+    fail('Taking screenshots failed (see above).');
   }
   if (!ok) console.warn('Some stories could not be captured (see above); they are left out of the diff.');
 }
@@ -101,22 +136,22 @@ function findNodeModules(root: string, rel = '', depth = 0): string[] {
 // ---- resolve what to compare ----
 const repoRoot = git(['rev-parse', '--show-toplevel']) ?? fail('Run storydiff inside a git repository.');
 const prefix = git(['rev-parse', '--show-prefix']) ?? ''; // cwd relative to the repo root
+const commit = (ref: string): string | null => git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
+const wanted = positional[0] ?? (typeof args.base === 'string' ? args.base : undefined);
 let baseLabel: string;
-let baseSha: string | null;
-if (typeof args.base === 'string') {
-  baseLabel = args.base;
-  baseSha = git(['rev-parse', '--verify', `${args.base}^{commit}`]);
-  if (!baseSha) fail(`Unknown ref: ${args.base}`);
+if (wanted) {
+  // A branch that only exists on the remote works by its short name too.
+  baseLabel = [wanted, `origin/${wanted}`].find((r) => commit(r) !== null) ?? fail(`Unknown branch or ref: ${wanted}`);
 } else {
   const candidates = [
     git(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']),
     'origin/main', 'origin/master', 'main', 'master',
-  ].filter((r): r is string => !!r && git(['rev-parse', '--verify', '--quiet', `${r}^{commit}`]) !== null);
-  if (!candidates.length) fail('Cannot find the default branch. Pass --base <ref>.');
-  baseLabel = candidates[0];
-  baseSha = git(['merge-base', 'HEAD', baseLabel]);
-  if (!baseSha) fail(`No common ancestor with ${baseLabel}. Pass --base <ref>.`);
+  ].filter((r): r is string => !!r && commit(r) !== null);
+  baseLabel = candidates[0] ?? fail('Cannot find the default branch. Pass it: storydiff <branch>');
 }
+// Compare with where this branch forked off, like a pull request does. For a commit that is
+// already an ancestor (a tag, HEAD~3) this is that commit itself.
+const baseSha = git(['merge-base', 'HEAD', baseLabel]) ?? fail(`No common ancestor with ${baseLabel}.`);
 const shortBase = baseSha.slice(0, 7);
 
 const headDir = path.join(work, 'head');
@@ -126,6 +161,7 @@ const baseDir = path.join(work, 'cache', `${shortBase}-${safe(themes)}`);
 // ---- head: the working tree as it is, uncommitted changes included ----
 step(`Building Storybook for your working tree: ${buildCommand}`);
 if (!sh(buildCommand, process.cwd())) fail('The Storybook build failed.');
+ensureBrowser();
 step('Taking screenshots of your working tree');
 capture(path.resolve(staticDir), headDir);
 
@@ -166,11 +202,11 @@ if (!args['no-cache'] && fs.existsSync(path.join(baseDir, 'manifest.json'))) {
 // ---- diff + report ----
 step('Comparing');
 fs.rmSync(outDir, { recursive: true, force: true });
-if (!script('diff.mts', ['--base', baseDir, '--head', headDir, '--out', outDir])) fail('Diffing failed.');
+if (!script('diff', ['--base', baseDir, '--head', headDir, '--out', outDir])) fail('Diffing failed.');
 const reportJson = path.join(outDir, 'report.json');
 const reportHtml = path.join(outDir, 'storydiff-report.html');
 const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']) ?? 'HEAD';
-const built = script('html-report.mts', ['--report', reportJson, '--out', reportHtml], {
+const built = script('html-report', ['--report', reportJson, '--out', reportHtml], {
   STORYDIFF_LABEL: `working tree (${branch}) vs ${baseLabel} @ ${shortBase}`,
   GITHUB_REPOSITORY: '', PR_NUMBER: '', HEAD_SHA: '',
 });
