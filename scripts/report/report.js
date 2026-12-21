@@ -20,11 +20,18 @@
   const STATUSES = ['changed', 'added', 'removed', 'unchanged'];
   const STATUS_LABEL = { changed: 'Changed', added: 'Added', removed: 'Removed', unchanged: 'Unchanged' };
   const MODES = [
-    { id: 'side', label: 'Side by side', tip: 'Compare side by side' },
+    { id: '2up', label: '2 up', tip: 'Before and after side by side' },
+    { id: '1up', label: '1 up', tip: 'Only the new version' },
     { id: 'swipe', label: 'Swipe', tip: 'Swipe between before and after' },
     { id: 'overlay', label: 'Overlay', tip: 'Overlay after on before' },
-    { id: 'diff', label: 'Differences', tip: 'Show the differences' },
   ];
+  // Modes of older reports' links and saved state.
+  const OLD_MODES = { side: '2up', diff: '2up' };
+  // The changed pixels are painted in this color (Chromatic's green) over the new version.
+  const HIGHLIGHT = [92, 240, 79];
+  const FLASH = [180, 77, 255]; // Flash alternates the highlight between green and this purple
+  const FOCUS_CELL = 16; // css px: the grid that Focus cuts its clear areas from
+  const FOCUS_DIM = 'rgba(14, 15, 22, 0.6)';
   const SEEDS = [
     { label: 'Violet', hue: 275 },
     { label: 'Ocean', hue: 235 },
@@ -39,7 +46,44 @@
   const visual = items.filter((i) => i.status !== 'unchanged').sort((a, b) => order(a.status) - order(b.status));
   const unchanged = items.filter((i) => i.status === 'unchanged');
   const hasSnapshot = (i) => Boolean(i.snapshots && (i.snapshots.after || i.snapshots.before));
-  const browsable = [...visual, ...unchanged.filter(hasSnapshot)];
+  // Stories are filed as in Storybook: the title "UI/Forms/Input" is the Input component in the Forms
+  // folder inside UI. The list, J/K and the position counter all follow that tree. Folders and
+  // components keep the order in which they first appear in the status order, so changes come first.
+  function folders(title) {
+    const parts = String(title || '').split('/').map((part) => part.trim()).filter(Boolean);
+    return parts.length ? parts : ['Stories'];
+  }
+  function treeOf(list) {
+    const root = { kids: new Map() };
+    for (const i of list) {
+      const parts = folders(i.title);
+      let node = root;
+      parts.forEach((name, n) => {
+        if (!node.kids.has(name)) node.kids.set(name, { name, path: parts.slice(0, n + 1).join('/'), kids: new Map(), items: [] });
+        node = node.kids.get(name);
+      });
+      node.items.push(i);
+    }
+    return root;
+  }
+  function flattenTree(node, out = []) {
+    for (const kid of node.kids.values()) {
+      out.push(...kid.items);
+      flattenTree(kid, out);
+    }
+    return out;
+  }
+  const countIn = (node) => node.items.length + [...node.kids.values()].reduce((n, kid) => n + countIn(kid), 0);
+  const browsable = flattenTree(treeOf([...visual, ...unchanged.filter(hasSnapshot)]));
+  // A story is captured once per theme. As in Storybook, the list shows the story once and the theme
+  // is a switch: `variants` holds a story's captures, one per theme.
+  const storyOf = (i) => (i.key.endsWith(`__${i.theme}`) ? i.key.slice(0, -(i.theme.length + 2)) : i.key);
+  const variants = new Map();
+  for (const i of browsable) variants.set(storyOf(i), [...(variants.get(storyOf(i)) || []), i]);
+  const variantsOf = (i) => variants.get(storyOf(i)) || [i];
+  const THEMES = [...new Set(browsable.map((i) => i.theme))];
+  /** The capture with the most to look at: changed before added, removed, unchanged. */
+  const worstOf = (i) => variantsOf(i).reduce((a, v) => (order(v.status) < order(a.status) ? v : a));
   const textOnly = unchanged.filter((i) => !hasSnapshot(i));
   const count = (status) => items.filter((i) => i.status === status).length;
 
@@ -60,6 +104,8 @@
   const shape = (status) => h('span', { class: 'shape', 'data-status': status, 'aria-hidden': 'true' });
   const number = (n) => n.toLocaleString('en-US');
   const storyName = (i) => `${i.title} › ${i.name}`;
+  /** A title as it is shown: "UI/Forms/Input" reads "UI / Forms / Input". (Approving uses the title as it is.) */
+  const shownTitle = (title) => folders(title).join(' / ');
   const size = (shot) => `${Math.round(shot.w / SCALE)} × ${Math.round(shot.h / SCALE)}`;
 
   // ---- shapes -------------------------------------------------------------------------
@@ -141,14 +187,19 @@
     filter: 'all',
     query: '',
     key: /** @type {string | null} */ (null),
-    mode: 'side',
+    theme: store.get('theme') || THEMES[0] || '',
+    mode: '2up',
     opacity: 50,
     split: 0.5,
     fit: true,
     zoom: 1,
+    atFit: false, // the zoom is the Fit stop
     x: 0,
     y: 0,
     a11y: store.get('a11y') === '1',
+    diff: store.get('diff') !== '0', // the changed pixels in green over the new version
+    focusDiff: false, // dim all but the changed areas
+    flash: false, // blink the highlight
   };
   const app = $('app');
   const stage = $('stage');
@@ -159,7 +210,21 @@
   const newIssueCount = (i) => (i.a11y ? i.a11y.newNodes || 0 : 0);
   const withIssues = browsable.filter((i) => issueCount(i) > 0);
   const inFilter = (i) => (state.filter === 'all' ? true : state.filter === 'a11y' ? issueCount(i) > 0 : i.status === state.filter);
-  const shown = () => browsable.filter((i) => inFilter(i) && matches(i));
+  /** One capture per story that passes the filter and the search: the open one, else the one in the
+   *  current theme, else the first that passes. */
+  function shown() {
+    const out = [];
+    const seen = new Set();
+    for (const i of browsable) {
+      const story = storyOf(i);
+      if (seen.has(story)) continue;
+      seen.add(story);
+      const all = variantsOf(i);
+      const ok = all.filter((v) => inFilter(v) && matches(v));
+      if (ok.length) out.push(all.find((v) => v.key === state.key) || ok.find((v) => v.theme === state.theme) || ok[0]);
+    }
+    return out;
+  }
 
   // ---- header and tally -----------------------------------------------------------------
   function renderMeta() {
@@ -174,6 +239,15 @@
   function renderTally() {
     const tally = $('tally');
     tally.classList.toggle('filtered', state.filter !== 'all');
+    // Later calls only update the buttons that are there: new elements would not animate.
+    if (tally.children.length) {
+      for (const b of tally.children) {
+        const on = state.filter === b.dataset.status;
+        b.setAttribute('aria-pressed', String(on));
+        b.dataset.tip = on ? 'Show all stories' : `Show only ${STATUS_LABEL[b.dataset.status].toLowerCase()} stories`;
+      }
+      return;
+    }
     tally.replaceChildren(
       ...STATUSES.filter((s) => count(s) > 0).map((s) =>
         h(
@@ -227,7 +301,15 @@
     return badge;
   }
 
-  const rowSub = (i) => `${isViewed(i) ? 'Viewed · ' : ''}${i.theme} · ${fact(i)}`;
+  /** A story's row is viewed when every capture of it that needs a look is. */
+  const toReview = (i) => variantsOf(i).filter((v) => v.status !== 'unchanged');
+  const storyViewed = (i) => toReview(i).length > 0 && toReview(i).every(isViewed);
+  /** The themes that need a look (when there are several themes), then what changed in the shown one. */
+  function rowSub(i) {
+    const shownOne = i.status === 'unchanged' ? worstOf(i) : i;
+    const themes = THEMES.length > 1 && toReview(i).length ? `${toReview(i).map((v) => v.theme).join(' + ')} · ` : '';
+    return `${storyViewed(i) ? 'Viewed · ' : ''}${themes}${fact(shownOne)}`;
+  }
 
   function renderProgress() {
     const done = visual.filter(isViewed).length;
@@ -252,7 +334,7 @@
   function renderViewed() {
     for (const row of document.querySelectorAll('.row')) {
       const i = browsable.find((v) => v.key === row.dataset.key);
-      row.toggleAttribute('data-viewed', isViewed(i));
+      row.toggleAttribute('data-viewed', storyViewed(i));
       row.querySelector('.sub').textContent = rowSub(i);
     }
     const item = current();
@@ -280,25 +362,57 @@
     if (next) select(next.key);
   }
 
+  const TREE_ICONS = {
+    folder: '<path d="M1.75 4.5c0-.83.67-1.5 1.5-1.5h2.7l1.5 1.5h5.3c.83 0 1.5.67 1.5 1.5v6c0 .83-.67 1.5-1.5 1.5h-9.5c-.83 0-1.5-.67-1.5-1.5z"/>',
+    component: '<rect x="2.25" y="2.25" width="11.5" height="11.5" rx="2.5"/><path d="M8 2.25v11.5M2.25 8h11.5"/>',
+  };
+  function treeIcon(component) {
+    const span = h('span', { class: 'tree-icon', 'aria-hidden': 'true' });
+    span.innerHTML = `<svg viewBox="0 0 16 16">${TREE_ICONS[component ? 'component' : 'folder']}</svg>`; // a constant, not data
+    return span;
+  }
+  /** A story in the tree: its result's shape where Storybook has the bookmark, then the name, the theme and a small preview. */
+  function rowFor(i, depth) {
+    return h(
+      'button',
+      { type: 'button', class: 'row', 'data-key': i.key, 'data-story': storyOf(i), 'data-status': worstOf(i).status, 'data-viewed': storyViewed(i), 'aria-current': String(Boolean(current()) && storyOf(current()) === storyOf(i)), vars: { '--depth': String(depth) }, onclick: () => select(i.key, true) },
+      shape(worstOf(i).status),
+      h('span', { class: 'title-line' }, h('span', { class: 'name' }, i.name), h('span', { class: 'sub' }, rowSub(i)), a11yBadge(i)),
+    );
+  }
+
   function renderList() {
     const list = $('list');
     const rows = shown();
     const nodes = [];
-    let group = null;
-    for (const i of rows) {
-      if (i.title !== group) nodes.push(h('div', { class: 'group-title' }, (group = i.title)));
-      const shot = i.images && (i.images.after || i.images.before);
-      nodes.push(
-        h(
-          'button',
-          { type: 'button', class: 'row', 'data-key': i.key, 'data-status': i.status, 'data-viewed': isViewed(i), 'aria-current': String(i.key === state.key), onclick: () => select(i.key, true) },
-          // No screenshot is kept for an unchanged story: its preview is the rendered story, scaled down.
-          shot ? h('img', { class: 'thumb', src: shot.src, alt: '', loading: 'lazy' }) : thumbFrame(i),
-          h('span', null, h('span', { class: 'title-line' }, h('span', { class: 'name' }, i.name), a11yBadge(i)), h('span', { class: 'sub' }, rowSub(i))),
-          shape(i.status),
-        ),
-      );
-    }
+    const walk = (node, depth) => {
+      for (const kid of node.kids.values()) {
+        const component = kid.items.length > 0;
+        const open = !isCollapsed(kid.path);
+        nodes.push(
+          h(
+            'button',
+            {
+              type: 'button',
+              class: `group-title group-toggle ${component ? 'tree-component' : 'tree-folder'}`,
+              'data-title': kid.path,
+              'aria-expanded': String(open),
+              vars: { '--depth': String(depth) },
+              onclick: () => toggleGroup(kid.path),
+            },
+            h('span', { class: 'chevron', 'aria-hidden': 'true' }),
+            treeIcon(component),
+            h('span', { class: 'group-name' }, kid.name),
+            h('span', { class: 'group-count' }, number(countIn(kid))),
+          ),
+        );
+        if (!open) continue;
+        for (const i of kid.items) nodes.push(rowFor(i, depth + 1));
+        walk(kid, depth + 1);
+      }
+    };
+    const tree = treeOf(rows);
+    walk(tree, 0);
     const same = state.filter === 'all' || state.filter === 'unchanged' ? textOnly.filter(matches) : [];
     if (same.length) {
       nodes.push(
@@ -331,9 +445,22 @@
     a11yPinned = null;
     const item = current();
     if (item && item.status !== 'changed') state.mode = 'single';
-    else if (state.mode === 'single') state.mode = 'side';
+    else if (state.mode === 'single') state.mode = '2up';
     state.fit = true;
-    for (const row of document.querySelectorAll('.row')) row.setAttribute('aria-current', String(row.dataset.key === key));
+    state.atFit = false;
+    // Moving to a story in a collapsed section opens the section, so the current row always shows.
+    if (item && !fromList) {
+      const parts = folders(item.title);
+      const closed = parts.map((_, n) => parts.slice(0, n + 1).join('/')).filter((path) => collapsed.has(path));
+      for (const path of closed) setCollapsed(path, false);
+      if (closed.length) renderList();
+    }
+    if (item && item.theme !== state.theme) {
+      state.theme = item.theme;
+      store.set('theme', item.theme);
+    }
+    for (const row of document.querySelectorAll('.row')) row.setAttribute('aria-current', String(Boolean(item) && row.dataset.story === storyOf(item)));
+    renderThemes();
     if (!fromList) revealRow();
     app.classList.remove('list-open');
     renderDetail(true);
@@ -341,6 +468,75 @@
 
   /** Scroll the list, and only the list, until the current row shows. (scrollIntoView would
    *  also scroll a page that embeds the report in a frame.) */
+  /** Scroll the list to the first story filed under a folder path, with its heading at the top. */
+  function revealFolder(path) {
+    const inside = (title) => {
+      const own = folders(title);
+      return path.every((name, n) => own[n] === name);
+    };
+    const find = () => [...document.querySelectorAll('#list .group-title[data-title]')].find((el) => inside(el.dataset.title));
+    const closed = path.map((_, n) => path.slice(0, n + 1).join('/')).filter((p) => collapsed.has(p));
+    for (const p of closed) setCollapsed(p, false);
+    if (closed.length) renderList();
+    let heading = find();
+    if (!heading) {
+      clearFilters(); // the folder is filtered out
+      heading = find();
+    }
+    if (!heading) return;
+    app.classList.add('list-open'); // the list is a drawer on a phone
+    const list = $('list');
+    list.scrollTo({ top: list.scrollTop + heading.getBoundingClientRect().top - list.getBoundingClientRect().top, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    heading.nextElementSibling?.focus({ preventScroll: true });
+  }
+
+  // Sections of the list the reader collapsed, kept in this browser. A search shows every match.
+  const collapsed = (() => {
+    try {
+      return new Set(JSON.parse(store.get('collapsed') || '[]'));
+    } catch {
+      return new Set();
+    }
+  })();
+  const isCollapsed = (title) => !state.query && collapsed.has(title);
+  function setCollapsed(title, on) {
+    if (on) collapsed.add(title);
+    else collapsed.delete(title);
+    store.set('collapsed', JSON.stringify([...collapsed]));
+  }
+  function toggleGroup(title) {
+    const list = $('list');
+    const top = list.scrollTop;
+    setCollapsed(title, !collapsed.has(title));
+    renderList();
+    list.scrollTop = top;
+    [...list.querySelectorAll('.group-toggle')].find((el) => el.dataset.title === title)?.focus({ preventScroll: true });
+  }
+
+  // ---- theme ------------------------------------------------------------------------------
+  /** The theme switch: one button per theme the open story was captured in, marked with its result. */
+  function renderThemes() {
+    const item = current();
+    const all = item ? variantsOf(item) : [];
+    const select = $('themes');
+    $('theme-field').hidden = all.length < 2;
+    const cap = (t) => `${t[0].toUpperCase()}${t.slice(1)}`;
+    select.replaceChildren(...all.map((v) => h('option', { value: v.theme }, cap(v.theme))));
+    if (item) select.value = item.theme;
+    $('theme-field').dataset.status = item ? item.status : '';
+  }
+  /** Show the open story in another theme. With no theme given, the next one. */
+  function setTheme(theme) {
+    const item = current();
+    if (!item) return;
+    const all = variantsOf(item);
+    const next = theme ? all.find((v) => v.theme === theme) : all[(all.indexOf(item) + 1) % all.length];
+    if (!next || next.key === item.key) return;
+    select(next.key, true);
+    renderList(); // the row shows this theme's preview
+    renderPosition();
+  }
+
   function revealRow() {
     const row = document.querySelector('.row[aria-current="true"]');
     if (!row) return;
@@ -379,16 +575,25 @@
       renderStage(false);
       return;
     }
-    $('story-title').replaceChildren(h('span', { class: 'component' }, `${item.title} › `), item.name);
-    const facts = [h('span', { class: 'status', 'data-status': item.status }, shape(item.status), STATUS_LABEL[item.status]), h('span', null, `${item.theme} theme`)];
-    if (item.status === 'changed') {
-      if (item.diffPixels != null) facts.push(h('span', null, `${number(item.diffPixels)} px differ (${((item.ratio || 0) * 100).toFixed(2)}%)`));
-      const { before, after } = item.images;
-      facts.push(h('span', null, item.sizeChanged ? `${size(before)} → ${size(after)}` : size(after)));
-    } else if (item.images) {
-      facts.push(h('span', null, size(item.images.after || item.images.before)));
-    } else {
-      facts.push(h('span', null, size(snapDims(item.snapshots.after || item.snapshots.before))));
+    // Each folder of the title is a button: it scrolls the list to the first story inside it.
+    const parts = folders(item.title);
+    $('story-title').replaceChildren(
+      h(
+        'span',
+        { class: 'component' },
+        parts.flatMap((name, n) => [
+          n ? ' / ' : null,
+          h('button', { type: 'button', class: 'crumb', 'data-tip': `Show ${parts.slice(0, n + 1).join(' / ')} in the list`, onclick: () => revealFolder(parts.slice(0, n + 1)) }, name),
+        ]),
+        ' › ',
+      ),
+      item.name,
+    );
+    // The theme is in the theme select, and sizes are not shown: the result, and how much changed.
+    const facts = [h('span', { class: 'status', 'data-status': item.status }, shape(item.status), STATUS_LABEL[item.status])];
+    if (THEMES.length < 2 && item.theme) facts.push(h('span', null, `${item.theme} theme`)); // no select to say it
+    if (item.status === 'changed' && item.diffPixels != null) {
+      facts.push(h('span', null, `${number(item.diffPixels)} px differ (${((item.ratio || 0) * 100).toFixed(2)}%)`));
     }
     if (issueCount(item)) {
       facts.push(h('button', { type: 'button', class: 'a11y-fact', 'data-new': newIssueCount(item) > 0, 'data-tip': 'Show the accessibility issues', onclick: () => setA11y(true) }, issuesText(item)));
@@ -401,22 +606,25 @@
     $('modes').hidden = !changed;
     for (const b of $('modes').children) b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode));
     $('blend').hidden = state.mode !== 'overlay';
-    $('blink').hidden = !['swipe', 'overlay', 'diff'].includes(state.mode);
+    $('blink').hidden = !['1up', 'swipe', 'overlay'].includes(state.mode);
+    renderDiffControls();
     $('approve').hidden = !(changed && meta.approvals);
     $('approve-text').textContent = `approve changes ${storyName(item)}`;
     // Nothing to put under the stage: give the room to the screenshot.
     $('foot').hidden = $('blend').hidden && $('blink').hidden && $('approve').hidden;
     $('detail').classList.toggle('no-foot', $('foot').hidden);
     renderStage(swap);
-    const hash = `#${encodeURIComponent(item.key)}${changed && state.mode !== 'side' ? `:${state.mode}` : ''}`;
+    const hash = `#${encodeURIComponent(item.key)}${changed && state.mode !== '2up' ? `:${state.mode}` : ''}`;
     if (location.hash !== hash) history.replaceState(null, '', hash);
   }
+
 
   function setMode(mode) {
     const item = current();
     if (!item || item.status !== 'changed') return;
     state.mode = mode;
     state.fit = true;
+    state.atFit = false;
     renderDetail(false);
   }
 
@@ -428,14 +636,13 @@
     if (mode === 'single') return [['only', item.images && !item.images.after ? 'before' : 'after']];
     return [['before', 'before'], ['after', 'after']];
   }
-  /** Every layer the mode needs has a snapshot. (The differences view has none: it is a pixel diff.) */
+  /** Every layer the mode needs has a snapshot. */
   function hasSnapshots(item, mode) {
-    const needed = neededSnapshots(item, mode === 'diff' ? 'side' : mode);
+    const needed = neededSnapshots(item, mode);
     return needed.every(([, which]) => item.snapshots && item.snapshots[which]);
   }
-  /** Stories show rendered wherever there is a snapshot. The differences view is a pixel diff, so
-   *  it stays on the screenshots; so does a story whose snapshot failed. */
-  const showsRendered = (item) => Boolean(item) && state.mode !== 'diff' && hasSnapshots(item, state.mode);
+  /** Stories show rendered wherever there is a snapshot; one whose snapshot failed stays on the screenshots. */
+  const showsRendered = (item) => Boolean(item) && hasSnapshots(item, state.mode);
 
   const attrEscape = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
   const attrList = (o) =>
@@ -471,18 +678,29 @@
     else fillThumb(box);
     return box;
   }
+  /** How a story of w x h sits in the square thumbnail: whole and centred, unless it is so long or
+   *  tall that it would be a sliver; then it fills the square from its start (left, or top). */
+  function thumbFit(w, height) {
+    w = Math.max(w, 1);
+    height = Math.max(height, 1);
+    const whole = Math.max(w, height) / Math.min(w, height) <= 3;
+    const room = THUMB - (whole ? 8 : 0);
+    const scale = whole ? Math.min(room / w, room / height, 1) : Math.max(THUMB / w, THUMB / height);
+    const centre = (size) => (THUMB - size * scale) / 2;
+    return { whole, scale, x: whole || height > w ? centre(w) : 0, y: whole || w > height ? centre(height) : 0 };
+  }
   function fillThumb(box) {
     const snap = thumbItems.get(box);
     if (!snap) return;
     const { w, h: height } = snapSize(snap);
-    const scale = Math.max(THUMB / Math.max(w, 1), THUMB / Math.max(height, 1));
+    const { scale, x, y } = thumbFit(w, height);
     box.replaceChildren(
       h('iframe', {
         sandbox: '', // no scripts; it is never measured, so it needs no same-origin access either
         scrolling: 'no',
         tabindex: '-1',
         srcdoc: srcdoc(snap),
-        style: { width: `${w}px`, height: `${height}px`, transform: `scale(${scale})` },
+        style: { width: `${w}px`, height: `${height}px`, transform: `translate(${x}px, ${y}px) scale(${scale})` },
       }),
     );
   }
@@ -510,6 +728,19 @@
   const snapDims = (snap) => ({ w: snap.w * SCALE, h: snap.h * SCALE }); // in the units size() expects
 
   /** Grow a frame to the whole of its story, so that it needs no scrollbar and clips nothing. */
+  /** The pane takes the story's own page background, so a theme changes the whole canvas as in Storybook. */
+  function adoptBackground(frame) {
+    let doc;
+    try {
+      doc = frame.contentDocument;
+    } catch {
+      return;
+    }
+    if (!doc || !doc.body) return;
+    const clear = (c) => !c || c === 'transparent' || c === 'rgba(0, 0, 0, 0)';
+    const colour = [doc.body, doc.documentElement].map((el) => getComputedStyle(el).backgroundColor).find((c) => !clear(c)) || '#fff';
+    frame.closest('.pane')?.style.setProperty('--story-bg', colour);
+  }
   function measureFrame(frame, snap) {
     let doc;
     try {
@@ -548,6 +779,7 @@
         'aria-hidden': 'true',
         style: { width: `${size.w}px`, height: `${size.h}px` },
         onload: () => {
+          adoptBackground(frame);
           measureFrame(frame, snap);
           paintA11y();
           // Web fonts (data URIs) can change the layout a moment after the load event.
@@ -564,9 +796,85 @@
       style: { width: `${shot.w / SCALE}px`, height: `${shot.h / SCALE}px` },
     });
   }
-  const label = (text, shot, end) => h('span', { class: `pane-label${end ? ' end' : ''}` }, text, shot ? h('small', null, size(shot)) : null);
   function pane(layers, ...labels) {
-    return h('div', { class: 'pane' }, h('div', { class: 'canvas', style: { width: `${canvasSize.w}px`, height: `${canvasSize.h}px` } }, layers), labels);
+    return h('div', { class: 'pane' }, h('div', { class: 'canvas', style: { width: `${canvasSize.w}px`, height: `${canvasSize.h}px` } }, layers), scrollbar('x'), scrollbar('y'), labels);
+  }
+
+  // ---- scrollbars ----------------------------------------------------------------------
+  // Drawn over each pane while the story is zoomed in beyond the pane on an axis. The story still moves by
+  // its transform; the thumb stands for where it is within the range clampPosition() allows.
+  /** How far the story can move along an axis of a pane: size + both margins - room. */
+  function scrollGeometry(p, axis) {
+    const pad = Math.min(40, p.clientWidth * 0.06);
+    const room = axis === 'x' ? p.clientWidth : p.clientHeight;
+    const size = (axis === 'x' ? canvasSize.w : canvasSize.h) * state.zoom;
+    return { pad, room, size, range: size + pad * 2 - room };
+  }
+  const barParts = (bar) => {
+    const axis = bar.classList.contains('x') ? 'x' : 'y';
+    const thumb = bar.firstElementChild;
+    const track = axis === 'x' ? bar.clientWidth : bar.clientHeight;
+    const len = parseFloat(axis === 'x' ? thumb.style.width : thumb.style.height) || 0;
+    return { axis, thumb, track, len, g: scrollGeometry(bar.closest('.pane'), axis) };
+  };
+  function scrollbar(axis) {
+    const bar = h('div', { class: `scrollbar ${axis}`, 'aria-hidden': 'true', hidden: true }, h('span', { class: 'thumb' }));
+    const thumb = bar.firstElementChild;
+    const horizontal = axis === 'x';
+    const key = horizontal ? 'clientX' : 'clientY';
+    let drag = null;
+    thumb.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.stopPropagation(); // the stage must not start a pan
+      e.preventDefault();
+      thumb.setPointerCapture(e.pointerId);
+      const { g } = barParts(bar);
+      drag = { from: e[key], at: horizontal ? state.x : state.y, g };
+      thumb.classList.add('dragging');
+    });
+    thumb.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const { track, len } = barParts(bar);
+      const moved = ((e[key] - drag.from) / Math.max(track - len, 1)) * drag.g.range;
+      state[axis] = drag.at - moved;
+      state.fit = false;
+      applyTransform();
+    });
+    const end = () => {
+      drag = null;
+      thumb.classList.remove('dragging');
+    };
+    thumb.addEventListener('pointerup', end);
+    thumb.addEventListener('pointercancel', end);
+    bar.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      if (e.target !== bar) return;
+      // A click on the track moves a page toward it.
+      const { thumb: t, g } = barParts(bar);
+      const r = t.getBoundingClientRect();
+      const before = horizontal ? e.clientX < r.left : e.clientY < r.top;
+      state[axis] += (before ? 1 : -1) * g.room * 0.9;
+      state.fit = false;
+      applyTransform();
+    });
+    bar.addEventListener('dblclick', (e) => e.stopPropagation());
+    return bar;
+  }
+  function updateScrollbars() {
+    for (const p of stage.querySelectorAll('.pane')) {
+      for (const axis of ['x', 'y']) {
+        const bar = p.querySelector(`.scrollbar.${axis}`);
+        const g = scrollGeometry(p, axis);
+        bar.hidden = g.range <= 0.5;
+        if (bar.hidden) continue;
+        const track = axis === 'x' ? bar.clientWidth : bar.clientHeight;
+        const len = Math.min(track, Math.max(28, (track * g.room) / (g.size + g.pad * 2)));
+        const t = Math.min(Math.max((g.pad - (axis === 'x' ? state.x : state.y)) / g.range, 0), 1);
+        const thumb = bar.firstElementChild;
+        thumb.style[axis === 'x' ? 'width' : 'height'] = `${len}px`;
+        thumb.style.transform = axis === 'x' ? `translateX(${t * (track - len)}px)` : `translateY(${t * (track - len)}px)`;
+      }
+    }
   }
 
   /** The size of the canvas: the largest layer of the view, screenshots included. */
@@ -590,7 +898,8 @@
       c.style.height = `${canvasSize.h}px`;
     }
     if (stage.classList.contains('side')) stage.classList.toggle('stacked', canvasSize.w > canvasSize.h * 2);
-    if (state.fit) fit();
+    syncOverlays(true);
+    if (state.fit) baseView();
     else applyTransform(); // the swipe's clip-path follows canvasSize there
   }
 
@@ -614,30 +923,32 @@
       );
       return;
     }
-    const { before, after, diff } = item.images || {};
+    const { before, after } = item.images || {};
     const rendered = showsRendered(item);
     canvasSize = canvasFor(item, rendered);
     stage.classList.toggle('rendered', rendered);
     const snap = (which) => (rendered ? item.snapshots[which] : undefined);
     const mode = state.mode;
     let panes;
-    if (mode === 'side') {
+    if (mode === '2up') {
       stage.classList.add('side');
       stage.classList.toggle('stacked', canvasSize.w > canvasSize.h * 2);
-      panes = [pane([layer(before, 'before', snap('before'))], label('Before', before)), pane([layer(after, 'after', snap('after'))], label('After', after))];
+      panes = [pane([layer(before, 'before', snap('before'))]), pane([layer(after, 'after', snap('after'))])];
+    } else if (mode === '1up') {
+      // Both versions are there, so that holding B can show the old one; only the new one is visible.
+      stage.classList.add('one');
+      panes = [pane([layer(before, 'before', snap('before')), layer(after, 'after', snap('after'))])];
     } else if (mode === 'swipe') {
       const divider = h('div', { class: 'divider', role: 'slider', tabindex: '0', 'aria-label': 'Where before ends and after begins', 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('span', { class: 'shape' }));
-      panes = [pane([layer(before, 'before', snap('before')), layer(after, 'after', snap('after'))], label('Before'), label('After', null, true), divider)];
+      panes = [pane([layer(before, 'before', snap('before')), layer(after, 'after', snap('after'))], divider)];
     } else if (mode === 'overlay') {
-      panes = [pane([layer(before, 'before', snap('before')), layer(after, 'after', snap('after'))], label('After over before'))];
-    } else if (mode === 'diff') {
-      panes = [pane([layer(before, 'before'), layer(diff, 'diff')], label('Differences in red'))];
+      panes = [pane([layer(before, 'before', snap('before')), layer(after, 'after', snap('after'))])];
     } else {
       const shot = after || before;
       const which = item.images && !after ? 'before' : 'after';
       panes = item.images
-        ? [pane([layer(shot, 'only', snap(which))], label(after ? 'New story' : 'Removed story', shot))]
-        : [pane([layer(undefined, 'only', snap(which))], label('Unchanged', snapDims(item.snapshots[which])))];
+        ? [pane([layer(shot, 'only', snap(which))])] // the header already says added or removed, and the size
+        : [pane([layer(undefined, 'only', snap(which))])];
     }
     stage.replaceChildren(...panes);
     if (swap) {
@@ -645,22 +956,222 @@
       stage.addEventListener('animationend', () => stage.classList.remove('swap'), { once: true });
     }
     setOpacity(state.opacity);
-    if (state.fit) fit();
+    syncOverlays();
+    if (state.fit) baseView();
     else applyTransform();
+  }
+
+  // ---- diff overlays --------------------------------------------------------------------
+  // Over the new version, in the pane that shows it: a layer with only the changed pixels, in one
+  // vivid color (the mask), and a layer that dims all but the changed areas (the focus). Both are
+  // built in the browser from the diff image, which pixelmatch paints red where a pixel changed
+  // and yellow where it only differs by anti-aliasing, and are sized and clipped like the screenshots.
+  const diffAvailable = (item) => Boolean(item && item.status === 'changed' && item.images && item.images.diff);
+
+  const masks = new Map(); // item key -> Promise<{ canvas, blocks, bw, bh } | null>
+  const BLOCK = 8; // image px per block of the changed-pixel map that Focus reads
+  /** The diff image reduced to the changed pixels: a canvas at image scale that is the highlight color where a
+   *  pixel changed (and fainter where it is anti-aliased) and transparent elsewhere, and a coarse map of where. */
+  function maskFor(item) {
+    let found = masks.get(item.key);
+    if (!found) {
+      const shot = item.images.diff;
+      found = new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          canvas.width = shot.w;
+          canvas.height = shot.h;
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          ctx.drawImage(img, 0, 0);
+          const pixels = ctx.getImageData(0, 0, shot.w, shot.h);
+          const d = pixels.data;
+          const bw = Math.ceil(shot.w / BLOCK);
+          const blocks = new Uint8Array(bw * Math.ceil(shot.h / BLOCK));
+          for (let y = 0, at = 0; y < shot.h; y++) {
+            for (let x = 0; x < shot.w; x++, at += 4) {
+              const [r, g, b] = [d[at], d[at + 1], d[at + 2]];
+              let alpha = 0;
+              if (r > 200 && g < 60 && b < 60) {
+                alpha = 255;
+                blocks[Math.floor(y / BLOCK) * bw + Math.floor(x / BLOCK)] = 1;
+              } else if (r > 200 && g > 200 && b < 60) alpha = 110;
+              d[at] = HIGHLIGHT[0];
+              d[at + 1] = HIGHLIGHT[1];
+              d[at + 2] = HIGHLIGHT[2];
+              d[at + 3] = alpha;
+            }
+          }
+          ctx.putImageData(pixels, 0, 0);
+          resolve({ canvas, blocks, bw, bh: Math.ceil(shot.h / BLOCK) });
+        };
+        img.onerror = () => resolve(null);
+        img.src = shot.src;
+      });
+      masks.set(item.key, found);
+    }
+    return found;
+  }
+
+  /** The dim layer: a small canvas with a pixel per cell of a grid of about FOCUS_CELL css px over the whole
+   *  canvas, stretched to the canvas (so the browser smooths its edges). A cell with changes, and the eight
+   *  around it, is clear; the others are dim. */
+  function paintFocus(el, item) {
+    maskFor(item).then((mask) => {
+      if (!mask || !el.isConnected) return;
+      const gw = Math.max(1, Math.round(canvasSize.w / FOCUS_CELL));
+      const gh = Math.max(1, Math.round(canvasSize.h / FOCUS_CELL));
+      const [cw, ch] = [canvasSize.w / gw, canvasSize.h / gh];
+      const changed = new Uint8Array(gw * gh);
+      const blockCss = BLOCK / SCALE;
+      for (let by = 0; by < mask.bh; by++) {
+        for (let bx = 0; bx < mask.bw; bx++) {
+          if (!mask.blocks[by * mask.bw + bx]) continue;
+          const cx = Math.min(gw - 1, Math.floor(((bx + 0.5) * blockCss) / cw));
+          const cy = Math.min(gh - 1, Math.floor(((by + 0.5) * blockCss) / ch));
+          for (let y = Math.max(cy - 1, 0); y <= Math.min(cy + 1, gh - 1); y++) {
+            for (let x = Math.max(cx - 1, 0); x <= Math.min(cx + 1, gw - 1); x++) changed[y * gw + x] = 1;
+          }
+        }
+      }
+      el.width = gw;
+      el.height = gh;
+      const ctx = el.getContext('2d');
+      ctx.clearRect(0, 0, gw, gh);
+      if (!changed.includes(1)) return; // nothing to focus on
+      ctx.fillStyle = FOCUS_DIM;
+      for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) if (!changed[y * gw + x]) ctx.fillRect(x, y, 1, 1);
+      el.setAttribute('data-ready', '');
+    });
+  }
+
+  /** Put the diff layers in, or take them out, to match the state. @param {boolean} [repaint] the canvas was resized */
+  function syncOverlays(repaint) {
+    const item = current();
+    const target = stage.querySelector('.layer-after');
+    const canvas = target && target.parentElement;
+    const usable = Boolean(canvas) && diffAvailable(item) && ['2up', '1up', 'swipe', 'overlay'].includes(state.mode);
+    const want = { diff: usable && state.diff, focus: usable && state.focusDiff, alt: usable && state.diff && state.flash };
+    stage.classList.toggle('flashing', want.alt);
+    for (const kind of ['diff', 'alt', 'focus']) {
+      let el = stage.querySelector(`.layer-${kind}`);
+      if (!want[kind]) {
+        el?.remove();
+        continue;
+      }
+      if (el && !repaint) continue;
+      if (!el) {
+        const shot = item.images.diff;
+        el = h('canvas', { class: `layer-${kind}`, 'aria-hidden': 'true', ...(kind !== 'focus' ? { width: shot.w, height: shot.h, style: { width: `${shot.w / SCALE}px`, height: `${shot.h / SCALE}px` } } : {}) });
+        canvas.append(el);
+        if (kind !== 'focus') {
+          const own = el;
+          maskFor(item).then((mask) => {
+            if (!mask) return;
+            const ctx = own.getContext('2d');
+            ctx.drawImage(mask.canvas, 0, 0);
+            if (kind === 'alt') {
+              // The same mask in the other color, pixel for pixel: keep the alpha, swap the color.
+              ctx.globalCompositeOperation = 'source-in';
+              ctx.fillStyle = `rgb(${FLASH.join(',')})`;
+              ctx.fillRect(0, 0, own.width, own.height);
+            }
+            own.setAttribute('data-ready', '');
+          });
+        }
+      }
+      if (kind === 'focus') paintFocus(el, item);
+    }
+    applyClip();
+  }
+
+  /** The swipe shows the new version, and with it the overlays, from the divider on. */
+  function applyClip() {
+    const divider = stage.querySelector('.divider');
+    const clip = divider ? `inset(0 0 0 ${state.split * canvasSize.w}px)` : '';
+    for (const el of stage.querySelectorAll('.layer-after, .layer-diff, .layer-alt, .layer-focus')) el.style.clipPath = clip;
+  }
+
+  function renderDiffControls() {
+    const item = current();
+    const on = diffAvailable(item);
+    $('diff-toggle').parentElement.hidden = !on; // nothing to compare: an added, removed or unchanged story
+    const buttons = { 'diff-toggle': state.diff, 'diff-focus': state.focusDiff, 'diff-flash': state.flash };
+    for (const [id, pressed] of Object.entries(buttons)) {
+      $(id).disabled = !on;
+      $(id).setAttribute('aria-pressed', String(on && pressed));
+    }
+  }
+
+  function setDiff(on) {
+    if (!diffAvailable(current())) return;
+    state.diff = on;
+    if (!on) state.flash = false; // there is nothing to blink
+    store.set('diff', on ? '1' : '0');
+    renderDiffControls();
+    syncOverlays();
+  }
+  function setFocusDiff(on) {
+    if (!diffAvailable(current())) return;
+    state.focusDiff = on;
+    renderDiffControls();
+    syncOverlays();
+  }
+  function setFlash(on) {
+    if (!diffAvailable(current())) return;
+    state.flash = on;
+    if (on && !state.diff) setDiff(true);
+    renderDiffControls();
+    syncOverlays();
   }
 
   const firstPane = () => stage.querySelector('.pane');
 
+  // The zoom stops: Fit (only when the story is larger than the pane at 100%), 100%, 200% and 400%.
+  // Nothing is zoomed out further than Fit, or than 100% where the story fits.
+  const MAX_ZOOM = 4;
+  const EPS = 0.002;
+  /** The zoom at which the whole story fits the pane with its margin; 1 when it already does at 100%. */
+  function fitZoom() {
+    const p = firstPane();
+    if (!p) return 1;
+    const pad = Math.min(40, p.clientWidth * 0.06);
+    return Math.min(Math.max(Math.min((p.clientWidth - pad * 2) / canvasSize.w, (p.clientHeight - pad * 2) / canvasSize.h, 1), 0.02), 1);
+  }
+  const fitOffered = () => fitZoom() < 1 - EPS;
+  const minZoom = () => (fitOffered() ? fitZoom() : 1);
+  const stops = () => [...(fitOffered() ? [fitZoom()] : []), 1, 2, 4];
+
+  /** Show the whole story, scaled down. */
   function fit() {
     const p = firstPane();
     if (!p) return;
-    const pad = Math.min(40, p.clientWidth * 0.06);
-    const zoom = Math.min((p.clientWidth - pad * 2) / canvasSize.w, (p.clientHeight - pad * 2) / canvasSize.h, 1);
-    state.zoom = Math.max(zoom, 0.02);
+    state.zoom = fitZoom();
     state.x = (p.clientWidth - canvasSize.w * state.zoom) / 2;
     state.y = (p.clientHeight - canvasSize.h * state.zoom) / 2;
     state.fit = true;
+    state.atFit = true;
     applyTransform();
+  }
+
+  /** Show the story at actual size: centred along an axis where it fits the pane, from the top left where it does not. */
+  function showActual() {
+    state.zoom = 1;
+    state.x = state.y = Infinity; // clampPosition(): centred where it fits, at its margin where it does not
+    state.fit = true;
+    state.atFit = false;
+    applyTransform();
+  }
+  /** The view a story opens in, and the one the window's size changes keep. */
+  const baseView = () => (state.atFit && fitOffered() ? fit() : showActual());
+
+  /** The next zoom stop up or down from where the zoom is. */
+  function zoomStep(dir) {
+    const z = state.zoom;
+    const next = dir > 0 ? stops().find((v) => v > z + EPS) : [...stops()].reverse().find((v) => v < z - EPS);
+    if (next == null) return;
+    if (dir < 0 && fitOffered() && next === fitZoom()) return fit();
+    zoomTo(next);
   }
 
   /** No free roaming: along each axis where the story fits in the pane it stays centred; where it is
@@ -672,7 +1183,7 @@
     const pad = Math.min(40, p.clientWidth * 0.06);
     pannable = false;
     const axis = (at, size, room) => {
-      if (size + pad * 2 <= room) return (room - size) / 2;
+      if (size + pad * 2 <= room + 0.5) return (room - size) / 2;
       pannable = true;
       return Math.min(Math.max(at, room - size - pad), pad);
     };
@@ -681,21 +1192,26 @@
   }
 
   function applyTransform() {
-    if (state.fit) pannable = false; // fit() centres the story
-    else clampPosition();
+    clampPosition();
     stage.classList.toggle('pannable', pannable);
     for (const c of stage.querySelectorAll('.canvas')) {
-      c.style.transform = `translate(${state.x}px, ${state.y}px) scale(${state.zoom})`;
+      // On whole pixels: a story on a half pixel gets blurred edges.
+      c.style.transform = `translate(${Math.round(state.x)}px, ${Math.round(state.y)}px) scale(${state.zoom})`;
       c.style.setProperty('--zoom', String(state.zoom));
     }
     stage.classList.toggle('crisp', state.zoom >= 3);
-    $('zoom-value').textContent = `${Math.round(state.zoom * 100)}%`;
-    $('zoom-value').setAttribute('aria-label', `Zoom ${Math.round(state.zoom * 100)}%. Fit to the window`);
+    updateScrollbars();
+    const atFit = fitOffered() && Math.abs(state.zoom - fitZoom()) < 0.005;
+    const percent = atFit ? 'Fit' : `${Math.round(state.zoom * 100)}%`;
+    $('zoom-value').textContent = percent;
+    $('zoom-value').setAttribute('aria-label', `Zoom ${percent}. Actual size`);
+    $('zoom-out').disabled = state.zoom <= minZoom() + EPS;
+    $('zoom-in').disabled = state.zoom >= MAX_ZOOM - EPS;
     const divider = stage.querySelector('.divider');
     if (divider) {
       divider.style.left = `${state.x + state.split * canvasSize.w * state.zoom}px`;
       divider.setAttribute('aria-valuenow', String(Math.round(state.split * 100)));
-      stage.querySelector('.layer-after').style.clipPath = `inset(0 0 0 ${state.split * canvasSize.w}px)`;
+      applyClip();
     }
   }
 
@@ -704,11 +1220,12 @@
     const p = firstPane();
     if (!p) return;
     if (cx == null) [cx, cy] = [p.clientWidth / 2, p.clientHeight / 2];
-    const next = Math.min(Math.max(zoom, 0.05), 32);
+    const next = Math.min(Math.max(zoom, minZoom()), MAX_ZOOM);
     state.x = cx - ((cx - state.x) * next) / state.zoom;
     state.y = cy - ((cy - state.y) * next) / state.zoom;
     state.zoom = next;
     state.fit = false;
+    state.atFit = fitOffered() && Math.abs(next - fitZoom()) < EPS;
     applyTransform();
   }
 
@@ -855,12 +1372,12 @@
     },
     { passive: false },
   );
-  /** Fit, or zoom around a point: to actual size when zoomed out, else to 2x. */
+  /** Between 100% and 200% around a point: back to actual size when zoomed in, else in to 2x. */
   function toggleZoomAt(clientX, clientY) {
     lastToggle = performance.now();
-    if (!state.fit) return fit();
+    if (state.zoom > 1 + EPS) return showActual();
     const p = paneAt(clientX, clientY);
-    zoomTo(state.zoom < 1 ? 1 : 2, clientX - p.left, clientY - p.top);
+    zoomTo(2, clientX - p.left, clientY - p.top);
   }
   stage.addEventListener('dblclick', (e) => {
     if (!current() || e.target.closest('.divider') || performance.now() - lastToggle < 500) return;
@@ -874,8 +1391,11 @@
     applyTransform();
   });
   new ResizeObserver(() => {
-    if (state.fit) fit();
-    else applyTransform();
+    if (state.fit || state.atFit) baseView(); // the window changed: keep the stop, or refit
+    else {
+      state.zoom = Math.min(Math.max(state.zoom, minZoom()), MAX_ZOOM);
+      applyTransform();
+    }
   }).observe(stage);
 
   // ---- accessibility -------------------------------------------------------------------
@@ -1096,12 +1616,18 @@
     if (item && item.status === 'changed') {
       MODES.forEach((m, n) => add('Compare', m.label, () => setMode(m.id), { hint: String(n + 1), keywords: 'view mode' }));
     }
+    if (diffAvailable(item)) {
+      add('Compare', state.diff ? 'Hide the changed pixels' : 'Show the changed pixels', () => setDiff(!state.diff), { hint: 'D', keywords: 'diff differences highlight green overlay' });
+      add('Compare', state.focusDiff ? 'Stop focusing on the changes' : 'Focus on the changes', () => setFocusDiff(!state.focusDiff), { hint: 'X', keywords: 'diff differences dim crosshair' });
+      add('Compare', state.flash ? 'Stop flashing the changes' : 'Flash the changes', () => setFlash(!state.flash), { hint: 'S', keywords: 'diff differences blink strobe lightning' });
+    }
     if (item) {
       add('View', state.a11y ? 'Hide accessibility issues' : 'Show accessibility issues', () => setA11y(!state.a11y), { hint: 'A', keywords: 'a11y axe panel' });
-      add('View', 'Fit to the window', fit, { hint: '0', keywords: 'zoom reset' });
-      add('View', 'Actual size', () => zoomTo(1), { keywords: 'zoom 100%' });
-      add('View', 'Zoom in', () => zoomTo(state.zoom * 1.5), { hint: '+' });
-      add('View', 'Zoom out', () => zoomTo(state.zoom / 1.5), { hint: '−' });
+      add('View', 'Actual size', showActual, { hint: '0', keywords: 'zoom reset 100%' });
+      if (fitOffered()) add('View', 'Fit to the window', fit, { keywords: 'zoom whole' });
+      for (const v of variantsOf(item)) if (v.key !== item.key) add('View', `${v.theme[0].toUpperCase()}${v.theme.slice(1)} theme`, () => setTheme(v.theme), { hint: 'T', status: v.status, keywords: 'theme mode appearance' });
+      add('View', 'Zoom in', () => zoomStep(1), { hint: '+' });
+      add('View', 'Zoom out', () => zoomStep(-1), { hint: '−' });
       add('View', 'Next story', () => step(1), { hint: 'J' });
       add('View', 'Previous story', () => step(-1), { hint: 'K' });
       if (item.status !== 'unchanged') add('Review', isViewed(item) ? 'Mark as not viewed' : 'Mark as viewed', () => setViewed(item, !isViewed(item)), { hint: 'V', keywords: 'seen done check local' });
@@ -1229,12 +1755,19 @@
   }
 
   $('modes').replaceChildren(...MODES.map((m, n) => h('button', { type: 'button', 'data-mode': m.id, 'aria-pressed': 'false', 'data-tip': m.tip, 'data-keys': String(n + 1), onclick: () => setMode(m.id) }, m.label)));
+  $('themes').addEventListener('change', (e) => {
+    setTheme(e.target.value);
+    e.target.blur(); // so that the keys go on working
+  });
   $('prev').addEventListener('click', () => step(-1));
   $('next').addEventListener('click', () => step(1));
-  $('zoom-in').addEventListener('click', () => zoomTo(state.zoom * 1.5));
-  $('zoom-out').addEventListener('click', () => zoomTo(state.zoom / 1.5));
-  $('zoom-value').addEventListener('click', fit);
+  $('zoom-in').addEventListener('click', () => zoomStep(1));
+  $('zoom-out').addEventListener('click', () => zoomStep(-1));
+  $('zoom-value').addEventListener('click', showActual);
   $('focus').addEventListener('click', toggleFocus);
+  $('diff-toggle').addEventListener('click', () => setDiff(!state.diff));
+  $('diff-focus').addEventListener('click', () => setFocusDiff(!state.focusDiff));
+  $('diff-flash').addEventListener('click', () => setFlash(!state.flash));
   $('a11y').addEventListener('click', () => setA11y(!state.a11y));
   $('a11y-close').addEventListener('click', () => setA11y(false));
   $('show-list').addEventListener('click', () => app.classList.toggle('list-open'));
@@ -1345,12 +1878,16 @@
     if (key === 'j' || key === 'ArrowDown') step(1);
     else if (key === 'k' || key === 'ArrowUp') step(-1);
     else if (mode) setMode(mode.id);
-    else if (key === '+' || key === '=') zoomTo(state.zoom * 1.5);
-    else if (key === '-') zoomTo(state.zoom / 1.5);
-    else if (key === '0') fit();
+    else if (key === '+' || key === '=') zoomStep(1);
+    else if (key === '-') zoomStep(-1);
+    else if (key === '0') showActual();
+    else if (key === 'd') setDiff(!state.diff);
+    else if (key === 'x') setFocusDiff(!state.focusDiff);
+    else if (key === 's') setFlash(!state.flash);
     else if (key === 'f') toggleFocus();
     else if (key === 'a') setA11y(!state.a11y);
     else if (key === 'v') setViewed(current(), !isViewed(current()));
+    else if (key === 't') setTheme();
     else if (key === 'n') nextUnviewed();
     else if (key === 'b') showBefore(true);
     else if (key === '/') $('search').focus();
@@ -1369,8 +1906,10 @@
   renderMeta();
   renderTally();
   renderList();
-  const [hashKey, hashMode] = decodeURIComponent(location.hash.slice(1)).split(':');
+  const [hashKey, hashAsked] = decodeURIComponent(location.hash.slice(1)).split(':');
+  const hashMode = OLD_MODES[hashAsked] || hashAsked;
   const start = browsable.find((i) => i.key === hashKey) || browsable[0];
   if (start && start.status === 'changed' && MODES.some((m) => m.id === hashMode)) state.mode = hashMode;
+  if (hashAsked === 'diff') state.diff = true; // the old Differences view
   select(start ? start.key : null);
 })();
