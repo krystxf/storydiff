@@ -35,8 +35,8 @@
     "prepack": "npm run build",
     "check": "turbo run typecheck test build",
     "report:dev": "node dev/report-server.mjs",
-    "site:dev": "turbo run dev --filter=@storydiff/site",
-    "site:build": "turbo run build --filter=@storydiff/site"
+    "site:dev": "turbo run dev --filter=@storydiff/github-pages",
+    "site:build": "turbo run build --filter=@storydiff/github-pages"
   },
   "dependencies": {
     "@axe-core/playwright": "^4.14.1",

@@ -17,7 +17,7 @@ const { values } = parseArgs({
 const from = path.resolve(values.from ?? path.join(repo, 'apps', 'site', 'public', 'demo', 'index.html'));
 const templates = path.resolve(values.templates);
 if (!fs.existsSync(from)) {
-  console.error(`No report at ${from}. Pass --from <storydiff-report.html>, or build the sample: npm run demo -w @storydiff/site`);
+  console.error(`No report at ${from}. Pass --from <storydiff-report.html>, or build the sample: npm run demo -w @storydiff/github-pages`);
   process.exit(1);
 }
 

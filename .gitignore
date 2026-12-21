@@ -13,6 +13,6 @@ DerivedData/
 
 # Turborepo and the Astro site
 .turbo/
-apps/site/dist/
-apps/site/.astro/
-apps/site/public/demo/
+apps/github-pages/dist/
+apps/github-pages/.astro/
+apps/github-pages/public/demo/
