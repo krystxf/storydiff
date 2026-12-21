@@ -88,6 +88,12 @@ comment and the run summary. It is one self-contained file: a story list next to
 view with side by side, swipe, overlay with opacity and the differences, zoom and pan, and a
 command menu (<kbd>⌘K</kbd> / <kbd>Ctrl K</kbd>) to filter, switch views and jump to a story.
 
+- **Viewed marks.** Press <kbd>V</kbd> to mark a story as viewed and <kbd>N</kbd> for the next one
+  you have not. The marks are a private note: they are kept in your browser's storage, sent
+  nowhere, and approve nothing. A mark ends when the story changes again.
+- **Size.** The screenshots are embedded as lossless WebP, about half the size of the PNGs with
+  the same pixels. This uses the optional `sharp` package; without it the report keeps PNG.
+
 ## Local preview
 
 See the same diff before you push. The CLI builds Storybook for your working tree (uncommitted
