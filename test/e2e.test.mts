@@ -27,12 +27,13 @@ interface FixtureStory {
   color: string;
   darkColor?: string;
   dot?: number;
+  overflow?: number;
 }
 
 // The components on the base branch…
 const BASE: FixtureStory[] = [
   { id: 'button--primary', title: 'UI/Button', name: 'Primary', width: 200, height: 40, color: '#ff0000' },
-  { id: 'button--ghost', title: 'UI/Button', name: 'Ghost', width: 200, height: 40, color: '#808080' },
+  { id: 'button--ghost', title: 'UI/Button', name: 'Ghost', width: 200, height: 40, color: '#808080', overflow: 60 },
   { id: 'button--all-variants', title: 'UI/Button', name: 'All Variants', width: 400, height: 40, color: '#ff0000' },
   { id: 'card--default', title: 'UI/Card', name: 'Default', width: 300, height: 100, color: '#00aa00' },
   { id: 'badge--tiny', title: 'UI/Badge', name: 'Tiny', width: 100, height: 20, color: '#ffcc00' },
@@ -184,6 +185,16 @@ describe('capture → diff → reports', () => {
     assert.equal(i.images, undefined);
   });
 
+  it('carries the head snapshot, and no images, for every unchanged story', () => {
+    const same = report.items.filter((i) => i.status === 'unchanged');
+    assert.equal(same.length, 5);
+    for (const i of same) {
+      assert.equal(i.images, undefined, i.key);
+      assert.deepEqual(i.snapshots, { after: `${i.key}.after.snapshot.json` }, i.key);
+      assert.ok(fs.existsSync(path.join(out, i.snapshots!.after!)), i.key);
+    }
+  });
+
   it('flags a resized component and pads the diff to the larger size', () => {
     const i = item('card--default', 'light');
     assert.equal(i.status, 'changed');
@@ -274,9 +285,9 @@ describe('capture → diff → reports', () => {
 
     it('embeds the snapshots, with each distinct stylesheet stored once', () => {
       const withSnapshots = data.items.filter((i) => i.snapshots);
-      assert.equal(withSnapshots.length, 9);
+      assert.equal(withSnapshots.length, 14);
       const snaps = withSnapshots.flatMap((i) => Object.values(i.snapshots!).filter((x) => x !== undefined));
-      assert.equal(snaps.length, 5 * 2 + 2 + 2);
+      assert.equal(snaps.length, 5 * 2 + 2 + 2 + 5); // the 5 unchanged ones carry their head snapshot only
       const used = snaps.flatMap((x) => x.css);
       const styles = Object.keys(data.styles);
       assert.ok(used.length >= snaps.length);
@@ -321,6 +332,78 @@ describe('capture → diff → reports', () => {
       assert.equal(meta.label, 'working tree vs main');
     });
 
+
+    describe('on a phone', () => {
+      let browser: Browser;
+      before(async () => {
+        browser = await chromium.launch();
+      });
+      after(() => browser.close());
+
+      it('uses the whole screen, and pinch and double tap zoom the stage, also over a rendered story', async () => {
+        const context = await browser.newContext({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+        const page = await context.newPage();
+        await page.goto(`file://${file}#card--default__light:overlay`);
+        assert.equal(await page.locator('#stage iframe').count(), 2); // rendered
+        assert.equal(await page.locator('.app').evaluate((el) => getComputedStyle(el).padding), '0px');
+        const stage = (await page.locator('#stage').boundingBox())!;
+        assert.ok(stage.x <= 1 && stage.width >= 388, JSON.stringify(stage));
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        assert.equal(await page.locator('#stage iframe').first().evaluate((el) => getComputedStyle(el).pointerEvents), 'none');
+
+        const zoom = async (): Promise<number> => parseInt(await page.locator('#zoom-value').innerText(), 10);
+        const cdp = await context.newCDPSession(page);
+        const touch = (type: string, points: { x: number; y: number }[]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((p, id) => ({ ...p, id })) } as never);
+        const cy = stage.y + stage.height / 2;
+        const before = await zoom();
+        await touch('touchStart', [{ x: 170, y: cy }, { x: 220, y: cy }]);
+        for (let n = 1; n <= 8; n++) await touch('touchMove', [{ x: 170 - n * 8, y: cy }, { x: 220 + n * 8, y: cy }]);
+        await touch('touchEnd', []);
+        const pinched = await zoom();
+        assert.ok(pinched > before, `${before}% -> ${pinched}%`);
+
+        // Double tap: fit again.
+        const tap = async (): Promise<void> => {
+          await touch('touchStart', [{ x: 195, y: cy }]);
+          await touch('touchEnd', []);
+        };
+        await tap();
+        await tap();
+        await page.waitForFunction((z) => parseInt(document.querySelector('#zoom-value')!.textContent!, 10) !== z, pinched);
+        assert.notEqual(await zoom(), pinched);
+        await context.close();
+      });
+
+      it('fits a phone on its side: a drawer for the list, one row each for the toolbar, and a tall stage', async () => {
+        const context = await browser.newContext({ viewport: { width: 874, height: 402 }, hasTouch: true, isMobile: true });
+        const page = await context.newPage();
+        await page.goto(`file://${file}`);
+        assert.equal(await page.locator('#show-list').isVisible(), true);
+        const sidebar = (await page.locator('.sidebar').boundingBox())!;
+        assert.ok(sidebar.x + sidebar.width <= 1, `the list is off-canvas: ${JSON.stringify(sidebar)}`);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        const toolbar = (await page.locator('.toolbar').boundingBox())!;
+        assert.ok(toolbar.x + toolbar.width <= 874, JSON.stringify(toolbar));
+        const stage = (await page.locator('#stage').boundingBox())!;
+        assert.ok(stage.height >= 240, `stage is ${stage.height}px tall`);
+        for (const sel of ['.detail-head', '.toolbar', '.detail-foot']) {
+          const box = await page.locator(sel).evaluate((el) => ({ right: el.getBoundingClientRect().right }));
+          assert.ok(box.right <= 874, sel);
+        }
+        await context.close();
+      });
+
+      it('keeps the header and toolbar inside the screen', async () => {
+        const context = await browser.newContext({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+        const page = await context.newPage();
+        await page.goto(`file://${file}`);
+        for (const sel of ['.detail-head', '.toolbar', '.detail-foot']) {
+          assert.equal(await page.locator(sel).evaluate((el) => el.scrollWidth <= el.clientWidth + 1), true, sel);
+        }
+        await context.close();
+      });
+    });
+
     describe('in the browser', () => {
       let browser: Browser;
       let page: Page;
@@ -339,7 +422,7 @@ describe('capture → diff → reports', () => {
 
       it('opens on the first changed story, side by side', async () => {
         assert.equal(await text('#story-title'), 'UI/Button › Primary');
-        assert.equal(await text('#position'), '1 of 9');
+        assert.equal(await text('#position'), '1 of 14');
         assert.match(await text('#story-facts'), /Changed\s+dark theme\s+32,000 px differ \(15\.63%\)\s+1280 × 40/);
         assert.equal(await page.locator('#stage .pane').count(), 2);
         assert.equal(await text('#approve-text'), 'approve changes UI/Button › Primary');
@@ -357,12 +440,12 @@ describe('capture → diff → reports', () => {
         assert.equal(await text('#story-title'), 'UI/Tooltip › New <b>&');
         assert.equal(await page.locator('#modes').isHidden(), true); // nothing to compare a new story with
         await page.click('#tally button[data-status="added"]'); // again: back to all
-        assert.equal(await page.locator('.row').count(), 9);
+        assert.equal(await page.locator('.row').count(), 14); // every story, unchanged ones included
       });
 
       it('finds a story by name', async () => {
         await page.fill('#search', 'switch');
-        assert.equal(await page.locator('.row').count(), 1);
+        assert.equal(await page.locator('.row').count(), 2); // dark (changed) and light (unchanged)
         assert.equal(await text('#story-title'), 'UI/Switch › On');
         await page.fill('#search', '');
       });
@@ -370,9 +453,9 @@ describe('capture → diff → reports', () => {
       it('moves between stories and compare modes from the keyboard', async () => {
         await page.click('.row >> nth=0');
         await page.keyboard.press('j');
-        assert.equal(await text('#position'), '2 of 9');
+        assert.equal(await text('#position'), '2 of 14');
         await page.keyboard.press('k');
-        assert.equal(await text('#position'), '1 of 9');
+        assert.equal(await text('#position'), '1 of 14');
         await page.keyboard.press('3');
         assert.equal(await pressed('#modes [data-mode="overlay"]'), 'true');
         assert.equal(await page.locator('#stage .pane').count(), 1);
@@ -423,14 +506,16 @@ describe('capture → diff → reports', () => {
         assert.equal(await text('#story-title'), 'UI/Legacy › Old');
         assert.equal(await page.locator('#palette').evaluate((el) => (el as HTMLDialogElement).open), false);
         await run('all stories');
-        assert.equal(await page.locator('.row').count(), 9);
+        assert.equal(await page.locator('.row').count(), 14);
         await run('card light');
         assert.equal(await text('#story-title'), 'UI/Card › Default');
         await run('differences');
         assert.equal(await pressed('#modes [data-mode="diff"]'), 'true');
         await run('unchanged');
-        assert.equal(await page.locator('.row').count(), 0);
-        assert.equal(await page.locator('.unchanged-list li').count(), 5);
+        assert.equal(await page.locator('.row').count(), 5);
+        assert.equal(await page.locator('.unchanged-list li').count(), 0); // all have a snapshot
+        await run('switch on'); // the Stories group lists unchanged stories too
+        assert.match(await text('#story-title'), /UI\/Switch › On/);
       });
 
       it('marks stories as viewed, for this browser only', async () => {
@@ -444,7 +529,7 @@ describe('capture → diff → reports', () => {
         assert.equal(await text('#progress-text'), '1 of 9 viewed');
         assert.match(await text('.row[aria-current="true"] .sub'), /^Viewed · dark/);
         await page.keyboard.press('n'); // the next one that is not viewed
-        assert.equal(await text('#position'), '2 of 9');
+        assert.equal(await text('#position'), '2 of 14');
         await page.locator('#viewed').click();
         assert.equal(await page.locator('.row[data-viewed]').count(), 2);
 
@@ -487,7 +572,8 @@ describe('capture → diff → reports', () => {
         assert.equal(await stage.locator('iframe').count(), 2);
         assert.equal(await stage.locator('img').count(), 0);
         for (const frame of await stage.locator('iframe').all()) {
-          assert.equal(await frame.getAttribute('sandbox'), '');
+          assert.equal(await frame.getAttribute('sandbox'), 'allow-same-origin'); // and never allow-scripts
+          assert.equal(await frame.getAttribute('scrolling'), 'no');
           const doc = (await frame.getAttribute('srcdoc'))!;
           assert.ok(doc.length > 0);
           assert.doesNotMatch(doc, /<script/i);
@@ -513,6 +599,62 @@ describe('capture → diff → reports', () => {
         await page.reload();
         assert.equal(await pressed('#rendered'), 'false');
         await page.evaluate(() => localStorage.removeItem('storydiff-rendered'));
+      });
+
+      it('fits every rendered frame to its whole story, without scrollbars', async () => {
+        // Ghost sticks 60px out below its 40px box.
+        await page.goto(`file://${file}#button--ghost__light`);
+        await page.reload();
+        const frame = page.locator('#stage iframe');
+        assert.equal(await frame.count(), 1);
+        await page.waitForFunction(() => (document.querySelector('#stage iframe') as HTMLElement).offsetHeight >= 100);
+        for (const which of ['#button--ghost__light', '#card--default__light:swipe', '#card--default__light:overlay', '#card--default__light']) {
+          await page.goto(`file://${file}${which}`);
+          await page.reload();
+          for (const el of await page.locator('#stage iframe').elementHandles()) {
+            const inner = (await el.contentFrame())!;
+            await inner.waitForLoadState('load');
+            const m = await inner.evaluate(() => {
+              const d = document.documentElement;
+              return { sw: d.scrollWidth, cw: d.clientWidth, sh: d.scrollHeight, ch: d.clientHeight, bh: document.body.scrollHeight, bw: document.body.scrollWidth };
+            });
+            const box = await el.evaluate((f) => ({ w: (f as HTMLElement).offsetWidth, h: (f as HTMLElement).offsetHeight }));
+            assert.ok(m.sh <= m.ch && m.sw <= m.cw, `${which} scrolls: ${JSON.stringify(m)}`);
+            assert.ok(box.w >= Math.max(m.sw, m.bw) && box.h >= Math.max(m.sh, m.bh), `${which} frame ${JSON.stringify(box)} < content ${JSON.stringify(m)}`);
+          }
+        }
+        // The canvas grew with the frame, and the swipe still clips at half of it.
+        await page.goto(`file://${file}#button--ghost__light`);
+        await page.reload();
+        await page.waitForFunction(() => (document.querySelector('#stage .canvas') as HTMLElement).offsetHeight >= 100);
+        await page.goto(`file://${file}#card--default__light:swipe`);
+        await page.reload();
+        const swipe = await page.locator('#stage .layer-after').evaluate((el) => ({ clip: (el as HTMLElement).style.clipPath, canvas: (el.parentElement as HTMLElement).offsetWidth }));
+        assert.equal(swipe.clip, `inset(0px 0px 0px ${swipe.canvas / 2}px)`);
+      });
+
+      it('shows every unchanged story, rendered, without screenshots or a Viewed button', async () => {
+        await page.goto(`file://${file}`);
+        await page.reload();
+        await page.click('#tally button[data-status="unchanged"]');
+        assert.equal(await page.locator('.row').count(), 5);
+        assert.equal(await page.locator('.row[data-status="unchanged"] img').count(), 0); // a placeholder, not a thumbnail
+        assert.equal(await text('#position'), '1 of 5');
+        assert.match(await text('#story-facts'), /Unchanged/);
+        assert.equal(await page.locator('#stage iframe').count(), 1);
+        assert.equal(await page.locator('#stage img').count(), 0);
+        assert.equal(await page.locator('#viewed').isHidden(), true);
+        assert.equal(await page.locator('#modes').isHidden(), true);
+        assert.equal(await page.locator('#rendered').getAttribute('aria-disabled'), 'true');
+        assert.match((await page.locator('#rendered').getAttribute('data-tip'))!, /No screenshot is kept for unchanged stories/);
+        const first = page.url();
+        await page.keyboard.press('r'); // nothing to switch to
+        assert.equal(await page.locator('#stage iframe').count(), 1);
+        await page.keyboard.press('j');
+        assert.equal(await text('#position'), '2 of 5');
+        assert.notEqual(page.url(), first);
+        assert.equal(await page.locator('#stage iframe').count(), 1);
+        assert.equal(await text('#progress-text'), '0 of 9 viewed'); // progress is for what changed
       });
 
       it('reopens on the story and mode in the link', async () => {

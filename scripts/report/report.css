@@ -83,7 +83,7 @@
 [data-status="unchanged"] { --tone: var(--unchanged); --tone-container: var(--unchanged-container); }
 
 * { box-sizing: border-box; }
-html, body { height: 100%; overflow: hidden; }
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 body {
   margin: 0;
   background:
@@ -348,7 +348,9 @@ kbd { font: 500 11px/1 var(--mono); padding: 4px 6px; border-radius: 6px; color:
 .stage.crisp .canvas img { image-rendering: pixelated; }
 /* A rendered story: a sandboxed frame the size of the story. It takes pointer events (hover works), except while Space is held. */
 .canvas iframe { position: absolute; left: 0; top: 0; display: block; max-width: none; border: 0; background: transparent; color-scheme: normal; }
-.stage.panning .canvas iframe { pointer-events: none; }
+.stage.panning .canvas iframe, .stage.touching .canvas iframe { pointer-events: none; }
+/* A frame would swallow touches, and there is no hover on a touch screen: the stage takes them. */
+@media (pointer: coarse) { .canvas iframe { pointer-events: none; } }
 .pane-label {
   position: absolute;
   top: 12px;
@@ -444,31 +446,59 @@ kbd { font: 500 11px/1 var(--mono); padding: 4px 6px; border-radius: 6px; color:
 .tooltip-note { margin-top: 2px; font-size: 11.5px; font-weight: 400; opacity: 0.7; }
 .viewed-button kbd { padding: 2px 5px; background: color-mix(in oklch, currentColor 12%, transparent); color: inherit; opacity: 0.6; }
 
-/* ---- narrow screens: the list becomes a drawer ---- */
-@media (max-width: 860px) {
-  .app { grid-template-columns: minmax(0, 1fr); padding: 8px; }
+/* ---- narrow or short screens (a phone upright or on its side): the list becomes a drawer ---- */
+@media (max-width: 860px), (max-height: 500px) {
+  /* Edge to edge: the phone's screen is the panel. */
+  /* The safe-area insets keep it clear of a notch, a side cutout and the home indicator. */
+  .app { grid-template-columns: minmax(0, 1fr); padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); gap: 0; }
+  .detail { border-radius: 0; }
   .icon-button.only-narrow { display: inline-grid; }
   #focus { display: none; }
   .viewed-button kbd { display: none; }
-  .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 10; width: min(360px, 90vw); padding: 16px; border-radius: 0 28px 28px 0; background: var(--surface-low); box-shadow: 0 0 0 100vmax transparent; transform: translateX(-104%); }
+  .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 10; width: min(360px, 90vw); padding: 16px 16px 16px calc(16px + env(safe-area-inset-left)); border-radius: 0 28px 28px 0; background: var(--surface-low); box-shadow: 0 0 0 100vmax transparent; transform: translateX(-104%); }
   .app.list-open .sidebar { transform: none; box-shadow: 0 0 0 100vmax var(--scrim); }
-  .detail-head, .toolbar, .detail-foot { padding-left: 16px; padding-right: 16px; }
+  .detail-head { padding: 10px 12px 6px; }
+  .toolbar { padding: 0 12px 8px; }
+  .detail-foot { min-height: 0; padding: 10px 12px; }
   .detail-title h2 { font-size: 20px; }
   .position { display: none; }
   .detail-head { flex-wrap: wrap; }
-  .detail-title { flex-basis: 60%; }
+  .detail-title { flex: 1 1 calc(100% - 64px); min-width: 0; } /* the buttons go to the next row */
+  /* The facts stay on one line and scroll sideways, so the stage keeps the height. */
+  .facts { flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+  .facts::-webkit-scrollbar { display: none; }
   .pager { margin-left: auto; }
   .toolbar > * { max-width: 100%; }
   .toolbar-end { margin-left: 0; }
   .segmented { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
   .segmented button { padding: 0 14px; }
   .approve code { font-size: 12px; }
-  .stage { margin: 0 8px; }
+  .stage { margin: 0; border-radius: 0; }
+  .detail.no-foot .stage { margin-bottom: 0; }
   .stage.side { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
-  .stage.side .pane:first-child { border-radius: 24px 24px 8px 8px; }
-  .stage.side .pane:last-child { border-radius: 8px 8px 24px 24px; }
+  .stage.side .pane:first-child, .stage.side .pane:last-child, .pane { border-radius: 0; }
   .blend input { width: 140px; }
   .approve { margin-left: 0; }
+}
+
+/* A phone on its side: little height, so the header, toolbar and footer each become one slim row. */
+@media (max-height: 500px) {
+  .detail-head { flex-wrap: nowrap; gap: 8px; padding: 6px 12px 4px; }
+  .detail-title { flex: 1 1 0; min-width: 0; }
+  .detail-title h2 { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .facts { flex-wrap: nowrap; margin-top: 2px; overflow-x: auto; font-size: 12px; white-space: nowrap; scrollbar-width: none; }
+  .facts .status { padding: 1px 10px 1px 6px; }
+  .pager { flex: none; }
+  .toolbar { flex-wrap: nowrap; gap: 8px; padding: 0 12px 6px; overflow-x: auto; scrollbar-width: none; }
+  .toolbar > * { flex: none; max-width: none; }
+  .icon-button, .segmented button, .zoom-value { height: 36px; }
+  .icon-button { width: 36px; }
+  .segmented button { padding: 0 12px; }
+  .text-button { height: 32px; padding: 0 14px; }
+  .viewed-button { margin-right: 0; }
+  .detail-foot { flex-wrap: nowrap; gap: 12px; min-height: 0; padding: 4px 12px; overflow-x: auto; }
+  .detail-foot > * { flex: none; }
+  .progress { padding-bottom: 6px; }
 }
 
 /* ---- motion: everything that changes shape does it on the spring ---- */
@@ -490,3 +520,8 @@ kbd { font: 500 11px/1 var(--mono); padding: 4px 6px; border-radius: 6px; color:
 @keyframes turn { to { rotate: 360deg; } }
 @keyframes rise { from { opacity: 0; translate: 0 16px; scale: 0.96; } }
 @keyframes settle { from { opacity: 0.4; scale: 0.985; } }
+
+/* ---- stories without a screenshot (unchanged): a placeholder where the thumbnail would be ---- */
+.row .thumb-empty { display: grid; place-items: center; }
+.row .thumb-empty .shape { --size: 26px; opacity: 0.45; }
+.icon-button[aria-disabled="true"] { opacity: 0.5; cursor: default; }

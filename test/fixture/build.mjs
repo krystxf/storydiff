@@ -3,8 +3,9 @@
 //
 // Each story is a solid box, so screenshots are identical on every OS and the expected
 // pixel counts in the tests are exact:
-//   { id, title, name, width, height, color, darkColor?, dot? }
+//   { id, title, name, width, height, color, darkColor?, dot?, overflow? }
 // `dot` adds a dot×dot px mark in the corner (a change too small to report).
+// `overflow` adds a child that sticks out below the box by that many px (outside the screenshot).
 import fs from 'node:fs';
 
 const stories = JSON.parse(fs.readFileSync('stories.json', 'utf8'));
@@ -29,6 +30,12 @@ const story = stories.find((s) => s.id === query.get('id'));
 const dark = (query.get('globals') || '').includes('theme:dark');
 const box = document.createElement('div');
 box.style.cssText = 'position:relative;width:' + story.width + 'px;height:' + story.height + 'px;background:' + (dark ? story.darkColor || story.color : story.color);
+if (story.overflow) {
+  // A child that sticks out below the box: content larger than the story root's own box.
+  const out = document.createElement('div');
+  out.style.cssText = 'position:absolute;left:0;top:' + story.height + 'px;width:50px;height:' + story.overflow + 'px;background:#000';
+  box.append(out);
+}
 if (story.dot) {
   const dot = document.createElement('div');
   dot.style.cssText = 'position:absolute;left:0;top:0;width:' + story.dot + 'px;height:' + story.dot + 'px;background:#000';

@@ -88,7 +88,8 @@ for (const k of keys) {
     writePng(diff, path.join(outDir, dfile));
     items.push({ ...stub, status: 'changed', diffPixels, ratio, sizeChanged, images: { before, after, diff: dfile }, ...snapshotsOf(k, b, h) });
   } else {
-    items.push({ ...stub, status: 'unchanged', diffPixels, ratio });
+    // No images, which is the size saved; the snapshot is small (its CSS is shared) and lets the report show the story.
+    items.push({ ...stub, status: 'unchanged', diffPixels, ratio, ...snapshotsOf(k, undefined, h) });
   }
 }
 
