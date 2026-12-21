@@ -10,7 +10,7 @@
 //      HEAD_SHA (commit the status attaches to; falls back to COMMIT_SHA)
 //      GITHUB_SERVER_URL, REPORT, DRY_RUN=1
 import fs from 'node:fs';
-import type { Report, ReportItem } from './lib.mts';
+import type { Report, ReportItem } from './lib.ts';
 
 const token = process.env.GITHUB_TOKEN;
 const repo = process.env.GITHUB_REPOSITORY;

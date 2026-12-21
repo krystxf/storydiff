@@ -359,32 +359,33 @@ The repository is an npm workspace run with [Turborepo](https://turborepo.com):
 
 | Path | What |
 |---|---|
-| `/` (`action.yml`, `scripts/`) | The web action and the `storydiff-cli` npm package. |
+| `/` (`action.yml`) | The web action. It runs the scripts of `packages/cli` from the checkout and installs only that package's dependencies. |
 | `ios/`, `android/`, `react-native/` | The other actions. Each installs from its own lockfile at run time, so they are not workspace members. |
 | `apps/github-pages` | The website (Astro, Tailwind CSS), published to GitHub Pages. |
+| `packages/cli` | The `storydiff-cli` npm package and the web action's scripts (`src/`), its end-to-end tests (`test/`; `test/react` is a real React Storybook used as a fixture) and the report's live preview (`dev/`). |
 | `packages/ui` | The design shared by the report and the website: color tokens, film grain, shapes (plain CSS and JS). |
-| `test/` | End-to-end tests; `test/react` is a real React Storybook used as a fixture. |
 
 ```sh
 npm ci && npx playwright install chromium
 npm run check       # type check, test and build everything, cached by Turborepo
 npm test            # end-to-end: a fixture Storybook through capture, diff, the reports and the CLI
-(cd test/react && npm ci) && npm run test:react   # the same scripts on a real React Storybook
+(cd packages/cli/test/react && npm ci) && npm run test:react   # the same scripts on a real React Storybook
+npm run report:dev  # the report viewer with live reload, on the sample report (npm run demo -w @storydiff/github-pages)
 npm run site:dev    # the website at http://localhost:4321/storydiff/
 ```
 
-The report page is plain HTML, CSS and JavaScript in [`scripts/report/`](scripts/report), inlined
-into one file by `scripts/html-report.mts`; there is no build step.
+The report page is plain HTML, CSS and JavaScript in [`packages/cli/src/report/`](packages/cli/src/report),
+inlined into one file by `packages/cli/src/html-report.ts`; there is no build step.
 
-The tests in [`test/`](test) build a small fixture Storybook of solid-color components, so the
-expected screenshots and pixel counts are exact on every OS.
+The tests in [`packages/cli/test/`](packages/cli/test) build a small fixture Storybook of
+solid-color components, so the expected screenshots and pixel counts are exact on every OS.
 
 On pull requests, the `Action self-test` workflow also runs the web action itself (`uses: ./`)
 on that React Storybook and checks the comment, the status and the uploads it produced. It
 needs a `STORYDIFF_ATTACHMENT_TOKEN` secret in this repository and is skipped without one.
 
 The website's home page embeds a sample report. `npm run site:build` makes it by running the
-real scripts on `test/react`, so it needs Chromium too.
+real scripts on `packages/cli/test/react`, so it needs Chromium too.
 
 ## Demo
 

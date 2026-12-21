@@ -1,15 +1,15 @@
 name: Publish to npm
 
-# Publishes storydiff-cli when the version in package.json on main is not on npm yet.
-# To release: bump "version" in package.json and merge. CI never changes the version itself, and
-# it refuses to publish anything outside 0.x.x (see the guard below).
+# Publishes storydiff-cli (packages/cli) when the version in packages/cli/package.json on main is
+# not on npm yet. To release: bump "version" in packages/cli/package.json and merge. CI never
+# changes the version itself, and it refuses to publish anything outside 0.x.x (see the guard below).
 #
 # Authenticates with npm trusted publishing (OIDC), so there is no token to store. On npmjs.com
 # the package's trusted publisher must be this repository and this file name (publish.yml).
 on:
   push:
     branches: [main]
-    paths: [package.json]
+    paths: [packages/cli/package.json]
   workflow_dispatch:
 
 permissions:
@@ -32,12 +32,12 @@ jobs:
       - name: Check whether this version is already published
         id: version
         run: |
-          name="$(node -p "require('./package.json').name")"
-          version="$(node -p "require('./package.json').version")"
+          name="$(node -p "require('./packages/cli/package.json').name")"
+          version="$(node -p "require('./packages/cli/package.json').version")"
           # The package stays on 0.x.x until the maintainer decides otherwise. A 1.0.0 or later
           # is a deliberate step: remove this guard in the same change that makes it.
           if [[ ! "$version" =~ ^0\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error file=package.json::Refusing to publish $name@$version: the version must stay 0.x.x."
+            echo "::error file=packages/cli/package.json::Refusing to publish $name@$version: the version must stay 0.x.x."
             exit 1
           fi
           if npm view "$name@$version" version >/dev/null 2>&1; then
@@ -56,10 +56,12 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Type check
         if: steps.version.outputs.publish == 'true'
-        run: npm run typecheck
+        run: npm run typecheck --workspace storydiff-cli
       - name: Test
         if: steps.version.outputs.publish == 'true'
-        run: bash scripts/install-chromium.sh && npm test
-      - name: Publish # prepack builds dist/
+        run: bash packages/cli/src/install-chromium.sh && npm test --workspace storydiff-cli
+      # The workspace package, not the private repository root. prepack builds packages/cli/dist/,
+      # and "repository.directory" in its package.json points the provenance at packages/cli.
+      - name: Publish
         if: steps.version.outputs.publish == 'true'
-        run: npm publish --access public
+        run: npm publish --workspace storydiff-cli --access public

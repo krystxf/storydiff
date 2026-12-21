@@ -1,57 +1,25 @@
 {
-  "name": "storydiff-cli",
-  "version": "0.3.0",
-  "description": "Visual regression for Storybook: a local preview CLI and the scripts behind the Storydiff GitHub Action.",
+  "name": "storydiff-monorepo",
+  "private": true,
+  "description": "The Storydiff repository: the GitHub Actions, the storydiff-cli npm package (packages/cli) and the website (apps/github-pages).",
   "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/krystxf/storydiff.git"
-  },
-  "keywords": [
-    "storybook",
-    "visual-regression",
-    "screenshot",
-    "diff",
-    "cli"
-  ],
-  "bin": {
-    "storydiff": "dist/cli.mjs"
-  },
-  "files": [
-    "dist"
-  ],
-  "engines": {
-    "node": ">=20.11"
-  },
   "packageManager": "npm@10.9.9",
   "workspaces": [
     "apps/*",
-    "packages/*"
+    "packages/ui",
+    "packages/cli"
   ],
   "scripts": {
-    "typecheck": "tsc",
-    "test": "node --disable-warning=ExperimentalWarning --test \"test/*.test.mts\"",
-    "test:react": "node --disable-warning=ExperimentalWarning --test test/react/storybook.test.mts",
-    "build": "rm -rf dist && tsc -p tsconfig.build.json && cp -R scripts/report dist/report && mkdir dist/ui && cp packages/ui/tokens.css packages/ui/grain.css packages/ui/wordmark.css packages/ui/shapes.js dist/ui/ && chmod +x dist/cli.mjs",
-    "prepack": "npm run build",
+    "typecheck": "npm run typecheck -w storydiff-cli",
+    "test": "npm test -w storydiff-cli",
+    "test:react": "npm run test:react -w storydiff-cli",
+    "build": "npm run build -w storydiff-cli",
     "check": "turbo run typecheck test build",
-    "report:dev": "node dev/report-server.mjs",
+    "report:dev": "npm run report:dev -w storydiff-cli --",
     "site:dev": "turbo run dev --filter=@storydiff/github-pages",
     "site:build": "turbo run build --filter=@storydiff/github-pages"
   },
-  "dependencies": {
-    "@axe-core/playwright": "^4.14.1",
-    "pixelmatch": "^7.2.0",
-    "playwright": "^1.61.0",
-    "pngjs": "^7.0.0"
-  },
   "devDependencies": {
-    "@types/node": "^25.9.3",
-    "@types/pngjs": "^6.0.5",
-    "turbo": "^2.11.17",
-    "typescript": "^6.0.3"
-  },
-  "optionalDependencies": {
-    "sharp": "^0.35.6"
+    "turbo": "^2.11.17"
   }
 }

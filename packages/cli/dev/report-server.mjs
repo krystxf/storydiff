@@ -1,22 +1,25 @@
 // A live preview of the report viewer while working on it.
 //
-//   npm run report:dev -- --from <a report .html> [--port 5178] [--templates scripts/report]
+//   npm run report:dev -- --from <a report .html> [--port 5178] [--templates packages/cli/src/report]
 //
 // It takes the data out of an existing report (any storydiff-report.html: an artifact from a pull
-// request, the sample on the site) and serves it with the current scripts/report/report.html, .css
+// request, the sample on the site) and serves it with the current src/report/report.html, .css
 // and .js. Saving one of those files reloads the page. Nothing is captured or diffed here.
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { reportCss, reportJs } from '../scripts/ui.mts';
+import { reportCss, reportJs } from '../src/ui.ts';
 
-const repo = path.resolve(import.meta.dirname, '..');
+const cli = path.resolve(import.meta.dirname, '..');
+const repo = path.resolve(cli, '..', '..');
+// Relative paths are taken from where `npm run` was typed (npm runs this from packages/cli).
+const cwd = process.env.INIT_CWD ?? process.cwd();
 const { values } = parseArgs({
-  options: { from: { type: 'string' }, port: { type: 'string', default: '5178' }, templates: { type: 'string', default: path.join(repo, 'scripts', 'report') } },
+  options: { from: { type: 'string' }, port: { type: 'string', default: '5178' }, templates: { type: 'string', default: path.join(cli, 'src', 'report') } },
 });
-const from = path.resolve(values.from ?? path.join(repo, 'apps', 'github-pages', 'public', 'demo', 'index.html'));
-const templates = path.resolve(values.templates);
+const from = path.resolve(cwd, values.from ?? path.join(repo, 'apps', 'github-pages', 'public', 'demo', 'index.html'));
+const templates = path.resolve(cwd, values.templates);
 if (!fs.existsSync(from)) {
   console.error(`No report at ${from}. Pass --from <storydiff-report.html>, or build the sample: npm run demo -w @storydiff/github-pages`);
   process.exit(1);

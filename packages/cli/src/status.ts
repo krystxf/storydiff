@@ -1,7 +1,7 @@
 // Show progress in the `storydiff` commit status while the job runs.
-// evaluate.mts replaces it with the final success/failure status.
+// evaluate.ts replaces it with the final success/failure status.
 //
-// CLI:  node status.mts <pending|error> "<description>"
+// CLI:  node status.ts <pending|error> "<description>"
 // Env:  STATUS_TOKEN, GITHUB_REPOSITORY, HEAD_SHA   (silently skipped when missing)
 //       GITHUB_SERVER_URL, GITHUB_RUN_ID            (link the status to the running job)
 // No dependencies, so it can run before the action's npm install.
@@ -41,6 +41,6 @@ export async function setProgress(state: 'pending' | 'error', description: strin
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [state, description] = process.argv.slice(2);
-  if (state !== 'pending' && state !== 'error') throw new Error('Usage: status.mts <pending|error> "<description>"');
+  if (state !== 'pending' && state !== 'error') throw new Error('Usage: status.ts <pending|error> "<description>"');
   await setProgress(state, description ?? '');
 }

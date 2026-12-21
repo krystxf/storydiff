@@ -1,6 +1,6 @@
 // Screenshot every Storybook story (per theme) from a built `storybook-static` dir.
 //
-//   node capture.mts --static <storybook-static> --out <dir> [--themes light,dark] [--concurrency 4] [--no-a11y]
+//   node capture.ts --static <storybook-static> --out <dir> [--themes light,dark] [--concurrency 4] [--no-a11y]
 //
 // Writes <out>/<storyId>__<theme>.png and <out>/manifest.json.
 import fs from 'node:fs';
@@ -9,7 +9,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { chromium } from 'playwright';
 import { AxeBuilder } from '@axe-core/playwright';
-import { listStories, ensureDir, safe, parseArgs, type ManifestEntry, type Snapshot, type A11yRule, type A11yResults } from './lib.mts';
+import { listStories, ensureDir, safe, parseArgs, type ManifestEntry, type Snapshot, type A11yRule, type A11yResults } from './lib.ts';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript',
@@ -249,7 +249,7 @@ const a11yOn = !args['no-a11y'] && String(process.env.STORYDIFF_A11Y ?? 'true').
 const concurrency = parseInt(String(args.concurrency ?? '4'), 10);
 
 if (!staticDir || !outDir) {
-  console.error('Usage: capture.mts --static <dir> --out <dir> [--themes light,dark]');
+  console.error('Usage: capture.ts --static <dir> --out <dir> [--themes light,dark]');
   process.exit(1);
 }
 

@@ -1,6 +1,6 @@
 // Material's shapes as CSS polygons with the same number of points, so that one can morph into
 // another. Plain ESM, no dependencies: the website imports it, and the report inlines it (its
-// `export` keywords are stripped, see scripts/ui.mts), so keep it to declarations and
+// `export` keywords are stripped, see packages/cli/src/ui.ts), so keep it to declarations and
 // `export const`/`export function`.
 
 /** Every polygon has this many points: CSS only morphs between lists of the same length. */

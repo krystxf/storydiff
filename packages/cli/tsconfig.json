@@ -1,6 +1,6 @@
 {
   // Type-check only — the scripts run via Node's native type stripping, so we keep the
-  // `.mts` import extensions (allowImportingTsExtensions) and never emit.
+  // `.ts` import extensions (allowImportingTsExtensions) and never emit.
   "compilerOptions": {
     "target": "ES2023",
     "lib": ["ES2023", "DOM"],
@@ -14,5 +14,5 @@
     "forceConsistentCasingInFileNames": true,
     "types": ["node"]
   },
-  "include": ["scripts/**/*.mts", "test/**/*.mts"]
+  "include": ["src/**/*.ts", "test/*.ts", "test/action/*.ts", "test/react/*.ts"]
 }
