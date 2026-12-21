@@ -85,16 +85,31 @@ approved.
 
 Each run also uploads `storydiff-report.html` as a workflow artifact, linked from the report
 comment and the run summary. It is one self-contained file: a story list next to a compare
-view with side by side, swipe, overlay with opacity and the differences, zoom and pan, and a
+view. The list is a tree like Storybook's (folder, component, story); click a heading to collapse
+or expand it (the choice is kept in your browser), and the folders in a story's title are buttons that
+scroll the list to them. Each story has one row, however many themes it was captured in; pick the
+theme in the select above the story (or press <kbd>T</kbd>), and <kbd>J</kbd>/<kbd>K</kbd> step between stories keeping the
+theme. The header shows the result, how many pixels differ and the accessibility issues, and the
+canvas takes the story's own page background. The compare view has **2 up** (key <kbd>1</kbd>, before on the left, after on the right), **1 up**
+(<kbd>2</kbd>, only the new version; hold <kbd>B</kbd> to see the old one), **Swipe** (<kbd>3</kbd>)
+and **Overlay** with opacity (<kbd>4</kbd>), a story opens at actual size (100%, never scaled up) and scrolls when it is larger than the pane, with
+scrollbars; zoom in to 200% or 400% with <kbd>+</kbd>, or out to **Fit** (offered only for a story larger than
+the pane) with <kbd>−</kbd>, and back to 100% with <kbd>0</kbd>; and a
 command menu (<kbd>⌘K</kbd> / <kbd>Ctrl K</kbd>) to filter, switch views and jump to a story.
 
-- **Viewed marks.** Press <kbd>V</kbd> to mark a story as viewed and <kbd>N</kbd> for the next one
-  you have not. The marks are a private note: they are kept in your browser's storage, sent
+- **Diff, Focus and Flash.** Three buttons above the new version, like Chromatic's. **Diff**
+  (<kbd>D</kbd>, on by default and remembered) paints the changed pixels in bright green over the
+  new version. **Focus** (<kbd>X</kbd>, crosshair) dims everything except the areas that changed.
+  **Flash** (<kbd>S</kbd>, lightning) alternates the highlight between green and purple, about five
+  times a second (once a second with reduced motion), and turns Diff on. They apply to changed
+  stories in every view.
+- **Viewed marks.** Press <kbd>V</kbd> to mark a capture (a story in one theme) as viewed and <kbd>N</kbd> for the next one
+  you have not. A row counts as viewed when every theme that changed is. The marks are a private note: they are kept in your browser's storage, sent
   nowhere, and approve nothing. A mark ends when the story changes again.
 - **Rendered stories.** Every story, unchanged ones included, is shown as the real component: a
   static snapshot of its DOM and CSS (fonts and images inlined), crisp at any zoom, with
   selectable text and `:hover` styles. No JavaScript runs in it. The screenshots and the pixel
-  diff are still what is checked and approved; the Differences view shows that diff.
+  diff are still what is checked and approved; the Diff button shows that diff over the new version.
 - **Size.** The screenshots are embedded as lossless WebP, about half the size of the PNGs with
   the same pixels. This uses the optional `sharp` package; without it the report keeps PNG.
 

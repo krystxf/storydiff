@@ -17,7 +17,7 @@
 <div class="app" id="app">
   <aside class="sidebar" aria-label="Stories">
     <header class="brand">
-      <h1>Storydiff</h1>
+      <h1>storydiff</h1>
       <p class="meta" id="meta"></p>
     </header>
 
@@ -66,11 +66,29 @@
     <div class="toolbar" id="toolbar">
       <div class="segmented" id="modes" role="group" aria-label="How to compare"></div>
       <div class="toolbar-end">
+        <div class="theme-field" id="theme-field" hidden>
+          <button type="button" id="themes" aria-haspopup="listbox" aria-expanded="false" aria-controls="theme-menu" data-tip="Theme" data-keys="T">
+            <span id="theme-label"></span>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+          </button>
+          <div class="menu" id="theme-menu" role="listbox" aria-label="Theme" tabindex="-1" hidden></div>
+        </div>
+        <div class="diff-controls" role="group" aria-label="Show the changes">
+          <button type="button" class="icon-button diff-pill" id="diff-toggle" aria-pressed="true" data-tip="Show the changed pixels" data-keys="D">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="1.8" width="8.4" height="8.4" rx="2"/><path d="M13.2 6v5.2a2 2 0 0 1-2 2H6"/></svg><span>Diff</span>
+          </button>
+          <button type="button" class="icon-button" id="diff-focus" aria-pressed="false" aria-label="Focus on the changes" data-tip="Focus on the changes" data-keys="X">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4"/><path d="M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3"/></svg>
+          </button>
+          <button type="button" class="icon-button" id="diff-flash" aria-pressed="false" aria-label="Flash the changes" data-tip="Flash the changes" data-keys="S">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.2 1.5 3.6 9h4l-.8 5.5L12.4 7h-4z"/></svg>
+          </button>
+        </div>
         <div class="zoom" role="group" aria-label="Zoom">
           <button type="button" class="icon-button" id="zoom-out" aria-label="Zoom out" data-tip="Zoom out" data-keys="−">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10"/></svg>
           </button>
-          <button type="button" class="zoom-value" id="zoom-value" data-tip="Fit to the window" data-keys="0"></button>
+          <button type="button" class="zoom-value" id="zoom-value" data-tip="Actual size" data-keys="0"></button>
           <button type="button" class="icon-button" id="zoom-in" aria-label="Zoom in" data-tip="Zoom in" data-keys="+">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M8 3v10"/></svg>
           </button>
