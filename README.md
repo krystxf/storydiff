@@ -146,12 +146,158 @@ The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on
 | `--no-cache` | | Rebuild the base screenshots even if that commit was captured before. |
 | `--no-open` | | Do not open the report in the browser. |
 | `--fail-on-changes` | | Exit with code 1 when stories changed. |
+| `--review` | | Wait until every change is approved or rejected in the report; exit 0 if all are approved, 1 otherwise. See [Review before you open a pull request](#review-before-you-open-a-pull-request). |
+| `--port <n>` | a free port | Port of the `--review` server (127.0.0.1 only). |
+| `--timeout <minutes>` | none | With `--review`: exit 1 when this long has passed. |
+| `--clear-approvals` | | Forget the saved approvals of this repository and exit. |
+| `--json` | | Print one JSON object with the result as the last line of stdout; everything else goes to stderr. See [For coding agents](#for-coding-agents). |
+| `--no-focus` | | With `--review` on macOS, do not bring the terminal back to the front at the end. |
 
 The base is built in a temporary git worktree, so your files are never touched. It reuses your
 installed `node_modules` through symlinks; if the base commit needs different dependencies, pass
 `--base-install "pnpm install --frozen-lockfile"`. Base screenshots are cached per commit, so
 later runs only rebuild your working tree. Local screenshots can differ slightly from the ones
 CI takes on Linux (fonts, antialiasing), so compare local runs with local runs.
+
+### Review before you open a pull request
+
+`--review` turns the report into a checklist you (or a coding agent) work through before you mark
+a pull request as ready. Run it where you build Storybook:
+
+```sh
+npx storydiff-cli --review
+```
+
+It compares your working tree with the default branch, which is what the pull request will show,
+serves the report on `127.0.0.1` (a free port, or `--port`), opens it in your browser and waits.
+Decide each changed, added and removed story on its own. A story is captured once per theme, and
+each theme is a decision of its own: the buttons act on the theme on screen, and the theme menu
+marks the themes still to decide with a dot (red for a rejected one).
+
+- **Approve** (key `V`) accepts the change. "Approve all" approves every change that is still
+  undecided.
+- **Reject** (key `R`) opens a dialog for what is wrong. The reason is optional. Pressing the
+  button again on a rejected change lets you edit the reason or withdraw the rejection.
+- After each decision the report moves on to the next undecided change: the story's other theme
+  first, then the next story. `N` goes to the next undecided change at any time.
+- In the list a story reads **Approved** once all its themes are approved, and **Rejected** as soon
+  as one is rejected. The counts (`3 of 9 decided`) are of changes, one per story and theme.
+
+The command ends when every change is approved (exit code **0**, it prints `All N changes
+approved` and the list of approvals), or when you press **Submit review**. Submit works at any
+time; if some stories are undecided, a dialog asks first and reports them as not reviewed. Rejecting
+the last story does not end the review, so you can still change a decision or a reason. After a
+submit with anything rejected or not reviewed the exit code is **1** and everything is printed to
+stderr:
+
+```
+storydiff: review submitted: 11 approved, 2 rejected, 1 not reviewed
+
+Rejected:
+  ✗ UI/Badge › With Icon (dark)
+      The icon is cut off on the right.
+  ✗ UI/Card › Default (dark)
+      (no reason given)
+
+Not reviewed:
+  ? UI/Switch › On (light)
+
+Approved:
+  ✓ UI/Badge › Default (dark)
+  …
+
+Fix the rejected changes and run again. Approved changes stay approved; rejected and unreviewed ones are asked again.
+```
+
+When the review is over, the page turns into a plain "you can close this tab" screen. On macOS the
+terminal is brought back to the front (`--no-focus` or `STORYDIFF_NO_FOCUS=1` turns that off).
+Ctrl+C, SIGTERM or `--timeout <minutes>` while stories are undecided also exit 1, with the same
+sections. With nothing to review it prints `Nothing to review` and exits 0. It needs no terminal.
+
+Approvals are saved in `<temp folder>/storydiff/<id of the repository>/approvals.json` (the path is
+printed). An approval covers exactly the pixels that were approved: run again with the same result
+and it passes without opening the browser (`All N changes were already approved`); a story that
+looks different again needs a new decision. Rejections are not carried over, but the last run's
+are written to `lastRejected` in that file (`key`, `title`, `name`, `theme`, `reason`, `at`) for
+tools to read. `npx storydiff-cli --clear-approvals` forgets everything.
+
+The server only answers requests for its own address and only changes decisions for requests that
+carry a random token of that run, so other websites open in your browser cannot approve anything.
+
+**Interactive stories.** Served by the CLI, the report can show the real stories instead of
+static snapshots: the play button (key `L`) in the toolbar switches between the two. A live story
+sits in the compare view as its snapshot does, at the snapshot's size and on its page background,
+with the Diff, Focus and Flash layers over it, in every mode and at every zoom. Only the outlines
+of accessibility issues need the snapshot, so they are not drawn on a live story. The built
+Storybooks of your working tree and of the base commit are served on a second local port (another
+origin than the report, so story code cannot reach the review). The base build is kept next to the
+cached screenshots (`.storydiff/cache/<commit>-<themes>/storybook`), which adds the size of one
+Storybook build per cached commit. In CI the report is a file and its stories stay static.
+
+### For coding agents
+
+Run `npx storydiff-cli --review --json` and wait for it (it blocks until a person has decided). With
+`--json`, stdout holds exactly one JSON object and everything else goes to stderr:
+
+```
+{
+  "version": 1,
+  "base": "<ref>@<sha>", "report": "<abs path>/storydiff-report.html", "reportJson": "<abs path>/report.json",
+  "totals": { "changed": 5, "added": 2, "removed": 2, "unchanged": 5 },
+  "changes": [ { "key", "title", "name", "theme", "status", "diffPixels", "ratio",
+                 "images": { "before", "after", "diff" } } ],   // absolute paths; changed, added, removed only
+  "a11y": { "stories": n, "violations": n, "new": n,
+            "issues": [ { "key", "title", "name", "theme", "rule", "impact", "help", "helpUrl", "isNew", "targets": [] } ] },
+  "review": { "result": "approved" | "rejected" | "incomplete" | "not-run",
+              "approved": [keys], "rejected": [ { "key", "title", "name", "theme", "reason" } ], "notReviewed": [keys] }
+}
+```
+
+`a11y` is left out with `--no-a11y`. `review.result` is `not-run` without `--review`, `approved` when
+everything is approved, `rejected` when a submitted review has rejections, and `incomplete` when it
+ended by a signal or timeout, or was submitted with stories not reviewed and none rejected. Exit
+codes: **0** all approved (or nothing to review); **1** rejected, incomplete, or `--fail-on-changes`
+with changes; other failures (a broken build, no git repository) exit 1 with a message on stderr and
+no JSON.
+
+On exit 1, read `review.rejected`, fix those stories and run again: approved changes stay approved,
+only the rest is asked about. `review.notReviewed` means the review is not done.
+
+### Agent skill
+
+The repository ships an agent skill, `skills/storydiff/SKILL.md`. It tells a coding agent to run `storydiff-cli --review --json` before a pull request is marked ready, wait for your review in the browser, and fix the components you reject.
+
+Install it into a project, or globally:
+
+```sh
+npx degit krystxf/storydiff/skills/storydiff .claude/skills/storydiff
+```
+
+or copy `skills/storydiff` into `~/.claude/skills/`. Other agents can be pointed at the same file.
+
+### As a git hook
+
+The same command works in a hook, because it needs no terminal. A **pre-push** hook is usually the
+better fit: every run builds Storybook and takes screenshots, so a pre-commit hook makes each
+commit take at least as long as your Storybook build does. In `.git/hooks/pre-push` (and `chmod +x`
+it):
+
+```sh
+#!/bin/sh
+exec npx storydiff-cli --review --build-command "npm run build-storybook"
+```
+
+To gate every commit instead, use `HEAD` as the base, which compares your working tree with the
+last commit (`.git/hooks/pre-commit`):
+
+```sh
+#!/bin/sh
+exec npx storydiff-cli HEAD --review --build-command "npm run build-storybook"
+```
+
+With [Husky](https://typicode.github.io/husky/) put the `npx` line in `.husky/pre-push` or
+`.husky/pre-commit`. A rejection makes the hook fail, so `git commit` or `git push` stops and the
+reasons are printed where the agent or you can read them. Skip a hook once with `--no-verify`.
 
 ## Approving / revoking
 
@@ -213,33 +359,34 @@ The repository is an npm workspace run with [Turborepo](https://turborepo.com):
 
 | Path | What |
 |---|---|
-| `/` (`action.yml`, `scripts/`) | The web action and the `storydiff-cli` npm package. |
+| `/` (`action.yml`) | The web action. It runs the scripts of `packages/cli` from the checkout and installs only that package's dependencies. |
 | `ios/`, `android/`, `react-native/` | The other actions: `action.yml`, the native libraries, and each platform's own `device.mts`, `capture.mts` and `capture-pr.sh` in `scripts/`. |
 | `packages/native-core` | The scripts the three native actions share: diff, the PR comment and status, image uploads, the head/base checkout and capture helpers. The actions install it from its own small lockfile at run time, so it is not a workspace member: `npm ci --prefix packages/native-core && npm test --prefix packages/native-core`. |
 | `apps/github-pages` | The website (Astro, Tailwind CSS), published to GitHub Pages. |
+| `packages/cli` | The `storydiff-cli` npm package and the web action's scripts (`src/`), its end-to-end tests (`test/`; `test/react` is a real React Storybook used as a fixture) and the report's live preview (`dev/`). |
 | `packages/ui` | The design shared by the report and the website: color tokens, film grain, shapes (plain CSS and JS). |
-| `test/` | End-to-end tests; `test/react` is a real React Storybook used as a fixture. |
 
 ```sh
 npm ci && npx playwright install chromium
 npm run check       # type check, test and build everything, cached by Turborepo
 npm test            # end-to-end: a fixture Storybook through capture, diff, the reports and the CLI
-(cd test/react && npm ci) && npm run test:react   # the same scripts on a real React Storybook
+(cd packages/cli/test/react && npm ci) && npm run test:react   # the same scripts on a real React Storybook
+npm run report:dev  # the report viewer with live reload, on the sample report (npm run demo -w @storydiff/github-pages)
 npm run site:dev    # the website at http://localhost:4321/storydiff/
 ```
 
-The report page is plain HTML, CSS and JavaScript in [`scripts/report/`](scripts/report), inlined
-into one file by `scripts/html-report.mts`; there is no build step.
+The report page is plain HTML, CSS and JavaScript in [`packages/cli/src/report/`](packages/cli/src/report),
+inlined into one file by `packages/cli/src/html-report.ts`; there is no build step.
 
-The tests in [`test/`](test) build a small fixture Storybook of solid-color components, so the
-expected screenshots and pixel counts are exact on every OS.
+The tests in [`packages/cli/test/`](packages/cli/test) build a small fixture Storybook of
+solid-color components, so the expected screenshots and pixel counts are exact on every OS.
 
 On pull requests, the `Action self-test` workflow also runs the web action itself (`uses: ./`)
 on that React Storybook and checks the comment, the status and the uploads it produced. It
 needs a `STORYDIFF_ATTACHMENT_TOKEN` secret in this repository and is skipped without one.
 
 The website's home page embeds a sample report. `npm run site:build` makes it by running the
-real scripts on `test/react`, so it needs Chromium too.
+real scripts on `packages/cli/test/react`, so it needs Chromium too.
 
 ## Demo
 

@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- The browser's own bar (Safari's, a phone's) takes the accent color. -->
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#d3d7f6">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#272a4b">
+<title>__TITLE__</title>
+<style>
+/*__CSS__*/
+</style>
+</head>
+<body>
+<noscript><p class="noscript">This report needs JavaScript to show the screenshots.</p></noscript>
+
+<div class="app" id="app">
+  <aside class="sidebar" aria-label="Stories">
+    <header class="brand">
+      <h1>storydiff</h1>
+      <p class="meta" id="meta"></p>
+    </header>
+
+    <div class="tally" id="tally" role="group" aria-label="Show stories by result"></div>
+
+    <div class="search">
+      <input type="search" id="search" name="storydiff-story-search" data-tip="Find a story" data-keys="/" placeholder="Find a story" aria-label="Find a story" autocomplete="off" spellcheck="false">
+      <button type="button" class="kbd-button" id="open-palette" aria-label="Open the command menu" data-tip="Command menu" data-keys="Ctrl K"><kbd id="palette-key">⌘K</kbd></button>
+    </div>
+
+    <div class="progress" id="progress" hidden>
+      <div class="progress-line">
+        <span id="progress-text"></span>
+        <button type="button" class="link-button" id="clear-viewed" hidden>Clear</button>
+      </div>
+      <div class="progress-bar" aria-hidden="true"><span id="progress-fill"></span><span id="progress-fill-rejected"></span></div>
+      <p class="progress-note" id="progress-note"></p>
+      <div class="review-actions" id="review-actions" hidden>
+        <button type="button" class="text-button" id="approve-all">Approve all</button>
+        <button type="button" class="text-button submit-button" id="submit-review">Submit review</button>
+      </div>
+    </div>
+
+    <nav class="list" id="list" aria-label="Stories"></nav>
+  </aside>
+
+  <main class="detail" id="detail">
+    <header class="detail-head">
+      <button type="button" class="icon-button only-narrow" id="show-list" aria-label="Show the story list">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12"/></svg>
+      </button>
+      <div class="detail-title">
+        <h2 id="story-title"></h2>
+        <p class="facts" id="story-facts"></p>
+      </div>
+      <div class="pager">
+        <button type="button" class="text-button viewed-button" id="viewed" aria-pressed="false" data-tip="Mark as viewed" data-keys="V" data-tip-note="Saved in this browser only" hidden>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 8.5 3.2 3.2L13 4.8"/></svg><span>Viewed</span><kbd aria-hidden="true">V</kbd>
+        </button>
+        <button type="button" class="text-button viewed-button reject-button" id="reject-story" aria-pressed="false" data-tip="Reject this change" data-keys="R" hidden>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg><span>Reject</span><kbd aria-hidden="true">R</kbd>
+        </button>
+        <span class="position" id="position"></span>
+        <button type="button" class="icon-button" id="prev" aria-label="Previous story" data-tip="Previous story" data-keys="K ↑">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>
+        </button>
+        <button type="button" class="icon-button" id="next" aria-label="Next story" data-tip="Next story" data-keys="J ↓">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="toolbar" id="toolbar">
+      <div class="segmented" id="modes" role="group" aria-label="How to compare"></div>
+      <div class="toolbar-end">
+        <div class="theme-field" id="theme-field" hidden>
+          <button type="button" id="themes" aria-haspopup="listbox" aria-expanded="false" aria-controls="theme-menu" data-tip="Theme" data-keys="T">
+            <span id="theme-label"></span>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+          </button>
+          <div class="menu" id="theme-menu" role="listbox" aria-label="Theme" tabindex="-1" hidden></div>
+        </div>
+        <div class="diff-controls" role="group" aria-label="Show the changes">
+          <button type="button" class="icon-button diff-pill" id="diff-toggle" aria-pressed="true" data-tip="Show the changed pixels" data-keys="D">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="1.8" width="8.4" height="8.4" rx="2"/><path d="M13.2 6v5.2a2 2 0 0 1-2 2H6"/></svg><span>Diff</span>
+          </button>
+          <button type="button" class="icon-button" id="diff-focus" aria-pressed="false" aria-label="Focus on the changes" data-tip="Focus on the changes" data-keys="X">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4"/><path d="M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3"/></svg>
+          </button>
+          <button type="button" class="icon-button" id="diff-flash" aria-pressed="false" aria-label="Flash the changes" data-tip="Flash the changes" data-keys="S">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.2 1.5 3.6 9h4l-.8 5.5L12.4 7h-4z"/></svg>
+          </button>
+        </div>
+        <div class="zoom" role="group" aria-label="Zoom">
+          <button type="button" class="icon-button" id="zoom-out" aria-label="Zoom out" data-tip="Zoom out" data-keys="−">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10"/></svg>
+          </button>
+          <button type="button" class="zoom-value" id="zoom-value" data-tip="Actual size" data-keys="0"></button>
+          <button type="button" class="icon-button" id="zoom-in" aria-label="Zoom in" data-tip="Zoom in" data-keys="+">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M8 3v10"/></svg>
+          </button>
+        </div>
+        <button type="button" class="icon-button" id="live-toggle" aria-pressed="false" aria-label="Interactive stories" data-tip="Interactive stories from your Storybook build" data-keys="L" hidden>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3v10l8-5-8-5Z"/></svg>
+        </button>
+        <button type="button" class="icon-button" id="a11y" aria-pressed="false" aria-label="Accessibility issues" data-tip="Accessibility" data-keys="A" aria-controls="a11y-panel">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><circle cx="8" cy="4.9" r=".6"/><path d="M4.6 6.7c2.2.6 4.6.6 6.8 0M8 7.3v2.4M6.2 12.2 8 9.7l1.8 2.5"/></svg>
+        </button>
+        <button type="button" class="icon-button" id="focus" aria-pressed="false" aria-label="Hide the story list" data-tip="Hide the story list" data-keys="F">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="stage" id="stage" tabindex="0" aria-label="Screenshot. Drag to move, pinch or Ctrl-scroll to zoom."></div>
+
+    <aside class="a11y-panel" id="a11y-panel" aria-label="Accessibility" hidden>
+      <header class="a11y-head">
+        <div>
+          <h3>Accessibility</h3>
+          <p class="a11y-sub" id="a11y-sub"></p>
+        </div>
+        <button type="button" class="icon-button" id="a11y-close" aria-label="Close the accessibility panel" data-tip="Close" data-keys="A">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg>
+        </button>
+      </header>
+      <div class="a11y-body" id="a11y-body"></div>
+    </aside>
+
+    <footer class="detail-foot" id="foot">
+      <label class="blend" id="blend" hidden>
+        <span>Before</span>
+        <input type="range" id="opacity" min="0" max="100" step="1" value="50" aria-label="How much of the new version shows">
+        <span>After</span>
+        <output id="opacity-value" for="opacity"></output>
+      </label>
+      <button type="button" class="text-button" id="blink" hidden data-tip="Hold to see the old version" data-keys="B">Hold to see before</button>
+      <div class="approve" id="approve" hidden>
+        <span>To approve, comment on the pull request:</span>
+        <code id="approve-text"></code>
+        <button type="button" class="text-button" id="copy">Copy</button>
+      </div>
+    </footer>
+  </main>
+</div>
+
+<dialog class="palette" id="palette" aria-label="Command menu">
+  <input type="search" id="palette-input" name="storydiff-command-search" placeholder="Type a command or find a story" aria-label="Command" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="palette-list">
+  <div class="palette-list" id="palette-list" role="listbox"></div>
+  <p class="palette-hint"><kbd>↑</kbd><kbd>↓</kbd> to move <kbd>↵</kbd> to run <kbd>esc</kbd> to close</p>
+</dialog>
+
+<dialog class="palette reject-dialog" id="reject-dialog" aria-labelledby="reject-title">
+  <form id="reject-form" method="dialog">
+    <h3 id="reject-title"></h3>
+    <p class="reject-story" id="reject-story-name"></p>
+    <label for="reject-reason">What is wrong? (optional)</label>
+    <textarea id="reject-reason" name="storydiff-reject-reason" rows="5" maxlength="2000" spellcheck="true"></textarea>
+    <div class="reject-buttons">
+      <button type="button" class="text-button" id="reject-withdraw" hidden>Withdraw rejection</button>
+      <span class="reject-spacer"></span>
+      <button type="button" class="text-button" id="reject-cancel">Cancel <kbd>esc</kbd></button>
+      <button type="submit" class="text-button reject-submit" id="reject-submit">Reject <kbd>⌘↵</kbd></button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="palette reject-dialog" id="submit-dialog" aria-labelledby="submit-title">
+  <form id="submit-form" method="dialog">
+    <h3 id="submit-title">Submit review?</h3>
+    <p class="submit-text" id="submit-text"></p>
+    <div class="reject-buttons">
+      <span class="reject-spacer"></span>
+      <button type="button" class="text-button" id="submit-keep">Keep reviewing <kbd>esc</kbd></button>
+      <button type="button" class="text-button reject-submit" id="submit-yes">Submit</button>
+    </div>
+  </form>
+</dialog>
+
+<script type="application/json" id="report-data">"__DATA__"</script>
+<script>
+/*__JS__*/
+</script>
+</body>
+</html>

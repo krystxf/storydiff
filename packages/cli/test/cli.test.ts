@@ -1,0 +1,103 @@
+// The storydiff CLI end to end, on a git repository with the fixture Storybook (base on main,
+// the changes uncommitted on a feature branch), and the npm package it is published as.
+//
+//   npm test        (needs Chromium: npx playwright install chromium)
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { before, describe, it } from 'node:test';
+import type { Report } from '../src/lib.ts';
+import { BASE, HEAD, fixtureRepo, gitIn, ok, root, run, script, tempDir, withBuildLock, type Result } from './helpers.ts';
+
+const tmp = tempDir('storydiff-cli-');
+
+describe('storydiff CLI', () => {
+  const repo = path.join(tmp, 'repo');
+  const app = path.join(repo, 'apps', 'web'); // a package inside the repo, like a monorepo
+  const git = gitIn(repo);
+  const cli = (...args: string[]): Result =>
+    script('cli.ts', [...args, '--build-command', 'node build.mjs', '--no-open'], app);
+  const SUMMARY = '5 changed · 2 added · 2 removed · 5 unchanged';
+
+  before(() => {
+    fixtureRepo(repo, app);
+    git('checkout', '-q', '-b', 'feature');
+    // The pull request's changes, left uncommitted.
+    fs.writeFileSync(path.join(app, 'stories.json'), JSON.stringify(HEAD, null, 2));
+  });
+
+  it('compares the working tree with the default branch', () => {
+    const r = ok(cli());
+    assert.ok(r.stdout.includes(SUMMARY), r.stdout);
+    const report = JSON.parse(fs.readFileSync(path.join(app, '.storydiff', 'out', 'report.json'), 'utf8')) as Report;
+    assert.deepEqual(report.totals, { changed: 5, added: 2, removed: 2, unchanged: 5 });
+    const html = fs.readFileSync(path.join(app, '.storydiff', 'out', 'storydiff-report.html'), 'utf8');
+    assert.match(html, /"label":"working tree \(feature\) vs main @ [0-9a-f]{7}"/);
+  });
+
+  it('leaves the working tree and the worktree list as they were', () => {
+    assert.equal(git('status', '--short').stdout.trim(), 'M apps/web/stories.json');
+    assert.equal(git('worktree', 'list').stdout.trim().split('\n').length, 1);
+  });
+
+  it('takes the branch as an argument and reuses the cached base', () => {
+    const r = ok(cli('main'));
+    assert.match(r.stdout, /Reusing the cached screenshots/);
+    assert.ok(r.stdout.includes(SUMMARY), r.stdout);
+  });
+
+  it('compares with the fork point of the branch, not its tip', () => {
+    // main moves on after the feature branch forked off; the report must not change.
+    git('stash', '-q');
+    git('checkout', '-q', 'main');
+    fs.writeFileSync(path.join(app, 'stories.json'), JSON.stringify([BASE[1]], null, 2));
+    git('commit', '-q', '-am', 'main moves on');
+    git('checkout', '-q', 'feature');
+    git('stash', 'pop', '-q');
+    assert.ok(ok(cli('main')).stdout.includes(SUMMARY));
+  });
+
+  it('exits 1 with --fail-on-changes when stories changed', () => {
+    const r = cli('--fail-on-changes');
+    assert.equal(r.status, 1);
+    assert.ok(r.stdout.includes(SUMMARY), r.stdout);
+  });
+
+  it('reports no changes for a clean tree', () => {
+    git('stash', '-q');
+    try {
+      const r = ok(cli('--fail-on-changes'));
+      assert.ok(r.stdout.includes('0 changed · 0 added · 0 removed · 12 unchanged'), r.stdout);
+    } finally {
+      git('stash', 'pop', '-q');
+    }
+  });
+
+  it('rejects an unknown branch', () => {
+    const r = cli('no-such-branch');
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /Unknown branch or ref: no-such-branch/);
+  });
+
+  it('prints help', () => {
+    assert.match(ok(cli('--help')).stdout, /Usage: storydiff \[branch\] \[options\]/);
+  });
+});
+
+describe('npm package', () => {
+  it('builds a runnable dist/cli.js', () =>
+    withBuildLock(() => {
+      ok(run('npm', ['run', 'build'], root));
+      const built = fs.readFileSync(path.join(root, 'dist', 'cli.js'), 'utf8');
+      assert.ok(built.startsWith('#!/usr/bin/env node'));
+      assert.ok(built.includes('./lib.js') && !built.includes('./lib.ts'));
+      for (const asset of ['report.html', 'report.css', 'report.js']) assert.ok(fs.existsSync(path.join(root, 'dist', 'report', asset)), asset);
+      assert.ok(fs.existsSync(path.join(root, 'dist', 'review.js')), 'review.js');
+      assert.match(ok(run(process.execPath, [path.join(root, 'dist', 'cli.js'), '--help'], root)).stdout, /Usage: storydiff/);
+    }));
+
+  it('stays on 0.x.x', () => {
+    const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')) as { version: string };
+    assert.match(version, /^0\.\d+\.\d+/);
+  });
+});

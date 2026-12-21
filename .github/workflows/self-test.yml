@@ -3,7 +3,7 @@ name: Action self-test
 # Runs the web action from this pull request (`uses: ./`) on a real React Storybook and checks
 # what it did on GitHub: the uploaded images, the HTML report, the sticky comment, the status.
 #
-# The fixture (test/react) is built with STORYBOOK_VARIANT=base for the base commit and =head
+# The fixture (packages/cli/test/react) is built with STORYBOOK_VARIANT=base for the base commit and =head
 # for the pull request, so the action always finds the same change: a restyled primary button.
 #
 # Needs the STORYDIFF_ATTACHMENT_TOKEN secret (a user PAT, see the README). Without it, as in
@@ -49,13 +49,13 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-          cache-dependency-path: test/react/package-lock.json
+          cache-dependency-path: packages/cli/test/react/package-lock.json
       # The fixture lives outside the workspace, so it is the same Storybook for both commits
       # whatever the action checks out.
       - name: Install the React fixture
         if: steps.token.outputs.present == 'true'
         run: |
-          cp -R test/react "$RUNNER_TEMP/fixture"
+          cp -R packages/cli/test/react "$RUNNER_TEMP/fixture"
           cd "$RUNNER_TEMP/fixture"
           npm ci --no-audit --no-fund
       - uses: ./
@@ -73,7 +73,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           NODE_OPTIONS: --disable-warning=ExperimentalWarning
-        run: node test/action/verify.mts
+        run: node packages/cli/test/action/verify.ts
       # The action's comment and failing status are test output: take them off the pull request.
       - name: Clean up
         if: always() && steps.token.outputs.present == 'true'
@@ -83,7 +83,7 @@ jobs:
           NODE_OPTIONS: --disable-warning=ExperimentalWarning
           VERIFIED: ${{ steps.verify.outcome == 'success' }}
         run: |
-          node test/action/verify.mts --cleanup || true
+          node packages/cli/test/action/verify.ts --cleanup || true
           if [ "$VERIFIED" = "true" ]; then state=success; text="Self-test: the action reported the expected changes"
           else state=failure; text="Self-test failed: see the Action self-test workflow"; fi
           gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" -f state="$state" -f context=storydiff \
