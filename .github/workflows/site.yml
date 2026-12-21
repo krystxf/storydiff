@@ -1,6 +1,6 @@
 name: Site
 
-# Builds the website (apps/site) on every pull request and publishes it to GitHub Pages from
+# Builds the website (apps/github-pages) on every pull request and publishes it to GitHub Pages from
 # main. The build includes the sample report, made by running the real scripts on the React
 # Storybook in test/react, so it needs Chromium.
 on:
@@ -35,11 +35,11 @@ jobs:
       - name: Install Chromium
         run: bash scripts/install-chromium.sh
       - name: Type check and build
-        run: npx turbo run typecheck build --filter=@storydiff/site
+        run: npx turbo run typecheck build --filter=@storydiff/github-pages
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'
         with:
-          path: apps/site/dist
+          path: apps/github-pages/dist
 
   deploy:
     name: deploy

@@ -1,7 +1,7 @@
 // Builds the sample report shown on the home page: the real scripts, run on the React Storybook
 // in test/react, once as it is and once with a few components restyled (STORYBOOK_VARIANT=demo).
 //
-//   npm run demo -w @storydiff/site      (needs Chromium: npx playwright install chromium)
+//   npm run demo -w @storydiff/github-pages      (needs Chromium: npx playwright install chromium)
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
