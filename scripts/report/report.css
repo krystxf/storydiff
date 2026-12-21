@@ -331,12 +331,12 @@ kbd { font: 500 11px/1 var(--mono); padding: 4px 6px; border-radius: 6px; color:
   transform-origin: 0 0;
   /* A hairline around the screenshot that stays one pixel wide at any zoom. */
   box-shadow: 0 0 0 calc(1px / var(--zoom, 1)) var(--outline);
-  background: #fff; /* Storybook's own canvas: a story without a background of its own shows on white */
 }
 .canvas img { position: absolute; left: 0; top: 0; display: block; max-width: none; -webkit-user-drag: none; }
 .stage.crisp .canvas img { image-rendering: pixelated; }
 /* A rendered story: a sandboxed frame the size of the story. It takes pointer events (hover works), except while Space is held. */
-.canvas iframe { position: absolute; left: 0; top: 0; display: block; max-width: none; border: 0; background: transparent; color-scheme: normal; }
+/* White behind it is Storybook's own canvas: a story without a background of its own shows on white. */
+.canvas iframe { position: absolute; left: 0; top: 0; display: block; max-width: none; border: 0; background: #fff; color-scheme: normal; }
 .stage.panning .canvas iframe, .stage.touching .canvas iframe { pointer-events: none; }
 /* A frame would swallow touches, and there is no hover on a touch screen: the stage takes them. */
 @media (pointer: coarse) { .canvas iframe { pointer-events: none; } }
