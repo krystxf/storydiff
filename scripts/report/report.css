@@ -346,6 +346,9 @@ kbd { font: 500 11px/1 var(--mono); padding: 4px 6px; border-radius: 6px; color:
 }
 .canvas img { position: absolute; left: 0; top: 0; display: block; max-width: none; -webkit-user-drag: none; }
 .stage.crisp .canvas img { image-rendering: pixelated; }
+/* A rendered story: a sandboxed frame the size of the story. It takes pointer events (hover works), except while Space is held. */
+.canvas iframe { position: absolute; left: 0; top: 0; display: block; max-width: none; border: 0; background: transparent; color-scheme: normal; }
+.stage.panning .canvas iframe { pointer-events: none; }
 .pane-label {
   position: absolute;
   top: 12px;

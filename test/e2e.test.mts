@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { pad, parseArgs, readPng, safe, type ManifestEntry, type Report, type ReportItem } from '../scripts/lib.mts';
+import { pad, parseArgs, readPng, safe, type ManifestEntry, type Snapshot, type Report, type ReportItem } from '../scripts/lib.mts';
 import { PNG } from 'pngjs';
 import { chromium, type Browser, type Page } from 'playwright';
 import sharp from 'sharp';
@@ -133,6 +133,29 @@ describe('capture → diff → reports', () => {
     assert.deepEqual([...png.data.subarray(0, 4)], [255, 0, 0, 255]); // the red button
   });
 
+  it('saves a static snapshot of every captured story', () => {
+    const manifest = JSON.parse(fs.readFileSync(path.join(work, 'shots-base', 'manifest.json'), 'utf8')) as ManifestEntry[];
+    for (const m of manifest.filter((e) => e.file)) {
+      assert.equal(m.snapshot, m.file!.replace(/\.png$/, '.snapshot.json'));
+      const snap = JSON.parse(fs.readFileSync(path.join(work, 'shots-base', m.snapshot!), 'utf8')) as Snapshot;
+      assert.ok(snap.html.length > 0 && snap.css.length > 0, m.id);
+      assert.equal(typeof snap.w, 'number');
+      assert.equal(typeof snap.h, 'number');
+      assert.doesNotMatch(snap.html, /<script/i);
+    }
+    const primary = JSON.parse(fs.readFileSync(path.join(work, 'shots-base', 'button--primary__light.snapshot.json'), 'utf8')) as Snapshot;
+    assert.deepEqual([primary.w, primary.h], [PAGE_WIDTH / SCALE, 40]); // CSS pixels
+    assert.ok(primary.html.includes('rgb(255, 0, 0)') || primary.css.join().includes('rgb(255, 0, 0)'));
+  });
+
+  it('carries snapshots through the diff, next to the images', () => {
+    const i = item('button--primary', 'light');
+    assert.deepEqual(i.snapshots, { before: 'button--primary__light.before.snapshot.json', after: 'button--primary__light.after.snapshot.json' });
+    for (const file of Object.values(i.snapshots!)) assert.ok(fs.existsSync(path.join(out, file)), file);
+    assert.deepEqual(item('tooltip--new', 'light').snapshots?.before, undefined);
+    assert.ok(item('tooltip--new', 'light').snapshots?.after);
+  });
+
   it('applies the theme', () => {
     const light = readPng(path.join(work, 'shots-base', 'switch--on__light.png'));
     const dark = readPng(path.join(work, 'shots-base', 'switch--on__dark.png'));
@@ -205,7 +228,12 @@ describe('capture → diff → reports', () => {
   describe('HTML report', () => {
     interface ReportData {
       meta: { prUrl: string; prLabel: string; sha: string; label: string; approvals: boolean };
-      items: { key: string; look?: string; title: string; name: string; status: string; images?: Record<string, { src: string; w: number; h: number } | undefined> }[];
+      styles: Record<string, string>;
+      items: {
+        key: string; look?: string; title: string; name: string; status: string;
+        images?: Record<string, { src: string; w: number; h: number } | undefined>;
+        snapshots?: Record<string, { css: string[]; html: string; w: number; h: number } | undefined>;
+      }[];
     }
     const file = path.join(out, 'storydiff-report.html');
     const dataOf = (html: string): ReportData =>
@@ -242,6 +270,19 @@ describe('capture → diff → reports', () => {
         const pixels = (image: Buffer): Promise<Buffer> => sharp(image).ensureAlpha().raw().toBuffer();
         assert.ok((await pixels(embedded)).equals(await pixels(png)), `${which} has the same pixels`);
       }
+    });
+
+    it('embeds the snapshots, with each distinct stylesheet stored once', () => {
+      const withSnapshots = data.items.filter((i) => i.snapshots);
+      assert.equal(withSnapshots.length, 9);
+      const snaps = withSnapshots.flatMap((i) => Object.values(i.snapshots!).filter((x) => x !== undefined));
+      assert.equal(snaps.length, 5 * 2 + 2 + 2);
+      const used = snaps.flatMap((x) => x.css);
+      const styles = Object.keys(data.styles);
+      assert.ok(used.length >= snaps.length);
+      assert.ok(styles.length >= 1 && styles.length <= 5, `${styles.length} style blocks`);
+      assert.ok(used.every((id) => id in data.styles));
+      assert.ok(snaps.every((x) => x.html.length > 0 && x.w > 0 && x.h > 0));
     });
 
     it('names each look, so a viewed mark ends when a story changes', () => {
@@ -435,6 +476,43 @@ describe('capture → diff → reports', () => {
         await page.mouse.move(0, 0);
         await tip.waitFor({ state: 'hidden' });
         assert.equal(await page.locator('#app [title]').count(), 0);
+      });
+
+      it('shows the rendered stories by default, and the screenshots on R', async () => {
+        await page.goto(`file://${file}`);
+        await page.evaluate(() => localStorage.removeItem('storydiff-rendered'));
+        await page.reload();
+        const stage = page.locator('#stage');
+        assert.equal(await pressed('#rendered'), 'true');
+        assert.equal(await stage.locator('iframe').count(), 2);
+        assert.equal(await stage.locator('img').count(), 0);
+        for (const frame of await stage.locator('iframe').all()) {
+          assert.equal(await frame.getAttribute('sandbox'), '');
+          const doc = (await frame.getAttribute('srcdoc'))!;
+          assert.ok(doc.length > 0);
+          assert.doesNotMatch(doc, /<script/i);
+        }
+        // The frame shows the story: a red box on the left, a blue one on the right.
+        const red = page.frameLocator('#stage iframe').first().locator('#storybook-root > div');
+        await red.waitFor();
+        assert.equal(await red.evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(255, 0, 0)');
+        // The same keys keep working in the other modes; the differences view is always pixels.
+        await page.keyboard.press('3');
+        assert.equal(await stage.locator('iframe').count(), 2);
+        assert.equal(await stage.locator('.pane').count(), 1);
+        await page.keyboard.press('4');
+        assert.equal(await stage.locator('iframe').count(), 0);
+        assert.ok((await stage.locator('img').count()) > 0);
+        assert.equal(await pressed('#rendered'), 'true');
+        await page.keyboard.press('1');
+        assert.equal(await stage.locator('iframe').count(), 2);
+        await page.keyboard.press('r'); // the screenshots, and the choice is kept
+        assert.equal(await pressed('#rendered'), 'false');
+        assert.equal(await stage.locator('iframe').count(), 0);
+        assert.ok((await stage.locator('img').count()) > 0);
+        await page.reload();
+        assert.equal(await pressed('#rendered'), 'false');
+        await page.evaluate(() => localStorage.removeItem('storydiff-rendered'));
       });
 
       it('reopens on the story and mode in the link', async () => {

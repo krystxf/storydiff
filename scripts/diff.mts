@@ -9,7 +9,7 @@ import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
 import {
   readJson, ensureDir, readPng, writePng, pad, safe, parseArgs,
-  type ManifestEntry, type ReportItem, type Report, type DiffStatus,
+  type ManifestEntry, type ReportItem, type DiffSnapshots, type Report, type DiffStatus,
 } from './lib.mts';
 
 const args = parseArgs(process.argv.slice(2));
@@ -32,6 +32,18 @@ const baseMap = new Map(baseM.map((m) => [key(m), m]));
 const headMap = new Map(headM.map((m) => [key(m), m]));
 const keys = [...new Set([...baseMap.keys(), ...headMap.keys()])].sort();
 
+/** Copy a capture's snapshot (if it has one) next to the images, as <key>.<side>.snapshot.json. */
+function copySnapshot(dir: string, m: ManifestEntry | undefined, name: string): string | undefined {
+  if (!m?.snapshot || !fs.existsSync(path.join(dir, m.snapshot))) return undefined;
+  fs.copyFileSync(path.join(dir, m.snapshot), path.join(outDir!, name));
+  return name;
+}
+function snapshotsOf(k: string, b?: ManifestEntry, h?: ManifestEntry): { snapshots?: DiffSnapshots } {
+  const before = copySnapshot(baseDir!, b, `${safe(k)}.before.snapshot.json`);
+  const after = copySnapshot(headDir!, h, `${safe(k)}.after.snapshot.json`);
+  return before || after ? { snapshots: { ...(before && { before }), ...(after && { after }) } } : {};
+}
+
 const items: ReportItem[] = [];
 for (const k of keys) {
   const b = baseMap.get(k);
@@ -42,13 +54,13 @@ for (const k of keys) {
   if (b && !h) {
     const before = `${safe(k)}.before.png`;
     fs.copyFileSync(path.join(baseDir, b.file!), path.join(outDir, before));
-    items.push({ ...stub, status: 'removed', images: { before } });
+    items.push({ ...stub, status: 'removed', images: { before }, ...snapshotsOf(k, b, undefined) });
     continue;
   }
   if (!b && h) {
     const after = `${safe(k)}.after.png`;
     fs.copyFileSync(path.join(headDir, h.file!), path.join(outDir, after));
-    items.push({ ...stub, status: 'added', images: { after } });
+    items.push({ ...stub, status: 'added', images: { after }, ...snapshotsOf(k, undefined, h) });
     continue;
   }
 
@@ -74,7 +86,7 @@ for (const k of keys) {
     fs.copyFileSync(path.join(baseDir, b!.file!), path.join(outDir, before));
     fs.copyFileSync(path.join(headDir, h!.file!), path.join(outDir, after));
     writePng(diff, path.join(outDir, dfile));
-    items.push({ ...stub, status: 'changed', diffPixels, ratio, sizeChanged, images: { before, after, diff: dfile } });
+    items.push({ ...stub, status: 'changed', diffPixels, ratio, sizeChanged, images: { before, after, diff: dfile }, ...snapshotsOf(k, b, h) });
   } else {
     items.push({ ...stub, status: 'unchanged', diffPixels, ratio });
   }

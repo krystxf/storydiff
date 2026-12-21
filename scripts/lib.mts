@@ -11,7 +11,26 @@ export interface Story {
 export interface ManifestEntry extends Story {
   theme: string;
   file: string | null;
+  /** The static snapshot of the rendered story (<basename>.snapshot.json), when one was saved. */
+  snapshot?: string;
   error?: string;
+}
+
+/** What capture.mts saves for the report's "Rendered" view. */
+export interface Snapshot {
+  html: string;
+  /** One CSS text block per stylesheet, in document order, with fonts and images inlined. */
+  css: string[];
+  htmlAttrs: Record<string, string>;
+  bodyAttrs: Record<string, string>;
+  /** CSS pixels (the PNG is 2x). */
+  w: number;
+  h: number;
+}
+
+export interface DiffSnapshots {
+  before?: string;
+  after?: string;
 }
 
 export interface DiffImages {
@@ -30,6 +49,7 @@ export interface ReportItem extends Story {
   ratio?: number;
   sizeChanged?: boolean;
   images?: DiffImages;
+  snapshots?: DiffSnapshots;
 }
 
 export interface Report {
