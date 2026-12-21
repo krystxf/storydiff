@@ -10,6 +10,7 @@ import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { pad, parseArgs, readPng, safe, type ManifestEntry, type Report, type ReportItem } from '../scripts/lib.mts';
 import { PNG } from 'pngjs';
+import { chromium, type Browser, type Page } from 'playwright';
 
 const root = path.resolve(import.meta.dirname, '..');
 const fixtureBuild = path.join(import.meta.dirname, 'fixture', 'build.mjs');
@@ -201,46 +202,183 @@ describe('capture → diff → reports', () => {
   });
 
   describe('HTML report', () => {
+    interface ReportData {
+      meta: { prUrl: string; prLabel: string; sha: string; label: string; approvals: boolean };
+      items: { key: string; title: string; name: string; status: string; images?: Record<string, { src: string; w: number; h: number } | undefined> }[];
+    }
+    const file = path.join(out, 'storydiff-report.html');
+    const dataOf = (html: string): ReportData =>
+      JSON.parse(html.match(/<script type="application\/json" id="report-data">(.*?)<\/script>/s)![1]) as ReportData;
     let html: string;
+    let data: ReportData;
+
     before(() => {
       ok(script('html-report.mts', ['--report', path.join(out, 'report.json')], work, {
         GITHUB_REPOSITORY: 'acme/app', PR_NUMBER: '7', HEAD_SHA: 'abcdef1234567890', GITHUB_STEP_SUMMARY: '',
       }));
-      html = fs.readFileSync(path.join(out, 'storydiff-report.html'), 'utf8');
+      html = fs.readFileSync(file, 'utf8');
+      data = dataOf(html);
     });
 
-    it('has a card per story with images and lists the unchanged ones', () => {
-      for (const status of ['changed', 'added', 'removed'] as const) {
-        assert.equal(html.split(`<article class="card" data-status="${status}"`).length - 1, report.totals[status], status);
-      }
-      assert.match(html, /5 stories without visual changes/);
-      // 5 changed × (before, after, diff) + 2 added + 2 removed
-      assert.equal(html.split('src="data:image/png;base64,').length - 1, 5 * 3 + 2 + 2);
+    it('embeds every story, with its screenshots and their sizes', () => {
+      assert.equal(data.items.length, 14);
+      const images = data.items.flatMap((i) => Object.values(i.images ?? {}).filter((s) => s !== undefined));
+      assert.equal(images.length, 5 * 3 + 2 + 2); // 5 changed × (before, after, diff) + 2 added + 2 removed
+      assert.ok(images.every((s) => s.src.startsWith('data:image/png;base64,')));
+      const card = data.items.find((i) => i.key === 'card--default__light')!.images!;
+      assert.deepEqual([card.before!.w, card.before!.h, card.after!.h], [PAGE_WIDTH, 100 * SCALE, 140 * SCALE]);
     });
 
-    it('is self-contained', () => {
+    it('is one self-contained file', () => {
       assert.doesNotMatch(html, /<(img|script|link)[^>]+(src|href)="(?!data:)/);
+      assert.doesNotMatch(html, /__(TITLE|CSS|JS|DATA)__/);
+      assert.doesNotMatch(html, /@import|url\(\s*['"]?https?:/);
     });
 
-    it('escapes story names', () => {
-      assert.ok(html.includes('UI/Tooltip › New &#60;b&#62;&#38;'));
+    it('keeps story names from breaking out of the page', () => {
+      assert.ok(data.items.some((i) => i.name === 'New <b>&'));
       assert.ok(!html.includes('New <b>&'));
     });
 
-    it('links the pull request and shows how to approve', () => {
-      assert.ok(html.includes('https://github.com/acme/app/pull/7'));
-      assert.ok(html.includes('<code>abcdef1</code>'));
-      assert.ok(html.includes('<code>approve changes UI/Button › Primary</code>'));
+    it('knows the pull request, and that it can be approved there', () => {
+      assert.deepEqual(
+        { ...data.meta, generated: undefined, scale: undefined },
+        { label: '', prLabel: 'acme/app #7', prUrl: 'https://github.com/acme/app/pull/7', sha: 'abcdef1', approvals: true, generated: undefined, scale: undefined },
+      );
     });
 
-    it('shows no approval hint outside a pull request', () => {
+    it('offers no approval outside a pull request', () => {
       const local = path.join(work, 'local.html');
       ok(script('html-report.mts', ['--report', path.join(out, 'report.json'), '--out', local], work, {
         GITHUB_REPOSITORY: '', PR_NUMBER: '', HEAD_SHA: '', STORYDIFF_LABEL: 'working tree vs main',
       }));
-      const page = fs.readFileSync(local, 'utf8');
-      assert.ok(!page.includes('approve changes'));
-      assert.ok(page.includes('working tree vs main'));
+      const { meta } = dataOf(fs.readFileSync(local, 'utf8'));
+      assert.equal(meta.approvals, false);
+      assert.equal(meta.label, 'working tree vs main');
+    });
+
+    describe('in the browser', () => {
+      let browser: Browser;
+      let page: Page;
+      const errors: string[] = [];
+      const text = (selector: string): Promise<string> => page.locator(selector).innerText();
+      const pressed = (selector: string): Promise<string | null> => page.locator(selector).getAttribute('aria-pressed');
+
+      before(async () => {
+        browser = await chromium.launch();
+        page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+        page.on('pageerror', (e) => errors.push(String(e)));
+        page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+        await page.goto(`file://${file}`);
+      });
+      after(() => browser.close());
+
+      it('opens on the first changed story, side by side', async () => {
+        assert.equal(await text('#story-title'), 'UI/Button › Primary');
+        assert.equal(await text('#position'), '1 of 9');
+        assert.match(await text('#story-facts'), /Changed\s+dark theme\s+32,000 px differ \(15\.63%\)\s+1280 × 40/);
+        assert.equal(await page.locator('#stage .pane').count(), 2);
+        assert.equal(await text('#approve-text'), 'approve changes UI/Button › Primary');
+      });
+
+      it('shows the story name as text, not as markup', async () => {
+        assert.equal(await page.locator('.row .name', { hasText: 'New <b>&' }).count(), 2);
+        assert.equal(await page.locator('.row b').count(), 0);
+      });
+
+      it('filters by result from the tally', async () => {
+        assert.deepEqual(await page.locator('#tally .count').allInnerTexts(), ['5', '2', '2', '5']);
+        await page.click('#tally button[data-status="added"]');
+        assert.equal(await page.locator('.row').count(), 2);
+        assert.equal(await text('#story-title'), 'UI/Tooltip › New <b>&');
+        assert.equal(await page.locator('#modes').isHidden(), true); // nothing to compare a new story with
+        await page.click('#tally button[data-status="added"]'); // again: back to all
+        assert.equal(await page.locator('.row').count(), 9);
+      });
+
+      it('finds a story by name', async () => {
+        await page.fill('#search', 'switch');
+        assert.equal(await page.locator('.row').count(), 1);
+        assert.equal(await text('#story-title'), 'UI/Switch › On');
+        await page.fill('#search', '');
+      });
+
+      it('moves between stories and compare modes from the keyboard', async () => {
+        await page.click('.row >> nth=0');
+        await page.keyboard.press('j');
+        assert.equal(await text('#position'), '2 of 9');
+        await page.keyboard.press('k');
+        assert.equal(await text('#position'), '1 of 9');
+        await page.keyboard.press('3');
+        assert.equal(await pressed('#modes [data-mode="overlay"]'), 'true');
+        assert.equal(await page.locator('#stage .pane').count(), 1);
+        assert.match(page.url(), /#button--primary__dark:overlay$/);
+      });
+
+      it('blends before and after with the opacity slider', async () => {
+        const opacity = (): Promise<string> => page.locator('#stage .layer-after').evaluate((el) => getComputedStyle(el).opacity);
+        assert.equal(await opacity(), '0.5');
+        await page.locator('#opacity').fill('20');
+        assert.equal(await opacity(), '0.2');
+        assert.equal(await text('#opacity-value'), '20%');
+      });
+
+      it('shows the old version while B is held', async () => {
+        const visibility = (): Promise<string> => page.locator('#stage .layer-after').evaluate((el) => getComputedStyle(el).visibility);
+        await page.keyboard.down('b');
+        assert.equal(await visibility(), 'hidden');
+        await page.keyboard.up('b');
+        assert.equal(await visibility(), 'visible');
+      });
+
+      it('swipes between before and after', async () => {
+        await page.keyboard.press('2');
+        const clip = (): Promise<string> => page.locator('#stage .layer-after').evaluate((el) => (el as HTMLElement).style.clipPath);
+        assert.equal(await clip(), 'inset(0px 0px 0px 640px)'); // the middle of a 1280px wide screenshot
+        await page.locator('#stage .divider').focus();
+        await page.keyboard.press('ArrowLeft');
+        assert.equal(await clip(), 'inset(0px 0px 0px 614.4px)');
+      });
+
+      it('zooms in and fits again', async () => {
+        const fitted = await text('#zoom-value');
+        await page.keyboard.press('+');
+        assert.notEqual(await text('#zoom-value'), fitted);
+        await page.keyboard.press('0');
+        assert.equal(await text('#zoom-value'), fitted);
+      });
+
+      it('runs commands from the command menu', async () => {
+        const run = async (query: string): Promise<void> => {
+          await page.keyboard.press('ControlOrMeta+k');
+          await page.keyboard.type(query);
+          await page.keyboard.press('Enter');
+        };
+        await run('removed');
+        assert.equal(await pressed('#tally button[data-status="removed"]'), 'true');
+        assert.equal(await text('#story-title'), 'UI/Legacy › Old');
+        assert.equal(await page.locator('#palette').evaluate((el) => (el as HTMLDialogElement).open), false);
+        await run('all stories');
+        assert.equal(await page.locator('.row').count(), 9);
+        await run('card light');
+        assert.equal(await text('#story-title'), 'UI/Card › Default');
+        await run('differences');
+        assert.equal(await pressed('#modes [data-mode="diff"]'), 'true');
+        await run('unchanged');
+        assert.equal(await page.locator('.row').count(), 0);
+        assert.equal(await page.locator('.unchanged-list li').count(), 5);
+      });
+
+      it('reopens on the story and mode in the link', async () => {
+        await page.goto(`file://${file}#card--default__light:swipe`);
+        await page.reload();
+        assert.equal(await text('#story-title'), 'UI/Card › Default');
+        assert.equal(await pressed('#modes [data-mode="swipe"]'), 'true');
+      });
+
+      it('logs no errors', () => {
+        assert.deepEqual(errors, []);
+      });
     });
   });
 
@@ -349,7 +487,7 @@ describe('storydiff CLI', () => {
     const report = JSON.parse(fs.readFileSync(path.join(app, '.storydiff', 'out', 'report.json'), 'utf8')) as Report;
     assert.deepEqual(report.totals, { changed: 5, added: 2, removed: 2, unchanged: 5 });
     const html = fs.readFileSync(path.join(app, '.storydiff', 'out', 'storydiff-report.html'), 'utf8');
-    assert.match(html, /working tree \(feature\) vs main @ [0-9a-f]{7}/);
+    assert.match(html, /"label":"working tree \(feature\) vs main @ [0-9a-f]{7}"/);
   });
 
   it('leaves the working tree and the worktree list as they were', () => {
@@ -407,6 +545,7 @@ describe('npm package', () => {
     const built = fs.readFileSync(path.join(root, 'dist', 'cli.mjs'), 'utf8');
     assert.ok(built.startsWith('#!/usr/bin/env node'));
     assert.ok(built.includes('./lib.mjs') && !built.includes('./lib.mts'));
+    for (const asset of ['report.html', 'report.css', 'report.js']) assert.ok(fs.existsSync(path.join(root, 'dist', 'report', asset)), asset);
     assert.match(ok(run(process.execPath, [path.join(root, 'dist', 'cli.mjs'), '--help'], root)).stdout, /Usage: storydiff/);
   });
 

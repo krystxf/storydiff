@@ -81,8 +81,10 @@ That's it. On each push the action screenshots every story (light + dark) for th
 base branch, diffs them, and posts/updates one comment. Visual **changes block** the PR until
 approved.
 
-Each run also uploads `storydiff-report.html`, a standalone page with every before/after/diff
-image, as a workflow artifact. The report comment and the run summary link to it.
+Each run also uploads `storydiff-report.html` as a workflow artifact, linked from the report
+comment and the run summary. It is one self-contained file: a story list next to a compare
+view with side by side, swipe, overlay with opacity and the differences, zoom and pan, and a
+command menu (<kbd>⌘K</kbd> / <kbd>Ctrl K</kbd>) to filter, switch views and jump to a story.
 
 ## Local preview
 
@@ -177,6 +179,9 @@ npm run typecheck
 npm test          # end-to-end: a fixture Storybook through capture, diff, the reports and the CLI
 (cd test/react && npm ci) && npm run test:react   # the same scripts on a real React Storybook
 ```
+
+The report page is plain HTML, CSS and JavaScript in [`scripts/report/`](scripts/report), inlined
+into one file by `scripts/html-report.mts`; there is no build step.
 
 The tests in [`test/`](test) build a small fixture Storybook of solid-color components, so the
 expected screenshots and pixel counts are exact on every OS.

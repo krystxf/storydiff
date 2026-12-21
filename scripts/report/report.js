@@ -1,0 +1,711 @@
+// The standalone Storydiff report: a story list, a compare stage and a command menu.
+// Plain browser JavaScript with no dependencies; html-report.mts inlines it into report.html
+// together with the report data.
+(() => {
+  'use strict';
+
+  /** @typedef {{ src: string, w: number, h: number }} Shot */
+  /** @typedef {{ key: string, title: string, name: string, theme: string, status: string, diffPixels?: number, ratio?: number, sizeChanged?: boolean, images?: { before?: Shot, after?: Shot, diff?: Shot } }} Item */
+
+  const data = JSON.parse(document.getElementById('report-data').textContent);
+  /** @type {Item[]} */
+  const items = data.items;
+  const meta = data.meta;
+  const SCALE = meta.scale || 2; // screenshots are taken at 2x
+
+  const STATUSES = ['changed', 'added', 'removed', 'unchanged'];
+  const STATUS_LABEL = { changed: 'Changed', added: 'Added', removed: 'Removed', unchanged: 'Unchanged' };
+  const MODES = [
+    { id: 'side', label: 'Side by side' },
+    { id: 'swipe', label: 'Swipe' },
+    { id: 'overlay', label: 'Overlay' },
+    { id: 'diff', label: 'Differences' },
+  ];
+  const BACKDROPS = [
+    { id: 'checker', label: 'Checkerboard' },
+    { id: 'light', label: 'Light' },
+    { id: 'dark', label: 'Dark' },
+  ];
+  const SEEDS = [
+    { label: 'Violet', hue: 275 },
+    { label: 'Ocean', hue: 235 },
+    { label: 'Forest', hue: 150 },
+    { label: 'Sunset', hue: 45 },
+    { label: 'Rose', hue: 355 },
+  ];
+  const order = (status) => STATUSES.indexOf(status);
+  const visual = items.filter((i) => i.status !== 'unchanged').sort((a, b) => order(a.status) - order(b.status));
+  const unchanged = items.filter((i) => i.status === 'unchanged');
+  const count = (status) => items.filter((i) => i.status === status).length;
+
+  const $ = (id) => document.getElementById(id);
+  /** Create an element: h('button', { class: 'row', onclick }, child, 'text'). */
+  function h(tag, props, ...children) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (v === false || v == null) continue;
+      if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else if (k === 'style') Object.assign(el.style, v);
+      else if (k === 'vars') for (const [name, value] of Object.entries(v)) el.style.setProperty(name, value);
+      else el.setAttribute(k, v === true ? '' : v);
+    }
+    for (const c of children.flat()) if (c != null && c !== false) el.append(c);
+    return el;
+  }
+  const shape = (status) => h('span', { class: 'shape', 'data-status': status, 'aria-hidden': 'true' });
+  const number = (n) => n.toLocaleString('en-US');
+  const storyName = (i) => `${i.title} › ${i.name}`;
+  const size = (shot) => `${Math.round(shot.w / SCALE)} × ${Math.round(shot.h / SCALE)}`;
+
+  // ---- shapes -------------------------------------------------------------------------
+  // Material's shapes as polygons with the same number of points, so that CSS can morph one
+  // into another. Each is a radius for every angle around the center.
+  const POINTS = 90;
+  function polygon(radius) {
+    const pts = [];
+    for (let n = 0; n < POINTS; n++) {
+      const a = (n / POINTS) * Math.PI * 2 - Math.PI / 2;
+      const r = radius(a);
+      pts.push(`${(50 + 50 * r * Math.cos(a)).toFixed(2)}% ${(50 + 50 * r * Math.sin(a)).toFixed(2)}%`);
+    }
+    return `polygon(${pts.join(',')})`;
+  }
+  const scallop = (lobes, depth) => (a) => 1 - depth + depth * Math.cos(lobes * (a + Math.PI / 2));
+  const superellipse = (p) => (a) => {
+    const r = 1 / (Math.abs(Math.cos(a)) ** p + Math.abs(Math.sin(a)) ** p) ** (1 / p);
+    return r / 2 ** (0.5 - 1 / p); // so that the corners touch the edge of the box
+  };
+  const SHAPES = {
+    circle: polygon(() => 1),
+    burst: polygon(scallop(8, 0.1)), // a soft 8-pointed burst: something changed
+    clover: polygon(scallop(4, 0.17)), // four leaves: something new
+    square: polygon(superellipse(4)), // a rounded square: something gone
+    cookie: polygon(scallop(6, 0.075)),
+    flower: polygon(scallop(12, 0.06)),
+  };
+  for (const [name, value] of Object.entries(SHAPES)) document.documentElement.style.setProperty(`--shape-${name}`, value);
+  document.head.append(
+    h(
+      'style',
+      null,
+      `[data-status="changed"]{--shape:var(--shape-burst)}[data-status="added"]{--shape:var(--shape-clover)}` +
+        `[data-status="removed"]{--shape:var(--shape-square)}[data-status="unchanged"]{--shape:var(--shape-circle)}` +
+        `.divider .shape{--shape:var(--shape-cookie)}.divider.dragging .shape{--shape:var(--shape-circle)}` +
+        `.stage-empty .shape{--shape:var(--shape-cookie)}` +
+        `@media (prefers-reduced-motion:no-preference){.stage-empty .shape{animation:turn 24s linear infinite,morph 12s var(--fade) infinite}}` +
+        `@keyframes morph{0%,100%{clip-path:var(--shape-cookie)}25%{clip-path:var(--shape-clover)}50%{clip-path:var(--shape-flower)}75%{clip-path:var(--shape-burst)}}`,
+    ),
+  );
+
+  // ---- state --------------------------------------------------------------------------
+  const store = {
+    get(key) {
+      try {
+        return localStorage.getItem(`storydiff-${key}`);
+      } catch {
+        return null; // storage can be blocked for local files
+      }
+    },
+    set(key, value) {
+      try {
+        localStorage.setItem(`storydiff-${key}`, value);
+      } catch {}
+    },
+  };
+  const state = {
+    filter: 'all',
+    query: '',
+    key: /** @type {string | null} */ (null),
+    mode: 'side',
+    backdrop: store.get('backdrop') || 'checker',
+    opacity: 50,
+    split: 0.5,
+    fit: true,
+    zoom: 1,
+    x: 0,
+    y: 0,
+  };
+  const app = $('app');
+  const stage = $('stage');
+  const current = () => visual.find((i) => i.key === state.key) || null;
+  const matches = (i) => !state.query || `${storyName(i)} ${i.theme}`.toLowerCase().includes(state.query);
+  const shown = () => visual.filter((i) => (state.filter === 'all' || i.status === state.filter) && matches(i));
+
+  // ---- header and tally -----------------------------------------------------------------
+  function renderMeta() {
+    const parts = [];
+    if (meta.prUrl) parts.push(h('span', null, h('a', { href: meta.prUrl }, meta.prLabel)));
+    if (meta.label) parts.push(h('span', null, meta.label));
+    if (meta.sha) parts.push(h('span', null, meta.sha));
+    parts.push(h('span', null, meta.generated));
+    $('meta').replaceChildren(...parts);
+  }
+
+  function renderTally() {
+    const tally = $('tally');
+    tally.classList.toggle('filtered', state.filter !== 'all');
+    tally.replaceChildren(
+      ...STATUSES.filter((s) => count(s) > 0).map((s) =>
+        h(
+          'button',
+          {
+            type: 'button',
+            'data-status': s,
+            'aria-pressed': String(state.filter === s),
+            title: state.filter === s ? 'Show all stories' : `Show only ${STATUS_LABEL[s].toLowerCase()} stories`,
+            vars: { '--share': String(Math.max(count(s) / items.length, 0.12)) },
+            onclick: () => setFilter(state.filter === s ? 'all' : s),
+          },
+          shape(s),
+          h('span', { class: 'count' }, number(count(s))),
+          h('span', { class: 'name' }, STATUS_LABEL[s]),
+        ),
+      ),
+    );
+  }
+
+  function setFilter(filter) {
+    state.filter = filter;
+    renderTally();
+    renderList();
+    const list = shown();
+    if (!list.some((i) => i.key === state.key)) select(list[0] ? list[0].key : null);
+    else renderPosition();
+  }
+
+  // ---- list ---------------------------------------------------------------------------
+  function fact(i) {
+    if (i.status === 'changed') {
+      const parts = [];
+      if (i.diffPixels != null) parts.push(`${number(i.diffPixels)} px`);
+      if (i.sizeChanged) parts.push('resized');
+      return parts.join(', ');
+    }
+    return i.status === 'added' ? 'new story' : 'removed';
+  }
+
+  function renderList() {
+    const list = $('list');
+    const rows = shown();
+    const nodes = [];
+    let group = null;
+    for (const i of rows) {
+      if (i.title !== group) nodes.push(h('div', { class: 'group-title' }, (group = i.title)));
+      const shot = i.images.after || i.images.before;
+      nodes.push(
+        h(
+          'button',
+          { type: 'button', class: 'row', 'data-key': i.key, 'data-status': i.status, 'aria-current': String(i.key === state.key), onclick: () => select(i.key, true) },
+          h('img', { class: 'thumb', src: shot.src, alt: '', loading: 'lazy' }),
+          h('span', null, h('span', { class: 'name' }, i.name), h('span', { class: 'sub' }, `${i.theme} · ${fact(i)}`)),
+          shape(i.status),
+        ),
+      );
+    }
+    const same = state.filter === 'all' || state.filter === 'unchanged' ? unchanged.filter(matches) : [];
+    if (same.length) {
+      nodes.push(
+        h(
+          'details',
+          { open: state.filter === 'unchanged' || !rows.length },
+          h('summary', { class: 'group-title' }, `${number(same.length)} unchanged`),
+          h('ul', { class: 'unchanged-list' }, same.map((i) => h('li', null, `${storyName(i)} (${i.theme})`))),
+        ),
+      );
+    }
+    if (!nodes.length) {
+      nodes.push(
+        h('p', { class: 'list-empty' }, 'No story matches. ', h('button', { type: 'button', onclick: clearFilters }, 'Show all stories')),
+      );
+    }
+    list.replaceChildren(...nodes);
+  }
+
+  function clearFilters() {
+    state.query = '';
+    $('search').value = '';
+    setFilter('all');
+  }
+
+  // ---- detail -------------------------------------------------------------------------
+  function select(key, fromList) {
+    state.key = key;
+    const item = current();
+    if (item && item.status !== 'changed') state.mode = 'single';
+    else if (state.mode === 'single') state.mode = 'side';
+    state.fit = true;
+    for (const row of document.querySelectorAll('.row')) row.setAttribute('aria-current', String(row.dataset.key === key));
+    if (!fromList) document.querySelector('.row[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
+    app.classList.remove('list-open');
+    renderDetail(true);
+  }
+
+  function step(by) {
+    const list = shown();
+    const at = list.findIndex((i) => i.key === state.key);
+    const next = list[at + by];
+    if (next) select(next.key);
+  }
+
+  function renderPosition() {
+    const list = shown();
+    const at = list.findIndex((i) => i.key === state.key);
+    $('position').textContent = at < 0 ? '' : `${at + 1} of ${list.length}`;
+    $('prev').disabled = at <= 0;
+    $('next').disabled = at < 0 || at >= list.length - 1;
+  }
+
+  function renderDetail(swap) {
+    const item = current();
+    renderPosition();
+    $('toolbar').hidden = !item;
+    $('foot').hidden = !item;
+    if (!item) {
+      $('story-title').textContent = visual.length ? 'No story selected' : 'No visual changes';
+      $('story-facts').replaceChildren();
+      renderStage(false);
+      return;
+    }
+    $('story-title').replaceChildren(h('span', { class: 'component' }, `${item.title} › `), item.name);
+    const facts = [h('span', { class: 'status', 'data-status': item.status }, shape(item.status), STATUS_LABEL[item.status]), h('span', null, `${item.theme} theme`)];
+    if (item.status === 'changed') {
+      if (item.diffPixels != null) facts.push(h('span', null, `${number(item.diffPixels)} px differ (${((item.ratio || 0) * 100).toFixed(2)}%)`));
+      const { before, after } = item.images;
+      facts.push(h('span', null, item.sizeChanged ? `${size(before)} → ${size(after)}` : size(after)));
+    } else {
+      facts.push(h('span', null, size(item.images.after || item.images.before)));
+    }
+    $('story-facts').replaceChildren(...facts);
+
+    const changed = item.status === 'changed';
+    $('modes').hidden = !changed;
+    for (const b of $('modes').children) b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode));
+    $('blend').hidden = state.mode !== 'overlay';
+    $('blink').hidden = !['swipe', 'overlay', 'diff'].includes(state.mode);
+    $('approve').hidden = !(changed && meta.approvals);
+    $('approve-text').textContent = `approve changes ${storyName(item)}`;
+    renderStage(swap);
+    const hash = `#${encodeURIComponent(item.key)}${changed && state.mode !== 'side' ? `:${state.mode}` : ''}`;
+    if (location.hash !== hash) history.replaceState(null, '', hash);
+  }
+
+  function setMode(mode) {
+    const item = current();
+    if (!item || item.status !== 'changed') return;
+    state.mode = mode;
+    state.fit = true;
+    renderDetail(false);
+  }
+
+  // ---- stage --------------------------------------------------------------------------
+  let canvasSize = { w: 1, h: 1 };
+
+  function layer(shot, name) {
+    return h('img', {
+      class: `layer-${name}`,
+      src: shot.src,
+      alt: '',
+      draggable: 'false',
+      style: { width: `${shot.w / SCALE}px`, height: `${shot.h / SCALE}px` },
+    });
+  }
+  const label = (text, shot, end) => h('span', { class: `pane-label${end ? ' end' : ''}` }, text, shot ? h('small', null, size(shot)) : null);
+  function pane(layers, ...labels) {
+    return h('div', { class: 'pane' }, h('div', { class: 'canvas', style: { width: `${canvasSize.w}px`, height: `${canvasSize.h}px` } }, layers), labels);
+  }
+
+  function renderStage(swap) {
+    const item = current();
+    stage.className = 'stage';
+    stage.dataset.backdrop = state.backdrop;
+    if (!item) {
+      stage.classList.add('stage-empty');
+      stage.replaceChildren(
+        h('span', { class: 'shape', 'aria-hidden': 'true' }),
+        h('strong', null, !visual.length ? 'No visual changes' : state.filter === 'unchanged' ? 'Nothing changed here' : 'No story matches'),
+        h(
+          'span',
+          null,
+          !visual.length
+            ? `All ${number(unchanged.length)} stories look the same as on the base branch.`
+            : state.filter === 'unchanged'
+              ? 'Unchanged stories look the same as on the base branch, so there is nothing to compare.'
+              : 'No story with screenshots matches. Pick another group on the left.',
+        ),
+      );
+      return;
+    }
+    const { before, after, diff } = item.images;
+    const all = [before, after, diff].filter(Boolean);
+    canvasSize = { w: Math.max(...all.map((s) => s.w)) / SCALE, h: Math.max(...all.map((s) => s.h)) / SCALE };
+    const mode = state.mode;
+    let panes;
+    if (mode === 'side') {
+      stage.classList.add('side');
+      stage.classList.toggle('stacked', canvasSize.w > canvasSize.h * 2);
+      panes = [pane([layer(before, 'before')], label('Before', before)), pane([layer(after, 'after')], label('After', after))];
+    } else if (mode === 'swipe') {
+      const divider = h('div', { class: 'divider', role: 'slider', tabindex: '0', 'aria-label': 'Where before ends and after begins', 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('span', { class: 'shape' }));
+      panes = [pane([layer(before, 'before'), layer(after, 'after')], label('Before'), label('After', null, true), divider)];
+    } else if (mode === 'overlay') {
+      panes = [pane([layer(before, 'before'), layer(after, 'after')], label('After over before'))];
+    } else if (mode === 'diff') {
+      panes = [pane([layer(before, 'before'), layer(diff, 'diff')], label('Differences in red'))];
+    } else {
+      const shot = after || before;
+      panes = [pane([layer(shot, 'only')], label(after ? 'New story' : 'Removed story', shot))];
+    }
+    stage.replaceChildren(...panes);
+    if (swap) {
+      stage.classList.add('swap');
+      stage.addEventListener('animationend', () => stage.classList.remove('swap'), { once: true });
+    }
+    setOpacity(state.opacity);
+    if (state.fit) fit();
+    else applyTransform();
+  }
+
+  const firstPane = () => stage.querySelector('.pane');
+
+  function fit() {
+    const p = firstPane();
+    if (!p) return;
+    const pad = Math.min(40, p.clientWidth * 0.06);
+    const zoom = Math.min((p.clientWidth - pad * 2) / canvasSize.w, (p.clientHeight - pad * 2) / canvasSize.h, 1);
+    state.zoom = Math.max(zoom, 0.02);
+    state.x = (p.clientWidth - canvasSize.w * state.zoom) / 2;
+    state.y = (p.clientHeight - canvasSize.h * state.zoom) / 2;
+    state.fit = true;
+    applyTransform();
+  }
+
+  function applyTransform() {
+    for (const c of stage.querySelectorAll('.canvas')) {
+      c.style.transform = `translate(${state.x}px, ${state.y}px) scale(${state.zoom})`;
+      c.style.setProperty('--zoom', String(state.zoom));
+    }
+    stage.classList.toggle('crisp', state.zoom >= 3);
+    $('zoom-value').textContent = `${Math.round(state.zoom * 100)}%`;
+    $('zoom-value').setAttribute('aria-label', `Zoom ${Math.round(state.zoom * 100)}%. Fit to the window`);
+    const divider = stage.querySelector('.divider');
+    if (divider) {
+      divider.style.left = `${state.x + state.split * canvasSize.w * state.zoom}px`;
+      divider.setAttribute('aria-valuenow', String(Math.round(state.split * 100)));
+      stage.querySelector('.layer-after').style.clipPath = `inset(0 0 0 ${state.split * canvasSize.w}px)`;
+    }
+  }
+
+  /** Zoom to `zoom`, keeping the point at (cx, cy) of the pane where it is. */
+  function zoomTo(zoom, cx, cy) {
+    const p = firstPane();
+    if (!p) return;
+    if (cx == null) [cx, cy] = [p.clientWidth / 2, p.clientHeight / 2];
+    const next = Math.min(Math.max(zoom, 0.05), 32);
+    state.x = cx - ((cx - state.x) * next) / state.zoom;
+    state.y = cy - ((cy - state.y) * next) / state.zoom;
+    state.zoom = next;
+    state.fit = false;
+    applyTransform();
+  }
+
+  function setOpacity(value) {
+    state.opacity = value;
+    const input = $('opacity');
+    input.value = String(value);
+    input.style.setProperty('--value', String(value));
+    $('opacity-value').textContent = `${value}%`;
+    const after = stage.querySelector('.layer-after');
+    if (after) after.style.opacity = state.mode === 'overlay' ? String(value / 100) : '';
+  }
+
+  function setBackdrop(id) {
+    state.backdrop = id;
+    store.set('backdrop', id);
+    stage.dataset.backdrop = id;
+    for (const b of $('backdrops').children) b.setAttribute('aria-pressed', String(b.dataset.backdrop === id));
+  }
+
+  function setSplit(clientX) {
+    const p = firstPane().getBoundingClientRect();
+    state.split = Math.min(Math.max((clientX - p.left - state.x) / (canvasSize.w * state.zoom), 0), 1);
+    applyTransform();
+  }
+
+  function showBefore(on) {
+    stage.classList.toggle('showing-before', on);
+    $('blink').classList.toggle('held', on);
+  }
+
+  function toggleFocus() {
+    const on = app.classList.toggle('focused');
+    $('focus').setAttribute('aria-pressed', String(on));
+    $('focus').setAttribute('aria-label', on ? 'Show the story list' : 'Hide the story list');
+  }
+
+  // Drag to move, drag the divider to swipe, pinch or Ctrl-scroll to zoom, scroll to move.
+  let drag = null;
+  stage.addEventListener('pointerdown', (e) => {
+    if (!current() || e.button !== 0) return;
+    const divider = e.target.closest('.divider');
+    drag = divider ? { divider } : { x: e.clientX - state.x, y: e.clientY - state.y };
+    stage.setPointerCapture(e.pointerId);
+    if (divider) divider.classList.add('dragging');
+    else stage.classList.add('dragging');
+  });
+  stage.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    if (drag.divider) return setSplit(e.clientX);
+    state.x = e.clientX - drag.x;
+    state.y = e.clientY - drag.y;
+    state.fit = false;
+    applyTransform();
+  });
+  const endDrag = () => {
+    drag?.divider?.classList.remove('dragging');
+    stage.classList.remove('dragging');
+    drag = null;
+  };
+  stage.addEventListener('pointerup', endDrag);
+  stage.addEventListener('pointercancel', endDrag);
+  stage.addEventListener(
+    'wheel',
+    (e) => {
+      if (!current()) return;
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) {
+        const p = (e.target.closest('.pane') || firstPane()).getBoundingClientRect();
+        zoomTo(state.zoom * Math.exp(-e.deltaY * 0.01), e.clientX - p.left, e.clientY - p.top);
+      } else {
+        state.x -= e.deltaX;
+        state.y -= e.deltaY;
+        state.fit = false;
+        applyTransform();
+      }
+    },
+    { passive: false },
+  );
+  stage.addEventListener('dblclick', (e) => {
+    if (!current() || e.target.closest('.divider')) return;
+    if (!state.fit) return fit();
+    const p = (e.target.closest('.pane') || firstPane()).getBoundingClientRect();
+    zoomTo(state.zoom < 1 ? 1 : 2, e.clientX - p.left, e.clientY - p.top);
+  });
+  stage.addEventListener('keydown', (e) => {
+    if (!e.target.closest('.divider') || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    state.split = Math.min(Math.max(state.split + (e.key === 'ArrowLeft' ? -0.02 : 0.02), 0), 1);
+    applyTransform();
+  });
+  new ResizeObserver(() => {
+    if (state.fit) fit();
+    else applyTransform();
+  }).observe(stage);
+
+  // ---- command menu -----------------------------------------------------------------
+  const palette = $('palette');
+  const paletteInput = $('palette-input');
+  let commands = [];
+  let active = 0;
+
+  function allCommands() {
+    const item = current();
+    const list = [];
+    const add = (group, label, run, extra) => list.push({ group, label, run, ...extra });
+    add('Show', 'All stories', () => setFilter('all'), { hint: number(items.length), keywords: 'filter everything reset' });
+    for (const s of STATUSES) {
+      if (count(s)) add('Show', `${STATUS_LABEL[s]} stories`, () => setFilter(s), { hint: number(count(s)), status: s, keywords: `filter only ${s}` });
+    }
+    if (item && item.status === 'changed') {
+      MODES.forEach((m, n) => add('Compare', m.label, () => setMode(m.id), { hint: String(n + 1), keywords: 'view mode' }));
+    }
+    if (item) {
+      add('View', 'Fit to the window', fit, { hint: '0', keywords: 'zoom reset' });
+      add('View', 'Actual size', () => zoomTo(1), { keywords: 'zoom 100%' });
+      add('View', 'Zoom in', () => zoomTo(state.zoom * 1.5), { hint: '+' });
+      add('View', 'Zoom out', () => zoomTo(state.zoom / 1.5), { hint: '−' });
+      add('View', 'Next story', () => step(1), { hint: 'J' });
+      add('View', 'Previous story', () => step(-1), { hint: 'K' });
+    }
+    add('View', app.classList.contains('focused') ? 'Show the story list' : 'Hide the story list', toggleFocus, { hint: 'F', keywords: 'focus fullscreen big sidebar' });
+    for (const b of BACKDROPS) add('View', `${b.label} backdrop`, () => setBackdrop(b.id), { keywords: 'background' });
+    if (item && item.status === 'changed' && meta.approvals) add('View', 'Copy the approval comment', copyApproval, { keywords: 'approve' });
+    for (const s of SEEDS) add('Color', s.label, () => setSeed(s.hue), { keywords: 'theme palette seed', tone: `oklch(60% 0.17 ${s.hue})` });
+    for (const i of visual) {
+      add('Stories', storyName(i), () => openStory(i.key), { hint: `${i.theme}, ${STATUS_LABEL[i.status].toLowerCase()}`, status: i.status, keywords: i.theme });
+    }
+    return list;
+  }
+
+  function openStory(key) {
+    if (!shown().some((i) => i.key === key)) clearFilters();
+    select(key);
+  }
+
+  function setSeed(hue) {
+    document.documentElement.style.setProperty('--hue', String(hue));
+    store.set('hue', String(hue));
+  }
+
+  function renderPalette() {
+    const words = paletteInput.value.toLowerCase().split(/\s+/).filter(Boolean);
+    const text = (c) => `${c.label} ${c.group} ${c.keywords || ''} ${c.hint || ''}`.toLowerCase();
+    let found = allCommands().filter((c) => words.every((w) => text(c).includes(w)));
+    // Without a query the stories would bury the commands, so show only the first few.
+    const stories = found.filter((c) => c.group === 'Stories');
+    found = found.filter((c) => c.group !== 'Stories').concat(stories.slice(0, words.length ? 50 : 6));
+    commands = found;
+    active = Math.min(active, Math.max(found.length - 1, 0));
+    const nodes = [];
+    let group = null;
+    found.forEach((c, n) => {
+      if (c.group !== group) nodes.push(h('div', { class: 'palette-group' }, (group = c.group)));
+      nodes.push(
+        h(
+          'div',
+          {
+            class: 'palette-item',
+            role: 'option',
+            id: `command-${n}`,
+            'aria-selected': String(n === active),
+            vars: c.tone ? { '--item-tone': c.tone } : c.status ? { '--item-tone': `var(--${c.status})` } : {},
+            'data-status': c.status,
+            onpointermove: () => n !== active && moveActive(n),
+            onclick: () => runCommand(n),
+          },
+          h('span', { class: 'shape', 'aria-hidden': 'true' }),
+          h('span', { class: 'label' }, c.label),
+          c.hint ? h('span', { class: 'hint' }, c.hint) : null,
+        ),
+      );
+    });
+    if (!found.length) nodes.push(h('p', { class: 'palette-empty' }, 'No command or story matches.'));
+    $('palette-list').replaceChildren(...nodes);
+    paletteInput.setAttribute('aria-activedescendant', found.length ? `command-${active}` : '');
+  }
+
+  function moveActive(n) {
+    if (!commands.length) return;
+    active = (n + commands.length) % commands.length;
+    for (const [at, el] of [...$('palette-list').querySelectorAll('.palette-item')].entries()) {
+      el.setAttribute('aria-selected', String(at === active));
+      if (at === active) el.scrollIntoView({ block: 'nearest' });
+    }
+    paletteInput.setAttribute('aria-activedescendant', `command-${active}`);
+  }
+
+  function runCommand(n) {
+    const command = commands[n];
+    if (!command) return;
+    palette.close();
+    command.run();
+  }
+
+  function openPalette() {
+    if (palette.open) return palette.close();
+    paletteInput.value = '';
+    active = 0;
+    renderPalette();
+    palette.showModal();
+  }
+
+  paletteInput.addEventListener('input', () => {
+    active = 0;
+    renderPalette();
+  });
+  paletteInput.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') moveActive(active + 1);
+    else if (e.key === 'ArrowUp') moveActive(active - 1);
+    else if (e.key === 'Enter') runCommand(active);
+    else return;
+    e.preventDefault();
+  });
+  palette.addEventListener('click', (e) => e.target === palette && palette.close()); // the backdrop
+
+  // ---- controls -------------------------------------------------------------------------
+  async function copyApproval() {
+    const text = $('approve-text').textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const area = h('textarea', { style: { position: 'fixed', opacity: '0' } }, text);
+      document.body.append(area);
+      area.select();
+      document.execCommand('copy');
+      area.remove();
+    }
+    $('copy').textContent = 'Copied';
+    setTimeout(() => ($('copy').textContent = 'Copy'), 1600);
+  }
+
+  $('modes').replaceChildren(...MODES.map((m) => h('button', { type: 'button', 'data-mode': m.id, 'aria-pressed': 'false', onclick: () => setMode(m.id) }, m.label)));
+  $('backdrops').replaceChildren(
+    ...BACKDROPS.map((b) =>
+      h('button', { type: 'button', 'data-backdrop': b.id, 'aria-pressed': String(b.id === state.backdrop), 'aria-label': `${b.label} backdrop`, title: `${b.label} backdrop`, onclick: () => setBackdrop(b.id) }, h('span', { class: `swatch ${b.id}` })),
+    ),
+  );
+  $('prev').addEventListener('click', () => step(-1));
+  $('next').addEventListener('click', () => step(1));
+  $('zoom-in').addEventListener('click', () => zoomTo(state.zoom * 1.5));
+  $('zoom-out').addEventListener('click', () => zoomTo(state.zoom / 1.5));
+  $('zoom-value').addEventListener('click', fit);
+  $('focus').addEventListener('click', toggleFocus);
+  $('show-list').addEventListener('click', () => app.classList.toggle('list-open'));
+  $('detail').addEventListener('click', (e) => !e.target.closest('#show-list') && app.classList.remove('list-open'));
+  $('opacity').addEventListener('input', (e) => setOpacity(Number(e.target.value)));
+  $('copy').addEventListener('click', copyApproval);
+  $('open-palette').addEventListener('click', openPalette);
+  $('search').addEventListener('input', (e) => {
+    state.query = e.target.value.trim().toLowerCase();
+    setFilter(state.filter);
+  });
+  const blink = $('blink');
+  blink.addEventListener('pointerdown', () => showBefore(true));
+  for (const type of ['pointerup', 'pointerleave', 'pointercancel', 'blur']) blink.addEventListener(type, () => showBefore(false));
+  blink.addEventListener('keydown', (e) => (e.key === ' ' || e.key === 'Enter') && showBefore(true));
+  blink.addEventListener('keyup', () => showBefore(false));
+
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+  $('palette-key').textContent = mac ? '⌘K' : 'Ctrl K';
+
+  document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      return openPalette();
+    }
+    if (palette.open || e.metaKey || e.ctrlKey || e.altKey) return;
+    const typing = e.target.matches('input:not([type="range"]), textarea'); // the slider is not text
+    if (e.key === 'Escape') {
+      if (typing) e.target.blur();
+      else if (app.classList.contains('list-open')) app.classList.remove('list-open');
+      else if (app.classList.contains('focused')) toggleFocus();
+      return;
+    }
+    if (typing) return;
+    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    const mode = MODES[Number(key) - 1];
+    if (key === 'j' || key === 'ArrowDown') step(1);
+    else if (key === 'k' || key === 'ArrowUp') step(-1);
+    else if (mode) setMode(mode.id);
+    else if (key === '+' || key === '=') zoomTo(state.zoom * 1.5);
+    else if (key === '-') zoomTo(state.zoom / 1.5);
+    else if (key === '0') fit();
+    else if (key === 'f') toggleFocus();
+    else if (key === 'b') showBefore(true);
+    else if (key === '/') $('search').focus();
+    else return;
+    e.preventDefault();
+  });
+  document.addEventListener('keyup', (e) => e.key.toLowerCase() === 'b' && showBefore(false));
+
+  // ---- start ----------------------------------------------------------------------------
+  const savedHue = store.get('hue');
+  if (savedHue) document.documentElement.style.setProperty('--hue', savedHue);
+  renderMeta();
+  renderTally();
+  renderList();
+  const [hashKey, hashMode] = decodeURIComponent(location.hash.slice(1)).split(':');
+  const start = visual.find((i) => i.key === hashKey) || visual[0];
+  if (start && start.status === 'changed' && MODES.some((m) => m.id === hashMode)) state.mode = hashMode;
+  select(start ? start.key : null);
+})();
