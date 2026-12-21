@@ -2,6 +2,7 @@
    Material 3 Expressive, tonal color from one seed hue, shapes that morph on a spring. */
 @import "@storydiff/ui/tokens.css";
 @import "@storydiff/ui/grain.css";
+@import "@storydiff/ui/wordmark.css";
 
 :root { --grain-layer: 10; /* over the page, under the sample report iframe (z-index 11) */ }
 
@@ -24,7 +25,7 @@ code, pre { font-family: var(--mono); }
 
 /* ---- top bar ---- */
 .bar { display: flex; align-items: center; gap: 8px; padding: 16px 0; }
-.bar .home { display: inline-flex; align-items: center; gap: 10px; margin-right: auto; color: inherit; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; text-decoration: none; }
+.bar .home { display: inline-flex; align-items: center; gap: 10px; margin-right: auto; color: inherit; font-family: var(--font-wordmark); font-size: 24px; font-weight: 700; letter-spacing: -0.01em; text-decoration: none; }
 .bar .home .shape { --size: 26px; --shape: var(--shape-cookie); }
 .bar .home:hover .shape { --shape: var(--shape-clover); rotate: 90deg; }
 .bar nav { display: flex; flex-wrap: wrap; gap: 3px; }

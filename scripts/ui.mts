@@ -9,13 +9,13 @@ const folder = [path.join(import.meta.dirname, 'ui'), path.join(import.meta.dirn
 );
 
 /** The text of a file of packages/ui. */
-export function uiFile(name: 'tokens.css' | 'grain.css' | 'shapes.js'): string {
+export function uiFile(name: 'tokens.css' | 'grain.css' | 'wordmark.css' | 'shapes.js'): string {
   if (!folder) throw new Error('packages/ui not found (neither dist/ui nor ../packages/ui)');
   return fs.readFileSync(path.join(folder, name), 'utf8');
 }
 
-/** The report's stylesheet: the shared tokens and grain, then the report's own rules. */
-export const reportCss = (own: string): string => `${uiFile('tokens.css')}${uiFile('grain.css')}${own}`;
+/** The report's stylesheet: the shared tokens, grain and wordmark font, then the report's own rules. */
+export const reportCss = (own: string): string => `${uiFile('tokens.css')}${uiFile('grain.css')}${uiFile('wordmark.css')}${own}`;
 
 /**
  * The report's script: shapes.js ahead of it, as a script instead of a module. Its `export`

@@ -36,7 +36,7 @@ describe('packages/ui', () => {
     const packed = spawnSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: root, encoding: 'utf8' });
     assert.equal(packed.status, 0, packed.stderr);
     const files = (JSON.parse(packed.stdout)[0].files as { path: string }[]).map((f) => f.path);
-    for (const f of ['tokens.css', 'grain.css', 'shapes.js']) assert.ok(files.includes(`dist/ui/${f}`), `dist/ui/${f}`);
+    for (const f of ['tokens.css', 'grain.css', 'wordmark.css', 'shapes.js']) assert.ok(files.includes(`dist/ui/${f}`), `dist/ui/${f}`);
     assert.ok(files.includes('dist/ui.mjs'));
   });
 });

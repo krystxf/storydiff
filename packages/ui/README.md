@@ -3,6 +3,7 @@
 The Storydiff design, defined once and used by the report viewer (`scripts/report`) and the
 website (`apps/github-pages`).
 
+- `wordmark.css`: the font for the name "storydiff" (a subset of Libre Baskerville Bold, inlined) and `--font-wordmark`.
 - `tokens.css`: color roles from one seed hue (`--hue`), light and dark by `prefers-color-scheme`,
   surfaces, outline, status tones, fonts, motion (`--spring`, `--fade`).
 - `grain.css`: the film grain, the corner glow and the page background (`--grain-layer` sets its z-index).
