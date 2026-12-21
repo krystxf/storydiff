@@ -11,6 +11,7 @@ import { after, before, describe, it } from 'node:test';
 import { pad, parseArgs, readPng, safe, type ManifestEntry, type Report, type ReportItem } from '../scripts/lib.mts';
 import { PNG } from 'pngjs';
 import { chromium, type Browser, type Page } from 'playwright';
+import sharp from 'sharp';
 
 const root = path.resolve(import.meta.dirname, '..');
 const fixtureBuild = path.join(import.meta.dirname, 'fixture', 'build.mjs');
@@ -204,7 +205,7 @@ describe('capture → diff → reports', () => {
   describe('HTML report', () => {
     interface ReportData {
       meta: { prUrl: string; prLabel: string; sha: string; label: string; approvals: boolean };
-      items: { key: string; title: string; name: string; status: string; images?: Record<string, { src: string; w: number; h: number } | undefined> }[];
+      items: { key: string; look?: string; title: string; name: string; status: string; images?: Record<string, { src: string; w: number; h: number } | undefined> }[];
     }
     const file = path.join(out, 'storydiff-report.html');
     const dataOf = (html: string): ReportData =>
@@ -224,9 +225,31 @@ describe('capture → diff → reports', () => {
       assert.equal(data.items.length, 14);
       const images = data.items.flatMap((i) => Object.values(i.images ?? {}).filter((s) => s !== undefined));
       assert.equal(images.length, 5 * 3 + 2 + 2); // 5 changed × (before, after, diff) + 2 added + 2 removed
-      assert.ok(images.every((s) => s.src.startsWith('data:image/png;base64,')));
+      assert.ok(images.every((s) => /^data:image\/(webp|png);base64,/.test(s.src)));
       const card = data.items.find((i) => i.key === 'card--default__light')!.images!;
       assert.deepEqual([card.before!.w, card.before!.h, card.after!.h], [PAGE_WIDTH, 100 * SCALE, 140 * SCALE]);
+    });
+
+    it('stores the screenshots as lossless WebP: smaller, and the same pixels', async () => {
+      const item = data.items.find((i) => i.key === 'card--default__light')!;
+      const source = report.items.find((i) => i.key === item.key)!;
+      for (const which of ['before', 'after', 'diff'] as const) {
+        const png = fs.readFileSync(path.join(out, source.images![which]!));
+        const [type, base64] = item.images![which]!.src.match(/^data:image\/(\w+);base64,(.*)$/)!.slice(1);
+        const embedded = Buffer.from(base64, 'base64');
+        assert.equal(type, 'webp', which);
+        assert.ok(embedded.length < png.length, `${which}: ${embedded.length} < ${png.length}`);
+        const pixels = (image: Buffer): Promise<Buffer> => sharp(image).ensureAlpha().raw().toBuffer();
+        assert.ok((await pixels(embedded)).equals(await pixels(png)), `${which} has the same pixels`);
+      }
+    });
+
+    it('names each look, so a viewed mark ends when a story changes', () => {
+      const looks = data.items.filter((i) => i.images).map((i) => i.look);
+      assert.equal(looks.length, 9);
+      assert.ok(looks.every((l) => /^[0-9a-f]{16}$/.test(l ?? '')));
+      assert.equal(new Set(looks).size, 9);
+      assert.ok(data.items.filter((i) => !i.images).every((i) => i.look === undefined));
     });
 
     it('is one self-contained file', () => {
@@ -367,6 +390,31 @@ describe('capture → diff → reports', () => {
         await run('unchanged');
         assert.equal(await page.locator('.row').count(), 0);
         assert.equal(await page.locator('.unchanged-list li').count(), 5);
+      });
+
+      it('marks stories as viewed, for this browser only', async () => {
+        await page.goto(`file://${file}`);
+        await page.reload();
+        assert.equal(await text('#progress-text'), '0 of 9 viewed');
+        assert.match(await text('#progress-note'), /saved in this browser only.*do not approve/i);
+        assert.equal(await pressed('#viewed'), 'false');
+        await page.keyboard.press('v');
+        assert.equal(await pressed('#viewed'), 'true');
+        assert.equal(await text('#progress-text'), '1 of 9 viewed');
+        assert.match(await text('.row[aria-current="true"] .sub'), /^Viewed · dark/);
+        await page.keyboard.press('n'); // the next one that is not viewed
+        assert.equal(await text('#position'), '2 of 9');
+        await page.locator('#viewed').click();
+        assert.equal(await page.locator('.row[data-viewed]').count(), 2);
+
+        await page.reload(); // the marks are still there
+        assert.equal(await text('#progress-text'), '2 of 9 viewed');
+        assert.equal(await page.locator('.row[data-viewed]').count(), 2);
+        await page.keyboard.press('v'); // the link reopened story 2: take its mark back
+        assert.equal(await text('#progress-text'), '1 of 9 viewed');
+        await page.locator('#clear-viewed').click();
+        assert.equal(await text('#progress-text'), '0 of 9 viewed');
+        assert.equal(await page.locator('#clear-viewed').isHidden(), true);
       });
 
       it('reopens on the story and mode in the link', async () => {

@@ -6,6 +6,7 @@
 //
 // Env: REPORT, GITHUB_REPOSITORY, PR_NUMBER, HEAD_SHA, GITHUB_SERVER_URL, GITHUB_STEP_SUMMARY,
 //      STORYDIFF_LABEL (what was compared, shown under the title)
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, type Report } from './lib.mts';
@@ -35,11 +36,43 @@ interface Shot {
   w: number;
   h: number;
 }
-function shot(file?: string): Shot | undefined {
+
+// Every image is inside the one file, so its size is the report's size. Lossless WebP is about
+// half the size of the PNG screenshots and shows the same pixels. sharp is an optional
+// dependency: where it is not installed, the report keeps the PNGs.
+type Sharp = (typeof import('sharp'))['default'];
+let sharp: Sharp | undefined;
+try {
+  sharp = (await import('sharp')).default;
+} catch {
+  console.warn('sharp is not installed; the report keeps its screenshots as PNG');
+}
+const saved = { png: 0, embedded: 0 };
+
+async function shot(file?: string): Promise<Shot | undefined> {
   if (!file) return undefined;
   const png = fs.readFileSync(path.join(dir, file));
+  let bytes: Buffer = png;
+  let type = 'png';
+  if (sharp) {
+    try {
+      const webp = await sharp(png).webp({ lossless: true, effort: 4 }).toBuffer();
+      if (webp.length < png.length) [bytes, type] = [webp, 'webp'];
+    } catch {
+      // keep the PNG
+    }
+  }
+  saved.png += png.length;
+  saved.embedded += bytes.length;
   // Width and height sit at fixed offsets in the PNG header (IHDR).
-  return { src: `data:image/png;base64,${png.toString('base64')}`, w: png.readUInt32BE(16), h: png.readUInt32BE(20) };
+  return { src: `data:image/${type};base64,${bytes.toString('base64')}`, w: png.readUInt32BE(16), h: png.readUInt32BE(20) };
+}
+
+/** Names what a story looks like, so that a "viewed" mark made in the page ends when it changes. */
+function look(key: string, images?: { before?: string; after?: string }): string {
+  const hash = crypto.createHash('sha256').update(key);
+  for (const file of [images?.before, images?.after]) hash.update('\0').update(file ? fs.readFileSync(path.join(dir, file)) : '');
+  return hash.digest('hex').slice(0, 16);
 }
 
 // What the page (report/report.js) reads.
@@ -54,8 +87,10 @@ const data = {
     scale: 2, // capture.mts screenshots at 2x
   },
   totals: report.totals,
-  items: report.items.map((i) => ({
+  items: await Promise.all(
+    report.items.map(async (i) => ({
     key: i.key,
+    look: i.images ? look(i.key, i.images) : undefined,
     title: i.title,
     name: i.name,
     theme: i.theme,
@@ -63,8 +98,9 @@ const data = {
     diffPixels: i.diffPixels,
     ratio: i.ratio,
     sizeChanged: i.sizeChanged,
-    images: i.images && { before: shot(i.images.before), after: shot(i.images.after), diff: shot(i.images.diff) },
-  })),
+    images: i.images && { before: await shot(i.images.before), after: await shot(i.images.after), diff: await shot(i.images.diff) },
+    })),
+  ),
 };
 
 const asset = (name: string): string => fs.readFileSync(path.join(import.meta.dirname, 'report', name), 'utf8');
@@ -79,4 +115,8 @@ const html = asset('report.html')
 
 fs.writeFileSync(outPath, html);
 const withImages = data.items.filter((i) => i.images).length;
-console.log(`wrote ${outPath} (${(Buffer.byteLength(html) / 1024 / 1024).toFixed(1)} MB, ${withImages} stories with images)`);
+const smaller = saved.png ? Math.round((1 - saved.embedded / saved.png) * 100) : 0;
+console.log(
+  `wrote ${outPath} (${(Buffer.byteLength(html) / 1024 / 1024).toFixed(1)} MB, ${withImages} stories with images` +
+    `${smaller > 0 ? `, images ${smaller}% smaller as lossless WebP` : ''})`,
+);

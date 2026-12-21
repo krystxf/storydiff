@@ -40,6 +40,11 @@
   --spring: linear(0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 12.9%, 0.938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, 0.991, 0.977 51%, 0.974 53.8%, 0.975 57.1%, 0.997 69.8%, 1.003 76.9%, 1.004 83.8%, 1);
   --spring-time: 0.55s;
   --fade: cubic-bezier(0.2, 0, 0, 1);
+  /* Film grain: fine gray noise laid over the page, never over the screenshots. */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='1.2 1.2 1.2 0 -1.3 1.2 1.2 1.2 0 -1.3 1.2 1.2 1.2 0 -1.3 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --grain-strength: 0.22;
+  --glow: oklch(70% 0.13 var(--hue) / 0.28);
+  --glow-far: oklch(72% 0.11 calc(var(--hue) - 50) / 0.2);
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -67,6 +72,9 @@
     --added-container: oklch(34% 0.07 155);
     --removed: oklch(78% 0.02 var(--hue));
     --unchanged: oklch(55% 0.02 var(--hue));
+    --grain-strength: 0.42;
+    --glow: oklch(58% 0.16 var(--hue) / 0.42);
+    --glow-far: oklch(62% 0.13 calc(var(--hue) - 50) / 0.26);
   }
 }
 [data-status="changed"] { --tone: var(--changed); --tone-container: var(--changed-container); }
@@ -78,12 +86,16 @@
 html, body { height: 100%; overflow: hidden; }
 body {
   margin: 0;
-  background: var(--surface-container);
+  background:
+    radial-gradient(70vw 60vh at 88% -8%, var(--glow), transparent 70%),
+    radial-gradient(60vw 70vh at 4% 108%, var(--glow-far), transparent 70%),
+    var(--surface-container);
   color: var(--on-surface);
   font: 14px/1.45 var(--font);
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
+body::after { content: ""; position: fixed; inset: 0; z-index: 5; pointer-events: none; background: var(--grain); opacity: var(--grain-strength); mix-blend-mode: overlay; }
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 h1, h2, p { margin: 0; }
@@ -190,6 +202,18 @@ kbd { font: 500 11px/1 var(--mono); padding: 4px 6px; border-radius: 6px; color:
 .row .name { display: block; font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row .sub { display: block; font-size: 12.5px; color: var(--on-surface-variant); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row .shape { --size: 14px; }
+.row .thumb { position: relative; z-index: 6; }
+.row[data-viewed] .thumb, .row[data-viewed] .name { opacity: 0.5; }
+.row[data-viewed] .shape { background: var(--outline); }
+
+/* ---- viewed marks ---- */
+.progress { padding: 0 12px 10px; font-size: 13px; color: var(--on-surface-variant); }
+.progress-line { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; color: var(--on-surface); font-weight: 600; }
+.progress-bar { height: 6px; margin: 8px 0; border-radius: 3px; background: var(--surface-highest); overflow: hidden; }
+.progress-bar span { display: block; height: 100%; border-radius: 3px; background: var(--primary); }
+.progress-note { font-size: 12px; line-height: 1.4; }
+.link-button { padding: 0; border: 0; background: none; color: var(--primary); font-size: 13px; font-weight: 600; }
+.link-button:hover { text-decoration: underline; }
 .row[aria-current="true"] .shape { rotate: 90deg; scale: 1.3; }
 .unchanged-list { margin: 0; padding: 4px 16px 0; list-style: none; font-size: 13.5px; color: var(--on-surface-variant); }
 .unchanged-list li { padding: 4px 0; overflow-wrap: anywhere; }
@@ -235,6 +259,11 @@ kbd { font: 500 11px/1 var(--mono); padding: 4px 6px; border-radius: 6px; color:
 .text-button { height: 40px; padding: 0 18px; border: 0; border-radius: 20px; background: var(--secondary-container); color: var(--on-secondary-container); font-weight: 600; white-space: nowrap; }
 .text-button:hover { background: color-mix(in oklch, var(--secondary-container) 86%, var(--on-secondary-container)); }
 .text-button:active, .text-button.held { border-radius: 10px; }
+.viewed-button { display: inline-flex; align-items: center; gap: 8px; margin-right: 6px; padding: 0 16px 0 12px; background: var(--surface-high); color: var(--on-surface); }
+.viewed-button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.35; }
+.viewed-button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); }
+.viewed-button[aria-pressed="true"]:hover { background: color-mix(in oklch, var(--primary) 88%, var(--on-primary)); }
+.viewed-button[aria-pressed="true"] svg { opacity: 1; }
 
 .toolbar { grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 0 24px 14px; }
 .toolbar-end { display: flex; align-items: center; gap: 8px; margin-left: auto; }
@@ -276,6 +305,7 @@ kbd { font: 500 11px/1 var(--mono); padding: 4px 6px; border-radius: 6px; color:
 .stage {
   grid-row: 3;
   position: relative;
+  z-index: 6; /* above the grain: the screenshots stay exact */
   display: grid;
   gap: 4px;
   margin: 0 16px;
@@ -406,6 +436,9 @@ kbd { font: 500 11px/1 var(--mono); padding: 4px 6px; border-radius: 6px; color:
   .detail-head, .toolbar, .detail-foot { padding-left: 16px; padding-right: 16px; }
   .detail-title h2 { font-size: 20px; }
   .position { display: none; }
+  .detail-head { flex-wrap: wrap; }
+  .detail-title { flex-basis: 60%; }
+  .pager { margin-left: auto; }
   .toolbar > * { max-width: 100%; }
   .toolbar-end { margin-left: 0; }
   .segmented { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
@@ -426,6 +459,8 @@ kbd { font: 500 11px/1 var(--mono); padding: 4px 6px; border-radius: 6px; color:
     transition: border-radius var(--spring-time) var(--spring), flex-grow var(--spring-time) var(--spring), padding var(--spring-time) var(--spring), background-color 0.2s var(--fade), color 0.2s var(--fade), box-shadow 0.2s var(--fade);
   }
   .blend input::-webkit-slider-thumb { transition: width 0.2s var(--fade); }
+  .progress-bar span { transition: width var(--spring-time) var(--spring); }
+  .row .thumb, .row .name { transition: opacity 0.2s var(--fade); }
   .sidebar { transition: transform 0.4s var(--fade), box-shadow 0.4s var(--fade); }
   /* The one unprompted movement: the shape on an empty stage keeps slowly changing. */
   .stage-empty .shape { animation: turn 24s linear infinite; }

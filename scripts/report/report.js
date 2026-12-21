@@ -5,7 +5,7 @@
   'use strict';
 
   /** @typedef {{ src: string, w: number, h: number }} Shot */
-  /** @typedef {{ key: string, title: string, name: string, theme: string, status: string, diffPixels?: number, ratio?: number, sizeChanged?: boolean, images?: { before?: Shot, after?: Shot, diff?: Shot } }} Item */
+  /** @typedef {{ key: string, look?: string, title: string, name: string, theme: string, status: string, diffPixels?: number, ratio?: number, sizeChanged?: boolean, images?: { before?: Shot, after?: Shot, diff?: Shot } }} Item */
 
   const data = JSON.parse(document.getElementById('report-data').textContent);
   /** @type {Item[]} */
@@ -109,9 +109,29 @@
     set(key, value) {
       try {
         localStorage.setItem(`storydiff-${key}`, value);
-      } catch {}
+        return true;
+      } catch {
+        return false;
+      }
     },
   };
+
+  // Which stories the reader has marked as viewed. It is a note for this reader only: it lives
+  // in this browser's storage, is sent nowhere and approves nothing. A story is remembered by
+  // how it looks, so the mark carries over to the next report until the story changes again.
+  const viewedLooks = (() => {
+    try {
+      return new Set(JSON.parse(store.get('viewed') || '[]'));
+    } catch {
+      return new Set();
+    }
+  })();
+  let viewedKept = true;
+  const isViewed = (i) => viewedLooks.has(i.look);
+  function saveViewed() {
+    // Newest last; old reports' marks drop off the front.
+    viewedKept = store.set('viewed', JSON.stringify([...viewedLooks].slice(-3000)));
+  }
   const state = {
     filter: 'all',
     query: '',
@@ -184,6 +204,59 @@
     return i.status === 'added' ? 'new story' : 'removed';
   }
 
+  const rowSub = (i) => `${isViewed(i) ? 'Viewed · ' : ''}${i.theme} · ${fact(i)}`;
+
+  function renderProgress() {
+    const done = visual.filter(isViewed).length;
+    $('progress').hidden = !visual.length;
+    $('progress-text').textContent = `${number(done)} of ${number(visual.length)} viewed`;
+    $('progress-fill').style.width = `${visual.length ? (done / visual.length) * 100 : 0}%`;
+    $('clear-viewed').hidden = !done;
+    $('progress-note').textContent = viewedKept
+      ? 'Your marks are saved in this browser only. Nobody else sees them, and they do not approve anything.'
+      : 'This browser does not let the page save your marks, so they last until you close it. They do not approve anything.';
+  }
+
+  function setViewed(item, on) {
+    if (!item || !item.look) return;
+    viewedLooks.delete(item.look);
+    if (on) viewedLooks.add(item.look);
+    saveViewed();
+    renderViewed();
+  }
+
+  /** Show the marks on the rows that are already there, without rebuilding the list. */
+  function renderViewed() {
+    for (const row of document.querySelectorAll('.row')) {
+      const i = visual.find((v) => v.key === row.dataset.key);
+      row.toggleAttribute('data-viewed', isViewed(i));
+      row.querySelector('.sub').textContent = rowSub(i);
+    }
+    const item = current();
+    const button = $('viewed');
+    button.hidden = !item;
+    if (item) {
+      const on = isViewed(item);
+      button.setAttribute('aria-pressed', String(on));
+      button.title = `${on ? 'Mark as not viewed' : 'Mark as viewed'} (V). Saved in this browser only.`;
+    }
+    renderProgress();
+  }
+
+  function clearViewed() {
+    for (const i of visual) viewedLooks.delete(i.look);
+    saveViewed();
+    renderViewed();
+  }
+
+  /** Go to the next story in the list that is not viewed yet, wrapping around. */
+  function nextUnviewed() {
+    const list = shown();
+    const at = list.findIndex((i) => i.key === state.key);
+    const next = [...list.slice(at + 1), ...list.slice(0, Math.max(at, 0))].find((i) => !isViewed(i));
+    if (next) select(next.key);
+  }
+
   function renderList() {
     const list = $('list');
     const rows = shown();
@@ -195,9 +268,9 @@
       nodes.push(
         h(
           'button',
-          { type: 'button', class: 'row', 'data-key': i.key, 'data-status': i.status, 'aria-current': String(i.key === state.key), onclick: () => select(i.key, true) },
+          { type: 'button', class: 'row', 'data-key': i.key, 'data-status': i.status, 'data-viewed': isViewed(i), 'aria-current': String(i.key === state.key), onclick: () => select(i.key, true) },
           h('img', { class: 'thumb', src: shot.src, alt: '', loading: 'lazy' }),
-          h('span', null, h('span', { class: 'name' }, i.name), h('span', { class: 'sub' }, `${i.theme} · ${fact(i)}`)),
+          h('span', null, h('span', { class: 'name' }, i.name), h('span', { class: 'sub' }, rowSub(i))),
           shape(i.status),
         ),
       );
@@ -235,12 +308,23 @@
     else if (state.mode === 'single') state.mode = 'side';
     state.fit = true;
     for (const row of document.querySelectorAll('.row')) row.setAttribute('aria-current', String(row.dataset.key === key));
-    if (!fromList) document.querySelector('.row[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
+    if (!fromList) revealRow();
     app.classList.remove('list-open');
     renderDetail(true);
   }
 
-  function step(by) {
+  /** Scroll the list, and only the list, until the current row shows. (scrollIntoView would
+   *  also scroll a page that embeds the report in a frame.) */
+  function revealRow() {
+    const row = document.querySelector('.row[aria-current="true"]');
+    if (!row) return;
+    const list = $('list');
+    const [r, l] = [row.getBoundingClientRect(), list.getBoundingClientRect()];
+    if (r.top < l.top) list.scrollTop -= l.top - r.top + 8;
+    else if (r.bottom > l.bottom) list.scrollTop += r.bottom - l.bottom + 8;
+  }
+
+    function step(by) {
     const list = shown();
     const at = list.findIndex((i) => i.key === state.key);
     const next = list[at + by];
@@ -258,6 +342,7 @@
   function renderDetail(swap) {
     const item = current();
     renderPosition();
+    renderViewed();
     $('toolbar').hidden = !item;
     $('foot').hidden = !item;
     $('detail').classList.toggle('no-foot', !item);
@@ -530,7 +615,10 @@
       add('View', 'Zoom out', () => zoomTo(state.zoom / 1.5), { hint: '−' });
       add('View', 'Next story', () => step(1), { hint: 'J' });
       add('View', 'Previous story', () => step(-1), { hint: 'K' });
+      add('Review', isViewed(item) ? 'Mark as not viewed' : 'Mark as viewed', () => setViewed(item, !isViewed(item)), { hint: 'V', keywords: 'seen done check local' });
     }
+    if (visual.some((i) => !isViewed(i))) add('Review', 'Next story not viewed', nextUnviewed, { hint: 'N', keywords: 'unviewed remaining todo' });
+    if (visual.some(isViewed)) add('Review', 'Clear my viewed marks', clearViewed, { keywords: 'reset unview' });
     add('View', app.classList.contains('focused') ? 'Show the story list' : 'Hide the story list', toggleFocus, { hint: 'F', keywords: 'focus fullscreen big sidebar' });
     for (const b of BACKDROPS) add('View', `${b.label} backdrop`, () => setBackdrop(b.id), { keywords: 'background' });
     if (item && item.status === 'changed' && meta.approvals) add('View', 'Copy the approval comment', copyApproval, { keywords: 'approve' });
@@ -658,6 +746,8 @@
   $('detail').addEventListener('click', (e) => !e.target.closest('#show-list') && app.classList.remove('list-open'));
   $('opacity').addEventListener('input', (e) => setOpacity(Number(e.target.value)));
   $('copy').addEventListener('click', copyApproval);
+  $('viewed').addEventListener('click', () => setViewed(current(), !isViewed(current())));
+  $('clear-viewed').addEventListener('click', clearViewed);
   $('open-palette').addEventListener('click', openPalette);
   $('search').addEventListener('input', (e) => {
     state.query = e.target.value.trim().toLowerCase();
@@ -695,6 +785,8 @@
     else if (key === '-') zoomTo(state.zoom / 1.5);
     else if (key === '0') fit();
     else if (key === 'f') toggleFocus();
+    else if (key === 'v') setViewed(current(), !isViewed(current()));
+    else if (key === 'n') nextUnviewed();
     else if (key === 'b') showBefore(true);
     else if (key === '/') $('search').focus();
     else return;

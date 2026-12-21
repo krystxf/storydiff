@@ -47,5 +47,8 @@
     "@types/pngjs": "^6.0.5",
     "turbo": "^2.11.17",
     "typescript": "^6.0.3"
+  },
+  "optionalDependencies": {
+    "sharp": "^0.35.6"
   }
 }
