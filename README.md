@@ -263,6 +263,18 @@ no JSON.
 On exit 1, read `review.rejected`, fix those stories and run again: approved changes stay approved,
 only the rest is asked about. `review.notReviewed` means the review is not done.
 
+### Agent skill
+
+The repository ships an agent skill, `skills/storydiff/SKILL.md`. It tells a coding agent to run `storydiff-cli --review --json` before a pull request is marked ready, wait for your review in the browser, and fix the components you reject.
+
+Install it into a project, or globally:
+
+```sh
+npx degit krystxf/storydiff/skills/storydiff .claude/skills/storydiff
+```
+
+or copy `skills/storydiff` into `~/.claude/skills/`. Other agents can be pointed at the same file.
+
 ### As a git hook
 
 The same command works in a hook, because it needs no terminal. A **pre-push** hook is usually the
