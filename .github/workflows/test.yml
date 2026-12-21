@@ -25,3 +25,28 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Test
         run: npm test
+
+  react:
+    # One check against a real Storybook, to catch Storybook changing what storydiff reads
+    # (test/react/storybook.test.mts).
+    name: e2e (react storybook)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            test/react/package-lock.json
+      - name: Install deps
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        run: |
+          npm ci --no-audit --no-fund
+          npm ci --no-audit --no-fund --prefix test/react
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Test
+        run: npm run test:react

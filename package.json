@@ -26,6 +26,7 @@
   "scripts": {
     "typecheck": "tsc",
     "test": "node --disable-warning=ExperimentalWarning --test \"test/*.test.mts\"",
+    "test:react": "node --disable-warning=ExperimentalWarning --test test/react/storybook.test.mts",
     "build": "rm -rf dist && tsc -p tsconfig.build.json && chmod +x dist/cli.mjs",
     "prepack": "npm run build"
   },

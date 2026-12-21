@@ -1,0 +1,90 @@
+name: Action self-test
+
+# Runs the web action from this pull request (`uses: ./`) on a real React Storybook and checks
+# what it did on GitHub: the uploaded images, the HTML report, the sticky comment, the status.
+#
+# The fixture (test/react) is built with STORYBOOK_VARIANT=base for the base commit and =head
+# for the pull request, so the action always finds the same change: a restyled primary button.
+#
+# Needs the STORYDIFF_ATTACHMENT_TOKEN secret (a user PAT, see the README). Without it, as in
+# pull requests from forks, the job is skipped with a warning.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+concurrency:
+  group: self-test-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: write
+  statuses: write
+
+jobs:
+  web:
+    name: action (web)
+    runs-on: ubuntu-latest
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Check for the attachment token
+        id: token
+        env:
+          TOKEN: ${{ secrets.STORYDIFF_ATTACHMENT_TOKEN }}
+        run: |
+          if [ -n "$TOKEN" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning title=Action self-test skipped::The STORYDIFF_ATTACHMENT_TOKEN secret is not available."
+          fi
+      - uses: actions/checkout@v4
+        if: steps.token.outputs.present == 'true'
+        with:
+          fetch-depth: 0 # the action checks out the base commit
+      - uses: actions/setup-node@v4
+        if: steps.token.outputs.present == 'true'
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: test/react/package-lock.json
+      # The fixture lives outside the workspace, so it is the same Storybook for both commits
+      # whatever the action checks out.
+      - name: Install the React fixture
+        if: steps.token.outputs.present == 'true'
+        run: |
+          cp -R test/react "$RUNNER_TEMP/fixture"
+          cd "$RUNNER_TEMP/fixture"
+          npm ci --no-audit --no-fund
+      - uses: ./
+        if: steps.token.outputs.present == 'true'
+        with:
+          attachment-token: ${{ secrets.STORYDIFF_ATTACHMENT_TOKEN }}
+          # A subshell, so the action's working directory stays put.
+          build-command: >-
+            (cd "$RUNNER_TEMP/fixture" &&
+            STORYBOOK_VARIANT="$([ "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "${{ github.event.pull_request.base.sha }}" ] && echo base || echo head)"
+            npx storybook build --output-dir "$GITHUB_WORKSPACE/storybook-static")
+      - name: Verify what the action did
+        id: verify
+        if: steps.token.outputs.present == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NODE_OPTIONS: --disable-warning=ExperimentalWarning
+        run: node test/action/verify.mts
+      # The action's comment and failing status are test output: take them off the pull request.
+      - name: Clean up
+        if: always() && steps.token.outputs.present == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+          NODE_OPTIONS: --disable-warning=ExperimentalWarning
+          VERIFIED: ${{ steps.verify.outcome == 'success' }}
+        run: |
+          node test/action/verify.mts --cleanup || true
+          if [ "$VERIFIED" = "true" ]; then state=success; text="Self-test: the action reported the expected changes"
+          else state=failure; text="Self-test failed: see the Action self-test workflow"; fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" -f state="$state" -f context=storydiff \
+            -f description="$text" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
