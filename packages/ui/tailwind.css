@@ -1,0 +1,59 @@
+/* The Storydiff design as a Tailwind v4 theme: Tailwind's color, font and easing tokens point at
+   the custom properties of tokens.css, so `bg-surface-high text-on-surface-variant` resolves to the
+   same value as the report's CSS, in light and in dark, and follows --hue.
+   Import it after tailwindcss and tokens.css. Only the website uses it; the report stays plain
+   CSS and never inlines this file. `inline` makes utilities read var(--primary) themselves
+   instead of a copy taken at :root, so a page that sets --hue on a subtree keeps working. */
+@theme inline {
+  /* Only the design's colors: no stock palette to reach for by accident. */
+  --color-*: initial;
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+  --color-primary-container: var(--primary-container);
+  --color-on-primary-container: var(--on-primary-container);
+  --color-secondary-container: var(--secondary-container);
+  --color-on-secondary-container: var(--on-secondary-container);
+  --color-tertiary-container: var(--tertiary-container);
+  --color-on-tertiary-container: var(--on-tertiary-container);
+  --color-surface: var(--surface);
+  --color-surface-low: var(--surface-low);
+  --color-surface-container: var(--surface-container);
+  --color-surface-high: var(--surface-high);
+  --color-surface-highest: var(--surface-highest);
+  --color-on-surface: var(--on-surface);
+  --color-on-surface-variant: var(--on-surface-variant);
+  --color-outline: var(--outline);
+  --color-outline-variant: var(--outline-variant);
+  --color-scrim: var(--scrim);
+  --color-changed: var(--changed);
+  --color-changed-container: var(--changed-container);
+  --color-added: var(--added);
+  --color-added-container: var(--added-container);
+  --color-removed: var(--removed);
+  --color-removed-container: var(--removed-container);
+  --color-unchanged: var(--unchanged);
+  --color-unchanged-container: var(--unchanged-container);
+
+  --font-sans: var(--font);
+  --font-mono: var(--mono);
+  --font-brand: var(--font-wordmark); /* the name, lowercase: font-brand */
+
+  /* The corner radii the pages use; others are written as rounded-[Npx]. */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-xl: 28px;
+  --radius-2xl: 40px;
+
+  --ease-spring: var(--spring);
+  --ease-fade: var(--fade);
+}
+/* The spring on a shape's corners and the fade on its colors, as one transition: use it as
+   motion-safe:transition-morph so it only runs when the reader has not asked for less motion. */
+@utility transition-morph {
+  transition:
+    border-radius var(--spring-time) var(--spring),
+    background-color 0.2s var(--fade),
+    color 0.2s var(--fade);
+}
