@@ -28,28 +28,29 @@ interface FixtureStory {
   darkColor?: string;
   dot?: number;
   overflow?: number;
+  a11y?: 'img' | 'button';
 }
 
 // The components on the base branch…
 const BASE: FixtureStory[] = [
   { id: 'button--primary', title: 'UI/Button', name: 'Primary', width: 200, height: 40, color: '#ff0000' },
-  { id: 'button--ghost', title: 'UI/Button', name: 'Ghost', width: 200, height: 40, color: '#808080', overflow: 60 },
+  { id: 'button--ghost', title: 'UI/Button', name: 'Ghost', width: 200, height: 40, color: '#808080', overflow: 60, a11y: 'button' }, // a violation on both sides
   { id: 'button--all-variants', title: 'UI/Button', name: 'All Variants', width: 400, height: 40, color: '#ff0000' },
   { id: 'card--default', title: 'UI/Card', name: 'Default', width: 300, height: 100, color: '#00aa00' },
   { id: 'badge--tiny', title: 'UI/Badge', name: 'Tiny', width: 100, height: 20, color: '#ffcc00' },
   { id: 'switch--on', title: 'UI/Switch', name: 'On', width: 64, height: 32, color: '#2222ff', darkColor: '#111111' },
-  { id: 'legacy--old', title: 'UI/Legacy', name: 'Old', width: 80, height: 80, color: '#aa00aa' },
+  { id: 'legacy--old', title: 'UI/Legacy', name: 'Old', width: 80, height: 80, color: '#aa00aa', a11y: 'img' },
 ];
 // …and what the pull request does to them.
 const HEAD: FixtureStory[] = [
   { ...BASE[0], color: '#0000ff' }, // Button/Primary: recolored
   BASE[1], // Button/Ghost: untouched
   { ...BASE[2], color: '#0000ff' }, // "All Variants": recolored, but ignored by name
-  { ...BASE[3], height: 140 }, // Card: 40px taller
+  { ...BASE[3], height: 140, a11y: 'img' }, // Card: 40px taller, and with a new violation
   { ...BASE[4], dot: 2 }, // Badge: a 2×2px mark, below the reporting threshold
   { ...BASE[5], darkColor: '#eeeeee' }, // Switch: changed in the dark theme only
   // Legacy/Old: deleted
-  { id: 'tooltip--new', title: 'UI/Tooltip', name: 'New <b>&', width: 120, height: 30, color: '#00aaaa' }, // added
+  { id: 'tooltip--new', title: 'UI/Tooltip', name: 'New <b>&', width: 120, height: 30, color: '#00aaaa', a11y: 'button' }, // added
 ];
 // Screenshots are taken at 2x on a 1280px wide page, and a story's root spans the page.
 const SCALE = 2;
@@ -232,6 +233,60 @@ describe('capture → diff → reports', () => {
     assert.equal(item('legacy--old', 'light').status, 'removed');
   });
 
+  describe('accessibility', () => {
+    const rules = (i: ReportItem): string[] => (i.a11y?.violations ?? []).map((r) => r.id);
+
+    it('records axe results on the manifest, trimmed to what the report shows', () => {
+      const manifest = JSON.parse(fs.readFileSync(path.join(work, 'shots-head', 'manifest.json'), 'utf8')) as ManifestEntry[];
+      const card = manifest.find((m) => m.id === 'card--default' && m.theme === 'light')!;
+      assert.deepEqual(card.a11y!.violations.map((r) => r.id), ['image-alt']);
+      const [rule] = card.a11y!.violations;
+      assert.equal(rule.impact, 'critical');
+      assert.match(rule.helpUrl, /^https:\/\/dequeuniversity\.com\/rules\/axe\//);
+      assert.equal(rule.nodes.length, 1);
+      assert.deepEqual(rule.nodes[0].target, ['#a11y-img']);
+      assert.ok(rule.nodes[0].html.startsWith('<img') && rule.nodes[0].failureSummary.length > 0);
+      assert.deepEqual(card.a11y!.incomplete, []);
+      // A story without a problem has empty lists, not nothing; the page-level rules (title, lang, region) never run.
+      const clean = manifest.find((m) => m.id === 'badge--tiny')!;
+      assert.deepEqual(clean.a11y, { violations: [], incomplete: [] });
+    });
+
+    it('marks the violations that the base did not have as new', () => {
+      assert.deepEqual(rules(item('card--default', 'light')), ['image-alt']);
+      assert.deepEqual(item('card--default', 'light').a11y!.newViolations, ['image-alt']); // only in the head
+      assert.deepEqual(rules(item('button--ghost', 'dark')), ['button-name']);
+      assert.deepEqual(item('button--ghost', 'dark').a11y!.newViolations, []); // on both sides
+      assert.deepEqual(item('badge--tiny', 'light').a11y, { violations: [], incomplete: [], newViolations: [], newNodes: 0 });
+    });
+
+    it('treats every violation of an added story as new, and none of a removed one', () => {
+      assert.deepEqual(item('tooltip--new', 'light').a11y!.newViolations, ['button-name']);
+      const gone = item('legacy--old', 'dark');
+      assert.deepEqual(rules(gone), ['image-alt']); // from the base
+      assert.deepEqual(gone.a11y!.newViolations, []);
+    });
+
+    it('totals the head stories only', () => {
+      // card, ghost and tooltip, in 2 themes each; the card's and the tooltip's are new; the removed story is not counted.
+      assert.deepEqual(report.a11yTotals, { stories: 6, violations: 6, new: 4 });
+    });
+
+    it('leaves it out with --no-a11y or STORYDIFF_A11Y=false', () => {
+      for (const [name, args, env] of [['flag', ['--no-a11y'], {}], ['env', [], { STORYDIFF_A11Y: 'false' }]] as const) {
+        const dir = path.join(work, `shots-${name}`);
+        ok(script('capture.mts', ['--static', path.join(work, 'head', 'storybook-static'), '--out', dir, '--themes', 'light', ...args], work, env));
+        const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8')) as ManifestEntry[];
+        assert.ok(manifest.length > 0 && manifest.every((m) => m.a11y === undefined), name);
+      }
+      const diffed = path.join(work, 'out-no-a11y');
+      ok(script('diff.mts', ['--base', path.join(work, 'shots-flag'), '--head', path.join(work, 'shots-env'), '--out', diffed], work));
+      const none = JSON.parse(fs.readFileSync(path.join(diffed, 'report.json'), 'utf8')) as Report;
+      assert.equal(none.a11yTotals, undefined);
+      assert.ok(none.items.every((i) => i.a11y === undefined));
+    });
+  });
+
   it('never reports an ignored story', () => {
     assert.ok(!report.items.some((i) => i.id === 'button--all-variants'));
   });
@@ -244,7 +299,9 @@ describe('capture → diff → reports', () => {
         key: string; look?: string; title: string; name: string; status: string;
         images?: Record<string, { src: string; w: number; h: number } | undefined>;
         snapshots?: Record<string, { css: string[]; html: string; w: number; h: number } | undefined>;
+        a11y?: { violations: { id: string }[]; newViolations: string[] };
       }[];
+      a11yTotals?: { stories: number; violations: number; new: number };
     }
     const file = path.join(out, 'storydiff-report.html');
     const dataOf = (html: string): ReportData =>
@@ -302,6 +359,13 @@ describe('capture → diff → reports', () => {
       assert.ok(looks.every((l) => /^[0-9a-f]{16}$/.test(l ?? '')));
       assert.equal(new Set(looks).size, 9);
       assert.ok(data.items.filter((i) => !i.images).every((i) => i.look === undefined));
+    });
+
+    it('embeds the accessibility results as they are', () => {
+      assert.deepEqual(data.a11yTotals, { stories: 6, violations: 6, new: 4 });
+      const card = data.items.find((i) => i.key === 'card--default__dark')!;
+      assert.deepEqual(card.a11y!.violations.map((r) => r.id), ['image-alt']);
+      assert.deepEqual(card.a11y!.newViolations, ['image-alt']);
     });
 
     it('is one self-contained file', () => {
@@ -694,6 +758,132 @@ describe('capture → diff → reports', () => {
         assert.equal(await pressed('#modes [data-mode="swipe"]'), 'true');
       });
 
+      describe('accessibility', () => {
+        const open = async (hash: string): Promise<void> => {
+          await page.goto(`file://${file}${hash}`);
+          await page.reload();
+        };
+
+        it('badges the rows of the stories with violations, the new ones apart', async () => {
+          await open('');
+          const badge = (key: string): ReturnType<Page['locator']> => page.locator(`.row[data-key="${key}"] .a11y-badge`);
+          assert.equal(await page.locator('.a11y-badge').count(), 8); // the removed story's too: its issues were in the base
+          assert.equal(await page.locator('.a11y-badge[data-new]').count(), 4);
+          assert.equal((await badge('card--default__light').innerText()).trim().replace(/\D/g, ''), '1');
+          assert.equal(await badge('card--default__light').getAttribute('data-new'), '');
+          assert.equal(await badge('button--ghost__light').count(), 1);
+          assert.equal(await badge('button--ghost__light').getAttribute('data-new'), null);
+          assert.equal(await badge('badge--tiny__light').count(), 0);
+        });
+
+        it('says so in the facts line', async () => {
+          await open('#card--default__light');
+          assert.match(await text('#story-facts'), /1 accessibility issue \(1 new\)/);
+          await open('#button--ghost__light');
+          assert.match(await text('#story-facts'), /1 accessibility issue(?! \()/);
+          await open('#badge--tiny__light');
+          assert.doesNotMatch(await text('#story-facts'), /accessibility/);
+        });
+
+        it('opens the panel with A, listing the rule with its New chip', async () => {
+          await open('#card--default__light');
+          assert.equal(await pressed('#a11y'), 'false');
+          assert.equal(await page.locator('#a11y-panel').isHidden(), true);
+          await page.keyboard.press('a');
+          assert.equal(await pressed('#a11y'), 'true');
+          const panel = page.locator('#a11y-panel');
+          await panel.waitFor();
+          const rule = panel.locator('.a11y-rule');
+          assert.equal(await rule.count(), 1);
+          assert.match(await rule.locator('.a11y-rule-title').innerText(), /Images must have alternative text/);
+          assert.equal(await rule.locator('.a11y-impact').textContent(), 'critical');
+          assert.equal(await rule.locator('.a11y-new').innerText(), 'New');
+          const link = rule.locator('a');
+          assert.match((await link.getAttribute('href'))!, /image-alt/);
+          assert.equal(await link.getAttribute('target'), '_blank');
+          assert.match((await link.getAttribute('rel'))!, /noopener/);
+          assert.equal(await rule.locator('details').getAttribute('open'), null); // collapsed
+          assert.match(await rule.locator('.a11y-target').innerText(), /#a11y-img/);
+          // The state is remembered, and the old one is not new.
+          await page.reload();
+          assert.equal(await pressed('#a11y'), 'true');
+          await open('#button--ghost__light');
+          assert.equal(await page.locator('#a11y-panel .a11y-new').count(), 0);
+          assert.equal(await page.locator('#a11y-panel .a11y-rule').count(), 1);
+        });
+
+        it('highlights the element in the rendered frame on hover, and keeps it on click', async () => {
+          await open('#card--default__light');
+          const panel = page.locator('#a11y-panel');
+          await panel.waitFor();
+          const frame = page.frameLocator('#stage .layer-after');
+          const target = frame.locator('#a11y-img');
+          await target.waitFor({ state: 'attached' });
+          // While the panel is open every violating element is outlined faintly.
+          await page.waitForFunction(() => (document.querySelector('#stage .layer-after') as HTMLIFrameElement).contentDocument?.querySelector('#a11y-img')?.hasAttribute('data-storydiff-a11y'));
+          assert.equal(await target.getAttribute('data-storydiff-a11y'), 'all');
+          const node = panel.locator('.a11y-node').first();
+          await node.hover();
+          assert.equal(await target.getAttribute('data-storydiff-a11y'), 'active');
+          await page.mouse.move(5, 5);
+          assert.equal(await target.getAttribute('data-storydiff-a11y'), 'all');
+          await node.click();
+          await page.mouse.move(5, 5);
+          assert.equal(await target.getAttribute('data-storydiff-a11y'), 'active'); // pinned
+          await page.keyboard.press('a'); // closing the panel clears it all
+          assert.equal(await target.getAttribute('data-storydiff-a11y'), null);
+          assert.equal(await page.locator('#a11y-panel').isHidden(), true);
+          await page.keyboard.press('a');
+        });
+
+        it('highlights on the before frame of a removed story, and on the story of a rule', async () => {
+          await open('#legacy--old__light');
+          const frame = page.frameLocator('#stage .layer-only');
+          await frame.locator('#a11y-img').waitFor({ state: 'attached' });
+          await page.locator('#a11y-panel .a11y-rule-head').hover();
+          assert.equal(await frame.locator('#a11y-img').getAttribute('data-storydiff-a11y'), 'active');
+        });
+
+        it('shows a story with nothing found, and one with no data', async () => {
+          await open('#badge--tiny__light');
+          assert.match(await text('#a11y-panel'), /No accessibility issues found by axe/);
+          assert.match(await text('#a11y-panel'), /only some issues/);
+          const missing = path.join(work, 'missing-a11y.html');
+          const stripped = fs.readFileSync(file, 'utf8').replace(/"a11y":\{"violations":\[\],"incomplete":\[\],"newViolations":\[\],"newNodes":0\}/g, '"a11y":null');
+          fs.writeFileSync(missing, stripped);
+          await page.goto(`file://${missing}#badge--tiny__light`);
+          await page.reload();
+          assert.match(await text('#a11y-panel'), /Accessibility was not checked for this story/);
+        });
+
+        it('filters the list to stories with issues from the command menu', async () => {
+          await open('');
+          await page.keyboard.press('ControlOrMeta+k');
+          await page.keyboard.type('accessibility issues');
+          await page.keyboard.press('Enter');
+          assert.equal(await page.locator('.row').count(), 8);
+          await page.keyboard.press('ControlOrMeta+k');
+          await page.keyboard.type('all stories');
+          await page.keyboard.press('Enter');
+          assert.equal(await page.locator('.row').count(), 14);
+          await page.keyboard.press('ControlOrMeta+k');
+          await page.keyboard.type('hide accessibility');
+          assert.equal(await page.locator('.palette-item .label').first().innerText(), 'Hide accessibility issues');
+          await page.keyboard.press('Escape');
+        });
+
+        it('becomes a bottom sheet over the stage on a narrow screen', async () => {
+          const narrow = await browser.newPage({ viewport: { width: 390, height: 800 } });
+          await narrow.goto(`file://${file}#card--default__light`);
+          await narrow.locator('#a11y').click();
+          const [panel, stage] = await Promise.all([narrow.locator('#a11y-panel').boundingBox(), narrow.locator('#stage').boundingBox()]);
+          assert.ok(panel && stage);
+          assert.ok(panel.width >= 388 && panel.y > stage.y && panel.y + panel.height <= stage.y + stage.height + 1, JSON.stringify({ panel, stage }));
+          assert.equal(await narrow.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+          await narrow.close();
+        });
+      });
+
       it('logs no errors', () => {
         assert.deepEqual(errors, []);
       });
@@ -713,6 +903,18 @@ describe('capture → diff → reports', () => {
       assert.match(body, /\*\*5 visual changes need approval\*\*/);
       assert.ok(body.includes('```\napprove changes UI/Button\napprove changes UI/Card\napprove changes UI/Switch\n```'));
       assert.match(body, /status=failure · 5 visual change\(s\) need approval/);
+    });
+
+    it('adds one line about accessibility, and does not let it change the status', () => {
+      const body = evaluate();
+      assert.ok(body.includes('♿ **6** accessibility issues in **6** stories (4 new) — see the HTML report'), body);
+      assert.match(body, /status=failure · 5 visual change\(s\) need approval/);
+      assert.ok(body.indexOf('♿') < body.indexOf('approve changes UI/Button\n'), 'the line sits under the summary');
+      assert.ok(!evaluate('ui/button,UI/Card > Default,UI/Switch › On').includes('failure'));
+      const quiet = path.join(work, 'no-a11y.json');
+      fs.writeFileSync(quiet, JSON.stringify({ ...report, a11yTotals: undefined }));
+      const plain = ok(script('evaluate.mts', [], work, { REPORT: quiet, DRY_RUN: '1', GITHUB_TOKEN: 'x', GITHUB_REPOSITORY: 'acme/app', PR_NUMBER: '7' })).stdout;
+      assert.ok(!plain.includes('♿'));
     });
 
     it('counts a component approval for all its stories and themes', () => {

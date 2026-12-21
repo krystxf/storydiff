@@ -195,15 +195,22 @@ const section = (heading: string, items: string[]): void => {
   if (items.length) blocks.push(`${heading}\n\n${items[0]}`, ...items.slice(1));
 };
 
+// Informational, like Storybook's default "todo" mode: it never changes the status.
+const a11yLine = ((): string => {
+  const t = report.a11yTotals;
+  if (!t || t.violations <= 0) return '';
+  return `♿ **${t.violations}** accessibility issue${t.violations === 1 ? '' : 's'} in **${t.stories}** ${t.stories === 1 ? 'story' : 'stories'} (${t.new} new) — see the HTML report\n\n`;
+})();
+
 if (!hasDiffs) {
-  head += `✅ **No visual changes** across ${totals.unchanged} stories${short ? ` · \`${short}\`` : ''}\n`;
+  head += `✅ **No visual changes** across ${totals.unchanged} stories${short ? ` · \`${short}\`` : ''}\n${a11yLine && `\n${a11yLine}`}`;
 } else {
   const parts: string[] = [];
   if (changed.length) parts.push(`🔴 **${changed.length}** changed`);
   if (added.length) parts.push(`🟢 **${added.length}** added`);
   if (removed.length) parts.push(`⚪ **${removed.length}** removed`);
   parts.push(`${totals.unchanged} unchanged`);
-  head += `${parts.join(' · ')}${short ? ` · \`${short}\`` : ''}\n\n`;
+  head += `${parts.join(' · ')}${short ? ` · \`${short}\`` : ''}\n\n${a11yLine}`;
 
   if (blocking) {
     const comps = [...new Set(needs.map((i) => i.title))].sort();

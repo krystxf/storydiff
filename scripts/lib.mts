@@ -13,7 +13,30 @@ export interface ManifestEntry extends Story {
   file: string | null;
   /** The static snapshot of the rendered story (<basename>.snapshot.json), when one was saved. */
   snapshot?: string;
+  /** What axe-core found in the story (absent when it was not checked or axe failed). */
+  a11y?: A11yResults;
   error?: string;
+}
+
+export interface A11yNode {
+  /** axe's selector path: one entry per frame, an array for an element inside a shadow root. */
+  target: (string | string[])[];
+  html: string;
+  failureSummary: string;
+}
+
+export interface A11yRule {
+  id: string;
+  impact: string | null;
+  help: string;
+  helpUrl: string;
+  nodes: A11yNode[];
+}
+
+export interface A11yResults {
+  violations: A11yRule[];
+  /** "Needs review": axe could not decide. */
+  incomplete: A11yRule[];
 }
 
 /** What capture.mts saves for the report's "Rendered" view. */
@@ -50,6 +73,22 @@ export interface ReportItem extends Story {
   sizeChanged?: boolean;
   images?: DiffImages;
   snapshots?: DiffSnapshots;
+  /** From the head capture (the base one for a removed story). */
+  a11y?: A11yResults & {
+    /** Ids of the violated rules with an element (rule + selector) that the base did not have. */
+    newViolations: string[];
+    /** How many violating elements the base did not have (a rule can be old with a new element). */
+    newNodes: number;
+  };
+}
+
+export interface A11yTotals {
+  /** Stories (a story and theme each) with at least one violation. */
+  stories: number;
+  /** Violating elements in all. */
+  violations: number;
+  /** Violating elements that the base did not have. */
+  new: number;
 }
 
 export interface Report {
@@ -57,6 +96,7 @@ export interface Report {
   /** Workflow artifact URL of the standalone HTML report, when it was uploaded. */
   htmlReportUrl?: string;
   totals: Record<DiffStatus, number>;
+  a11yTotals?: A11yTotals;
   items: ReportItem[];
   minPixels: number;
   threshold: number;

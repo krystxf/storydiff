@@ -24,6 +24,9 @@ inputs:
   ignore-story-names:
     description: 'Comma-separated, case-insensitive story-name substrings to skip (composite stories).'
     default: 'All Variants'
+  a11y:
+    description: 'Run accessibility checks (axe-core) on every story and show them in the HTML report. Informational: never fails the check. Set to false to turn off.'
+    default: 'true'
   attachment-token:
     description: 'User token (PAT or OAuth) with repository push access; Actions GITHUB_TOKEN is unsupported for uploads.'
     required: true
@@ -61,6 +64,7 @@ runs:
         BUILD_COMMAND: ${{ inputs.build-command }}
         STATIC_DIR: ${{ inputs.static-dir }}
         THEMES: ${{ inputs.themes }}
+        STORYDIFF_A11Y: ${{ inputs.a11y }}
         BASE_SHA: ${{ github.event.pull_request.base.sha }}
         MIN_DIFF_PIXELS: ${{ inputs.min-diff-pixels }}
         PIXELMATCH_THRESHOLD: ${{ inputs.pixelmatch-threshold }}
