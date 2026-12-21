@@ -79,10 +79,16 @@ runs:
         node "$ACTION_PATH/packages/cli/src/capture.mts" --static "$STATIC_DIR" --out .storydiff/head --themes "$THEMES"
         # BASE: flip the working tree to base, rebuild, restore. Reuses the workspace's
         # node_modules so the consumer's build-command resolves normally (no bin gymnastics).
+        # The action can live in the workspace (uses: ./, as in this repository's self-test), where
+        # that checkout swaps its scripts too, or removes them: capture with a copy from outside it.
+        SCRIPTS="$RUNNER_TEMP/storydiff-action"
+        rm -rf "$SCRIPTS" && mkdir -p "$SCRIPTS"
+        cp -R "$ACTION_PATH/packages/cli/src" "$ACTION_PATH/packages/cli/package.json" "$SCRIPTS/"
+        ln -s "$ACTION_PATH/node_modules" "$SCRIPTS/node_modules"
         ORIG="$(git rev-parse HEAD)"
         git checkout -q --detach "$BASE_SHA"
         eval "$BUILD_COMMAND"
-        node "$ACTION_PATH/packages/cli/src/capture.mts" --static "$STATIC_DIR" --out .storydiff/base --themes "$THEMES"
+        node "$SCRIPTS/src/capture.mts" --static "$STATIC_DIR" --out .storydiff/base --themes "$THEMES"
         git checkout -q --detach "$ORIG"
         node "$ACTION_PATH/packages/cli/src/diff.mts" --base .storydiff/base --head .storydiff/head --out .storydiff/out
 
