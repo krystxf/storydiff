@@ -59,7 +59,7 @@ jobs:
         run: npm run typecheck
       - name: Test
         if: steps.version.outputs.publish == 'true'
-        run: npx playwright install --with-deps chromium && npm test
+        run: bash scripts/install-chromium.sh && npm test
       - name: Publish # prepack builds dist/
         if: steps.version.outputs.publish == 'true'
         run: npm publish --access public
