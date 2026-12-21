@@ -612,7 +612,7 @@ describe('capture → diff → reports', () => {
         assert.equal(await page.locator('.row[data-viewed]').count(), 0);
         assert.match(await text('.row[aria-current="true"] .sub'), /^dark \+ light · /);
         await page.keyboard.press('t'); // the other theme of the same story
-        assert.equal(await page.locator('#themes').inputValue(), 'light');
+        assert.equal(await page.locator('#themes').getAttribute('data-value'), 'light');
         assert.equal(await pressed('#viewed'), 'false'); // a mark belongs to a capture
         await page.locator('#viewed').click();
         assert.equal(await page.locator('.row[data-viewed]').count(), 1);
@@ -1219,10 +1219,15 @@ describe('capture → diff → reports', () => {
         it('switches the theme from the select and with T, keeping the story and its row', async () => {
           await open('#switch--on__dark');
           assert.equal(await page.locator('#theme-field').isVisible(), true);
-          assert.deepEqual(await page.locator('#themes option').allInnerTexts(), ['Dark', 'Light']);
-          assert.equal(await page.locator('#themes').inputValue(), 'dark');
+          assert.deepEqual(await page.locator('#theme-menu [role="option"]').allTextContents(), ['Dark', 'Light']);
+          assert.equal(await page.locator('#themes').getAttribute('data-value'), 'dark');
           assert.match(await text('#story-facts'), /^Changed\s+\d[\d,]* px differ/);
-          await page.locator('#themes').selectOption('light');
+          await page.click('#themes');
+          assert.equal(await page.locator('#theme-menu').isVisible(), true);
+          assert.equal(await page.locator('#theme-menu [aria-selected="true"]').textContent(), 'Dark');
+          await page.keyboard.press('ArrowDown'); // the page's own keys wait while the menu is open
+          await page.keyboard.press('Enter');
+          assert.equal(await page.locator('#theme-menu').isVisible(), false);
           assert.match(page.url(), /#switch--on__light/);
           assert.equal(await text('#story-title'), 'UI / Switch › On');
           assert.match(await text('#story-facts'), /^Unchanged$/);
@@ -1233,13 +1238,13 @@ describe('capture → diff → reports', () => {
           await page.keyboard.press('t');
           assert.match(page.url(), /#switch--on__dark/);
           assert.match(await text('#story-facts'), /^Changed/);
-          assert.equal(await page.locator('#themes').inputValue(), 'dark');
+          assert.equal(await page.locator('#themes').getAttribute('data-value'), 'dark');
           assert.equal(await page.locator('.row[aria-current="true"]').getAttribute('data-story'), 'switch--on');
           // J and K keep the theme.
           await page.keyboard.press('j');
-          assert.equal(await page.locator('#themes').inputValue(), 'dark');
+          assert.equal(await page.locator('#themes').getAttribute('data-value'), 'dark');
           await page.keyboard.press('k');
-          assert.equal(await page.locator('#themes').inputValue(), 'dark');
+          assert.equal(await page.locator('#themes').getAttribute('data-value'), 'dark');
           // And the command menu offers the other one.
           await page.keyboard.press('ControlOrMeta+k');
           await page.keyboard.type('light theme');
@@ -1251,14 +1256,14 @@ describe('capture → diff → reports', () => {
         it('goes to the next story that is not viewed with N, switching theme where needed', async () => {
           await open('#button--primary__light');
           await page.click('#tally button[data-status="changed"]'); // Switch then shows its dark capture: the light one did not change
-          assert.equal(await page.locator('#themes').inputValue(), 'light');
+          assert.equal(await page.locator('#themes').getAttribute('data-value'), 'light');
           let reached = false;
           for (let n = 0; n < 6 && !reached; n++) {
             await page.keyboard.press('n');
             reached = (await text('#story-title')) === 'UI / Switch › On';
           }
           assert.equal(reached, true);
-          assert.equal(await page.locator('#themes').inputValue(), 'dark');
+          assert.equal(await page.locator('#themes').getAttribute('data-value'), 'dark');
           assert.match(await text('#story-facts'), /^Changed/);
           assert.equal(await page.locator('.row[aria-current="true"]').getAttribute('data-story'), 'switch--on');
         });

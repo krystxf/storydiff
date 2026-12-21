@@ -66,11 +66,13 @@
     <div class="toolbar" id="toolbar">
       <div class="segmented" id="modes" role="group" aria-label="How to compare"></div>
       <div class="toolbar-end">
-        <label class="theme-field" id="theme-field" data-tip="Theme" data-keys="T" hidden>
-          <span class="visually-hidden">Theme</span>
-          <select id="themes" name="storydiff-theme"></select>
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
-        </label>
+        <div class="theme-field" id="theme-field" hidden>
+          <button type="button" id="themes" aria-haspopup="listbox" aria-expanded="false" aria-controls="theme-menu" data-tip="Theme" data-keys="T">
+            <span id="theme-label"></span>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+          </button>
+          <div class="menu" id="theme-menu" role="listbox" aria-label="Theme" tabindex="-1" hidden></div>
+        </div>
         <div class="diff-controls" role="group" aria-label="Show the changes">
           <button type="button" class="icon-button diff-pill" id="diff-toggle" aria-pressed="true" data-tip="Show the changed pixels" data-keys="D">
             <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="1.8" width="8.4" height="8.4" rx="2"/><path d="M13.2 6v5.2a2 2 0 0 1-2 2H6"/></svg><span>Diff</span>

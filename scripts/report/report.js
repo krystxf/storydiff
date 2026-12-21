@@ -515,15 +515,46 @@
 
   // ---- theme ------------------------------------------------------------------------------
   /** The theme switch: one button per theme the open story was captured in, marked with its result. */
+  const capital = (t) => `${t[0].toUpperCase()}${t.slice(1)}`;
   function renderThemes() {
     const item = current();
     const all = item ? variantsOf(item) : [];
-    const select = $('themes');
     $('theme-field').hidden = all.length < 2;
-    const cap = (t) => `${t[0].toUpperCase()}${t.slice(1)}`;
-    select.replaceChildren(...all.map((v) => h('option', { value: v.theme }, cap(v.theme))));
-    if (item) select.value = item.theme;
-    $('theme-field').dataset.status = item ? item.status : '';
+    if (all.length < 2) openThemes(false);
+    $('themes').dataset.value = item ? item.theme : '';
+    $('theme-label').textContent = item ? capital(item.theme) : '';
+    $('theme-menu').replaceChildren(
+      ...all.map((v) =>
+        h(
+          'div',
+          { class: 'menu-item', role: 'option', id: `theme-option-${v.theme}`, 'data-value': v.theme, 'aria-selected': String(v === item), onclick: () => chooseTheme(v.theme) },
+          h('span', { class: 'menu-check', 'aria-hidden': 'true' }),
+          capital(v.theme),
+        ),
+      ),
+    );
+  }
+  /** The theme menu: a listbox under its button, moved through with the arrow keys. */
+  function openThemes(on) {
+    const menu = $('theme-menu');
+    if (menu.hidden === !on) return;
+    menu.hidden = !on;
+    $('themes').setAttribute('aria-expanded', String(on));
+    if (on) {
+      hideTip();
+      markTheme(menu.querySelector('[aria-selected="true"]') || menu.firstElementChild);
+      menu.focus();
+    }
+  }
+  function markTheme(option) {
+    const menu = $('theme-menu');
+    for (const o of menu.children) o.toggleAttribute('data-active', o === option);
+    if (option) menu.setAttribute('aria-activedescendant', option.id);
+  }
+  function chooseTheme(theme) {
+    openThemes(false);
+    $('themes').focus();
+    setTheme(theme);
   }
   /** Show the open story in another theme. With no theme given, the next one. */
   function setTheme(theme) {
@@ -1755,9 +1786,32 @@
   }
 
   $('modes').replaceChildren(...MODES.map((m, n) => h('button', { type: 'button', 'data-mode': m.id, 'aria-pressed': 'false', 'data-tip': m.tip, 'data-keys': String(n + 1), onclick: () => setMode(m.id) }, m.label)));
-  $('themes').addEventListener('change', (e) => {
-    setTheme(e.target.value);
-    e.target.blur(); // so that the keys go on working
+  $('themes').addEventListener('click', () => openThemes($('theme-menu').hidden));
+  $('themes').addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    e.stopPropagation();
+    openThemes(true);
+  });
+  $('theme-menu').addEventListener('keydown', (e) => {
+    const menu = $('theme-menu');
+    const options = [...menu.children];
+    const at = options.findIndex((o) => o.hasAttribute('data-active'));
+    e.stopPropagation(); // the page's shortcuts wait while the menu is open
+    if (e.key === 'ArrowDown') markTheme(options[(at + 1) % options.length]);
+    else if (e.key === 'ArrowUp') markTheme(options[(at - 1 + options.length) % options.length]);
+    else if (e.key === 'Home') markTheme(options[0]);
+    else if (e.key === 'End') markTheme(options[options.length - 1]);
+    else if (e.key === 'Enter' || e.key === ' ') chooseTheme(options[at].dataset.value);
+    else if (e.key === 'Escape') {
+      openThemes(false);
+      $('themes').focus();
+    } else if (e.key === 'Tab') openThemes(false);
+    else return;
+    if (e.key !== 'Tab') e.preventDefault();
+  });
+  document.addEventListener('pointerdown', (e) => {
+    if (!$('theme-field').contains(e.target)) openThemes(false);
   });
   $('prev').addEventListener('click', () => step(-1));
   $('next').addEventListener('click', () => step(1));
