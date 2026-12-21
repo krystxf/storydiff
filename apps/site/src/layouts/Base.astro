@@ -2,6 +2,7 @@
 import '../styles/global.css';
 import { docs } from '../lib/docs';
 import { shapeVariables } from '../lib/shapes';
+import { siGithub, siNpm } from 'simple-icons';
 
 interface Props {
   title: string;
@@ -37,8 +38,12 @@ const here = Astro.url.pathname;
       <main><slot /></main>
       <footer class="foot">
         <span>Storydiff is open source under the MIT license.</span>
-        <a href="https://github.com/krystxf/storydiff">GitHub</a>
-        <a href="https://www.npmjs.com/package/storydiff-cli">npm</a>
+        <a href="https://github.com/krystxf/storydiff">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={siGithub.path} /></svg>GitHub
+        </a>
+        <a href="https://www.npmjs.com/package/storydiff-cli">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={siNpm.path} /></svg>npm
+        </a>
         <a href={`${base}/demo/`}>Sample report</a>
       </footer>
     </div>

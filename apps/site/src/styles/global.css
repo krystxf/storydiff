@@ -172,6 +172,8 @@ code, pre { font-family: var(--mono); }
 /* ---- footer ---- */
 .foot { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 72px; padding: 28px 0 40px; color: var(--on-surface-variant); font-size: 15px; }
 .foot span { margin-right: auto; }
+.foot a { display: inline-flex; align-items: center; gap: 8px; }
+.foot svg { width: 18px; height: 18px; fill: currentColor; }
 
 @media (max-width: 640px) {
   body { font-size: 16px; }

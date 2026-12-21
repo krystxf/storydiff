@@ -40,7 +40,7 @@ const platformShapes = ['burst', 'clover', 'flower', 'cookie'];
       and the report, so they can run side by side in one repository.
     </p>
     <div class="platforms">
-      {docs.map((d, n) => (
+      {docs.filter((d) => d.platform).map((d, n) => (
         <a class="platform" href={`${base}/docs/${d.slug}/`}>
           <span class="shape" style={`--shape: var(--shape-${platformShapes[n]})`} aria-hidden="true">
             <svg viewBox="0 0 24 24" fill={`#${platformIcons[d.slug].hex}`}><path d={platformIcons[d.slug].path} /></svg>
@@ -82,7 +82,7 @@ npx storydiff-cli develop</code></pre>
       <div class="text">
         <p><strong>Your files stay as they are.</strong> The base is built in a temporary git worktree, and uncommitted changes are part of the comparison.</p>
         <p><strong>Nothing leaves your machine.</strong> The result is one HTML file that opens in your browser, the same report as above.</p>
-        <p><a href={`${base}/docs/web/#local-preview`}>All the options</a></p>
+        <p><a href={`${base}/docs/cli/`}>All the options</a></p>
       </div>
     </div>
   </section>
