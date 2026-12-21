@@ -4,6 +4,8 @@ A reusable GitHub Action for **Chromatic-style visual regression on Storybook** 
 **single, auto-updating PR comment** with before/after/diff images, gated by comment approval.
 No external services; works in **private repos**.
 
+Website, with a sample report to try: **<https://krystxf.github.io/storydiff/>**
+
 This repository holds the whole storydiff family. They share the comment, the approval syntax
 and the diffing, and each reports under its own status, so they can run side by side:
 
@@ -173,11 +175,21 @@ Deleting (or editing out) an approval comment **revokes** it. Added/removed stor
 
 ## Development
 
+The repository is an npm workspace run with [Turborepo](https://turborepo.com):
+
+| Path | What |
+|---|---|
+| `/` (`action.yml`, `scripts/`) | The web action and the `storydiff-cli` npm package. |
+| `ios/`, `android/`, `react-native/` | The other actions. Each installs from its own lockfile at run time, so they are not workspace members. |
+| `apps/site` | The website (Astro), published to GitHub Pages. |
+| `test/` | End-to-end tests; `test/react` is a real React Storybook used as a fixture. |
+
 ```sh
 npm ci && npx playwright install chromium
-npm run typecheck
-npm test          # end-to-end: a fixture Storybook through capture, diff, the reports and the CLI
+npm run check       # type check, test and build everything, cached by Turborepo
+npm test            # end-to-end: a fixture Storybook through capture, diff, the reports and the CLI
 (cd test/react && npm ci) && npm run test:react   # the same scripts on a real React Storybook
+npm run site:dev    # the website at http://localhost:4321/storydiff/
 ```
 
 The report page is plain HTML, CSS and JavaScript in [`scripts/report/`](scripts/report), inlined
@@ -189,6 +201,9 @@ expected screenshots and pixel counts are exact on every OS.
 On pull requests, the `Action self-test` workflow also runs the web action itself (`uses: ./`)
 on that React Storybook and checks the comment, the status and the uploads it produced. It
 needs a `STORYDIFF_ATTACHMENT_TOKEN` secret in this repository and is skipped without one.
+
+The website's home page embeds a sample report. `npm run site:build` makes it by running the
+real scripts on `test/react`, so it needs Chromium too.
 
 ## Demo
 

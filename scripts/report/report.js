@@ -260,6 +260,7 @@
     renderPosition();
     $('toolbar').hidden = !item;
     $('foot').hidden = !item;
+    $('detail').classList.toggle('no-foot', !item);
     if (!item) {
       $('story-title').textContent = visual.length ? 'No story selected' : 'No visual changes';
       $('story-facts').replaceChildren();
@@ -284,6 +285,9 @@
     $('blink').hidden = !['swipe', 'overlay', 'diff'].includes(state.mode);
     $('approve').hidden = !(changed && meta.approvals);
     $('approve-text').textContent = `approve changes ${storyName(item)}`;
+    // Nothing to put under the stage: give the room to the screenshot.
+    $('foot').hidden = $('blend').hidden && $('blink').hidden && $('approve').hidden;
+    $('detail').classList.toggle('no-foot', $('foot').hidden);
     renderStage(swap);
     const hash = `#${encodeURIComponent(item.key)}${changed && state.mode !== 'side' ? `:${state.mode}` : ''}`;
     if (location.hash !== hash) history.replaceState(null, '', hash);
