@@ -3,8 +3,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import type { Report } from './lib.mts';
-import { setProgress } from './status.mts';
+import type { Report } from './lib.ts';
+import { setProgress } from './status.ts';
 
 const repo = process.env.GITHUB_REPOSITORY;
 const pr = process.env.PR_NUMBER;

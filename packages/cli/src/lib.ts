@@ -39,7 +39,7 @@ export interface A11yResults {
   incomplete: A11yRule[];
 }
 
-/** What capture.mts saves for the report's "Rendered" view. */
+/** What capture.ts saves for the report's "Rendered" view. */
 export interface Snapshot {
   html: string;
   /** One CSS text block per stylesheet, in document order, with fonts and images inlined. */

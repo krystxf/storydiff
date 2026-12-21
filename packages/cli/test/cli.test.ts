@@ -6,8 +6,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
-import type { Report } from '../src/lib.mts';
-import { BASE, HEAD, fixtureRepo, gitIn, ok, root, run, script, tempDir, withBuildLock, type Result } from './helpers.mts';
+import type { Report } from '../src/lib.ts';
+import { BASE, HEAD, fixtureRepo, gitIn, ok, root, run, script, tempDir, withBuildLock, type Result } from './helpers.ts';
 
 const tmp = tempDir('storydiff-cli-');
 
@@ -16,7 +16,7 @@ describe('storydiff CLI', () => {
   const app = path.join(repo, 'apps', 'web'); // a package inside the repo, like a monorepo
   const git = gitIn(repo);
   const cli = (...args: string[]): Result =>
-    script('cli.mts', [...args, '--build-command', 'node build.mjs', '--no-open'], app);
+    script('cli.ts', [...args, '--build-command', 'node build.mjs', '--no-open'], app);
   const SUMMARY = '5 changed · 2 added · 2 removed · 5 unchanged';
 
   before(() => {
@@ -85,15 +85,15 @@ describe('storydiff CLI', () => {
 });
 
 describe('npm package', () => {
-  it('builds a runnable dist/cli.mjs', () =>
+  it('builds a runnable dist/cli.js', () =>
     withBuildLock(() => {
       ok(run('npm', ['run', 'build'], root));
-      const built = fs.readFileSync(path.join(root, 'dist', 'cli.mjs'), 'utf8');
+      const built = fs.readFileSync(path.join(root, 'dist', 'cli.js'), 'utf8');
       assert.ok(built.startsWith('#!/usr/bin/env node'));
-      assert.ok(built.includes('./lib.mjs') && !built.includes('./lib.mts'));
+      assert.ok(built.includes('./lib.js') && !built.includes('./lib.ts'));
       for (const asset of ['report.html', 'report.css', 'report.js']) assert.ok(fs.existsSync(path.join(root, 'dist', 'report', asset)), asset);
-      assert.ok(fs.existsSync(path.join(root, 'dist', 'review.mjs')), 'review.mjs');
-      assert.match(ok(run(process.execPath, [path.join(root, 'dist', 'cli.mjs'), '--help'], root)).stdout, /Usage: storydiff/);
+      assert.ok(fs.existsSync(path.join(root, 'dist', 'review.js')), 'review.js');
+      assert.match(ok(run(process.execPath, [path.join(root, 'dist', 'cli.js'), '--help'], root)).stdout, /Usage: storydiff/);
     }));
 
   it('stays on 0.x.x', () => {

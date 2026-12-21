@@ -9,7 +9,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import type { Page } from 'playwright';
-import { PAGE_WIDTH, SCALE, ok, reviewSession, tempDir } from './helpers.mts';
+import { PAGE_WIDTH, SCALE, ok, reviewSession, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-review-server-');
 

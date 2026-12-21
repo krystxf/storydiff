@@ -1,6 +1,6 @@
 // Finds the shared design files of packages/ui and turns them into what the report inlines.
-// From a checkout (packages/cli/src/*.mts, the GitHub Action) they are in ../../ui, that is
-// packages/ui; in the npm package (dist/*.mjs) `npm run build` copied them to dist/ui.
+// From a checkout (packages/cli/src/*.ts, the GitHub Action) they are in ../../ui, that is
+// packages/ui; in the npm package (dist/*.js) `npm run build` copied them to dist/ui.
 import fs from 'node:fs';
 import path from 'node:path';
 

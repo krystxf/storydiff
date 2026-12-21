@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { root, withBuildLock } from './helpers.mts';
+import { root, withBuildLock } from './helpers.ts';
 
 const NODE = ['--disable-warning=ExperimentalWarning'];
 
@@ -15,7 +15,7 @@ describe('packages/ui', () => {
     try {
       fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify({ totals: { changed: 0, added: 0, removed: 0, unchanged: 0 }, items: [], minPixels: 0, threshold: 0 }));
       const out = path.join(dir, 'report.html');
-      const r = spawnSync(process.execPath, [...NODE, path.join(root, 'src', 'html-report.mts'), '--report', path.join(dir, 'report.json'), '--out', out], { encoding: 'utf8' });
+      const r = spawnSync(process.execPath, [...NODE, path.join(root, 'src', 'html-report.ts'), '--report', path.join(dir, 'report.json'), '--out', out], { encoding: 'utf8' });
       assert.equal(r.status, 0, r.stderr);
       const html = fs.readFileSync(out, 'utf8');
       const css = html.slice(html.indexOf('<style>'), html.indexOf('</style>'));
@@ -41,6 +41,6 @@ describe('packages/ui', () => {
       const entry = (Array.isArray(listing) ? listing[0] : Object.values(listing as object)[0]) as { files: { path: string }[] };
       const files = entry.files.map((f) => f.path);
       for (const f of ['tokens.css', 'grain.css', 'wordmark.css', 'shapes.js']) assert.ok(files.includes(`dist/ui/${f}`), `dist/ui/${f}`);
-      assert.ok(files.includes('dist/ui.mjs'));
+      assert.ok(files.includes('dist/ui.js'));
     }));
 });

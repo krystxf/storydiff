@@ -27,11 +27,11 @@ at <https://krystxf.github.io/storydiff/docs/cli/>.
 ## In this repository
 
 This folder (`packages/cli`) is the npm package and also holds the scripts the web GitHub Action
-runs (`action.yml` at the repository root runs `src/*.mts` directly with Node).
+runs (`action.yml` at the repository root runs `src/*.ts` directly with Node).
 
 | Path | What |
 |---|---|
-| `src/` | The CLI (`cli.mts`), the scripts it shares with the action (capture, diff, the HTML report, the PR comment and status) and the report viewer (`src/report/`). |
+| `src/` | The CLI (`cli.ts`), the scripts it shares with the action (capture, diff, the HTML report, the PR comment and status) and the report viewer (`src/report/`). |
 | `test/` | End-to-end tests on a fixture Storybook; `test/react` is a real React Storybook. |
 | `dev/report-server.mjs` | A live preview of the report viewer: `npm run report:dev` from the repository root. |
 

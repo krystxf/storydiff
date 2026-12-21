@@ -28,11 +28,11 @@ try {
   for (const [side, variant] of [['base', 'base'], ['head', 'demo']]) {
     const built = path.join(tmp, `static-${side}`);
     run('npx', ['storybook', 'build', '--output-dir', built], { cwd: fixture, env: { STORYBOOK_VARIANT: variant } });
-    script('capture.mts', ['--static', built, '--out', path.join(tmp, side), '--themes', 'light,dark']);
+    script('capture.ts', ['--static', built, '--out', path.join(tmp, side), '--themes', 'light,dark']);
   }
-  script('diff.mts', ['--base', path.join(tmp, 'base'), '--head', path.join(tmp, 'head'), '--out', path.join(tmp, 'out')]);
+  script('diff.ts', ['--base', path.join(tmp, 'base'), '--head', path.join(tmp, 'head'), '--out', path.join(tmp, 'out')]);
   fs.mkdirSync(out, { recursive: true });
-  script('html-report.mts', ['--report', path.join(tmp, 'out', 'report.json'), '--out', path.join(out, 'index.html')], {
+  script('html-report.ts', ['--report', path.join(tmp, 'out', 'report.json'), '--out', path.join(out, 'index.html')], {
     STORYDIFF_LABEL: 'Sample report',
     GITHUB_REPOSITORY: '',
     PR_NUMBER: '',

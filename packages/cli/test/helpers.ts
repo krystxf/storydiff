@@ -1,5 +1,5 @@
 // What the end-to-end test files share: the fixture Storybook, running the scripts and the CLI,
-// and a review session in a browser. Not a test file itself (the runner picks *.test.mts).
+// and a review session in a browser. Not a test file itself (the runner picks *.test.ts).
 //
 // Node's test runner runs each test file in a process of its own, in parallel, so a file never
 // writes where another one does: each makes its own temporary directory (tempDir), builds its own
@@ -79,7 +79,7 @@ export function run(command: string, args: string[], cwd: string, env: NodeJS.Pr
   });
   return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 }
-/** Run one of the scripts in src/ (capture.mts, diff.mts, …). */
+/** Run one of the scripts in src/ (capture.ts, diff.ts, …). */
 export const script = (name: string, args: string[], cwd: string, env: NodeJS.ProcessEnv = {}): Result =>
   run(process.execPath, [path.join(root, 'src', name), ...args], cwd, env);
 export function ok(r: Result): Result {
@@ -100,9 +100,9 @@ export function buildStorybook(dir: string, stories: FixtureStory[]): void {
 export function captureAndDiff(work: string, out: string): void {
   for (const [side, stories] of [['base', BASE], ['head', HEAD]] as const) {
     buildStorybook(path.join(work, side), stories);
-    ok(script('capture.mts', ['--static', path.join(work, side, 'storybook-static'), '--out', path.join(work, `shots-${side}`), '--themes', 'light,dark'], work));
+    ok(script('capture.ts', ['--static', path.join(work, side, 'storybook-static'), '--out', path.join(work, `shots-${side}`), '--themes', 'light,dark'], work));
   }
-  ok(script('diff.mts', ['--base', path.join(work, 'shots-base'), '--head', path.join(work, 'shots-head'), '--out', out], work));
+  ok(script('diff.ts', ['--base', path.join(work, 'shots-base'), '--head', path.join(work, 'shots-head'), '--out', out], work));
 }
 /** The pull request the HTML report is made for, as the action passes it. */
 export const PR_ENV: NodeJS.ProcessEnv = { GITHUB_REPOSITORY: 'acme/app', PR_NUMBER: '7', HEAD_SHA: 'abcdef1234567890', GITHUB_STEP_SUMMARY: '' };
@@ -130,7 +130,7 @@ export function fixtureRepo(repo: string, app: string): void {
 
 /**
  * Run `fn` while no other test process rebuilds the npm package: `npm run build` replaces dist/
- * as a whole, and ui.test.mts and cli.test.mts both build it.
+ * as a whole, and ui.test.ts and cli.test.ts both build it.
  */
 export function withBuildLock<T>(fn: () => T): T {
   const lock = path.join(os.tmpdir(), `storydiff-build-${crypto.createHash('sha256').update(root).digest('hex').slice(0, 12)}.lock`);
@@ -165,7 +165,7 @@ export function reviewSession(tmp: string) {
   const app = path.join(repo, 'apps', 'web');
   const isolated = path.join(tmp, 'review-tmp'); // the CLI's os.tmpdir(), so the real approvals are never touched
   const git = gitIn(repo);
-  const cliArgs = (...args: string[]): string[] => [path.join(root, 'src', 'cli.mts'), 'HEAD', ...args, '--build-command', 'node build.mjs', '--no-open'];
+  const cliArgs = (...args: string[]): string[] => [path.join(root, 'src', 'cli.ts'), 'HEAD', ...args, '--build-command', 'node build.mjs', '--no-open'];
   const env = (): NodeJS.ProcessEnv => ({ ...process.env, NODE_OPTIONS: '--disable-warning=ExperimentalWarning', TMPDIR: isolated });
   const sync = (...args: string[]): Result => {
     const r = spawnSync(process.execPath, cliArgs(...args), { cwd: app, encoding: 'utf8', env: env() });

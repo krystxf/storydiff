@@ -1,8 +1,8 @@
 // Build a self-contained HTML report (images, styles and script inlined) from report.json: a
 // workflow artifact in CI, a local file for the CLI. The page itself lives in ./report/.
 //
-//   node html-report.mts [--report <report.json>] [--out <file.html>]
-//   node html-report.mts --record-url <artifact-url>   -> remember the uploaded report's URL
+//   node html-report.ts [--report <report.json>] [--out <file.html>]
+//   node html-report.ts --record-url <artifact-url>   -> remember the uploaded report's URL
 //
 // Env: REPORT, GITHUB_REPOSITORY, PR_NUMBER, HEAD_SHA, GITHUB_SERVER_URL, GITHUB_STEP_SUMMARY,
 //      STORYDIFF_LABEL (what was compared, shown under the title)
@@ -12,8 +12,8 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { parseArgs, type Report, type Snapshot } from './lib.mts';
-import { reportCss, reportJs } from './ui.mts';
+import { parseArgs, type Report, type Snapshot } from './lib.ts';
+import { reportCss, reportJs } from './ui.ts';
 
 const args = parseArgs(process.argv.slice(2));
 const reportPath = (args.report as string) || process.env.REPORT || '.storydiff/out/report.json';
@@ -110,7 +110,7 @@ const data = {
     sha: (process.env.HEAD_SHA ?? '').slice(0, 7),
     generated: `${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`,
     approvals: Boolean(pr), // approving by comment only exists on a pull request
-    scale: 2, // capture.mts screenshots at 2x
+    scale: 2, // capture.ts screenshots at 2x
     ...(reviewToken && { review: { api: '/api', token: reviewToken } }),
     // Where the built Storybooks are served (storydiff --review): the compare view can show them live.
     ...(liveHead && { live: { head: liveHead, base: liveBase || null } }),

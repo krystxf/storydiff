@@ -1,6 +1,6 @@
 // One check against a real Storybook (React + Vite), to catch Storybook changing what storydiff
 // relies on: index.json, iframe.html?id=…&globals=theme:… and the #storybook-root element.
-// The logic itself is covered by ../*.test.mts on a synthetic fixture.
+// The logic itself is covered by ../*.test.ts on a synthetic fixture.
 //
 //   (cd packages/cli/test/react && npm ci) && npm run test:react
 import assert from 'node:assert/strict';
@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { readPng, type ManifestEntry, type Report, type ReportItem } from '../../src/lib.mts';
+import { readPng, type ManifestEntry, type Report, type ReportItem } from '../../src/lib.ts';
 
 const fixture = import.meta.dirname;
 const scripts = path.resolve(fixture, '..', '..', 'src');
@@ -50,9 +50,9 @@ describe('a real React Storybook', () => {
     for (const side of ['base', 'head']) {
       const out = path.join(tmp, `static-${side}`);
       run('npx', ['storybook', 'build', '--output-dir', out], { STORYBOOK_VARIANT: side });
-      run(process.execPath, [path.join(scripts, 'capture.mts'), '--static', out, '--out', shots(side), '--themes', 'light,dark']);
+      run(process.execPath, [path.join(scripts, 'capture.ts'), '--static', out, '--out', shots(side), '--themes', 'light,dark']);
     }
-    run(process.execPath, [path.join(scripts, 'diff.mts'), '--base', shots('base'), '--head', shots('head'), '--out', path.join(tmp, 'out')]);
+    run(process.execPath, [path.join(scripts, 'diff.ts'), '--base', shots('base'), '--head', shots('head'), '--out', path.join(tmp, 'out')]);
     report = JSON.parse(fs.readFileSync(path.join(tmp, 'out', 'report.json'), 'utf8')) as Report;
   });
 

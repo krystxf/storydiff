@@ -1,5 +1,5 @@
 // The HTML report in a browser: the viewer (src/report) on the report of the fixture
-// Storybook, on a desktop and on a phone. The report's data is checked in scripts.test.mts.
+// Storybook, on a desktop and on a phone. The report's data is checked in scripts.test.ts.
 //
 //   npm test        (needs Chromium: npx playwright install chromium)
 import assert from 'node:assert/strict';
@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { chromium, type Browser, type Page } from 'playwright';
-import { PAGE_WIDTH, PR_ENV, SCALE, captureAndDiff, ok, script, tempDir } from './helpers.mts';
+import { PAGE_WIDTH, PR_ENV, SCALE, captureAndDiff, ok, script, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-viewer-');
 
@@ -18,7 +18,7 @@ describe('HTML report viewer', () => {
 
   before(() => {
     captureAndDiff(work, out);
-    ok(script('html-report.mts', ['--report', path.join(out, 'report.json')], work, PR_ENV));
+    ok(script('html-report.ts', ['--report', path.join(out, 'report.json')], work, PR_ENV));
   });
 
   describe('on a phone', () => {

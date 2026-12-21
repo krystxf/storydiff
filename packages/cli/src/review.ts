@@ -357,7 +357,7 @@ export function startStatic(roots: { head: string; base?: string }): Promise<Sta
       if (!stat?.isFile()) return fail(404);
       if (rest.length === 1 && rest[0] === 'iframe.html') {
         // The page a story runs in. The report shows a story at the size of its root, with no margin or
-        // padding around it (Storybook's "padded" layout), as capture.mts screenshots it: the same here.
+        // padding around it (Storybook's "padded" layout), as capture.ts screenshots it: the same here.
         const html = fs.readFileSync(file, 'utf8');
         const head = html.search(/<\/head>/i);
         const at = head >= 0 ? head : (/^\s*<!doctype[^>]*>/i.exec(html)?.[0].length ?? 0); // after the doctype: no quirks mode

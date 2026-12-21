@@ -3,6 +3,7 @@
   "version": "0.3.0",
   "description": "Visual regression for Storybook: a local preview CLI and the scripts behind the Storydiff GitHub Action.",
   "license": "MIT",
+  "type": "module",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/krystxf/storydiff.git",
@@ -17,7 +18,7 @@
     "cli"
   ],
   "bin": {
-    "storydiff": "dist/cli.mjs"
+    "storydiff": "dist/cli.js"
   },
   "files": [
     "dist"
@@ -27,9 +28,9 @@
   },
   "scripts": {
     "typecheck": "tsc",
-    "test": "node --disable-warning=ExperimentalWarning --test \"test/*.test.mts\"",
-    "test:react": "node --disable-warning=ExperimentalWarning --test test/react/storybook.test.mts",
-    "build": "rm -rf dist && tsc -p tsconfig.build.json && cp -R src/report dist/report && mkdir dist/ui && cp ../ui/tokens.css ../ui/grain.css ../ui/wordmark.css ../ui/shapes.js dist/ui/ && chmod +x dist/cli.mjs",
+    "test": "node --disable-warning=ExperimentalWarning --test \"test/*.test.ts\"",
+    "test:react": "node --disable-warning=ExperimentalWarning --test test/react/storybook.test.ts",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && cp -R src/report dist/report && mkdir dist/ui && cp ../ui/tokens.css ../ui/grain.css ../ui/wordmark.css ../ui/shapes.js dist/ui/ && chmod +x dist/cli.js",
     "prepack": "npm run build",
     "report:dev": "node dev/report-server.mjs"
   },

@@ -8,11 +8,11 @@
       "outputs": ["dist/**", ".astro/**"]
     },
     "storydiff-cli#typecheck": {
-      "inputs": ["src/**", "test/**/*.mts", "tsconfig*.json", "package.json"]
+      "inputs": ["src/**", "test/**/*.ts", "tsconfig*.json", "package.json"]
     },
     "storydiff-cli#test": {
       "dependsOn": ["build"],
-      "inputs": ["src/**", "test/*.mts", "test/fixture/**", "tsconfig*.json", "package.json", "$TURBO_ROOT$/packages/ui/**"]
+      "inputs": ["src/**", "test/*.ts", "test/fixture/**", "tsconfig*.json", "package.json", "$TURBO_ROOT$/packages/ui/**"]
     },
     "storydiff-cli#build": {
       "inputs": ["src/**", "tsconfig*.json", "package.json", "$TURBO_ROOT$/packages/ui/**"],

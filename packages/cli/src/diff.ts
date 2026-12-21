@@ -1,6 +1,6 @@
 // Compare two capture dirs (base vs head) and emit before/after/diff images + report.json.
 //
-//   node diff.mts --base <dir> --head <dir> --out <dir>
+//   node diff.ts --base <dir> --head <dir> --out <dir>
 //
 // Env: MIN_DIFF_PIXELS (default 20), PIXELMATCH_THRESHOLD (default 0.1)
 import fs from 'node:fs';
@@ -10,7 +10,7 @@ import { PNG } from 'pngjs';
 import {
   readJson, ensureDir, readPng, writePng, pad, safe, parseArgs,
   type ManifestEntry, type ReportItem, type A11yRule, type A11yTotals, type DiffSnapshots, type Report, type DiffStatus,
-} from './lib.mts';
+} from './lib.ts';
 
 const args = parseArgs(process.argv.slice(2));
 const baseDir = args.base as string | undefined;
@@ -20,7 +20,7 @@ const minPixels = parseInt(process.env.MIN_DIFF_PIXELS ?? '20', 10);
 const threshold = parseFloat(process.env.PIXELMATCH_THRESHOLD ?? '0.1');
 
 if (!baseDir || !headDir || !outDir) {
-  console.error('Usage: diff.mts --base <dir> --head <dir> --out <dir>');
+  console.error('Usage: diff.ts --base <dir> --head <dir> --out <dir>');
   process.exit(1);
 }
 ensureDir(outDir);

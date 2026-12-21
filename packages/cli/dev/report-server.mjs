@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { reportCss, reportJs } from '../src/ui.mts';
+import { reportCss, reportJs } from '../src/ui.ts';
 
 const cli = path.resolve(import.meta.dirname, '..');
 const repo = path.resolve(cli, '..', '..');

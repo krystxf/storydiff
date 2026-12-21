@@ -1,6 +1,6 @@
 {
-  // Emits dist/*.mjs for the npm package: Node does not strip types under node_modules.
-  // The GitHub Action keeps running src/*.mts directly.
+  // Emits dist/*.js for the npm package: Node does not strip types under node_modules.
+  // The GitHub Action keeps running src/*.ts directly.
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "noEmit": false,
@@ -8,5 +8,5 @@
     "outDir": "dist",
     "rewriteRelativeImportExtensions": true
   },
-  "include": ["src/**/*.mts"]
+  "include": ["src/**/*.ts"]
 }

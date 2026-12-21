@@ -375,7 +375,7 @@ npm run site:dev    # the website at http://localhost:4321/storydiff/
 ```
 
 The report page is plain HTML, CSS and JavaScript in [`packages/cli/src/report/`](packages/cli/src/report),
-inlined into one file by `packages/cli/src/html-report.mts`; there is no build step.
+inlined into one file by `packages/cli/src/html-report.ts`; there is no build step.
 
 The tests in [`packages/cli/test/`](packages/cli/test) build a small fixture Storybook of
 solid-color components, so the expected screenshots and pixel counts are exact on every OS.

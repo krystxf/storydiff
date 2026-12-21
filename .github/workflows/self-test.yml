@@ -73,7 +73,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           NODE_OPTIONS: --disable-warning=ExperimentalWarning
-        run: node packages/cli/test/action/verify.mts
+        run: node packages/cli/test/action/verify.ts
       # The action's comment and failing status are test output: take them off the pull request.
       - name: Clean up
         if: always() && steps.token.outputs.present == 'true'
@@ -83,7 +83,7 @@ jobs:
           NODE_OPTIONS: --disable-warning=ExperimentalWarning
           VERIFIED: ${{ steps.verify.outcome == 'success' }}
         run: |
-          node packages/cli/test/action/verify.mts --cleanup || true
+          node packages/cli/test/action/verify.ts --cleanup || true
           if [ "$VERIFIED" = "true" ]; then state=success; text="Self-test: the action reported the expected changes"
           else state=failure; text="Self-test failed: see the Action self-test workflow"; fi
           gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" -f state="$state" -f context=storydiff \

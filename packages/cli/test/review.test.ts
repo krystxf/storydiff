@@ -1,6 +1,6 @@
 // `storydiff --review`: deciding each change in the browser, the approvals kept between runs,
 // rejecting with a reason and submitting; and which terminal app is brought back to the front.
-// The JSON result, live stories and the review server are review-server.test.mts.
+// The JSON result, live stories and the review server are review-server.test.ts.
 //
 //   npm test        (needs Chromium: npx playwright install chromium)
 import assert from 'node:assert/strict';
@@ -8,8 +8,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import type { Browser, Page } from 'playwright';
-import { terminalApp } from '../src/review.mts';
-import { ok, reviewSession, tempDir } from './helpers.mts';
+import { terminalApp } from '../src/review.ts';
+import { ok, reviewSession, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-review-');
 
