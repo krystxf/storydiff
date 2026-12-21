@@ -215,7 +215,7 @@ The repository is an npm workspace run with [Turborepo](https://turborepo.com):
 |---|---|
 | `/` (`action.yml`, `scripts/`) | The web action and the `storydiff-cli` npm package. |
 | `ios/`, `android/`, `react-native/` | The other actions. Each installs from its own lockfile at run time, so they are not workspace members. |
-| `apps/github-pages` | The website (Astro), published to GitHub Pages. |
+| `apps/github-pages` | The website (Astro, Tailwind CSS), published to GitHub Pages. |
 | `packages/ui` | The design shared by the report and the website: color tokens, film grain, shapes (plain CSS and JS). |
 | `test/` | End-to-end tests; `test/react` is a real React Storybook used as a fixture. |
 
