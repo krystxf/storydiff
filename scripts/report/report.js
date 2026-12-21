@@ -35,8 +35,14 @@
     { label: 'Rose', hue: 355 },
   ];
   const order = (status) => STATUSES.indexOf(status);
+  // `visual`: what a reviewer looks at (changed, added, removed). `browsable`: every story that can be
+  // opened, which adds the unchanged ones that kept a rendered snapshot. The unchanged without one
+  // (older captures, a failed snapshot) stay a plain text list.
   const visual = items.filter((i) => i.status !== 'unchanged').sort((a, b) => order(a.status) - order(b.status));
   const unchanged = items.filter((i) => i.status === 'unchanged');
+  const hasSnapshot = (i) => Boolean(i.snapshots && (i.snapshots.after || i.snapshots.before));
+  const browsable = [...visual, ...unchanged.filter(hasSnapshot)];
+  const textOnly = unchanged.filter((i) => !hasSnapshot(i));
   const count = (status) => items.filter((i) => i.status === status).length;
 
   const $ = (id) => document.getElementById(id);
@@ -150,9 +156,9 @@
   };
   const app = $('app');
   const stage = $('stage');
-  const current = () => visual.find((i) => i.key === state.key) || null;
+  const current = () => browsable.find((i) => i.key === state.key) || null;
   const matches = (i) => !state.query || `${storyName(i)} ${i.theme}`.toLowerCase().includes(state.query);
-  const shown = () => visual.filter((i) => (state.filter === 'all' || i.status === state.filter) && matches(i));
+  const shown = () => browsable.filter((i) => (state.filter === 'all' || i.status === state.filter) && matches(i));
 
   // ---- header and tally -----------------------------------------------------------------
   function renderMeta() {
@@ -204,6 +210,7 @@
       if (i.sizeChanged) parts.push('resized');
       return parts.join(', ');
     }
+    if (i.status === 'unchanged') return 'no changes';
     return i.status === 'added' ? 'new story' : 'removed';
   }
 
@@ -231,14 +238,14 @@
   /** Show the marks on the rows that are already there, without rebuilding the list. */
   function renderViewed() {
     for (const row of document.querySelectorAll('.row')) {
-      const i = visual.find((v) => v.key === row.dataset.key);
+      const i = browsable.find((v) => v.key === row.dataset.key);
       row.toggleAttribute('data-viewed', isViewed(i));
       row.querySelector('.sub').textContent = rowSub(i);
     }
     const item = current();
     const button = $('viewed');
-    button.hidden = !item;
-    if (item) {
+    button.hidden = !item || item.status === 'unchanged'; // only what changed is reviewed
+    if (item && !button.hidden) {
       const on = isViewed(item);
       button.setAttribute('aria-pressed', String(on));
       button.setAttribute('data-tip', on ? 'Mark as not viewed' : 'Mark as viewed');
@@ -256,7 +263,7 @@
   function nextUnviewed() {
     const list = shown();
     const at = list.findIndex((i) => i.key === state.key);
-    const next = [...list.slice(at + 1), ...list.slice(0, Math.max(at, 0))].find((i) => !isViewed(i));
+    const next = [...list.slice(at + 1), ...list.slice(0, Math.max(at, 0))].find((i) => i.status !== 'unchanged' && !isViewed(i));
     if (next) select(next.key);
   }
 
@@ -267,24 +274,25 @@
     let group = null;
     for (const i of rows) {
       if (i.title !== group) nodes.push(h('div', { class: 'group-title' }, (group = i.title)));
-      const shot = i.images.after || i.images.before;
+      const shot = i.images && (i.images.after || i.images.before);
       nodes.push(
         h(
           'button',
           { type: 'button', class: 'row', 'data-key': i.key, 'data-status': i.status, 'data-viewed': isViewed(i), 'aria-current': String(i.key === state.key), onclick: () => select(i.key, true) },
-          h('img', { class: 'thumb', src: shot.src, alt: '', loading: 'lazy' }),
+          // No screenshot is kept for an unchanged story, and a frame per row would be heavy: a placeholder.
+          shot ? h('img', { class: 'thumb', src: shot.src, alt: '', loading: 'lazy' }) : h('span', { class: 'thumb thumb-empty', 'aria-hidden': 'true' }, shape(i.status)),
           h('span', null, h('span', { class: 'name' }, i.name), h('span', { class: 'sub' }, rowSub(i))),
           shape(i.status),
         ),
       );
     }
-    const same = state.filter === 'all' || state.filter === 'unchanged' ? unchanged.filter(matches) : [];
+    const same = state.filter === 'all' || state.filter === 'unchanged' ? textOnly.filter(matches) : [];
     if (same.length) {
       nodes.push(
         h(
           'details',
           { open: state.filter === 'unchanged' || !rows.length },
-          h('summary', { class: 'group-title' }, `${number(same.length)} unchanged`),
+          h('summary', { class: 'group-title' }, `${number(same.length)} unchanged${rows.some((i) => i.status === 'unchanged') ? ', not shown' : ''}`),
           h('ul', { class: 'unchanged-list' }, same.map((i) => h('li', null, `${storyName(i)} (${i.theme})`))),
         ),
       );
@@ -350,7 +358,7 @@
     $('foot').hidden = !item;
     $('detail').classList.toggle('no-foot', !item);
     if (!item) {
-      $('story-title').textContent = visual.length ? 'No story selected' : 'No visual changes';
+      $('story-title').textContent = browsable.length ? 'No story selected' : 'No visual changes';
       $('story-facts').replaceChildren();
       renderRenderedButton();
       renderStage(false);
@@ -362,9 +370,12 @@
       if (item.diffPixels != null) facts.push(h('span', null, `${number(item.diffPixels)} px differ (${((item.ratio || 0) * 100).toFixed(2)}%)`));
       const { before, after } = item.images;
       facts.push(h('span', null, item.sizeChanged ? `${size(before)} → ${size(after)}` : size(after)));
-    } else {
+    } else if (item.images) {
       facts.push(h('span', null, size(item.images.after || item.images.before)));
+    } else {
+      facts.push(h('span', null, size(snapDims(item.snapshots.after || item.snapshots.before))));
     }
+    if (!visual.length) facts.push(h('span', null, 'No visual changes'));
     $('story-facts').replaceChildren(...facts);
 
     const changed = item.status === 'changed';
@@ -396,7 +407,7 @@
 
   /** Which snapshot each layer of the current mode needs: [layer name, 'before' | 'after']. */
   function neededSnapshots(item, mode) {
-    if (mode === 'single') return [['only', item.images.after ? 'after' : 'before']];
+    if (mode === 'single') return [['only', item.images && !item.images.after ? 'before' : 'after']];
     return [['before', 'before'], ['after', 'after']];
   }
   /** Every layer the mode needs has a snapshot. (The differences view has none: it is a pixel diff.) */
@@ -405,7 +416,8 @@
     return needed.every(([, which]) => item.snapshots && item.snapshots[which]);
   }
   /** Whether the stage shows rendered stories now. The toggle stays as the reader set it in the differences view. */
-  const showsRendered = (item) => Boolean(item) && state.rendered && state.mode !== 'diff' && hasSnapshots(item, state.mode);
+  // An unchanged story has no screenshot, so it is always shown rendered.
+  const showsRendered = (item) => Boolean(item) && (state.rendered || item.status === 'unchanged') && state.mode !== 'diff' && hasSnapshots(item, state.mode);
 
   const attrEscape = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
   const attrList = (o) =>
@@ -422,24 +434,64 @@
       // The screenshot is of the story's root alone, so the body's own margin and padding (Storybook's "padded" layout) stay out.
       doc =
         `<!doctype html><html${attrList(snap.htmlAttrs)}><head><meta charset="utf-8"><style>${css}</style>` +
-        `<style>html,body{margin:0!important;padding:0!important}</style></head><body${attrList(snap.bodyAttrs)}>${snap.html}</body></html>`;
+        // No scrollbars: the frame is sized to the whole story. Only the root element is hidden; a hidden body
+        // would clip what sticks out of it, such as an absolutely positioned child.
+        `<style>html,body{margin:0!important;padding:0!important}html{overflow:hidden!important}body{overflow:visible!important}</style></head><body${attrList(snap.bodyAttrs)}>${snap.html}</body></html>`;
       srcdocs.set(snap, doc);
     }
     return doc;
   }
 
+  // The size of a snapshot's frame: what capture recorded, or larger once the frame was measured.
+  const measured = new WeakMap();
+  const snapSize = (snap) => measured.get(snap) || snap;
+  const snapDims = (snap) => ({ w: snap.w * SCALE, h: snap.h * SCALE }); // in the units size() expects
+
+  /** Grow a frame to the whole of its story, so that it needs no scrollbar and clips nothing. */
+  function measureFrame(frame, snap) {
+    let doc;
+    try {
+      doc = frame.contentDocument;
+    } catch {
+      return;
+    }
+    if (!doc || !doc.documentElement || !doc.body) return;
+    const root = doc.getElementById('storybook-root');
+    const box = root ? root.getBoundingClientRect() : null;
+    const known = snapSize(snap);
+    const w = Math.ceil(Math.max(known.w, doc.documentElement.scrollWidth, doc.body.scrollWidth, box ? box.right : 0));
+    const hh = Math.ceil(Math.max(known.h, doc.documentElement.scrollHeight, doc.body.scrollHeight, box ? box.bottom : 0));
+    if (w <= known.w && hh <= known.h) return;
+    measured.set(snap, { w, h: hh });
+    if (!frame.isConnected) return;
+    frame.style.width = `${w}px`;
+    frame.style.height = `${hh}px`;
+    resizeCanvas();
+  }
+
   function layer(shot, name, snap) {
     if (snap) {
-      // sandbox="" gives the frame a unique origin and no scripts, forms or navigation.
-      return h('iframe', {
+      // sandbox="allow-same-origin" and no allow-scripts: nothing in the frame can run (no script, no
+      // event handler), and it still has no forms or navigation. The same-origin permission is
+      // only so that the page can read the frame's document to measure how big the story is. With
+      // scripts allowed it would let the frame escape its sandbox; without them it cannot.
+      const size = snapSize(snap);
+      const frame = h('iframe', {
         class: `layer-${name}`,
-        sandbox: '',
+        sandbox: 'allow-same-origin',
+        scrolling: 'no',
         srcdoc: srcdoc(snap),
         loading: 'lazy',
         tabindex: '-1',
         'aria-hidden': 'true',
-        style: { width: `${snap.w}px`, height: `${snap.h}px` },
+        style: { width: `${size.w}px`, height: `${size.h}px` },
+        onload: () => {
+          measureFrame(frame, snap);
+          // Web fonts (data URIs) can change the layout a moment after the load event.
+          frame.contentDocument?.fonts?.ready.then(() => measureFrame(frame, snap));
+        },
       });
+      return frame;
     }
     return h('img', {
       class: `layer-${name}`,
@@ -454,6 +506,31 @@
     return h('div', { class: 'pane' }, h('div', { class: 'canvas', style: { width: `${canvasSize.w}px`, height: `${canvasSize.h}px` } }, layers), labels);
   }
 
+  /** The size of the canvas: the largest layer of the view, screenshots included. */
+  function canvasFor(item, rendered) {
+    const { before, after, diff } = item.images || {};
+    const all = [before, after, diff].filter(Boolean);
+    const snaps = rendered ? Object.values(item.snapshots).filter(Boolean).map(snapSize) : [];
+    return {
+      w: Math.max(1, ...all.map((s) => s.w / SCALE), ...snaps.map((s) => s.w)),
+      h: Math.max(1, ...all.map((s) => s.h / SCALE), ...snaps.map((s) => s.h)),
+    };
+  }
+
+  /** A frame turned out bigger than its snapshot said: resize the canvas, keeping the fit or the zoom. */
+  function resizeCanvas() {
+    const item = current();
+    if (!item) return;
+    canvasSize = canvasFor(item, stage.classList.contains('rendered'));
+    for (const c of stage.querySelectorAll('.canvas')) {
+      c.style.width = `${canvasSize.w}px`;
+      c.style.height = `${canvasSize.h}px`;
+    }
+    if (stage.classList.contains('side')) stage.classList.toggle('stacked', canvasSize.w > canvasSize.h * 2);
+    if (state.fit) fit();
+    else applyTransform(); // the swipe's clip-path follows canvasSize there
+  }
+
   function renderStage(swap) {
     const item = current();
     stage.className = 'stage';
@@ -462,11 +539,11 @@
       stage.classList.add('stage-empty');
       stage.replaceChildren(
         h('span', { class: 'shape', 'aria-hidden': 'true' }),
-        h('strong', null, !visual.length ? 'No visual changes' : state.filter === 'unchanged' ? 'Nothing changed here' : 'No story matches'),
+        h('strong', null, !browsable.length ? 'No visual changes' : state.filter === 'unchanged' ? 'Nothing changed here' : 'No story matches'),
         h(
           'span',
           null,
-          !visual.length
+          !browsable.length
             ? `All ${number(unchanged.length)} stories look the same as on the base branch.`
             : state.filter === 'unchanged'
               ? 'Unchanged stories look the same as on the base branch, so there is nothing to compare.'
@@ -475,14 +552,9 @@
       );
       return;
     }
-    const { before, after, diff } = item.images;
-    const all = [before, after, diff].filter(Boolean);
+    const { before, after, diff } = item.images || {};
     const rendered = showsRendered(item);
-    const snaps = rendered ? Object.values(item.snapshots).filter(Boolean) : [];
-    canvasSize = {
-      w: Math.max(...all.map((s) => s.w / SCALE), ...snaps.map((s) => s.w)),
-      h: Math.max(...all.map((s) => s.h / SCALE), ...snaps.map((s) => s.h)),
-    };
+    canvasSize = canvasFor(item, rendered);
     stage.classList.toggle('rendered', rendered);
     const snap = (which) => (rendered ? item.snapshots[which] : undefined);
     const mode = state.mode;
@@ -500,7 +572,10 @@
       panes = [pane([layer(before, 'before'), layer(diff, 'diff')], label('Differences in red'))];
     } else {
       const shot = after || before;
-      panes = [pane([layer(shot, 'only', snap(after ? 'after' : 'before'))], label(after ? 'New story' : 'Removed story', shot))];
+      const which = item.images && !after ? 'before' : 'after';
+      panes = item.images
+        ? [pane([layer(shot, 'only', snap(which))], label(after ? 'New story' : 'Removed story', shot))]
+        : [pane([layer(undefined, 'only', snap(which))], label('Unchanged', snapDims(item.snapshots[which])))];
     }
     stage.replaceChildren(...panes);
     if (swap) {
@@ -568,7 +643,7 @@
   /** Show the rendered stories (static HTML and CSS) instead of the screenshots, and back. */
   function toggleRendered() {
     const item = current();
-    if (!item || !hasSnapshots(item, state.mode)) return;
+    if (!item || item.status === 'unchanged' || !hasSnapshots(item, state.mode)) return;
     state.rendered = !state.rendered;
     store.set('rendered', state.rendered ? '1' : '0');
     renderDetail(false); // keeps the zoom and position, or the fit
@@ -578,8 +653,11 @@
     const item = current();
     const button = $('rendered');
     button.hidden = !item || !hasSnapshots(item, state.mode);
-    button.setAttribute('aria-pressed', String(state.rendered));
-    button.setAttribute('data-tip', state.rendered ? 'Show the screenshot' : 'Show the rendered story');
+    // Not disabled, so that its tooltip still shows.
+    const fixed = Boolean(item) && item.status === 'unchanged';
+    button.setAttribute('aria-disabled', String(fixed));
+    button.setAttribute('aria-pressed', String(fixed || state.rendered));
+    button.setAttribute('data-tip', fixed ? 'No screenshot is kept for unchanged stories' : state.rendered ? 'Show the screenshot' : 'Show the rendered story');
   }
 
   function setBackdrop(id) {
@@ -621,15 +699,60 @@
     spaceHeld = on;
     stage.classList.toggle('panning', on);
   };
+  // Pointers on the stage. One pointer pans (or drags the divider); two pinch, zooming around
+  // their midpoint and panning with it; lifting one finger goes on as a pan with the other,
+  // from where it is, so nothing jumps. Two quick taps in the same place toggle fit and zoom.
+  const pointers = new Map(); // pointerId -> { x, y }
+  let pinch = null; // { dist, mid }
+  let lastTap = null; // { t, x, y }
+  /** The pane under a point (a captured pointer's target is always the stage), else the first. */
+  const paneAt = (x, y) => {
+    const boxes = [...stage.querySelectorAll('.pane')].map((el) => el.getBoundingClientRect());
+    return boxes.find((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) || boxes[0];
+  };
+  let lastToggle = 0; // a touch double tap may be followed by a dblclick of its own
+  const twoPointers = () => {
+    const [a, b] = [...pointers.values()];
+    return { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
+  };
+  const startPan = () => {
+    const [p] = [...pointers.values()];
+    drag = { x: p.x - state.x, y: p.y - state.y };
+  };
   stage.addEventListener('pointerdown', (e) => {
     if (!current() || e.button !== 0) return;
-    const divider = e.target.closest('.divider');
-    drag = divider ? { divider } : { x: e.clientX - state.x, y: e.clientY - state.y };
+    if (e.pointerType === 'touch') stage.classList.add('touching');
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     stage.setPointerCapture(e.pointerId);
+    if (pointers.size === 2) {
+      drag?.divider?.classList.remove('dragging');
+      stage.classList.remove('dragging');
+      drag = null;
+      pinch = twoPointers();
+      return;
+    }
+    if (pointers.size > 2) return;
+    const divider = e.target.closest('.divider');
+    if (divider) drag = { divider };
+    else startPan();
     if (divider) divider.classList.add('dragging');
     else stage.classList.add('dragging');
   });
   stage.addEventListener('pointermove', (e) => {
+    const p = pointers.get(e.pointerId);
+    if (!p) return;
+    p.x = e.clientX;
+    p.y = e.clientY;
+    if (pinch && pointers.size === 2) {
+      const now = twoPointers();
+      const box = paneAt(now.mid.x, now.mid.y);
+      zoomTo(state.zoom * (now.dist / pinch.dist), now.mid.x - box.left, now.mid.y - box.top);
+      state.x += now.mid.x - pinch.mid.x; // the midpoint's own movement pans
+      state.y += now.mid.y - pinch.mid.y;
+      pinch = now;
+      applyTransform();
+      return;
+    }
     if (!drag) return;
     if (drag.divider) return setSplit(e.clientX);
     state.x = e.clientX - drag.x;
@@ -637,10 +760,26 @@
     state.fit = false;
     applyTransform();
   });
-  const endDrag = () => {
+  const endDrag = (e) => {
+    const was = pointers.get(e.pointerId);
+    pointers.delete(e.pointerId);
+    if (pinch) {
+      pinch = null;
+      if (pointers.size === 1) startPan(); // go on as a pan with the finger that is left
+      return;
+    }
     drag?.divider?.classList.remove('dragging');
     stage.classList.remove('dragging');
     drag = null;
+    if (!pointers.size) stage.classList.remove('touching');
+    // A double tap: touch screens send no dblclick.
+    if (e.type === 'pointerup' && e.pointerType === 'touch' && was && current() && !e.target.closest('.divider')) {
+      const now = performance.now();
+      if (lastTap && now - lastTap.t < 300 && Math.hypot(was.x - lastTap.x, was.y - lastTap.y) < 24) {
+        lastTap = null;
+        toggleZoomAt(e.clientX, e.clientY);
+      } else lastTap = { t: now, x: was.x, y: was.y };
+    }
   };
   stage.addEventListener('pointerup', endDrag);
   stage.addEventListener('pointercancel', endDrag);
@@ -661,11 +800,16 @@
     },
     { passive: false },
   );
-  stage.addEventListener('dblclick', (e) => {
-    if (!current() || e.target.closest('.divider')) return;
+  /** Fit, or zoom around a point: to actual size when zoomed out, else to 2x. */
+  function toggleZoomAt(clientX, clientY) {
+    lastToggle = performance.now();
     if (!state.fit) return fit();
-    const p = (e.target.closest('.pane') || firstPane()).getBoundingClientRect();
-    zoomTo(state.zoom < 1 ? 1 : 2, e.clientX - p.left, e.clientY - p.top);
+    const p = paneAt(clientX, clientY);
+    zoomTo(state.zoom < 1 ? 1 : 2, clientX - p.left, clientY - p.top);
+  }
+  stage.addEventListener('dblclick', (e) => {
+    if (!current() || e.target.closest('.divider') || performance.now() - lastToggle < 500) return;
+    toggleZoomAt(e.clientX, e.clientY);
   });
   stage.addEventListener('keydown', (e) => {
     if (!e.target.closest('.divider') || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
@@ -703,18 +847,18 @@
       add('View', 'Zoom out', () => zoomTo(state.zoom / 1.5), { hint: '−' });
       add('View', 'Next story', () => step(1), { hint: 'J' });
       add('View', 'Previous story', () => step(-1), { hint: 'K' });
-      add('Review', isViewed(item) ? 'Mark as not viewed' : 'Mark as viewed', () => setViewed(item, !isViewed(item)), { hint: 'V', keywords: 'seen done check local' });
+      if (item.status !== 'unchanged') add('Review', isViewed(item) ? 'Mark as not viewed' : 'Mark as viewed', () => setViewed(item, !isViewed(item)), { hint: 'V', keywords: 'seen done check local' });
     }
     if (visual.some((i) => !isViewed(i))) add('Review', 'Next story not viewed', nextUnviewed, { hint: 'N', keywords: 'unviewed remaining todo' });
     if (visual.some(isViewed)) add('Review', 'Clear my viewed marks', clearViewed, { keywords: 'reset unview' });
     add('View', app.classList.contains('focused') ? 'Show the story list' : 'Hide the story list', toggleFocus, { hint: 'F', keywords: 'focus fullscreen big sidebar' });
-    if (item && hasSnapshots(item, state.mode)) {
+    if (item && item.status !== 'unchanged' && hasSnapshots(item, state.mode)) {
       add('View', state.rendered ? 'Show screenshots' : 'Show rendered stories', toggleRendered, { hint: 'R', keywords: 'rendered html dom snapshot screenshot image' });
     }
     for (const b of BACKDROPS) add('View', `${b.label} backdrop`, () => setBackdrop(b.id), { keywords: 'background' });
     if (item && item.status === 'changed' && meta.approvals) add('View', 'Copy the approval comment', copyApproval, { keywords: 'approve' });
     for (const s of SEEDS) add('Color', s.label, () => setSeed(s.hue), { keywords: 'theme palette seed', tone: `oklch(60% 0.17 ${s.hue})` });
-    for (const i of visual) {
+    for (const i of browsable) {
       add('Stories', storyName(i), () => openStory(i.key), { hint: `${i.theme}, ${STATUS_LABEL[i.status].toLowerCase()}`, status: i.status, keywords: i.theme });
     }
     return list;
@@ -975,7 +1119,7 @@
   renderTally();
   renderList();
   const [hashKey, hashMode] = decodeURIComponent(location.hash.slice(1)).split(':');
-  const start = visual.find((i) => i.key === hashKey) || visual[0];
+  const start = browsable.find((i) => i.key === hashKey) || browsable[0];
   if (start && start.status === 'changed' && MODES.some((m) => m.id === hashMode)) state.mode = hashMode;
   select(start ? start.key : null);
 })();
