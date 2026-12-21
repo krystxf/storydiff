@@ -9,7 +9,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { parseArgs, type Report } from './lib.mts';
+import { parseArgs, type Report, type Snapshot } from './lib.mts';
 
 const args = parseArgs(process.argv.slice(2));
 const reportPath = (args.report as string) || process.env.REPORT || '.storydiff/out/report.json';
@@ -68,6 +68,25 @@ async function shot(file?: string): Promise<Shot | undefined> {
   return { src: `data:image/${type};base64,${bytes.toString('base64')}`, w: png.readUInt32BE(16), h: png.readUInt32BE(20) };
 }
 
+// Every story of a Storybook shares its stylesheets, so each distinct CSS block is stored once,
+// under a short hash, and a snapshot lists the hashes it uses.
+const styles: Record<string, string> = {};
+
+function snapshot(file?: string): (Omit<Snapshot, 'css'> & { css: string[] }) | undefined {
+  if (!file || !fs.existsSync(path.join(dir, file))) return undefined;
+  try {
+    const { css, ...rest } = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')) as Snapshot;
+    const refs = css.map((block) => {
+      const id = crypto.createHash('sha256').update(block).digest('hex').slice(0, 12);
+      styles[id] = block;
+      return id;
+    });
+    return { ...rest, css: refs };
+  } catch {
+    return undefined; // an unreadable snapshot is only a missing extra
+  }
+}
+
 /** Names what a story looks like, so that a "viewed" mark made in the page ends when it changes. */
 function look(key: string, images?: { before?: string; after?: string }): string {
   const hash = crypto.createHash('sha256').update(key);
@@ -99,8 +118,10 @@ const data = {
     ratio: i.ratio,
     sizeChanged: i.sizeChanged,
     images: i.images && { before: await shot(i.images.before), after: await shot(i.images.after), diff: await shot(i.images.diff) },
+    snapshots: i.snapshots && { before: snapshot(i.snapshots.before), after: snapshot(i.snapshots.after) },
     })),
   ),
+  styles,
 };
 
 const asset = (name: string): string => fs.readFileSync(path.join(import.meta.dirname, 'report', name), 'utf8');

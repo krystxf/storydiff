@@ -5,7 +5,8 @@
   'use strict';
 
   /** @typedef {{ src: string, w: number, h: number }} Shot */
-  /** @typedef {{ key: string, look?: string, title: string, name: string, theme: string, status: string, diffPixels?: number, ratio?: number, sizeChanged?: boolean, images?: { before?: Shot, after?: Shot, diff?: Shot } }} Item */
+  /** @typedef {{ css: string[], html: string, htmlAttrs: Record<string, string>, bodyAttrs: Record<string, string>, w: number, h: number }} Snapshot (css lists keys of data.styles) */
+  /** @typedef {{ key: string, look?: string, title: string, name: string, theme: string, status: string, diffPixels?: number, ratio?: number, sizeChanged?: boolean, images?: { before?: Shot, after?: Shot, diff?: Shot }, snapshots?: { before?: Snapshot, after?: Snapshot } }} Item */
 
   const data = JSON.parse(document.getElementById('report-data').textContent);
   /** @type {Item[]} */
@@ -138,6 +139,8 @@
     key: /** @type {string | null} */ (null),
     mode: 'side',
     backdrop: store.get('backdrop') || 'checker',
+    // Show the rendered stories, where there are any, unless the reader chose the screenshots.
+    rendered: store.get('rendered') !== '0',
     opacity: 50,
     split: 0.5,
     fit: true,
@@ -349,6 +352,7 @@
     if (!item) {
       $('story-title').textContent = visual.length ? 'No story selected' : 'No visual changes';
       $('story-facts').replaceChildren();
+      renderRenderedButton();
       renderStage(false);
       return;
     }
@@ -373,6 +377,7 @@
     // Nothing to put under the stage: give the room to the screenshot.
     $('foot').hidden = $('blend').hidden && $('blink').hidden && $('approve').hidden;
     $('detail').classList.toggle('no-foot', $('foot').hidden);
+    renderRenderedButton();
     renderStage(swap);
     const hash = `#${encodeURIComponent(item.key)}${changed && state.mode !== 'side' ? `:${state.mode}` : ''}`;
     if (location.hash !== hash) history.replaceState(null, '', hash);
@@ -389,7 +394,53 @@
   // ---- stage --------------------------------------------------------------------------
   let canvasSize = { w: 1, h: 1 };
 
-  function layer(shot, name) {
+  /** Which snapshot each layer of the current mode needs: [layer name, 'before' | 'after']. */
+  function neededSnapshots(item, mode) {
+    if (mode === 'single') return [['only', item.images.after ? 'after' : 'before']];
+    return [['before', 'before'], ['after', 'after']];
+  }
+  /** Every layer the mode needs has a snapshot. (The differences view has none: it is a pixel diff.) */
+  function hasSnapshots(item, mode) {
+    const needed = neededSnapshots(item, mode === 'diff' ? 'side' : mode);
+    return needed.every(([, which]) => item.snapshots && item.snapshots[which]);
+  }
+  /** Whether the stage shows rendered stories now. The toggle stays as the reader set it in the differences view. */
+  const showsRendered = (item) => Boolean(item) && state.rendered && state.mode !== 'diff' && hasSnapshots(item, state.mode);
+
+  const attrEscape = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  const attrList = (o) =>
+    Object.entries(o || {})
+      .filter(([k]) => /^[^\s"'<>\/=]+$/.test(k))
+      .map(([k, v]) => ` ${k}="${attrEscape(v)}"`)
+      .join('');
+  const srcdocs = new WeakMap();
+  /** The page a snapshot is shown as: its HTML and the CSS blocks it uses, with no script in it. */
+  function srcdoc(snap) {
+    let doc = srcdocs.get(snap);
+    if (doc == null) {
+      const css = snap.css.map((id) => (data.styles[id] || '').replace(/<\/style/gi, '<\\/style')).join('\n');
+      // The screenshot is of the story's root alone, so the body's own margin and padding (Storybook's "padded" layout) stay out.
+      doc =
+        `<!doctype html><html${attrList(snap.htmlAttrs)}><head><meta charset="utf-8"><style>${css}</style>` +
+        `<style>html,body{margin:0!important;padding:0!important}</style></head><body${attrList(snap.bodyAttrs)}>${snap.html}</body></html>`;
+      srcdocs.set(snap, doc);
+    }
+    return doc;
+  }
+
+  function layer(shot, name, snap) {
+    if (snap) {
+      // sandbox="" gives the frame a unique origin and no scripts, forms or navigation.
+      return h('iframe', {
+        class: `layer-${name}`,
+        sandbox: '',
+        srcdoc: srcdoc(snap),
+        loading: 'lazy',
+        tabindex: '-1',
+        'aria-hidden': 'true',
+        style: { width: `${snap.w}px`, height: `${snap.h}px` },
+      });
+    }
     return h('img', {
       class: `layer-${name}`,
       src: shot.src,
@@ -426,23 +477,30 @@
     }
     const { before, after, diff } = item.images;
     const all = [before, after, diff].filter(Boolean);
-    canvasSize = { w: Math.max(...all.map((s) => s.w)) / SCALE, h: Math.max(...all.map((s) => s.h)) / SCALE };
+    const rendered = showsRendered(item);
+    const snaps = rendered ? Object.values(item.snapshots).filter(Boolean) : [];
+    canvasSize = {
+      w: Math.max(...all.map((s) => s.w / SCALE), ...snaps.map((s) => s.w)),
+      h: Math.max(...all.map((s) => s.h / SCALE), ...snaps.map((s) => s.h)),
+    };
+    stage.classList.toggle('rendered', rendered);
+    const snap = (which) => (rendered ? item.snapshots[which] : undefined);
     const mode = state.mode;
     let panes;
     if (mode === 'side') {
       stage.classList.add('side');
       stage.classList.toggle('stacked', canvasSize.w > canvasSize.h * 2);
-      panes = [pane([layer(before, 'before')], label('Before', before)), pane([layer(after, 'after')], label('After', after))];
+      panes = [pane([layer(before, 'before', snap('before'))], label('Before', before)), pane([layer(after, 'after', snap('after'))], label('After', after))];
     } else if (mode === 'swipe') {
       const divider = h('div', { class: 'divider', role: 'slider', tabindex: '0', 'aria-label': 'Where before ends and after begins', 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('span', { class: 'shape' }));
-      panes = [pane([layer(before, 'before'), layer(after, 'after')], label('Before'), label('After', null, true), divider)];
+      panes = [pane([layer(before, 'before', snap('before')), layer(after, 'after', snap('after'))], label('Before'), label('After', null, true), divider)];
     } else if (mode === 'overlay') {
-      panes = [pane([layer(before, 'before'), layer(after, 'after')], label('After over before'))];
+      panes = [pane([layer(before, 'before', snap('before')), layer(after, 'after', snap('after'))], label('After over before'))];
     } else if (mode === 'diff') {
       panes = [pane([layer(before, 'before'), layer(diff, 'diff')], label('Differences in red'))];
     } else {
       const shot = after || before;
-      panes = [pane([layer(shot, 'only')], label(after ? 'New story' : 'Removed story', shot))];
+      panes = [pane([layer(shot, 'only', snap(after ? 'after' : 'before'))], label(after ? 'New story' : 'Removed story', shot))];
     }
     stage.replaceChildren(...panes);
     if (swap) {
@@ -507,6 +565,23 @@
     if (after) after.style.opacity = state.mode === 'overlay' ? String(value / 100) : '';
   }
 
+  /** Show the rendered stories (static HTML and CSS) instead of the screenshots, and back. */
+  function toggleRendered() {
+    const item = current();
+    if (!item || !hasSnapshots(item, state.mode)) return;
+    state.rendered = !state.rendered;
+    store.set('rendered', state.rendered ? '1' : '0');
+    renderDetail(false); // keeps the zoom and position, or the fit
+  }
+
+  function renderRenderedButton() {
+    const item = current();
+    const button = $('rendered');
+    button.hidden = !item || !hasSnapshots(item, state.mode);
+    button.setAttribute('aria-pressed', String(state.rendered));
+    button.setAttribute('data-tip', state.rendered ? 'Show the screenshot' : 'Show the rendered story');
+  }
+
   function setBackdrop(id) {
     state.backdrop = id;
     store.set('backdrop', id);
@@ -533,7 +608,19 @@
   }
 
   // Drag to move, drag the divider to swipe, pinch or Ctrl-scroll to zoom, scroll to move.
+  //
+  // A rendered story lives in an iframe, and an iframe takes the pointer events that land on
+  // it, so :hover works and text can be selected there, but the stage never sees a drag or a
+  // wheel that starts on the frame. The rule is simple: the stage moves when the pointer is
+  // outside a frame (the pane around the story, which is most of a zoomed-out stage), or at
+  // any point while the Space bar is held (the frames then let every event through).
+  // Keys typed while a frame has the focus stay in the frame until you click outside it.
   let drag = null;
+  let spaceHeld = false;
+  const setSpace = (on) => {
+    spaceHeld = on;
+    stage.classList.toggle('panning', on);
+  };
   stage.addEventListener('pointerdown', (e) => {
     if (!current() || e.button !== 0) return;
     const divider = e.target.closest('.divider');
@@ -621,6 +708,9 @@
     if (visual.some((i) => !isViewed(i))) add('Review', 'Next story not viewed', nextUnviewed, { hint: 'N', keywords: 'unviewed remaining todo' });
     if (visual.some(isViewed)) add('Review', 'Clear my viewed marks', clearViewed, { keywords: 'reset unview' });
     add('View', app.classList.contains('focused') ? 'Show the story list' : 'Hide the story list', toggleFocus, { hint: 'F', keywords: 'focus fullscreen big sidebar' });
+    if (item && hasSnapshots(item, state.mode)) {
+      add('View', state.rendered ? 'Show screenshots' : 'Show rendered stories', toggleRendered, { hint: 'R', keywords: 'rendered html dom snapshot screenshot image' });
+    }
     for (const b of BACKDROPS) add('View', `${b.label} backdrop`, () => setBackdrop(b.id), { keywords: 'background' });
     if (item && item.status === 'changed' && meta.approvals) add('View', 'Copy the approval comment', copyApproval, { keywords: 'approve' });
     for (const s of SEEDS) add('Color', s.label, () => setSeed(s.hue), { keywords: 'theme palette seed', tone: `oklch(60% 0.17 ${s.hue})` });
@@ -745,6 +835,7 @@
       h('button', { type: 'button', 'data-backdrop': b.id, 'aria-pressed': String(b.id === state.backdrop), 'aria-label': `${b.label} backdrop`, 'data-tip': `${b.label} backdrop`, onclick: () => setBackdrop(b.id) }, h('span', { class: `swatch ${b.id}` })),
     ),
   );
+  $('rendered').addEventListener('click', toggleRendered);
   $('prev').addEventListener('click', () => step(-1));
   $('next').addEventListener('click', () => step(1));
   $('zoom-in').addEventListener('click', () => zoomTo(state.zoom * 1.5));
@@ -850,6 +941,10 @@
       return;
     }
     if (typing) return;
+    if (e.key === ' ' && stage.classList.contains('rendered') && !e.target.closest('button, a, [role="slider"]')) {
+      setSpace(true); // see the stage's pointer handling
+      return e.preventDefault();
+    }
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     const mode = MODES[Number(key) - 1];
     if (key === 'j' || key === 'ArrowDown') step(1);
@@ -858,6 +953,7 @@
     else if (key === '+' || key === '=') zoomTo(state.zoom * 1.5);
     else if (key === '-') zoomTo(state.zoom / 1.5);
     else if (key === '0') fit();
+    else if (key === 'r') toggleRendered();
     else if (key === 'f') toggleFocus();
     else if (key === 'v') setViewed(current(), !isViewed(current()));
     else if (key === 'n') nextUnviewed();
@@ -866,7 +962,11 @@
     else return;
     e.preventDefault();
   });
-  document.addEventListener('keyup', (e) => e.key.toLowerCase() === 'b' && showBefore(false));
+  document.addEventListener('keyup', (e) => {
+    if (e.key.toLowerCase() === 'b') showBefore(false);
+    if (e.key === ' ') setSpace(false);
+  });
+  addEventListener('blur', () => setSpace(false));
 
   // ---- start ----------------------------------------------------------------------------
   const savedHue = store.get('hue');
