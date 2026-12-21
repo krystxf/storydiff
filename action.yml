@@ -51,7 +51,7 @@ runs:
       run: |
         cd "${{ github.action_path }}"
         npm ci --omit=dev --no-audit --no-fund
-        npx playwright install --with-deps chromium
+        bash scripts/install-chromium.sh
 
     - name: Screenshot & diff
       if: github.event_name == 'pull_request'

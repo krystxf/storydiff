@@ -22,7 +22,7 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' # only Chromium is needed; installed next
         run: npm ci --no-audit --no-fund
       - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+        run: bash scripts/install-chromium.sh
       - name: Test
         run: npm test
 
@@ -47,6 +47,6 @@ jobs:
           npm ci --no-audit --no-fund
           npm ci --no-audit --no-fund --prefix test/react
       - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+        run: bash scripts/install-chromium.sh
       - name: Test
         run: npm run test:react
