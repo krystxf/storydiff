@@ -1974,7 +1974,7 @@
         add('Review', label, () => setViewed(item, !isViewed(item)), { hint: 'V', keywords: 'seen done check local approve' });
       }
     }
-    if (visual.some((i) => !isDecided(i))) add('Review', review ? 'Next undecided story' : 'Next story not viewed', () => nextUnviewed(null), { hint: 'N', keywords: 'unviewed unapproved undecided remaining todo' });
+    if (visual.some((i) => !isDecided(i))) add('Review', review ? 'Next undecided change' : 'Next story not viewed', () => nextUnviewed(null), { hint: 'N', keywords: 'unviewed unapproved undecided remaining todo' });
     if (review && !review.ended) {
       if (item && item.status !== 'unchanged') add('Review', isRejected(item) ? 'Edit the rejection' : 'Reject this change', () => rejectStory(item), { hint: 'R', keywords: 'decline wrong fail' });
       if (visual.some((i) => !isDecided(i))) add('Review', 'Approve all undecided changes', () => reviewSend('/approve-all'), { keywords: 'everything' });
