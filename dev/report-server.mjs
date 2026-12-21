@@ -33,13 +33,16 @@ const data = dataOf(from);
 
 const RELOAD = `<script>new EventSource('/__reload').onmessage = () => location.reload();</script>`;
 const asset = (name) => fs.readFileSync(path.join(templates, name), 'utf8');
-const page = () =>
-  asset('report.html')
+function page() {
+  const html = asset('report.html')
     .replace('__TITLE__', () => 'Storydiff report (live preview)')
     .replace('/*__CSS__*/', () => asset('report.css'))
     .replace('/*__JS__*/', () => asset('report.js'))
-    .replace('"__DATA__"', () => data)
-    .replace('</body>', () => `${RELOAD}</body>`);
+    .replace('"__DATA__"', () => data);
+  // The page's own closing tag is the last one: the viewer's script mentions "</body>" too.
+  const end = html.lastIndexOf('</body>');
+  return `${html.slice(0, end)}${RELOAD}${html.slice(end)}`;
+}
 
 const listeners = new Set();
 let timer;
