@@ -109,17 +109,23 @@ code, pre { font-family: var(--mono); }
 
 .platforms { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 8px; margin-top: 32px; }
 .platform { display: flex; flex-direction: column; gap: 6px; padding: 24px; border-radius: 28px; background: var(--surface); color: inherit; text-decoration: none; }
-.platform .shape { --size: 64px; margin-bottom: 36px; }
+.platform .shape { --size: 84px; margin-bottom: 32px; --tone: var(--surface-high); }
+/* A logo on a shape: the platform's own mark, in its own color. */
+.shape:has(svg) { display: inline-grid; place-items: center; }
+.shape svg { width: 46%; height: 46%; }
 .platform h3 { font-size: 22px; font-weight: 700; letter-spacing: -0.015em; }
 .platform p { color: var(--on-surface-variant); font-size: 15.5px; }
 .platform:hover { border-radius: 48px; background: var(--primary-container); color: var(--on-primary-container); }
 .platform:hover p { color: inherit; }
-.platform:hover .shape { --shape: var(--shape-circle); rotate: 90deg; scale: 1.12; }
+.platform:hover .shape { --shape: var(--shape-circle); --tone: var(--surface); scale: 1.1; }
 .platform:active { border-radius: 16px; }
 
 .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; margin: 32px 0 0; padding: 0; list-style: none; counter-reset: step; }
 .steps li { counter-increment: step; padding: 24px; border-radius: 28px; background: var(--surface); }
-.steps li::before { content: counter(step); display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 20px; background: var(--tertiary-container); color: var(--on-tertiary-container); clip-path: var(--shape-cookie); font-weight: 700; }
+.steps li::before { content: counter(step); box-sizing: border-box; display: grid; place-items: center; width: 60px; height: 60px; margin-bottom: 20px; background: var(--tertiary-container); color: var(--on-tertiary-container); clip-path: var(--shape-twoSided); font-size: 18px; font-weight: 700; }
+/* The badge has one side more than the step's number: two, three, four. */
+.steps li:nth-child(2)::before { clip-path: var(--shape-threeSided); padding-top: 8px; }
+.steps li:nth-child(3)::before { clip-path: var(--shape-fourSided); }
 .steps h3 { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
 .steps p { margin-top: 6px; color: var(--on-surface-variant); font-size: 15.5px; }
 .steps code { padding: 2px 6px; border-radius: 6px; background: var(--surface-high); font-size: 0.88em; }
@@ -136,6 +142,7 @@ code, pre { font-family: var(--mono); }
 
 /* ---- docs ---- */
 .doc-head { padding: 32px 0 24px; }
+.doc-head .logo { --size: 72px; --shape: var(--shape-cookie); --tone: var(--surface); margin-bottom: 20px; }
 .doc-head h1 { font-size: clamp(34px, 5vw, 60px); font-weight: 700; line-height: 1.05; letter-spacing: -0.03em; }
 .doc-head p { max-width: 60ch; margin-top: 12px; color: var(--on-surface-variant); font-size: 19px; }
 .doc-head .source { display: inline-block; margin-top: 14px; font-size: 15px; }
@@ -165,6 +172,8 @@ code, pre { font-family: var(--mono); }
 /* ---- footer ---- */
 .foot { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 72px; padding: 28px 0 40px; color: var(--on-surface-variant); font-size: 15px; }
 .foot span { margin-right: auto; }
+.foot a { display: inline-flex; align-items: center; gap: 8px; }
+.foot svg { width: 18px; height: 18px; fill: currentColor; }
 
 @media (max-width: 640px) {
   body { font-size: 16px; }
