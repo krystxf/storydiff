@@ -1,11 +1,32 @@
 {
-  "name": "storydiff",
-  "version": "2.0.0",
-  "private": true,
-  "description": "Screenshot/diff/comment scripts for the Storydiff GitHub Action.",
+  "name": "storydiff-cli",
+  "version": "0.1.0",
+  "description": "Visual regression for Storybook: a local preview CLI and the scripts behind the Storydiff GitHub Action.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/krystxf/storydiff.git"
+  },
+  "keywords": [
+    "storybook",
+    "visual-regression",
+    "screenshot",
+    "diff",
+    "cli"
+  ],
+  "bin": {
+    "storydiff": "dist/cli.mjs"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20.11"
+  },
   "scripts": {
-    "typecheck": "tsc"
+    "typecheck": "tsc",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && chmod +x dist/cli.mjs",
+    "prepack": "npm run build"
   },
   "dependencies": {
     "pixelmatch": "^7.2.0",

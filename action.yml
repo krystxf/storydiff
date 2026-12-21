@@ -80,6 +80,37 @@ runs:
         git checkout -q --detach "$ORIG"
         node "$ACTION_PATH/scripts/diff.mts" --base .storydiff/base --head .storydiff/head --out .storydiff/out
 
+    # A standalone report that opens in the browser. Optional: a failure here never blocks the check.
+    - name: Build HTML report
+      id: html
+      if: github.event_name == 'pull_request'
+      continue-on-error: true
+      shell: bash
+      env:
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        NODE_OPTIONS: --disable-warning=ExperimentalWarning
+      run: node "${{ github.action_path }}/scripts/html-report.mts"
+
+    - name: Upload HTML report
+      id: html-artifact
+      if: github.event_name == 'pull_request' && steps.html.outcome == 'success'
+      continue-on-error: true
+      uses: actions/upload-artifact@v7
+      with:
+        path: .storydiff/out/storydiff-report.html
+        archive: false # a single unzipped file, named after the file
+        overwrite: true
+
+    - name: Link HTML report
+      if: github.event_name == 'pull_request' && steps.html-artifact.outputs.artifact-url != ''
+      continue-on-error: true
+      shell: bash
+      env:
+        ARTIFACT_URL: ${{ steps.html-artifact.outputs.artifact-url }}
+        NODE_OPTIONS: --disable-warning=ExperimentalWarning
+      run: node "${{ github.action_path }}/scripts/html-report.mts" --record-url "$ARTIFACT_URL"
+
     - name: Upload screenshot attachments
       if: github.event_name == 'pull_request'
       shell: bash

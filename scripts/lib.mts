@@ -34,6 +34,8 @@ export interface ReportItem extends Story {
 
 export interface Report {
   imageUrls?: Record<string, string>;
+  /** Workflow artifact URL of the standalone HTML report, when it was uploaded. */
+  htmlReportUrl?: string;
   totals: Record<DiffStatus, number>;
   items: ReportItem[];
   minPixels: number;
