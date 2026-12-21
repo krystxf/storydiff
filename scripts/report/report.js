@@ -6,7 +6,10 @@
 
   /** @typedef {{ src: string, w: number, h: number }} Shot */
   /** @typedef {{ css: string[], html: string, htmlAttrs: Record<string, string>, bodyAttrs: Record<string, string>, w: number, h: number }} Snapshot (css lists keys of data.styles) */
-  /** @typedef {{ key: string, look?: string, title: string, name: string, theme: string, status: string, diffPixels?: number, ratio?: number, sizeChanged?: boolean, images?: { before?: Shot, after?: Shot, diff?: Shot }, snapshots?: { before?: Snapshot, after?: Snapshot } }} Item */
+  /** @typedef {{ key: string, look?: string, title: string, name: string, theme: string, status: string, diffPixels?: number, ratio?: number, sizeChanged?: boolean, images?: { before?: Shot, after?: Shot, diff?: Shot }, snapshots?: { before?: Snapshot, after?: Snapshot }, a11y?: A11y | null }} Item */
+
+  /** @typedef {{ id: string, impact: string | null, help: string, helpUrl: string, nodes: { target: (string | string[])[], html: string, failureSummary: string }[] }} A11yRule */
+  /** @typedef {{ violations: A11yRule[], incomplete: A11yRule[], newViolations: string[], newNodes: number }} A11y */
 
   const data = JSON.parse(document.getElementById('report-data').textContent);
   /** @type {Item[]} */
@@ -145,12 +148,18 @@
     zoom: 1,
     x: 0,
     y: 0,
+    a11y: store.get('a11y') === '1',
   };
   const app = $('app');
   const stage = $('stage');
   const current = () => browsable.find((i) => i.key === state.key) || null;
   const matches = (i) => !state.query || `${storyName(i)} ${i.theme}`.toLowerCase().includes(state.query);
-  const shown = () => browsable.filter((i) => (state.filter === 'all' || i.status === state.filter) && matches(i));
+  /** Violating elements axe found in a story (the list is cut at 20 per rule). */
+  const issueCount = (i) => (i.a11y ? i.a11y.violations.reduce((n, r) => n + r.nodes.length, 0) : 0);
+  const newIssueCount = (i) => (i.a11y ? i.a11y.newNodes || 0 : 0);
+  const withIssues = browsable.filter((i) => issueCount(i) > 0);
+  const inFilter = (i) => (state.filter === 'all' ? true : state.filter === 'a11y' ? issueCount(i) > 0 : i.status === state.filter);
+  const shown = () => browsable.filter((i) => inFilter(i) && matches(i));
 
   // ---- header and tally -----------------------------------------------------------------
   function renderMeta() {
@@ -204,6 +213,18 @@
     }
     if (i.status === 'unchanged') return 'no changes';
     return i.status === 'added' ? 'new story' : 'removed';
+  }
+
+  const issues = (n) => `${number(n)} accessibility issue${n === 1 ? '' : 's'}`;
+  const issuesText = (i) => `${issues(issueCount(i))}${newIssueCount(i) ? ` (${number(newIssueCount(i))} new)` : ''}`;
+  /** A warning sign and a count after a story's name, in the error tone when some of it is new. */
+  function a11yBadge(i) {
+    const n = issueCount(i);
+    if (!n) return null;
+    const badge = h('span', { class: 'a11y-badge', role: 'img', 'aria-label': issuesText(i), 'data-tip': issuesText(i), 'data-new': newIssueCount(i) > 0 });
+    badge.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2 14.3 13H1.7L8 2.2ZM8 6.4v3.2M8 11.4v.2"/></svg>';
+    badge.append(String(n));
+    return badge;
   }
 
   const rowSub = (i) => `${isViewed(i) ? 'Viewed · ' : ''}${i.theme} · ${fact(i)}`;
@@ -273,7 +294,7 @@
           { type: 'button', class: 'row', 'data-key': i.key, 'data-status': i.status, 'data-viewed': isViewed(i), 'aria-current': String(i.key === state.key), onclick: () => select(i.key, true) },
           // No screenshot is kept for an unchanged story: its preview is the rendered story, scaled down.
           shot ? h('img', { class: 'thumb', src: shot.src, alt: '', loading: 'lazy' }) : thumbFrame(i),
-          h('span', null, h('span', { class: 'name' }, i.name), h('span', { class: 'sub' }, rowSub(i))),
+          h('span', null, h('span', { class: 'title-line' }, h('span', { class: 'name' }, i.name), a11yBadge(i)), h('span', { class: 'sub' }, rowSub(i))),
           shape(i.status),
         ),
       );
@@ -306,6 +327,8 @@
   // ---- detail -------------------------------------------------------------------------
   function select(key, fromList) {
     state.key = key;
+    a11yHover = [];
+    a11yPinned = null;
     const item = current();
     if (item && item.status !== 'changed') state.mode = 'single';
     else if (state.mode === 'single') state.mode = 'side';
@@ -352,6 +375,7 @@
     if (!item) {
       $('story-title').textContent = browsable.length ? 'No story selected' : 'No visual changes';
       $('story-facts').replaceChildren();
+      renderA11y(true);
       renderStage(false);
       return;
     }
@@ -366,8 +390,12 @@
     } else {
       facts.push(h('span', null, size(snapDims(item.snapshots.after || item.snapshots.before))));
     }
+    if (issueCount(item)) {
+      facts.push(h('button', { type: 'button', class: 'a11y-fact', 'data-new': newIssueCount(item) > 0, 'data-tip': 'Show the accessibility issues', onclick: () => setA11y(true) }, issuesText(item)));
+    }
     if (!visual.length) facts.push(h('span', null, 'No visual changes'));
     $('story-facts').replaceChildren(...facts);
+    renderA11y(Boolean(swap));
 
     const changed = item.status === 'changed';
     $('modes').hidden = !changed;
@@ -521,6 +549,7 @@
         style: { width: `${size.w}px`, height: `${size.h}px` },
         onload: () => {
           measureFrame(frame, snap);
+          paintA11y();
           // Web fonts (data URIs) can change the layout a moment after the load event.
           frame.contentDocument?.fonts?.ready.then(() => measureFrame(frame, snap));
         },
@@ -849,6 +878,206 @@
     else applyTransform();
   }).observe(stage);
 
+  // ---- accessibility -------------------------------------------------------------------
+  // axe's results for the story, in a panel next to the stage (a sheet over it on a small screen).
+  // Pointing at an issue outlines the element in the rendered frame that shows the head version.
+  // A frame is same-origin and has no script, so this page can reach into it: it gets a style
+  // once, and the elements get a data-storydiff-a11y attribute ("all" faint, "active" strong).
+  const A11Y_ATTR = 'data-storydiff-a11y';
+  const A11Y_CSS =
+    `[${A11Y_ATTR}="all"]{outline:1px dashed rgba(229,72,77,.75)!important;outline-offset:2px!important}` +
+    `[${A11Y_ATTR}="active"]{outline:2px solid #e5484d!important;outline-offset:2px!important;background-color:rgba(229,72,77,.15)!important}`;
+  const IMPACTS = ['critical', 'serious', 'moderate', 'minor'];
+  let a11yHover = []; // nodes under the pointer or the focus
+  let a11yPinned = null; // the node that was clicked
+
+  /** The frames that show the version the issues were found in: the head's, or the base's for a removed story. */
+  function a11yFrames() {
+    const item = current();
+    if (!item) return [];
+    const which = item.status === 'removed' ? 'before' : 'after';
+    return [...stage.querySelectorAll(`iframe.layer-${which}, iframe.layer-only`)];
+  }
+
+  /** Split a selector at its top-level combinators: [{ before: ' > ', text: '.card' }, ...]. */
+  function selectorParts(sel) {
+    const parts = [];
+    let depth = 0;
+    let quote = '';
+    let text = '';
+    let before = '';
+    for (let n = 0; n < sel.length; n++) {
+      const c = sel[n];
+      if (quote) {
+        text += c;
+        if (c === '\\') text += sel[++n] ?? '';
+        else if (c === quote) quote = '';
+      } else if (c === '"' || c === "'") {
+        quote = c;
+        text += c;
+      } else if (c === '\\') {
+        text += c + (sel[++n] ?? '');
+      } else if (c === '(' || c === '[') {
+        depth++;
+        text += c;
+      } else if (c === ')' || c === ']') {
+        depth--;
+        text += c;
+      } else if (!depth && (/\s/.test(c) || c === '>' || c === '+' || c === '~')) {
+        if (text) {
+          parts.push({ before, text });
+          text = '';
+          before = '';
+        }
+        before += c;
+      } else text += c;
+    }
+    if (text) parts.push({ before, text });
+    return parts;
+  }
+
+  /** The element an axe target names, inside a frame's document. The target is as the page had it;
+   *  a snapshot keeps the story's root only, so a leading part that does not match is dropped. */
+  function findTarget(doc, target) {
+    let sel = target;
+    while (Array.isArray(sel)) sel = sel[sel.length - 1]; // an iframe or shadow root: the innermost one
+    if (typeof sel !== 'string') return null;
+    const attempt = (s) => {
+      try {
+        return doc.querySelector(s);
+      } catch {
+        return null;
+      }
+    };
+    const whole = attempt(sel);
+    if (whole) return whole;
+    const parts = selectorParts(sel);
+    for (let from = 1; from < parts.length; from++) {
+      const found = attempt(parts.slice(from).map((p, n) => (n ? p.before : '') + p.text).join(''));
+      if (found) return found;
+    }
+    return null;
+  }
+
+  function paintA11y() {
+    const item = current();
+    const rules = item && item.a11y ? item.a11y.violations : [];
+    const active = new Set([...a11yHover, ...(a11yPinned ? [a11yPinned] : [])]);
+    for (const frame of a11yFrames()) {
+      let doc;
+      try {
+        doc = frame.contentDocument;
+      } catch {
+        continue;
+      }
+      if (!doc || !doc.body) continue;
+      for (const el of doc.querySelectorAll(`[${A11Y_ATTR}]`)) el.removeAttribute(A11Y_ATTR);
+      if (!state.a11y || !item) continue;
+      if (!doc.getElementById('storydiff-a11y-style')) {
+        const style = doc.createElement('style');
+        style.id = 'storydiff-a11y-style';
+        style.textContent = A11Y_CSS;
+        doc.head.append(style);
+      }
+      for (const rule of rules) for (const node of rule.nodes) findTarget(doc, node.target)?.setAttribute(A11Y_ATTR, 'all');
+      for (const node of active) findTarget(doc, node.target)?.setAttribute(A11Y_ATTR, 'active');
+    }
+  }
+
+  function hoverNodes(nodes) {
+    a11yHover = nodes;
+    paintA11y();
+  }
+
+  /** Pointing or focusing at `el` highlights `nodes`. */
+  function watchNodes(el, nodes) {
+    el.addEventListener('pointerenter', () => hoverNodes(nodes));
+    el.addEventListener('pointerleave', () => hoverNodes([]));
+    el.addEventListener('focusin', () => hoverNodes(nodes));
+    el.addEventListener('focusout', () => hoverNodes([]));
+  }
+
+  const targetText = (node) => {
+    let t = node.target;
+    while (Array.isArray(t) && t.length === 1) t = t[0];
+    return (Array.isArray(t) ? t.flat() : [t]).join(' ');
+  };
+
+  function a11yRule(rule, isNew) {
+    const nodes = rule.nodes.map((node) => {
+      const el = h(
+        'details',
+        { class: 'a11y-node' },
+        h('summary', null, h('code', { class: 'a11y-target' }, targetText(node))),
+        h('div', { class: 'a11y-node-body' }, h('p', { class: 'a11y-summary' }, node.failureSummary || 'No details.'), node.html ? h('code', { class: 'a11y-html' }, node.html) : null),
+      );
+      watchNodes(el, [node]);
+      el.querySelector('summary').addEventListener('click', () => {
+        a11yPinned = a11yPinned === node ? null : node;
+        el.toggleAttribute('data-pinned', a11yPinned === node);
+        for (const other of $('a11y-body').querySelectorAll('.a11y-node[data-pinned]')) if (other !== el) other.removeAttribute('data-pinned');
+        paintA11y();
+      });
+      return el;
+    });
+    const head = h(
+      'div',
+      { class: 'a11y-rule-head' },
+      h(
+        'div',
+        { class: 'a11y-chips' },
+        rule.impact ? h('span', { class: 'a11y-impact', 'data-impact': rule.impact }, rule.impact) : null,
+        isNew ? h('span', { class: 'a11y-new' }, 'New') : null,
+        h('span', { class: 'a11y-count' }, `${rule.nodes.length} element${rule.nodes.length === 1 ? '' : 's'}`),
+      ),
+      h('h4', { class: 'a11y-rule-title' }, rule.help),
+      h('a', { class: 'a11y-learn', href: rule.helpUrl, target: '_blank', rel: 'noopener' }, 'Learn more'),
+    );
+    watchNodes(head, rule.nodes);
+    return h('section', { class: 'a11y-rule', 'data-rule': rule.id }, head, ...nodes);
+  }
+
+  /** @param {boolean} [reset] the story changed, or the panel was just rebuilt for it */
+  function renderA11y(reset) {
+    const item = current();
+    const open = state.a11y && Boolean(item);
+    $('a11y').hidden = !item;
+    $('a11y').setAttribute('aria-pressed', String(state.a11y));
+    $('a11y').setAttribute('data-tip', state.a11y ? 'Hide accessibility issues' : 'Show accessibility issues');
+    $('a11y-panel').hidden = !open;
+    $('detail').classList.toggle('with-a11y', open);
+    if (open && reset) {
+      const a = item.a11y;
+      const body = [];
+      if (!a) {
+        body.push(h('p', { class: 'a11y-empty' }, 'Accessibility was not checked for this story'));
+        $('a11y-sub').textContent = '';
+      } else {
+        $('a11y-sub').textContent = issueCount(item) ? issuesText(item) : 'axe found no issues';
+        if (!a.violations.length) {
+          body.push(h('div', { class: 'a11y-empty' }, h('strong', null, 'No accessibility issues found by axe'), h('p', null, 'Automated checks catch only some issues, so a manual check is still worth it.')));
+        }
+        const rank = (r) => (IMPACTS.includes(r.impact) ? IMPACTS.indexOf(r.impact) : IMPACTS.length);
+        for (const rule of [...a.violations].sort((x, y) => rank(x) - rank(y))) body.push(a11yRule(rule, a.newViolations.includes(rule.id)));
+        if (a.incomplete.length) {
+          const n = a.incomplete.reduce((sum, r) => sum + r.nodes.length, 0);
+          body.push(h('details', { class: 'a11y-review' }, h('summary', null, `Needs review (${n})`), h('p', { class: 'a11y-note' }, 'axe could not decide these automatically.'), ...a.incomplete.map((r) => a11yRule(r, false))));
+        }
+      }
+      $('a11y-body').replaceChildren(...body);
+      $('a11y-body').scrollTop = 0;
+    }
+    paintA11y();
+  }
+
+  function setA11y(on) {
+    state.a11y = on;
+    store.set('a11y', on ? '1' : '0');
+    a11yHover = [];
+    a11yPinned = null;
+    renderA11y(true);
+  }
+
   // ---- command menu -----------------------------------------------------------------
   const palette = $('palette');
   const paletteInput = $('palette-input');
@@ -860,6 +1089,7 @@
     const list = [];
     const add = (group, label, run, extra) => list.push({ group, label, run, ...extra });
     add('Show', 'All stories', () => setFilter('all'), { hint: number(items.length), keywords: 'filter everything reset' });
+    if (withIssues.length) add('Show', 'Stories with accessibility issues', () => setFilter('a11y'), { hint: number(withIssues.length), keywords: 'filter a11y axe violations' });
     for (const s of STATUSES) {
       if (count(s)) add('Show', `${STATUS_LABEL[s]} stories`, () => setFilter(s), { hint: number(count(s)), status: s, keywords: `filter only ${s}` });
     }
@@ -867,6 +1097,7 @@
       MODES.forEach((m, n) => add('Compare', m.label, () => setMode(m.id), { hint: String(n + 1), keywords: 'view mode' }));
     }
     if (item) {
+      add('View', state.a11y ? 'Hide accessibility issues' : 'Show accessibility issues', () => setA11y(!state.a11y), { hint: 'A', keywords: 'a11y axe panel' });
       add('View', 'Fit to the window', fit, { hint: '0', keywords: 'zoom reset' });
       add('View', 'Actual size', () => zoomTo(1), { keywords: 'zoom 100%' });
       add('View', 'Zoom in', () => zoomTo(state.zoom * 1.5), { hint: '+' });
@@ -1004,6 +1235,8 @@
   $('zoom-out').addEventListener('click', () => zoomTo(state.zoom / 1.5));
   $('zoom-value').addEventListener('click', fit);
   $('focus').addEventListener('click', toggleFocus);
+  $('a11y').addEventListener('click', () => setA11y(!state.a11y));
+  $('a11y-close').addEventListener('click', () => setA11y(false));
   $('show-list').addEventListener('click', () => app.classList.toggle('list-open'));
   $('detail').addEventListener('click', (e) => !e.target.closest('#show-list') && app.classList.remove('list-open'));
   $('opacity').addEventListener('input', (e) => setOpacity(Number(e.target.value)));
@@ -1116,6 +1349,7 @@
     else if (key === '-') zoomTo(state.zoom / 1.5);
     else if (key === '0') fit();
     else if (key === 'f') toggleFocus();
+    else if (key === 'a') setA11y(!state.a11y);
     else if (key === 'v') setViewed(current(), !isViewed(current()));
     else if (key === 'n') nextUnviewed();
     else if (key === 'b') showBefore(true);

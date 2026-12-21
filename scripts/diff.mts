@@ -9,7 +9,7 @@ import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
 import {
   readJson, ensureDir, readPng, writePng, pad, safe, parseArgs,
-  type ManifestEntry, type ReportItem, type DiffSnapshots, type Report, type DiffStatus,
+  type ManifestEntry, type ReportItem, type A11yRule, type A11yTotals, type DiffSnapshots, type Report, type DiffStatus,
 } from './lib.mts';
 
 const args = parseArgs(process.argv.slice(2));
@@ -44,6 +44,28 @@ function snapshotsOf(k: string, b?: ManifestEntry, h?: ManifestEntry): { snapsho
   return before || after ? { snapshots: { ...(before && { before }), ...(after && { after }) } } : {};
 }
 
+const nodeKey = (rule: A11yRule, target: unknown): string => `${rule.id}\0${JSON.stringify(target)}`;
+
+/** The head's results (the base's for a removed story), and which violated elements are new. */
+function a11yOf(b?: ManifestEntry, h?: ManifestEntry): { a11y?: ReportItem['a11y'] } {
+  const own = (h ?? b)?.a11y;
+  if (!own) return {};
+  const newViolations: string[] = [];
+  let newNodes = 0;
+  if (h) {
+    // Without base results there is nothing to compare with, unless the story is new.
+    const known = b ? (b.a11y ? new Set(b.a11y.violations.flatMap((r) => r.nodes.map((n) => nodeKey(r, n.target)))) : null) : new Set<string>();
+    if (known) {
+      for (const r of own.violations) {
+        const fresh = r.nodes.filter((n) => !known.has(nodeKey(r, n.target))).length;
+        if (fresh) newViolations.push(r.id);
+        newNodes += fresh;
+      }
+    }
+  }
+  return { a11y: { violations: own.violations, incomplete: own.incomplete, newViolations, newNodes } };
+}
+
 const items: ReportItem[] = [];
 for (const k of keys) {
   const b = baseMap.get(k);
@@ -54,13 +76,13 @@ for (const k of keys) {
   if (b && !h) {
     const before = `${safe(k)}.before.png`;
     fs.copyFileSync(path.join(baseDir, b.file!), path.join(outDir, before));
-    items.push({ ...stub, status: 'removed', images: { before }, ...snapshotsOf(k, b, undefined) });
+    items.push({ ...stub, status: 'removed', images: { before }, ...snapshotsOf(k, b, undefined), ...a11yOf(b, undefined) });
     continue;
   }
   if (!b && h) {
     const after = `${safe(k)}.after.png`;
     fs.copyFileSync(path.join(headDir, h.file!), path.join(outDir, after));
-    items.push({ ...stub, status: 'added', images: { after }, ...snapshotsOf(k, undefined, h) });
+    items.push({ ...stub, status: 'added', images: { after }, ...snapshotsOf(k, undefined, h), ...a11yOf(undefined, h) });
     continue;
   }
 
@@ -86,15 +108,26 @@ for (const k of keys) {
     fs.copyFileSync(path.join(baseDir, b!.file!), path.join(outDir, before));
     fs.copyFileSync(path.join(headDir, h!.file!), path.join(outDir, after));
     writePng(diff, path.join(outDir, dfile));
-    items.push({ ...stub, status: 'changed', diffPixels, ratio, sizeChanged, images: { before, after, diff: dfile }, ...snapshotsOf(k, b, h) });
+    items.push({ ...stub, status: 'changed', diffPixels, ratio, sizeChanged, images: { before, after, diff: dfile }, ...snapshotsOf(k, b, h), ...a11yOf(b, h) });
   } else {
     // No images, which is the size saved; the snapshot is small (its CSS is shared) and lets the report show the story.
-    items.push({ ...stub, status: 'unchanged', diffPixels, ratio, ...snapshotsOf(k, undefined, h) });
+    items.push({ ...stub, status: 'unchanged', diffPixels, ratio, ...snapshotsOf(k, undefined, h), ...a11yOf(b, h) });
   }
 }
 
 const totals: Record<DiffStatus, number> = { changed: 0, added: 0, removed: 0, unchanged: 0 };
 for (const it of items) totals[it.status]++;
-const report: Report = { totals, items, minPixels, threshold };
+
+// Accessibility, over the stories that exist in the head (a removed story has none to fix).
+let a11yTotals: A11yTotals | undefined;
+for (const it of items) {
+  if (!it.a11y || it.status === 'removed') continue;
+  a11yTotals ??= { stories: 0, violations: 0, new: 0 };
+  const nodes = it.a11y.violations.reduce((n, r) => n + r.nodes.length, 0);
+  if (nodes) a11yTotals.stories++;
+  a11yTotals.violations += nodes;
+  a11yTotals.new += it.a11y.newNodes;
+}
+const report: Report = { totals, ...(a11yTotals && { a11yTotals }), items, minPixels, threshold };
 fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(report, null, 2));
 console.log('diff totals:', JSON.stringify(totals));

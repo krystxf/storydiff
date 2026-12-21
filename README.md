@@ -149,6 +149,14 @@ approve changes UI/Button › Default  # a single story
 
 Deleting (or editing out) an approval comment **revokes** it. Added/removed stories never block.
 
+## Accessibility
+
+Every story is also checked with [axe-core](https://github.com/dequelabs/axe-core), through `@axe-core/playwright`, with the same defaults as Storybook's a11y addon: the story's body without Storybook's own chrome, the `region` rule off (a component rarely has landmarks), and both violations and "needs review" results.
+
+The HTML report shows the issues: a count on each story's row, an Accessibility panel (press `A`) that lists the rules with their elements, and a highlight of the element in the rendered story when you point at one. Issues that the base branch did not have are marked **New**. The pull request comment gets one line with the totals.
+
+It is informational only: accessibility never changes the check's result. Automated checks catch only some issues. To skip it, set the `a11y` input to `false` (action) or pass `--no-a11y` (CLI).
+
 ## Inputs
 
 | Input | Default | Description |
@@ -159,6 +167,7 @@ Deleting (or editing out) an approval comment **revokes** it. Added/removed stor
 | `min-diff-pixels` | `20` | Ignore diffs smaller than this many pixels. |
 | `pixelmatch-threshold` | `0.1` | Per-pixel color sensitivity (0–1). |
 | `ignore-story-names` | `All Variants` | Comma-separated, case-insensitive story-name substrings to skip. |
+| `a11y` | `true` | Run accessibility checks on every story (see [Accessibility](#accessibility)). Set `false` to turn off. |
 | `attachment-token` | required | User PAT or OAuth token with repository push access for image uploads. |
 | `github-token` | `${{ github.token }}` | Token with `pull-requests`/`statuses` write, `actions` read. |
 

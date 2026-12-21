@@ -75,6 +75,9 @@
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M8 3v10"/></svg>
           </button>
         </div>
+        <button type="button" class="icon-button" id="a11y" aria-pressed="false" aria-label="Accessibility issues" data-tip="Accessibility" data-keys="A" aria-controls="a11y-panel">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><circle cx="8" cy="4.9" r=".6"/><path d="M4.6 6.7c2.2.6 4.6.6 6.8 0M8 7.3v2.4M6.2 12.2 8 9.7l1.8 2.5"/></svg>
+        </button>
         <button type="button" class="icon-button" id="focus" aria-pressed="false" aria-label="Hide the story list" data-tip="Hide the story list" data-keys="F">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4"/></svg>
         </button>
@@ -82,6 +85,19 @@
     </div>
 
     <div class="stage" id="stage" tabindex="0" aria-label="Screenshot. Drag to move, pinch or Ctrl-scroll to zoom."></div>
+
+    <aside class="a11y-panel" id="a11y-panel" aria-label="Accessibility" hidden>
+      <header class="a11y-head">
+        <div>
+          <h3>Accessibility</h3>
+          <p class="a11y-sub" id="a11y-sub"></p>
+        </div>
+        <button type="button" class="icon-button" id="a11y-close" aria-label="Close the accessibility panel" data-tip="Close" data-keys="A">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg>
+        </button>
+      </header>
+      <div class="a11y-body" id="a11y-body"></div>
+    </aside>
 
     <footer class="detail-foot" id="foot">
       <label class="blend" id="blend" hidden>

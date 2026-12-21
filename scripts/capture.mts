@@ -1,6 +1,6 @@
 // Screenshot every Storybook story (per theme) from a built `storybook-static` dir.
 //
-//   node capture.mts --static <storybook-static> --out <dir> [--themes light,dark] [--concurrency 4]
+//   node capture.mts --static <storybook-static> --out <dir> [--themes light,dark] [--concurrency 4] [--no-a11y]
 //
 // Writes <out>/<storyId>__<theme>.png and <out>/manifest.json.
 import fs from 'node:fs';
@@ -8,7 +8,8 @@ import path from 'node:path';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { chromium } from 'playwright';
-import { listStories, ensureDir, safe, parseArgs, type ManifestEntry, type Snapshot } from './lib.mts';
+import { AxeBuilder } from '@axe-core/playwright';
+import { listStories, ensureDir, safe, parseArgs, type ManifestEntry, type Snapshot, type A11yRule, type A11yResults } from './lib.mts';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript',
@@ -212,10 +213,39 @@ async function snapshotStory(): Promise<Snapshot> {
   };
 }
 
+// The same setup as Storybook's a11y addon: the story's body without Storybook's own chrome,
+// the `region` rule off (a component rarely has landmarks), violations plus "needs review".
+const AXE_EXCLUDE = ['.sb-wrapper', '#storybook-docs', '#storybook-highlights-root'];
+const MAX_NODES_PER_RULE = 20;
+
+/** axe's results cut down to what the report shows. */
+async function checkA11y(page: import('playwright').Page): Promise<A11yResults> {
+  const results = await new AxeBuilder({ page })
+    .include('body')
+    .exclude(AXE_EXCLUDE)
+    .options({ resultTypes: ['violations', 'incomplete'] }) // before disableRules: options() replaces the rules
+    .disableRules(['region'])
+    .analyze();
+  const slim = (rules: typeof results.violations): A11yRule[] =>
+    rules.map((r) => ({
+      id: r.id,
+      impact: r.impact ?? null,
+      help: r.help,
+      helpUrl: r.helpUrl,
+      nodes: r.nodes.slice(0, MAX_NODES_PER_RULE).map((n) => ({
+        target: n.target as (string | string[])[],
+        html: n.html.slice(0, 300),
+        failureSummary: (n.failureSummary ?? '').slice(0, 600),
+      })),
+    }));
+  return { violations: slim(results.violations), incomplete: slim(results.incomplete) };
+}
+
 const args = parseArgs(process.argv.slice(2));
 const staticDir = args.static as string | undefined;
 const outDir = args.out as string | undefined;
 const themes = String(args.themes ?? 'light').split(',').map((s) => s.trim()).filter(Boolean);
+const a11yOn = !args['no-a11y'] && String(process.env.STORYDIFF_A11Y ?? 'true').toLowerCase() !== 'false';
 const concurrency = parseInt(String(args.concurrency ?? '4'), 10);
 
 if (!staticDir || !outDir) {
@@ -279,6 +309,13 @@ async function worker(): Promise<void> {
         }
       } catch (e) {
         console.warn(`  ! ${story.id} [${theme}]: no snapshot: ${(e as Error).message}`);
+      }
+      if (a11yOn) {
+        try {
+          entry.a11y = await checkA11y(page);
+        } catch (e) {
+          console.warn(`  ! ${story.id} [${theme}]: accessibility not checked: ${(e as Error).message}`);
+        }
       }
       manifest.push(entry);
     } catch (e) {

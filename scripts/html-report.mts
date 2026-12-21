@@ -106,6 +106,7 @@ const data = {
     scale: 2, // capture.mts screenshots at 2x
   },
   totals: report.totals,
+  a11yTotals: report.a11yTotals,
   items: await Promise.all(
     report.items.map(async (i) => ({
     key: i.key,
@@ -118,6 +119,7 @@ const data = {
     ratio: i.ratio,
     sizeChanged: i.sizeChanged,
     images: i.images && { before: await shot(i.images.before), after: await shot(i.images.after), diff: await shot(i.images.diff) },
+    a11y: i.a11y,
     snapshots: i.snapshots && { before: snapshot(i.snapshots.before), after: snapshot(i.snapshots.after) },
     })),
   ),

@@ -29,13 +29,14 @@ Usage: storydiff [branch] [options]      (run where you build Storybook)
   --out <dir>             Work and output directory. Default: .storydiff
   --base-install <cmd>    Install dependencies in the base checkout with this command instead of
                           reusing your node_modules (use it when the base has different deps).
+  --no-a11y               Skip the accessibility checks (axe-core).
   --no-cache              Rebuild the base screenshots even if this commit was captured before.
   --no-open               Do not open the report in the browser.
   --fail-on-changes       Exit with code 1 when stories changed.
 `;
 
 // Flags that take no value, so `storydiff --no-open main` still reads `main` as the branch.
-const FLAGS = new Set(['help', 'no-cache', 'no-open', 'fail-on-changes']);
+const FLAGS = new Set(['help', 'no-cache', 'no-open', 'no-a11y', 'fail-on-changes']);
 const args: Record<string, string | boolean> = {};
 const positional: string[] = [];
 const argv = process.argv.slice(2);
@@ -114,7 +115,7 @@ function capture(staticPath: string, out: string): void {
     fail(`No Storybook build at ${staticPath}. Check --build-command and --static-dir.`);
   }
   fs.rmSync(out, { recursive: true, force: true });
-  const ok = script('capture', ['--static', staticPath, '--out', out, '--themes', themes]);
+  const ok = script('capture', ['--static', staticPath, '--out', out, '--themes', themes, ...(args['no-a11y'] ? ['--no-a11y'] : [])]);
   if (!fs.existsSync(path.join(out, 'manifest.json'))) {
     fail('Taking screenshots failed (see above).');
   }
