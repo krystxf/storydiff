@@ -124,7 +124,11 @@
   // Which stories the reader has marked as viewed. It is a note for this reader only: it lives
   // in this browser's storage, is sent nowhere and approves nothing. A story is remembered by
   // how it looks, so the mark carries over to the next report until the story changes again.
+  // When the CLI opened the report (`storydiff --review`), "viewed" is "approved": the CLI's
+  // local server keeps the approvals, and `review` holds the state of that conversation.
+  const review = meta.review ? { ended: /** @type {string | null} */ (null), error: '' } : null;
   const viewedLooks = (() => {
+    if (review) return new Set();
     try {
       return new Set(JSON.parse(store.get('viewed') || '[]'));
     } catch {
@@ -134,6 +138,7 @@
   let viewedKept = true;
   const isViewed = (i) => viewedLooks.has(i.look);
   function saveViewed() {
+    if (review) return;
     // Newest last; old reports' marks drop off the front.
     viewedKept = store.set('viewed', JSON.stringify([...viewedLooks].slice(-3000)));
   }
@@ -227,14 +232,15 @@
     return badge;
   }
 
-  const rowSub = (i) => `${isViewed(i) ? 'Viewed · ' : ''}${i.theme} · ${fact(i)}`;
+  const rowSub = (i) => `${isViewed(i) ? (review ? 'Approved · ' : 'Viewed · ') : ''}${i.theme} · ${fact(i)}`;
 
   function renderProgress() {
     const done = visual.filter(isViewed).length;
     $('progress').hidden = !visual.length;
-    $('progress-text').textContent = `${number(done)} of ${number(visual.length)} viewed`;
+    $('progress-text').textContent = `${number(done)} of ${number(visual.length)} ${review ? 'approved' : 'viewed'}`;
     $('progress-fill').style.width = `${visual.length ? (done / visual.length) * 100 : 0}%`;
-    $('clear-viewed').hidden = !done;
+    $('clear-viewed').hidden = !done || Boolean(review);
+    if (review) return renderReview(done);
     $('progress-note').textContent = viewedKept
       ? 'Your marks are saved in this browser only. Nobody else sees them, and they do not approve anything.'
       : 'This browser does not let the page save your marks, so they last until you close it. They do not approve anything.';
@@ -242,6 +248,7 @@
 
   function setViewed(item, on) {
     if (!item || !item.look) return;
+    if (review) return void reviewSend('/approve', { look: item.look, approved: on });
     viewedLooks.delete(item.look);
     if (on) viewedLooks.add(item.look);
     saveViewed();
@@ -261,7 +268,8 @@
     if (item && !button.hidden) {
       const on = isViewed(item);
       button.setAttribute('aria-pressed', String(on));
-      button.setAttribute('data-tip', on ? 'Mark as not viewed' : 'Mark as viewed');
+      button.setAttribute('data-tip', review ? (on ? 'Withdraw approval' : 'Approve this change') : on ? 'Mark as not viewed' : 'Mark as viewed');
+      if (review) button.disabled = Boolean(review.ended);
     }
     renderProgress();
   }
@@ -270,6 +278,72 @@
     for (const i of visual) viewedLooks.delete(i.look);
     saveViewed();
     renderViewed();
+  }
+
+  // ---- review mode: approvals live in the CLI that opened the report ----
+  const reviewHeaders = () => ({ 'content-type': 'application/json', 'x-storydiff-token': review ? meta.review.token : '' });
+  const reviewEndText = () =>
+    `${review.ended === 'approved' ? 'All changes approved. You can close this tab. ' : review.ended === 'rejected' ? 'Changes rejected. ' : ''}The review has ended.`;
+
+  function applyReviewState(s) {
+    viewedLooks.clear();
+    for (const look of s.approved) viewedLooks.add(look);
+    if (s.ended) review.ended = s.ended;
+    review.error = '';
+    renderViewed();
+  }
+
+  /** Ask the CLI's server to change something. On failure the old state stays and the error is shown. */
+  async function reviewSend(endpoint, body = {}) {
+    if (review.ended) return;
+    try {
+      const res = await fetch(meta.review.api + endpoint, { method: 'POST', headers: reviewHeaders(), body: JSON.stringify(body) });
+      const reply = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(reply.error || `The server answered ${res.status}`);
+      applyReviewState(reply);
+    } catch (e) {
+      review.error = `Could not save: ${e instanceof Error ? e.message : e}`;
+      if (review.ended) review.error = '';
+      renderViewed();
+    }
+  }
+
+  function renderReview(done) {
+    const finished = done === visual.length || Boolean(review.ended);
+    const note = $('progress-note');
+    note.textContent = review.error
+      ? review.error
+      : review.ended
+        ? reviewEndText()
+        : finished
+          ? 'All changes approved. You can close this tab.'
+          : 'Approvals are saved on this computer. When all changes are approved, the command that opened this report continues.';
+    note.classList.toggle('error', Boolean(review.error));
+    $('review-actions').hidden = false;
+    for (const id of ['approve-all', 'reject', 'reject-yes']) $(id).disabled = Boolean(review.ended) || (id === 'approve-all' && finished);
+    if (review.ended) $('reject-confirm').hidden = true;
+    $('viewed').querySelector('span').textContent = isViewed(current() || {}) ? 'Approved' : 'Approve';
+    $('viewed').removeAttribute('data-tip-note');
+  }
+
+  function startReview() {
+    const get = () => fetch(`${meta.review.api}/state`).then((r) => r.json());
+    get().then(applyReviewState, () => {
+      review.error = 'Could not reach the command that opened this report.';
+      renderViewed();
+    });
+    const events = new EventSource(`${meta.review.api}/events`);
+    events.addEventListener('state', (e) => {
+      const s = JSON.parse(e.data);
+      applyReviewState(s);
+      if (s.ended) events.close();
+    });
+    events.onerror = () => {
+      // The CLI is gone (finished, stopped or crashed): nothing more can be approved.
+      events.close();
+      review.ended = review.ended || 'stopped';
+      renderViewed();
+    };
   }
 
   /** Go to the next story in the list that is not viewed yet, wrapping around. */
@@ -402,7 +476,7 @@
     for (const b of $('modes').children) b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode));
     $('blend').hidden = state.mode !== 'overlay';
     $('blink').hidden = !['swipe', 'overlay', 'diff'].includes(state.mode);
-    $('approve').hidden = !(changed && meta.approvals);
+    $('approve').hidden = !(changed && meta.approvals) || Boolean(review); // approving by comment is for CI
     $('approve-text').textContent = `approve changes ${storyName(item)}`;
     // Nothing to put under the stage: give the room to the screenshot.
     $('foot').hidden = $('blend').hidden && $('blink').hidden && $('approve').hidden;
@@ -1104,14 +1178,21 @@
       add('View', 'Zoom out', () => zoomTo(state.zoom / 1.5), { hint: '−' });
       add('View', 'Next story', () => step(1), { hint: 'J' });
       add('View', 'Previous story', () => step(-1), { hint: 'K' });
-      if (item.status !== 'unchanged') add('Review', isViewed(item) ? 'Mark as not viewed' : 'Mark as viewed', () => setViewed(item, !isViewed(item)), { hint: 'V', keywords: 'seen done check local' });
+      if (item.status !== 'unchanged') {
+        const label = review ? (isViewed(item) ? 'Withdraw approval' : 'Approve this change') : isViewed(item) ? 'Mark as not viewed' : 'Mark as viewed';
+        add('Review', label, () => setViewed(item, !isViewed(item)), { hint: 'V', keywords: 'seen done check local approve' });
+      }
     }
-    if (visual.some((i) => !isViewed(i))) add('Review', 'Next story not viewed', nextUnviewed, { hint: 'N', keywords: 'unviewed remaining todo' });
-    if (visual.some(isViewed)) add('Review', 'Clear my viewed marks', clearViewed, { keywords: 'reset unview' });
+    if (visual.some((i) => !isViewed(i))) add('Review', review ? 'Next story not approved' : 'Next story not viewed', nextUnviewed, { hint: 'N', keywords: 'unviewed unapproved remaining todo' });
+    if (review && !review.ended) {
+      if (visual.some((i) => !isViewed(i))) add('Review', 'Approve all changes', () => reviewSend('/approve-all'), { keywords: 'everything' });
+      add('Review', 'Reject the changes', askReject, { keywords: 'decline stop fail' });
+    }
+    if (!review && visual.some(isViewed)) add('Review', 'Clear my viewed marks', clearViewed, { keywords: 'reset unview' });
     add('View', app.classList.contains('focused') ? 'Show the story list' : 'Hide the story list', toggleFocus, { hint: 'F', keywords: 'focus fullscreen big sidebar' });
     if (item && item.status !== 'unchanged' && hasSnapshots(item, state.mode)) {
     }
-    if (item && item.status === 'changed' && meta.approvals) add('View', 'Copy the approval comment', copyApproval, { keywords: 'approve' });
+    if (item && item.status === 'changed' && meta.approvals && !review) add('View', 'Copy the approval comment', copyApproval, { keywords: 'approve' });
     for (const s of SEEDS) add('Color', s.label, () => setSeed(s.hue), { keywords: 'theme palette seed', tone: `oklch(60% 0.17 ${s.hue})` });
     for (const i of browsable) {
       add('Stories', storyName(i), () => openStory(i.key), { hint: `${i.theme}, ${STATUS_LABEL[i.status].toLowerCase()}`, status: i.status, keywords: i.theme });
@@ -1243,6 +1324,14 @@
   $('copy').addEventListener('click', copyApproval);
   $('viewed').addEventListener('click', () => setViewed(current(), !isViewed(current())));
   $('clear-viewed').addEventListener('click', clearViewed);
+  function askReject() {
+    $('reject-confirm').hidden = false;
+    $('reject-no').focus();
+  }
+  $('approve-all').addEventListener('click', () => reviewSend('/approve-all'));
+  $('reject').addEventListener('click', askReject);
+  $('reject-no').addEventListener('click', () => ($('reject-confirm').hidden = true));
+  $('reject-yes').addEventListener('click', () => reviewSend('/reject'));
   $('open-palette').addEventListener('click', openPalette);
   $('search').addEventListener('input', (e) => {
     state.query = e.target.value.trim().toLowerCase();
@@ -1373,4 +1462,5 @@
   const start = browsable.find((i) => i.key === hashKey) || browsable[0];
   if (start && start.status === 'changed' && MODES.some((m) => m.id === hashMode)) state.mode = hashMode;
   select(start ? start.key : null);
+  if (review) startReview();
 })();

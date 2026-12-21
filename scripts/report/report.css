@@ -218,6 +218,13 @@ kbd { font: 500 11px/1 var(--mono); padding: 4px 6px; border-radius: 6px; color:
 .progress-note { font-size: 12px; line-height: 1.4; }
 .link-button { padding: 0; border: 0; background: none; color: var(--primary); font-size: 13px; font-weight: 600; }
 .link-button:hover { text-decoration: underline; }
+.progress-note.error { color: var(--danger); }
+.review-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.review-actions .text-button { height: 32px; padding: 0 14px; font-size: 13px; }
+.reject-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; color: var(--on-surface); }
+.text-button:disabled { opacity: 0.5; cursor: default; }
+.danger-button { background: var(--danger-container); color: var(--on-danger-container); }
+.danger-button:hover { background: color-mix(in oklch, var(--danger-container) 86%, var(--on-danger-container)); }
 .row[aria-current="true"] .shape { rotate: 90deg; scale: 1.3; }
 .unchanged-list { margin: 0; padding: 4px 16px 0; list-style: none; font-size: 13.5px; color: var(--on-surface-variant); }
 .unchanged-list li { padding: 4px 0; overflow-wrap: anywhere; }

@@ -11,7 +11,9 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { chromium } from 'playwright';
+import crypto from 'node:crypto';
 import { safe } from './lib.mts';
+import { approvalsPath, readApprovals, startReview, type ReviewItem } from './review.mts';
 
 const HELP = `storydiff — local visual diff of your Storybook against a base commit
 
@@ -33,10 +35,17 @@ Usage: storydiff [branch] [options]      (run where you build Storybook)
   --no-cache              Rebuild the base screenshots even if this commit was captured before.
   --no-open               Do not open the report in the browser.
   --fail-on-changes       Exit with code 1 when stories changed.
+  --review                Review before committing: serve the report on 127.0.0.1, wait until every
+                          change is approved in it, then exit 0 (exit 1 if you reject, stop it or
+                          --timeout passes). Approvals are saved in the temp folder, per repository,
+                          and only count for those exact pixels. Works in a git pre-commit hook.
+  --port <n>              Port for --review. Default: a free one.
+  --timeout <minutes>     With --review: give up (exit 1) after this long. Default: wait for ever.
+  --clear-approvals       Forget this repository's saved approvals and exit.
 `;
 
 // Flags that take no value, so `storydiff --no-open main` still reads `main` as the branch.
-const FLAGS = new Set(['help', 'no-cache', 'no-open', 'no-a11y', 'fail-on-changes']);
+const FLAGS = new Set(['help', 'no-cache', 'no-open', 'no-a11y', 'fail-on-changes', 'review', 'clear-approvals']);
 const args: Record<string, string | boolean> = {};
 const positional: string[] = [];
 const argv = process.argv.slice(2);
@@ -60,8 +69,18 @@ if (positional.length > 1) {
   console.error(`storydiff: expected one branch, got: ${positional.join(' ')}`);
   process.exit(1);
 }
+for (const name of ['port', 'timeout']) {
+  if (args[name] !== undefined && !/^\d+(\.\d+)?$/.test(String(args[name]))) {
+    console.error(`storydiff: --${name} needs a number. See storydiff --help.`);
+    process.exit(1);
+  }
+}
 const opt = (name: string, fallback: string): string =>
   typeof args[name] === 'string' ? (args[name] as string) : fallback;
+
+// A git hook runs with GIT_INDEX_FILE (and sometimes GIT_DIR) pointing at the commit being made:
+// the temporary base worktree must not touch that index, so git finds the repository from cwd again.
+for (const name of ['GIT_INDEX_FILE', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_PREFIX']) delete process.env[name];
 
 const scripts = import.meta.dirname;
 const ext = path.extname(import.meta.filename); // .mts from a checkout, .mjs from the npm package
@@ -136,6 +155,13 @@ function findNodeModules(root: string, rel = '', depth = 0): string[] {
 
 // ---- resolve what to compare ----
 const repoRoot = git(['rev-parse', '--show-toplevel']) ?? fail('Run storydiff inside a git repository.');
+if (args['clear-approvals']) {
+  const file = approvalsPath(repoRoot);
+  const had = fs.existsSync(file);
+  fs.rmSync(file, { force: true });
+  console.log(had ? `Cleared the approvals (${file})` : `No saved approvals (${file})`);
+  process.exit(0);
+}
 const prefix = git(['rev-parse', '--show-prefix']) ?? ''; // cwd relative to the repo root
 const commit = (ref: string): string | null => git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
 const wanted = positional[0] ?? (typeof args.base === 'string' ? args.base : undefined);
@@ -207,7 +233,9 @@ if (!script('diff', ['--base', baseDir, '--head', headDir, '--out', outDir])) fa
 const reportJson = path.join(outDir, 'report.json');
 const reportHtml = path.join(outDir, 'storydiff-report.html');
 const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']) ?? 'HEAD';
+const reviewToken = crypto.randomBytes(24).toString('hex');
 const built = script('html-report', ['--report', reportJson, '--out', reportHtml], {
+  ...(args.review ? { STORYDIFF_REVIEW_TOKEN: reviewToken } : {}),
   STORYDIFF_LABEL: `working tree (${branch}) vs ${baseLabel} @ ${shortBase}`,
   GITHUB_REPOSITORY: '', PR_NUMBER: '', HEAD_SHA: '',
 });
@@ -215,13 +243,58 @@ if (!built) fail('Writing the HTML report failed.');
 
 const { totals } = JSON.parse(fs.readFileSync(reportJson, 'utf8')) as { totals: Record<string, number> };
 console.log(`\n${totals.changed} changed · ${totals.added} added · ${totals.removed} removed · ${totals.unchanged} unchanged`);
-console.log(`Report: ${reportHtml}`);
 
-if (!args['no-open']) {
+function openInBrowser(target: string): void {
   const [cmd, cmdArgs] =
-    process.platform === 'darwin' ? ['open', [reportHtml]]
-    : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', reportHtml]]
-    : ['xdg-open', [reportHtml]];
+    process.platform === 'darwin' ? ['open', [target]]
+    : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', target]]
+    : ['xdg-open', [target]];
   spawn(cmd as string, cmdArgs as string[], { stdio: 'ignore', detached: true }).on('error', () => {}).unref();
 }
+
+if (args.review) {
+  const items = (JSON.parse(fs.readFileSync(path.join(outDir, 'review.json'), 'utf8')) as { items: ReviewItem[] }).items;
+  if (!items.length) {
+    console.log('Nothing to review');
+    process.exit(0);
+  }
+  const file = approvalsPath(repoRoot);
+  console.log(`Approvals are saved in ${file}`);
+  const approvedNow = (): number => {
+    const saved = readApprovals(file);
+    return items.filter((i) => i.look in saved).length;
+  };
+  if (approvedNow() === items.length) {
+    console.log(`All ${items.length} changes were already approved`);
+    process.exit(0);
+  }
+  const wantedPort = typeof args.port === 'string' ? Number(args.port) : 0;
+  const review = await startReview({ html: fs.readFileSync(reportHtml, 'utf8'), items, token: reviewToken, file, port: wantedPort }).catch((e: Error) =>
+    fail(`Cannot start the review server: ${e.message}`),
+  );
+  console.log(`\nReview ${items.length} changes (${approvedNow()} approved already): ${review.url}`);
+  console.log('Waiting until every change is approved. Ctrl+C stops without approving.');
+  if (!args['no-open']) openInBrowser(review.url);
+
+  const stop = async (message: string): Promise<never> => {
+    console.error(`\nstorydiff: ${message}`);
+    await review.close();
+    process.exit(1);
+  };
+  const notFinished = (why: string): string => `${why}: ${review.approvedCount()} of ${items.length} changes approved`;
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(sig, () => void stop(notFinished('Review not finished')));
+  const timeout = typeof args.timeout === 'string' ? Number(args.timeout) : 0;
+  if (timeout > 0) {
+    setTimeout(() => void stop(notFinished(`Review not finished after ${args.timeout} minutes`)), timeout * 60_000).unref();
+  }
+
+  const how = await review.ended;
+  if (how === 'rejected') await stop('Changes rejected');
+  console.log(`\nAll ${items.length} changes approved`);
+  await review.close();
+  process.exit(0);
+}
+
+console.log(`Report: ${reportHtml}`);
+if (!args['no-open']) openInBrowser(reportHtml);
 if (args['fail-on-changes'] && totals.changed > 0) process.exitCode = 1;

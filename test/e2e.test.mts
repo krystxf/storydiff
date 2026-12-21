@@ -3,7 +3,9 @@
 //
 //   npm test        (needs Chromium: npx playwright install chromium)
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
+import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -1062,6 +1064,204 @@ describe('storydiff CLI', () => {
 
   it('prints help', () => {
     assert.match(ok(cli('--help')).stdout, /Usage: storydiff \[branch\] \[options\]/);
+  });
+});
+
+describe('storydiff --review', () => {
+  const repo = path.join(tmp, 'review-repo');
+  const app = path.join(repo, 'apps', 'web');
+  const isolated = path.join(tmp, 'review-tmp'); // the CLI's os.tmpdir(), so the real approvals are never touched
+  const git = (...args: string[]): Result =>
+    ok(run('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...args], repo));
+  const cliArgs = (...args: string[]): string[] => [path.join(root, 'scripts', 'cli.mts'), 'HEAD', ...args, '--build-command', 'node build.mjs', '--no-open'];
+  const env = (): NodeJS.ProcessEnv => ({ ...process.env, NODE_OPTIONS: '--disable-warning=ExperimentalWarning', TMPDIR: isolated });
+  const sync = (...args: string[]): Result => {
+    const r = spawnSync(process.execPath, cliArgs(...args), { cwd: app, encoding: 'utf8', env: env() });
+    return { status: r.status, stdout: r.stdout, stderr: r.stderr };
+  };
+  /** Start the CLI and keep it running; resolves once it printed the review URL. */
+  async function start(...args: string[]) {
+    const child = spawn(process.execPath, cliArgs(...args), { cwd: app, env: env() });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (c: Buffer) => (stdout += c));
+    child.stderr.on('data', (c: Buffer) => (stderr += c));
+    let code: number | null | undefined;
+    const exited = new Promise<number | null>((resolve) => child.on('close', (c) => resolve((code = c))));
+    const deadline = Date.now() + 120_000;
+    let url = '';
+    while (!url) {
+      url = stdout.match(/http:\/\/127\.0\.0\.1:\d+\//)?.[0] ?? '';
+      if (!url && (code !== undefined || Date.now() > deadline)) assert.fail(`no review URL\n${stdout}\n${stderr}`);
+      if (!url) await new Promise((r) => setTimeout(r, 50));
+    }
+    return { child, url, exited, out: () => stdout, err: () => stderr, running: () => code === undefined };
+  }
+  const post = (url: string, route: string, headers: Record<string, string>, body: unknown = {}): Promise<{ status: number; body: string }> =>
+    new Promise((resolve, reject) => {
+      const u = new URL(route, url);
+      const req = http.request(
+        { host: '127.0.0.1', port: u.port, path: u.pathname, method: 'POST', headers: { 'content-type': 'application/json', ...headers } },
+        (res) => {
+          let data = '';
+          res.on('data', (c: Buffer) => (data += c));
+          res.on('end', () => resolve({ status: res.statusCode ?? 0, body: data }));
+        },
+      );
+      req.on('error', reject);
+      req.end(JSON.stringify(body));
+    });
+  const approvalsFile = (): string => {
+    const top = git('rev-parse', '--show-toplevel').stdout.trim();
+    return path.join(isolated, 'storydiff', crypto.createHash('sha256').update(top).digest('hex').slice(0, 12), 'approvals.json');
+  };
+  let browser: Browser;
+  let page: Page;
+  const text = async (selector: string): Promise<string> => (await page.locator(selector).innerText()).trim();
+
+  before(async () => {
+    fs.mkdirSync(app, { recursive: true });
+    fs.mkdirSync(isolated, { recursive: true });
+    fs.copyFileSync(fixtureBuild, path.join(app, 'build.mjs'));
+    fs.writeFileSync(path.join(app, 'stories.json'), JSON.stringify(BASE, null, 2));
+    fs.writeFileSync(path.join(repo, '.gitignore'), '.storydiff/\nstorybook-static/\n');
+    git('init', '-q', '-b', 'main');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'base');
+    // Like a pre-commit hook: the working tree against the last commit.
+    fs.writeFileSync(path.join(app, 'stories.json'), JSON.stringify(HEAD, null, 2));
+    browser = await chromium.launch();
+    page = await browser.newPage();
+  });
+  after(async () => {
+    await browser?.close();
+  });
+
+  it('exits 0 at once when there is nothing to review', () => {
+    git('stash', '-q');
+    try {
+      const r = ok(sync('--review'));
+      assert.match(r.stdout, /Nothing to review/);
+      assert.ok(!/127\.0\.0\.1/.test(r.stdout), r.stdout);
+    } finally {
+      git('stash', 'pop', '-q');
+    }
+  });
+
+  it('keeps a normal report browser-only: Viewed, and no network requests', async () => {
+    ok(sync());
+    const requests: string[] = [];
+    page.on('request', (r) => {
+      if (/^https?:/.test(r.url())) requests.push(r.url());
+    });
+    await page.goto(`file://${path.join(app, '.storydiff', 'out', 'storydiff-report.html')}`);
+    assert.equal(await text('#viewed span'), 'Viewed');
+    assert.match(await text('#progress-text'), /^0 of 9 viewed$/);
+    assert.match(await text('#progress-note'), /this browser only/);
+    await page.waitForTimeout(300);
+    assert.deepEqual(requests, []);
+    page.removeAllListeners('request');
+  });
+
+  it('waits until every change is approved in the page, then exits 0', async () => {
+    const cli = await start('--review');
+    assert.match(cli.out(), /Approvals are saved in .*approvals\.json/);
+    assert.ok(cli.out().includes(approvalsFile()), 'prints the approvals file path');
+    await page.goto(cli.url);
+    const other = await browser.newPage();
+    await other.goto(cli.url);
+
+    assert.equal(await text('#viewed span'), 'Approve');
+    assert.equal(await text('#progress-text'), '0 of 9 approved');
+    assert.match(await text('#progress-note'), /Approvals are saved on this computer\. When all changes are approved, the command that opened this report continues\./);
+    assert.equal(await page.locator('#approve').isHidden(), true); // the CI comment footer
+    assert.equal(await page.locator('#approve-all').isVisible(), true);
+    await page.locator('#viewed').hover();
+    await page.waitForFunction(() => document.querySelector('[role="tooltip"]')?.textContent?.includes('Approve this change'));
+
+    const count = (n: number): Promise<unknown> => page.waitForFunction((t) => document.querySelector('#progress-text')?.textContent === t, `${n} of 9 approved`);
+    for (let n = 1; n <= 8; n++) {
+      await page.keyboard.press('v');
+      await count(n);
+      if (n === 1) {
+        assert.equal(await text('#viewed span'), 'Approved');
+        assert.match(await text('.row[aria-current="true"] .sub'), /^Approved · /);
+        await other.waitForFunction(() => document.querySelector('#progress-text')?.textContent === '1 of 9 approved'); // the other tab follows
+      }
+      await page.keyboard.press('n');
+    }
+    await page.waitForTimeout(500);
+    assert.equal(cli.running(), true, 'still waiting with one change left');
+    assert.equal(await text('#progress-text'), '8 of 9 approved');
+
+    await page.keyboard.press('v'); // the last one
+    assert.equal(await cli.exited, 0, `${cli.out()}\n${cli.err()}`);
+    assert.match(cli.out(), /All 9 changes approved/);
+    const saved = JSON.parse(fs.readFileSync(approvalsFile(), 'utf8')) as { version: number; approved: Record<string, { key: string; at: string }> };
+    assert.equal(saved.version, 1);
+    assert.equal(Object.keys(saved.approved).length, 9);
+    assert.ok(Object.values(saved.approved).every((a) => a.key && !Number.isNaN(Date.parse(a.at))));
+
+    // The CLI is gone: the page says so and can no longer approve.
+    await page.waitForFunction(() => document.querySelector('#progress-note')?.textContent?.includes('The review has ended'));
+    assert.match(await text('#progress-note'), /All changes approved\. You can close this tab\./);
+    assert.equal(await page.locator('#approve-all').isDisabled(), true);
+    assert.equal(await page.locator('#viewed').isDisabled(), true);
+    await other.close();
+  });
+
+  it('passes straight away when the same pixels were approved before', () => {
+    const r = ok(sync('--review'));
+    assert.match(r.stdout, /All 9 changes were already approved/);
+    assert.ok(!/127\.0\.0\.1/.test(r.stdout), 'no server was started');
+  });
+
+  it('clears the saved approvals on request', () => {
+    const file = approvalsFile();
+    assert.ok(fs.existsSync(file));
+    assert.match(ok(sync('--clear-approvals')).stdout, /Cleared the approvals/);
+    assert.ok(!fs.existsSync(file));
+  });
+
+  it('refuses requests without the token or from another host, and rejects through the page', async () => {
+    const cli = await start('--review');
+    const url = cli.url;
+    const html = await (await fetch(url)).text();
+    const token = html.match(/"review":\{"api":"\/api","token":"([0-9a-f]+)"\}/)![1];
+    assert.equal((await post(url, '/api/approve-all', {})).status, 403);
+    assert.equal((await post(url, '/api/approve-all', { 'x-storydiff-token': 'wrong' })).status, 403);
+    assert.equal((await post(url, '/api/approve-all', { 'x-storydiff-token': token, host: 'evil.example' })).status, 403);
+    assert.equal((await post(url, '/api/approve-all', { 'x-storydiff-token': token, origin: 'http://evil.example' })).status, 403);
+    assert.equal((await post(url, '/api/approve', { 'x-storydiff-token': token }, { look: 'nope', approved: true })).status, 400);
+    const foreign = await new Promise<number>((resolve, reject) => {
+      http.get({ host: '127.0.0.1', port: new URL(url).port, path: '/api/state', headers: { host: 'evil.example' } }, (res) => resolve(res.statusCode ?? 0)).on('error', reject);
+    });
+    assert.equal(foreign, 403);
+    const state = (await (await fetch(`${url}api/state`)).json()) as { approved: string[]; total: number; remaining: number };
+    assert.deepEqual([state.approved.length, state.total, state.remaining], [0, 9, 9]);
+    assert.equal(cli.running(), true);
+
+    await page.goto(url);
+    await page.locator('#reject').click();
+    assert.equal(await page.locator('#reject-confirm').isVisible(), true);
+    assert.equal(cli.running(), true, 'asks first');
+    await page.locator('#reject-yes').click();
+    assert.equal(await cli.exited, 1);
+    assert.match(cli.err(), /Changes rejected/);
+    await page.waitForFunction(() => document.querySelector('#progress-note')?.textContent?.startsWith('Changes rejected'));
+  });
+
+  it('gives up with exit 1 after --timeout, saying how far it got', async () => {
+    const cli = await start('--review', '--timeout', '0.02');
+    assert.equal(await cli.exited, 1);
+    assert.match(cli.err(), /Review not finished after 0\.02 minutes: 0 of 9 changes approved/);
+  });
+
+  it('exits 1 on SIGTERM', async () => {
+    const cli = await start('--review');
+    cli.child.kill('SIGTERM');
+    assert.equal(await cli.exited, 1);
+    assert.match(cli.err(), /Review not finished: 0 of 9 changes approved/);
   });
 });
 

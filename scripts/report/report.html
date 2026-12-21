@@ -35,6 +35,15 @@
       </div>
       <div class="progress-bar" aria-hidden="true"><span id="progress-fill"></span></div>
       <p class="progress-note" id="progress-note"></p>
+      <div class="review-actions" id="review-actions" hidden>
+        <button type="button" class="text-button" id="approve-all">Approve all</button>
+        <button type="button" class="text-button danger-button" id="reject">Reject</button>
+        <div class="reject-confirm" id="reject-confirm" role="group" aria-label="Reject the changes?" hidden>
+          <span>Reject the changes and stop?</span>
+          <button type="button" class="text-button danger-button" id="reject-yes">Reject</button>
+          <button type="button" class="text-button" id="reject-no">Cancel</button>
+        </div>
+      </div>
     </div>
 
     <nav class="list" id="list" aria-label="Stories"></nav>

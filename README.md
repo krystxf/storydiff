@@ -131,12 +131,54 @@ The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on
 | `--no-cache` | | Rebuild the base screenshots even if that commit was captured before. |
 | `--no-open` | | Do not open the report in the browser. |
 | `--fail-on-changes` | | Exit with code 1 when stories changed. |
+| `--review` | | Wait until every change is approved in the report, then exit 0. See [Review before committing](#review-before-committing). |
+| `--port <n>` | a free port | Port of the `--review` server (127.0.0.1 only). |
+| `--timeout <minutes>` | none | With `--review`: exit 1 when this long has passed. |
+| `--clear-approvals` | | Forget the saved approvals of this repository and exit. |
 
 The base is built in a temporary git worktree, so your files are never touched. It reuses your
 installed `node_modules` through symlinks; if the base commit needs different dependencies, pass
 `--base-install "pnpm install --frozen-lockfile"`. Base screenshots are cached per commit, so
 later runs only rebuild your working tree. Local screenshots can differ slightly from the ones
 CI takes on Linux (fonts, antialiasing), so compare local runs with local runs.
+
+### Review before committing
+
+`--review` turns the report into a gate. The CLI serves it on `127.0.0.1` (a free port, or
+`--port`), opens it in your browser, and waits. In this mode "Viewed" reads "Approve": approve
+every changed, added and removed story (or press "Approve all"), and the command prints
+`All N changes approved` and exits 0. Close it with Ctrl+C or press "Reject" and it exits 1, as it
+does when `--timeout` runs out. With nothing to review it exits 0 at once. It needs no terminal, so
+it works in a git hook.
+
+Approvals are saved in `<temp folder>/storydiff/<id of the repository>/approvals.json` (the path is
+printed). An approval covers exactly the pixels you approved: run again with the same result and it
+passes without opening the browser (`All N changes were already approved`); any story that looks
+different again needs a new approval. `npx storydiff-cli --clear-approvals` forgets them.
+
+To check every commit, use `HEAD` as the base. Your working tree is then compared with the last
+commit, which is what the commit is about to change, and the base build is cached per commit.
+
+Plain git, in `.git/hooks/pre-commit` (and `chmod +x` it):
+
+```sh
+#!/bin/sh
+exec npx storydiff-cli HEAD --review --build-command "npm run build-storybook"
+```
+
+With [Husky](https://typicode.github.io/husky/), in `.husky/pre-commit`:
+
+```sh
+npx storydiff-cli HEAD --review --build-command "npm run build-storybook"
+```
+
+`git commit` now waits for your approval. Skip it for one commit with `git commit --no-verify`.
+Be aware that every commit builds Storybook and takes screenshots, so a commit takes at least as
+long as your Storybook build does. If that is too slow, run `--review` by hand before you push
+instead.
+
+The server only answers requests for its own address and only changes approvals for requests that
+carry a random token of that run, so other websites open in your browser cannot approve anything.
 
 ## Approving / revoking
 
