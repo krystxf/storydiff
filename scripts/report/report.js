@@ -392,7 +392,18 @@
     for (const d of document.querySelectorAll('dialog[open]')) d.close();
     app.hidden = true;
     document.body.append(
-      h('main', { class: 'review-end', id: 'review-end' }, h('h1', null, 'Storydiff'), h('p', { class: 'review-end-result', id: 'review-end-result' }, reviewEndText()), h('p', null, 'You can close this tab and go back to your terminal.')),
+      h(
+        'main',
+        { class: 'review-end', id: 'review-end' },
+        h(
+          'div',
+          { class: 'review-end-card' },
+          h('span', { class: 'shape', 'aria-hidden': 'true' }),
+          h('h1', null, 'storydiff'),
+          h('p', { class: 'review-end-result', id: 'review-end-result' }, reviewEndText()),
+          h('p', null, 'You can close this tab and go back to your terminal.'),
+        ),
+      ),
     );
     document.title = 'Storydiff review finished';
     try {
@@ -492,7 +503,7 @@
     rejecting = item;
     rejectOpener = document.activeElement;
     $('reject-title').textContent = `Reject ${item.name}`;
-    $('reject-story-name').textContent = `${storyName(item)} (${item.theme})`;
+    $('reject-story-name').textContent = `${shownTitle(item.title)} › ${item.name} · ${capital(item.theme)} theme`;
     $('reject-reason').value = isRejected(item) ? rejectedReasons[item.look] : '';
     $('reject-withdraw').hidden = !isRejected(item);
     rejectDialog.showModal();

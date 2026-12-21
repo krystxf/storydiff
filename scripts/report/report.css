@@ -167,12 +167,15 @@ kbd { font: 500 11px/1 var(--mono); padding: 4px 6px; border-radius: 6px; color:
 .review-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
 .review-actions .text-button { height: 32px; padding: 0 14px; font-size: 13px; }
 .text-button:disabled { opacity: 0.5; cursor: default; }
-.submit-button { background: var(--primary); color: var(--on-primary); }
-.submit-button:hover { background: color-mix(in oklch, var(--primary) 88%, var(--on-primary)); }
-.review-end { display: grid; place-content: center; justify-items: center; gap: 10px; height: 100%; padding: 24px; text-align: center; color: var(--on-surface-variant); }
-.review-end h1 { margin: 0 0 6px; font-size: 20px; font-weight: 600; color: var(--primary); }
-.review-end .review-end-result { margin: 0; font-size: 26px; font-weight: 500; color: var(--on-surface); }
-.review-end p { margin: 0; }
+.text-button.submit-button { background: var(--primary); color: var(--on-primary); }
+.text-button.submit-button:hover:not(:disabled) { background: color-mix(in oklch, var(--primary) 88%, var(--on-primary)); }
+/* The end of a review: the page gives way to one card, as an empty stage looks. */
+.review-end { display: grid; place-items: center; height: 100%; padding: 16px; }
+.review-end-card { display: grid; justify-items: center; gap: 10px; width: min(560px, 100%); padding: 40px 32px 36px; border-radius: 28px; background: var(--surface); text-align: center; color: var(--on-surface-variant); }
+.review-end .shape { --size: 96px; --shape: var(--shape-cookie); --tone: var(--primary-container); margin-bottom: 10px; }
+.review-end h1 { font-family: var(--font-wordmark); font-size: 22px; font-weight: 700; color: var(--on-surface); }
+.review-end .review-end-result { font-size: 24px; font-weight: 700; line-height: 1.25; letter-spacing: -0.015em; color: var(--on-surface); }
+@media (prefers-reduced-motion: no-preference) { .review-end .shape { animation: turn 24s linear infinite; } }
 .submit-text { margin: 0 0 8px; color: var(--on-surface-variant); line-height: 1.45; }
 .reject-button[aria-pressed="true"] { background: var(--danger-container); color: var(--on-danger-container); }
 .reject-button[aria-pressed="true"]:hover { background: color-mix(in oklch, var(--danger-container) 86%, var(--on-danger-container)); }
@@ -185,8 +188,8 @@ kbd { font: 500 11px/1 var(--mono); padding: 4px 6px; border-radius: 6px; color:
 .reject-buttons { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .reject-spacer { flex: 1; }
 .reject-buttons kbd { margin-left: 6px; padding: 2px 5px; border-radius: 6px; background: color-mix(in oklch, currentColor 12%, transparent); color: inherit; font-size: 11px; opacity: 0.7; }
-.reject-submit { background: var(--primary); color: var(--on-primary); }
-.reject-submit:hover { background: color-mix(in oklch, var(--primary) 88%, var(--on-primary)); }
+.text-button.reject-submit { background: var(--primary); color: var(--on-primary); }
+.text-button.reject-submit:hover { background: color-mix(in oklch, var(--primary) 88%, var(--on-primary)); }
 .row[aria-current="true"] .shape { rotate: 90deg; scale: 1.3; }
 .unchanged-list { margin: 0; padding: 4px 16px 0; list-style: none; font-size: 13.5px; color: var(--on-surface-variant); }
 .unchanged-list li { padding: 4px 0; overflow-wrap: anywhere; }
