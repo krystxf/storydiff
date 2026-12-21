@@ -7,29 +7,40 @@ on:
 
 jobs:
   typecheck:
+    # The job names typecheck (web|ios|android|react-native) are required status checks.
     name: typecheck (${{ matrix.action }})
     strategy:
       fail-fast: false
       matrix:
-        action: [web, ios, android, react-native]
+        # native-core: the scripts the three native actions share (packages/native-core).
+        # ios, android, react-native: each action's own scripts, checked with native-core's
+        # TypeScript and types (their tsconfig.json extends native-core's).
+        action: [web, native-core, ios, android, react-native]
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        # Each action has its own package.json and lockfile.
-        working-directory: ${{ matrix.action == 'web' && '.' || matrix.action }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
           cache: npm
-          cache-dependency-path: ${{ matrix.action == 'web' && 'package-lock.json' || format('{0}/package-lock.json', matrix.action) }}
+          cache-dependency-path: ${{ matrix.action == 'web' && 'package-lock.json' || 'packages/native-core/package-lock.json' }}
       - name: Install deps
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' # tsc doesn't need browsers
-        run: npm ci --no-audit --no-fund
+        # The native actions have no package.json of their own: only native-core's small lockfile.
+        run: npm ci --no-audit --no-fund ${{ matrix.action != 'web' && '--prefix packages/native-core' || '' }}
       - name: tsc
-        run: npm run typecheck
-      - name: Check capture-pr.sh syntax
+        run: |
+          case "${{ matrix.action }}" in
+            web) npm run typecheck ;;
+            native-core) npm run typecheck --prefix packages/native-core ;;
+            *) packages/native-core/node_modules/.bin/tsc -p "${{ matrix.action }}" ;;
+          esac
+      - name: Check shell script syntax
         if: matrix.action != 'web'
-        run: bash -n scripts/capture-pr.sh
+        run: |
+          case "${{ matrix.action }}" in
+            native-core) files=(packages/native-core/scripts/*.sh) ;;
+            *) files=("${{ matrix.action }}"/scripts/*.sh) ;;
+          esac
+          for f in "${files[@]}"; do echo "bash -n $f"; bash -n "$f"; done

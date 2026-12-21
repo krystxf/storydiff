@@ -156,6 +156,8 @@ An approval covers both themes. Deleting the comment, or editing the line out, r
 
 ## How screenshots are taken
 
+**Where the scripts live:** this folder's [`scripts/`](scripts) holds what is iOS-specific: `device.mts`, `capture.mts` and `capture-pr.sh`. The diff, the PR comment and status, the image uploads and the head/base checkout (`diff.mts`, `evaluate.mts`, `publish-attachments.mts`, `status.mts`, `capture-head-and-base.sh`) are shared with the other native actions in [`packages/native-core`](../packages/native-core). The action runs a copy of both from `$RUNNER_TEMP` and installs only native-core's two runtime packages (pixelmatch and pngjs).
+
 1. `device.mts` picks the simulator: the `device` input, else the first iPhone on the newest iOS runtime the selected Xcode supports. It boots it, waits for `simctl bootstatus`, and pins the status bar to 9:41 with full battery and signal.
 2. `capture.mts` checks whether the commit has stories, meaning some `*.swift` file under `working-directory` contains `import Storydiff`. If none does, it records no stories and builds nothing.
 3. Otherwise it runs, in `working-directory`:
@@ -171,7 +173,7 @@ An approval covers both themes. Deleting the comment, or editing the line out, r
 
    xcodebuild strips the `TEST_RUNNER_` prefix, so the test sees `STORYDIFF_OUTPUT_DIR` and the rest. The full output goes to `<out>/xcodebuild.log`; the job log only shows a short summary.
 4. `StoryCapture.run()` finds every `StoryCollection` and renders each story in its own window, with the appearance forced to light or dark and a fixed Dynamic Type size and locale. It writes `<id>__<theme>.png` per story and theme, plus `manifest.json`.
-5. `capture-pr.sh` does this for the PR head, then runs `git checkout --force` to the base commit and does it again on the same simulator in the same job. Both builds share one DerivedData folder, so the base build only recompiles what the PR changed.
+5. `capture-pr.sh` does this for the PR head, then (through native-core's `capture-head-and-base.sh`) runs `git checkout --force` to the base commit and does it again on the same simulator in the same job. Both builds share one DerivedData folder, so the base build only recompiles what the PR changed.
 6. The report job compares every head screenshot with its base screenshot using [pixelmatch](https://github.com/mapbox/pixelmatch).
 
 ## Demo
@@ -186,7 +188,7 @@ Its [`storydiff-ios.yml`](https://github.com/krystxf/storydiff-demo/blob/main/.g
 - **Signing:** simulator builds normally need no signing. If your project insists, add `CODE_SIGNING_ALLOWED=NO` to `xcodebuild-args`. Packages with Swift macros or build plugins need `-skipMacroValidation` or `-skipPackagePluginValidation` on CI.
 - **Parallel testing** is turned off, so the test runs on the prepared simulator instead of on clones of it.
 - **Failures:** a build error, a failing test, a missing `manifest.json` or a story that fails to render fails the capture job. Then the `storydiff-ios-logs-<pr>-<sha>-ios` artifact holds `xcodebuild.log` and the zipped result bundle, for head and base. Open `result.xcresult` in Xcode for test failures and attachments.
-- **Running a capture locally:** run `npm ci` in `ios/` of a clone of this repository, then, with [storydiff-demo](https://github.com/krystxf/storydiff-demo) cloned next to it:
+- **Running a capture locally:** in a clone of this repository, run `npm ci --prefix packages/native-core`, then, from `ios/` and with [storydiff-demo](https://github.com/krystxf/storydiff-demo) cloned next to the repository:
 
   ```sh
   udid=$(node scripts/device.mts --device "iPhone 17")   # boots it

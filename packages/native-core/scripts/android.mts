@@ -1,0 +1,29 @@
+// Android device helpers shared by android/ and react-native/ (capture on an emulator).
+// Dependency-free.
+import fs from 'node:fs';
+import path from 'node:path';
+
+/** The Android SDK folder (ANDROID_HOME, else ANDROID_SDK_ROOT), or '' when neither is set. */
+export function androidSdk(env: NodeJS.ProcessEnv = process.env): string {
+  return env.ANDROID_HOME || env.ANDROID_SDK_ROOT || '';
+}
+
+/** The SDK's adb when there is one, else adb from PATH. */
+export function adbExecutable(env: NodeJS.ProcessEnv = process.env): string {
+  const sdk = androidSdk(env);
+  const adb = sdk ? path.join(sdk, 'platform-tools', 'adb') : '';
+  return adb && fs.existsSync(adb) ? adb : 'adb';
+}
+
+/** The serials of the devices `adb devices` lists as ready (state "device", not offline or unauthorized). */
+export function readyDevices(adbDevicesOutput: string): string[] {
+  return adbDevicesOutput
+    .split('\n')
+    .slice(1) // "List of devices attached"
+    .map((line) => line.trim().split(/\s+/))
+    .filter((parts) => parts[1] === 'device')
+    .map((parts) => parts[0]);
+}
+
+/** Global settings that, set to 0, turn animations off so no screenshot catches a transition. */
+export const ANIMATION_SCALES = ['window_animation_scale', 'transition_animation_scale', 'animator_duration_scale'] as const;

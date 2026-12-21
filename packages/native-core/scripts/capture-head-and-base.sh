@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Capture the stories of the PR (head) and of its base commit with one capture command.
+#
+#   capture-head-and-base.sh <captures dir> <command> [args…]
+#
+# Runs `<command> [args…] --out <captures dir>/head` on the checked-out commit (typically the PR
+# merge result), then checks out STORYDIFF_BASE_SHA, runs `<command> [args…] --out <captures
+# dir>/base`, and restores the checkout, also when the base capture fails. The platforms'
+# capture-pr.sh prepare the device and call this.
+#
+# Env: STORYDIFF_BASE_SHA (required)
+set -euo pipefail
+
+if [ "$#" -lt 2 ] || [ -z "${STORYDIFF_BASE_SHA:-}" ]; then
+  echo "Usage: STORYDIFF_BASE_SHA=<sha> capture-head-and-base.sh <captures dir> <command> [args…]" >&2
+  exit 1
+fi
+out="$1"
+shift
+
+echo "Capturing the PR head…"
+"$@" --out "$out/head"
+
+# BASE: flip the working tree to base, capture, restore. --force also drops anything the head
+# capture changed in tracked files (build outputs, Metro's regenerated storybook.requires).
+orig="$(git rev-parse HEAD)"
+git checkout -q --force --detach "$STORYDIFF_BASE_SHA"
+trap 'git checkout -q --force --detach "$orig"' EXIT
+echo "Capturing the base commit ${STORYDIFF_BASE_SHA:0:7}…"
+"$@" --out "$out/base"

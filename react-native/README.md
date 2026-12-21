@@ -108,6 +108,8 @@ An approval covers both platforms and both themes. Deleting the comment, or edit
 
 ## How screenshots are taken
 
+**Where the scripts live:** this folder's [`scripts/`](scripts) holds what is React Native-specific: `device.mts`, `capture.mts` and `capture-pr.sh`. The diff, the PR comment and status, the image uploads and the head/base checkout (`diff.mts`, `evaluate.mts`, `publish-attachments.mts`, `status.mts`, `capture-head-and-base.sh`) are shared with the other native actions in [`packages/native-core`](../packages/native-core). The action runs a copy of both from `$RUNNER_TEMP` and installs only native-core's two runtime packages (pixelmatch and pngjs).
+
 1. `device.mts` prepares the device:
    - the status bar shows 9:41 with full battery
    - animations are off
@@ -117,7 +119,7 @@ An approval covers both platforms and both themes. Deleting the comment, or edit
    - `STORYBOOK_DISABLE_UI=true`: the story renders without the on-device sidebar
    - `STORYBOOK_WS_HOST/PORT`: the address of the channel server the app connects to
 3. Stories come from the channel server's `GET /index.json`. Each one is opened with `POST /select-story-sync/<id>`. The screen is captured once it has moved off the previous story and two frames match. This repeats for each appearance (`light`, `dark`).
-4. `capture-pr.sh` does this for the PR head, then runs `git checkout --force` to the base commit and does it again on the same device.
+4. `capture-pr.sh` does this for the PR head, then (through native-core's `capture-head-and-base.sh`) runs `git checkout --force` to the base commit and does it again on the same device.
 
 ## Inputs
 

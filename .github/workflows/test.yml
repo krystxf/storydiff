@@ -26,6 +26,23 @@ jobs:
       - name: Test
         run: npm test
 
+  native-core:
+    # The logic the iOS, Android and React Native actions share, without a device: argument
+    # parsing, the PNG diff, approvals and the PR comment (packages/native-core/test).
+    name: test (native-core)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: packages/native-core/package-lock.json
+      - name: Install deps
+        run: npm ci --no-audit --no-fund --prefix packages/native-core
+      - name: Test
+        run: npm test --prefix packages/native-core
+
   react:
     # One check against a real Storybook, to catch Storybook changing what storydiff reads
     # (test/react/storybook.test.mts).
