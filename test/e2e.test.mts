@@ -563,12 +563,11 @@ describe('capture → diff → reports', () => {
         assert.equal(await page.locator('#app [title]').count(), 0);
       });
 
-      it('shows the rendered stories by default, and the screenshots on R', async () => {
+      it('shows the rendered stories, and the pixel diff in the differences view', async () => {
         await page.goto(`file://${file}`);
-        await page.evaluate(() => localStorage.removeItem('storydiff-rendered'));
         await page.reload();
         const stage = page.locator('#stage');
-        assert.equal(await pressed('#rendered'), 'true');
+        assert.equal(await page.locator('#rendered').count(), 0); // no screenshot mode to switch to
         assert.equal(await stage.locator('iframe').count(), 2);
         assert.equal(await stage.locator('img').count(), 0);
         for (const frame of await stage.locator('iframe').all()) {
@@ -589,16 +588,10 @@ describe('capture → diff → reports', () => {
         await page.keyboard.press('4');
         assert.equal(await stage.locator('iframe').count(), 0);
         assert.ok((await stage.locator('img').count()) > 0);
-        assert.equal(await pressed('#rendered'), 'true');
         await page.keyboard.press('1');
         assert.equal(await stage.locator('iframe').count(), 2);
-        await page.keyboard.press('r'); // the screenshots, and the choice is kept
-        assert.equal(await pressed('#rendered'), 'false');
-        assert.equal(await stage.locator('iframe').count(), 0);
-        assert.ok((await stage.locator('img').count()) > 0);
-        await page.reload();
-        assert.equal(await pressed('#rendered'), 'false');
-        await page.evaluate(() => localStorage.removeItem('storydiff-rendered'));
+        await page.keyboard.press('r'); // R does nothing now
+        assert.equal(await stage.locator('iframe').count(), 2);
       });
 
       it('fits every rendered frame to its whole story, without scrollbars', async () => {
@@ -638,23 +631,60 @@ describe('capture → diff → reports', () => {
         await page.reload();
         await page.click('#tally button[data-status="unchanged"]');
         assert.equal(await page.locator('.row').count(), 5);
-        assert.equal(await page.locator('.row[data-status="unchanged"] img').count(), 0); // a placeholder, not a thumbnail
+        // No screenshot is kept for them: the thumbnail is the rendered story, scaled down, with no scripts.
+        assert.equal(await page.locator('.row[data-status="unchanged"] img').count(), 0);
+        const thumb = page.locator('.row[data-status="unchanged"] .thumb iframe').first();
+        await thumb.waitFor();
+        assert.equal(await thumb.getAttribute('sandbox'), '');
+        assert.doesNotMatch((await thumb.getAttribute('srcdoc'))!, /<script/i);
         assert.equal(await text('#position'), '1 of 5');
         assert.match(await text('#story-facts'), /Unchanged/);
         assert.equal(await page.locator('#stage iframe').count(), 1);
         assert.equal(await page.locator('#stage img').count(), 0);
         assert.equal(await page.locator('#viewed').isHidden(), true);
         assert.equal(await page.locator('#modes').isHidden(), true);
-        assert.equal(await page.locator('#rendered').getAttribute('aria-disabled'), 'true');
-        assert.match((await page.locator('#rendered').getAttribute('data-tip'))!, /No screenshot is kept for unchanged stories/);
         const first = page.url();
-        await page.keyboard.press('r'); // nothing to switch to
         assert.equal(await page.locator('#stage iframe').count(), 1);
         await page.keyboard.press('j');
         assert.equal(await text('#position'), '2 of 5');
         assert.notEqual(page.url(), first);
         assert.equal(await page.locator('#stage iframe').count(), 1);
         assert.equal(await text('#progress-text'), '0 of 9 viewed'); // progress is for what changed
+      });
+
+      it('keeps the story on screen however far it is dragged', async () => {
+        await page.goto(`file://${file}`);
+        await page.reload();
+        const pane = page.locator('#stage .pane').first();
+        const box = (await pane.boundingBox())!;
+        const canvas = page.locator('#stage .canvas').first();
+        const inside = async (): Promise<void> => {
+          const c = (await canvas.boundingBox())!;
+          // Some of the story is always in the pane: it cannot be pushed out of view.
+          assert.ok(c.x < box.x + box.width && c.x + c.width > box.x, `x ${c.x} in ${box.x}..${box.x + box.width}`);
+          assert.ok(c.y < box.y + box.height && c.y + c.height > box.y, `y ${c.y} in ${box.y}..${box.y + box.height}`);
+        };
+        const drag = async (dx: number, dy: number): Promise<void> => {
+          // From the pane's corner, so the drag starts on the stage and not on a rendered frame.
+          const [x, y] = [box.x + box.width - 6, box.y + box.height - 6];
+          await page.mouse.move(x, y);
+          await page.mouse.down();
+          await page.mouse.move(x + dx, y + dy, { steps: 4 });
+          await page.mouse.up();
+        };
+        for (const [dx, dy] of [[5000, 0], [-5000, 0], [0, 5000], [0, -5000]]) {
+          await drag(dx, dy);
+          await inside();
+        }
+        await page.keyboard.press('+');
+        await page.keyboard.press('+');
+        await page.keyboard.press('+');
+        await drag(-5000, -5000);
+        await inside();
+        // Sent directly: Playwright's mouse.wheel waits for a scroll that the stage cancels.
+        await page.locator('#stage').evaluate((el) => el.dispatchEvent(new WheelEvent('wheel', { deltaX: 4000, deltaY: 4000, bubbles: true, cancelable: true })));
+        await inside();
+        await page.keyboard.press('0');
       });
 
       it('reopens on the story and mode in the link', async () => {
