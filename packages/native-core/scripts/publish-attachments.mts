@@ -1,15 +1,22 @@
 // Upload screenshots in batches, retain their hosted URLs in the report, then
 // remove temporary upload comments after the sticky report references the assets. Attachments live independently of Git.
+//
+// CLI:  node publish-attachments.mts [--cleanup]
+// Env:  STORYDIFF_FLAVOR, GITHUB_REPOSITORY, PR_NUMBER, GH_TOKEN (the attachment token)  (required)
+//       REPORT (default .<flavor id>/out/report.json), STATUS_TOKEN, HEAD_SHA
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import type { Report } from './lib.mts';
+import { currentFlavor } from './platforms.mts';
 import { setProgress } from './status.mts';
+
+const flavor = currentFlavor();
 
 const repo = process.env.GITHUB_REPOSITORY;
 const pr = process.env.PR_NUMBER;
 if (!repo || !pr) throw new Error('Missing GITHUB_REPOSITORY / PR_NUMBER');
-const reportPath = process.env.REPORT || '.storydiff-rn/out/report.json';
+const reportPath = process.env.REPORT || `.${flavor.id}/out/report.json`;
 const cli = (args: string[]) => execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
 if (!cli(['pr', 'comment', '--help']).includes('--attach')) {
   throw new Error('GitHub CLI with gh pr comment --attach support is required; upgrade gh.');
@@ -50,7 +57,7 @@ for (let start = 0; start < files.length; start += 50) {
   }
   const bodyFile = path.join(path.dirname(reportPath), 'attachments.md');
   // Collapse the images so the temporary upload comment stays compact in the PR timeline.
-  fs.writeFileSync(bodyFile, `<details><summary>Uploading storydiff-rn images · ${progress}…</summary>\n\n`
+  fs.writeFileSync(bodyFile, `<details><summary>Uploading ${flavor.id} images · ${progress}…</summary>\n\n`
     + localFiles.map((file, i) => `![storydiff-${i}](${file})`).join('\n') + '\n\n</details>');
   let url: string;
   try {

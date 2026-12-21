@@ -1,17 +1,20 @@
-// Show progress in the `storydiff-rn` commit status while the job runs.
-// evaluate.mts replaces it with the final success/failure status.
+// Show progress in the flavor's commit status (`storydiff-ios`, `storydiff-android` or
+// `storydiff-rn`) while the job runs. evaluate.mts replaces it with the final success/failure status.
 //
 // CLI:  node status.mts <pending|error> "<description>"
-// Env:  STATUS_TOKEN, GITHUB_REPOSITORY, HEAD_SHA   (silently skipped when missing)
+// Env:  STORYDIFF_FLAVOR                            (ios, android or react-native; required)
+//       STATUS_TOKEN, GITHUB_REPOSITORY, HEAD_SHA   (silently skipped when missing)
 //       GITHUB_SERVER_URL, GITHUB_RUN_ID            (link the status to the running job)
 // No dependencies, so it can run before the action's npm install.
 import { pathToFileURL } from 'node:url';
+import { currentFlavor } from './platforms.mts';
 
 export async function setProgress(state: 'pending' | 'error', description: string): Promise<void> {
   const token = process.env.STATUS_TOKEN;
   const repo = process.env.GITHUB_REPOSITORY;
   const sha = process.env.HEAD_SHA;
   if (!token || !repo || !sha) return;
+  const { id } = currentFlavor();
   const server = process.env.GITHUB_SERVER_URL || 'https://github.com';
   const runId = process.env.GITHUB_RUN_ID;
   // Progress is cosmetic: never fail the job because the status could not be set.
@@ -23,11 +26,11 @@ export async function setProgress(state: 'pending' | 'error', description: strin
         accept: 'application/vnd.github+json',
         'x-github-api-version': '2022-11-28',
         'content-type': 'application/json',
-        'user-agent': 'storydiff-rn',
+        'user-agent': id,
       },
       body: JSON.stringify({
         state,
-        context: 'storydiff-rn',
+        context: id,
         description: description.slice(0, 140),
         target_url: runId ? `${server}/${repo}/actions/runs/${runId}` : undefined,
       }),

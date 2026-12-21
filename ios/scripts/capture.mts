@@ -26,16 +26,18 @@ import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { spawn } from 'node:child_process';
-import { ensureDir, parseArgs, splitArgs, isPlatform, PLATFORM_LABEL, type ManifestEntry } from './lib.mts';
+import { ensureDir, parseArgs, splitArgs } from '../../packages/native-core/scripts/lib.mts';
+import {
+  checkManifest, clearOutputs, findStoryImport, parseThemes, progress, shellQuote as quote, stringArg,
+} from '../../packages/native-core/scripts/capture-common.mts';
 
-const THEMES = new Set(['light', 'dark']);
 /** Print a "still running" line when the console has been quiet this long. */
 const HEARTBEAT_MS = 120_000;
 /** At most this many distinct error lines are echoed to the console (all are in the log). */
 const MAX_ERROR_LINES = 25;
 
 const args = parseArgs(process.argv.slice(2));
-const str = (key: string): string => (typeof args[key] === 'string' ? (args[key] as string).trim() : '');
+const str = (key: string): string => stringArg(args, key);
 const deviceId = str('device-id');
 const outArg = str('out');
 const scheme = str('scheme');
@@ -43,7 +45,6 @@ const appDir = path.resolve(str('app-dir') || '.');
 const project = str('project');
 const workspace = str('workspace');
 const test = str('test');
-const themes = (str('themes') || 'light,dark').split(',').map((s) => s.trim()).filter(Boolean);
 const ignoreStoryNames = process.env.STORYDIFF_IGNORE_STORY_NAMES ?? 'All Variants';
 const derivedData = path.resolve(
   process.env.STORYDIFF_DERIVED_DATA || path.join(process.env.RUNNER_TEMP || os.tmpdir(), 'storydiff-ios', 'DerivedData'),
@@ -58,8 +59,12 @@ function fail(message: string): never {
 if (!deviceId || !outArg || !scheme) {
   fail('Usage: capture.mts --device-id <udid> --out <dir> --scheme <scheme> [--app-dir .] [--project <p> | --workspace <w>] [--test <Target/Class>] [--themes light,dark]');
 }
-const badTheme = themes.find((t) => !THEMES.has(t));
-if (badTheme || !themes.length) fail(`Unsupported themes "${themes.join(',')}": use light, dark or both.`);
+let themes: string[];
+try {
+  themes = parseThemes(str('themes'));
+} catch (e) {
+  fail((e as Error).message);
+}
 if (project && workspace) fail('Set either the project or the workspace, not both.');
 let extraArgs: string[];
 try {
@@ -74,11 +79,7 @@ const manifestPath = path.join(outDir, 'manifest.json');
 const logFile = path.join(outDir, 'xcodebuild.log');
 const resultBundle = path.join(outDir, 'result.xcresult');
 // Drop the outputs of an earlier run into the same folder, so nothing stale gets validated or uploaded.
-for (const name of fs.readdirSync(outDir)) {
-  if (['manifest.json', 'xcodebuild.log', 'result.xcresult'].includes(name) || name.endsWith('.png')) {
-    fs.rmSync(path.join(outDir, name), { recursive: true, force: true });
-  }
-}
+clearOutputs(outDir, ['manifest.json', 'xcodebuild.log', 'result.xcresult']);
 
 // ---- Does this commit have stories? ----
 
@@ -88,27 +89,7 @@ const IMPORT_RE =
 /** Build output and dependencies, never the app's own sources. */
 const SKIP_DIRS = new Set(['DerivedData', 'node_modules', 'Pods', 'Carthage']);
 
-/** The first *.swift file under `dir` that imports Storydiff, if any. */
-function findStoryImport(dir: string): string | null {
-  let entries: fs.Dirent[];
-  try {
-    entries = fs.readdirSync(dir, { withFileTypes: true });
-  } catch {
-    return null; // e.g. the app folder doesn't exist in this commit
-  }
-  for (const e of entries) {
-    const file = path.join(dir, e.name);
-    if (e.isFile() && e.name.endsWith('.swift') && IMPORT_RE.test(fs.readFileSync(file, 'utf8'))) return file;
-  }
-  for (const e of entries) {
-    if (!e.isDirectory() || e.name.startsWith('.') || SKIP_DIRS.has(e.name)) continue;
-    const found = findStoryImport(path.join(dir, e.name));
-    if (found) return found;
-  }
-  return null;
-}
-
-const storyFile = findStoryImport(appDir);
+const storyFile = findStoryImport(appDir, '.swift', IMPORT_RE, SKIP_DIRS);
 if (!storyFile) {
   console.log(`No Storydiff stories in this commit (no *.swift under ${path.relative(process.cwd(), appDir) || '.'} imports Storydiff); recording none.`);
   fs.writeFileSync(manifestPath, '[]');
@@ -153,22 +134,12 @@ const testEnv = {
 
 // ---- Run xcodebuild, with the full output in the log and a summary on the console ----
 
-const quote = (a: string): string => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replaceAll("'", `'\\''`)}'`);
 console.log(`Stories found (e.g. ${path.relative(appDir, storyFile)}). Running, in ${path.relative(process.cwd(), appDir) || '.'}:`);
 console.log(`  ${Object.entries(testEnv).map(([k, v]) => `${k}=${quote(v)}`).join(' ')} \\`);
 console.log(`  xcodebuild ${xcodebuildArgs.map(quote).join(' ')}`);
 console.log(`  full output: ${logFile}`);
 
-const startedAt = Date.now();
-const elapsed = (): string => {
-  const s = Math.round((Date.now() - startedAt) / 1000);
-  return `${Math.floor(s / 60)}m${String(s % 60).padStart(2, '0')}s`;
-};
-let lastSaid = Date.now();
-const say = (msg: string): void => {
-  console.log(`  [${elapsed()}] ${msg}`);
-  lastSaid = Date.now();
-};
+const { say, quietFor } = progress();
 
 let phase = 'starting xcodebuild';
 const phasesSeen = new Set<string>();
@@ -221,7 +192,7 @@ for (const stream of [child.stdout, child.stderr]) {
   readline.createInterface({ input: stream, crlfDelay: Infinity }).on('line', onLine);
 }
 const heartbeat = setInterval(() => {
-  if (Date.now() - lastSaid >= HEARTBEAT_MS) say(`still ${phase}… (${lineCount} lines of output so far)`);
+  if (quietFor() >= HEARTBEAT_MS) say(`still ${phase}… (${lineCount} lines of output so far)`);
 }, 10_000);
 const exitCode = await new Promise<number>((resolve) => {
   child.once('error', (e) => {
@@ -238,51 +209,13 @@ say(`xcodebuild exited with code ${exitCode}`);
 
 const problems: string[] = [];
 if (exitCode !== 0) problems.push(`xcodebuild test failed (exit code ${exitCode}).`);
-
-let manifest: ManifestEntry[] = [];
-let manifestRead = false;
-if (!fs.existsSync(manifestPath)) {
-  problems.push(`The test wrote no manifest.json to ${outDir}. Check that ${test ? `-only-testing:${test}` : `the ${scheme} scheme`} runs a test that calls StoryCapture.run().`);
-} else {
-  try {
-    manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as ManifestEntry[];
-    if (!Array.isArray(manifest)) throw new Error('not a JSON array');
-    manifestRead = true;
-  } catch (e) {
-    problems.push(`manifest.json is not a valid manifest: ${(e as Error).message}`);
-    manifest = [];
-  }
-}
-
-const keys = new Set<string>();
-const failed: ManifestEntry[] = [];
-for (const [i, m] of manifest.entries()) {
-  const where = `manifest.json[${i}]`;
-  const strings = (['id', 'title', 'name', 'theme'] as const).filter((k) => typeof m?.[k] !== 'string' || !m[k]);
-  if (strings.length) {
-    problems.push(`${where} has no ${strings.join(', ')}: ${JSON.stringify(m)}`);
-    continue;
-  }
-  if (!isPlatform(m.platform)) problems.push(`${where} (${m.id}) has platform ${JSON.stringify(m.platform)}, expected "${platform}".`);
-  const key = `${m.id}__${m.theme}`;
-  if (keys.has(key)) problems.push(`${where}: story id ${m.id} appears twice for ${m.theme}. Story names must be unique within a title.`);
-  keys.add(key);
-  if (m.file === null || m.file === undefined) {
-    failed.push(m);
-  } else if (typeof m.file !== 'string' || path.basename(m.file) !== m.file || !fs.existsSync(path.join(outDir, m.file))) {
-    problems.push(`${where} (${m.id}, ${m.theme}) points at a missing file: ${JSON.stringify(m.file)}`);
-  }
-}
-
-if (manifestRead) {
-  const captured = manifest.length - failed.length;
-  console.log(`Captured ${captured}/${manifest.length} ${PLATFORM_LABEL[platform]} screenshots (themes: ${themes.join(', ')}), ${failed.length} failed -> ${outDir}`);
-}
-for (const m of failed) console.error(`  ✗ ${m.title} › ${m.name} [${m.theme}]: ${m.error || 'no error message'}`);
-if (failed.length) problems.push(`${failed.length} stor${failed.length === 1 ? 'y' : 'ies'} failed to render.`);
-if (!manifest.length && !problems.length) {
-  console.warn(`The test found no stories, although ${path.relative(appDir, storyFile)} imports Storydiff.`);
-}
+checkManifest({
+  outDir,
+  platform,
+  themes,
+  missingHint: ` to ${outDir}. Check that ${test ? `-only-testing:${test}` : `the ${scheme} scheme`} runs a test that calls StoryCapture.run().`,
+  noStoriesWarning: `The test found no stories, although ${path.relative(appDir, storyFile)} imports Storydiff.`,
+}, problems);
 
 if (problems.length) {
   for (const p of problems) console.error(`✗ ${p}`);

@@ -2,17 +2,18 @@
 //
 //   node diff.mts --captures <dir> --out <dir>
 //
-// <captures> holds one folder per platform (today only android), each with head/ and base/ from
-// capture.mts (the instrumented test's screenshots and manifest.json). Every platform is compared only with
-// its own base.
+// <captures> holds one folder per platform of the flavor (ios, android or both), each with head/
+// and base/ from the platform's capture.mts (screenshots and manifest.json). Every platform is
+// compared only with its own base.
 //
-// Env: MIN_DIFF_PIXELS (default 20), PIXELMATCH_THRESHOLD (default 0.03)
+// Env: STORYDIFF_FLAVOR (ios, android or react-native; required)
+//      MIN_DIFF_PIXELS (default 20), PIXELMATCH_THRESHOLD (default 0.03)
 import fs from 'node:fs';
 import path from 'node:path';
 import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
 import {
-  readJson, ensureDir, readPng, writePng, pad, safe, parseArgs, PLATFORMS,
+  readJson, ensureDir, readPng, writePng, pad, safe, parseArgs, currentFlavor,
   type ManifestEntry, type ReportItem, type Report, type DiffStatus,
 } from './lib.mts';
 
@@ -28,7 +29,7 @@ if (!capturesDir || !outDir) {
 }
 ensureDir(outDir);
 
-const platforms = PLATFORMS.filter((p) => fs.existsSync(path.join(capturesDir, p)));
+const platforms = currentFlavor().platforms.filter((p) => fs.existsSync(path.join(capturesDir, p)));
 if (!platforms.length) {
   console.error(`No platform captures in ${capturesDir}`);
   process.exit(1);

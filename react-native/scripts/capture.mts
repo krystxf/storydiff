@@ -29,10 +29,11 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import {
   listStories, ensureDir, safe, parseArgs, isPlatform,
   type ManifestEntry, type Platform, type StorybookIndex,
-} from './lib.mts';
+} from '../../packages/native-core/scripts/lib.mts';
+import { parseThemes, THEMES } from '../../packages/native-core/scripts/capture-common.mts';
+import { adbExecutable } from '../../packages/native-core/scripts/android.mts';
 
 const run = promisify(execFile);
-const THEMES = new Set(['light', 'dark']);
 /** Reopen the app when no story rendered this long after the start command opened it. */
 const RELAUNCH_AFTER_MS = 180_000;
 const MAX_RELAUNCHES = 3;
@@ -51,7 +52,6 @@ const outDir = typeof args.out === 'string' ? args.out : '';
 /** The Expo app's folder: Metro starts there, and configPath is relative to it. */
 const appDir = String(args['app-dir'] ?? '.');
 const configPath = String(args['config-path'] ?? '.rnstorybook');
-const themes = String(args.themes ?? 'light').split(',').map((s) => s.trim()).filter(Boolean);
 const wsPort = parseInt(process.env.STORYDIFF_WS_PORT || '7007', 10);
 const readyTimeoutMs = parseInt(process.env.STORYDIFF_READY_TIMEOUT || '600', 10) * 1000;
 
@@ -59,9 +59,11 @@ if (!isPlatform(platform) || !deviceId || !outDir) {
   console.error('Usage: capture.mts --platform ios|android --device-id <udid|serial> --out <dir> [--themes light,dark] [--app-dir .] [--config-path .rnstorybook]');
   process.exit(1);
 }
-const badTheme = themes.find((t) => !THEMES.has(t));
-if (badTheme) {
-  console.error(`Unsupported theme "${badTheme}": themes are device appearances (light, dark).`);
+let themes: string[];
+try {
+  themes = parseThemes(typeof args.themes === 'string' ? args.themes : undefined); // device appearances
+} catch (e) {
+  console.error((e as Error).message);
   process.exit(1);
 }
 const startCommand = process.env.STORYDIFF_START_COMMAND || `npx expo start --${platform} --localhost --no-dev --minify`;
@@ -116,7 +118,8 @@ function iosDriver(udid: string): Driver {
 }
 
 function androidDriver(serial: string): Driver {
-  const adb = (...a: string[]) => run('adb', ['-s', serial, ...a], { encoding: 'utf8' });
+  const adbPath = adbExecutable();
+  const adb = (...a: string[]) => run(adbPath, ['-s', serial, ...a], { encoding: 'utf8' });
   return {
     // The app reaches the channel server through the emulator's loopback.
     async prepare() { await adb('reverse', `tcp:${wsPort}`, `tcp:${wsPort}`); },
@@ -133,7 +136,7 @@ function androidDriver(serial: string): Driver {
       await adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', `'${url.replaceAll("'", '')}'`, 'host.exp.exponent');
     },
     async screenshot() {
-      const { stdout } = await run('adb', ['-s', serial, 'exec-out', 'screencap', '-p'], {
+      const { stdout } = await run(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], {
         encoding: 'buffer',
         maxBuffer: 64 * 1024 * 1024,
       });
