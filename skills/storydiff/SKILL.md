@@ -60,12 +60,12 @@ Stdout (trimmed) after the user rejected one change:
 
 ```json
 { "version": 1, "totals": { "changed": 2, "added": 0, "removed": 0, "unchanged": 40 },
-  "changes": [ { "key": "button--primary:light", "title": "Button", "name": "Primary", "theme": "light",
+  "changes": [ { "key": "ui-button--primary__light", "title": "UI/Button", "name": "Primary", "theme": "light",
                  "images": { "after": "/repo/.storydiff/after.png", "diff": "/repo/.storydiff/diff.png" } } ],
-  "review": { "result": "rejected", "approved": ["card--default:light"],
-              "rejected": [ { "key": "button--primary:light", "title": "Button", "name": "Primary",
+  "review": { "result": "rejected", "approved": ["ui-card--default__light"],
+              "rejected": [ { "key": "ui-button--primary__light", "title": "UI/Button", "name": "Primary",
                               "theme": "light", "reason": "Padding shrank, label is cramped" } ],
               "notReviewed": [] } }
 ```
 
-Correct next step: tell the user "Button / Primary (light) was rejected: padding shrank, label is cramped", open the diff image, restore the padding in the Button component, rerun the command, and tell the user a new review page is waiting. Do not mark the pull request ready.
+Correct next step: tell the user "UI/Button › Primary (light) was rejected: padding shrank, label is cramped", open the diff image, restore the padding in the Button component, rerun the command, and tell the user a new review page is waiting. Do not mark the pull request ready.
