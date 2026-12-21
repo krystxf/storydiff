@@ -277,8 +277,8 @@
         h(
           'button',
           { type: 'button', class: 'row', 'data-key': i.key, 'data-status': i.status, 'data-viewed': isViewed(i), 'aria-current': String(i.key === state.key), onclick: () => select(i.key, true) },
-          // No screenshot is kept for an unchanged story, and a frame per row would be heavy: a placeholder.
-          shot ? h('img', { class: 'thumb', src: shot.src, alt: '', loading: 'lazy' }) : h('span', { class: 'thumb thumb-empty', 'aria-hidden': 'true' }, shape(i.status)),
+          // No screenshot is kept for an unchanged story: its preview is the rendered story, scaled down.
+          shot ? h('img', { class: 'thumb', src: shot.src, alt: '', loading: 'lazy' }) : thumbFrame(i),
           h('span', null, h('span', { class: 'name' }, i.name), h('span', { class: 'sub' }, rowSub(i))),
           shape(i.status),
         ),
@@ -421,6 +421,50 @@
       .filter(([k]) => /^[^\s"'<>\/=]+$/.test(k))
       .map(([k, v]) => ` ${k}="${attrEscape(v)}"`)
       .join('');
+  // ---- rendered previews in the list --------------------------------------------------
+  // A frame per row would be heavy with hundreds of stories, so a row gets its frame only when it
+  // scrolls into view. The frame is scaled to cover the thumbnail from the top left, like the
+  // screenshot thumbnails, and shows nothing it could run: no scripts, no pointer.
+  const THUMB = 56;
+  const thumbObserver =
+    'IntersectionObserver' in window
+      ? new IntersectionObserver(
+          (entries) => {
+            for (const e of entries) {
+              if (!e.isIntersecting) continue;
+              thumbObserver.unobserve(e.target);
+              fillThumb(e.target);
+            }
+          },
+          { root: $('list'), rootMargin: '200px 0px' },
+        )
+      : null;
+  const thumbItems = new WeakMap();
+  function thumbFrame(item) {
+    const box = h('span', { class: 'thumb thumb-frame', 'aria-hidden': 'true' }, shape(item.status));
+    const snap = item.snapshots && (item.snapshots.after || item.snapshots.before);
+    if (!snap) return box;
+    thumbItems.set(box, snap);
+    if (thumbObserver) thumbObserver.observe(box);
+    else fillThumb(box);
+    return box;
+  }
+  function fillThumb(box) {
+    const snap = thumbItems.get(box);
+    if (!snap) return;
+    const { w, h: height } = snapSize(snap);
+    const scale = Math.max(THUMB / Math.max(w, 1), THUMB / Math.max(height, 1));
+    box.replaceChildren(
+      h('iframe', {
+        sandbox: '', // no scripts; it is never measured, so it needs no same-origin access either
+        scrolling: 'no',
+        tabindex: '-1',
+        srcdoc: srcdoc(snap),
+        style: { width: `${w}px`, height: `${height}px`, transform: `scale(${scale})` },
+      }),
+    );
+  }
+
   const srcdocs = new WeakMap();
   /** The page a snapshot is shown as: its HTML and the CSS blocks it uses, with no script in it. */
   function srcdoc(snap) {
@@ -597,7 +641,22 @@
     applyTransform();
   }
 
+  /** The view may not wander off the story. A story smaller than the pane stays wholly inside it;
+   *  a larger one can be moved until its edge, plus the same margin fit() leaves, and no further. */
+  function clampPosition() {
+    const p = firstPane();
+    if (!p) return;
+    const pad = Math.min(40, p.clientWidth * 0.06);
+    const axis = (at, size, room) => {
+      const [low, high] = size + pad * 2 <= room ? [pad, room - size - pad] : [room - size - pad, pad];
+      return Math.min(Math.max(at, low), high);
+    };
+    state.x = axis(state.x, canvasSize.w * state.zoom, p.clientWidth);
+    state.y = axis(state.y, canvasSize.h * state.zoom, p.clientHeight);
+  }
+
   function applyTransform() {
+    if (!state.fit) clampPosition(); // fit() centres the story, which is always allowed
     for (const c of stage.querySelectorAll('.canvas')) {
       c.style.transform = `translate(${state.x}px, ${state.y}px) scale(${state.zoom})`;
       c.style.setProperty('--zoom', String(state.zoom));

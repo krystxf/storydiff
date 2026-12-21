@@ -522,6 +522,7 @@ kbd { font: 500 11px/1 var(--mono); padding: 4px 6px; border-radius: 6px; color:
 @keyframes settle { from { opacity: 0.4; scale: 0.985; } }
 
 /* ---- stories without a screenshot (unchanged): a placeholder where the thumbnail would be ---- */
-.row .thumb-empty { display: grid; place-items: center; }
-.row .thumb-empty .shape { --size: 26px; opacity: 0.45; }
+.row .thumb-frame { display: grid; place-items: center; overflow: hidden; }
+.row .thumb-frame .shape { --size: 26px; opacity: 0.45; } /* until the preview loads */
+.row .thumb-frame iframe { position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0; pointer-events: none; background: transparent; }
 .icon-button[aria-disabled="true"] { opacity: 0.5; cursor: default; }
