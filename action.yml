@@ -140,6 +140,15 @@ runs:
         PR_NUMBER: ${{ github.event.pull_request.number }}
       run: node "${{ github.action_path }}/packages/cli/src/publish-attachments.ts"
 
+    # An approval covers the look it was written for; the approval job gets report.json alone, so
+    # the look of each changed story (a hash of its head screenshot) goes into it.
+    - name: Record what each change looks like
+      if: github.event_name == 'pull_request'
+      shell: bash
+      env:
+        NODE_OPTIONS: --disable-warning=ExperimentalWarning
+      run: node "${{ github.action_path }}/packages/cli/src/evaluate.ts" --record-looks
+
     - name: Save report for approval checks
       if: github.event_name == 'pull_request'
       uses: actions/upload-artifact@v4

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -34,6 +35,11 @@ for (const name of Object.keys(FLAVORS) as FlavorName[]) {
         diff: `${platform}__button--primary__light.diff.png`,
       });
       for (const f of Object.values(primary.images)) assert.ok(fs.existsSync(path.join(dir, 'out', f)), f);
+      // What the change looks like, for approvals: the story key and the head screenshot's bytes.
+      const head = fs.readFileSync(path.join(dir, 'out', primary.images.after));
+      assert.equal(primary.look, createHash('sha256').update(primary.key).update('\0').update(head).digest('hex').slice(0, 16));
+      assert.notEqual(item('button--primary', 'dark').look, primary.look, 'another theme, another look');
+      assert.equal(item('chip--tiny').look, undefined, 'only changed stories have one');
 
       const card = item('card--default', 'dark');
       assert.equal(card.status, 'changed');

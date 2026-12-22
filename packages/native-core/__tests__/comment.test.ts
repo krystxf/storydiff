@@ -3,8 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  approvalCheck,
   approvalTargets,
   canApprove,
+  looksBlocks,
+  nextLooks,
+  readLooks,
   markers,
   norm,
   paginate,
@@ -23,6 +27,7 @@ const comment = (body: string, extra: Partial<GhComment> = {}): GhComment => ({
   id: 1,
   body,
   html_url: '',
+  updated_at: '2026-06-01T12:00:00Z',
   user: { type: 'User', login: 'dev' },
   ...extra,
 });
@@ -71,11 +76,12 @@ test('parseApprovals: the lines of people, not of bots or reports', () => {
     comment('To approve:\n```\napprove changes UI/Fenced\n```\napprove changes UI/AfterFence'),
     comment('please approve changes UI/Inline'),
   ]);
+  const at = Date.parse('2026-06-01T12:00:00Z');
   assert.deepEqual(approvals, [
-    { login: 'dev', target: 'ui/button' },
-    { login: 'dev', target: 'ui/card›default' },
-    { login: 'outsider', target: 'ui/other' },
-    { login: 'dev', target: 'ui/afterfence' },
+    { login: 'dev', target: 'ui/button', at },
+    { login: 'dev', target: 'ui/card›default', at },
+    { login: 'outsider', target: 'ui/other', at },
+    { login: 'dev', target: 'ui/afterfence', at },
   ]);
 });
 
@@ -169,8 +175,13 @@ const reportOf = (items: ReportItem[]): Report => {
   for (const i of items) totals[i.status]++;
   return { totals, items, minPixels: 20, threshold: 0.03 };
 };
+/** Approved by name, whatever the stories look like. */
+const byName = (approved: string[]) => {
+  const named = new Set(approved.map(norm));
+  return (i: ReportItem) => named.has(norm(i.title)) || named.has(norm(`${i.title} › ${i.name}`));
+};
 const render = (report: Report, approved: string[] = [], flavor = ios) =>
-  renderComment(report, flavor, { approved: new Set(approved.map(norm)), headSha: 'abcdef1234', imgUrl: (f) => `https://x/${f}` });
+  renderComment(report, flavor, { isApproved: byName(approved), headSha: 'abcdef1234', imgUrl: (f) => `https://x/${f}` });
 
 test('renderComment: changes block until approved, per component or per story', () => {
   const report = reportOf([
@@ -368,7 +379,7 @@ test('renderComment: what the report says cannot add lines, HTML or mentions to 
     a11yTotals: { stories: `1\n${evil}`, violations: 1, new: 1 },
   } as unknown as Report;
   const bodies = renderComment(report, rn, {
-    approved: new Set(),
+    isApproved: () => false,
     headSha: 'abcdef1234',
     imgUrl: (f) => `https://x/${f}"><!--\n${evil}`,
   }).bodies;
@@ -395,7 +406,7 @@ test('renderComment: what the report says cannot add lines, HTML or mentions to 
   }
   // The approval line shows the title as written, to copy, backticks and all.
   assert.ok(bodies[0].includes('approve changes UI/x <!-- storydiff-looks 1'), 'in the fence, as written, on one line');
-  const tick = renderComment(reportOf([item({ title: 'UI/`Code`', name: 'A' })]), ios, { approved: new Set(), imgUrl: (f) => f });
+  const tick = renderComment(reportOf([item({ title: 'UI/`Code`', name: 'A' })]), ios, { isApproved: () => false, imgUrl: (f) => f });
   assert.ok(tick.bodies[0].includes('Approve this story: ``approve changes UI/`Code` › A``'));
 });
 
@@ -417,4 +428,71 @@ test('paginate: a block too long for any comment is left out with a note', () =>
   assert.ok(parts.every((p) => p.length < 300));
   assert.match(parts.join(''), /A story's section is too long for a GitHub comment \(500 characters\) and is left out/);
   assert.match(parts.at(-1)!, /bF$/);
+});
+
+test('looks: the record round-trips, keeps the time of a look it knows, and starts a new one over', () => {
+  const at = (iso: string) => Date.parse(iso);
+  const own = (body: string, updated = '2026-06-01T12:00:00Z'): GhComment => comment(`${m.marker}\n${body}`, { updated_at: updated });
+  const a = item({ look: 'aaaaaaaaaaaaaaaa' });
+  const card = item({ title: 'UI/Card', name: 'Default', key: 'k2', look: 'cccccccccccccccc' });
+  // The first report: no record, so nothing is known yet.
+  let looks = nextLooks(readLooks([]), [a, card, item({ key: 'k3', status: 'added' }), item({ key: 'k4', look: 'not a look' })]);
+  assert.deepEqual(
+    [...looks.values()],
+    [
+      { look: 'aaaaaaaaaaaaaaaa', since: undefined },
+      { look: 'cccccccccccccccc', since: undefined },
+    ],
+  );
+  // Written to a comment at 12:00:00: a new look's time is when that comment was written.
+  const written = own(looksBlocks(looks).join(''));
+  looks = readLooks([written]);
+  assert.deepEqual(
+    [...looks.values()].map((l) => l.since),
+    [at('2026-06-01T12:00:00Z'), at('2026-06-01T12:00:00Z')],
+  );
+  // Written again later: the times stay, whatever the comment's own time.
+  const again = own(looksBlocks(nextLooks(looks, [a, card])).join(''), '2026-06-02T08:00:00Z');
+  looks = readLooks([again]);
+  assert.deepEqual(
+    [...looks.values()].map((l) => l.since),
+    [at('2026-06-01T12:00:00Z'), at('2026-06-01T12:00:00Z')],
+  );
+  // The button changes: its time starts over; the card keeps its own.
+  const b = { ...a, look: 'bbbbbbbbbbbbbbbb' };
+  const next = nextLooks(looks, [b, card]);
+  assert.deepEqual(
+    [...next.values()].map((l) => l.since),
+    [undefined, at('2026-06-01T12:00:00Z')],
+  );
+
+  // Approvals: only after the look's time, by a story's component or its own name.
+  const approval = (target: string, iso: string) => ({ login: 'dev', target: norm(target), at: at(iso) });
+  const check = approvalCheck(
+    [approval('UI/Button', '2026-06-01T12:00:00Z'), approval('UI/Card › Default', '2026-06-01T12:00:01Z')],
+    looks,
+  );
+  assert.equal(check.isApproved(a), false, 'written in the same second as the comment: not after it');
+  assert.equal(check.wasApproved!(a), true);
+  assert.equal(check.isApproved(card), true);
+  assert.equal(approvalCheck([approval('UI/Button', '2026-06-01T12:00:01Z')], next).isApproved(b), false, 'a new look');
+});
+
+test('looks: only whole record lines count; a story recorded twice is dropped; lines stay short', () => {
+  const story = (n: number) => item({ key: `k${n}`, look: 'aaaaaaaaaaaaaaaa' });
+  const lines = looksBlocks(nextLooks(new Map(), [story(1)]));
+  const entry = lines[0].match(/ ([0-9a-f]{12}:[0-9a-f]{16}):- /)![1];
+  const read = (body: string) => readLooks([comment(body, { updated_at: '2026-06-01T12:00:00Z' })]);
+  assert.equal(read(`x <!-- storydiff-looks 1 ${entry}:1 -->`).size, 0, 'not at the start of a line');
+  assert.equal(read(`<!-- storydiff-looks 1 ${entry}:1 --> x`).size, 0, 'not the whole line');
+  assert.equal(read(`<!-- storydiff-looks 1 ${entry}:1 zz:1 -->`).size, 1, 'a malformed entry is skipped');
+  assert.equal(read(`<!-- storydiff-looks 1 ${entry}:1 -->\n<!-- storydiff-looks 1 ${entry}:2 -->`).size, 0, 'twice: dropped');
+  const many = looksBlocks(
+    nextLooks(
+      new Map(),
+      Array.from({ length: 2000 }, (_, n) => story(n)),
+    ),
+  );
+  assert.ok(many.length > 1 && many.every((l) => l.length <= 16000 + 40));
+  assert.equal(readLooks([comment(many.join(''), { updated_at: '2026-06-01T12:00:00Z' })]).size, 2000);
 });

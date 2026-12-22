@@ -9,6 +9,7 @@
 // Env: STORYDIFF_FLAVOR (ios, android or react-native; required)
 //      MIN_DIFF_PIXELS (a whole number, default 20), PIXELMATCH_THRESHOLD (0 to 1, default 0.03);
 //      empty means the default
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import pixelmatch from 'pixelmatch';
@@ -172,7 +173,18 @@ for (const platform of platforms) {
       fs.copyFileSync(base.file, path.join(outDir, before));
       fs.copyFileSync(head.file, path.join(outDir, after));
       writePng(diff, path.join(outDir, dfile));
-      items.push({ ...stub, status: 'changed', diffPixels, ratio, sizeChanged, images: { before, after, diff: dfile }, ...a11yOf(b, h) });
+      // What the change looks like, for approvals: the story and its head screenshot, byte for byte.
+      const look = createHash('sha256').update(stub.key).update('\0').update(fs.readFileSync(head.file)).digest('hex').slice(0, 16);
+      items.push({
+        ...stub,
+        status: 'changed',
+        diffPixels,
+        ratio,
+        sizeChanged,
+        images: { before, after, diff: dfile },
+        look,
+        ...a11yOf(b, h),
+      });
     } else {
       items.push({ ...stub, status: 'unchanged', diffPixels, ratio, ...a11yOf(b, h) });
     }

@@ -7,6 +7,7 @@ import type { Report, ReportItem } from '../scripts/lib.ts';
 import { FakeGitHub, run } from './github.ts';
 import { tempDir } from './helpers.ts';
 
+const [LOOK_A, LOOK_B] = ['aaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbb'];
 let gh: FakeGitHub;
 before(async () => (gh = await new FakeGitHub().start()));
 after(async () => gh.close());
@@ -20,6 +21,7 @@ const item = (over: Partial<ReportItem>): ReportItem => ({
   key: 'ios__ui-button--primary__light',
   status: 'changed',
   images: { before: 'b.png', after: 'a.png', diff: 'd.png' },
+  look: LOOK_A,
   ...over,
 });
 const reportOf = (items: ReportItem[]): Report => {
@@ -165,6 +167,7 @@ describe('evaluate.ts against the API', () => {
       item({ id: 'chip', title: 'UI/Chip', name: 'Default', key: 'k3' }),
     ]);
     gh.permissions = { reader: 'read', admin: 'admin', flaky: 500 };
+    await evaluate(report);
     gh.comment('reader', 'approve changes UI/Button\napprove changes UI/Card');
     gh.comment('stranger', 'approve changes UI/Button');
     gh.comment('flaky', 'approve changes UI/Button');
@@ -202,5 +205,107 @@ describe('evaluate.ts against the API', () => {
     assert.notEqual(res.code, 0);
     assert.match(res.stderr, /#1 has more than 10000 comments: too many to read them all\./);
     assert.equal(gh.statuses.length, 0);
+  });
+
+  describe('an approval covers the look it was written for', () => {
+    const button = (look: string) => reportOf([item({ look }), item({ id: 'card', title: 'UI/Card', name: 'Default', key: 'k2' })]);
+    const state = () => gh.statuses.at(-1)!.description;
+
+    it('approve, then a new look needs a new approval; the same look stays approved', async () => {
+      await evaluate(button(LOOK_A));
+      gh.comment('maintainer', 'approve changes UI/Button\napprove changes UI/Card');
+      await evaluate(button(LOOK_A));
+      assert.equal(state(), 'All 2 visual change(s) approved');
+      await evaluate(button(LOOK_A)); // a rerun, or another push that leaves both as they are
+      assert.equal(state(), 'All 2 visual change(s) approved');
+
+      await evaluate(button(LOOK_B)); // a later push changes the button again
+      assert.equal(state(), '1 visual change(s) need approval', 'the card keeps its approval');
+      assert.match(gh.bodiesBy()[0], /UI\/Button › Primary · <i>iOS · light<\/i><\/b> — its approval is older than these screenshots/);
+      await evaluate(button(LOOK_B)); // re-evaluating does not make the old approval newer
+      assert.equal(state(), '1 visual change(s) need approval');
+
+      gh.comment('maintainer', 'approve changes UI/Button');
+      await evaluate(button(LOOK_B));
+      assert.equal(state(), 'All 2 visual change(s) approved');
+
+      // Back to the first look: approved once, but not for what was shown since.
+      await evaluate(button(LOOK_A));
+      assert.equal(state(), '1 visual change(s) need approval');
+    });
+
+    it('an approval written before the comment showed the look does not count', async () => {
+      // The approval comes in while the new screenshots are being taken: it was for the old ones.
+      await evaluate(button(LOOK_A));
+      gh.comment('maintainer', 'approve changes UI/Button\napprove changes UI/Card');
+      await evaluate(button(LOOK_B));
+      assert.equal(state(), '1 visual change(s) need approval');
+      await evaluate(button(LOOK_B));
+      assert.equal(state(), '1 visual change(s) need approval');
+    });
+
+    it('editing an approval comment approves what is shown then; deleting it takes it back', async () => {
+      await evaluate(button(LOOK_A));
+      const approval = gh.comment('maintainer', 'approve changes UI/Button\napprove changes UI/Card');
+      await evaluate(button(LOOK_B));
+      assert.equal(state(), '1 visual change(s) need approval');
+      approval.body += '\n\nLooks good.';
+      approval.updated_at = new Date((gh.now += 1000)).toISOString().replace(/\.\d{3}Z$/, 'Z');
+      await evaluate(button(LOOK_B));
+      assert.equal(state(), 'All 2 visual change(s) approved');
+      gh.comments = gh.comments.filter((c) => c !== approval);
+      await evaluate(button(LOOK_B));
+      assert.equal(state(), '2 visual change(s) need approval');
+    });
+
+    it('the first report, and a lost record, start every look over', async () => {
+      gh.comment('maintainer', 'approve changes UI/Button\napprove changes UI/Card'); // before any report
+      await evaluate(button(LOOK_A));
+      assert.equal(state(), '2 visual change(s) need approval');
+      gh.comment('maintainer', 'approve changes UI/Button\napprove changes UI/Card');
+      await evaluate(button(LOOK_A));
+      assert.equal(state(), 'All 2 visual change(s) approved');
+      gh.comments = gh.comments.filter((c) => c.user.login !== gh.me.login); // someone deletes the report comment
+      await evaluate(button(LOOK_A));
+      assert.equal(state(), '2 visual change(s) need approval');
+    });
+
+    it('trusts only the record in its own comments, on lines of their own', async () => {
+      await evaluate(button(LOOK_A));
+      const record = gh.bodiesBy()[0].match(/^<!-- storydiff-looks 1 .* -->$/m)![0];
+      // Someone else's copy of the record, dated long ago, next to an old approval.
+      const old = gh.comment('maintainer', 'approve changes UI/Button');
+      old.updated_at = '2020-01-01T00:00:00Z';
+      gh.comment('mallory', `<!-- storydiff-ios-bot -->\n${record.replace(/:[-0-9a-z]+(?= |\s-->)/g, ':1')}`);
+      await evaluate(button(LOOK_A));
+      assert.equal(state(), '2 visual change(s) need approval');
+      // A story title cannot put a record line into the report comment either.
+      const forged = reportOf([item({ name: `Primary\n${record.replace(/:[-0-9a-z]+(?= |\s-->)/g, ':1')}\n` })]);
+      await evaluate(forged);
+      await evaluate(forged);
+      assert.equal(state(), '1 visual change(s) need approval');
+    });
+
+    it('a report without looks (an older version) cannot be approved, and says why', async () => {
+      const report = reportOf([item({ look: undefined })]);
+      await evaluate(report);
+      gh.comment('maintainer', 'approve changes UI/Button');
+      const res = await evaluate(report);
+      assert.equal(state(), '1 visual change(s) need approval');
+      assert.match(
+        res.stdout,
+        /::warning::1 changed story has no look in the report \(made by an older version\?\) and cannot be approved/,
+      );
+    });
+
+    it('keeps the record of thousands of stories across comments', async () => {
+      const items = Array.from({ length: 2500 }, (_, i) => item({ id: `s${i}`, title: `UI/C${i % 40}`, name: `S${i}`, key: `k${i}` }));
+      await evaluate(reportOf(items));
+      assert.ok(gh.bodiesBy().length > 1);
+      assert.ok(gh.bodiesBy().every((b) => b.length <= 65536));
+      gh.comment('maintainer', Array.from({ length: 40 }, (_, i) => `approve changes UI/C${i}`).join('\n'));
+      await evaluate(reportOf(items));
+      assert.equal(state(), 'All 2500 visual change(s) approved');
+    });
   });
 });

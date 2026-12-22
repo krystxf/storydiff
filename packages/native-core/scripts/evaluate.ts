@@ -5,7 +5,8 @@
 //   approve changes UI/Button            -> every variant of that component
 //   approve changes UI/Button › Default  -> a single story (every platform and theme)
 // Multiple approvals = multiple lines. Added/removed stories are informational
-// and never block. Only people with write access to the repository can approve.
+// and never block. Only people with write access to the repository can approve, and an approval
+// covers the look a story had when it was written (see comment.ts): a later change needs a new one.
 //
 // Env: STORYDIFF_FLAVOR (ios, android or react-native), GITHUB_TOKEN, GITHUB_REPOSITORY,
 //      PR_NUMBER                                               (required)
@@ -19,7 +20,12 @@ import fs from 'node:fs';
 import type { Report } from './lib.ts';
 import { currentFlavor } from './platforms.ts';
 import {
+  approvalCheck,
   canApprove,
+  hasLook,
+  looksBlocks,
+  nextLooks,
+  readLooks,
   markers,
   norm,
   parseApprovals,
@@ -28,6 +34,7 @@ import {
   reportPart,
   type Approval,
   type GhComment,
+  type RenderOptions,
 } from './comment.ts';
 
 /** Comments are read 100 to a page, up to this many pages. */
@@ -173,30 +180,44 @@ async function setStatus(state: 'success' | 'failure', description: string, targ
 const reportPath = process.env.REPORT || `.${flavor.id}/out/report.json`;
 const report = JSON.parse(fs.readFileSync(reportPath, 'utf8')) as Report;
 
-// DRY_RUN avoids the network; APPROVALS lets a local dry-run simulate approval comments.
-const comments = process.env.DRY_RUN ? [] : await fetchComments();
-const approved =
-  process.env.DRY_RUN && process.env.APPROVALS
-    ? new Set(process.env.APPROVALS.split(/[\n,]/).map(norm).filter(Boolean))
-    : new Set((await byWriters(parseApprovals(comments))).map((a) => a.target));
+// DRY_RUN avoids the network; APPROVALS lets a local dry-run simulate approval comments, which
+// then approve whatever the stories look like.
+const isDryRun = Boolean(process.env.DRY_RUN);
+const comments = isDryRun ? [] : await fetchComments();
+const me = isDryRun ? '' : await whoAmI();
+const own = reportComments(comments, m, me);
+const looks = nextLooks(readLooks(own), report.items);
+const unknown = report.items.filter((i) => i.status === 'changed' && !hasLook(i)).length;
+if (unknown) {
+  console.log(
+    `::warning::${unknown} changed ${unknown === 1 ? 'story has' : 'stories have'} no look in the report (made by an older version?) and cannot be approved: run the workflow again for this commit.`,
+  );
+}
+let check: Pick<RenderOptions, 'isApproved' | 'wasApproved'>;
+if (isDryRun && process.env.APPROVALS) {
+  const named = new Set(process.env.APPROVALS.split(/[\n,]/).map(norm).filter(Boolean));
+  check = { isApproved: (i) => named.has(norm(i.title)) || named.has(norm(`${i.title} › ${i.name}`)) };
+} else {
+  check = approvalCheck(await byWriters(parseApprovals(comments)), looks);
+}
 
 const { bodies, blocking, description } = renderComment(report, flavor, {
-  approved,
+  ...check,
+  looks: looksBlocks(looks),
   headSha,
   maxOpen: parseInt(process.env.MAX_OPEN || '8', 10),
   imgUrl: (f) => {
     const url = report.imageUrls?.[f];
-    if (!url && !process.env.DRY_RUN) throw new Error(`Missing attachment URL: ${f}`);
+    if (!url && !isDryRun) throw new Error(`Missing attachment URL: ${f}`);
     return url || f;
   },
 });
 
-if (process.env.DRY_RUN) {
+if (isDryRun) {
   console.log(bodies.join('\n\n===== next comment =====\n\n'));
   console.log(`\n---\nstatus=${blocking ? 'failure' : 'success'} · ${description}`);
   process.exit(0);
 }
 
-const me = await whoAmI();
-const htmlUrl = await upsert(bodies, reportComments(comments, m, me), me);
+const htmlUrl = await upsert(bodies, own, me);
 await setStatus(blocking ? 'failure' : 'success', description, htmlUrl || `${server}/${repo}/pull/${pr}`);

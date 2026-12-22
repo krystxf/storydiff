@@ -1,6 +1,13 @@
 // The pure half of evaluate.ts: read approvals from PR comments and render the sticky report
 // comment. No I/O and no dependencies, so it is unit-tested and runs on the approval path before
 // any npm install.
+//
+// An approval covers the look it was written for. The report comment carries a hidden record of
+// the look of each changed story (a hash of its head screenshot, from diff.ts) and of when a
+// report comment first showed that look: the time GitHub gives the comment that first carried it.
+// An approval counts for a story when it names the story and was written (or last edited) after
+// that time. A story that looks different starts over, and so does one that changes back.
+import { createHash } from 'node:crypto';
 import type { Report, ReportItem } from './lib.ts';
 import { PLATFORM_LABEL, type Flavor } from './platforms.ts';
 
@@ -13,11 +20,16 @@ export type GhComment = {
   id: number;
   body: string;
   html_url: string;
+  /** When the comment was last written (created or edited), by GitHub's clock. */
+  updated_at: string;
   user?: { type?: string; login?: string };
 };
 
-/** One `approve changes …` line: who wrote it and what it names, normalized with norm(). */
-export type Approval = { login: string; target: string };
+/**
+ * One `approve changes …` line: who wrote it, what it names (normalized with norm()) and when its
+ * comment was last written, in milliseconds.
+ */
+export type Approval = { login: string; target: string; at: number };
 
 /**
  * Whether a permission, as GET /repos/{repo}/collaborators/{login}/permission gives it, may approve:
@@ -125,9 +137,103 @@ export function parseApprovals(comments: GhComment[]): Approval[] {
   return comments.flatMap((c) => {
     if (!c.body || ANY_REPORT_MARKER.test(c.body)) return []; // a report's own instructions
     if (!c.user?.login || c.user.type === 'Bot' || /\[bot\]$/i.test(c.user.login)) return []; // never trust bots
-    const login = c.user.login;
-    return approvalTargets(c.body).map((target) => ({ login, target }));
+    const [login, at] = [c.user.login, Date.parse(c.updated_at)];
+    return approvalTargets(c.body).map((target) => ({ login, target, at }));
   });
+}
+
+/**
+ * A look in the hidden record: what a story looks like, and since when a report comment shows it
+ * (milliseconds), unknown until a report comment has carried it once.
+ */
+type Seen = { look: string; since?: number };
+/** The hidden record: the look of each changed story, by a hash of the story's key. */
+export type Looks = Map<string, Seen>;
+
+const storyHash = (key: string): string => createHash('sha256').update(String(key)).digest('hex').slice(0, 12);
+const LOOK = /^[0-9a-f]{16}$/;
+/** Whether the report says what a changed story looks like (reports of older versions do not). */
+export const hasLook = (i: ReportItem): boolean => typeof i.look === 'string' && LOOK.test(i.look);
+// Lines of the record: `<!-- storydiff-looks 1 <story>:<look>:<since> … -->`, where since is in
+// seconds, base 36, or `-` for "when this comment was last written". Only a whole line counts:
+// nothing from the report can start a line of the comment.
+const LOOKS_LINE = /^<!-- storydiff-looks 1 ([-0-9a-z: ]*) -->$/gm;
+const LOOKS_ENTRY = /^([0-9a-f]{12}):([0-9a-f]{16}):([0-9a-z]{1,9}|-)$/;
+/** Characters of record per line, so that a line fits in a comment with room to spare. */
+const LOOKS_CHUNK = 16000;
+
+/**
+ * The record that the report's own comments (reportComments()) carry. A story recorded twice was
+ * not recorded by this code, which writes each once: it is left out, so its look starts over.
+ */
+export function readLooks(own: GhComment[]): Looks {
+  const looks: Looks = new Map();
+  const twice = new Set<string>();
+  for (const c of own) {
+    const written = Date.parse(c.updated_at);
+    for (const [, entries] of (c.body ?? '').matchAll(LOOKS_LINE)) {
+      for (const entry of entries.split(' ')) {
+        const e = LOOKS_ENTRY.exec(entry);
+        const since = e && (e[3] === '-' ? written : parseInt(e[3], 36) * 1000);
+        if (!e || !Number.isFinite(since)) continue;
+        if (looks.has(e[1])) twice.add(e[1]);
+        looks.set(e[1], { look: e[2], since: since! });
+      }
+    }
+  }
+  for (const story of twice) looks.delete(story);
+  return looks;
+}
+
+/**
+ * The record for this report: each changed story with its look, which keeps the time it was
+ * first shown when it is the look on record, and has none yet when it is new.
+ */
+export function nextLooks(prev: Looks, items: ReportItem[]): Looks {
+  const next: Looks = new Map();
+  for (const i of items) {
+    if (i.status !== 'changed' || !hasLook(i)) continue;
+    const story = storyHash(i.key);
+    const seen = prev.get(story);
+    next.set(story, { look: i.look!, since: seen && seen.look === i.look ? seen.since : undefined });
+  }
+  return next;
+}
+
+/** The record as blocks for the comment: hidden lines of at most LOOKS_CHUNK characters. */
+export function looksBlocks(looks: Looks, chunk = LOOKS_CHUNK): string[] {
+  const lines: string[][] = [];
+  let size = Infinity;
+  for (const [story, { look, since }] of looks) {
+    const entry = `${story}:${look}:${since === undefined ? '-' : Math.floor(since / 1000).toString(36)}`;
+    if (size + entry.length + 1 > chunk) {
+      lines.push([]);
+      size = 0;
+    }
+    lines.at(-1)!.push(entry);
+    size += entry.length + 1;
+  }
+  return lines.map((entries) => `<!-- storydiff-looks 1 ${entries.join(' ')} -->\n`);
+}
+
+/** The approval lines that name a story: its component, or the story itself. */
+function naming(approvals: Approval[], i: ReportItem): Approval[] {
+  const targets = [norm(i.title), norm(`${i.title} › ${i.name}`)];
+  return approvals.filter((a) => targets.includes(a.target));
+}
+
+/**
+ * Whether a changed story is approved: an approval names it and was written after a report comment
+ * first showed its current look. The approvals must already be checked (canApprove).
+ */
+export function approvalCheck(approvals: Approval[], looks: Looks): Pick<RenderOptions, 'isApproved' | 'wasApproved'> {
+  return {
+    isApproved: (i) => {
+      const since = looks.get(storyHash(i.key))?.since;
+      return since !== undefined && naming(approvals, i).some((a) => a.at > since);
+    },
+    wasApproved: (i) => naming(approvals, i).length > 0,
+  };
 }
 
 /** What a part of the report holds: its blocks, after the head (part 1) and before the footer (the last). */
@@ -213,8 +319,12 @@ const url = (href: unknown): string =>
 const num = (n: unknown): number => (Number.isFinite(Number(n)) ? Number(n) : 0);
 
 export type RenderOptions = {
-  /** Approved components and stories, already normalized with norm(). */
-  approved: Set<string>;
+  /** Whether a changed story is approved for the look it has now (approvalCheck()). */
+  isApproved(i: ReportItem): boolean;
+  /** Whether an approval names a story that still needs one: it was for an earlier look. */
+  wasApproved?(i: ReportItem): boolean;
+  /** The hidden record of looks to carry for the next run (looksBlocks()). */
+  looks?: string[];
   /** The head commit, shown shortened in the summary line. */
   headSha?: string;
   /** How many "needs approval" stories start expanded. */
@@ -242,7 +352,7 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
     `${plain(i.title)} › ${plain(i.name)} · <i>${PLATFORM_LABEL[i.platform] ?? plain(i.platform)} · ${plain(i.theme)}</i>`;
   const tableRow = (i: ReportItem): string =>
     `| Before | After | Diff |\n| :--: | :--: | :--: |\n| ${img(i.images!.before!)} | ${img(i.images!.after!)} | ${img(i.images!.diff!)} |\n\n`;
-  const isApproved = (i: ReportItem): boolean => opts.approved.has(norm(i.title)) || opts.approved.has(norm(`${i.title} › ${i.name}`));
+  const isApproved = (i: ReportItem): boolean => opts.isApproved(i);
 
   const changed = items.filter((i) => i.status === 'changed');
   const added = items.filter((i) => i.status === 'added');
@@ -297,6 +407,7 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
       head += `> [!IMPORTANT]\n> ⛔ **${needs.length} visual ${noun} approval** before this PR can merge.\n\n`;
       head += `To approve, comment one line per item (\`approve changes <Component>\` covers all its variants):\n\n`;
       head += approvalList(comps);
+      head += `An approval covers the screenshots shown when it is written: a later change needs a new one.\n\n`;
     } else if (changed.length) {
       head += `✅ All ${changed.length} visual change${changed.length > 1 ? 's' : ''} approved.\n\n`;
     }
@@ -304,7 +415,8 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
     section(
       '### 🔴 Changed — needs approval',
       needs.map((i, idx) => {
-        const suffix = i.sizeChanged ? ' — size changed' : '';
+        const suffix =
+          (i.sizeChanged ? ' — size changed' : '') + (opts.wasApproved?.(i) ? ' — its approval is older than these screenshots' : '');
         const open = idx < maxOpen ? ' open' : '';
         return (
           `<details${open}>\n<summary><b>${titleOf(i)}</b>${suffix}</summary>\n\n` +
@@ -333,6 +445,7 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
     );
   }
   section(`### ♿ Accessibility <sub>(won't block)</sub>`, a11yBlocks(items, titleOf));
+  blocks.push(...(opts.looks ?? [])); // last, so a new look's time is that of the last part written
   const footer = `\n<sub>🤖 Storydiff · ${flavor.footer(platformNames)} · updates on every push. Approve with <code>approve changes &lt;Component&gt;</code>.</sub>`;
   const bodies = paginate({ head, blocks, footer }, { m, heading: flavor.heading, limit: opts.limit });
 
