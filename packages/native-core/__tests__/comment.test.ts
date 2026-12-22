@@ -246,6 +246,7 @@ test('renderComment: a failed capture blocks, whatever is approved', () => {
   assert.equal(r.description, '1 screenshot(s) could not be taken');
   assert.match(r.bodies[0], /⚠️ \*\*1\*\* not captured · 1 unchanged · `abcdef1`\n\n\*\*iOS:\*\* 1 not captured\n/);
   assert.match(r.bodies[0], /⛔ \*\*1 screenshot could not be taken\*\*/);
+  assert.doesNotMatch(r.bodies[0], /ignore-story-names/);
   assert.match(
     r.bodies[0],
     /### ⚠️ Not captured\n\n- <b>UI\/Chart › Default · <i>iOS · light<\/i><\/b>, on this PR: story did not render\n/,
@@ -262,6 +263,7 @@ test('renderComment: a failed capture blocks, whatever is approved', () => {
   assert.match(r.bodies[0], /\*\*iOS:\*\* 1 not captured · \*\*Android:\*\* 1 not captured/);
   assert.match(r.bodies[0], /, on this PR and its base: /);
   assert.match(r.bodies[0], /, on the base: /);
+  assert.match(r.bodies[0], /If a story always fails on the base, fix it there first, or skip it with `ignore-story-names`\./);
   assert.doesNotMatch(r.bodies[0], /No stories to compare/);
 
   // An approval covers changes, not a capture that failed.
