@@ -70,7 +70,8 @@ export function nativeOptions(args: Record<string, string | boolean>): NativeOpt
   return {
     device: text('device'),
     os: text('os'),
-    configPath,
+    // One spelling per folder: it is part of the name of the cached base.
+    configPath: path.normalize(configPath).replace(/[\\/]+$/, ''),
     startCommand: text('start-command') ?? DEFAULT_START_COMMAND,
     wsPort: port ? Number(port) : 0,
   };

@@ -64,7 +64,7 @@
       // of it before anything is installed. No code from npm, and none from lib.ts (it imports pngjs).
       "files": [
         "packages/cli/src/{evaluate,status,publish-attachments,report-check}.ts",
-        "packages/native-core/scripts/{evaluate,status,publish-attachments,comment,platforms,same-screen,report-check}.ts"
+        "packages/native-core/scripts/{evaluate,status,publish-attachments,comment,platforms,same-screen,a11y,report-check}.ts"
       ],
       "rules": {
         "no-restricted-imports": [

@@ -235,9 +235,13 @@ describe('evaluate.ts against the API', () => {
     });
 
     it('the accessibility results cannot be read', async () => {
-      await approve();
-      const report = JSON.stringify(reportOf([item({})])).replace('"look":', '"a11y":{"violations":[{}]},"look":');
-      await endsAsError(report, /report\.json: the accessibility results of "ios__ui-button--primary__light" cannot be read/);
+      const rule = { id: 'r', impact: null, help: 'h', helpUrl: 'u', nodes: [] };
+      for (const violations of [[{}], [{ ...rule, allTargets: 'x' }], [{ ...rule, allTargets: [1] }]]) {
+        await approve();
+        const a11y = JSON.stringify({ violations, newViolations: [], newNodes: 0 });
+        const report = JSON.stringify(reportOf([item({})])).replace('"look":', `"a11y":${a11y},"look":`);
+        await endsAsError(report, /report\.json: the accessibility results of "ios__ui-button--primary__light" cannot be read/);
+      }
     });
   });
 

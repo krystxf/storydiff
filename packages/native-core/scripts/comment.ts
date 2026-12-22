@@ -10,6 +10,7 @@
 
 import { createHash } from 'node:crypto';
 
+import { elementTargets } from './a11y.ts';
 import type { A11yRule } from './lib.ts';
 import { isPlatform, PLATFORM_LABEL, type Flavor } from './platforms.ts';
 import { isRecord, type CheckedError, type CheckedItem, type CheckedReport } from './report-check.ts';
@@ -502,7 +503,7 @@ export function renderComment(report: CheckedReport, flavor: Flavor, opts: Rende
 const NODES_SHOWN = 5;
 
 type Node = Pick<A11yRule['nodes'][number], 'target' | 'failureSummary'>;
-type Rule = Pick<A11yRule, 'id' | 'impact' | 'help' | 'helpUrl'> & { nodes: Node[] };
+type Rule = Pick<A11yRule, 'id' | 'impact' | 'help' | 'helpUrl' | 'allTargets'> & { nodes: Node[] };
 type A11y = { violations: Rule[]; newViolations: string[]; newNodes: number };
 
 const isString = (value: unknown): value is string => typeof value === 'string';
@@ -513,7 +514,8 @@ const isRule = (value: unknown): value is Rule =>
   isRecord(value) &&
   [value.id, value.help, value.helpUrl].every(isString) &&
   (value.impact === null || isString(value.impact)) &&
-  isListOf(value.nodes, isNode);
+  isListOf(value.nodes, isNode) &&
+  (value.allTargets === undefined || isListOf(value.allTargets, isString));
 const isA11y = (value: unknown): value is A11y =>
   isRecord(value) && isListOf(value.violations, isRule) && isListOf(value.newViolations, isString) && typeof value.newNodes === 'number';
 
@@ -529,14 +531,15 @@ function a11yBlocks(items: CheckedItem[], titleOf: (i: CheckedItem) => string): 
   const ordered = [...withIssues.filter((i) => i.a11y.newNodes), ...withIssues.filter((i) => !i.a11y.newNodes)];
   return ordered.map((i) => {
     const a11y = i.a11y;
-    const count = a11y.violations.reduce((n, r) => n + r.nodes.length, 0);
+    const count = a11y.violations.reduce((n, r) => n + elementTargets(r).length, 0);
     const rules = a11y.violations.map((r) => {
       const isNew = a11y.newViolations.includes(r.id);
       const nodes = r.nodes.slice(0, NODES_SHOWN).map((n) => {
         const target = n.target.map((t) => (Array.isArray(t) ? t.join(' ') : t)).join(' ');
         return `  - ${code(target)}: ${plain(n.failureSummary)}\n`;
       });
-      const more = r.nodes.length > NODES_SHOWN ? `  - and ${r.nodes.length - NODES_SHOWN} more\n` : '';
+      const rest = elementTargets(r).length - nodes.length;
+      const more = rest > 0 ? `  - and ${rest} more\n` : '';
       const help = /^https?:\/\//i.test(String(r.helpUrl)) ? `[${plain(r.help)}](${url(r.helpUrl)})` : plain(r.help);
       return `- ${isNew ? '**New** · ' : ''}${plain(r.impact ?? 'unknown')} · ${help} (${code(r.id)})\n${nodes.join('')}${more}`;
     });
