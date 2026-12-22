@@ -8,6 +8,9 @@
 //      STORYDIFF_WS_PORT        Storybook channel server port (default 7007); Metro gets a free port
 //                         through RCT_METRO_PORT
 //      STORYDIFF_READY_TIMEOUT  seconds to wait for Metro + the app to come up (default 600)
+//      STORYDIFF_APP_URL        open the app on this URL once Metro listens ("{port}" is Metro's port),
+//                         for a start command that does not open it (the storydiff CLI: Expo CLI
+//                         would pick the simulator itself)
 //      STORYDIFF_IGNORE_STORY_NAMES
 //
 // The start command runs with STORYBOOK_ENABLED=true (Metro swaps the app entry for Storybook),
@@ -91,7 +94,21 @@ function iosDriver(udid: string): Driver {
     async prepare() {},
     async resetApp() { await this.stopApp(); },
     async stopApp() { await simctl('terminate', udid, 'host.exp.Exponent').catch(() => {}); },
-    async openUrl(url) { await simctl('openurl', udid, url); },
+    // `simctl openurl` asks "Open in Expo Go?" on a simulator where nothing approved the exp scheme
+    // (Expo CLI approves it when it opens the app). Expo Go's launch argument needs no approval; the
+    // other arguments set its preferences for this launch only: no introduction to the developer
+    // menu (a newly installed Expo Go shows it over the story) and no floating tools button.
+    async openUrl(url) {
+      if (appUrl) {
+        await simctl(
+          'launch', '--terminate-running-process', udid, 'host.exp.Exponent',
+          '-EXDevMenuIsOnboardingFinished', 'YES', '-EXDevMenuShowFloatingActionButton', 'NO', '-EXDevMenuShowsAtLaunch', 'NO',
+          '--initialUrl', url,
+        );
+      } else {
+        await simctl('openurl', udid, url);
+      }
+    },
     async screenshot() {
       await simctl('io', udid, 'screenshot', '--type=png', shotFile);
       const buf = fs.readFileSync(shotFile);
@@ -214,6 +231,8 @@ await device.setAppearance(themes[0]);
 
 // A fresh Metro port per pass, so it never clashes with the previous pass's server shutting down.
 const metroPort = await freePort();
+const appUrl = process.env.STORYDIFF_APP_URL?.replaceAll('{port}', String(metroPort)) || null;
+let appOpened = !appUrl; // otherwise the start command opens the app
 
 const logFile = path.join(outDir, 'metro.log');
 const logFd = fs.openSync(logFile, 'w');
@@ -269,6 +288,7 @@ function lastLine(e: unknown): string {
 
 /** The URL the start command opened the app with (Expo CLI logs "› Opening <url> on <device>"). */
 function openedUrl(): string | null {
+  if (appUrl) return appOpened ? appUrl : null;
   const log = fs.readFileSync(logFile, 'utf8').replace(/\x1b\[[0-9;]*m/g, '');
   return log.match(/\u203A Opening (\S+) on /)?.[1] ?? null;
 }
@@ -342,6 +362,9 @@ try {
     let relaunches = 0;
     await waitFor('the app to connect and render a story', async () => {
       if (await selectStory(stories[0].id, 1)) return true;
+      if (appUrl && !appOpened && (await portInUse(metroPort))) {
+        await device.openUrl(appUrl).then(() => { appOpened = true; }, (e) => console.warn(`  ! opening the app failed (${lastLine(e)}); trying again`));
+      }
       const url = openedUrl();
       if (url && !reopenAt) reopenAt = Date.now() + RELAUNCH_AFTER_MS;
       if (url && relaunches < MAX_RELAUNCHES && Date.now() > reopenAt) {
