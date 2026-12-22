@@ -21,5 +21,6 @@ export const NoneCurrent: Story = {};
 export const FirstCurrent: Story = { args: { links: getLinks('Web') } };
 export const MiddleCurrent: Story = { args: { links: getLinks('Android') } };
 
-/** With no room for all of them, as on a phone. */
-export const Wrapped: Story = { ...MiddleCurrent, decorators: (Story) => <div className="max-w-90">{Story()}</div> };
+/** On a phone: the links are smaller, and there is no room for all of them in one row. The viewport is a phone's, not a
+ *  narrow wrapper, because the smaller links depend on it. */
+export const Wrapped: Story = { ...MiddleCurrent, globals: { viewport: { value: 'mobile1' } } };
