@@ -16,10 +16,10 @@ inputs:
     description: 'Comma-separated Storybook themes to capture (globals theme:<name>).'
     default: 'light,dark'
   min-diff-pixels:
-    description: 'Ignore diffs smaller than this many pixels.'
+    description: 'Ignore diffs smaller than this many pixels: a whole number, 0 or more. Another value fails the run.'
     default: '20'
   pixelmatch-threshold:
-    description: 'Per-pixel color sensitivity (0–1).'
+    description: 'Per-pixel color sensitivity, from 0 to 1. Another value fails the run.'
     default: '0.1'
   ignore-story-names:
     description: 'Comma-separated, case-insensitive story-name substrings to skip (composite stories).'
@@ -31,7 +31,7 @@ inputs:
     description: 'User token (PAT or OAuth) with repository push access; Actions GITHUB_TOKEN is unsupported for uploads.'
     required: true
   github-token:
-    description: 'Token with pull-requests:write, statuses:write, actions:read.'
+    description: 'Token with pull-requests:write, statuses:write, actions:read. It also reads whether the author of an approval has write access to the repository.'
     default: ${{ github.token }}
 
 runs:
