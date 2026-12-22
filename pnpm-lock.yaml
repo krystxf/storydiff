@@ -369,6 +369,12 @@ importers:
         specifier: ^8.4.5
         version: 8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
 
+  packages/cn:
+    dependencies:
+      clsx:
+        specifier: ^2.1.1
+        version: 2.1.1
+
   packages/native-core:
     dependencies:
       pixelmatch:
@@ -398,12 +404,9 @@ importers:
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
-      clsx:
-        specifier: ^2.1.1
-        version: 2.1.1
       cn:
-        specifier: link:./cn
-        version: link:cn
+        specifier: workspace:*
+        version: link:../cn
     devDependencies:
       '@storydiff/typescript-config':
         specifier: workspace:*

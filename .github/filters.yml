@@ -13,6 +13,7 @@ cli:
   - *shared
   - 'packages/cli/**'
   - 'packages/viewer/**'
+  - 'packages/cn/**'
   - 'packages/ui/**'
   - 'packages/native-core/**'
   - 'packages/typescript-config/**' # their tsconfig.json files extend it
@@ -41,6 +42,7 @@ native:
 storybook:
   - *shared
   - 'apps/storybook/**'
+  - 'packages/cn/**'
   - 'packages/ui/**'
   - 'packages/typescript-config/**' # its tsconfig.json extends it
   - 'package.json'

@@ -1,4 +1,4 @@
-// The package `cn` of this project, linked in ../package.json: shadcn/ui's components import cn from npm's package of
+// The package `cn` of this project, which packages/ui depends on: shadcn/ui's components import cn from npm's package of
 // that name, so one added with `shadcn add` gets this one, and nothing in it has to be changed.
 
 /** Joins class names, with conditions. NOTE: they are joined, not merged (merging is tailwind-merge or shadcn's cn package,

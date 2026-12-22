@@ -11,6 +11,9 @@
       "dependsOn": ["demo"],
       "outputs": ["dist/**", ".astro/**"]
     },
+    "@storydiff/ui#typecheck": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/typescript-config/*.json", "$TURBO_ROOT$/packages/cn/*"]
+    },
     "@storydiff/viewer#typecheck": {
       "inputs": [
         "src/**",
@@ -23,6 +26,7 @@
         "$TURBO_ROOT$/packages/cli/src/report-data.ts",
         "$TURBO_ROOT$/packages/cli/src/lib.ts",
         "$TURBO_ROOT$/packages/cli/src/review.ts",
+        "$TURBO_ROOT$/packages/cn/*",
         "$TURBO_ROOT$/packages/ui/**",
         "!$TURBO_ROOT$/packages/ui/{.turbo,node_modules}/**"
       ]
@@ -38,6 +42,7 @@
         "tsconfig.json",
         "package.json",
         "$TURBO_ROOT$/packages/typescript-config/*.json",
+        "$TURBO_ROOT$/packages/cn/*",
         "$TURBO_ROOT$/packages/ui/**",
         "!$TURBO_ROOT$/packages/ui/{.turbo,node_modules}/**"
       ],
@@ -86,16 +91,27 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/README.md",
         "$TURBO_ROOT$/actions/*/README.md",
+        "$TURBO_ROOT$/packages/cn/*",
         "$TURBO_ROOT$/packages/ui/**",
         "!$TURBO_ROOT$/packages/ui/{.turbo,node_modules}/**"
       ],
       "outputs": ["dist/**", ".astro/**"]
     },
     "@storydiff/storybook#typecheck": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/typescript-config/*.json", "$TURBO_ROOT$/packages/ui/**"]
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/typescript-config/*.json",
+        "$TURBO_ROOT$/packages/cn/*",
+        "$TURBO_ROOT$/packages/ui/**"
+      ]
     },
     "@storydiff/storybook#build": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/typescript-config/*.json", "$TURBO_ROOT$/packages/ui/**"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/typescript-config/*.json",
+        "$TURBO_ROOT$/packages/cn/*",
+        "$TURBO_ROOT$/packages/ui/**"
+      ],
       "outputs": ["storybook-static/**"]
     },
     "demo": {

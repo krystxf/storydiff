@@ -42,7 +42,7 @@ yes n | pnpm dlx shadcn@latest add alert-dialog
 ```
 
 `yes n` keeps our components: on macOS, where `button.tsx` is `Button.tsx`, the CLI asks to overwrite
-those the new one uses. Its imports of `cn` (`cn/`, not npm's package of that name) and of our components
+those the new one uses. Its imports of `cn` (`packages/cn`, not npm's package of that name) and of our components
 (`imports` in `package.json`) work as they are. By hand:
 
 1. On Linux, delete the files it wrote for components we have (`button.tsx`).
