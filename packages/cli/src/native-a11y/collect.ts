@@ -1,0 +1,55 @@
+// SPIKE. The host half of the probe: ask the app, over the React Native Storybook channel server
+// that capture already runs (STORYBOOK_WS_PORT), for the element tree of the story on screen.
+// The channel server relays every message to every other client, so a plain WebSocket client is
+// enough: no change to the server, the app's channel or capture's selection flow.
+// Needs a global WebSocket (Node >= 22).
+import { REQUEST_EVENT, RESULT_EVENT } from './probe.ts';
+import type { NativeTree } from './types.ts';
+
+export interface ProbeClient {
+  /** The tree of the story on screen; rejects when the app does not answer in time. */
+  tree(timeoutMs?: number): Promise<NativeTree>;
+  close(): void;
+}
+
+export async function connectProbe(wsUrl: string): Promise<ProbeClient> {
+  const ws = new WebSocket(wsUrl);
+  await new Promise<void>((resolve, reject) => {
+    ws.addEventListener('open', () => resolve(), { once: true });
+    ws.addEventListener('error', () => reject(new Error(`cannot connect to ${wsUrl}`)), { once: true });
+  });
+  const waiting = new Map<string, (msg: { tree?: NativeTree; error?: string }) => void>();
+  ws.addEventListener('message', (ev) => {
+    let msg: { type?: string; args?: unknown[] };
+    try {
+      msg = JSON.parse(String(ev.data));
+    } catch {
+      return;
+    }
+    if (msg.type !== RESULT_EVENT) return;
+    const reply = (msg.args?.[0] ?? {}) as { requestId?: string; tree?: NativeTree; error?: string };
+    if (reply.requestId) waiting.get(reply.requestId)?.(reply);
+  });
+  let n = 0;
+  return {
+    tree(timeoutMs = 5000) {
+      const requestId = `${Date.now()}-${n++}`;
+      return new Promise<NativeTree>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          waiting.delete(requestId);
+          reject(new Error(`the app did not answer ${REQUEST_EVENT} in ${timeoutMs} ms (is the decorator installed?)`));
+        }, timeoutMs);
+        waiting.set(requestId, (reply) => {
+          clearTimeout(timer);
+          waiting.delete(requestId);
+          if (reply.tree) resolve(reply.tree);
+          else reject(new Error(reply.error ?? 'empty answer'));
+        });
+        ws.send(JSON.stringify({ type: REQUEST_EVENT, args: [{ requestId }] }));
+      });
+    },
+    close() {
+      ws.close();
+    },
+  };
+}
