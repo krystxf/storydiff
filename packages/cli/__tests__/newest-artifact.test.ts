@@ -24,6 +24,10 @@ describe('newestArtifact', () => {
     assert.equal(newestArtifact(listed, 'storydiff-report.html', '2026-12-22T16:37:38Z')?.id, 17568144634);
   });
 
+  it('counts an upload made in the second the attempt started', () => {
+    assert.equal(newestArtifact(listed, 'storydiff-report.html', '2026-12-22T16:44:48Z')?.id, 17568144634);
+  });
+
   it('finds nothing when the attempt uploaded none, though an earlier one did', () => {
     assert.equal(newestArtifact(listed.slice(0, 2), 'storydiff-report.html', '2026-12-22T16:43:31Z'), undefined);
   });
