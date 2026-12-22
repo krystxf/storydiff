@@ -299,7 +299,12 @@ describe('stopped by a signal', () => {
 import { execFileSync } from 'node:child_process';
 const side = process.cwd().includes('storydiff-base-') ? 'base' : 'head';
 if (side === process.env.SLOW_SIDE) {
-  if (process.env.STUBBORN) process.on('SIGTERM', () => {});
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGQUIT']) {
+    process.on(signal, () => {
+      fs.writeFileSync(process.env.SLOW_BUILD_PID + '.signal', signal);
+      if (!process.env.STUBBORN) process.exit(1);
+    });
+  }
   fs.writeFileSync(process.env.SLOW_BUILD_PID, String(process.pid));
   setInterval(() => {}, 1000);
 } else execFileSync(process.execPath, ['build.ts'], { stdio: 'inherit' });
@@ -388,6 +393,10 @@ if (process.env.SLOW_SIDE === 'comparison' && /[\\\\/]diff\\.ts$/.test(process.a
         const status = await Promise.race([exited, new Promise((r) => setTimeout(() => r('still running after 30 s'), 30_000).unref())]);
         assert.equal(isRunning(buildPid), false, `what it started is still running\n${output}`);
         assert.equal(status, code, output);
+        if (side === 'base' || side === 'head') {
+          // Not SIGQUIT, which ends a program before it can clean up (Chromium's temporary profile).
+          assert.equal(fs.readFileSync(`${pidFile}.signal`, 'utf8'), signal === 'SIGQUIT' ? 'SIGTERM' : signal);
+        }
         assert.ok(output.includes(`stopped (${signal})`), output);
         assert.deepEqual(
           fs.readdirSync(isolated).filter((d) => d.startsWith('storydiff-base-')),

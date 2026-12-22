@@ -351,7 +351,8 @@ async function stopOnSignal(signal: StopSignal): Promise<void> {
     return;
   }
   const child = running;
-  if (child && signalTree(child, signal)) {
+  // SIGQUIT would end the capture before it closes the browser, whose temporary profile would stay.
+  if (child && signalTree(child, signal === 'SIGQUIT' ? 'SIGTERM' : signal)) {
     // The shell can end before the commands it ran: wait for all of them, or they would go on in a
     // checkout that is being removed.
     const deadline = Date.now() + STOP_TIMEOUT_MS;
