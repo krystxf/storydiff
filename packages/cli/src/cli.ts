@@ -76,6 +76,8 @@ Usage: storydiff [branch] [options]      (run where you build Storybook; for Rea
   --out <dir>             Work and output directory. Default: .storydiff
   --base-install <cmd>    Install dependencies in the base checkout with this command instead of
                           reusing your node_modules (use it when the base has different deps).
+                          Like the build command, it gets no keyboard input: a question it asks
+                          gets no answer, and npx installs a missing package without asking.
   --no-a11y               Skip the accessibility checks (axe-core on the web; for React Native, the
                           checks of the storydiffA11y decorator, which the app must include).
   --no-cache              Rebuild the base screenshots even if this commit was captured before.

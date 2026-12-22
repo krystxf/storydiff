@@ -169,6 +169,13 @@ describe('storydiff CLI', () => {
     assert.match(ok(cli('--help')).stdout, /Usage: storydiff \[branch\] \[options\]/);
   });
 
+  it('says in --help that commands get no keyboard input', () => {
+    assert.match(
+      ok(cli('--help')).stdout.replaceAll(/\s+/g, ' '),
+      /it gets no keyboard input: .* npx installs a missing package without asking\./,
+    );
+  });
+
   it('accepts every option that --help lists', () => {
     const help = ok(cli('--help')).stdout;
     const options = [...help.matchAll(/^ {2}--([a-z][a-z0-9-]*)( <[^>]+>)?/gm)].flatMap(([, name, value]) =>

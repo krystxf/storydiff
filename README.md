@@ -180,6 +180,9 @@ come from the base commit, not from your working tree. Pass `--base-install` whe
 other dependencies, or when it uses a workspace package whose build output is not committed (a
 warning names it): `--base-install "pnpm install --frozen-lockfile && pnpm -r build"`.
 
+The build and `--base-install` commands get no keyboard input. A question they ask gets no answer,
+and `npx` installs a missing package without asking.
+
 Base screenshots are kept in `.storydiff/cache`, so later runs only rebuild your working tree. They
 are used again as long as everything that decides them is the same: the commit, the folder you run
 in, `--build-command`, `--static-dir`, `--themes`, `--ignore-story-names`, `--no-a11y`,
