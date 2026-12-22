@@ -1,6 +1,6 @@
 // The "Screenshot & diff" step of action.yml: that it builds the head and the base commit with the
 // same local changes, and leaves the workspace on the head however it ends. Runs the step's own shell
-// script in a throwaway repository, with stand-ins for capture.ts and diff.ts that note what they saw.
+// scripts in a throwaway repository, with stand-ins for capture.ts and diff.ts that note what they saw.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -38,6 +38,9 @@ const commit = execSync('git log -1 --format=%s', { encoding: 'utf8' }).trim();
 fs.appendFileSync(${JSON.stringify(path.join(dir, 'calls'))}, \`${script} \${out} on \${commit}: \${fs.readFileSync('static.txt', 'utf8')}\`);
 `;
   for (const script of ['capture', 'diff']) fs.writeFileSync(path.join(action, 'src', `${script}.ts`), stub(script));
+
+  const script = 'capture-head-and-base.sh';
+  fs.copyFileSync(path.join(root, 'src', script), path.join(action, 'src', script));
 
   const git = gitIn(app);
   const write = (file: string, text: string): void => fs.writeFileSync(path.join(app, file), text);
