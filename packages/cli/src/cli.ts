@@ -93,6 +93,9 @@ Usage: storydiff [branch] [options]      (run where you build Storybook; for Rea
                           gets no answer, and npx installs a missing package without asking.
   --no-a11y               Skip the accessibility checks (axe-core on the web; for React Native, the
                           checks of the storydiffA11y decorator, which the app must include).
+  --no-unchanged-screenshots
+                          React Native: leave the screenshots of unchanged stories out of the
+                          report, which makes it smaller.
   --no-cache              Rebuild the base screenshots even if this commit was captured before.
   --no-open               Do not open the report in the browser.
   --fail-on-changes       Exit with code 1 when a story changed, was added or removed, or could not be
@@ -780,8 +783,11 @@ const captureInfo = {
   ...(device && { device: { name: device.name, os: device.os, udid: device.udid, scale: device.scale } }),
   ...(a11yNote && { a11yNote }),
 };
-if (!(await script('diff', ['--base', baseDir, '--head', headDir, '--out', madeDir], { STORYDIFF_CAPTURE: JSON.stringify(captureInfo) })))
-  fail('Diffing failed.');
+const diffEnv = {
+  STORYDIFF_CAPTURE: JSON.stringify(captureInfo),
+  STORYDIFF_UNCHANGED_SCREENSHOTS: args['no-unchanged-screenshots'] ? '' : '1',
+};
+if (!(await script('diff', ['--base', baseDir, '--head', headDir, '--out', madeDir], diffEnv))) fail('Diffing failed.');
 const reportJson = path.join(outDir, 'report.json');
 const reportHtml = path.join(outDir, 'storydiff-report.html');
 const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']) ?? 'HEAD';

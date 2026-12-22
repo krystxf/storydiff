@@ -1,0 +1,97 @@
+// Which unchanged stories keep a screenshot in diff.ts, and what the HTML report makes of it.
+
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { before, describe, it } from 'node:test';
+
+import { PNG } from 'pngjs';
+
+import type { ManifestEntry, Report, ReportItem } from '../src/lib.ts';
+import type { ReportData } from '../src/report-data.ts';
+import { ok, script, tempDir } from './helpers.ts';
+
+const tmp = tempDir('storydiff-unchanged-');
+
+const VIOLATION = {
+  id: 'native-name',
+  impact: 'serious' as const,
+  help: 'Elements must have a name',
+  helpUrl: '',
+  nodes: [{ target: ['button'], html: '', failureSummary: '' }],
+};
+
+/** The captures of one side: a plain story, one with a snapshot (web) and one with accessibility issues. */
+function captures(side: string): string {
+  const dir = path.join(tmp, side);
+  fs.mkdirSync(dir, { recursive: true });
+  const png = new PNG({ width: 8, height: 8 });
+  png.data.fill(255);
+  const entry = (name: string, extra: Partial<ManifestEntry> = {}): ManifestEntry => {
+    fs.writeFileSync(path.join(dir, `${name}.png`), PNG.sync.write(png));
+    return { id: `ui--${name}`, title: 'UI', name, theme: 'light', file: `${name}.png`, ...extra };
+  };
+  fs.writeFileSync(path.join(dir, 'web.snapshot.json'), JSON.stringify({ html: '<p>web</p>', css: [], w: 8, h: 8 }));
+  const manifest = [
+    entry('plain'),
+    entry('web', { snapshot: 'web.snapshot.json' }),
+    entry('issues', { a11y: { violations: [VIOLATION], incomplete: [] } }),
+  ];
+  fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(manifest));
+  return dir;
+}
+
+function diff(name: string, env: NodeJS.ProcessEnv): { out: string; items: Map<string, ReportItem> } {
+  const out = path.join(tmp, name);
+  ok(
+    script('diff.ts', ['--base', captures('base'), '--head', captures('head'), '--out', out], tmp, {
+      STORYDIFF_UNCHANGED_SCREENSHOTS: undefined,
+      ...env,
+    }),
+  );
+  const report = JSON.parse(fs.readFileSync(path.join(out, 'report.json'), 'utf8')) as Report;
+  assert.equal(report.totals.unchanged, 3);
+  return { out, items: new Map(report.items.map((i) => [i.name, i])) };
+}
+
+const pngs = (dir: string): string[] => fs.readdirSync(dir).filter((f) => f.endsWith('.png'));
+
+describe('screenshots of unchanged stories', () => {
+  let kept: ReturnType<typeof diff>;
+  before(() => {
+    kept = diff('kept', { STORYDIFF_UNCHANGED_SCREENSHOTS: '1' });
+  });
+
+  it('keeps one image, the head screenshot, of a story without a snapshot', () => {
+    assert.deepEqual(kept.items.get('plain')!.images, { after: 'ui--plain__light.after.png' });
+    assert.ok(fs.existsSync(path.join(kept.out, 'ui--plain__light.after.png')));
+  });
+
+  it('keeps no image of a story that has its snapshot (web)', () => {
+    assert.equal(kept.items.get('web')!.images, undefined);
+    assert.ok(kept.items.get('web')!.snapshots?.after);
+    assert.deepEqual(pngs(kept.out).toSorted(), ['ui--issues__light.after.png', 'ui--plain__light.after.png']);
+  });
+
+  it('keeps none unless asked to, as in the actions, except to outline accessibility issues on', () => {
+    for (const env of [{}, { STORYDIFF_UNCHANGED_SCREENSHOTS: '' }]) {
+      const { out, items } = diff(`off-${Object.keys(env).length}`, env);
+      assert.equal(items.get('plain')!.images, undefined);
+      assert.deepEqual(pngs(out), ['ui--issues__light.after.png']);
+    }
+  });
+
+  it('puts the screenshot into the report without a look, so there is nothing to approve', () => {
+    const html = path.join(kept.out, 'report.html');
+    ok(
+      script('html-report.ts', ['--report', path.join(kept.out, 'report.json'), '--out', html], tmp, {
+        STORYDIFF_REVIEW_TOKEN: 'token',
+      }),
+    );
+    const data = JSON.parse(/id="report-data"[^>]*>([^]*?)<\/script>/.exec(fs.readFileSync(html, 'utf8'))![1]) as ReportData;
+    const plain = data.items.find((i) => i.name === 'plain')!;
+    assert.match(plain.images!.after!.src, /^data:image\/(png|webp);base64,/);
+    assert.equal(plain.look, undefined);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(kept.out, 'review.json'), 'utf8')), { items: [] });
+  });
+});

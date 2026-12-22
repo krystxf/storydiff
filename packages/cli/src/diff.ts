@@ -6,6 +6,8 @@
 //      and anything else that is not a number in range stops the diff
 //      STORYDIFF_CAPTURE (JSON, from the CLI: the platform, and the device of a React Native run and
 //                         why its stories have no accessibility results)
+//      STORYDIFF_UNCHANGED_SCREENSHOTS=1 (the CLI, unless --no-unchanged-screenshots) keeps the head
+//      screenshot of an unchanged story that has no snapshot; the actions leave it unset
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -52,6 +54,7 @@ try {
   process.exit(1);
 }
 ensureDir(outDir);
+const keepsUnchanged = process.env.STORYDIFF_UNCHANGED_SCREENSHOTS === '1';
 
 const baseAll = readJson<ManifestEntry[]>(path.join(baseDir, 'manifest.json'));
 const headAll = readJson<ManifestEntry[]>(path.join(headDir, 'manifest.json'));
@@ -172,10 +175,11 @@ for (const k of keys) {
     });
   } else {
     // No images, which is the size saved; the snapshot is small (its CSS is shared) and lets the report show the story.
-    // Without a snapshot (React Native), a story with accessibility issues keeps its screenshot, to outline them on.
+    // Without a snapshot (React Native) only a screenshot can show it: the head's, if asked for, and always for a
+    // story with accessibility issues, to outline them on.
     const snapshots = snapshotsOf(slug, undefined, h);
     let images: { images?: { after: string } } = {};
-    if (!snapshots.snapshots && h!.a11y?.violations.length) {
+    if (!snapshots.snapshots && (keepsUnchanged || h!.a11y?.violations.length)) {
       images = { images: { after: `${slug}.after.png` } };
       fs.copyFileSync(path.join(headDir, h!.file!), path.join(outDir, images.images!.after));
     }

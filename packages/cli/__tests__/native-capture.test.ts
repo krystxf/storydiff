@@ -14,6 +14,7 @@ import { describe, it } from 'node:test';
 
 import { PNG } from 'pngjs';
 
+import type { Report } from '../src/lib.ts';
 import { captureNative, nativeCaptureFailure } from '../src/native/run.ts';
 import type { FakeScenario } from './fixture/fake-expo.ts';
 import { gitIn, isRunning, root, tempDir, type Result } from './helpers.ts';
@@ -527,6 +528,23 @@ setInterval(() => {}, 1000);`,
     const [same, ...others] = await Promise.all([again([]), ...runs.map(([, ...run]) => again(...run))]);
     assert.match(same.stdout, REUSED);
     others.forEach((other, i) => assert.doesNotMatch(other.stdout, REUSED, runs[i][0]));
+  });
+
+  it('keeps a screenshot of each unchanged story, unless --no-unchanged-screenshots', async () => {
+    for (const [args, images] of [
+      [[], stories.map((s) => ({ after: `${s.id}__light.after.png` }))],
+      [['--no-unchanged-screenshots'], stories.map(() => undefined)],
+    ] as const) {
+      const dev = await project();
+      const r = await storydiff(dev, [...args], { STORYDIFF_UNCHANGED_SCREENSHOTS: 'inherited' });
+      assert.equal(r.status, 0, log(r));
+      const report = JSON.parse(fs.readFileSync(path.join(dev.app, '.storydiff', 'out', 'report.json'), 'utf8')) as Report;
+      assert.equal(report.totals.unchanged, stories.length);
+      assert.deepEqual(
+        report.items.map((i) => i.images),
+        images,
+      );
+    }
   });
 
   it('says that the stories it could not capture are not compared, and lists them', async () => {

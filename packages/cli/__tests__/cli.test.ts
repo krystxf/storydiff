@@ -55,6 +55,11 @@ describe('storydiff CLI', () => {
     assert.ok(r.stdout.includes(SUMMARY), r.stdout);
     const report = JSON.parse(fs.readFileSync(path.join(app, '.storydiff', 'out', 'report.json'), 'utf8')) as Report;
     assert.deepEqual(report.totals, { changed: 5, added: 2, removed: 2, unchanged: 5 });
+    // A web story is shown from its snapshot: no screenshot is kept for it.
+    assert.deepEqual(
+      report.items.filter((i) => i.status === 'unchanged' && i.images),
+      [],
+    );
     const html = fs.readFileSync(path.join(app, '.storydiff', 'out', 'storydiff-report.html'), 'utf8');
     assert.match(html, /"label":"working tree \(feature\) vs main @ [0-9a-f]{7}"/);
   });
