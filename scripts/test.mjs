@@ -7,6 +7,7 @@
 // --skip is for tests with a script of their own, such as test:native, which boots a simulator.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 const SKIP = '--skip=';
@@ -30,6 +31,13 @@ const options = args.filter((a) => !a.startsWith(SKIP));
 const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', '--test', ...options, ...files], {
   stdio: 'inherit',
 });
-// A SIGTERM sent to this script alone would otherwise leave the tests running.
-process.on('SIGTERM', () => child.kill('SIGTERM'));
-child.on('exit', (code) => process.exit(code ?? 1));
+// A signal sent to this script alone would otherwise leave the tests running. The runner always gets
+// SIGTERM: on the others it would not stop its tests.
+let stopped;
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.on(signal, () => {
+    stopped = signal;
+    child.kill('SIGTERM');
+  });
+}
+child.on('exit', (code) => process.exit(stopped ? 128 + os.constants.signals[stopped] : (code ?? 1)));

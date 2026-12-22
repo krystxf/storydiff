@@ -63,37 +63,43 @@ describe('the test script of the packages', () => {
     assert.match(r.output, /# pass 1\n/);
   });
 
-  it('takes the tests down with it on SIGTERM', async () => {
-    const pids = path.join(tmp, 'pids');
-    const slow = `import fs from 'node:fs'; import { it } from 'node:test';
+  for (const [signal, status] of [
+    ['SIGINT', 130],
+    ['SIGTERM', 143],
+    ['SIGHUP', 129],
+  ] as const) {
+    it(`takes the tests down with it on ${signal}`, async () => {
+      const pids = path.join(tmp, `pids-${signal}`);
+      const slow = `import fs from 'node:fs'; import { it } from 'node:test';
       it('waits', () => {
         fs.writeFileSync(${JSON.stringify(pids)}, JSON.stringify([process.ppid, process.pid]));
         return new Promise((resolve) => setTimeout(resolve, 30_000));
       });`;
-    const dir = testPackage('terminated', { 'slow.test.ts': slow });
-    const child = spawn(process.execPath, [script], { cwd: dir, env, stdio: 'ignore' });
-    const exited = once(child, 'exit');
-    const alive = (pid: number) => {
+      const dir = testPackage(`stopped-by-${signal}`, { 'slow.test.ts': slow });
+      const child = spawn(process.execPath, [script], { cwd: dir, env, stdio: 'ignore' });
+      const exited = once(child, 'exit');
+      const alive = (pid: number) => {
+        try {
+          return process.kill(pid, 0);
+        } catch {
+          return false;
+        }
+      };
+      let started: number[] = [];
       try {
-        return process.kill(pid, 0);
-      } catch {
-        return false;
+        while (!started.length) {
+          assert.equal(child.exitCode, null);
+          await sleep(50);
+          if (fs.existsSync(pids) && fs.statSync(pids).size) started = JSON.parse(fs.readFileSync(pids, 'utf8'));
+        }
+        child.kill(signal);
+        assert.deepEqual(await exited, [status, null]);
+        for (let i = 0; i < 100 && started.some(alive); i++) await sleep(50);
+        assert.deepEqual(started.filter(alive), []);
+      } finally {
+        child.kill();
+        for (const pid of started.filter(alive)) process.kill(pid);
       }
-    };
-    let started: number[] = [];
-    try {
-      while (!started.length) {
-        assert.equal(child.exitCode, null);
-        await sleep(50);
-        if (fs.existsSync(pids) && fs.statSync(pids).size) started = JSON.parse(fs.readFileSync(pids, 'utf8'));
-      }
-      child.kill('SIGTERM');
-      assert.deepEqual(await exited, [1, null]);
-      for (let i = 0; i < 100 && started.some(alive); i++) await sleep(50);
-      assert.deepEqual(started.filter(alive), []);
-    } finally {
-      child.kill();
-      for (const pid of started.filter(alive)) process.kill(pid);
-    }
-  });
+    });
+  }
 });
