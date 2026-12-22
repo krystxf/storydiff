@@ -8,7 +8,7 @@
 // "approved": the CLI's server keeps the decisions (features/review/api/reviewClient.ts), a story
 // is decided as a whole in all its themes, and `review` holds the state of that conversation.
 import { createStore } from '../lib/createStore.ts';
-import { getStored, getStoredSet, setStored } from '../lib/storage.ts';
+import { getStored, getStoredKey, getStoredSet, setStored, updateStoredSet } from '../lib/storage.ts';
 import {
   STATUSES,
   createModel,
@@ -319,12 +319,16 @@ export const isDiffShown = (state: ViewerState, item: Item | null): boolean => h
 // ---- opening stories -----------------------------------------------------------------------------
 
 const setCollapsedPaths = (paths: readonly string[], isCollapsedNow: boolean): void => {
-  const collapsed = new Set(get().collapsed);
-  // NOTE: newest last, so that the oldest drop off the front.
-  paths.forEach((path) => collapsed.delete(path));
-  if (isCollapsedNow) paths.forEach((path) => collapsed.add(path));
-  setStored(collapsedKey, JSON.stringify([...collapsed].slice(-KEPT_COLLAPSED)));
-  set({ collapsed });
+  const { list } = updateStoredSet(collapsedKey, {
+    fallback: get().collapsed,
+    keep: KEPT_COLLAPSED,
+    update: (collapsed) => {
+      // NOTE: newest last, so that the oldest drop off the front.
+      paths.forEach((path) => collapsed.delete(path));
+      if (isCollapsedNow) paths.forEach((path) => collapsed.add(path));
+    },
+  });
+  set({ collapsed: list });
 };
 
 /** Show a capture. The view goes back to its base (Fit or 100%) and the accessibility outlines start over. */
@@ -419,9 +423,17 @@ export const revealFolder = (path: readonly string[]): void => {
 
 // ---- marks and decisions --------------------------------------------------------------------------
 
-const saveViewed = (viewed: ReadonlySet<string>): void => {
-  // NOTE: newest last; old reports' marks drop off the front.
-  set({ viewed, canKeepViewed: setStored('viewed', JSON.stringify([...viewed].slice(-3000))) });
+/** Change the viewed marks; newest last, so that old reports' marks drop off the front. */
+const updateViewed = (update: (viewed: Set<string>) => void): void => {
+  const { list, isSaved } = updateStoredSet('viewed', { fallback: get().viewed, keep: 3000, update });
+  set({ viewed: list, canKeepViewed: isSaved });
+};
+
+/** Another tab changed what this one shows from storage: the viewed marks (in a file) or the collapsed sections. */
+export const syncFromStorage = (event: StorageEvent): void => {
+  const key = getStoredKey(event);
+  if (key === 'viewed' && !get().review) set({ viewed: getStoredSet('viewed') });
+  if (key === collapsedKey) set({ collapsed: getStoredSet(collapsedKey) });
 };
 
 type ReviewSender = (endpoint: string, body?: object) => void;
@@ -451,11 +463,12 @@ const setViewed = (item: Item | null, isOn: boolean): void => {
     if (isOn && isOpenStory(item)) goToNextUndecided();
     return;
   }
-  if (!item.look) return;
-  const viewed = new Set(get().viewed);
-  viewed.delete(item.look);
-  if (isOn) viewed.add(item.look);
-  saveViewed(viewed);
+  const { look } = item;
+  if (!look) return;
+  updateViewed((viewed) => {
+    viewed.delete(look);
+    if (isOn) viewed.add(look);
+  });
 };
 /** V: approve the open story or withdraw its approval (in a review); mark the capture on screen (in a file). */
 export const toggleViewed = (): void => {
@@ -464,8 +477,7 @@ export const toggleViewed = (): void => {
   setViewed(item, state.review ? getStoryState(state, item) !== 'approved' : !(item && isViewed(state, item)));
 };
 export const clearViewed = (): void => {
-  const looks = new Set(model.visual.map((item) => item.look));
-  saveViewed(new Set([...get().viewed].filter((look) => !looks.has(look))));
+  updateViewed((viewed) => model.visual.forEach((item) => item.look && viewed.delete(item.look)));
 };
 
 const sortByTheme = (items: readonly Item[]): Item[] =>

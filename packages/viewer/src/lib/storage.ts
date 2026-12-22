@@ -33,3 +33,19 @@ export const getStoredSet = (key: string): Set<string> => {
     return new Set();
   }
 };
+
+/** Change a stored list from what is stored now (another tab may have changed it since this page read it), or
+ *  from `fallback` when nothing is; newest last, and only the last `keep`. Returns the list and whether it was
+ *  saved. */
+export const updateStoredSet = (
+  key: string,
+  { fallback, keep, update }: { fallback: ReadonlySet<string>; keep: number; update: (list: Set<string>) => void },
+): { list: Set<string>; isSaved: boolean } => {
+  const list = getStored(key) === null ? new Set(fallback) : getStoredSet(key);
+  update(list);
+  const kept = [...list].slice(-keep);
+  return { list: new Set(kept), isSaved: setStored(key, JSON.stringify(kept)) };
+};
+
+/** The key of a `storage` event, as the viewer names it (without the prefix); null for another page's key. */
+export const getStoredKey = (event: StorageEvent): string | null => (event.key?.startsWith(PREFIX) ? event.key.slice(PREFIX.length) : null);

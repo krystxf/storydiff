@@ -353,6 +353,36 @@ describe('HTML report viewer', () => {
       await page.locator('#clear-viewed').click();
     });
 
+    it('keeps the marks and the collapsed sections of the same report open in two tabs', async () => {
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const [one, two] = [await context.newPage(), await context.newPage()];
+      await one.goto(`file://${file}#button--primary__dark`);
+      await two.goto(`file://${file}#card--default__light`);
+      await one.keyboard.press('v');
+      await two.keyboard.press('v'); // the other tab has not reloaded since the first mark
+      // NOTE: the other tab hears of a change a moment later.
+      const progress = (tab: Page, want: string): Promise<unknown> =>
+        tab.waitForFunction((t) => document.querySelector('#progress-text')?.textContent === t, want, { timeout: 2000 });
+      await progress(two, '2 of 9 viewed');
+      await progress(one, '2 of 9 viewed'); // it shows the other tab's mark too
+      await one.locator('.group-toggle[data-title="UI/Badge"]').click();
+      await two.locator('.group-toggle[data-title="UI/Switch"]').click();
+      for (const tab of [one, two]) {
+        await tab.waitForFunction(
+          () =>
+            document.querySelectorAll('.group-toggle[data-title="UI/Badge"], .group-toggle[data-title="UI/Switch"]').length === 2 &&
+            [...document.querySelectorAll('.group-toggle[data-title="UI/Badge"], .group-toggle[data-title="UI/Switch"]')].every(
+              (el) => el.getAttribute('aria-expanded') === 'false',
+            ),
+          null,
+          { timeout: 2000 },
+        );
+      }
+      await one.reload();
+      await progress(one, '2 of 9 viewed');
+      await context.close();
+    });
+
     it('marks stories as viewed, for this browser only', async () => {
       await page.goto(`file://${file}`);
       await page.reload();
