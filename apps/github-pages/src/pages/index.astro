@@ -1,15 +1,15 @@
 ---
 import { ButtonLink, Kbd } from '@storydiff/ui/react';
-import { StepCard, Terminal } from '@storydiff/ui/react/site';
+import { PlatformTile, StepCard, Terminal } from '@storydiff/ui/react/site';
 import type { ShapeName } from '@storydiff/ui/shapes.ts';
 
 import Hero from '../components/Hero.astro';
-import PlatformTile from '../components/PlatformTile.astro';
 import SampleReport from '../components/SampleReport.astro';
 import Section from '../components/Section.astro';
 import Base from '../layouts/Base.astro';
 import { LINK_CLASSES } from '../lib/classes';
 import { docs } from '../lib/docs';
+import { platformLogos } from '../lib/icons';
 import { BASE_PATH } from '../lib/paths';
 
 // The shape behind each platform's logo, tile by tile.
@@ -84,7 +84,13 @@ const schema = {
         .filter((doc) => doc.isPlatform)
         .map((doc, index) => (
           <li class="grid">
-            <PlatformTile doc={doc} shape={platformShapes[index]} />
+            <PlatformTile
+              href={`${BASE_PATH}/docs/${doc.slug}/`}
+              title={doc.title}
+              summary={doc.summary}
+              logo={platformLogos[doc.slug]}
+              shape={platformShapes[index]}
+            />
           </li>
         ))}
     </ul>
