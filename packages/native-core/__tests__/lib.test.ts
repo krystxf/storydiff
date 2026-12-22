@@ -46,6 +46,7 @@ test('storyKey: keys of ASCII ids are what they always were, other ids get a key
 
   assert.notEqual(storyKey('ios', 'ボタン--primary', 'light'), storyKey('ios', 'カード--primary', 'light'));
   assert.match(storyKey('ios', 'ボタン--primary', 'light'), /^ios__-----primary_[0-9a-f]{8}__light$/);
+  assert.match(safeId('x'.repeat(201)), /^x{180}_[0-9a-f]{8}$/); // a file name has 255 bytes at most
 });
 
 test('pad: top-left aligned on a transparent canvas', () => {
