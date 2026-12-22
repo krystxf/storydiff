@@ -2,7 +2,9 @@
   "$schema": "https://turborepo.com/schema.json",
   "tasks": {
     "typecheck": {},
-    "test": {},
+    "test": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/test.mjs"]
+    },
     "build": {
       "dependsOn": ["demo"],
       "outputs": ["dist/**", ".astro/**"]
@@ -22,7 +24,7 @@
       ]
     },
     "@storydiff/viewer#test": {
-      "inputs": ["src/**", "__tests__/**", "package.json"]
+      "inputs": ["src/**", "__tests__/**", "package.json", "$TURBO_ROOT$/scripts/test.mjs"]
     },
     "@storydiff/viewer#build": {
       "inputs": ["src/**", "report.html", "vite.config.ts", "package.json", "$TURBO_ROOT$/packages/ui/**"],
@@ -36,10 +38,11 @@
       "inputs": [
         "src/**",
         "viewer/**",
-        "__tests__/*.ts",
+        "__tests__/**/*.ts",
         "__tests__/fixture/**",
         "tsconfig*.json",
         "package.json",
+        "$TURBO_ROOT$/scripts/test.mjs",
         "$TURBO_ROOT$/packages/ui/shapes.ts",
         "$TURBO_ROOT$/actions/react-native/scripts/**",
         "$TURBO_ROOT$/packages/native-core/scripts/**"
