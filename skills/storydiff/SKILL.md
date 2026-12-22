@@ -64,7 +64,7 @@ For React Native stories (`platform` is `react-native`), `a11y` has the same sha
 
 ## Failure cases
 
-- Nothing changed (`changed`, `added` and `removed` are all 0, and `errors` is empty): say so and continue.
+- Nothing changed (`changed`, `added` and `removed` are all 0, and `errors` is empty): say so and continue. Pass on `warnings` first: a base built with other dependencies, for example, was not really compared.
 - The build fails: show the build error, fix it, rerun. If only the base build fails, its dependencies differ or a workspace package must be built first: rerun with `--base-install "<command that installs and builds>"`.
 - No browser can open: rerun with `--no-open` and give the user the URL.
 - React Native: the error names the fix (not macOS, Xcode missing, the simulator named with `--device` does not exist and which ones do, no `.rnstorybook` folder, Expo Go could not be downloaded). Do not install simulators or runtimes yourself: tell the user. If the capture itself failed, read the Metro log whose path the error gives.
@@ -77,7 +77,7 @@ Stdout (trimmed) after the user rejected one story:
 ```json
 { "version": 1, "totals": { "changed": 4, "added": 0, "removed": 0, "unchanged": 40 },
   "changes": [ { "key": "ui-button--primary__dark", "title": "UI/Button", "name": "Primary", "theme": "dark",
-                 "images": { "after": "/repo/.storydiff/reviews/2026-12-22T14-01-22-4711/out/ui-button--primary__dark.after.png", "diff": "/repo/.storydiff/reviews/2026-12-22T14-01-22-4711/out/ui-button--primary__dark.diff.png" } },
+                 "images": { "after": "/repo/.storydiff/reviews/2026-12-22T14-01-22-4711/ui-button--primary__dark.after.png", "diff": "/repo/.storydiff/reviews/2026-12-22T14-01-22-4711/ui-button--primary__dark.diff.png" } },
                { "key": "ui-button--primary__light", "title": "UI/Button", "name": "Primary", "theme": "light", "images": { } } ],
   "review": { "result": "rejected",
               "stories": { "approved": ["ui-card--default"],

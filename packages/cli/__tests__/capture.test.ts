@@ -3,11 +3,19 @@
 //   npm test        (needs Chromium: npx playwright install chromium)
 
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { describe, it } from 'node:test';
+import { after, before, describe, it } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 
+import { PNG } from 'pngjs';
+
+import { safeId as nativeSafeId, storyKey as nativeStoryKey } from '../../native-core/scripts/story-key.ts';
 import { readJson, readPng, safeId, storyKey, type ManifestEntry, type Report } from '../src/lib.ts';
-import { buildStorybook, ok, script, tempDir, type FixtureStory } from './helpers.ts';
+import { buildStorybook, ok, root, script, tempDir, type FixtureStory } from './helpers.ts';
 
 const tmp = tempDir('storydiff-capture-');
 const manifestOf = (dir: string): ManifestEntry[] => readJson<ManifestEntry[]>(path.join(dir, 'manifest.json'));
@@ -19,6 +27,7 @@ describe('story ids that are not filename-safe', () => {
     { id: 'ボタン--primary', title: 'UI/ボタン', name: 'Primary', width: 100, height: 20, color: '#ff0000' },
     { id: 'カード--primary', title: 'UI/カード', name: 'Primary', width: 100, height: 20, color: '#00ff00' },
     { id: 'button--primary', title: 'UI/Button', name: 'Primary', width: 100, height: 20, color: '#0000ff' },
+    { id: `${'long-'.repeat(60)}-story`, title: 'UI/Long', name: 'Story', width: 100, height: 20, color: '#ffffff' },
   ];
 
   it('keeps ids that are safe already, and tells apart the others', () => {
@@ -27,6 +36,38 @@ describe('story ids that are not filename-safe', () => {
     assert.notEqual(safeId('ボタン--primary'), safeId('カード--primary'));
     assert.equal(safeId('ボタン--primary'), safeId('ボタン--primary'));
     assert.match(safeId('ボタン--primary'), /^-----primary_[0-9a-f]{8}$/);
+    const long = 'a'.repeat(200);
+    assert.equal(safeId(long), long);
+    assert.match(safeId(`${long}b`), /^a{180}_[0-9a-f]{8}$/);
+    assert.notEqual(safeId(`${long}b`), safeId(`${long}c`));
+  });
+
+  it('names them the same in native-core, which has its own copy of safeId()', () => {
+    // The React Native capture and the native diff name files with the copy, the CLI's diff with this one.
+    const ids = [
+      'button--primary',
+      'Button--Primary',
+      'BUTTON--primary',
+      'v1.0_beta--a-b',
+      'ボタン--primary',
+      'カード--primary',
+      '按钮--默认',
+      '🙂--primary',
+      '👩‍👩‍👧--family',
+      'é--composed',
+      'e\u0301--decomposed',
+      'ui/button--primary',
+      '../up--one',
+      'with space--a b',
+      `${'long-'.repeat(60)}--name`,
+      `${'ボ'.repeat(300)}--name`,
+      '',
+    ];
+    for (const id of ids) {
+      assert.equal(nativeSafeId(id), safeId(id), id);
+      for (const theme of ['light', 'dark']) assert.equal(nativeStoryKey('ios', id, theme), `ios__${storyKey(id, theme)}`, id);
+    }
+    assert.equal(new Set(ids.map(nativeSafeId)).size, ids.length, 'and no two share a name');
   });
 
   it('captures each into a file of its own, and reports each under a key of its own', () => {
@@ -35,17 +76,18 @@ describe('story ids that are not filename-safe', () => {
     const shots = path.join(dir, 'shots');
     ok(script('capture.ts', ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--themes', 'light', '--no-a11y'], dir));
     const manifest = manifestOf(shots);
-    assert.equal(new Set(manifest.map((m) => m.file)).size, 3);
+    assert.equal(new Set(manifest.map((m) => m.file)).size, 4);
     assert.equal(manifest.find((m) => m.id === 'button--primary')!.file, 'button--primary__light.png');
     const colors = Object.fromEntries(manifest.map((m) => [m.id, corner(path.join(shots, m.file!))]));
+    delete colors[STORIES[3].id];
     assert.deepEqual(colors, { 'ボタン--primary': [255, 0, 0], 'カード--primary': [0, 255, 0], 'button--primary': [0, 0, 255] });
 
     const out = path.join(dir, 'out');
     ok(script('diff.ts', ['--base', shots, '--head', shots, '--out', out], dir));
     const report = reportOf(out);
-    assert.deepEqual(report.totals, { changed: 0, added: 0, removed: 0, unchanged: 3 });
+    assert.deepEqual(report.totals, { changed: 0, added: 0, removed: 0, unchanged: 4 });
     const keys = report.items.map((i) => i.key);
-    assert.equal(new Set(keys).size, 3);
+    assert.equal(new Set(keys).size, 4);
     assert.ok(keys.includes('button--primary__light'));
     // The report groups a story's themes by stripping `__<theme>` from its key.
     assert.ok(report.items.every((i) => i.key === `${safeId(i.id)}__light`));
@@ -118,11 +160,102 @@ describe('a story that cannot be captured', () => {
   });
 });
 
+describe('a story that takes long to load', () => {
+  const dir = path.join(tmp, 'loading');
+  const GREEN = [0, 255, 0];
+  const RED = [255, 0, 0];
+  const box = { title: 'Slow', width: 100, height: 20, color: '#ff0000' };
+  /** Answers /<n> after n milliseconds with a green pixel; /never not at all, and /events with a stream. */
+  const server = http.createServer((request, response) => {
+    const wait = Number(request.url!.slice(1));
+    response.setHeader('access-control-allow-origin', '*');
+    if (request.url === '/events') response.writeHead(200, { 'content-type': 'text/event-stream' }).write('data: 1\n\n');
+    else if (wait) setTimeout(() => response.setHeader('content-type', 'image/png').end(PIXEL), wait);
+  });
+  const png = new PNG({ width: 1, height: 1 });
+  png.data.set([0, 255, 0, 255]);
+  const PIXEL = PNG.sync.write(png);
+  const shots = path.join(dir, 'shots');
+  let output = '';
+  const entry = (id: string): ManifestEntry => manifestOf(shots).find((m) => m.id === id)!;
+  const color = (id: string): number[] => corner(path.join(shots, entry(id).file!));
+
+  before(async () => {
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const at = (name: string | number): string => `http://127.0.0.1:${(server.address() as AddressInfo).port}/${name}`;
+    buildStorybook(dir, [
+      { ...box, id: 'slow--fetch', name: 'Fetch', loads: [at(8000)] },
+      { ...box, id: 'slow--chain', name: 'Chain', loads: [at(3000), at(3001), at(3002)] },
+      { ...box, id: 'slow--polling', name: 'Polling', loads: [at(7000)], polls: true },
+      { ...box, id: 'slow--image', name: 'Image', image: at(7001), polls: true },
+      { ...box, id: 'slow--never', name: 'Never', loads: [at('never')] },
+      { ...box, id: 'live--polling', name: 'Live', polls: true },
+      { ...box, id: 'live--events', name: 'Events', events: at('events') },
+    ]);
+    const args = ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--no-a11y', '--concurrency', '7'];
+    // Not with spawnSync: the server runs here.
+    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(root, 'src', 'capture.ts'), ...args]);
+    for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk: Buffer) => (output += chunk.toString()));
+    assert.equal(await new Promise((resolve) => child.on('close', resolve)), 0, output);
+  });
+  after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+
+  it('is captured when it has loaded, also when it polls at the same time', () => {
+    for (const id of ['slow--fetch', 'slow--chain', 'slow--polling', 'slow--image']) {
+      assert.deepEqual(color(id), GREEN, id);
+      assert.equal(entry(id).unsettled, undefined, id);
+    }
+  });
+
+  it('is captured as it is after 30 seconds, with a warning that names it', () => {
+    assert.deepEqual(color('slow--never'), RED);
+    assert.match(entry('slow--never').unsettled ?? '', /^captured while it was still loading, after 30 seconds: http.*\/never$/);
+    assert.match(output, /! slow--never \[light\]: captured while it was still loading/);
+  });
+
+  it('is not one that only polls, or listens to events', () => {
+    for (const id of ['live--polling', 'live--events']) {
+      assert.deepEqual(color(id), RED, id);
+      assert.equal(entry(id).unsettled, undefined, id);
+    }
+  });
+});
+
+describe('a story taller than the window', () => {
+  it('does not change how the next one is drawn', () => {
+    const dir = path.join(tmp, 'tall');
+    const box = { title: 'Text', width: 400, height: 20, color: '#ffffff', text: 'The quick brown fox jumps over the lazy dog' };
+    buildStorybook(dir, [
+      { ...box, id: 'text--before', name: 'Before' },
+      { ...box, id: 'page--tall', name: 'Tall', height: 2000 },
+      { ...box, id: 'text--after', name: 'After' },
+      // Its root has no height: the whole page is captured.
+      { ...box, id: 'page--absolute', name: 'Absolute', height: 0, text: '', child: 'position:absolute;top:0;width:9px;height:2500px' },
+      { ...box, id: 'text--last', name: 'Last' },
+    ]);
+    const shots = path.join(dir, 'shots');
+    const args = ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--themes', 'light', '--no-a11y', '--concurrency', '1'];
+    ok(script('capture.ts', args, dir));
+    const [first, ...others] = ['before', 'after', 'last'].map((name) => readPng(path.join(shots, `text--${name}__light.png`)));
+    assert.ok(readPng(path.join(shots, 'page--absolute__light.png')).height >= 2 * 2500);
+    assert.deepEqual(
+      others.map((other) => first.data.equals(other.data)),
+      [true, true],
+    );
+  });
+});
+
 describe('a story that renders outside its root', () => {
   const dir = path.join(tmp, 'portal');
   // A box in the root, and a dialog portalled to the body below it; the head recolors the dialog only.
   const story: FixtureStory = { id: 'dialog--open', title: 'UI/Dialog', name: 'Open', width: 100, height: 20, color: '#ff0000' };
   const plain: FixtureStory = { id: 'box--plain', title: 'UI/Box', name: 'Plain', width: 100, height: 20, color: '#00ff00' };
+  const live: FixtureStory = { ...plain, id: 'box--live', name: 'Live' };
+  const clips: FixtureStory = { ...story, id: 'dialog--clips', name: 'Clips', portalClips: 'fixed' };
+  const popover: FixtureStory = { ...story, id: 'dialog--popover', name: 'Popover', portalClips: 'absolute' };
   const shots = (side: string): string => path.join(dir, `shots-${side}`);
   let report: Report;
 
@@ -131,7 +264,13 @@ describe('a story that renders outside its root', () => {
       ['base', '#0000ff'],
       ['head', '#ffaa00'],
     ] as const) {
-      buildStorybook(path.join(dir, side), [{ ...story, portal }, plain]);
+      buildStorybook(path.join(dir, side), [
+        { ...story, portal },
+        { ...clips, portal },
+        { ...popover, portal },
+        plain,
+        { ...live, liveRegion: side === 'head' },
+      ]);
       ok(
         script(
           'capture.ts',
@@ -161,9 +300,156 @@ describe('a story that renders outside its root', () => {
     assert.equal(dialog.diffPixels, 80 * 40 * 4);
   });
 
+  it('is captured whole when a 1×1 px container does not cut off the fixed or absolute box in it', () => {
+    for (const { id } of [clips, popover]) {
+      const png = readPng(path.join(shots('base'), `${id}__light.png`));
+      assert.deepEqual([png.width, png.height], [1280 * 2, 100 * 2], id);
+      assert.equal(report.items.find((i) => i.id === id)!.diffPixels, 80 * 40 * 4, id);
+    }
+  });
+
   it('leaves a story without a portal captured as before: its root alone', () => {
     const png = readPng(path.join(shots('base'), 'box--plain__light.png'));
     assert.deepEqual([png.width, png.height], [1280 * 2, 20 * 2]);
     assert.equal(report.items.find((i) => i.id === 'box--plain')!.status, 'unchanged');
+  });
+
+  it('takes no notice of a live region for screen readers, which nobody sees', () => {
+    const png = readPng(path.join(shots('head'), 'box--live__light.png'));
+    assert.deepEqual([png.width, png.height], [1280 * 2, 20 * 2]);
+    assert.equal(report.items.find((i) => i.id === 'box--live')!.status, 'unchanged');
+  });
+});
+
+describe('a story that draws outside the box of its root', () => {
+  const RED = 'background:#f00;width:80px;height:80px;';
+  // A 100x20 box in the root (which is as wide as the page), and the size of the screenshot in CSS pixels.
+  const TIP = 'content:"";background:#f00;width:80px;height:80px;position:absolute;';
+  const CASES: Record<
+    string,
+    { child?: string; around?: string; after?: string; portal?: string; size: [number, number]; at?: [number, number] }
+  > = {
+    'an absolute child': { child: `${RED}position:absolute;top:100px;left:100px`, size: [1280, 180], at: [140, 140] },
+    'a fixed child': { child: `${RED}position:fixed;top:300px;left:0`, size: [1280, 380], at: [40, 340] },
+    'a child wider than the page': { child: `${RED}width:1500px;height:10px`, size: [1500, 20], at: [1490, 5] },
+    'a child that something hides': { child: `${RED}margin-top:40px`, around: 'overflow:hidden;height:20px', size: [1280, 20] },
+    'an absolute child that its parent does not hide': {
+      child: `${RED}position:absolute;top:60px`,
+      around: 'overflow:hidden;height:20px',
+      size: [1280, 140],
+      at: [40, 100],
+    },
+    'a child above the page': { child: `${RED}position:absolute;top:-200px`, size: [1280, 20] },
+    'a transparent child': { child: `${RED}opacity:0;position:absolute;top:60px`, size: [1280, 20] },
+    'an empty layer over the page': { child: 'position:fixed;inset:0', size: [1280, 20] },
+    'a clipped child': {
+      child: `${RED}position:absolute;top:60px;clip-path:inset(0 round 8px)`,
+      size: [1280, 140],
+      at: [40, 100],
+    },
+    'a child clipped to a part': {
+      child: `${RED}position:absolute;top:60px;clip-path:polygon(0 0, 100% 0, 50% 50%)`,
+      size: [1280, 100],
+      at: [40, 70],
+    },
+    'a child clipped to a circle': { child: `${RED}position:absolute;top:60px;clip-path:circle(50%)`, size: [1280, 140], at: [40, 100] },
+    'a child clipped to nothing': { child: `${RED}position:absolute;top:60px;clip-path:inset(50%)`, size: [1280, 20] },
+    'a tooltip made with after': { child: 'position:relative;height:20px', after: `${TIP}top:60px`, size: [1280, 140], at: [40, 100] },
+    'an after that is moved': {
+      child: 'position:absolute;left:100px;width:20px;height:20px',
+      after: `${TIP}top:100%;left:50%;transform:translate(-50%, 20px)`,
+      size: [1280, 120],
+      at: [75, 100],
+    },
+    'an after in the flow': {
+      child: 'position:absolute;top:60px',
+      after: `${TIP}position:static;display:block`,
+      size: [1280, 140],
+      at: [40, 100],
+    },
+    'an after that its element hides': {
+      child: 'position:relative;height:20px;overflow:hidden',
+      after: `${TIP}top:60px`,
+      size: [1280, 20],
+    },
+    'an after of a portal': { portal: '#0000ff', after: `${TIP}top:60px`, size: [1280, 200], at: [340, 160] },
+    'an after that draws nothing': { child: 'position:relative;height:20px', after: `${TIP}top:60px;background:none`, size: [1280, 20] },
+    'a live region': {
+      child: 'position:absolute;top:60px;width:1px;height:1px;overflow:hidden',
+      after: 'content:"Saved";background:#f00;display:block;width:80px;height:80px',
+      size: [1280, 20],
+    },
+    'text for screen readers': { child: `${RED}position:absolute;top:60px;clip:rect(0,0,0,0)`, size: [1280, 20] },
+  };
+  const id = (name: string): string => `${name.replaceAll(' ', '-')}--story`;
+
+  it('is captured with that, and with nothing that cannot be seen', () => {
+    const dir = path.join(tmp, 'outside');
+    const box = { title: 'Outside', width: 100, height: 20, color: '#0000ff' };
+    buildStorybook(
+      dir,
+      Object.entries(CASES).map(([name, { child, around, portal, after: pseudo }]) => ({
+        ...box,
+        id: id(name),
+        name,
+        child,
+        around,
+        portal,
+        after: pseudo,
+      })),
+    );
+    const shots = path.join(dir, 'shots');
+    ok(script('capture.ts', ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--themes', 'light', '--no-a11y'], dir));
+    for (const [name, { size, at }] of Object.entries(CASES)) {
+      const png = readPng(path.join(shots, `${id(name)}__light.png`));
+      assert.deepEqual([png.width / 2, png.height / 2], size, name);
+      const snapshot = readJson<{ w: number; h: number }>(path.join(shots, `${id(name)}__light.snapshot.json`));
+      assert.deepEqual([snapshot.w, snapshot.h], size, name);
+      if (!at) continue;
+      const first = (png.width * at[1] * 2 + at[0] * 2) * 4;
+      assert.deepEqual([...png.data.subarray(first, first + 3)], [255, 0, 0], name);
+    }
+  });
+});
+
+describe('a capture that is stopped', () => {
+  it('ends without an error for each story that is left', async () => {
+    const dir = path.join(tmp, 'stopped');
+    const box = { title: 'Box', width: 100, height: 20, color: '#0000ff' };
+    buildStorybook(
+      dir,
+      Array.from({ length: 60 }, (_, n) => ({ ...box, id: `box--${n}`, name: `Box ${n}` })),
+    );
+    const shots = path.join(dir, 'shots');
+    const args = [path.join(root, 'src', 'capture.ts'), '--static', path.join(dir, 'storybook-static'), '--out', shots];
+    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', ...args]);
+    let output = '';
+    for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk: Buffer) => (output += chunk.toString()));
+    const exited = new Promise<number | null>((resolve) => child.on('close', resolve));
+    while (child.exitCode === null && !(fs.existsSync(shots) && fs.readdirSync(shots).some((f) => f.endsWith('.png')))) await sleep(20);
+    child.kill('SIGINT');
+    assert.equal(await exited, 130, output);
+    assert.equal(output, '');
+    assert.ok(!fs.existsSync(path.join(shots, 'manifest.json')));
+  });
+
+  it('removes the profile of a browser that is only starting', async () => {
+    const dir = path.join(tmp, 'starting');
+    buildStorybook(dir, [{ id: 'box--one', title: 'Box', name: 'One', width: 100, height: 20, color: '#0000ff' }]);
+    const temp = path.join(dir, 'temp'); // where Playwright makes the profile, before it starts the browser
+    fs.mkdirSync(temp);
+    const profiles = (): string[] => fs.readdirSync(temp).filter((f) => f.startsWith('playwright_'));
+    const args = ['--static', path.join(dir, 'storybook-static'), '--out', path.join(dir, 'shots')];
+    const child = spawn(process.execPath, [path.join(root, 'src', 'capture.ts'), ...args], {
+      env: { ...process.env, TMPDIR: temp, NODE_OPTIONS: '--disable-warning=ExperimentalWarning' },
+    });
+    let output = '';
+    for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk: Buffer) => (output += chunk.toString()));
+    const exited = new Promise<number | null>((resolve) => child.on('close', resolve));
+    while (child.exitCode === null && !profiles().length) await sleep(5);
+    child.kill('SIGTERM');
+    assert.equal(await exited, 143, output);
+    assert.equal(output, '');
+    assert.deepEqual(profiles(), []);
   });
 });

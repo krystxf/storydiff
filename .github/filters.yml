@@ -1,10 +1,11 @@
 # Which part of the repository a change touches. The workflows read this file with
 # dorny/paths-filter and run a job only when its part changed (see the `changes` jobs).
-# A change to CI itself, or to the Node version, counts for every part.
+# A change to CI itself, to the test script or to the Node version counts for every part.
 
 shared: &shared
   - '.github/**'
   - '.nvmrc'
+  - 'scripts/**' # runs the tests
 
 # The npm package and what it is built from: the web action runs its scripts, it compiles the
 # React Native capture script, and it ships the report viewer built from packages/viewer.
@@ -12,6 +13,7 @@ cli:
   - *shared
   - 'packages/cli/**'
   - 'packages/viewer/**'
+  - 'packages/cn/**'
   - 'packages/ui/**'
   - 'packages/native-core/**'
   - 'packages/typescript-config/**' # their tsconfig.json files extend it
@@ -40,13 +42,14 @@ native:
 storybook:
   - *shared
   - 'apps/storybook/**'
+  - 'packages/cn/**'
   - 'packages/ui/**'
   - 'packages/typescript-config/**' # its tsconfig.json extends it
   - 'package.json'
   - 'pnpm-lock.yaml'
   - 'pnpm-workspace.yaml'
 
-# What oxfmt, oxlint and knip read: the code, the docs, the configuration, and the
+# What oxfmt, oxlint, ESLint and knip read: the code, the docs, the configuration, and the
 # dependencies that decide what knip counts as used.
 lint:
   - *shared

@@ -8,9 +8,9 @@ const preview: Preview = {
   initialGlobals: { theme: 'light' },
   decorators: [
     (Story, context) => {
-      const dark = context.globals.theme === 'dark';
+      const isDark = context.globals.theme === 'dark';
       return (
-        <div style={{ padding: 24, background: dark ? '#111111' : '#ffffff', color: dark ? '#ffffff' : '#111111' }}>
+        <div style={{ padding: 24, background: isDark ? '#111111' : '#ffffff', color: isDark ? '#ffffff' : '#111111' }}>
           <Story />
         </div>
       );

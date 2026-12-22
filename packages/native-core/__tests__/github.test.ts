@@ -9,6 +9,7 @@ import { FORK_NOTE } from '../scripts/comment.ts';
 import type { Report, ReportItem } from '../scripts/lib.ts';
 import { FakeGitHub, run } from './github.ts';
 import { tempDir } from './helpers.ts';
+import { BROKEN_REPORTS } from './reports.ts';
 
 const [LOOK_A, LOOK_B] = ['aaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbb'];
 let gh: FakeGitHub;
@@ -65,8 +66,8 @@ describe('status.ts', () => {
 describe('evaluate.ts against the API', () => {
   const dir = tempDir();
   const reportFile = path.join(dir, 'report.json');
-  const evaluate = async (report: Report, env: Record<string, string> = {}, opts = { ok: true }) => {
-    fs.writeFileSync(reportFile, JSON.stringify(report));
+  const evaluate = async (report: Report | string, env: Record<string, string> = {}, opts = { ok: true }) => {
+    fs.writeFileSync(reportFile, typeof report === 'string' ? report : JSON.stringify(report));
     const res = await run(
       'evaluate.ts',
       {
@@ -90,6 +91,9 @@ describe('evaluate.ts against the API', () => {
     gh.me = { login: 'github-actions[bot]', type: 'Bot' };
     gh.graphql = true;
     gh.permissions = { maintainer: 'write' };
+    gh.deleteError = 0;
+    gh.commentsError = 0;
+    gh.statusError = 0;
   });
 
   it('writes one sticky comment, updates it in place, and sets the status', async () => {
@@ -106,6 +110,160 @@ describe('evaluate.ts against the API', () => {
     assert.equal(gh.bodiesBy().length, 1, 'the same comment, updated');
     assert.match(gh.bodiesBy()[0], /✅ All 1 visual change approved\./);
     assert.equal(gh.statuses.at(-1)!.state, 'success');
+  });
+
+  it('fails on a story that could not be captured, and an approval written meanwhile does not cover it', async () => {
+    const primary = item({});
+    const secondary = item({ name: 'Secondary', key: 'ios__ui-button--secondary__light', look: LOOK_B });
+    const { id, title, name, platform, theme, key } = primary;
+    const last = () => [gh.statuses.at(-1)!.state, gh.statuses.at(-1)!.description];
+    await evaluate(reportOf([primary]));
+
+    // Primary fails: whoever approves the component now sees only Secondary.
+    for (const side of ['head', 'base', 'both'] as const) {
+      const failing = { ...reportOf([secondary]), errors: [{ id, title, name, platform, theme, key, side, error: 'crashed' }] };
+      await evaluate(failing);
+      assert.deepEqual(last(), ['failure', '1 screenshot(s) could not be taken, 1 visual change(s) need approval'], side);
+      const approval = gh.comment('maintainer', 'approve changes UI/Button');
+      await evaluate(failing);
+      assert.deepEqual(last(), ['failure', '1 screenshot(s) could not be taken'], side);
+      if (side !== 'both') gh.comments = gh.comments.filter((c) => c !== approval);
+    }
+
+    // Primary is back with the look of the first report, which that approval did not see.
+    await evaluate(reportOf([primary, secondary]));
+    assert.deepEqual(last(), ['failure', '1 visual change(s) need approval']);
+    assert.match(gh.bodiesBy()[0], /UI\/Button › Primary .*its approval is older than these screenshots/);
+  });
+
+  it('never lets two stories with one key share an approval', async () => {
+    const twins = (look: string) => reportOf([item({ look }), item({ name: 'Secondary', look: LOOK_B })]);
+    await evaluate(reportOf([item({ look: LOOK_B })]));
+    gh.comment('maintainer', 'approve changes UI/Button');
+    await evaluate(reportOf([item({ look: LOOK_B })]));
+    assert.equal(gh.statuses.at(-1)!.state, 'success');
+    // Primary has a look that nobody approved, under the key of the look that is approved.
+    const res = await evaluate(twins(LOOK_A), {}, { ok: false });
+    assert.equal(res.code, 1);
+    assert.equal(gh.statuses.at(-1)!.state, 'error');
+    assert.match(gh.statuses.at(-1)!.description, /^report\.json: items\[1\]\.key is /);
+  });
+
+  it('says whether it has set the status: the last step of the action then leaves it as it is', async () => {
+    const output = path.join(dir, 'output');
+    const says = async (report: Report | string) => {
+      fs.rmSync(output, { force: true });
+      await evaluate(report, { GITHUB_OUTPUT: output }, { ok: false });
+      return fs.existsSync(output) ? fs.readFileSync(output, 'utf8') : '';
+    };
+    assert.equal(await says(reportOf([item({})])), 'status-set=true\n');
+    assert.equal(await says('{}'), 'status-set=true\n', 'an error status too');
+    gh.statusError = 502;
+    assert.equal(await says(reportOf([item({})])), '');
+  });
+
+  // The other half of the status-set output above.
+  for (const action of ['ios', 'android', 'react-native']) {
+    it(`the last step of the ${action} action runs only when the check has set no status`, () => {
+      const file = path.join(import.meta.dirname, '../../../actions', action, 'action.yml');
+      const steps = fs.readFileSync(file, 'utf8').split(/^    - name: /m);
+      assert.match(
+        steps.find((s) => s.includes('id: evaluate'))!,
+        /run: node .*\/evaluate\.ts"/,
+      );
+      const last = steps.filter((s) => s.includes('Storydiff did not finish'));
+      assert.equal(last.length, 1);
+      assert.match(last[0], /if: .* && steps\.evaluate\.outputs\.status-set != 'true'\n/);
+    });
+  }
+
+  it('sets a status that GitHub accepts, whatever the report says', async () => {
+    const report = JSON.stringify(reportOf([item({})]));
+    for (const [status, shown] of [
+      ['🔴', '"?"'],
+      [`${'x'.repeat(38)}🔴`, `"${'x'.repeat(38)}\uFFFD`], // cut in the middle of the emoji
+      ['ボタン', '"ボタン"'],
+      ['x'.repeat(200), `"${'x'.repeat(39)}`],
+    ]) {
+      await evaluate(report.replace('"status":"changed"', `"status":"${status}"`), {}, { ok: false });
+      const last = gh.statuses.at(-1)!;
+      assert.equal(last.state, 'error');
+      assert.equal(last.description, `report.json: items[0].status is ${shown}, expected one of changed, added, removed, unchanged`);
+    }
+    assert.equal(gh.statuses.length, 4);
+  });
+
+  it('cuts a long reason to the 140 characters that GitHub accepts', async () => {
+    const before = `${'b'.repeat(200)}.png`;
+    const report = { ...reportOf([item({ images: { before, after: 'a.png', diff: 'd.png' } })]), imageUrls: {} };
+    await evaluate(report, {}, { ok: false });
+    assert.deepEqual(
+      gh.statuses.map((s) => s.description),
+      [`Missing attachment URL: ${before}`.slice(0, 140)],
+    );
+  });
+
+  describe('a failure after the report is read does not leave a green status', () => {
+    const approve = async () => {
+      await evaluate(reportOf([item({})]));
+      const approval = gh.comment('maintainer', 'approve changes UI/Button');
+      await evaluate(reportOf([item({})]));
+      assert.equal(gh.statuses.at(-1)!.state, 'success');
+      return approval;
+    };
+    const endsAsError = async (report: Report | string, reason: RegExp) => {
+      const res = await evaluate(report, {}, { ok: false });
+      assert.equal(res.code, 1);
+      assert.match(res.stderr, reason);
+      assert.equal(gh.statuses.at(-1)!.state, 'error');
+      assert.match(gh.statuses.at(-1)!.description, reason);
+    };
+
+    it('an approval is withdrawn, and GitHub does not answer with the comments', async () => {
+      const approval = await approve();
+      gh.comments = gh.comments.filter((c) => c !== approval);
+      gh.commentsError = 502;
+      await endsAsError(reportOf([item({})]), /GET .*\/comments\S* -> 502/);
+      gh.commentsError = 0;
+      await evaluate(reportOf([item({})]));
+      assert.equal(gh.statuses.at(-1)!.state, 'failure', 'the next run decides again');
+    });
+
+    it('an image has no address', async () => {
+      await approve();
+      await endsAsError({ ...reportOf([item({})]), imageUrls: {} }, /Missing attachment URL: b\.png/);
+    });
+
+    it('the accessibility results cannot be read', async () => {
+      const rule = { id: 'r', impact: null, help: 'h', helpUrl: 'u', nodes: [] };
+      for (const violations of [[{}], [{ ...rule, allTargets: 'x' }], [{ ...rule, allTargets: [1] }]]) {
+        await approve();
+        const a11y = JSON.stringify({ violations, newViolations: [], newNodes: 0 });
+        const report = JSON.stringify(reportOf([item({})])).replace('"look":', `"a11y":${a11y},"look":`);
+        await endsAsError(report, /report\.json: the accessibility results of "ios__ui-button--primary__light" cannot be read/);
+      }
+    });
+  });
+
+  describe('a report it cannot read: the status is an error, whatever is approved', () => {
+    for (const { name, json, message } of BROKEN_REPORTS) {
+      it(name, async () => {
+        gh.comment('maintainer', 'approve changes UI/Button');
+        const res = await evaluate(json, { GITHUB_RUN_ID: '9', GITHUB_SERVER_URL: 'https://ghe.example' }, { ok: false });
+        assert.equal(res.code, 1);
+        assert.ok(res.stderr.includes(`Error: report.json: ${message}`), res.stderr);
+        assert.deepEqual(gh.statuses, [
+          {
+            sha: 'abcdef1234',
+            state: 'error',
+            context: 'storydiff-ios',
+            description: `report.json: ${message}`,
+            target_url: 'https://ghe.example/o/r/actions/runs/9',
+          },
+        ]);
+        assert.deepEqual(gh.bodiesBy(), [], 'no report comment');
+      });
+    }
   });
 
   it('leaves a report comment that has not changed as it is', async () => {
@@ -177,7 +335,10 @@ describe('evaluate.ts against the API', () => {
     assert.notEqual(res.code, 0);
     assert.match(res.stderr, /Cannot tell which account github-token belongs to/);
     assert.equal(gh.comments.length, 0);
-    assert.equal(gh.statuses.length, 0);
+    assert.deepEqual(
+      gh.statuses.map((s) => s.state),
+      ['error'],
+    );
   });
 
   it('counts only the approvals of people with write access, asking once per person', async () => {
@@ -224,7 +385,10 @@ describe('evaluate.ts against the API', () => {
     const res = await evaluate(reportOf([item({})]), {}, { ok: false });
     assert.notEqual(res.code, 0);
     assert.match(res.stderr, /#1 has more than 10000 comments: too many to read them all\./);
-    assert.equal(gh.statuses.length, 0);
+    assert.deepEqual(
+      gh.statuses.map((s) => s.state),
+      ['error'],
+    );
   });
 
   it('warns in the comment when the pull request comes from a fork', async () => {
@@ -234,6 +398,106 @@ describe('evaluate.ts against the API', () => {
     await evaluate(report, { STORYDIFF_FORK: '1' });
     assert.ok(gh.bodiesBy()[0].includes(FORK_NOTE));
     assert.match(gh.bodiesBy()[0], /^> \[!WARNING\]\n> This pull request comes from a fork\./m);
+  });
+
+  describe('two first runs overlapped and both posted the report', () => {
+    /** The comments of two runs that both saw no report comment. */
+    const postTwice = async (first: Report, second = first) => {
+      await evaluate(second);
+      const later = gh.comments.pop()!;
+      await evaluate(first);
+      const earlier = gh.comments.at(-1)!;
+      return [earlier, gh.comment(gh.me, later.body)];
+    };
+
+    it('an approval after both counts, and the later copy of each part is deleted', async () => {
+      const report = reportOf([item({})]);
+      const [first, second] = await postTwice(report);
+      gh.comment('maintainer', 'approve changes UI/Button');
+      await evaluate(report);
+      assert.equal(gh.statuses.at(-1)!.state, 'success');
+      assert.ok(gh.comments.includes(first), 'the first one is updated');
+      assert.ok(!gh.comments.includes(second), 'the other is gone');
+      await evaluate(report);
+      assert.equal(gh.statuses.at(-1)!.state, 'success', 'and it stays approved');
+    });
+
+    it('an approval between the two copies does not count: the look was shown again after it', async () => {
+      const report = reportOf([item({})]);
+      const [first, second] = await postTwice(report);
+      const approval = gh.comment('maintainer', 'approve changes UI/Button');
+      approval.updated_at = second.updated_at;
+      assert.ok(Date.parse(first.updated_at) < Date.parse(approval.updated_at));
+      await evaluate(report);
+      await evaluate(report);
+      assert.equal(gh.statuses.at(-1)!.state, 'failure');
+    });
+
+    it('copies that show different looks start the look over, then a new approval counts', async () => {
+      const [old, head] = [reportOf([item({ look: LOOK_A })]), reportOf([item({ look: LOOK_B })])];
+      await postTwice(old, head);
+      gh.comment('maintainer', 'approve changes UI/Button');
+      await evaluate(head);
+      assert.equal(gh.statuses.at(-1)!.state, 'failure', 'which look it was for is not known');
+      assert.equal(gh.bodiesBy().length, 1);
+      gh.comment('maintainer', 'approve changes UI/Button');
+      await evaluate(head);
+      assert.equal(gh.statuses.at(-1)!.state, 'success');
+    });
+
+    it('also when the first copy shows the look of the head already', async () => {
+      const [head, other] = [reportOf([item({ look: LOOK_A })]), reportOf([item({ look: LOOK_B })])];
+      const [first, second] = await postTwice(head, other);
+      await evaluate(head); // it read the comments before the approval below was there
+      assert.ok(!gh.comments.includes(first), 'posted again, for a new time');
+      const approval = gh.comment('maintainer', 'approve changes UI/Button');
+      approval.updated_at = second.updated_at; // written with the other look on screen
+      await evaluate(head);
+      assert.equal(gh.statuses.at(-1)!.state, 'failure');
+      assert.equal(gh.bodiesBy().length, 1);
+      gh.comment('maintainer', 'approve changes UI/Button');
+      await evaluate(head);
+      assert.equal(gh.statuses.at(-1)!.state, 'success');
+    });
+
+    it('deletes the copies of every part of a long report', async () => {
+      const long = reportOf(Array.from({ length: 400 }, (_, i) => item({ id: `s${i}`, name: `Story ${i}`, key: `k${i}` })));
+      await evaluate(long);
+      const parts = gh.bodiesBy();
+      assert.ok(parts.length > 1);
+      for (const body of parts) gh.comment(gh.me, body);
+      gh.comment('maintainer', 'approve changes UI/Button');
+      await evaluate(long);
+      assert.equal(gh.statuses.at(-1)!.state, 'success');
+      const markers = gh.bodiesBy().map((b) => b.split('\n')[0]);
+      assert.equal(new Set(markers).size, markers.length, 'one comment per part');
+    });
+
+    it('a copy that another run deleted first is no error; any other failure ends as an error', async () => {
+      const report = reportOf([item({})]);
+      await postTwice(report);
+      gh.comment('maintainer', 'approve changes UI/Button');
+      gh.statuses = [];
+      gh.deleteError = 500;
+      const res = await evaluate(report, {}, { ok: false });
+      assert.notEqual(res.code, 0);
+      assert.deepEqual(
+        gh.statuses.map((s) => s.state),
+        ['error'],
+      );
+      gh.deleteError = 404;
+      await evaluate(report);
+      assert.equal(gh.statuses.at(-1)!.state, 'success');
+    });
+
+    it("leaves other people's comments with the marker alone", async () => {
+      const report = reportOf([item({})]);
+      const theirs = gh.comment('mallory', '<!-- storydiff-ios-bot -->\nmine');
+      await postTwice(report);
+      await evaluate(report);
+      assert.ok(gh.comments.includes(theirs));
+      assert.equal(gh.bodiesBy().length, 1);
+    });
   });
 
   describe('an approval covers the look it was written for', () => {

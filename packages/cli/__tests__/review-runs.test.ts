@@ -9,6 +9,7 @@ import { after, before, describe, it } from 'node:test';
 
 import type { Page } from 'playwright';
 
+import { resetFolder } from '../src/work-folder.ts';
 import { HEAD, ok, reviewSession, root, run, tempDir, type FixtureStory } from './helpers.ts';
 
 type Json = { report: string; reportJson: string; changes: { key: string; images: Record<string, string | undefined> }[] };
@@ -18,6 +19,8 @@ describe('a review next to other work in the repository', () => {
   const { app, sync, start } = session;
   let page: Page;
   const reviews = path.join(app, '.storydiff', 'reviews');
+  /** The folders with what a run is working with, its copies of the builds too. */
+  const runFolders = (): string[] => fs.readdirSync(path.join(app, '.storydiff')).filter((name) => name.startsWith('run-'));
   const write = (stories: FixtureStory[]): void => fs.writeFileSync(path.join(app, 'stories.json'), JSON.stringify(stories, null, 2));
   /** Button › Primary in a colour of its own. */
   const withButton = (color: string): FixtureStory[] => HEAD.map((s) => (s.id === 'button--primary' ? { ...s, color } : s));
@@ -60,9 +63,8 @@ describe('a review next to other work in the repository', () => {
       '2026-01-04T00-00-00-4194305',
     ];
     const running = `2025-12-31T00-00-00-${process.pid}`;
-    for (const name of [...old, running, 'mine']) fs.mkdirSync(path.join(reviews, name, 'out'), { recursive: true });
-    const killed = path.join(reviews, old[3], 'storybook');
-    fs.mkdirSync(killed);
+    for (const name of [...old, running]) resetFolder(path.join(reviews, name));
+    for (const name of ['mine', '2025-01-01T00-00-00-4194305']) fs.mkdirSync(path.join(reviews, name));
     const cli = await start('--review');
     cli.child.kill('SIGTERM');
     await cli.exited;
@@ -72,10 +74,9 @@ describe('a review next to other work in the repository', () => {
       ['2026-01-04T00-00-00-4194305'],
       'the newest three stay: this one, and the two reviews of the test before',
     );
-    assert.equal(fs.existsSync(killed), false, 'nor the build that a killed review left');
     assert.ok(left.includes(running));
-    assert.ok(left.includes('mine'), 'not a folder of storydiff');
-    assert.equal(left.length, 6, 'those three, the review just run, the running one and the other folder');
+    assert.ok(left.includes('mine') && left.includes('2025-01-01T00-00-00-4194305'), 'storydiff did not make them');
+    assert.equal(left.length, 7, 'those three, the review just run, the running one and the other folders');
   });
 
   it('leaves no folder behind when there is nothing in it to read', () => {
@@ -83,11 +84,8 @@ describe('a review next to other work in the repository', () => {
     const r = run(process.execPath, [path.join(root, 'src', 'cli.ts'), 'HEAD', '--review', '--build-command', 'exit 1'], app);
     assert.equal(r.status, 1);
     assert.match(r.stderr, /The Storybook build failed/);
-    // Making its folder made room for it: the oldest may have gone.
-    assert.deepEqual(
-      fs.readdirSync(reviews).filter((name) => !before.includes(name)),
-      [],
-    );
+    assert.deepEqual(fs.readdirSync(reviews), before);
+    assert.deepEqual(runFolders(), []);
   });
 
   it('shows the live stories of the build it took the pictures of, not of a later one', async () => {
@@ -103,11 +101,10 @@ describe('a review next to other work in the repository', () => {
     if ((await page.locator('iframe.layer-after.live').count()) === 0) await page.keyboard.press('l');
     const story = page.frameLocator('iframe.layer-after.live').locator('#storybook-root > *').first();
     assert.equal(await story.evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(0, 200, 0)');
-    const folder = path.dirname(cli.outDir);
-    assert.ok(fs.existsSync(path.join(folder, 'storybook', 'head', 'iframe.html')));
+    assert.equal(runFolders().length, 1);
     cli.child.kill('SIGTERM');
     await cli.exited;
-    assert.equal(fs.existsSync(path.join(folder, 'storybook')), false, 'the copies go with the review');
+    assert.deepEqual(runFolders(), [], 'the copies go with the review');
   });
 
   it('keeps showing the base when another run takes its screenshots again', async () => {

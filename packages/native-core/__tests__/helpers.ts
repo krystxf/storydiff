@@ -23,8 +23,8 @@ export function png(w: number, h: number, color: Rgba, patch?: { x: number; y: n
   const img = new PNG({ width: w, height: h });
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      const inPatch = patch && x >= patch.x && x < patch.x + patch.w && y >= patch.y && y < patch.y + patch.h;
-      img.data.set(inPatch ? patch.color : color, (w * y + x) * 4);
+      const isInPatch = patch && x >= patch.x && x < patch.x + patch.w && y >= patch.y && y < patch.y + patch.h;
+      img.data.set(isInPatch ? patch.color : color, (w * y + x) * 4);
     }
   }
   return PNG.sync.write(img);
@@ -68,7 +68,7 @@ const RED: Rgba = [255, 0, 0, 255];
  * A captures folder with every outcome, per platform: Button/Primary changed (a 10×10 patch =
  * 100 pixels), Button/Ghost unchanged, Card/Default changed in size, Badge/New added,
  * Badge/Old removed, Chip/Tiny below the 20-pixel minimum (4 pixels), and Broken/Story failed
- * to render in head (so it counts as removed).
+ * to render in head (an error: it was not compared).
  */
 export function writeScenario(captures: string, platforms: readonly Platform[]): void {
   for (const platform of platforms) {

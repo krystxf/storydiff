@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import { takeLock } from '../lock.ts';
 import type { SimDevice, Simulator, SimulatorsModule } from './shared.ts';
 
 export const DEFAULT_DEVICE = 'iPhone 18 Pro Max';
@@ -130,6 +131,14 @@ export type CaptureSettings = {
   ignoreStoryNames: string;
   /** The screenshot mask (`simctl io screenshot --mask`). */
   mask: string;
+  /** --base-install: the base ran with dependencies of its own. */
+  baseInstall: string;
+  /** The submodules that are empty in the working tree: they are for the base too. */
+  emptySubmodules: string[];
+  /** The Expo SDK in the app's node_modules: the base runs in its Expo Go, and with those node_modules without --base-install. */
+  expoSdk: number;
+  /** The app's folder in the repository (two apps can share one --out). */
+  folder: string;
 };
 
 /** storydiff's own version: a base captured by another one may hold other results. */
@@ -150,7 +159,7 @@ function storydiffVersion(): string {
 export function nativeCacheName(
   shortSha: string,
   themes: string,
-  device: Pick<Device, 'name' | 'os'> & { settings?: Partial<CaptureSettings> },
+  device: Pick<Device, 'name' | 'os'> & { settings: CaptureSettings },
 ): string {
   const slug = (s: string): string => s.replace(/[^a-zA-Z0-9._-]+/g, '-');
   const settings = Object.entries({ ...device.settings, storydiff: storydiffVersion() }).sort(([a], [b]) => a.localeCompare(b));
@@ -166,7 +175,7 @@ const simctl = (...args: string[]): string =>
 /** Why simulators cannot be used on this machine, with what to do about it; null when they can. */
 export function simulatorProblem(platform: NodeJS.Platform = process.platform): string | null {
   if (platform !== 'darwin') {
-    return 'React Native stories are captured on an iOS simulator, which needs macOS with Xcode. Run storydiff on a Mac, or use the React Native GitHub Action (krystxf/storydiff/react-native).';
+    return 'React Native stories are captured on an iOS simulator, which needs macOS with Xcode. Run storydiff on a Mac, or use the React Native GitHub Action: https://krystxf.github.io/storydiff/docs/react-native/';
   }
   try {
     simctl('help');
@@ -226,71 +235,26 @@ type DeviceDeps = {
   isRunning?: (pid: number) => boolean;
 };
 
-type Lock = { pid: number; started: string };
-
-const errorCode = (e: unknown): unknown => (e instanceof Error && 'code' in e ? e.code : undefined);
-
-function processRuns(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (e) {
-    return errorCode(e) === 'EPERM'; // it runs, as another user
-  }
-}
-
-/** Create the lock file; false when it exists. */
-function createLock(file: string, lock: Lock): boolean {
-  try {
-    fs.writeFileSync(file, JSON.stringify(lock), { flag: 'wx' });
-    return true;
-  } catch (e) {
-    if (errorCode(e) === 'EEXIST') return false;
-    throw e;
-  }
-}
-
-/** What a lock file says; nothing when it is unreadable or half written. */
-function readLock(file: string): Partial<Lock> {
-  try {
-    const held: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (typeof held !== 'object' || held === null) return {};
-    return {
-      pid: 'pid' in held && typeof held.pid === 'number' ? held.pid : undefined,
-      started: 'started' in held && typeof held.started === 'string' ? held.started : undefined,
-    };
-  } catch {
-    return {};
-  }
-}
+/** How often a run tries before it gives up on a simulator that another run has, or is about to take. */
+const LOCK_ATTEMPTS = 3;
 
 /**
  * One storydiff run per simulator: two would fight (each relaunches Expo Go, and the one that
- * booted it shuts it down under the other). The lock is a file per UDID with the holder's pid and
- * start time; a lock whose process is gone (killed, crashed) is stale and taken over. Returns what
- * releases it.
+ * booted it shuts it down under the other). Returns what releases the lock.
  */
-function lockDevice(device: Device, { lockDir = os.tmpdir(), pid = process.pid, isRunning = processRuns }: DeviceDeps): () => void {
-  const file = path.join(lockDir, `storydiff-simulator-${device.udid}.lock`);
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (createLock(file, { pid, started: new Date().toISOString() })) {
-      const release = (): void => {
-        process.removeListener('exit', release);
-        if (readLock(file).pid === pid) fs.rmSync(file, { force: true });
-      };
-      process.on('exit', release); // a run that ends without restoring (a crash) still lets go
-      return release;
-    }
-    const held = readLock(file);
-    if (held.pid !== undefined && held.pid !== pid && isRunning(held.pid)) {
-      const since = held.started ? `, since ${new Date(held.started).toLocaleTimeString()}` : '';
+function lockDevice(device: Device, { lockDir = os.tmpdir(), pid, isRunning }: DeviceDeps): () => void {
+  for (let attempt = 1; ; attempt++) {
+    const lock = takeLock(path.join(lockDir, `storydiff-simulator-${device.udid}`), { pid, isRunning });
+    if (typeof lock === 'function') return lock;
+    if (attempt === LOCK_ATTEMPTS) {
+      const since = new Date(lock.started).toLocaleTimeString();
       throw new Error(
-        `The simulator ${device.name} (${device.os}) is in use by another storydiff run (pid ${held.pid}${since}); pass --device to use another one.`,
+        `The simulator ${device.name} (${device.os}) is in use by another storydiff run (pid ${lock.pid}, since ${since}); pass --device to use another one.`,
       );
     }
-    fs.rmSync(file, { force: true }); // stale: its run is gone
+    // Both may have stepped back: try again, not at the same moment.
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20 + Math.random() * 80);
   }
-  throw new Error(`Could not lock the simulator ${device.name}: ${file} keeps coming back.`);
 }
 
 function shutDown(run: Simctl, udid: string): void {
@@ -308,18 +272,18 @@ export function devicePreparer(deps: DeviceDeps = {}) {
   return function prepare(device: Device, sims: Pick<SimulatorsModule, 'STATUS_BAR_OVERRIDE'>, log: (message: string) => void): Prepared {
     const unlock = lockDevice(device, deps);
     /** This run booted it, so it shuts it down: never one that was running already. */
-    let bootedHere = false;
+    let wasBootedHere = false;
     try {
       if (!device.booted) {
         log(`Booting ${device.name} (${device.os})`);
         try {
           run('boot', device.udid);
-          bootedHere = true;
+          wasBootedHere = true;
         } catch (e) {
           // Booted meanwhile by someone else: theirs. Any other failure (Ctrl+C among them) may have
           // left a boot under way, which is ours to stop.
           if (!/current state: Booted/.test(String((e as { stderr?: string }).stderr))) {
-            bootedHere = true;
+            wasBootedHere = true;
             throw e;
           }
         }
@@ -328,21 +292,21 @@ export function devicePreparer(deps: DeviceDeps = {}) {
       run('status_bar', device.udid, 'override', ...sims.STATUS_BAR_OVERRIDE);
     } catch (e) {
       // Nothing is returned to restore: a simulator this run booted must not stay booted, headless.
-      if (bootedHere) shutDown(run, device.udid);
+      if (wasBootedHere) shutDown(run, device.udid);
       unlock();
       throw e;
     }
-    let restored = false;
+    let isRestored = false;
     return {
       restore() {
-        if (restored) return;
-        restored = true;
+        if (isRestored) return;
+        isRestored = true;
         try {
           run('status_bar', device.udid, 'clear');
         } catch {
           // the simulator is gone already
         }
-        if (bootedHere) shutDown(run, device.udid);
+        if (wasBootedHere) shutDown(run, device.udid);
         unlock();
       },
     };

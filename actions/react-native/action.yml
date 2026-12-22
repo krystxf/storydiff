@@ -188,7 +188,7 @@ runs:
 
     - name: Capture Android screenshots
       if: inputs.mode == 'capture' && inputs.platform == 'android' && github.event_name == 'pull_request'
-      uses: reactivecircus/android-emulator-runner@v2
+      uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
       with:
         api-level: ${{ inputs.android-api-level }}
         target: google_apis
@@ -200,7 +200,7 @@ runs:
 
     - name: Upload captures
       if: inputs.mode == 'capture' && github.event_name == 'pull_request'
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: storydiff-rn-captures-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-${{ inputs.platform }}
         path: .storydiff-rn/captures/${{ inputs.platform }}
@@ -209,7 +209,7 @@ runs:
 
     - name: Upload Metro logs
       if: failure() && inputs.mode == 'capture' && github.event_name == 'pull_request'
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: storydiff-rn-logs-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-${{ inputs.platform }}
         path: |
@@ -241,7 +241,7 @@ runs:
 
     - name: Download captures
       if: inputs.mode == 'report' && github.event_name == 'pull_request'
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
       with:
         pattern: storydiff-rn-captures-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-*
         path: .storydiff-rn/downloads
@@ -278,7 +278,7 @@ runs:
 
     - name: Save report for approval checks
       if: inputs.mode == 'report' && github.event_name == 'pull_request'
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: storydiff-rn-report-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
         path: .storydiff-rn/out/report.json
@@ -309,7 +309,7 @@ runs:
 
     # Skipped once the report step has set the final status, so a cleanup error cannot overwrite it.
     - name: Mark check as failed
-      if: (failure() || cancelled()) && inputs.mode == 'report' && github.event_name == 'pull_request' && steps.evaluate.outcome != 'success'
+      if: (failure() || cancelled()) && inputs.mode == 'report' && github.event_name == 'pull_request' && steps.evaluate.outputs.status-set != 'true'
       shell: bash
       env:
         STATUS_TOKEN: ${{ inputs.github-token }}
@@ -327,17 +327,25 @@ runs:
         PR_NUMBER: ${{ github.event.issue.number }}
         # Who wrote, edited or deleted the comment.
         SENDER: ${{ github.event.sender.login }}
+        AUTHOR_ASSOCIATION: ${{ github.event.comment.author_association }}
         NODE_OPTIONS: --disable-warning=ExperimentalWarning
       run: |
         set -euo pipefail
-        # Anyone can comment, and this job holds a write token: only someone who may approve
-        # (write access or more) gets the status re-evaluated.
-        permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$SENDER/permission" --jq .permission 2>/dev/null) || permission="no known"
-        case "$permission" in
-          admin | write) ;;
+        # The comments of these people share a concurrency group with the commits (see the workflow in
+        # the README), so this run may have replaced a waiting one: it always evaluates, which counts
+        # only the approvals of people with write access. Anyone else can comment too, and this job
+        # holds a write token: then only someone who may approve gets the status re-evaluated.
+        case "$AUTHOR_ASSOCIATION" in
+          OWNER | MEMBER | COLLABORATOR) ;;
           *)
-            echo "$SENDER has $permission access to $GITHUB_REPOSITORY; only people with write access can approve. Nothing to re-evaluate."
-            exit 0
+            permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$SENDER/permission" --jq .permission 2>/dev/null) || permission="no known"
+            case "$permission" in
+              admin | write) ;;
+              *)
+                echo "$SENDER has $permission access to $GITHUB_REPOSITORY; only people with write access can approve. Nothing to re-evaluate."
+                exit 0
+                ;;
+            esac
             ;;
         esac
         pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '[.head.sha, (.head.repo.id // 0), .base.repo.id] | @tsv')
@@ -365,6 +373,12 @@ runs:
         done <<< "$candidates"
         if [ -z "$ARTIFACT_ID" ]; then
           echo "No retained report for PR ${PR_NUMBER} at ${HEAD_SHA} from this workflow; rerun storydiff-rn to evaluate approvals."
+          # An approval comment replaces the run of a new commit that still waits for the one before it.
+          # That commit then has no status at all: say what to do. A status that is there stays.
+          has_status=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/status?per_page=100" --jq 'any(.statuses[]; .context == "storydiff-rn")')
+          if [ "$has_status" = false ]; then
+            STATUS_TOKEN="$GITHUB_TOKEN" node "${{ steps.action.outputs.core }}/status.ts" error "No report for this commit: its run was cancelled or has not finished. Re-run it."
+          fi
           exit 0
         fi
         if [ "$HEAD_REPO_ID" != "$BASE_REPO_ID" ]; then

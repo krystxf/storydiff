@@ -71,7 +71,7 @@ export type ReportData = {
   totals: Record<DiffStatus, number>;
   a11yTotals?: A11yTotals;
   items: ReportDataItem[];
-  /** The captures that failed, which are in neither the items nor the totals (absent when there are none). */
+  /** The captures that failed, and so are in neither items nor totals (absent when there are none). */
   errors?: CaptureError[];
   /** Every distinct stylesheet of the snapshots, once, by a short hash. */
   styles: Record<string, string>;

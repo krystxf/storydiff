@@ -18,7 +18,7 @@ import {
   reportComments,
   type GhComment,
 } from '../scripts/comment.ts';
-import type { Report, ReportItem } from '../scripts/lib.ts';
+import type { CaptureError, Report, ReportItem } from '../scripts/lib.ts';
 import { FLAVORS } from '../scripts/platforms.ts';
 import { runScript, tempDir, writeScenario } from './helpers.ts';
 
@@ -109,6 +109,8 @@ test('approvalTargets: only lines GitHub shows as text', () => {
     'text <!-- approve changes UI/InlineComment --> more',
     '<!-- hidden',
     'approve changes UI/InCommentToo --> approve changes UI/NotAtStart',
+    'approve  changes UI/TwoSpaces', // no workflow run starts for these two
+    'approve\tchanges UI/Tab',
     'approve changes UI/C',
     'approve changes   ',
   ].join('\n');
@@ -226,6 +228,62 @@ test('renderComment: added and removed never block; empty and unchanged reports'
   }
 });
 
+test('renderComment: a failed capture blocks, whatever is approved', () => {
+  const error = (over: Partial<CaptureError> = {}): CaptureError => ({
+    key: 'ios__ui-chart--default__light',
+    id: 'ui-chart--default',
+    title: 'UI/Chart',
+    name: 'Default',
+    platform: 'ios',
+    theme: 'light',
+    side: 'head',
+    error: 'story did not render',
+    ...over,
+  });
+  // Nothing else to say: not "no visual changes", which it cannot know.
+  let r = render({ ...reportOf([item({ status: 'unchanged', images: undefined })]), errors: [error()] });
+  assert.equal(r.blocking, true);
+  assert.equal(r.description, '1 screenshot(s) could not be taken');
+  assert.match(r.bodies[0], /⚠️ \*\*1\*\* not captured · 1 unchanged · `abcdef1`\n\n\*\*iOS:\*\* 1 not captured\n/);
+  assert.match(r.bodies[0], /⛔ \*\*1 screenshot could not be taken\*\*/);
+  assert.doesNotMatch(r.bodies[0], /ignore-story-names/);
+  assert.match(
+    r.bodies[0],
+    /### ⚠️ Not captured\n\n- <b>UI\/Chart › Default · <i>iOS · light<\/i><\/b>, on this PR: story did not render\n/,
+  );
+  assert.doesNotMatch(r.bodies[0], /No visual changes|No stories to compare/);
+
+  // Not even when no story could be captured.
+  r = render(
+    { ...reportOf([]), errors: [error({ side: 'both' }), error({ side: 'base', platform: 'android' })] },
+    [],
+    FLAVORS['react-native'],
+  );
+  assert.equal(r.description, '2 screenshot(s) could not be taken');
+  assert.match(r.bodies[0], /\*\*iOS:\*\* 1 not captured · \*\*Android:\*\* 1 not captured/);
+  assert.match(r.bodies[0], /, on this PR and its base: /);
+  assert.match(r.bodies[0], /, on the base: /);
+  assert.match(r.bodies[0], /If a story always fails on the base, fix it there first, or skip it with `ignore-story-names`\./);
+  assert.doesNotMatch(r.bodies[0], /No stories to compare/);
+
+  // An approval covers changes, not a capture that failed.
+  const changed = { ...reportOf([item({})]), errors: [error()] };
+  assert.equal(render(changed).description, '1 screenshot(s) could not be taken, 1 visual change(s) need approval');
+  r = render(changed, ['UI/Button', 'UI/Chart']);
+  assert.equal(r.blocking, true);
+  assert.equal(r.description, '1 screenshot(s) could not be taken');
+
+  // What failed is text from the pull request's own run: one line, no markup, no mentions.
+  r = render({ ...reportOf([]), errors: [error({ title: '<img src=x>', error: `@org/team <b>\nsecond line` })] });
+  assert.match(r.bodies[0], /&lt;img src=x&gt; › Default/);
+  assert.match(r.bodies[0], /: @\u2060org\/team &lt;b&gt;\n/);
+  assert.doesNotMatch(r.bodies[0], /second line/);
+
+  // A reason is cut after 300 characters.
+  r = render({ ...reportOf([]), errors: [error({ error: 'x'.repeat(301) })] });
+  assert.match(r.bodies[0], /: x{300}\n/);
+});
+
 test('renderComment: the footer names the platforms in the report', () => {
   const rn = FLAVORS['react-native'];
   const both = render(reportOf([item({}), item({ platform: 'android', key: 'a' })]), [], rn);
@@ -268,10 +326,17 @@ test('evaluate.ts: DRY_RUN prints the comment and the status, APPROVALS approves
     const blocked = runScript('evaluate.ts', [], env, dir);
     assert.equal(blocked.code, 0, blocked.stderr);
     assert.ok(blocked.stdout.startsWith(`<!-- ${id}-bot -->\n${FLAVORS[flavor].heading}\n`));
-    assert.match(blocked.stdout, new RegExp(`status=failure · ${4 * platforms.length} visual change\\(s\\) need approval`));
+    const notTaken = `${2 * platforms.length} screenshot\\(s\\) could not be taken`;
+    assert.match(blocked.stdout, new RegExp(`status=failure · ${notTaken}, ${4 * platforms.length} visual change\\(s\\) need approval`));
     assert.match(blocked.stdout, /<img src="ios__|<img src="android__/); // dry runs show file names
 
-    const approved = runScript('evaluate.ts', [], { ...env, APPROVALS: 'UI/Button,ui/card › default' }, dir);
+    // Approving the changes is not enough while a story could not be captured.
+    const approvals = { ...env, APPROVALS: 'UI/Button,ui/card › default' };
+    assert.match(runScript('evaluate.ts', [], approvals, dir).stdout, new RegExp(`status=failure · ${notTaken}\\n`));
+    const reportFile = path.join(dir, `.${id}/out/report.json`);
+    const { errors: _, ...withoutErrors }: Report = JSON.parse(fs.readFileSync(reportFile, 'utf8'));
+    fs.writeFileSync(reportFile, JSON.stringify(withoutErrors));
+    const approved = runScript('evaluate.ts', [], approvals, dir);
     assert.match(approved.stdout, new RegExp(`status=success · All ${4 * platforms.length} visual change\\(s\\) approved`));
   }
 });
@@ -355,6 +420,12 @@ test('renderComment: React Native accessibility issues are listed, and never blo
   );
   assert.match(body, /<details>\n<summary><b>UI\/Button › Primary · <i>iOS · light<\/i><\/b> — 1 issue<\/summary>\n\n- serious/);
   assert.doesNotMatch(body, /UI\/Card/, 'nothing found: not listed');
+  // A rule with more elements than it lists counts them all.
+  const all = Array.from({ length: 25 }, (_, i) => `button ${i + 1}`);
+  const crowded = { ...rule('native-touchable-name', all.slice(0, 20)), allTargets: all };
+  const long = render(reportOf([item({ status: 'unchanged', images: undefined, a11y: a11y([], crowded) })]), [], rn).bodies[0];
+  assert.match(long, /<\/b> — 25 issues<\/summary>/);
+  assert.match(long, /`button 5`: .*\n {2}- and 20 more\n/);
   // Without results (iOS, Android, or an app without the probe) there is no line at all.
   assert.doesNotMatch(render(reportOf([item({})])).bodies[0], /♿/);
 });
@@ -479,7 +550,7 @@ test('looks: the record round-trips, keeps the time of a look it knows, and star
   assert.equal(approvalCheck([approval('UI/Button', '2026-06-01T12:00:01Z')], next).isApproved(b), false, 'a new look');
 });
 
-test('looks: only whole record lines count; a story recorded twice is dropped; lines stay short', () => {
+test('looks: only whole record lines count; a story recorded twice keeps its later time; lines stay short', () => {
   const story = (n: number) => item({ key: `k${n}`, look: 'aaaaaaaaaaaaaaaa' });
   const lines = looksBlocks(nextLooks(new Map(), [story(1)]));
   const entry = lines[0].match(/ ([0-9a-f]{12}:[0-9a-f]{16}):- /)![1];
@@ -487,7 +558,13 @@ test('looks: only whole record lines count; a story recorded twice is dropped; l
   assert.equal(read(`x <!-- storydiff-looks 1 ${entry}:1 -->`).size, 0, 'not at the start of a line');
   assert.equal(read(`<!-- storydiff-looks 1 ${entry}:1 --> x`).size, 0, 'not the whole line');
   assert.equal(read(`<!-- storydiff-looks 1 ${entry}:1 zz:1 -->`).size, 1, 'a malformed entry is skipped');
-  assert.equal(read(`<!-- storydiff-looks 1 ${entry}:1 -->\n<!-- storydiff-looks 1 ${entry}:2 -->`).size, 0, 'twice: dropped');
+  const twice = (a: string, b: string) => [...read(`<!-- storydiff-looks 1 ${a} -->\n<!-- storydiff-looks 1 ${b} -->`).values()];
+  const look = 'aaaaaaaaaaaaaaaa';
+  assert.deepEqual(twice(`${entry}:1`, `${entry}:2`), [{ look, since: 2000 }], 'twice: the later time');
+  assert.deepEqual(twice(`${entry}:2`, `${entry}:1`), [{ look, since: 2000 }], 'in either order');
+  const other = entry.replace(look, 'bbbbbbbbbbbbbbbb');
+  assert.deepEqual(twice(`${entry}:1`, `${other}:2`), [], 'twice with two looks: dropped');
+  assert.deepEqual(twice(`${entry}:1 ${other}:2`, `${entry}:3`), [], 'also when the first look comes back');
   const many = looksBlocks(
     nextLooks(
       new Map(),

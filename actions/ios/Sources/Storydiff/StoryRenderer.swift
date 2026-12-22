@@ -58,45 +58,52 @@ final class StoryRenderer {
         }
         window.layoutIfNeeded()
 
-        var size = screenBounds.size
-        if fitsContent {
-            let fitting = host.sizeThatFits(in: CGSize(width: size.width, height: .greatestFiniteMagnitude))
-            guard fitting.height.isFinite, fitting.height > 0 else {
-                throw StorydiffError("The story has no height (measured \(fitting.height) pt).")
-            }
-            guard fitting.height <= maxHeight else {
-                throw StorydiffError("The story is \(Int(fitting.height)) pt tall, over the \(Int(maxHeight)) pt limit. "
-                    + "Give it a fixed height or use layout: .fullscreen.")
-            }
-            // Whole pixels, so the image size never depends on rounding.
-            size.height = (fitting.height * scale).rounded(.up) / scale
-            // The render server only snapshots windows up to the screen's size: taller content
-            // is drawn in tiles.
-            window.frame = CGRect(x: 0, y: 0, width: size.width, height: min(size.height, screenBounds.height))
-            host.view.frame = CGRect(origin: .zero, size: size)
-            window.layoutIfNeeded()
-        }
-
-        return try snapshot(window: window, content: host.view, size: size)
+        // The first size, before the run loop turns: `onAppear` and `.task` then run at it.
+        if fitsContent { try fit(window: window, host: host) }
+        return try snapshot(window: window, host: host, fitsContent: fitsContent)
     }
 
-    /// Draws the story until two consecutive draws match, so that late layout passes, `onAppear`
-    /// state changes and image loads have landed.
-    private func snapshot(window: UIWindow, content: UIView, size: CGSize) throws -> Data {
+    /// Sizes the window and the story's view to the height the content has now.
+    private func fit(window: UIWindow, host: UIHostingController<CaptureRoot>) throws {
+        let width = screenBounds.width
+        let fitting = host.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude))
+        guard fitting.height.isFinite, fitting.height > 0 else {
+            throw StorydiffError("The story has no height (measured \(fitting.height) pt).")
+        }
+        guard fitting.height <= maxHeight else {
+            throw StorydiffError("The story is \(Int(fitting.height)) pt tall, over the \(Int(maxHeight)) pt limit. "
+                + "Give it a fixed height or use layout: .fullscreen.")
+        }
+        // Whole pixels, so the image size never depends on rounding.
+        let size = CGSize(width: width, height: (fitting.height * scale).rounded(.up) / scale)
+        guard host.view.frame.size != size else { return }
+        // The render server only snapshots windows up to the screen's size: taller content
+        // is drawn in tiles.
+        window.frame = CGRect(x: 0, y: 0, width: size.width, height: min(size.height, screenBounds.height))
+        host.view.frame = CGRect(origin: .zero, size: size)
+        window.layoutIfNeeded()
+    }
+
+    /// Draws the story until two consecutive draws match, in size and pixels, so that late layout
+    /// passes, `onAppear` state changes and image loads have landed. The height is measured before
+    /// each draw: a story that grows once its data is there must not be cropped.
+    private func snapshot(window: UIWindow, host: UIHostingController<CaptureRoot>, fitsContent: Bool) throws -> Data {
+        let content: UIView = host.view
         let format = UIGraphicsImageRendererFormat()
         format.scale = scale
         format.opaque = true
         // 8-bit sRGB, whatever the simulated display supports.
         format.preferredRange = .standard
-        let renderer = UIGraphicsImageRenderer(size: size, format: format)
-        let tileHeight = window.bounds.height
-        let tileOffsets = Array(stride(from: 0, to: size.height, by: tileHeight))
 
         var previous: Data?
         for draw in 0..<maxDraws {
             RunLoop.main.run(until: Date(timeIntervalSinceNow: draw == 0 ? 0.05 : 0.1))
+            if fitsContent { try fit(window: window, host: host) }
+            let size = content.frame.size
+            let tileHeight = window.bounds.height
+            let tileOffsets = Array(stride(from: 0, to: size.height, by: tileHeight))
             var drawn = true
-            let image = renderer.image { _ in
+            let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
                 for offset in tileOffsets {
                     content.frame.origin.y = -offset
                     let tile = CGRect(x: 0, y: offset, width: size.width, height: tileHeight)

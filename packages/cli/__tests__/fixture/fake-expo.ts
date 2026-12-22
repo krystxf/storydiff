@@ -12,6 +12,9 @@
 //   selections   one line per story selected: "<launch> <story id>"
 //   screenshots  one line per screenshot: "<screen> <its --mask option>"
 //
+// For a run of the whole CLI, the test also writes devices.json (what `simctl list devices` prints)
+// and ExpoGo.app/Info.plist (the Expo Go that is installed).
+//
 // Like React Native Storybook's channel server, this one answers every selected story with "ok"
 // once the app is open, whatever the screen shows.
 
@@ -46,7 +49,7 @@ function crashed(): boolean {
       return n === 1;
     case 'mid-first-launch':
       return n === 1 && read('selections').split('\n').includes(`1 ${scenario.crashAt}`);
-    default:
+    case 'never':
       return false;
   }
 }
@@ -60,6 +63,8 @@ function screen(): string {
 }
 
 function simctl(args: string[]): void {
+  if (args[0] === 'list' && args[1] === 'devices') return void process.stdout.write(read('devices.json'));
+  if (args[0] === 'get_app_container') return void process.stdout.write(`${file('ExpoGo.app')}\n`);
   const [command, , ...rest] = args; // the second argument is the UDID
   if (command === 'launch' || command === 'openurl') {
     fs.writeFileSync(file('launches'), String(launches() + 1));
@@ -74,10 +79,27 @@ function simctl(args: string[]): void {
   // terminate, status_bar …: nothing to do
 }
 
+/**
+ * Listen on a port that was free a moment ago. The passes run side by side, and a connection of another
+ * one can have the port as its own for an instant: tried again then.
+ */
+function listen(server: http.Server, port: number): void {
+  const giveUpAt = Date.now() + 5000;
+  const listenNow = (): void => void server.listen(port, '127.0.0.1');
+  server.on('error', (e: NodeJS.ErrnoException) => {
+    if (e.code !== 'EADDRINUSE' || Date.now() > giveUpAt) throw e;
+    setTimeout(listenNow, 50);
+  });
+  listenNow();
+}
+
 function app(): void {
-  http.createServer((_req, res) => res.end()).listen(Number(process.env.RCT_METRO_PORT), '127.0.0.1');
-  http
-    .createServer((req, res) => {
+  listen(
+    http.createServer((_req, res) => res.end()),
+    Number(process.env.RCT_METRO_PORT),
+  );
+  listen(
+    http.createServer((req, res) => {
       const reply = (status: number, body: unknown): void => {
         res.writeHead(status, { 'content-type': 'application/json' });
         res.end(JSON.stringify(body));
@@ -101,8 +123,9 @@ function app(): void {
         return reply(200, { success: true, storyId });
       }
       reply(404, { error: 'Not found' });
-    })
-    .listen(Number(process.env.STORYBOOK_WS_PORT), '127.0.0.1');
+    }),
+    Number(process.env.STORYBOOK_WS_PORT),
+  );
 }
 
 const [role, ...args] = process.argv.slice(2);

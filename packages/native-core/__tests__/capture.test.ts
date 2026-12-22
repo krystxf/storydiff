@@ -93,7 +93,7 @@ test('checkManifest: every kind of problem', () => {
     path.join(dir, 'manifest.json'),
     JSON.stringify([
       { id: 'a', title: 'A', name: 'A', platform: 'android', theme: 'light', file: 'ok.png' },
-      { id: 'a', title: 'A', name: 'A', platform: 'android', theme: 'light', file: 'ok.png' },
+      { id: 'a', title: 'Aボタン', name: 'A', platform: 'android', theme: 'light', file: 'ok.png' },
       { id: 'b', title: 'B', name: 'B', platform: 'ios', theme: 'light', file: 'ok.png' },
       { id: 'c', title: 'C', name: 'C', platform: 'android', theme: 'light', file: '../ok.png' },
       { id: 'd', title: 'D', name: 'D', platform: 'android', theme: 'light', file: null, error: 'boom' },
@@ -102,7 +102,7 @@ test('checkManifest: every kind of problem', () => {
   );
   const r = check(dir);
   assert.deepEqual(r.problems, [
-    'manifest.json[1]: story id a appears twice for light. Story names must be unique within a title.',
+    'manifest.json[1]: "A › A" and "Aボタン › A" have the same story id, a (light). An id keeps only the letters a-z and the digits of the title and the name: rename one of them so that these differ.',
     'manifest.json[2] (b) has platform "ios", expected "android".',
     'manifest.json[3] (c, light) points at a missing file: "../ok.png"',
     'manifest.json[5] has no id, theme: {"id":"","title":"E","name":"E","platform":"android","file":"ok.png"}',

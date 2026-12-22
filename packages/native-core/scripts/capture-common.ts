@@ -98,21 +98,21 @@ export type ManifestCheck = {
 export function checkManifest(c: ManifestCheck, problems: string[] = []): string[] {
   const manifestPath = path.join(c.outDir, 'manifest.json');
   let manifest: ManifestEntry[] = [];
-  let manifestRead = false;
+  let isManifestRead = false;
   if (!fs.existsSync(manifestPath)) {
     problems.push(`The test wrote no manifest.json${c.missingHint}`);
   } else {
     try {
       manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as ManifestEntry[];
       if (!Array.isArray(manifest)) throw new TypeError('not a JSON array');
-      manifestRead = true;
+      isManifestRead = true;
     } catch (e) {
       problems.push(`manifest.json is not a valid manifest: ${(e as Error).message}`);
       manifest = [];
     }
   }
 
-  const keys = new Set<string>();
+  const seen = new Map<string, ManifestEntry>();
   const failed: ManifestEntry[] = [];
   for (const [i, m] of manifest.entries()) {
     const where = `manifest.json[${i}]`;
@@ -124,8 +124,14 @@ export function checkManifest(c: ManifestCheck, problems: string[] = []): string
     if (m.platform !== c.platform)
       problems.push(`${where} (${m.id}) has platform ${JSON.stringify(m.platform)}, expected "${c.platform}".`);
     const key = `${m.id}__${m.theme}`;
-    if (keys.has(key)) problems.push(`${where}: story id ${m.id} appears twice for ${m.theme}. Story names must be unique within a title.`);
-    keys.add(key);
+    const same = seen.get(key);
+    if (same) {
+      problems.push(
+        `${where}: "${same.title} › ${same.name}" and "${m.title} › ${m.name}" have the same story id, ${m.id} (${m.theme}). ` +
+          'An id keeps only the letters a-z and the digits of the title and the name: rename one of them so that these differ.',
+      );
+    }
+    seen.set(key, m);
     if (m.file === null || m.file === undefined) {
       failed.push(m);
     } else if (typeof m.file !== 'string' || path.basename(m.file) !== m.file || !fs.existsSync(path.join(c.outDir, m.file))) {
@@ -133,7 +139,7 @@ export function checkManifest(c: ManifestCheck, problems: string[] = []): string
     }
   }
 
-  if (manifestRead) {
+  if (isManifestRead) {
     const captured = manifest.length - failed.length;
     console.log(
       `Captured ${captured}/${manifest.length} ${PLATFORM_LABEL[c.platform]} screenshots (themes: ${c.themes.join(', ')}), ${failed.length} failed -> ${c.outDir}`,

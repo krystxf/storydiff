@@ -16,7 +16,7 @@ const selectEnd = (state: ViewerState): string => {
 export const ReviewEnd = () => {
   const result = useViewer(selectEnd);
   // A story once, whatever failed in it: the reasons were in the page, and are in the terminal.
-  const failed = [...new Map(getModel().failures.map((failure) => [failure.id, `${failure.title} › ${failure.name}`]))];
+  const failed = [...new Map(getModel().errors.map((error) => [error.id, `${error.title} › ${error.name}`]))];
   useEffect(() => {
     document.title = 'Storydiff review finished';
     try {

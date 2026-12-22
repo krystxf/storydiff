@@ -41,7 +41,7 @@ describe('storydiff --review with a story that cannot be captured', () => {
     const cli = await start('--review', '--json');
     await openAt(cli.url, 'button--primary__dark');
     assert.match(await text('#capture-notice'), /1 story could not be captured.* The review cannot pass until it is\./);
-    assert.match(await text('#capture-errors'), /UI\/Card › Default\ndark and light, .*\n[^]*Content Security Policy/);
+    assert.match(await text('#not-captured'), /UI\/Card › Default \(dark\)\n[^]*Content Security Policy/);
     await page.locator('#approve-all').click();
     await page.locator('#approve-all-yes').click();
     await page.waitForSelector('#review-end');

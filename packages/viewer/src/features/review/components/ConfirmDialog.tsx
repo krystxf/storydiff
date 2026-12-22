@@ -35,7 +35,7 @@ export const ConfirmDialog = ({ id, isOpen, title, text, yes, no, onYes, onNo, r
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
       <Dialog.Content
-        className="palette reject-dialog"
+        className="reject-dialog"
         id={`${id}-dialog`}
         aria-labelledby={`${id}-title`}
         aria-describedby={`${id}-text`}
@@ -59,7 +59,7 @@ export const ConfirmDialog = ({ id, isOpen, title, text, yes, no, onYes, onNo, r
                 {no} <Kbd>esc</Kbd>
               </Button>
             </Dialog.Close>
-            <Button tone="primary" className="reject-submit" id={`${id}-yes`} onClick={onYes}>
+            <Button variant="primary" className="reject-submit" id={`${id}-yes`} onClick={onYes}>
               {yes}
             </Button>
           </div>

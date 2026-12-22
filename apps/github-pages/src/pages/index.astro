@@ -1,16 +1,15 @@
 ---
 import { ButtonLink, Kbd } from '@storydiff/ui/react';
+import { PlatformTile, StepCard, Terminal } from '@storydiff/ui/react/site';
 import type { ShapeName } from '@storydiff/ui/shapes.ts';
 
 import Hero from '../components/Hero.astro';
-import PlatformTile from '../components/PlatformTile.astro';
 import SampleReport from '../components/SampleReport.astro';
 import Section from '../components/Section.astro';
-import StepCard from '../components/StepCard.astro';
-import Terminal from '../components/Terminal.astro';
 import Base from '../layouts/Base.astro';
 import { LINK_CLASSES } from '../lib/classes';
 import { docs } from '../lib/docs';
+import { platformLogos } from '../lib/icons';
 import { BASE_PATH } from '../lib/paths';
 
 // The shape behind each platform's logo, tile by tile.
@@ -59,7 +58,7 @@ const schema = {
     request. A change blocks the merge until someone approves it. It runs in GitHub Actions, with no outside service, and works in private
     repositories.
     <Fragment slot="actions">
-      <ButtonLink tone="primary" href={`${BASE_PATH}/docs/web/`}>
+      <ButtonLink variant="primary" href={`${BASE_PATH}/docs/web/`}>
         Set it up
       </ButtonLink>
       <ButtonLink href={`${BASE_PATH}/demo/`}>Open the sample report</ButtonLink>
@@ -85,7 +84,13 @@ const schema = {
         .filter((doc) => doc.isPlatform)
         .map((doc, index) => (
           <li class="grid">
-            <PlatformTile doc={doc} shape={platformShapes[index]} />
+            <PlatformTile
+              href={`${BASE_PATH}/docs/${doc.slug}/`}
+              title={doc.title}
+              summary={doc.summary}
+              logo={platformLogos[doc.slug]}
+              shape={platformShapes[index]}
+            />
           </li>
         ))}
     </ul>

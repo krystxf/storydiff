@@ -4,7 +4,7 @@ import { getFolders, getIssueCount, getNewIssueCount, type Item } from './model.
 
 export const formatNumber = (n: number): string => n.toLocaleString('en-US');
 export const formatStoryCount = (n: number): string => `${formatNumber(n)} ${n === 1 ? 'story' : 'stories'}`;
-export const formatStoryName = (item: Item): string => `${item.title} › ${item.name}`;
+export const formatStoryName = (item: Pick<Item, 'title' | 'name'>): string => `${item.title} › ${item.name}`;
 /** A title as it is shown: "UI/Forms/Input" reads "UI / Forms / Input". (Approving uses the title as it is.) */
 export const formatTitle = (title: string): string => getFolders(title).join(' / ');
 export const capitalize = (text: string): string => (text ? `${text[0].toUpperCase()}${text.slice(1)}` : text);

@@ -26,7 +26,16 @@ on:
 permissions: {} # none by default: each job lists what it needs
 
 concurrency:
-  group: storydiff-rn-${{ github.event.pull_request.number || github.event.issue.number }}
+  # One run at a time per pull request. A run that joins the group cancels the one waiting in it, so
+  # only commits and the approval comments of people who belong to the repository join it. Any other
+  # comment gets a group of its own.
+  group: >-
+    storydiff-rn-${{ (github.event_name == 'pull_request' ||
+    (github.event.comment.user.type != 'Bot' &&
+    contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association) &&
+    (contains(github.event.comment.body, 'approve change') ||
+    contains(github.event.changes.body.from, 'approve change')))) &&
+    (github.event.pull_request.number || github.event.issue.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -71,8 +80,8 @@ jobs:
         (github.event_name == 'pull_request' && needs.capture.result == 'success') ||
         (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
          github.event.comment.user.type != 'Bot' &&
-         (contains(github.event.comment.body, 'approve changes') ||
-          contains(github.event.changes.body.from, 'approve changes')))
+         (contains(github.event.comment.body, 'approve change') ||
+          contains(github.event.changes.body.from, 'approve change')))
       )
     runs-on: ubuntu-latest
     permissions:
@@ -131,11 +140,31 @@ approve changes Components/HintRow › Default
 - **The report must come from the same workflow file:** an approval comment is checked against the
   report that a `pull_request` run of that file made for the pull request's latest commit. Keep both
   triggers in one file. When there is no such report, run the workflow again.
+- **When the check itself fails:** run the workflow again for this commit.
+  - The `storydiff-rn` status becomes `error` with the reason, also when it was green before, if the
+    report cannot be read (for example because another version of the action made it) or GitHub's API
+    fails while the comments are read or written.
+  - The status stays as it was, also a green one, if an approval comment's run cannot read the pull
+    request or fetch and unpack the saved report, if the saved report has expired (that run passes),
+    or if GitHub does not accept the new status.
+- **What the workflow's `concurrency` group cannot prevent:** GitHub keeps one waiting run per group,
+  and a new one replaces it. None of these cases approves a change by itself:
+  - An approval comment of an owner, member or collaborator, written just after a push while the run
+    before it is still being cancelled, replaces the run of the new commit. The commit then gets the
+    `storydiff-rn` status `error`, not a comparison: re-run the cancelled run, or push again.
+  - When GitHub does not report someone with write access as an owner, member or collaborator, their
+    comment runs outside the group, at the same time as other runs. The one that ends last sets the
+    status, so it can be out of date, also green after an approval was withdrawn, until the next run.
+  - A fork's pull request runs its own workflow file, which can name any group and so cancel or
+    replace the runs of another pull request. Check that the latest commit has a finished run.
 - **Pull requests from forks:** a fork's run uses the fork's own code and workflow, so its
   screenshots show what its author chose to show. The comment warns about it: read the code before
   you approve, and do not rely on the `storydiff-rn` status alone.
 
-Added and removed stories never block.
+Added and removed stories never block. A story that cannot be captured, on the PR or on its base,
+fails the capture job. That blocks too, and no approval covers it: fix the cause or re-run the job.
+A pull request cannot fix a story that always fails on its base: fix it on the base branch first, or
+skip it by adding its name to `ignore-story-names`.
 
 ## Modes
 
@@ -222,7 +251,7 @@ the comment has no accessibility line, and the capture log says why.
 
 ### If the app crashes during capture
 
-The channel server answers "rendered" for a story as soon as Storybook in the app takes it, also when the screen shows Expo Go's "Something went wrong" page instead. So the capture also watches the screenshots. When 3 stories in a row get identical screenshots, it selects a story that looked different before them (or, at the start of a pass, a later story of another component) and checks that the screen changes. If it does, the stories just look alike. If it doesn't, the app has stopped rendering: it is reopened once and the stories since the last good one are captured again. If the screen is stuck a second time, the capture fails instead of reporting every story as changed:
+The channel server answers "rendered" for a story as soon as Storybook in the app takes it, also when the screen shows Expo Go's "Something went wrong" page instead. So the capture also watches the screenshots. When 3 stories in a row get identical screenshots, or a pass over the stories ends, it selects a story that looked different before them (or, at the start of a pass, up to 3 later stories, of other components first) and checks that the screen changes. If it does, the stories just look alike. If it doesn't, the app has stopped rendering: it is reopened once and the stories since the last good one are captured again. If the screen is stuck a second time, the capture fails instead of reporting every story as changed:
 
 - the job fails, and the `storydiff-rn` status says that the app did not render the stories, which is not a visual change
 - the screen it was stuck on is saved as `stuck-screen.png`, in the `storydiff-rn-logs-…` artifact next to `metro.log`

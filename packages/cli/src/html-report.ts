@@ -153,6 +153,6 @@ if (reviewToken) {
 const withImages = data.items.filter((i) => i.images).length;
 const smaller = saved.png ? Math.round((1 - saved.embedded / saved.png) * 100) : 0;
 console.log(
-  `wrote ${outPath} (${(Buffer.byteLength(html) / 1024 / 1024).toFixed(1)} MB, ${withImages} stories with images` +
+  `wrote ${path.basename(outPath)} (${(Buffer.byteLength(html) / 1024 / 1024).toFixed(1)} MB, ${withImages} stories with images` +
     `${smaller > 0 ? `, images ${smaller}% smaller as lossless WebP` : ''})`,
 );

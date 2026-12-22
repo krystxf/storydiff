@@ -423,28 +423,13 @@ describe('storydiff --review', () => {
     assert.match(cli.err(), /Review not finished after 0\.02 minutes: 0 of 5 stories decided \(0 approved, 0 rejected, 5 not reviewed\)/);
   });
 
-  it('waits as long as it takes with --timeout 0, and with one longer than a timer can be', async () => {
-    for (const minutes of ['0', '99999999']) {
-      const cli = await start('--review', '--timeout', minutes);
-      await new Promise((r) => setTimeout(r, 300));
-      assert.equal(cli.running(), true, minutes);
-      cli.child.kill('SIGTERM');
-      assert.equal(await cli.exited, 1);
-      assert.match(cli.err(), /Review not finished: 0 of 5/, minutes);
-    }
-  });
-
-  it('says what --timeout takes, and refuses --fail-on-changes, before it builds anything', () => {
-    for (const minutes of ['-5', 'soon']) {
-      const r = sync('--review', '--timeout', minutes);
-      assert.equal(r.status, 1);
-      assert.equal(r.stdout, '');
-      assert.equal(r.stderr, 'storydiff: --timeout needs a number of minutes, 0 or more (0: no limit). See storydiff --help.\n');
-    }
-    const r = sync('--review', '--fail-on-changes');
-    assert.equal(r.status, 1);
-    assert.equal(r.stdout, '');
-    assert.match(r.stderr, /^storydiff: --review and --fail-on-changes cannot be used together: with --review the exit code says/);
+  it('waits as long as it takes with --timeout 0', async () => {
+    const cli = await start('--review', '--timeout', '0');
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(cli.running(), true);
+    cli.child.kill('SIGTERM');
+    assert.equal(await cli.exited, 1);
+    assert.match(cli.err(), /Review not finished: 0 of 5/);
   });
 
   it('exits 1 on SIGTERM', async () => {
@@ -461,16 +446,19 @@ describe('storydiff --review', () => {
     try {
       const r = sync('--review', '--port', String(port));
       assert.equal(r.status, 1);
-      assert.match(r.stderr, new RegExp(`port ${port} is in use: pass another --port, or leave it out to take a free one\\.`));
-      assert.equal(r.stdout, '', 'no build, and no review URL');
-      for (const wrong of ['70000', '80.5']) {
-        const refused = sync('--review', '--port', wrong);
-        assert.equal(refused.status, 1);
-        assert.equal(refused.stdout, '');
-        assert.match(refused.stderr, new RegExp(`--port ${wrong} is not a port: pass a whole number from 1 to 65535\\.`));
-      }
+      assert.match(r.stderr, new RegExp(`storydiff: port ${port} is in use: pass another --port, or leave it out to take a free one\\.`));
+      assert.doesNotMatch(r.stdout, /Building Storybook/, 'said before the build and the screenshots, which take minutes');
     } finally {
       await new Promise((resolve) => taken.close(resolve));
+    }
+  });
+
+  it('exits 1 for a --port that is not one, before building anything', () => {
+    for (const port of ['70000', '80.5']) {
+      const r = sync('--review', '--port', port);
+      assert.equal(r.status, 1);
+      assert.equal(r.stderr.trim(), `storydiff: --port ${port} is not a port: pass a whole number from 1 to 65535.`);
+      assert.doesNotMatch(r.stdout, /Building Storybook/);
     }
   });
 

@@ -4,7 +4,7 @@ import { formatStoryCount } from '../../../lib/format.ts';
 import { getModel, showList } from '../../../stores/viewer.ts';
 
 const focusSection = (): void => {
-  const section = document.getElementById('capture-errors');
+  const section = document.getElementById('not-captured');
   if (!(section instanceof HTMLDetailsElement)) return;
   section.open = true;
   document.getElementById('list')?.scrollTo({ top: 0 });

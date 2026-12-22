@@ -3,17 +3,21 @@
    wordmark are packages/ui, and Tailwind's theme maps onto them (packages/ui/tailwind.css): the
    shared components (@storydiff/ui/react) and the newer parts style themselves with utilities. The
    page's own layout keeps the class names and rules it has always had, in the components layer,
-   so the report looks exactly as before; utilities, a later layer, win over them.
+   so the report looks exactly as before.
    No preflight: the base below is the report's own, so nothing shifts by a pixel. */
-@layer theme, base, components, utilities;
+@layer theme, base, components;
 @import "tailwindcss/theme.css" layer(theme);
-@import "tailwindcss/utilities.css" layer(utilities) source(none);
 @source "../";
 @import "@storydiff/ui/tokens.css";
 @import "@storydiff/ui/grain.css";
 @import "@storydiff/ui/wordmark.css";
 @import "@storydiff/ui/tailwind.css";
 @import "@storydiff/ui/react.css";
+/* NOTE: a bridge, until this file is converted to utilities; it goes then. The utilities are in the
+   components layer, after react.css and ahead of the rules below, so that those can still restyle a
+   shared component where it is used (.zoom .icon-button): in Tailwind's own, later layer the utilities
+   would win. */
+@import "tailwindcss/utilities.css" layer(components) source(none);
 
 /* A narrow or short screen (a phone upright or on its side): edge to edge, the list a drawer. */
 @custom-variant narrow {
@@ -636,43 +640,23 @@
     padding: 4px 0;
     overflow-wrap: anywhere;
   }
-  .capture-errors {
-    margin: 0 0 8px;
-    border-radius: 16px;
-    background: var(--danger-container);
-    color: var(--on-danger-container);
+  .not-captured .group-title {
+    color: var(--danger);
   }
-  .capture-errors summary {
-    padding: 10px 16px;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  .capture-errors ul {
+  .not-captured ul {
     margin: 0;
-    padding: 0 16px 6px;
+    padding: 4px 16px 0;
     list-style: none;
     font-size: 13px;
   }
-  .capture-errors li {
-    padding: 0 0 10px;
+  .not-captured li {
+    display: grid;
+    padding: 4px 0;
     overflow-wrap: anywhere;
   }
-  .capture-errors strong {
-    font-weight: 600;
-  }
-  .capture-errors .where {
-    display: block;
-    font-size: 12px;
-  }
-  /* A message can be a page long (Playwright adds its call log): it scrolls. */
-  .capture-errors pre {
-    max-height: 9.5em;
-    margin: 4px 0 0;
-    overflow-y: auto;
-    font: 12px/1.45 var(--mono);
-    white-space: pre-wrap;
-    scrollbar-width: thin;
+  .not-captured span {
+    color: var(--on-surface-variant);
+    white-space: pre-line;
   }
   .list-empty {
     padding: 24px 16px;
@@ -1841,6 +1825,11 @@
     margin: 0 0 6px;
     font-size: 12.5px;
     white-space: pre-line;
+    color: var(--on-surface-variant);
+  }
+  .a11y-more {
+    margin: 8px 10px 0;
+    font-size: 12.5px;
     color: var(--on-surface-variant);
   }
   /* The outlines of React Native issues over the screenshot (features/a11y/components/A11yBoxes.tsx), as the

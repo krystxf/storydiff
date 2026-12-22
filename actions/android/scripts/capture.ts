@@ -27,7 +27,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { stripVTControlCharacters } from 'node:util';
 
-import { adbExecutable, androidSdk } from '../../../packages/native-core/scripts/android.ts';
+import { adbExecutable, androidSdk, variantApks } from '../../../packages/native-core/scripts/android.ts';
 import {
   checkManifest,
   clearOutputs,
@@ -177,22 +177,22 @@ console.log(`  ./gradlew ${gradleArgs.map(quote).join(' ')}`);
 console.log(`  full output: ${gradleLog}`);
 
 const gradleErrors = new Set<string>();
-let inWhatWentWrong = false;
+let isInWhatWentWrong = false;
 const gradleCode = await run(
   gradlew,
   gradleArgs,
   appDir,
   gradleLog,
   (line) => {
-    if (inWhatWentWrong) {
+    if (isInWhatWentWrong) {
       if (line.startsWith('* ') || !line) {
-        inWhatWentWrong = false;
+        isInWhatWentWrong = false;
       } else {
         return say(`  ${line}`);
       }
     }
     if (line === '* What went wrong:') {
-      inWhatWentWrong = true;
+      isInWhatWentWrong = true;
       return say(line);
     }
     if (/^e: |^error: |FAILED$/.test(line)) {
@@ -209,30 +209,18 @@ if (gradleCode !== 0) failWithLog(`Gradle failed (exit code ${gradleCode}).`, gr
 
 // ---- Find the APKs ----
 
-/** freeDebug -> free/debug: the folder AGP puts a variant's APKs in. */
-const variantPath = variant.replace(/([A-Z])/g, '/$1').toLowerCase();
 const apkRoot = path.join(appDir, ...module.split(':'), 'build', 'outputs', 'apk');
-const apksIn = (dir: string): string[] => {
-  try {
-    return fs
-      .readdirSync(dir)
-      .filter((f) => f.endsWith('.apk'))
-      .map((f) => path.join(dir, f));
-  } catch {
-    return [];
-  }
-};
-const appApks = apksIn(path.join(apkRoot, variantPath));
-const testApks = apksIn(path.join(apkRoot, 'androidTest', variantPath));
+const appApks = variantApks(apkRoot, variant);
+const testApks = variantApks(apkRoot, `${variant}AndroidTest`);
 if (testApks.length !== 1) {
   fail(
-    `Expected one test APK in ${path.join(apkRoot, 'androidTest', variantPath)}, found ${testApks.length ? testApks.map((f) => path.basename(f)).join(', ') : 'none'}. Check the module and variant inputs.`,
+    `Expected one test APK of ${variant} in ${apkRoot}, found ${testApks.length ? testApks.map((f) => path.basename(f)).join(', ') : 'none'}. Check the module and variant inputs.`,
   );
 }
 // A library module's test APK instruments itself: there's no app APK.
 if (appApks.length > 1)
   fail(
-    `Found several APKs in ${path.join(apkRoot, variantPath)} (${appApks.map((f) => path.basename(f)).join(', ')}); ABI or density splits aren't supported.`,
+    `Found several APKs of ${variant} in ${apkRoot} (${appApks.map((f) => path.basename(f)).join(', ')}); ABI or density splits aren't supported.`,
   );
 
 /** The package name of an APK, from aapt2 in the newest build-tools. */
@@ -301,8 +289,8 @@ try {
 }
 say(`Running: adb shell ${instrumentArgs.map(quote).join(' ')}`);
 say(`  full output: ${instrumentLog}`);
-let instrumentOk = false;
-let inFailure = false;
+let isInstrumentOk = false;
+let isInFailure = false;
 const instrumentCode = await run(
   adbPath,
   ['shell', deviceCommand],
@@ -310,18 +298,18 @@ const instrumentCode = await run(
   instrumentLog,
   (line) => {
     if (/^OK \(\d+ tests?\)/.test(line)) {
-      instrumentOk = true;
+      isInstrumentOk = true;
       return say(line);
     }
     if (/^(FAILURES!!!|Tests run: |INSTRUMENTATION_(RESULT|FAILED|ABORTED)|Process crashed)/.test(line)) return say(line);
     if (/^\d+\) /.test(line) || line.startsWith('Error in ')) {
-      inFailure = true;
+      isInFailure = true;
       return say(line);
     }
-    if (inFailure) {
+    if (isInFailure) {
       if (/^\s+at /.test(line) || !line) return;
       if (/^\S.*(Error|Exception)|^ {2}\S/.test(line)) return say(`  ${line}`);
-      inFailure = false;
+      isInFailure = false;
     }
     if (line.startsWith('Storydiff: ')) say(line);
   },
@@ -356,7 +344,7 @@ for (const f of files) {
 // ---- Check what the test wrote ----
 
 const problems: string[] = [];
-if (instrumentCode !== 0 || !instrumentOk) {
+if (instrumentCode !== 0 || !isInstrumentOk) {
   problems.push(
     `The instrumented test failed${instrumentCode !== 0 ? ` (adb exit code ${instrumentCode})` : ''}. See ${instrumentLog} and ${logcatFile}.`,
   );

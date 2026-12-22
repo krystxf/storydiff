@@ -6,20 +6,26 @@
 //
 // Run it from the directory you build Storybook in. `storydiff --help` lists every option.
 
-import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess, type StdioOptions } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 import { chromium } from 'playwright';
 
+import { cacheDamage } from './base-cache.ts';
+import { MAX_WAIT_MINUTES, lockBuild } from './build-lock.ts';
+import { changedLockfiles, dependencyWarning, installedDependencies } from './dependencies.ts';
+import { setAsideEarlierBuild } from './earlier-build.ts';
+import { git, runGit, type RunGit } from './git.ts';
 import {
-  isRunning,
+  a11yIssues,
   linkDependencies,
+  listStories,
   minDiffPixelsOf,
-  processTree,
   readJson,
   safe,
   themesProblem,
@@ -27,17 +33,9 @@ import {
   type ManifestEntry,
   type Report,
 } from './lib.ts';
-import { ensureExpoGo } from './native/expo-go.ts';
+import { ensureExpoGo, expoSdk } from './native/expo-go.ts';
 import { choosePlatform, type Detected } from './native/platform.ts';
-import {
-  captureNative,
-  completeCapture,
-  nativeA11yNote,
-  nativeCaptureFailure,
-  nativeOptions,
-  NATIVE_THRESHOLD,
-  type NativeOptions,
-} from './native/run.ts';
+import { captureNative, completeCapture, nativeA11yNote, nativeCaptureFailure, nativeOptions, type NativeOptions } from './native/run.ts';
 import { loadSimulators } from './native/shared.ts';
 import {
   deviceScale,
@@ -49,7 +47,7 @@ import {
   type Device,
   type Prepared,
 } from './native/simulator.ts';
-import { copyBuild, makeReviewFolder } from './review-folder.ts';
+import { parseOptions, type Options } from './options.ts';
 import {
   approvalsPath,
   checkPort,
@@ -69,6 +67,18 @@ import {
   type ReviewItem,
   type ReviewResult,
 } from './review.ts';
+import { SIGNAL_EXIT, onStopSignals, type StopSignal } from './signals.ts';
+import { checkOutSubmodules, emptySubmodules, isEmptySubmodule, missingSubmoduleWarning } from './submodules.ts';
+import {
+  checkFolder,
+  copyFolder,
+  makeRunFolder,
+  removeFolder,
+  removeOldReviews,
+  replaceFolder,
+  resetFolder,
+  reviewFolder,
+} from './work-folder.ts';
 
 const HELP = `storydiff — local visual diff of your Storybook against a base commit
 
@@ -86,24 +96,29 @@ Usage: storydiff [branch] [options]      (run where you build Storybook; for Rea
                           light and dark only). Default: light,dark
   --ignore-story-names <list>  Story-name substrings to skip. Default: All Variants
   --min-diff-pixels <n>   Ignore diffs smaller than this. Default: 20
-  --threshold <0-1>       Per-pixel color sensitivity. Default: 0.1 (React Native: 0.03)
+  --threshold <0-1>       Per-pixel color sensitivity. Default: 0.03
   --out <dir>             Work and output directory. Default: .storydiff
   --base-install <cmd>    Install dependencies in the base checkout with this command instead of
                           reusing your node_modules (use it when the base has different deps).
+                          Like the build command, it gets no keyboard input: a question it asks
+                          gets no answer, and npx installs a missing package without asking.
   --no-a11y               Skip the accessibility checks (axe-core on the web; for React Native, the
                           checks of the storydiffA11y decorator, which the app must include).
   --no-cache              Rebuild the base screenshots even if this commit was captured before.
   --no-open               Do not open the report in the browser.
-  --fail-on-changes       Exit with code 1 when stories changed. Not with --review.
+  --fail-on-changes       Exit with code 1 when a story changed, was added or removed, or could not be
+                          captured. Not with --review.
   --review                Review the changes before you open a pull request (or in a git hook):
                           serve the report on 127.0.0.1 and wait until every changed story is
                           approved, or the review is submitted. A story is decided once for all its
                           themes. Exit 0 when all are approved; exit 1 when any is rejected (the
                           reasons are printed), not reviewed or could not be captured, or on Ctrl+C
                           or --timeout. A signal before the review is open exits with its own code
-                          (Ctrl+C 130, SIGTERM 143, SIGHUP 129). Approvals are saved for your user,
-                          per repository, for those exact pixels (the path is printed;
-                          STORYDIFF_STATE_DIR sets another folder).
+                          (Ctrl+C 130, SIGTERM 143, SIGHUP 129). Approvals are saved per repository,
+                          for those exact pixels, in a folder of yours:
+                          ~/Library/Application Support/storydiff (macOS), ~/.local/state/storydiff
+                          or $XDG_STATE_HOME/storydiff (Linux), %LOCALAPPDATA%\\storydiff (Windows),
+                          or the one STORYDIFF_STATE_DIR names.
   --port <n>              Port for --review. Default: a free one.
   --timeout <minutes>     With --review: give up (exit 1) after this long. Default: 0, no limit.
   --json                  Print one JSON object with the result as the last thing on stdout; all other
@@ -111,6 +126,7 @@ Usage: storydiff [branch] [options]      (run where you build Storybook; for Rea
   --no-focus              With --review on macOS, do not bring the terminal back to the front when the
                           review ends (also: STORYDIFF_NO_FOCUS=1).
   --clear-approvals       Forget this repository's saved approvals and exit.
+  --version               Print the version and exit.
 
 React Native stories are captured in Expo Go on an iOS simulator (macOS with Xcode):
   --device <name|udid>    The iPhone simulator. Default: iPhone 18 Pro Max; when it is not installed,
@@ -122,103 +138,24 @@ React Native stories are captured in Expo Go on an iOS simulator (macOS with Xco
   --ws-port <n>           Port of the Storybook channel server. Default: a free one.
 `;
 
-// Flags that take no value, so `storydiff --no-open main` still reads `main` as the branch.
-const FLAGS = new Set(['help', 'no-cache', 'no-open', 'no-a11y', 'fail-on-changes', 'review', 'clear-approvals', 'json', 'no-focus']);
-// Options that take one (the next argument, or --name=value).
-const VALUED = new Set([
-  'base',
-  'platform',
-  'build-command',
-  'static-dir',
-  'themes',
-  'ignore-story-names',
-  'min-diff-pixels',
-  'threshold',
-  'out',
-  'base-install',
-  'port',
-  'timeout',
-  'device',
-  'os',
-  'config-path',
-  'start-command',
-  'ws-port',
-]);
-
-/** Edit distance, for "did you mean" on a mistyped option. */
-function distance(a: string, b: string): number {
-  let row = Array.from({ length: b.length + 1 }, (_, j) => j);
-  for (let i = 1; i <= a.length; i++) {
-    const next = [i];
-    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-    row = next;
-  }
-  return row[b.length];
-}
-/** An unknown option would swallow the next argument as its value: stop instead. */
-function unknownOption(given: string): never {
-  const name = given.replace(/^-+/, '');
-  const near = [...FLAGS, ...VALUED]
-    .map((known) => ({ known, d: distance(name, known) }))
-    .filter(({ known, d }) => d <= Math.max(1, Math.floor(known.length / 4)) || (name.length >= 3 && known.startsWith(name)))
-    .sort((x, y) => x.d - y.d)[0];
-  console.error(`storydiff: unknown option ${given}${near ? ` (did you mean --${near.known}?)` : ''}. See storydiff --help.`);
+let options: Options;
+try {
+  options = parseOptions(process.argv.slice(2));
+} catch (e) {
+  console.error(`storydiff: ${(e as Error).message} See storydiff --help.`);
   process.exit(1);
 }
-
-const args: Record<string, string | boolean> = {};
-const positional: string[] = [];
-const argv = process.argv.slice(2);
-for (let i = 0; i < argv.length; i++) {
-  const a = argv[i];
-  if (a === '-h') args.help = true;
-  else if (!a.startsWith('-')) positional.push(a);
-  else if (!a.startsWith('--')) unknownOption(a);
-  else if (a.includes('=')) {
-    const name = a.slice(2, a.indexOf('='));
-    if (!VALUED.has(name) && !FLAGS.has(name)) unknownOption(`--${name}`);
-    args[name] = a.slice(a.indexOf('=') + 1);
-  } else if (FLAGS.has(a.slice(2))) args[a.slice(2)] = true;
-  else if (!VALUED.has(a.slice(2))) unknownOption(a);
-  else if (i + 1 < argv.length) args[a.slice(2)] = argv[++i];
-  else {
-    console.error(`storydiff: ${a} needs a value. See storydiff --help.`);
-    process.exit(1);
-  }
-}
+const { args } = options;
 if (args.help) {
   console.log(HELP);
   process.exit(0);
 }
-if (positional.length > 1) {
-  console.error(`storydiff: expected one branch, got: ${positional.join(' ')}`);
-  process.exit(1);
-}
-if (args.timeout !== undefined && !/^\d+(\.\d+)?$/.test(String(args.timeout))) {
-  console.error('storydiff: --timeout needs a number of minutes, 0 or more (0: no limit). See storydiff --help.');
-  process.exit(1);
-}
-// Both say what the exit code means: a review whose changes are all approved is a success, and --fail-on-changes would fail it.
-if (args.review && args['fail-on-changes']) {
-  console.error(
-    'storydiff: --review and --fail-on-changes cannot be used together: with --review the exit code says whether the changes were approved (0) or not (1). Leave one out.',
-  );
-  process.exit(1);
-}
-if (args.port !== undefined && !/^\d+(\.\d+)?$/.test(String(args.port))) {
-  console.error('storydiff: --port needs a number. See storydiff --help.');
-  process.exit(1);
-}
-if (args.review && args.port !== undefined) {
-  // Before the build and the screenshots, which take minutes.
-  await checkPort(Number(args.port)).catch((e: Error) => {
-    console.error(`storydiff: ${e.message} See storydiff --help.`);
-    process.exit(1);
-  });
+if (args.version) {
+  console.log(readJson<{ version: string }>(path.join(import.meta.dirname, '..', 'package.json')).version);
+  process.exit(0);
 }
 // With --json stdout holds only the result: progress and messages move to stderr.
 if (args.json) console.log = console.error;
-const childStdio: 'inherit' | ['inherit', number, number] = args.json ? ['inherit', 2, 2] : 'inherit';
 const opt = (name: string, fallback: string): string => (typeof args[name] === 'string' ? args[name] : fallback);
 
 // A git hook runs with GIT_INDEX_FILE (and sometimes GIT_DIR) pointing at the commit being made:
@@ -278,6 +215,12 @@ function numberOption(
     process.exit(1);
   }
 }
+/**
+ * Both sides come from one machine and one browser, so unchanged stories match exactly, and a low
+ * tolerance is safe. At pixelmatch's own 0.1 (still the web action's default) a box that goes from
+ * white to #e5e5e5, or an outline button that loses its round corners, is unchanged.
+ */
+const DEFAULT_THRESHOLD = 0.03;
 const env: NodeJS.ProcessEnv = {
   ...process.env,
   NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --disable-warning=ExperimentalWarning`.trim(),
@@ -285,46 +228,53 @@ const env: NodeJS.ProcessEnv = {
   PIXELMATCH_THRESHOLD: numberOption('threshold', {
     envName: 'PIXELMATCH_THRESHOLD',
     parse: thresholdOf,
-    fallback: platform === 'web' ? 0.1 : Number(NATIVE_THRESHOLD),
+    fallback: DEFAULT_THRESHOLD,
   }),
   STORYDIFF_IGNORE_STORY_NAMES: opt('ignore-story-names', process.env.STORYDIFF_IGNORE_STORY_NAMES ?? 'All Variants'),
 };
 
 /** What to undo before the process ends early (a failure, Ctrl+C), newest last. */
 const cleanups: (() => void)[] = [];
-let hasFailed = false;
+/** Undo nothing any more: it is done, or no longer to be undone. False when it was undone already. */
+function forget(undo: () => void): boolean {
+  const at = cleanups.indexOf(undo);
+  if (at !== -1) cleanups.splice(at, 1);
+  return at !== -1;
+}
 function fail(message: string): never {
-  hasFailed = true;
   console.error(`\nstorydiff: ${message}`);
   for (const undo of cleanups.splice(0).reverse()) undo();
   process.exit(1);
 }
 const step = (message: string): void => console.log(`\n▸ ${message}`);
-
-function git(gitArgs: string[], cwd = process.cwd()): string | null {
-  const r = spawnSync('git', gitArgs, { cwd, encoding: 'utf8' });
-  return r.status === 0 ? r.stdout.trim() : null;
+/** What makes this run's result less sure than it looks: printed as it comes up, and in the JSON. */
+const warnings: string[] = [];
+function warn(message: string): void {
+  warnings.push(message);
+  console.warn(`\n! ${message}`);
+}
+/** Do something to one of storydiff's folders; stops when it holds files of the user's. */
+function ownFolder(use: () => void): void {
+  try {
+    use();
+  } catch (e) {
+    fail((e as Error).message);
+  }
 }
 
-const SIGNAL_EXIT = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 } as const;
-type StopSignal = keyof typeof SIGNAL_EXIT;
-/** Handle Ctrl+C (SIGINT), SIGTERM and SIGHUP with `handler`, until the returned function is called. */
-function onStopSignals(handler: (signal: StopSignal) => void): () => void {
-  const signals = Object.keys(SIGNAL_EXIT) as StopSignal[];
-  for (const sig of signals) process.on(sig, handler);
-  return () => {
-    for (const sig of signals) process.removeListener(sig, handler);
-  };
-}
-/** The command that is being waited for: a signal stops it before the cleanups run. */
+/** The command that is waited for: a signal stops it before the cleanups run. */
 let running: ChildProcess | null = null;
-/** Set for a command that stops what it started itself, which takes it a while: only it gets the signal. */
-let runningStopsItsOwn = false;
 /** Set once a signal is being handled: a child that ends then is not reported as a failure. */
 let isStopping = false;
+/** The React Native capture under way: it stops Metro and Expo Go itself, however long that takes. */
+let nativeCapture: ChildProcess | null = null;
+const isWindows = process.platform === 'win32';
 /**
  * Run a command without blocking the event loop (unlike spawnSync, during which no signal handler
  * can run), streaming its output; resolves false if it failed, and never once a signal stops it.
+ * It runs in a session of its own, so also in a process group of its own: what it starts (`a && b`
+ * runs in a shell) can be stopped with it, except a process that leaves the group. The session has no
+ * terminal, so there is no keyboard input, and a question on /dev/tty fails too.
  */
 function runChild(
   command: string,
@@ -332,7 +282,8 @@ function runChild(
   options: { cwd?: string; shell?: boolean; env?: NodeJS.ProcessEnv } = {},
 ): Promise<boolean> {
   return new Promise((resolve) => {
-    const child = spawn(command, commandArgs, { ...options, env: { ...env, ...options.env }, stdio: childStdio });
+    const stdio: StdioOptions = args.json ? ['ignore', 2, 2] : ['ignore', 'inherit', 'inherit'];
+    const child = spawn(command, commandArgs, { env, ...options, stdio, detached: !isWindows });
     running = child;
     const ended = (code: number | null): void => {
       if (running === child) running = null;
@@ -342,41 +293,65 @@ function runChild(
     child.once('exit', ended);
   });
 }
+/** Signal the process group of a runChild() or runGit() child (Windows: its process tree); false when none of it is left. */
+function signalTree(child: ChildProcess, sig: NodeJS.Signals | 0): boolean {
+  if (!child.pid) return false; // it never started
+  if (isWindows) {
+    // No process groups and no signals there: end the tree at once.
+    const isRunning = child.exitCode === null && child.signalCode === null;
+    if (isRunning && sig) spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+    return isRunning;
+  }
+  try {
+    process.kill(-child.pid, sig);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code !== 'ESRCH';
+  }
+}
+/** Give what a signal stops this long to end by itself. */
+const STOP_TIMEOUT_MS = 5000;
+/** Undo what was set up, and exit as a signal does. */
+function exitOnSignal(signal: StopSignal): never {
+  for (const undo of cleanups.splice(0).reverse()) undo();
+  process.exit(SIGNAL_EXIT[signal]);
+}
 /** Stop whatever runs, undo what was set up (the base checkout), and exit as a signal does. */
-function stopOnSignal(signal: StopSignal): void {
+async function stopOnSignal(signal: StopSignal): Promise<void> {
   if (isStopping) return;
   isStopping = true;
   console.error(`\nstorydiff: stopped (${signal})`);
-  const done = (): never => {
-    for (const undo of cleanups.splice(0).reverse()) undo();
-    process.exit(SIGNAL_EXIT[signal]);
-  };
-  if (!running?.pid) return done();
-  const { pid: runningPid } = running;
-  // A terminal's Ctrl+C reaches them already; a signal sent to storydiff alone does not.
-  const pids = runningStopsItsOwn ? [runningPid] : processTree(runningPid);
-  const patience = runningStopsItsOwn ? 30_000 : 5000;
-  const kill = (sig: NodeJS.Signals, targets = pids): void => {
-    for (const pid of targets) {
-      try {
-        process.kill(pid, sig);
-      } catch {
-        // gone already
-      }
-    }
-  };
-  kill(signal);
-  const start = Date.now();
-  setInterval(() => {
-    const isLate = Date.now() - start > patience;
-    if (isLate) kill('SIGKILL', [...pids, ...processTree(runningPid)]);
-    if (isLate || !pids.some(isRunning)) done();
-  }, 50);
+  if (nativeCapture) {
+    // Right when it ends: the run would go on with a capture that is not complete.
+    nativeCapture.once('exit', () => exitOnSignal(signal));
+    nativeCapture.kill('SIGTERM');
+    return;
+  }
+  const child = running;
+  // SIGQUIT would end the capture before it closes the browser, whose temporary profile would stay.
+  if (child && signalTree(child, signal === 'SIGQUIT' ? 'SIGTERM' : signal)) {
+    // The shell can end before the commands it ran: wait for all of them, or they would go on in a
+    // checkout that is being removed.
+    const deadline = Date.now() + STOP_TIMEOUT_MS;
+    while (signalTree(child, 0) && Date.now() < deadline) await sleep(50);
+    signalTree(child, 'SIGKILL');
+  }
+  exitOnSignal(signal);
 }
+/** Run a git command that can take long; it can be stopped as runChild's can. */
+const runStoppableGit: RunGit = (gitArgs, cwd) =>
+  new Promise((resolve) => {
+    const started = (child: ChildProcess): void => {
+      running = child;
+    };
+    void runGit(gitArgs, cwd, started).then((result) => {
+      running = null;
+      if (!isStopping) resolve(result);
+    });
+  });
 /** Run one of the storydiff scripts; false if it failed. */
-function script(name: string, scriptArgs: string[], extraEnv: NodeJS.ProcessEnv = {}): Promise<boolean> {
-  return runChild(process.execPath, [path.join(scripts, name + ext), ...scriptArgs], { env: extraEnv });
-}
+const script = (name: string, scriptArgs: string[], extraEnv: NodeJS.ProcessEnv = {}): Promise<boolean> =>
+  runChild(process.execPath, [path.join(scripts, name + ext), ...scriptArgs], { env: { ...env, ...extraEnv } });
 
 /** Playwright ships without browsers; fetch Chromium the first time (and after Playwright updates). */
 async function ensureBrowser(): Promise<void> {
@@ -388,75 +363,139 @@ async function ensureBrowser(): Promise<void> {
   }
 }
 
-function requireBuild(staticPath: string): void {
-  if (fs.existsSync(path.join(staticPath, 'index.json'))) return;
-  fail(`No Storybook build at ${staticPath}. Check --build-command and --static-dir.`);
+/** Run a Storybook build that must leave a new build in `staticPath`; stops with `failure` when the command fails. */
+async function buildStorybook(staticPath: string, build: () => Promise<boolean>, failure: string): Promise<void> {
+  const earlier = setAsideEarlierBuild(staticPath);
+  cleanups.push(earlier.restore);
+  if (!(await build())) fail(failure);
+  if (!fs.existsSync(path.join(staticPath, 'index.json'))) {
+    const old = earlier.from && ` The Storybook there is an earlier one (${earlier.from.toLocaleString()}), and is not compared.`;
+    fail(
+      `The build command left no Storybook build in ${staticPath} (no new index.json).${old ?? ''} ` +
+        `--static-dir must name the folder that --build-command (${buildCommand}) writes to.`,
+    );
+  }
+  forget(earlier.restore);
 }
 
-async function capture(staticPath: string, out: string): Promise<void> {
-  requireBuild(staticPath);
-  fs.rmSync(out, { recursive: true, force: true });
-  const ok = await runChild(process.execPath, [
-    path.join(scripts, 'capture' + ext),
+/** Stop when the build in `staticPath` has no story to compare: a wrong stories glob must not pass as "nothing changed". */
+function requireStories(staticPath: string): void {
+  const count = (ignored: string): number => {
+    try {
+      return listStories(staticPath, ignored).length;
+    } catch (e) {
+      return fail(`${path.join(staticPath, 'index.json')} cannot be read: ${(e as Error).message}`);
+    }
+  };
+  const ignored = env.STORYDIFF_IGNORE_STORY_NAMES ?? '';
+  if (count(ignored)) return;
+  const all = count('');
+  if (all) fail(`No stories to compare: --ignore-story-names (${ignored}) skips all ${all} of them.`);
+  fail('No stories found: the Storybook of your working tree is empty. Check the `stories` globs in .storybook/main.');
+}
+
+/** Take the screenshots of a build into `out`; `side` names it in the warnings. */
+async function capture(staticPath: string, out: string, side: string): Promise<void> {
+  ownFolder(() => resetFolder(out));
+  const didSucceed = await script('capture', [
     '--static',
     staticPath,
     '--out',
     out,
     '--themes',
     themes,
+    '--story-errors',
     ...(args['no-a11y'] ? ['--no-a11y'] : []),
   ]);
   if (!fs.existsSync(path.join(out, 'manifest.json'))) {
     fail('Taking screenshots failed (see above).');
   }
-  if (!ok) console.warn('Some stories could not be captured (see above): the report lists them as errors, not as changes.');
+  // Printed already, by the capture.
+  for (const m of readJson<ManifestEntry[]>(path.join(out, 'manifest.json')))
+    if (m.unsettled) warnings.push(`${m.title} › ${m.name} [${m.theme}], ${side}: ${m.unsettled}`);
+  if (!didSucceed)
+    console.warn('Some stories could not be captured (see above): they are not compared, and are listed again below the totals.');
 }
 
 // ---- resolve what to compare ----
 const repoRoot = git(['rev-parse', '--show-toplevel']) ?? fail('Run storydiff inside a git repository.');
 if (args['clear-approvals']) {
-  const file = approvalsPath(repoRoot);
-  const had = fs.existsSync(file);
-  fs.rmSync(file, { force: true });
-  console.log(had ? `Cleared the approvals (${file})` : `No saved approvals (${file})`);
+  try {
+    const file = approvalsPath(repoRoot);
+    const didExist = fs.existsSync(file);
+    fs.rmSync(file, { force: true });
+    console.log(didExist ? `Cleared the approvals (${file})` : `No saved approvals (${file})`);
+  } catch (e) {
+    fail(`Cannot clear the approvals: ${(e as Error).message}`);
+  }
   process.exit(0);
 }
 const prefix = git(['rev-parse', '--show-prefix']) ?? ''; // cwd relative to the repo root
 const commit = (ref: string): string | null => git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
-const wanted = positional[0] ?? (typeof args.base === 'string' ? args.base : undefined);
+if (commit('HEAD') === null) fail('This repository has no commits yet, so there is nothing to compare with. Commit your work first.');
+/** Why a commit is not here, in a clone that has only the newest ones (what CI makes by default). */
+const shallowHint =
+  git(['rev-parse', '--is-shallow-repository']) === 'true'
+    ? '\nThis is a shallow clone, which lacks older commits. Get them with "git fetch --unshallow" (in actions/checkout: fetch-depth: 0).'
+    : '';
+const wanted = options.ref;
 let baseLabel: string;
 if (wanted) {
   // A branch that only exists on the remote works by its short name too.
-  baseLabel = [wanted, `origin/${wanted}`].find((r) => commit(r) !== null) ?? fail(`Unknown branch or ref: ${wanted}`);
+  baseLabel = [wanted, `origin/${wanted}`].find((r) => commit(r) !== null) ?? fail(`Unknown branch or ref: ${wanted}${shallowHint}`);
 } else {
   const found = [git(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']), 'origin/main', 'origin/master', 'main', 'master'].find(
     (r) => !!r && commit(r) !== null,
   );
-  baseLabel = found ?? fail('Cannot find the default branch. Pass it: storydiff <branch>');
+  baseLabel = found ?? fail(`Cannot find the default branch. Pass it: storydiff <branch>${shallowHint}`);
 }
 // Compare with where this branch forked off, like a pull request does. For a commit that is
 // already an ancestor (a tag, HEAD~3) this is that commit itself.
-const baseSha = git(['merge-base', 'HEAD', baseLabel]) ?? fail(`No common ancestor with ${baseLabel}.`);
+const baseSha = git(['merge-base', 'HEAD', baseLabel]) ?? fail(`No common ancestor with ${baseLabel}.${shallowHint}`);
 const shortBase = baseSha.slice(0, 7);
 
-// A review keeps its pictures and report in a folder of its own: another run must not change what it shows.
-const runDir = args.review ? makeReviewFolder(work) : work;
-const headDir = path.join(runDir, 'head');
-const outDir = path.join(runDir, 'out');
-/** What a review shows of the two Storybooks: copies, as another build or run can replace the originals while it waits. */
-const builds = path.join(runDir, 'storybook');
-const headBuild = args.review ? path.join(builds, 'head') : path.resolve(staticDir);
-const baseBuild = path.join(builds, 'base');
-if (args.review) {
-  process.on('exit', () => {
-    // Only served while the review runs, and as big as two Storybook builds.
-    fs.rmSync(builds, { recursive: true, force: true });
-    // Without a report there is nothing to keep, but for what a failed capture left: the error names its log and screen.
-    const isWorthReading = fs.existsSync(path.join(outDir, 'report.json')) || (hasFailed && fs.existsSync(headDir));
-    if (!isWorthReading) fs.rmSync(runDir, { recursive: true, force: true });
-  });
+// Now, not after the builds and the screenshots, which take minutes.
+if (args.review && typeof args.port === 'string') await checkPort(Number(args.port)).catch((e: unknown) => fail((e as Error).message));
+
+/** Why there is nothing at the base to build (this folder, or its Storybook, is new since then), or null. */
+function missingAtBase(): string | null {
+  const isFolderNew = prefix !== '' && git(['cat-file', '-e', `${baseSha}:${prefix.replace(/\/$/, '')}`]) === null;
+  if (isFolderNew) return `${prefix} does not exist at ${shortBase}`;
+  if (platform !== 'web' || !fs.existsSync('.storybook')) return null;
+  // A config folder of another name, or a script of package.json, can be the Storybook of the base.
+  const files = git(['ls-tree', '-r', '--name-only', baseSha]) ?? '';
+  const isThere = /storybook/i.test(files) || /storybook/i.test(git(['show', `${baseSha}:./package.json`]) ?? '');
+  return isThere ? null : `There is no Storybook at ${shortBase}`;
 }
+const missing = missingAtBase();
+if (missing && platform === 'web') warn(`${missing}, so there is nothing to compare with: every story shows as added.`);
+else if (missing) fail(`${missing}, so there is nothing to compare with.`);
+
+const lastHead = path.join(work, 'head');
+// A review waits for a person: its report stays its own, whatever is run meanwhile.
+const outDir = args.review ? reviewFolder(work) : path.join(work, 'out');
+try {
+  fs.accessSync(os.tmpdir(), fs.constants.W_OK);
+} catch {
+  fail(`The temp folder ${os.tmpdir()} does not exist, or cannot be written to. Set TMPDIR to one that can.`);
+}
+// Now, not after the builds: they are checked again just before anything in them is removed.
+for (const dir of [lastHead, outDir]) ownFolder(() => checkFolder(dir));
+// From here on a signal must not leave anything behind: this run's folder, a build that runs, the base
+// checkout (a full one, and an entry in `git worktree list`), or the simulator changed.
+const stopHandling = onStopSignals((signal) => void stopOnSignal(signal));
+// What this run makes goes to a folder of its own, and takes the place of the last run's when it is
+// complete. (A simulator has one run at a time, whose errors name files in head/: that stays in place.)
+let runDir = '';
+ownFolder(() => {
+  runDir = makeRunFolder(work);
+});
+const headBuild = path.join(runDir, 'storybook');
+const headDir = platform === 'web' ? path.join(runDir, 'head') : lastHead;
 if (detected.note) console.log(`\n${detected.note}`);
+const baseInstall = opt('base-install', '') || null;
+const outdated = baseInstall === null && !missing ? dependencyWarning(changedLockfiles({ repoRoot, prefix, baseSha }), shortBase) : null;
+if (outdated) warn(outdated);
 
 /**
  * Check the base commit out into a throwaway worktree (your files are never touched), give it
@@ -468,19 +507,26 @@ async function withBaseTree(use: (treeCwd: string) => void | Promise<void>): Pro
   const remove = (): void => {
     if (isRemoved) return;
     isRemoved = true;
-    git(['worktree', 'remove', '--force', tree]);
+    git(['worktree', 'remove', '--force', '--force', tree]); // twice: a checkout that was stopped is locked
     fs.rmSync(tree, { recursive: true, force: true });
     git(['worktree', 'prune']);
   };
   cleanups.push(remove);
   try {
     step(`Checking out ${baseLabel} (${shortBase}) into a temporary worktree`);
-    if (git(['worktree', 'add', '--detach', '--force', tree, baseSha]) === null) fail('git worktree add failed.');
+    const added = await runStoppableGit(['worktree', 'add', '--quiet', '--detach', '--force', tree, baseSha], process.cwd());
+    if (!added.ok) fail(`The base could not be checked out: git worktree add failed.\n${added.said}`);
+    if (added.said) console.warn(added.said); // of a hook
+    const submodules = await checkOutSubmodules({ repo: repoRoot, tree, sha: baseSha, run: runStoppableGit });
+    if (submodules.filled.length) console.log(`Submodules at ${shortBase}: ${submodules.filled.join(', ')}`);
     const treeCwd = path.join(tree, prefix);
-    if (!fs.existsSync(treeCwd)) fail(`${prefix} does not exist at ${shortBase}.`);
-    if (typeof args['base-install'] === 'string') {
-      step(`Installing base dependencies: ${args['base-install']}`);
-      if (!(await runChild(args['base-install'], [], { cwd: treeCwd, shell: true }))) fail('Installing base dependencies failed.');
+    if (baseInstall !== null) {
+      for (const { at, reason } of submodules.missing)
+        console.warn(
+          `! The submodule ${at} could not be checked out for ${shortBase}, unless the --base-install command gets it: ${reason}`,
+        );
+      step(`Installing base dependencies: ${baseInstall}`);
+      if (!(await runChild(baseInstall, [], { cwd: treeCwd, shell: true }))) fail('Installing base dependencies failed.');
     } else {
       // Your installed dependencies, with workspace packages taken from the base checkout.
       const linked = linkDependencies(repoRoot, tree);
@@ -491,16 +537,20 @@ async function withBaseTree(use: (treeCwd: string) => void | Promise<void>): Pro
         );
       }
     }
+    for (const submodule of submodules.missing) {
+      if (!isEmptySubmodule(tree, submodule.at)) continue; // the command got it
+      isBaseWhole = false;
+      warn(missingSubmoduleWarning(submodule, { shortBase, isInstalled: baseInstall !== null }));
+    }
     await use(treeCwd);
   } finally {
-    if (cleanups.includes(remove)) {
-      cleanups.splice(cleanups.indexOf(remove), 1);
-      remove();
-    }
+    if (forget(remove)) remove();
   }
 }
 
 let baseDir: string;
+/** False when the base was built without a submodule: its screenshots are not kept, as the submodule may be there next time. */
+let isBaseWhole = true;
 /** The simulator the stories were captured on (React Native). */
 let device: (Device & { scale: number }) | undefined;
 /** Why a React Native run has no accessibility results. */
@@ -522,67 +572,94 @@ function webCacheKey(): { key: string; inputs: Record<string, unknown> } {
     themes,
     ignoreStoryNames: env.STORYDIFF_IGNORE_STORY_NAMES,
     a11y: !args['no-a11y'] && String(process.env.STORYDIFF_A11Y ?? 'true').toLowerCase() !== 'false',
-    baseInstall: typeof args['base-install'] === 'string' ? args['base-install'] : null,
+    baseInstall,
+    // Without --base-install the base is built with what is installed here.
+    dependencies: baseInstall === null ? installedDependencies({ repoRoot, prefix }) : null,
+    emptySubmodules: emptySubmodules(repoRoot),
     storydiff: version(path.join(scripts, '..', 'package.json')),
     playwright: version(requireHere.resolve('playwright/package.json')),
   };
   return { key: crypto.createHash('sha256').update(JSON.stringify(inputs)).digest('hex').slice(0, 16), inputs };
 }
 
-// Ctrl+C or a signal stops what runs, puts the simulator back, and leaves no base checkout behind (a full one, and an
-// entry in `git worktree list`). A review that is open handles them itself.
-const stopHandling = onStopSignals(stopOnSignal);
+let isDamageSaid = false;
+/** Whether the cached screenshots in `dir` are whole; says once what is wrong when they are not (they are taken again). */
+function isUsable(dir: string): boolean {
+  const damage = cacheDamage(dir);
+  if (damage && !isDamageSaid) console.warn(`\n! The cached screenshots of ${shortBase} are damaged (${damage}): taking them again.`);
+  isDamageSaid ||= damage !== null;
+  return !damage;
+}
+
 if (platform === 'web') {
-  baseDir = path.join(work, 'cache', `${shortBase}-${safe(themes)}`);
+  baseDir = path.join(runDir, 'base');
+  const cacheDir = path.join(work, 'cache', `${shortBase}-${safe(themes)}`);
   const cacheKey = webCacheKey();
-  const cacheFile = path.join(baseDir, 'cache.json');
 
   // ---- head: the working tree as it is, uncommitted changes included ----
   step(`Building Storybook for your working tree: ${buildCommand}`);
-  if (!(await runChild(buildCommand, [], { shell: true }))) fail('The Storybook build failed.');
+  // Every run in this folder builds to the same place: one at a time, and each takes a copy of its own.
+  const unlock = await lockBuild(path.resolve(staticDir), {
+    onWait: ({ pid, file }) =>
+      console.log(
+        `Another storydiff run (pid ${pid}) is building it here: waiting for that, ${MAX_WAIT_MINUTES} minutes at most (lock file: ${file}).`,
+      ),
+  }).catch((e: unknown) => fail((e as Error).message));
+  await buildStorybook(path.resolve(staticDir), () => runChild(buildCommand, [], { shell: true }), 'The Storybook build failed.');
+  requireStories(path.resolve(staticDir));
+  copyFolder(path.resolve(staticDir), headBuild);
+  unlock();
   await ensureBrowser();
   step('Taking screenshots of your working tree');
-  if (args.review) {
-    requireBuild(path.resolve(staticDir));
-    copyBuild(path.resolve(staticDir), headBuild);
-  }
-  await capture(headBuild, headDir);
+  await capture(headBuild, headDir, 'in your working tree');
 
   // ---- base ----
-  // --review serves the base build too, so it is kept next to the cached screenshots (a cache made without it is rebuilt).
-  const cachedBuild = path.join(baseDir, 'storybook');
-  const sameInputs = (): boolean => {
+  const storybook = path.join(baseDir, 'storybook'); // the base build, which --review serves too
+  /**
+   * Take the screenshots that `cache/` has from a run with the same inputs; false when there are none.
+   * A copy: a run with other options can replace them at any time.
+   */
+  const takeCached = (): boolean => {
+    const isOurs = (dir: string): boolean => readJson<{ key?: string }>(path.join(dir, 'cache.json')).key === cacheKey.key;
     try {
-      return readJson<{ key?: string }>(cacheFile).key === cacheKey.key;
+      if (!isOurs(cacheDir) || (args.review && !fs.existsSync(path.join(cacheDir, 'storybook')))) return false;
+      resetFolder(baseDir);
+      const cachedBuild = path.join(fs.realpathSync(cacheDir), 'storybook');
+      copyFolder(cacheDir, baseDir, (file) => Boolean(args.review) || file !== cachedBuild);
+      return isOurs(baseDir) && isUsable(baseDir);
     } catch {
-      return false; // none (a cache from before cache.json, or one that was never finished), or unreadable
+      return false; // none, one from before cache.json, or replaced while it was copied
     }
   };
-  const cached = sameInputs() && fs.existsSync(path.join(baseDir, 'manifest.json')) && (!args.review || fs.existsSync(cachedBuild));
-  if (!args['no-cache'] && cached) {
+  if (missing) {
+    resetFolder(baseDir);
+    fs.writeFileSync(path.join(baseDir, 'manifest.json'), '[]\n');
+  } else if (!args['no-cache'] && takeCached()) {
     step(`Reusing the cached screenshots of ${shortBase} (--no-cache rebuilds them)`);
   } else {
     await withBaseTree(async (treeCwd) => {
       step(`Building Storybook for ${shortBase}`);
-      if (!(await runChild(buildCommand, [], { cwd: treeCwd, shell: true }))) {
-        fail(
-          'The base Storybook build failed. If the base has different dependencies, or workspace packages that must be built first, pass --base-install "<install command>".',
-        );
-      }
+      await buildStorybook(
+        path.resolve(treeCwd, staticDir),
+        () => runChild(buildCommand, [], { cwd: treeCwd, shell: true }),
+        'The base Storybook build failed. If the base has different dependencies, or workspace packages that must be built first, pass --base-install "<install command>".',
+      );
       step(`Taking screenshots of ${shortBase}`);
-      // Into a folder of its own, renamed when complete: an interrupted capture or copy must not look like a cache.
-      const partial = `${baseDir}.partial`;
-      await capture(path.resolve(treeCwd, staticDir), partial);
-      if (args.review) copyBuild(path.resolve(treeCwd, staticDir), path.join(partial, 'storybook'));
-      fs.rmSync(baseDir, { recursive: true, force: true });
-      fs.renameSync(partial, baseDir);
+      await capture(path.resolve(treeCwd, staticDir), baseDir, `on ${shortBase}`);
+      if (args.review) copyFolder(path.resolve(treeCwd, staticDir), storybook);
     });
-    // cache.json comes last and marks the cache as usable; one with a failed capture is used this time only.
-    const manifest = readJson<ManifestEntry[]>(path.join(baseDir, 'manifest.json'));
-    if (manifest.every((m) => m.file)) fs.writeFileSync(cacheFile, `${JSON.stringify(cacheKey, null, 2)}\n`);
-    else console.warn(`Some screenshots of ${shortBase} could not be taken: they are not kept for the next run.`);
+    const isCaptured = readJson<ManifestEntry[]>(path.join(baseDir, 'manifest.json')).every((m) => m.file && !m.unsettled);
+    if (!isCaptured)
+      console.warn(`Some screenshots of ${shortBase} could not be taken, or not of a loaded story: they are not kept for the next run.`);
+    if (isCaptured && isBaseWhole) {
+      fs.writeFileSync(path.join(baseDir, 'cache.json'), `${JSON.stringify(cacheKey, null, 2)}\n`);
+      const kept = path.join(runDir, 'cache');
+      copyFolder(baseDir, kept);
+      ownFolder(() => replaceFolder(kept, cacheDir));
+    }
   }
-  if (args.review) copyBuild(cachedBuild, baseBuild);
+  if (!missing && !readJson<ManifestEntry[]>(path.join(baseDir, 'manifest.json')).length)
+    warn(`${shortBase} has no stories: all of yours show as added.`);
 } else {
   // ---- React Native: Expo Go on an iPhone simulator ----
   const problem = simulatorProblem();
@@ -604,7 +681,24 @@ if (platform === 'web') {
   if (resolved.warning) console.warn(`\n! ${resolved.warning}`);
   const picked = resolved.device;
   device = { ...picked, scale: deviceScale(picked.udid) };
-  baseDir = path.join(work, 'cache', nativeCacheName(shortBase, themes, picked));
+  let sdk: number;
+  try {
+    sdk = expoSdk(appDir);
+  } catch (e) {
+    fail((e as Error).message);
+  }
+  const settings = {
+    a11y: !args['no-a11y'],
+    configPath: native.configPath,
+    startCommand: native.startCommand,
+    ignoreStoryNames: env.STORYDIFF_IGNORE_STORY_NAMES ?? '',
+    mask: process.env.STORYDIFF_SCREENSHOT_MASK || 'black', // the capture script's default
+    baseInstall: opt('base-install', ''),
+    emptySubmodules: emptySubmodules(repoRoot),
+    expoSdk: sdk,
+    folder: prefix,
+  };
+  baseDir = path.join(work, 'cache', nativeCacheName(shortBase, themes, { ...picked, settings }));
 
   let prepared: Prepared | undefined;
   const restoreDevice = (): void => prepared?.restore();
@@ -612,7 +706,7 @@ if (platform === 'web') {
 
   /** The stories captured into `out`, and whether every one of them was (only then may a base be cached). */
   const captureSide = async (dir: string, out: string, what: string): Promise<{ entries: ManifestEntry[]; complete: boolean }> => {
-    const ok = await captureNative({
+    const didSucceed = await captureNative({
       appDir: dir,
       out,
       udid: picked.udid,
@@ -623,19 +717,17 @@ if (platform === 'web') {
       a11y: !args['no-a11y'],
       // The capture process does not get the terminal's Ctrl+C (it runs detached): it is stopped from here.
       stdio: ['ignore', args.json ? 2 : 'inherit', args.json ? 2 : 'inherit'],
-      // It stops Metro and Expo Go itself.
-      onChild: (child) => {
-        running = child;
-        runningStopsItsOwn = child !== null;
+      onChild: (c) => {
+        nativeCapture = c;
       },
       cleanups,
     });
-    if (isStopping) return new Promise(() => {}); // it ended because of the signal, which ends the command
     const manifest = path.join(out, 'manifest.json');
     if (!fs.existsSync(manifest)) fail(nativeCaptureFailure(out, what));
-    if (!ok) console.warn('Some stories could not be captured (see above); they are left out of the diff.');
+    if (!didSucceed)
+      console.warn('Some stories could not be captured (see above): they are not compared, and are listed again below the totals.');
     const entries = JSON.parse(fs.readFileSync(manifest, 'utf8')) as ManifestEntry[];
-    return { entries, complete: completeCapture({ exitedOk: ok, manifest: entries }) };
+    return { entries, complete: completeCapture({ exitedOk: didSucceed, manifest: entries }) };
   };
 
   try {
@@ -655,7 +747,7 @@ if (platform === 'web') {
     }
 
     // ---- base ----
-    if (!args['no-cache'] && fs.existsSync(path.join(baseDir, 'manifest.json'))) {
+    if (!args['no-cache'] && fs.existsSync(path.join(baseDir, 'manifest.json')) && isUsable(baseDir)) {
       step(`Reusing the cached screenshots of ${shortBase} on ${picked.name} (--no-cache takes them again)`);
     } else {
       await withBaseTree(async (treeCwd) => {
@@ -667,19 +759,20 @@ if (platform === 'web') {
             `! ${shortBase} listed no stories: every story will show as added. If its dependencies differ, pass --base-install "<install command>".`,
           );
         }
-        if (base.complete) {
-          fs.rmSync(baseDir, { recursive: true, force: true });
+        if (base.complete && isBaseWhole) {
+          ownFolder(() => removeFolder(baseDir));
           fs.renameSync(tmp, baseDir);
         } else {
           // A later run would show the missing stories as added: compare with this capture once, then drop it.
-          console.warn(`! Not all of ${shortBase} was captured: its screenshots are used for this run only, not cached.`);
+          if (!base.complete)
+            console.warn(`! Not all of ${shortBase} was captured: its screenshots are used for this run only, not cached.`);
           baseDir = tmp;
-          process.once('exit', () => fs.rmSync(tmp, { recursive: true, force: true }));
+          process.once('exit', () => removeFolder(tmp));
         }
       });
     }
   } finally {
-    if (cleanups.includes(restoreDevice)) cleanups.splice(cleanups.indexOf(restoreDevice), 1);
+    forget(restoreDevice);
     restoreDevice();
   }
   // Never "no issues" for a run that checked nothing: the report and --json say why instead.
@@ -689,13 +782,14 @@ if (platform === 'web') {
 
 // ---- diff + report ----
 step('Comparing');
-fs.rmSync(outDir, { recursive: true, force: true });
+const madeDir = path.join(runDir, 'out');
+resetFolder(madeDir);
 const captureInfo = {
   platform,
   ...(device && { device: { name: device.name, os: device.os, udid: device.udid, scale: device.scale } }),
   ...(a11yNote && { a11yNote }),
 };
-if (!(await script('diff', ['--base', baseDir, '--head', headDir, '--out', outDir], { STORYDIFF_CAPTURE: JSON.stringify(captureInfo) })))
+if (!(await script('diff', ['--base', baseDir, '--head', headDir, '--out', madeDir], { STORYDIFF_CAPTURE: JSON.stringify(captureInfo) })))
   fail('Diffing failed.');
 const reportJson = path.join(outDir, 'report.json');
 const reportHtml = path.join(outDir, 'storydiff-report.html');
@@ -703,21 +797,32 @@ const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']) ?? 'HEAD';
 const reviewToken = crypto.randomBytes(24).toString('hex');
 // With --review the built Storybooks are served, each at the root of a port of its own (as capture serves
 // them, so that absolute URLs such as /fonts/x.woff2 work), and stories can be used live in the report.
+const baseBuild = path.join(baseDir, 'storybook');
 const liveHead = args.review && platform === 'web' ? await startStatic(headBuild).catch(() => null) : null;
 const liveBase = liveHead && fs.existsSync(baseBuild) ? await startStatic(baseBuild).catch(() => null) : null;
 const live = liveHead && {
   head: `http://127.0.0.1:${liveHead.port}`,
   base: liveBase && `http://127.0.0.1:${liveBase.port}`,
 };
-const built = await script('html-report', ['--report', reportJson, '--out', reportHtml], {
-  ...(args.review ? { STORYDIFF_REVIEW_TOKEN: reviewToken } : {}),
-  ...(live ? { STORYDIFF_LIVE_HEAD: live.head, STORYDIFF_LIVE_BASE: live.base ?? '' } : {}),
-  STORYDIFF_LABEL: `working tree (${branch}) vs ${baseLabel} @ ${shortBase}${device ? ` · ${device.name}, ${device.os}` : ''}`,
-  GITHUB_REPOSITORY: '',
-  PR_NUMBER: '',
-  HEAD_SHA: '',
+const isReportWritten = await script(
+  'html-report',
+  ['--report', path.join(madeDir, 'report.json'), '--out', path.join(madeDir, 'storydiff-report.html')],
+  {
+    ...(args.review ? { STORYDIFF_REVIEW_TOKEN: reviewToken } : {}),
+    ...(live ? { STORYDIFF_LIVE_HEAD: live.head, STORYDIFF_LIVE_BASE: live.base ?? '' } : {}),
+    STORYDIFF_LABEL: `working tree (${branch}) vs ${baseLabel} @ ${shortBase}${device ? ` · ${device.name}, ${device.os}` : ''}`,
+    GITHUB_REPOSITORY: '',
+    PR_NUMBER: '',
+    HEAD_SHA: '',
+  },
+);
+if (!isReportWritten) fail('Writing the HTML report failed.');
+ownFolder(() => {
+  if (headDir !== lastHead) replaceFolder(headDir, lastHead);
+  replaceFolder(madeDir, outDir);
+  if (args.review) removeOldReviews(work);
 });
-if (!built) fail('Writing the HTML report failed.');
+stopHandling(); // nothing is left to undo, and --review has handlers of its own
 
 const reportData = JSON.parse(fs.readFileSync(reportJson, 'utf8')) as Report;
 const { totals } = reportData;
@@ -767,7 +872,7 @@ function outcome(result: ReviewOutcome['result'], r: ReviewResult): ReviewOutcom
 }
 const NOTHING: ReviewResult = { approved: [], rejected: [], undecided: [], stories: { approved: [], rejected: [], undecided: [] } };
 /** With --json: the result as the last line of stdout. Then exit. */
-let reviewOpened = false;
+let wasReviewOpened = false;
 function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING)): never {
   if (args.json) {
     const abs = (f?: string): string | undefined => (f ? path.join(outDir, f) : undefined);
@@ -783,24 +888,7 @@ function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING
         ratio: i.ratio,
         images: { before: abs(i.images?.before), after: abs(i.images?.after), diff: abs(i.images?.diff) },
       }));
-    const target = (t: (string | string[])[]): string => t.map((x) => (Array.isArray(x) ? x.join(' ') : x)).join(' >> ');
-    const a11y = reportData.a11yTotals && {
-      ...reportData.a11yTotals,
-      issues: reportData.items.flatMap((i) =>
-        (i.a11y?.violations ?? []).map((r) => ({
-          key: i.key,
-          title: i.title,
-          name: i.name,
-          theme: i.theme,
-          rule: r.id,
-          impact: r.impact,
-          help: r.help,
-          helpUrl: r.helpUrl,
-          isNew: i.a11y!.newViolations.includes(r.id),
-          targets: r.nodes.map((n) => target(n.target)),
-        })),
-      ),
-    };
+    const a11y = reportData.a11yTotals && { ...reportData.a11yTotals, issues: a11yIssues(reportData.items) };
     const json = {
       version: 1,
       platform,
@@ -814,11 +902,12 @@ function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING
       ...(a11y ? { a11y } : {}),
       // Never "0 issues" for a run that checked nothing.
       ...(platform !== 'web' && !a11y ? { accessibility: { checked: false, reason: a11yNote ?? 'No story could be checked.' } } : {}),
+      warnings,
       review,
     };
     fs.writeSync(1, `${JSON.stringify(json)}\n`);
   }
-  if (reviewOpened) focusTerminal({ json: Boolean(args.json), disabled: Boolean(args['no-focus']) });
+  if (wasReviewOpened) focusTerminal({ json: Boolean(args.json), disabled: Boolean(args['no-focus']) });
   process.exit(code);
 }
 console.log(
@@ -829,7 +918,7 @@ if (errors.length) {
   const where = { base: `on ${shortBase}`, head: 'in your working tree', both: 'on either side' };
   console.warn(`\n! Not compared: ${errors.length} screenshot${errors.length === 1 ? '' : 's'} could not be taken`);
   for (const e of errors) {
-    console.warn(`  ✗ ${printable(`${e.title} › ${e.name} [${e.theme}], ${where[e.side]}: ${e.error.split('\n')[0]}`)}`);
+    console.warn(printable(`  ✗ ${e.title} › ${e.name} [${e.theme}], ${where[e.side]}: ${e.error.split('\n')[0]}`));
   }
 }
 
@@ -858,18 +947,18 @@ if (args.review) {
   const items = (JSON.parse(fs.readFileSync(path.join(outDir, 'review.json'), 'utf8')) as { items: ReviewItem[] }).items;
   // The reviewer decides stories (each in all its themes); approvals are kept per capture, by its pixels.
   const stories = groupStories(items).length;
-  const storiesText = `${stories} ${stories === 1 ? 'story' : 'stories'}`;
-  const manyThemes = themes.split(',').filter((t) => t.trim()).length > 1;
+  const storiesText = plural(stories, 'story', 'stories');
+  const hasManyThemes = themes.split(',').filter((t) => t.trim()).length > 1;
   /** Ends a review that has nothing left to decide: it passes, unless a story could not be captured. */
   const printEnd = (said: string, result: ReviewResult): number => {
-    const details = formatResult(result, manyThemes);
+    const details = formatResult(result, hasManyThemes);
     if (!errors.length) {
       console.log(`${said}${details ? `\n\n${details}` : ''}`);
       return 0;
     }
     const failed = `${plural(notCaptured.length, 'story', 'stories')} could not be captured`;
     const fix = `Fix the ${notCaptured.length === 1 ? 'story' : 'stories'} that could not be captured and run again. Approved stories stay approved.`;
-    const text = [`${said[0].toLowerCase()}${said.slice(1)}, but ${failed}`, details, formatErrors(errors, manyThemes), fix];
+    const text = [`${said[0].toLowerCase()}${said.slice(1)}, but ${failed}`, details, formatErrors(errors, hasManyThemes), fix];
     console.error(`\nstorydiff: ${text.filter(Boolean).join('\n\n')}`);
     return 1;
   };
@@ -907,38 +996,35 @@ if (args.review) {
   /** Set by the first way the review ends (all approved, submitted, a signal, --timeout): the others do nothing. */
   let isEnding = false;
   const forever = new Promise<never>(() => {});
-  const stop = async (message: string, footer = '', submitted = false): Promise<never> => {
+  const stop = async (message: string, footer = '', isSubmitted = false): Promise<never> => {
     if (isEnding) return forever; // a second Ctrl+C, or a signal while the result is printed and the server closes
     isEnding = true;
     const result = started.review?.result() ?? savedNow();
-    const text = [message, formatResult(result, manyThemes), formatErrors(errors, manyThemes), footer];
+    const text = [message, formatResult(result, hasManyThemes), formatErrors(errors, hasManyThemes), footer];
     console.error(`\nstorydiff: ${text.filter(Boolean).join('\n\n')}`);
     await started.review?.close();
     // Signals and timeouts leave the review incomplete; a submission is rejected when anything was rejected.
-    finish(1, outcome(submitted && result.rejected.length ? 'rejected' : 'incomplete', result));
+    finish(1, outcome(isSubmitted && result.rejected.length ? 'rejected' : 'incomplete', result));
   };
   const notFinished = (why: string): string => `${why}: ${summary(started.review?.result() ?? savedNow())}`;
   // Before the server starts, and so before the URL is printed: whoever reads it (a person, a hook, a
   // test) may stop the review at once, and a signal that comes before its handler would kill the
   // process without the summary.
-  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(sig, () => void stop(notFinished('Review not finished')));
-  stopHandling();
+  onStopSignals(() => void stop(notFinished('Review not finished')));
   const review = await startReview({ html: reviewPage, items, token: reviewToken, file, port: wantedPort }).catch((e: Error) =>
     fail(`Cannot start the review server: ${e.message}`),
   );
   started.review = review;
   const timeout = typeof args.timeout === 'string' ? Number(args.timeout) : 0;
   if (timeout > 0) {
-    // A timer longer than 2^31 - 1 ms (24.8 days) would go off at once.
-    const ms = Math.min(timeout * 60_000, 2 ** 31 - 1);
-    setTimeout(() => void stop(notFinished(`Review not finished after ${args.timeout} minutes`)), ms).unref();
+    setTimeout(() => void stop(notFinished(`Review not finished after ${args.timeout} minutes`)), timeout * 60_000).unref();
   }
 
   console.log(`\nReview ${storiesText} (${savedNow().stories.approved.length} approved already): ${review.url}`);
   console.log('Waiting until every story is approved, or you press Submit review. Ctrl+C stops without approving.');
   if (!args['no-open']) {
     openInBrowser(review.url);
-    reviewOpened = true; // the browser took the focus: take it back at the end
+    wasReviewOpened = true; // the browser took the focus: take it back at the end
   }
 
   const how = await review.ended;
@@ -958,4 +1044,5 @@ if (args.review) {
 console.log(`Report: ${reportHtml}`);
 if (!args['no-open']) openInBrowser(reportHtml);
 // A story that could not be compared may have changed: it fails the check too.
-finish(args['fail-on-changes'] && (totals.changed > 0 || errors.length > 0) ? 1 : 0);
+const isDifferent = totals.changed + totals.added + totals.removed + errors.length > 0;
+finish(args['fail-on-changes'] && isDifferent ? 1 : 0);

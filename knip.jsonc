@@ -3,6 +3,8 @@
 // scripts by path (`node …/status.ts`), the tests run by glob, and people run the dev scripts.
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
+  // #react/* is where packages/ui/components.json tells shadcn's CLI to put a component.
+  "ignoreIssues": { "packages/ui/package.json": ["subpaths"] },
   "workspaces": {
     ".": {
       // The native actions' own scripts: each capture-pr.sh runs capture.ts and device.ts by path.
@@ -46,8 +48,8 @@
       // The entries are the package's exports, and the stories, which apps/storybook loads.
       "entry": ["react/**/*.stories.tsx"],
       "project": ["*.ts", "react/**/*.{ts,tsx}"],
-      // The stories' types, which apps/storybook brings: here they would be installed with the viewer.
-      "ignoreDependencies": ["@storybook/react-vite"],
+      // The stories' types and logos, which apps/storybook brings: here they would be installed with the viewer.
+      "ignoreDependencies": ["@storybook/react-vite", "simple-icons"],
     },
     "packages/viewer": {
       // knip finds src/app/main.tsx through vite.config.ts and scripts/dev.ts through the dev script.

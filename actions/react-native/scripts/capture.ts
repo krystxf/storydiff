@@ -29,11 +29,12 @@
 //
 // The app stopped rendering: the channel server answers for a story once Storybook's preview took
 // it, also when the screen shows Expo Go's error page instead. So when several stories in a row get
-// the same screenshot, the app is asked for another story (see native-core's same-screen.ts); if
-// the screen does not move for it either, the app is reopened and those stories are captured
-// again, and the second time the capture fails, with the screen in <out>/stuck-screen.png.
+// the same screenshot, or the pass ends, the app is asked for another story (see native-core's
+// same-screen.ts); if the screen does not move for it either, the app is reopened and those stories
+// are captured again, and the second time the capture fails, with the screen in
+// <out>/stuck-screen.png.
 //
-// Writes <out>/<storyId>__<theme>.png, <out>/manifest.json (with each story's accessibility
+// Writes <out>/<safeId(storyId)>__<theme>.png, <out>/manifest.json (with each story's accessibility
 // results), <out>/a11y.json (whether the checks ran, and why not), <out>/metro.log (plus
 // <out>/failure.png, the device screen, and any Expo Go crash logs as <out>/crash-*, when the
 // capture fails). A failed capture writes no manifest.json.
@@ -53,7 +54,7 @@ import { parseThemes, THEMES } from '../../../packages/native-core/scripts/captu
 import {
   listStories,
   ensureDir,
-  safe,
+  safeId,
   parseArgs,
   isPlatform,
   readPng,
@@ -240,7 +241,7 @@ function androidDriver(serial: string): Driver {
     },
     async getAppearance() {
       const { stdout } = await adb('shell', 'cmd', 'uimode', 'night');
-      return /yes/.test(stdout) ? 'dark' : 'light';
+      return stdout.includes('yes') ? 'dark' : 'light';
     },
     async setAppearance(theme) {
       await adb('shell', 'cmd', 'uimode', 'night', theme === 'dark' ? 'yes' : 'no');
@@ -311,7 +312,7 @@ await device.setAppearance(themes[0]);
 // A fresh Metro port per pass, so it never clashes with the previous pass's server shutting down.
 const metroPort = await freePort();
 const appUrl = process.env.STORYDIFF_APP_URL?.replaceAll('{port}', String(metroPort)) || null;
-let appOpened = !appUrl; // otherwise the start command opens the app
+let isAppOpened = !appUrl; // otherwise the start command opens the app
 
 const logFile = path.join(outDir, 'metro.log');
 const logFd = fs.openSync(logFile, 'w');
@@ -375,7 +376,7 @@ function lastLine(e: unknown): string {
 
 /** The URL the start command opened the app with (Expo CLI logs "› Opening <url> on <device>"). */
 function openedUrl(): string | null {
-  if (appUrl) return appOpened ? appUrl : null;
+  if (appUrl) return isAppOpened ? appUrl : null;
   const log = stripVTControlCharacters(fs.readFileSync(logFile, 'utf8'));
   return log.match(/\u203A Opening (\S+) on /)?.[1] ?? null;
 }
@@ -495,10 +496,10 @@ try {
     let relaunches = 0;
     await waitFor('the app to connect and render a story', async () => {
       if (await selectStory(stories[0].id, 1)) return true;
-      if (appUrl && !appOpened && (await portInUse(metroPort))) {
+      if (appUrl && !isAppOpened && (await portInUse(metroPort))) {
         await device.openUrl(appUrl).then(
           () => {
-            appOpened = true;
+            isAppOpened = true;
           },
           (e) => console.warn(`  ! opening the app failed (${lastLine(e)}); trying again`),
         );
@@ -574,19 +575,19 @@ try {
       for (let i = 0; i < stories.length; i++) {
         const story = stories[i];
         const entry = { id: story.id, title: story.title, name: story.name, platform: platform, theme };
-        const file = `${safe(story.id)}__${theme}.png`;
+        const file = `${safeId(story.id)}__${theme}.png`;
         let frame: string | null = null;
         try {
-          let rendered = await selectStory(story.id, 15);
-          if (!rendered) {
+          let isRendered = await selectStory(story.id, 15);
+          if (!isRendered) {
             if (await recover(`${story.id} did not render`, theme)) {
               previous = null; // the screen now shows the first story, not the previous capture
-              rendered = await selectStory(story.id, 15);
+              isRendered = await selectStory(story.id, 15);
             } else {
               lostInARow++;
             }
           }
-          if (!rendered) throw new Error('story did not render');
+          if (!isRendered) throw new Error('story did not render');
           lostInARow = 0;
           const png = await storyScreenshot(previous);
           fs.writeFileSync(path.join(outDir, file), png);
@@ -618,11 +619,17 @@ try {
           alike.add(check.start);
           continue;
         }
-        const probe = stories[check.probe];
-        console.warn(`  ! ${check.count} stories in a row look the same (${storyList(run)}); does the screen change for ${probe.id}?`);
-        const moved = await screenMoves(probe, previous);
+        const isAlike = check.count > 1; // one story: the last of the pass, which every pass checks
+        let moved: Buffer | null = null;
+        for (const probe of check.probes.map((p) => stories[p])) {
+          if (isAlike) {
+            console.warn(`  ! ${check.count} stories in a row look the same (${storyList(run)}); does the screen change for ${probe.id}?`);
+          }
+          moved = await screenMoves(probe, previous);
+          if (moved) break;
+        }
         if (moved) {
-          console.warn('    it does: they look alike');
+          if (isAlike) console.warn('    it does: they look alike');
           previous = moved;
           alike.add(check.start);
           continue;

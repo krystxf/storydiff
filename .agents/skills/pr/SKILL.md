@@ -83,20 +83,29 @@ Rules:
 
 ## Before merging
 
-Sync with `main` first, the way a merge queue would: the checks that allow the merge must have
-run on the code that will actually land.
+The checks that allow the merge must have run on code that behaves like what will land.
 
-1. `git fetch origin`, then on the pull request's branch:
-   `git merge origin/main -m "chore: merge main into <branch>"`. Merge, do not rebase: pushed
-   commits are not rewritten.
-2. Resolve conflicts, then run the type checks and the tests locally.
-3. Push, and wait for the checks on that new commit. Green checks from before the sync do not
-   count.
-4. If `main` moved again in the meantime, start over. Merge only when the branch contains the
-   current `main` and its checks are green.
-5. Merge with a squash, the only method the repository allows:
-   `gh pr merge <n> --squash --subject "<title> (#<n>)" --body ""`.
-6. Merge pull requests one at a time. After each merge, the next one syncs again.
+1. `git fetch origin`, then list what `main` changed since the branch last had it:
+   `git diff --name-only $(git merge-base origin/main HEAD) origin/main`.
+2. Sync when that list has a file the pull request changes, a lockfile, or the lint or TypeScript
+   configuration: `git merge origin/main -m "chore: merge main into <branch>"` on the branch
+   (merge, do not rebase: pushed commits are not rewritten), resolve conflicts, run the type
+   checks and the tests locally, push, and wait for the checks on that new commit.
+3. Otherwise the green checks of the branch count, and no sync is needed.
+4. Merge with a squash, the only method the repository allows:
+   `gh pr merge <n> --squash --subject "<title> (#<n>)" --body ""`. Add `--auto` to let GitHub
+   merge as soon as the required checks pass.
+5. After a merge without a sync, watch the run on `main`. If it fails, fix it or revert the merge
+   at once: nothing else merges on a red `main`.
 
-Skip the sync only when the branch already contains `origin/main`
-(`git merge-base --is-ancestor origin/main HEAD`).
+## Stacked pull requests
+
+A pull request that builds on another open one takes that one's branch as its base
+(`gh pr create --base <branch>`, or `gh pr edit <n> --base <branch>`), and says so in its body.
+Its diff then shows only its own change, and it can be reviewed before the one below lands.
+
+- Merge from the bottom of the stack up. When the one below is squashed and its branch deleted,
+  GitHub points the next one at `main`: merge `origin/main` into it then, so that it shows only
+  its own commits' changes.
+- When the one below gets new commits, merge its branch into the one above.
+- Never switch on auto-merge while the base is not `main`: it would merge into the other branch.

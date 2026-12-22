@@ -343,7 +343,8 @@ describe('HTML report viewer', () => {
       };
       // The menu counts the stories as the tally does.
       await page.keyboard.press('ControlOrMeta+k');
-      const hint = (id: string): Promise<string> => page.locator(`[cmdk-item][data-value="${id}"] .hint`).innerText();
+      const hint = (id: string): Promise<string> =>
+        page.locator(`[cmdk-item][data-value="${id}"] [data-slot="command-shortcut"]`).innerText();
       assert.deepEqual(await Promise.all(['show:all', 'show:changed', 'show:added', 'show:removed', 'show:unchanged'].map(hint)), [
         '7',
         '3',
@@ -475,7 +476,7 @@ describe('HTML report viewer', () => {
       await page.locator('#modes [data-mode="overlay"]').hover();
       await tip.waitFor({ state: 'visible' });
       assert.ok((await tip.innerText()).includes('Overlay'));
-      assert.equal(await tip.locator('kbd').innerText(), '4');
+      assert.equal(await tip.locator('[data-slot="kbd"]').innerText(), '4');
       await page.locator('#viewed').hover();
       await page.waitForFunction(() => document.querySelector('[role="tooltip"]')?.textContent?.includes('Mark as viewed'));
       await tip.waitFor({ state: 'visible' });
@@ -888,15 +889,30 @@ describe('HTML report viewer', () => {
     });
 
     it('reopens on the story and mode in the link, and follows a link pasted into the open report', async () => {
+      // A hash-only navigation loads nothing, so goto returns before the viewer has rendered the new story: wait for it.
+      // If it never comes, fail with what the page shows and not with a bare timeout.
+      const follow = async (hash: string, title: string, mode: string): Promise<void> => {
+        await page.goto(`file://${file}#${hash}`);
+        await page
+          .waitForFunction(
+            ([t, m]) =>
+              document.querySelector('#story-title')?.textContent === t &&
+              document.querySelector(`#modes [data-mode="${m}"]`)?.getAttribute('aria-checked') === 'true',
+            [title, mode],
+            { timeout: 5000 },
+          )
+          .catch(async () => {
+            assert.deepEqual(
+              { title: await text('#story-title'), [mode]: await checked(`#modes [data-mode="${mode}"]`) },
+              { title, [mode]: 'true' },
+            );
+          });
+      };
       await page.goto(`file://${file}`);
-      await page.goto(`file://${file}#card--default__light:swipe`); // the same page: only the hash changes
-      assert.equal(await text('#story-title'), 'UI / Card › Default');
-      assert.equal(await checked('#modes [data-mode="swipe"]'), 'true');
-      await page.goto(`file://${file}#card--default__light`); // the same story, in 2 up
-      assert.equal(await checked('#modes [data-mode="2up"]'), 'true');
+      await follow('card--default__light:swipe', 'UI / Card › Default', 'swipe');
+      await follow('card--default__light', 'UI / Card › Default', '2up'); // the same story, in 2 up
       await page.locator('#search').fill('badge');
-      await page.goto(`file://${file}#button--primary__dark`); // a story the search hides
-      assert.equal(await text('#story-title'), 'UI / Button › Primary');
+      await follow('button--primary__dark', 'UI / Button › Primary', '2up'); // a story the search hides
       assert.equal(await page.locator('#search').inputValue(), '');
     });
 
@@ -1034,7 +1050,7 @@ describe('HTML report viewer', () => {
       it('lists the three in the command menu and shows their keys in tooltips', async () => {
         await page.keyboard.press('ControlOrMeta+k');
         await page.keyboard.type('diff');
-        assert.equal(await page.locator('.palette-item .label').count(), 3);
+        assert.equal(await page.locator('[data-slot="command-item-label"]').count(), 3);
         await page.keyboard.press('Escape');
         await page.locator('#palette').waitFor({ state: 'hidden' });
         const tip = page.locator('[role="tooltip"]');
@@ -1044,7 +1060,10 @@ describe('HTML report viewer', () => {
           ['#diff-flash', 'S'],
         ]) {
           await page.locator(id).hover();
-          await page.waitForFunction((k) => document.querySelector('[role="tooltip"]')?.querySelector('kbd')?.textContent === k, key);
+          await page.waitForFunction(
+            (k) => document.querySelector('[role="tooltip"]')?.querySelector('[data-slot="kbd"]')?.textContent === k,
+            key,
+          );
           await tip.waitFor({ state: 'visible' });
         }
         await page.mouse.move(0, 0);
@@ -1288,7 +1307,7 @@ describe('HTML report viewer', () => {
         assert.equal(await page.locator('.row').count(), 7);
         await page.keyboard.press('ControlOrMeta+k');
         await page.keyboard.type('hide accessibility');
-        assert.equal(await page.locator('.palette-item .label').first().innerText(), 'Hide accessibility issues');
+        assert.equal(await page.locator('[data-slot="command-item-label"]').first().innerText(), 'Hide accessibility issues');
         await page.keyboard.press('Escape');
       });
 
@@ -1534,7 +1553,7 @@ describe('HTML report viewer', () => {
         // And the command menu offers the other one.
         await page.keyboard.press('ControlOrMeta+k');
         await page.keyboard.type('light theme');
-        assert.equal(await page.locator('.palette-item .label').first().innerText(), 'Light theme');
+        assert.equal(await page.locator('[data-slot="command-item-label"]').first().innerText(), 'Light theme');
         await page.keyboard.press('Enter');
         assert.match(page.url(), /#switch--on__light/);
       });
@@ -1543,12 +1562,12 @@ describe('HTML report viewer', () => {
         await open('#button--primary__light');
         await page.click('#tally button[data-status="changed"]'); // Switch then shows its dark capture: the light one did not change
         assert.equal(await page.locator('#themes').getAttribute('data-value'), 'light');
-        let reached = false;
-        for (let n = 0; n < 6 && !reached; n++) {
+        let isReached = false;
+        for (let n = 0; n < 6 && !isReached; n++) {
           await page.keyboard.press('n');
-          reached = (await text('#story-title')) === 'UI / Switch › On';
+          isReached = (await text('#story-title')) === 'UI / Switch › On';
         }
-        assert.equal(reached, true);
+        assert.equal(isReached, true);
         assert.equal(await page.locator('#themes').getAttribute('data-value'), 'dark');
         assert.match(await text('#story-facts'), /^Changed/);
         assert.equal(await page.locator('.row[aria-current="true"]').getAttribute('data-story'), 'switch--on');
@@ -1674,11 +1693,11 @@ describe('HTML report viewer', () => {
         assert.equal(await page.locator('.row').count(), 3); // Primary, Card and Switch
         await page.click('#tally button[data-status="removed"]');
         await page.click('#tally button[data-status="removed"]');
-        const same = await page.evaluate(() => {
+        const areSame = await page.evaluate(() => {
           const old = (window as unknown as { __tally: Element[] }).__tally;
           return [...document.querySelectorAll('#tally button')].every((el, n) => el === old[n]) && old.every((el) => el.isConnected);
         });
-        assert.equal(same, true);
+        assert.equal(areSame, true);
         await page.click('#tally button[data-status="changed"]');
         assert.equal(await checked('#tally button[data-status="changed"]'), 'true');
         const during = await widths();
@@ -1767,7 +1786,9 @@ describe('HTML report viewer', () => {
         await tab.reload();
         await tab.waitForFunction(() => document.querySelector('#progress-note')?.textContent?.startsWith('Could not load the review'));
         assert.equal(await tab.locator('#progress-note').innerText(), 'Could not load the review: The decisions file is not readable');
+        // It keeps trying, and shows the state once the server can give it.
         stateError = '';
+        await tab.waitForFunction(() => !document.querySelector('#progress-note')?.textContent?.startsWith('Could not load the review'));
         // The CLI is gone: the review has ended.
         server.close();
         sockets.forEach((socket) => socket.destroy());
@@ -1787,12 +1808,12 @@ describe('HTML report viewer', () => {
       await tab.goto(`file://${variant('failures', (data) => (data.errors = failures))}`);
       const banner = tab.locator('#capture-notice');
       assert.match(await banner.innerText(), /^1 story could not be captured, so it was not compared\./);
-      const list = tab.locator('#capture-errors');
-      assert.match(await list.locator('summary').innerText(), /1 not captured/);
-      assert.equal(await list.locator('li').count(), 1, 'one entry for both themes');
-      const entry = await list.locator('li').innerText();
-      assert.ok(entry.includes('UI/Gauge › Live <i>') && entry.includes('dark and light') && entry.includes(reason), entry);
-      const [box, item] = [(await tab.locator('#list').boundingBox())!, (await list.locator('li').boundingBox())!];
+      const list = tab.locator('#not-captured');
+      assert.match(await list.locator('summary').innerText(), /^2 not captured, so not compared$/);
+      assert.equal(await list.locator('li').count(), 2);
+      const entry = await list.locator('li').first().innerText();
+      assert.ok(entry.includes('UI/Gauge › Live <i> (dark)') && entry.includes(reason), entry);
+      const [box, item] = [(await tab.locator('#list').boundingBox())!, (await list.locator('li').first().boundingBox())!];
       assert.ok(item.x + item.width <= box.x + box.width + 1, 'the reason wraps');
       // The button brings the section back from a hidden list.
       await tab.keyboard.press('f');
@@ -1801,11 +1822,11 @@ describe('HTML report viewer', () => {
       assert.equal(await list.isVisible(), true);
       // Nothing else to show: the stage does not say that all is the same.
       await tab.goto(`file://${variant('failures-only', (data) => Object.assign(data, { errors: failures, items: [] }))}`);
-      assert.match(await tab.locator('#stage').innerText(), /^Nothing to compare\n/);
-      assert.equal(await tab.locator('#capture-errors li').count(), 1);
+      assert.match(await tab.locator('#stage').innerText(), /^Not everything was compared\n/);
+      assert.equal(await tab.locator('#not-captured li').count(), 2);
       await tab.close();
 
-      assert.equal(await page.locator('#capture-notice, #capture-errors').count(), 0, 'nothing of it in a report without errors');
+      assert.equal(await page.locator('#capture-notice, #not-captured').count(), 0, 'nothing of it in a report without errors');
     });
 
     it('shows the report while the wordmark font is still on its way', async () => {

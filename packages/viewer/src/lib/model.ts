@@ -2,9 +2,9 @@
 // stories (one per theme each), and how stories file into Storybook's folder tree. Pure functions
 // of the report data, with no DOM, so that Node can test them.
 
-import type { CaptureError, DiffStatus, ReportData, ReportDataItem, ReportMeta } from '@storydiff/report-data';
+import type { A11yRule, CaptureError, DiffStatus, ReportData, ReportDataItem, ReportMeta } from '@storydiff/report-data';
 
-export type { DiffStatus, ReportData, SnapshotRef } from '@storydiff/report-data';
+export type { CaptureError, DiffStatus, ReportData, SnapshotRef } from '@storydiff/report-data';
 export type Item = ReportDataItem;
 export type Which = 'before' | 'after';
 
@@ -31,8 +31,10 @@ const hasSnapshot = (item: Item): boolean => !!(item.snapshots?.after || item.sn
 /** An unchanged story there is something to show of: rendered (web), or its screenshot, which a
  *  React Native report keeps for a story with accessibility issues to outline on it. */
 const isBrowsable = (item: Item): boolean => hasSnapshot(item) || !!item.images?.after;
-/** Violating elements axe found in a story (the list is cut at 20 per rule). */
-export const getIssueCount = (item: Item): number => item.a11y?.violations.reduce((n, rule) => n + rule.nodes.length, 0) ?? 0;
+/** How many elements violate the rules: a rule lists 20, and has every target when it found more (React Native). */
+export const countElements = (rules: readonly A11yRule[]): number =>
+  rules.reduce((sum, rule) => sum + (rule.allTargets?.length ?? rule.nodes.length), 0);
+export const getIssueCount = (item: Item): number => countElements(item.a11y?.violations ?? []);
 export const getNewIssueCount = (item: Item): number => item.a11y?.newNodes ?? 0;
 
 export type TreeNode = {
@@ -63,19 +65,6 @@ const flattenTree = (node: TreeRoot): Item[] => [...node.kids.values()].flatMap(
 export const countStories = (node: TreeNode): number =>
   node.items.length + [...node.kids.values()].reduce((n, kid) => n + countStories(kid), 0);
 
-/** A story that could not be captured, in the themes that failed the same way. */
-export type CaptureFailure = Pick<CaptureError, 'id' | 'title' | 'name' | 'side' | 'error'> & { themes: string[] };
-const groupFailures = (errors: readonly CaptureError[]): CaptureFailure[] => {
-  const failures = new Map<string, CaptureFailure>();
-  errors.forEach(({ id, title, name, theme, side, error }) => {
-    const key = [id, side, error].join('\0');
-    const known = failures.get(key);
-    if (known) known.themes.push(theme);
-    else failures.set(key, { id, title, name, side, error, themes: [theme] });
-  });
-  return [...failures.values()];
-};
-
 export type Model = {
   meta: ReportMeta;
   styles: Readonly<Record<string, string>>;
@@ -92,6 +81,8 @@ export type Model = {
   /** The themes, in the order they first appear. */
   themes: readonly string[];
   withIssues: readonly Item[];
+  /** The captures that failed: not compared, and in none of the lists and counts here. */
+  errors: readonly CaptureError[];
   /** One capture per story that needs a decision, in the order of the list. */
   reviewStories: readonly Item[];
   byKey: ReadonlyMap<string, Item>;
@@ -102,9 +93,7 @@ export type Model = {
   count: Readonly<Record<DiffStatus, number>>;
   /** All the stories, the text-only ones too. */
   storyCount: number;
-  /** What could not be captured, and so is in none of the above. */
-  failures: readonly CaptureFailure[];
-  /** How many stories that is. */
+  /** How many stories could not be captured in some theme. */
   failedCount: number;
 };
 
@@ -137,6 +126,7 @@ export const createModel = (data: ReportData): Model => {
     textOnly: unchanged.filter((item) => !isBrowsable(item)),
     themes: [...new Set(browsable.map((item) => item.theme))],
     withIssues: browsable.filter((item) => getIssueCount(item) > 0),
+    errors: data.errors ?? [],
     reviewStories: [...new Map(visual.map((item) => [getStoryId(item), item])).values()],
     byKey: new Map(browsable.map((item) => [item.key, item])),
     variants: groupVariants(browsable),
@@ -146,7 +136,6 @@ export const createModel = (data: ReportData): Model => {
       number
     >,
     storyCount: storyStatus.size,
-    failures: groupFailures(data.errors ?? []),
     failedCount: new Set(data.errors?.map((error) => error.id)).size,
   };
 };

@@ -3,7 +3,17 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { createModel, getFolders, getStoryId, getToReview, getVariants, getWorst, type Item, type ReportData } from '../src/lib/model.ts';
+import {
+  createModel,
+  getFolders,
+  getIssueCount,
+  getStoryId,
+  getToReview,
+  getVariants,
+  getWorst,
+  type Item,
+  type ReportData,
+} from '../src/lib/model.ts';
 
 const capture = (name: string, theme: string, status: Item['status'], extra: Partial<Item> = {}): Item => ({
   key: `ui-${name.toLowerCase()}__${theme}`,
@@ -35,6 +45,20 @@ describe('the model', () => {
     assert.equal(getStoryId(capture('Primary', 'dark', 'changed')), 'ui-primary');
   });
 
+  it('counts every element of a rule, also the ones it does not list', () => {
+    const rule = (nodes: number, all?: number) => ({
+      id: 'r',
+      impact: null,
+      help: '',
+      helpUrl: '',
+      nodes: Array.from({ length: nodes }, (_, i) => ({ target: [`${i}`], html: '', failureSummary: '' })),
+      ...(all && { allTargets: Array.from({ length: all }, (_, i) => `${i}`) }),
+    });
+    const a11y = { violations: [rule(20, 25), rule(2)], incomplete: [], newViolations: [], newNodes: 0 };
+    assert.equal(getIssueCount(capture('Primary', 'dark', 'unchanged', { a11y })), 27);
+    assert.equal(getIssueCount(capture('Primary', 'dark', 'unchanged')), 0);
+  });
+
   it('orders what to look at first, and keeps unchanged stories without a snapshot as text', () => {
     const model = createModel(DATA);
     assert.deepEqual(
@@ -53,6 +77,14 @@ describe('the model', () => {
     assert.equal(model.scale, 2);
   });
 
+  it('keeps captures that failed out of the counts, and lists them', () => {
+    const error = { key: 'ui-bad__dark', id: 'ui-bad', title: 'UI/Bad', name: 'Bad', theme: 'dark', side: 'head', error: 'boom' } as const;
+    const model = createModel({ ...DATA, errors: [error] });
+    assert.deepEqual(model.errors, [error]);
+    assert.equal(model.storyCount, 4);
+    assert.deepEqual(createModel(DATA).errors, []);
+  });
+
   it('opens an unchanged story with a screenshot (React Native, with issues to outline)', () => {
     const shot = { src: 'data:,', w: 30, h: 60 };
     const model = createModel({ ...DATA, items: [...DATA.items, capture('Icon', 'dark', 'unchanged', { images: { after: shot } })] });
@@ -63,28 +95,12 @@ describe('the model', () => {
     assert.ok(model.browsable.some((i) => i.key === 'ui-icon__dark'));
   });
 
-  it('groups the captures that failed by story and reason', () => {
-    const failed = (id: string, theme: string, error: string) =>
-      ({ key: `${id}__${theme}`, id, title: 'UI/Card', name: id, theme, side: 'head', error }) as const;
-    const model = createModel({
-      ...DATA,
-      errors: [
-        failed('a', 'dark', 'Timeout'),
-        failed('a', 'light', 'Timeout'),
-        failed('b', 'dark', 'Crash'),
-        failed('b', 'light', 'Timeout'),
-      ],
-    });
-    assert.deepEqual(
-      model.failures.map(({ id, themes, error }) => [id, themes, error]),
-      [
-        ['a', ['dark', 'light'], 'Timeout'],
-        ['b', ['dark'], 'Crash'],
-        ['b', ['light'], 'Timeout'],
-      ],
-    );
-    assert.equal(model.failedCount, 2, 'stories, not captures');
-    assert.deepEqual(createModel(DATA).failures, []);
+  it('counts the stories that could not be captured, not the captures', () => {
+    const failed = (id: string, theme: string) =>
+      ({ key: `${id}__${theme}`, id, title: 'UI/Card', name: id, theme, side: 'head', error: 'Timeout' }) as const;
+    const errors = [failed('a', 'dark'), failed('a', 'light'), failed('b', 'dark')];
+    assert.equal(createModel({ ...DATA, errors }).failedCount, 2);
+    assert.equal(createModel(DATA).failedCount, 0);
   });
 
   it("groups a story's themes, and finds the one to show", () => {

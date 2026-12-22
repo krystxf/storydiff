@@ -1,16 +1,16 @@
-// The copy of a Storybook build that a review serves (src/review-folder.ts): whatever happens to the
-// original afterwards, the copy stays as it was, and it serves what the original served.
+// A run's own copy of a Storybook build (src/work-folder.ts), which is captured and served: whatever happens
+// to the original afterwards, the copy stays as it was, and it serves what the original served.
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 
-import { copyBuild } from '../src/review-folder.ts';
 import { startStatic } from '../src/review.ts';
+import { copyFolder } from '../src/work-folder.ts';
 import { tempDir } from './helpers.ts';
 
-const tmp = tempDir('storydiff-review-folder-');
+const tmp = tempDir('storydiff-copy-folder-');
 
 describe('the copy of a build', () => {
   it('is of its own when the static folder and files in it are links', async () => {
@@ -28,7 +28,7 @@ describe('the copy of a build', () => {
     fs.symlinkSync(path.join(from, 'assets', 'app.js'), path.join(real, 'through-the-link.js'));
 
     const to = path.join(tmp, 'review', 'storybook');
-    copyBuild(from, to);
+    copyFolder(from, to);
     fs.writeFileSync(path.join(real, 'assets', 'app.js'), 'second'); // built again
 
     const server = await startStatic(to);
