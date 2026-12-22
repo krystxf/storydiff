@@ -301,7 +301,7 @@ describe('storydiff --review', () => {
     await page.locator('#approve-all').click();
     await page.locator('#approve-all-yes').click();
     await progress('5 of 5 decided: 4 approved, 1 rejected');
-    await page.keyboard.press('v'); // the open story was approved: take it back
+    await page.locator('#withdraw-approval').click(); // the open story was approved: take it back
     await progress('4 of 5 decided: 3 approved, 1 rejected');
     await page.locator('#submit-review').click();
     assert.equal(await text('#submit-text'), '1 story is not reviewed yet. It will be reported as not reviewed.');
