@@ -219,9 +219,13 @@ function androidDriver(serial: string): Driver {
     },
     async stopApp() {
       await adb('shell', 'am', 'force-stop', 'host.exp.exponent').catch(() => {});
+      if (!appUrl) return;
+      // The storydiff CLI: the emulator can be one that goes on running.
+      for (const port of [wsPort, metroPort]) await adb('reverse', '--remove', `tcp:${port}`).catch(() => {});
     },
     // adb shell joins its arguments into one device shell command line: quote the URL's "&"s.
     async openUrl(url) {
+      if (appUrl) await adb('reverse', `tcp:${metroPort}`, `tcp:${metroPort}`); // Expo CLI does it when it opens the app
       await adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', `'${url.replaceAll("'", '')}'`, 'host.exp.exponent');
     },
     async screenshot() {
