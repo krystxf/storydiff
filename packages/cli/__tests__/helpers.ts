@@ -11,15 +11,31 @@ import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { after } from 'node:test';
+import { after, mock } from 'node:test';
 
 import { chromium, type Browser, type Page } from 'playwright';
 
 /** packages/cli */
 export const root = path.resolve(import.meta.dirname, '..');
 const fixtureBuild = path.join(import.meta.dirname, 'fixture', 'build.ts');
+
+/** The addresses that the servers started by `start` listen on, asked of the servers themselves. */
+export async function listeningOn(start: () => Promise<unknown>): Promise<string[]> {
+  const listen = mock.method(net.Server.prototype, 'listen');
+  try {
+    await start();
+    return listen.mock.calls.map(({ this: server }) => {
+      assert.ok(server instanceof net.Server);
+      const at = server.address();
+      return typeof at === 'object' && at ? at.address : String(at);
+    });
+  } finally {
+    listen.mock.restore();
+  }
+}
 
 /** A new temporary directory for one test file, removed when the file is done. */
 export function tempDir(prefix: string): string {
