@@ -128,10 +128,6 @@ export type CaptureSettings = {
   ignoreStoryNames: string;
   /** The screenshot mask (`simctl io screenshot --mask`). */
   mask: string;
-  /** --base-install: the base ran with dependencies of its own. */
-  baseInstall: string;
-  /** The app's folder in the repository (two apps can share one --out). */
-  folder: string;
 };
 
 /** storydiff's own version: a base captured by another one may hold other results. */

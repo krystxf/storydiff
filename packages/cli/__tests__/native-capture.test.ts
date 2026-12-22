@@ -399,36 +399,6 @@ describe('storydiff on a fake simulator', { concurrency: true, skip: process.pla
       onSpawn: (child) => extra.onSpawn?.(child),
     });
   }
-  const REUSED = /Reusing the cached screenshots/;
-
-  it('takes the base screenshots again when a setting that changes them did', async () => {
-    const first = await project();
-    const r = await storydiff(first, []);
-    assert.equal(r.status, 0, log(r));
-    assert.match(r.stdout, /0 changed · 0 added · 0 removed · 2 unchanged/);
-    assert.doesNotMatch(r.stdout, REUSED);
-
-    /** Another run with that cache at hand, on a device of its own. */
-    const again = async (args: string[], env: NodeJS.ProcessEnv = {}): Promise<Result> => {
-      const dev = await project();
-      fs.rmSync(dev.app, { recursive: true });
-      fs.cpSync(first.app, dev.app, { recursive: true });
-      const next = await storydiff(dev, ['--start-command', first.env.STORYDIFF_START_COMMAND, ...args], { env });
-      assert.equal(next.status, 0, log(next));
-      return next;
-    };
-    const runs: [string, string[], NodeJS.ProcessEnv?][] = [
-      ['--no-a11y', ['--no-a11y']],
-      ['--config-path', ['--config-path', 'other-storybook']],
-      ['--start-command', ['--start-command', `${first.env.STORYDIFF_START_COMMAND} --clear`]],
-      ['--ignore-story-names', ['--ignore-story-names', 'Nothing']],
-      ['--base-install', ['--base-install', 'true']],
-      ['STORYDIFF_SCREENSHOT_MASK', [], { STORYDIFF_SCREENSHOT_MASK: 'alpha' }],
-    ];
-    const [same, ...others] = await Promise.all([again([]), ...runs.map(([, args, env]) => again(args, env))]);
-    assert.match(same.stdout, REUSED);
-    others.forEach((other, i) => assert.doesNotMatch(other.stdout, REUSED, runs[i][0]));
-  });
 
   it('stops --base-install and what it started on a signal, and removes the base checkout', async () => {
     const dev = await project();

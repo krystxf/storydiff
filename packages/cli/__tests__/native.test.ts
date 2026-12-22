@@ -234,10 +234,8 @@ describe('the simulator', () => {
       nativeCacheName('001d632', 'light,dark', { ...device, settings: { ...settings, startCommand: 'yarn start' } }),
       nativeCacheName('001d632', 'light,dark', { ...device, settings: { ...settings, ignoreStoryNames: '' } }),
       nativeCacheName('001d632', 'light,dark', { ...device, settings: { ...settings, mask: 'alpha' } }),
-      nativeCacheName('001d632', 'light,dark', { ...device, settings: { ...settings, baseInstall: 'pnpm install' } }),
-      nativeCacheName('001d632', 'light,dark', { ...device, settings: { ...settings, folder: 'apps/native' } }),
     ]);
-    assert.equal(names.size, 13);
+    assert.equal(names.size, 11);
     // The same settings in another order are the same cache; the hash also covers storydiff's version.
     const reordered = {
       mask: 'black',
