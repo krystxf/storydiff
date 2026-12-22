@@ -80,8 +80,9 @@ async function snapshotStory(): Promise<Snapshot> {
           (blob) =>
             new Promise<string>((resolve, reject) => {
               const reader = new FileReader();
-              reader.onload = () => resolve(String(reader.result));
-              reader.onerror = () => reject(reader.error);
+              // readAsDataURL: the result is a string.
+              reader.onload = () => resolve(reader.result as string);
+              reader.onerror = () => reject(reader.error ?? new Error(`could not read ${url}`));
               reader.readAsDataURL(blob);
             }),
         )
@@ -254,7 +255,7 @@ async function checkA11y(page: import('playwright').Page): Promise<A11yResults> 
       help: r.help,
       helpUrl: r.helpUrl,
       nodes: r.nodes.slice(0, MAX_NODES_PER_RULE).map((n) => ({
-        target: n.target as (string | string[])[],
+        target: n.target,
         html: n.html.slice(0, 300),
         failureSummary: (n.failureSummary ?? '').slice(0, 600),
       })),

@@ -27,14 +27,14 @@ export function png(w: number, h: number, color: Rgba, patch?: { x: number; y: n
   return PNG.sync.write(img);
 }
 
-export interface Shot {
+export type Shot = {
   id: string;
   title: string;
   name: string;
   theme: string;
   png?: Buffer;
   error?: string;
-}
+};
 
 /** Write `<dir>/<id>__<theme>.png` for each shot and the manifest.json listing them. */
 export function writeCapture(dir: string, platform: Platform, shots: Shot[]): void {

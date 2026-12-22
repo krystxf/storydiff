@@ -118,6 +118,7 @@ export async function ensureExpoGo(udid: string, appDir: string, log: (message: 
         .trim()
         .split('\n')
         .at(-1)}`,
+      { cause: e },
     );
   }
 }

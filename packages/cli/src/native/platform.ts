@@ -6,13 +6,13 @@ import path from 'node:path';
 export type Platform = 'web' | 'react-native';
 export const PLATFORMS: readonly Platform[] = ['web', 'react-native'];
 
-export interface Detected {
+export type Detected = {
   platform: Platform;
   web: boolean;
   reactNative: boolean;
   /** Said once before the run, when the choice is not obvious. */
   note?: string;
-}
+};
 
 function dependencies(dir: string): Record<string, string> {
   try {

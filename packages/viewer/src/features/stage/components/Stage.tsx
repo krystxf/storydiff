@@ -165,6 +165,7 @@ export const Stage = () => {
       className="stage"
       id="stage"
       ref={stageRef}
+      // eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex -- a tab stop, so that the arrow keys scroll the zoomed screenshot.
       tabIndex={0}
       role="region"
       aria-label="Screenshot. Drag to move, pinch or Ctrl-scroll to zoom, arrow keys to scroll when zoomed in."

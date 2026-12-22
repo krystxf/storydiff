@@ -15,15 +15,29 @@
     "site:build": "turbo run build --filter=@storydiff/github-pages",
     "prepare": "husky || true",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "lint": "eslint ."
   },
   "prettier": "@storydiff/prettier-config",
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
+    "@eslint-react/eslint-plugin": "^5.30.9",
+    "@eslint/js": "^10.0.1",
     "@storydiff/prettier-config": "workspace:*",
+    "@typescript-eslint/parser": "^8.76.0",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-astro": "^3.2.3",
+    "eslint-plugin-check-file": "^3.3.2",
+    "eslint-plugin-jsx-a11y-x": "^0.2.1",
+    "eslint-plugin-promise": "^7.3.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
     "husky": "^9.1.7",
     "prettier": "^3.10.3",
-    "turbo": "^2.11.17"
+    "turbo": "^2.11.17",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.76.0"
   }
 }

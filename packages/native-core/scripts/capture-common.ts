@@ -22,7 +22,7 @@ export function parseThemes(arg: string | undefined): string[] {
 
 /** A trimmed string argument from parseArgs(), or '' when missing or given without a value. */
 export const stringArg = (args: Record<string, string | boolean>, key: string): string =>
-  typeof args[key] === 'string' ? (args[key] as string).trim() : '';
+  typeof args[key] === 'string' ? args[key].trim() : '';
 
 /** Delete `names` and every *.png in `dir`, so nothing stale from an earlier run is validated or uploaded. */
 export function clearOutputs(dir: string, names: string[]): void {
@@ -77,7 +77,7 @@ export function progress(): { say(msg: string): void; quietFor(): number } {
   };
 }
 
-export interface ManifestCheck {
+export type ManifestCheck = {
   outDir: string;
   platform: Platform;
   themes: string[];
@@ -85,7 +85,7 @@ export interface ManifestCheck {
   missingHint: string;
   /** Printed when the manifest is empty and nothing else went wrong. */
   noStoriesWarning: string;
-}
+};
 
 /**
  * Check the manifest.json a native test wrote to `outDir`: every entry names a story, the

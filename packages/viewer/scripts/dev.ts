@@ -97,10 +97,20 @@ const server = await createServer({
     {
       name: 'storydiff-report-page',
       configureServer: (dev) => {
-        dev.middlewares.use(async (req, res, next) => {
-          if (req.url !== '/' && !req.url?.startsWith('/?') && !req.url?.startsWith('/#')) return next();
-          res.setHeader('content-type', 'text/html; charset=utf-8');
-          res.end(await dev.transformIndexHtml(req.url, page));
+        dev.middlewares.use((req, res, next) => {
+          const url = req.url ?? '';
+          if (url !== '/' && !url.startsWith('/?') && !url.startsWith('/#')) return next();
+          // Connect does not wait for a promise: a failure goes to Vite's error page, not nowhere.
+          const serve = async (): Promise<void> => {
+            try {
+              const html = await dev.transformIndexHtml(url, page);
+              res.setHeader('content-type', 'text/html; charset=utf-8');
+              res.end(html);
+            } catch (e) {
+              next(e);
+            }
+          };
+          void serve();
         });
       },
     },

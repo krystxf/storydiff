@@ -23,7 +23,7 @@ describe('storydiff --review', () => {
   after(tearDown);
 
   it('prints one JSON object on stdout with --json, for a plain run and a review with a rejection', async () => {
-    interface Json {
+    type Json = {
       version: number;
       base: string;
       report: string;
@@ -48,7 +48,7 @@ describe('storydiff --review', () => {
         };
         storyCounts: { total: number; approved: number; rejected: number; notReviewed: number };
       };
-    }
+    };
     const plain = ok(sync('--json'));
     const j = JSON.parse(plain.stdout) as Json; // stdout is the JSON and nothing else
     assert.equal(plain.stdout.trim().split('\n').length, 1);
@@ -108,7 +108,7 @@ describe('storydiff --review', () => {
     assert.deepEqual(r.review.stories.notReviewed, []);
     assert.deepEqual(r.review.storyCounts, { total: 5, approved: 4, rejected: 1, notReviewed: 0 });
     assert.match(cli.err(), /review submitted: 5 of 5 stories decided \(4 approved, 1 rejected\)/);
-    assert.match(cli.err(), /Rejected:\n  ✗ UI\/Button › Primary \(dark, light\)\n      Wrong color\.\n/);
+    assert.match(cli.err(), /Rejected:\n {2}✗ UI\/Button › Primary \(dark, light\)\n {6}Wrong color\.\n/);
     assert.match(cli.err(), /Fix the rejected changes and run again\./);
     ok(sync('--clear-approvals'));
   });
@@ -306,7 +306,7 @@ describe('storydiff --review', () => {
     const err = cli.err();
     assert.match(
       err,
-      /storydiff: review submitted: 4 of 5 stories decided \(3 approved, 1 rejected, 1 not reviewed\)\n\nRejected:\n  ✗ UI\/Button › Primary \(dark, light\)\n      The icon is cut off on the right\.\n\nNot reviewed:\n  \? UI\/Card › Default \(dark, light\)\n\nApproved:\n(  ✓ .+\n){2}  ✓ .+\n\n/,
+      /storydiff: review submitted: 4 of 5 stories decided \(3 approved, 1 rejected, 1 not reviewed\)\n\nRejected:\n {2}✗ UI\/Button › Primary \(dark, light\)\n {6}The icon is cut off on the right\.\n\nNot reviewed:\n {2}\? UI\/Card › Default \(dark, light\)\n\nApproved:\n( {2}✓ .+\n){2} {2}✓ .+\n\n/,
     );
     assert.match(
       err,
@@ -401,8 +401,8 @@ describe('storydiff --review', () => {
     assert.equal(await cli.exited, 1);
     // One theme of a story rejected (only the API can do that): the story counts as rejected.
     assert.match(cli.err(), /Review not finished: 1 of 5 stories decided \(0 approved, 1 rejected, 4 not reviewed\)/);
-    assert.match(cli.err(), /Rejected:\n  ✗ .* \([\w, ]+\)\n      x{100}/, 'lists the rejections made so far');
-    assert.match(cli.err(), /Not reviewed:\n  \? /);
+    assert.match(cli.err(), /Rejected:\n {2}✗ .* \([\w, ]+\)\n {6}x{100}/, 'lists the rejections made so far');
+    assert.match(cli.err(), /Not reviewed:\n {2}\? /);
   });
 
   it('gives up with exit 1 after --timeout, saying how far it got', async () => {

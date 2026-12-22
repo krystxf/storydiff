@@ -9,11 +9,11 @@ import type { NativeTree } from './types.ts';
 /** The app did not answer: storydiffA11y is not among its decorators, or it is busy. */
 export class ProbeTimeout extends Error {}
 
-export interface ProbeClient {
+export type ProbeClient = {
   /** The tree of the story on screen; rejects when the app does not answer in time. */
   tree(timeoutMs?: number): Promise<NativeTree>;
   close(): void;
-}
+};
 
 export async function connectProbe(wsUrl: string): Promise<ProbeClient> {
   const ws = new WebSocket(wsUrl);

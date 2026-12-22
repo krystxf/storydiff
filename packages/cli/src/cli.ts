@@ -126,7 +126,7 @@ for (const name of ['port', 'timeout']) {
 // With --json stdout holds only the result: progress and messages move to stderr.
 if (args.json) console.log = console.error;
 const childStdio: 'inherit' | ['inherit', number, number] = args.json ? ['inherit', 2, 2] : 'inherit';
-const opt = (name: string, fallback: string): string => (typeof args[name] === 'string' ? (args[name] as string) : fallback);
+const opt = (name: string, fallback: string): string => (typeof args[name] === 'string' ? args[name] : fallback);
 
 // A git hook runs with GIT_INDEX_FILE (and sometimes GIT_DIR) pointing at the commit being made:
 // the temporary base worktree must not touch that index, so git finds the repository from cwd again.
@@ -578,7 +578,7 @@ function openInBrowser(target: string): void {
       : process.platform === 'win32'
         ? ['cmd', ['/c', 'start', '', target]]
         : ['xdg-open', [target]];
-  spawn(cmd as string, cmdArgs as string[], { stdio: 'ignore', detached: true })
+  spawn(cmd, cmdArgs, { stdio: 'ignore', detached: true })
     .on('error', () => {})
     .unref();
 }

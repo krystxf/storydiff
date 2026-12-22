@@ -26,7 +26,7 @@ export function tempDir(prefix: string): string {
   return dir;
 }
 
-export interface FixtureStory {
+export type FixtureStory = {
   id: string;
   title: string;
   name: string;
@@ -39,7 +39,7 @@ export interface FixtureStory {
   dot?: number;
   overflow?: number;
   a11y?: 'img' | 'button';
-}
+};
 
 // The components on the base branch…
 export const BASE: FixtureStory[] = [
@@ -76,11 +76,11 @@ export const HEAD: FixtureStory[] = [
 export const SCALE = 2;
 export const PAGE_WIDTH = 1280 * SCALE;
 
-export interface Result {
+export type Result = {
   status: number | null;
   stdout: string;
   stderr: string;
-}
+};
 export function run(command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv = {}): Result {
   const r = spawnSync(command, args, {
     cwd,
@@ -169,7 +169,7 @@ export function withBuildLock<T>(fn: () => T): T {
       // A lock left behind by a test process that was killed: no build takes minutes.
       const held = fs.statSync(lock, { throwIfNoEntry: false });
       if (held && Date.now() - held.mtimeMs > 120_000) fs.rmSync(lock, { recursive: true, force: true });
-      if (Date.now() > deadline) throw new Error(`${lock} is still held after 5 minutes`);
+      if (Date.now() > deadline) throw new Error(`${lock} is still held after 5 minutes`, { cause: e });
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
     }
   }

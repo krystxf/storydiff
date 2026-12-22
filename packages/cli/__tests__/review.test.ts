@@ -121,9 +121,9 @@ describe('storydiff --review', () => {
     await page.keyboard.press('v'); // the last one: nowhere left to go
     assert.equal(await cli.exited, 0, `${cli.out()}\n${cli.err()}`);
     assert.match(cli.out(), /Review 5 stories \(0 approved already\)/);
-    assert.match(cli.out(), /All 5 stories approved\n\nApproved:\n  ✓ UI\/Button › Primary \(dark, light\)\n/);
-    assert.match(cli.out(), /  ✓ UI\/Switch › On \(dark\)\n/);
-    assert.equal((cli.out().match(/^  ✓ /gm) ?? []).length, 5, 'each story once');
+    assert.match(cli.out(), /All 5 stories approved\n\nApproved:\n {2}✓ UI\/Button › Primary \(dark, light\)\n/);
+    assert.match(cli.out(), / {2}✓ UI\/Switch › On \(dark\)\n/);
+    assert.equal((cli.out().match(/^ {2}✓ /gm) ?? []).length, 5, 'each story once');
     const saved = JSON.parse(fs.readFileSync(approvalsFile(), 'utf8')) as {
       version: number;
       approved: Record<string, { key: string; at: string }>;
@@ -214,8 +214,12 @@ describe('storydiff --review', () => {
     assert.equal(await cli.exited, 1);
     const err = cli.err();
     assert.match(err, /Review not finished: 2 of 5 stories decided \(1 approved, 1 rejected, 3 not reviewed\)/);
-    assert.match(err, /Rejected:\n  ✗ UI\/Card › Default \(dark, light\)\n      Too tall\.\n/);
-    assert.match(err, /Not reviewed:\n(  \? .+\n)*  \? UI\/Switch › On \(dark\)\n/, 'a story that changed in one theme names that theme');
+    assert.match(err, /Rejected:\n {2}✗ UI\/Card › Default \(dark, light\)\n {6}Too tall\.\n/);
+    assert.match(
+      err,
+      /Not reviewed:\n( {2}\? .+\n)* {2}\? UI\/Switch › On \(dark\)\n/,
+      'a story that changed in one theme names that theme',
+    );
     const saved = JSON.parse(fs.readFileSync(approvalsFile(), 'utf8')) as {
       approved: Record<string, { key: string }>;
       lastRejected: { key: string; reason: string }[];
@@ -263,7 +267,7 @@ describe('storydiff --review', () => {
       assert.equal(await row.getAttribute('data-viewed'), null, 'not approved: its dark theme changed');
       cli.child.kill('SIGTERM');
       assert.equal(await cli.exited, 1);
-      assert.match(cli.err(), /Not reviewed:\n  \? UI\/Button › Primary \(dark, light\)\n/);
+      assert.match(cli.err(), /Not reviewed:\n {2}\? UI\/Button › Primary \(dark, light\)\n/);
     } finally {
       fs.writeFileSync(stories, head);
     }
@@ -304,7 +308,6 @@ describe('storydiff --review', () => {
     ok(sync('--clear-approvals'));
   });
 
-  let rejectedStories: string[] = [];
   it('rejects stories one by one in a dialog, and waits for Submit before exiting 1 with the reasons', async () => {
     const cli = await start('--review');
     await page.goto(cli.url);
@@ -341,7 +344,6 @@ describe('storydiff --review', () => {
     await page.locator('#reject-submit').click();
     await movedFrom(secondKey);
     await page.waitForFunction(() => document.querySelector('#progress-text')?.textContent === '2 of 5 decided: 0 approved, 2 rejected');
-    rejectedStories = [first, second];
 
     // Re-opening a rejected story shows its reason.
     await page.locator(`.row[data-rejected]`).first().click();
@@ -372,11 +374,11 @@ describe('storydiff --review', () => {
     const err = cli.err();
     assert.match(err, /storydiff: review submitted: 5 of 5 stories decided \(3 approved, 2 rejected\)\n/);
     assert.ok(err.includes(`✗ ${first}\n`) && err.includes(`✗ ${second}\n`), err);
-    assert.match(err, /Rejected:\n  ✗ [^\n]+\n      The padding is too tight\.\n      Check the left edge\./);
+    assert.match(err, /Rejected:\n {2}✗ [^\n]+\n {6}The padding is too tight\.\n {6}Check the left edge\./);
     assert.match(err, /\(no reason given\)/);
     assert.ok(!err.includes('Not reviewed:'), 'an empty section is left out');
-    assert.equal((err.match(/^  ✗ /gm) ?? []).length, 2, 'each story once');
-    assert.equal((err.match(/^  ✓ /gm) ?? []).length, 3);
+    assert.equal((err.match(/^ {2}✗ /gm) ?? []).length, 2, 'each story once');
+    assert.equal((err.match(/^ {2}✓ /gm) ?? []).length, 3);
     assert.match(
       err,
       /Fix the rejected changes and run again\. Approved changes stay approved; rejected and unreviewed ones are asked again\./,
@@ -409,8 +411,8 @@ describe('storydiff --review', () => {
     await progress('3 of 5 decided: 3 approved, 0 rejected');
     await page.locator('#approve-all').click();
     assert.equal(await cli.exited, 0, `${cli.out()}\n${cli.err()}`);
-    assert.match(cli.out(), /All 5 stories approved\n\nApproved:\n  ✓ /);
-    assert.equal((cli.out().match(/^  ✓ /gm) ?? []).length, 5, 'lists the approvals on stdout, each story once');
+    assert.match(cli.out(), /All 5 stories approved\n\nApproved:\n {2}✓ /);
+    assert.equal((cli.out().match(/^ {2}✓ /gm) ?? []).length, 5, 'lists the approvals on stdout, each story once');
     assert.deepEqual(JSON.parse(fs.readFileSync(approvalsFile(), 'utf8')).lastRejected, []);
   });
 });

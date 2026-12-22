@@ -1,15 +1,15 @@
 // Colors: parsing React Native color strings and WCAG 2.x contrast.
 
-export interface Rgb {
+export type Rgb = {
   r: number;
   g: number;
   b: number;
-}
+};
 
-export interface Rgba extends Rgb {
+export type Rgba = {
   /** 0..1 */
   a: number;
-}
+} & Rgb;
 
 const NAMED: Record<string, string> = {
   black: '#000000',

@@ -244,7 +244,7 @@ test('renderComment: React Native accessibility issues are listed, and never blo
   assert.match(body, /<details open>\n<summary><b>UI\/Link › Primary · <i>iOS · light<\/i><\/b> — 1 issue, 1 new<\/summary>/);
   assert.match(
     body,
-    /- \*\*New\*\* · serious · \[Text must have a contrast ratio of at least 4\.5:1 &lt;WCAG&gt;\]\(https:\/\/www\.w3\.org\/WAI\/WCAG22\/Understanding\/contrast-minimum\.html\) \(`native-text-contrast`\)\n  - `Story > RCTText "Saved"`: Contrast 2\.84:1 ' 'x'\n/,
+    /- \*\*New\*\* · serious · \[Text must have a contrast ratio of at least 4\.5:1 &lt;WCAG&gt;\]\(https:\/\/www\.w3\.org\/WAI\/WCAG22\/Understanding\/contrast-minimum\.html\) \(`native-text-contrast`\)\n {2}- `Story > RCTText "Saved"`: Contrast 2\.84:1 ' 'x'\n/,
   );
   assert.match(body, /<details>\n<summary><b>UI\/Button › Primary · <i>iOS · light<\/i><\/b> — 1 issue<\/summary>\n\n- serious/);
   assert.doesNotMatch(body, /UI\/Card/, 'nothing found: not listed');

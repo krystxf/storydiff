@@ -7,24 +7,24 @@ import type { A11yResults, A11yTotals, CaptureDevice, DiffStatus, Report, Snapsh
 export type { A11yNode, A11yResults, A11yRule, A11yTotals, DiffStatus } from './lib.ts';
 
 /** An embedded screenshot: a data URI and its size in image pixels (2x the CSS size). */
-export interface Shot {
+export type Shot = {
   src: string;
   w: number;
   h: number;
-}
+};
 
 /** A rendered snapshot as the report embeds it: its stylesheets are keys of ReportData.styles. */
 export type SnapshotRef = Omit<Snapshot, 'css'> & { css: string[] };
 
-export interface ReportItemA11y extends A11yResults {
+export type ReportItemA11y = {
   /** Ids of the violated rules with an element (rule + selector) that the base did not have. */
   newViolations: string[];
   /** How many violating elements the base did not have. */
   newNodes: number;
-}
+} & A11yResults;
 
 /** One capture: a story in one theme. */
-export interface ReportDataItem {
+export type ReportDataItem = {
   key: string;
   /** The Storybook id of the story (reports from before 0.4 have none). */
   id?: string;
@@ -41,9 +41,9 @@ export interface ReportDataItem {
   snapshots?: { before?: SnapshotRef; after?: SnapshotRef };
   /** null in a report whose story was not checked. */
   a11y?: ReportItemA11y | null;
-}
+};
 
-export interface ReportMeta {
+export type ReportMeta = {
   label: string;
   prLabel: string;
   prUrl: string;
@@ -63,22 +63,22 @@ export interface ReportMeta {
   review?: { api: string; token: string };
   /** Where `storydiff --review` serves the built Storybooks (base is null when it has none). */
   live?: { head: string; base: string | null };
-}
+};
 
-export interface ReportData {
+export type ReportData = {
   meta: ReportMeta;
   totals: Record<DiffStatus, number>;
   a11yTotals?: A11yTotals;
   items: ReportDataItem[];
   /** Every distinct stylesheet of the snapshots, once, by a short hash. */
   styles: Record<string, string>;
-}
+};
 
 /** How a review ended: everything approved, or the reviewer submitted. */
 export type ReviewEnded = 'approved' | 'submitted';
 
 /** The review server's state, as GET /api/state, every POST and the SSE `state` event send it. */
-export interface ReviewState {
+export type ReviewState = {
   /** Looks approved now. */
   approved: string[];
   /** The reason of each rejected look (a rejected story's reason is on each of its themes). */
@@ -88,4 +88,4 @@ export interface ReviewState {
   total: number;
   remaining: number;
   ended: ReviewEnded | null;
-}
+};

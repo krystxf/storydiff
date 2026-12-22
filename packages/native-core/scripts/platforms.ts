@@ -12,7 +12,7 @@ export const isPlatform = (p: unknown): p is Platform => PLATFORMS.includes(p as
 
 export type FlavorName = 'ios' | 'android' | 'react-native';
 
-export interface Flavor {
+export type Flavor = {
   name: FlavorName;
   /**
    * storydiff-ios, storydiff-android or storydiff-rn: the commit status context, the user agent,
@@ -29,7 +29,7 @@ export interface Flavor {
   singleImageWidth: number;
   /** The start of the comment footer; `platformNames` is e.g. "iOS and Android", or empty. */
   footer(platformNames: string): string;
-}
+};
 
 export const FLAVORS: Record<FlavorName, Flavor> = {
   ios: {
