@@ -94,6 +94,7 @@ describe('storydiff CLI', () => {
       'a11y',
       'baseInstall',
       'dependencies',
+      'emptySubmodules',
       'storydiff',
       'playwright',
     ]);
