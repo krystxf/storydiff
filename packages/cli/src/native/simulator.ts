@@ -133,6 +133,8 @@ export type CaptureSettings = {
   mask: string;
   /** --base-install: the base ran with dependencies of its own. */
   baseInstall: string;
+  /** The submodules that are empty in the working tree: they are for the base too. */
+  emptySubmodules: string[];
   /** The Expo SDK in the app's node_modules: the base runs in its Expo Go, and with those node_modules without --base-install. */
   expoSdk: number;
   /** The app's folder in the repository (two apps can share one --out). */

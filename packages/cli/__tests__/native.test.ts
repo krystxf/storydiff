@@ -233,6 +233,7 @@ describe('the simulator', () => {
       ignoreStoryNames: 'All Variants',
       mask: 'black',
       baseInstall: '',
+      emptySubmodules: [],
       expoSdk: 58,
       folder: '',
     };
@@ -246,6 +247,7 @@ describe('the simulator', () => {
       ignoreStoryNames: '',
       mask: 'alpha',
       baseInstall: 'pnpm install',
+      emptySubmodules: ['library'],
       expoSdk: 59,
       folder: 'apps/native/',
     };
