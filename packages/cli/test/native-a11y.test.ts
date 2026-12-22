@@ -1,0 +1,297 @@
+// The React Native accessibility spike (src/native-a11y): checks on recorded element trees and
+// small synthetic screenshots. No simulator needed.
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { PNG } from 'pngjs';
+import { checkNativeA11y, isLargeText, type NativeA11yResults } from '../src/native-a11y/check.ts';
+import { contrastRatio, parseColor } from '../src/native-a11y/color.ts';
+import { measureTextColors, type Image } from '../src/native-a11y/measure.ts';
+import type { NativeElement, NativeTextElement, NativeTree } from '../src/native-a11y/types.ts';
+
+type Rgb = [number, number, number];
+const SCALE = 3;
+
+function hexRgb(hex: string): Rgb {
+  const c = parseColor(hex)!;
+  return [c.r, c.g, c.b];
+}
+
+/** A width×height (pt) screenshot at 3x, filled with `bg`. */
+function canvas(width: number, height: number, bg: Rgb): Image {
+  const w = width * SCALE;
+  const h = height * SCALE;
+  const data = new Uint8Array(w * h * 4);
+  for (let i = 0; i < w * h; i++) data.set([...bg, 255], i * 4);
+  return { width: w, height: h, data };
+}
+
+function set(img: Image, x: number, y: number, c: Rgb) {
+  if (x < 0 || y < 0 || x >= img.width || y >= img.height) return;
+  img.data.set([Math.round(c[0]), Math.round(c[1]), Math.round(c[2]), 255], (y * img.width + x) * 4);
+}
+
+function blend(a: Rgb, b: Rgb, t: number): Rgb {
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+}
+
+/**
+ * Fake glyphs inside a text frame (pt): 3 px wide strokes with anti-aliased 1 px edges, inset from
+ * the frame like real text in a React Native text box. `coverage` < 1 draws strokes that never
+ * reach the full text color (thin fonts at a low scale).
+ */
+function drawText(img: Image, frame: { x: number; y: number; width: number; height: number }, fg: Rgb, bg: Rgb, coverage = 1) {
+  const x0 = frame.x * SCALE + 6;
+  const x1 = (frame.x + frame.width) * SCALE - 6;
+  const y0 = frame.y * SCALE + 8;
+  const y1 = (frame.y + frame.height) * SCALE - 8;
+  for (let x = x0; x + 5 < x1; x += 9) {
+    for (let y = y0; y < y1; y++) {
+      set(img, x, y, blend(bg, fg, 0.5 * coverage));
+      for (let k = 1; k <= 3; k++) set(img, x + k, y, blend(bg, fg, coverage));
+      set(img, x + 4, y, blend(bg, fg, 0.3 * coverage));
+    }
+  }
+}
+
+function text(overrides: Partial<NativeTextElement> & { frame: NativeTextElement['frame'] }): NativeTextElement {
+  return { id: 't', kind: 'text', hostType: 'RCTText', path: 'Story > RCTView > RCTText', text: 'Hello', fontSize: 16, fontWeight: '400', ...overrides };
+}
+
+function tree(elements: NativeElement[], platform = 'ios'): NativeTree {
+  return { source: 'rn-fiber-probe', platform, storyId: 'test--story', elements };
+}
+
+const ids = (r: NativeA11yResults['violations']) => r.map((rule) => `${rule.id}:${rule.nodes.length}`).sort();
+
+/** A story with one text element drawn on `bg` in `fg`, checked. */
+function checkText(fg: string, bg: string, el: Partial<NativeTextElement> = {}, coverage = 1) {
+  const frame = { x: 20, y: 20, width: 200, height: 24 };
+  const img = canvas(240, 64, hexRgb(bg));
+  drawText(img, frame, hexRgb(fg), hexRgb(bg), coverage);
+  return checkNativeA11y(tree([text({ frame, color: fg, ...el })]), img, { scale: SCALE });
+}
+
+describe('native-a11y: colors', () => {
+  it('computes WCAG contrast', () => {
+    assert.equal(contrastRatio(parseColor('#000')!, parseColor('#fff')!), 21);
+    assert.equal(contrastRatio(parseColor('#fff')!, parseColor('#fff')!), 1);
+    assert.equal(Math.round(contrastRatio(parseColor('#767676')!, parseColor('#ffffff')!) * 100) / 100, 4.54);
+  });
+
+  it('parses React Native color strings and leaves the rest unresolved', () => {
+    assert.deepEqual(parseColor('#3c87f7'), { r: 60, g: 135, b: 247, a: 1 });
+    assert.deepEqual(parseColor('rgba(0, 0, 0, 0.5)'), { r: 0, g: 0, b: 0, a: 0.5 });
+    assert.deepEqual(parseColor('#fff8'), { r: 255, g: 255, b: 255, a: 0x88 / 255 });
+    assert.deepEqual(parseColor('white'), { r: 255, g: 255, b: 255, a: 1 });
+    assert.equal(parseColor('systemBlue'), null);
+    assert.equal(parseColor(undefined), null);
+  });
+
+  it('knows WCAG large text: 24pt, or 18.66pt bold', () => {
+    assert.equal(isLargeText(24, '400'), true);
+    assert.equal(isLargeText(23, '400'), false);
+    assert.equal(isLargeText(19, '700'), true);
+    assert.equal(isLargeText(19, 'bold'), true);
+    assert.equal(isLargeText(18, '700'), false);
+    assert.equal(isLargeText(19, '600'), false);
+  });
+});
+
+describe('native-a11y: text contrast from the screenshot', () => {
+  it('passes black on white and white on black (light and dark themes)', () => {
+    for (const [fg, bg] of [['#000000', '#ffffff'], ['#ffffff', '#000000'], ['#B0B4BA', '#2E3135']]) {
+      const r = checkText(fg, bg);
+      assert.deepEqual(r.violations, [], `${fg} on ${bg}`);
+      assert.deepEqual(r.incomplete, [], `${fg} on ${bg}`);
+    }
+  });
+
+  it('fails gray on white with the measured ratio and both colors', () => {
+    const r = checkText('#999999', '#ffffff');
+    assert.deepEqual(ids(r.violations), ['native-text-contrast:1']);
+    const n = r.violations[0].nodes[0];
+    assert.match(n.failureSummary, /^Contrast 2\.84:1 \(text #999999 on #ffffff\), needs 4\.5:1 for normal text, 16pt/);
+    assert.match(n.failureSummary, /matches the declared color #999999/);
+    assert.deepEqual(n.rect, { x: 60, y: 60, width: 600, height: 72 });
+    assert.deepEqual(n.target, ['Story > RCTView > RCTText']);
+    assert.equal(r.violations[0].impact, 'serious');
+    assert.match(r.violations[0].helpUrl, /^https:\/\/www\.w3\.org\/WAI\/WCAG22\/Understanding\/contrast-minimum/);
+  });
+
+  it('applies the large-text threshold (3:1) from the declared font', () => {
+    assert.deepEqual(checkText('#888888', '#ffffff', { fontSize: 24 }).violations, []); // 3.54:1, large
+    assert.deepEqual(ids(checkText('#888888', '#ffffff', { fontSize: 18 }).violations), ['native-text-contrast:1']);
+    assert.deepEqual(checkText('#888888', '#ffffff', { fontSize: 19, fontWeight: '700' }).violations, []);
+    assert.deepEqual(ids(checkText('#aaaaaa', '#ffffff', { fontSize: 24 }).violations), ['native-text-contrast:1']); // 2.32:1
+  });
+
+  it('only asks for review between 3:1 and 4.5:1 when the font size is unknown', () => {
+    const r = checkText('#888888', '#ffffff', { fontSize: undefined });
+    assert.deepEqual(r.violations, []);
+    assert.deepEqual(ids(r.incomplete), ['native-text-contrast:1']);
+    assert.match(r.incomplete[0].nodes[0].failureSummary, /Passes if the text is large/);
+  });
+
+  it('reports "cannot determine" for text on a gradient or image, never a violation', () => {
+    const frame = { x: 20, y: 20, width: 200, height: 24 };
+    const img = canvas(240, 64, [255, 255, 255]);
+    for (let y = 0; y < img.height; y++) for (let x = 0; x < img.width; x++) set(img, x, y, [x % 256, 120, 255 - (x % 256)]);
+    drawText(img, frame, [255, 255, 255], [128, 120, 128]);
+    const r = checkNativeA11y(tree([text({ frame, color: '#ffffff' })]), img, { scale: SCALE });
+    assert.deepEqual(r.violations, []);
+    assert.deepEqual(ids(r.incomplete), ['native-text-contrast:1']);
+    assert.match(r.incomplete[0].nodes[0].failureSummary, /background around the text is not one color/);
+  });
+
+  it('reports "cannot determine" when a third color is in the frame (icon, emoji, colored span)', () => {
+    const frame = { x: 20, y: 20, width: 200, height: 24 };
+    const img = canvas(240, 64, [255, 255, 255]);
+    drawText(img, frame, [0, 0, 0], [255, 255, 255]);
+    drawText(img, { x: 120, y: 20, width: 60, height: 24 }, [220, 0, 0], [255, 255, 255]); // a red span
+    const r = checkNativeA11y(tree([text({ frame, color: '#000000' })]), img, { scale: SCALE });
+    assert.deepEqual(r.violations, []);
+    assert.match(r.incomplete[0].nodes[0].failureSummary, /more than two colors/);
+  });
+
+  it('uses the declared color when the strokes never reach it (thin text)', () => {
+    // #595959 on white is 7:1; drawn at 60% coverage it would measure about 2.6:1.
+    const r = checkText('#595959', '#ffffff', {}, 0.6);
+    assert.deepEqual(r.violations, []);
+    const thin = checkNativeA11y(
+      tree([text({ frame: { x: 20, y: 20, width: 200, height: 24 }, color: undefined })]),
+      (() => { const img = canvas(240, 64, [255, 255, 255]); drawText(img, { x: 20, y: 20, width: 200, height: 24 }, [0x59, 0x59, 0x59], [255, 255, 255], 0.6); return img; })(),
+      { scale: SCALE },
+    );
+    // Without a declared color the measured (lighter) color is all there is: reported, honestly.
+    assert.deepEqual(ids(thin.violations), ['native-text-contrast:1']);
+  });
+
+  it('accounts for opacity: the declared color at its opacity is what the screen shows', () => {
+    const frame = { x: 20, y: 20, width: 200, height: 24 };
+    const img = canvas(240, 64, [255, 255, 255]);
+    drawText(img, frame, blend([255, 255, 255], [0, 0, 0], 0.35), [255, 255, 255]);
+    const r = checkNativeA11y(tree([text({ frame, color: '#000000', opacity: 0.35 })]), img, { scale: SCALE });
+    assert.deepEqual(ids(r.violations), ['native-text-contrast:1']);
+    assert.match(r.violations[0].nodes[0].failureSummary, /matches the declared color #000000 at opacity 0\.35/);
+  });
+
+  it('fails text drawn in the background color (a dark-mode bug), 1:1', () => {
+    const frame = { x: 20, y: 20, width: 200, height: 24 };
+    const img = canvas(240, 64, [0, 0, 0]);
+    const r = checkNativeA11y(tree([text({ frame, color: '#000000' })]), img, { scale: SCALE });
+    assert.deepEqual(ids(r.violations), ['native-text-contrast:1']);
+    assert.match(r.violations[0].nodes[0].failureSummary, /^Contrast 1\.00:1: the text \(declared #000000\) is drawn in the background color/);
+    // Without a declared color an empty frame proves nothing.
+    const unknown = checkNativeA11y(tree([text({ frame, color: undefined })]), img, { scale: SCALE });
+    assert.deepEqual(unknown.violations, []);
+    assert.match(unknown.incomplete[0].nodes[0].failureSummary, /no text pixels/);
+  });
+
+  it('skips disabled text and off-screen text', () => {
+    assert.deepEqual(checkText('#bbbbbb', '#eeeeee', { disabled: true }), { violations: [], incomplete: [] });
+    const img = canvas(100, 40, [255, 255, 255]);
+    const r = checkNativeA11y(tree([text({ frame: { x: 300, y: 300, width: 50, height: 20 }, color: '#999' })]), img, { scale: SCALE });
+    assert.deepEqual(r.violations, []);
+  });
+
+  it('measures exact colors on a real anti-aliased capture: #3c87f7 on white', () => {
+    // A recorded probe element from the demo app (ThemedText "linkPrimary", light theme).
+    const recorded = { id: 'e2', hostType: 'RCTText', path: 'Story > RCTView > RCTView > RCTText', kind: 'text', text: 'Primary link', color: '#3c87f7', fontSize: 14, backgroundColor: '#ffffff', frame: { x: 24, y: 71, width: 342, height: 30.33 } } as const;
+    const img = canvas(390, 120, [255, 255, 255]);
+    drawText(img, recorded.frame, [0x3c, 0x87, 0xf7], [255, 255, 255]);
+    const r = checkNativeA11y(tree([recorded as NativeTextElement]), img, { scale: SCALE });
+    assert.match(r.violations[0].nodes[0].failureSummary, /^Contrast 3\.49:1 \(text #3c87f7 on #ffffff\)/);
+  });
+});
+
+describe('native-a11y: names and touch targets', () => {
+  // Recorded from the demo app's spike story on an iPhone 17e simulator (probe output, trimmed).
+  const recorded: NativeElement[] = [
+    { id: 'e3', hostType: 'RCTView', path: 'Story > RCTView > RCTView > RCTView > RCTView', accessible: true, state: {}, kind: 'touchable', name: '', nativeChildren: ['ViewManagerAdapter_SymbolModule'], frame: { x: 40, y: 87, width: 20, height: 20 } },
+    { id: 'e5', hostType: 'RCTView', path: 'Story > RCTView > RCTView > RCTView > RCTView', accessible: true, label: 'Close', state: {}, kind: 'touchable', name: 'Close', frame: { x: 64, y: 87, width: 20, height: 20 } },
+    { id: 'e7', hostType: 'RCTView', path: 'Story > RCTView > RCTView > RCTView', accessible: true, label: 'Settings', state: {}, hitSlop: { top: 12, left: 12, bottom: 12, right: 12 }, kind: 'touchable', name: 'Settings', frame: { x: 40, y: 119, width: 20, height: 20 } },
+    { id: 'e9', hostType: 'RCTView', path: 'Story > RCTView > RCTView > RCTView', accessible: true, role: 'button', state: {}, kind: 'touchable', name: 'Big enough button', frame: { x: 40, y: 151, width: 310, height: 45 } },
+    { id: 'e11', hostType: 'RCTView', path: 'Story > RCTView > RCTView > RCTView', accessible: true, state: {}, kind: 'touchable', name: '', frame: { x: 40, y: 208, width: 48, height: 48 } },
+    { id: 'e12', hostType: 'RCTView', path: 'Story > RCTView > RCTView > RCTView', hidden: true, accessible: true, state: {}, kind: 'touchable', name: '', frame: { x: 40, y: 268, width: 48, height: 48 } },
+    { id: 'e13', hostType: 'RCTImageView', path: 'Story > RCTView > RCTView > RCTImageView', kind: 'image', name: '', frame: { x: 40, y: 328, width: 40, height: 40 } },
+    { id: 'e14', hostType: 'RCTImageView', path: 'Story > RCTView > RCTView > RCTImageView', accessible: true, kind: 'image', name: '', frame: { x: 40, y: 380, width: 40, height: 40 } },
+    { id: 'e15', hostType: 'RCTImageView', path: 'Story > RCTView > RCTView > RCTImageView', accessible: true, label: 'React logo', kind: 'image', name: 'React logo', frame: { x: 40, y: 432, width: 40, height: 40 } },
+  ];
+  const blank = canvas(390, 500, [255, 255, 255]);
+  const results = checkNativeA11y(tree(recorded), blank, { scale: SCALE });
+  const nodesOf = (list: NativeA11yResults['violations'], id: string) => list.find((r) => r.id === id)?.nodes ?? [];
+
+  it('flags a touchable with no name, and only asks for review when a native child may name it', () => {
+    assert.deepEqual(nodesOf(results.violations, 'native-touchable-name').map((n) => n.html), [
+      '<RCTView accessible={true} frame="40,208 48×48" />',
+    ]);
+    const review = nodesOf(results.incomplete, 'native-touchable-name');
+    assert.equal(review.length, 1);
+    assert.match(review[0].failureSummary, /ViewManagerAdapter_SymbolModule, which may supply a name natively/);
+  });
+
+  it('flags an image marked accessible without a name, not a decorative one', () => {
+    const nodes = nodesOf(results.violations, 'native-image-name');
+    assert.deepEqual(nodes.map((n) => n.rect), [{ x: 120, y: 1140, width: 120, height: 120 }]);
+  });
+
+  it('flags tiny targets next to each other (WCAG 2.5.8) and counts hitSlop', () => {
+    assert.deepEqual(nodesOf(results.violations, 'native-target-size').map((n) => n.failureSummary), [
+      'Touch area 20×20 pt: under 24×24 and too close to another target.',
+      'Touch area 20×20 pt: under 24×24 and too close to another target.',
+    ]);
+    // Settings: 20×20 with hitSlop 12 is 44×44, which passes both.
+    const all = [...results.violations, ...results.incomplete].flatMap((r) => r.nodes.map((n) => n.html));
+    assert.ok(!all.some((h) => h.includes('Settings')));
+  });
+
+  it('reports the platform minimum (44 pt iOS, 48 dp Android) as minor', () => {
+    const el = (w: number, h: number, x = 0): NativeElement => ({ id: `b${x}`, hostType: 'RCTView', path: 'Story > RCTView', accessible: true, kind: 'touchable', name: 'Go', frame: { x, y: 0, width: w, height: h } });
+    const img = canvas(400, 60, [255, 255, 255]);
+    const ios = checkNativeA11y(tree([el(342, 24)]), img, { scale: SCALE });
+    assert.deepEqual(ids(ios.violations), ['native-target-size-hig:1']);
+    assert.equal(ios.violations[0].impact, 'minor');
+    assert.match(ios.violations[0].nodes[0].failureSummary, /^Touch area 342×24 pt, under the 44×44 pt platform minimum/);
+    assert.deepEqual(checkNativeA11y(tree([el(46, 46)]), img, { scale: SCALE }).violations, []);
+    assert.deepEqual(ids(checkNativeA11y(tree([el(46, 46)], 'android'), img, { scale: SCALE }).violations), ['native-target-size-hig:1']);
+    // A lone 20×20 target meets WCAG's spacing exception: only the platform minimum is reported.
+    assert.deepEqual(ids(checkNativeA11y(tree([el(20, 20), el(100, 100, 200)]), img, { scale: SCALE }).violations), ['native-target-size-hig:1']);
+  });
+
+  it('skips hidden touchables and ones inside another accessible element for names', () => {
+    const inner: NativeElement = { id: 'x', hostType: 'RCTView', path: 'Story > RCTView > RCTView', kind: 'touchable', name: '', insideAccessible: true, frame: { x: 0, y: 0, width: 50, height: 50 } };
+    assert.deepEqual(checkNativeA11y(tree([inner]), canvas(60, 60, [255, 255, 255]), { scale: SCALE }), { violations: [], incomplete: [] });
+  });
+
+  it('returns the report\'s A11yResults shape', () => {
+    for (const rule of [...results.violations, ...results.incomplete]) {
+      assert.deepEqual(Object.keys(rule).sort(), ['help', 'helpUrl', 'id', 'impact', 'nodes']);
+      assert.match(rule.id, /^native-/);
+      for (const n of rule.nodes) {
+        assert.ok(Array.isArray(n.target) && typeof n.html === 'string' && typeof n.failureSummary === 'string');
+        assert.deepEqual(Object.keys(n.rect).sort(), ['height', 'width', 'x', 'y']);
+      }
+    }
+  });
+
+  it('decodes a PNG screenshot', () => {
+    const img = canvas(240, 64, [255, 255, 255]);
+    drawText(img, { x: 20, y: 20, width: 200, height: 24 }, [0x99, 0x99, 0x99], [255, 255, 255]);
+    const png = new PNG({ width: img.width, height: img.height });
+    png.data = Buffer.from(img.data);
+    const r = checkNativeA11y(tree([text({ frame: { x: 20, y: 20, width: 200, height: 24 }, color: '#999999' })]), PNG.sync.write(png), { scale: SCALE });
+    assert.deepEqual(ids(r.violations), ['native-text-contrast:1']);
+  });
+});
+
+describe('native-a11y: measureTextColors', () => {
+  it('finds the background on the edge and the text as the far cluster', () => {
+    const img = canvas(240, 64, [0xe0, 0xe1, 0xe6]);
+    drawText(img, { x: 20, y: 20, width: 200, height: 24 }, [0x60, 0x64, 0x6c], [0xe0, 0xe1, 0xe6]);
+    const m = measureTextColors(img, { x: 60, y: 60, width: 600, height: 72 });
+    assert.equal(m.status, 'measured');
+    if (m.status !== 'measured') return;
+    assert.deepEqual(m.fg, { r: 0x60, g: 0x64, b: 0x6c });
+    assert.deepEqual(m.bg, { r: 0xe0, g: 0xe1, b: 0xe6 });
+  });
+});
