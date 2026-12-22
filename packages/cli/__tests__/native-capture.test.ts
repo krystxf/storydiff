@@ -1,4 +1,5 @@
-// The React Native capture script (actions/react-native/scripts/capture.ts) for one pass, against
+// The React Native capture script (actions/react-native/scripts/capture.ts) for one pass, and the
+// CLI around it (on macOS: elsewhere it stops, saying that it needs a Mac), against
 // a fake Expo app on a fake simulator (fixture/fake-expo.ts): stories that look alike, and an app
 // that stops rendering stories while the channel server still answers for each. No Xcode needed:
 // a shim named xcrun, first on PATH, plays the simulator.
@@ -14,7 +15,7 @@ import { PNG } from 'pngjs';
 
 import { captureNative, nativeCaptureFailure } from '../src/native/run.ts';
 import type { FakeScenario } from './fixture/fake-expo.ts';
-import { tempDir, type Result } from './helpers.ts';
+import { gitIn, isRunning, root, tempDir, type Result } from './helpers.ts';
 
 const tmp = tempDir('storydiff-native-capture-');
 const capture = path.resolve(import.meta.dirname, '../../../actions/react-native/scripts/capture.ts');
@@ -197,6 +198,14 @@ describe('capturing React Native stories', { concurrency: true }, () => {
     assert.doesNotMatch(log(r), /look the same|did not reach the app/);
   });
 
+  it('captures stories whose ids differ only in non-ASCII letters into files of their own', async () => {
+    const stories = [story('ボタン', 'Primary'), story('カード', 'Primary'), story('Button', 'Primary')];
+    const r = await capturePass({ crash: 'never', stories });
+    capturedAll(r, ['light'], stories);
+    assert.equal(new Set(r.manifest!.map((m) => m.file)).size, 3);
+    assert.equal(r.manifest![2].file, 'button--primary__light.png', 'an ASCII id is the file name, as it always was');
+  });
+
   it('tells stories that look alike from an app that stopped rendering, by asking for the one before them', async () => {
     const r = await capturePass({ crash: 'never', alike: [['button--primary', 'button--secondary', 'button--ghost']] });
     capturedAll(r, ['light']);
@@ -299,6 +308,8 @@ describe('capturing React Native stories', { concurrency: true }, () => {
     const dev = await fakeDevice({ crash: 'never', stories: STORIES.slice(0, 2) });
     let group = 0;
     let pid = 0;
+    const logFile = path.join(dev.dir, 'capture.log');
+    const output = fs.openSync(logFile, 'w');
     const hasCaptured = await captureNative({
       appDir: dev.app,
       out: dev.out,
@@ -307,7 +318,7 @@ describe('capturing React Native stories', { concurrency: true }, () => {
       themes: 'light',
       options: { configPath: '.rnstorybook', startCommand: dev.env.STORYDIFF_START_COMMAND, wsPort: Number(dev.env.STORYDIFF_WS_PORT) },
       env: { ...process.env, ...dev.env },
-      stdio: 'ignore',
+      stdio: ['ignore', output, output],
       a11y: false,
       onChild(child) {
         if (!child) return;
@@ -315,7 +326,8 @@ describe('capturing React Native stories', { concurrency: true }, () => {
         group = Number(execFileSync('ps', ['-o', 'pgid=', '-p', String(pid)], { encoding: 'utf8' }));
       },
     });
-    assert.equal(hasCaptured, true);
+    fs.closeSync(output);
+    assert.equal(hasCaptured, true, fs.readFileSync(logFile, 'utf8'));
     assert.equal(group, pid, 'the leader of a group of its own');
   });
 
@@ -341,5 +353,109 @@ describe('capturing React Native stories', { concurrency: true }, () => {
     const r = await capturePass({ crash: 'never', sameInDark: true }, 'light,dark');
     assert.equal(r.status, 0, log(r));
     assert.match(r.stderr, /every dark screenshot is identical to its light one: the appearance switch did not reach the app/);
+  });
+});
+
+// A Mac without Xcode is enough: xcrun is the shim, and plutil comes with macOS.
+describe('storydiff on a fake simulator', { concurrency: true, skip: process.platform !== 'darwin' }, () => {
+  const UDID = '29B0C565-4251-4E2B-AC29-7354674E3C12';
+  const stories = STORIES.slice(1, 3);
+
+  /** A fake device whose app is a git repository with everything committed, ready for the CLI. */
+  async function project(): Promise<FakeDevice> {
+    const dev = await fakeDevice({ crash: 'never', stories });
+    fs.writeFileSync(
+      path.join(dev.state, 'devices.json'),
+      JSON.stringify({
+        devices: {
+          'com.apple.CoreSimulator.SimRuntime.iOS-26-5': [{ udid: UDID, name: 'iPhone 18 Pro Max', state: 'Booted', isAvailable: true }],
+        },
+      }),
+    );
+    fs.mkdirSync(path.join(dev.state, 'ExpoGo.app'));
+    fs.writeFileSync(
+      path.join(dev.state, 'ExpoGo.app', 'Info.plist'),
+      '<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>58.0.9</string></dict></plist>',
+    );
+    fs.mkdirSync(path.join(dev.app, 'node_modules', 'expo'), { recursive: true });
+    fs.writeFileSync(path.join(dev.app, 'node_modules', 'expo', 'package.json'), '{ "name": "expo", "version": "58.1.3" }');
+    fs.writeFileSync(path.join(dev.app, '.gitignore'), 'node_modules\n.storydiff\n');
+    fs.writeFileSync(path.join(dev.app, '.rnstorybook', 'main.ts'), '');
+    const git = gitIn(dev.app);
+    git('init', '-q', '-b', 'main');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'base');
+    return dev;
+  }
+
+  function storydiff(dev: FakeDevice, args: string[], onSpawn: (child: ChildProcess) => void) {
+    const temp = path.join(dev.dir, 'tmp'); // of its own: the base checkout goes there, and the simulator's lock
+    fs.mkdirSync(temp, { recursive: true });
+    return runNode({
+      args: [
+        path.join(root, 'src', 'cli.ts'),
+        'HEAD',
+        '--no-open',
+        '--themes',
+        'light',
+        '--start-command',
+        dev.env.STORYDIFF_START_COMMAND,
+        ...args,
+      ],
+      cwd: dev.app,
+      env: { ...dev.env, STORYDIFF_A11Y: undefined, TMPDIR: temp },
+      onSpawn,
+    });
+  }
+
+  for (const { title, isStubborn } of [
+    { title: 'on a signal', isStubborn: false },
+    { title: 'when a second signal comes while the install is still stopping', isStubborn: true },
+  ]) {
+    it(`stops --base-install and what it started, and removes the base checkout: ${title}`, async () => {
+      const dev = await project();
+      const pidFile = path.join(dev.dir, 'install.pid');
+      const install = path.join(dev.dir, 'install.mjs');
+      fs.writeFileSync(
+        install,
+        `import fs from 'node:fs';
+${isStubborn ? "process.on('SIGTERM', () => {});" : ''}
+fs.writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));
+setInterval(() => {}, 1000);`,
+      );
+      let isLeft = true;
+      // The shell ends on the first signal, also when the install it started does not.
+      const r = await storydiff(dev, ['--base-install', `"${process.execPath}" "${install}" && true`], (child) => {
+        const poll = setInterval(() => {
+          if (!fs.existsSync(pidFile) || !fs.readFileSync(pidFile, 'utf8')) return; // not installing yet
+          clearInterval(poll);
+          const pid = Number(fs.readFileSync(pidFile, 'utf8'));
+          child.once('exit', () => {
+            isLeft = isRunning(pid);
+            if (isLeft) process.kill(pid, 'SIGKILL'); // it holds the output open: the test would not end
+          });
+          child.kill('SIGTERM');
+          if (isStubborn) setTimeout(() => child.kill('SIGTERM'), 500);
+        }, 50);
+        child.once('exit', () => clearInterval(poll));
+      });
+      assert.ok(fs.existsSync(pidFile), log(r));
+      assert.equal(isLeft, false, 'the install is still running');
+      assert.equal(r.status, 143, log(r));
+      assert.equal(gitIn(dev.app)('worktree', 'list').stdout.trim().split('\n').length, 1);
+    });
+  }
+
+  it('exits 143 on SIGTERM during a capture too', async () => {
+    const dev = await project();
+    const r = await storydiff(dev, [], (child) => {
+      const poll = setInterval(() => {
+        if (!fs.existsSync(path.join(dev.state, 'selections'))) return; // not capturing yet
+        clearInterval(poll);
+        child.kill('SIGTERM');
+      }, 50);
+      child.once('exit', () => clearInterval(poll));
+    });
+    assert.equal(r.status, 143, log(r));
   });
 });

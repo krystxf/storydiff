@@ -6,12 +6,13 @@
 //
 // Run it from the directory you build Storybook in. `storydiff --help` lists every option.
 
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess, type StdioOptions } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 import { chromium } from 'playwright';
 
@@ -46,9 +47,9 @@ import {
   type Prepared,
 } from './native/simulator.ts';
 import { parseOptions, type Options } from './options.ts';
-import { stopProcessTree } from './process-tree.ts';
 import {
   approvalsPath,
+  checkPort,
   closingLine,
   decideStories,
   focusTerminal,
@@ -86,6 +87,8 @@ Usage: storydiff [branch] [options]      (run where you build Storybook; for Rea
   --out <dir>             Work and output directory. Default: .storydiff
   --base-install <cmd>    Install dependencies in the base checkout with this command instead of
                           reusing your node_modules (use it when the base has different deps).
+                          Like the build command, it gets no keyboard input: a question it asks
+                          gets no answer, and npx installs a missing package without asking.
   --no-a11y               Skip the accessibility checks (axe-core on the web; for React Native, the
                           checks of the storydiffA11y decorator, which the app must include).
   --no-cache              Rebuild the base screenshots even if this commit was captured before.
@@ -136,7 +139,6 @@ if (args.version) {
 }
 // With --json stdout holds only the result: progress and messages move to stderr.
 if (args.json) console.log = console.error;
-const childStdio: 'inherit' | ['inherit', number, number] = args.json ? ['inherit', 2, 2] : 'inherit';
 const opt = (name: string, fallback: string): string => (typeof args[name] === 'string' ? args[name] : fallback);
 
 // A git hook runs with GIT_INDEX_FILE (and sometimes GIT_DIR) pointing at the commit being made:
@@ -247,17 +249,24 @@ function ownFolder(use: () => void): void {
 let running: ChildProcess | null = null;
 /** Set once a signal is being handled: a child that ends then is not reported as a failure. */
 let isStopping = false;
+/** The React Native capture under way: it stops Metro and Expo Go itself, however long that takes. */
+let nativeCapture: ChildProcess | null = null;
+const isWindows = process.platform === 'win32';
 /**
  * Run a command without blocking the event loop (unlike spawnSync, during which no signal handler
  * can run), streaming its output; resolves false if it failed, and never once a signal stops it.
+ * It runs in a session of its own, so also in a process group of its own: what it starts (`a && b`
+ * runs in a shell) can be stopped with it, except a process that leaves the group. The session has no
+ * terminal, so there is no keyboard input, and a question on /dev/tty fails too.
  */
 function runChild(
   command: string,
   commandArgs: string[],
-  { extraEnv, ...options }: { cwd?: string; shell?: boolean; extraEnv?: NodeJS.ProcessEnv } = {},
+  options: { cwd?: string; shell?: boolean; env?: NodeJS.ProcessEnv } = {},
 ): Promise<boolean> {
   return new Promise((resolve) => {
-    const child = spawn(command, commandArgs, { ...options, env: { ...env, ...extraEnv }, stdio: childStdio });
+    const stdio: StdioOptions = args.json ? ['ignore', 2, 2] : ['ignore', 'inherit', 'inherit'];
+    const child = spawn(command, commandArgs, { env, ...options, stdio, detached: !isWindows });
     running = child;
     const ended = (code: number | null): void => {
       if (running === child) running = null;
@@ -267,18 +276,50 @@ function runChild(
     child.once('exit', ended);
   });
 }
+/** Signal the process group of a runChild() or runGit() child (Windows: its process tree); false when none of it is left. */
+function signalTree(child: ChildProcess, sig: NodeJS.Signals | 0): boolean {
+  if (!child.pid) return false; // it never started
+  if (isWindows) {
+    // No process groups and no signals there: end the tree at once.
+    const isRunning = child.exitCode === null && child.signalCode === null;
+    if (isRunning && sig) spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+    return isRunning;
+  }
+  try {
+    process.kill(-child.pid, sig);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code !== 'ESRCH';
+  }
+}
+/** Give what a signal stops this long to end by itself. */
+const STOP_TIMEOUT_MS = 5000;
+/** Undo what was set up, and exit as a signal does. */
+function exitOnSignal(signal: StopSignal): never {
+  for (const undo of cleanups.splice(0).reverse()) undo();
+  process.exit(SIGNAL_EXIT[signal]);
+}
 /** Stop whatever runs, undo what was set up (the base checkout), and exit as a signal does. */
-function stopOnSignal(signal: StopSignal): void {
+async function stopOnSignal(signal: StopSignal): Promise<void> {
   if (isStopping) return;
   isStopping = true;
   console.error(`\nstorydiff: stopped (${signal})`);
-  const done = (): never => {
-    for (const undo of cleanups.splice(0).reverse()) undo();
-    process.exit(SIGNAL_EXIT[signal]);
-  };
-  if (running?.pid === undefined) done();
-  // A terminal's Ctrl+C reaches them already; a signal sent to storydiff alone does not.
-  else void stopProcessTree(running.pid, signal).then(done);
+  if (nativeCapture) {
+    // Right when it ends: the run would go on with a capture that is not complete.
+    nativeCapture.once('exit', () => exitOnSignal(signal));
+    nativeCapture.kill('SIGTERM');
+    return;
+  }
+  const child = running;
+  // SIGQUIT would end the capture before it closes the browser, whose temporary profile would stay.
+  if (child && signalTree(child, signal === 'SIGQUIT' ? 'SIGTERM' : signal)) {
+    // The shell can end before the commands it ran: wait for all of them, or they would go on in a
+    // checkout that is being removed.
+    const deadline = Date.now() + STOP_TIMEOUT_MS;
+    while (signalTree(child, 0) && Date.now() < deadline) await sleep(50);
+    signalTree(child, 'SIGKILL');
+  }
+  exitOnSignal(signal);
 }
 /** Run a git command that can take long; it can be stopped as runChild's can. */
 const runStoppableGit: RunGit = (gitArgs, cwd) =>
@@ -293,7 +334,7 @@ const runStoppableGit: RunGit = (gitArgs, cwd) =>
   });
 /** Run one of the storydiff scripts; false if it failed. */
 const script = (name: string, scriptArgs: string[], extraEnv: NodeJS.ProcessEnv = {}): Promise<boolean> =>
-  runChild(process.execPath, [path.join(scripts, name + ext), ...scriptArgs], { extraEnv });
+  runChild(process.execPath, [path.join(scripts, name + ext), ...scriptArgs], { env: { ...env, ...extraEnv } });
 
 /** Playwright ships without browsers; fetch Chromium the first time (and after Playwright updates). */
 async function ensureBrowser(): Promise<void> {
@@ -390,6 +431,9 @@ if (wanted) {
 // already an ancestor (a tag, HEAD~3) this is that commit itself.
 const baseSha = git(['merge-base', 'HEAD', baseLabel]) ?? fail(`No common ancestor with ${baseLabel}.${shallowHint}`);
 const shortBase = baseSha.slice(0, 7);
+
+// Now, not after the builds and the screenshots, which take minutes.
+if (args.review && typeof args.port === 'string') await checkPort(Number(args.port)).catch((e: unknown) => fail((e as Error).message));
 
 /** Why there is nothing at the base to build (this folder, or its Storybook, is new since then), or null. */
 function missingAtBase(): string | null {
@@ -519,10 +563,11 @@ function isUsable(dir: string): boolean {
   return !damage;
 }
 
-/** Stops handling signals here. (The React Native capture handles them itself: it has more to stop.) */
-let stopHandling: () => void;
+// From here on a signal must not leave a build running, or the base checkout behind (a full checkout,
+// and an entry in `git worktree list`), or the simulator changed.
+const stopHandling = onStopSignals((signal) => void stopOnSignal(signal));
+
 if (platform === 'web') {
-  stopHandling = onStopSignals(stopOnSignal);
   baseDir = path.join(runDir, 'base');
   const cacheDir = path.join(work, 'cache', `${shortBase}-${safe(themes)}`);
   const cacheKey = webCacheKey();
@@ -612,20 +657,8 @@ if (platform === 'web') {
   baseDir = path.join(work, 'cache', nativeCacheName(shortBase, themes, picked));
 
   let prepared: Prepared | undefined;
-  let child: ChildProcess | null = null;
   const restoreDevice = (): void => prepared?.restore();
   cleanups.push(restoreDevice);
-  // Ctrl+C: stop the capture (it stops Metro and Expo Go), then put the simulator back and remove the base checkout.
-  const interrupted = (signal: StopSignal): void => {
-    if (child?.exitCode !== null || child.signalCode !== null) return stopOnSignal(signal); // no capture runs
-    const done = (): never => {
-      for (const undo of cleanups.splice(0).reverse()) undo();
-      process.exit(SIGNAL_EXIT.SIGINT);
-    };
-    child.once('exit', done);
-    child.kill('SIGTERM');
-  };
-  const stopInterrupting = onStopSignals(interrupted);
 
   /** The stories captured into `out`, and whether every one of them was (only then may a base be cached). */
   const captureSide = async (dir: string, out: string, what: string): Promise<{ entries: ManifestEntry[]; complete: boolean }> => {
@@ -641,7 +674,7 @@ if (platform === 'web') {
       // The capture process does not get the terminal's Ctrl+C (it runs detached): it is stopped from here.
       stdio: ['ignore', args.json ? 2 : 'inherit', args.json ? 2 : 'inherit'],
       onChild: (c) => {
-        child = c;
+        nativeCapture = c;
       },
       cleanups,
     });
@@ -693,11 +726,9 @@ if (platform === 'web') {
       });
     }
   } finally {
-    stopInterrupting();
     forget(restoreDevice);
     restoreDevice();
   }
-  stopHandling = onStopSignals(stopOnSignal);
   // Never "no issues" for a run that checked nothing: the report and --json say why instead.
   a11yNote = nativeA11yNote(headDir, Boolean(args['no-a11y']));
   if (a11yNote && !args['no-a11y']) console.warn(`\n! Accessibility not checked: ${a11yNote}`);

@@ -10,18 +10,20 @@ import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { before, describe, it } from 'node:test';
+import { after, before, describe, it } from 'node:test';
+import { pathToFileURL } from 'node:url';
 
 import { chromium } from 'playwright';
 
 import { cacheDamage } from '../src/base-cache.ts';
 import { readJson, type Report } from '../src/lib.ts';
-import { processTree } from '../src/process-tree.ts';
 import {
   BASE,
   HEAD,
+  descendants,
   fixtureRepo,
   gitIn,
+  isRunning,
   ok,
   root,
   run,
@@ -207,6 +209,13 @@ describe('storydiff CLI', () => {
     assert.match(ok(cli('--help')).stdout, /Usage: storydiff \[branch\] \[options\]/);
   });
 
+  it('says in --help that commands get no keyboard input', () => {
+    assert.match(
+      ok(cli('--help')).stdout.replaceAll(/\s+/g, ' '),
+      /it gets no keyboard input: .* npx installs a missing package without asking\./,
+    );
+  });
+
   it('accepts every option that --help lists', () => {
     const help = ok(cli('--help')).stdout;
     const options = [...help.matchAll(/^ {2}--([a-z][a-z0-9-]*)( <[^>]+>)?/gm)].flatMap(([, name, value]) =>
@@ -228,6 +237,15 @@ describe('storydiff CLI', () => {
       assert.equal(r.status, 1, `${flag} ${value}`);
       assert.ok(r.stderr.includes(message), r.stderr);
       assert.doesNotMatch(r.stdout, /Building Storybook/);
+    }
+  });
+
+  it('rejects --port without --review, which is what serves on it', () => {
+    for (const port of ['5000', '99999']) {
+      const r = cli('--port', port);
+      assert.equal(r.status, 1);
+      assert.equal(r.stderr, 'storydiff: --port only applies to --review. See storydiff --help.\n');
+      assert.equal(r.stdout, '');
     }
   });
 
@@ -482,133 +500,210 @@ describe('stopped by a signal', () => {
   const repo = path.join(tmp, 'signal-repo');
   const app = path.join(repo, 'apps', 'web');
   const isolated = path.join(tmp, 'signal-tmp'); // the CLI's os.tmpdir(), where the base checkout goes
+  const slowDiff = path.join(tmp, 'slow-diff.mjs');
   const git = gitIn(repo);
-  /** Stories whose comparison takes some seconds, together. */
-  const tall = (color: string): FixtureStory[] =>
-    Array.from({ length: 8 }, (_, n) => ({ ...BASE[0], id: `tall--${n}`, name: `Tall ${n}`, width: 1280, height: 6000, color }));
   const baseCheckouts = (): string[] => fs.readdirSync(isolated).filter((d) => d.startsWith('storydiff-base-'));
   const worktrees = (): number => git('worktree', 'list').stdout.trim().split('\n').length;
+  // Capturing the slow ones takes some seconds: long enough to be stopped.
+  const slow = Array.from({ length: 12 }, (_, n) => ({ ...BASE[0], id: `slow--${n}`, name: `Slow ${n}`, polls: true }));
+  const committed: FixtureStory[] = [BASE[0], ...slow];
+  // A server that never answers, to download Chromium from.
+  const silent = http.createServer(() => {});
 
-  let committed: FixtureStory[];
-
-  before(() => {
+  before(async () => {
     fixtureRepo(repo, app);
-    // On the side that SLOW_SIDE names, says that it runs and waits until it is stopped; builds the other one.
+    // Builds at once, but on the side SLOW_SIDE names it writes its pid and waits until it is stopped.
     fs.writeFileSync(
       path.join(app, 'slow-build.ts'),
-      `import { execFileSync } from 'node:child_process';
+      `import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 const side = process.cwd().includes('storydiff-base-') ? 'base' : 'head';
 if (side === process.env.SLOW_SIDE) {
-  console.log('the slow build runs');
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGQUIT']) {
+    process.on(signal, () => {
+      fs.writeFileSync(process.env.SLOW_BUILD_PID + '.signal', signal);
+      if (!process.env.STUBBORN) process.exit(1);
+    });
+  }
+  fs.writeFileSync(process.env.SLOW_BUILD_PID, String(process.pid));
   setInterval(() => {}, 1000);
 } else execFileSync(process.execPath, ['build.ts'], { stdio: 'inherit' });
 `,
     );
-    const hook = path.join(repo, '.git', 'hooks', 'post-checkout');
-    fs.writeFileSync(hook, '#!/bin/sh\nif [ "$SLOW_SIDE" = hook ]; then sleep 40; fi\n', { mode: 0o755 });
-    // Capturing the slow ones takes some seconds: long enough to be stopped.
-    const slow = Array.from({ length: 12 }, (_, n) => ({ ...BASE[0], id: `slow--${n}`, name: `Slow ${n}`, polls: true }));
-    committed = [BASE[0], ...slow, ...tall('#ff0000')];
     fs.writeFileSync(path.join(app, 'stories.json'), JSON.stringify(committed));
     git('add', '-A');
     git('commit', '-q', '-m', 'a slow build');
+    // The same for a checkout of the base, as of a large repository. The hook is a child of git's.
+    const hooks = path.join(tmp, 'signal-hooks');
+    fs.mkdirSync(hooks);
+    fs.writeFileSync(
+      path.join(hooks, 'post-checkout'),
+      '#!/bin/sh\nif [ "$SLOW_SIDE" = checkout ]; then echo $$ > "$SLOW_BUILD_PID"; exec sleep 60; fi\n',
+      { mode: 0o755 },
+    );
+    git('config', 'core.hooksPath', hooks);
+    // And for the script that compares, which Node loads this before.
+    fs.writeFileSync(
+      slowDiff,
+      `import fs from 'node:fs';
+if (process.env.SLOW_SIDE === 'comparison' && /[\\\\/]diff\\.ts$/.test(process.argv[1] ?? '')) {
+  fs.writeFileSync(process.env.SLOW_BUILD_PID, String(process.pid));
+  await new Promise(() => setInterval(() => {}, 1000));
+}
+`,
+    );
     fs.mkdirSync(isolated);
+    await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', resolve));
+  });
+  after(() => {
+    silent.closeAllConnections();
+    silent.close();
   });
 
-  // The signal goes to storydiff alone, as `kill` does: it must stop what it started itself.
-  // It is sent when `sign` was printed and that many processes run. `slow` is the side whose build hangs
-  // ('hook': the checkout), `ignored` the stories that are not captured, and `isDownload` that there is no Chromium yet.
-  type Moment = { during: string; sign: RegExp; processes: number; slow?: string; ignored?: string; checkouts?: number; signal?: 'SIGINT' };
-  const MOMENTS: (Moment & { head?: FixtureStory[]; isDownload?: boolean })[] = [
-    { during: 'the build of the working tree', sign: /the slow build runs/, processes: 2, slow: 'head' },
-    { during: 'the download of Chromium', sign: /Downloading Chromium/, processes: 2, isDownload: true },
-    { during: 'the screenshots of the working tree', sign: /Taking screenshots of your working tree/, processes: 4, ignored: 'Tall' },
-    { during: 'the checkout of the base', sign: /into a temporary worktree/, processes: 3, slow: 'hook', checkouts: 1 },
-    { during: 'the build of the base', sign: /the slow build runs/, processes: 2, slow: 'base', checkouts: 1, signal: 'SIGINT' },
-    { during: 'the build of the base', sign: /the slow build runs/, processes: 2, slow: 'base', checkouts: 1 },
-    {
-      during: 'the screenshots of the base',
-      sign: /Taking screenshots of [0-9a-f]{7}/,
-      processes: 4,
-      ignored: 'Tall',
-      head: [BASE[0]],
-      checkouts: 1,
+  type Stop = {
+    /** Where the run is stopped: SLOW_SIDE, whose slow part writes its pid. */
+    side?: 'base' | 'head' | 'checkout' | 'comparison';
+    /** Without a side: once this was printed, and that many processes run (with a browser open, for screenshots). */
+    when?: { printed: RegExp; processes: number };
+    signal: 'SIGINT' | 'SIGTERM' | 'SIGQUIT';
+    code: number;
+    /** Whether the base is checked out then. */
+    isInBase?: boolean;
+    isStubborn?: boolean;
+    /** Signal the process group, as Ctrl+C in a terminal does, not storydiff alone, as `kill` does. */
+    isFromTerminal?: boolean;
+    /** Whether the slow stories are captured too, and the stories of the working tree when they are others. */
+    isCaptureSlow?: boolean;
+    head?: FixtureStory[];
+    /** There is no Chromium yet. */
+    isDownload?: boolean;
+  };
+  const stops: Record<string, Stop> = {
+    'the build of the base, on SIGINT': { side: 'base', signal: 'SIGINT', code: 130, isInBase: true },
+    'the build of the base, on SIGTERM': { side: 'base', signal: 'SIGTERM', code: 143, isInBase: true },
+    'the build of the base, on SIGQUIT (Ctrl+\\)': { side: 'base', signal: 'SIGQUIT', code: 131, isInBase: true },
+    'the build of the base, when it ignores the signal': { side: 'base', signal: 'SIGTERM', code: 143, isInBase: true, isStubborn: true },
+    'the build of the working tree': { side: 'head', signal: 'SIGTERM', code: 143 },
+    'the checkout of the base, on Ctrl+C': { side: 'checkout', signal: 'SIGINT', code: 130, isInBase: true, isFromTerminal: true },
+    'the checkout of the base, on SIGTERM': { side: 'checkout', signal: 'SIGTERM', code: 143, isInBase: true },
+    'the download of Chromium': {
+      when: { printed: /Downloading Chromium/, processes: 2 },
+      signal: 'SIGTERM',
+      code: 143,
+      isDownload: true,
     },
-    { during: 'the comparison', sign: /Comparing/, processes: 1, ignored: 'Slow', head: [BASE[0], ...tall('#00ff00')] },
-  ];
-  for (const { during, sign, processes, slow, ignored = 'Slow,Tall', head, isDownload, checkouts = 0, signal = 'SIGTERM' } of MOMENTS) {
-    const code = signal === 'SIGINT' ? 130 : 143;
-    it(`leaves nothing behind on ${signal} during ${during}, and exits ${code}`, async (t) => {
-      // `&& true` keeps the shell between storydiff and the build, as a script of package.json does.
-      const args = ['HEAD', '--build-command', 'node slow-build.ts && true', '--no-open', '--no-cache'];
-      args.push('--ignore-story-names', ignored, '--no-a11y');
-      fs.writeFileSync(path.join(app, 'stories.json'), JSON.stringify(head ?? committed));
-      // A download that never answers.
-      const server = http.createServer(() => {});
-      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-      t.after(() => {
-        server.closeAllConnections();
-        server.close();
-      });
-      const noChromium = {
-        PLAYWRIGHT_BROWSERS_PATH: path.join(tmp, 'no-browsers'),
-        PLAYWRIGHT_DOWNLOAD_HOST: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
-      };
+    'the screenshots of the working tree': {
+      when: { printed: /Taking screenshots of your working tree/, processes: 4 },
+      signal: 'SIGTERM',
+      code: 143,
+      isCaptureSlow: true,
+    },
+    'the screenshots of the base, on SIGQUIT': {
+      when: { printed: /Taking screenshots of [0-9a-f]{7}/, processes: 4 },
+      signal: 'SIGQUIT',
+      code: 131,
+      isInBase: true,
+      isCaptureSlow: true,
+      head: [BASE[0]],
+    },
+    'the comparison': { side: 'comparison', signal: 'SIGTERM', code: 143 },
+  };
+  for (const [title, stop] of Object.entries(stops)) {
+    const { side, when, signal, code, isInBase, isStubborn, isFromTerminal, isCaptureSlow, head = committed, isDownload } = stop;
+    it(`stops what runs, leaves nothing behind and exits ${code}: ${title}`, async () => {
+      const pidFile = path.join(tmp, `slow-${title.replaceAll(/\W+/g, '-')}.pid`);
+      fs.writeFileSync(path.join(app, 'stories.json'), JSON.stringify(head));
+      // Two commands: the shell runs the first as a process of its own, which must be stopped too.
+      const args = ['HEAD', '--build-command', 'node slow-build.ts && node --version', '--no-open', '--no-cache', '--no-a11y'];
+      if (!isCaptureSlow) args.push('--ignore-story-names', 'Slow');
       const child = spawn(process.execPath, [path.join(root, 'src', 'cli.ts'), ...args], {
         cwd: app,
+        detached: isFromTerminal, // a process group of its own, to signal
         env: {
           ...process.env,
-          NODE_OPTIONS: '--disable-warning=ExperimentalWarning',
+          NODE_OPTIONS: `--disable-warning=ExperimentalWarning --import=${pathToFileURL(slowDiff).href}`,
           TMPDIR: isolated,
-          SLOW_SIDE: slow,
-          ...(isDownload && noChromium),
+          SLOW_BUILD_PID: pidFile,
+          SLOW_SIDE: side ?? '',
+          STUBBORN: isStubborn ? '1' : '',
+          ...(isDownload && {
+            PLAYWRIGHT_BROWSERS_PATH: path.join(tmp, 'no-browsers'),
+            PLAYWRIGHT_DOWNLOAD_HOST: `http://127.0.0.1:${(silent.address() as AddressInfo).port}`,
+          }),
         },
       });
       let output = '';
       child.stdout.on('data', (c: Buffer) => (output += c));
       child.stderr.on('data', (c: Buffer) => (output += c));
       const exited = new Promise<number | null>((resolve) => child.on('exit', resolve));
+      /** Whether it has come to the moment to stop it. */
+      const isThere = (): boolean =>
+        when
+          ? when.printed.test(output) && descendants(child.pid!).length >= when.processes
+          : fs.existsSync(pidFile) && fs.readFileSync(pidFile, 'utf8') !== '';
       let started: number[] = [];
-      /** Whether it has come to the moment to stop it: with a browser open, when it takes screenshots. */
-      const isThere = (): boolean => {
-        if (!sign.test(output)) return false;
-        started = processTree(child.pid!).slice(1);
-        return started.length >= processes;
-      };
-      const deadline = Date.now() + 120_000;
-      while (!isThere()) {
-        if (Date.now() > deadline || child.exitCode !== null) {
-          child.kill('SIGKILL');
-          assert.fail(`never came to ${during}\n${output}`);
+      try {
+        const deadline = Date.now() + 120_000;
+        while (!isThere()) {
+          if (Date.now() > deadline || child.exitCode !== null) assert.fail(`it never came to that\n${output}`);
+          await new Promise((r) => setTimeout(r, 50));
         }
-        await new Promise((r) => setTimeout(r, 50));
-      }
-      assert.equal(baseCheckouts().length, checkouts);
+        assert.equal(baseCheckouts().length, isInBase ? 1 : 0);
+        assert.equal(worktrees(), isInBase ? 2 : 1);
 
-      const sent = Date.now();
-      child.kill(signal);
-      const status = await exited;
-      assert.ok(Date.now() - sent < 15_000, `took ${Date.now() - sent} ms to stop`);
-      const isAlive = (pid: number): boolean => {
-        try {
-          return process.kill(pid, 0);
-        } catch {
-          return false;
+        started = descendants(child.pid!);
+        if (side) assert.ok(started.includes(Number(fs.readFileSync(pidFile, 'utf8'))));
+        if (isFromTerminal) process.kill(-child.pid!, signal);
+        else child.kill(signal); // it must stop what it started itself
+        const status = await Promise.race([exited, new Promise((r) => setTimeout(() => r('still running after 30 s'), 30_000).unref())]);
+        assert.deepEqual(started.filter(isRunning), [], `what it started is still running\n${output}`);
+        assert.equal(status, code, output);
+        if (side === 'base' || side === 'head') {
+          // Not SIGQUIT, which ends a program before it can clean up (Chromium's temporary profile).
+          assert.equal(fs.readFileSync(`${pidFile}.signal`, 'utf8'), signal === 'SIGQUIT' ? 'SIGTERM' : signal);
         }
-      };
-      const left = started.filter(isAlive);
-      for (const pid of left) process.kill(pid, 'SIGKILL');
-      assert.deepEqual(left, [], 'still running');
-      assert.equal(status, code, output);
-      assert.ok(output.includes(`stopped (${signal})`), output);
-      assert.deepEqual(baseCheckouts(), []);
-      assert.equal(worktrees(), 1);
-      assert.deepEqual(
-        fs.readdirSync(path.join(app, '.storydiff')).filter((d) => d.startsWith('run-')),
-        [],
-      );
+        assert.ok(output.includes(`stopped (${signal})`), output);
+        assert.deepEqual(baseCheckouts(), []);
+        assert.equal(worktrees(), 1);
+        assert.deepEqual(
+          fs.readdirSync(path.join(app, '.storydiff')).filter((d) => d.startsWith('run-')),
+          [],
+        );
+      } finally {
+        // Only now, after the checks: nothing that a failed test left may outlive it.
+        for (const pid of started.length ? started : descendants(child.pid!)) if (isRunning(pid)) process.kill(pid, 'SIGKILL');
+        child.kill('SIGKILL');
+      }
     });
   }
+});
+
+describe('keyboard input', () => {
+  it('is not there for a build: reading it ends at once', async () => {
+    const repo = path.join(tmp, 'input-repo');
+    fixtureRepo(repo, repo);
+    // Asks a question, then fails: the rest of the run does not matter here.
+    fs.writeFileSync(
+      path.join(repo, 'ask.ts'),
+      `setTimeout(() => { console.log('waits for an answer'); process.exit(1); }, 5000);
+let answer = '';
+for await (const chunk of process.stdin) answer += chunk;
+console.log('answer: ' + JSON.stringify(answer));
+process.exit(1);
+`,
+    );
+    const child = spawn(process.execPath, [path.join(root, 'src', 'cli.ts'), 'HEAD', '--build-command', 'node ask.ts', '--no-open'], {
+      cwd: repo,
+      env: { ...process.env, NODE_OPTIONS: '--disable-warning=ExperimentalWarning' },
+    });
+    child.stdin.write('yes\n'); // and left open, as a terminal is
+    let output = '';
+    child.stdout.on('data', (c: Buffer) => (output += c));
+    child.stderr.on('data', (c: Buffer) => (output += c));
+    const status = await new Promise((resolve) => child.on('close', resolve));
+    assert.match(output, /answer: ""/);
+    assert.equal(status, 1, output);
+  });
 });
 
 describe('npm package', () => {

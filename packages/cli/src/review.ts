@@ -10,8 +10,8 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 
-import { isRunning } from './process-tree.ts';
 import type { ReviewState } from './report-data.ts';
+import { isRunning } from './signals.ts';
 
 export type Approval = {
   key: string;

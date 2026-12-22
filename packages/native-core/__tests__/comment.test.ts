@@ -18,7 +18,7 @@ import {
   reportComments,
   type GhComment,
 } from '../scripts/comment.ts';
-import type { Report, ReportItem } from '../scripts/lib.ts';
+import type { CaptureError, Report, ReportItem } from '../scripts/lib.ts';
 import { FLAVORS } from '../scripts/platforms.ts';
 import { runScript, tempDir, writeScenario } from './helpers.ts';
 
@@ -226,6 +226,60 @@ test('renderComment: added and removed never block; empty and unchanged reports'
   }
 });
 
+test('renderComment: a failed capture blocks, whatever is approved', () => {
+  const error = (over: Partial<CaptureError> = {}): CaptureError => ({
+    key: 'ios__ui-chart--default__light',
+    id: 'ui-chart--default',
+    title: 'UI/Chart',
+    name: 'Default',
+    platform: 'ios',
+    theme: 'light',
+    side: 'head',
+    error: 'story did not render',
+    ...over,
+  });
+  // Nothing else to say: not "no visual changes", which it cannot know.
+  let r = render({ ...reportOf([item({ status: 'unchanged', images: undefined })]), errors: [error()] });
+  assert.equal(r.blocking, true);
+  assert.equal(r.description, '1 screenshot(s) could not be taken');
+  assert.match(r.bodies[0], /⚠️ \*\*1\*\* not captured · 1 unchanged · `abcdef1`\n\n\*\*iOS:\*\* 1 not captured\n/);
+  assert.match(r.bodies[0], /⛔ \*\*1 screenshot could not be taken\*\*/);
+  assert.match(
+    r.bodies[0],
+    /### ⚠️ Not captured\n\n- <b>UI\/Chart › Default · <i>iOS · light<\/i><\/b>, on this PR: story did not render\n/,
+  );
+  assert.doesNotMatch(r.bodies[0], /No visual changes|No stories to compare/);
+
+  // Not even when no story could be captured.
+  r = render(
+    { ...reportOf([]), errors: [error({ side: 'both' }), error({ side: 'base', platform: 'android' })] },
+    [],
+    FLAVORS['react-native'],
+  );
+  assert.equal(r.description, '2 screenshot(s) could not be taken');
+  assert.match(r.bodies[0], /\*\*iOS:\*\* 1 not captured · \*\*Android:\*\* 1 not captured/);
+  assert.match(r.bodies[0], /, on this PR and its base: /);
+  assert.match(r.bodies[0], /, on the base: /);
+  assert.doesNotMatch(r.bodies[0], /No stories to compare/);
+
+  // An approval covers changes, not a capture that failed.
+  const changed = { ...reportOf([item({})]), errors: [error()] };
+  assert.equal(render(changed).description, '1 screenshot(s) could not be taken, 1 visual change(s) need approval');
+  r = render(changed, ['UI/Button', 'UI/Chart']);
+  assert.equal(r.blocking, true);
+  assert.equal(r.description, '1 screenshot(s) could not be taken');
+
+  // What failed is text from the pull request's own run: one line, no markup, no mentions.
+  r = render({ ...reportOf([]), errors: [error({ title: '<img src=x>', error: `@org/team <b>\nsecond line` })] });
+  assert.match(r.bodies[0], /&lt;img src=x&gt; › Default/);
+  assert.match(r.bodies[0], /: @\u2060org\/team &lt;b&gt;\n/);
+  assert.doesNotMatch(r.bodies[0], /second line/);
+
+  // A reason is cut after 300 characters.
+  r = render({ ...reportOf([]), errors: [error({ error: 'x'.repeat(301) })] });
+  assert.match(r.bodies[0], /: x{300}\n/);
+});
+
 test('renderComment: the footer names the platforms in the report', () => {
   const rn = FLAVORS['react-native'];
   const both = render(reportOf([item({}), item({ platform: 'android', key: 'a' })]), [], rn);
@@ -268,10 +322,17 @@ test('evaluate.ts: DRY_RUN prints the comment and the status, APPROVALS approves
     const blocked = runScript('evaluate.ts', [], env, dir);
     assert.equal(blocked.code, 0, blocked.stderr);
     assert.ok(blocked.stdout.startsWith(`<!-- ${id}-bot -->\n${FLAVORS[flavor].heading}\n`));
-    assert.match(blocked.stdout, new RegExp(`status=failure · ${4 * platforms.length} visual change\\(s\\) need approval`));
+    const notTaken = `${2 * platforms.length} screenshot\\(s\\) could not be taken`;
+    assert.match(blocked.stdout, new RegExp(`status=failure · ${notTaken}, ${4 * platforms.length} visual change\\(s\\) need approval`));
     assert.match(blocked.stdout, /<img src="ios__|<img src="android__/); // dry runs show file names
 
-    const approved = runScript('evaluate.ts', [], { ...env, APPROVALS: 'UI/Button,ui/card › default' }, dir);
+    // Approving the changes is not enough while a story could not be captured.
+    const approvals = { ...env, APPROVALS: 'UI/Button,ui/card › default' };
+    assert.match(runScript('evaluate.ts', [], approvals, dir).stdout, new RegExp(`status=failure · ${notTaken}\\n`));
+    const reportFile = path.join(dir, `.${id}/out/report.json`);
+    const { errors: _, ...withoutErrors }: Report = JSON.parse(fs.readFileSync(reportFile, 'utf8'));
+    fs.writeFileSync(reportFile, JSON.stringify(withoutErrors));
+    const approved = runScript('evaluate.ts', [], approvals, dir);
     assert.match(approved.stdout, new RegExp(`status=success · All ${4 * platforms.length} visual change\\(s\\) approved`));
   }
 });

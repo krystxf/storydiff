@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 
-import { isRunning as pidRuns } from './process-tree.ts';
+import { isRunning as pidRuns } from './signals.ts';
 
 export type Holder = { pid: number; started?: string };
 type LockDeps = {

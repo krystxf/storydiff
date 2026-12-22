@@ -34,7 +34,7 @@ It is the SwiftUI member of the storydiff family. The [web action](../../README.
    }
    ```
 
-   `title` works like a Storybook title (it defaults to the class name without `Stories`): it groups stories, and the PR comment and approvals use it. Story ids follow Storybook's rule, so `Components/HintRow › Custom content` becomes `components-hintrow--custom-content`. Story names must be unique within a title.
+   `title` works like a Storybook title (it defaults to the class name without `Stories`): it groups stories, and the PR comment and approvals use it. A story's id is made of the letters a-z and the digits of its title and name: `Components/HintRow › Custom content` becomes `components-hintrow--custom-content`. Each story needs an id of its own, so two stories that differ only in other characters (`ボタン` and `カード`) count as duplicates.
 
    To browse the stories in the running app, show `StoryBrowser()`, a SwiftUI view that lists every story (the equivalent of on-device Storybook). For example, put it behind a debug menu.
 
@@ -183,7 +183,8 @@ approve changes Components/HintRow › Default
   screenshots show what its author chose to show. The comment warns about it: read the code before
   you approve, and do not rely on the `storydiff-ios` status alone.
 
-Added and removed stories never block.
+Added and removed stories never block. A story that cannot be captured, on the PR or on its base,
+fails the capture job. That blocks too, and no approval covers it: fix the cause or re-run the job.
 
 ## Modes
 

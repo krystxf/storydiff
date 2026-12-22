@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { isRunning } from './process-tree.ts';
+import { isRunning } from './signals.ts';
 
 const MARKER = '.storydiff-folder';
 const MARKER_TEXT = 'storydiff made this folder, and empties it on its next run.\n';
