@@ -49,7 +49,7 @@ function crashed(): boolean {
       return n === 1;
     case 'mid-first-launch':
       return n === 1 && read('selections').split('\n').includes(`1 ${scenario.crashAt}`);
-    default:
+    case 'never':
       return false;
   }
 }
