@@ -17,7 +17,7 @@ export default defineConfig(
   // No tsconfig.json includes them, so they have no type information.
   globalIgnores(['lint-staged.config.ts', 'packages/cli/__tests__/react/{src,.storybook}/']),
   {
-    files: ['**/*.{ts,tsx}'],
+    files: ['**/*.{ts,tsx,mts,cts}'],
     languageOptions: {
       parser: tseslint.parser,
       parserOptions: {
@@ -48,13 +48,13 @@ export default defineConfig(
   },
   {
     // The React code: components in PascalCase, hooks and everything else in camelCase.
-    files: ['packages/{viewer/src,ui/react}/**/*.{ts,tsx}'],
+    files: ['packages/{viewer/src,ui/react}/**/*.{ts,tsx,mts,cts}'],
     ignores: ['packages/viewer/src/app/main.tsx'], // the Vite entry
     plugins: { 'check-file': checkFile },
     rules: {
       'check-file/filename-naming-convention': [
         'error',
-        { '**/use*.{ts,tsx}': 'CAMEL_CASE', '**/!(use*).tsx': 'PASCAL_CASE', '**/!(use*).ts': 'CAMEL_CASE' },
+        { '**/use*.*': 'CAMEL_CASE', '**/!(use*).tsx': 'PASCAL_CASE', '**/!(use*).{ts,mts,cts}': 'CAMEL_CASE' },
         { ignoreMiddleExtensions: true },
       ],
       'check-file/folder-naming-convention': ['error', { 'packages/viewer/src/**/': '+([a-zA-Z0-9])' }],
