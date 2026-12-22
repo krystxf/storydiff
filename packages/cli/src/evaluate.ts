@@ -31,14 +31,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import type { CaptureError, Report, ReportItem } from './lib.ts';
-import { parseReport } from './report-check.ts';
-
-/**
- * A story of the report, with what a changed one looks like (--record-looks): a hash of its key
- * and of its head screenshot's bytes (16 hex digits). An approval covers this look only.
- */
-type Item = ReportItem & { look?: string };
+import { isRecord, parseReport, type CheckedError, type CheckedItem, type CheckedReport } from './report-check.ts';
 
 const MARKER = '<!-- storydiff-bot -->';
 // Reports over GitHub's comment limit continue in extra comments, each tagged with its part number.
@@ -178,8 +171,12 @@ export type Looks = Map<string, Seen>;
 
 const storyHash = (key: string): string => createHash('sha256').update(String(key)).digest('hex').slice(0, 12);
 const LOOK = /^[0-9a-f]{16}$/;
-/** Whether the report says what a changed story looks like (reports of older versions do not). */
-export const hasLook = (i: Item): boolean => typeof i.look === 'string' && LOOK.test(i.look);
+/**
+ * Whether the report says what a changed story looks like (--record-looks): a hash of its key and of
+ * its head screenshot's bytes (16 hex digits). An approval covers this look only. Reports of older
+ * versions do not have it.
+ */
+export const hasLook = (i: CheckedItem): i is CheckedItem & { look: string } => typeof i.look === 'string' && LOOK.test(i.look);
 // Lines of the record: `<!-- storydiff-looks 1 <story>:<look>:<since> … -->`, where since is in
 // seconds, base 36, or `-` for "when this comment was last written". Only a whole line counts:
 // nothing from the report can start a line of the comment.
@@ -224,13 +221,13 @@ export const startsLooks = (body: string): boolean =>
  * The record for this report: each changed story with its look, which keeps the time it was
  * first shown when it is the look on record, and has none yet when it is new.
  */
-export function nextLooks(prev: Looks, items: Item[]): Looks {
+export function nextLooks(prev: Looks, items: CheckedItem[]): Looks {
   const next: Looks = new Map();
   for (const i of items) {
     if (i.status !== 'changed' || !hasLook(i)) continue;
     const story = storyHash(i.key);
     const seen = prev.get(story);
-    next.set(story, { look: i.look!, since: seen && seen.look === i.look ? seen.since : undefined });
+    next.set(story, { look: i.look, since: seen && seen.look === i.look ? seen.since : undefined });
   }
   return next;
 }
@@ -252,7 +249,7 @@ export function looksBlocks(looks: Looks, chunk = LOOKS_CHUNK): string[] {
 }
 
 /** The approval lines that name a story: its component, or the story itself. */
-function naming(approvals: Approval[], i: ReportItem): Approval[] {
+function naming(approvals: Approval[], i: CheckedItem): Approval[] {
   const targets = [norm(i.title), norm(`${i.title} › ${i.name}`)];
   return approvals.filter((a) => targets.includes(a.target));
 }
@@ -353,9 +350,9 @@ export const FORK_NOTE =
 
 export type RenderOptions = {
   /** Whether a changed story is approved for the look it has now (approvalCheck()). */
-  isApproved(i: ReportItem): boolean;
+  isApproved(i: CheckedItem): boolean;
   /** Whether an approval names a story that still needs one: it was for an earlier look. */
-  wasApproved?(i: ReportItem): boolean;
+  wasApproved?(i: CheckedItem): boolean;
   /** The hidden record of looks to carry for the next run (looksBlocks()). */
   looks?: string[];
   /** The head commit, shown shortened in the summary line. */
@@ -377,15 +374,15 @@ export type Rendered = {
   description: string;
 };
 
-export function renderComment(report: Report, opts: RenderOptions): Rendered {
+export function renderComment(report: CheckedReport, opts: RenderOptions): Rendered {
   const { totals, items } = report;
   const short = opts.headSha ? opts.headSha.slice(0, 7) : '';
   const maxOpen = opts.maxOpen ?? 8;
   const img = (f: string, w = 260): string => `<img src="${url(opts.imgUrl(f))}" width="${w}" alt="">`;
-  const titleOf = (i: ReportItem | CaptureError): string => `${plain(i.title)} › ${plain(i.name)} · <i>${plain(i.theme)}</i>`;
-  const tableRow = (i: ReportItem): string =>
+  const titleOf = (i: CheckedItem | CheckedError): string => `${plain(i.title)} › ${plain(i.name)} · <i>${plain(i.theme)}</i>`;
+  const tableRow = (i: CheckedItem): string =>
     `| Before | After | Diff |\n| :--: | :--: | :--: |\n| ${img(i.images!.before!)} | ${img(i.images!.after!)} | ${img(i.images!.diff!)} |\n\n`;
-  const isApproved = (i: ReportItem): boolean => opts.isApproved(i);
+  const isApproved = (i: CheckedItem): boolean => opts.isApproved(i);
 
   const changed = items.filter((i) => i.status === 'changed');
   const added = items.filter((i) => i.status === 'added');
@@ -408,8 +405,9 @@ export function renderComment(report: Report, opts: RenderOptions): Rendered {
   // Informational, like Storybook's default "todo" mode: it never changes the status.
   const a11yLine = ((): string => {
     const t = report.a11yTotals;
-    const [violations, stories] = [num(t?.violations), num(t?.stories)];
-    if (!t || violations <= 0) return '';
+    if (!isRecord(t)) return '';
+    const [violations, stories] = [num(t.violations), num(t.stories)];
+    if (violations <= 0) return '';
     return `♿ **${violations}** accessibility issue${violations === 1 ? '' : 's'} in **${stories}** ${stories === 1 ? 'story' : 'stories'} (${num(t.new)} new) — see the HTML report\n\n`;
   })();
 
@@ -495,9 +493,9 @@ export function renderComment(report: Report, opts: RenderOptions): Rendered {
  * Add its look to each changed story whose head screenshot is next to the report: the approval
  * job gets report.json alone, so the look must travel in it. Returns how many it added.
  */
-function addLooks(report: Report, dir: string): number {
+function addLooks(report: CheckedReport, dir: string): number {
   let added = 0;
-  for (const i of report.items as Item[]) {
+  for (const i of report.items) {
     const file = i.images?.after;
     if (i.status !== 'changed' || hasLook(i) || !file || path.basename(file) !== file) continue;
     const screenshot = path.join(dir, file);
@@ -675,7 +673,7 @@ async function main(): Promise<void> {
   const isDryRun = Boolean(process.env.DRY_RUN);
 
   /** The report. One that cannot be read sets the status to error, with the reason, and stops the run. */
-  async function readReport(): Promise<Report> {
+  async function readReport(): Promise<CheckedReport> {
     try {
       return parseReport(fs.readFileSync(reportPath, 'utf8'));
     } catch (err) {
@@ -691,7 +689,7 @@ async function main(): Promise<void> {
   const me = isDryRun ? '' : await whoAmI();
   const own = reportComments(comments, me);
   const looks = nextLooks(readLooks(own), report.items);
-  const unknown = (report.items as Item[]).filter((i) => i.status === 'changed' && !hasLook(i)).length;
+  const unknown = report.items.filter((i) => i.status === 'changed' && !hasLook(i)).length;
   if (unknown) {
     console.log(
       `::warning::${unknown} changed ${unknown === 1 ? 'story has' : 'stories have'} no look in the report (made by an older version?) and cannot be approved: run the workflow again for this commit.`,
@@ -712,9 +710,10 @@ async function main(): Promise<void> {
     maxOpen: parseInt(process.env.MAX_OPEN || '8', 10),
     isFork: Boolean(process.env.STORYDIFF_FORK),
     imgUrl: (f) => {
-      const url = report.imageUrls?.[f];
-      if (!url && !isDryRun) throw new Error(`Missing attachment URL: ${f}`);
-      return url || f;
+      const url = isRecord(report.imageUrls) ? report.imageUrls[f] : undefined;
+      if (typeof url === 'string' && url) return url;
+      if (!isDryRun) throw new Error(`Missing attachment URL: ${f}`);
+      return f;
     },
   });
 

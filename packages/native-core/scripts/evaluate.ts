@@ -41,9 +41,8 @@ import {
   type GhComment,
   type RenderOptions,
 } from './comment.ts';
-import type { Report } from './lib.ts';
 import { currentFlavor } from './platforms.ts';
-import { parseReport } from './report-check.ts';
+import { isRecord, parseReport, type CheckedReport } from './report-check.ts';
 
 /** Comments are read 100 to a page, up to this many pages. */
 const MAX_PAGES = 100;
@@ -204,7 +203,7 @@ async function setStatus(state: 'success' | 'failure' | 'error', description: st
 const isDryRun = Boolean(process.env.DRY_RUN);
 
 /** The report. One that cannot be read sets the status to error, with the reason, and stops the run. */
-async function readReport(): Promise<Report> {
+async function readReport(): Promise<CheckedReport> {
   const reportPath = process.env.REPORT || `.${flavor.id}/out/report.json`;
   try {
     return parseReport(fs.readFileSync(reportPath, 'utf8'));
@@ -241,9 +240,10 @@ const { bodies, blocking, description } = renderComment(report, flavor, {
   maxOpen: parseInt(process.env.MAX_OPEN || '8', 10),
   isFork: Boolean(process.env.STORYDIFF_FORK),
   imgUrl: (f) => {
-    const url = report.imageUrls?.[f];
-    if (!url && !isDryRun) throw new Error(`Missing attachment URL: ${f}`);
-    return url || f;
+    const url = isRecord(report.imageUrls) ? report.imageUrls[f] : undefined;
+    if (typeof url === 'string' && url) return url;
+    if (!isDryRun) throw new Error(`Missing attachment URL: ${f}`);
+    return f;
   },
 });
 

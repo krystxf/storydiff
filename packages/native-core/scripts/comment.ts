@@ -10,8 +10,9 @@
 
 import { createHash } from 'node:crypto';
 
-import type { CaptureError, Report, ReportItem } from './lib.ts';
-import { PLATFORM_LABEL, type Flavor } from './platforms.ts';
+import type { A11yRule } from './lib.ts';
+import { isPlatform, PLATFORM_LABEL, type Flavor } from './platforms.ts';
+import { isRecord, type CheckedError, type CheckedItem, type CheckedReport } from './report-check.ts';
 
 /** GitHub's comment limit, with headroom for the part header and footer. */
 const COMMENT_LIMIT = 65536 - 1000;
@@ -156,7 +157,7 @@ export type Looks = Map<string, Seen>;
 const storyHash = (key: string): string => createHash('sha256').update(String(key)).digest('hex').slice(0, 12);
 const LOOK = /^[0-9a-f]{16}$/;
 /** Whether the report says what a changed story looks like (reports of older versions do not). */
-export const hasLook = (i: ReportItem): boolean => typeof i.look === 'string' && LOOK.test(i.look);
+export const hasLook = (i: CheckedItem): i is CheckedItem & { look: string } => typeof i.look === 'string' && LOOK.test(i.look);
 // Lines of the record: `<!-- storydiff-looks 1 <story>:<look>:<since> … -->`, where since is in
 // seconds, base 36, or `-` for "when this comment was last written". Only a whole line counts:
 // nothing from the report can start a line of the comment.
@@ -201,13 +202,13 @@ export const startsLooks = (body: string): boolean =>
  * The record for this report: each changed story with its look, which keeps the time it was
  * first shown when it is the look on record, and has none yet when it is new.
  */
-export function nextLooks(prev: Looks, items: ReportItem[]): Looks {
+export function nextLooks(prev: Looks, items: CheckedItem[]): Looks {
   const next: Looks = new Map();
   for (const i of items) {
     if (i.status !== 'changed' || !hasLook(i)) continue;
     const story = storyHash(i.key);
     const seen = prev.get(story);
-    next.set(story, { look: i.look!, since: seen && seen.look === i.look ? seen.since : undefined });
+    next.set(story, { look: i.look, since: seen && seen.look === i.look ? seen.since : undefined });
   }
   return next;
 }
@@ -229,7 +230,7 @@ export function looksBlocks(looks: Looks, chunk = LOOKS_CHUNK): string[] {
 }
 
 /** The approval lines that name a story: its component, or the story itself. */
-function naming(approvals: Approval[], i: ReportItem): Approval[] {
+function naming(approvals: Approval[], i: CheckedItem): Approval[] {
   const targets = [norm(i.title), norm(`${i.title} › ${i.name}`)];
   return approvals.filter((a) => targets.includes(a.target));
 }
@@ -336,9 +337,9 @@ export const FORK_NOTE =
 
 export type RenderOptions = {
   /** Whether a changed story is approved for the look it has now (approvalCheck()). */
-  isApproved(i: ReportItem): boolean;
+  isApproved(i: CheckedItem): boolean;
   /** Whether an approval names a story that still needs one: it was for an earlier look. */
-  wasApproved?(i: ReportItem): boolean;
+  wasApproved?(i: CheckedItem): boolean;
   /** The hidden record of looks to carry for the next run (looksBlocks()). */
   looks?: string[];
   /** The head commit, shown shortened in the summary line. */
@@ -360,17 +361,17 @@ export type Rendered = {
   description: string;
 };
 
-export function renderComment(report: Report, flavor: Flavor, opts: RenderOptions): Rendered {
+export function renderComment(report: CheckedReport, flavor: Flavor, opts: RenderOptions): Rendered {
   const m = markers(flavor);
   const { totals, items } = report;
   const short = opts.headSha ? opts.headSha.slice(0, 7) : '';
   const maxOpen = opts.maxOpen ?? 8;
   const img = (f: string, w = flavor.rowImageWidth): string => `<img src="${url(opts.imgUrl(f))}" width="${w}" alt="">`;
-  const titleOf = (i: ReportItem | CaptureError): string =>
-    `${plain(i.title)} › ${plain(i.name)} · <i>${PLATFORM_LABEL[i.platform] ?? plain(i.platform)} · ${plain(i.theme)}</i>`;
-  const tableRow = (i: ReportItem): string =>
+  const titleOf = (i: CheckedItem | CheckedError): string =>
+    `${plain(i.title)} › ${plain(i.name)} · <i>${isPlatform(i.platform) ? PLATFORM_LABEL[i.platform] : plain(i.platform)} · ${plain(i.theme)}</i>`;
+  const tableRow = (i: CheckedItem): string =>
     `| Before | After | Diff |\n| :--: | :--: | :--: |\n| ${img(i.images!.before!)} | ${img(i.images!.after!)} | ${img(i.images!.diff!)} |\n\n`;
-  const isApproved = (i: ReportItem): boolean => opts.isApproved(i);
+  const isApproved = (i: CheckedItem): boolean => opts.isApproved(i);
 
   const changed = items.filter((i) => i.status === 'changed');
   const added = items.filter((i) => i.status === 'added');
@@ -395,7 +396,7 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
   const platformNames = reportPlatforms.map((p) => PLATFORM_LABEL[p]).join(' and ');
   const perPlatform = reportPlatforms
     .map((p) => {
-      const count = (status: ReportItem['status']): number => items.filter((i) => i.platform === p && i.status === status).length;
+      const count = (status: CheckedItem['status']): number => items.filter((i) => i.platform === p && i.status === status).length;
       const bits = (['changed', 'added', 'removed'] as const).filter((s) => count(s)).map((s) => `${count(s)} ${s}`);
       const notCaptured = errors.filter((e) => e.platform === p).length;
       if (notCaptured) bits.push(`${notCaptured} not captured`);
@@ -405,7 +406,7 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
 
   // Accessibility (react-native, when the app has storydiff's probe): informational, as for the web.
   // The web's comment points at its HTML report; this one lists the issues itself.
-  const t = report.a11yTotals;
+  const t = isRecord(report.a11yTotals) ? report.a11yTotals : undefined;
   const [violations, stories] = [num(t?.violations), num(t?.stories)];
   const a11yLine = t
     ? `♿ **${violations}** accessibility issue${violations === 1 ? '' : 's'} in **${stories}** screenshot${stories === 1 ? '' : 's'} (${num(t.new)} new)${violations ? ' — listed below' : ''}\n\n`
@@ -497,12 +498,34 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
 
 const NODES_SHOWN = 5;
 
+type Node = Pick<A11yRule['nodes'][number], 'target' | 'failureSummary'>;
+type Rule = Pick<A11yRule, 'id' | 'impact' | 'help' | 'helpUrl'> & { nodes: Node[] };
+type A11y = { violations: Rule[]; newViolations: string[]; newNodes: number };
+
+const isString = (value: unknown): value is string => typeof value === 'string';
+const isListOf = <T>(value: unknown, isOne: (one: unknown) => one is T): value is T[] => Array.isArray(value) && value.every(isOne);
+const isTarget = (value: unknown): value is string | string[] => isString(value) || isListOf(value, isString);
+const isNode = (value: unknown): value is Node => isRecord(value) && isListOf(value.target, isTarget) && isString(value.failureSummary);
+const isRule = (value: unknown): value is Rule =>
+  isRecord(value) &&
+  [value.id, value.help, value.helpUrl].every(isString) &&
+  (value.impact === null || isString(value.impact)) &&
+  isListOf(value.nodes, isNode);
+const isA11y = (value: unknown): value is A11y =>
+  isRecord(value) && isListOf(value.violations, isRule) && isListOf(value.newViolations, isString) && typeof value.newNodes === 'number';
+
+/** Whether an item has accessibility issues to list. Throws on results that this version cannot read. */
+function hasA11y(i: CheckedItem): i is CheckedItem & { a11y: A11y } {
+  if (!isA11y(i.a11y)) throw new Error(`report.json: the accessibility results of ${JSON.stringify(i.key).slice(0, 80)} cannot be read`);
+  return i.a11y.violations.length > 0;
+}
+
 /** One block per screenshot with accessibility violations: the ones with new issues first, open. */
-function a11yBlocks(items: ReportItem[], titleOf: (i: ReportItem) => string): string[] {
-  const withIssues = items.filter((i) => i.status !== 'removed' && i.a11y?.violations.length);
-  const ordered = [...withIssues.filter((i) => i.a11y!.newNodes), ...withIssues.filter((i) => !i.a11y!.newNodes)];
+function a11yBlocks(items: CheckedItem[], titleOf: (i: CheckedItem) => string): string[] {
+  const withIssues = items.filter((i) => i.status !== 'removed' && i.a11y !== undefined).filter(hasA11y);
+  const ordered = [...withIssues.filter((i) => i.a11y.newNodes), ...withIssues.filter((i) => !i.a11y.newNodes)];
   return ordered.map((i) => {
-    const a11y = i.a11y!;
+    const a11y = i.a11y;
     const count = a11y.violations.reduce((n, r) => n + r.nodes.length, 0);
     const rules = a11y.violations.map((r) => {
       const isNew = a11y.newViolations.includes(r.id);
