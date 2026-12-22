@@ -34,6 +34,8 @@
   --radius-xl: 28px;
   --radius-2xl: 40px;
 }
+/* The link to the page you are on: current:bg-primary. */
+@custom-variant current (&[aria-current="page"]);
 /* The spring on a shape's corners and the fade on its colors, as one transition: use it as
    motion-safe:transition-morph so it only runs when the reader has not asked for less motion. */
 @utility transition-morph {
