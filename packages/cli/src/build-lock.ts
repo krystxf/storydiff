@@ -9,7 +9,10 @@ import { takeLock, type Holder } from './lock.ts';
 
 /** How long a run waits for the builds of others: longer than some slow ones together. */
 export const MAX_WAIT_MINUTES = 30;
-/** Runs that start together can all step back at first, and none of them builds: said only after this long. */
+/**
+ * A run is said to have the lock once every look at it for this long, two at least, found the same
+ * lock file: one that only tries too writes its file anew each time.
+ */
 const SAY_AFTER_MS = 500;
 
 type Waiting = {
@@ -29,7 +32,9 @@ export async function lockBuild(staticDir: string, { onWait, minutes = MAX_WAIT_
     .slice(0, 12);
   const name = path.join(os.tmpdir(), `storydiff-static-${id}`);
   const start = Date.now();
-  for (let isSaid = false; ;) {
+  let isSaid = false;
+  let seen: { holder: Holder; since: number } | undefined;
+  for (;;) {
     const lock = takeLock(name);
     if (typeof lock === 'function') return lock;
     if (Date.now() - start > minutes * 60_000) {
@@ -38,7 +43,9 @@ export async function lockBuild(staticDir: string, { onWait, minutes = MAX_WAIT_
           `If there is no such run, remove ${lock.file}.`,
       );
     }
-    if (!isSaid && Date.now() - start > SAY_AFTER_MS) {
+    if (seen?.holder.pid !== lock.pid || seen.holder.started !== lock.started) {
+      seen = { holder: lock, since: Date.now() };
+    } else if (!isSaid && Date.now() - seen.since > SAY_AFTER_MS) {
       isSaid = true;
       onWait(lock);
     }

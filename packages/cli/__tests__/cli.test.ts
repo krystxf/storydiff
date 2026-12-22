@@ -99,6 +99,7 @@ describe('storydiff CLI', () => {
       'a11y',
       'baseInstall',
       'dependencies',
+      'emptySubmodules',
       'storydiff',
       'playwright',
     ]);
@@ -438,11 +439,30 @@ describe('a submodule that cannot be had for the base', () => {
     git('update-index', '--cacheinfo', `160000,${'1'.repeat(40)},library`);
     git('commit', '-q', '-m', 'a library');
     const args = ['HEAD', '--build-command', 'node build.ts', '--no-open', '--no-a11y', '--themes', 'light', '--json'];
-    const r = ok(script('cli.ts', args, repo));
-    const json = JSON.parse(r.stdout) as { totals: unknown; warnings: string[] };
-    assert.deepEqual(json.totals, { changed: 0, added: 0, removed: 0, unchanged: 6 });
-    assert.match(json.warnings.join('\n'), /^The submodule library could not be checked out for \w{7}: [^]*git submodule update --init/);
-    assert.ok(!fs.existsSync(path.join(repo, '.storydiff', 'cache')));
+    const warnings = (env: NodeJS.ProcessEnv, install = '', isKept = false): string => {
+      const json = JSON.parse(ok(script('cli.ts', [...args, ...(install ? ['--base-install', install] : [])], repo, env)).stdout) as {
+        totals: unknown;
+        warnings: string[];
+      };
+      assert.deepEqual(json.totals, { changed: 0, added: 0, removed: 0, unchanged: 6 });
+      assert.equal(fs.existsSync(path.join(repo, '.storydiff', 'cache')), isKept);
+      return json.warnings.join('\n');
+    };
+    // Git refuses to read a folder on this disk, so nothing says that the commit is gone.
+    const unread = warnings({});
+    assert.match(unread, /^The submodule library is empty at \w{7}: stories that use it can show as changed/);
+    assert.match(unread, /fetch its commit 1{40} in the submodule of your checkout, or pass --base-install [^]*\nGit said: \S/);
+    // The library can be read, and does not have the commit: nothing the user can run brings it back.
+    const lost = warnings({ GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'protocol.file.allow', GIT_CONFIG_VALUE_0: 'always' });
+    assert.match(lost, /^The submodule library is empty at \w{7}: [^\n]* does not have the commit that \w{7} names, 1{40}\.\nGit said: \S/);
+    assert.doesNotMatch(lost, /--base-install|git submodule update --init/);
+
+    // The same when --base-install does not get it, but not when it does.
+    assert.match(
+      warnings({}, 'true'),
+      /^The submodule library is empty at \w{7}: [^]* or make the --base-install command get it: it did not\./,
+    );
+    assert.equal(warnings({}, 'echo > library/index.js', true), '');
   });
 });
 
