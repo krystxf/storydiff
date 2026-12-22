@@ -459,6 +459,9 @@ try {
 }
 // Now, not after the builds: they are checked again just before anything in them is removed.
 for (const dir of [lastHead, outDir]) ownFolder(() => checkFolder(dir));
+// From here on a signal must not leave anything behind: this run's folder, a build that runs, the base
+// checkout (a full one, and an entry in `git worktree list`), or the simulator changed.
+const stopHandling = onStopSignals((signal) => void stopOnSignal(signal));
 // What this run makes goes to a folder of its own, and takes the place of the last run's when it is
 // complete. (A simulator has one run at a time, whose errors name files in head/: that stays in place.)
 let runDir = '';
@@ -563,10 +566,6 @@ function isUsable(dir: string): boolean {
   isDamageSaid ||= damage !== null;
   return !damage;
 }
-
-// From here on a signal must not leave a build running, or the base checkout behind (a full checkout,
-// and an entry in `git worktree list`), or the simulator changed.
-const stopHandling = onStopSignals((signal) => void stopOnSignal(signal));
 
 if (platform === 'web') {
   baseDir = path.join(runDir, 'base');

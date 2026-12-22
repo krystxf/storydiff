@@ -504,6 +504,10 @@ describe('stopped by a signal', () => {
   const slowDiff = path.join(tmp, 'slow-diff.mjs');
   const git = gitIn(repo);
   const baseCheckouts = (): string[] => fs.readdirSync(isolated).filter((d) => d.startsWith('storydiff-base-'));
+  const runFolders = (): string[] => {
+    const work = path.join(app, '.storydiff');
+    return fs.existsSync(work) ? fs.readdirSync(work).filter((d) => d.startsWith('run-')) : [];
+  };
   const worktrees = (): number => git('worktree', 'list').stdout.trim().split('\n').length;
   // Capturing the slow ones takes some seconds: long enough to be stopped.
   const slow = Array.from({ length: 12 }, (_, n) => ({ ...BASE[0], id: `slow--${n}`, name: `Slow ${n}`, polls: true }));
@@ -565,7 +569,9 @@ if (process.env.SLOW_SIDE === 'comparison' && /[\\\\/]diff\\.ts$/.test(process.a
   type Stop = {
     /** Where the run is stopped: SLOW_SIDE, whose slow part writes its pid. */
     side?: 'base' | 'head' | 'checkout' | 'comparison';
-    /** Without a side: once this was printed, and that many processes run (with a browser open, for screenshots). */
+    /** Without a side: as soon as the run has a folder of its own. */
+    isAtStart?: boolean;
+    /** Or once this was printed, and that many processes run (with a browser open, for screenshots). */
     when?: { printed: RegExp; processes: number };
     signal: 'SIGINT' | 'SIGTERM' | 'SIGQUIT';
     code: number;
@@ -581,6 +587,7 @@ if (process.env.SLOW_SIDE === 'comparison' && /[\\\\/]diff\\.ts$/.test(process.a
     isDownload?: boolean;
   };
   const stops: Record<string, Stop> = {
+    'the start': { isAtStart: true, signal: 'SIGTERM', code: 143 },
     'the build of the base, on SIGINT': { side: 'base', signal: 'SIGINT', code: 130, isInBase: true },
     'the build of the base, on SIGTERM': { side: 'base', signal: 'SIGTERM', code: 143, isInBase: true },
     'the build of the base, on SIGQUIT (Ctrl+\\)': { side: 'base', signal: 'SIGQUIT', code: 131, isInBase: true },
@@ -611,7 +618,7 @@ if (process.env.SLOW_SIDE === 'comparison' && /[\\\\/]diff\\.ts$/.test(process.a
     'the comparison': { side: 'comparison', signal: 'SIGTERM', code: 143 },
   };
   for (const [title, stop] of Object.entries(stops)) {
-    const { side, when, signal, code, isInBase, isStubborn, isFromTerminal, isCaptureSlow, head = committed, isDownload } = stop;
+    const { side, isAtStart, when, signal, code, isInBase, isStubborn, isFromTerminal, isCaptureSlow, head = committed, isDownload } = stop;
     it(`stops what runs, leaves nothing behind and exits ${code}: ${title}`, async () => {
       const pidFile = path.join(tmp, `slow-${title.replaceAll(/\W+/g, '-')}.pid`);
       fs.writeFileSync(path.join(app, 'stories.json'), JSON.stringify(head));
@@ -639,16 +646,17 @@ if (process.env.SLOW_SIDE === 'comparison' && /[\\\\/]diff\\.ts$/.test(process.a
       child.stderr.on('data', (c: Buffer) => (output += c));
       const exited = new Promise<number | null>((resolve) => child.on('exit', resolve));
       /** Whether it has come to the moment to stop it. */
-      const isThere = (): boolean =>
-        when
-          ? when.printed.test(output) && descendants(child.pid!).length >= when.processes
-          : fs.existsSync(pidFile) && fs.readFileSync(pidFile, 'utf8') !== '';
+      const isThere = (): boolean => {
+        if (isAtStart) return runFolders().length > 0;
+        if (when) return when.printed.test(output) && descendants(child.pid!).length >= when.processes;
+        return fs.existsSync(pidFile) && fs.readFileSync(pidFile, 'utf8') !== '';
+      };
       let started: number[] = [];
       try {
         const deadline = Date.now() + 120_000;
         while (!isThere()) {
           if (Date.now() > deadline || child.exitCode !== null) assert.fail(`it never came to that\n${output}`);
-          await new Promise((r) => setTimeout(r, 50));
+          await new Promise((r) => setTimeout(r, isAtStart ? 1 : 50));
         }
         assert.equal(baseCheckouts().length, isInBase ? 1 : 0);
         assert.equal(worktrees(), isInBase ? 2 : 1);
@@ -667,10 +675,7 @@ if (process.env.SLOW_SIDE === 'comparison' && /[\\\\/]diff\\.ts$/.test(process.a
         assert.ok(output.includes(`stopped (${signal})`), output);
         assert.deepEqual(baseCheckouts(), []);
         assert.equal(worktrees(), 1);
-        assert.deepEqual(
-          fs.readdirSync(path.join(app, '.storydiff')).filter((d) => d.startsWith('run-')),
-          [],
-        );
+        assert.deepEqual(runFolders(), []);
       } finally {
         // Only now, after the checks: nothing that a failed test left may outlive it.
         for (const pid of started.length ? started : descendants(child.pid!)) if (isRunning(pid)) process.kill(pid, 'SIGKILL');
