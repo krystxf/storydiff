@@ -173,6 +173,28 @@ describe('who counts', () => {
   });
 });
 
+describe('a path in another form', () => {
+  const paths = ['', './src/a.tsx', '/src/a.tsx', '../src/a.tsx', 'src/./a.tsx', 'docs/../src/a.tsx', 'src//a.tsx', 'src/', 'src\\a.tsx'];
+  for (const file of paths) {
+    it(`${JSON.stringify(file)}: nobody can approve`, () => {
+      const comments = commentsOf([['ann', 'approved']]);
+      for (const codeowners of [undefined, '* @ann', '/src/ @ben\n/docs/ @ann']) {
+        const { status, stories } = decide({ stories: [{ ...button, file }], comments, codeowners, writers });
+        assert.equal(status, 'pending');
+        assert.deepEqual(
+          [stories[0].state, stories[0].rule, stories[0].feedback[0].standing],
+          ['blocked', 'unusable-path', 'story-blocked'],
+        );
+      }
+    });
+  }
+
+  it('dots inside a name are fine', () => {
+    const file = '.storybook/..a/b...tsx';
+    assert.equal(decide({ stories: [{ ...button, file }], comments: [], codeowners: undefined, writers }).stories[0].state, 'pending');
+  });
+});
+
 describe('the status', () => {
   const on = (...verdicts: ReviewEntry['verdict'][]): Said[] =>
     verdicts.map((verdict, at) => ['ann', verdict, { story: [button, card][at].key }]);
