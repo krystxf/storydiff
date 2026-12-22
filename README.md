@@ -159,7 +159,8 @@ npx storydiff-cli --build-command "pnpm build-storybook"
 ```
 
 Your working tree is compared with the commit it forked from that branch, like a pull request.
-The first run downloads Chromium. Add `.storydiff/` to your `.gitignore`.
+The first run downloads Chromium. Nothing has to be added to your `.gitignore`: the `.storydiff` folders
+that storydiff makes ignore themselves.
 
 The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on npm; installed
 (`npm i -D storydiff-cli`), the command is `storydiff`.
@@ -173,10 +174,12 @@ The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on
 | `--ignore-story-names <list>` | `All Variants`        | Story-name substrings to skip.                                                                                                                                                               |
 | `--min-diff-pixels <n>`       | `20`                  | Ignore diffs smaller than this: a whole number, 0 or more.                                                                                                                                   |
 | `--threshold <0-1>`           | `0.03`                | How different a pixel's color must be, from 0 to 1, lower is stricter (see below). Like `--min-diff-pixels`, another value is an error before anything is built.                             |
-| `--out <dir>`                 | `.storydiff`          | Work and output directory.                                                                                                                                                                   |
+| `--out <dir>`                 | `.storydiff`          | Work and output directory. The cache of base screenshots is not in it (see below).                                                                                                           |
 | `--base-install <cmd>`        | —                     | Install dependencies in the base checkout instead of reusing your `node_modules`.                                                                                                            |
 | `--no-a11y`                   |                       | Skip the accessibility checks: axe-core on the web, the `storydiffA11y` decorator's checks for React Native. See [Accessibility](#accessibility).                                            |
 | `--no-cache`                  |                       | Rebuild the base screenshots even if that commit was captured before.                                                                                                                        |
+| `--cache-limit <MB>`          | `1000`                | Size of the base screenshots that are kept, for all worktrees together. The least recently used go first; those of the current run always stay.                                              |
+| `--clear-cache`               |                       | Remove the base screenshots that are kept, say how much that freed, and exit.                                                                                                                |
 | `--no-open`                   |                       | Do not open the report in the browser.                                                                                                                                                       |
 | `--fail-on-changes`           |                       | Exit with code 1 when a story changed, was added or removed, or could not be captured.                                                                                                       |
 | `--review`                    |                       | Wait until every change is approved or rejected in the report; exit 0 if all are approved, 1 otherwise. See [Review before you open a pull request](#review-before-you-open-a-pull-request). |
@@ -199,12 +202,23 @@ package whose build output is not committed (a warning names it):
 The build and `--base-install` commands get no keyboard input. A question they ask gets no answer,
 and `npx` installs a missing package without asking.
 
-Base screenshots are kept in `.storydiff/cache`, so later runs only rebuild your working tree. They
+Base screenshots are kept, so later runs only rebuild your working tree. They
 are used again as long as everything that decides them is the same: the commit, the folder you run
 in, `--build-command`, `--static-dir`, `--themes`, `--ignore-story-names`, `--no-a11y`,
 `--base-install`, your installed dependencies (without `--base-install`), and the versions of
 storydiff and Playwright. A base with a screenshot that could not be taken is not kept.
 `--no-cache` takes them again.
+
+They are in `.storydiff/cache` in the root of the repository's main checkout. All its git worktrees
+share that one cache, so a new worktree starts with what the others captured, and when two need the
+same base at the same time, one takes the screenshots and the other waits for them. In a monorepo the
+cache is in the root too, and keeps the Storybooks apart. `--out` does not move it. Only where there is
+no main checkout that git can name (a bare repository, or one made with `--separate-git-dir`) does each
+worktree have a cache of its own.
+
+A CI job that saves the cache between runs saves `.storydiff/cache` in the root of the repository. It has
+to change its path if it saved `apps/web/.storydiff/cache`, or the `cache/` of an `--out` folder: nothing
+reads those any more, and you can delete them. (The GitHub Actions of this repository keep no cache.)
 
 Local screenshots can differ slightly from the ones
 CI takes on Linux (fonts, antialiasing), so compare local runs with local runs.
@@ -225,8 +239,10 @@ not captured with the reason, in the terminal and in the report, and is neither 
 storydiff waits up to 30 seconds for what a story loads; one that still loads then is captured as it
 is, with a warning that names it. A story that only polls is not waited for that long.
 
-storydiff keeps everything in the `--out` folder: `head/` and `out/` (the report), which every run
-replaces, and `cache/`. It only ever empties folders it made itself. When `--out` names a folder that
+storydiff keeps the output of a run in the `--out` folder, `.storydiff` in the folder you run it in, so
+each worktree has a report of its own: `head/` and `out/` (the report), and `base/` when a React Native
+capture of the base failed. Every run replaces them. A `.gitignore` in the folder has git ignore it,
+unless `--out` names a folder that was there before. storydiff only ever empties folders it made itself. When `--out` names a folder that
 has a `head/` or `out/` of yours (`--out .` in a Next.js app, say), it stops before the build.
 
 ### React Native stories
@@ -380,7 +396,7 @@ of accessibility issues need the snapshot too. The built Storybooks of your work
 base commit are each served at the root of a local port of their own, as they are when the
 screenshots are taken, so files a story loads by an absolute URL (`/fonts/…`) are found; they are
 other origins than the report, so story code cannot reach the review. The base build is kept next
-to the cached screenshots (`.storydiff/cache/<commit>-<themes>/storybook`), which adds the size of
+to the cached screenshots (`.storydiff/cache/<commit>-<themes>-<hash>/storybook`), which adds the size of
 one Storybook build per cached commit. In CI the report is a file and its stories stay static.
 
 ### For coding agents
