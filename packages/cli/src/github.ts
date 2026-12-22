@@ -1,11 +1,13 @@
-// The calls to GitHub's API, for evaluate.ts. It runs on the approval path, before any npm install,
-// with a token that can write: nothing from npm.
+// The calls to GitHub's API, for evaluate.ts and status.ts. It runs on the approval path, before any
+// npm install, with a token that can write: nothing from npm.
 
 import fs from 'node:fs';
 
 import { isRecord } from './report-check.ts';
 
-const STATUS_CONTEXT = 'storydiff';
+/** GitHub Enterprise Server has its own. */
+export const API = process.env.GITHUB_API_URL || 'https://api.github.com';
+export const STATUS_CONTEXT = 'storydiff';
 /** Comments are read 100 to a page, up to this many pages. */
 const MAX_PAGES = 100;
 
@@ -17,6 +19,20 @@ export type GhComment = {
   updated_at: string;
   user?: { type?: string; login?: string };
 };
+
+/** Send one request, and give the response whatever its status. */
+export const send = (token: string, method: string, url: string, body?: unknown): Promise<Response> =>
+  fetch(url, {
+    method,
+    headers: {
+      authorization: `Bearer ${token}`,
+      accept: 'application/vnd.github+json',
+      'x-github-api-version': '2022-11-28',
+      'content-type': 'application/json',
+      'user-agent': 'storydiff',
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
 
 /** The message of whatever was thrown. */
 export const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
@@ -46,17 +62,9 @@ type Target = { token: string; repo: string; pr: string; headSha: string };
 
 /** GitHub's API, for one pull request. */
 export function github({ token, repo, pr, headSha }: Target) {
-  const api = process.env.GITHUB_API_URL || 'https://api.github.com';
-  const headers: Record<string, string> = {
-    authorization: `Bearer ${token}`,
-    accept: 'application/vnd.github+json',
-    'x-github-api-version': '2022-11-28',
-    'content-type': 'application/json',
-    'user-agent': 'storydiff',
-  };
-  /** Send a request. An error status throws, but for a 404 with `isMissingOk`: then the answer is undefined. */
-  async function gh(method: string, url: string, bodyObj?: unknown, isMissingOk = false): Promise<unknown> {
-    const res = await fetch(url, { method, headers, body: bodyObj ? JSON.stringify(bodyObj) : undefined });
+  /** The answer to a request. An error status throws, but for a 404 with `isMissingOk`: then the answer is undefined. */
+  async function gh(method: string, url: string, body?: unknown, isMissingOk = false): Promise<unknown> {
+    const res = await send(token, method, url, body);
     const text = await res.text();
     if (res.status === 204 || (isMissingOk && res.status === 404)) return undefined;
     if (!res.ok) throw new Error(`${method} ${url} -> ${res.status} ${text}`);
@@ -73,14 +81,14 @@ export function github({ token, repo, pr, headSha }: Target) {
     if (process.env.STORYDIFF_DEFAULT_TOKEN === 'true') return 'github-actions[bot]';
     const errors: string[] = [];
     try {
-      const user = await gh('GET', `${api}/user`);
+      const user = await gh('GET', `${API}/user`);
       if (isRecord(user) && typeof user.login === 'string') return user.login;
       errors.push('GET /user: no login');
     } catch (err) {
       errors.push(messageOf(err));
     }
     try {
-      const graphql = process.env.GITHUB_GRAPHQL_URL || `${api}/graphql`;
+      const graphql = process.env.GITHUB_GRAPHQL_URL || `${API}/graphql`;
       const answer = await gh('POST', graphql, { query: '{ viewer { login __typename } }' });
       const viewer = isRecord(answer) && isRecord(answer.data) ? answer.data.viewer : undefined;
       if (isRecord(viewer) && typeof viewer.login === 'string' && viewer.login) {
@@ -102,7 +110,7 @@ export function github({ token, repo, pr, headSha }: Target) {
   async function fetchComments(): Promise<GhComment[]> {
     const all: GhComment[] = [];
     for (let page = 1; ; page++) {
-      const batch = await gh('GET', `${api}/repos/${repo}/issues/${pr}/comments?per_page=100&page=${page}`);
+      const batch = await gh('GET', `${API}/repos/${repo}/issues/${pr}/comments?per_page=100&page=${page}`);
       if (!Array.isArray(batch)) throw new Error("GitHub's answer is not a list of comments");
       all.push(...batch.map(checkComment));
       if (batch.length < 100) return all;
@@ -111,19 +119,19 @@ export function github({ token, repo, pr, headSha }: Target) {
   }
 
   const createComment = async (body: string): Promise<GhComment> =>
-    checkComment(await gh('POST', `${api}/repos/${repo}/issues/${pr}/comments`, { body }));
+    checkComment(await gh('POST', `${API}/repos/${repo}/issues/${pr}/comments`, { body }));
 
   const editComment = async (id: number, body: string): Promise<GhComment> =>
-    checkComment(await gh('PATCH', `${api}/repos/${repo}/issues/comments/${id}`, { body }));
+    checkComment(await gh('PATCH', `${API}/repos/${repo}/issues/comments/${id}`, { body }));
 
   /** Delete a comment; one that is gone already is no error. */
   async function deleteComment(id: number): Promise<void> {
-    await gh('DELETE', `${api}/repos/${repo}/issues/comments/${id}`, undefined, true);
+    await gh('DELETE', `${API}/repos/${repo}/issues/comments/${id}`, undefined, true);
   }
 
   /** The access a person has to the repository (see canApprove()), or undefined when they are no collaborator. */
   async function permissionOf(login: string): Promise<string | undefined> {
-    const answer = await gh('GET', `${api}/repos/${repo}/collaborators/${encodeURIComponent(login)}/permission`, undefined, true);
+    const answer = await gh('GET', `${API}/repos/${repo}/collaborators/${encodeURIComponent(login)}/permission`, undefined, true);
     if (answer === undefined) return undefined;
     if (isRecord(answer) && typeof answer.permission === 'string') return answer.permission;
     throw new Error("GitHub's answer has no permission");
@@ -136,7 +144,7 @@ export function github({ token, repo, pr, headSha }: Target) {
     }
     // GitHub refuses a status with a 4-byte character, such as an emoji, or with more than 140 characters.
     const text = description.replace(/[\u{10000}-\u{10FFFF}]/gu, '?').slice(0, 140);
-    await gh('POST', `${api}/repos/${repo}/statuses/${headSha}`, {
+    await gh('POST', `${API}/repos/${repo}/statuses/${headSha}`, {
       state,
       context: STATUS_CONTEXT,
       description: text,
