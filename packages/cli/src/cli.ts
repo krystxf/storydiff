@@ -593,7 +593,12 @@ if (args.review) {
   const stories = groupStories(items).length;
   const storiesText = `${stories} ${stories === 1 ? 'story' : 'stories'}`;
   const manyThemes = themes.split(',').filter((t) => t.trim()).length > 1;
-  const file = approvalsPath(repoRoot);
+  let file: string;
+  try {
+    file = approvalsPath(repoRoot);
+  } catch (e) {
+    fail(`Cannot keep approvals: ${(e as Error).message}`);
+  }
   console.log(`Approvals are saved in ${file}`);
   const savedNow = (): ReviewResult => {
     const saved = readApprovals(file);

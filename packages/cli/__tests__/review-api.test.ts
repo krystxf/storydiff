@@ -5,10 +5,20 @@
 //   npm test
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import http from 'node:http';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
-import { decideStories, formatResult, readApprovals, startReview, type ReviewItem, type ReviewServer } from '../src/review.ts';
+import {
+  approvalsPath,
+  decideStories,
+  formatResult,
+  readApprovals,
+  startReview,
+  stateFolder,
+  type ReviewItem,
+  type ReviewServer,
+} from '../src/review.ts';
 import { tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-review-api-');
@@ -315,5 +325,111 @@ describe('two reviews of one repository', () => {
       ['look-2'],
       "A's own view is A's",
     );
+  });
+});
+
+describe('where approvals are kept', () => {
+  it("is a folder of the user's own on each platform", () => {
+    const home = path.join(path.sep, 'home', 'me');
+    assert.equal(stateFolder('linux', {}, home), path.join(home, '.local', 'state', 'storydiff'));
+    assert.equal(stateFolder('linux', { XDG_STATE_HOME: '/xdg/state' }, home), path.join('/xdg/state', 'storydiff'));
+    assert.equal(stateFolder('linux', { XDG_STATE_HOME: 'relative' }, home), path.join(home, '.local', 'state', 'storydiff'));
+    assert.equal(
+      stateFolder('darwin', { XDG_STATE_HOME: '/xdg/state' }, home),
+      path.join(home, 'Library', 'Application Support', 'storydiff'),
+    );
+    assert.equal(
+      stateFolder('win32', { LOCALAPPDATA: 'C:\\Users\\me\\AppData\\Local' }, home),
+      path.join('C:\\Users\\me\\AppData\\Local', 'storydiff'),
+    );
+    assert.equal(stateFolder('win32', {}, home), path.join(home, 'AppData', 'Local', 'storydiff'));
+    assert.equal(stateFolder('darwin', { STORYDIFF_STATE_DIR: '/elsewhere' }, home), path.resolve('/elsewhere'));
+  });
+
+  /** approvalsPath with the state folder and the temp folder of a test of its own. */
+  const isolated = <T>(fn: (dirs: { state: string; temp: string; id: string; repo: string }) => T): T => {
+    const dirs = {
+      state: path.join(tmp, `state-${++count}`, 'storydiff'),
+      temp: path.join(tmp, `temp-${count}`),
+      repo: path.join(tmp, 'repo'),
+    };
+    const id = crypto.createHash('sha256').update(path.resolve(dirs.repo)).digest('hex').slice(0, 12);
+    const env = { STORYDIFF_STATE_DIR: process.env.STORYDIFF_STATE_DIR, TMPDIR: process.env.TMPDIR };
+    process.env.STORYDIFF_STATE_DIR = dirs.state;
+    process.env.TMPDIR = dirs.temp;
+    try {
+      return fn({ ...dirs, id });
+    } finally {
+      for (const [name, value] of Object.entries(env)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+  };
+  const mode = (file: string): number => fs.statSync(file).mode & 0o777;
+
+  it('makes its folders private and writes the file for the user alone', async () => {
+    const file = isolated(({ repo }) => approvalsPath(repo));
+    assert.equal(mode(path.dirname(file)), 0o700);
+    assert.equal(mode(path.dirname(path.dirname(file))), 0o700);
+    fs.chmodSync(path.dirname(file), 0o755);
+    isolated(({ repo }) => approvalsPath(repo));
+    assert.notEqual(file, '');
+    const server = await serve(file);
+    assert.equal((await post(server, 'api/decide', { look: 'look-1', decision: 'approved' })).status, 200);
+    assert.equal(mode(file), 0o600);
+  });
+
+  it('moves the approvals out of the temp folder, and forgets them in both places once removed', () => {
+    isolated(({ state, temp, id, repo }) => {
+      const old = path.join(temp, 'storydiff', id, 'approvals.json');
+      fs.mkdirSync(path.dirname(old), { recursive: true });
+      const approved = { 'look-1': { key: 'button--primary__light', at: '2026-12-01T10:00:00.000Z' } };
+      fs.writeFileSync(old, JSON.stringify({ version: 1, approved, lastRejected: [] }));
+      const file = approvalsPath(repo);
+      assert.equal(file, path.join(state, id, 'approvals.json'));
+      assert.deepEqual(readApprovals(file), approved);
+      assert.equal(mode(file), 0o600);
+      assert.equal(fs.existsSync(old), false, 'the old file is removed');
+      assert.equal(fs.existsSync(path.dirname(old)), false, 'and its folder, empty');
+
+      // What --clear-approvals does: remove the file. Nothing comes back from the old place.
+      fs.rmSync(approvalsPath(repo));
+      assert.deepEqual(readApprovals(approvalsPath(repo)), {});
+
+      // An old file next to a new one is old: removed, not read.
+      fs.mkdirSync(path.dirname(old), { recursive: true });
+      fs.writeFileSync(old, JSON.stringify({ version: 1, approved, lastRejected: [] }));
+      fs.writeFileSync(file, JSON.stringify({ version: 1, approved: {}, lastRejected: [] }));
+      assert.deepEqual(readApprovals(approvalsPath(repo)), {});
+      assert.equal(fs.existsSync(old), false);
+
+      // A link in the old place is not followed, read or removed.
+      fs.rmSync(file);
+      const elsewhere = path.join(temp, 'elsewhere.json');
+      fs.writeFileSync(elsewhere, JSON.stringify({ version: 1, approved, lastRejected: [] }));
+      fs.mkdirSync(path.dirname(old), { recursive: true });
+      fs.symlinkSync(elsewhere, old);
+      assert.deepEqual(readApprovals(approvalsPath(repo)), {});
+      assert.equal(fs.lstatSync(old).isSymbolicLink(), true);
+    });
+  });
+
+  it('refuses a folder that belongs to another user', () => {
+    if (typeof process.getuid !== 'function') return; // Windows
+    const uid = process.getuid();
+    isolated(({ state, repo }) => {
+      approvalsPath(repo); // the folders, made as this user
+      const real = process.getuid;
+      process.getuid = () => uid + 1; // seen as another user: the folders are not theirs
+      try {
+        assert.throws(
+          () => approvalsPath(repo),
+          (e: Error) => e.message === `${state} belongs to another user (uid ${uid}): approvals are kept only in a folder of your own.`,
+        );
+      } finally {
+        process.getuid = real;
+      }
+    });
   });
 });

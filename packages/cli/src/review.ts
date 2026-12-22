@@ -32,12 +32,6 @@ type ApprovalsFile = {
   lastRejected?: Rejection[];
 };
 
-/** One file per repository, in the temp folder: <tmp>/storydiff/<12 hex of sha256(repo path)>/approvals.json */
-export function approvalsPath(repoRoot: string): string {
-  const id = crypto.createHash('sha256').update(path.resolve(repoRoot)).digest('hex').slice(0, 12);
-  return path.join(os.tmpdir(), 'storydiff', id, 'approvals.json');
-}
-
 type Stored = { approved: Record<string, Approval>; lastRejected: Rejection[] };
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const isApproval = (value: unknown): value is Approval => isRecord(value) && typeof value.key === 'string' && typeof value.at === 'string';
@@ -97,12 +91,79 @@ export function readApprovals(file: string): Record<string, Approval> {
   return readStored(file).approved;
 }
 
-/** Atomic: write a temp file next to it, then rename over it. */
+/** Atomic: write a temp file next to it, then rename over it. Only this user can read it (0600). */
 function writeApprovals(file: string, approved: Record<string, Approval>, lastRejected: Rejection[] = []): void {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify({ version: 1, approved, lastRejected } satisfies ApprovalsFile, null, 2));
-  fs.renameSync(tmp, file);
+  try {
+    fs.writeFileSync(tmp, JSON.stringify({ version: 1, approved, lastRejected } satisfies ApprovalsFile, null, 2), { mode: 0o600 });
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    fs.rmSync(tmp, { force: true });
+    throw e;
+  }
+}
+
+/**
+ * Where storydiff keeps what it remembers for a user: a folder of the user's own, not the shared temp
+ * folder (there another user could replace the approvals, and cleaners and reboots erase them).
+ * STORYDIFF_STATE_DIR takes its place (the tests use a folder of their own).
+ */
+export function stateFolder(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, home: string): string {
+  if (env.STORYDIFF_STATE_DIR) return path.resolve(env.STORYDIFF_STATE_DIR);
+  if (platform === 'win32') return path.join(env.LOCALAPPDATA || path.join(home, 'AppData', 'Local'), 'storydiff');
+  if (platform === 'darwin') return path.join(home, 'Library', 'Application Support', 'storydiff');
+  const xdg = env.XDG_STATE_HOME; // the XDG spec: a relative path is to be ignored
+  return path.join(xdg && path.isAbsolute(xdg) ? xdg : path.join(home, '.local', 'state'), 'storydiff');
+}
+
+/** Make `dir` a folder only this user can open (0700). One that belongs to another user is refused. */
+function privateFolder(dir: string): void {
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (typeof process.getuid !== 'function') return; // Windows: the folder is in the user's own profile
+  const stat = fs.statSync(dir);
+  if (!stat.isDirectory()) throw new Error(`${dir} is not a folder.`);
+  if (stat.uid !== process.getuid()) {
+    throw new Error(`${dir} belongs to another user (uid ${stat.uid}): approvals are kept only in a folder of your own.`);
+  }
+  if (stat.mode & 0o077) fs.chmodSync(dir, 0o700);
+}
+
+/** Where approvals were kept before: the temp folder, which other users may write to. */
+const oldApprovalsPath = (id: string): string => path.join(os.tmpdir(), 'storydiff', id, 'approvals.json');
+
+/**
+ * Move the approvals from the old place to `file` when it has none yet, then remove the old file. A file
+ * there that is not this user's (or not a file) is left alone: it may have been put there to approve.
+ */
+function moveOldApprovals(old: string, file: string): void {
+  const stat = fs.lstatSync(old, { throwIfNoEntry: false });
+  if (!stat?.isFile() || (typeof process.getuid === 'function' && stat.uid !== process.getuid())) return;
+  if (!fs.existsSync(file)) {
+    const stored = readStored(old);
+    if (Object.keys(stored.approved).length || stored.lastRejected.length) writeApprovals(file, stored.approved, stored.lastRejected);
+  }
+  fs.rmSync(old, { force: true });
+  try {
+    fs.rmdirSync(path.dirname(old)); // the repository's old folder, when nothing else is in it
+  } catch {
+    // not empty: left as it is
+  }
+}
+
+/**
+ * One file per repository, in a folder of the user's own: <state folder>/<12 hex of sha256(repo path)>/approvals.json.
+ * Getting it makes the folders private (0700) and moves the approvals of the old temp folder in, so
+ * removing the file forgets the approvals in both places. Throws when a folder belongs to another user.
+ */
+export function approvalsPath(repoRoot: string): string {
+  const id = crypto.createHash('sha256').update(path.resolve(repoRoot)).digest('hex').slice(0, 12);
+  const root = stateFolder(process.platform, process.env, os.homedir());
+  privateFolder(root);
+  privateFolder(path.join(root, id));
+  const file = path.join(root, id, 'approvals.json');
+  moveOldApprovals(oldApprovalsPath(id), file);
+  return file;
 }
 
 /** One capture to review: a story in one theme, by what it looks like (`look`). */
