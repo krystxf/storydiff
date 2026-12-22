@@ -16,13 +16,21 @@ export function processTree(pid: number): number[] {
   return tree;
 }
 
-/** Send `signal` to a process; false when it does not run any more (0 only asks). */
-function send(pid: number, signal: NodeJS.Signals | 0): boolean {
+/** Whether a process is running. */
+export function isRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM'; // it is, as another user's
+  }
+}
+
+function send(pid: number, signal: NodeJS.Signals): void {
   try {
     process.kill(pid, signal);
-    return true;
   } catch {
-    return false;
+    // it ended before
   }
 }
 
@@ -38,7 +46,7 @@ export async function stopProcessTree(pid: number, signal: NodeJS.Signals, patie
   const waitFor = async (ms: number): Promise<void> => {
     const deadline = Date.now() + ms;
     for (;;) {
-      left = left.filter((one) => send(one, 0));
+      left = left.filter(isRunning);
       if (!left.length || Date.now() > deadline) return;
       await new Promise((resolve) => setTimeout(resolve, 25));
     }

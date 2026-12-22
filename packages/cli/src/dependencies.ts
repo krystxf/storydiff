@@ -1,10 +1,11 @@
 // What the base is built with. Without --base-install it is built with the working tree's
 // node_modules, so an upgraded dependency is on both sides and what it changes does not show.
 
-import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+
+import { git } from './git.ts';
 
 /** The lockfiles of the package managers, and the command that installs exactly what they say. */
 const LOCKFILES: Record<string, string> = {
@@ -37,17 +38,13 @@ function foldersUp(prefix: string): string[] {
 
 /** The lockfiles that are not the same at `baseSha` as in the working tree, as repository paths. */
 export function changedLockfiles({ repoRoot, prefix, baseSha }: Place & { baseSha: string }): string[] {
-  const git = (...args: string[]): string | null => {
-    const r = spawnSync('git', args, { cwd: repoRoot, encoding: 'utf8' });
-    return r.status === 0 ? r.stdout.trim() : null;
-  };
   const paths = foldersUp(prefix).flatMap((folder) => Object.keys(LOCKFILES).map((name) => folder + name));
   return paths.filter((file) => {
     const isHere = fs.existsSync(path.join(repoRoot, file));
-    const atBase = git('rev-parse', '--verify', '--quiet', `${baseSha}:${file}`);
-    if (!atBase) return isHere && git('check-ignore', '--quiet', file) === null; // an ignored one is on no commit
+    const atBase = git(['rev-parse', '--verify', '--quiet', `${baseSha}:${file}`], repoRoot);
+    if (!atBase) return isHere && git(['check-ignore', '--quiet', file], repoRoot) === null; // an ignored one is on no commit
     // As git would store it, so that a checkout's line endings are no difference.
-    return !isHere || git('hash-object', '--', file) !== atBase;
+    return !isHere || git(['hash-object', '--', file], repoRoot) !== atBase;
   });
 }
 

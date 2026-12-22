@@ -18,6 +18,7 @@ import { chromium } from 'playwright';
 import { cacheDamage } from './base-cache.ts';
 import { changedLockfiles, dependencyWarning, installedDependencies } from './dependencies.ts';
 import { setAsideEarlierBuild } from './earlier-build.ts';
+import { git } from './git.ts';
 import {
   linkDependencies,
   listStories,
@@ -60,6 +61,7 @@ import {
   type ReviewItem,
   type ReviewResult,
 } from './review.ts';
+import { SIGNAL_EXIT, onStopSignals, type StopSignal } from './signals.ts';
 import { checkOutSubmodules } from './submodules.ts';
 import { checkFolder, makeRunFolder, removeFolder, replaceFolder, resetFolder } from './work-folder.ts';
 
@@ -213,6 +215,12 @@ const env: NodeJS.ProcessEnv = {
 
 /** What to undo before the process ends early (a failure, Ctrl+C), newest last. */
 const cleanups: (() => void)[] = [];
+/** Undo nothing any more: it is done, or no longer to be undone. False when it was undone already. */
+function forget(undo: () => void): boolean {
+  const at = cleanups.indexOf(undo);
+  if (at !== -1) cleanups.splice(at, 1);
+  return at !== -1;
+}
 function fail(message: string): never {
   console.error(`\nstorydiff: ${message}`);
   for (const undo of cleanups.splice(0).reverse()) undo();
@@ -234,21 +242,6 @@ function ownFolder(use: () => void): void {
   }
 }
 
-function git(gitArgs: string[], cwd = process.cwd()): string | null {
-  const r = spawnSync('git', gitArgs, { cwd, encoding: 'utf8' });
-  return r.status === 0 ? r.stdout.trim() : null;
-}
-
-const SIGNAL_EXIT = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 } as const;
-type StopSignal = keyof typeof SIGNAL_EXIT;
-/** Handle Ctrl+C (SIGINT), SIGTERM and SIGHUP with `handler`, until the returned function is called. */
-function onStopSignals(handler: (signal: StopSignal) => void): () => void {
-  const signals = Object.keys(SIGNAL_EXIT) as StopSignal[];
-  for (const sig of signals) process.on(sig, handler);
-  return () => {
-    for (const sig of signals) process.removeListener(sig, handler);
-  };
-}
 /** The command that runChild is waiting for: a signal stops it before the cleanups run. */
 let running: ChildProcess | null = null;
 /** Set once a signal is being handled: a child that ends then is not reported as a failure. */
@@ -312,7 +305,7 @@ async function buildStorybook(staticPath: string, build: () => Promise<boolean>,
         `--static-dir must name the folder that --build-command (${buildCommand}) writes to.`,
     );
   }
-  cleanups.splice(cleanups.indexOf(earlier.restore), 1);
+  forget(earlier.restore);
 }
 
 /** Stop when the build in `staticPath` has no story to compare: a wrong stories glob must not pass as "nothing changed". */
@@ -388,7 +381,7 @@ function missingAtBase(): string | null {
   if (isFolderNew) return `${prefix} does not exist at ${shortBase}`;
   if (platform !== 'web' || !fs.existsSync('.storybook')) return null;
   // A config folder of another name, or a script of package.json, can be the Storybook of the base.
-  const files = spawnSync('git', ['ls-tree', '-r', '--name-only', baseSha], { encoding: 'utf8', maxBuffer: 2 ** 30 }).stdout;
+  const files = git(['ls-tree', '-r', '--name-only', baseSha]) ?? '';
   const isThere = /storybook/i.test(files) || /storybook/i.test(git(['show', `${baseSha}:./package.json`]) ?? '');
   return isThere ? null : `There is no Storybook at ${shortBase}`;
 }
@@ -459,10 +452,7 @@ async function withBaseTree(use: (treeCwd: string) => void | Promise<void>): Pro
     }
     await use(treeCwd);
   } finally {
-    if (cleanups.includes(remove)) {
-      cleanups.splice(cleanups.indexOf(remove), 1);
-      remove();
-    }
+    if (forget(remove)) remove();
   }
 }
 
@@ -591,14 +581,13 @@ if (platform === 'web') {
   const interrupted = (): void => {
     const done = (): never => {
       for (const undo of cleanups.splice(0).reverse()) undo();
-      process.exit(130);
+      process.exit(SIGNAL_EXIT.SIGINT);
     };
     if (!child) done();
     child!.once('exit', done);
     child!.kill('SIGTERM');
   };
-  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
-  for (const sig of signals) process.on(sig, interrupted);
+  const stopInterrupting = onStopSignals(interrupted);
 
   /** The stories captured into `out`, and whether every one of them was (only then may a base be cached). */
   const captureSide = async (dir: string, out: string, what: string): Promise<{ entries: ManifestEntry[]; complete: boolean }> => {
@@ -666,8 +655,8 @@ if (platform === 'web') {
       });
     }
   } finally {
-    for (const sig of signals) process.removeListener(sig, interrupted);
-    if (cleanups.includes(restoreDevice)) cleanups.splice(cleanups.indexOf(restoreDevice), 1);
+    stopInterrupting();
+    forget(restoreDevice);
     restoreDevice();
   }
   stopHandling = onStopSignals(stopOnSignal);
@@ -900,7 +889,7 @@ if (args.review) {
   // Before the server starts, and so before the URL is printed: whoever reads it (a person, a hook, a
   // test) may stop the review at once, and a signal that comes before its handler would kill the
   // process without the summary.
-  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(sig, () => void stop(notFinished('Review not finished')));
+  onStopSignals(() => void stop(notFinished('Review not finished')));
   const review = await startReview({ html: reviewPage, items, token: reviewToken, file, port: wantedPort }).catch((e: Error) =>
     fail(`Cannot start the review server: ${e.message}`),
   );

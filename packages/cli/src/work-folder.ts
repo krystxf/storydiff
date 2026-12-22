@@ -7,6 +7,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { isRunning } from './process-tree.ts';
+
 const MARKER = '.storydiff-folder';
 const MARKER_TEXT = 'storydiff made this folder, and empties it on its next run.\n';
 
@@ -88,15 +90,6 @@ export function replaceFolder(from: string, to: string): void {
 }
 
 const RUN_FOLDER = /^run-(\d+)-[0-9a-f]{8}$/;
-
-function isRunning(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (e) {
-    return (e as NodeJS.ErrnoException).code === 'EPERM'; // someone else's
-  }
-}
 
 /**
  * A folder in `work` for this run alone, so that two at once do not write over each other. It is

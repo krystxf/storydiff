@@ -29,6 +29,7 @@ import {
   type A11yResults,
 } from './lib.ts';
 import { startProgress } from './progress.ts';
+import { SIGNAL_EXIT, onStopSignals } from './signals.ts';
 
 // A snapshot above this size is skipped: the report embeds every snapshot.
 const MAX_SNAPSHOT_BYTES = 3 * 1024 * 1024;
@@ -498,19 +499,13 @@ const { port } = server.address() as AddressInfo;
 // fail one by one, with an error each.
 const browser = await chromium.launch({ handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false });
 let isStopping = false;
-for (const [signal, code] of [
-  ['SIGINT', 130],
-  ['SIGTERM', 143],
-  ['SIGHUP', 129],
-] as const) {
-  process.on(signal, () => {
-    if (isStopping) return;
-    isStopping = true;
-    const exit = (): never => process.exit(code);
-    browser.close().then(exit, exit);
-    setTimeout(exit, 2000);
-  });
-}
+onStopSignals((signal) => {
+  if (isStopping) return;
+  isStopping = true;
+  const exit = (): never => process.exit(SIGNAL_EXIT[signal]);
+  browser.close().then(exit, exit);
+  setTimeout(exit, 2000);
+});
 
 const tasks: { story: (typeof stories)[number]; theme: string }[] = [];
 for (const story of stories) for (const theme of themes) tasks.push({ story, theme });

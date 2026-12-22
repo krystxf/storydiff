@@ -10,6 +10,7 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 
+import { isRunning } from './process-tree.ts';
 import type { ReviewState } from './report-data.ts';
 
 export type Approval = {
@@ -180,16 +181,6 @@ export type ReviewItem = {
   id?: string;
 };
 type Ended = 'approved' | 'submitted';
-
-/** Whether a process is running (EPERM: it is, as another user's). */
-const isRunning = (pid: number): boolean => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (e) {
-    return (e as NodeJS.ErrnoException).code === 'EPERM';
-  }
-};
 
 /**
  * A review run starts with no rejections on record: the last run's are dropped. Only those of another

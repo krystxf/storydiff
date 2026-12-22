@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import { takeLock } from '../lock.ts';
 import type { SimDevice, Simulator, SimulatorsModule } from './shared.ts';
 
 export const DEFAULT_DEVICE = 'iPhone 18 Pro Max';
@@ -226,71 +227,17 @@ type DeviceDeps = {
   isRunning?: (pid: number) => boolean;
 };
 
-type Lock = { pid: number; started: string };
-
-const errorCode = (e: unknown): unknown => (e instanceof Error && 'code' in e ? e.code : undefined);
-
-function processRuns(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (e) {
-    return errorCode(e) === 'EPERM'; // it runs, as another user
-  }
-}
-
-/** Create the lock file; false when it exists. */
-function createLock(file: string, lock: Lock): boolean {
-  try {
-    fs.writeFileSync(file, JSON.stringify(lock), { flag: 'wx' });
-    return true;
-  } catch (e) {
-    if (errorCode(e) === 'EEXIST') return false;
-    throw e;
-  }
-}
-
-/** What a lock file says; nothing when it is unreadable or half written. */
-function readLock(file: string): Partial<Lock> {
-  try {
-    const held: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (typeof held !== 'object' || held === null) return {};
-    return {
-      pid: 'pid' in held && typeof held.pid === 'number' ? held.pid : undefined,
-      started: 'started' in held && typeof held.started === 'string' ? held.started : undefined,
-    };
-  } catch {
-    return {};
-  }
-}
-
 /**
  * One storydiff run per simulator: two would fight (each relaunches Expo Go, and the one that
- * booted it shuts it down under the other). The lock is a file per UDID with the holder's pid and
- * start time; a lock whose process is gone (killed, crashed) is stale and taken over. Returns what
- * releases it.
+ * booted it shuts it down under the other). The lock is a file per UDID. Returns what releases it.
  */
-function lockDevice(device: Device, { lockDir = os.tmpdir(), pid = process.pid, isRunning = processRuns }: DeviceDeps): () => void {
-  const file = path.join(lockDir, `storydiff-simulator-${device.udid}.lock`);
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (createLock(file, { pid, started: new Date().toISOString() })) {
-      const release = (): void => {
-        process.removeListener('exit', release);
-        if (readLock(file).pid === pid) fs.rmSync(file, { force: true });
-      };
-      process.on('exit', release); // a run that ends without restoring (a crash) still lets go
-      return release;
-    }
-    const held = readLock(file);
-    if (held.pid !== undefined && held.pid !== pid && isRunning(held.pid)) {
-      const since = held.started ? `, since ${new Date(held.started).toLocaleTimeString()}` : '';
-      throw new Error(
-        `The simulator ${device.name} (${device.os}) is in use by another storydiff run (pid ${held.pid}${since}); pass --device to use another one.`,
-      );
-    }
-    fs.rmSync(file, { force: true }); // stale: its run is gone
-  }
-  throw new Error(`Could not lock the simulator ${device.name}: ${file} keeps coming back.`);
+function lockDevice(device: Device, { lockDir = os.tmpdir(), pid, isRunning }: DeviceDeps): () => void {
+  const lock = takeLock(path.join(lockDir, `storydiff-simulator-${device.udid}.lock`), { pid, isRunning });
+  if (typeof lock === 'function') return lock;
+  const since = lock.started ? `, since ${new Date(lock.started).toLocaleTimeString()}` : '';
+  throw new Error(
+    `The simulator ${device.name} (${device.os}) is in use by another storydiff run (pid ${lock.pid}${since}); pass --device to use another one.`,
+  );
 }
 
 function shutDown(run: Simctl, udid: string): void {
