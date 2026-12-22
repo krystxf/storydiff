@@ -293,6 +293,7 @@ describe('evaluate.ts: the pure half', () => {
     assert.equal(r.description, '1 screenshot(s) could not be taken');
     assert.match(r.bodies[0], /⚠️ \*\*1\*\* not captured · 1 unchanged · `abcdef1`\n/);
     assert.match(r.bodies[0], /⛔ \*\*1 screenshot could not be taken\*\*/);
+    assert.doesNotMatch(r.bodies[0], /ignore-story-names/);
     assert.match(r.bodies[0], /### ⚠️ Not captured\n\n- <b>UI\/Chart › Default · <i>light<\/i><\/b>, on this PR: story did not render\n/);
     assert.doesNotMatch(r.bodies[0], /No visual changes|visual change.* approv/);
 
@@ -300,6 +301,7 @@ describe('evaluate.ts: the pure half', () => {
     assert.equal(r.description, '2 screenshot(s) could not be taken');
     assert.match(r.bodies[0], /, on this PR and its base: /);
     assert.match(r.bodies[0], /, on the base: /);
+    assert.match(r.bodies[0], /If a story always fails on the base, fix it there first, or skip it with `ignore-story-names`\./);
 
     // An approval covers changes, not a capture that failed.
     const changed = { ...reportOf([item({})]), errors: [error()] };

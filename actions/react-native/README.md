@@ -140,8 +140,9 @@ approve changes Components/HintRow › Default
 - **The report must come from the same workflow file:** an approval comment is checked against the
   report that a `pull_request` run of that file made for the pull request's latest commit. Keep both
   triggers in one file. When there is no such report, run the workflow again.
-- **When the report cannot be read,** for example because another version of the action made it, the
-  `storydiff-rn` status is `error` and names the field. Run the workflow again for this commit.
+- **When the report cannot be read,** for example because another version of the action made it, or
+  GitHub's API fails, the `storydiff-rn` status is `error` and says why, also when it was green
+  before. Run the workflow again for this commit.
 - **What the workflow's `concurrency` group cannot prevent:** GitHub keeps one waiting run per group,
   and a new one replaces it. None of these cases approves a change by itself:
   - An approval comment of an owner, member or collaborator, written just after a push while the run
@@ -158,6 +159,8 @@ approve changes Components/HintRow › Default
 
 Added and removed stories never block. A story that cannot be captured, on the PR or on its base,
 fails the capture job. That blocks too, and no approval covers it: fix the cause or re-run the job.
+A pull request cannot fix a story that always fails on its base: fix it on the base branch first, or
+skip it by adding its name to `ignore-story-names`.
 
 ## Modes
 

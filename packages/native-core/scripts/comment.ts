@@ -427,7 +427,10 @@ export function renderComment(report: CheckedReport, flavor: Flavor, opts: Rende
 
     if (errors.length) {
       const noun = errors.length > 1 ? 'screenshots' : 'screenshot';
-      head += `> [!CAUTION]\n> ⛔ **${errors.length} ${noun} could not be taken**, so nothing says whether ${errors.length > 1 ? 'those stories' : 'that story'} changed. This cannot be approved: fix the cause below, or re-run the job.\n\n`;
+      const onBase = errors.some((e) => e.side !== 'head')
+        ? ' If a story always fails on the base, fix it there first, or skip it with `ignore-story-names`.'
+        : '';
+      head += `> [!CAUTION]\n> ⛔ **${errors.length} ${noun} could not be taken**, so nothing says whether ${errors.length > 1 ? 'those stories' : 'that story'} changed. This cannot be approved: fix the cause below, or re-run the job.${onBase}\n\n`;
     }
     if (needs.length) {
       const comps = [...new Set(needs.map((i) => i.title))].sort();
