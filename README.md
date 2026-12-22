@@ -483,6 +483,13 @@ approve changes UI/Button › Default
 - **The report must come from the same workflow file:** an approval comment is checked against the
   report that a `pull_request` run of that file made for the pull request's latest commit. Keep both
   triggers in one file. When there is no such report, run the workflow again.
+- **When the check itself fails:** run the workflow again for this commit.
+  - The `storydiff` status becomes `error` with the reason, also when it was green before, if the
+    report cannot be read (for example because another version of the action made it) or GitHub's API
+    fails while the comments are read or written.
+  - The status stays as it was, also a green one, if an approval comment's run cannot read the pull
+    request or fetch and unpack the saved report, if the saved report has expired (that run passes),
+    or if GitHub does not accept the new status.
 - **What the workflow's `concurrency` group cannot prevent:** GitHub keeps one waiting run per group,
   and a new one replaces it. None of these cases approves a change by itself:
   - An approval comment of an owner, member or collaborator, written just after a push while the run
@@ -497,7 +504,10 @@ approve changes UI/Button › Default
   screenshots show what its author chose to show. The comment warns about it: read the code before
   you approve, and do not rely on the `storydiff` status alone.
 
-Added and removed stories never block.
+Added and removed stories never block. A story that cannot be captured, on the PR or on its base,
+fails the job. That blocks too, and no approval covers it: fix the cause or re-run the job.
+A pull request cannot fix a story that always fails on its base: fix it on the base branch first, or
+skip it by adding its name to `ignore-story-names`.
 
 ## Accessibility
 
@@ -695,6 +705,15 @@ built viewer is not in git: `pnpm test`, `pnpm check` and the site's build make 
 package is published with a fresh build of it. The web action runs the CLI from source, so it builds
 the viewer on the runner. See [`packages/viewer/README.md`](packages/viewer/README.md) for the dev
 loop, also on a review.
+
+To release `storydiff-cli`, merge the pull request titled `chore(main): release storydiff-cli 0.x.y`.
+[release-please](https://github.com/googleapis/release-please) keeps it up to date with the version
+and the changelog, from the `feat`, `fix`, `perf` and breaking commits on `main`; merging it publishes to npm
+and tags the commit `storydiff-cli-v0.x.y`. Before merging, press "Approve workflows to run" on it so
+that its checks run. Leave its branch to release-please: no "Update branch" and no edits by hand, which the
+next push to `main` overwrites. The GitHub Actions are not part of it: their `v2` tags and releases are made by hand.
+If publishing fails after the merge, the tag and the GitHub release exist but npm lacks the version: run
+the `Publish to npm` workflow by hand on `main`.
 
 The tests in [`packages/cli/__tests__/`](packages/cli/__tests__) build a small fixture Storybook of
 solid-color components, so the expected screenshots and pixel counts are exact on every OS.

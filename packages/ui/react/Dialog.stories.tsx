@@ -26,7 +26,7 @@ const Content = ({ paragraphs = 1 }: ContentProps) => (
           <Button>Keep reviewing</Button>
         </Dialog.Close>
         <Dialog.Close asChild>
-          <Button tone="primary">Submit</Button>
+          <Button variant="primary">Submit</Button>
         </Dialog.Close>
       </div>
     </div>
