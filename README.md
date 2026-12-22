@@ -417,6 +417,13 @@ story id is the Storybook id (`ui-card--default`), and a capture's key is that i
 (`ui-card--default__dark`), which is how `changes` are listed. `review.approved`, `review.rejected`
 and `review.notReviewed` are the same decisions per capture, kept for tools written for 0.3.0.
 
+`reportJson` lists every story, unchanged ones too, in its `items`. There, `file` is the file that
+defines the story, from the root of the repository (`apps/web/src/Button.stories.tsx`), as
+CODEOWNERS names files. For a story that the base has it is the base's file, also when your change
+moves it; for an added story it is the new one. It is left out, with a warning during the capture,
+when Storybook's index names no regular file of the repository (a generated story, a file that git
+ignores).
+
 `errors` lists the captures that failed on a side, so nothing is known about those stories: they are
 in neither `totals` nor `changes`. With `--fail-on-changes` they make the exit code 1. `--review`
 does not ask about them, and they do not change `review.result`: look at `errors` also when it says

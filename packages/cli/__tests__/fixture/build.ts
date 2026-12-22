@@ -3,7 +3,7 @@
 //
 // Each story is a solid box, so screenshots are identical on every OS and the expected
 // pixel counts in the tests are exact:
-//   { id, title, name, width, height, color, darkColor?, page?, darkPage?, dot?, overflow?, a11y?, broken?, portal?, portalClips?, liveRegion?, throws?, noPreview?, polls?, events?, loads?, image?, text?, child?, around?, after? }
+//   { id, title, name, importPath?, width, height, color, darkColor?, page?, darkPage?, dot?, overflow?, a11y?, broken?, portal?, portalClips?, liveRegion?, throws?, noPreview?, polls?, events?, loads?, image?, text?, child?, around?, after? }
 // `page` (and `darkPage`) is the background of the page itself, behind the box; the report adopts it for the canvas.
 // `dot` adds a dot×dot px mark in the corner (a change too small to report).
 // `a11y` adds an invisible element with a known accessibility violation (it does not move a pixel):
@@ -38,8 +38,10 @@ const stories = JSON.parse(fs.readFileSync('stories.json', 'utf8')) as FixtureSt
 const out = process.argv[2] ?? 'storybook-static';
 fs.mkdirSync(out, { recursive: true });
 
-const entries = Object.fromEntries(stories.map((s) => [s.id, { type: 'story', id: s.id, title: s.title, name: s.name }]));
-entries['docs--page'] = { type: 'docs', id: 'docs--page', title: 'Docs', name: 'Page' }; // never captured
+const entries = Object.fromEntries(
+  stories.map((s) => [s.id, { type: 'story', id: s.id, title: s.title, name: s.name, importPath: s.importPath }]),
+);
+entries['docs--page'] = { type: 'docs', id: 'docs--page', title: 'Docs', name: 'Page', importPath: './Page.mdx' }; // never captured
 fs.writeFileSync(`${out}/index.json`, JSON.stringify({ v: 5, entries }));
 fs.mkdirSync(`${out}/fonts`, { recursive: true });
 fs.copyFileSync(new URL('./font.woff2', import.meta.url), `${out}/fonts/fixture.woff2`);

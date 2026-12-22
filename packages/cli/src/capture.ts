@@ -1,9 +1,11 @@
 // Screenshot every Storybook story (per theme) from a built `storybook-static` dir.
 //
 //   node capture.ts --static <storybook-static> --out <dir> [--themes light,dark] [--concurrency 4] [--no-a11y]
-//                   [--story-errors]
+//                   [--story-errors] [--ran-in <dir>] [--built-to <dir>]
 //
 // Writes <out>/<storyId>__<theme>.png and <out>/manifest.json.
+// --ran-in is the folder the build ran in (default: this one), and --built-to the one it wrote to, when
+// --static is a copy: from them storyFiles() finds the file of each story.
 // A story that throws shows Storybook's error screen. With --story-errors (the CLI) it is recorded as
 // not captured, with its message; without it (the action, where one story that is not captured fails
 // the whole job) the error screen is screenshotted like any other story.
@@ -30,6 +32,7 @@ import {
 } from './lib.ts';
 import { startProgress } from './progress.ts';
 import { SIGNAL_EXIT, onStopSignals } from './signals.ts';
+import { storyFiles } from './story-file.ts';
 
 // A snapshot above this size is skipped: the report embeds every snapshot.
 const MAX_SNAPSHOT_BYTES = 3 * 1024 * 1024;
@@ -613,6 +616,7 @@ if (themeProblem) {
 
 ensureDir(outDir);
 const stories = listStories(staticDir);
+const files = storyFiles({ stories, ranIn: String(args['ran-in'] ?? '.'), builtTo: String(args['built-to'] ?? staticDir) });
 const server = await serveStatic(staticDir);
 const { port } = server.address() as AddressInfo;
 let isStopping = false;
@@ -693,7 +697,7 @@ async function worker(): Promise<void> {
         buf = await page.screenshot({ animations: 'disabled', fullPage: true });
       }
       fs.writeFileSync(path.join(outDir!, file), buf);
-      const entry: ManifestEntry = { id: story.id, title: story.title, name: story.name, theme, file };
+      const entry: ManifestEntry = { id: story.id, title: story.title, name: story.name, theme, file, storyFile: files.get(story.id) };
       if (loading) {
         entry.unsettled = `captured while it was still loading, after ${NETWORK_TIMEOUT / 1000} seconds: ${loading.replace(new URL(url).origin, '')}`;
         say(`  ! ${story.id} [${theme}]: ${entry.unsettled}`);
@@ -724,7 +728,7 @@ async function worker(): Promise<void> {
       if (isStopping) return;
       const error = stripVTControlCharacters((e as Error).message); // Playwright colors its call log
       say(`  ✗ ${story.id} [${theme}]: ${error}`);
-      manifest.push({ id: story.id, title: story.title, name: story.name, theme, file: null, error });
+      manifest.push({ id: story.id, title: story.title, name: story.name, theme, file: null, storyFile: files.get(story.id), error });
     }
     progress.step();
   }
