@@ -70,6 +70,13 @@ describe('a built Storybook served live', () => {
       assert.deepEqual(await brief(missing), [404, 'Not found'], missing);
   });
 
+  it('refuses a file it cannot read before it starts to answer', async (t) => {
+    if (typeof process.getuid !== 'function' || process.getuid() === 0) return t.skip('Windows and root read every file');
+    const locked = path.join(build, 'locked.js');
+    fs.writeFileSync(locked, 'x', { mode: 0o000 });
+    assert.deepEqual(await brief('/locked.js'), [404, 'Not found']);
+  });
+
   it('serves no file outside the build, by a link neither', async () => {
     for (const route of ['/leak.txt', '/relative.txt', '/linked/key.txt']) assert.deepEqual(await brief(route), [403, 'Forbidden'], route);
     // The same answer whether or not the file is there.

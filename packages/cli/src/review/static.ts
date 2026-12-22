@@ -26,10 +26,14 @@ function livePage(file: string): string {
   return html.slice(0, at) + LIVE_STYLE + html.slice(at);
 }
 
-/** The real path of a file, or undefined when there is none (nor for a path that cannot be one: a NUL byte). */
+/**
+ * The real path of a file, or undefined when there is none to read (nor for a path that cannot be one: a
+ * NUL byte). Whether it can be read is asked here: serveStatic finds out only after it has sent the 200.
+ */
 function realFile(asked: string): string | undefined {
   try {
     const file = fs.realpathSync(asked);
+    fs.accessSync(file, fs.constants.R_OK);
     return fs.statSync(file).isFile() ? file : undefined;
   } catch {
     return undefined;
