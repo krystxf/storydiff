@@ -383,6 +383,10 @@ measured here). Like XCUITest, it is only worth adding later to confirm names.
   Android minimums, distinct targets, the result shape), and a capture pass against a fake app
   (scale from the root view, no answer, an answer for another story, turned off). Linux, no
   simulator.
+- `packages/cli/__tests__/native-a11y-probe.test.ts`: the probe's walk on fake React fibers (text,
+  touchables, inputs, names, hidden elements, font sizes), and its trees through the checks.
+- `packages/cli/__tests__/native-a11y-collect.test.ts`: asking the app over a fake channel
+  (request ids, answers out of order, errors, timeouts, late answers).
 - `packages/cli/__tests__/native-a11y-report.test.ts`: native results through the CLI's diff and HTML
   report, and in Chromium the panel and the boxes, at any zoom and in every compare mode.
 - `packages/viewer/__tests__/boxes.test.ts`: the boxes' geometry.
