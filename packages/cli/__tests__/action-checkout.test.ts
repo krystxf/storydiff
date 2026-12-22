@@ -28,6 +28,7 @@ function workspace(name: string) {
   fs.mkdirSync(path.join(action, 'src'), { recursive: true });
   fs.mkdirSync(path.join(action, 'node_modules'));
   fs.mkdirSync(path.join(dir, 'runner'));
+  fs.mkdirSync(path.join(dir, 'bin'));
   fs.writeFileSync(path.join(action, 'package.json'), '{ "type": "module" }');
   // Notes the commit it runs on and what the build put in the static folder.
   const stub = (script: string) =>
@@ -60,6 +61,7 @@ fs.appendFileSync(${JSON.stringify(path.join(dir, 'calls'))}, \`${script} \${out
       stdio: ['ignore', 'pipe', 'pipe'],
       env: {
         ...process.env,
+        PATH: `${path.join(dir, 'bin')}:${process.env.PATH}`,
         NODE_OPTIONS: '--disable-warning=ExperimentalWarning',
         ACTION_PATH: path.join(dir, 'action'),
         RUNNER_TEMP: path.join(dir, 'runner'),
@@ -232,6 +234,29 @@ describe('the Screenshot & diff step of action.yml', { concurrency: true }, () =
     assert.notEqual(r.status, 0, r.output);
     assert.deepEqual(ws.calls(), ['capture .storydiff/head on head: head']);
     assert.deepEqual(ws.state(), { commit: 'head', changed: '' });
+  });
+
+  it('goes back to the head when the run is cancelled while the step lists the changed files', async () => {
+    const ws = workspace('cancelled-list');
+    const started = path.join(ws.app, '..', 'started');
+    const cancelled = path.join(ws.app, '..', 'cancelled');
+    // Stands in for git: holds the first list after the build of the base until the signal is sent.
+    const git = `#!/bin/sh
+case "$* $(cat generated.txt)" in *" diff "*" built")
+  if [ ! -e "${started}" ]; then touch "${started}"; until [ -e "${cancelled}" ]; do sleep 0.05; done; fi
+esac
+PATH="${process.env.PATH}" exec git "$@"
+`;
+    fs.writeFileSync(path.join(ws.app, '..', 'bin', 'git'), git, { mode: 0o755 });
+    const r = await ws.run(`${BUILD}; if grep -q base story.txt; then echo built > generated.txt; fi`, (step) => {
+      whenThere(started, step, () => {
+        step.kill('SIGTERM');
+        fs.writeFileSync(cancelled, '');
+      });
+    });
+    assert.equal(r.status, 143, r.output);
+    assert.deepEqual(ws.state(), { commit: 'head', changed: '' });
+    assert.deepEqual(dropped(r.output), ['generated.txt']);
   });
 
   it('fails when files of the base are left in the head', async () => {

@@ -8,6 +8,7 @@
 # Env: ACTION_PATH, BUILD_COMMAND, STATIC_DIR, THEMES, BASE_SHA (all required), and what capture.ts
 # and diff.ts read.
 set -euo pipefail
+exec 3>&1 # the step's own output, for the trap below
 
 SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -83,6 +84,7 @@ verify_checkout() {
 base=""
 back_to_head() {
   trap '' INT TERM
+  exec >&3 # the signal can come while a command writes a file list
   if [ -n "$base" ] && kill -TERM -- "-$base" 2>/dev/null; then
     # 2 to 3 s by the clock: on a busy machine a count of short sleeps takes much longer.
     local end=$((SECONDS + 3))
