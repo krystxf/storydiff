@@ -273,6 +273,14 @@ describe('a review that cannot be read', () => {
     assert.match(unreadable[0].reason, /there is HTML/);
   });
 
+  it('is seen after HTML and a fence that is never closed', () => {
+    const body = `<!--\n\`\`\`md\n-->\n\n${rejection.body}`;
+    const { status, stories, unreadable } = on([approval, { ...rejection, body }], '* @ann');
+    assert.equal(status, 'pending');
+    assert.deepEqual(stories[0].awaited, ['ann']);
+    assert.match(unreadable[0].reason, /there is HTML/);
+  });
+
   it('is settled by a new verdict', () => {
     for (const login of ['ann', 'Ann']) {
       const { status, stories } = on([
@@ -293,11 +301,28 @@ describe('a review that cannot be read', () => {
     }
   });
 
-  it('an example or a quoted review is no attempt', () => {
-    for (const body of [rejection.body.replaceAll(/^/gm, '> '), `\`\`\`\`md\n${rejection.body}\n\`\`\`\``]) {
-      assert.equal(on([approval, { ...rejection, body }]).status, 'success');
-    }
-  });
+  const block = rejection.body;
+  const example = '```yaml\nstorydiff-review: 1\ncommit: "<sha>"\n```';
+  const table: [what: string, body: string, isAttempt: boolean][] = [
+    ['an example in a yaml fence', example, true],
+    ['a review in a longer fence without a language', `\`\`\`\`\n${block}\n\`\`\`\``, true],
+    ['a line that starts like a review', 'storydiff-review: 1 is what it starts with', true],
+    ['a review without its fence', block.replaceAll(/^```.*$/gm, ''), true],
+    ['a review in a list item', `- ${block.replaceAll('\n', '\n  ')}`, true],
+    ['a review indented by four spaces', block.replaceAll(/^/gm, '    '), true],
+    ["a stranger's review pasted after HTML", `<details>\n\n${block}\n\n</details>`, true],
+    ['a workflow with a job of that name', '```yaml\njobs:\n  storydiff-review:\n    runs-on: ubuntu-latest\n```', false],
+    ['the first line in a sentence', 'A review starts with `storydiff-review: 1`.', false],
+    ['a quoted review', block.replaceAll(/^/gm, '> '), false],
+    ['an example in a markdown fence', `\`\`\`\`md\n${block}\n\`\`\`\``, false],
+    ['an example in a text fence', '```text\nstorydiff-review: 1\n```', false],
+  ];
+  for (const [what, body, isAttempt] of table) {
+    it(`${what} is ${isAttempt ? 'an' : 'no'} attempt at a review`, () => {
+      const { status, unreadable } = on([approval, { ...rejection, body }]);
+      assert.deepEqual([status, unreadable.length], isAttempt ? ['pending', 1] : ['success', 0]);
+    });
+  }
 });
 
 describe('a login whose access is not known', () => {

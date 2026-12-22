@@ -18,6 +18,9 @@
 // A review comment is the block, optionally with plain Markdown text before it; a block with HTML
 // anywhere before it is not read, because GitHub might not show it to the person who posts it.
 // Paste the review first: screenshots and other HTML go after it.
+//
+// An example of a block pasted unquoted in a yaml fence counts as its author's review: one that cannot be
+// read makes their stories wait until they review them anew, or edit or delete the comment.
 
 const VERDICTS = ['approved', 'rejected', 'comment'] as const;
 type Verdict = (typeof VERDICTS)[number];
@@ -134,16 +137,17 @@ function fencesOf(body: string): { fences: Fence[]; outside: string[] } {
   return { fences, outside };
 }
 
-const isMarked = (line: string): boolean => /^\s*storydiff-review\s*:/.test(line);
+/** With a version, as write() has it: a workflow can have a job named `storydiff-review:`. */
+const isMarked = (line: string): boolean => /^\s*storydiff-review\s*:\s*\d/.test(line);
 /** Not a fence of another language: a ```markdown fence can show a review block as an example. */
 const isYaml = (open: string): boolean => /^ {0,3}[`~]+\s*(?:ya?ml\b.*)?$/i.test(open);
 
 /**
  * Whether a fence holds a review block, or what is meant as one. In a fence of another language it is an
- * example, unless that fence may have ended before it (isAfterIndented).
+ * example, unless that fence may have ended before it: one in a list ends with the list, and HTML can end one.
  */
-const isAttempt = ({ open, lines, isAfterIndented }: Fence): boolean =>
-  isYaml(open) ? lines.some(isMarked) : (isAfterIndented || open.startsWith(' ')) && lines.includes(FIRST_LINE);
+const isAttempt = ({ open, lines, isAfterHtml, isAfterIndented }: Fence): boolean =>
+  isYaml(open) ? lines.some(isMarked) : (isAfterIndented || isAfterHtml || open.startsWith(' ')) && lines.includes(FIRST_LINE);
 
 /** The review block in a comment's body, with any line end of Markdown. */
 export function read(body: string): ReadResult {
@@ -151,7 +155,8 @@ export function read(body: string): ReadResult {
   const [fence, ...others] = fences.filter(isAttempt);
   const isLoose = outside.some(isMarked);
   if (!fence && !isLoose) return { kind: 'none' };
-  if (!fence) return unreadable('it is not in a ```yaml fence');
+  if (!fence)
+    return unreadable('it is not in a ```yaml fence at the start of a line: paste the review unchanged at the start of the comment');
   if (others.length || isLoose) return unreadable('the comment has more than one review block');
   if (fence.isAfterHtml)
     return unreadable('there is HTML, or a `<` that could start it, before it: put the review at the start of the comment');
