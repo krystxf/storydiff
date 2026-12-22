@@ -66,7 +66,7 @@ import {
   type ReviewResult,
 } from './review.ts';
 import { SIGNAL_EXIT, onStopSignals, type StopSignal } from './signals.ts';
-import { checkOutSubmodules, emptySubmodules } from './submodules.ts';
+import { checkOutSubmodules, emptySubmodules, missingSubmoduleWarning } from './submodules.ts';
 import { checkFolder, makeRunFolder, removeFolder, replaceFolder, resetFolder } from './work-folder.ts';
 
 const HELP = `storydiff — local visual diff of your Storybook against a base commit
@@ -504,17 +504,13 @@ async function withBaseTree(use: (treeCwd: string) => void | Promise<void>): Pro
     if (added.said) console.warn(added.said); // of a hook
     const submodules = await checkOutSubmodules({ repo: repoRoot, tree, sha: baseSha, run: runStoppableGit });
     if (submodules.filled.length) console.log(`Submodules at ${shortBase}: ${submodules.filled.join(', ')}`);
-    for (const { at, reason } of submodules.missing) {
-      const problem = `The submodule ${at} could not be checked out for ${shortBase}: ${reason}`;
+    for (const submodule of submodules.missing) {
       if (baseInstall !== null) {
-        console.warn(`! ${problem}`); // the command may get it
+        console.warn(`! The submodule ${submodule.at} could not be checked out for ${shortBase}: ${submodule.reason}`); // the command may get it
         continue;
       }
       isBaseWhole = false;
-      warn(
-        `${problem}\nIt is empty there: stories that use it can show as changed, or the base build can fail. If so, run ` +
-          '"git submodule update --init" in your checkout, or pass --base-install with the commands that get it.',
-      );
+      warn(missingSubmoduleWarning(submodule, shortBase));
     }
     const treeCwd = path.join(tree, prefix);
     if (baseInstall !== null) {
