@@ -18,7 +18,7 @@ Rule: this package stays plain CSS and dependency-free TypeScript, with no frame
 step of its own. The report is one HTML file that works offline: the viewer's build
 (`packages/viewer`, Vite) bundles these files into the stylesheet and the script every report
 inlines. `shapes.ts` must stay erasable (no enums, namespaces or parameter properties;
-`tsconfig.json` sets `erasableSyntaxOnly`), as Node and Vite run it as it is. `npm run typecheck`
+`tsconfig.json` sets `erasableSyntaxOnly`), as Node and Vite run it as it is. `pnpm run typecheck`
 checks `shapes.ts`.
 
 Not here yet: the shared component classes (buttons, segmented control, menu, dialog).

@@ -54,11 +54,11 @@ runs (`action.yml` at the repository root runs `src/*.ts` directly with Node).
 | Path | What |
 |---|---|
 | `src/` | The CLI (`cli.ts`) and the scripts it shares with the action (capture, diff, the HTML report, the PR comment and status). |
-| `src/native/` | The React Native flow: platform detection, the simulator, Expo Go. The capture itself is the React Native action's `react-native/scripts/capture.ts`, used in place from a checkout. |
-| `viewer/` | The report viewer, built from `packages/viewer` (generated: `npm run build -w @storydiff/viewer`). The HTML report inlines it. |
-| `test/` | End-to-end tests on a fixture Storybook; `test/react` is a real React Storybook. `test/native` runs the React Native flow on an iOS simulator (opt-in: `STORYDIFF_RN_APP=<expo app> npm run test:native`). |
+| `src/native/` | The React Native flow: platform detection, the simulator, Expo Go. The capture itself is the React Native action's `actions/react-native/scripts/capture.ts`, used in place from a checkout. |
+| `viewer/` | The report viewer, built from `packages/viewer` (generated: `pnpm --filter @storydiff/viewer run build`). The HTML report inlines it. |
+| `test/` | End-to-end tests on a fixture Storybook; `test/react` is a real React Storybook. `test/native` runs the React Native flow on an iOS simulator (opt-in: `STORYDIFF_RN_APP=<expo app> pnpm run test:native`). |
 
-`npm run build` compiles `src/` to `dist/` and copies the built viewer to `dist/viewer/`, so the
+`pnpm run build` compiles `src/` to `dist/` and copies the built viewer to `dist/viewer/`, so the
 published package is self-contained and needs no React. It also compiles the capture script and
 the simulator helpers it shares with the React Native action into `dist/native`
 (`tsconfig.native.json`), laid out as in the repository. See

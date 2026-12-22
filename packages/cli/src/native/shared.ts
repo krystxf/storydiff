@@ -1,5 +1,5 @@
 // The code the React Native flow shares with the React Native GitHub Action: the capture script
-// (react-native/scripts/capture) and the simulator helpers (packages/native-core/scripts/simulators).
+// (actions/react-native/scripts/capture) and the simulator helpers (packages/native-core/scripts/simulators).
 // They are not copied here. From a checkout they are used where they are; the npm package's build
 // compiles them into dist/native (tsconfig.native.json), laid out as in the repository.
 import fs from 'node:fs';
@@ -34,7 +34,7 @@ function sharedRoot(): string {
   return path.extname(import.meta.filename) === '.ts' ? path.resolve(here, '../../../..') : here;
 }
 
-/** The file of a shared module, e.g. `react-native/scripts/capture`: TypeScript from a checkout, compiled in the npm package. */
+/** The file of a shared module, e.g. `actions/react-native/scripts/capture`: TypeScript from a checkout, compiled in the npm package. */
 export function sharedFile(module: string): string {
   const file = path.join(sharedRoot(), module) + path.extname(import.meta.filename);
   if (!fs.existsSync(file)) throw new Error(`storydiff is incomplete: ${file} is missing. Reinstall storydiff-cli.`);

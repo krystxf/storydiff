@@ -36,18 +36,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v6 # the pnpm of package.json's packageManager
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-          cache: npm
+          cache: pnpm
       - name: Install deps
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' # only Chromium is needed; installed next
-        run: npm ci --no-audit --no-fund
+        run: pnpm install --frozen-lockfile --filter 'storydiff-cli...' --filter @storydiff/native-core
       - name: Install Chromium
-        run: bash packages/cli/src/install-chromium.sh
+        working-directory: packages/cli # where playwright is installed
+        run: bash src/install-chromium.sh
       - name: Test
-        run: npm test
+        run: pnpm test
 
   e2e-macos:
     needs: changes
@@ -59,18 +61,20 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v6 # the pnpm of package.json's packageManager
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-          cache: npm
+          cache: pnpm
       - name: Install deps
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
-        run: npm ci --no-audit --no-fund
+        run: pnpm install --frozen-lockfile --filter 'storydiff-cli...' --filter @storydiff/native-core
       - name: Install Chromium
-        run: bash packages/cli/src/install-chromium.sh
+        working-directory: packages/cli # where playwright is installed
+        run: bash src/install-chromium.sh
       - name: Test
-        run: npm test
+        run: pnpm test
 
   viewer-bundle:
     needs: changes
@@ -110,15 +114,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v6 # the pnpm of package.json's packageManager
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: packages/native-core/package-lock.json
+          cache: pnpm
       - name: Install deps
-        run: npm ci --no-audit --no-fund --prefix packages/native-core
+        run: pnpm install --frozen-lockfile --filter @storydiff/native-core
       - name: Test
-        run: npm test --prefix packages/native-core
+        run: pnpm --filter @storydiff/native-core test
 
   react:
     needs: changes
@@ -129,20 +133,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v6 # the pnpm of package.json's packageManager
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            packages/cli/test/react/package-lock.json
+          cache: pnpm
       - name: Install deps
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
-        run: |
-          npm ci --no-audit --no-fund
-          npm ci --no-audit --no-fund --prefix packages/cli/test/react
+        run: pnpm install --frozen-lockfile --filter 'storydiff-cli...' --filter @storydiff/native-core --filter storydiff-react-fixture
       - name: Install Chromium
-        run: bash packages/cli/src/install-chromium.sh
+        working-directory: packages/cli
+        run: bash src/install-chromium.sh
       - name: Test
-        run: npm run test:react
+        run: pnpm run test:react

@@ -14,9 +14,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { parseArgs, isPlatform } from '../../packages/native-core/scripts/lib.ts';
-import { adbExecutable, readyDevices, ANIMATION_SCALES } from '../../packages/native-core/scripts/android.ts';
-import { iosSimulators, STATUS_BAR_OVERRIDE, type SimDevice } from '../../packages/native-core/scripts/simulators.ts';
+import { parseArgs, isPlatform } from '../../../packages/native-core/scripts/lib.ts';
+import { adbExecutable, readyDevices, ANIMATION_SCALES } from '../../../packages/native-core/scripts/android.ts';
+import { iosSimulators, STATUS_BAR_OVERRIDE, type SimDevice } from '../../../packages/native-core/scripts/simulators.ts';
 
 const args = parseArgs(process.argv.slice(2));
 const platform = args.platform;

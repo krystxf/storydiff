@@ -51,31 +51,32 @@ jobs:
         run: echo "No change touches what this job checks."
       - uses: actions/checkout@v4
         if: env.RUN == 'true'
+      - uses: pnpm/action-setup@v6 # the pnpm of package.json's packageManager
+        if: env.RUN == 'true'
       - uses: actions/setup-node@v4
         if: env.RUN == 'true'
         with:
           node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: ${{ matrix.action == 'web' && 'package-lock.json' || 'packages/native-core/package-lock.json' }}
+          cache: pnpm
       - name: Install deps
         if: env.RUN == 'true'
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' # tsc doesn't need browsers
-        # The native actions have no dependencies of their own: only native-core's small lockfile.
-        run: npm ci --no-audit --no-fund ${{ matrix.action != 'web' && '--prefix packages/native-core' || '' }}
+        # The native actions have no dependencies of their own: only native-core's.
+        run: pnpm install --frozen-lockfile --filter ${{ matrix.action == 'web' && '"storydiff-cli..."' || '@storydiff/native-core' }}
       - name: tsc
         if: env.RUN == 'true'
         run: |
           case "${{ matrix.action }}" in
-            web) npm run typecheck ;;
-            native-core) npm run typecheck --prefix packages/native-core ;;
-            *) packages/native-core/node_modules/.bin/tsc -p "${{ matrix.action }}" ;;
+            web) pnpm run typecheck ;;
+            native-core) pnpm --filter @storydiff/native-core run typecheck ;;
+            *) packages/native-core/node_modules/.bin/tsc -p "actions/${{ matrix.action }}" ;;
           esac
       - name: Check shell script syntax
         if: env.RUN == 'true' && matrix.action != 'web'
         run: |
           case "${{ matrix.action }}" in
             native-core) files=(packages/native-core/scripts/*.sh) ;;
-            *) files=("${{ matrix.action }}"/scripts/*.sh) ;;
+            *) files=("actions/${{ matrix.action }}"/scripts/*.sh) ;;
           esac
           for f in "${files[@]}"; do echo "bash -n $f"; bash -n "$f"; done

@@ -3,7 +3,7 @@
 *.log
 .DS_Store
 node_modules/
-# Swift package (Package.swift at the root, sources in ios/)
+# Swift package (Package.swift at the root, sources in actions/ios/)
 .build/
 .swiftpm/
 xcuserdata/

@@ -29,9 +29,9 @@ const CLI_SECTION = 'Local preview';
 
 export const docs = [
   { slug: 'web', name: 'Web', title: 'Web Storybook', summary: 'Any Storybook that builds to static files, screenshotted in Chromium.', dir: '', isPlatform: true, without: [CLI_SECTION] },
-  { slug: 'ios', name: 'iOS', title: 'SwiftUI on iOS', summary: 'SwiftUI views on an iOS simulator, with the Storydiff Swift package.', dir: 'ios', isPlatform: true },
-  { slug: 'android', name: 'Android', title: 'Jetpack Compose', summary: 'Composables on an Android emulator, with the Storydiff Kotlin libraries.', dir: 'android', isPlatform: true },
-  { slug: 'react-native', name: 'React Native', title: 'React Native Storybook', summary: 'React Native Storybook on an iOS simulator and an Android emulator.', dir: 'react-native', isPlatform: true },
+  { slug: 'ios', name: 'iOS', title: 'SwiftUI on iOS', summary: 'SwiftUI views on an iOS simulator, with the Storydiff Swift package.', dir: 'actions/ios', isPlatform: true },
+  { slug: 'android', name: 'Android', title: 'Jetpack Compose', summary: 'Composables on an Android emulator, with the Storydiff Kotlin libraries.', dir: 'actions/android', isPlatform: true },
+  { slug: 'react-native', name: 'React Native', title: 'React Native Storybook', summary: 'React Native Storybook on an iOS simulator and an Android emulator.', dir: 'actions/react-native', isPlatform: true },
   { slug: 'cli', name: 'CLI', title: 'The storydiff CLI', summary: 'The same comparison on your machine, before you push: npx storydiff-cli.', dir: '', isPlatform: false, only: CLI_SECTION },
 ] as const satisfies readonly Doc[];
 

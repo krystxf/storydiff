@@ -6,8 +6,8 @@
 // reactivecircus/android-emulator-runner started). Waits for sys.boot_completed, then turns off
 // animations, so screenshots never catch a transition. Logs go to stderr.
 import { execFileSync } from 'node:child_process';
-import { parseArgs } from '../../packages/native-core/scripts/lib.ts';
-import { adbExecutable, readyDevices, ANIMATION_SCALES } from '../../packages/native-core/scripts/android.ts';
+import { parseArgs } from '../../../packages/native-core/scripts/lib.ts';
+import { adbExecutable, readyDevices, ANIMATION_SCALES } from '../../../packages/native-core/scripts/android.ts';
 
 const args = parseArgs(process.argv.slice(2));
 const timeout = Number(typeof args.timeout === 'string' ? args.timeout : 300);

@@ -19,7 +19,7 @@ Make atomic commits: one logical change per commit.
 - Do not squash a series of atomic commits into one "misc" commit, and do not amend commits that
   are already pushed.
 
-The `commit-msg` hook (husky, installed by `npm install`) and the `Commits` workflow check the
+The `commit-msg` hook (husky, installed by `pnpm install`) and the `Commits` workflow check the
 message format with commitlint and `.commitlintrc`. Keeping commits atomic is a matter of
 judgment, not of a check.
 

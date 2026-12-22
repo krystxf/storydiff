@@ -1,4 +1,4 @@
-// iOS simulator helpers shared by ios/ and react-native/ (capture on a simulator).
+// iOS simulator helpers shared by actions/ios and actions/react-native (capture on a simulator).
 // Dependency-free.
 
 export interface SimDevice {

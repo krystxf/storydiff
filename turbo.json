@@ -22,11 +22,11 @@
     },
     "storydiff-cli#test": {
       "dependsOn": ["build"],
-      "inputs": ["src/**", "viewer/**", "test/*.ts", "test/fixture/**", "tsconfig*.json", "package.json", "$TURBO_ROOT$/packages/ui/shapes.ts"]
+      "inputs": ["src/**", "viewer/**", "test/*.ts", "test/fixture/**", "tsconfig*.json", "package.json", "$TURBO_ROOT$/packages/ui/shapes.ts", "$TURBO_ROOT$/actions/react-native/scripts/**", "$TURBO_ROOT$/packages/native-core/scripts/**"]
     },
     "storydiff-cli#build": {
       "dependsOn": ["@storydiff/viewer#build"],
-      "inputs": ["src/**", "viewer/**", "tsconfig*.json", "package.json"],
+      "inputs": ["src/**", "viewer/**", "tsconfig*.json", "package.json", "$TURBO_ROOT$/actions/react-native/scripts/**", "$TURBO_ROOT$/packages/native-core/scripts/**"],
       "outputs": ["dist/**"]
     },
     "demo": {

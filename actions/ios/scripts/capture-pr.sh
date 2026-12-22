@@ -10,7 +10,7 @@
 set -euo pipefail
 
 scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-core="$scripts/../../packages/native-core/scripts"
+core="$scripts/../../../packages/native-core/scripts"
 node_ts() { node --disable-warning=ExperimentalWarning "$@"; }
 device_id="$(node_ts "$scripts/device.ts" --device "${STORYDIFF_DEVICE:-}")"
 

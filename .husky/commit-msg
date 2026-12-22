@@ -1,2 +1,2 @@
 # Conventional commit format (.commitlintrc).
-npx --no -- commitlint --edit "$1"
+pnpm exec commitlint --edit "$1"
