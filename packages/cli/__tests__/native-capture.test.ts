@@ -3,7 +3,7 @@
 // that stops rendering stories while the channel server still answers for each. No Xcode needed:
 // a shim named xcrun, first on PATH, plays the simulator.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
@@ -51,12 +51,13 @@ function freePort(): Promise<number> {
 }
 
 /** Run a script with Node without blocking, so that the passes below run side by side. */
-function runNode(args: string[], cwd: string, env: NodeJS.ProcessEnv): Promise<Result> {
+function runNode(r: { args: string[]; cwd: string; env: NodeJS.ProcessEnv; onSpawn?(child: ChildProcess): void }): Promise<Result> {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, args, {
-      cwd,
-      env: { ...process.env, NODE_OPTIONS: '--disable-warning=ExperimentalWarning', ...env },
+    const child = spawn(process.execPath, r.args, {
+      cwd: r.cwd,
+      env: { ...process.env, NODE_OPTIONS: '--disable-warning=ExperimentalWarning', ...r.env },
     });
+    r.onSpawn?.(child);
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (d: Buffer) => (stdout += d));
@@ -77,16 +78,15 @@ type Pass = Result & {
   shot(file: string): Buffer;
 };
 
+type Scenario = Omit<FakeScenario, 'stories'> & { stories?: Story[]; alike?: string[][]; sameInDark?: boolean };
+
 let passes = 0;
 /**
- * One capture pass of `stories` on the fake app. `alike` lists groups of story ids that render
- * the same screen; `sameInDark` gives the dark appearance the light one's screens.
+ * A fake app with `stories` on a fake simulator, in a folder of its own, and the environment the
+ * capture script needs to use them. `alike` lists groups of story ids that render the same screen;
+ * `sameInDark` gives the dark appearance the light one's screens.
  */
-async function capturePass(
-  scenario: Omit<FakeScenario, 'stories'> & { stories?: Story[]; alike?: string[][]; sameInDark?: boolean },
-  themes = 'light',
-  env: NodeJS.ProcessEnv = {},
-): Promise<Pass> {
+async function fakeDevice(scenario: Scenario) {
   const dir = path.join(tmp, `pass-${++passes}`);
   const state = path.join(dir, 'state');
   const app = path.join(dir, 'app');
@@ -105,21 +105,30 @@ async function capturePass(
     fs.writeFileSync(path.join(frames, `${s.id}__dark.png`), png(scenario.sameInDark ? [shade, 250, 250] : [shade, 20, 20]));
   });
 
-  const r = await runNode(
-    [capture, '--platform', 'ios', '--device-id', 'FAKE-UDID', '--out', out, '--themes', themes, '--app-dir', app],
-    dir,
-    {
-      PATH: `${bin}${path.delimiter}${process.env.PATH}`,
-      HOME: dir, // no crash logs of a real Expo Go
-      FAKE_EXPO_STATE: state,
-      STORYDIFF_START_COMMAND: `"${process.execPath}" "${fakeExpo}" app`,
-      STORYDIFF_APP_URL: 'exp://127.0.0.1:{port}',
-      STORYDIFF_WS_PORT: String(await freePort()),
-      STORYDIFF_A11Y: 'false',
-      STORYDIFF_CHANGE_TIMEOUT_MS: '600',
-      ...env,
-    },
-  );
+  const env = {
+    PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+    HOME: dir, // no crash logs of a real Expo Go
+    FAKE_EXPO_STATE: state,
+    STORYDIFF_START_COMMAND: `"${process.execPath}" "${fakeExpo}" app`,
+    STORYDIFF_APP_URL: 'exp://127.0.0.1:{port}',
+    STORYDIFF_WS_PORT: String(await freePort()),
+    STORYDIFF_A11Y: 'false',
+    STORYDIFF_CHANGE_TIMEOUT_MS: '600',
+  };
+  return { dir, state, app, out, frames, env };
+}
+type FakeDevice = Awaited<ReturnType<typeof fakeDevice>>;
+
+const captureArgs = (dev: FakeDevice, themes: string): string[] => [
+  capture,
+  ...['--platform', 'ios', '--device-id', 'FAKE-UDID', '--out', dev.out, '--themes', themes, '--app-dir', dev.app],
+];
+
+/** One capture pass on a fake device. */
+async function capturePass(scenario: Scenario, themes = 'light', env: NodeJS.ProcessEnv = {}): Promise<Pass> {
+  const dev = await fakeDevice(scenario);
+  const { state, out, frames } = dev;
+  const r = await runNode({ args: captureArgs(dev, themes), cwd: dev.dir, env: { ...dev.env, ...env } });
   const manifestFile = path.join(out, 'manifest.json');
   const lines = (name: string): number =>
     fs.existsSync(path.join(state, name)) ? fs.readFileSync(path.join(state, name), 'utf8').trim().split('\n').length : 0;
