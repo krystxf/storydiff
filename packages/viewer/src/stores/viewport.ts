@@ -24,7 +24,7 @@ import {
   type Size,
 } from '../lib/zoom.ts';
 
-export type ZoomView = { label: string; canZoomIn: boolean; canZoomOut: boolean; isFitOffered: boolean };
+type ZoomView = { label: string; canZoomIn: boolean; canZoomOut: boolean; isFitOffered: boolean };
 export type Axis = 'x' | 'y';
 type Point = { x: number; y: number };
 

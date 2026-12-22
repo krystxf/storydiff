@@ -6,9 +6,9 @@ import type { Item } from '../../../lib/model.ts';
 import type { Size } from '../../../lib/zoom.ts';
 
 /** The changed pixels are painted in this color (Chromatic's green) over the new version. */
-export const HIGHLIGHT = [92, 240, 79] as const;
+const HIGHLIGHT = [92, 240, 79] as const;
 /** Flash alternates the highlight between green and this purple. */
-export const FLASH = [180, 77, 255] as const;
+const FLASH = [180, 77, 255] as const;
 /** Css px: the grid that Focus cuts its clear areas from. */
 const FOCUS_CELL = 16;
 const FOCUS_DIM = 'rgba(14, 15, 22, 0.6)';

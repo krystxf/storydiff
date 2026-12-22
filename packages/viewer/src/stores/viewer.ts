@@ -32,7 +32,7 @@ import { viewport } from './viewport.ts';
 export type Filter = 'all' | 'a11y' | DiffStatus;
 export type CompareMode = '2up' | '1up' | 'swipe' | 'overlay';
 export type Mode = CompareMode | 'single';
-export type ReviewEnd = 'approved' | 'submitted' | 'stopped';
+type ReviewEnd = 'approved' | 'submitted' | 'stopped';
 
 export const MODES = [
   { id: '2up', label: '2 up', tip: 'Before and after side by side' },
@@ -170,7 +170,7 @@ const isMatch = (state: ViewerState, item: Item): boolean =>
   !state.query || `${formatStoryName(item)} ${item.theme}`.toLowerCase().includes(state.query);
 const isInFilter = (state: ViewerState, item: Item): boolean =>
   state.filter === 'all' ? true : state.filter === 'a11y' ? getIssueCount(item) > 0 : item.status === state.filter;
-export const isPassing = (state: ViewerState, item: Item): boolean => isInFilter(state, item) && isMatch(state, item);
+const isPassing = (state: ViewerState, item: Item): boolean => isInFilter(state, item) && isMatch(state, item);
 
 /** One capture per story that passes the filter and the search: the open one, else the one in the current theme, else the first. */
 export const getShown = (state: ViewerState = get()): Item[] => {
@@ -251,7 +251,7 @@ export const hasUndecided = (state: ViewerState): boolean =>
     : model.visual.some((item) => !isDecided(state, item));
 
 /** Stories show rendered wherever there is a snapshot; one whose snapshot failed stays on the screenshots. */
-export const isRendered = (state: ViewerState, item: Item | null): boolean => !!item && hasSnapshots(item, state.mode);
+const isRendered = (state: ViewerState, item: Item | null): boolean => !!item && hasSnapshots(item, state.mode);
 /** A story runs live where it has an id to open it by and a snapshot to size it by (most stories). */
 export const canGoLive = (state: ViewerState, item: Item | null): boolean =>
   !!model.meta.live && !!item?.id && isRendered(state, item) && (item.status !== 'removed' || !!model.meta.live.base);
@@ -288,7 +288,7 @@ const showCapture = (key: string | null): void => {
 export const selectFromList = (key: string): void => showCapture(key);
 
 /** Open a capture from elsewhere (J and K, the command menu, a link): its section opens and its row scrolls into view. */
-export const openCapture = (key: string | null): void => {
+const openCapture = (key: string | null): void => {
   const item = key ? model.byKey.get(key) : undefined;
   const closed = item ? getFolderPaths(getFolders(item.title)).filter((path) => get().collapsed.has(path)) : [];
   if (closed.length) setCollapsedPaths(closed, false);
@@ -385,7 +385,7 @@ const isOpenStory = (item: Item): boolean => {
 };
 
 /** Approve a story in all its themes (in a review) or mark a capture as viewed (in a file), or take that back. */
-export const setViewed = (item: Item | null, isOn: boolean): void => {
+const setViewed = (item: Item | null, isOn: boolean): void => {
   if (!item) return;
   if (get().review) {
     const looks = getStoryLooks(model, item);
