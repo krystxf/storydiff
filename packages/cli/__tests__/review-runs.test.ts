@@ -9,7 +9,7 @@ import { after, before, describe, it } from 'node:test';
 
 import type { Page } from 'playwright';
 
-import { HEAD, ok, reviewSession, run, tempDir, type FixtureStory } from './helpers.ts';
+import { HEAD, ok, reviewSession, root, run, tempDir, type FixtureStory } from './helpers.ts';
 
 type Json = { report: string; reportJson: string; changes: { key: string; images: Record<string, string | undefined> }[] };
 
@@ -76,6 +76,18 @@ describe('a review next to other work in the repository', () => {
     assert.ok(left.includes(running));
     assert.ok(left.includes('mine'), 'not a folder of storydiff');
     assert.equal(left.length, 6, 'those three, the review just run, the running one and the other folder');
+  });
+
+  it('leaves no folder behind when there is nothing in it to read', () => {
+    const before = fs.readdirSync(reviews);
+    const r = run(process.execPath, [path.join(root, 'src', 'cli.ts'), 'HEAD', '--review', '--build-command', 'exit 1'], app);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /The Storybook build failed/);
+    // Making its folder made room for it: the oldest may have gone.
+    assert.deepEqual(
+      fs.readdirSync(reviews).filter((name) => !before.includes(name)),
+      [],
+    );
   });
 
   it('shows the live stories of the build it took the pictures of, not of a later one', async () => {

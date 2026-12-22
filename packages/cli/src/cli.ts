@@ -292,7 +292,9 @@ const env: NodeJS.ProcessEnv = {
 
 /** What to undo before the process ends early (a failure, Ctrl+C), newest last. */
 const cleanups: (() => void)[] = [];
+let hasFailed = false;
 function fail(message: string): never {
+  hasFailed = true;
   console.error(`\nstorydiff: ${message}`);
   for (const undo of cleanups.splice(0).reverse()) undo();
   process.exit(1);
@@ -443,8 +445,9 @@ if (args.review) {
   process.on('exit', () => {
     // Only served while the review runs, and as big as a Storybook build.
     fs.rmSync(headBuild, { recursive: true, force: true });
-    // Stopped before there was a report: nothing to keep.
-    if (!fs.existsSync(path.join(outDir, 'report.json'))) fs.rmSync(runDir, { recursive: true, force: true });
+    // Without a report there is nothing to keep, but for what a failed capture left: the error names its log and screen.
+    const isWorthReading = fs.existsSync(path.join(outDir, 'report.json')) || (hasFailed && fs.existsSync(headDir));
+    if (!isWorthReading) fs.rmSync(runDir, { recursive: true, force: true });
   });
 }
 if (detected.note) console.log(`\n${detected.note}`);
