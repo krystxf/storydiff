@@ -1,0 +1,20 @@
+---
+// GitHub Pages serves this for any address of the site that has no page (dist/404.html), at that
+// address, so every link here starts from the base path.
+import Base from '../layouts/Base.astro';
+import Button from '../components/Button.astro';
+import Hero from '../components/Hero.astro';
+import { BASE_PATH } from '../lib/paths';
+---
+
+<Base title="Page not found | Storydiff" description="There is no page at this address." isIndexed={false}>
+  <Hero title="There is no page here.">
+    The address may be mistyped, or the page has moved. The documentation for each platform is in the menu above.
+    <Fragment slot="actions">
+      <Button href={`${BASE_PATH}/`}>Go to the home page</Button>
+      <Button href={`${BASE_PATH}/docs/web/`} tone="secondary">
+        Read the docs
+      </Button>
+    </Fragment>
+  </Hero>
+</Base>

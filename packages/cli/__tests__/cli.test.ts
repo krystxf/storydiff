@@ -1,7 +1,8 @@
 // The storydiff CLI end to end, on a git repository with the fixture Storybook (base on main,
 // the changes uncommitted on a feature branch), and the npm package it is published as.
 //
-//   npm test        (needs Chromium: npx playwright install chromium)
+//   pnpm --filter storydiff-cli test
+//   (needs Chromium: cd packages/cli && pnpm exec playwright install chromium)
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
