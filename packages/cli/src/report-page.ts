@@ -21,11 +21,11 @@ export function viewerFile(name: ViewerFile): string {
   return fs.readFileSync(path.join(folder, name), 'utf8');
 }
 
-export interface ReportPage {
+export type ReportPage = {
   title: string;
   /** The report's data as JSON. */
   json: string;
-}
+};
 
 /**
  * The report: the viewer's page with its stylesheet, script and data inlined. Replacement functions,

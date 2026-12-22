@@ -14,12 +14,12 @@ import type { PixelRect } from './types.ts';
 
 export type { PixelRect };
 
-export interface Image {
+export type Image = {
   width: number;
   height: number;
   /** RGBA, 4 bytes per pixel. */
   data: Uint8Array;
-}
+};
 
 export type ColorMeasurement =
   | { status: 'measured'; fg: Rgb; bg: Rgb; textPixels: number; backgroundShare: number }

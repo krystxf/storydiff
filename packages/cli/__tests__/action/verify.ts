@@ -21,10 +21,10 @@ async function gh<T>(method: string, url: string): Promise<T> {
   if (!res.ok) throw new Error(`${method} ${url} -> ${res.status} ${await res.text()}`);
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
-interface Comment {
+type Comment = {
   id: number;
   body: string;
-}
+};
 const comments = await gh<Comment[]>('GET', `issues/${pr}/comments?per_page=100`);
 const reportComments = comments.filter((c) => c.body.startsWith('<!-- storydiff-bot'));
 

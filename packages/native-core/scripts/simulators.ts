@@ -1,17 +1,17 @@
 // iOS simulator helpers shared by actions/ios and actions/react-native (capture on a simulator).
 // Dependency-free.
 
-export interface SimDevice {
+export type SimDevice = {
   udid: string;
   name: string;
   state: string;
   isAvailable?: boolean;
-}
+};
 
-export interface Simulator extends SimDevice {
+export type Simulator = {
   /** e.g. com.apple.CoreSimulator.SimRuntime.iOS-18-2 */
   runtime: string;
-}
+} & SimDevice;
 
 /** "com.apple.CoreSimulator.SimRuntime.iOS-18-2" -> [18, 2]; "27.2" -> [27, 2]. */
 export const version = (s: string): number[] => (s.match(/(\d+(?:[-.]\d+)*)$/)?.[1] ?? '0').split(/[-.]/).map(Number);

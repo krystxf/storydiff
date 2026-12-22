@@ -8,20 +8,20 @@ export const APPROVER_ROLES = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 /** GitHub's comment limit, with headroom for the part header and footer. */
 export const COMMENT_LIMIT = 65536 - 1000;
 
-export interface GhComment {
+export type GhComment = {
   id: number;
   body: string;
   html_url: string;
   author_association: string;
   user?: { type?: string; login?: string };
-}
+};
 
 /** The markers that tag the report's comments: part 1 is MARKER, later parts carry their number. */
-export interface Markers {
+export type Markers = {
   marker: string;
   partMarker(n: number): string;
   partRe: RegExp;
-}
+};
 
 export function markers(flavor: Flavor): Markers {
   const marker = `<!-- ${flavor.id}-bot -->`;
@@ -82,7 +82,7 @@ export function paginate(head: string, blocks: string[], footer: string, m: Mark
   });
 }
 
-export interface RenderOptions {
+export type RenderOptions = {
   /** Approved components and stories, already normalized with norm(). */
   approved: Set<string>;
   /** The head commit, shown shortened in the summary line. */
@@ -92,15 +92,15 @@ export interface RenderOptions {
   /** An image file's hosted URL (throws for a missing one outside dry runs). */
   imgUrl(file: string): string;
   limit?: number;
-}
+};
 
-export interface Rendered {
+export type Rendered = {
   /** The comment bodies: the first is the sticky report, the rest its continuations. */
   bodies: string[];
   blocking: boolean;
   /** The commit status description. */
   description: string;
-}
+};
 
 export function renderComment(report: Report, flavor: Flavor, opts: RenderOptions): Rendered {
   const m = markers(flavor);

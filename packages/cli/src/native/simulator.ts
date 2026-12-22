@@ -5,24 +5,24 @@ import type { SimDevice, Simulator, SimulatorsModule } from './shared.ts';
 export const DEFAULT_DEVICE = 'iPhone 18 Pro Max';
 
 /** `xcrun simctl list devices available --json`. */
-export interface SimctlDevices {
+export type SimctlDevices = {
   devices: Record<string, SimDevice[]>;
-}
+};
 
-export interface Device {
+export type Device = {
   name: string;
   udid: string;
   /** "iOS 26.5" */
   os: string;
   runtime: string;
   booted: boolean;
-}
+};
 
-export interface ResolvedDevice {
+export type ResolvedDevice = {
   device: Device;
   /** Set when the default device is not installed and another one was picked. */
   warning?: string;
-}
+};
 
 const UDID = /^[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}$/i;
 const INSTALL = 'Add one in Xcode (Settings > Components for an iOS runtime, Window > Devices and Simulators for a device)';
@@ -163,10 +163,10 @@ export function deviceScale(udid: string): number {
   }
 }
 
-export interface Prepared {
+export type Prepared = {
   /** Clear the status bar and shut the simulator down if this run booted it. */
   restore(): void;
-}
+};
 
 /** Boot the simulator if it is not running and pin its status bar (9:41, full battery and signal). */
 export function prepareDevice(device: Device, sims: SimulatorsModule, log: (message: string) => void): Prepared {

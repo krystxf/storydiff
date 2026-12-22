@@ -2,13 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 
-export interface Story {
+export type Story = {
   id: string;
   title: string;
   name: string;
-}
+};
 
-export interface ManifestEntry extends Story {
+export type ManifestEntry = {
   theme: string;
   file: string | null;
   /** The static snapshot of the rendered story (<basename>.snapshot.json), when one was saved. */
@@ -16,9 +16,9 @@ export interface ManifestEntry extends Story {
   /** What axe-core found in the story (absent when it was not checked or axe failed). */
   a11y?: A11yResults;
   error?: string;
-}
+} & Story;
 
-export interface A11yNode {
+export type A11yNode = {
   /** axe's selector path: one entry per frame, an array for an element inside a shadow root. A React
    *  Native story's: one entry, the element's path from the story root with its text or name. */
   target: (string | string[])[];
@@ -27,24 +27,24 @@ export interface A11yNode {
   /** Where the element is on the screenshot, in its pixels: React Native results only (there is no
    *  DOM snapshot to find the element in, so the report outlines this rectangle). */
   rect?: { x: number; y: number; width: number; height: number };
-}
+};
 
-export interface A11yRule {
+export type A11yRule = {
   id: string;
   impact: string | null;
   help: string;
   helpUrl: string;
   nodes: A11yNode[];
-}
+};
 
-export interface A11yResults {
+export type A11yResults = {
   violations: A11yRule[];
   /** "Needs review": axe could not decide. */
   incomplete: A11yRule[];
-}
+};
 
 /** What capture.ts saves for the report's "Rendered" view. */
-export interface Snapshot {
+export type Snapshot = {
   html: string;
   /** One CSS text block per stylesheet, in document order, with fonts and images inlined. */
   css: string[];
@@ -53,22 +53,22 @@ export interface Snapshot {
   /** CSS pixels (the PNG is 2x). */
   w: number;
   h: number;
-}
+};
 
-export interface DiffSnapshots {
+export type DiffSnapshots = {
   before?: string;
   after?: string;
-}
+};
 
-export interface DiffImages {
+export type DiffImages = {
   before?: string;
   after?: string;
   diff?: string;
-}
+};
 
 export type DiffStatus = 'changed' | 'added' | 'removed' | 'unchanged';
 
-export interface ReportItem extends Story {
+export type ReportItem = {
   theme: string;
   key: string;
   status: DiffStatus;
@@ -84,28 +84,28 @@ export interface ReportItem extends Story {
     /** How many violating elements the base did not have (a rule can be old with a new element). */
     newNodes: number;
   };
-}
+} & Story;
 
-export interface A11yTotals {
+export type A11yTotals = {
   /** Stories (a story and theme each) with at least one violation. */
   stories: number;
   /** Violating elements in all. */
   violations: number;
   /** Violating elements that the base did not have. */
   new: number;
-}
+};
 
 /** The simulator a React Native run captured on. */
-export interface CaptureDevice {
+export type CaptureDevice = {
   name: string;
   /** "iOS 26.5" */
   os: string;
   udid: string;
   /** Screenshot pixels per point. */
   scale: number;
-}
+};
 
-export interface Report {
+export type Report = {
   /** What was captured: a web Storybook in Chromium (also when absent) or React Native stories on a simulator. */
   platform?: 'web' | 'react-native';
   device?: CaptureDevice;
@@ -119,7 +119,7 @@ export interface Report {
   items: ReportItem[];
   minPixels: number;
   threshold: number;
-}
+};
 
 export function readJson<T = unknown>(file: string): T {
   return JSON.parse(fs.readFileSync(file, 'utf8')) as T;
@@ -129,12 +129,12 @@ export function ensureDir(dir: string): void {
   fs.mkdirSync(dir, { recursive: true });
 }
 
-interface StorybookIndexEntry {
+type StorybookIndexEntry = {
   type: string;
   id: string;
   title: string;
   name: string;
-}
+};
 
 // Story names to skip (case-insensitive substring match). Composite stories like
 // "All Variants" duplicate coverage already in the individual variant stories.

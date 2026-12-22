@@ -70,7 +70,7 @@ describe('capture → diff → reports', () => {
     const manifest = JSON.parse(fs.readFileSync(path.join(work, 'shots-base', 'manifest.json'), 'utf8')) as ManifestEntry[];
     for (const m of manifest.filter((e) => e.file)) {
       assert.equal(m.snapshot, m.file!.replace(/\.png$/, '.snapshot.json'));
-      const snap = JSON.parse(fs.readFileSync(path.join(work, 'shots-base', m.snapshot!), 'utf8')) as Snapshot;
+      const snap = JSON.parse(fs.readFileSync(path.join(work, 'shots-base', m.snapshot), 'utf8')) as Snapshot;
       assert.ok(snap.html.length > 0 && snap.css.length > 0, m.id);
       assert.equal(typeof snap.w, 'number');
       assert.equal(typeof snap.h, 'number');
@@ -87,7 +87,7 @@ describe('capture → diff → reports', () => {
       before: 'button--primary__light.before.snapshot.json',
       after: 'button--primary__light.after.snapshot.json',
     });
-    for (const file of Object.values(i.snapshots!)) assert.ok(fs.existsSync(path.join(out, file)), file);
+    for (const file of Object.values(i.snapshots)) assert.ok(fs.existsSync(path.join(out, file)), file);
     assert.deepEqual(item('tooltip--new', 'light').snapshots?.before, undefined);
     assert.ok(item('tooltip--new', 'light').snapshots?.after);
   });
@@ -126,7 +126,7 @@ describe('capture → diff → reports', () => {
     for (const i of same) {
       assert.equal(i.images, undefined, i.key);
       assert.deepEqual(i.snapshots, { after: `${i.key}.after.snapshot.json` }, i.key);
-      assert.ok(fs.existsSync(path.join(out, i.snapshots!.after!)), i.key);
+      assert.ok(fs.existsSync(path.join(out, i.snapshots.after)), i.key);
     }
   });
 
@@ -243,7 +243,7 @@ describe('capture → diff → reports', () => {
   });
 
   describe('HTML report', () => {
-    interface ReportData {
+    type ReportData = {
       meta: { prUrl: string; prLabel: string; sha: string; label: string; approvals: boolean };
       styles: Record<string, string>;
       items: {
@@ -257,7 +257,7 @@ describe('capture → diff → reports', () => {
         a11y?: { violations: { id: string }[]; newViolations: string[] };
       }[];
       a11yTotals?: { stories: number; violations: number; new: number };
-    }
+    };
     const file = path.join(out, 'storydiff-report.html');
     const dataOf = (html: string): ReportData =>
       JSON.parse(html.match(/<script type="application\/json" id="report-data">(.*?)<\/script>/s)![1]) as ReportData;

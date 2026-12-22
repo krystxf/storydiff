@@ -39,12 +39,12 @@ const results = (...violations: ReturnType<typeof rule>[]): NativeA11yResults =>
 const CLOSE = node('Story > RCTView > RCTView#close', { x: 30, y: 60, width: 60, height: 60 });
 const CAPTION = node('Story > RCTView > RCTText "Saved"', { x: 120, y: 150, width: 150, height: 45 });
 
-interface Shot {
+type Shot = {
   id: string;
   /** The color of the band that tells the versions apart. */
   color: number;
   a11y?: NativeA11yResults;
-}
+};
 
 /** A capture folder: one screenshot per story in light, and the manifest with the results. */
 function captures(dir: string, shots: Shot[]): string {

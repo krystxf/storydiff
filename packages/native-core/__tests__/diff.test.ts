@@ -33,7 +33,7 @@ for (const name of Object.keys(FLAVORS) as FlavorName[]) {
         after: `${platform}__button--primary__light.after.png`,
         diff: `${platform}__button--primary__light.diff.png`,
       });
-      for (const f of Object.values(primary.images!)) assert.ok(fs.existsSync(path.join(dir, 'out', f)), f);
+      for (const f of Object.values(primary.images)) assert.ok(fs.existsSync(path.join(dir, 'out', f)), f);
 
       const card = item('card--default', 'dark');
       assert.equal(card.status, 'changed');

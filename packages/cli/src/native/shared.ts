@@ -6,27 +6,27 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export interface SimDevice {
+export type SimDevice = {
   udid: string;
   name: string;
   state: string;
   isAvailable?: boolean;
   deviceTypeIdentifier?: string;
-}
+};
 
-export interface Simulator extends SimDevice {
+export type Simulator = {
   /** e.g. com.apple.CoreSimulator.SimRuntime.iOS-18-2 */
   runtime: string;
-}
+} & SimDevice;
 
 /** What packages/native-core/scripts/simulators exports (its types cannot be imported: it is outside this package). */
-export interface SimulatorsModule {
+export type SimulatorsModule = {
   version(s: string): number[];
   compareVersions(a: number[], b: number[]): number;
   runtimeName(runtime: string): string;
   iosSimulators(devices: Record<string, SimDevice[]>): Simulator[];
   STATUS_BAR_OVERRIDE: readonly string[];
-}
+};
 
 /** The repository root from a checkout (src/native), dist/native in the npm package. */
 function sharedRoot(): string {

@@ -9,24 +9,24 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import type { ReviewState } from './report-data.ts';
 
-export interface Approval {
+export type Approval = {
   key: string;
   at: string;
-}
-export interface Rejection {
+};
+export type Rejection = {
   key: string;
   title: string;
   name: string;
   theme: string;
   reason: string;
   at: string;
-}
-interface ApprovalsFile {
+};
+type ApprovalsFile = {
   version: 1;
   approved: Record<string, Approval>;
   /** The last review run's rejections, for tools to read. Rejections are not carried to the next run. */
   lastRejected?: Rejection[];
-}
+};
 
 /** One file per repository, in the temp folder: <tmp>/storydiff/<12 hex of sha256(repo path)>/approvals.json */
 export function approvalsPath(repoRoot: string): string {
@@ -52,7 +52,7 @@ export function writeApprovals(file: string, approved: Record<string, Approval>,
 }
 
 /** One capture to review: a story in one theme, by what it looks like (`look`). */
-export interface ReviewItem {
+export type ReviewItem = {
   look: string;
   key: string;
   title: string;
@@ -60,7 +60,7 @@ export interface ReviewItem {
   theme: string;
   /** The Storybook id of the story (a review.json from before 0.4 has none: it is read from the key). */
   id?: string;
-}
+};
 export type Ended = 'approved' | 'submitted';
 
 /** A review run starts with no rejections on record. */
@@ -69,30 +69,30 @@ export function resetRejections(file: string): void {
 }
 
 /** A story to decide: every capture of it that changed (one per theme). It is decided as a whole. */
-export interface StoryReview {
+export type StoryReview = {
   id: string;
   title: string;
   name: string;
   /** The themes it changed in, in the order of the captures. */
   themes: string[];
   items: ReviewItem[];
-}
-export interface StoryResults {
+};
+export type StoryResults = {
   /** Every changed capture of the story is approved (at the pixels it has now). */
   approved: StoryReview[];
   /** A capture of the story is rejected. The reason is the story's (each of its captures keeps a copy). */
   rejected: (StoryReview & { reason: string })[];
   /** Neither: never decided, or a theme changed again after the story was approved. */
   undecided: StoryReview[];
-}
-export interface ReviewResult {
+};
+export type ReviewResult = {
   /** Per capture, as approvals are stored. */
   approved: ReviewItem[];
   rejected: { item: ReviewItem; reason: string }[];
   undecided: ReviewItem[];
   /** Per story: what the reviewer decides, and what is counted. */
   stories: StoryResults;
-}
+};
 
 /** The story a capture belongs to: its Storybook id. */
 export const storyId = (i: ReviewItem): string => i.id || (i.key.endsWith(`__${i.theme}`) ? i.key.slice(0, -(i.theme.length + 2)) : i.key);
@@ -172,21 +172,21 @@ export function closingLine(r: ReviewResult): string {
   return '';
 }
 
-interface ReviewOptions {
+type ReviewOptions = {
   html: string;
   items: ReviewItem[];
   token: string;
   file: string;
   port?: number;
-}
-export interface ReviewServer {
+};
+export type ReviewServer = {
   url: string;
   /** Resolves when everything is approved or the reviewer rejected. */
   ended: Promise<Ended>;
   /** Where the review stands right now. */
   result(): ReviewResult;
   close(): Promise<void>;
-}
+};
 
 const MAX_BODY = 16 * 1024;
 const MAX_REASON = 2000;
@@ -461,10 +461,10 @@ const MIME: Record<string, string> = {
 /** Put into a build's iframe.html as it is served: the story's root at the page's top left, as in its snapshot. */
 const LIVE_STYLE = '<style id="storydiff-live">html,body{margin:0!important;padding:0!important}</style>';
 
-export interface StaticServer {
+export type StaticServer = {
   port: number;
   close(): void;
-}
+};
 
 /**
  * Serves a built Storybook at the root of a port of its own on 127.0.0.1, as capture.ts does when it

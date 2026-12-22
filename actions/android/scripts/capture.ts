@@ -322,7 +322,7 @@ const instrumentCode = await run(
     }
     if (inFailure) {
       if (/^\s+at /.test(line) || !line) return;
-      if (/^\S.*(Error|Exception)|^  \S/.test(line)) return say(`  ${line}`);
+      if (/^\S.*(Error|Exception)|^ {2}\S/.test(line)) return say(`  ${line}`);
       inFailure = false;
     }
     if (/^Storydiff: /.test(line)) say(line);

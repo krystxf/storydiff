@@ -254,7 +254,7 @@ async function checkA11y(page: import('playwright').Page): Promise<A11yResults> 
       help: r.help,
       helpUrl: r.helpUrl,
       nodes: r.nodes.slice(0, MAX_NODES_PER_RULE).map((n) => ({
-        target: n.target as (string | string[])[],
+        target: n.target,
         html: n.html.slice(0, 300),
         failureSummary: (n.failureSummary ?? '').slice(0, 600),
       })),

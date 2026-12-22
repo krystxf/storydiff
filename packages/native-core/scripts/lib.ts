@@ -5,66 +5,66 @@ import type { Platform } from './platforms.ts';
 
 export * from './platforms.ts';
 
-export interface Story {
+export type Story = {
   id: string;
   title: string;
   name: string;
-}
+};
 
 /**
  * One line of the manifest.json next to the screenshots: written by the XCTest (ios), by
  * StoryCapture's instrumented test (android) or by react-native's capture.ts.
  */
-export interface ManifestEntry extends Story {
+export type ManifestEntry = {
   platform: Platform;
   theme: string;
   file: string | null;
   error?: string;
   /** react-native: the story's accessibility results (packages/cli/src/native-a11y), when checked. */
   a11y?: A11yResults;
-}
+} & Story;
 
 /** An element a rule found, as the web's axe results have it (A11yNode in packages/cli/src/lib.ts). */
-export interface A11yNode {
+export type A11yNode = {
   target: (string | string[])[];
   html: string;
   failureSummary: string;
   /** Where it is on the screenshot, in its pixels. */
   rect?: { x: number; y: number; width: number; height: number };
-}
+};
 
-export interface A11yRule {
+export type A11yRule = {
   id: string;
   impact: string | null;
   help: string;
   helpUrl: string;
   nodes: A11yNode[];
-}
+};
 
-export interface A11yResults {
+export type A11yResults = {
   violations: A11yRule[];
   /** Needs review: the checks could not decide. */
   incomplete: A11yRule[];
-}
+};
 
-export interface A11yTotals {
+export type A11yTotals = {
   /** Screenshots (a story on a platform, in a theme) with at least one violation. */
   stories: number;
   /** Violating elements. */
   violations: number;
   /** Violating elements the base did not have. */
   new: number;
-}
+};
 
-export interface DiffImages {
+export type DiffImages = {
   before?: string;
   after?: string;
   diff?: string;
-}
+};
 
 export type DiffStatus = 'changed' | 'added' | 'removed' | 'unchanged';
 
-export interface ReportItem extends Story {
+export type ReportItem = {
   platform: Platform;
   theme: string;
   key: string;
@@ -79,9 +79,9 @@ export interface ReportItem extends Story {
     /** How many violating elements the base did not have. */
     newNodes: number;
   };
-}
+} & Story;
 
-export interface Report {
+export type Report = {
   imageUrls?: Record<string, string>;
   totals: Record<DiffStatus, number>;
   /** Present when any screenshot was checked for accessibility (react-native). */
@@ -89,18 +89,18 @@ export interface Report {
   items: ReportItem[];
   minPixels: number;
   threshold: number;
-}
+};
 
-interface StorybookIndexEntry {
+type StorybookIndexEntry = {
   type: string;
   id: string;
   title: string;
   name: string;
-}
+};
 
-export interface StorybookIndex {
+export type StorybookIndex = {
   entries: Record<string, StorybookIndexEntry>;
-}
+};
 
 /**
  * Story names to skip (case-insensitive substring match), from STORYDIFF_IGNORE_STORY_NAMES.

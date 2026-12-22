@@ -9,7 +9,7 @@ import type { Image } from './measure.ts';
 import type { NativeTree } from './types.ts';
 
 /** What capture writes next to the manifest as a11y.json. */
-export interface A11yStatus {
+export type A11yStatus = {
   checked: boolean;
   /** Why no story was checked. */
   reason?: string;
@@ -17,27 +17,27 @@ export interface A11yStatus {
   stories: number;
   /** Median milliseconds per story: asking the app, and checking. */
   ms?: { probe: number; check: number };
-}
+};
 
 export const A11Y_OFF_REASON = 'Accessibility checks were turned off.';
 export const PROBE_MISSING_REASON =
   "The app did not answer storydiff's accessibility probe. Add storydiffA11y from storydiff-cli/react-native " +
   'to the decorators in .rnstorybook/preview (see the README).';
 
-export interface StoryCheck {
+export type StoryCheck = {
   storyId: string;
   /** The screenshot, decoded. */
   screenshot: Image;
-}
+};
 
-export interface NativeA11yRun {
+export type NativeA11yRun = {
   /** Results for the story on screen, or undefined when it could not be checked. */
   check(story: StoryCheck): Promise<NativeA11yResults | undefined>;
   status(): A11yStatus;
   close(): void;
-}
+};
 
-export interface RunOptions {
+export type RunOptions = {
   /** The Storybook channel server, http://127.0.0.1:<port>. */
   channel: string;
   platform: 'ios' | 'android';
@@ -49,7 +49,7 @@ export interface RunOptions {
   timeoutMs?: number;
   /** Connects to the app (tests pass a fake). */
   connect?: (wsUrl: string) => Promise<ProbeClient>;
-}
+};
 
 /** Stories in a row the app may leave unanswered before the checks stop for the pass. */
 const UNANSWERED_LIMIT = 2;
@@ -108,7 +108,7 @@ export function nativeA11yRun(opts: RunOptions): NativeA11yRun {
           return undefined;
         }
         if (!answered && ++unanswered >= UNANSWERED_LIMIT) return stop(PROBE_MISSING_REASON);
-        log(`  ! ${storyId}: accessibility not checked: ${(e as Error).message}`);
+        log(`  ! ${storyId}: accessibility not checked: ${e.message}`);
         return undefined;
       }
       answered = true;

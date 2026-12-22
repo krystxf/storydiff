@@ -42,7 +42,7 @@ const hasProbe = ['tsx', 'ts', 'jsx', 'js'].some((ext) => {
   return fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes('storydiff-cli/react-native');
 });
 
-interface Run {
+type Run = {
   platform: string;
   device: { name: string; os: string; scale: number };
   totals: Record<string, number>;
@@ -50,7 +50,7 @@ interface Run {
   reportJson: string;
   accessibility?: { checked: boolean; reason: string };
   a11y?: { stories: number; violations: number; new: number; issues: { rule: string; isNew: boolean; targets: string[] }[] };
-}
+};
 
 const booted = (): string[] =>
   Object.values(listDevices().devices)
@@ -90,7 +90,7 @@ describe('storydiff on an iOS simulator', { skip: skip ?? false }, () => {
       assert.ok(rects.every((rect) => rect && rect.width > 0 && rect.height > 0 && rect.x >= 0 && rect.y >= 0));
     } else {
       assert.deepEqual(json.accessibility?.checked, false);
-      assert.match(json.accessibility!.reason, /did not answer storydiff's accessibility probe/);
+      assert.match(json.accessibility.reason, /did not answer storydiff's accessibility probe/);
     }
   });
 

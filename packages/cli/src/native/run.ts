@@ -22,14 +22,14 @@ export function nativeA11yNote(out: string, turnedOff: boolean): string | undefi
   }
 }
 
-export interface NativeOptions {
+export type NativeOptions = {
   device?: string;
   os?: string;
   configPath: string;
   startCommand: string;
   /** 0: a free port. */
   wsPort: number;
-}
+};
 
 /** The React Native options from the parsed command line. Throws for a value that cannot be used. */
 export function nativeOptions(args: Record<string, string | boolean>): NativeOptions {
@@ -65,7 +65,7 @@ function freePort(): Promise<number> {
   });
 }
 
-export interface CaptureRun {
+export type CaptureRun = {
   /** The folder of the Expo app (in the working tree or in the base checkout). */
   appDir: string;
   out: string;
@@ -82,7 +82,7 @@ export interface CaptureRun {
   onChild?(child: ChildProcess | null): void;
   /** What the caller undoes when the run ends early; the capture adds its own part while it runs. */
   cleanups?: (() => void)[];
-}
+};
 
 /**
  * Capture every story of the app in `appDir` into `out` (screenshots and manifest.json).

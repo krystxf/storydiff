@@ -232,7 +232,7 @@ describe('native-a11y: text contrast from the screenshot', () => {
     } as const;
     const img = canvas(390, 120, [255, 255, 255]);
     drawText(img, recorded.frame, [0x3c, 0x87, 0xf7], [255, 255, 255]);
-    const r = checkNativeA11y(tree([recorded as NativeTextElement]), img, { scale: SCALE });
+    const r = checkNativeA11y(tree([recorded]), img, { scale: SCALE });
     assert.match(r.violations[0].nodes[0].failureSummary, /^Contrast 3\.49:1 \(text #3c87f7 on #ffffff\)/);
   });
 });

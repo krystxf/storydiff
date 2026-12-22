@@ -24,18 +24,18 @@ export const REQUEST_EVENT = 'storydiff/a11y-request';
 export const RESULT_EVENT = 'storydiff/a11y-result';
 
 /** The bits of React the probe needs (passed in so this file has no imports). */
-export interface ReactLike {
+export type ReactLike = {
   Component: new (props: any) => any;
   createElement: (type: any, props?: any, ...children: any[]) => any;
-}
+};
 
 /** A Storybook channel: `addons.getChannel()`. */
-export interface ChannelLike {
+export type ChannelLike = {
   on(event: string, listener: (...args: any[]) => void): void;
   emit(event: string, ...args: any[]): void;
-}
+};
 
-interface Fiber {
+type Fiber = {
   tag: number;
   type: unknown;
   memoizedProps: any;
@@ -44,7 +44,7 @@ interface Fiber {
   sibling: Fiber | null;
   return: Fiber | null;
   alternate: Fiber | null;
-}
+};
 
 const HOST_ROOT = 3;
 const HOST_COMPONENT = 5;
@@ -183,10 +183,10 @@ function currentFiberOf(instance: any): Fiber | null {
 }
 
 type Unmeasured<T> = T extends unknown ? Omit<T, 'frame'> : never;
-interface Pending {
+type Pending = {
   fiber: Fiber;
   element: Unmeasured<NativeElement>;
-}
+};
 
 /** Walk the story's tree and measure the elements the checks need. */
 export async function collect(instance: any, storyId: string, platform: string): Promise<NativeTree> {
@@ -194,7 +194,7 @@ export async function collect(instance: any, storyId: string, platform: string):
   const pending: Pending[] = [];
   let seq = 0;
 
-  interface Ctx {
+  type Ctx = {
     path: string;
     opacity: number;
     background?: string;
@@ -203,7 +203,7 @@ export async function collect(instance: any, storyId: string, platform: string):
     /** Below an accessible element: iOS does not focus it on its own. */
     inAccessible: boolean;
     disabled: boolean;
-  }
+  };
   const visit = (fiber: Fiber | null, ctx: Ctx) => {
     for (let f = fiber; f; f = f.sibling) {
       if (f.tag !== HOST_COMPONENT) {
@@ -277,7 +277,7 @@ export async function collect(instance: any, storyId: string, platform: string):
   const elements: NativeElement[] = [];
   pending.forEach((p, i) => {
     const frame = frames[i];
-    if (frame) elements.push({ ...p.element, frame } as NativeElement);
+    if (frame) elements.push({ ...p.element, frame });
   });
   return {
     source: 'rn-fiber-probe',

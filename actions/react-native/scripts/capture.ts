@@ -43,7 +43,6 @@ import {
   readPng,
   type A11yResults,
   type ManifestEntry,
-  type Platform,
   type Story,
   type StorybookIndex,
 } from '../../../packages/native-core/scripts/lib.ts';
@@ -89,7 +88,7 @@ try {
 const startCommand = process.env.STORYDIFF_START_COMMAND || `npx expo start --${platform} --localhost --no-dev --minify`;
 
 /** The few device operations capture needs, per platform. */
-interface Driver {
+type Driver = {
   /** Called before Metro starts. */
   prepare(): Promise<void>;
   /** Stop the app and drop anything that would let it skip loading this pass's bundle. */
@@ -102,7 +101,7 @@ interface Driver {
   saveCrashLogs(dir: string, since: number): Promise<string[]>;
   getAppearance(): Promise<string>;
   setAppearance(theme: string): Promise<void>;
-}
+};
 
 function iosDriver(udid: string): Driver {
   const simctl = (...a: string[]) => run('xcrun', ['simctl', ...a], { encoding: 'utf8' });
@@ -382,12 +381,12 @@ async function storyScreenshot(previous: Buffer | null): Promise<Buffer> {
 }
 
 /** What an accessibility check of the story on screen has to work with. */
-interface StoryOnScreen {
+type StoryOnScreen = {
   story: Story;
   theme: string;
   /** The PNG that was just saved for the story, in outDir. */
   file: string;
-}
+};
 
 // The app answers over the Storybook channel when it has storydiff's decorator
 // (packages/cli/src/native-a11y/probe.ts); without it no story gets results, and a11y.json says why.
@@ -504,7 +503,7 @@ try {
       });
       let previous: Buffer | null = null; // the first story is already on screen (appReady)
       for (const story of stories) {
-        const entry = { id: story.id, title: story.title, name: story.name, platform: platform as Platform, theme };
+        const entry = { id: story.id, title: story.title, name: story.name, platform: platform, theme };
         const file = `${safe(story.id)}__${theme}.png`;
         try {
           let rendered = await selectStory(story.id, 15);

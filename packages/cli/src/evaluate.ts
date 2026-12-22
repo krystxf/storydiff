@@ -37,13 +37,13 @@ if (!token || !repo || !pr) {
   process.exit(1);
 }
 
-interface GhComment {
+type GhComment = {
   id: number;
   body: string;
   html_url: string;
   author_association: string;
   user?: { type?: string; login?: string };
-}
+};
 
 const api = 'https://api.github.com';
 const headers: Record<string, string> = {
