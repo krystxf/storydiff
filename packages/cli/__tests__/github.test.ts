@@ -424,6 +424,7 @@ describe('evaluate.ts against the API', () => {
     gh.permissions = { maintainer: 'write' };
     gh.deleteError = 0;
     gh.commentsError = 0;
+    gh.statusError = 0;
   });
 
   it('writes one sticky comment, updates it in place, and sets the status', async () => {
@@ -476,6 +477,28 @@ describe('evaluate.ts against the API', () => {
     assert.equal(res.code, 1);
     assert.equal(gh.statuses.at(-1)!.state, 'error');
     assert.match(gh.statuses.at(-1)!.description, /^report\.json: items\[1\]\.key is /);
+  });
+
+  it('says whether it has set the status: the last step of the action then leaves it as it is', async () => {
+    const output = path.join(tmp, 'output');
+    const says = async (report: Report | string) => {
+      fs.rmSync(output, { force: true });
+      await evaluate(report, { GITHUB_OUTPUT: output }, { ok: false });
+      return fs.existsSync(output) ? fs.readFileSync(output, 'utf8') : '';
+    };
+    assert.equal(await says(reportOf([item({})])), 'status-set=true\n');
+    assert.equal(await says('{}'), 'status-set=true\n', 'an error status too');
+    gh.statusError = 502;
+    assert.equal(await says(reportOf([item({})])), '');
+  });
+
+  it('--record-looks leaves a report it cannot read to the check, which sets the status', async () => {
+    const { json } = BROKEN_REPORTS[0];
+    fs.writeFileSync(reportFile, json);
+    const res = await run('evaluate.ts', { REPORT: reportFile }, { cwd: tmp, args: ['--record-looks'] });
+    assert.equal(res.code, 0, res.stderr);
+    assert.match(res.stdout, /report\.json as it is: Error: report\.json: not valid JSON/);
+    assert.equal(fs.readFileSync(reportFile, 'utf8'), json);
   });
 
   describe('a failure after the report is read does not leave a green status', () => {

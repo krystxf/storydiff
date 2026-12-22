@@ -15,7 +15,7 @@
 // Env: STORYDIFF_FLAVOR (ios, android or react-native), GITHUB_TOKEN, GITHUB_REPOSITORY,
 //      PR_NUMBER                                               (required)
 //      HEAD_SHA (commit the status attaches to; falls back to COMMIT_SHA)
-//      GITHUB_SERVER_URL, GITHUB_API_URL, GITHUB_GRAPHQL_URL, GITHUB_RUN_ID, REPORT, MAX_OPEN,
+//      GITHUB_SERVER_URL, GITHUB_API_URL, GITHUB_GRAPHQL_URL, GITHUB_RUN_ID, GITHUB_OUTPUT, REPORT, MAX_OPEN,
 //      DRY_RUN=1, APPROVALS (dry runs only)
 //      STORYDIFF_DEFAULT_TOKEN=true: GITHUB_TOKEN is the workflow's own token (github-actions[bot])
 //      STORYDIFF_FORK=1: the pull request comes from a fork (the comment warns about it)
@@ -197,6 +197,8 @@ async function setStatus(state: 'success' | 'failure' | 'error', description: st
     target_url,
   });
   console.log(`status=${state} · ${description}`);
+  // The action's last step leaves a status that is set here as it is.
+  if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, 'status-set=true\n');
 }
 
 // DRY_RUN avoids the network; APPROVALS lets a local dry-run simulate approval comments, which

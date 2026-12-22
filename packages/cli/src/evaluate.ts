@@ -23,7 +23,7 @@
 //
 // Env: GITHUB_TOKEN, GITHUB_REPOSITORY, PR_NUMBER            (required)
 //      HEAD_SHA (commit the status attaches to; falls back to COMMIT_SHA)
-//      GITHUB_SERVER_URL, GITHUB_API_URL, GITHUB_GRAPHQL_URL, GITHUB_RUN_ID, REPORT, DRY_RUN=1
+//      GITHUB_SERVER_URL, GITHUB_API_URL, GITHUB_GRAPHQL_URL, GITHUB_RUN_ID, GITHUB_OUTPUT, REPORT, DRY_RUN=1
 //      STORYDIFF_DEFAULT_TOKEN=true: GITHUB_TOKEN is the workflow's own token (github-actions[bot])
 //      STORYDIFF_FORK=1: the pull request comes from a fork (the comment warns about it)
 
@@ -510,7 +510,14 @@ function addLooks(report: CheckedReport, dir: string): number {
 async function main(): Promise<void> {
   const reportPath = process.env.REPORT || '.storydiff/out/report.json';
   if (process.argv.includes('--record-looks')) {
-    const report = parseReport(fs.readFileSync(reportPath, 'utf8'));
+    let report: CheckedReport;
+    try {
+      report = parseReport(fs.readFileSync(reportPath, 'utf8'));
+    } catch (err) {
+      // The next step runs evaluate.ts on this same file: it stops there, and can set the status.
+      console.log(`left ${reportPath} as it is: ${String(err)}`);
+      return;
+    }
     const added = addLooks(report, path.dirname(reportPath));
     fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
     console.log(`recorded the look of ${added} changed stor${added === 1 ? 'y' : 'ies'} in ${reportPath}`);
@@ -667,6 +674,8 @@ async function main(): Promise<void> {
       target_url,
     });
     console.log(`status=${state} · ${description}`);
+    // The action's last step leaves a status that is set here as it is.
+    if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, 'status-set=true\n');
   }
 
   // DRY_RUN avoids the network; APPROVALS lets a local dry-run simulate approval comments, which

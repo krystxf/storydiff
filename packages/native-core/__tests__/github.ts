@@ -47,6 +47,8 @@ export class FakeGitHub {
   permissions: Record<string, string | number> = {};
   /** What reading the comments answers instead of them: an HTTP status, or 0 for the comments. */
   commentsError = 0;
+  /** What setting a commit status answers instead of doing it: an HTTP status, or 0 to set it. */
+  statusError = 0;
   /** What deleting a comment answers instead of doing it: an HTTP status, or 0 to delete. */
   deleteError = 0;
   /** GitHub's clock, in milliseconds: every comment written moves it on by a second. */
@@ -138,6 +140,7 @@ export class FakeGitHub {
       return { status: 200, body: c };
     }
     if ((m = route.match(/^POST \/repos\/[^/]+\/[^/]+\/statuses\/(\w+)$/))) {
+      if (this.statusError) return { status: this.statusError, body: { message: `HTTP ${this.statusError}` } };
       this.statuses.push({ sha: m[1], ...(body as Omit<FakeGitHub['statuses'][number], 'sha'>) });
       return { status: 201, body: {} };
     }
