@@ -5,7 +5,9 @@
 //
 // STORYDIFF_RN_APP is the folder of an Expo app with .rnstorybook, inside a git repository, with its
 // dependencies installed. STORYDIFF_RN_DEVICE names the simulator (default: the CLI's own choice).
-// Without what it needs the test is skipped, and says why.
+// Without what it needs the test is skipped, and says why. When the app's .rnstorybook/preview uses
+// storydiffA11y from storydiff-cli/react-native, the accessibility results are checked too; without
+// it, that the run says nothing was checked.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -34,6 +36,22 @@ async function whyNot(): Promise<string | null> {
 const skip = await whyNot();
 if (skip) console.log(`Skipping the simulator test: ${skip}`);
 
+/** The app includes storydiff's accessibility probe. */
+const hasProbe = ['tsx', 'ts', 'jsx', 'js'].some((ext) => {
+  const file = path.join(appDir, '.rnstorybook', `preview.${ext}`);
+  return fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes('storydiff-cli/react-native');
+});
+
+interface Run {
+  platform: string;
+  device: { name: string; os: string; scale: number };
+  totals: Record<string, number>;
+  report: string;
+  reportJson: string;
+  accessibility?: { checked: boolean; reason: string };
+  a11y?: { stories: number; violations: number; new: number; issues: { rule: string; isNew: boolean; targets: string[] }[] };
+}
+
 const booted = (): string[] =>
   Object.values(listDevices().devices).flat().filter((d) => d.state === 'Booted').map((d) => d.udid).sort();
 
@@ -46,21 +64,41 @@ describe('storydiff on an iOS simulator', { skip: skip ?? false }, () => {
     before = booted();
     const r = cli('--no-cache');
     assert.equal(r.status, 0, r.stderr);
-    const json = JSON.parse(r.stdout) as { platform: string; device: { name: string; os: string; scale: number }; totals: Record<string, number>; report: string; accessibility?: { checked: boolean } };
+    const json = JSON.parse(r.stdout) as Run;
     assert.equal(json.platform, 'react-native');
     assert.match(json.device.os, /^iOS \d+/);
     assert.ok(json.device.scale >= 2);
     const stories = Object.values(json.totals).reduce((a, b) => a + b, 0);
     assert.ok(stories > 0, 'no stories');
     assert.equal(json.totals.added + json.totals.removed, 0, r.stderr); // base and head list the same stories
-    assert.deepEqual(json.accessibility?.checked, false);
     assert.ok(fs.existsSync(json.report));
+    if (hasProbe) {
+      // The app answered: results as for the web, storydiff's own rules, each element on the screenshot.
+      assert.equal(json.accessibility, undefined, r.stderr);
+      assert.ok(json.a11y, 'no accessibility results');
+      assert.equal(json.a11y.new, 0, 'base and head are the same commit: nothing is new');
+      for (const issue of json.a11y.issues) assert.match(issue.rule, /^native-/);
+      const report = JSON.parse(fs.readFileSync(json.reportJson, 'utf8')) as { items: { a11y?: { violations: { nodes: { rect?: { x: number; y: number; width: number; height: number } }[] }[] } }[] };
+      const rects = report.items.flatMap((i) => i.a11y?.violations.flatMap((v) => v.nodes.map((n) => n.rect)) ?? []);
+      assert.ok(rects.every((rect) => rect && rect.width > 0 && rect.height > 0 && rect.x >= 0 && rect.y >= 0));
+    } else {
+      assert.deepEqual(json.accessibility?.checked, false);
+      assert.match(json.accessibility!.reason, /did not answer storydiff's accessibility probe/);
+    }
   });
 
   it('reuses the base screenshots of the same commit and device', () => {
     const r = cli();
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stderr, /Reusing the cached screenshots/);
+  });
+
+  it('says that nothing was checked with --no-a11y', () => {
+    const r = cli('--no-a11y');
+    assert.equal(r.status, 0, r.stderr);
+    const json = JSON.parse(r.stdout) as Run;
+    assert.equal(json.a11y, undefined);
+    assert.deepEqual(json.accessibility, { checked: false, reason: 'Accessibility checks were turned off (--no-a11y).' });
   });
 
   it('leaves the simulators as they were', () => {
