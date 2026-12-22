@@ -44,20 +44,18 @@ jobs:
         if: steps.token.outputs.present == 'true'
         with:
           fetch-depth: 0 # the action checks out the base commit
+      - uses: pnpm/action-setup@v6 # the pnpm of package.json's packageManager
+        if: steps.token.outputs.present == 'true'
       - uses: actions/setup-node@v4
         if: steps.token.outputs.present == 'true'
         with:
           node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: packages/cli/test/react/package-lock.json
-      # The fixture lives outside the workspace, so it is the same Storybook for both commits
-      # whatever the action checks out.
+          cache: pnpm
+      # A copy of the fixture outside the workspace, with its own node_modules (pnpm deploy), so it
+      # is the same Storybook for both commits whatever the action checks out.
       - name: Install the React fixture
         if: steps.token.outputs.present == 'true'
-        run: |
-          cp -R packages/cli/test/react "$RUNNER_TEMP/fixture"
-          cd "$RUNNER_TEMP/fixture"
-          npm ci --no-audit --no-fund
+        run: pnpm --filter storydiff-react-fixture deploy "$RUNNER_TEMP/fixture"
       - uses: ./
         if: steps.token.outputs.present == 'true'
         with:

@@ -19,23 +19,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v6 # the pnpm of package.json's packageManager
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            packages/cli/test/react/package-lock.json
+          cache: pnpm
       - name: Install deps
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' # only Chromium is needed; installed next
-        run: |
-          npm ci --no-audit --no-fund
-          npm ci --no-audit --no-fund --prefix packages/cli/test/react
+        run: pnpm install --frozen-lockfile
       - name: Install Chromium
-        run: bash packages/cli/src/install-chromium.sh
+        working-directory: packages/cli
+        run: bash src/install-chromium.sh
       - name: Type check and build
-        run: npx turbo run typecheck build --filter=@storydiff/github-pages
+        run: pnpm exec turbo run typecheck build --filter=@storydiff/github-pages
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'
         with:

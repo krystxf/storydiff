@@ -25,6 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v6 # the pnpm of package.json's packageManager
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
@@ -53,15 +54,20 @@ jobs:
         if: steps.version.outputs.publish == 'true'
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' # the test step installs Chromium only
-        run: npm ci --no-audit --no-fund
+        run: pnpm install --frozen-lockfile --filter 'storydiff-cli...'
       - name: Type check
         if: steps.version.outputs.publish == 'true'
-        run: npm run typecheck --workspace storydiff-cli
+        run: pnpm --filter storydiff-cli run typecheck
       - name: Test
         if: steps.version.outputs.publish == 'true'
-        run: bash packages/cli/src/install-chromium.sh && npm test --workspace storydiff-cli
-      # The workspace package, not the private repository root. prepack builds packages/cli/dist/,
-      # and "repository.directory" in its package.json points the provenance at packages/cli.
+        working-directory: packages/cli
+        run: bash src/install-chromium.sh && pnpm test
+      # npm packs and publishes the package, not pnpm: npm publish is what npm's trusted publishing
+      # (OIDC) and provenance are made for, and the tarball stays what npm made before the switch
+      # to pnpm (its devDependencies keep "@storydiff/ui": "*"). From packages/cli, the workspace
+      # package, not the private repository root: prepack builds packages/cli/dist/, and
+      # "repository.directory" in its package.json points the provenance at packages/cli.
       - name: Publish
         if: steps.version.outputs.publish == 'true'
-        run: npm publish --workspace storydiff-cli --access public
+        working-directory: packages/cli
+        run: npm publish --access public

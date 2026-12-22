@@ -19,21 +19,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v6 # the pnpm of package.json's packageManager
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: ${{ matrix.action == 'web' && 'package-lock.json' || 'packages/native-core/package-lock.json' }}
+          cache: pnpm
       - name: Install deps
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' # tsc doesn't need browsers
-        # The native actions have no dependencies of their own: only native-core's small lockfile.
-        run: npm ci --no-audit --no-fund ${{ matrix.action != 'web' && '--prefix packages/native-core' || '' }}
+        # The native actions have no dependencies of their own: only native-core's.
+        run: pnpm install --frozen-lockfile --filter ${{ matrix.action == 'web' && '"storydiff-cli..."' || '@storydiff/native-core' }}
       - name: tsc
         run: |
           case "${{ matrix.action }}" in
-            web) npm run typecheck ;;
-            native-core) npm run typecheck --prefix packages/native-core ;;
+            web) pnpm run typecheck ;;
+            native-core) pnpm --filter @storydiff/native-core run typecheck ;;
             *) packages/native-core/node_modules/.bin/tsc -p "${{ matrix.action }}" ;;
           esac
       - name: Check shell script syntax
