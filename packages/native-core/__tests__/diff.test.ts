@@ -268,7 +268,16 @@ test('diff.ts (react-native): accessibility results, and which issues are new', 
   withA11y('head', {
     'button--primary__light': [rule('native-touchable-name', ['close']), rule('native-text-contrast', ['caption'])],
     'badge--new__light': [rule('native-target-size', ['x'])],
+    'button--ghost__light': [rule('native-target-size', ['y'])],
   });
+  // Ghost fails on the base: an error, so its issues are neither counted nor new.
+  const baseFile = path.join(dir, 'captures/ios/base/manifest.json');
+  const baseManifest = JSON.parse(fs.readFileSync(baseFile, 'utf8')) as ManifestEntry[];
+  Object.assign(
+    baseManifest.find((m) => m.id === 'button--ghost' && m.theme === 'light')!,
+    { file: null, a11y: undefined },
+  );
+  fs.writeFileSync(baseFile, JSON.stringify(baseManifest));
   const res = runScript('diff.ts', ['--captures', 'captures', '--out', 'out'], { STORYDIFF_FLAVOR: 'react-native' }, dir);
   assert.equal(res.code, 0, res.stderr);
   const report = JSON.parse(fs.readFileSync(path.join(dir, 'out', 'report.json'), 'utf8')) as Report;
@@ -277,6 +286,8 @@ test('diff.ts (react-native): accessibility results, and which issues are new', 
   assert.equal(item('button--primary').a11y!.newNodes, 1);
   assert.deepEqual(item('badge--new').a11y!.newViolations, ['native-target-size'], 'a new story: all new');
   assert.equal(item('badge--old').a11y!.violations.length, 0, "removed: the base's results");
+  assert.equal(item('button--ghost'), undefined);
+  assert.ok(report.errors!.some((e) => e.id === 'button--ghost' && e.side === 'base'));
   assert.deepEqual(report.a11yTotals, { stories: 2, violations: 3, new: 2 });
   // Without results in the manifests, the report has none either.
   const plain = tempDir();

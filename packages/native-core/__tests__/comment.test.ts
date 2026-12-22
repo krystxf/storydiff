@@ -274,6 +274,10 @@ test('renderComment: a failed capture blocks, whatever is approved', () => {
   assert.match(r.bodies[0], /&lt;img src=x&gt; › Default/);
   assert.match(r.bodies[0], /: @\u2060org\/team &lt;b&gt;\n/);
   assert.doesNotMatch(r.bodies[0], /second line/);
+
+  // A reason is cut after 300 characters.
+  r = render({ ...reportOf([]), errors: [error({ error: 'x'.repeat(301) })] });
+  assert.match(r.bodies[0], /: x{300}\n/);
 });
 
 test('renderComment: the footer names the platforms in the report', () => {
