@@ -138,7 +138,8 @@ export function approvalTargets(body: string): string[] {
     // A note after the name, as the README shows: `approve changes UI/Button    # every variant`.
     // It takes two spaces or a tab before the #, so a title such as "Pages/Issue #12" stays whole.
     line = line.replace(/(?:[ \t]{2,}|\t)#.*$/, '');
-    const match = /^ {0,3}approve\s+changes?\s+(.+?)\s*$/i.exec(line);
+    // One space only: the workflows in the READMEs look for `approve change` in the comment.
+    const match = /^ {0,3}approve changes?\s+(.+?)\s*$/i.exec(line);
     const target = match && norm(match[1]);
     if (target) targets.push(target);
   }
@@ -183,12 +184,13 @@ const LOOKS_ENTRY = /^([0-9a-f]{12}):([0-9a-f]{16}):([0-9a-z]{1,9}|-)$/;
 const LOOKS_CHUNK = 16000;
 
 /**
- * The record that the report's own comments (reportComments()) carry. A story recorded twice was
- * not recorded by this code, which writes each once: it is left out, so its look starts over.
+ * The record that the report's own comments (reportComments()) carry. Two first runs that overlap
+ * each post the report, so a story can be recorded twice: with the same look it keeps the later
+ * time, so an approval in between does not count; with two looks it is left out, and starts over.
  */
 export function readLooks(own: GhComment[]): Looks {
   const looks: Looks = new Map();
-  const twice = new Set<string>();
+  const unclear = new Set<string>();
   for (const c of own) {
     const written = Date.parse(c.updated_at);
     for (const [, entries] of (c.body ?? '').matchAll(LOOKS_LINE)) {
@@ -196,14 +198,22 @@ export function readLooks(own: GhComment[]): Looks {
         const e = LOOKS_ENTRY.exec(entry);
         const since = e && (e[3] === '-' ? written : parseInt(e[3], 36) * 1000);
         if (!e || !Number.isFinite(since)) continue;
-        if (looks.has(e[1])) twice.add(e[1]);
-        looks.set(e[1], { look: e[2], since: since! });
+        const seen = looks.get(e[1]);
+        if (seen && seen.look !== e[2]) unclear.add(e[1]);
+        looks.set(e[1], { look: e[2], since: Math.max(since!, seen?.since ?? 0) });
       }
     }
   }
-  for (const story of twice) looks.delete(story);
+  for (const story of unclear) looks.delete(story);
   return looks;
 }
+
+/**
+ * Whether a comment records a look as shown since the comment was written (`-`). A report has that
+ * for a look to start over: a comment that says so already must be posted again, for a new time.
+ */
+export const startsLooks = (body: string): boolean =>
+  [...body.matchAll(LOOKS_LINE)].some(([, entries]) => entries.split(' ').some((entry) => entry.endsWith(':-')));
 
 /**
  * The record for this report: each changed story with its look, which keeps the time it was
@@ -586,12 +596,17 @@ async function main(): Promise<void> {
     return approvals.filter((a) => writers.has(a.login));
   }
 
-  // Update the report's own comments in place, create missing parts, delete parts no longer needed.
+  // Update the report's own comments in place, create missing parts, and delete the rest: parts no
+  // longer needed, and the other copies of a part, which two overlapping first runs leave.
   async function upsert(parts: string[], own: GhComment[], login: string): Promise<string | undefined> {
     let firstUrl: string | undefined;
+    const kept = new Set<number>();
     for (let n = 1; n <= parts.length; n++) {
       const body = parts[n - 1];
-      const existing = own.find((c) => reportPart(c.body) === n);
+      const oldest = own.find((c) => reportPart(c.body) === n); // the same one for every run
+      // An edit that changes nothing may not move the comment's time: then post it again, and delete this one.
+      const existing = oldest?.body === body && startsLooks(body) ? undefined : oldest;
+      if (existing) kept.add(existing.id);
       if (existing?.body === body) {
         // Unchanged: leave it, so that GitHub keeps its time and no edit event starts another run.
         console.log(`comment ${existing.id} (part ${n}/${parts.length}) is up to date`);
@@ -608,11 +623,14 @@ async function main(): Promise<void> {
       if (n === 1) firstUrl = c.html_url;
     }
     for (const c of own) {
-      const n = reportPart(c.body);
-      if (n > parts.length) {
+      if (kept.has(c.id)) continue;
+      try {
         await gh('DELETE', `${api}/repos/${repo}/issues/comments/${c.id}`);
-        console.log(`deleted stale comment ${c.id} (part ${n})`);
+      } catch (err) {
+        if (!/^DELETE \S+ -> 404 /.test((err as Error).message)) throw err; // 404: another run deleted it
       }
+      const n = reportPart(c.body);
+      console.log(`deleted ${n > parts.length ? 'stale' : 'duplicate'} comment ${c.id} (part ${n})`);
     }
     return firstUrl;
   }

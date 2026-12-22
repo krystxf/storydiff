@@ -429,10 +429,19 @@ describe('storydiff --review', () => {
     try {
       const r = sync('--review', '--port', String(port));
       assert.equal(r.status, 1);
-      assert.match(r.stderr, new RegExp(`port ${port} is in use: pass another --port, or leave it out to take a free one\\.`));
-      assert.doesNotMatch(r.stdout, /127\.0\.0\.1/, 'no review URL');
+      assert.match(r.stderr, new RegExp(`storydiff: port ${port} is in use: pass another --port, or leave it out to take a free one\\.`));
+      assert.doesNotMatch(r.stdout, /Building Storybook/, 'said before the build and the screenshots, which take minutes');
     } finally {
       await new Promise((resolve) => taken.close(resolve));
+    }
+  });
+
+  it('exits 1 for a --port that is not one, before building anything', () => {
+    for (const port of ['70000', '80.5']) {
+      const r = sync('--review', '--port', port);
+      assert.equal(r.status, 1);
+      assert.equal(r.stderr.trim(), `storydiff: --port ${port} is not a port: pass a whole number from 1 to 65535.`);
+      assert.doesNotMatch(r.stdout, /Building Storybook/);
     }
   });
 

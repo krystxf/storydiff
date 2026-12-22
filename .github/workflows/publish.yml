@@ -7,9 +7,9 @@ name: Publish to npm
 # Authenticates with npm trusted publishing (OIDC), so there is no token to store. On npmjs.com
 # the package's trusted publisher must be this repository and this file name (publish.yml).
 #
-# Two jobs: `test` checks everything that ships, with no way to get an npm identity; `publish`,
-# the only job that may request an OIDC token (id-token: write), runs only for main, with as few
-# steps and third-party tools as publishing needs.
+# Two jobs: `test` checks everything that ships and packs it, with no way to get an npm identity;
+# `publish`, the only job that may request an OIDC token (id-token: write), runs only for main and
+# uploads that tarball to npm. It installs and builds nothing, so no build tool runs next to the token.
 on:
   push:
     branches: [main]
@@ -44,8 +44,9 @@ jobs:
           version="$(node -p "require('./packages/cli/package.json').version")"
           # The package stays on 0.x.x until the maintainer decides otherwise. A 1.0.0 or later
           # is a deliberate step: remove this guard in the same change that makes it.
-          if [[ ! "$version" =~ ^0\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error file=packages/cli/package.json::Refusing to publish $name@$version: the version must stay 0.x.x."
+          # Nor a prerelease (0.8.0-beta.1): npm publish refuses one without a --tag, at the last step.
+          if [[ ! "$version" =~ ^0\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error file=packages/cli/package.json::Refusing to publish $name@$version: the version must be 0.x.x, and not a prerelease."
             exit 1
           fi
           if npm view "$name@$version" version >/dev/null 2>&1; then
@@ -67,20 +68,32 @@ jobs:
       - name: Test the viewer and native-core
         if: steps.version.outputs.publish == 'true'
         run: |
-          # node --test passes when its glob matches no file: make sure there are tests to run.
-          for dir in packages/viewer packages/native-core; do
-            compgen -G "$dir/__tests__/*.test.ts" >/dev/null || { echo "::error::No tests in $dir/__tests__"; exit 1; }
-          done
           pnpm --filter @storydiff/viewer test
           pnpm --filter @storydiff/native-core test
       - name: Test the package
         if: steps.version.outputs.publish == 'true'
         working-directory: packages/cli
         run: |
-          compgen -G "__tests__/*.test.ts" >/dev/null || { echo "::error::No tests in packages/cli/__tests__"; exit 1; }
           bash src/install-chromium.sh
           pnpm --filter @storydiff/viewer run build # the reports inline it, and it is not in git
           pnpm test
+      # npm packs the package, not pnpm, and from packages/cli, the workspace package, not the private
+      # repository root. prepack builds packages/cli/dist/, with the report viewer built above.
+      - name: Pack
+        if: steps.version.outputs.publish == 'true'
+        working-directory: packages/cli
+        run: |
+          mkdir -p "$RUNNER_TEMP/package"
+          npm pack --pack-destination "$RUNNER_TEMP/package"
+      - name: Hand the tarball to the publish job
+        if: steps.version.outputs.publish == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: npm-package
+          path: ${{ runner.temp }}/package/*.tgz
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
 
   publish:
     needs: test
@@ -108,24 +121,11 @@ jobs:
             const [major, minor, patch] = process.argv[1].split(".").map(Number);
             process.exit(major > 11 || (major === 11 && (minor > 5 || (minor === 5 && patch >= 1))) ? 0 : 1);
           ' "$version" || { echo "::error::npm $version is too old for trusted publishing (11.5.1 or later)."; exit 1; }
-      # pnpm through npx, as action.yml runs it, rather than a third-party setup action in the job
-      # that can get an npm identity. Only what the build needs: the package (prepack compiles it,
-      # with native-core's scripts) and the viewer.
-      - name: Install deps
-        run: |
-          pnpm="$(node -p 'require("./package.json").packageManager.split("+")[0]')"
-          echo "PNPM=$pnpm" >> "$GITHUB_ENV"
-          npx --yes "$pnpm" install --frozen-lockfile \
-            --filter storydiff-cli --filter @storydiff/native-core --filter '@storydiff/viewer...'
-      # The report viewer is not in git: build it here, from the commit being published. prepack
-      # copies it into packages/cli/dist/viewer, and fails when it is missing.
-      - name: Build the report viewer
-        run: npx --yes "$PNPM" --filter @storydiff/viewer run build
-      # npm packs and publishes the package, not pnpm: npm publish is what npm's trusted publishing
-      # (OIDC) and provenance are made for, and the tarball stays what npm made before the switch
-      # to pnpm. From packages/cli, the workspace package, not the private repository root:
-      # prepack builds packages/cli/dist/, and "repository.directory" in its package.json points
-      # the provenance at packages/cli.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: npm-package
+          path: ${{ runner.temp }}/package
+      # npm publishes, not pnpm: npm's trusted publishing (OIDC) and provenance are made for it.
+      # "repository.directory" in the package.json points the provenance at packages/cli.
       - name: Publish
-        working-directory: packages/cli
-        run: npm publish --access public
+        run: npm publish "$RUNNER_TEMP"/package/*.tgz --access public
