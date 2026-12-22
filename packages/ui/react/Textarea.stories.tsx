@@ -30,6 +30,7 @@ export const LongText: Story = {
 };
 export const Disabled: Story = { args: { disabled: true, defaultValue: 'The button lost its padding.' } };
 export const Invalid: Story = { args: { 'aria-invalid': true } };
+export const InvalidFocused: Story = { args: { 'aria-invalid': true, autoFocus: true } };
 
 export const InADialog: Story = {
   render: (args) => (

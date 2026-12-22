@@ -12,7 +12,7 @@ export const Textarea = ({ className, ...props }: ComponentProps<'textarea'>) =>
       'text-base text-on-surface outline-none placeholder:text-on-surface-variant md:text-sm',
       'focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring',
       'disabled:cursor-not-allowed disabled:opacity-50',
-      'aria-invalid:border-destructive aria-invalid:ring-1 aria-invalid:ring-destructive',
+      'aria-invalid:border-destructive aria-invalid:ring-1 aria-invalid:ring-destructive aria-invalid:focus-visible:ring-2',
       className,
     )}
     {...props}
