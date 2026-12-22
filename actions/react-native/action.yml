@@ -80,8 +80,9 @@ runs:
         MODE: ${{ inputs.mode }}
         PLATFORM: ${{ inputs.platform }}
       run: |
+        # report takes every platform's captures: a platform there is ignored, but must still be one.
         case "$MODE:$PLATFORM" in
-          capture:ios | capture:android | report:*) ;;
+          capture:ios | capture:android | report: | report:ios | report:android) ;;
           *) echo "::error::Set mode to 'capture' (with platform 'ios' or 'android') or 'report'."; exit 1 ;;
         esac
         # The scripts are TypeScript, run through Node's type stripping.
@@ -102,6 +103,8 @@ runs:
     - name: Copy action scripts
       id: action
       shell: bash
+      env:
+        PLATFORM: ${{ inputs.platform }}
       run: |
         dir="$RUNNER_TEMP/storydiff-react-native"
         root="$GITHUB_ACTION_PATH/../.."
@@ -119,7 +122,7 @@ runs:
         echo "core=$dir/packages/native-core/scripts" >> "$GITHUB_OUTPUT"
         # Which action the shared scripts work for: its status context, comment marker and folder.
         echo "STORYDIFF_FLAVOR=react-native" >> "$GITHUB_ENV"
-        echo "label=$([ '${{ inputs.platform }}' = ios ] && echo iOS || echo Android)" >> "$GITHUB_OUTPUT"
+        echo "label=$([ "$PLATFORM" = ios ] && echo iOS || echo Android)" >> "$GITHUB_OUTPUT"
 
     # pixelmatch and pngjs only, from the lockfile: native-core's production dependencies. With the
     # pnpm that package.json pins, run through npx, so the runner's own pnpm (or none), PATH, store
@@ -225,7 +228,9 @@ runs:
       env:
         STATUS_TOKEN: ${{ inputs.github-token }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      run: node "${{ steps.action.outputs.core }}/status.ts" capture-failed "${{ steps.action.outputs.label }}" ".storydiff-rn/captures/${{ inputs.platform }}"
+        LABEL: ${{ steps.action.outputs.label }}
+        PLATFORM: ${{ inputs.platform }}
+      run: node "${{ steps.action.outputs.core }}/status.ts" capture-failed "$LABEL" ".storydiff-rn/captures/$PLATFORM"
 
     # ---- report: diff every platform against its own base, comment, status ----
     # A self-hosted runner keeps the workspace between runs; never mix in an earlier run's captures.
