@@ -16,3 +16,8 @@ packages/cli/dist/
 apps/github-pages/dist/
 apps/github-pages/.astro/
 apps/github-pages/public/demo/
+
+# Local environment files (tokens for running the scripts by hand)
+.env
+.env.*
+!.env.example
