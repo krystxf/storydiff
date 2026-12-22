@@ -284,6 +284,8 @@ function onStopSignals(handler: (signal: StopSignal) => void): () => void {
 let running: ChildProcess | null = null;
 /** Set once a signal is being handled: a child that ends then is not reported as a failure. */
 let isStopping = false;
+/** The React Native capture under way: it stops Metro and Expo Go itself, however long that takes. */
+let nativeCapture: ChildProcess | null = null;
 const isWindows = process.platform === 'win32';
 /**
  * Run a command without blocking the event loop (unlike spawnSync, during which no signal handler
@@ -323,11 +325,22 @@ function signalTree(child: ChildProcess, sig: NodeJS.Signals | 0): boolean {
 }
 /** Give what a signal stops this long to end by itself. */
 const STOP_TIMEOUT_MS = 5000;
+/** Undo what was set up, and exit as a signal does. */
+function exitOnSignal(signal: StopSignal): never {
+  for (const undo of cleanups.splice(0).reverse()) undo();
+  process.exit(SIGNAL_EXIT[signal]);
+}
 /** Stop whatever runs, undo what was set up (the base checkout), and exit as a signal does. */
 async function stopOnSignal(signal: StopSignal): Promise<void> {
   if (isStopping) return;
   isStopping = true;
   console.error(`\nstorydiff: stopped (${signal})`);
+  if (nativeCapture) {
+    // Right when it ends: the run would go on with a capture that is not complete.
+    nativeCapture.once('exit', () => exitOnSignal(signal));
+    nativeCapture.kill('SIGTERM');
+    return;
+  }
   const child = running;
   if (child && signalTree(child, signal)) {
     // The shell can end before the commands it ran: wait for all of them, or they would go on in a
@@ -336,8 +349,7 @@ async function stopOnSignal(signal: StopSignal): Promise<void> {
     while (signalTree(child, 0) && Date.now() < deadline) await sleep(50);
     signalTree(child, 'SIGKILL');
   }
-  for (const undo of cleanups.splice(0).reverse()) undo();
-  process.exit(SIGNAL_EXIT[signal]);
+  exitOnSignal(signal);
 }
 /** Run one of the storydiff scripts; false if it failed. */
 function script(name: string, scriptArgs: string[], extraEnv: NodeJS.ProcessEnv = {}): boolean {
@@ -484,14 +496,14 @@ function webCacheKey(): { key: string; inputs: Record<string, unknown> } {
   return { key: crypto.createHash('sha256').update(JSON.stringify(inputs)).digest('hex').slice(0, 16), inputs };
 }
 
+// From here on a signal must not leave a build running, or the base checkout behind (a full checkout,
+// and an entry in `git worktree list`), or the simulator changed.
+const stopHandling = onStopSignals((signal) => void stopOnSignal(signal));
+
 if (platform === 'web') {
   baseDir = path.join(work, 'cache', `${shortBase}-${safe(themes)}`);
   const cacheKey = webCacheKey();
   const cacheFile = path.join(baseDir, 'cache.json');
-
-  // From here on a Ctrl+C must not leave a build running, or the base checkout behind (a full
-  // checkout, and an entry in `git worktree list`).
-  const stopHandling = onStopSignals((signal) => void stopOnSignal(signal));
 
   // ---- head: the working tree as it is, uncommitted changes included ----
   step(`Building Storybook for your working tree: ${buildCommand}`);
@@ -534,7 +546,6 @@ if (platform === 'web') {
     if (manifest.every((m) => m.file)) fs.writeFileSync(cacheFile, `${JSON.stringify(cacheKey, null, 2)}\n`);
     else console.warn(`Some screenshots of ${shortBase} could not be taken: they are not kept for the next run.`);
   }
-  stopHandling();
 } else {
   // ---- React Native: Expo Go on an iPhone simulator ----
   const problem = simulatorProblem();
@@ -559,23 +570,8 @@ if (platform === 'web') {
   baseDir = path.join(work, 'cache', nativeCacheName(shortBase, themes, picked));
 
   let prepared: Prepared | undefined;
-  let child: ChildProcess | null = null;
   const restoreDevice = (): void => prepared?.restore();
   cleanups.push(restoreDevice);
-  // Ctrl+C: stop the capture (it stops Metro and Expo Go), then put the simulator back and remove the base checkout.
-  const interrupted = (signal: StopSignal): void => {
-    // --base-install, before the capture of the base. Its shell can be gone while the rest still stops.
-    if (running || isStopping) return void stopOnSignal(signal);
-    const done = (): never => {
-      for (const undo of cleanups.splice(0).reverse()) undo();
-      process.exit(SIGNAL_EXIT[signal]);
-    };
-    if (!child) done();
-    child!.once('exit', done);
-    child!.kill('SIGTERM');
-  };
-  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
-  for (const sig of signals) process.on(sig, interrupted);
 
   /** The stories captured into `out`, and whether every one of them was (only then may a base be cached). */
   const captureSide = async (dir: string, out: string, what: string): Promise<{ entries: ManifestEntry[]; complete: boolean }> => {
@@ -591,7 +587,7 @@ if (platform === 'web') {
       // The capture process does not get the terminal's Ctrl+C (it runs detached): it is stopped from here.
       stdio: ['ignore', args.json ? 2 : 'inherit', args.json ? 2 : 'inherit'],
       onChild: (c) => {
-        child = c;
+        nativeCapture = c;
       },
       cleanups,
     });
@@ -643,7 +639,6 @@ if (platform === 'web') {
       });
     }
   } finally {
-    for (const sig of signals) process.removeListener(sig, interrupted);
     if (cleanups.includes(restoreDevice)) cleanups.splice(cleanups.indexOf(restoreDevice), 1);
     restoreDevice();
   }
@@ -651,6 +646,8 @@ if (platform === 'web') {
   a11yNote = nativeA11yNote(headDir, Boolean(args['no-a11y']));
   if (a11yNote && !args['no-a11y']) console.warn(`\n! Accessibility not checked: ${a11yNote}`);
 }
+
+stopHandling();
 
 // ---- diff + report ----
 step('Comparing');
