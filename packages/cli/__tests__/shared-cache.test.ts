@@ -273,6 +273,15 @@ describe('the size of the cache', () => {
     assert.deepEqual(fs.readdirSync(cache).toSorted(), ['a', 'b']);
   });
 
+  it('does not count what was removed', () => {
+    const cache = cacheWith('one large', ['small', 'large', 'own']);
+    fs.writeFileSync(path.join(cache, 'large', 'b.png'), 'x'.repeat(500));
+    const used = new Date(2026, 0, 1, 1); // the write is no use
+    fs.utimesSync(path.join(cache, 'large'), used, used);
+    assert.equal(trimCache(cache, { used: path.join(cache, 'own'), maxBytes: 200 }).freed, 600);
+    assert.deepEqual(fs.readdirSync(cache).toSorted(), ['own', 'small']);
+  });
+
   it('may be more for the screenshots of this run alone', () => {
     const cache = cacheWith('small', ['a', 'b']);
     assert.equal(trimCache(cache, { used: path.join(cache, 'a'), maxBytes: 10 }).freed, 100);

@@ -490,6 +490,8 @@ try {
 // Now, not after the builds: they are checked again just before anything in them is removed.
 for (const dir of [lastHead, outDir, ...(platform === 'web' ? [] : [nativeBase])]) ownFolder(() => checkFolder(dir));
 ownFolder(() => checkCache(cacheFolder));
+if (path.relative(cacheFolder, work).split(path.sep)[0] !== '..' && !path.isAbsolute(path.relative(cacheFolder, work)))
+  fail(`--out ${work} is in the cache of base screenshots (${cacheFolder}), whose oldest folders are removed. Pass another folder.`);
 // From here on a signal must not leave anything behind: this run's folder, a build that runs, the base
 // checkout (a full one, and an entry in `git worktree list`), or the simulator changed.
 const stopHandling = onStopSignals((signal) => void stopOnSignal(signal));

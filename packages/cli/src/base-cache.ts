@@ -100,10 +100,12 @@ export function trimCache(cache: string, { used, maxBytes }: { used: string; max
   const now = new Date();
   if (isEntry(used)) fs.utimesSync(used, now, now);
   const { entries, left } = entriesOf(cache);
-  let [total, freed] = [0, 0];
+  let [kept, freed] = [0, 0];
   for (const { dir, bytes } of entries.toSorted((a, b) => b.used - a.used)) {
-    total += bytes;
-    if (total <= maxBytes || dir === used) continue;
+    if (dir === used || kept + bytes <= maxBytes) {
+      kept += bytes;
+      continue;
+    }
     removeEntry(dir);
     freed += bytes;
   }
