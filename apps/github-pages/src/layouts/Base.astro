@@ -23,7 +23,7 @@ const footLink = 'inline-flex items-center gap-2';
 const footIcon = 'size-4.5 fill-current';
 // A segment of the nav: rounded at the ends of the row, a pill when current, squarer when pressed.
 const navLink =
-  'inline-flex h-11 items-center rounded-sm bg-surface-high px-4.5 text-note font-medium text-on-surface-variant no-underline first:rounded-s-[22px] last:rounded-e-[22px] hover:bg-surface-highest hover:text-on-surface current:rounded-[22px] current:bg-primary current:font-semibold current:text-on-primary active:rounded-xs active:current:rounded-xs max-[640px]:h-10 max-[640px]:px-3.25 max-[640px]:text-small motion-safe:transition-morph';
+  'inline-flex h-11 items-center rounded-sm bg-surface-high px-4.5 text-note font-medium text-on-surface-variant no-underline first:rounded-s-[22px] last:rounded-e-[22px] hover:bg-surface-highest hover:text-on-surface current:rounded-[22px] current:bg-primary current:font-semibold current:text-on-primary active:rounded-xs active:current:rounded-xs max-sm:h-10 max-sm:px-3.25 max-sm:text-small motion-safe:transition-morph';
 ---
 
 <!doctype html>
@@ -59,9 +59,9 @@ const navLink =
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@700&text=storydiff&display=swap">
   </head>
-  <body class="text-body text-on-surface antialiased max-[640px]:text-body-narrow">
+  <body class="text-body text-on-surface antialiased max-sm:text-body-narrow">
     <div class="mx-auto w-[min(1180px,100%_-_32px)]">
-      <header class="flex items-center gap-2 py-4 max-[640px]:flex-wrap">
+      <header class="flex items-center gap-2 py-4 max-sm:flex-wrap">
         <a class="group mr-auto inline-flex items-center gap-2.5 font-brand text-wordmark font-bold text-inherit no-underline" href={`${base}/`}><span class="shape [--size:26px] [--shape:var(--shape-cookie)] group-hover:[--shape:var(--shape-clover)] group-hover:rotate-90" aria-hidden="true"></span>storydiff</a>
         <nav aria-label="Documentation" class="flex flex-wrap gap-0.75">
           {docs.map((d) => (
