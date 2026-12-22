@@ -89,8 +89,8 @@ function patternOf(pattern: string): Pattern {
   const last = segments.pop() ?? '';
   // `**` stands for any number of directories, none included.
   const directories = segments.map((segment) => (segment === '**' ? MANY : nameOf(segment)));
-  // `dir/` and `dir/**` own everything inside.
-  if (last === '' || last === '**') return [...directories, [MANY], MANY];
+  // `dir/` owns everything inside, as `dir/**` does.
+  if (last === '') return [...directories, [MANY], MANY];
   // `docs/*` owns the files of docs/, not those further down (a `*` alone matches at any depth).
   // Any other name can be a directory, and owns what is in it.
   return last === '*' ? [...directories, [MANY]] : [...directories, nameOf(last), MANY];
@@ -121,7 +121,7 @@ function isReadable(pattern: string): boolean {
 const widened = (pattern: string): string =>
   pattern
     .split('/')
-    .map((segment) => (!READABLE.test(segment) || /[[\]]|\*\*\*|^!$/.test(segment) ? '**' : segment))
+    .map((segment) => (!READABLE.test(segment) || /\*\*\*|^!$/.test(segment) ? '**' : segment))
     .join('/');
 
 /** The rule of a line; none for an empty line and a comment. */
