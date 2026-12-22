@@ -1,14 +1,9 @@
 {
-  // Type-check only. shapes.ts runs as it is in Node (type stripping) and in Vite (the website
-  // and the report viewer), so its syntax must be erasable (erasableSyntaxOnly, in the shared
-  // config).
-  "extends": "@storydiff/typescript-config/node.json",
-  "compilerOptions": {
-    // No DOM and no Node types: it runs in both.
-    "lib": ["ES2023"],
-    "types": [],
-    "verbatimModuleSyntax": true,
-    "isolatedModules": true
-  },
-  "include": ["shapes.ts"]
+  // Type-check only. What uses the package compiles it from source: Vite (the viewer, the website, the
+  // Storybook), and Node, which runs shapes.ts by stripping its types, so the syntax must be erasable
+  // (erasableSyntaxOnly, in the shared config).
+  "extends": "@storydiff/typescript-config/react.json",
+  "include": ["shapes.ts", "react"],
+  // The stories are checked with the Storybook that shows them (apps/storybook).
+  "exclude": ["**/*.stories.tsx"]
 }

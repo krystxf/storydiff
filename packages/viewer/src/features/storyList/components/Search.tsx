@@ -1,4 +1,5 @@
 import type { ChangeEvent } from 'react';
+import { Kbd } from '@storydiff/ui/react';
 import { Tip } from '../../../components/Tip.tsx';
 import { IS_MAC } from '../../../lib/keyEvents.ts';
 import { useViewer } from '../../../hooks/useViewer.ts';
@@ -37,7 +38,7 @@ export const Search = () => {
           aria-keyshortcuts={IS_MAC ? 'Meta+K' : 'Control+K'}
           onClick={handleOpenPalette}
         >
-          <kbd id="palette-key">{PALETTE_KEY}</kbd>
+          <Kbd id="palette-key">{PALETTE_KEY}</Kbd>
         </button>
       </Tip>
     </div>

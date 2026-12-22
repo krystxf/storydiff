@@ -1,6 +1,6 @@
 ---
 // A step of the review: its number on a blob of three, five or eight edges, a title and the text.
-import Shape from './Shape.astro';
+import { cn, Shape } from '@storydiff/ui/react';
 
 type Props = {
   number: number;
@@ -16,10 +16,10 @@ const isTriangle = badgeShape === 'threeSided';
 <li class="rounded-xl bg-surface p-6">
   <Shape
     shape={badgeShape}
-    class:list={[
+    className={cn(
       'mb-5 grid size-15 place-items-center bg-tertiary-container text-badge font-bold text-on-tertiary-container',
       isTriangle && 'pt-2',
-    ]}
+    )}
   >
     {number}
   </Shape>

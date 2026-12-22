@@ -1,4 +1,4 @@
-import { MenuIcon } from '../../../components/Icons.tsx';
+import { IconButton, MenuIcon } from '@storydiff/ui/react';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { setListOpen } from '../../../stores/viewer.ts';
 import { Pager } from './Pager.tsx';
@@ -11,16 +11,15 @@ export const StoryHeader = () => {
   const handleToggleList = (): void => setListOpen(!isListOpen);
   return (
     <header className="detail-head">
-      <button
-        type="button"
-        className="icon-button only-narrow"
+      <IconButton
+        className="only-narrow"
         id="show-list"
         aria-label="Show the story list"
         aria-expanded={isListOpen}
         onClick={handleToggleList}
       >
         <MenuIcon />
-      </button>
+      </IconButton>
       <div className="detail-title">
         <StoryTitle />
         <StoryFacts />

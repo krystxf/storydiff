@@ -15,10 +15,10 @@ const config = {
     // Code samples in the docs stay as written: they are for people to read and copy (aligned
     // comments, the quotes the tool's own docs use), and the website renders them as they are.
     { files: ['*.md'], options: { embeddedLanguageFormatting: 'off' } },
-    // The report viewer's Tailwind classes, in Tailwind's order (in className and in cn()/cva()),
+    // The Tailwind classes of the report viewer and the shared components, in Tailwind's order (in className and in cn()/cva()),
     // read from the viewer's own theme. Not for the website: its .astro classes are not sorted.
     {
-      files: ['packages/viewer/src/**/*.{ts,tsx}'],
+      files: ['packages/viewer/src/**/*.{ts,tsx}', 'packages/ui/react/**/*.{ts,tsx}'],
       options: {
         sortTailwindcss: { stylesheet: './packages/viewer/src/app/styles.css', functions: ['cn', 'cva'] },
       },

@@ -1,4 +1,4 @@
-import { Shape } from '../../../components/Shape.tsx';
+import { Shape } from '@storydiff/ui/react';
 import { formatNumber } from '../../../lib/format.ts';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { getModel } from '../../../stores/viewer.ts';

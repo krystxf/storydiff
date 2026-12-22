@@ -1,4 +1,4 @@
-import { ChevronLeftIcon, ChevronRightIcon } from '../../../components/Icons.tsx';
+import { ChevronLeftIcon, ChevronRightIcon, IconButton } from '@storydiff/ui/react';
 import { Tip } from '../../../components/Tip.tsx';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { getShown, stepStory, type ViewerState } from '../../../stores/viewer.ts';
@@ -21,21 +21,14 @@ export const Pager = () => {
         {at < 0 ? '' : `${at + 1} of ${total}`}
       </span>
       <Tip tip="Previous story" shortcut="prev">
-        <button type="button" className="icon-button" id="prev" aria-label="Previous story" disabled={at <= 0} onClick={handlePrevious}>
+        <IconButton id="prev" aria-label="Previous story" disabled={at <= 0} onClick={handlePrevious}>
           <ChevronLeftIcon />
-        </button>
+        </IconButton>
       </Tip>
       <Tip tip="Next story" shortcut="next">
-        <button
-          type="button"
-          className="icon-button"
-          id="next"
-          aria-label="Next story"
-          disabled={at < 0 || at >= total - 1}
-          onClick={handleNext}
-        >
+        <IconButton id="next" aria-label="Next story" disabled={at < 0 || at >= total - 1} onClick={handleNext}>
           <ChevronRightIcon />
-        </button>
+        </IconButton>
       </Tip>
     </div>
   );
