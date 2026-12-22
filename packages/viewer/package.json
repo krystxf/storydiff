@@ -8,7 +8,7 @@
     "build": "vite build",
     "dev": "node --disable-warning=ExperimentalWarning scripts/dev.ts",
     "typecheck": "tsc",
-    "test": "node ../../scripts/test.mjs"
+    "test": "node --disable-warning=ExperimentalWarning --test \"__tests__/*.test.ts\""
   },
   "devDependencies": {
     "@radix-ui/react-dialog": "^1.3.6",

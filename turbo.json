@@ -4,9 +4,7 @@
     "typecheck": {
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/typescript-config/*.json"]
     },
-    "test": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/test.mjs"]
-    },
+    "test": {},
     "build": {
       "dependsOn": ["demo"],
       "outputs": ["dist/**", ".astro/**"]
@@ -27,7 +25,7 @@
       ]
     },
     "@storydiff/viewer#test": {
-      "inputs": ["src/**", "__tests__/**", "package.json", "$TURBO_ROOT$/scripts/test.mjs"]
+      "inputs": ["src/**", "__tests__/**", "package.json"]
     },
     "@storydiff/viewer#build": {
       "inputs": [
@@ -56,11 +54,10 @@
       "inputs": [
         "src/**",
         "viewer/**",
-        "__tests__/**/*.ts",
+        "__tests__/*.ts",
         "__tests__/fixture/**",
         "tsconfig*.json",
         "package.json",
-        "$TURBO_ROOT$/scripts/test.mjs",
         "$TURBO_ROOT$/packages/typescript-config/*.json",
         "$TURBO_ROOT$/packages/ui/shapes.ts",
         "$TURBO_ROOT$/actions/react-native/scripts/**",
