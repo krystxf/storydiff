@@ -87,12 +87,12 @@ jobs:
       pull-requests: write # upsert the sticky comment
       statuses: write      # set the blocking commit status
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0              # needed to build the base commit
           persist-credentials: false  # nothing pushes: keep the token out of .git/config
       - uses: pnpm/action-setup@v4 # your toolchain (or setup-node alone for npm/yarn)
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24         # >= 24 (or >= 22.18) for native TS type stripping
           cache: pnpm
@@ -162,7 +162,7 @@ Your working tree is compared with the commit it forked from that branch, like a
 The first run downloads Chromium. Add `.storydiff/` to your `.gitignore`.
 
 The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on npm; installed
-(`npm i -D storydiff-cli`), the command is `storydiff`.
+(`npm i -D storydiff-cli`), the command is `storydiff`. It needs Node 22.12 or newer.
 
 | Option                        | Default               | Description                                                                                                                                                                                  |
 | ----------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -595,8 +595,7 @@ they can be shown. Asking the app and checking take about 100 ms per screenshot.
 
 Without the decorator the app does not answer: after two stories storydiff stops asking, and the
 output, `--json` and the report (a story's panel reads "Accessibility was not checked", with the
-reason) say so rather than showing zero issues. The checks need Node 22 or newer (for its
-WebSocket).
+reason) say so rather than showing zero issues.
 
 ## Inputs
 

@@ -40,8 +40,10 @@ function fiberOf(node: Node | string, parent: Fiber): Fiber {
     tag: isHost ? 5 : 0,
     type: node.type,
     memoizedProps: props,
-    // A Paper host instance measures itself; React Native passes x, y, width, height.
-    stateNode: isHost ? { measureInWindow: (cb: (...xywh: number[]) => void) => cb(...Object.values(frame ?? FRAME)) } : null,
+    // A Paper host instance measures itself, Fabric's manager measures its node; React Native passes x, y, width, height.
+    stateNode: isHost
+      ? { node: frame ?? FRAME, measureInWindow: (cb: (...xywh: number[]) => void) => cb(...Object.values(frame ?? FRAME)) }
+      : null,
     child: null,
     sibling: null,
     return: parent,
@@ -227,6 +229,19 @@ describe('native-a11y probe: the fiber walk', () => {
     ]);
     assert.equal(els.length, 1);
     assert.deepEqual([els[0].kind, els[0].frame], ['image', { x: 1, y: 2, width: 40, height: 40 }]);
+  });
+
+  it("measures through Fabric's manager in an app that has one", async (t) => {
+    const nativeFabricUIManager = {
+      top: 50,
+      measureInWindow(node: NativeFrame, done: (...xywh: number[]) => void) {
+        done(node.x, node.y + this.top, node.width, node.height);
+      },
+    };
+    Object.assign(globalThis, { nativeFabricUIManager });
+    t.after(() => Reflect.deleteProperty(globalThis, 'nativeFabricUIManager'));
+    const [text] = await elementsOf(h('RCTText', { frame: { x: 1, y: 2, width: 30, height: 4 } }, 'Hi'));
+    assert.deepEqual(text.frame, { x: 1, y: 52, width: 30, height: 4 });
   });
 
   it('carries disabled state and hitSlop', async () => {
