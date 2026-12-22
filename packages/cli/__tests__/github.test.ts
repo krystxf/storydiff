@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, beforeEach, describe, it } from 'node:test';
 
+import { HOSTILE_COMMENTS, inFiveSeconds } from '../../native-core/__tests__/hostile-comments.ts';
 import { BROKEN_REPORTS } from '../../native-core/__tests__/reports.ts';
 import {
   approvalCheck,
@@ -226,6 +227,15 @@ describe('evaluate.ts: the pure half', () => {
       'pages/issue #13',
       'ui/tag #1 # one space: part of the name',
     ]);
+  });
+
+  describe('a comment of any shape is read in linear time', () => {
+    for (const [name, body] of Object.entries(HOSTILE_COMMENTS)) {
+      it(name, () => {
+        const comments = [comment(body), comment(`<!-- storydiff-bot -->\n${body}`)];
+        inFiveSeconds(() => [parseApprovals(comments), readLooks(reportComments(comments, 'dev'))]);
+      });
+    }
   });
 
   it('canApprove: write access or more (maintain counts as write; triage as read)', () => {

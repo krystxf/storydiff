@@ -21,6 +21,7 @@ import {
 import type { CaptureError, Report, ReportItem } from '../scripts/lib.ts';
 import { FLAVORS } from '../scripts/platforms.ts';
 import { runScript, tempDir, writeScenario } from './helpers.ts';
+import { HOSTILE_COMMENTS, inFiveSeconds } from './hostile-comments.ts';
 
 const ios = FLAVORS.ios;
 const m = markers(ios);
@@ -147,6 +148,13 @@ test('approvalTargets: a note after two spaces or a tab is not part of the name'
     'ui/tag #1 # one space: part of the name',
   ]);
 });
+
+for (const [name, body] of Object.entries(HOSTILE_COMMENTS)) {
+  test(`a comment of any shape is read in linear time: ${name}`, () => {
+    const comments = [comment(body), comment(`${m.marker}\n${body}`)];
+    inFiveSeconds(() => [parseApprovals(comments), readLooks(reportComments(comments, m, 'dev'))]);
+  });
+}
 
 test('canApprove: write access or more (maintain counts as write; triage as read)', () => {
   assert.deepEqual(['admin', 'write', 'read', 'none', '', undefined].map(canApprove), [true, true, false, false, false, false]);
