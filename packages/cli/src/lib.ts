@@ -237,6 +237,18 @@ export function themesProblem(list: string): string | null {
   return `theme ${JSON.stringify(bad)} cannot be used: a theme name has letters, digits, - and _ only (for example ${bad.replace(/[^A-Za-z0-9_-]+/g, '-')})`;
 }
 
+/** Directories named node_modules in the repo, outside other node_modules, relative to `root`. */
+export function findNodeModules(root: string, rel = '', depth = 0): string[] {
+  const found: string[] = [];
+  for (const e of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
+    if (!e.isDirectory() && !e.isSymbolicLink()) continue;
+    const p = path.join(rel, e.name);
+    if (e.name === 'node_modules') found.push(p);
+    else if (e.isDirectory() && !e.name.startsWith('.') && depth < 4) found.push(...findNodeModules(root, p, depth + 1));
+  }
+  return found;
+}
+
 /** Filesystem/URL-safe slug. */
 export function safe(s: string): string {
   return String(s).replace(/[^a-zA-Z0-9._-]/g, '-');

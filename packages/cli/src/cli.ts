@@ -12,7 +12,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { chromium } from 'playwright';
 import crypto from 'node:crypto';
-import { minDiffPixelsOf, safe, themesProblem, thresholdOf, type ManifestEntry, type Report } from './lib.ts';
+import { findNodeModules, minDiffPixelsOf, safe, themesProblem, thresholdOf, type ManifestEntry, type Report } from './lib.ts';
 import { choosePlatform, type Detected } from './native/platform.ts';
 import { captureNative, nativeA11yNote, nativeOptions, NATIVE_THRESHOLD, type NativeOptions } from './native/run.ts';
 import { loadSimulators } from './native/shared.ts';
@@ -341,18 +341,6 @@ async function capture(staticPath: string, out: string): Promise<void> {
     fail('Taking screenshots failed (see above).');
   }
   if (!ok) console.warn('Some stories could not be captured (see above): the report lists them as errors, not as changes.');
-}
-
-/** Directories named node_modules in the repo, outside other node_modules, relative to `root`. */
-function findNodeModules(root: string, rel = '', depth = 0): string[] {
-  const found: string[] = [];
-  for (const e of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
-    if (!e.isDirectory() && !e.isSymbolicLink()) continue;
-    const p = path.join(rel, e.name);
-    if (e.name === 'node_modules') found.push(p);
-    else if (e.isDirectory() && !e.name.startsWith('.') && depth < 4) found.push(...findNodeModules(root, p, depth + 1));
-  }
-  return found;
 }
 
 // ---- resolve what to compare ----
