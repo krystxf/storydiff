@@ -17,7 +17,8 @@
     "prepare": "[ -e .git ] && git config core.hooksPath .husky || true",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "lint": "oxlint",
+    "lint": "oxlint --format default",
+    "lint:fix": "oxlint --format default --fix",
     "knip": "knip"
   },
   "devDependencies": {

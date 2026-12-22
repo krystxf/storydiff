@@ -62,6 +62,7 @@ const LiveFrame = ({ item, name, snapshot, liveUrl, opacity }: Props & { snapsho
     <iframe
       ref={frameRef}
       className={`layer-${name} live`}
+      // oxlint-disable-next-line react/iframe-missing-sandbox -- a live story needs both, and it is on another origin than this page.
       sandbox="allow-scripts allow-same-origin allow-forms"
       scrolling="no"
       src={liveUrl}

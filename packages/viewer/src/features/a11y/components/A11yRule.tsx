@@ -60,6 +60,7 @@ export const A11yRule = ({ rule, isNew }: Props) => {
         </a>
       </div>
       {rule.nodes.map((node, n) => (
+        // oxlint-disable-next-line react/no-array-index-key -- the elements of a report never change.
         <A11yNodeDetails key={n} node={node} />
       ))}
     </section>
