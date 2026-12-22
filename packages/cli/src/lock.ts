@@ -72,17 +72,20 @@ export function takeLock(name: string, { pid = process.pid, isRunning = pidRuns 
     release();
     throw new Error(`The lock file ${file} cannot be written: ${(e as Error).message}`, { cause: e });
   }
-  for (const entry of fs.readdirSync(folder)) {
+  const others = fs.readdirSync(folder).flatMap((entry) => {
     const other = entry.startsWith(prefix) ? Number(/^(\d+)\.lock$/.exec(entry.slice(prefix.length))?.[1]) : NaN;
-    if (Number.isNaN(other) || other === pid) continue;
+    if (Number.isNaN(other) || other === pid) return [];
     const theirs = path.join(folder, entry);
     const started = startOf(theirs);
-    if (!started) continue; // gone meanwhile
-    if (isRunning(other) && !startedAfter(other, started)) {
+    return started ? [{ pid: other, started, file: theirs }] : []; // gone meanwhile
+  });
+  // The oldest first: a run that only tries writes its file anew each time, one that has the lock does not.
+  for (const other of others.toSorted((a, b) => Date.parse(a.started) - Date.parse(b.started))) {
+    if (isRunning(other.pid) && !startedAfter(other.pid, other.started)) {
       release();
-      return { pid: other, started, file: theirs };
+      return other;
     }
-    removeLock(theirs);
+    removeLock(other.file);
   }
   return release;
 }

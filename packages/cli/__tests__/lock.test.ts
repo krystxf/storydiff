@@ -56,6 +56,22 @@ describe('a lock', () => {
     );
   });
 
+  it('names the run that has it, not one that only waits too', () => {
+    const name = path.join(tmp, 'busy');
+    const isRunning = (): boolean => true;
+    // Whatever their order in the folder. The pids are of no process, so nothing is known of them.
+    for (const [holder, waiting] of [
+      [999_999_997, 999_999_998],
+      [999_999_998, 999_999_997],
+    ]) {
+      const write = (pid: number, ago: number): void =>
+        fs.writeFileSync(`${name}.${pid}.lock`, JSON.stringify({ started: new Date(Date.now() - ago).toISOString() }));
+      write(holder, 60_000);
+      write(waiting, 0);
+      assert.equal((takeLock(name, { isRunning }) as Holder).pid, holder);
+    }
+  });
+
   it('is had also when the file of a run that is gone cannot be removed', (t) => {
     // As in a /tmp that only lets the owner of a file remove it.
     const name = path.join(tmp, 'sticky');
