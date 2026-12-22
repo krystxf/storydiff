@@ -1,10 +1,10 @@
 // The viewer's dev loop: Vite's dev server, with hot reload, on the data of a real report.
 //
-//   npm run report:dev                                  the website's sample report
-//   npm run report:dev -- --from <report.html>          the data of any storydiff report
-//   npm run report:dev -- --review                      ...as a review, with an in-process review server
-//   npm run report:dev -- --review-url <url>            ...the review a running `storydiff --review` serves
-//   npm run report:dev -- --port 5178
+//   pnpm report:dev                                  the website's sample report
+//   pnpm report:dev --from <report.html>             the data of any storydiff report
+//   pnpm report:dev --review                         ...as a review, with an in-process review server
+//   pnpm report:dev --review-url <url>               ...the review a running `storydiff --review` serves
+//   pnpm report:dev --port 5178
 //
 // --review runs the CLI's own review server (packages/cli/src/review.ts) on the report's stories,
 // with the decisions in a temporary file: Approve, Reject, Submit and the end screen all work, and
@@ -22,7 +22,7 @@ import type { ReportData } from '../../cli/src/report-data.ts';
 
 const viewer = path.resolve(import.meta.dirname, '..');
 const repo = path.resolve(viewer, '..', '..');
-// Relative paths are taken from where `npm run` was typed (npm runs this from packages/viewer).
+// Relative paths are taken from where `pnpm report:dev` was typed (pnpm runs this from packages/viewer).
 const cwd = process.env.INIT_CWD ?? process.cwd();
 const { values } = parseArgs({
   options: {
@@ -52,7 +52,7 @@ const readReport = async (): Promise<{ json: string; proxy?: Record<string, Prox
   }
   const from = path.resolve(cwd, values.from ?? path.join(repo, 'apps', 'github-pages', 'public', 'demo', 'index.html'));
   if (!fs.existsSync(from)) {
-    console.error(`No report at ${from}. Pass --from <storydiff-report.html>, or build the sample: npm run demo -w @storydiff/github-pages`);
+    console.error(`No report at ${from}. Pass --from <storydiff-report.html>, or build the sample: pnpm --filter @storydiff/github-pages run demo`);
     process.exit(1);
   }
   const json = getReportJson(fs.readFileSync(from, 'utf8'), from);

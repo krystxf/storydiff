@@ -1,7 +1,7 @@
-// Finds the built report viewer (packages/viewer, built by `npm run build -w @storydiff/viewer`) and
+// Finds the built report viewer (packages/viewer, built by `pnpm --filter @storydiff/viewer run build`) and
 // fills its page. From a checkout (packages/cli/src/*.ts, the GitHub Action, which runs without a
 // build step) it is the copy committed in packages/cli/viewer; in the npm package (dist/*.js)
-// `npm run build` copied it to dist/viewer.
+// the package's build (prepack) copied it to dist/viewer.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -14,7 +14,7 @@ const folder = [path.join(import.meta.dirname, 'viewer'), path.join(import.meta.
 
 /** The text of a file of the built viewer. */
 export function viewerFile(name: ViewerFile): string {
-  if (!folder) throw new Error('The report viewer is not built (neither dist/viewer nor viewer next to src): npm run build -w @storydiff/viewer');
+  if (!folder) throw new Error('The report viewer is not built (neither dist/viewer nor viewer next to src): pnpm --filter @storydiff/viewer run build');
   return fs.readFileSync(path.join(folder, name), 'utf8');
 }
 

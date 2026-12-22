@@ -8,7 +8,7 @@ cmdk), restyled to the report's own look.
 ## Build
 
 ```sh
-npm run build -w @storydiff/viewer
+pnpm --filter @storydiff/viewer run build
 ```
 
 Vite builds `src/app/main.tsx` into `packages/cli/viewer/`: `viewer.js` (one script, no chunks),
@@ -23,15 +23,15 @@ The report's data types are `packages/cli/src/report-data.ts`, shared with the C
 ## Dev loop
 
 ```sh
-npm run report:dev                                   # the website's sample report
-npm run report:dev -- --from path/to/storydiff-report.html
-npm run report:dev -- --review                       # as a review, with a review server in-process
-npm run report:dev -- --review-url http://127.0.0.1:PORT/   # the review a storydiff --review is running
-npm run report:dev -- --port 5300
+pnpm report:dev                                   # the website's sample report
+pnpm report:dev --from path/to/storydiff-report.html
+pnpm report:dev --review                          # as a review, with a review server in-process
+pnpm report:dev --review-url http://127.0.0.1:PORT/   # the review a storydiff --review is running
+pnpm report:dev --port 5300
 ```
 
 Vite's dev server with hot reload, on the data of a real report (the sample is made by
-`npm run demo -w @storydiff/github-pages`).
+`pnpm --filter @storydiff/github-pages run demo`).
 
 - `--review` starts the CLI's own review server (`packages/cli/src/review.ts`) on the report's
   stories, with its decisions in a temporary file, and proxies `/api` to it: Approve, Reject, the
@@ -61,6 +61,6 @@ src/
 ```
 
 Every keyboard shortcut is defined once, in `src/lib/shortcuts.ts`: the key handler, the tooltips'
-key chips, the command menu's hints and the `?` sheet read it. Unit tests (`npm test -w
-@storydiff/viewer`) cover the registry, the tree, the zoom maths, the selector handling and the
+key chips, the command menu's hints and the `?` sheet read it. Unit tests (`pnpm --filter
+@storydiff/viewer test`) cover the registry, the tree, the zoom maths, the selector handling and the
 command search; the browser tests are in `packages/cli/test`.
