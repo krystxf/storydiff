@@ -9,6 +9,8 @@ import { takeLock, type Holder } from './lock.ts';
 
 /** How long a run waits for the builds of others: longer than some slow ones together. */
 export const MAX_WAIT_MINUTES = 30;
+/** Runs that start together can all step back at first, and none of them builds: said only after this long. */
+const SAY_AFTER_MS = 500;
 
 type Waiting = {
   /** Told once who has the lock, when there is somebody to wait for. */
@@ -26,17 +28,20 @@ export async function lockBuild(staticDir: string, { onWait, minutes = MAX_WAIT_
     .digest('hex')
     .slice(0, 12);
   const name = path.join(os.tmpdir(), `storydiff-static-${id}`);
-  const deadline = Date.now() + minutes * 60_000;
-  for (let isWaiting = false; ; isWaiting = true) {
+  const start = Date.now();
+  for (let isSaid = false; ;) {
     const lock = takeLock(name);
     if (typeof lock === 'function') return lock;
-    if (Date.now() > deadline) {
+    if (Date.now() - start > minutes * 60_000) {
       throw new Error(
         `Waited ${minutes} minutes for another storydiff run (pid ${lock.pid}) that builds into ${staticDir}. ` +
           `If there is no such run, remove ${lock.file}.`,
       );
     }
-    if (!isWaiting) onWait(lock);
+    if (!isSaid && Date.now() - start > SAY_AFTER_MS) {
+      isSaid = true;
+      onWait(lock);
+    }
     await new Promise((resolve) => setTimeout(resolve, 50 + Math.random() * 100));
   }
 }

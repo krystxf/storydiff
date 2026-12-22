@@ -89,7 +89,7 @@ describe('a lock', () => {
     release();
     const file = leave(path.join(tmp, mine.replace(`.${process.pid}.lock`, '')), new Date());
     const waited: Holder[] = [];
-    await assert.rejects(lockBuild(path.join(tmp, 'static'), { onWait: (holder) => waited.push(holder), minutes: 0.005 }), (e: Error) => {
+    await assert.rejects(lockBuild(path.join(tmp, 'static'), { onWait: (holder) => waited.push(holder), minutes: 0.02 }), (e: Error) => {
       assert.ok(e.message.includes(`pid ${other.pid}`) && e.message.includes(file), e.message);
       return true;
     });
@@ -97,5 +97,9 @@ describe('a lock', () => {
       waited.map((holder) => holder.file),
       [file],
     );
+
+    // Two that start together can both step back once: nobody builds, so there is nothing to say.
+    setTimeout(() => fs.rmSync(file), 150);
+    (await lockBuild(path.join(tmp, 'static'), { onWait: () => assert.fail('said that it waits') }))();
   });
 });
