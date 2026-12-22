@@ -1,6 +1,7 @@
-// The logo of each platform Storydiff runs on, from Simple Icons (CC0), shown in white (or dark,
-// see getGlyphColor) on a shape of its brand color. React Native has no logo of its own and is shown with React's; SwiftUI is
-// shown with Swift's; the CLI is an npm package.
+// The logo of each platform Storydiff runs on, from Simple Icons (CC0; Storybook's is MIT,
+// credited in SiteFooter.astro with the trademark note), shown in white (or dark, see
+// getGlyphColor) on a shape of its brand color. React Native has no logo of its own and is shown
+// with React's; SwiftUI is shown with Swift's; the CLI is an npm package.
 import {
   siJetpackcompose as JetpackComposeIcon,
   siNpm as NpmIcon,
