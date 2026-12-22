@@ -13,6 +13,7 @@ import { createRequire } from 'node:module';
 import { chromium } from 'playwright';
 import crypto from 'node:crypto';
 import { changedLockfiles, dependencyWarning, installedDependencies } from './dependencies.ts';
+import { setAsideEarlierBuild } from './earlier-build.ts';
 import { linkDependencies, minDiffPixelsOf, readJson, safe, themesProblem, thresholdOf, type ManifestEntry, type Report } from './lib.ts';
 import { choosePlatform, type Detected } from './native/platform.ts';
 import {
@@ -354,10 +355,22 @@ function ensureBrowser(): void {
   }
 }
 
-async function capture(staticPath: string, out: string): Promise<void> {
+/** Run a Storybook build that must leave a new build in `staticPath`; stops with `failure` when the command fails. */
+async function buildStorybook(staticPath: string, build: () => boolean | Promise<boolean>, failure: string): Promise<void> {
+  const earlier = setAsideEarlierBuild(staticPath);
+  cleanups.push(earlier.restore);
+  if (!(await build())) fail(failure);
   if (!fs.existsSync(path.join(staticPath, 'index.json'))) {
-    fail(`No Storybook build at ${staticPath}. Check --build-command and --static-dir.`);
+    const old = earlier.from && ` The Storybook there is an earlier one (${earlier.from.toLocaleString()}), and is not compared.`;
+    fail(
+      `The build command left no Storybook build in ${staticPath} (no new index.json).${old ?? ''} ` +
+        `--static-dir must name the folder that --build-command (${buildCommand}) writes to.`,
+    );
   }
+  cleanups.splice(cleanups.indexOf(earlier.restore), 1);
+}
+
+async function capture(staticPath: string, out: string): Promise<void> {
   ownFolder(() => resetFolder(out));
   const ok = await runChild(process.execPath, [
     path.join(scripts, 'capture' + ext),
@@ -495,7 +508,7 @@ if (platform === 'web') {
 
   // ---- head: the working tree as it is, uncommitted changes included ----
   step(`Building Storybook for your working tree: ${buildCommand}`);
-  if (!sh(buildCommand, process.cwd())) fail('The Storybook build failed.');
+  await buildStorybook(path.resolve(staticDir), () => sh(buildCommand, process.cwd()), 'The Storybook build failed.');
   ensureBrowser();
   step('Taking screenshots of your working tree');
   await capture(path.resolve(staticDir), headDir);
@@ -519,11 +532,11 @@ if (platform === 'web') {
     try {
       await withBaseTree(async (treeCwd) => {
         step(`Building Storybook for ${shortBase}`);
-        if (!(await runChild(buildCommand, [], { cwd: treeCwd, shell: true }))) {
-          fail(
-            'The base Storybook build failed. If the base has different dependencies, or workspace packages that must be built first, pass --base-install "<install command>".',
-          );
-        }
+        await buildStorybook(
+          path.resolve(treeCwd, staticDir),
+          () => runChild(buildCommand, [], { cwd: treeCwd, shell: true }),
+          'The base Storybook build failed. If the base has different dependencies, or workspace packages that must be built first, pass --base-install "<install command>".',
+        );
         step(`Taking screenshots of ${shortBase}`);
         // Into a folder of its own, renamed when complete: an interrupted capture or copy must not look like a cache.
         const partial = `${baseDir}.partial`;
