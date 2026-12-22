@@ -10,6 +10,7 @@
     "./wordmark.css": "./wordmark.css",
     "./tailwind.css": "./tailwind.css",
     "./shapes.ts": "./shapes.ts",
+    "./segmented.css": "./segmented.css",
     "./react.css": "./react.css",
     "./react": "./react/index.ts"
   },
