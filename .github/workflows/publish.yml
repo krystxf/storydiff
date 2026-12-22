@@ -44,8 +44,9 @@ jobs:
           version="$(node -p "require('./packages/cli/package.json').version")"
           # The package stays on 0.x.x until the maintainer decides otherwise. A 1.0.0 or later
           # is a deliberate step: remove this guard in the same change that makes it.
-          if [[ ! "$version" =~ ^0\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error file=packages/cli/package.json::Refusing to publish $name@$version: the version must stay 0.x.x."
+          # Nor a prerelease (0.8.0-beta.1): npm publish refuses one without a --tag, at the last step.
+          if [[ ! "$version" =~ ^0\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error file=packages/cli/package.json::Refusing to publish $name@$version: the version must be 0.x.x, and not a prerelease."
             exit 1
           fi
           if npm view "$name@$version" version >/dev/null 2>&1; then
