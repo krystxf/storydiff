@@ -1,0 +1,28 @@
+# Weekly updates of the dependencies. The titles start with `build(deps)`, which commitlint accepts
+# (.commitlintrc, .github/workflows/commits.yml).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: / # the pnpm workspace, with its one pnpm-lock.yaml
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: build(deps)
+    groups:
+      # Apart from the rest: a new browser can change the screenshots.
+      playwright:
+        patterns: ['playwright', '@axe-core/playwright']
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    # / is the workflows and action.yml; the other composite actions are in actions/*.
+    directories: ['/', '/actions/*']
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build(deps)
+    groups:
+      actions:
+        patterns: ['*']
