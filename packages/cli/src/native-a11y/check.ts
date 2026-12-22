@@ -41,6 +41,8 @@ export type CheckOptions = {
 };
 
 const MAX_NODES_PER_RULE = 20;
+/** Glyph cores at most this many screenshot pixels wide may not reach the declared color. */
+const THIN_STROKE = 2;
 
 /** The rules, by id: ids distinct from axe's, so a report never mixes the two up. */
 export const RULES = {
@@ -200,10 +202,15 @@ function checkContrast(e: NativeTextElement, img: Image, o: CheckOptions, out: C
     const expected = composite(declared, m.bg, e.opacity ?? 1);
     if (distance(expected, m.fg) <= 24) {
       notes.push(`matches the declared color ${e.color}${(e.opacity ?? 1) < 1 ? ` at opacity ${Math.round(e.opacity! * 100) / 100}` : ''}`);
-    } else if (offBlend(m.fg, blendPoints(m.bg, expected)) <= 12 && contrastRatio(expected, m.bg) > contrastRatio(m.fg, m.bg)) {
-      // The glyphs never reached the declared color (thin strokes): the declared one is the truth.
+    } else if (
+      m.strokeWidth <= THIN_STROKE &&
+      offBlend(m.fg, blendPoints(m.bg, expected)) <= 12 &&
+      contrastRatio(expected, m.bg) > contrastRatio(m.fg, m.bg)
+    ) {
+      // Hairline glyphs never reach the declared color: the declared one is the truth. Thicker
+      // strokes do reach it, so a lighter color there is real (an animated opacity, an overlay).
       fg = expected;
-      notes.push(`thin strokes: measured ${hex(m.fg)}, used the declared ${e.color}`);
+      notes.push(`thin strokes (${m.strokeWidth} px): measured ${hex(m.fg)}, used the declared ${e.color}`);
     } else {
       notes.push(`declared ${e.color} but the screen shows ${hex(m.fg)} (opacity, a tint, or something drawn over it)`);
     }

@@ -213,8 +213,11 @@ How the contrast check works:
 4. **Cross-check against the declared color.** The declared color is composited with its opacity
    over the measured background. Three outcomes:
    - It matches the measured color: noted in the summary.
-   - The measured color lies between the background and the declared color (strokes too thin to
-     reach it): the declared color is used.
+   - The measured color lies between the background and the declared color, and the glyphs are
+     hairlines (the median width of their core, the pixels at the text color, is at most 2
+     screenshot pixels): such strokes never reach the declared color, so it is used. Thicker
+     strokes do reach it, so a lighter color there is real (an animated or native-driver opacity, a
+     translucent overlay) and the measured color is used.
    - Otherwise, the measured color is used and the mismatch is noted.
 5. **Thresholds:** 4.5:1, or 3:1 for large text (24 pt, or 18.66 pt bold; RN sizes are pt/dp,
    like CSS px). If the font size is unknown, 3–4.5:1 is "needs review".
