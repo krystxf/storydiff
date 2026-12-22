@@ -1,0 +1,26 @@
+---
+// A step of the review: its number on a blob of three, five or eight edges, a title and the text.
+import Shape from './Shape.astro';
+
+type Props = {
+  number: number;
+  title: string;
+  badgeShape: 'threeSided' | 'fiveSided' | 'eightSided';
+};
+
+const { number, title, badgeShape } = Astro.props;
+// NOTE: a triangle's middle sits low, so its number moves down to look centered.
+const isTriangle = badgeShape === 'threeSided';
+---
+
+<li class="rounded-xl bg-surface p-6">
+  <Shape
+    shape={badgeShape}
+    class:list={[
+      'mb-5 grid size-15 place-items-center bg-tertiary-container text-badge font-bold text-on-tertiary-container',
+      isTriangle && 'pt-2',
+    ]}>{number}</Shape
+  >
+  <h3 class="text-title font-bold">{title}</h3>
+  <p class="mt-1.5 text-card text-on-surface-variant"><slot /></p>
+</li>

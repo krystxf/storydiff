@@ -1,0 +1,14 @@
+---
+// The body of a docs page: its README, rendered at build time with the site's classes, on a card.
+import { renderDoc, type Doc } from '../lib/docs';
+import { BASE_PATH } from '../lib/paths';
+
+type Props = {
+  doc: Doc;
+};
+
+const { doc } = Astro.props;
+const html = await renderDoc(doc, BASE_PATH);
+---
+
+<article class="rounded-xl bg-surface p-[clamp(20px,4vw,48px)] wrap-anywhere" set:html={html} />

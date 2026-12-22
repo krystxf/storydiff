@@ -1,0 +1,15 @@
+---
+// A blob: a box clipped to one of the shapes of lib/shapes. The caller sizes and colors it.
+import type { HTMLAttributes } from 'astro/types';
+import { clipClasses, type ShapeName } from '../lib/shapes';
+
+type Props = HTMLAttributes<'span'> & {
+  shape: ShapeName;
+  /** Spring into a new shape, turn or size when a class changes it (unless the reader asked for less motion). */
+  isMorphing?: boolean;
+};
+
+const { shape, isMorphing = false, class: className, ...attributes } = Astro.props;
+---
+
+<span class:list={[clipClasses[shape], isMorphing && 'motion-safe:transition-shape', className]} {...attributes}><slot /></span>

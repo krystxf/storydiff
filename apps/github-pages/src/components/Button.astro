@@ -1,0 +1,19 @@
+---
+// A link drawn as a button: a pill at rest that squares off under the pointer and more when pressed.
+type Props = {
+  href: string;
+  /** primary: the one thing to do; secondary: the others. */
+  tone?: 'primary' | 'secondary';
+};
+
+const { href, tone = 'primary' } = Astro.props;
+---
+
+<a
+  class:list={[
+    'inline-flex h-14 items-center rounded-xl px-7 text-body font-semibold motion-safe:transition-morph',
+    'hover:rounded-[18px] active:rounded-[10px]',
+    tone === 'primary' ? 'bg-primary text-on-primary' : 'bg-secondary-container text-on-secondary-container',
+  ]}
+  href={href}><slot /></a
+>
