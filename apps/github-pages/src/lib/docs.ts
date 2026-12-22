@@ -36,13 +36,13 @@ export const docs = [
 ] as const satisfies readonly Doc[];
 
 /** Split a README into what comes before the first `## ` heading and the sections after it. */
-function splitSections(markdown: string): { intro: string; parts: { heading: string; body: string }[] } {
+const splitSections = (markdown: string): { intro: string; parts: { heading: string; body: string }[] } => {
   const [intro, ...rest] = markdown.split(/^## /m);
   return {
     intro,
     parts: rest.map((part) => ({ heading: part.slice(0, part.indexOf('\n')).trim(), body: part.slice(part.indexOf('\n') + 1) })),
   };
-}
+};
 
 // NOTE: rehype-raw parses the HTML written in the READMEs (<kbd>) so that it gets classes too.
 const processor = await createMarkdownProcessor({ gfm: true, rehypePlugins: [rehypeRaw, () => addProseClasses] });
@@ -53,7 +53,7 @@ const sectionProcessor = await createMarkdownProcessor({
 });
 
 /** Where a relative link in a README should lead on the site. */
-function resolveLink(href: string, doc: Doc, base: string): string {
+const resolveLink = (href: string, doc: Doc, base: string): string => {
   if (/^([a-z]+:|#|\/\/)/i.test(href)) return href;
   const [target, hash = ''] = href.split('#');
   const resolved = path.posix.normalize(path.posix.join(doc.dir, target)).replace(/\/$/, '');
@@ -61,10 +61,10 @@ function resolveLink(href: string, doc: Doc, base: string): string {
   if (page) return `${base}/docs/${page.slug}/${hash ? `#${hash}` : ''}`;
   const kind = path.posix.extname(resolved) ? 'blob' : 'tree';
   return `${GITHUB_URL}/${kind}/main/${resolved}${hash ? `#${hash}` : ''}`;
-}
+};
 
 /** The README as HTML: without its title (the page has one) and with links that work here. */
-export async function renderDoc(doc: Doc, base: string): Promise<string> {
+export const renderDoc = async (doc: Doc, base: string): Promise<string> => {
   const readme = fs.readFileSync(path.join(REPO_ROOT, doc.dir, 'README.md'), 'utf8').replace(/^# .*\n/, '');
   const { intro, parts } = splitSections(readme);
   let markdown: string;
@@ -79,4 +79,4 @@ export async function renderDoc(doc: Doc, base: string): Promise<string> {
   }
   const { code } = await (doc.only ? sectionProcessor : processor).render(markdown);
   return code.replace(/(href|src)="([^"]+)"/g, (_, attr: string, url: string) => `${attr}="${resolveLink(url, doc, base)}"`);
-}
+};

@@ -5,9 +5,7 @@ import DocsHeader from '../../components/DocsHeader.astro';
 import { docs, type Doc } from '../../lib/docs';
 import { BASE_PATH } from '../../lib/paths';
 
-export function getStaticPaths() {
-  return docs.map((doc) => ({ params: { slug: doc.slug }, props: { doc } }));
-}
+export const getStaticPaths = () => docs.map((doc) => ({ params: { slug: doc.slug }, props: { doc } }));
 type Props = {
   doc: Doc;
 };

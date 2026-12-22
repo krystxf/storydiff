@@ -33,7 +33,7 @@ const spacedTags: ReadonlySet<string> = new Set(['ul', 'ol', 'pre', 'blockquote'
  * page, more above a heading, less between list items and between the paragraphs of a quote,
  * none above the first block.
  */
-function getSpaceAbove(tag: string, parent: string | undefined, isFirst: boolean): string {
+const getSpaceAbove = (tag: string, parent: string | undefined, isFirst: boolean): string => {
   if (!parent && isFirst) return '';
   if (!isFirst && tag === 'li') return 'mt-[0.35em]';
   if (!isFirst && parent === 'blockquote') return 'mt-[0.7em]';
@@ -41,16 +41,16 @@ function getSpaceAbove(tag: string, parent: string | undefined, isFirst: boolean
   if (tag === 'h3') return 'mt-[1.6em]';
   if (!parent || spacedTags.has(tag)) return 'mt-[1em]';
   return '';
-}
+};
 
-function getElementClasses(tag: string, ancestors: readonly string[]): string | undefined {
+const getElementClasses = (tag: string, ancestors: readonly string[]): string | undefined => {
   if (tag !== 'code') return elementClasses[tag];
   if (ancestors.includes('pre')) return CODE_IN_PRE_CLASSES;
   if (ancestors.includes('blockquote')) return CODE_IN_QUOTE_CLASSES;
   return elementClasses.code;
-}
+};
 
-function addClassesToChildren(node: Root | Element, ancestors: readonly string[]) {
+const addClassesToChildren = (node: Root | Element, ancestors: readonly string[]) => {
   const parent = ancestors.at(-1);
   const children = (node.children as RootContent[]).filter((child): child is Element => child.type === 'element');
   children.forEach((child, index) => {
@@ -69,12 +69,12 @@ function addClassesToChildren(node: Root | Element, ancestors: readonly string[]
     }
     addClassesToChildren(child, [...ancestors, tag]);
   });
-}
+};
 
 /** A rehype transform: utility classes on every element of a rendered README. */
-export function addProseClasses(tree: Root) {
+export const addProseClasses = (tree: Root) => {
   addClassesToChildren(tree, []);
-}
+};
 
 const promoteChildHeadings = (node: Root | Element) => {
   for (const child of node.children as RootContent[]) {
@@ -90,6 +90,6 @@ const promoteChildHeadings = (node: Root | Element) => {
  * page's sections, so they become h2 (and so on down) under the page's h1. It runs after
  * addProseClasses, so they keep the look they had.
  */
-export function promoteHeadings(tree: Root) {
+export const promoteHeadings = (tree: Root) => {
   promoteChildHeadings(tree);
-}
+};
