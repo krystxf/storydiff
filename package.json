@@ -17,9 +17,14 @@
     "check": "turbo run typecheck test build",
     "report:dev": "npm run report:dev -w storydiff-cli --",
     "site:dev": "turbo run dev --filter=@storydiff/github-pages",
-    "site:build": "turbo run build --filter=@storydiff/github-pages"
+    "site:build": "turbo run build --filter=@storydiff/github-pages",
+    "prepare": "husky || true",
+    "test:tools": "node --disable-warning=ExperimentalWarning --test \"tools/*.test.ts\""
   },
   "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "husky": "^9.1.7",
     "turbo": "^2.11.17"
   }
 }
