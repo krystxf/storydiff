@@ -321,8 +321,10 @@ terminal is brought back to the front (`--no-focus` or `STORYDIFF_NO_FOCUS=1` tu
 Ctrl+C, SIGTERM or `--timeout <minutes>` while stories are undecided also exit 1, with the same
 sections. With nothing to review it prints `Nothing to review` and exits 0. It needs no terminal.
 
-Approvals are saved in `<temp folder>/storydiff/<id of the repository>/approvals.json` (the path is
-printed), one entry per theme of a story. An approval covers exactly the pixels that were approved:
+Approvals are saved in `<state folder>/<id of the repository>/approvals.json` (the path is printed),
+one entry per theme of a story. The state folder is your own: `~/Library/Application Support/storydiff`
+on macOS, `$XDG_STATE_HOME/storydiff` or `~/.local/state/storydiff` on Linux, `%LOCALAPPDATA%\storydiff`
+on Windows, or what `STORYDIFF_STATE_DIR` names. An approval covers exactly the pixels that were approved:
 run again with the same result and it passes without opening the browser (`All N stories were
 already approved`); a story that looks different again in any of its themes needs a new decision,
 and its row says which theme changed since you approved it. Rejections are not carried over, but the

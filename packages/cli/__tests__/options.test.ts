@@ -39,6 +39,12 @@ describe('the command line', () => {
     assert.throws(() => parseOptions(['--timeout', 'soon']), /--timeout needs a number/);
   });
 
+  it('says where approvals are kept', () => {
+    const help = ok(script('cli.ts', ['--help'], root)).stdout.replace(/\s+/g, ' ');
+    assert.match(help, /Approvals are saved in a folder of your own/);
+    assert.doesNotMatch(help, /temp folder/);
+  });
+
   it('prints the version of the package', () => {
     const { version } = readJson<{ version: string }>(path.join(root, 'package.json'));
     assert.equal(ok(script('cli.ts', ['--version'], root)).stdout, `${version}\n`);
