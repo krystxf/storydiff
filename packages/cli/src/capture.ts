@@ -80,8 +80,9 @@ async function snapshotStory(): Promise<Snapshot> {
           (blob) =>
             new Promise<string>((resolve, reject) => {
               const reader = new FileReader();
-              reader.onload = () => resolve(String(reader.result));
-              reader.onerror = () => reject(reader.error);
+              // readAsDataURL: the result is a string.
+              reader.onload = () => resolve(reader.result as string);
+              reader.onerror = () => reject(reader.error ?? new Error(`could not read ${url}`));
               reader.readAsDataURL(blob);
             }),
         )
