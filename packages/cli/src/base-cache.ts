@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { readJson, type ManifestEntry } from './lib.ts';
+import { MARKER, refuseLink } from './work-folder.ts';
 
 /** The last chunk of every PNG: a file that was cut short does not end with it. */
 const PNG_END = Buffer.from('0000000049454e44ae426082', 'hex');
@@ -32,22 +33,45 @@ export function cacheDamage(dir: string): string | null {
   return null;
 }
 
-/** The folders in the cache, with the size of their files and when they were last used. */
-function entriesOf(cache: string): { dir: string; bytes: number; used: number }[] {
-  if (!fs.existsSync(cache)) return [];
-  return fs
-    .readdirSync(cache, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .flatMap(({ name }) => {
-      const dir = path.join(cache, name);
-      try {
-        const stats = fs.readdirSync(dir, { recursive: true, encoding: 'utf8' }).map((file) => fs.lstatSync(path.join(dir, file)));
-        const bytes = stats.reduce((sum, stat) => sum + (stat.isFile() ? stat.size : 0), 0);
-        return [{ dir, bytes, used: fs.statSync(dir).mtimeMs }];
-      } catch {
-        return []; // another run removed it
-      }
-    });
+/**
+ * Throws when the cache is not in the main checkout itself: a commit can have a link at `.storydiff`
+ * or `.storydiff/cache` that leads to any folder of the user's.
+ */
+export function checkCache(cache: string): void {
+  const work = path.dirname(cache);
+  refuseLink(work);
+  refuseLink(cache);
+  if (!fs.existsSync(cache)) return;
+  const main = fs.realpathSync(path.dirname(work));
+  if (!fs.realpathSync(cache).startsWith(main + path.sep)) throw new Error(`${cache} leads out of ${main}.`);
+}
+
+/** Whether `dir` is a folder that storydiff made: by its marker, never by its name, and no link to one. */
+export const isEntry = (dir: string): boolean =>
+  Boolean(fs.lstatSync(dir, { throwIfNoEntry: false })?.isDirectory() && fs.lstatSync(path.join(dir, MARKER), { throwIfNoEntry: false }));
+
+type Entry = { dir: string; bytes: number; used: number };
+
+/** The folders in the cache with the size of their files and when they were last used, and the names of the links and folders that are not storydiff's. */
+function entriesOf(cache: string): { entries: Entry[]; left: string[] } {
+  checkCache(cache);
+  const [entries, left]: [Entry[], string[]] = [[], []];
+  for (const found of fs.existsSync(cache) ? fs.readdirSync(cache, { withFileTypes: true }) : []) {
+    const dir = path.join(cache, found.name);
+    if (found.isFile()) continue;
+    if (!isEntry(dir)) {
+      left.push(found.name);
+      continue;
+    }
+    try {
+      const stats = fs.readdirSync(dir, { recursive: true, encoding: 'utf8' }).map((file) => fs.lstatSync(path.join(dir, file)));
+      const bytes = stats.reduce((sum, stat) => sum + (stat.isFile() ? stat.size : 0), 0);
+      entries.push({ dir, bytes, used: fs.statSync(dir).mtimeMs });
+    } catch {
+      // another run removed it
+    }
+  }
+  return { entries, left };
 }
 
 /** Remove a folder of the cache, in one step for a run that reads it. */
@@ -59,29 +83,36 @@ function removeEntry(dir: string): void {
     if ((e as NodeJS.ErrnoException).code === 'ENOENT') return; // another run did
     throw e;
   }
+  // The marker last: when this is stopped halfway, what is left is still storydiff's to remove.
+  for (const name of fs.readdirSync(removed)) if (name !== MARKER) fs.rmSync(path.join(removed, name), { recursive: true, force: true });
   fs.rmSync(removed, { recursive: true, force: true });
 }
 
+/** How many bytes were freed, and the names of what is not storydiff's, which stays. */
+type Freed = { freed: number; left: string[] };
+
 /**
  * Note that `used` is in use now, and remove what was not used for the longest time until the rest
- * fits in `maxBytes`: how many bytes that freed. `used` stays, also when it alone is larger.
+ * fits in `maxBytes`. `used` stays, also when it alone is larger.
  */
-export function trimCache(cache: string, { used, maxBytes }: { used: string; maxBytes: number }): number {
+export function trimCache(cache: string, { used, maxBytes }: { used: string; maxBytes: number }): Freed {
+  checkCache(cache);
   const now = new Date();
-  if (fs.existsSync(used)) fs.utimesSync(used, now, now);
+  if (isEntry(used)) fs.utimesSync(used, now, now);
+  const { entries, left } = entriesOf(cache);
   let [total, freed] = [0, 0];
-  for (const { dir, bytes } of entriesOf(cache).toSorted((a, b) => b.used - a.used)) {
+  for (const { dir, bytes } of entries.toSorted((a, b) => b.used - a.used)) {
     total += bytes;
     if (total <= maxBytes || dir === used) continue;
     removeEntry(dir);
     freed += bytes;
   }
-  return freed;
+  return { freed, left };
 }
 
-/** Remove everything in the cache: how many bytes that freed. */
-export function clearCache(cache: string): number {
-  const entries = entriesOf(cache);
+/** Remove all that storydiff has in the cache. */
+export function clearCache(cache: string): Freed {
+  const { entries, left } = entriesOf(cache);
   for (const { dir } of entries) removeEntry(dir);
-  return entries.reduce((sum, { bytes }) => sum + bytes, 0);
+  return { freed: entries.reduce((sum, { bytes }) => sum + bytes, 0), left };
 }

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
 
-import { clearCache, trimCache } from '../src/base-cache.ts';
+import { checkCache, clearCache, trimCache } from '../src/base-cache.ts';
 import { mainCheckout } from '../src/git.ts';
 import { HEAD, fixtureRepo, gitIn, ok, root, script, tempDir } from './helpers.ts';
 
@@ -129,6 +129,90 @@ describe('the cache of a repository', () => {
   });
 });
 
+describe('what storydiff did not make in the cache', () => {
+  /** Someone's folder outside the repository, with a file in it and in a folder of it. */
+  function outside(name: string): string {
+    const dir = inTmp(name);
+    fs.mkdirSync(path.join(dir, 'photos'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'photos', 'cat.jpg'), 'mine');
+    fs.writeFileSync(path.join(dir, 'notes.md'), 'mine');
+    return dir;
+  }
+  const namesIn = (dir: string): string[] => fs.readdirSync(dir, { recursive: true, encoding: 'utf8' }).toSorted();
+  const UNTOUCHED = ['notes.md', 'photos', path.join('photos', 'cat.jpg')];
+
+  for (const [linked, at] of [
+    ['.storydiff', '.storydiff'],
+    ['.storydiff/cache', path.join('.storydiff', 'cache')],
+  ]) {
+    it(`is safe when a commit has a link at ${linked}: a run and --clear-cache stop`, () => {
+      const repo = inTmp(`linked ${path.basename(at)}`);
+      fixtureRepo(repo, repo);
+      const target = outside(`target of ${path.basename(at)}`);
+      fs.mkdirSync(path.dirname(path.join(repo, at)), { recursive: true });
+      fs.symlinkSync(target, path.join(repo, at));
+      gitIn(repo)('add', '-f', at);
+      gitIn(repo)('commit', '-q', '-m', 'a link');
+      for (const args of [[...ARGS, '--cache-limit', '0'], ['--clear-cache'], [...ARGS, '--out', inTmp('out of linked')]]) {
+        const r = script('cli.ts', args, repo);
+        assert.equal(r.status, 1, r.stdout);
+        assert.ok(r.stderr.includes(`${path.join(repo, at)} is a symbolic link`), r.stderr);
+        assert.doesNotMatch(r.stdout, /Building Storybook/);
+      }
+      assert.deepEqual(namesIn(target), UNTOUCHED);
+    });
+  }
+
+  it('is safe when a link takes the place of the folder after the first look', (t) => {
+    const main = inTmp('swapped');
+    fs.mkdirSync(main);
+    fs.symlinkSync(outside('target of swapped'), path.join(main, '.storydiff'));
+    fs.mkdirSync(inTmp('target of swapped', 'cache'));
+    t.mock.method(fs, 'lstatSync', () => fs.statSync(main), { times: 2 });
+    assert.throws(() => checkCache(path.join(main, '.storydiff', 'cache')), /leads out of/);
+  });
+
+  it('stays, whether a commit has it or a link leads to it, and is named', () => {
+    const repo = inTmp('foreign');
+    fixtureRepo(repo, repo);
+    const cache = path.join(repo, '.storydiff', 'cache');
+    fs.mkdirSync(path.join(cache, 'design'), { recursive: true });
+    fs.writeFileSync(path.join(cache, 'design', 'button.png'), 'mine');
+    const target = outside('target of an entry');
+    fs.writeFileSync(path.join(target, '.storydiff-folder'), ''); // even a folder of storydiff's elsewhere
+    fs.symlinkSync(target, path.join(cache, 'elsewhere'));
+    gitIn(repo)('add', '-f', '.storydiff');
+    gitIn(repo)('commit', '-q', '-m', 'files in the cache');
+    const named = /Left in .*cache, as this version of storydiff did not make them: design, elsewhere/;
+    const ran = ok(script('cli.ts', [...ARGS, '--cache-limit', '0'], repo));
+    assert.match(ran.stdout, named);
+    assert.equal(fs.readdirSync(cache).length, 3);
+    const cleared = ok(script('cli.ts', ['--clear-cache'], repo));
+    assert.match(cleared.stdout, named);
+    assert.deepEqual(fs.readdirSync(cache).toSorted(), ['design', 'elsewhere']);
+    assert.equal(fs.readFileSync(path.join(cache, 'design', 'button.png'), 'utf8'), 'mine');
+    assert.deepEqual(namesIn(target), ['.storydiff-folder', ...UNTOUCHED]);
+    assert.equal(gitIn(repo)('status', '--porcelain').stdout, '');
+  });
+
+  it('is not used, and stays, where the screenshots of this run would be', () => {
+    const repo = inTmp('linked entry');
+    fixtureRepo(repo, repo);
+    ok(script('cli.ts', ARGS, repo));
+    const cache = path.join(repo, '.storydiff', 'cache');
+    const entry = path.join(cache, fs.readdirSync(cache)[0]);
+    const target = inTmp('target of the entry');
+    fs.renameSync(entry, target);
+    fs.symlinkSync(target, entry);
+    const before = fs.statSync(target).mtimeMs;
+    const r = ok(script('cli.ts', ARGS, repo));
+    assert.doesNotMatch(r.stdout, REUSED);
+    assert.match(r.stderr, /are not kept for the next run: .* is a symbolic link/);
+    assert.ok(fs.lstatSync(entry).isSymbolicLink());
+    assert.equal(fs.statSync(target).mtimeMs, before);
+  });
+});
+
 describe('the size of the cache', () => {
   /** A cache with folders of 100 bytes, each last used an hour after the one before it. */
   function cacheWith(name: string, entries: string[]): string {
@@ -136,6 +220,7 @@ describe('the size of the cache', () => {
     entries.forEach((entry, hour) => {
       const dir = path.join(cache, entry);
       fs.mkdirSync(path.join(dir, 'storybook'), { recursive: true });
+      fs.writeFileSync(path.join(dir, '.storydiff-folder'), '');
       fs.writeFileSync(path.join(dir, 'a.png'), 'x'.repeat(40));
       fs.writeFileSync(path.join(dir, 'storybook', 'index.html'), 'x'.repeat(60));
       const used = new Date(2026, 0, 1, hour);
@@ -146,24 +231,24 @@ describe('the size of the cache', () => {
 
   it('is kept by removing what was not used for the longest time', () => {
     const cache = cacheWith('trimmed', ['a', 'b', 'c', 'd']);
-    assert.equal(trimCache(cache, { used: path.join(cache, 'a'), maxBytes: 400 }), 0);
-    assert.equal(trimCache(cache, { used: path.join(cache, 'b'), maxBytes: 399 }), 100);
+    assert.equal(trimCache(cache, { used: path.join(cache, 'a'), maxBytes: 400 }).freed, 0);
+    assert.equal(trimCache(cache, { used: path.join(cache, 'b'), maxBytes: 399 }).freed, 100);
     assert.deepEqual(fs.readdirSync(cache).toSorted(), ['a', 'b', 'd']);
-    assert.equal(trimCache(cache, { used: path.join(cache, 'not kept'), maxBytes: 200 }), 100);
+    assert.equal(trimCache(cache, { used: path.join(cache, 'not kept'), maxBytes: 200 }).freed, 100);
     assert.deepEqual(fs.readdirSync(cache).toSorted(), ['a', 'b']);
   });
 
   it('may be more for the screenshots of this run alone', () => {
     const cache = cacheWith('small', ['a', 'b']);
-    assert.equal(trimCache(cache, { used: path.join(cache, 'a'), maxBytes: 10 }), 100);
+    assert.equal(trimCache(cache, { used: path.join(cache, 'a'), maxBytes: 10 }).freed, 100);
     assert.deepEqual(fs.readdirSync(cache), ['a']);
   });
 
   it('is what clearing it frees', () => {
     const cache = cacheWith('cleared', ['a', 'b']);
-    assert.equal(clearCache(cache), 200);
+    assert.equal(clearCache(cache).freed, 200);
     assert.deepEqual(fs.readdirSync(cache), []);
-    assert.equal(clearCache(inTmp('no cache')), 0);
+    assert.equal(clearCache(inTmp('no cache')).freed, 0);
   });
 });
 

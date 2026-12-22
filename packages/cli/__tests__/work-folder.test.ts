@@ -139,6 +139,14 @@ describe('the folder of one run', () => {
     assert.deepEqual(fs.readdirSync(to), ['.storydiff-folder']);
   });
 
+  it('is not made where a link at .storydiff leads', () => {
+    const target = folder('target of .storydiff', ['notes.md']);
+    const project = folder('linked project', []);
+    fs.symlinkSync(target, path.join(project, '.storydiff'));
+    assert.throws(() => makeRunFolder(path.join(project, '.storydiff')), /linked project\/\.storydiff is a symbolic link/);
+    assert.deepEqual(fs.readdirSync(target), ['notes.md']);
+  });
+
   it('is removed by the next run when its own was killed', () => {
     const work = path.join(tmp, 'killed');
     const [killed, running, notOurs] = ['run-999999999-00000000', `run-${process.pid}-00000000`, 'run-999999998-00000000'].map((name) =>

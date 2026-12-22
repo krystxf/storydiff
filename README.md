@@ -217,6 +217,11 @@ cache is in the root too, and keeps the Storybooks apart. `--out` does not move 
 no main checkout that git can name (a bare repository, or one made with `--separate-git-dir`) does each
 worktree have a cache of its own.
 
+storydiff removes only what it made itself from the cache, and names the folders and links it leaves
+there. Screenshots of storydiff 0.7 and older are among them: they are not used and do not count for
+`--cache-limit`, so delete them by hand. When `.storydiff` or `.storydiff/cache` is a symbolic link,
+storydiff stops: it could lead to a folder of yours.
+
 A CI job that saves the cache between runs saves `.storydiff/cache` in the root of the repository. It has
 to change its path if it saved `apps/web/.storydiff/cache`, or the `cache/` of an `--out` folder: nothing
 reads those any more, and you can delete them. (The GitHub Actions of this repository keep no cache.)

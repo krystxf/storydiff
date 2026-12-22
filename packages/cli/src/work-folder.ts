@@ -11,7 +11,8 @@ import { isRunning } from './signals.ts';
 
 /** Storydiff's own folder: in the project for the output of a run, and in the repository for the cache. */
 export const WORK_FOLDER = '.storydiff';
-const MARKER = '.storydiff-folder';
+/** The file that says that storydiff made a folder. */
+export const MARKER = '.storydiff-folder';
 const MARKER_TEXT = 'storydiff made this folder, and empties it on its next run.\n';
 
 /** A screenshot, a diff image or a snapshot: `<story id>__<theme>[.before].png`. */
@@ -56,6 +57,14 @@ function isOldOutput(dir: string, names: string[]): boolean {
     ...listIn(path.join(dir, 'report.json'), (json) => (json as { items?: unknown } | null)?.items),
   ];
   return stories.some((story) => typeof story === 'object' && story !== null && 'id' in story && 'theme' in story);
+}
+
+/** Throws when `dir` is a link, also one that leads nowhere: a commit can have it, and it can lead to any folder of the user's. */
+export function refuseLink(dir: string): void {
+  if (fs.lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink())
+    throw new Error(
+      `${dir} is a symbolic link, which storydiff does not follow: it writes to that folder and removes from it. Remove the link.`,
+    );
 }
 
 /** Throws when `dir` holds something that storydiff did not put there. */
@@ -130,6 +139,9 @@ export function replaceFolder(from: string, to: string): void {
       if ((e as NodeJS.ErrnoException).code === 'EXDEV') {
         // On another volume (a mounted cache folder, say): moved there first, then into place in one step.
         const near = `${to}.new-${crypto.randomBytes(4).toString('hex')}`;
+        // The marker first: when this is stopped halfway, what is left is still storydiff's to remove.
+        fs.mkdirSync(near);
+        fs.writeFileSync(path.join(near, MARKER), MARKER_TEXT);
         fs.cpSync(from, near, { recursive: true });
         fs.rmSync(from, { recursive: true, force: true });
         replaceFolder(near, to);
@@ -148,6 +160,7 @@ const RUN_FOLDER = /^run-(\d+)-[0-9a-f]{8}$/;
  * removed when the process exits; those of runs that were killed before that are removed here.
  */
 export function makeRunFolder(work: string): string {
+  if (path.basename(work) === WORK_FOLDER) refuseLink(work); // a link with another name is there because --out names it
   if (fs.statSync(work, { throwIfNoEntry: false })?.isDirectory() === false)
     throw new Error(`${work} is a file, and storydiff needs a folder there. Move it away, or pass another --out folder.`);
   makeWorkFolder(work);

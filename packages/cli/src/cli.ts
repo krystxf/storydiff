@@ -16,7 +16,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { chromium } from 'playwright';
 
-import { cacheDamage, clearCache, trimCache } from './base-cache.ts';
+import { cacheDamage, checkCache, clearCache, isEntry, trimCache } from './base-cache.ts';
 import { changedLockfiles, dependencyWarning, installedDependencies } from './dependencies.ts';
 import { setAsideEarlierBuild } from './earlier-build.ts';
 import { MAX_WAIT_MINUTES, lockFolder } from './folder-lock.ts';
@@ -67,7 +67,7 @@ import type { StaticServer } from './review/static.ts';
 import { focusTerminal } from './review/terminal.ts';
 import { SIGNAL_EXIT, onStopSignals, type StopSignal } from './signals.ts';
 import { checkOutSubmodules, emptySubmodules, isEmptySubmodule, missingSubmoduleWarning } from './submodules.ts';
-import { WORK_FOLDER, checkFolder, makeRunFolder, makeWorkFolder, replaceFolder, resetFolder } from './work-folder.ts';
+import { WORK_FOLDER, checkFolder, makeRunFolder, makeWorkFolder, refuseLink, replaceFolder, resetFolder } from './work-folder.ts';
 
 const HELP = `storydiff — local visual diff of your Storybook against a base commit
 
@@ -423,9 +423,15 @@ if (args['clear-approvals']) {
 /** One for the repository, whichever of its worktrees this is and whatever --out says. */
 const cacheFolder = path.join(mainCheckout(repoRoot), WORK_FOLDER, 'cache');
 const megabytes = (bytes: number): string => `${(bytes / 1e6).toFixed(1)} MB`;
+/** Say what is in the cache and not storydiff's: it does not count, and is never removed. */
+function sayLeft(left: string[]): void {
+  if (left.length) console.log(`Left in ${cacheFolder}, as this version of storydiff did not make them: ${left.toSorted().join(', ')}`);
+}
 if (args['clear-cache']) {
   try {
-    console.log(`Cleared the cache of base screenshots: ${megabytes(clearCache(cacheFolder))} freed (${cacheFolder})`);
+    const { freed, left } = clearCache(cacheFolder);
+    console.log(`Cleared the cache of base screenshots: ${megabytes(freed)} freed (${cacheFolder})`);
+    sayLeft(left);
   } catch (e) {
     fail(`Cannot clear the cache: ${(e as Error).message}`);
   }
@@ -483,6 +489,7 @@ try {
 }
 // Now, not after the builds: they are checked again just before anything in them is removed.
 for (const dir of [lastHead, outDir, ...(platform === 'web' ? [] : [nativeBase])]) ownFolder(() => checkFolder(dir));
+ownFolder(() => checkCache(cacheFolder));
 // From here on a signal must not leave anything behind: this run's folder, a build that runs, the base
 // checkout (a full one, and an entry in `git worktree list`), or the simulator changed.
 const stopHandling = onStopSignals((signal) => void stopOnSignal(signal));
@@ -608,8 +615,9 @@ const lockOut = (folder: string, doing: string): Promise<() => void> =>
  */
 function takeCached(entry: string): boolean {
   const needsBuild = platform === 'web' && Boolean(args.review); // the base build, which --review serves too
-  if (!fs.existsSync(needsBuild ? path.join(entry, 'storybook') : entry)) return false;
   try {
+    checkCache(cacheFolder); // again: the builds ran since
+    if (!isEntry(entry) || (needsBuild && !fs.existsSync(path.join(entry, 'storybook')))) return false;
     const cachedBuild = path.join(fs.realpathSync(entry), 'storybook');
     resetFolder(baseDir);
     copyFolder(entry, baseDir, (file) => needsBuild || file !== cachedBuild);
@@ -626,6 +634,8 @@ function keepCached(entry: string): void {
   try {
     const kept = path.join(runDir, 'cache');
     copyFolder(baseDir, kept);
+    checkCache(cacheFolder);
+    refuseLink(entry);
     makeWorkFolder(path.dirname(cacheFolder));
     replaceFolder(kept, entry);
   } catch (e) {
@@ -647,8 +657,9 @@ async function provideBase(name: string, take: () => Promise<boolean>): Promise<
   else if (await take()) keepCached(entry);
   unlock?.();
   try {
-    const freed = trimCache(cacheFolder, { used: entry, maxBytes: Number(opt('cache-limit', '1000')) * 1e6 });
+    const { freed, left } = trimCache(cacheFolder, { used: entry, maxBytes: Number(opt('cache-limit', '1000')) * 1e6 });
     if (freed) console.log(`Removed the least recently used base screenshots from the cache: ${megabytes(freed)} freed (--cache-limit)`);
+    sayLeft(left);
   } catch (e) {
     console.warn(`\n! The cache cannot be kept to its size: ${(e as Error).message}`);
   }
