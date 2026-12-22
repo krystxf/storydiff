@@ -51,7 +51,7 @@ those the new one uses. Its imports of `cn` (`cn/`, not npm's package of that na
 3. Use our variants of `Button` (`primary`, `secondary`) for `default` and `outline`, and `IconButton` for
    the sizes of an icon. The type check finds these.
 4. Add `border-border` where a border has no color: it would take the text's.
-5. Rename the file in PascalCase, run `pnpm lint:fix` and `pnpm format`, and add a story.
+5. Rename the file in PascalCase, name it in `imports` like the others, run `pnpm lint:fix` and `pnpm format`, and add a story.
 
 Entrances (`animate-in`) and the utilities `scroll-fade` and `shimmer` do nothing here: their packages are
 not installed. In the report, which has no Preflight, reset a button or a list yourself.
