@@ -59,6 +59,10 @@ on:
 
 permissions: {} # none by default: the job lists what it needs
 
+concurrency:
+  group: storydiff-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   storydiff:
     # changes.body.from is a comment's text before an edit, so editing an approval out re-checks too.
