@@ -492,8 +492,9 @@ async function withBaseTree(use: (treeCwd: string) => void | Promise<void>): Pro
   cleanups.push(remove);
   try {
     step(`Checking out ${baseLabel} (${shortBase}) into a temporary worktree`);
-    const added = await runStoppableGit(['worktree', 'add', '--detach', '--force', tree, baseSha], process.cwd());
+    const added = await runStoppableGit(['worktree', 'add', '--quiet', '--detach', '--force', tree, baseSha], process.cwd());
     if (!added.ok) fail(`The base could not be checked out: git worktree add failed.\n${added.said}`);
+    if (added.said) console.warn(added.said); // of a hook
     try {
       const filled = await checkOutSubmodules({ repo: repoRoot, tree, sha: baseSha, run: runStoppableGit });
       if (filled.length) console.log(`Submodules at ${shortBase}: ${filled.join(', ')}`);

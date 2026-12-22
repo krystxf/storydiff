@@ -375,6 +375,19 @@ describe('a repository that has no base to compare with', () => {
   });
 });
 
+describe('a git hook in the checkout of the base', () => {
+  it('has its output shown, and git says nothing of its own', () => {
+    const repo = path.join(tmp, 'talking-hook');
+    fixtureRepo(repo, repo);
+    const hook = path.join(repo, '.git', 'hooks', 'post-checkout');
+    fs.mkdirSync(path.dirname(hook), { recursive: true });
+    fs.writeFileSync(hook, '#!/bin/sh\necho "the hook ran"\n', { mode: 0o755 });
+    const r = ok(script('cli.ts', ['HEAD', '--build-command', 'node build.ts', '--no-open', '--no-a11y', '--themes', 'light'], repo));
+    assert.match(r.stderr, /^the hook ran$/m);
+    assert.doesNotMatch(r.stderr, /Preparing worktree/);
+  });
+});
+
 describe('--fail-on-changes', () => {
   it('counts a story that was only added or removed', () => {
     const repo = path.join(tmp, 'add-remove');
