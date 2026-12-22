@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
 
+import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
 
 import type { ManifestEntry, Report, ReportItem } from '../src/lib.ts';
@@ -22,12 +23,12 @@ const VIOLATION = {
 };
 
 /** The captures of one side: a plain story, one with a snapshot (web) and one with accessibility issues. */
-function captures(side: string): string {
+function captures(side: string, extra: { name: string; shade: number }[] = []): string {
   const dir = path.join(tmp, side);
   fs.mkdirSync(dir, { recursive: true });
   const png = new PNG({ width: 8, height: 8 });
-  png.data.fill(255);
-  const entry = (name: string, extra: Partial<ManifestEntry> = {}): ManifestEntry => {
+  const entry = (name: string, extra: Partial<ManifestEntry> = {}, shade = 255): ManifestEntry => {
+    png.data.fill(shade);
     fs.writeFileSync(path.join(dir, `${name}.png`), PNG.sync.write(png));
     return { id: `ui--${name}`, title: 'UI', name, theme: 'light', file: `${name}.png`, ...extra };
   };
@@ -36,6 +37,7 @@ function captures(side: string): string {
     entry('plain'),
     entry('web', { snapshot: 'web.snapshot.json' }),
     entry('issues', { a11y: { violations: [VIOLATION], incomplete: [] } }),
+    ...extra.map((s) => entry(s.name, {}, s.shade)),
   ];
   fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(manifest));
   return dir;
@@ -93,5 +95,43 @@ describe('screenshots of unchanged stories', () => {
     assert.match(plain.images!.after!.src, /^data:image\/(png|webp);base64,/);
     assert.equal(plain.look, undefined);
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(kept.out, 'review.json'), 'utf8')), { items: [] });
+  });
+
+  it('shows it on the stage alone: in the list, reachable with J and K, with nothing to compare', async () => {
+    const out = path.join(tmp, 'viewer');
+    const base = captures('viewer-base', [{ name: 'changed', shade: 0 }]);
+    const head = captures('viewer-head', [{ name: 'changed', shade: 128 }]);
+    ok(script('diff.ts', ['--base', base, '--head', head, '--out', out], tmp, { STORYDIFF_UNCHANGED_SCREENSHOTS: '1' }));
+    const html = path.join(out, 'report.html');
+    ok(script('html-report.ts', ['--report', path.join(out, 'report.json'), '--out', html], tmp));
+
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      await page.goto(`file://${html}#ui--changed__light`);
+      const current = page.locator('.row[aria-current="true"] .name');
+      assert.equal(await current.innerText(), 'changed');
+      assert.equal(await page.locator('#modes').isVisible(), true);
+      assert.equal(await page.locator('.unchanged-list').count(), 0); // none is left as a name only
+
+      const reached = new Set<string>();
+      for (let i = 0; i < 3; i++) {
+        await page.keyboard.press('j');
+        reached.add(await current.innerText());
+        await page.keyboard.press('2');
+        await page.keyboard.press('d');
+        // The web story is rendered from its snapshot, the others show their screenshot.
+        const layer = (await current.innerText()) === 'web' ? 'iframe' : 'img';
+        await page.locator(`#stage ${layer}.layer-only`).waitFor();
+        assert.equal(await page.locator('#stage :is(img, iframe)').count(), 1);
+        assert.equal(await page.locator('#modes').isHidden(), true);
+        assert.equal(await page.locator('#foot').isHidden(), true);
+      }
+      assert.ok(reached.has('plain'), [...reached].join());
+      await page.keyboard.press('k');
+      assert.notEqual(await current.innerText(), 'changed');
+    } finally {
+      await browser.close();
+    }
   });
 });
