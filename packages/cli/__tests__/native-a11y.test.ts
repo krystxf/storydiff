@@ -38,21 +38,34 @@ function blend(a: Rgb, b: Rgb, t: number): Rgb {
 }
 
 /**
- * Fake glyphs inside a text frame (pt): 3 px wide strokes with anti-aliased 1 px edges, inset from
- * the frame like real text in a React Native text box. `coverage` < 1 draws strokes that never
- * reach the full text color (thin fonts at a low scale).
+ * Fake glyphs inside a text frame (pt): `stroke` px wide strokes (3 by default) with anti-aliased
+ * 1 px edges, inset from the frame like real text in a React Native text box. `coverage` < 1 draws
+ * strokes that never reach the full text color (thin fonts at a low scale).
  */
-function drawText(img: Image, frame: { x: number; y: number; width: number; height: number }, fg: Rgb, bg: Rgb, coverage = 1) {
+function drawText(
+  img: Image,
+  frame: { x: number; y: number; width: number; height: number },
+  [fg, bg]: [Rgb, Rgb],
+  { coverage = 1, stroke = 3 } = {},
+) {
   const x0 = frame.x * SCALE + 6;
   const x1 = (frame.x + frame.width) * SCALE - 6;
   const y0 = frame.y * SCALE + 8;
   const y1 = (frame.y + frame.height) * SCALE - 8;
-  for (let x = x0; x + 5 < x1; x += 9) {
+  for (let x = x0; x + stroke + 2 < x1; x += stroke + 6) {
     for (let y = y0; y < y1; y++) {
       set(img, x, y, blend(bg, fg, 0.5 * coverage));
-      for (let k = 1; k <= 3; k++) set(img, x + k, y, blend(bg, fg, coverage));
-      set(img, x + 4, y, blend(bg, fg, 0.3 * coverage));
+      for (let k = 1; k <= stroke; k++) set(img, x + k, y, blend(bg, fg, coverage));
+      set(img, x + stroke + 1, y, blend(bg, fg, 0.3 * coverage));
     }
+  }
+}
+
+/** Solid 20×24 px blocks of `fg` inside a text frame (pt): glyphs as thick as they get. */
+function drawBlocks(img: Image, frame: { x: number; y: number; width: number; height: number }, fg: Rgb) {
+  const y0 = frame.y * SCALE + 12;
+  for (let x = frame.x * SCALE + 8; x + 20 < (frame.x + frame.width) * SCALE - 8; x += 30) {
+    for (let y = y0; y < y0 + 24; y++) for (let k = 0; k < 20; k++) set(img, x + k, y, fg);
   }
 }
 
@@ -79,7 +92,7 @@ const ids = (r: NativeA11yResults['violations']) => r.map((rule) => `${rule.id}:
 function checkText(fg: string, bg: string, el: Partial<NativeTextElement> = {}, coverage = 1) {
   const frame = { x: 20, y: 20, width: 200, height: 24 };
   const img = canvas(240, 64, hexRgb(bg));
-  drawText(img, frame, hexRgb(fg), hexRgb(bg), coverage);
+  drawText(img, frame, [hexRgb(fg), hexRgb(bg)], { coverage });
   return checkNativeA11y(tree([text({ frame, color: fg, ...el })]), img, { scale: SCALE });
 }
 
@@ -129,7 +142,7 @@ describe('native-a11y: text contrast from the screenshot', () => {
     assert.match(n.failureSummary, /^Contrast 2\.84:1 \(text #999999 on #ffffff\), needs 4\.5:1 for normal text, 16pt/);
     assert.match(n.failureSummary, /matches the declared color #999999/);
     assert.deepEqual(n.rect, { x: 60, y: 60, width: 600, height: 72 });
-    assert.deepEqual(n.target, ['Story > RCTView > RCTText "Hello"'], 'the path and the text: what tells a new issue from an old one');
+    assert.deepEqual(n.target, ['RCTText "Hello"'], 'the text: what tells a new issue from an old one');
     assert.equal(r.violations[0].impact, 'serious');
     assert.match(r.violations[0].helpUrl, /^https:\/\/www\.w3\.org\/WAI\/WCAG22\/Understanding\/contrast-minimum/);
   });
@@ -152,7 +165,10 @@ describe('native-a11y: text contrast from the screenshot', () => {
     const frame = { x: 20, y: 20, width: 200, height: 24 };
     const img = canvas(240, 64, [255, 255, 255]);
     for (let y = 0; y < img.height; y++) for (let x = 0; x < img.width; x++) set(img, x, y, [x % 256, 120, 255 - (x % 256)]);
-    drawText(img, frame, [255, 255, 255], [128, 120, 128]);
+    drawText(img, frame, [
+      [255, 255, 255],
+      [128, 120, 128],
+    ]);
     const r = checkNativeA11y(tree([text({ frame, color: '#ffffff' })]), img, { scale: SCALE });
     assert.deepEqual(r.violations, []);
     assert.deepEqual(ids(r.incomplete), ['native-text-contrast:1']);
@@ -162,34 +178,70 @@ describe('native-a11y: text contrast from the screenshot', () => {
   it('reports "cannot determine" when a third color is in the frame (icon, emoji, colored span)', () => {
     const frame = { x: 20, y: 20, width: 200, height: 24 };
     const img = canvas(240, 64, [255, 255, 255]);
-    drawText(img, frame, [0, 0, 0], [255, 255, 255]);
-    drawText(img, { x: 120, y: 20, width: 60, height: 24 }, [220, 0, 0], [255, 255, 255]); // a red span
+    drawText(img, frame, [
+      [0, 0, 0],
+      [255, 255, 255],
+    ]);
+    drawText(img, { x: 120, y: 20, width: 60, height: 24 }, [
+      [220, 0, 0],
+      [255, 255, 255],
+    ]); // a red span
     const r = checkNativeA11y(tree([text({ frame, color: '#000000' })]), img, { scale: SCALE });
     assert.deepEqual(r.violations, []);
     assert.match(r.incomplete[0].nodes[0].failureSummary, /more than two colors/);
   });
 
-  it('uses the declared color when the strokes never reach it (thin text)', () => {
-    // #595959 on white is 7:1; drawn at 60% coverage it would measure about 2.6:1.
-    const r = checkText('#595959', '#ffffff', {}, 0.6);
+  it('uses the declared color when hairline strokes never reach it (thin text)', () => {
+    // #595959 on white is 7:1; 1 px strokes at 60% coverage measure about 2.6:1.
+    const frame = { x: 20, y: 20, width: 200, height: 24 };
+    const hairlines = (color?: string) => {
+      const img = canvas(240, 64, [255, 255, 255]);
+      drawText(
+        img,
+        frame,
+        [
+          [0x59, 0x59, 0x59],
+          [255, 255, 255],
+        ],
+        { coverage: 0.6, stroke: 1 },
+      );
+      return checkNativeA11y(tree([text({ frame, color })]), img, { scale: SCALE });
+    };
+    const r = hairlines('#595959');
     assert.deepEqual(r.violations, []);
-    const thin = checkNativeA11y(
-      tree([text({ frame: { x: 20, y: 20, width: 200, height: 24 }, color: undefined })]),
-      (() => {
-        const img = canvas(240, 64, [255, 255, 255]);
-        drawText(img, { x: 20, y: 20, width: 200, height: 24 }, [0x59, 0x59, 0x59], [255, 255, 255], 0.6);
-        return img;
-      })(),
-      { scale: SCALE },
-    );
+    assert.deepEqual(r.incomplete, []);
     // Without a declared color the measured (lighter) color is all there is: reported, honestly.
-    assert.deepEqual(ids(thin.violations), ['native-text-contrast:1']);
+    assert.deepEqual(ids(hairlines(undefined).violations), ['native-text-contrast:1']);
+  });
+
+  it('trusts the measured color of thick strokes drawn lighter than declared (an animated opacity, an overlay)', () => {
+    const frame = { x: 20, y: 20, width: 200, height: 24 };
+    const img = canvas(240, 64, [255, 255, 255]);
+    drawBlocks(img, frame, hexRgb('#b3b3b3'));
+    const r = checkNativeA11y(tree([text({ frame, color: '#000000' })]), img, { scale: SCALE });
+    assert.deepEqual(ids(r.violations), ['native-text-contrast:1']);
+    assert.match(r.violations[0].nodes[0].failureSummary, /^Contrast 2\.09:1 \(text #b3b3b3 on #ffffff\)/);
+    assert.match(r.violations[0].nodes[0].failureSummary, /declared #000000 but the screen shows #b3b3b3/);
+    // 3 px stems that do not reach the declared color are not hairlines either.
+    const stems = canvas(240, 64, [255, 255, 255]);
+    drawText(
+      stems,
+      frame,
+      [
+        [0x59, 0x59, 0x59],
+        [255, 255, 255],
+      ],
+      { coverage: 0.6 },
+    );
+    assert.deepEqual(ids(checkNativeA11y(tree([text({ frame, color: '#595959' })]), stems, { scale: SCALE }).violations), [
+      'native-text-contrast:1',
+    ]);
   });
 
   it('accounts for opacity: the declared color at its opacity is what the screen shows', () => {
     const frame = { x: 20, y: 20, width: 200, height: 24 };
     const img = canvas(240, 64, [255, 255, 255]);
-    drawText(img, frame, blend([255, 255, 255], [0, 0, 0], 0.35), [255, 255, 255]);
+    drawText(img, frame, [blend([255, 255, 255], [0, 0, 0], 0.35), [255, 255, 255]]);
     const r = checkNativeA11y(tree([text({ frame, color: '#000000', opacity: 0.35 })]), img, { scale: SCALE });
     assert.deepEqual(ids(r.violations), ['native-text-contrast:1']);
     assert.match(r.violations[0].nodes[0].failureSummary, /matches the declared color #000000 at opacity 0\.35/);
@@ -208,6 +260,21 @@ describe('native-a11y: text contrast from the screenshot', () => {
     const unknown = checkNativeA11y(tree([text({ frame, color: undefined })]), img, { scale: SCALE });
     assert.deepEqual(unknown.violations, []);
     assert.match(unknown.incomplete[0].nodes[0].failureSummary, /no text pixels/);
+  });
+
+  it('skips invisible text: opacity 0 or a transparent color', () => {
+    const frame = { x: 20, y: 20, width: 200, height: 24 };
+    const img = canvas(240, 64, [255, 255, 255]);
+    const none = { violations: [], incomplete: [] };
+    assert.deepEqual(checkNativeA11y(tree([text({ frame, color: '#000000', opacity: 0 })]), img, { scale: SCALE }), none);
+    assert.deepEqual(checkNativeA11y(tree([text({ frame, opacity: 0 })]), img, { scale: SCALE }), none);
+    for (const color of ['transparent', 'rgba(0, 0, 0, 0)', '#00000000']) {
+      assert.deepEqual(checkNativeA11y(tree([text({ frame, color })]), img, { scale: SCALE }), none, color);
+    }
+    // An opaque color that is the background's is still the 1:1 violation.
+    assert.deepEqual(ids(checkNativeA11y(tree([text({ frame, color: '#ffffff' })]), img, { scale: SCALE }).violations), [
+      'native-text-contrast:1',
+    ]);
   });
 
   it('skips disabled text and off-screen text', () => {
@@ -231,7 +298,10 @@ describe('native-a11y: text contrast from the screenshot', () => {
       frame: { x: 24, y: 71, width: 342, height: 30.33 },
     } as const;
     const img = canvas(390, 120, [255, 255, 255]);
-    drawText(img, recorded.frame, [0x3c, 0x87, 0xf7], [255, 255, 255]);
+    drawText(img, recorded.frame, [
+      [0x3c, 0x87, 0xf7],
+      [255, 255, 255],
+    ]);
     const r = checkNativeA11y(tree([recorded]), img, { scale: SCALE });
     assert.match(r.violations[0].nodes[0].failureSummary, /^Contrast 3\.49:1 \(text #3c87f7 on #ffffff\)/);
   });
@@ -361,15 +431,94 @@ describe('native-a11y: names and touch targets', () => {
     const r = checkNativeA11y(tree([unnamed(0), unnamed(100), unnamed(200)]), canvas(300, 60, [255, 255, 255]), { scale: SCALE });
     assert.deepEqual(
       nodesOf(r.violations, 'native-touchable-name').map((n) => n.target[0]),
-      [
-        'Story > RCTView > RCTView#toolbar > RCTView',
-        'Story > RCTView > RCTView#toolbar > RCTView (2)',
-        'Story > RCTView > RCTView#toolbar > RCTView (3)',
-      ],
+      ['RCTView#toolbar > RCTView', 'RCTView#toolbar > RCTView (2)', 'RCTView#toolbar > RCTView (3)'],
     );
     assert.deepEqual(
       nodesOf(results.violations, 'native-target-size').map((n) => n.target[0]),
-      ['Story > RCTView > RCTView > RCTView > RCTView', 'Story > RCTView > RCTView > RCTView > RCTView "Close"'],
+      ['Story > RCTView > RCTView > RCTView > RCTView', 'RCTView "Close"'],
+    );
+  });
+
+  it('names targets by id, then by text and role, then by path, so a wrapper View changes few', () => {
+    const els = (wrapper: string): NativeElement[] => [
+      {
+        id: 'a',
+        hostType: 'RCTView',
+        path: `Story${wrapper} > RCTView#save`,
+        testID: 'save',
+        kind: 'touchable',
+        name: '',
+        frame: { x: 0, y: 0, width: 48, height: 48 },
+      },
+      {
+        id: 'b',
+        hostType: 'RCTView',
+        path: `Story${wrapper} > RCTView#native`,
+        nativeID: 'native',
+        kind: 'touchable',
+        name: '',
+        frame: { x: 0, y: 60, width: 48, height: 48 },
+      },
+      {
+        id: 'c',
+        hostType: 'RCTView',
+        path: `Story${wrapper} > RCTView`,
+        role: 'button',
+        kind: 'touchable',
+        name: '',
+        label: '',
+        frame: { x: 0, y: 120, width: 48, height: 48 },
+      },
+      {
+        id: 'd',
+        hostType: 'RCTView',
+        path: `Story${wrapper} > RCTView#bar > RCTView`,
+        kind: 'touchable',
+        name: '',
+        frame: { x: 0, y: 180, width: 48, height: 48 },
+      },
+      {
+        id: 'e',
+        hostType: 'RCTView',
+        path: `Story${wrapper} > RCTView`,
+        role: 'button',
+        kind: 'touchable',
+        name: '',
+        frame: { x: 0, y: 240, width: 20, height: 20 },
+      },
+      {
+        id: 'f',
+        hostType: 'RCTView',
+        path: `Story${wrapper} > RCTView`,
+        role: 'button',
+        kind: 'touchable',
+        name: 'Save',
+        frame: { x: 0, y: 300, width: 20, height: 20 },
+      },
+    ];
+    const targets = (wrapper: string) =>
+      checkNativeA11y(tree(els(wrapper)), canvas(60, 340, [255, 255, 255]), { scale: SCALE }).violations.flatMap((r) =>
+        r.nodes.map((n) => `${r.id} ${n.target[0]}`),
+      );
+    const plain = targets('');
+    assert.deepEqual(
+      plain.filter((t) => t.startsWith('native-touchable-name')),
+      [
+        'native-touchable-name RCTView#save',
+        'native-touchable-name RCTView#native',
+        'native-touchable-name Story > RCTView',
+        'native-touchable-name RCTView#bar > RCTView',
+        'native-touchable-name Story > RCTView (2)',
+      ],
+    );
+    assert.ok(plain.includes('native-target-size-hig button "Save"'));
+    // With a wrapper View only the targets that fell back to the story root's path change.
+    const wrapped = targets(' > RCTView');
+    const changed = plain.filter((t) => !wrapped.includes(t));
+    assert.equal(changed.length, 3);
+    assert.ok(
+      changed.every((t) => / Story > RCTView( \(2\))?$/.test(t)),
+      changed.join('\n'),
     );
   });
 
@@ -430,6 +579,45 @@ describe('native-a11y: names and touch targets', () => {
     assert.deepEqual(checkNativeA11y(tree([inner]), canvas(60, 60, [255, 255, 255]), { scale: SCALE }), { violations: [], incomplete: [] });
   });
 
+  it('shows 20 elements of a rule but keeps every target, so a fixed one does not make the 21st new', () => {
+    const buttons = (skip?: number): NativeElement[] =>
+      Array.from({ length: 25 }, (_, i) => i + 1)
+        .filter((n) => n !== skip)
+        .map((n) => ({
+          id: `b${n}`,
+          hostType: 'RCTView',
+          path: `Story > RCTView > RCTView#b${n}`,
+          accessible: true,
+          kind: 'touchable',
+          name: '',
+          frame: { x: 0, y: n * 50, width: 48, height: 48 },
+        }));
+    const img = canvas(60, 1300, [255, 255, 255]);
+    const rule = (els: NativeElement[]) =>
+      checkNativeA11y(tree(els), img, { scale: SCALE }).violations.find((r) => r.id === 'native-touchable-name')!;
+    const base = rule(buttons());
+    assert.equal(base.nodes.length, 20);
+    assert.equal(base.allTargets?.length, 25);
+    assert.deepEqual(
+      base.allTargets?.slice(0, 20),
+      base.nodes.map((n) => n.target[0]),
+    );
+    // The comparison the diff makes, by rule and target: with every target nothing in the head is new.
+    const head = rule(buttons(3));
+    const known = new Set(base.allTargets);
+    assert.deepEqual(
+      (head.allTargets ?? []).filter((t) => !known.has(t)),
+      [],
+    );
+    const shownOnly = new Set(base.nodes.map((n) => n.target[0]));
+    assert.deepEqual(
+      head.nodes.map((n) => n.target[0]).filter((t) => !shownOnly.has(t)),
+      ['RCTView#b21'],
+    );
+    // A rule with 20 elements or fewer has none: its nodes are all of them.
+    assert.equal(rule(buttons().slice(0, 20)).allTargets, undefined);
+  });
+
   it("returns the report's A11yResults shape", () => {
     for (const rule of [...results.violations, ...results.incomplete]) {
       assert.deepEqual(Object.keys(rule).sort(), ['help', 'helpUrl', 'id', 'impact', 'nodes']);
@@ -443,7 +631,10 @@ describe('native-a11y: names and touch targets', () => {
 
   it('takes a screenshot as pngjs decodes it, as capture reads it', () => {
     const img = canvas(240, 64, [255, 255, 255]);
-    drawText(img, { x: 20, y: 20, width: 200, height: 24 }, [0x99, 0x99, 0x99], [255, 255, 255]);
+    drawText(img, { x: 20, y: 20, width: 200, height: 24 }, [
+      [0x99, 0x99, 0x99],
+      [255, 255, 255],
+    ]);
     const png = new PNG({ width: img.width, height: img.height });
     png.data = Buffer.from(img.data);
     const r = checkNativeA11y(
@@ -461,12 +652,42 @@ describe('native-a11y: names and touch targets', () => {
 describe('native-a11y: measureTextColors', () => {
   it('finds the background on the edge and the text as the far cluster', () => {
     const img = canvas(240, 64, [0xe0, 0xe1, 0xe6]);
-    drawText(img, { x: 20, y: 20, width: 200, height: 24 }, [0x60, 0x64, 0x6c], [0xe0, 0xe1, 0xe6]);
+    drawText(img, { x: 20, y: 20, width: 200, height: 24 }, [
+      [0x60, 0x64, 0x6c],
+      [0xe0, 0xe1, 0xe6],
+    ]);
     const m = measureTextColors(img, { x: 60, y: 60, width: 600, height: 72 });
     assert.equal(m.status, 'measured');
     if (m.status !== 'measured') return;
     assert.deepEqual(m.fg, { r: 0x60, g: 0x64, b: 0x6c });
     assert.deepEqual(m.bg, { r: 0xe0, g: 0xe1, b: 0xe6 });
+    assert.equal(m.strokeWidth, 3);
+  });
+
+  it('measures how thick the strokes are: hairlines, stems and solid blocks', () => {
+    const frame = { x: 20, y: 20, width: 200, height: 24 };
+    const widthOf = (draw: (img: Image) => void) => {
+      const img = canvas(240, 64, [255, 255, 255]);
+      draw(img);
+      const m = measureTextColors(img, { x: 60, y: 60, width: 600, height: 72 });
+      return m.status === 'measured' ? m.strokeWidth : m.reason;
+    };
+    const black: [Rgb, Rgb] = [
+      [0, 0, 0],
+      [255, 255, 255],
+    ];
+    assert.equal(
+      widthOf((img) => drawText(img, frame, black, { stroke: 1 })),
+      1,
+    );
+    assert.equal(
+      widthOf((img) => drawText(img, frame, black, { stroke: 5 })),
+      5,
+    );
+    assert.equal(
+      widthOf((img) => drawBlocks(img, frame, [0, 0, 0])),
+      20,
+    );
   });
 });
 

@@ -35,6 +35,7 @@
     "@radix-ui/react-toggle": "^1.2.5",
     "@radix-ui/react-toggle-group": "^1.2.6",
     "@radix-ui/react-tooltip": "^1.5.1",
+    "@storydiff/typescript-config": "workspace:*",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "cmdk": "^1.1.1",

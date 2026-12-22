@@ -38,6 +38,7 @@
       "project": ["scripts/**/*.ts", "__tests__/**/*.ts"],
     },
     "packages/prettier-config": {},
+    "packages/typescript-config": {},
     "packages/ui": {
       // The entries are the package's exports.
       "project": ["*.ts", "react/**/*.{ts,tsx}"],

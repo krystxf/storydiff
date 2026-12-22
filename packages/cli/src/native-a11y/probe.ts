@@ -84,7 +84,20 @@ function isHiddenFromA11y(p: any): boolean {
   return p?.accessibilityElementsHidden === true || p?.['aria-hidden'] === true || p?.importantForAccessibility === 'no-hide-descendants';
 }
 
-function isTouchable(p: any): boolean {
+/**
+ * Scroll views and their content views: ScrollView hands its host view the responder handlers
+ * (onResponderGrant, onResponderRelease) to track drags, which makes it look pressable. Names from
+ * React Native 0.88's view configs, both architectures: RCTScrollView (iOS and Android vertical),
+ * AndroidHorizontalScrollView, RCTScrollContentView and AndroidHorizontalScrollContentView;
+ * AndroidScrollView is the older Android name.
+ */
+const SCROLL_TYPES =
+  /^(RCTScrollView|RCTScrollContentView|AndroidScrollView|AndroidHorizontalScrollView|AndroidHorizontalScrollContentView)$/;
+/** Text input host views (TextInput spreads Pressability's handlers on them, for focus on press). */
+const INPUT_TYPES = /^(RCTSinglelineTextInputView|RCTMultilineTextInputView|AndroidTextInput)$/;
+
+function isTouchable(type: string, p: any): boolean {
+  if (SCROLL_TYPES.test(type) || INPUT_TYPES.test(type)) return false;
   // Pressability (Pressable, Touchable*, Text onPress) gives its host view onClick and the responder
   // handlers; Storybook's own wrapper only has onStartShouldSetResponder, so it does not count.
   return typeof p?.onClick === 'function' || typeof p?.onResponderRelease === 'function' || typeof p?.onPress === 'function';
@@ -109,8 +122,8 @@ function textBelow(fiber: Fiber | null, out: string[] = []): string[] {
  * views, which take it only from props. Any other host component (an SF Symbol, an SVG, a vector
  * icon font view, a third-party native view) may carry a label set natively that JS cannot see.
  */
-const LABEL_NEUTRAL =
-  /^(RCTView|RCTText|RCTVirtualText|RCTImageView|RCTScrollView|RCTScrollContentView|RCTSafeAreaView|RNCSafeAreaView|AndroidTextView)$/;
+const LABEL_NEUTRAL = /^(RCTView|RCTText|RCTVirtualText|RCTImageView|RCTSafeAreaView|RNCSafeAreaView|AndroidTextView)$/;
+const isLabelNeutral = (type: string): boolean => LABEL_NEUTRAL.test(type) || SCROLL_TYPES.test(type);
 
 /**
  * The name VoiceOver reads for an accessible element: its own label, else (what React Native's iOS
@@ -128,7 +141,7 @@ function accessibleName(fiber: Fiber): { name: string; nativeChildren?: string[]
       else if (f.tag === HOST_COMPONENT && isHiddenFromA11y(f.memoizedProps)) continue;
       else if (f.tag === HOST_COMPONENT && labelOf(f.memoizedProps)) parts.push(labelOf(f.memoizedProps)!);
       else {
-        if (f.tag === HOST_COMPONENT && !LABEL_NEUTRAL.test(String(f.type))) natives.add(String(f.type));
+        if (f.tag === HOST_COMPONENT && !isLabelNeutral(String(f.type))) natives.add(String(f.type));
         walk(f.child);
       }
     }
@@ -214,7 +227,9 @@ export async function collect(instance: any, storyId: string, platform: string):
       const props = f.memoizedProps ?? {};
       const style = flatten(props.style);
       if (style.display === 'none') continue;
-      const path = `${ctx.path} > ${type}${typeof props.testID === 'string' && props.testID ? `#${props.testID}` : ''}`;
+      const testID = typeof props.testID === 'string' && props.testID ? props.testID : undefined;
+      const nativeID = typeof props.nativeID === 'string' && props.nativeID ? props.nativeID : undefined;
+      const path = `${ctx.path} > ${type}${testID || nativeID ? `#${testID ?? nativeID}` : ''}`;
       const opacity = ctx.opacity * (typeof style.opacity === 'number' ? style.opacity : 1);
       const bg = colorValue(style.backgroundColor);
       const next: Ctx = {
@@ -234,6 +249,8 @@ export async function collect(instance: any, storyId: string, platform: string):
         insideAccessible: ctx.inAccessible || undefined,
         disabled: next.disabled || undefined,
         opacity: opacity !== 1 ? opacity : undefined,
+        testID,
+        nativeID,
       };
       const a11y = {
         accessible: typeof props.accessible === 'boolean' ? props.accessible : undefined,
@@ -254,14 +271,27 @@ export async function collect(instance: any, storyId: string, platform: string):
             kind: 'text',
             text: textBelow(f.child).join(''),
             color: colorValue(style.color),
-            fontSize: typeof style.fontSize === 'number' ? style.fontSize : undefined,
+            fontSize: fontSizeOf(style, f.child),
             fontWeight: style.fontWeight != null ? String(style.fontWeight) : undefined,
             backgroundColor: next.background, // its own, else the nearest ancestor's
             mixedColors: hasNestedColor(f.child) || undefined,
           },
         });
       }
-      if (isTouchable(props) && props.accessible !== false && !VIRTUAL_TEXT_TYPES.has(type)) {
+      if (INPUT_TYPES.test(type)) {
+        const by = props.accessibilityLabelledBy ?? props['aria-labelledby'];
+        pending.push({
+          fiber: f,
+          element: {
+            ...base,
+            ...a11y,
+            kind: 'input',
+            name: (a11y.label ?? '').trim(),
+            placeholder: typeof props.placeholder === 'string' && props.placeholder.trim() ? props.placeholder : undefined,
+            labelledBy: typeof by === 'string' ? [by] : Array.isArray(by) ? by.filter((x: unknown) => typeof x === 'string') : undefined,
+          },
+        });
+      } else if (isTouchable(type, props) && props.accessible !== false && !VIRTUAL_TEXT_TYPES.has(type)) {
         pending.push({ fiber: f, element: { ...base, ...a11y, kind: 'touchable', ...accessibleName(f) } });
       } else if (IMAGE_TYPE.test(type)) {
         pending.push({ fiber: f, element: { ...base, ...a11y, kind: 'image', ...accessibleName(f) } });
@@ -297,6 +327,31 @@ function rootHostOf(fiber: Fiber | null): Fiber | null {
     if (f.tag === HOST_COMPONENT) return f;
   }
   return null;
+}
+
+/** React Native's text size when no style sets one (TextAttributes::defaultTextAttributes). */
+const DEFAULT_FONT_SIZE = 14;
+
+/**
+ * The size a top-level Text is checked at: its own, else React Native's default (a Text does not
+ * inherit from a View), or a nested span's when that is smaller (spans inherit the parent's size
+ * unless they set one), since the smallest text sets the contrast threshold.
+ */
+function fontSizeOf(style: Style, children: Fiber | null): number {
+  let size = typeof style.fontSize === 'number' ? style.fontSize : DEFAULT_FONT_SIZE;
+  const walk = (fiber: Fiber | null) => {
+    for (let f = fiber; f; f = f.sibling) {
+      if (f.tag !== HOST_COMPONENT) {
+        walk(f.child);
+        continue;
+      }
+      const nested = flatten(f.memoizedProps?.style).fontSize;
+      if (typeof nested === 'number' && textBelow(f.child).join('').trim()) size = Math.min(size, nested);
+      walk(f.child);
+    }
+  };
+  walk(children);
+  return size;
 }
 
 function hasNestedColor(fiber: Fiber | null): boolean {

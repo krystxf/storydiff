@@ -13,7 +13,6 @@ website (`apps/github-pages`).
 - `grain.css`: the film grain, the corner glow and the page background (`--grain-layer` sets its z-index).
 - `shapes.ts`: `polygon`, `scallop`, `superellipse`, `POINTS` and the named
   `shapes` (circle, burst, clover, square, cookie, flower, threeSided, fiveSided, eightSided).
-
 - `react.css`: what the React components need besides Tailwind: their classes for Tailwind to find
   (`@source`) and the rules that are not utilities. Import it after `tailwind.css`.
 - `react/`: the React components, imported from `@storydiff/ui/react`.
@@ -26,7 +25,7 @@ Rules:
 - There is no build step here. The report is one HTML file that works offline: the viewer's build
   (`packages/viewer`, Vite) bundles these files into the stylesheet and the script every report
   inlines. The syntax must stay erasable (no enums, namespaces or parameter properties;
-  `tsconfig.json` sets `erasableSyntaxOnly`), as Node runs `shapes.ts` as it is.
+  the shared TypeScript config sets `erasableSyntaxOnly`), as Node runs `shapes.ts` as it is.
 - A component here knows nothing of the report: no story, no store, no shortcut registry. What is
   about those stays in the viewer, around the component.
 - The components bring no reset. They sit on the viewer's base rules or on Tailwind's Preflight.

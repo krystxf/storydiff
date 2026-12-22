@@ -1,0 +1,100 @@
+// The host half of the probe (src/native-a11y/collect.ts) against a fake Storybook channel: request
+// ids, answers matched to their request, timeouts, and answers that come too late.
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { connectProbe, ProbeTimeout } from '../src/native-a11y/collect.ts';
+import { REQUEST_EVENT, RESULT_EVENT } from '../src/native-a11y/probe.ts';
+import type { NativeTree } from '../src/native-a11y/types.ts';
+
+/** A fake channel server connection: records what is sent, and delivers what the "app" answers. */
+class FakeChannel extends EventTarget {
+  sent: { type: string; args: [{ requestId: string }] }[] = [];
+  closed = false;
+  send(data: string) {
+    this.sent.push(JSON.parse(data));
+  }
+  close() {
+    this.closed = true;
+  }
+  /** The app answers a request (or sends anything else over the channel). */
+  deliver(message: unknown) {
+    this.dispatchEvent(new MessageEvent('message', { data: typeof message === 'string' ? message : JSON.stringify(message) }));
+  }
+  answer(requestId: string, body: { tree?: NativeTree; error?: string }) {
+    this.deliver({ type: RESULT_EVENT, args: [{ requestId, ...body }] });
+  }
+}
+
+const treeFor = (storyId: string): NativeTree => ({ source: 'rn-fiber-probe', platform: 'ios', storyId, elements: [] });
+
+/** Connect to a fake channel that opens, or fails to. */
+async function connect(opening: 'open' | 'error' = 'open') {
+  const channel = new FakeChannel();
+  const urls: string[] = [];
+  const pending = connectProbe('ws://127.0.0.1:7007', (url) => {
+    urls.push(url);
+    queueMicrotask(() => channel.dispatchEvent(new Event(opening)));
+    return channel;
+  });
+  return { channel, urls, client: await pending };
+}
+
+describe('native-a11y: asking the app over the channel', () => {
+  it('sends a request with an id of its own and resolves with the answer to it', async () => {
+    const { channel, urls, client } = await connect();
+    assert.deepEqual(urls, ['ws://127.0.0.1:7007']);
+    const first = client.tree(1000);
+    const second = client.tree(1000);
+    assert.deepEqual(
+      channel.sent.map((m) => m.type),
+      [REQUEST_EVENT, REQUEST_EVENT],
+    );
+    const [a, b] = channel.sent.map((m) => m.args[0].requestId);
+    assert.notEqual(a, b, 'every request has its own id');
+    // Answered out of order, each goes to its own request.
+    channel.answer(b, { tree: treeFor('second') });
+    channel.answer(a, { tree: treeFor('first') });
+    assert.equal((await first).storyId, 'first');
+    assert.equal((await second).storyId, 'second');
+  });
+
+  it('ignores other messages: other events, answers without or with an unknown id, and noise', async () => {
+    const { channel, client } = await connect();
+    const asked = client.tree(1000);
+    const id = channel.sent[0].args[0].requestId;
+    channel.deliver('not json');
+    channel.deliver({ type: 'setCurrentStory', args: [{ storyId: 'x' }] });
+    channel.deliver({ type: RESULT_EVENT, args: [{ tree: treeFor('no id') }] });
+    channel.answer('someone-else', { tree: treeFor('other') });
+    channel.answer(id, { tree: treeFor('mine') });
+    assert.equal((await asked).storyId, 'mine');
+  });
+
+  it("rejects with the app's error, or with an empty answer", async () => {
+    const { channel, client } = await connect();
+    const failed = client.tree(1000);
+    channel.answer(channel.sent[0].args[0].requestId, { error: 'no story is mounted' });
+    await assert.rejects(failed, (e: Error) => !(e instanceof ProbeTimeout) && e.message === 'no story is mounted');
+    const empty = client.tree(1000);
+    channel.answer(channel.sent[1].args[0].requestId, {});
+    await assert.rejects(empty, /empty answer/);
+  });
+
+  it('times out with ProbeTimeout, and drops an answer that comes too late', async () => {
+    const { channel, client } = await connect();
+    const late = client.tree(20);
+    await assert.rejects(late, (e: Error) => e instanceof ProbeTimeout && /did not answer in 0\.02 s/.test(e.message));
+    const next = client.tree(1000);
+    // The late answer to the first request must not be taken for the second's.
+    channel.answer(channel.sent[0].args[0].requestId, { tree: treeFor('late') });
+    channel.answer(channel.sent[1].args[0].requestId, { tree: treeFor('on time') });
+    assert.equal((await next).storyId, 'on time');
+  });
+
+  it('says where it could not connect, and closes the socket when done', async () => {
+    await assert.rejects(connect('error'), /cannot connect to the Storybook channel server at ws:\/\/127\.0\.0\.1:7007/);
+    const { channel, client } = await connect();
+    client.close();
+    assert.equal(channel.closed, true);
+  });
+});
