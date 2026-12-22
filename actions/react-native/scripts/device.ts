@@ -135,15 +135,16 @@ async function installExpoGo(serial: string, adb: (...a: string[]) => string): P
   if (!entry?.androidClientUrl) throw new Error(`No Expo Go build for SDK ${sdk}`);
 
   const installed = adb('-s', serial, 'shell', 'dumpsys package host.exp.exponent').match(/versionName=(\S+)/)?.[1];
-  if (installed === entry.androidClientVersion) {
+  if (installed && installed === entry.androidClientVersion) {
     log(`Expo Go ${installed} already installed`);
     return;
   }
-  log(`Installing Expo Go ${entry.androidClientVersion} for SDK ${sdk}…`);
+  log(`Installing Expo Go ${entry.androidClientVersion ?? '(unknown version)'} for SDK ${sdk}…`);
   const apk = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'expo-go-')), 'expo-go.apk');
   // About 100 MB: a download that takes longer than 10 minutes is stuck.
   const download = await fetch(entry.androidClientUrl, { signal: AbortSignal.timeout(10 * 60_000) });
   if (!download.ok) throw new Error(`Cannot download Expo Go: ${download.status}`);
   fs.writeFileSync(apk, Buffer.from(await download.arrayBuffer()));
-  adb('-s', serial, 'install', '-r', '-g', apk);
+  // -d: the app's SDK can need an older Expo Go than the installed one.
+  adb('-s', serial, 'install', '-r', '-d', '-g', apk);
 }

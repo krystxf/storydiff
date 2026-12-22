@@ -239,58 +239,60 @@ function processRuns(pid: number): boolean {
   }
 }
 
-/** Create the lock file; false when it exists. */
-function createLock(file: string, lock: Lock): boolean {
+/** When the run that holds a lock file started, or nothing when it cannot be read. */
+function startOf(file: string): string {
   try {
-    fs.writeFileSync(file, JSON.stringify(lock), { flag: 'wx' });
-    return true;
-  } catch (e) {
-    if (errorCode(e) === 'EEXIST') return false;
-    throw e;
+    const { started } = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<Lock>;
+    return started ? `, since ${new Date(started).toLocaleTimeString()}` : '';
+  } catch {
+    return '';
   }
 }
 
-/** What a lock file says; nothing when it is unreadable or half written. */
-function readLock(file: string): Partial<Lock> {
-  try {
-    const held: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (typeof held !== 'object' || held === null) return {};
-    return {
-      pid: 'pid' in held && typeof held.pid === 'number' ? held.pid : undefined,
-      started: 'started' in held && typeof held.started === 'string' ? held.started : undefined,
-    };
-  } catch {
-    return {};
-  }
-}
+/** How often a run tries before it gives up on a simulator that another run has, or is about to take. */
+const LOCK_ATTEMPTS = 3;
 
 /**
  * One storydiff run per simulator: two would fight (each relaunches Expo Go, and the one that
- * booted it shuts it down under the other). The lock is a file per UDID with the holder's pid and
- * start time; a lock whose process is gone (killed, crashed) is stale and taken over. Returns what
- * releases it.
+ * booted it shuts it down under the other). Each run writes a lock file of its own, named after the
+ * simulator and its pid, and only then looks for others: of two that start together at least one
+ * sees the other and steps back. The file of a run that is gone (killed, crashed) belongs to nobody,
+ * so any run may remove it at any time. Returns what releases the lock.
  */
 function lockDevice(device: Device, { lockDir = os.tmpdir(), pid = process.pid, isRunning = processRuns }: DeviceDeps): () => void {
-  const file = path.join(lockDir, `storydiff-simulator-${device.udid}.lock`);
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (createLock(file, { pid, started: new Date().toISOString() })) {
-      const release = (): void => {
-        process.removeListener('exit', release);
-        if (readLock(file).pid === pid) fs.rmSync(file, { force: true });
-      };
-      process.on('exit', release); // a run that ends without restoring (a crash) still lets go
-      return release;
+  const prefix = `storydiff-simulator-${device.udid}.`;
+  const file = path.join(lockDir, `${prefix}${pid}.lock`);
+  /** The pid of another run that has a lock file, once the files of runs that are gone are removed. */
+  const findOther = (): number | undefined => {
+    for (const name of fs.readdirSync(lockDir)) {
+      const other = name.startsWith(prefix) ? Number(/^(\d+)\.lock$/.exec(name.slice(prefix.length))?.[1]) : NaN;
+      if (Number.isNaN(other) || other === pid) continue;
+      if (isRunning(other)) return other;
+      fs.rmSync(path.join(lockDir, name), { force: true });
     }
-    const held = readLock(file);
-    if (held.pid !== undefined && held.pid !== pid && isRunning(held.pid)) {
-      const since = held.started ? `, since ${new Date(held.started).toLocaleTimeString()}` : '';
+    return undefined;
+  };
+  const release = (): void => {
+    process.removeListener('exit', release);
+    fs.rmSync(file, { force: true });
+  };
+  process.on('exit', release); // a run that ends without restoring (a crash) still lets go
+  const lock: Lock = { pid, started: new Date().toISOString() };
+  for (let attempt = 1; ; attempt++) {
+    fs.writeFileSync(file, JSON.stringify(lock));
+    const other = findOther();
+    if (other === undefined) return release;
+    fs.rmSync(file, { force: true });
+    if (attempt === LOCK_ATTEMPTS) {
+      release();
+      const since = startOf(path.join(lockDir, `${prefix}${other}.lock`));
       throw new Error(
-        `The simulator ${device.name} (${device.os}) is in use by another storydiff run (pid ${held.pid}${since}); pass --device to use another one.`,
+        `The simulator ${device.name} (${device.os}) is in use by another storydiff run (pid ${other}${since}); pass --device to use another one.`,
       );
     }
-    fs.rmSync(file, { force: true }); // stale: its run is gone
+    // Both may have stepped back: try again, not at the same moment.
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20 + Math.random() * 80);
   }
-  throw new Error(`Could not lock the simulator ${device.name}: ${file} keeps coming back.`);
 }
 
 function shutDown(run: Simctl, udid: string): void {

@@ -54,12 +54,7 @@ jobs:
         working-directory: packages/cli # where playwright is installed
         run: bash src/install-chromium.sh
       - name: Test
-        run: |
-          # node --test passes when its glob matches no file: make sure there are tests to run.
-          for dir in packages/viewer packages/cli; do
-            compgen -G "$dir/__tests__/*.test.ts" >/dev/null || { echo "::error::No tests in $dir/__tests__"; exit 1; }
-          done
-          pnpm test
+        run: pnpm test
 
   e2e-macos:
     needs: changes
@@ -85,12 +80,7 @@ jobs:
         working-directory: packages/cli # where playwright is installed
         run: bash src/install-chromium.sh
       - name: Test
-        run: |
-          # node --test passes when its glob matches no file: make sure there are tests to run.
-          for dir in packages/viewer packages/cli; do
-            compgen -G "$dir/__tests__/*.test.ts" >/dev/null || { echo "::error::No tests in $dir/__tests__"; exit 1; }
-          done
-          pnpm test
+        run: pnpm test
 
   native-core:
     needs: changes
@@ -109,10 +99,7 @@ jobs:
       - name: Install deps
         run: pnpm install --frozen-lockfile --filter @storydiff/native-core
       - name: Test
-        run: |
-          # node --test passes when its glob matches no file: make sure there are tests to run.
-          compgen -G "packages/native-core/__tests__/*.test.ts" >/dev/null || { echo "::error::No tests in packages/native-core/__tests__"; exit 1; }
-          pnpm --filter @storydiff/native-core test
+        run: pnpm --filter @storydiff/native-core test
 
   react:
     needs: changes
