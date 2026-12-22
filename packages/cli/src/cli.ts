@@ -584,6 +584,11 @@ function openInBrowser(target: string): void {
 }
 
 if (args.review) {
+  // The page with the run's token is served from memory only. The report left on disk is a plain one:
+  // whoever can read the file later (a backup, a tool that uploads .storydiff/) finds no token in it.
+  const reviewPage = fs.readFileSync(reportHtml, 'utf8');
+  const plain = reviewPage.replace(`,"review":${JSON.stringify({ api: '/api', token: reviewToken })}`, '');
+  fs.writeFileSync(reportHtml, plain.replaceAll(reviewToken, ''));
   const items = (JSON.parse(fs.readFileSync(path.join(outDir, 'review.json'), 'utf8')) as { items: ReviewItem[] }).items;
   if (!items.length) {
     console.log('Nothing to review');
@@ -620,8 +625,8 @@ if (args.review) {
     finish(0, outcome('approved', savedNow()));
   }
   const wantedPort = typeof args.port === 'string' ? Number(args.port) : 0;
-  const review = await startReview({ html: fs.readFileSync(reportHtml, 'utf8'), items, token: reviewToken, file, port: wantedPort }).catch(
-    (e: Error) => fail(`Cannot start the review server: ${e.message}`),
+  const review = await startReview({ html: reviewPage, items, token: reviewToken, file, port: wantedPort }).catch((e: Error) =>
+    fail(`Cannot start the review server: ${e.message}`),
   );
   const stop = async (message: string, footer = '', submitted = false): Promise<never> => {
     const result = review.result();

@@ -532,6 +532,9 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
       }
 
       if (!post && url.pathname === '/') {
+        // The page holds the token. The boundary is the browser: other sites, and the live stories on
+        // their own origins, cannot read it. Not the computer: any local process can ask for this page,
+        // as it can read your files, so another user on the machine is not kept out by the token.
         res.writeHead(200, PAGE_HEADERS);
         return void res.end(opts.html);
       }

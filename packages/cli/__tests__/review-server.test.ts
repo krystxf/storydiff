@@ -348,6 +348,11 @@ describe('storydiff --review', () => {
     const url = cli.url;
     const html = await (await fetch(url)).text();
     const token = html.match(/"review":\{"api":"\/api","token":"([0-9a-f]+)"\}/)![1];
+    // Served from memory only: the report on disk is a plain one, with no token in it.
+    const disk = fs.readFileSync(path.join(app, '.storydiff', 'out', 'storydiff-report.html'), 'utf8');
+    assert.equal(disk.includes(token), false, 'no token on disk');
+    assert.equal(disk.includes('"review":'), false, 'not a review page');
+    assert.ok(disk.includes('id="report-data"'), 'still the report');
     const looks = (
       JSON.parse(html.match(/<script type="application\/json" id="report-data">(.*?)<\/script>/s)![1]) as { items: { look?: string }[] }
     ).items
