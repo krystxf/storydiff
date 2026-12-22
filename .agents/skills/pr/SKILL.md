@@ -77,8 +77,8 @@ Rules:
 - Keep only the calls, files, props and states needed to follow this pull request.
 - One pull request, one purpose. If the body needs two "What changes" stories, split the
   pull request.
-- The title is a conventional commit subject (`type(scope): what changed`), because it becomes
-  the merge commit.
+- The title is a conventional commit subject (`type(scope): what changed`), because the pull
+  request is squashed into one commit on `main` with that title.
 - End the body with the attribution line the session asks for, if any.
 
 ## Before merging
@@ -94,7 +94,9 @@ run on the code that will actually land.
    count.
 4. If `main` moved again in the meantime, start over. Merge only when the branch contains the
    current `main` and its checks are green.
-5. Merge pull requests one at a time. After each merge, the next one syncs again.
+5. Merge with a squash, the only method the repository allows:
+   `gh pr merge <n> --squash --subject "<title> (#<n>)" --body ""`.
+6. Merge pull requests one at a time. After each merge, the next one syncs again.
 
 Skip the sync only when the branch already contains `origin/main`
 (`git merge-base --is-ancestor origin/main HEAD`).

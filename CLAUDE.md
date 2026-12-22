@@ -14,10 +14,9 @@ Make atomic commits: one logical change per commit.
   in lower case (`fix(report): …`, `feat(cli): …`, `refactor`, `test`, `docs`, `chore`, `ci`,
   `build`, `perf`, `style`, `revert`), then a body saying why when it is not obvious. Lines of
   the body stay under 100 characters.
-- Merges follow the same format: `git merge -m "chore: merge main into <branch>"`, and a pull
-  request's title is a conventional subject, because it becomes the merge commit.
-- Do not squash a series of atomic commits into one "misc" commit, and do not amend commits that
-  are already pushed.
+- Merges follow the same format: `git merge -m "chore: merge main into <branch>"`.
+- Do not squash commits on a branch yourself, and do not amend commits that are already pushed.
+  Atomic commits are for whoever reviews the pull request; GitHub squashes them when it merges.
 
 The `commit-msg` hook (husky, installed by `pnpm install`) and the `Commits` workflow check the
 message format with commitlint and `.commitlintrc`. Keeping commits atomic is a matter of
@@ -26,10 +25,13 @@ judgment, not of a check.
 ## Pull requests
 
 One pull request, one purpose. Its title is a conventional commit subject (`fix(report): …`):
-it becomes the merge commit, and the `Commits` workflow checks it. Write the body with the `pr` skill in `.agents/skills/pr`.
+the pull request is squashed into one commit on `main` with that title, and the `Commits`
+workflow checks it. Write the body with the `pr` skill in `.agents/skills/pr`.
 
 Before merging, sync the branch with `main` and wait for the checks on the synced commit, as a
-merge queue would. Merge one pull request at a time. The `pr` skill has the steps.
+merge queue would. Merge one pull request at a time, with a squash, the only method the
+repository allows: `gh pr merge <n> --squash --subject "<title> (#<n>)" --body ""`. The `pr`
+skill has the steps.
 
 ## Releases
 
