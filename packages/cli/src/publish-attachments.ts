@@ -17,6 +17,19 @@ if (!cli(['pr', 'comment', '--help']).includes('--attach')) {
   throw new Error('GitHub CLI with gh pr comment --attach support is required; upgrade gh.');
 }
 const commentsPath = path.join(path.dirname(reportPath), 'upload-comments.json');
+// GitHub can answer 404 for a comment it created a moment ago, so ask again: up to 5 times over 10
+// seconds. Only the read: gh posts the comment with its image URLs already in the body.
+async function readUploadComment(id: string): Promise<{ body: string }> {
+  for (let tries = 1; ; tries++) {
+    try {
+      return JSON.parse(cli(['api', `repos/${repo}/issues/comments/${id}`])) as { body: string };
+    } catch (err) {
+      if (!(err as { stderr: string }).stderr.includes('HTTP 404')) throw err;
+      if (tries === 5) throw new Error(`GitHub did not return the upload comment ${id} after ${tries} tries`, { cause: err });
+      await new Promise((resolve) => setTimeout(resolve, tries * 1000));
+    }
+  }
+}
 if (process.argv.includes('--cleanup')) {
   // Also runs after a failed or cancelled job, so the upload step may never have started.
   if (!fs.existsSync(commentsPath)) process.exit(0);
@@ -74,8 +87,7 @@ for (let start = 0; start < files.length; start += 50) {
   if (!id) throw new Error(`Cannot identify upload comment: ${url}`);
   commentIds.push(id);
   fs.writeFileSync(commentsPath, JSON.stringify(commentIds));
-  const endpoint = `repos/${repo}/issues/comments/${id}`;
-  const comment = JSON.parse(cli(['api', endpoint])) as { body: string };
+  const comment = await readUploadComment(id);
   for (let i = 0; i < batch.length; i++) {
     const uploaded = comment.body.match(new RegExp(`!\\[storydiff-${i}\\]\\((https://[^\\s)]+)\\)`))?.[1];
     if (!uploaded) throw new Error(`Missing attachment URL for ${batch[i]}`);
