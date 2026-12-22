@@ -33,6 +33,7 @@ fs.writeFileSync(
   `${out}/iframe.html`,
   `<!doctype html>
 <head>
+<meta charset="utf-8">
 <link rel="stylesheet" href="/styles/absolute.css">
 <link rel="stylesheet" href="styles/relative.css">
 <style>

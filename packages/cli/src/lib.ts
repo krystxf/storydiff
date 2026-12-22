@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -226,6 +227,20 @@ export function themesProblem(list: string): string | null {
 export function safe(s: string): string {
   return String(s).replace(/[^a-zA-Z0-9._-]/g, '-');
 }
+
+/**
+ * A story id as file names and report keys carry it. safe() alone maps every other character to
+ * `-`, so `ボタン--primary` and `カード--primary` would both be `-----primary` and overwrite each
+ * other: an id that safe() changes gets a short hash of itself. Ids that are safe already (what
+ * Storybook makes of ASCII titles) stay as they are, so their caches and approvals stay valid.
+ */
+export function safeId(id: string): string {
+  const slug = safe(id);
+  return slug === id ? slug : `${slug}_${crypto.createHash('sha256').update(id).digest('hex').slice(0, 8)}`;
+}
+
+/** The report key of a story in one theme: `<safeId>__<theme>` (the report groups themes by that suffix). */
+export const storyKey = (id: string, theme: string): string => `${safeId(id)}__${safe(theme)}`;
 
 export function parseArgs(argv: string[]): Record<string, string | boolean> {
   const a: Record<string, string | boolean> = {};

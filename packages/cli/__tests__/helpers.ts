@@ -97,7 +97,7 @@ export function ok(r: Result): Result {
   return r;
 }
 /** Build the fixture Storybook for `stories` in `dir` (into dir/storybook-static). */
-function buildStorybook(dir: string, stories: FixtureStory[]): void {
+export function buildStorybook(dir: string, stories: FixtureStory[]): void {
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'stories.json'), JSON.stringify(stories, null, 2));
   ok(run(process.execPath, [fixtureBuild], dir));

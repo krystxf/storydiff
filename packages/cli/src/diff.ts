@@ -16,7 +16,7 @@ import {
   readPng,
   writePng,
   pad,
-  safe,
+  storyKey,
   parseArgs,
   minDiffPixelsOf,
   thresholdOf,
@@ -61,9 +61,9 @@ function copySnapshot(dir: string, m: ManifestEntry | undefined, name: string): 
   fs.copyFileSync(path.join(dir, m.snapshot), path.join(outDir!, name));
   return name;
 }
-function snapshotsOf(k: string, b?: ManifestEntry, h?: ManifestEntry): { snapshots?: DiffSnapshots } {
-  const before = copySnapshot(baseDir!, b, `${safe(k)}.before.snapshot.json`);
-  const after = copySnapshot(headDir!, h, `${safe(k)}.after.snapshot.json`);
+function snapshotsOf(name: string, b?: ManifestEntry, h?: ManifestEntry): { snapshots?: DiffSnapshots } {
+  const before = copySnapshot(baseDir!, b, `${name}.before.snapshot.json`);
+  const after = copySnapshot(headDir!, h, `${name}.after.snapshot.json`);
   return before || after ? { snapshots: { ...(before && { before }), ...(after && { after }) } } : {};
 }
 
@@ -98,18 +98,20 @@ for (const k of keys) {
   const b = baseMap.get(k);
   const h = headMap.get(k);
   const meta = (h ?? b)!;
-  const stub = { id: meta.id, title: meta.title, name: meta.name, theme: meta.theme, key: safe(k) };
+  // The key names the files and the report's link to the story: filename-safe, and still one per story and theme.
+  const slug = storyKey(meta.id, meta.theme);
+  const stub = { id: meta.id, title: meta.title, name: meta.name, theme: meta.theme, key: slug };
 
   if (b && !h) {
-    const before = `${safe(k)}.before.png`;
+    const before = `${slug}.before.png`;
     fs.copyFileSync(path.join(baseDir, b.file!), path.join(outDir, before));
-    items.push({ ...stub, status: 'removed', images: { before }, ...snapshotsOf(k, b, undefined), ...a11yOf(b, undefined) });
+    items.push({ ...stub, status: 'removed', images: { before }, ...snapshotsOf(slug, b, undefined), ...a11yOf(b, undefined) });
     continue;
   }
   if (!b && h) {
-    const after = `${safe(k)}.after.png`;
+    const after = `${slug}.after.png`;
     fs.copyFileSync(path.join(headDir, h.file!), path.join(outDir, after));
-    items.push({ ...stub, status: 'added', images: { after }, ...snapshotsOf(k, undefined, h), ...a11yOf(undefined, h) });
+    items.push({ ...stub, status: 'added', images: { after }, ...snapshotsOf(slug, undefined, h), ...a11yOf(undefined, h) });
     continue;
   }
 
@@ -130,9 +132,9 @@ for (const k of keys) {
 
   // Some pixel must differ: with --min-diff-pixels 0, 0 >= 0 would make every story "changed".
   if ((diffPixels > 0 && diffPixels >= minPixels) || sizeChanged) {
-    const before = `${safe(k)}.before.png`;
-    const after = `${safe(k)}.after.png`;
-    const dfile = `${safe(k)}.diff.png`;
+    const before = `${slug}.before.png`;
+    const after = `${slug}.after.png`;
+    const dfile = `${slug}.diff.png`;
     fs.copyFileSync(path.join(baseDir, b!.file!), path.join(outDir, before));
     fs.copyFileSync(path.join(headDir, h!.file!), path.join(outDir, after));
     writePng(diff, path.join(outDir, dfile));
@@ -143,16 +145,16 @@ for (const k of keys) {
       ratio,
       sizeChanged,
       images: { before, after, diff: dfile },
-      ...snapshotsOf(k, b, h),
+      ...snapshotsOf(slug, b, h),
       ...a11yOf(b, h),
     });
   } else {
     // No images, which is the size saved; the snapshot is small (its CSS is shared) and lets the report show the story.
     // Without a snapshot (React Native), a story with accessibility issues keeps its screenshot, to outline them on.
-    const snapshots = snapshotsOf(k, undefined, h);
+    const snapshots = snapshotsOf(slug, undefined, h);
     let images: { images?: { after: string } } = {};
     if (!snapshots.snapshots && h!.a11y?.violations.length) {
-      images = { images: { after: `${safe(k)}.after.png` } };
+      images = { images: { after: `${slug}.after.png` } };
       fs.copyFileSync(path.join(headDir, h!.file!), path.join(outDir, images.images!.after));
     }
     items.push({ ...stub, status: 'unchanged', diffPixels, ratio, ...images, ...snapshots, ...a11yOf(b, h) });

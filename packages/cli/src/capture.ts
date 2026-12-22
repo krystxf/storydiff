@@ -12,7 +12,7 @@ import {
   listStories,
   ensureDir,
   serveStatic,
-  safe,
+  safeId,
   parseArgs,
   themesProblem,
   type ManifestEntry,
@@ -267,7 +267,7 @@ async function worker(): Promise<void> {
     if (!t) break;
     const { story, theme } = t;
     const url = `http://127.0.0.1:${port}/iframe.html?id=${encodeURIComponent(story.id)}&viewMode=story&globals=theme:${theme}`;
-    const file = `${safe(story.id)}__${theme}.png`;
+    const file = `${safeId(story.id)}__${theme}.png`;
     try {
       await page.goto(url, { waitUntil: 'networkidle', timeout: 30000 });
       // Kill animations/transitions and the blinking caret for stable pixels.
