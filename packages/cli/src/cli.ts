@@ -288,8 +288,9 @@ const isWindows = process.platform === 'win32';
 /**
  * Run a command without blocking the event loop (unlike spawnSync, during which no signal handler
  * can run), streaming its output; resolves false if it failed, and never once a signal stops it.
- * It gets a process group of its own, so that whatever it starts (`a && b` runs in a shell) can be
- * stopped with it. A group in the background cannot read the terminal: it gets no input.
+ * It runs in a session of its own, so also in a process group of its own: what it starts (`a && b`
+ * runs in a shell) can be stopped with it, except a process that leaves the group. The session has no
+ * terminal, so there is no keyboard input, and a question on /dev/tty fails too.
  */
 function runChild(command: string, commandArgs: string[], options: { cwd?: string; shell?: boolean } = {}): Promise<boolean> {
   return new Promise((resolve) => {
@@ -304,7 +305,7 @@ function runChild(command: string, commandArgs: string[], options: { cwd?: strin
     child.once('exit', ended);
   });
 }
-/** Signal a child of runChild() and everything it started; false when none of it is left. */
+/** Signal the process group of a runChild() child (Windows: its process tree); false when none of it is left. */
 function signalTree(child: ChildProcess, sig: NodeJS.Signals | 0): boolean {
   if (!child.pid) return false; // it never started
   if (isWindows) {
