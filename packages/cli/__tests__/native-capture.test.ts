@@ -442,4 +442,19 @@ setInterval(() => {}, 1000);`,
       assert.equal(gitIn(dev.app)('worktree', 'list').stdout.trim().split('\n').length, 1);
     });
   }
+
+  it('exits 143 on SIGTERM during a capture too', async () => {
+    const dev = await project();
+    const r = await storydiff(dev, [], {
+      onSpawn(child) {
+        const poll = setInterval(() => {
+          if (!fs.existsSync(path.join(dev.state, 'selections'))) return; // not capturing yet
+          clearInterval(poll);
+          child.kill('SIGTERM');
+        }, 50);
+        child.once('exit', () => clearInterval(poll));
+      },
+    });
+    assert.equal(r.status, 143, log(r));
+  });
 });

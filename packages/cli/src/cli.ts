@@ -567,7 +567,7 @@ if (platform === 'web') {
     if (running || isStopping) return void stopOnSignal(signal);
     const done = (): never => {
       for (const undo of cleanups.splice(0).reverse()) undo();
-      process.exit(130);
+      process.exit(SIGNAL_EXIT[signal]);
     };
     if (!child) done();
     child!.once('exit', done);
