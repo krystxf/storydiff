@@ -34,13 +34,57 @@ export function approvalsPath(repoRoot: string): string {
   return path.join(os.tmpdir(), 'storydiff', id, 'approvals.json');
 }
 
-export function readApprovals(file: string): Record<string, Approval> {
+type Stored = { approved: Record<string, Approval>; lastRejected: Rejection[] };
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isApproval = (value: unknown): value is Approval => isRecord(value) && typeof value.key === 'string' && typeof value.at === 'string';
+const isRejection = (value: unknown): value is Rejection =>
+  isRecord(value) && ['key', 'title', 'name', 'theme', 'reason', 'at'].every((field) => typeof value[field] === 'string');
+
+/** Each problem with a file is said once per run: the file is read on every decision. */
+const warned = new Set<string>();
+const warnOnce = (message: string): void => {
+  if (warned.has(message)) return;
+  warned.add(message);
+  console.warn(`storydiff: ${message}`);
+};
+
+/** The approvals file as it is on disk: its well-formed entries only. Missing, unreadable or corrupt: empty. */
+function readStored(file: string): Stored {
+  const empty: Stored = { approved: {}, lastRejected: [] };
+  let text: string;
   try {
-    const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<ApprovalsFile>;
-    return parsed.version === 1 && parsed.approved && typeof parsed.approved === 'object' ? parsed.approved : {};
-  } catch {
-    return {}; // missing or unreadable: nothing is approved
+    text = fs.readFileSync(file, 'utf8');
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT')
+      warnOnce(`cannot read ${file} (${(e as Error).message}): nothing counts as approved.`);
+    return empty;
   }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    parsed = undefined;
+  }
+  if (!isRecord(parsed) || parsed.version !== 1 || !isRecord(parsed.approved)) {
+    warnOnce(`${file} is not an approvals file storydiff can read: nothing counts as approved, and it is replaced at the next decision.`);
+    return empty;
+  }
+  const entries = Object.entries(parsed.approved);
+  // (fromEntries defines each entry: a look named __proto__ cannot change the object's prototype)
+  const approved: Record<string, Approval> = Object.fromEntries(
+    entries.flatMap(([look, a]) => (isApproval(a) ? [[look, { key: a.key, at: a.at }]] : [])),
+  );
+  const rejected = Array.isArray(parsed.lastRejected) ? parsed.lastRejected : [];
+  const lastRejected = rejected
+    .filter(isRejection)
+    .map(({ key, title, name, theme, reason, at }) => ({ key, title, name, theme, reason, at }));
+  const dropped = entries.length - Object.keys(approved).length + rejected.length - lastRejected.length;
+  if (dropped) warnOnce(`ignored ${dropped} malformed ${dropped === 1 ? 'entry' : 'entries'} in ${file}.`);
+  return { approved, lastRejected };
+}
+
+export function readApprovals(file: string): Record<string, Approval> {
+  return readStored(file).approved;
 }
 
 /** Atomic: write a temp file next to it, then rename over it. */

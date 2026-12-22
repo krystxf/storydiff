@@ -188,3 +188,60 @@ describe('formatResult', () => {
     );
   });
 });
+
+describe('approvals file', () => {
+  /** What console.warn printed while `fn` ran. */
+  const warnings = async (fn: () => unknown): Promise<string[]> => {
+    const said: string[] = [];
+    const warn = console.warn;
+    console.warn = (...args: unknown[]) => void said.push(args.join(' '));
+    try {
+      await fn();
+    } finally {
+      console.warn = warn;
+    }
+    return said;
+  };
+  const write = (content: string): string => {
+    const file = path.join(tmp, `file-${++count}`, 'approvals.json');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, content);
+    return file;
+  };
+
+  it('keeps only well-formed entries, and serves a review on a file with broken ones', async () => {
+    const good = { key: 'button--primary__light', at: '2026-12-01T10:00:00.000Z' };
+    const file = write(
+      JSON.stringify({
+        version: 1,
+        approved: { 'look-1': good, 'look-2': null, 'look-3': { key: 3, at: 'x' }, abc: 'yes' },
+        lastRejected: [null, { key: 'k' }],
+      }),
+    );
+    let approved: object = {};
+    const said = await warnings(() => (approved = readApprovals(file)));
+    assert.deepEqual(approved, { 'look-1': good });
+    assert.deepEqual(said, [`storydiff: ignored 5 malformed entries in ${file}.`]);
+    assert.deepEqual(await warnings(() => readApprovals(file)), [], 'once');
+
+    const server = await serve(file);
+    const state = await fetch(new URL('api/state', server.url));
+    assert.equal(state.status, 200);
+    assert.deepEqual(((await state.json()) as { approved: string[] }).approved, ['look-1']);
+    assert.equal((await post(server, 'api/decide', { look: 'look-2', decision: 'approved' })).status, 200);
+    assert.deepEqual(Object.keys(readApprovals(file)).sort(), ['look-1', 'look-2']);
+  });
+
+  it('reads a corrupt file as empty, with a one-line warning', async () => {
+    for (const content of ['{"version":1,"approved":', '[]', 'null', '{"version":2,"approved":{}}', '{"version":1,"approved":[1]}']) {
+      const file = write(content);
+      let approved: object | undefined;
+      const said = await warnings(() => (approved = readApprovals(file)));
+      assert.deepEqual(approved, {}, content);
+      assert.equal(said.length, 1, content);
+      assert.doesNotMatch(said[0], /\n/);
+      assert.match(said[0], /is not an approvals file storydiff can read/);
+    }
+    assert.deepEqual(await warnings(() => readApprovals(path.join(tmp, 'missing', 'approvals.json'))), [], 'a missing file is no news');
+  });
+});
