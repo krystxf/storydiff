@@ -239,86 +239,60 @@ function processRuns(pid: number): boolean {
   }
 }
 
-/** Create the lock file, with its content from the start (no run reads half of it); false when it exists. */
-function createLock(file: string, lock: Lock): boolean {
-  const own = `${file}.${lock.pid}`;
-  fs.writeFileSync(own, JSON.stringify(lock));
+/** When the run that holds a lock file started, or nothing when it cannot be read. */
+function startOf(file: string): string {
   try {
-    fs.linkSync(own, file);
-    return true;
-  } catch (e) {
-    if (errorCode(e) === 'EEXIST') return false;
-    throw e;
-  } finally {
-    fs.rmSync(own, { force: true });
-  }
-}
-
-/** What a lock file says; nothing when it is unreadable or half written. */
-function readLock(file: string): Partial<Lock> {
-  try {
-    const held: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (typeof held !== 'object' || held === null) return {};
-    return {
-      pid: 'pid' in held && typeof held.pid === 'number' ? held.pid : undefined,
-      started: 'started' in held && typeof held.started === 'string' ? held.started : undefined,
-    };
+    const { started } = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<Lock>;
+    return started ? `, since ${new Date(started).toLocaleTimeString()}` : '';
   } catch {
-    return {};
+    return '';
   }
 }
 
-/** How long removing a stale lock can take at most: a guard older than this was left by a killed run. */
-const GUARD_MS = 5000;
-
-/**
- * Remove a lock whose run is gone. Another run may find the same stale lock, remove it and take the
- * simulator between our reading and our removing: so one run at a time removes, and reads it again first.
- */
-function removeStaleLock(file: string, isHeld: (lock: Partial<Lock>) => boolean, lock: Lock): void {
-  const guard = `${file}.guard`;
-  if (createLock(guard, lock)) {
-    try {
-      if (!isHeld(readLock(file))) fs.rmSync(file, { force: true });
-    } finally {
-      fs.rmSync(guard, { force: true });
-    }
-    return;
-  }
-  const since = fs.statSync(guard, { throwIfNoEntry: false })?.mtimeMs ?? Date.now();
-  if (Date.now() - since > GUARD_MS) fs.rmSync(guard, { force: true });
-  else Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
-}
+/** How often a run tries before it gives up on a simulator that another run has, or is about to take. */
+const LOCK_ATTEMPTS = 3;
 
 /**
  * One storydiff run per simulator: two would fight (each relaunches Expo Go, and the one that
- * booted it shuts it down under the other). The lock is a file per UDID with the holder's pid and
- * start time; a lock whose process is gone (killed, crashed) is stale and taken over. Returns what
- * releases it.
+ * booted it shuts it down under the other). Each run writes a lock file of its own, named after the
+ * simulator and its pid, and only then looks for others: of two that start together at least one
+ * sees the other and steps back. The file of a run that is gone (killed, crashed) belongs to nobody,
+ * so any run may remove it at any time. Returns what releases the lock.
  */
 function lockDevice(device: Device, { lockDir = os.tmpdir(), pid = process.pid, isRunning = processRuns }: DeviceDeps): () => void {
-  const file = path.join(lockDir, `storydiff-simulator-${device.udid}.lock`);
-  const isHeld = (lock: Partial<Lock>): boolean => lock.pid !== undefined && lock.pid !== pid && isRunning(lock.pid);
-  for (let attempt = 0; attempt < 10; attempt++) {
-    const lock = { pid, started: new Date().toISOString() };
-    if (createLock(file, lock)) {
-      const release = (): void => {
-        process.removeListener('exit', release);
-        if (readLock(file).pid === pid) fs.rmSync(file, { force: true });
-      };
-      process.on('exit', release); // a run that ends without restoring (a crash) still lets go
-      return release;
+  const prefix = `storydiff-simulator-${device.udid}.`;
+  const file = path.join(lockDir, `${prefix}${pid}.lock`);
+  /** The pid of another run that has a lock file, once the files of runs that are gone are removed. */
+  const findOther = (): number | undefined => {
+    for (const name of fs.readdirSync(lockDir)) {
+      const other = name.startsWith(prefix) ? Number(/^(\d+)\.lock$/.exec(name.slice(prefix.length))?.[1]) : NaN;
+      if (Number.isNaN(other) || other === pid) continue;
+      if (isRunning(other)) return other;
+      fs.rmSync(path.join(lockDir, name), { force: true });
     }
-    const held = readLock(file);
-    if (isHeld(held)) {
-      const since = held.started ? `, since ${new Date(held.started).toLocaleTimeString()}` : '';
+    return undefined;
+  };
+  const release = (): void => {
+    process.removeListener('exit', release);
+    fs.rmSync(file, { force: true });
+  };
+  process.on('exit', release); // a run that ends without restoring (a crash) still lets go
+  const lock: Lock = { pid, started: new Date().toISOString() };
+  for (let attempt = 1; ; attempt++) {
+    fs.writeFileSync(file, JSON.stringify(lock));
+    const other = findOther();
+    if (other === undefined) return release;
+    fs.rmSync(file, { force: true });
+    if (attempt === LOCK_ATTEMPTS) {
+      release();
+      const since = startOf(path.join(lockDir, `${prefix}${other}.lock`));
       throw new Error(
-        `The simulator ${device.name} (${device.os}) is in use by another storydiff run (pid ${held.pid}${since}); pass --device to use another one.`,
+        `The simulator ${device.name} (${device.os}) is in use by another storydiff run (pid ${other}${since}); pass --device to use another one.`,
       );
     }
-    removeStaleLock(file, isHeld, lock);
+    // Both may have stepped back: try again, not at the same moment.
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20 + Math.random() * 80);
   }
-  throw new Error(`Could not lock the simulator ${device.name}: ${file} keeps coming back.`);
 }
 
 function shutDown(run: Simctl, udid: string): void {
