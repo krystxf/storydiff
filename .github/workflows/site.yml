@@ -17,6 +17,7 @@ on:
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
+      - 'turbo.json' # the demo report is built only through build.dependsOn: ["demo"]
       - '.nvmrc'
       - '.github/workflows/site.yml'
   pull_request:
@@ -31,6 +32,7 @@ on:
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
+      - 'turbo.json' # the demo report is built only through build.dependsOn: ["demo"]
       - '.nvmrc'
       - '.github/workflows/site.yml'
   workflow_dispatch:
