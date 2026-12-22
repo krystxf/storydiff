@@ -227,17 +227,26 @@ type DeviceDeps = {
   isRunning?: (pid: number) => boolean;
 };
 
+/** How often a run tries before it gives up on a simulator that another run has, or is about to take. */
+const LOCK_ATTEMPTS = 3;
+
 /**
  * One storydiff run per simulator: two would fight (each relaunches Expo Go, and the one that
- * booted it shuts it down under the other). The lock is a file per UDID. Returns what releases it.
+ * booted it shuts it down under the other). Returns what releases the lock.
  */
 function lockDevice(device: Device, { lockDir = os.tmpdir(), pid, isRunning }: DeviceDeps): () => void {
-  const lock = takeLock(path.join(lockDir, `storydiff-simulator-${device.udid}.lock`), { pid, isRunning });
-  if (typeof lock === 'function') return lock;
-  const since = lock.started ? `, since ${new Date(lock.started).toLocaleTimeString()}` : '';
-  throw new Error(
-    `The simulator ${device.name} (${device.os}) is in use by another storydiff run (pid ${lock.pid}${since}); pass --device to use another one.`,
-  );
+  for (let attempt = 1; ; attempt++) {
+    const lock = takeLock(path.join(lockDir, `storydiff-simulator-${device.udid}`), { pid, isRunning });
+    if (typeof lock === 'function') return lock;
+    if (attempt === LOCK_ATTEMPTS) {
+      const since = lock.started ? `, since ${new Date(lock.started).toLocaleTimeString()}` : '';
+      throw new Error(
+        `The simulator ${device.name} (${device.os}) is in use by another storydiff run (pid ${lock.pid}${since}); pass --device to use another one.`,
+      );
+    }
+    // Both may have stepped back: try again, not at the same moment.
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20 + Math.random() * 80);
+  }
 }
 
 function shutDown(run: Simctl, udid: string): void {

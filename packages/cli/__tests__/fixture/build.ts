@@ -3,7 +3,7 @@
 //
 // Each story is a solid box, so screenshots are identical on every OS and the expected
 // pixel counts in the tests are exact:
-//   { id, title, name, width, height, color, darkColor?, page?, darkPage?, dot?, overflow?, a11y?, broken?, portal?, throws?, noPreview?, polls?, events?, loads?, image?, text?, child?, around?, after? }
+//   { id, title, name, width, height, color, darkColor?, page?, darkPage?, dot?, overflow?, a11y?, broken?, portal?, portalClips?, liveRegion?, throws?, noPreview?, polls?, events?, loads?, image?, text?, child?, around?, after? }
 // `page` (and `darkPage`) is the background of the page itself, behind the box; the report adopts it for the canvas.
 // `dot` adds a dot×dot px mark in the corner (a change too small to report).
 // `a11y` adds an invisible element with a known accessibility violation (it does not move a pixel):
@@ -13,6 +13,9 @@
 // `after` (CSS) is the style of an ::after of that child, or of the portal's box.
 // `portal` (a color) adds an 80×40px box of that color to the body, outside the story root and below it, at
 // 300,60 and position:fixed: where a dialog or a popover portalled to the body is.
+// `portalClips` makes the container of that box 1×1px and overflow:hidden, and the box itself 'fixed', or 'absolute'
+// in a container that is not positioned: neither is cut off.
+// `liveRegion` adds a 1×1px screen-reader live region to the body, below the root, with a message in it.
 // `broken` makes the page forbid inline styles (a CSP), so that taking its screenshot fails at once, as a
 // story that never settles would after its timeout.
 // `throws` (a message) shows Storybook's error screen instead of the box: the message, and a stack with the URL.
@@ -112,8 +115,18 @@ if (story.portal) {
   const dialog = document.createElement('div');
   dialog.style.cssText = 'position:fixed;left:300px;top:60px;width:80px;height:40px;background:' + story.portal;
   if (story.after) dialog.className = 'with-after';
+  if (story.portalClips) layer.style.cssText = 'top:0;width:1px;height:1px;overflow:hidden';
+  if (story.portalClips === 'fixed') layer.style.position = 'absolute';
+  if (story.portalClips === 'absolute') dialog.style.position = 'absolute';
   layer.append(dialog);
   document.body.append(layer);
+}
+if (story.liveRegion) {
+  const region = document.createElement('div');
+  region.setAttribute('aria-live', 'polite');
+  region.style.cssText = 'position:absolute;top:90px;width:1px;height:1px;overflow:hidden;white-space:nowrap';
+  region.innerHTML = '<p style="margin:0">Saved to your drafts</p>';
+  document.body.append(region);
 }
 if (story.after) {
   const sheet = document.createElement('style');

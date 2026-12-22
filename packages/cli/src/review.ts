@@ -261,7 +261,7 @@ export function decideStories(
  */
 // oxlint-disable-next-line no-control-regex -- matching control characters is the point.
 const UNSAFE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]+/g;
-const printable = (text: string): string => text.replace(UNSAFE, ' ');
+export const printable = (text: string): string => text.replace(UNSAFE, ' ');
 
 /** "UI/Card › Default", with the story's themes in brackets when the run has several: "UI/Card › Default (dark, light)". */
 const label = (s: StoryReview, themes: boolean): string => printable(`${s.title} › ${s.name}${themes ? ` (${s.themes.join(', ')})` : ''}`);

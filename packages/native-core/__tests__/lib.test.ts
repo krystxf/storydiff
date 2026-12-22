@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { test } from 'node:test';
 
 import { PNG } from 'pngjs';
 
-import { ANIMATION_SCALES, adbExecutable, readyDevices } from '../scripts/android.ts';
+import { ANIMATION_SCALES, adbExecutable, readyDevices, variantApks } from '../scripts/android.ts';
 import { ignoredStoryNames, listStories, pad, parseArgs, safe, safeId, splitArgs, storyKey } from '../scripts/lib.ts';
 import { currentFlavor, FLAVORS, isPlatform } from '../scripts/platforms.ts';
 import { iosSimulators, runtimeName, version } from '../scripts/simulators.ts';
+import { tempDir } from './helpers.ts';
 
 test('parseArgs: values, flags and empty values', () => {
   assert.deepEqual(parseArgs(['--out', 'dir', '--cleanup', '--themes', 'light,dark']), { out: 'dir', cleanup: true, themes: 'light,dark' });
@@ -112,4 +115,22 @@ test('android: ready devices from adb devices, adb from the SDK or PATH', () => 
   assert.equal(adbExecutable({ ANDROID_HOME: '/nonexistent' }), 'adb');
   assert.equal(adbExecutable({}), 'adb');
   assert.equal(ANIMATION_SCALES.length, 3);
+});
+
+test('android: the APKs of a variant, with any number of flavor dimensions', () => {
+  const root = tempDir();
+  const build = (dir: string, variantName: string, apk: string): string => {
+    fs.mkdirSync(path.join(root, dir), { recursive: true });
+    fs.writeFileSync(path.join(root, dir, apk), '');
+    fs.writeFileSync(path.join(root, dir, 'output-metadata.json'), JSON.stringify({ variantName, elements: [{ outputFile: apk }] }));
+    return path.join(root, dir, apk);
+  };
+  const debug = build('debug', 'debug', 'app-debug.apk');
+  const app = build('freeProd/debug', 'freeProdDebug', 'app-free-prod-debug.apk');
+  const tests = build('androidTest/freeProd/debug', 'freeProdDebugAndroidTest', 'app-free-prod-debug-androidTest.apk');
+  assert.deepEqual(variantApks(root, 'debug'), [debug]);
+  assert.deepEqual(variantApks(root, 'freeProdDebug'), [app]);
+  assert.deepEqual(variantApks(root, 'freeProdDebugAndroidTest'), [tests]);
+  assert.deepEqual(variantApks(root, 'release'), []);
+  assert.deepEqual(variantApks(path.join(root, 'missing'), 'debug'), []);
 });

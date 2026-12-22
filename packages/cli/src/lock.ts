@@ -1,7 +1,7 @@
-// A lock file with the pid of the run that holds it, so that a run that was killed holds nothing.
+// A lock that one storydiff run at a time holds, and that a run that was killed does not keep.
 
-import crypto from 'node:crypto';
 import fs from 'node:fs';
+import path from 'node:path';
 
 import { isRunning as pidRuns } from './signals.ts';
 
@@ -13,65 +13,40 @@ type LockDeps = {
   isRunning?: (pid: number) => boolean;
 };
 
-const errorCode = (e: unknown): unknown => (e instanceof Error && 'code' in e ? e.code : undefined);
-
-/** Create the lock file, with its content in it from the start; false when it exists. */
-function createLock(file: string, holder: Holder): boolean {
-  const written = `${file}.${crypto.randomBytes(4).toString('hex')}`;
-  fs.writeFileSync(written, JSON.stringify(holder));
+/** When the run that has a lock file started; undefined when it cannot be read. */
+function startOf(file: string): string | undefined {
   try {
-    fs.linkSync(written, file);
-    return true;
-  } catch (e) {
-    if (errorCode(e) === 'EEXIST') return false;
-    throw e;
-  } finally {
-    fs.rmSync(written, { force: true });
-  }
-}
-
-/** Remove the stale lock that `held` left, but not one that another run made in its place meanwhile. */
-function removeStale(file: string, held: Holder | null): void {
-  const taken = `${file}.${crypto.randomBytes(4).toString('hex')}`;
-  try {
-    fs.renameSync(file, taken);
-    const now = readLock(taken);
-    if (now?.pid !== held?.pid || now?.started !== held?.started) fs.linkSync(taken, file);
-  } catch (e) {
-    if (errorCode(e) !== 'ENOENT' && errorCode(e) !== 'EEXIST') throw e;
-  } finally {
-    fs.rmSync(taken, { force: true });
-  }
-}
-
-/** Who holds a lock file; null when it is gone or unreadable. */
-function readLock(file: string): Holder | null {
-  try {
-    const held: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (typeof held !== 'object' || held === null || !('pid' in held) || typeof held.pid !== 'number') return null;
-    return { pid: held.pid, started: 'started' in held && typeof held.started === 'string' ? held.started : undefined };
+    return (JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<Holder>).started;
   } catch {
-    return null;
+    return undefined;
   }
 }
 
 /**
- * Take the lock `file`: what releases it (the end of the process does too), or who holds it. The
- * lock of a process that is gone (killed, crashed) is stale and taken over.
+ * Try to take the lock `name` (a path): what releases it (the end of the process does too), or
+ * another run that has it. Each run writes a file of its own, `<name>.<pid>.lock`, and only then
+ * looks for others: of two that start together at least one sees the other and steps back. Both may,
+ * so the caller tries again, after a time that is not the same for both. The file of a run that is
+ * gone (killed, crashed) belongs to nobody, so any run may remove it at any time.
  */
-export function takeLock(file: string, { pid = process.pid, isRunning = pidRuns }: LockDeps = {}): (() => void) | Holder {
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (createLock(file, { pid, started: new Date().toISOString() })) {
-      const release = (): void => {
-        process.removeListener('exit', release);
-        if (readLock(file)?.pid === pid) fs.rmSync(file, { force: true });
-      };
-      process.on('exit', release);
-      return release;
+export function takeLock(name: string, { pid = process.pid, isRunning = pidRuns }: LockDeps = {}): (() => void) | Holder {
+  const folder = path.dirname(name);
+  const prefix = `${path.basename(name)}.`;
+  const file = `${name}.${pid}.lock`;
+  const release = (): void => {
+    process.removeListener('exit', release);
+    fs.rmSync(file, { force: true });
+  };
+  process.on('exit', release);
+  fs.writeFileSync(file, JSON.stringify({ pid, started: new Date().toISOString() }));
+  for (const entry of fs.readdirSync(folder)) {
+    const other = entry.startsWith(prefix) ? Number(/^(\d+)\.lock$/.exec(entry.slice(prefix.length))?.[1]) : NaN;
+    if (Number.isNaN(other) || other === pid) continue;
+    if (isRunning(other)) {
+      release();
+      return { pid: other, started: startOf(path.join(folder, entry)) };
     }
-    const held = readLock(file);
-    if (held && held.pid !== pid && isRunning(held.pid)) return held;
-    removeStale(file, held);
+    fs.rmSync(path.join(folder, entry), { force: true });
   }
-  throw new Error(`${file} keeps coming back.`);
+  return release;
 }

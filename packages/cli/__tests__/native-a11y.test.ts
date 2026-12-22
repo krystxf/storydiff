@@ -280,6 +280,29 @@ describe('native-a11y: text contrast from the screenshot', () => {
     ]);
   });
 
+  it('asks to review text that seems to be on the screen although its props say opacity 0 (a native fade-in)', () => {
+    const faded = checkText('#cccccc', '#ffffff', { opacity: 0 });
+    assert.deepEqual(ids(faded.incomplete), ['native-text-contrast:1']);
+    assert.match(faded.incomplete[0].nodes[0].failureSummary, /^Contrast 1\.60:1 \(text #cccccc on #ffffff\).* props say opacity 0/);
+    // Not a violation: a loading button's hidden label has the color of the spinner over it.
+    assert.deepEqual(faded.violations, []);
+    assert.deepEqual(checkText('#333333', '#ffffff', { opacity: 0 }), { violations: [], incomplete: [] }, 'readable');
+    // Pixels of another color, or where a visible text is, are not this text: a label that swaps with another.
+    assert.deepEqual(checkText('#cccccc', '#ffffff', { opacity: 0, color: '#ff0000' }), { violations: [], incomplete: [] });
+    assert.deepEqual(checkText('#cccccc', '#ffffff', { color: 'transparent' }), { violations: [], incomplete: [] });
+    const frame = { x: 20, y: 20, width: 200, height: 24 };
+    const img = canvas(240, 64, [255, 255, 255]);
+    drawText(img, frame, [hexRgb('#cccccc'), [255, 255, 255]]);
+    const label = { frame, color: '#cccccc' };
+    const swapped = checkNativeA11y(tree([text({ ...label, text: 'Off', opacity: 0 }), text({ ...label, text: 'On' })]), img, {
+      scale: SCALE,
+    });
+    assert.deepEqual(
+      swapped.violations.map((v) => v.nodes.map((n) => n.target[0])),
+      [['RCTText "On"']],
+    );
+  });
+
   it('skips disabled text and off-screen text', () => {
     assert.deepEqual(checkText('#bbbbbb', '#eeeeee', { disabled: true }), { violations: [], incomplete: [] });
     const img = canvas(100, 40, [255, 255, 255]);

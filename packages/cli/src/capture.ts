@@ -70,14 +70,24 @@ function storyArea(): StoryArea {
   const root = document.getElementById('storybook-root');
   const rootBox = (root ?? document.body).getBoundingClientRect();
 
+  /** In a box of 1×1 px that cuts its content off, as live regions are hidden: nobody sees it. */
+  const forScreenReaders = (e: Element, top: Element): boolean => {
+    const { width, height } = e.getBoundingClientRect();
+    if (width > 0 && height > 0 && width <= 1 && height <= 1 && getComputedStyle(e).overflow !== 'visible') return true;
+    const { position } = getComputedStyle(e);
+    if (position === 'fixed') return false; // no box around it cuts it off
+    // Only a positioned box cuts off an absolute one: the boxes between the two do not.
+    const around = position === 'absolute' && e instanceof HTMLElement ? e.offsetParent : e.parentElement;
+    return e !== top && !!around && top.contains(around) && forScreenReaders(around, top);
+  };
   const portals: number[] = [];
   Array.from(document.body.children).forEach((el, n) => {
     if (own(el)) return;
     // The portal's container often has no size of its own (its content is fixed or absolute).
-    const shown = [el, ...Array.from(el.querySelectorAll('*')).slice(0, MAX_ELEMENTS)].filter(
-      (e) =>
-        e.checkVisibility({ visibilityProperty: true }) && e.getBoundingClientRect().width >= 1 && e.getBoundingClientRect().height >= 1,
-    );
+    const shown = [el, ...Array.from(el.querySelectorAll('*')).slice(0, MAX_ELEMENTS)].filter((e) => {
+      const { width, height } = e.getBoundingClientRect();
+      return width >= 1 && height >= 1 && e.checkVisibility({ visibilityProperty: true }) && !forScreenReaders(e, el);
+    });
     if (!shown.length) return;
     portals.push(n);
     for (const e of shown) add(e.getBoundingClientRect());
@@ -158,7 +168,7 @@ function storyArea(): StoryArea {
     position === 'fixed' ? holdsFixed(style) : position !== 'absolute' || style.position !== 'static' || holdsFixed(style);
   /**
    * What is left of a box in `el` after the elements around it that hide what overflows them; null when
-   * nothing is. `pseudo` is the style of the ::before or ::after of `el` whose box it is.
+   * nothing is, or no more than the 1×1 px that hide a live region. `pseudo` is the style of the ::before or ::after of `el` whose box it is.
    */
   const visiblePart = (el: Element, r: Box, pseudo?: CSSStyleDeclaration): Box | null => {
     if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return null;
@@ -180,7 +190,7 @@ function storyArea(): StoryArea {
         left.bottom = Math.min(left.bottom, outer.bottom);
       }
     }
-    return left;
+    return left.right - left.left > 1 || left.bottom - left.top > 1 ? left : null;
   };
   /** The boxes of the text right in `el`, a line each, no higher than the line. */
   const lines = (el: Element, style: CSSStyleDeclaration): Box[] => {

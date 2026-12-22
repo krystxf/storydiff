@@ -282,7 +282,7 @@ describe('a story that cannot be captured', () => {
   before(() => {
     fixtureRepo(repo, app);
     // The card cannot be captured in the working tree; nothing else changed.
-    const stories = BASE.map((s) => (s.id === 'card--default' ? { ...s, broken: true } : s));
+    const stories = BASE.map((s) => (s.id === 'card--default' ? { ...s, name: 'Default\u001b[2J', broken: true } : s));
     fs.writeFileSync(path.join(app, 'stories.json'), JSON.stringify(stories, null, 2));
   });
 
@@ -290,7 +290,8 @@ describe('a story that cannot be captured', () => {
     const r = cli('HEAD', '--fail-on-changes', '--json');
     assert.equal(r.status, 1, r.stderr);
     assert.ok(r.stderr.includes('0 changed · 0 added · 0 removed · 10 unchanged · 2 not captured'), r.stderr);
-    assert.match(r.stderr, /✗ UI\/Card › Default \[light\], in your working tree: .*Content Security Policy/);
+    // The escape sequence in the story's name (it would clear the screen) does not reach the terminal.
+    assert.match(r.stderr, /✗ UI\/Card › Default \[2J \[light\], in your working tree: .*Content Security Policy/);
     const json: { totals: unknown; errors: { key: string; side: string; error: string }[] } = JSON.parse(r.stdout);
     assert.deepEqual(json.totals, { changed: 0, added: 0, removed: 0, unchanged: 10 });
     assert.deepEqual(
@@ -311,7 +312,7 @@ describe('a story that cannot be captured', () => {
       assert.equal(await list.locator('summary').innerText(), '2 not captured, so not compared');
       assert.match(
         await list.locator('li').first().innerText(),
-        /^UI\/Card › Default \(dark\)\s+Failed with your changes: .*Content Security/,
+        /^UI\/Card › Default\S* \(dark\)\s+Failed with your changes: .*Content Security/,
       );
     } finally {
       await browser.close();

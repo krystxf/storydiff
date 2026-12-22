@@ -64,7 +64,16 @@ It is the SwiftUI member of the storydiff family. The [web action](../../README.
    permissions: {} # none by default: each job lists what it needs
 
    concurrency:
-     group: storydiff-ios-${{ github.event.pull_request.number || github.event.issue.number }}
+     # One run at a time per pull request. A run that joins the group cancels the one waiting in it, so
+     # only commits and the approval comments of people who belong to the repository join it. Any other
+     # comment gets a group of its own.
+     group: >-
+       storydiff-ios-${{ (github.event_name == 'pull_request' ||
+       (github.event.comment.user.type != 'Bot' &&
+       contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association) &&
+       (contains(github.event.comment.body, 'approve change') ||
+       contains(github.event.changes.body.from, 'approve change')))) &&
+       (github.event.pull_request.number || github.event.issue.number) || github.run_id }}
      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
    jobs:
@@ -100,8 +109,8 @@ It is the SwiftUI member of the storydiff family. The [web action](../../README.
            (github.event_name == 'pull_request' && needs.capture.result == 'success') ||
            (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
             github.event.comment.user.type != 'Bot' &&
-            (contains(github.event.comment.body, 'approve changes') ||
-             contains(github.event.changes.body.from, 'approve changes')))
+            (contains(github.event.comment.body, 'approve change') ||
+             contains(github.event.changes.body.from, 'approve change')))
          )
        runs-on: ubuntu-latest
        permissions:
@@ -179,6 +188,16 @@ approve changes Components/HintRow › Default
 - **The report must come from the same workflow file:** an approval comment is checked against the
   report that a `pull_request` run of that file made for the pull request's latest commit. Keep both
   triggers in one file. When there is no such report, run the workflow again.
+- **What the workflow's `concurrency` group cannot prevent:** GitHub keeps one waiting run per group,
+  and a new one replaces it. None of these cases approves a change by itself:
+  - An approval comment of an owner, member or collaborator, written just after a push while the run
+    before it is still being cancelled, replaces the run of the new commit. The commit then gets the
+    `storydiff-ios` status `error`, not a comparison: re-run the cancelled run, or push again.
+  - When GitHub does not report someone with write access as an owner, member or collaborator, their
+    comment runs outside the group, at the same time as other runs. The one that ends last sets the
+    status, so it can be out of date, also green after an approval was withdrawn, until the next run.
+  - A fork's pull request runs its own workflow file, which can name any group and so cancel or
+    replace the runs of another pull request. Check that the latest commit has a finished run.
 - **Pull requests from forks:** a fork's run uses the fork's own code and workflow, so its
   screenshots show what its author chose to show. The comment warns about it: read the code before
   you approve, and do not rely on the `storydiff-ios` status alone.
