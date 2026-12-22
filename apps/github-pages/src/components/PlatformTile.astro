@@ -1,0 +1,27 @@
+---
+// A platform on the home page: its logo on a blob, its name and a line about it, linking to its
+// docs. Under the pointer the tile rounds off and the blob grows.
+import PlatformLogo from './PlatformLogo.astro';
+import type { Doc } from '../lib/docs';
+import { BASE_PATH } from '../lib/paths';
+import type { ShapeName } from '../lib/shapes';
+
+type Props = {
+  doc: Doc;
+  shape: ShapeName;
+};
+
+const { doc, shape } = Astro.props;
+---
+
+<a
+  class:list={[
+    'group flex flex-col gap-1.5 rounded-xl bg-surface p-6 motion-safe:transition-morph',
+    'hover:rounded-[48px] hover:bg-primary-container hover:text-on-primary-container active:rounded-[16px]',
+  ]}
+  href={`${BASE_PATH}/docs/${doc.slug}/`}
+>
+  <PlatformLogo slug={doc.slug} shape={shape} class="mb-8 size-21 group-hover:scale-110" />
+  <h3 class="text-card-title font-bold">{doc.title}</h3>
+  <p class="text-card text-on-surface-variant group-hover:text-inherit">{doc.summary}</p>
+</a>
