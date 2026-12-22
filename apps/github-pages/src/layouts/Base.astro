@@ -5,14 +5,14 @@ import SiteFooter from '../components/SiteFooter.astro';
 import SiteHeader from '../components/SiteHeader.astro';
 import { shapeVariables } from '../lib/shapes';
 
-interface Props {
+type Props = {
   title: string;
   description: string;
   /** What the page is, for link previews: the home page is a website, a docs page an article. */
   type?: 'website' | 'article';
   /** Structured data (schema.org) describing the page, for search engines. */
   schema?: Record<string, unknown>;
-}
+};
 const { title, description, type = 'website', schema } = Astro.props;
 // NOTE: on <body>, bg-fixed keeps the glow of grain.css still while the page scrolls, and
 // --grain-layer puts the grain over the page and under the sample report (z-11).

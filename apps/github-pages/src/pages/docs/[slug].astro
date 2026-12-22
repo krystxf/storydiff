@@ -8,9 +8,9 @@ import { BASE_PATH } from '../../lib/paths';
 export function getStaticPaths() {
   return docs.map((doc) => ({ params: { slug: doc.slug }, props: { doc } }));
 }
-interface Props {
+type Props = {
   doc: Doc;
-}
+};
 const { doc } = Astro.props;
 const home = new URL(`${BASE_PATH}/`, Astro.site).href;
 const schema = {

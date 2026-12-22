@@ -8,7 +8,7 @@ import { addProseClasses } from './prose';
 const repo = path.resolve(process.cwd(), '..', '..');
 const GITHUB = 'https://github.com/krystxf/storydiff';
 
-export interface Doc {
+export type Doc = {
   slug: string;
   /** Short name, for navigation. */
   name: string;
@@ -22,7 +22,7 @@ export interface Doc {
   only?: string;
   /** Leave these sections out, because they have a page of their own. */
   without?: string[];
-}
+};
 
 const CLI_SECTION = 'Local preview';
 
