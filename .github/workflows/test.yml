@@ -26,6 +26,33 @@ jobs:
       - name: Test
         run: npm test
 
+  viewer-bundle:
+    # The report viewer (packages/viewer) is committed built, in packages/cli/viewer, because the
+    # action runs the CLI from source with no build step. This fails when the committed bundle is
+    # not what the viewer's source builds: run `npm run build -w @storydiff/viewer` and commit it.
+    name: viewer bundle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install deps
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' # the build needs no browser
+        run: npm ci --no-audit --no-fund
+      - name: Build the viewer
+        run: npm run build -w @storydiff/viewer
+      - name: Compare with the committed bundle
+        run: |
+          if [ -n "$(git status --porcelain -- packages/cli/viewer)" ]; then
+            git status --short -- packages/cli/viewer
+            git diff --stat -- packages/cli/viewer
+            echo "::error::packages/cli/viewer is not what packages/viewer builds. Run npm run build -w @storydiff/viewer and commit the result."
+            exit 1
+          fi
+
   native-core:
     # The logic the iOS, Android and React Native actions share, without a device: argument
     # parsing, the PNG diff, approvals and the PR comment (packages/native-core/test).
