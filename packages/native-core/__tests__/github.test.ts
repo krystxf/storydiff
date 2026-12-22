@@ -110,7 +110,7 @@ describe('evaluate.ts against the API', () => {
     const report = reportOf([item({})]);
     await evaluate(report); // writes the comment, with the new look's time still to come
     await evaluate(report); // writes the time down
-    const [own] = gh.comments.filter((c) => c.user.login === gh.me.login);
+    const own = gh.comments.find((c) => c.user.login === gh.me.login)!;
     const written = own.updated_at;
     gh.sent = [];
     await evaluate(report);

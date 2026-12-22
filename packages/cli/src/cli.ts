@@ -376,14 +376,10 @@ if (wanted) {
   // A branch that only exists on the remote works by its short name too.
   baseLabel = [wanted, `origin/${wanted}`].find((r) => commit(r) !== null) ?? fail(`Unknown branch or ref: ${wanted}`);
 } else {
-  const candidates = [
-    git(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']),
-    'origin/main',
-    'origin/master',
-    'main',
-    'master',
-  ].filter((r): r is string => !!r && commit(r) !== null);
-  baseLabel = candidates[0] ?? fail('Cannot find the default branch. Pass it: storydiff <branch>');
+  const found = [git(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']), 'origin/main', 'origin/master', 'main', 'master'].find(
+    (r) => !!r && commit(r) !== null,
+  );
+  baseLabel = found ?? fail('Cannot find the default branch. Pass it: storydiff <branch>');
 }
 // Compare with where this branch forked off, like a pull request does. For a commit that is
 // already an ancestor (a tag, HEAD~3) this is that commit itself.

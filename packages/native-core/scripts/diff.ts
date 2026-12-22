@@ -206,8 +206,7 @@ for (const it of items) {
 const report: Report = { totals, ...(a11yTotals && { a11yTotals }), items, minPixels, threshold };
 fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(report, null, 2));
 for (const platform of platforms) {
-  const counts = items
-    .filter((i) => i.platform === platform)
-    .reduce<Record<string, number>>((acc, i) => ({ ...acc, [i.status]: (acc[i.status] ?? 0) + 1 }), {});
+  const counts: Record<string, number> = {};
+  for (const i of items) if (i.platform === platform) counts[i.status] = (counts[i.status] ?? 0) + 1;
   console.log(`${platform} diff totals:`, JSON.stringify(counts));
 }

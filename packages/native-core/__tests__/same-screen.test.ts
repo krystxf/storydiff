@@ -19,7 +19,7 @@ const PASS = stories('Avatar/Small Avatar/Large Button/Primary Button/Secondary 
 
 /** The checks a pass would run, story after story, for these screenshots (one letter each, '-' failed). */
 function checks(frames: string, pass = PASS, checked = new Set<number>()): SameScreenCheck[] {
-  const keys = [...frames].map((f) => (f === '-' ? null : f));
+  const keys = Array.from(frames, (f) => (f === '-' ? null : f));
   return keys.map((_, i) => sameScreenCheck(keys.slice(0, i + 1), pass, checked));
 }
 const fired = (list: SameScreenCheck[]) => list.map((c, i) => (c.kind === 'ok' ? null : { at: i, ...c })).filter(Boolean);

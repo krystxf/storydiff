@@ -101,7 +101,7 @@ const thirdPartyNotices = (): Plugin => ({
       'Their licences follow.',
       '',
       ...notices.map(({ name, version, license }) => `- ${name} ${version} (${license})`),
-      ...notices.flatMap(({ name, version, text }) => ['', '', `${'='.repeat(78)}`, `${name} ${version}`, `${'='.repeat(78)}`, '', text]),
+      ...notices.flatMap(({ name, version, text }) => ['', '', '='.repeat(78), `${name} ${version}`, '='.repeat(78), '', text]),
       '',
     ].join('\n');
     this.emitFile({ type: 'asset', fileName: NOTICES, source });

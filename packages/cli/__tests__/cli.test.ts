@@ -59,7 +59,7 @@ describe('storydiff CLI', () => {
     assert.ok(reused(ok(cli('main'))));
     // A cache without its cache.json (one from an older version, or a copy that was interrupted) is not used.
     const cache = path.join(app, '.storydiff', 'cache');
-    const [dir] = fs.readdirSync(cache).filter((d) => fs.existsSync(path.join(cache, d, 'cache.json')));
+    const dir = fs.readdirSync(cache).find((d) => fs.existsSync(path.join(cache, d, 'cache.json')))!;
     const { inputs } = readJson<{ inputs: Record<string, unknown> }>(path.join(cache, dir, 'cache.json'));
     assert.deepEqual(Object.keys(inputs), [
       'base',
