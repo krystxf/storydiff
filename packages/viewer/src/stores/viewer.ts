@@ -58,6 +58,8 @@ export type ReviewView = {
   /** The state could not be loaded. */
   error: string;
   failure: SaveFailure | null;
+  /** A decision was sent, and the answer takes longer than it should. */
+  isWaiting: boolean;
 };
 
 export type ViewerState = {
@@ -201,7 +203,7 @@ export const initViewer = (data: ReportData, hash: string): void => {
     isLiveOn: !!model.meta.live && getStored('live') !== '0',
     collapsed: readCollapsed(),
     viewed: isReview ? new Set() : getStoredSet('viewed'),
-    review: isReview ? { rejected: {}, changedSince: new Set(), ended: null, error: '', failure: null } : null,
+    review: isReview ? { rejected: {}, changedSince: new Set(), ended: null, error: '', failure: null, isWaiting: false } : null,
   });
   const link = readLink(hash);
   // NOTE: with no link, the first story, in the theme the reader last looked at when it has one.
@@ -527,9 +529,17 @@ type ReviewRequest = {
   /** The page moves on from `item` once it is `wanted`. */
   moveOn?: { item: Item; wanted: StoryState };
 };
+/** The CLI is on this computer and answers in a few milliseconds: only a wait longer than this is shown. */
+const WAIT_MS = 400;
+let unanswered = 0;
 const requestReview = async (request: ReviewRequest): Promise<void> => {
   deciding = request.moveOn ?? null;
+  unanswered += 1;
+  const timer = setTimeout(() => applyReview({ isWaiting: true }), WAIT_MS);
   const error = await sendReview(request.endpoint, request.body);
+  clearTimeout(timer);
+  unanswered -= 1;
+  if (!unanswered) applyReview({ isWaiting: false });
   // NOTE: the last failure stays on the page until something is saved, or fails in its place.
   if (error === null) return applyReview({ failure: null });
   deciding = null;

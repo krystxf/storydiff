@@ -92,4 +92,22 @@ describe('the page of storydiff --review', () => {
     await page.keyboard.press('r');
     assert.equal(await page.locator('#reject-reason').inputValue(), 'Too dark.');
   });
+
+  it('says that a decision is being saved while the command does not answer', async () => {
+    const note = page.locator('#progress-note');
+    let answer = (): void => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await page.route('**/api/decide', async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.keyboard.press('v');
+    await page.waitForFunction(() => document.querySelector('#progress-note')?.textContent?.startsWith('Saving'));
+    assert.equal(await note.innerText(), 'Saving… The command that opened this report has not answered yet.');
+    assert.equal(await openKey(), 'button--primary__dark');
+    answer();
+    await progress('1 of 5 decided: 1 approved, 0 rejected');
+    await page.waitForFunction(() => document.querySelector('#progress-note')?.textContent?.startsWith('Decisions are saved'));
+    await page.unroute('**/api/decide');
+  });
 });
