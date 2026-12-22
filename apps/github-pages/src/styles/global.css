@@ -17,15 +17,6 @@ body { background-attachment: fixed; }
 }
 
 @layer components {
-  /* The numbered badge of a step: a counter in a shape of three, five or eight edges
-     (--badge-shape on the item; --badge-nudge centers the triangle's number). */
-  .step { counter-increment: step; }
-  .step::before {
-    content: counter(step); display: grid; place-items: center; width: 60px; height: 60px; margin-bottom: 20px;
-    background: var(--tertiary-container); color: var(--on-tertiary-container);
-    clip-path: var(--badge-shape); padding-top: var(--badge-nudge, 0); font-size: 18px; font-weight: 700;
-  }
-
   /* The README of a docs page, rendered to HTML at build time: no classes to hang utilities on. */
   /* The browser's own margins around lists, code blocks and quotes, which preflight zeroes. */
   .prose :where(ul, ol, pre, blockquote) { margin-block: 1em; }
