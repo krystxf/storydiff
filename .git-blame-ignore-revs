@@ -6,3 +6,8 @@ fe1c0f987fa89e6f945d329c2a87ae56e5528238
 
 # style: format with oxfmt
 b0f5302971db7b3e837039773ebafbcbfa2a23cf
+
+# build: cut the lint config down to oxlint's categories (#79)
+# The squash that brought the oxfmt format and the import sorting to main. Besides them it holds the
+# config files and some small rewrites for the linter, with no change in behaviour.
+3b85f79fdf777142134b5631c31996cdbb8a3b10
