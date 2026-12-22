@@ -121,6 +121,7 @@ export function fixtureRepo(repo: string, app: string): void {
   const git = gitIn(repo);
   fs.mkdirSync(app, { recursive: true });
   fs.copyFileSync(fixtureBuild, path.join(app, 'build.mjs'));
+  fs.copyFileSync(path.join(path.dirname(fixtureBuild), 'font.woff2'), path.join(app, 'font.woff2'));
   fs.writeFileSync(path.join(app, 'stories.json'), JSON.stringify(BASE, null, 2));
   fs.writeFileSync(path.join(repo, '.gitignore'), '.storydiff/\nstorybook-static/\n');
   git('init', '-q', '-b', 'main');

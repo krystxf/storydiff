@@ -9,6 +9,10 @@
 // `a11y` adds an invisible element with a known accessibility violation (it does not move a pixel):
 //   'img' is an <img> without alt text (axe rule image-alt), 'button' a button with no name (button-name).
 // `overflow` adds a child that sticks out below the box by that many px (outside the screenshot).
+//
+// Like a real build, the page also loads files of its own, each by an absolute URL (/...) and by a relative
+// one: a stylesheet that sets a custom property, and a font (./font.woff2, next to this file). None of them
+// changes a pixel; the tests check that they load wherever the build is served.
 import fs from 'node:fs';
 
 const stories = JSON.parse(fs.readFileSync('stories.json', 'utf8'));
@@ -20,10 +24,23 @@ const entries = Object.fromEntries(
 );
 entries['docs--page'] = { type: 'docs', id: 'docs--page', title: 'Docs', name: 'Page' }; // never captured
 fs.writeFileSync(`${out}/index.json`, JSON.stringify({ v: 5, entries }));
+fs.mkdirSync(`${out}/fonts`, { recursive: true });
+fs.copyFileSync(new URL('./font.woff2', import.meta.url), `${out}/fonts/fixture.woff2`);
+fs.mkdirSync(`${out}/styles`, { recursive: true });
+fs.writeFileSync(`${out}/styles/absolute.css`, ':root { --fixture-absolute-sheet: loaded; }\n');
+fs.writeFileSync(`${out}/styles/relative.css`, ':root { --fixture-relative-sheet: loaded; }\n');
 
 fs.writeFileSync(
   `${out}/iframe.html`,
   `<!doctype html>
+<head>
+<link rel="stylesheet" href="/styles/absolute.css">
+<link rel="stylesheet" href="styles/relative.css">
+<style>
+@font-face { font-family: "Fixture Absolute"; src: url(/fonts/fixture.woff2) format("woff2"); }
+@font-face { font-family: "Fixture Relative"; src: url(./fonts/fixture.woff2) format("woff2"); }
+</style>
+</head>
 <body style="margin:0">
 <div id="storybook-root"></div>
 <script>

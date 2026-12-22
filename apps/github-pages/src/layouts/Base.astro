@@ -55,6 +55,9 @@ const navLink =
     <meta name="twitter:image" content={image} />
     {schema && <script type="application/ld+json" set:html={JSON.stringify(schema).replace(/</g, '\\u003c')} />}
     <link rel="icon" type="image/svg+xml" href={`${base}/favicon.svg`} />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@700&text=storydiff&display=swap">
   </head>
   <body class="font-sans text-[17px]/[1.55] text-on-surface antialiased max-[640px]:text-[16px]">
     <div class="mx-auto w-[min(1180px,100%_-_32px)]">

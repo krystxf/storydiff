@@ -149,8 +149,8 @@ const html = asset('report.html')
 
 fs.writeFileSync(outPath, html);
 if (reviewToken) {
-  // What there is to approve: every changed, added or removed story, by look.
-  const toReview = data.items.filter((i) => i.status !== 'unchanged' && i.look).map((i) => ({ look: i.look, key: i.key, title: i.title, name: i.name, theme: i.theme }));
+  // What there is to approve: every changed, added or removed capture, by look, and the story (id) it belongs to.
+  const toReview = data.items.filter((i) => i.status !== 'unchanged' && i.look).map((i) => ({ look: i.look, key: i.key, id: i.id, title: i.title, name: i.name, theme: i.theme }));
   fs.writeFileSync(path.join(path.dirname(outPath), 'review.json'), JSON.stringify({ items: toReview }));
 }
 const withImages = data.items.filter((i) => i.images).length;

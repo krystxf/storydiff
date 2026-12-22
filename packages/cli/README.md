@@ -13,7 +13,7 @@ cd ~/code/my-app                 # wherever you build Storybook
 npx storydiff-cli                # compare with the default branch
 npx storydiff-cli develop        # or with another branch, tag or commit
 npx storydiff-cli --build-command "pnpm build-storybook"
-npx storydiff-cli --review       # approve or reject each change; exit 0 once all are approved
+npx storydiff-cli --review       # approve or reject each changed story; exit 0 once all are approved
 npx storydiff-cli --review --json   # the same, with one JSON result on stdout (for coding agents)
 ```
 

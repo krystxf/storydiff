@@ -5,7 +5,7 @@ description: Run a visual regression review of Storybook stories with storydiff 
 
 # storydiff
 
-storydiff builds Storybook for the base branch and for the working tree, screenshots every story, and opens a local review page where the user approves or rejects each visual change. It blocks until the user finishes.
+storydiff builds Storybook for the base branch and for the working tree, screenshots every story in every theme, and opens a local review page where the user approves or rejects each changed story (one decision covers all the themes it changed in). It blocks until the user finishes.
 
 ## Prerequisites
 
@@ -23,17 +23,23 @@ npx storydiff-cli [base] --review --json [--build-command "<cmd>"]
 - Uncommitted changes are included.
 - Other flags: `--no-a11y`, `--no-open` (do not open a browser, print the URL), `--port <n>`, `--timeout <minutes>`, `--themes light,dark`.
 
-The command waits for a human. Use a timeout of at least 30 minutes, or run it in the background if your shell tool supports that. As soon as stderr prints `Review N changes ...: http://127.0.0.1:<port>/`, tell the user a review page is waiting and give them that URL. Then wait.
+The command waits for a human. Use a timeout of at least 30 minutes, or run it in the background if your shell tool supports that. As soon as stderr prints `Review N stories ...: http://127.0.0.1:<port>/`, tell the user a review page is waiting and give them that URL. Then wait.
 
 ## Read the result
 
-Stdout holds exactly one JSON object as its last output; progress goes to stderr. Parse it and branch on `review.result`. Fields you need: `totals`, `changes[]` (one per story and theme; `key`, `title`, `name`, `theme`, `images.before/after/diff` as absolute PNG paths), `a11y.issues[]`, and `review.rejected[]` (`key`, `title`, `name`, `theme`, `reason`).
+Stdout holds exactly one JSON object as its last output; progress goes to stderr. Parse it and branch on `review.result`. Fields you need: `totals`, `changes[]` (one per story and theme; `key`, `title`, `name`, `theme`, `images.before/after/diff` as absolute PNG paths), `a11y.issues[]`, and the story-level review:
+
+- `review.stories.rejected[]`: `id` (the Storybook story id), `title`, `name`, `themes` (the themes it changed in), `reason`.
+- `review.stories.approved[]` and `review.stories.notReviewed[]`: story ids.
+- `review.storyCounts`: `total`, `approved`, `rejected`, `notReviewed`.
+
+Work from these story-level lists: the user decides stories, not themes. The `changes` of a story are the entries whose `key` is `<id>__<theme>`. (`review.approved`, `review.rejected` and `review.notReviewed` repeat the same decisions per story and theme, for older tools; do not report a story twice because it has two themes.)
 
 - `approved` (exit 0): report the totals in one line, then continue with what the user asked (for example mark the pull request ready).
-- `rejected`: for each entry in `review.rejected`, state the story and the user's reason. Open `images.after` and `images.diff` of the matching `changes` entry if looking helps. Fix the component, then run the command again. Repeat until approved. An empty `reason` means the user gave none: look at the diff image, and ask the user what is wrong if it is not evident.
-- `incomplete`, or any entry in `review.notReviewed`: not done. Tell the user which stories still need their review and run again when they are ready.
+- `rejected`: for each entry in `review.stories.rejected`, state the story and the user's reason. Open `images.after` and `images.diff` of its `changes` entries (one per theme in `themes`) if looking helps. Fix the component, then run the command again. Repeat until approved. An empty `reason` means the user gave none: look at the diff images, and ask the user what is wrong if it is not evident.
+- `incomplete`, or any entry in `review.stories.notReviewed`: not done. Tell the user which stories still need their review and run again when they are ready.
 
-Approvals are remembered on the machine per exact pixels, so a rerun only asks again about rejected, unreviewed and newly changed stories.
+Approvals are remembered on the machine per exact pixels, so a rerun only asks again about rejected, unreviewed and newly changed stories (a story whose pixels changed in any theme since it was approved is asked about again).
 
 ## Accessibility
 
@@ -56,16 +62,19 @@ If `a11y` is present, list the issues where `isNew` is true: rule, story, select
 
 ## Example
 
-Stdout (trimmed) after the user rejected one change:
+Stdout (trimmed) after the user rejected one story:
 
 ```json
-{ "version": 1, "totals": { "changed": 2, "added": 0, "removed": 0, "unchanged": 40 },
-  "changes": [ { "key": "ui-button--primary__light", "title": "UI/Button", "name": "Primary", "theme": "light",
-                 "images": { "after": "/repo/.storydiff/after.png", "diff": "/repo/.storydiff/diff.png" } } ],
-  "review": { "result": "rejected", "approved": ["ui-card--default__light"],
-              "rejected": [ { "key": "ui-button--primary__light", "title": "UI/Button", "name": "Primary",
-                              "theme": "light", "reason": "Padding shrank, label is cramped" } ],
-              "notReviewed": [] } }
+{ "version": 1, "totals": { "changed": 4, "added": 0, "removed": 0, "unchanged": 40 },
+  "changes": [ { "key": "ui-button--primary__dark", "title": "UI/Button", "name": "Primary", "theme": "dark",
+                 "images": { "after": "/repo/.storydiff/out/ui-button--primary__dark.after.png", "diff": "/repo/.storydiff/out/ui-button--primary__dark.diff.png" } },
+               { "key": "ui-button--primary__light", "title": "UI/Button", "name": "Primary", "theme": "light", "images": { } } ],
+  "review": { "result": "rejected",
+              "stories": { "approved": ["ui-card--default"],
+                           "rejected": [ { "id": "ui-button--primary", "title": "UI/Button", "name": "Primary",
+                                           "themes": ["dark", "light"], "reason": "Padding shrank, label is cramped" } ],
+                           "notReviewed": [] },
+              "storyCounts": { "total": 2, "approved": 1, "rejected": 1, "notReviewed": 0 } } }
 ```
 
-Correct next step: tell the user "UI/Button › Primary (light) was rejected: padding shrank, label is cramped", open the diff image, restore the padding in the Button component, rerun the command, and tell the user a new review page is waiting. Do not mark the pull request ready.
+Correct next step: tell the user "UI/Button › Primary was rejected: padding shrank, label is cramped", open its diff images, restore the padding in the Button component, rerun the command, and tell the user a new review page is waiting. Do not mark the pull request ready.
