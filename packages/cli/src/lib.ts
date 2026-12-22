@@ -452,3 +452,13 @@ export function serveStatic(root: string): Promise<http.Server> {
     server.listen(0, '127.0.0.1', () => resolve(server));
   });
 }
+
+/** Whether a process is running (EPERM: it is, as another user's). */
+export const isRunning = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM';
+  }
+};
