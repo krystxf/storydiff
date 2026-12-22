@@ -15,15 +15,15 @@
       "outputs": ["$TURBO_ROOT$/packages/cli/viewer/**"]
     },
     "storydiff-cli#typecheck": {
-      "inputs": ["src/**", "dev/**", "test/**/*.ts", "tsconfig*.json", "package.json", "$TURBO_ROOT$/packages/ui/**"]
+      "inputs": ["src/**", "test/**/*.ts", "tsconfig*.json", "package.json", "$TURBO_ROOT$/packages/ui/shapes.ts"]
     },
     "storydiff-cli#test": {
       "dependsOn": ["build"],
-      "inputs": ["src/**", "viewer/**", "test/*.ts", "test/fixture/**", "tsconfig*.json", "package.json", "$TURBO_ROOT$/packages/ui/**"]
+      "inputs": ["src/**", "viewer/**", "test/*.ts", "test/fixture/**", "tsconfig*.json", "package.json", "$TURBO_ROOT$/packages/ui/shapes.ts"]
     },
     "storydiff-cli#build": {
       "dependsOn": ["@storydiff/viewer#build"],
-      "inputs": ["src/**", "viewer/**", "tsconfig*.json", "package.json", "$TURBO_ROOT$/packages/ui/**"],
+      "inputs": ["src/**", "viewer/**", "tsconfig*.json", "package.json"],
       "outputs": ["dist/**"]
     },
     "demo": {

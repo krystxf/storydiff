@@ -31,8 +31,7 @@
     "test": "node --disable-warning=ExperimentalWarning --test \"test/*.test.ts\"",
     "test:react": "node --disable-warning=ExperimentalWarning --test test/react/storybook.test.ts",
     "build": "rm -rf dist && tsc -p tsconfig.build.json && cp -R viewer dist/viewer && chmod +x dist/cli.js",
-    "prepack": "npm run build",
-    "report:dev": "node --disable-warning=ExperimentalWarning dev/report-server.ts"
+    "prepack": "npm run build"
   },
   "dependencies": {
     "@axe-core/playwright": "^4.14.1",
@@ -41,7 +40,6 @@
     "pngjs": "^7.0.0"
   },
   "devDependencies": {
-    "@storydiff/ui": "*",
     "@types/node": "^25.9.3",
     "@types/pngjs": "^6.0.5",
     "typescript": "^6.0.3"

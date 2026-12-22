@@ -1,7 +1,6 @@
 /* The Storydiff design tokens: tonal color from one seed hue (Material 3 Expressive), light and
-   dark by prefers-color-scheme, plus fonts and motion. Plain CSS, shared by the report
-   (packages/cli/src/report) and the website (apps/github-pages). Change --hue and everything
-   follows. */
+   dark by prefers-color-scheme, plus fonts and motion. Plain CSS, shared by the report viewer
+   (packages/viewer) and the website (apps/github-pages). Change --hue and everything follows. */
 :root {
   color-scheme: light dark;
   --hue: 275; /* the seed; the command menu can change it */
