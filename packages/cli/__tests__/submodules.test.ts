@@ -4,7 +4,7 @@ import path from 'node:path';
 import { before, describe, it } from 'node:test';
 
 import { runGit } from '../src/git.ts';
-import { checkOutSubmodules } from '../src/submodules.ts';
+import { checkOutSubmodules, emptySubmodules } from '../src/submodules.ts';
 import { gitIn, ok, run, tempDir } from './helpers.ts';
 
 const tmp = tempDir('submodules');
@@ -90,8 +90,12 @@ describe('the submodules of the base', () => {
 
   it('stay empty when they are empty in the working tree, and when they cannot be had', async () => {
     const ui = path.join(repo, 'libs', 'the ui');
+    assert.deepEqual(emptySubmodules(repo), []);
+    gitIn(ui)('submodule', '--quiet', 'deinit', '--force', 'icons');
+    assert.deepEqual(emptySubmodules(repo), ['libs/the ui/icons']);
     gitIn(repo)('submodule', '--quiet', 'deinit', '--force', 'libs/the ui');
     assert.deepEqual(fs.readdirSync(ui), []);
+    assert.deepEqual(emptySubmodules(repo), ['libs/the ui']);
     assert.deepEqual(await checkOutSubmodules({ repo, tree: checkOut('empty'), sha: base }), { filled: [], missing: [] });
     // The branch removed the submodule, and where it came from is gone.
     gitIn(repo)('rm', '-q', '--cached', 'libs/the ui');
