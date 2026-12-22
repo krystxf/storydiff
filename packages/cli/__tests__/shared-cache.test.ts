@@ -179,7 +179,8 @@ describe('runs at once in two worktrees', () => {
 import { setTimeout as sleep } from 'node:timers/promises';
 if (process.cwd().includes('storydiff-base-')) {
   fs.appendFileSync(${JSON.stringify(builds)}, 'x');
-  while (!fs.existsSync(${JSON.stringify(letGo)})) await sleep(50);
+  // Or until the other run builds it too, which is the failure this looks for.
+  while (!fs.existsSync(${JSON.stringify(letGo)}) && fs.readFileSync(${JSON.stringify(builds)}, 'utf8') === 'x') await sleep(50);
 }
 await import('./build.ts');
 `,
