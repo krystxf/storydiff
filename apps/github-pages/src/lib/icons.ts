@@ -1,14 +1,21 @@
 // The logo of each platform Storydiff runs on, from Simple Icons (CC0), shown in white on a shape
 // of its brand color. React Native has no logo of its own and is shown with React's; SwiftUI is
 // shown with Swift's; the CLI is an npm package.
-import { siJetpackcompose, siNpm, siReact, siStorybook, siSwift, type SimpleIcon } from 'simple-icons';
+import {
+  siJetpackcompose as JetpackComposeIcon,
+  siNpm as NpmIcon,
+  siReact as ReactIcon,
+  siStorybook as StorybookIcon,
+  siSwift as SwiftIcon,
+  type SimpleIcon,
+} from 'simple-icons';
 
 export const platformIcons = {
-  web: siStorybook,
-  ios: siSwift,
-  android: siJetpackcompose,
-  'react-native': siReact,
-  cli: siNpm,
+  web: StorybookIcon,
+  ios: SwiftIcon,
+  android: JetpackComposeIcon,
+  'react-native': ReactIcon,
+  cli: NpmIcon,
 } as const satisfies Record<string, SimpleIcon>;
 
 export type PlatformSlug = keyof typeof platformIcons;
