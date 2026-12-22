@@ -5,10 +5,19 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { takeLock } from './lock.ts';
+import { takeLock, type Holder } from './lock.ts';
 
-/** Wait until no other run builds into `staticDir`, then keep them out: returns what lets them in again. */
-export async function lockBuild(staticDir: string, onWait: (pid: number) => void): Promise<() => void> {
+/** How long a run waits for the builds of others: longer than some slow ones together. */
+export const MAX_WAIT_MINUTES = 30;
+
+type Waiting = {
+  /** Told once who has the lock, when there is somebody to wait for. */
+  onWait: (holder: Holder) => void;
+  minutes?: number;
+};
+
+/** Wait until no other run builds into `staticDir`, then keep them out: returns what lets them in again. Throws after `minutes`. */
+export async function lockBuild(staticDir: string, { onWait, minutes = MAX_WAIT_MINUTES }: Waiting): Promise<() => void> {
   let folder = path.dirname(staticDir); // the static dir itself may not be there yet, or be a link that a build replaces
   if (fs.existsSync(folder)) folder = fs.realpathSync(folder);
   const id = crypto
@@ -17,10 +26,17 @@ export async function lockBuild(staticDir: string, onWait: (pid: number) => void
     .digest('hex')
     .slice(0, 12);
   const name = path.join(os.tmpdir(), `storydiff-static-${id}`);
+  const deadline = Date.now() + minutes * 60_000;
   for (let isWaiting = false; ; isWaiting = true) {
     const lock = takeLock(name);
     if (typeof lock === 'function') return lock;
-    if (!isWaiting) onWait(lock.pid);
+    if (Date.now() > deadline) {
+      throw new Error(
+        `Waited ${minutes} minutes for another storydiff run (pid ${lock.pid}) that builds into ${staticDir}. ` +
+          `If there is no such run, remove ${lock.file}.`,
+      );
+    }
+    if (!isWaiting) onWait(lock);
     await new Promise((resolve) => setTimeout(resolve, 50 + Math.random() * 100));
   }
 }

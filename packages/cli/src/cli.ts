@@ -17,7 +17,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium } from 'playwright';
 
 import { cacheDamage } from './base-cache.ts';
-import { lockBuild } from './build-lock.ts';
+import { MAX_WAIT_MINUTES, lockBuild } from './build-lock.ts';
 import { changedLockfiles, dependencyWarning, installedDependencies } from './dependencies.ts';
 import { setAsideEarlierBuild } from './earlier-build.ts';
 import { git, runGit, type RunGit } from './git.ts';
@@ -576,9 +576,12 @@ if (platform === 'web') {
   // ---- head: the working tree as it is, uncommitted changes included ----
   step(`Building Storybook for your working tree: ${buildCommand}`);
   // Every run in this folder builds to the same place: one at a time, and each takes a copy of its own.
-  const unlock = await lockBuild(path.resolve(staticDir), (pid) =>
-    console.log(`Another storydiff run (pid ${pid}) is building it here: waiting for that.`),
-  );
+  const unlock = await lockBuild(path.resolve(staticDir), {
+    onWait: ({ pid, file }) =>
+      console.log(
+        `Another storydiff run (pid ${pid}) is building it here: waiting for that, ${MAX_WAIT_MINUTES} minutes at most (lock file: ${file}).`,
+      ),
+  }).catch((e: unknown) => fail((e as Error).message));
   await buildStorybook(path.resolve(staticDir), () => runChild(buildCommand, [], { shell: true }), 'The Storybook build failed.');
   requireStories(path.resolve(staticDir));
   copyFolder(path.resolve(staticDir), headBuild);

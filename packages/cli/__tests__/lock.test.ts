@@ -1,0 +1,71 @@
+// The lock that one run at a time holds: in the temp folder, a file per run.
+import assert from 'node:assert/strict';
+import { spawn, type ChildProcess } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { after, before, describe, it } from 'node:test';
+
+import { lockBuild } from '../src/build-lock.ts';
+import { takeLock, type Holder } from '../src/lock.ts';
+import { tempDir } from './helpers.ts';
+
+const tmp = tempDir('storydiff-lock-');
+
+describe('a lock', () => {
+  /** A process that is no storydiff run. */
+  let other: ChildProcess;
+  before(() => {
+    other = spawn(process.execPath, ['--eval', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  });
+  after(() => other.kill('SIGKILL'));
+  /** The lock file that a run with the pid of `other` left, or has. */
+  const leave = (name: string, started: Date): string => {
+    const file = `${name}.${other.pid}.lock`;
+    fs.writeFileSync(file, JSON.stringify({ pid: other.pid, started: started.toISOString() }));
+    return file;
+  };
+  const YESTERDAY = new Date(Date.now() - 24 * 60 * 60_000);
+
+  it('is taken over from a run that is gone, whose pid another program has now', { skip: process.platform === 'win32' }, () => {
+    const name = path.join(tmp, 'reused');
+    const file = leave(name, YESTERDAY);
+    const release = takeLock(name);
+    assert.ok(typeof release === 'function', JSON.stringify(release));
+    assert.ok(!fs.existsSync(file));
+    release();
+
+    // One that cannot be read has the time of its file.
+    fs.writeFileSync(file, '');
+    assert.equal((takeLock(name) as Holder).pid, other.pid);
+    fs.utimesSync(file, YESTERDAY, YESTERDAY);
+    assert.equal(typeof takeLock(name), 'function');
+  });
+
+  it('is kept by a run that is there', () => {
+    const name = path.join(tmp, 'held');
+    const file = leave(name, new Date());
+    assert.deepEqual(takeLock(name), { pid: other.pid, started: (JSON.parse(fs.readFileSync(file, 'utf8')) as Holder).started, file });
+    assert.deepEqual(
+      fs.readdirSync(tmp).filter((f) => f.startsWith('held')),
+      [path.basename(file)],
+    );
+  });
+
+  it('is waited for only so long, and the error names its file', async (t) => {
+    t.mock.method(os, 'tmpdir', () => tmp);
+    const release = await lockBuild(path.join(tmp, 'static'), { onWait: () => assert.fail('nobody has it') });
+    const mine = fs.readdirSync(tmp).find((f) => f.startsWith('storydiff-static-'))!;
+    release();
+    const file = leave(path.join(tmp, mine.replace(`.${process.pid}.lock`, '')), new Date());
+    const waited: Holder[] = [];
+    await assert.rejects(lockBuild(path.join(tmp, 'static'), { onWait: (holder) => waited.push(holder), minutes: 0.005 }), (e: Error) => {
+      assert.ok(e.message.includes(`pid ${other.pid}`) && e.message.includes(file), e.message);
+      return true;
+    });
+    assert.deepEqual(
+      waited.map((holder) => holder.file),
+      [file],
+    );
+  });
+});

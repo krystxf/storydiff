@@ -1,11 +1,12 @@
 // A lock that one storydiff run at a time holds, and that a run that was killed does not keep.
 
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
 import { isRunning as pidRuns } from './signals.ts';
 
-export type Holder = { pid: number; started?: string };
+export type Holder = { pid: number; started?: string; file: string };
 type LockDeps = {
   /** This run's process id. */
   pid?: number;
@@ -13,13 +14,29 @@ type LockDeps = {
   isRunning?: (pid: number) => boolean;
 };
 
-/** When the run that has a lock file started; undefined when it cannot be read. */
+/** When a lock file was written; undefined when it is gone. */
 function startOf(file: string): string | undefined {
   try {
-    return (JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<Holder>).started;
+    const { started } = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<Holder>;
+    if (started && !Number.isNaN(Date.parse(started))) return started;
   } catch {
-    return undefined;
+    // empty, cut off, or gone
   }
+  return fs.statSync(file, { throwIfNoEntry: false })?.mtime.toISOString();
+}
+
+/** `ps` has whole seconds, and works them out from the uptime on Linux. */
+const CLOCK_TOLERANCE_MS = 5000;
+
+/**
+ * Whether process `pid` started after `time`: then it is not the one that wrote a lock at that time,
+ * but another program that has its pid now. False where `ps` cannot tell (Windows, BusyBox).
+ */
+function startedAfter(pid: number, time: string): boolean {
+  if (process.platform === 'win32') return false;
+  const env = { ...process.env, LC_ALL: 'C', TZ: 'UTC' };
+  const { stdout } = spawnSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', env });
+  return Date.parse(`${stdout?.trim()} UTC`) > Date.parse(time) + CLOCK_TOLERANCE_MS; // NaN is not greater
 }
 
 /**
@@ -27,7 +44,8 @@ function startOf(file: string): string | undefined {
  * another run that has it. Each run writes a file of its own, `<name>.<pid>.lock`, and only then
  * looks for others: of two that start together at least one sees the other and steps back. Both may,
  * so the caller tries again, after a time that is not the same for both. The file of a run that is
- * gone (killed, crashed) belongs to nobody, so any run may remove it at any time.
+ * gone (killed, crashed) belongs to nobody, so any run may remove it at any time, also when another
+ * program has its pid by now.
  */
 export function takeLock(name: string, { pid = process.pid, isRunning = pidRuns }: LockDeps = {}): (() => void) | Holder {
   const folder = path.dirname(name);
@@ -42,11 +60,14 @@ export function takeLock(name: string, { pid = process.pid, isRunning = pidRuns 
   for (const entry of fs.readdirSync(folder)) {
     const other = entry.startsWith(prefix) ? Number(/^(\d+)\.lock$/.exec(entry.slice(prefix.length))?.[1]) : NaN;
     if (Number.isNaN(other) || other === pid) continue;
-    if (isRunning(other)) {
+    const theirs = path.join(folder, entry);
+    const started = startOf(theirs);
+    if (!started) continue; // gone meanwhile
+    if (isRunning(other) && !startedAfter(other, started)) {
       release();
-      return { pid: other, started: startOf(path.join(folder, entry)) };
+      return { pid: other, started, file: theirs };
     }
-    fs.rmSync(path.join(folder, entry), { force: true });
+    fs.rmSync(theirs, { force: true });
   }
   return release;
 }
