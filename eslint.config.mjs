@@ -1,10 +1,12 @@
-import checkFile from 'eslint-plugin-check-file';
 // oxlint is the linter (.oxlintrc.json). ESLint runs only the rules oxlint does not have, and a rule
 // comes here only for that reason: no presets. `pnpm lint` runs both, and every finding fails the CI.
 //
 // naming-convention: oxlint 1.98.0 rejects it in its config, and its JS plugins get no types. Once oxlint
-// has it, the rule moves to .oxlintrc.json, and ESLint goes if nothing else is left here. The file and
-// folder names (check-file) have no rule in oxlint either.
+// has it, the rule moves to .oxlintrc.json, and ESLint goes if nothing else is left here.
+// check-file: oxlint has no rule for folder names. The file names are here to be next to them, though
+// oxlint's unicorn/filename-case could check those.
+
+import checkFile from 'eslint-plugin-check-file';
 import { defineConfig, globalIgnores, includeIgnoreFile } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 
