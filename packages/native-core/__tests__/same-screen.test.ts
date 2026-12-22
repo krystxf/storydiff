@@ -34,18 +34,18 @@ test('trailingRun: the stories at the end with the same screenshot', () => {
 });
 
 test('sameScreenCheck: stories that all look different are never checked', () => {
-  assert.deepEqual(fired(checks('abcdef')), []);
+  assert.deepEqual(fired(checks('abcde')), []);
 });
 
 test('sameScreenCheck: two stories alike are fine', () => {
-  assert.deepEqual(fired(checks('abccde')), []);
-  assert.deepEqual(fired(checks('aabbcc')), []);
+  assert.deepEqual(fired(checks('abccd')), []);
+  assert.deepEqual(fired(checks('aabbc')), []);
 });
 
 test('sameScreenCheck: three in a row ask for the story before them, which looked different', () => {
-  assert.deepEqual(fired(checks('abcccd')), [{ at: 4, kind: 'probe', start: 2, count: 3, probe: 1 }]);
+  assert.deepEqual(fired(checks('abccc')), [{ at: 4, kind: 'probe', start: 2, count: 3, probes: [1] }]);
   // A story that failed in between is no proof: the last one that was captured is asked.
-  assert.deepEqual(fired(checks('a-ccc')), [{ at: 4, kind: 'probe', start: 2, count: 3, probe: 0 }]);
+  assert.deepEqual(fired(checks('a-ccc')), [{ at: 4, kind: 'probe', start: 2, count: 3, probes: [0] }]);
 });
 
 test('sameScreenCheck: a run found to be stories alike is not checked again as it grows', () => {
@@ -56,25 +56,37 @@ test('sameScreenCheck: a run found to be stories alike is not checked again as i
   assert.equal(sameScreenCheck([...keys, 'c', 'c', 'c'], [...PASS, ...stories('X/1')], new Set([1])).kind, 'probe');
 });
 
-test('sameScreenCheck: a run that starts the pass asks a later story, of another component if there is one', () => {
+test('sameScreenCheck: at the end of the pass one or two stories are checked too: no more follow', () => {
+  // The app may have crashed at the last story, or the one before it.
+  assert.deepEqual(fired(checks('abcdef')), [{ at: 5, kind: 'probe', start: 5, count: 1, probes: [4] }]);
+  assert.deepEqual(fired(checks('abcdee')), [{ at: 5, kind: 'probe', start: 4, count: 2, probes: [3] }]);
+  assert.deepEqual(fired(checks('abcde-')), [], 'the last one failed, and says so itself');
+  assert.deepEqual(fired(checks('abcddd', PASS, new Set([3]))), [], 'checked already');
+  assert.deepEqual(fired(checks('aa', PASS.slice(0, 2))), [], 'nothing to compare with');
+  assert.deepEqual(fired(checks('-a', PASS.slice(0, 2))), []);
+});
+
+test('sameScreenCheck: a run that starts the pass asks later stories, of other components first', () => {
+  const many = stories('Modal/A Modal/B Modal/C Modal/D Sheet/A Sheet/B Card/A Text/A Tag/A');
+  // Up to three: one that looks the same too (another closed modal) proves nothing.
+  assert.deepEqual(fired(checks('xxx', many)), [{ at: 2, kind: 'probe', start: 0, count: 3, probes: [4, 6, 7] }]);
   // Avatar/Small, Avatar/Large, Button/Primary alike: Card/Default is the first of another component.
-  assert.deepEqual(fired(checks('xxx')), [{ at: 2, kind: 'probe', start: 0, count: 3, probe: 5 }]);
+  assert.deepEqual(fired(checks('xxx')), [{ at: 2, kind: 'probe', start: 0, count: 3, probes: [5, 3, 4] }]);
   const buttons = stories('Button/A Button/B Button/C Button/D');
-  assert.deepEqual(fired(checks('xxx', buttons)), [{ at: 2, kind: 'probe', start: 0, count: 3, probe: 3 }]);
+  assert.deepEqual(fired(checks('xxx', buttons)), [{ at: 2, kind: 'probe', start: 0, count: 3, probes: [3] }]);
 });
 
 test('sameScreenCheck: a tiny storybook never fails, it only warns when its three stories look the same', () => {
   for (const n of [1, 2]) assert.deepEqual(fired(checks('x'.repeat(n), PASS.slice(0, n))), []);
-  assert.deepEqual(fired(checks('abc', PASS.slice(0, 3))), []);
   assert.deepEqual(fired(checks('xxx', PASS.slice(0, 3))), [{ at: 2, kind: 'alike', start: 0, count: 3 }]);
 });
 
 test('sameScreenCheck: a pass that looks the same throughout is checked as soon as three stories do', () => {
   assert.deepEqual(fired(checks('xxxxxx')), [
-    { at: 2, kind: 'probe', start: 0, count: 3, probe: 5 },
+    { at: 2, kind: 'probe', start: 0, count: 3, probes: [5, 3, 4] },
     // Had the screen moved for Card/Default, the run would be marked and not checked again; it did not.
-    { at: 3, kind: 'probe', start: 0, count: 4, probe: 5 },
-    { at: 4, kind: 'probe', start: 0, count: 5, probe: 5 },
+    { at: 3, kind: 'probe', start: 0, count: 4, probes: [5, 4] },
+    { at: 4, kind: 'probe', start: 0, count: 5, probes: [5] },
     { at: 5, kind: 'alike', start: 0, count: 6 },
   ]);
 });
@@ -83,11 +95,11 @@ test('sameScreenCheck: after reopening the app, the stories since the last good 
   // The app crashed at Button/Primary: three error pages in a row, and Avatar/Large shows it too.
   const before = ['a', 'b', 'E', 'E', 'E'];
   const stuck = sameScreenCheck(before, PASS, new Set());
-  assert.deepEqual(stuck, { kind: 'probe', start: 2, count: 3, probe: 1 });
+  assert.deepEqual(stuck, { kind: 'probe', start: 2, count: 3, probes: [1] });
   // capture.ts reopens the app, forgets those three and captures them again.
   const kept = before.slice(0, stuck.kind === 'probe' ? stuck.start : 0);
   // The recovery worked: the stories render, and nothing is checked.
-  assert.deepEqual(fired(checks([...kept, 'c', 'd', 'e', 'f'].join(''))), []);
+  assert.deepEqual(fired(checks([...kept, 'c', 'd', 'e'].join(''))), []);
   // It did not: the same check comes back, and the second time capture.ts gives up.
   assert.deepEqual(sameScreenCheck([...kept, 'E', 'E', 'E'], PASS, new Set()), stuck);
 });
@@ -114,6 +126,14 @@ test('stuckScreenMessage: says what happened, where to look and what to do', () 
       'also after reopening the app.\n' +
       `It probably shows an error page (e.g. Expo Go's "Something went wrong"): see out/stuck-screen.png.\n` +
       "This is not a visual change: the capture stopped without a result. Run it again; if it happens again, look for the app's error in out/metro.log.",
+  );
+});
+
+test('stuckScreenMessage: the last story of a pass', () => {
+  const at = { platform: 'ios', theme: 'light', reopened: false, screenFile: 's.png', logFile: 'm.log' };
+  assert.match(
+    stuckScreenMessage({ ...at, stories: PASS.slice(5) }),
+    /^The app did not render the last story: the ios screen of Card › Default \(light\) did not change for another story\.\n/,
   );
 });
 
