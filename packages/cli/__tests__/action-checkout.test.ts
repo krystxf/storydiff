@@ -152,6 +152,42 @@ describe('the Screenshot & diff step of action.yml', { concurrency: true }, () =
     assert.deepEqual(dropped(r.output), ['generated.txt']);
   });
 
+  it('names an untracked file that is in the way of the base', async () => {
+    const ws = workspace('untracked');
+    ws.git('rm', '-q', '--cached', 'generated.txt');
+    ws.git('commit', '-q', '--amend', '-m', 'head');
+    ws.write('config.txt', 'patched\n');
+    ws.write('own.txt', 'in neither commit\n');
+    const r = await ws.run(BUILD);
+    assert.equal(r.status, 0, r.output);
+    assert.deepEqual(ws.state(), { commit: 'head', changed: 'M config.txt\n?? own.txt' });
+    assert.deepEqual(dropped(r.output), ['generated.txt']);
+  });
+
+  it('leaves a submodule alone, and does not name it', async () => {
+    const ws = workspace('submodule');
+    const sub = path.join(ws.app, 'sub');
+    fs.mkdirSync(sub);
+    const git = gitIn(sub);
+    git('init', '-q');
+    const commit = (message: string) => git('commit', '-q', '--allow-empty', '-m', message);
+    // The two commits of the workspace have different commits of the submodule, and it is on a third.
+    commit('one');
+    ws.git('checkout', '-q', 'HEAD~1');
+    ws.git('add', 'sub');
+    ws.git('commit', '-q', '-m', 'base');
+    commit('two');
+    for (const file of ['story.txt', 'generated.txt']) ws.write(file, 'head\n');
+    ws.git('add', '-A');
+    ws.git('commit', '-q', '-m', 'head');
+    commit('three');
+    const r = await ws.run(BUILD);
+    assert.equal(r.status, 0, r.output);
+    assert.deepEqual(ws.state(), { commit: 'head', changed: 'M sub' });
+    assert.equal(git('log', '-1', '--format=%s').stdout.trim(), 'three');
+    assert.deepEqual(dropped(r.output), []);
+  });
+
   it('goes back to the head when the build of the base fails', async () => {
     const ws = workspace('failing');
     const r = await ws.run(`${BUILD}; grep -q head story.txt`);
