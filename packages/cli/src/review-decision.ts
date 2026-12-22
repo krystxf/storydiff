@@ -1,5 +1,9 @@
 // What the review blocks on a pull request decide: who said what about each changed story, whose word
 // counts, and the status. Pure, and without imports from npm or Node: the caller fetches everything.
+//
+// A story's path comes from the pull request's own build, so its author can claim another one. That
+// gains them nothing: they must themselves count for the claimed path. They may approve their own
+// stories where they count, as every writer always could.
 
 import { parseCodeowners, type Owners } from './codeowners.ts';
 import { read, type ReviewEntry } from './review-block.ts';
@@ -9,12 +13,23 @@ type ChangedStory = {
   key: string;
   /** What the story looks like now (evaluate.ts --record-looks). */
   look: string;
-  /** The story's file, from the repository's root and without a leading `./`: `apps/web/src/Button.stories.tsx`. */
+  /**
+   * The story's file from the repository's root, in its normal form: `apps/web/src/Button.stories.tsx`.
+   * The caller brings it to that form (Storybook's importPath starts with `./`, and at the folder
+   * Storybook runs in). Nobody can approve a story whose path has another form: a guess could name
+   * the wrong owners.
+   */
   file: string;
 };
 
 export type ReviewComment = {
+  /** The author, as the REST API names them: it gives a bot's login with `[bot]`, GraphQL does not. */
   login: string;
+  /**
+   * Who last edited the comment; absent when nobody ever did. Everyone with write access can edit
+   * another person's comment, which keeps its author.
+   */
+  editor?: string;
   body: string;
   /** When the comment was written or last edited, in milliseconds. */
   editedAt: number;
@@ -26,7 +41,10 @@ type ReviewInput<C extends ReviewComment> = {
   comments: C[];
   /** The text of the base branch's CODEOWNERS; undefined when there is none. */
   codeowners: string | undefined;
-  /** The logins with write access (canApprove), at least among the comments' authors. */
+  /**
+   * The logins with write access (canApprove), at least among loginsToCheck(). When the access of one
+   * cannot be looked up, stop: leaving them out says that they cannot write.
+   */
   writers: Iterable<string>;
 };
 
@@ -35,12 +53,15 @@ type ReviewInput<C extends ReviewComment> = {
  * - `owners`: the users CODEOWNERS names for its file;
  * - `no-owners`: nobody owns the file, so everyone with write access;
  * - `unresolved-owners`: only teams or email addresses own it, and the workflow's token cannot tell who
- *   they are, so everyone with write access as well.
+ *   they are, so everyone with write access as well;
+ * - `owners-cannot-write`: nobody, because none of the users named for its file has write access.
+ *   Nobody takes their place: that is for CODEOWNERS on the base branch to say;
+ * - `unusable-path`: nobody, because the path of its file is not in the form ChangedStory asks for.
  */
-type Rule = 'owners' | 'no-owners' | 'unresolved-owners';
+type Rule = 'owners' | 'no-owners' | 'unresolved-owners' | 'owners-cannot-write' | 'unusable-path';
 
 /** Why an author's word counts for a story (`owner`, `writer`) or does not (the others). */
-type Standing = 'owner' | 'writer' | 'not-owner' | 'no-write-access' | 'bot';
+type Standing = 'owner' | 'writer' | 'not-owner' | 'no-write-access' | 'bot' | 'story-blocked';
 
 type Feedback<C extends ReviewComment> = {
   /** The caller's own object, with whatever else it carries (avatar, link). */
@@ -56,7 +77,8 @@ type Feedback<C extends ReviewComment> = {
 
 type StoryDecision<C extends ReviewComment> = {
   key: string;
-  state: 'approved' | 'rejected' | 'pending';
+  /** `blocked`: nobody's word counts, so it cannot be approved. The rule says why. */
+  state: 'approved' | 'rejected' | 'pending' | 'blocked';
   rule: Rule;
   owners: Owners;
   /** Oldest first. */
@@ -66,16 +88,27 @@ type StoryDecision<C extends ReviewComment> = {
 export type Decision<C extends ReviewComment> = {
   status: 'success' | 'failure' | 'pending';
   stories: StoryDecision<C>[];
-  /** Comments whose review block cannot be read: they count for nothing. */
+  /** Comments whose review block counts for nothing: it cannot be read, or someone else edited it. */
   unreadable: { comment: C; reason: string }[];
 };
 
 /** Logins are case-insensitive. */
 const loginKey = (login: string): string => login.toLowerCase();
 
-function ruleFor({ users, teams, emails }: Owners): Rule {
-  if (users.length) return 'owners';
+/** Whether a path is in the one form CODEOWNERS patterns are matched against. */
+const isRepositoryPath = (path: string): boolean => !path.includes('\\') && !path.split('/').some((name) => ['', '.', '..'].includes(name));
+
+function ruleFor({ users, teams, emails }: Owners, canWrite: Set<string>): Rule {
+  if (users.length) return users.some((user) => canWrite.has(loginKey(user))) ? 'owners' : 'owners-cannot-write';
   return teams.length || emails.length ? 'unresolved-owners' : 'no-owners';
+}
+
+/** Whose write access decide() has to know: the authors of the review blocks and the owners of the stories. */
+export function loginsToCheck({ stories, comments, codeowners }: Omit<ReviewInput<ReviewComment>, 'writers'>): string[] {
+  const ownersOf = parseCodeowners(codeowners ?? '');
+  const authors = comments.filter(({ body }) => read(body).kind === 'block').map(({ login }) => login);
+  const owners = stories.filter(({ file }) => isRepositoryPath(file)).flatMap(({ file }) => ownersOf(file).users);
+  return [...new Map([...authors, ...owners].map((login) => [loginKey(login), login])).values()];
 }
 
 export function decide<C extends ReviewComment>({ stories, comments, codeowners, writers }: ReviewInput<C>): Decision<C> {
@@ -86,17 +119,23 @@ export function decide<C extends ReviewComment>({ stories, comments, codeowners,
   // The sort is stable: of two comments from the same second, the later in the list is the later one.
   for (const comment of comments.toSorted((a, b) => a.editedAt - b.editedAt)) {
     const result = read(comment.body);
-    if (result.kind === 'block') said.push(...result.block.stories.map((entry) => ({ comment, entry })));
-    else if (result.kind === 'unreadable') unreadable.push({ comment, reason: result.reason });
+    if (result.kind === 'none') continue;
+    if (loginKey(comment.editor ?? comment.login) !== loginKey(comment.login)) {
+      unreadable.push({ comment, reason: 'the comment was last edited by someone other than its author' });
+    } else if (result.kind === 'block') said.push(...result.block.stories.map((entry) => ({ comment, entry })));
+    else unreadable.push({ comment, reason: result.reason });
   }
 
   const decided = stories.map(({ key, look, file }): StoryDecision<C> => {
-    const owners = ownersOf(file);
-    const rule = ruleFor(owners);
+    const isUsable = isRepositoryPath(file);
+    const owners = ownersOf(isUsable ? file : '');
+    const rule = isUsable ? ruleFor(owners, canWrite) : 'unusable-path';
+    const isBlocked = rule === 'unusable-path' || rule === 'owners-cannot-write';
     const ownerKeys = new Set(owners.users.map(loginKey));
     const standingOf = (login: string): Standing => {
       if (/\[bot\]$/i.test(login)) return 'bot';
-      if (rule === 'owners' && !ownerKeys.has(loginKey(login))) return 'not-owner';
+      if (rule === 'unusable-path') return 'story-blocked';
+      if (owners.users.length && !ownerKeys.has(loginKey(login))) return 'not-owner';
       if (!canWrite.has(loginKey(login))) return 'no-write-access';
       return rule === 'owners' ? 'owner' : 'writer';
     };
@@ -115,13 +154,18 @@ export function decide<C extends ReviewComment>({ stories, comments, codeowners,
     const verdicts = new Set(Array.from(deciding, ({ entry }) => entry.verdict));
     return {
       key,
-      state: verdicts.has('rejected') ? 'rejected' : verdicts.has('approved') ? 'approved' : 'pending',
+      state: isBlocked ? 'blocked' : stateOf(verdicts),
       rule,
       owners,
       feedback: about.map((one) => ({ ...one, isDeciding: deciding.has(one) })),
     };
   });
   return { status: statusOf(decided.map(({ state }) => state)), stories: decided, unreadable };
+}
+
+function stateOf(verdicts: Set<string>): 'approved' | 'rejected' | 'pending' {
+  if (verdicts.has('rejected')) return 'rejected';
+  return verdicts.has('approved') ? 'approved' : 'pending';
 }
 
 function statusOf(states: StoryDecision<ReviewComment>['state'][]): Decision<ReviewComment>['status'] {

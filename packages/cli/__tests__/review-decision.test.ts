@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { write, type ReviewEntry } from '../src/review-block.ts';
-import { decide, type ReviewComment } from '../src/review-decision.ts';
+import { decide, loginsToCheck, type ReviewComment } from '../src/review-decision.ts';
 
 const NOW = 'aaaaaaaaaaaaaaaa';
 const OLD = 'bbbbbbbbbbbbbbbb';
@@ -141,8 +141,11 @@ describe('who counts', () => {
     ['* @ann\n/src/ui/ @ben', 'ben', 'owners', 'owner'],
     ['* @ann @ben', 'ben', 'owners', 'owner'],
     // An owner who cannot write does not count, and nobody takes their place.
-    ['* @eve', 'eve', 'owners', 'no-write-access'],
-    ['* @eve', 'ann', 'owners', 'not-owner'],
+    ['* @eve', 'eve', 'owners-cannot-write', 'no-write-access'],
+    ['* @eve', 'ann', 'owners-cannot-write', 'not-owner'],
+    ['* @eve @org/team', 'ann', 'owners-cannot-write', 'not-owner'],
+    ['* @eve @ann', 'eve', 'owners', 'no-write-access'],
+    ['* @eve @ann', 'ann', 'owners', 'owner'],
     ['* @org/team', 'ann', 'unresolved-owners', 'writer'],
     ['* @org/team', 'eve', 'unresolved-owners', 'no-write-access'],
     ['* ann@example.com', 'ann', 'unresolved-owners', 'writer'],
@@ -157,12 +160,32 @@ describe('who counts', () => {
         assert.equal(story.rule, rule);
         assert.equal(story.feedback[0].standing, standing);
         assert.equal(story.feedback[0].isCounting, isCounting);
-        assert.equal(story.state, isCounting ? verdict : 'pending');
+        const otherwise = rule === 'owners-cannot-write' ? 'blocked' : 'pending';
+        assert.equal(story.state, isCounting ? verdict : otherwise);
       }
     });
   }
 
   it('one owner is enough', () => assert.equal(decideOn([['ben', 'approved']], '* @ann @ben').status, 'success'));
+
+  it('names the owners who cannot write, and blocks the story before anyone says anything', () => {
+    const { status, stories } = decideOn([], '* @eve @Mal');
+    assert.equal(status, 'pending');
+    assert.equal(stories[0].state, 'blocked');
+    assert.deepEqual(stories[0].owners.users, ['eve', 'Mal']);
+  });
+
+  it('asks for the access of the reviewers and the owners, each once', () => {
+    const comments = [
+      ...commentsOf([
+        ['ann', 'approved'],
+        ['Ben', 'approved'],
+      ]),
+      { login: 'mal', body: 'nice', editedAt: 0 },
+    ];
+    const stories = [button, { ...card, file: './docs/a' }];
+    assert.deepEqual(loginsToCheck({ stories, comments, codeowners: '* @ben @eve @org/team\n/docs/ @zoe' }).sort(), ['ann', 'ben', 'eve']);
+  });
 
   it('names the owners it could not resolve', () => {
     assert.deepEqual(decideOn([], '* @org/team me@example.com').stories[0].owners, {
@@ -170,6 +193,28 @@ describe('who counts', () => {
       teams: ['org/team'],
       emails: ['me@example.com'],
     });
+  });
+});
+
+describe('a path in another form', () => {
+  const paths = ['', './src/a.tsx', '/src/a.tsx', '../src/a.tsx', 'src/./a.tsx', 'docs/../src/a.tsx', 'src//a.tsx', 'src/', 'src\\a.tsx'];
+  for (const file of paths) {
+    it(`${JSON.stringify(file)}: nobody can approve`, () => {
+      const comments = commentsOf([['ann', 'approved']]);
+      for (const codeowners of [undefined, '* @ann', '/src/ @ben\n/docs/ @ann']) {
+        const { status, stories } = decide({ stories: [{ ...button, file }], comments, codeowners, writers });
+        assert.equal(status, 'pending');
+        assert.deepEqual(
+          [stories[0].state, stories[0].rule, stories[0].feedback[0].standing],
+          ['blocked', 'unusable-path', 'story-blocked'],
+        );
+      }
+    });
+  }
+
+  it('dots inside a name are fine', () => {
+    const file = '.storybook/..a/b...tsx';
+    assert.equal(decide({ stories: [{ ...button, file }], comments: [], codeowners: undefined, writers }).stories[0].state, 'pending');
   });
 });
 
@@ -191,6 +236,25 @@ describe('the status', () => {
 
   it('nothing changed -> success', () => {
     assert.equal(decide({ stories: [], comments: [], codeowners: undefined, writers }).status, 'success');
+  });
+});
+
+describe('an edited comment', () => {
+  const [approval] = commentsOf([['ann', 'approved']]);
+  const on = (comment: ReviewComment) => decide({ stories: [button], comments: [comment], codeowners: undefined, writers });
+
+  it('counts when its author edited it', () => assert.equal(on({ ...approval, editor: 'Ann' }).status, 'success'));
+
+  it('counts for nothing when someone else did, and says so', () => {
+    const comment = { ...approval, editor: 'ben' };
+    const { status, stories, unreadable } = on(comment);
+    assert.equal(status, 'pending');
+    assert.deepEqual(stories[0].feedback, []);
+    assert.deepEqual(unreadable, [{ comment, reason: 'the comment was last edited by someone other than its author' }]);
+  });
+
+  it('is not mentioned when it is no review', () => {
+    assert.deepEqual(on({ ...approval, body: 'nice', editor: 'ben' }).unreadable, []);
   });
 });
 

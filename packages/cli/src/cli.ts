@@ -16,8 +16,18 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { chromium } from 'playwright';
 
-import { linkDependencies, minDiffPixelsOf, readJson, safe, themesProblem, thresholdOf, type ManifestEntry, type Report } from './lib.ts';
-import { ensureExpoGo } from './native/expo-go.ts';
+import {
+  a11yIssues,
+  linkDependencies,
+  minDiffPixelsOf,
+  readJson,
+  safe,
+  themesProblem,
+  thresholdOf,
+  type ManifestEntry,
+  type Report,
+} from './lib.ts';
+import { ensureExpoGo, expoSdk } from './native/expo-go.ts';
 import { choosePlatform, type Detected } from './native/platform.ts';
 import {
   captureNative,
@@ -582,7 +592,23 @@ if (platform === 'web') {
   if (resolved.warning) console.warn(`\n! ${resolved.warning}`);
   const picked = resolved.device;
   device = { ...picked, scale: deviceScale(picked.udid) };
-  baseDir = path.join(work, 'cache', nativeCacheName(shortBase, themes, picked));
+  let sdk: number;
+  try {
+    sdk = expoSdk(appDir);
+  } catch (e) {
+    fail((e as Error).message);
+  }
+  const settings = {
+    a11y: !args['no-a11y'],
+    configPath: native.configPath,
+    startCommand: native.startCommand,
+    ignoreStoryNames: env.STORYDIFF_IGNORE_STORY_NAMES ?? '',
+    mask: process.env.STORYDIFF_SCREENSHOT_MASK || 'black', // the capture script's default
+    baseInstall: opt('base-install', ''),
+    expoSdk: sdk,
+    folder: prefix,
+  };
+  baseDir = path.join(work, 'cache', nativeCacheName(shortBase, themes, { ...picked, settings }));
 
   let prepared: Prepared | undefined;
   const restoreDevice = (): void => prepared?.restore();
@@ -752,24 +778,7 @@ function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING
         ratio: i.ratio,
         images: { before: abs(i.images?.before), after: abs(i.images?.after), diff: abs(i.images?.diff) },
       }));
-    const target = (t: (string | string[])[]): string => t.map((x) => (Array.isArray(x) ? x.join(' ') : x)).join(' >> ');
-    const a11y = reportData.a11yTotals && {
-      ...reportData.a11yTotals,
-      issues: reportData.items.flatMap((i) =>
-        (i.a11y?.violations ?? []).map((r) => ({
-          key: i.key,
-          title: i.title,
-          name: i.name,
-          theme: i.theme,
-          rule: r.id,
-          impact: r.impact,
-          help: r.help,
-          helpUrl: r.helpUrl,
-          isNew: i.a11y!.newViolations.includes(r.id),
-          targets: r.nodes.map((n) => target(n.target)),
-        })),
-      ),
-    };
+    const a11y = reportData.a11yTotals && { ...reportData.a11yTotals, issues: a11yIssues(reportData.items) };
     const json = {
       version: 1,
       platform,

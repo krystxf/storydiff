@@ -24,7 +24,7 @@ const feedbackSchema = z.object({
     verdict: z.enum(['approved', 'rejected', 'comment']),
     message: z.string().optional(),
   }),
-  standing: z.enum(['owner', 'writer', 'not-owner', 'no-write-access', 'bot']),
+  standing: z.enum(['owner', 'writer', 'not-owner', 'no-write-access', 'bot', 'story-blocked']),
   isCounting: z.boolean(),
   isCurrent: z.boolean(),
   isDeciding: z.boolean(),
@@ -32,8 +32,8 @@ const feedbackSchema = z.object({
 
 const storySchema = z.object({
   key: z.string(),
-  state: z.enum(['approved', 'rejected', 'pending']),
-  rule: z.enum(['owners', 'no-owners', 'unresolved-owners']),
+  state: z.enum(['approved', 'rejected', 'pending', 'blocked']),
+  rule: z.enum(['owners', 'no-owners', 'unresolved-owners', 'owners-cannot-write', 'unusable-path']),
   owners: z.object({ users: z.array(z.string()), teams: z.array(z.string()), emails: z.array(z.string()) }),
   feedback: z.array(feedbackSchema),
 });

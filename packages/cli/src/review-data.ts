@@ -7,8 +7,8 @@
 
 import type { Decision, ReviewComment } from './review-decision.ts';
 
-/** A comment without its text: each of its entries is in the decision already. */
-type ReportComment = Omit<ReviewComment, 'body'> & {
+/** A comment without its text and its editor: the decision has its entries, and says when an edit made it count for nothing. */
+type ReportComment = Omit<ReviewComment, 'body' | 'editor'> & {
   /** The comment on GitHub. */
   url: string;
   /** Its author's picture and profile page. */

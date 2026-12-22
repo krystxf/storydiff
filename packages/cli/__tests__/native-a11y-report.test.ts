@@ -14,7 +14,7 @@ import { after, before, describe, it } from 'node:test';
 import { chromium, type Browser, type Page } from 'playwright';
 import { PNG } from 'pngjs';
 
-import type { ManifestEntry, Report } from '../src/lib.ts';
+import { a11yIssues, type ManifestEntry, type Report } from '../src/lib.ts';
 import { RULES, type NativeA11yNode, type NativeA11yResults } from '../src/native-a11y/check.ts';
 import { ok, script, tempDir } from './helpers.ts';
 
@@ -31,12 +31,14 @@ const node = (target: string, rect: NativeA11yNode['rect']): NativeA11yNode => (
   failureSummary: `${target} fails`,
   rect,
 });
+/** As check.ts reports a rule: the first 20 elements, and every target when there are more. */
 const rule = (id: keyof typeof RULES, nodes: NativeA11yNode[]) => ({
   id,
   impact: RULES[id].impact,
   help: RULES[id].help,
   helpUrl: RULES[id].helpUrl,
-  nodes,
+  nodes: nodes.slice(0, 20),
+  ...(nodes.length > 20 && { allTargets: nodes.map((n) => n.target[0]) }),
 });
 const results = (...violations: ReturnType<typeof rule>[]): NativeA11yResults => ({ violations, incomplete: [] });
 
@@ -117,6 +119,38 @@ describe('React Native accessibility results in the report', () => {
     assert.deepEqual(item('link--primary__light').a11y!.newViolations, [], 'the same issue as in the base');
     assert.deepEqual(checked.report.a11yTotals, { stories: 3, violations: 4, new: 2 });
     assert.equal(checked.report.a11yNote, undefined, 'checked: no note');
+  });
+
+  it('compares every element of a rule that found more than the 20 it lists', () => {
+    const buttons = Array.from({ length: 25 }, (_, i) => node(`Story > RCTView#button${i + 1}`, { x: i, y: 0, width: 9, height: 9 }));
+    const crowded = (name: string, before: NativeA11yNode[], after: NativeA11yNode[]) => {
+      const shot = (nodes: NativeA11yNode[]) => [{ id: 'list--long', color: 0, a11y: results(rule('native-touchable-name', nodes)) }];
+      const { items, a11yTotals } = report(name, shot(before), shot(after)).report;
+      return { newViolations: items[0].a11y!.newViolations, a11yTotals };
+    };
+    // The third one fixed: the 21st, listed now, was there before.
+    assert.deepEqual(crowded('fixed-one', buttons, buttons.toSpliced(2, 1)), {
+      newViolations: [],
+      a11yTotals: { stories: 1, violations: 24, new: 0 },
+    });
+    // Down to a list that holds them all, and one more than before beyond the list.
+    assert.deepEqual(crowded('fixed-many', buttons, buttons.slice(10)).a11yTotals, { stories: 1, violations: 15, new: 0 });
+    assert.deepEqual(crowded('one-more', buttons.slice(0, 24), buttons), {
+      newViolations: ['native-touchable-name'],
+      a11yTotals: { stories: 1, violations: 25, new: 1 },
+    });
+  });
+
+  it('gives --json every element of a rule', () => {
+    const buttons = Array.from({ length: 25 }, (_, i) => node(`Story > RCTView#button${i + 1}`, { x: i, y: 0, width: 9, height: 9 }));
+    const long = [{ id: 'list--long', color: 0, a11y: results(rule('native-touchable-name', buttons)) }];
+    const [issue, ...others] = a11yIssues(report('json', long, long).report.items);
+    assert.deepEqual(others, []);
+    assert.equal(issue.isNew, false);
+    assert.deepEqual(
+      issue.targets,
+      buttons.map((b) => b.target[0]),
+    );
   });
 
   it('keeps the screenshot of an unchanged story with issues, to outline them on, and of no other', () => {
@@ -300,6 +334,19 @@ describe('React Native accessibility results in the report', () => {
       assert.equal(await page.locator('#a11y-panel .a11y-new').count(), 0);
       // Unchanged and nothing found: listed as text, nothing to open.
       assert.equal(await page.locator('.unchanged-list').getByText('default').count(), 1);
+    });
+
+    it('says how many elements of a rule it does not list', async () => {
+      // 25 found, 20 listed: the report of the --json test.
+      await open(path.join(tmp, 'json', 'out', 'storydiff-report.html'), '#list--long__light');
+      const crowded = page.locator('#a11y-panel .a11y-rule');
+      assert.equal(await crowded.locator('.a11y-count').innerText(), '25 elements');
+      assert.equal(await crowded.locator('.a11y-node').count(), 20);
+      assert.equal(await crowded.locator('.a11y-more').innerText({ timeout: 5000 }), 'and 5 more');
+      // A rule that lists all of its elements says nothing.
+      await open(checked.html, '#link--primary__light');
+      assert.equal(await crowded.locator('.a11y-node').count(), 1);
+      assert.equal(await crowded.locator('.a11y-more').count(), 0);
     });
 
     it('fits a phone, with the boxes over the screenshot', async () => {
