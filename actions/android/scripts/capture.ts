@@ -177,22 +177,22 @@ console.log(`  ./gradlew ${gradleArgs.map(quote).join(' ')}`);
 console.log(`  full output: ${gradleLog}`);
 
 const gradleErrors = new Set<string>();
-let inWhatWentWrong = false;
+let isInWhatWentWrong = false;
 const gradleCode = await run(
   gradlew,
   gradleArgs,
   appDir,
   gradleLog,
   (line) => {
-    if (inWhatWentWrong) {
+    if (isInWhatWentWrong) {
       if (line.startsWith('* ') || !line) {
-        inWhatWentWrong = false;
+        isInWhatWentWrong = false;
       } else {
         return say(`  ${line}`);
       }
     }
     if (line === '* What went wrong:') {
-      inWhatWentWrong = true;
+      isInWhatWentWrong = true;
       return say(line);
     }
     if (/^e: |^error: |FAILED$/.test(line)) {
@@ -301,8 +301,8 @@ try {
 }
 say(`Running: adb shell ${instrumentArgs.map(quote).join(' ')}`);
 say(`  full output: ${instrumentLog}`);
-let instrumentOk = false;
-let inFailure = false;
+let isInstrumentOk = false;
+let isInFailure = false;
 const instrumentCode = await run(
   adbPath,
   ['shell', deviceCommand],
@@ -310,18 +310,18 @@ const instrumentCode = await run(
   instrumentLog,
   (line) => {
     if (/^OK \(\d+ tests?\)/.test(line)) {
-      instrumentOk = true;
+      isInstrumentOk = true;
       return say(line);
     }
     if (/^(FAILURES!!!|Tests run: |INSTRUMENTATION_(RESULT|FAILED|ABORTED)|Process crashed)/.test(line)) return say(line);
     if (/^\d+\) /.test(line) || line.startsWith('Error in ')) {
-      inFailure = true;
+      isInFailure = true;
       return say(line);
     }
-    if (inFailure) {
+    if (isInFailure) {
       if (/^\s+at /.test(line) || !line) return;
       if (/^\S.*(Error|Exception)|^ {2}\S/.test(line)) return say(`  ${line}`);
-      inFailure = false;
+      isInFailure = false;
     }
     if (line.startsWith('Storydiff: ')) say(line);
   },
@@ -356,7 +356,7 @@ for (const f of files) {
 // ---- Check what the test wrote ----
 
 const problems: string[] = [];
-if (instrumentCode !== 0 || !instrumentOk) {
+if (instrumentCode !== 0 || !isInstrumentOk) {
   problems.push(
     `The instrumented test failed${instrumentCode !== 0 ? ` (adb exit code ${instrumentCode})` : ''}. See ${instrumentLog} and ${logcatFile}.`,
   );
