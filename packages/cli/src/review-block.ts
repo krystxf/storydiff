@@ -82,6 +82,7 @@ export function write({ commit, stories }: ReviewBlock): string {
   for (const { story, look, verdict, message } of stories) {
     if (!story) throw new RangeError('an entry of a review block needs a story');
     if (!isLook(look)) throw new RangeError('an entry of a review block needs a look of 16 hex digits');
+    if (!verdictOf(verdict)) throw new RangeError('an entry of a review block needs a verdict');
     lines.push(FIELDS.story + quote(story), FIELDS.look + quote(look), FIELDS.verdict + quote(verdict));
     if (message !== undefined) lines.push(FIELDS.message + quote(message));
   }

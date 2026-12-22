@@ -56,6 +56,9 @@ describe('write', () => {
     ['an empty story', { ...block, stories: [{ ...entry, story: '' }] }],
     ['a look that is no hash', { ...block, stories: [{ ...entry, look: 'blue' }] }],
   ];
+  // Data from outside can be wrong about its type.
+  const untyped: ReviewEntry = Object.assign({ ...entry }, JSON.parse('{ "verdict": "bogus" }'));
+  refused.push(['an unknown verdict', { ...block, stories: [untyped] }]);
   for (const [why, bad] of refused) it(`refuses ${why}`, () => assert.throws(() => write(bad), RangeError));
 });
 
