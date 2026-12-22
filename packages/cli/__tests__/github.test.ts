@@ -1,0 +1,650 @@
+// The scripts that call GitHub (status.ts, evaluate.ts), against a fake API (github.ts), and the
+// pure half of evaluate.ts. No browser and no Storybook: the reports are written by hand.
+import { after, before, beforeEach, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  approvalCheck,
+  approvalTargets,
+  canApprove,
+  FORK_NOTE,
+  looksBlocks,
+  nextLooks,
+  readLooks,
+  norm,
+  paginate,
+  parseApprovals,
+  renderComment,
+  reportComments,
+  type GhComment,
+} from '../src/evaluate.ts';
+import type { Report, ReportItem } from '../src/lib.ts';
+import { FakeGitHub, run } from './github.ts';
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'storydiff-github-'));
+let gh: FakeGitHub;
+before(async () => (gh = await new FakeGitHub().start()));
+after(async () => {
+  await gh.close();
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+/** A story as report.json has it once --record-looks has run. */
+type Item = ReportItem & { look?: string };
+const [LOOK_A, LOOK_B] = ['aaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbb'];
+const item = (over: Partial<Item>): Item => ({
+  id: 'ui-button--primary',
+  title: 'UI/Button',
+  name: 'Primary',
+  theme: 'light',
+  key: 'ui-button--primary__light',
+  status: 'changed',
+  images: { before: 'b.png', after: 'a.png', diff: 'd.png' },
+  look: LOOK_A,
+  ...over,
+});
+const reportOf = (items: ReportItem[]): Report => {
+  const totals = { changed: 0, added: 0, removed: 0, unchanged: 0 };
+  for (const i of items) totals[i.status]++;
+  const imageUrls = Object.fromEntries(
+    items.flatMap((i) => Object.values(i.images ?? {})).map((f) => [f, `https://github.example/user-attachments/${f}`]),
+  );
+  return { totals, items, minPixels: 20, threshold: 0.1, imageUrls };
+};
+/** Approved by name, whatever the stories look like. */
+const byName = (approved: string[]) => {
+  const named = new Set(approved.map(norm));
+  return (i: ReportItem) => named.has(norm(i.title)) || named.has(norm(`${i.title} › ${i.name}`));
+};
+const render = (report: Report, approved: string[] = []) =>
+  renderComment(report, { isApproved: byName(approved), headSha: 'abcdef1234', imgUrl: (f) => `https://x/${f}` });
+const comment = (body: string, extra: Partial<GhComment> = {}): GhComment => ({
+  id: 1,
+  body,
+  html_url: '',
+  updated_at: '2026-06-01T12:00:00Z',
+  user: { type: 'User', login: 'dev' },
+  ...extra,
+});
+
+describe('status.ts', () => {
+  it('calls the API that GITHUB_API_URL names (GitHub Enterprise Server)', async () => {
+    const env = {
+      STATUS_TOKEN: 't',
+      GITHUB_REPOSITORY: 'o/r',
+      HEAD_SHA: 'abc123',
+      GITHUB_API_URL: gh.url,
+      GITHUB_SERVER_URL: 'https://ghe.example',
+    };
+    const res = await run('status.ts', { ...env, GITHUB_RUN_ID: '9' }, { cwd: tmp, args: ['pending', 'Building Storybook…'] });
+    assert.equal(res.code, 0, res.stderr);
+    assert.deepEqual(gh.statuses.at(-1), {
+      sha: 'abc123',
+      state: 'pending',
+      context: 'storydiff',
+      description: 'Building Storybook…',
+      target_url: 'https://ghe.example/o/r/actions/runs/9',
+    });
+  });
+});
+
+describe('evaluate.ts: the pure half', () => {
+  it('norm: › and > and case and spacing all match', () => {
+    assert.equal(norm('UI/Button › Default'), norm('ui/button>default'));
+    assert.equal(norm('  UI/Button   >  Default '), 'ui/button›default');
+  });
+
+  it('parseApprovals: the lines of people, not of bots or reports', () => {
+    const approvals = parseApprovals([
+      comment('approve changes UI/Button\nApprove change UI/Card › Default  \r\n  nothing here'),
+      comment('approve changes UI/Other', { user: { type: 'User', login: 'outsider' } }),
+      comment('approve changes UI/Bot', { user: { type: 'Bot', login: 'x' } }),
+      comment('approve changes UI/Bot2', { user: { type: 'User', login: 'renovate[bot]' } }),
+      comment('approve changes UI/Ghost', { user: undefined }),
+      comment('<!-- storydiff-bot -->\napprove changes UI/Self'),
+      comment('<!-- storydiff-bot part=2 -->\napprove changes UI/SelfPart'),
+      comment('To approve:\n```\napprove changes UI/Fenced\n```\napprove changes UI/AfterFence'),
+      comment('please approve changes UI/Inline'),
+    ]);
+    const at = Date.parse('2026-06-01T12:00:00Z');
+    assert.deepEqual(approvals, [
+      { login: 'dev', target: 'ui/button', at },
+      { login: 'dev', target: 'ui/card›default', at },
+      { login: 'outsider', target: 'ui/other', at },
+      { login: 'dev', target: 'ui/afterfence', at },
+    ]);
+  });
+
+  it('approvalTargets: only lines GitHub shows as text', () => {
+    const body = [
+      'approve changes UI/A',
+      '   approve changes UI/Indented3',
+      '    approve changes UI/IndentedCode',
+      '> approve changes UI/Quoted',
+      '~~~',
+      'approve changes UI/InTildes',
+      '```', // not the closing fence: tildes opened it
+      'approve changes UI/StillInTildes',
+      '~~~~',
+      '````md',
+      'approve changes UI/InLongFence',
+      '```',
+      'approve changes UI/StillInLongFence',
+      '````',
+      'approve changes UI/B <!-- a note -->',
+      '<!--',
+      'approve changes UI/InComment',
+      '-->',
+      'text <!-- approve changes UI/InlineComment --> more',
+      '<!-- hidden',
+      'approve changes UI/InCommentToo --> approve changes UI/NotAtStart',
+      'approve changes UI/C',
+      'approve changes   ',
+    ].join('\n');
+    assert.deepEqual(approvalTargets(body), ['ui/a', 'ui/indented3', 'ui/b', 'ui/c']);
+  });
+
+  it("parseApprovals: no action's report is an approval, whoever wrote it", () => {
+    // With a user's token (PAT), every report comment is a person's: each action must skip them all.
+    const reports = [
+      '<!-- storydiff-bot -->',
+      '<!-- storydiff-bot part=2 -->',
+      '<!-- storydiff-ios-bot -->',
+      '<!-- storydiff-android-bot part=3 -->',
+      '<!-- storydiff-rn-bot -->',
+      '<!-- visual-regression-bot -->',
+    ].map((marker) => comment(`${marker}\n## Storydiff\n\napprove changes UI/Button`, { user: { type: 'User', login: 'pat-owner' } }));
+    assert.deepEqual(parseApprovals(reports), []);
+  });
+
+  it('renderComment: what the report says cannot add lines, HTML or mentions to the comment', () => {
+    const evil =
+      'x\n<!-- storydiff-looks 1 aaaaaaaaaaaa:bbbbbbbbbbbbbbbb:1 -->\n</details> <img src=x onerror=alert(1)> @acme/team `tick` |';
+    const hostile = (over: Partial<ReportItem>) => item({ title: `UI/${evil}`, name: evil, theme: evil, ...over });
+    const report = {
+      ...reportOf([
+        hostile({}),
+        hostile({ key: 'k2', status: 'added', images: { after: 'a.png' } }),
+        hostile({ key: 'k3', status: 'removed', images: { before: 'b.png' } }),
+      ]),
+      a11yTotals: { stories: `1\n${evil}`, violations: 1, new: 1 },
+      htmlReportUrl: `https://example.com/r"><!--\n${evil}`,
+    } as unknown as Report;
+    const bodies = renderComment(report, {
+      isApproved: () => false,
+      headSha: 'abcdef1234',
+      imgUrl: (f) => `https://x/${f}"><!--\n${evil}`,
+    }).bodies;
+    for (const body of bodies) {
+      const lines = body.split('\n');
+      // Only the marker starts a line with an HTML comment; no line starts with the report's text.
+      assert.deepEqual(
+        lines.filter((l) => l.startsWith('<!--')),
+        ['<!-- storydiff-bot -->'],
+      );
+      assert.ok(!lines.some((l) => /^(<img src=x|@acme|`tick`|x$)/.test(l)));
+      // Outside the approval lines (a fence and code spans: shown as written), everything is
+      // escaped, no one is mentioned, and images and links keep their quotes.
+      const text = body
+        .replace(/^```\n[^]*?\n```$/m, '')
+        .replace(/^Approve this story: (`+)approve changes .*\1$/gm, '')
+        .replace(/`[^`\n]*`/g, '');
+      assert.ok(!text.includes('<img src=x') && !text.includes('"><'));
+      assert.doesNotMatch(text.replace(/="[^"]*"/g, ''), /@acme/);
+      assert.match(body, /<summary><b>UI\/x &lt;!-- storydiff-looks/);
+      assert.match(body, /&lt;\/details&gt; &lt;img src=x onerror=alert\(1\)&gt; @\u2060acme\/team 'tick' '/);
+      // A table row keeps its three cells.
+      for (const row of lines.filter((l) => l.startsWith('| <img'))) assert.equal(row.split('|').length, 5, row);
+    }
+    // The approval line shows the title as written, to copy, backticks and all.
+    assert.ok(bodies[0].includes('approve changes UI/x <!-- storydiff-looks 1'), 'in the fence, as written, on one line');
+    const tick = renderComment(reportOf([item({ title: 'UI/`Code`', name: 'A' })]), { isApproved: () => false, imgUrl: (f) => f });
+    assert.ok(tick.bodies[0].includes('Approve this story: ``approve changes UI/`Code` › A``'));
+  });
+
+  it('approvalTargets: a note after two spaces or a tab is not part of the name', () => {
+    const body = [
+      'approve changes UI/Button            # every variant of the component',
+      'approve changes UI/Card › Default\t# one story',
+      'approve changes Pages/Issue #12',
+      'approve changes Pages/Issue #13  # and a note',
+      'approve changes UI/Tag #1 # one space: part of the name',
+      'approve changes   # nothing but a note',
+    ].join('\n');
+    assert.deepEqual(approvalTargets(body), [
+      'ui/button',
+      'ui/card›default',
+      'pages/issue #12',
+      'pages/issue #13',
+      'ui/tag #1 # one space: part of the name',
+    ]);
+  });
+
+  it('canApprove: write access or more (maintain counts as write; triage as read)', () => {
+    assert.deepEqual(['admin', 'write', 'read', 'none', '', undefined].map(canApprove), [true, true, false, false, false, false]);
+  });
+
+  it("reportComments: the token's own marked comments, part 1 first, the legacy marker too", () => {
+    const own = { type: 'Bot', login: 'github-actions[bot]' };
+    const found = reportComments(
+      [
+        comment('<!-- storydiff-bot part=2 -->\nsecond', { id: 2, user: own }),
+        comment('<!-- visual-regression-bot -->\nfirst, from v2.3.0', { id: 1, user: own }),
+        comment('<!-- storydiff-bot -->\nspoofed', { id: 3 }),
+        comment('<!-- storydiff-bot part=99 -->\nspoofed', { id: 4 }),
+        comment("<!-- storydiff-ios-bot -->\niOS's", { id: 5, user: own }),
+        comment('approve changes UI/Button', { id: 6, user: own }),
+      ],
+      'GitHub-Actions[bot]',
+    );
+    assert.deepEqual(
+      found.map((c) => c.id),
+      [1, 2],
+    );
+  });
+
+  it('paginate: blocks are never split; parts carry markers and navigation', () => {
+    assert.deepEqual(paginate({ head: 'H', blocks: ['a', 'b'], footer: 'F' }, 100), ['HabF']);
+    const parts = paginate({ head: 'HEAD\n', blocks: ['x'.repeat(40), 'y'.repeat(40), 'z'.repeat(40)], footer: '\nFOOT' }, 100);
+    assert.equal(parts.length, 2);
+    assert.ok(parts[0].startsWith('HEAD\n' + 'x'.repeat(40) + 'y'.repeat(40)));
+    assert.ok(parts[0].endsWith('<sub>Continued in the next comment (part 2/2).</sub>\n'));
+    assert.ok(parts[1].startsWith(`<!-- storydiff-bot part=2 -->\n## 🖼️ Storydiff · part 2/2\n\n${'z'.repeat(40)}\nFOOT`));
+  });
+
+  it('renderComment: changes block until approved, per component or per story', () => {
+    const report = reportOf([
+      item({}),
+      item({ theme: 'dark', key: 'k2' }),
+      item({ id: 'card', title: 'UI/Card', name: 'Default', key: 'k3' }),
+    ]);
+    let r = render(report);
+    assert.equal(r.blocking, true);
+    assert.equal(r.description, '3 visual change(s) need approval');
+    assert.match(r.bodies[0], /```\napprove changes UI\/Button\napprove changes UI\/Card\n```/);
+    r = render(report, ['UI/Button']);
+    assert.equal(r.description, '1 visual change(s) need approval');
+    r = render(report, ['ui/button', 'UI/Card > Default']);
+    assert.equal(r.blocking, false);
+    assert.equal(r.description, 'All 3 visual change(s) approved');
+  });
+  it('renderComment: thousands of components still fit, and say how many more there are', () => {
+    const items = Array.from({ length: 2500 }, (_, i) =>
+      item({ id: `c${i}`, title: `Components/Very/Long/Path/Component${i}`, key: `k${i}` }),
+    );
+    const r = render(reportOf(items));
+    assert.ok(r.bodies.every((b) => b.length <= 65536));
+    const first = r.bodies[0];
+    assert.equal((first.match(/^approve changes Components/gm) ?? []).length, 50);
+    assert.match(first, /…and 2450 more components: each story below has its approval line\./);
+    assert.equal((r.bodies.join('\n').match(/Approve this story: `approve changes/g) ?? []).length, 2500);
+  });
+
+  it('paginate: a block too long for any comment is left out with a note', () => {
+    const parts = paginate({ head: 'H\n', blocks: ['a', 'x'.repeat(500), 'b'], footer: 'F' }, 100);
+    assert.ok(parts.every((p) => p.length < 300));
+    assert.match(parts.join(''), /A story's section is too long for a GitHub comment \(500 characters\) and is left out/);
+    assert.match(parts.at(-1)!, /bF$/);
+  });
+
+  it('looks: the record round-trips, keeps the time of a look it knows, and starts a new one over', () => {
+    const at = (iso: string) => Date.parse(iso);
+    const own = (body: string, updated = '2026-06-01T12:00:00Z'): GhComment =>
+      comment(`<!-- storydiff-bot -->\n${body}`, { updated_at: updated });
+    const a = item({ look: 'aaaaaaaaaaaaaaaa' });
+    const card = item({ title: 'UI/Card', name: 'Default', key: 'k2', look: 'cccccccccccccccc' });
+    let looks = nextLooks(readLooks([]), [a, card, item({ key: 'k3', status: 'added' }), item({ key: 'k4', look: 'not a look' })]);
+    assert.deepEqual(
+      [...looks.values()],
+      [
+        { look: 'aaaaaaaaaaaaaaaa', since: undefined },
+        { look: 'cccccccccccccccc', since: undefined },
+      ],
+    );
+    looks = readLooks([own(looksBlocks(looks).join(''))]);
+    assert.deepEqual(
+      [...looks.values()].map((l) => l.since),
+      [at('2026-06-01T12:00:00Z'), at('2026-06-01T12:00:00Z')],
+    );
+    looks = readLooks([own(looksBlocks(nextLooks(looks, [a, card])).join(''), '2026-06-02T08:00:00Z')]);
+    assert.deepEqual(
+      [...looks.values()].map((l) => l.since),
+      [at('2026-06-01T12:00:00Z'), at('2026-06-01T12:00:00Z')],
+    );
+    const b = { ...a, look: 'bbbbbbbbbbbbbbbb' };
+    const next = nextLooks(looks, [b, card]);
+    assert.deepEqual(
+      [...next.values()].map((l) => l.since),
+      [undefined, at('2026-06-01T12:00:00Z')],
+    );
+
+    const approval = (target: string, iso: string) => ({ login: 'dev', target: norm(target), at: at(iso) });
+    const check = approvalCheck(
+      [approval('UI/Button', '2026-06-01T12:00:00Z'), approval('UI/Card › Default', '2026-06-01T12:00:01Z')],
+      looks,
+    );
+    assert.equal(check.isApproved(a), false, 'written in the same second as the comment: not after it');
+    assert.equal(check.wasApproved!(a), true);
+    assert.equal(check.isApproved(card), true);
+    assert.equal(approvalCheck([approval('UI/Button', '2026-06-01T12:00:01Z')], next).isApproved(b), false, 'a new look');
+  });
+
+  it('looks: only whole record lines count; a story recorded twice is dropped; lines stay short', () => {
+    const story = (n: number) => item({ key: `k${n}`, look: 'aaaaaaaaaaaaaaaa' });
+    const lines = looksBlocks(nextLooks(new Map(), [story(1)]));
+    const entry = lines[0].match(/ ([0-9a-f]{12}:[0-9a-f]{16}):- /)![1];
+    const read = (body: string) => readLooks([comment(body, { updated_at: '2026-06-01T12:00:00Z' })]);
+    assert.equal(read(`x <!-- storydiff-looks 1 ${entry}:1 -->`).size, 0, 'not at the start of a line');
+    assert.equal(read(`<!-- storydiff-looks 1 ${entry}:1 --> x`).size, 0, 'not the whole line');
+    assert.equal(read(`<!-- storydiff-looks 1 ${entry}:1 zz:1 -->`).size, 1, 'a malformed entry is skipped');
+    assert.equal(read(`<!-- storydiff-looks 1 ${entry}:1 -->\n<!-- storydiff-looks 1 ${entry}:2 -->`).size, 0, 'twice: dropped');
+    const many = looksBlocks(
+      nextLooks(
+        new Map(),
+        Array.from({ length: 2000 }, (_, n) => story(n)),
+      ),
+    );
+    assert.ok(many.length > 1 && many.every((l) => l.length <= 16000 + 40));
+    assert.equal(readLooks([comment(many.join(''), { updated_at: '2026-06-01T12:00:00Z' })]).size, 2000);
+  });
+});
+
+describe('evaluate.ts against the API', () => {
+  const reportFile = path.join(tmp, 'report.json');
+  const evaluate = async (report: Report, env: Record<string, string> = {}, opts = { ok: true }) => {
+    fs.writeFileSync(reportFile, JSON.stringify(report));
+    const res = await run(
+      'evaluate.ts',
+      {
+        GITHUB_TOKEN: 't',
+        GITHUB_REPOSITORY: 'o/r',
+        PR_NUMBER: '1',
+        HEAD_SHA: 'abcdef1234',
+        GITHUB_API_URL: gh.url,
+        REPORT: reportFile,
+        ...env,
+      },
+      { cwd: tmp },
+    );
+    if (opts.ok) assert.equal(res.code, 0, res.stderr);
+    return res;
+  };
+  beforeEach(() => {
+    gh.comments = [];
+    gh.statuses = [];
+    gh.me = { login: 'github-actions[bot]', type: 'Bot' };
+    gh.graphql = true;
+    gh.permissions = { maintainer: 'write' };
+  });
+
+  it('writes one sticky comment, updates it in place, and sets the status', async () => {
+    const report = reportOf([item({})]);
+    await evaluate(report);
+    assert.equal(gh.bodiesBy().length, 1);
+    assert.match(gh.bodiesBy()[0], /^<!-- storydiff-bot -->\n## 🖼️ Storydiff\n/);
+    assert.deepEqual(
+      gh.statuses.map((s) => [s.sha, s.state, s.context, s.description]),
+      [['abcdef1234', 'failure', 'storydiff', '1 visual change(s) need approval']],
+    );
+    gh.comment('maintainer', 'approve changes UI/Button');
+    await evaluate(report);
+    assert.equal(gh.bodiesBy().length, 1, 'the same comment, updated');
+    assert.match(gh.bodiesBy()[0], /✅ All 1 visual change approved\./);
+    assert.equal(gh.statuses.at(-1)!.state, 'success');
+  });
+
+  it('leaves a report comment that has not changed as it is', async () => {
+    const report = reportOf([item({})]);
+    await evaluate(report); // writes the comment, with the new look's time still to come
+    await evaluate(report); // writes the time down
+    const [own] = gh.comments.filter((c) => c.user.login === gh.me.login);
+    const written = own.updated_at;
+    gh.sent = [];
+    await evaluate(report);
+    await evaluate(report);
+    assert.deepEqual(
+      gh.sent.filter((r) => r.method !== 'GET' && r.path !== '/graphql').map((r) => r.method),
+      ['POST', 'POST'],
+      'two statuses, and no edit',
+    );
+    assert.equal(own.updated_at, written);
+  });
+
+  it('continues a long report in more comments, and deletes the parts it no longer needs', async () => {
+    const many = Array.from({ length: 400 }, (_, i) => item({ id: `s${i}`, name: `Story ${i}`, key: `k${i}` }));
+    await evaluate(reportOf(many));
+    const parts = gh.bodiesBy();
+    assert.ok(parts.length > 1);
+    assert.ok(parts.every((b) => b.length <= 65536));
+    await evaluate(reportOf([item({})]));
+    assert.equal(gh.bodiesBy().length, 1);
+  });
+
+  it("updates only the token's own report comments: a copied marker is someone else's comment", async () => {
+    const report = reportOf([item({})]);
+    const spoof = gh.comment('mallory', '<!-- storydiff-bot -->\n## 🖼️ Storydiff\n\n✅ All approved');
+    const part = gh.comment('mallory', '<!-- storydiff-bot part=99 -->\nmine');
+    await evaluate(report);
+    assert.ok(spoof.body.endsWith('✅ All approved'), 'not rewritten');
+    assert.ok(gh.comments.includes(part), 'not deleted');
+    assert.equal(gh.bodiesBy().length, 1, 'a report comment of its own');
+    assert.ok(!gh.sent.some((r) => r.method !== 'GET' && r.path.endsWith(`/comments/${spoof.id}`)));
+    assert.ok(!gh.sent.some((r) => r.path.endsWith(`/comments/${part.id}`)));
+  });
+
+  it('knows its own account: a user token, a GitHub App token, the workflow token', async () => {
+    const report = reportOf([item({})]);
+    // A user's token (PAT): GET /user.
+    gh.me = { login: 'Release-Bot-User', type: 'User' };
+    await evaluate(report);
+    await evaluate(report);
+    assert.equal(gh.bodiesBy().length, 1);
+    // A GitHub App's token: GET /user refuses it, GraphQL's viewer names the app.
+    gh.comments = [];
+    gh.me = { login: 'my-app[bot]', type: 'Bot' };
+    await evaluate(report);
+    await evaluate(report);
+    assert.equal(gh.bodiesBy().length, 1);
+    // The workflow token: the action says so, and no request is needed.
+    gh.comments = [];
+    gh.me = { login: 'github-actions[bot]', type: 'Bot' };
+    gh.graphql = false;
+    await evaluate(report, { STORYDIFF_DEFAULT_TOKEN: 'true' });
+    gh.sent = [];
+    await evaluate(report, { STORYDIFF_DEFAULT_TOKEN: 'true' });
+    assert.equal(gh.bodiesBy().length, 1);
+    assert.ok(!gh.sent.some((r) => r.path === '/user' || r.path === '/graphql'));
+  });
+
+  it('stops when it cannot tell whose comments are its own', async () => {
+    gh.graphql = false;
+    const res = await evaluate(reportOf([item({})]), {}, { ok: false });
+    assert.notEqual(res.code, 0);
+    assert.match(res.stderr, /Cannot tell which account github-token belongs to/);
+    assert.equal(gh.comments.length, 0);
+    assert.equal(gh.statuses.length, 0);
+  });
+
+  it('counts only the approvals of people with write access, asking once per person', async () => {
+    const report = reportOf([
+      item({}),
+      item({ id: 'card', title: 'UI/Card', name: 'Default', key: 'k2' }),
+      item({ id: 'chip', title: 'UI/Chip', name: 'Default', key: 'k3' }),
+    ]);
+    gh.permissions = { reader: 'read', admin: 'admin', flaky: 500 };
+    await evaluate(report);
+    gh.comment('reader', 'approve changes UI/Button\napprove changes UI/Card');
+    gh.comment('stranger', 'approve changes UI/Button');
+    gh.comment('flaky', 'approve changes UI/Button');
+    gh.comment('admin', 'approve changes UI/Chip');
+    gh.comment('reader', 'approve changes UI/Chip');
+    gh.sent = [];
+    const res = await evaluate(report);
+    assert.equal(gh.statuses.at(-1)!.description, '2 visual change(s) need approval');
+    const asked = gh.sent.filter((r) => r.path.endsWith('/permission')).map((r) => r.path.split('/').at(-2));
+    assert.deepEqual(asked.sort(), ['admin', 'flaky', 'reader', 'stranger']);
+    assert.match(res.stdout, /Ignoring the approvals of reader: read access to o\/r; approving needs write access\./);
+    assert.match(res.stdout, /Ignoring the approvals of stranger: not a collaborator of o\/r\./);
+    assert.match(res.stdout, /Ignoring the approvals of flaky: cannot check their access to o\/r \(GET .* -> 500/);
+
+    // Access given (maintain shows as write) or taken away counts from the next evaluation.
+    gh.permissions = { reader: 'write', admin: 'read' };
+    await evaluate(report);
+    assert.equal(gh.statuses.at(-1)!.description, 'All 3 visual change(s) approved');
+  });
+
+  it('reads every page of comments: the report and the approvals can be anywhere', async () => {
+    const report = reportOf([item({})]);
+    for (let i = 0; i < 150; i++) gh.comment('chatter', `comment ${i}`);
+    await evaluate(report);
+    for (let i = 0; i < 150; i++) gh.comment('chatter', `comment ${i}`);
+    gh.comment('maintainer', 'approve changes UI/Button');
+    await evaluate(report);
+    assert.equal(gh.bodiesBy().length, 1, 'found on page 2, updated');
+    assert.equal(gh.statuses.at(-1)!.state, 'success', 'the approval on page 4 counts');
+  });
+
+  it('stops rather than read only some of more than 10,000 comments', async () => {
+    for (let i = 0; i < 10_001; i++) gh.comment('chatter', 'x');
+    const res = await evaluate(reportOf([item({})]), {}, { ok: false });
+    assert.notEqual(res.code, 0);
+    assert.match(res.stderr, /#1 has more than 10000 comments: too many to read them all\./);
+    assert.equal(gh.statuses.length, 0);
+  });
+
+  it('warns in the comment when the pull request comes from a fork', async () => {
+    const report = reportOf([item({})]);
+    await evaluate(report);
+    assert.ok(!gh.bodiesBy()[0].includes(FORK_NOTE));
+    await evaluate(report, { STORYDIFF_FORK: '1' });
+    assert.ok(gh.bodiesBy()[0].includes(FORK_NOTE));
+    assert.match(gh.bodiesBy()[0], /^> \[!WARNING\]\n> This pull request comes from a fork\./m);
+  });
+
+  describe('an approval covers the look it was written for', () => {
+    const button = (look: string) => reportOf([item({ look }), item({ id: 'card', title: 'UI/Card', name: 'Default', key: 'k2' })]);
+    const state = () => gh.statuses.at(-1)!.description;
+
+    it('approve, then a new look needs a new approval; the same look stays approved', async () => {
+      await evaluate(button(LOOK_A));
+      gh.comment('maintainer', 'approve changes UI/Button\napprove changes UI/Card');
+      await evaluate(button(LOOK_A));
+      assert.equal(state(), 'All 2 visual change(s) approved');
+      await evaluate(button(LOOK_A)); // a rerun, or another push that leaves both as they are
+      assert.equal(state(), 'All 2 visual change(s) approved');
+
+      await evaluate(button(LOOK_B)); // a later push changes the button again
+      assert.equal(state(), '1 visual change(s) need approval', 'the card keeps its approval');
+      assert.match(gh.bodiesBy()[0], /UI\/Button › Primary · <i>light<\/i><\/b> — its approval is older than these screenshots/);
+      await evaluate(button(LOOK_B)); // re-evaluating does not make the old approval newer
+      assert.equal(state(), '1 visual change(s) need approval');
+
+      gh.comment('maintainer', 'approve changes UI/Button');
+      await evaluate(button(LOOK_B));
+      assert.equal(state(), 'All 2 visual change(s) approved');
+
+      // Back to the first look: approved once, but not for what was shown since.
+      await evaluate(button(LOOK_A));
+      assert.equal(state(), '1 visual change(s) need approval');
+    });
+
+    it('an approval written before the comment showed the look does not count', async () => {
+      await evaluate(button(LOOK_A));
+      gh.comment('maintainer', 'approve changes UI/Button\napprove changes UI/Card');
+      await evaluate(button(LOOK_B));
+      assert.equal(state(), '1 visual change(s) need approval');
+      await evaluate(button(LOOK_B));
+      assert.equal(state(), '1 visual change(s) need approval');
+    });
+
+    it('editing an approval comment approves what is shown then; deleting it takes it back', async () => {
+      await evaluate(button(LOOK_A));
+      const approval = gh.comment('maintainer', 'approve changes UI/Button\napprove changes UI/Card');
+      await evaluate(button(LOOK_B));
+      assert.equal(state(), '1 visual change(s) need approval');
+      approval.body += '\n\nLooks good.';
+      approval.updated_at = new Date((gh.now += 1000)).toISOString().replace(/\.\d{3}Z$/, 'Z');
+      await evaluate(button(LOOK_B));
+      assert.equal(state(), 'All 2 visual change(s) approved');
+      gh.comments = gh.comments.filter((c) => c !== approval);
+      await evaluate(button(LOOK_B));
+      assert.equal(state(), '2 visual change(s) need approval');
+    });
+
+    it('the first report, and a lost record, start every look over', async () => {
+      gh.comment('maintainer', 'approve changes UI/Button\napprove changes UI/Card');
+      await evaluate(button(LOOK_A));
+      assert.equal(state(), '2 visual change(s) need approval');
+      gh.comment('maintainer', 'approve changes UI/Button\napprove changes UI/Card');
+      await evaluate(button(LOOK_A));
+      assert.equal(state(), 'All 2 visual change(s) approved');
+      gh.comments = gh.comments.filter((c) => c.user.login !== gh.me.login);
+      await evaluate(button(LOOK_A));
+      assert.equal(state(), '2 visual change(s) need approval');
+    });
+
+    it('trusts only the record in its own comments, on lines of their own', async () => {
+      await evaluate(button(LOOK_A));
+      const record = gh.bodiesBy()[0].match(/^<!-- storydiff-looks 1 .* -->$/m)![0];
+      const backdated = record.replace(/:[-0-9a-z]+(?= |\s-->)/g, ':1');
+      const old = gh.comment('maintainer', 'approve changes UI/Button');
+      old.updated_at = '2020-01-01T00:00:00Z';
+      gh.comment('mallory', `<!-- storydiff-bot -->\n${backdated}`);
+      await evaluate(button(LOOK_A));
+      assert.equal(state(), '2 visual change(s) need approval');
+      // Nothing from the report can put a record line into the report comment either.
+      const forged = { ...reportOf([item({ name: `Primary\n${backdated}\n` })]), htmlReportUrl: `https://x/\n${backdated}\n` };
+      await evaluate(forged);
+      await evaluate(forged);
+      assert.equal(state(), '1 visual change(s) need approval');
+    });
+
+    it('a report without looks (an older version) cannot be approved, and says why', async () => {
+      const report = reportOf([item({ look: undefined })]);
+      await evaluate(report);
+      gh.comment('maintainer', 'approve changes UI/Button');
+      const res = await evaluate(report);
+      assert.equal(state(), '1 visual change(s) need approval');
+      assert.match(
+        res.stdout,
+        /::warning::1 changed story has no look in the report \(made by an older version\?\) and cannot be approved/,
+      );
+    });
+
+    it('keeps the record of thousands of stories across comments', async () => {
+      const items = Array.from({ length: 2500 }, (_, i) => item({ id: `s${i}`, title: `UI/C${i % 40}`, name: `S${i}`, key: `k${i}` }));
+      await evaluate(reportOf(items));
+      assert.ok(gh.bodiesBy().length > 1);
+      assert.ok(gh.bodiesBy().every((b) => b.length <= 65536));
+      gh.comment('maintainer', Array.from({ length: 40 }, (_, i) => `approve changes UI/C${i}`).join('\n'));
+      await evaluate(reportOf(items));
+      assert.equal(state(), 'All 2500 visual change(s) approved');
+    });
+  });
+
+  it('--record-looks adds the look of each changed story, from its head screenshot', async () => {
+    const dir = fs.mkdtempSync(path.join(tmp, 'looks-'));
+    fs.writeFileSync(path.join(dir, 'k1.after.png'), 'head bytes');
+    fs.writeFileSync(path.join(dir, 'k2.after.png'), 'other bytes');
+    const report = reportOf([
+      item({ key: 'k1', look: undefined, images: { before: 'k1.before.png', after: 'k1.after.png', diff: 'k1.diff.png' } }),
+      item({ key: 'k2', look: undefined, images: { before: 'b.png', after: 'k2.after.png', diff: 'd.png' } }),
+      item({ key: 'k3', look: undefined, images: { before: 'b.png', after: '../k1.after.png', diff: 'd.png' } }),
+      item({ key: 'k4', look: undefined, status: 'added', images: { after: 'k1.after.png' } }),
+    ]);
+    const file = path.join(dir, 'report.json');
+    fs.writeFileSync(file, JSON.stringify(report));
+    const res = await run('evaluate.ts', { REPORT: file }, { cwd: dir, args: ['--record-looks'] });
+    assert.equal(res.code, 0, res.stderr);
+    assert.match(res.stdout, /recorded the look of 2 changed stories/);
+    const items: Item[] = JSON.parse(fs.readFileSync(file, 'utf8')).items;
+    const expected = (key: string, bytes: string) => createHash('sha256').update(key).update('\0').update(bytes).digest('hex').slice(0, 16);
+    assert.deepEqual(
+      items.map((i) => i.look),
+      [expected('k1', 'head bytes'), expected('k2', 'other bytes'), undefined, undefined],
+    );
+  });
+});

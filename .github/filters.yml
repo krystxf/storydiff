@@ -40,4 +40,5 @@ lint:
   - *shared
   - '**/*.{js,mjs,cjs,ts,mts,cts,tsx,jsx,astro,css,html,json,jsonc,md,yml,yaml}'
   - '.prettierignore'
+  - '.gitignore' # Prettier skips what it lists too
   - '.husky/**'

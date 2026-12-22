@@ -7,7 +7,9 @@
 // compared only with its own base.
 //
 // Env: STORYDIFF_FLAVOR (ios, android or react-native; required)
-//      MIN_DIFF_PIXELS (default 20), PIXELMATCH_THRESHOLD (default 0.03)
+//      MIN_DIFF_PIXELS (a whole number, default 20), PIXELMATCH_THRESHOLD (0 to 1, default 0.03);
+//      empty means the default
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import pixelmatch from 'pixelmatch';
@@ -32,11 +34,26 @@ import {
 const args = parseArgs(process.argv.slice(2));
 const capturesDir = args.captures as string | undefined;
 const outDir = args.out as string | undefined;
-const minPixels = parseInt(process.env.MIN_DIFF_PIXELS ?? '20', 10);
-const threshold = parseFloat(process.env.PIXELMATCH_THRESHOLD ?? '0.03');
 
 if (!capturesDir || !outDir) {
   console.error('Usage: diff.ts --captures <dir> --out <dir>');
+  process.exit(1);
+}
+
+// The action always sets both variables, to an empty string for an empty input: that means the
+// default. Anything else that is not a valid value stops the run, rather than turning every
+// comparison into "unchanged" (NaN) or "changed".
+const setting = (name: string): string => (process.env[name] ?? '').trim();
+const minRaw = setting('MIN_DIFF_PIXELS');
+const minPixels = minRaw === '' ? 20 : /^\d+$/.test(minRaw) ? Number(minRaw) : NaN;
+if (!Number.isSafeInteger(minPixels)) {
+  console.error(`min-diff-pixels must be a whole number of pixels, 0 or more (got ${JSON.stringify(minRaw)})`);
+  process.exit(1);
+}
+const thresholdRaw = setting('PIXELMATCH_THRESHOLD');
+const threshold = thresholdRaw === '' ? 0.03 : Number(thresholdRaw);
+if (!Number.isFinite(threshold) || threshold < 0 || threshold > 1) {
+  console.error(`pixelmatch-threshold must be a number from 0 to 1 (got ${JSON.stringify(thresholdRaw)})`);
   process.exit(1);
 }
 ensureDir(outDir);
@@ -45,6 +62,32 @@ const platforms = currentFlavor().platforms.filter((p) => fs.existsSync(path.joi
 if (!platforms.length) {
   console.error(`No platform captures in ${capturesDir}`);
   process.exit(1);
+}
+
+const fail = (message: string): never => {
+  console.error(message);
+  process.exit(1);
+};
+
+/**
+ * A capture's screenshot, checked again here: the captures come from another job's artifact. The
+ * manifest must name a plain file in its own folder, and the file must be a regular file (not a
+ * link) that decodes as a PNG, before anything copies or uploads it.
+ */
+function screenshot(dir: string, m: ManifestEntry): { file: string; png: PNG } {
+  const where = `${path.join(dir, 'manifest.json')} (${m.id}, ${m.theme})`;
+  const name = m.file;
+  if (typeof name !== 'string' || path.basename(name) !== name || name === '.' || name === '..') {
+    return fail(`${where} names a file outside its folder: ${JSON.stringify(name)}`);
+  }
+  const file = path.join(dir, name);
+  if (!fs.lstatSync(file, { throwIfNoEntry: false })?.isFile())
+    return fail(`${where} points at a missing file or a link: ${JSON.stringify(name)}`);
+  try {
+    return { file, png: readPng(file) };
+  } catch (err) {
+    return fail(`${where}: ${JSON.stringify(name)} is not a valid PNG (${(err as Error).message})`);
+  }
 }
 
 const nodeKey = (rule: A11yRule, target: unknown): string => `${rule.id}\0${JSON.stringify(target)}`;
@@ -95,19 +138,20 @@ for (const platform of platforms) {
 
     if (b && !h) {
       const before = `${safe(k)}.before.png`;
-      fs.copyFileSync(path.join(baseDir, b.file!), path.join(outDir, before));
+      fs.copyFileSync(screenshot(baseDir, b).file, path.join(outDir, before));
       items.push({ ...stub, status: 'removed', images: { before }, ...a11yOf(b, undefined) });
       continue;
     }
     if (!b && h) {
       const after = `${safe(k)}.after.png`;
-      fs.copyFileSync(path.join(headDir, h.file!), path.join(outDir, after));
+      fs.copyFileSync(screenshot(headDir, h).file, path.join(outDir, after));
       items.push({ ...stub, status: 'added', images: { after }, ...a11yOf(undefined, h) });
       continue;
     }
 
-    const bp = readPng(path.join(baseDir, b!.file!));
-    const hp = readPng(path.join(headDir, h!.file!));
+    const base = screenshot(baseDir, b!);
+    const head = screenshot(headDir, h!);
+    const [bp, hp] = [base.png, head.png];
     const w = Math.max(bp.width, hp.width);
     const ht = Math.max(bp.height, hp.height);
     const bb = bp.width === w && bp.height === ht ? bp : pad(bp, w, ht);
@@ -121,14 +165,26 @@ for (const platform of platforms) {
     const ratio = diffPixels / (w * ht);
     const sizeChanged = bp.width !== hp.width || bp.height !== hp.height;
 
-    if (diffPixels >= minPixels || sizeChanged) {
+    // With a minimum of 0, any differing pixel counts; identical captures never do.
+    if ((diffPixels > 0 && diffPixels >= minPixels) || sizeChanged) {
       const before = `${safe(k)}.before.png`;
       const after = `${safe(k)}.after.png`;
       const dfile = `${safe(k)}.diff.png`;
-      fs.copyFileSync(path.join(baseDir, b!.file!), path.join(outDir, before));
-      fs.copyFileSync(path.join(headDir, h!.file!), path.join(outDir, after));
+      fs.copyFileSync(base.file, path.join(outDir, before));
+      fs.copyFileSync(head.file, path.join(outDir, after));
       writePng(diff, path.join(outDir, dfile));
-      items.push({ ...stub, status: 'changed', diffPixels, ratio, sizeChanged, images: { before, after, diff: dfile }, ...a11yOf(b, h) });
+      // What the change looks like, for approvals: the story and its head screenshot, byte for byte.
+      const look = createHash('sha256').update(stub.key).update('\0').update(fs.readFileSync(head.file)).digest('hex').slice(0, 16);
+      items.push({
+        ...stub,
+        status: 'changed',
+        diffPixels,
+        ratio,
+        sizeChanged,
+        images: { before, after, diff: dfile },
+        look,
+        ...a11yOf(b, h),
+      });
     } else {
       items.push({ ...stub, status: 'unchanged', diffPixels, ratio, ...a11yOf(b, h) });
     }

@@ -20,3 +20,13 @@
     @apply outline-3 outline-offset-3 outline-primary;
   }
 }
+
+/* Code blocks of the docs pages: Shiki writes the light theme's colors inline and the dark ones as
+   variables (src/lib/docs.ts), so the dark scheme has to win over the inline styles. */
+@media (prefers-color-scheme: dark) {
+  .astro-code,
+  .astro-code span {
+    color: var(--shiki-dark) !important;
+    background-color: var(--shiki-dark-bg) !important;
+  }
+}

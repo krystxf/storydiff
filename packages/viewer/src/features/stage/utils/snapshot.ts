@@ -11,20 +11,35 @@ const formatAttributes = (attributes: Readonly<Record<string, string>> | undefin
     .map(([name, value]) => ` ${name}="${escapeAttribute(value)}"`)
     .join('');
 
-const srcdocs = new WeakMap<SnapshotRef, string>();
+/** The pages of the snapshots on the stage, made once rather than on every render (each is a copy of all the
+ *  story's CSS and HTML). Only the latest few are kept: the open story's two, and a live story's copies. */
+const KEPT_SRCDOCS = 4;
+const srcdocs = new Map<SnapshotRef, string>();
+/** What a snapshot may load: its own inline CSS, and the images, fonts and media it shows. Capture inlines them
+ *  as data URIs; one it could not fetch keeps its address, and still shows as it did on the page. Nothing else:
+ *  no frames, no objects, no forms sent, and no other base for its links. */
+const CSP =
+  `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; ` +
+  `img-src data: blob: https: http:; font-src data: https: http:; media-src data: blob: https: http:; form-action 'none'; base-uri 'none'">`;
+const keepSrcdoc = (snapshot: SnapshotRef, page: string): string => {
+  srcdocs.delete(snapshot);
+  srcdocs.set(snapshot, page);
+  [...srcdocs.keys()].slice(0, -KEPT_SRCDOCS).forEach((key) => srcdocs.delete(key));
+  return page;
+};
+
 /** The page a snapshot is shown as: its HTML and the CSS blocks it uses, with no script in it. */
 export const getSrcdoc = (snapshot: SnapshotRef, styles: Model['styles']): string => {
   const known = srcdocs.get(snapshot);
-  if (known != null) return known;
+  if (known != null) return keepSrcdoc(snapshot, known);
   const css = snapshot.css.map((id) => (styles[id] ?? '').replace(/<\/style/gi, '<\\/style')).join('\n');
   // NOTE: the screenshot is of the story's root alone, so the body's own margin and padding (Storybook's
   // "padded" layout) stay out. No scrollbars: the frame is sized to the whole story. Only the root element
   // is hidden; a hidden body would clip what sticks out of it, such as an absolutely positioned child.
   const page =
-    `<!doctype html><html${formatAttributes(snapshot.htmlAttrs)}><head><meta charset="utf-8"><style>${css}</style>` +
+    `<!doctype html><html${formatAttributes(snapshot.htmlAttrs)}><head><meta charset="utf-8">${CSP}<style>${css}</style>` +
     `<style>html,body{margin:0!important;padding:0!important}html{overflow:hidden!important}body{overflow:visible!important}</style></head><body${formatAttributes(snapshot.bodyAttrs)}>${snapshot.html}</body></html>`;
-  srcdocs.set(snapshot, page);
-  return page;
+  return keepSrcdoc(snapshot, page);
 };
 
 const measuredSizes = new WeakMap<SnapshotRef, Size>();
@@ -57,15 +72,22 @@ export const getBackground = (frame: HTMLIFrameElement): string | null => {
   return [doc.body, doc.documentElement].map((el) => getComputedStyle(el).backgroundColor).find((color) => !isClear(color)) ?? '#fff';
 };
 
-/** Grow a snapshot's size to the whole of its story, as its frame shows it. True when it grew. */
+/** Measure a snapshot's story as its frame shows it, and keep the size of the whole of it (never less than capture
+ *  recorded). It is measured with the frame at the captured size: a story as tall as its viewport (min-height:
+ *  100vh) and a little more would otherwise grow each time it was measured. The frame keeps its size; true
+ *  when the size changed. */
 export const growToStory = (frame: HTMLIFrameElement, snapshot: SnapshotRef): boolean => {
   const doc = getFrameDocument(frame);
   if (!doc?.documentElement || !doc.body) return false;
-  const box = doc.getElementById('storybook-root')?.getBoundingClientRect();
   const known = getSnapshotSize(snapshot);
-  const w = Math.ceil(Math.max(known.w, doc.documentElement.scrollWidth, doc.body.scrollWidth, box?.right ?? 0));
-  const h = Math.ceil(Math.max(known.h, doc.documentElement.scrollHeight, doc.body.scrollHeight, box?.bottom ?? 0));
-  if (w <= known.w && h <= known.h) return false;
+  const { width, height } = frame.style;
+  // NOTE: no paint in between: the frame is measured and put back in one go.
+  Object.assign(frame.style, { width: `${snapshot.w}px`, height: `${snapshot.h}px` });
+  const box = doc.getElementById('storybook-root')?.getBoundingClientRect();
+  const w = Math.ceil(Math.max(snapshot.w, doc.documentElement.scrollWidth, doc.body.scrollWidth, box?.right ?? 0));
+  const h = Math.ceil(Math.max(snapshot.h, doc.documentElement.scrollHeight, doc.body.scrollHeight, box?.bottom ?? 0));
+  Object.assign(frame.style, { width, height });
+  if (w === known.w && h === known.h) return false;
   measuredSizes.set(snapshot, { w, h });
   return true;
 };

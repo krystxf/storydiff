@@ -7,9 +7,11 @@ import type { Item } from '../../../lib/model.ts';
 
 const ATTRIBUTE = 'data-storydiff-a11y';
 const STYLE_ID = 'storydiff-a11y-style';
+/** The same width on screen at any zoom: the stage puts its zoom on the frame's root (stores/viewport.ts). */
+const px = (n: number): string => `calc(${n}px / var(--storydiff-zoom, 1))`;
 const CSS =
-  `[${ATTRIBUTE}="all"]{outline:1px dashed rgba(229,72,77,.75)!important;outline-offset:2px!important}` +
-  `[${ATTRIBUTE}="active"]{outline:2px solid #e5484d!important;outline-offset:2px!important;background-color:rgba(229,72,77,.15)!important}`;
+  `[${ATTRIBUTE}="all"]{outline:${px(1)} dashed rgba(229,72,77,.75)!important;outline-offset:${px(2)}!important}` +
+  `[${ATTRIBUTE}="active"]{outline:${px(2)} solid #e5484d!important;outline-offset:${px(2)}!important;background-color:rgba(229,72,77,.15)!important}`;
 
 type SelectorPart = { before: string; text: string };
 

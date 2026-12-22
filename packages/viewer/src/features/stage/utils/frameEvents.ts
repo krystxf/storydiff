@@ -1,0 +1,75 @@
+// A rendered snapshot's frame is a document of its own: same origin, no script, but its events stay
+// in it. A click there gives it the keyboard, so the page listens in it and passes on what is the
+// page's: the keys (to the stage, as if it had the focus); Ctrl or ⌘ with the wheel (a trackpad's
+// pinch), which zooms the story rather than the page; and a finger, after which the frames let the
+// next touches through to the stage. And a snapshot is a picture of a story: its links and forms go
+// nowhere (the sandbox lets a frame navigate itself, to any page).
+// NOTE: imperative DOM listeners on another document, added once its frame has loaded.
+import { viewport } from '../../../stores/viewport.ts';
+
+/** Whether an element of the story matches a selector. (Its elements are of another window, so instanceof
+ *  Element does not apply.) */
+const isMatching = (target: EventTarget | null, selector: string): boolean =>
+  !!target && 'closest' in target && typeof target.closest === 'function' && !!target.closest(selector);
+
+/** A text field inside the story: what is typed there stays there. */
+const isTypingIn = (target: EventTarget | null): boolean =>
+  isMatching(target, 'input:not([type="range"]), textarea, [contenteditable]:not([contenteditable="false"])');
+
+/** What would take the frame to another page: a link, a form's submit button, Enter in a form's field.
+ *  (The sandbox already refuses to send a form, but says so in the console.) */
+const LEAVING_CLICK = 'a[href], area[href], button:not([type]), button[type="submit"], input[type="submit"], input[type="image"]';
+const stopLeavingClick = (event: MouseEvent): void => {
+  if (isMatching(event.target, LEAVING_CLICK)) event.preventDefault();
+};
+const stopLeavingEnter = (event: KeyboardEvent): void => {
+  if (event.key === 'Enter' && isMatching(event.target, 'form input')) event.preventDefault();
+};
+
+/** Listen in a snapshot frame's document for what belongs to the page. */
+export const listenInFrame = (frame: HTMLIFrameElement): void => {
+  const doc = frame.contentDocument;
+  const stage = frame.closest<HTMLElement>('.stage');
+  if (!doc || !stage) return;
+
+  const passKey = (event: KeyboardEvent): void => {
+    if (isTypingIn(event.target)) return;
+    const { key, code, location, repeat, ctrlKey, shiftKey, altKey, metaKey } = event;
+    const copy = new KeyboardEvent(event.type, {
+      key,
+      code,
+      location,
+      repeat,
+      ctrlKey,
+      shiftKey,
+      altKey,
+      metaKey,
+      bubbles: true,
+      cancelable: true,
+    });
+    stage.dispatchEvent(copy);
+    // NOTE: a key the page used (Space to drag, the arrows) does nothing more in the story.
+    if (copy.defaultPrevented) event.preventDefault();
+  };
+  const passZoomWheel = (event: WheelEvent): void => {
+    if (!event.ctrlKey && !event.metaKey) return;
+    event.preventDefault();
+    // NOTE: the frame is scaled with the story: a point in it is that far into its box on the page.
+    const box = frame.getBoundingClientRect();
+    const scale = box.width / (frame.offsetWidth || 1);
+    const { deltaX, deltaY, deltaMode, ctrlKey, metaKey, shiftKey, altKey } = event;
+    const [clientX, clientY] = [box.left + event.clientX * scale, box.top + event.clientY * scale];
+    const init = { deltaX, deltaY, deltaMode, ctrlKey, metaKey, shiftKey, altKey, clientX, clientY, bubbles: true, cancelable: true };
+    frame.dispatchEvent(new WheelEvent('wheel', init));
+  };
+
+  // NOTE: a finger on the story: from the next touch on, the frames let it through to the stage.
+  const notePointer = (event: PointerEvent): void => viewport.notePointer(event.pointerType);
+
+  doc.addEventListener('pointerdown', notePointer, true);
+  doc.addEventListener('wheel', passZoomWheel, { passive: false });
+  doc.addEventListener('keydown', passKey);
+  doc.addEventListener('keyup', passKey);
+  doc.addEventListener('click', stopLeavingClick, true);
+  doc.addEventListener('keydown', stopLeavingEnter, true);
+};

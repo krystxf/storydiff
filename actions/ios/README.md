@@ -2,7 +2,7 @@
 
 Visual regression for **SwiftUI** on an iOS simulator. You describe your views as stories in Swift. An XCTest renders every story in light and dark mode, for the PR and for its base commit, on the same simulator. The result is a **single, auto-updating PR comment** with before/after/diff images, and changed stories block the `storydiff-ios` status until someone approves them. No external services; works in private repos.
 
-This folder holds both halves: the `Storydiff` Swift package (stories, the capture test and an in-app story browser) and the GitHub Action that runs it, `krystxf/storydiff/actions/ios`. The package's manifest is the repository's root [`Package.swift`](../../Package.swift), because Swift Package Manager only reads one there.
+This folder holds both halves: the `Storydiff` Swift package (stories, the capture test and an in-app story browser) and the GitHub Action that runs it, `krystxf/storydiff/ios@v2`. The package's manifest is the repository's root [`Package.swift`](../../Package.swift), because Swift Package Manager only reads one there.
 
 It is the SwiftUI member of the storydiff family. The [web action](../../README.md) does the same for web Storybook, [`actions/android`](../android) for Jetpack Compose and [`actions/react-native`](../react-native) for React Native Storybook. They all use the same comment, approval syntax and diffing, and can run in one repo because each reports under its own name (`storydiff`, `storydiff-ios`, `storydiff-android`, `storydiff-rn`).
 
@@ -61,11 +61,7 @@ It is the SwiftUI member of the storydiff family. The [web action](../../README.
      issue_comment:
        types: [created, edited, deleted]
 
-   permissions:
-     contents: read        # check out the PR and its base commit
-     actions: read         # read reports back for approval checks
-     pull-requests: write  # upsert the sticky comment
-     statuses: write       # set the storydiff-ios status
+   permissions: {} # none by default: each job lists what it needs
 
    concurrency:
      group: storydiff-ios-${{ github.event.pull_request.number || github.event.issue.number }}
@@ -77,14 +73,18 @@ It is the SwiftUI member of the storydiff family. The [web action](../../README.
        if: github.event_name == 'pull_request'
        runs-on: xcode-27
        timeout-minutes: 60
+       permissions:
+         contents: read  # check out the PR and its base commit
+         statuses: write # show progress in the storydiff-ios status
        steps:
          - uses: actions/checkout@v7
            with:
              fetch-depth: 0 # needed to capture the base commit
+             persist-credentials: false # nothing pushes: keep the token out of .git/config
          - uses: actions/setup-node@v4
            with:
              node-version: 24
-         - uses: krystxf/storydiff/actions/ios@v3
+         - uses: krystxf/storydiff/ios@v2
            with:
              mode: capture
              project: MyApp.xcodeproj
@@ -92,25 +92,33 @@ It is the SwiftUI member of the storydiff family. The [web action](../../README.
              test: MyAppTests/StorydiffTests
              device: iPhone 17
 
-     # The comment and status. Approval comments only re-run this job.
+     # The comment and status. Approval comments, and edits that take one out, only re-run this job.
      report:
        needs: capture
        if: >
          !cancelled() && (
            (github.event_name == 'pull_request' && needs.capture.result == 'success') ||
            (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
-            github.event.comment.user.type != 'Bot' && contains(github.event.comment.body, 'approve changes'))
+            github.event.comment.user.type != 'Bot' &&
+            (contains(github.event.comment.body, 'approve changes') ||
+             contains(github.event.changes.body.from, 'approve changes')))
          )
        runs-on: ubuntu-latest
+       permissions:
+         actions: read        # read reports back for approval checks
+         pull-requests: write # upsert the sticky comment
+         statuses: write      # set the storydiff-ios status
        steps:
          - uses: actions/setup-node@v4
            with:
              node-version: 24
-         - uses: krystxf/storydiff/actions/ios@v3
+         - uses: krystxf/storydiff/ios@v2
            with:
              mode: report
              attachment-token: ${{ secrets.STORYDIFF_ATTACHMENT_TOKEN }}
    ```
+
+   > **On main, coming in v3.** The action moves to `krystxf/storydiff/actions/ios`. To try `main`, use `krystxf/storydiff/actions/ios@main` in both jobs, pinned to a commit SHA rather than `@main` in a workflow you rely on: `main` changes with every merge. See [Upgrading](../../README.md#upgrading).
 
 6. Keep the workflow on the default branch, because GitHub runs `issue_comment` workflows from there.
 7. Optionally, require the **`storydiff-ios`** status in branch protection.
@@ -138,11 +146,16 @@ It is the SwiftUI member of the storydiff family. The [web action](../../README.
 
 ## Approving changes
 
-Repository owners, members and collaborators can comment, one line per item:
+Repository owners, members and collaborators can comment, one line per item. To approve every story of a component, give its title:
 
 ```text
-approve changes Components/HintRow            # every story of the component
-approve changes Components/HintRow › Default  # a single story
+approve changes Components/HintRow
+```
+
+To approve one story, give its title and name, with `›` (or `>`) between them:
+
+```text
+approve changes Components/HintRow › Default
 ```
 
 An approval covers both themes. Deleting the comment, or editing the line out, revokes the approval. Added and removed stories never block.

@@ -6,7 +6,8 @@
 // (added) and Legacy/Old (removed) changed in both themes, Switch/On in the dark theme only.
 // The JSON result, live stories and the review server are review-server.test.ts.
 //
-//   npm test        (needs Chromium: npx playwright install chromium)
+//   pnpm --filter storydiff-cli test
+//   (needs Chromium: cd packages/cli && pnpm exec playwright install chromium)
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';

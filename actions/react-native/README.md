@@ -2,7 +2,7 @@
 
 Visual regression for [React Native Storybook](https://storybookjs.github.io/react-native/docs/intro/) on **iOS and Android**. Every story is captured on an iOS simulator and an Android emulator, in light and dark mode. Each platform is compared with that platform's screenshots of the PR's base commit. The result is a **single, auto-updating PR comment** with before/after/diff images, and changed stories block the `storydiff-rn` status until someone approves them. No external services; works in private repos.
 
-The React Native member of the storydiff family, `krystxf/storydiff/actions/react-native`. The [web action](../../README.md) does the same for web Storybook, [`actions/ios`](../ios) for SwiftUI and [`actions/android`](../android) for Jetpack Compose. They can all run in one repo: they report under different names (`storydiff`, `storydiff-rn`, `storydiff-ios`, `storydiff-android`).
+The React Native member of the storydiff family, `krystxf/storydiff/react-native@v2`. The [web action](../../README.md) does the same for web Storybook, [`actions/ios`](../ios) for SwiftUI and [`actions/android`](../android) for Jetpack Compose. They can all run in one repo: they report under different names (`storydiff`, `storydiff-rn`, `storydiff-ios`, `storydiff-android`).
 
 ## Requirements
 
@@ -23,11 +23,7 @@ on:
   issue_comment:
     types: [created, edited, deleted]
 
-permissions:
-  contents: read        # check out the PR and its base commit
-  actions: read         # read reports back for approval checks
-  pull-requests: write  # upsert the sticky comment
-  statuses: write       # set the storydiff-rn status
+permissions: {} # none by default: each job lists what it needs
 
 concurrency:
   group: storydiff-rn-${{ github.event.pull_request.number || github.event.issue.number }}
@@ -48,39 +44,52 @@ jobs:
             runner: ubuntu-latest
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
+    permissions:
+      contents: read  # check out the PR and its base commit
+      statuses: write # show progress in the storydiff-rn status
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # needed to capture the base commit
+          persist-credentials: false # nothing pushes: keep the token out of .git/config
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
       - run: npm ci
-      - uses: krystxf/storydiff/actions/react-native@v3
+      - uses: krystxf/storydiff/react-native@v2
         with:
           mode: capture
           platform: ${{ matrix.platform }}
 
-  # One comment and status for both platforms. Approval comments only re-run this job.
+  # One comment and status for both platforms. Approval comments, and edits that take one out,
+  # only re-run this job (changes.body.from is a comment's text before an edit).
   report:
     needs: capture
     if: >
       !cancelled() && (
         (github.event_name == 'pull_request' && needs.capture.result == 'success') ||
         (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
-         github.event.comment.user.type != 'Bot' && contains(github.event.comment.body, 'approve changes'))
+         github.event.comment.user.type != 'Bot' &&
+         (contains(github.event.comment.body, 'approve changes') ||
+          contains(github.event.changes.body.from, 'approve changes')))
       )
     runs-on: ubuntu-latest
+    permissions:
+      actions: read        # read reports back for approval checks
+      pull-requests: write # upsert the sticky comment
+      statuses: write      # set the storydiff-rn status
     steps:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - uses: krystxf/storydiff/actions/react-native@v3
+      - uses: krystxf/storydiff/react-native@v2
         with:
           mode: report
           attachment-token: ${{ secrets.STORYDIFF_ATTACHMENT_TOKEN }}
 ```
+
+> **On main, coming in v3.** The action moves to `krystxf/storydiff/actions/react-native`. It also adds the [accessibility checks](#accessibility) and their `a11y` input. To try `main`, use `krystxf/storydiff/actions/react-native@main` in both jobs, pinned to a commit SHA rather than `@main` in a workflow you rely on: `main` changes with every merge. See [Upgrading](../../README.md#upgrading).
 
 3. Keep the workflow on the default branch, because GitHub runs `issue_comment` workflows from there.
 4. Optionally, require the **`storydiff-rn`** status in branch protection.
@@ -89,11 +98,16 @@ jobs:
 
 ## Approving changes
 
-Repository owners, members and collaborators can comment, one line per item:
+Repository owners, members and collaborators can comment, one line per item. To approve every story of a component, give its title:
 
 ```text
-approve changes Components/HintRow            # every story of the component
-approve changes Components/HintRow › Default  # a single story
+approve changes Components/HintRow
+```
+
+To approve one story, give its title and name, with `›` (or `>`) between them:
+
+```text
+approve changes Components/HintRow › Default
 ```
 
 An approval covers both platforms and both themes. Deleting the comment, or editing the line out, revokes the approval. Added and removed stories never block.
@@ -123,27 +137,29 @@ An approval covers both platforms and both themes. Deleting the comment, or edit
 
 ## Inputs
 
-| Input                  | Default                                                     | Description                                                                                                                                                                                              |
-| ---------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mode`                 | required                                                    | `capture` or `report`.                                                                                                                                                                                   |
-| `platform`             |                                                             | `capture`: `ios` or `android`.                                                                                                                                                                           |
-| `working-directory`    | `.`                                                         | `capture`: the Expo app's folder, relative to the repository root (for monorepos).                                                                                                                       |
-| `start-command`        | `npx expo start --<platform> --localhost --no-dev --minify` | `capture`: starts Metro in `working-directory` and opens the app on the device.                                                                                                                          |
-| `config-path`          | `.rnstorybook`                                              | `capture`: Storybook config folder, relative to `working-directory`. A commit without it records no stories.                                                                                             |
-| `ios-device`           | first iPhone on the newest runtime                          | `capture`: simulator name, e.g. `iPhone 16`.                                                                                                                                                             |
-| `android-api-level`    | `34`                                                        | `capture`: emulator API level.                                                                                                                                                                           |
-| `android-profile`      | `pixel_7`                                                   | `capture`: emulator hardware profile.                                                                                                                                                                    |
-| `themes`               | `light,dark`                                                | `capture`: device appearances to capture.                                                                                                                                                                |
-| `ws-port`              | `7007`                                                      | `capture`: Storybook channel server port.                                                                                                                                                                |
-| `ready-timeout`        | `600`                                                       | `capture`: seconds to wait for Metro and the app (includes installing Expo Go).                                                                                                                          |
-| `ignore-story-names`   | `All Variants`                                              | `capture`: comma-separated story-name substrings to skip.                                                                                                                                                |
-| `a11y`                 | `true`                                                      | `capture`: check every story for accessibility and list the issues in the comment (see [Accessibility](#accessibility)). Needs the decorator in the app. Never fails the check. Set `false` to turn off. |
-| `min-diff-pixels`      | `20`                                                        | `report`: ignore smaller diffs.                                                                                                                                                                          |
-| `pixelmatch-threshold` | `0.03`                                                      | `report`: per-pixel color tolerance (0–1, lower is stricter). Base and head come from the same device, so unchanged stories match exactly; storydiff's 0.1 would miss subtle color-token changes.        |
-| `attachment-token`     |                                                             | `report`: user PAT or OAuth token with push access, for image uploads.                                                                                                                                   |
-| `github-token`         | `${{ github.token }}`                                       | Comments, statuses, artifacts.                                                                                                                                                                           |
+| Input                  | Default                                                     | Description                                                                                                                                                                                                                         |
+| ---------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mode`                 | required                                                    | `capture` or `report`.                                                                                                                                                                                                              |
+| `platform`             |                                                             | `capture`: `ios` or `android`.                                                                                                                                                                                                      |
+| `working-directory`    | `.`                                                         | `capture`: the Expo app's folder, relative to the repository root (for monorepos).                                                                                                                                                  |
+| `start-command`        | `npx expo start --<platform> --localhost --no-dev --minify` | `capture`: starts Metro in `working-directory` and opens the app on the device.                                                                                                                                                     |
+| `config-path`          | `.rnstorybook`                                              | `capture`: Storybook config folder, relative to `working-directory`. A commit without it records no stories.                                                                                                                        |
+| `ios-device`           | first iPhone on the newest runtime                          | `capture`: simulator name, e.g. `iPhone 16`.                                                                                                                                                                                        |
+| `android-api-level`    | `34`                                                        | `capture`: emulator API level.                                                                                                                                                                                                      |
+| `android-profile`      | `pixel_7`                                                   | `capture`: emulator hardware profile.                                                                                                                                                                                               |
+| `themes`               | `light,dark`                                                | `capture`: device appearances to capture.                                                                                                                                                                                           |
+| `ws-port`              | `7007`                                                      | `capture`: Storybook channel server port.                                                                                                                                                                                           |
+| `ready-timeout`        | `600`                                                       | `capture`: seconds to wait for Metro and the app (includes installing Expo Go).                                                                                                                                                     |
+| `ignore-story-names`   | `All Variants`                                              | `capture`: comma-separated story-name substrings to skip.                                                                                                                                                                           |
+| `a11y`                 | `true`                                                      | **On main, coming in v3.** `capture`: check every story for accessibility and list the issues in the comment (see [Accessibility](#accessibility)). Needs the decorator in the app. Never fails the check. Set `false` to turn off. |
+| `min-diff-pixels`      | `20`                                                        | `report`: ignore smaller diffs.                                                                                                                                                                                                     |
+| `pixelmatch-threshold` | `0.03`                                                      | `report`: per-pixel color tolerance (0–1, lower is stricter). Base and head come from the same device, so unchanged stories match exactly; storydiff's 0.1 would miss subtle color-token changes.                                   |
+| `attachment-token`     |                                                             | `report`: user PAT or OAuth token with push access, for image uploads.                                                                                                                                                              |
+| `github-token`         | `${{ github.token }}`                                       | Comments, statuses, artifacts.                                                                                                                                                                                                      |
 
 ## Accessibility
+
+> **On main, coming in v3.** The action checks accessibility from `krystxf/storydiff/actions/react-native@main`; `@v2` does not. The decorator is in `storydiff-cli` on npm today, and the [CLI](../../README.md#react-native-stories) uses it on your machine.
 
 Each story is checked for text contrast (WCAG 1.4.3, colors measured in the screenshot), accessible
 names on pressable elements and images (WCAG 4.1.2, 1.1.1) and touch target size (WCAG 2.5.8, and
@@ -154,12 +170,15 @@ The app reports through a Storybook decorator, which needs `storydiff-cli` as a 
 ```tsx
 // .rnstorybook/preview.tsx
 import React from 'react';
+import type { Preview } from '@storybook/react-native';
 import { addons } from 'storybook/preview-api';
 import { storydiffA11y } from 'storydiff-cli/react-native';
 
 const preview: Preview = {
   decorators: [/* yours, */ storydiffA11y({ React, getChannel: () => addons.getChannel() })],
 };
+
+export default preview;
 ```
 
 The PR comment then gets a line with the number of issues and how many are new, and lists them per
@@ -173,8 +192,18 @@ the comment has no accessibility line, and the capture log says why.
 
 - **iOS runner:** `macos-15-intel` is used because hosted arm64 macOS runners often go unassigned for lack of capacity. Expo Go's simulator build is universal. Booting the simulator there can take about 10 minutes, so keep `timeout-minutes` generous.
 - **Expo Go on Android** relaunches its cached production bundle. Each pass clears Expo Go's data, so the base pass really runs the base code.
-- **Recovery:** Expo Go can fail to load the bundle or crash mid-capture. If no story renders within 180 s of opening, the app is reopened (at most 3 times). If a story stops rendering mid-capture, the app is reopened and that story retried (at most 3 times per pass). Every launch, including a reopen, happens in the first theme, so screenshots don't depend on whether a reopen happened. A failed capture uploads Metro logs, a screenshot of the device and Expo Go's crash logs.
+- **Recovery:** Expo Go can fail to load the bundle or crash mid-capture. If no story renders within 180 s of opening, the app is reopened (at most 3 times). If a story stops rendering mid-capture, the app is reopened and that story retried (at most 3 times per pass). Once those reopens are used up, the pass stops when 2 stories in a row don't render, instead of retrying each remaining story for about 20 s. Every launch, including a reopen, happens in the first theme, so screenshots don't depend on whether a reopen happened. A failed capture uploads Metro logs, a screenshot of the device and Expo Go's crash logs.
 - **Fork PRs** normally lack the secret and write permissions that publishing needs.
+
+### If the app crashes during capture
+
+The channel server answers "rendered" for a story as soon as Storybook in the app takes it, also when the screen shows Expo Go's "Something went wrong" page instead. So the capture also watches the screenshots. When 3 stories in a row get identical screenshots, it selects a story that looked different before them (or, at the start of a pass, a later story of another component) and checks that the screen changes. If it does, the stories just look alike. If it doesn't, the app has stopped rendering: it is reopened once and the stories since the last good one are captured again. If the screen is stuck a second time, the capture fails instead of reporting every story as changed:
+
+- the job fails, and the `storydiff-rn` status says that the app did not render the stories, which is not a visual change
+- the screen it was stuck on is saved as `stuck-screen.png`, in the `storydiff-rn-logs-…` artifact next to `metro.log`
+- no screenshots are uploaded, so no report or comment is made from them
+
+Re-run the job: a crash on a cold emulator is usually a one-off. If it happens again, the app's error is in `metro.log`. A Storybook of at most 3 stories that all look the same only gets a warning, since there's nothing else to compare. To turn the check off, set `STORYDIFF_SAME_SCREEN_CHECK: 'false'` in the capture job's `env`. The capture also warns when switching to dark mode changed no screenshot at all: either the switch didn't reach the app, or the app ignores the device appearance.
 
 ## Demo
 

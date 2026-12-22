@@ -9,15 +9,20 @@ Website, with a sample report to try: **<https://krystxf.github.io/storydiff/>**
 This repository holds the whole storydiff family. They share the comment, the approval syntax
 and the diffing, and each reports under its own status, so they can run side by side:
 
-| Action                                      | For                                                                | Status              | Docs                                           |
-| ------------------------------------------- | ------------------------------------------------------------------ | ------------------- | ---------------------------------------------- |
-| `krystxf/storydiff@v2`                      | Web Storybook, screenshotted in Chromium                           | `storydiff`         | this README                                    |
-| `krystxf/storydiff/actions/ios@v3`          | SwiftUI on an iOS simulator (with the `Storydiff` Swift package)   | `storydiff-ios`     | [`actions/ios`](actions/ios)                   |
-| `krystxf/storydiff/actions/android@v3`      | Jetpack Compose on an Android emulator (with the Kotlin libraries) | `storydiff-android` | [`actions/android`](actions/android)           |
-| `krystxf/storydiff/actions/react-native@v3` | React Native Storybook on iOS and Android                          | `storydiff-rn`      | [`actions/react-native`](actions/react-native) |
+| Action                              | For                                                                | Status              | Docs                                           |
+| ----------------------------------- | ------------------------------------------------------------------ | ------------------- | ---------------------------------------------- |
+| `krystxf/storydiff@v2`              | Web Storybook, screenshotted in Chromium                           | `storydiff`         | this README                                    |
+| `krystxf/storydiff/ios@v2`          | SwiftUI on an iOS simulator (with the `Storydiff` Swift package)   | `storydiff-ios`     | [`actions/ios`](actions/ios)                   |
+| `krystxf/storydiff/android@v2`      | Jetpack Compose on an Android emulator (with the Kotlin libraries) | `storydiff-android` | [`actions/android`](actions/android)           |
+| `krystxf/storydiff/react-native@v2` | React Native Storybook on iOS and Android                          | `storydiff-rn`      | [`actions/react-native`](actions/react-native) |
 
-> The native actions moved to `actions/` in v3: see [Upgrading](#upgrading) for the new `uses:`
-> lines.
+> **On main, coming in v3.** This mark is on what is only on `main` so far: `@v2` is the newest
+> release. To try it before the release, use `@main` in place of `@v2` (for a native action, also
+> `actions/ios` in place of `ios`, and so on). `main` changes with every merge, so in a workflow
+> you rely on, pin a commit instead (`krystxf/storydiff@<commit SHA>`).
+
+From v3 the native actions live in `actions/` of this repository (`krystxf/storydiff/actions/ios`
+and so on): see [Upgrading](#upgrading).
 
 > `krystxf/storydiff-ios` and `krystxf/storydiff-rn` moved here (since v2.5.0). To migrate,
 > replace `krystxf/storydiff-ios@v1` with `krystxf/storydiff/ios@v2` and
@@ -52,23 +57,27 @@ on:
   issue_comment:
     types: [created, edited, deleted]
 
-permissions:
-  contents: read       # check out and build both commits
-  actions: read        # retrieve reports for approval checks
-  pull-requests: write  # upsert the sticky comment
-  statuses: write       # set the blocking commit status
+permissions: {} # none by default: the job lists what it needs
 
 jobs:
   storydiff:
+    # changes.body.from is a comment's text before an edit, so editing an approval out re-checks too.
     if: >
       github.event_name == 'pull_request' ||
       (github.event.issue.pull_request && github.event.comment.user.type != 'Bot' &&
-       contains(github.event.comment.body, 'approve changes'))
+       (contains(github.event.comment.body, 'approve changes') ||
+        contains(github.event.changes.body.from, 'approve changes')))
     runs-on: ubuntu-latest
+    permissions:
+      contents: read       # check out and build both commits
+      actions: read        # retrieve reports for approval checks
+      pull-requests: write # upsert the sticky comment
+      statuses: write      # set the blocking commit status
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0           # needed to build the base commit
+          fetch-depth: 0              # needed to build the base commit
+          persist-credentials: false  # nothing pushes: keep the token out of .git/config
       - uses: pnpm/action-setup@v4 # your toolchain (or setup-node alone for npm/yarn)
       - uses: actions/setup-node@v4
         with:
@@ -85,6 +94,12 @@ jobs:
 That's it. On each push the action screenshots every story (light + dark) for the PR and its
 base branch, diffs them, and posts/updates one comment. Visual **changes block** the PR until
 approved.
+
+> **On main, coming in v3.** The HTML report below and the [accessibility checks](#accessibility)
+> (the `a11y` input) are in the action on `main`, not in `@v2`: there, the comment and the status
+> are the whole result. To try them now, use `krystxf/storydiff@main` (pin a commit SHA rather than
+> `@main` in a workflow you rely on). The [CLI](#local-preview) makes the same report on your
+> machine today.
 
 Each run also uploads `storydiff-report.html` as a workflow artifact, linked from the report
 comment and the run summary. It is one self-contained file (it loads only the font of its
@@ -147,6 +162,7 @@ The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on
 | `--threshold <0-1>`           | `0.1`                 | Per-pixel color sensitivity.                                                                                                                                                                 |
 | `--out <dir>`                 | `.storydiff`          | Work and output directory.                                                                                                                                                                   |
 | `--base-install <cmd>`        | —                     | Install dependencies in the base checkout instead of reusing your `node_modules`.                                                                                                            |
+| `--no-a11y`                   |                       | Skip the accessibility checks: axe-core on the web, the `storydiffA11y` decorator's checks for React Native. See [Accessibility](#accessibility).                                            |
 | `--no-cache`                  |                       | Rebuild the base screenshots even if that commit was captured before.                                                                                                                        |
 | `--no-open`                   |                       | Do not open the report in the browser.                                                                                                                                                       |
 | `--fail-on-changes`           |                       | Exit with code 1 when stories changed.                                                                                                                                                       |
@@ -395,16 +411,24 @@ reasons are printed where the agent or you can read them. Skip a hook once with 
 
 ## Approving / revoking
 
-Comment on the PR (owner/member/collaborator only), one line per item:
+Comment on the PR (owner/member/collaborator only), one line per item. To approve every story of a component, give its title:
 
+```text
+approve changes UI/Button
 ```
-approve changes UI/Button            # every variant of the component
-approve changes UI/Button › Default  # a single story
+
+To approve one story, give its title and name, with `›` (or `>`) between them:
+
+```text
+approve changes UI/Button › Default
 ```
 
 Deleting (or editing out) an approval comment **revokes** it. Added/removed stories never block.
 
 ## Accessibility
+
+> **On main, coming in v3.** In the action, the checks run from `krystxf/storydiff@main`; `@v2`
+> does not run them. The CLI (`storydiff-cli` on npm) runs them today.
 
 Every story is also checked with [axe-core](https://github.com/dequelabs/axe-core), through `@axe-core/playwright`, with the same defaults as Storybook's a11y addon: the story's body without Storybook's own chrome, the `region` rule off (a component rarely has landmarks), and both violations and "needs review" results.
 
@@ -425,12 +449,15 @@ npm install --save-dev storydiff-cli     # so that Metro can bundle the decorato
 ```tsx
 // .rnstorybook/preview.tsx
 import React from 'react';
+import type { Preview } from '@storybook/react-native';
 import { addons } from 'storybook/preview-api';
 import { storydiffA11y } from 'storydiff-cli/react-native';
 
 const preview: Preview = {
   decorators: [/* yours, */ storydiffA11y({ React, getChannel: () => addons.getChannel() })],
 };
+
+export default preview;
 ```
 
 The decorator does nothing until storydiff asks; it imports nothing itself, so it works with
@@ -457,36 +484,57 @@ WebSocket).
 
 ## Inputs
 
-| Input                  | Default               | Description                                                                                             |
-| ---------------------- | --------------------- | ------------------------------------------------------------------------------------------------------- |
-| `build-command`        | `npx storybook build` | Builds Storybook into `static-dir` (run for head and base).                                             |
-| `static-dir`           | `storybook-static`    | Build output directory.                                                                                 |
-| `themes`               | `light,dark`          | Comma-separated Storybook themes (`globals=theme:<name>`).                                              |
-| `min-diff-pixels`      | `20`                  | Ignore diffs smaller than this many pixels.                                                             |
-| `pixelmatch-threshold` | `0.1`                 | Per-pixel color sensitivity (0–1).                                                                      |
-| `ignore-story-names`   | `All Variants`        | Comma-separated, case-insensitive story-name substrings to skip.                                        |
-| `a11y`                 | `true`                | Run accessibility checks on every story (see [Accessibility](#accessibility)). Set `false` to turn off. |
-| `attachment-token`     | required              | User PAT or OAuth token with repository push access for image uploads.                                  |
-| `github-token`         | `${{ github.token }}` | Token with `pull-requests`/`statuses` write, `actions` read.                                            |
+| Input                  | Default               | Description                                                                                                                        |
+| ---------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `build-command`        | `npx storybook build` | Builds Storybook into `static-dir` (run for head and base).                                                                        |
+| `static-dir`           | `storybook-static`    | Build output directory.                                                                                                            |
+| `themes`               | `light,dark`          | Comma-separated Storybook themes (`globals=theme:<name>`).                                                                         |
+| `min-diff-pixels`      | `20`                  | Ignore diffs smaller than this many pixels.                                                                                        |
+| `pixelmatch-threshold` | `0.1`                 | Per-pixel color sensitivity (0–1).                                                                                                 |
+| `ignore-story-names`   | `All Variants`        | Comma-separated, case-insensitive story-name substrings to skip.                                                                   |
+| `a11y`                 | `true`                | **On main, coming in v3.** Run accessibility checks on every story (see [Accessibility](#accessibility)). Set `false` to turn off. |
+| `attachment-token`     | required              | User PAT or OAuth token with repository push access for image uploads.                                                             |
+| `github-token`         | `${{ github.token }}` | Token with `pull-requests`/`statuses` write, `actions` read.                                                                       |
 
 ## Upgrading
 
 ### From v2: the native actions moved to `actions/`
 
+> **On main, coming in v3.** v3 is not released yet, so this section describes `main`. Until v3,
+> keep `@v2`, or try `main` with `krystxf/storydiff/actions/ios@main` and so on (pin a commit SHA
+> rather than `@main` in a workflow you rely on).
+
 From v3, the iOS, Android and React Native actions live in `actions/` of this repository, so
 their addresses gain `actions/`. Change the `uses:` lines of your workflows:
 
-| Action          | v2                                        | v3                                                |
-| --------------- | ----------------------------------------- | ------------------------------------------------- |
-| SwiftUI         | `uses: krystxf/storydiff/ios@v2`          | `uses: krystxf/storydiff/actions/ios@v3`          |
-| Jetpack Compose | `uses: krystxf/storydiff/android@v2`      | `uses: krystxf/storydiff/actions/android@v3`      |
-| React Native    | `uses: krystxf/storydiff/react-native@v2` | `uses: krystxf/storydiff/actions/react-native@v3` |
+| Action          | v2 and older                               | v3 and later                                       |
+| --------------- | ------------------------------------------ | -------------------------------------------------- |
+| SwiftUI         | `krystxf/storydiff/ios`, at `@v2`          | `krystxf/storydiff/actions/ios`, at `@v3`          |
+| Jetpack Compose | `krystxf/storydiff/android`, at `@v2`      | `krystxf/storydiff/actions/android`, at `@v3`      |
+| React Native    | `krystxf/storydiff/react-native`, at `@v2` | `krystxf/storydiff/actions/react-native`, at `@v3` |
 
 `@v2` keeps working on the old layout: the `v2` tags stay on the commits where the actions were
 at `ios/`, `android/` and `react-native/`, so existing workflows run as they did, without the
-changes of v3. Inputs, statuses, artifacts and approval comments are the same in v3. The web
-action (`krystxf/storydiff@…`), the Swift package's URL and the JitPack coordinates do not change;
-to get v3 of the Swift package, allow 3.x in its dependency rule.
+changes of v3. Inputs, statuses, artifacts and approval comments carry over to v3, which adds:
+
+- the HTML report artifact of the web action, linked from its comment;
+- accessibility checks, with an `a11y` input, in the web and React Native actions.
+
+The web action (`krystxf/storydiff`), the Swift package's URL and the JitPack coordinates do not
+change. To get v3 of the Swift package, allow 3.x in its dependency rule (Xcode's "Up to Next
+Major Version" from 2.5.0 stops before 3.0.0); for the Kotlin libraries, use a v3 tag.
+
+## Privacy
+
+storydiff has no service of its own and sends nothing to one. The action talks only to GitHub:
+it uploads the screenshots as pull request attachments, posts the comment and the status, and
+keeps the reports as workflow artifacts. The CLI uploads nothing; its first run downloads
+Chromium.
+
+The HTML report, like this project's website, loads one font from Google Fonts, for the
+"storydiff" wordmark: opening it sends a request to `fonts.googleapis.com` and
+`fonts.gstatic.com`, which see your IP address and browser but nothing of the report. Offline, or
+with those addresses blocked, the report works the same with a fallback font.
 
 ## Requirements & notes
 
@@ -552,8 +600,11 @@ The tests in [`packages/cli/__tests__/`](packages/cli/__tests__) build a small f
 solid-color components, so the expected screenshots and pixel counts are exact on every OS.
 
 On pull requests, the `Action self-test` workflow also runs the web action itself (`uses: ./`)
-on that React Storybook and checks the comment, the status and the uploads it produced. It
-needs a `STORYDIFF_ATTACHMENT_TOKEN` secret in this repository and is skipped without one.
+on that React Storybook and checks the comment, the status, the HTML report and the uploads it
+produced. Uploading images as attachments needs a `STORYDIFF_ATTACHMENT_TOKEN` secret in this
+repository; without one, a stand-in for `gh` (`packages/cli/__tests__/action/gh-stub.sh`) posts
+the upload comment without the images, which get placeholder addresses, and the rest of the
+action runs for real. It is skipped on pull requests from forks.
 
 The website's home page embeds a sample report. `pnpm site:build` makes it by running the
 real scripts on `packages/cli/__tests__/react`, so it needs Chromium too.
@@ -566,3 +617,7 @@ for before/after/diff comparisons and comment-based approvals.
 [storydiff-demo](https://github.com/krystxf/storydiff-demo) runs all four actions: on a
 Next.js app (`apps/web`), an Expo app (`apps/native`), a SwiftUI app (`apps/ios`) and a
 Compose app (`apps/android`).
+
+## License
+
+[MIT](LICENSE).

@@ -1,7 +1,7 @@
 // The React Native flow end to end, on a real iOS simulator with a real Expo app. Opt-in, and not
 // part of the required CI jobs: it needs macOS with Xcode, an iPhone simulator, and an app.
 //
-//   STORYDIFF_RN_APP=/path/to/expo-app npm run test:native -w storydiff-cli
+//   STORYDIFF_RN_APP=/path/to/expo-app pnpm --filter storydiff-cli run test:native
 //
 // STORYDIFF_RN_APP is the folder of an Expo app with .rnstorybook, inside a git repository, with its
 // dependencies installed. STORYDIFF_RN_DEVICE names the simulator (default: the CLI's own choice).

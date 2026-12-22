@@ -124,7 +124,7 @@ async function prepareEmulator(): Promise<string> {
 async function installExpoGo(serial: string, adb: (...a: string[]) => string): Promise<void> {
   const expoVersion = JSON.parse(fs.readFileSync(path.resolve(appDir, 'node_modules/expo/package.json'), 'utf8')).version as string;
   const sdk = `${expoVersion.split('.')[0]}.0.0`;
-  const res = await fetch('https://api.expo.dev/v2/versions/latest');
+  const res = await fetch('https://api.expo.dev/v2/versions/latest', { signal: AbortSignal.timeout(30_000) });
   if (!res.ok) throw new Error(`Cannot read Expo versions: ${res.status}`);
   const { data } = (await res.json()) as {
     data: { sdkVersions: Record<string, { androidClientUrl?: string; androidClientVersion?: string }> };
@@ -139,7 +139,8 @@ async function installExpoGo(serial: string, adb: (...a: string[]) => string): P
   }
   log(`Installing Expo Go ${entry.androidClientVersion} for SDK ${sdk}…`);
   const apk = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'expo-go-')), 'expo-go.apk');
-  const download = await fetch(entry.androidClientUrl);
+  // About 100 MB: a download that takes longer than 10 minutes is stuck.
+  const download = await fetch(entry.androidClientUrl, { signal: AbortSignal.timeout(10 * 60_000) });
   if (!download.ok) throw new Error(`Cannot download Expo Go: ${download.status}`);
   fs.writeFileSync(apk, Buffer.from(await download.arrayBuffer()));
   adb('-s', serial, 'install', '-r', '-g', apk);

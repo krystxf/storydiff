@@ -10,11 +10,12 @@ import { getModel, setFilterByName } from '../../../stores/viewer.ts';
 const formatTip = (status: DiffStatus, isChosen: boolean): string =>
   isChosen ? 'Show all stories' : `Show only ${STATUS_LABEL[status].toLowerCase()} stories`;
 
-/** The tally is the summary and the filter. Each block is as wide as its share of the stories; the chosen one
+/** The tally is the summary and the filter: the stories by result (a story's worst theme's, as its row shows).
+ *  Each block is as wide as its share of the stories; the chosen one
  *  turns into a pill and its shape turns. One choice at a time, moved through with the arrow keys. */
 export const Tally = () => {
   const filter = useViewer((state) => state.filter);
-  const { count, items } = getModel();
+  const { count, storyCount } = getModel();
   const statuses = STATUSES.filter((status) => count[status] > 0);
   const value = (STATUSES as readonly string[]).includes(filter) ? filter : '';
 
@@ -35,7 +36,7 @@ export const Tally = () => {
           <ToggleGroup.Item
             value={status}
             data-status={status}
-            style={{ '--share': String(Math.max(count[status] / items.length, 0.12)) } as CSSProperties}
+            style={{ '--share': String(Math.max(count[status] / storyCount, 0.12)) } as CSSProperties}
           >
             <Shape status={status} />
             <span className="count">{formatNumber(count[status])}</span>

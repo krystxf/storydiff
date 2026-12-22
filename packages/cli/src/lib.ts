@@ -1,4 +1,6 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 
@@ -105,6 +107,18 @@ export type CaptureDevice = {
   scale: number;
 };
 
+/** A story (in one theme) whose capture failed on one side or both: it cannot be compared. */
+export type CaptureError = {
+  key: string;
+  id: string;
+  title: string;
+  name: string;
+  theme: string;
+  side: 'base' | 'head' | 'both';
+  /** Why (the head's reason when both failed). */
+  error: string;
+};
+
 export type Report = {
   /** What was captured: a web Storybook in Chromium (also when absent) or React Native stories on a simulator. */
   platform?: 'web' | 'react-native';
@@ -117,6 +131,8 @@ export type Report = {
   /** Why the stories have no accessibility results (a React Native run that could not check them). */
   a11yNote?: string;
   items: ReportItem[];
+  /** Stories that could not be captured, kept out of items and totals (absent when there are none). */
+  errors?: CaptureError[];
   minPixels: number;
   threshold: number;
 };
@@ -184,10 +200,185 @@ export function pad(src: PNG, w: number, h: number, fill: [number, number, numbe
   return out;
 }
 
+/**
+ * The smallest number of differing pixels that counts as a change. Empty or unset (an action input
+ * left blank) is the default; anything else must be a whole number, 0 or more. Throws otherwise:
+ * NaN would make every story "unchanged".
+ */
+export function minDiffPixelsOf(raw: string | undefined, name = 'min-diff-pixels', fallback = 20): number {
+  const value = (raw ?? '').trim();
+  if (!value) return fallback;
+  if (!/^\d+$/.test(value)) throw new Error(`${name} must be a whole number of pixels, 0 or more (got ${JSON.stringify(raw)})`);
+  return Number(value);
+}
+
+/** pixelmatch's per-pixel color threshold, from 0 to 1. Empty or unset is the default; throws for anything else. */
+export function thresholdOf(raw: string | undefined, name = 'pixelmatch-threshold', fallback = 0.1): number {
+  const value = (raw ?? '').trim();
+  if (!value) return fallback;
+  const n = /^(\d+(\.\d*)?|\.\d+)$/.test(value) ? Number(value) : NaN;
+  if (!(n >= 0 && n <= 1)) throw new Error(`${name} must be a number from 0 to 1 (got ${JSON.stringify(raw)})`);
+  return n;
+}
+
+/**
+ * Why a comma-separated list of themes cannot be used, or null. A theme name goes into file names
+ * and report keys as it is, and the report groups a story's themes by that key: letters, digits,
+ * `-` and `_` only.
+ */
+export function themesProblem(list: string): string | null {
+  const themes = list
+    .split(',')
+    .map((t) => t.trim())
+    .filter(Boolean);
+  if (!themes.length) return 'themes needs at least one theme name';
+  const bad = themes.find((t) => !/^[A-Za-z0-9_-]+$/.test(t));
+  if (bad === undefined) return null;
+  return `theme ${JSON.stringify(bad)} cannot be used: a theme name has letters, digits, - and _ only (for example ${bad.replace(/[^A-Za-z0-9_-]+/g, '-')})`;
+}
+
+/** Directories named node_modules in the repo, outside other node_modules, relative to `root`. */
+function findNodeModules(root: string, rel = '', depth = 0): string[] {
+  const found: string[] = [];
+  for (const e of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
+    if (!e.isDirectory() && !e.isSymbolicLink()) continue;
+    const p = path.join(rel, e.name);
+    if (e.name === 'node_modules') found.push(p);
+    else if (e.isDirectory() && !e.name.startsWith('.') && depth < 4) found.push(...findNodeModules(root, p, depth + 1));
+  }
+  return found;
+}
+
+/** A link to a folder or a file; on Windows a junction for a folder, and a copy of a file where a file link is not allowed. */
+function link(target: string, at: string): void {
+  let isDir = false;
+  try {
+    isDir = fs.statSync(target).isDirectory();
+  } catch {
+    // a dangling link stays one
+  }
+  try {
+    fs.symlinkSync(target, at, isDir ? 'junction' : 'file');
+  } catch (e) {
+    if (isDir || process.platform !== 'win32') throw e;
+    fs.copyFileSync(target, at);
+  }
+}
+
+export type LinkedDependencies = {
+  /** Workspace packages (repository paths) that the base checkout's node_modules link to in the checkout. */
+  workspace: string[];
+  /** Workspace packages linked in the working tree that the base commit does not have. */
+  missing: string[];
+  /** Workspace packages whose entry point (main or module) is in the working tree but not in the
+   *  checkout: built files, which the base build will not find. */
+  unbuilt: { dir: string; entry: string }[];
+};
+
+/**
+ * Give `tree` (a checkout of another commit of the repository at `repo`) the dependencies
+ * installed in `repo`, without installing anything. Linking each node_modules folder as a whole
+ * would also link the workspace packages in it (node_modules/@acme/ui -> ../../packages/ui) to the
+ * working tree's sources, and the base would be built from them. So each node_modules folder of
+ * the repository becomes a folder of links to the entries of the installed one (scopes and .bin
+ * one level down), and an entry whose real path is a workspace package (in the repository, outside
+ * every node_modules) links to that package in `tree` instead. Only links to the installed
+ * packages are made: thousands of entries take well under a second. Works for npm, yarn
+ * (node_modules) and pnpm workspaces, whose node_modules/.pnpm store is linked as it is.
+ */
+export function linkDependencies(repo: string, tree: string): LinkedDependencies {
+  const repoReal = fs.realpathSync(repo);
+  const result: LinkedDependencies = { workspace: [], missing: [], unbuilt: [] };
+  /** The repository path of a workspace package, for the real path of an installed entry; null for anything else. */
+  const workspacePackage = (real: string): string | null => {
+    const rel = path.relative(repoReal, real);
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel) || rel.split(path.sep).includes('node_modules')) return null;
+    return rel;
+  };
+  const linkEntry = (from: string, to: string, entry: fs.Dirent): void => {
+    const source = path.join(from, entry.name);
+    const at = path.join(to, entry.name);
+    if (entry.isSymbolicLink()) {
+      let real: string | null = null;
+      try {
+        real = fs.realpathSync(source);
+      } catch {
+        // dangling: linked as it is below
+      }
+      const pkg = real && workspacePackage(real);
+      if (pkg) {
+        const inTree = path.join(tree, pkg);
+        if (fs.existsSync(inTree)) {
+          link(inTree, at);
+          if (!fs.statSync(real!).isDirectory()) return; // a bin of the package (npm links them)
+          if (!result.workspace.includes(pkg)) result.workspace.push(pkg);
+          for (const field of ['main', 'module']) {
+            const entryFile = readPackageField(path.join(real!, 'package.json'), field);
+            if (
+              entryFile &&
+              fs.existsSync(path.join(real!, entryFile)) &&
+              !fs.existsSync(path.join(inTree, entryFile)) &&
+              !result.unbuilt.some((u) => u.dir === pkg)
+            ) {
+              result.unbuilt.push({ dir: pkg, entry: entryFile });
+            }
+          }
+        } else if (fs.statSync(real!).isDirectory() && !result.missing.includes(pkg)) result.missing.push(pkg);
+        return;
+      }
+    } else if (path.basename(from) === '.bin' && entry.isFile()) {
+      // pnpm's bin scripts find their package relative to where they are: from a copy, a
+      // workspace package's bin runs the checkout's (and any other runs the installed one).
+      fs.copyFileSync(source, at);
+      return;
+    }
+    link(source, at);
+  };
+  for (const nm of findNodeModules(repo)) {
+    const from = path.join(repo, nm);
+    const to = path.join(tree, nm);
+    // A folder the base commit does not have, or a node_modules it has itself.
+    if (!fs.existsSync(path.dirname(to)) || fs.lstatSync(to, { throwIfNoEntry: false })) continue;
+    fs.mkdirSync(to);
+    for (const entry of fs.readdirSync(from, { withFileTypes: true })) {
+      if (entry.isDirectory() && (entry.name.startsWith('@') || entry.name === '.bin')) {
+        fs.mkdirSync(path.join(to, entry.name));
+        for (const inner of fs.readdirSync(path.join(from, entry.name), { withFileTypes: true })) {
+          linkEntry(path.join(from, entry.name), path.join(to, entry.name), inner);
+        }
+      } else linkEntry(from, to, entry);
+    }
+  }
+  return result;
+}
+
+function readPackageField(file: string, field: string): string | null {
+  try {
+    const value = readJson<Record<string, unknown>>(file)[field];
+    return typeof value === 'string' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Filesystem/URL-safe slug. */
 export function safe(s: string): string {
   return String(s).replace(/[^a-zA-Z0-9._-]/g, '-');
 }
+
+/**
+ * A story id as file names and report keys carry it. safe() alone maps every other character to
+ * `-`, so `ボタン--primary` and `カード--primary` would both be `-----primary` and overwrite each
+ * other: an id that safe() changes gets a short hash of itself. Ids that are safe already (what
+ * Storybook makes of ASCII titles) stay as they are, so their caches and approvals stay valid.
+ */
+export function safeId(id: string): string {
+  const slug = safe(id);
+  return slug === id ? slug : `${slug}_${crypto.createHash('sha256').update(id).digest('hex').slice(0, 8)}`;
+}
+
+/** The report key of a story in one theme: `<safeId>__<theme>` (the report groups themes by that suffix). */
+export const storyKey = (id: string, theme: string): string => `${safeId(id)}__${safe(theme)}`;
 
 export function parseArgs(argv: string[]): Record<string, string | boolean> {
   const a: Record<string, string | boolean> = {};
@@ -204,4 +395,60 @@ export function parseArgs(argv: string[]): Record<string, string | boolean> {
     }
   }
   return a;
+}
+
+const MIME: Record<string, string> = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.mjs': 'text/javascript',
+  '.css': 'text/css',
+  '.json': 'application/json',
+  '.map': 'application/json',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
+  '.txt': 'text/plain',
+};
+
+/** Serve a built Storybook on a free port of 127.0.0.1, at the root (its files use absolute URLs too). */
+export function serveStatic(root: string): Promise<http.Server> {
+  // The real path, so that a symlink inside the build cannot lead out of it.
+  const resolvedRoot = fs.realpathSync(path.resolve(root));
+  // root + separator: a bare prefix would also let in a sibling such as storybook-static-old.
+  const inside = (f: string): boolean =>
+    f === resolvedRoot || f.startsWith(resolvedRoot.endsWith(path.sep) ? resolvedRoot : resolvedRoot + path.sep);
+  return new Promise((resolve) => {
+    const server = http.createServer((req, res) => {
+      try {
+        let p = decodeURIComponent((req.url ?? '/').split('?')[0]);
+        if (p === '/' || p === '') p = '/index.html';
+        const file = path.join(resolvedRoot, p);
+        const real = fs.existsSync(file) ? fs.realpathSync(file) : file;
+        if (!inside(file) || !inside(real)) {
+          res.writeHead(403);
+          res.end();
+          return;
+        }
+        if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+          res.writeHead(404);
+          res.end('not found');
+          return;
+        }
+        res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream' });
+        fs.createReadStream(file).pipe(res);
+      } catch (e) {
+        res.writeHead(500);
+        res.end(String(e));
+      }
+    });
+    server.listen(0, '127.0.0.1', () => resolve(server));
+  });
 }

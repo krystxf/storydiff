@@ -1,7 +1,8 @@
 ---
-// A platform's logo in white on a blob of its brand color. The caller gives the size and spacing.
+// A platform's logo in white (or dark, on a light brand color) on a blob of its brand color. The
+// caller gives the size and spacing.
 import Shape from './Shape.astro';
-import { cutoutIcons, platformIcons, type PlatformSlug } from '../lib/icons';
+import { cutoutIcons, getGlyphColor, platformIcons, type PlatformSlug } from '../lib/icons';
 import type { ShapeName } from '../lib/shapes';
 
 type Props = {
@@ -13,6 +14,7 @@ type Props = {
 const { slug, shape, class: className } = Astro.props;
 const icon = platformIcons[slug];
 const isCutout = cutoutIcons.has(slug);
+const glyph = getGlyphColor(icon.hex);
 ---
 
 <Shape
@@ -24,11 +26,11 @@ const isCutout = cutoutIcons.has(slug);
 >
   {isCutout ? (
     <svg viewBox="0 0 24 24">
-      <rect x="1.5" y="1.5" width="21" height="21" rx="4" fill="#fff" />
+      <rect x="1.5" y="1.5" width="21" height="21" rx="4" fill={glyph} />
       <path d={icon.path} fill={`#${icon.hex}`} />
     </svg>
   ) : (
-    <svg viewBox="0 0 24 24" fill="#fff">
+    <svg viewBox="0 0 24 24" fill={glyph}>
       <path d={icon.path} />
     </svg>
   )}

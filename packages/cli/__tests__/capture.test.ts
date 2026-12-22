@@ -1,0 +1,167 @@
+// capture.ts and diff.ts on stories that the shared fixture does not have: ids that are not ASCII.
+//
+//   npm test        (needs Chromium: npx playwright install chromium)
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { describe, it } from 'node:test';
+import { readJson, readPng, safeId, storyKey, type ManifestEntry, type Report } from '../src/lib.ts';
+import { buildStorybook, ok, script, tempDir, type FixtureStory } from './helpers.ts';
+
+const tmp = tempDir('storydiff-capture-');
+const manifestOf = (dir: string): ManifestEntry[] => readJson<ManifestEntry[]>(path.join(dir, 'manifest.json'));
+const reportOf = (dir: string): Report => readJson<Report>(path.join(dir, 'report.json'));
+const corner = (file: string): number[] => [...readPng(file).data.subarray(0, 3)];
+
+describe('story ids that are not filename-safe', () => {
+  const STORIES: FixtureStory[] = [
+    { id: 'ボタン--primary', title: 'UI/ボタン', name: 'Primary', width: 100, height: 20, color: '#ff0000' },
+    { id: 'カード--primary', title: 'UI/カード', name: 'Primary', width: 100, height: 20, color: '#00ff00' },
+    { id: 'button--primary', title: 'UI/Button', name: 'Primary', width: 100, height: 20, color: '#0000ff' },
+  ];
+
+  it('keeps ids that are safe already, and tells apart the others', () => {
+    assert.equal(safeId('button--primary'), 'button--primary');
+    assert.equal(storyKey('button--primary', 'dark'), 'button--primary__dark');
+    assert.notEqual(safeId('ボタン--primary'), safeId('カード--primary'));
+    assert.equal(safeId('ボタン--primary'), safeId('ボタン--primary'));
+    assert.match(safeId('ボタン--primary'), /^-----primary_[0-9a-f]{8}$/);
+  });
+
+  it('captures each into a file of its own, and reports each under a key of its own', () => {
+    const dir = path.join(tmp, 'unicode');
+    buildStorybook(dir, STORIES);
+    const shots = path.join(dir, 'shots');
+    ok(script('capture.ts', ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--themes', 'light', '--no-a11y'], dir));
+    const manifest = manifestOf(shots);
+    assert.equal(new Set(manifest.map((m) => m.file)).size, 3);
+    assert.equal(manifest.find((m) => m.id === 'button--primary')!.file, 'button--primary__light.png');
+    const colors = Object.fromEntries(manifest.map((m) => [m.id, corner(path.join(shots, m.file!))]));
+    assert.deepEqual(colors, { 'ボタン--primary': [255, 0, 0], 'カード--primary': [0, 255, 0], 'button--primary': [0, 0, 255] });
+
+    const out = path.join(dir, 'out');
+    ok(script('diff.ts', ['--base', shots, '--head', shots, '--out', out], dir));
+    const report = reportOf(out);
+    assert.deepEqual(report.totals, { changed: 0, added: 0, removed: 0, unchanged: 3 });
+    const keys = report.items.map((i) => i.key);
+    assert.equal(new Set(keys).size, 3);
+    assert.ok(keys.includes('button--primary__light'));
+    // The report groups a story's themes by stripping `__<theme>` from its key.
+    assert.ok(report.items.every((i) => i.key === `${safeId(i.id)}__light`));
+  });
+});
+
+describe('a story that cannot be captured', () => {
+  const dir = path.join(tmp, 'broken');
+  const ok1: FixtureStory = { id: 'fine--story', title: 'UI/Fine', name: 'Story', width: 100, height: 20, color: '#ff0000' };
+  const flaky: FixtureStory = { id: 'flaky--story', title: 'UI/Flaky', name: 'Story', width: 100, height: 20, color: '#00ff00' };
+  /** Capture `stories` in light as `side`; the exit status is not checked (it is 1 when a story failed). */
+  const captureSide = (side: string, stories: FixtureStory[]): { status: number | null; shots: string } => {
+    buildStorybook(path.join(dir, side), stories);
+    const shots = path.join(dir, `shots-${side}`);
+    const r = script(
+      'capture.ts',
+      ['--static', path.join(dir, side, 'storybook-static'), '--out', shots, '--themes', 'light', '--no-a11y'],
+      dir,
+    );
+    return { status: r.status, shots };
+  };
+  const diff = (base: string, head: string, name: string): Report => {
+    const out = path.join(dir, `out-${name}`);
+    ok(script('diff.ts', ['--base', base, '--head', head, '--out', out], dir));
+    return reportOf(out);
+  };
+
+  it('is recorded with its error, and the others are captured', () => {
+    const { status, shots } = captureSide('broken', [ok1, { ...flaky, broken: true }]);
+    assert.equal(status, 1);
+    const manifest = manifestOf(shots);
+    assert.equal(manifest.find((m) => m.id === 'fine--story')!.file, 'fine--story__light.png');
+    const failed = manifest.find((m) => m.id === 'flaky--story')!;
+    assert.equal(failed.file, null);
+    assert.match(failed.error ?? '', /Content Security Policy/);
+  });
+
+  it('is an error in the report, never an added or removed story', () => {
+    const fine = captureSide('fine', [ok1, flaky]).shots;
+    const broken = path.join(dir, 'shots-broken');
+    for (const [base, head, side] of [
+      [broken, fine, 'base'],
+      [fine, broken, 'head'],
+      [broken, broken, 'both'],
+    ] as const) {
+      const report = diff(base, head, side);
+      assert.deepEqual(report.totals, { changed: 0, added: 0, removed: 0, unchanged: 1 }, side);
+      assert.deepEqual(
+        report.items.map((i) => i.id),
+        ['fine--story'],
+        side,
+      );
+      assert.equal(report.errors?.length, 1, side);
+      const [error] = report.errors;
+      assert.deepEqual(
+        { ...error, error: undefined },
+        {
+          key: 'flaky--story__light',
+          id: 'flaky--story',
+          title: 'UI/Flaky',
+          name: 'Story',
+          theme: 'light',
+          side,
+          error: undefined,
+        },
+      );
+      assert.match(error.error, /Content Security Policy/);
+    }
+    assert.equal(diff(fine, fine, 'none').errors, undefined);
+  });
+});
+
+describe('a story that renders outside its root', () => {
+  const dir = path.join(tmp, 'portal');
+  // A box in the root, and a dialog portalled to the body below it; the head recolors the dialog only.
+  const story: FixtureStory = { id: 'dialog--open', title: 'UI/Dialog', name: 'Open', width: 100, height: 20, color: '#ff0000' };
+  const plain: FixtureStory = { id: 'box--plain', title: 'UI/Box', name: 'Plain', width: 100, height: 20, color: '#00ff00' };
+  const shots = (side: string): string => path.join(dir, `shots-${side}`);
+  let report: Report;
+
+  it('is captured with what it portalled, in the screenshot and the snapshot', () => {
+    for (const [side, portal] of [
+      ['base', '#0000ff'],
+      ['head', '#ffaa00'],
+    ] as const) {
+      buildStorybook(path.join(dir, side), [{ ...story, portal }, plain]);
+      ok(
+        script(
+          'capture.ts',
+          ['--static', path.join(dir, side, 'storybook-static'), '--out', shots(side), '--themes', 'light', '--no-a11y'],
+          dir,
+        ),
+      );
+    }
+    const png = readPng(path.join(shots('base'), 'dialog--open__light.png'));
+    // From the top of the root to the bottom of the dialog (60 + 40px), at 2x; as wide as the root.
+    assert.deepEqual([png.width, png.height], [1280 * 2, 100 * 2]);
+    const at = (x: number, y: number): number[] => [...png.data.subarray((png.width * y + x) * 4, (png.width * y + x) * 4 + 3)];
+    assert.deepEqual(at(0, 0), [255, 0, 0]); // the box in the root
+    assert.deepEqual(at(2 * 320, 2 * 80), [0, 0, 255]); // the dialog
+    const snapshot = readJson<{ html: string; w: number; h: number }>(path.join(shots('base'), 'dialog--open__light.snapshot.json'));
+    assert.match(snapshot.html, /^<div id="storybook-root">.*<\/div><div><div style="position: ?fixed;[^"]*rgb\(0, 0, 255\)/s);
+    assert.deepEqual([snapshot.w, snapshot.h], [1280, 100]);
+
+    const out = path.join(dir, 'out');
+    ok(script('diff.ts', ['--base', shots('base'), '--head', shots('head'), '--out', out], dir));
+    report = reportOf(out);
+  });
+
+  it('is changed when only what it portalled changed', () => {
+    const dialog = report.items.find((i) => i.id === 'dialog--open')!;
+    assert.equal(dialog.status, 'changed');
+    assert.equal(dialog.diffPixels, 80 * 40 * 4);
+  });
+
+  it('leaves a story without a portal captured as before: its root alone', () => {
+    const png = readPng(path.join(shots('base'), 'box--plain__light.png'));
+    assert.deepEqual([png.width, png.height], [1280 * 2, 20 * 2]);
+    assert.equal(report.items.find((i) => i.id === 'box--plain')!.status, 'unchanged');
+  });
+});

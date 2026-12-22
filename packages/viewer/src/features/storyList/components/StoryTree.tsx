@@ -106,10 +106,15 @@ export const StoryTree = () => {
     if (id) setFocusedId(id);
   };
 
-  // NOTE: opening a story from elsewhere (J and K, the command menu, a link) scrolls its row into view.
+  // NOTE: opening a story from elsewhere (J and K, the command menu, a link) scrolls its row into view, and its
+  // row takes the Tab stop (and the focus, when the tree had it), so the arrows go on from there.
   useLayoutEffect(() => {
-    const row = listRef.current?.querySelector('.row[aria-current="true"]');
-    if (row && listRef.current) revealIn(listRef.current, row);
+    const list = listRef.current;
+    const row = list?.querySelector<HTMLElement>('.row[aria-current="true"]');
+    if (!row || !list) return;
+    revealIn(list, row);
+    setFocusedId(row.dataset.line ?? null);
+    if (list.contains(document.activeElement) && document.activeElement !== row) row.focus({ preventScroll: true });
   }, [tree.revealCount]);
 
   // NOTE: the crumbs scroll to the first story filed under a folder, with its heading at the top.

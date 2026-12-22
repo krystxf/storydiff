@@ -3,7 +3,7 @@
 // is a recording from Xcode 27.3 with the iOS 26.5 and 27.2 runtimes), the cache folder, the
 // options, and what the report and the HTML carry. Runs on Linux.
 //
-//   npm test
+//   pnpm --filter storydiff-cli test
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,7 +12,7 @@ import { PNG } from 'pngjs';
 import type { Report } from '../src/lib.ts';
 import { cachedExpoGo, expoSdk } from '../src/native/expo-go.ts';
 import { choosePlatform, detectPlatform } from '../src/native/platform.ts';
-import { DEFAULT_START_COMMAND, nativeOptions } from '../src/native/run.ts';
+import { completeCapture, DEFAULT_START_COMMAND, nativeCaptureFailure, nativeOptions } from '../src/native/run.ts';
 import { loadSimulators, sharedFile, type SimulatorsModule } from '../src/native/shared.ts';
 import { DEFAULT_DEVICE, nativeCacheName, resolveDevice, simulatorProblem, type SimctlDevices } from '../src/native/simulator.ts';
 import { fixtureRepo, ok, script, tempDir } from './helpers.ts';
@@ -281,6 +281,40 @@ describe('the React Native options', () => {
     assert.throws(() => nativeOptions({ 'ws-port': 'abc' }), /--ws-port needs a port number/);
     assert.throws(() => nativeOptions({ 'ws-port': '70000' }), /--ws-port needs a port number/);
     assert.throws(() => nativeOptions({ 'config-path': '../other' }), /--config-path must be a folder inside the app/);
+  });
+});
+
+describe('a React Native capture that failed', () => {
+  it("points at Metro's output", () => {
+    const out = project('capture-failed', { 'metro.log': '' });
+    assert.equal(
+      nativeCaptureFailure(out, 'your working tree'),
+      `Capturing your working tree on the simulator failed (see above). Metro's output is in ${path.join(out, 'metro.log')}`,
+    );
+  });
+
+  it('says when the app did not render the stories, and that this is no visual change', () => {
+    const out = project('capture-stuck', { 'metro.log': '', 'stuck-screen.png': '' });
+    assert.equal(
+      nativeCaptureFailure(out, '001d632'),
+      'The app did not render the stories of 001d632: the simulator showed the same screen from story to story (see above; ' +
+        `the screen is saved as ${path.join(out, 'stuck-screen.png')}). This is not a visual change, so there is no report. ` +
+        `Run storydiff again; if it happens again, look for the app's error in ${path.join(out, 'metro.log')}`,
+    );
+  });
+});
+
+describe('the cached base screenshots', () => {
+  const captured = { file: 'button--primary__light.png' };
+  it('are kept only from a capture that got every story', () => {
+    assert.equal(completeCapture({ exitedOk: true, manifest: [captured, captured] }), true);
+    assert.equal(completeCapture({ exitedOk: true, manifest: [] }), true, 'a base without stories');
+    assert.equal(
+      completeCapture({ exitedOk: true, manifest: [captured, { file: null }] }),
+      false,
+      'a story failed: it would show as added in every later run',
+    );
+    assert.equal(completeCapture({ exitedOk: false, manifest: [captured] }), false, 'the capture process failed');
   });
 });
 

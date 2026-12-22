@@ -44,6 +44,8 @@ const createViewport = () => {
   /** Side by side: wide stories stack one above the other. */
   let isSideBySide = false;
   let view: ZoomView = { label: '100%', canZoomIn: true, canZoomOut: false, isFitOffered: false };
+  /** The zoom the rendered frames were last told. */
+  let frameZoom = 0;
   const viewListeners = new Set<() => void>();
   const canvasListeners = new Set<() => void>();
   const frameListeners = new Set<() => void>();
@@ -115,6 +117,16 @@ const createViewport = () => {
     viewListeners.forEach((listener) => listener());
   };
 
+  /** The zoom, into the rendered snapshots' frames: what is drawn there at a constant width on screen (the
+   *  accessibility outlines, features/a11y/utils/outlines.ts) divides by it. A live story's frame is another
+   *  origin, out of reach. */
+  const setFrameZoom = (): void => {
+    frameZoom = zoom;
+    stage?.querySelectorAll<HTMLIFrameElement>('.canvas iframe:not(.live)').forEach((frame) => {
+      frame.contentDocument?.documentElement?.style.setProperty('--storydiff-zoom', String(zoom));
+    });
+  };
+
   /** Put the view on the DOM: the canvases' transform, the scrollbars, the swipe, the zoom label. */
   const apply = (): void => {
     if (!stage) return;
@@ -126,6 +138,7 @@ const createViewport = () => {
       el.style.setProperty('--zoom', String(zoom));
     });
     stage.classList.toggle('crisp', zoom >= 3);
+    if (zoom !== frameZoom) setFrameZoom();
     updateScrollbars();
     const divider = stage.querySelector<HTMLElement>('.divider');
     if (divider) {
@@ -189,7 +202,10 @@ const createViewport = () => {
       frameListeners.add(listener);
       return () => frameListeners.delete(listener);
     },
-    notifyFrameLoad: (): void => frameListeners.forEach((listener) => listener()),
+    notifyFrameLoad: (): void => {
+      setFrameZoom();
+      frameListeners.forEach((listener) => listener());
+    },
 
     setStage: (element: HTMLElement | null, { isSide }: { isSide: boolean }): void => {
       stage = element;
@@ -271,6 +287,12 @@ const createViewport = () => {
     /** Space held: the frames let the pointer through, so a rendered story can be dragged. */
     setSpaceHeld: (isHeld: boolean): void => {
       stage?.classList.toggle('panning', isHeld);
+    },
+    /** The pointer last used, anywhere on the page: while it is a finger, the frames let it through to the
+     *  stage (a touch screen with a fine pointer too, such as a laptop's, has no hover to keep). */
+    notePointer: (pointerType: string): void => {
+      const isTouch = pointerType === 'touch';
+      if (stage && stage.classList.contains('touch-input') !== isTouch) stage.classList.toggle('touch-input', isTouch);
     },
     isRendered: (): boolean => !!stage?.classList.contains('rendered'),
   };
