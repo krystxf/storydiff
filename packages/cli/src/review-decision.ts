@@ -23,7 +23,13 @@ type ChangedStory = {
 };
 
 export type ReviewComment = {
+  /** The author, as the REST API names them: it gives a bot's login with `[bot]`, GraphQL does not. */
   login: string;
+  /**
+   * Who last edited the comment; absent when nobody ever did. Everyone with write access can edit
+   * another person's comment, which keeps its author.
+   */
+  editor?: string;
   body: string;
   /** When the comment was written or last edited, in milliseconds. */
   editedAt: number;
@@ -82,7 +88,7 @@ type StoryDecision<C extends ReviewComment> = {
 export type Decision<C extends ReviewComment> = {
   status: 'success' | 'failure' | 'pending';
   stories: StoryDecision<C>[];
-  /** Comments whose review block cannot be read: they count for nothing. */
+  /** Comments whose review block counts for nothing: it cannot be read, or someone else edited it. */
   unreadable: { comment: C; reason: string }[];
 };
 
@@ -113,8 +119,11 @@ export function decide<C extends ReviewComment>({ stories, comments, codeowners,
   // The sort is stable: of two comments from the same second, the later in the list is the later one.
   for (const comment of comments.toSorted((a, b) => a.editedAt - b.editedAt)) {
     const result = read(comment.body);
-    if (result.kind === 'block') said.push(...result.block.stories.map((entry) => ({ comment, entry })));
-    else if (result.kind === 'unreadable') unreadable.push({ comment, reason: result.reason });
+    if (result.kind === 'none') continue;
+    if (loginKey(comment.editor ?? comment.login) !== loginKey(comment.login)) {
+      unreadable.push({ comment, reason: 'the comment was last edited by someone other than its author' });
+    } else if (result.kind === 'block') said.push(...result.block.stories.map((entry) => ({ comment, entry })));
+    else unreadable.push({ comment, reason: result.reason });
   }
 
   const decided = stories.map(({ key, look, file }): StoryDecision<C> => {

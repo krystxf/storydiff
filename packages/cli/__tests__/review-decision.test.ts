@@ -239,6 +239,25 @@ describe('the status', () => {
   });
 });
 
+describe('an edited comment', () => {
+  const [approval] = commentsOf([['ann', 'approved']]);
+  const on = (comment: ReviewComment) => decide({ stories: [button], comments: [comment], codeowners: undefined, writers });
+
+  it('counts when its author edited it', () => assert.equal(on({ ...approval, editor: 'Ann' }).status, 'success'));
+
+  it('counts for nothing when someone else did, and says so', () => {
+    const comment = { ...approval, editor: 'ben' };
+    const { status, stories, unreadable } = on(comment);
+    assert.equal(status, 'pending');
+    assert.deepEqual(stories[0].feedback, []);
+    assert.deepEqual(unreadable, [{ comment, reason: 'the comment was last edited by someone other than its author' }]);
+  });
+
+  it('is not mentioned when it is no review', () => {
+    assert.deepEqual(on({ ...approval, body: 'nice', editor: 'ben' }).unreadable, []);
+  });
+});
+
 describe('the discussion', () => {
   it('keeps everything said, oldest first, and marks what decides', () => {
     const { feedback } = decideOn([
