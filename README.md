@@ -534,6 +534,12 @@ pnpm report:dev     # the report viewer with hot reload, on the sample report (p
 pnpm site:dev       # the website at http://localhost:4321/storydiff/
 ```
 
+Prettier formats the repository with one configuration, in
+[`packages/prettier-config`](packages/prettier-config): `pnpm format` writes, `pnpm format:check`
+reports. The commit that first formatted everything is listed in `.git-blame-ignore-revs`; run
+`git config blame.ignoreRevsFile .git-blame-ignore-revs` once so that `git blame` skips it (GitHub
+does by itself).
+
 The report viewer is a React app in [`packages/viewer`](packages/viewer). Vite builds it into one
 script and one stylesheet in [`packages/cli/viewer/`](packages/cli/viewer), and
 `packages/cli/src/html-report.ts` inlines them, with the report's data, into one HTML file. The
