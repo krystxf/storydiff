@@ -8,6 +8,7 @@
 //      STORYDIFF_WS_PORT        Storybook channel server port (default 7007); Metro gets a free port
 //                         through RCT_METRO_PORT
 //      STORYDIFF_SCREENSHOT_MASK  iOS: `simctl io screenshot --mask` (ignored, alpha or black; default: simctl's)
+//      STORYDIFF_SCREEN_SCALE   screenshot pixels per point, for an accessibility check (see storyA11y)
 //      STORYDIFF_READY_TIMEOUT  seconds to wait for Metro + the app to come up (default 600)
 //      STORYDIFF_APP_URL        open the app on this URL once Metro listens ("{port}" is Metro's port),
 //                         for a start command that does not open it (the storydiff CLI: Expo CLI
@@ -32,7 +33,7 @@ import { promisify } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
 import {
   listStories, ensureDir, safe, parseArgs, isPlatform,
-  type ManifestEntry, type Platform, type StorybookIndex,
+  type ManifestEntry, type Platform, type Story, type StorybookIndex,
 } from '../../packages/native-core/scripts/lib.ts';
 import { parseThemes, THEMES } from '../../packages/native-core/scripts/capture-common.ts';
 import { adbExecutable } from '../../packages/native-core/scripts/android.ts';
@@ -331,7 +332,29 @@ async function storyScreenshot(previous: Buffer | null): Promise<Buffer> {
   return frame;
 }
 
-const manifest: ManifestEntry[] = [];
+/** What an accessibility check of the story on screen has to work with. */
+interface StoryOnScreen {
+  story: Story;
+  theme: string;
+  /** The PNG that was just saved for the story. */
+  screenshot: Buffer;
+  /** Screenshot pixels per point, when the caller knows it (STORYDIFF_SCREEN_SCALE). */
+  scale: number | undefined;
+  /** The Storybook channel server the app is connected to (http://127.0.0.1:<port>), to ask the app about the story. */
+  channel: string;
+}
+
+/**
+ * Accessibility results for the story on screen, in the shape the web capture saves
+ * (`{ violations, incomplete }`, see A11yResults in packages/cli/src/lib.ts); they go into the
+ * story's manifest entry as `a11y` and from there into the report. Nothing checks native stories
+ * yet: this is where a check plugs in.
+ */
+async function storyA11y(_on: StoryOnScreen): Promise<object | undefined> {
+  return undefined;
+}
+
+const manifest: (ManifestEntry & { a11y?: object })[] = [];
 let total = 0;
 
 /** Stop Metro and the app, and put the appearance back. */
@@ -435,7 +458,8 @@ try {
           const png = await storyScreenshot(previous);
           fs.writeFileSync(path.join(outDir, file), png);
           previous = png;
-          manifest.push({ ...entry, file });
+          const a11y = await storyA11y({ story, theme, screenshot: png, scale: Number(process.env.STORYDIFF_SCREEN_SCALE) || undefined, channel: server });
+          manifest.push({ ...entry, file, ...(a11y && { a11y }) });
         } catch (e) {
           console.error(`  ✗ ${story.id} [${platform}, ${theme}]: ${(e as Error).message}`);
           manifest.push({ ...entry, file: null, error: (e as Error).message });
