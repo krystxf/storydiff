@@ -87,6 +87,7 @@ const SnapshotFrame = ({ item, name, snapshot, srcDoc, opacity }: Props & { snap
     grow();
   };
   return (
+    // eslint-disable-next-line jsx-a11y-x/iframe-has-title -- hidden from assistive tech: the stage's label describes the screenshot.
     <iframe
       className={`layer-${name}`}
       sandbox="allow-same-origin"

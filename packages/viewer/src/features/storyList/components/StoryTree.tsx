@@ -135,6 +135,7 @@ export const StoryTree = () => {
   return (
     <nav className="list" id="list" aria-label="Story tree" ref={listRef}>
       {lines.length > 0 ? (
+        // eslint-disable-next-line jsx-a11y-x/interactive-supports-focus -- a tree takes focus through its items (roving tabindex), not itself.
         <div role="tree" aria-label="Stories" onKeyDown={handleKeyDown} onFocus={handleFocus}>
           {lines.map((line, n) => {
             const place = { lineId: ids[n], isTabbable: ids[n] === tabbableId, level: line.depth + 1, ...positions[n] };
