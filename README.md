@@ -566,3 +566,7 @@ for before/after/diff comparisons and comment-based approvals.
 [storydiff-demo](https://github.com/krystxf/storydiff-demo) runs all four actions: on a
 Next.js app (`apps/web`), an Expo app (`apps/native`), a SwiftUI app (`apps/ios`) and a
 Compose app (`apps/android`).
+
+## License
+
+[MIT](LICENSE).
