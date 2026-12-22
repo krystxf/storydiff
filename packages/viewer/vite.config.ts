@@ -1,16 +1,19 @@
 // Builds the viewer into what packages/cli inlines into every report: one script (viewer.js), one
 // stylesheet (viewer.css) and the page around them (report.html, with __TITLE__, __CSS__, __JS__ and
 // __DATA__ to fill), and the licences of the packages bundled in them (THIRD-PARTY-NOTICES.txt). No chunks, no hashes, no assets of its own: the output is the same on every
-// machine, so the copy committed in packages/cli/viewer can be checked against a fresh build.
+// machine. It goes to packages/cli/viewer-dist, which is not in git.
+
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
+
 import ui from '../ui/package.json' with { type: 'json' };
 
-const OUT_DIR = path.resolve(import.meta.dirname, '..', 'cli', 'viewer');
+const OUT_DIR = path.resolve(import.meta.dirname, '..', 'cli', 'viewer-dist');
 const SHELL = path.resolve(import.meta.dirname, 'report.html');
 
 /** What must never be in the inlined script or stylesheet: it would end their element early. */
@@ -57,7 +60,7 @@ const readManifest = (dir: string): Omit<Notice, 'text'> => {
   const manifest: unknown = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
   const field = (key: string): string => {
     const value = typeof manifest === 'object' && manifest && key in manifest ? (manifest as Record<string, unknown>)[key] : null;
-    if (typeof value !== 'string') throw new Error(`${dir}/package.json has no ${key}`);
+    if (typeof value !== 'string') throw new TypeError(`${dir}/package.json has no ${key}`);
     return value;
   };
   return { name: field('name'), version: field('version'), license: field('license') };
@@ -102,7 +105,7 @@ const thirdPartyNotices = (): Plugin => ({
       'Their licences follow.',
       '',
       ...notices.map(({ name, version, license }) => `- ${name} ${version} (${license})`),
-      ...notices.flatMap(({ name, version, text }) => ['', '', `${'='.repeat(78)}`, `${name} ${version}`, `${'='.repeat(78)}`, '', text]),
+      ...notices.flatMap(({ name, version, text }) => ['', '', '='.repeat(78), `${name} ${version}`, '='.repeat(78), '', text]),
       '',
     ].join('\n');
     this.emitFile({ type: 'asset', fileName: NOTICES, source });

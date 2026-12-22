@@ -1,7 +1,9 @@
 // Over the new version, in the pane that shows it: the changed pixels in one vivid color (and, for
 // Flash, the same in a second color that takes turns with it), and Focus, which dims all but the
 // changed areas. All are canvases painted from the diff image (../utils/mask.ts).
+
 import { useEffect, useLayoutEffect, useRef } from 'react';
+
 import type { Item } from '../../../lib/model.ts';
 import { getModel } from '../../../stores/viewer.ts';
 import { viewport } from '../../../stores/viewport.ts';

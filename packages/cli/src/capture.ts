@@ -3,11 +3,14 @@
 //   node capture.ts --static <storybook-static> --out <dir> [--themes light,dark] [--concurrency 4] [--no-a11y]
 //
 // Writes <out>/<storyId>__<theme>.png and <out>/manifest.json.
+
 import fs from 'node:fs';
-import path from 'node:path';
 import type { AddressInfo } from 'node:net';
-import { chromium } from 'playwright';
+import path from 'node:path';
+
 import { AxeBuilder } from '@axe-core/playwright';
+import { chromium } from 'playwright';
+
 import {
   listStories,
   ensureDir,

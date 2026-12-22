@@ -1,10 +1,11 @@
-import type { KeyboardEvent } from 'react';
 import { Select } from '@storydiff/ui/react';
+import type { KeyboardEvent } from 'react';
+
 import { Tip } from '../../../components/Tip.tsx';
+import { useViewer } from '../../../hooks/useViewer.ts';
 import { capitalize } from '../../../lib/format.ts';
 import { keepForPage } from '../../../lib/keyEvents.ts';
 import { getVariants } from '../../../lib/model.ts';
-import { useViewer } from '../../../hooks/useViewer.ts';
 import { getCurrent, getModel, setTheme, setThemeMenuOpen, type ViewerState } from '../../../stores/viewer.ts';
 
 const selectThemes = (state: ViewerState) => ({ item: getCurrent(state), isOpen: state.isThemeMenuOpen });

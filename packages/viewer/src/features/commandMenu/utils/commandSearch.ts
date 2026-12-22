@@ -1,5 +1,6 @@
 // Finding commands in the command menu: every word of the query, anywhere in a command's label, group,
 // keywords or hint. Pure, so that Node can test it.
+
 import type { DiffStatus } from '../../../lib/model.ts';
 
 export type CommandGroup = 'Show' | 'Compare' | 'View' | 'Review' | 'Color' | 'Stories';

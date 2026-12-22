@@ -1,8 +1,9 @@
-import type { ChangeEvent } from 'react';
 import { Kbd } from '@storydiff/ui/react';
+import type { ChangeEvent } from 'react';
+
 import { Tip } from '../../../components/Tip.tsx';
-import { IS_MAC } from '../../../lib/keyEvents.ts';
 import { useViewer } from '../../../hooks/useViewer.ts';
+import { IS_MAC } from '../../../lib/keyEvents.ts';
 import { setPaletteOpen, setSearch } from '../../../stores/viewer.ts';
 
 // NOTE: the button's name says the keys it shows, so that voice control can find it by them.

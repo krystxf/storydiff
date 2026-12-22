@@ -25,7 +25,7 @@ const { title, description, type = 'website', schema, isIndexed = true } = Astro
   <head>
     <SeoHead title={title} description={description} type={type} schema={schema} isIndexed={isIndexed} />
   </head>
-  <body class="bg-fixed px-4 text-body text-on-surface antialiased max-sm:text-body-narrow [--grain-layer:10]">
+  <body class="bg-fixed px-4 text-body text-on-surface antialiased [--grain-layer:10] max-sm:text-body-narrow">
     <div class="mx-auto max-w-page">
       <SiteHeader />
       <main>

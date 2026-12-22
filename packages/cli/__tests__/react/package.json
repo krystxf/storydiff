@@ -1,8 +1,8 @@
 {
   "name": "storydiff-react-fixture",
   "private": true,
-  "type": "module",
   "description": "A real React Storybook that the storydiff tests build and screenshot.",
+  "type": "module",
   "scripts": {
     "build-storybook": "storybook build"
   },

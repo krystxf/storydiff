@@ -1,5 +1,6 @@
 // The few icons the viewer draws: 16-unit strokes in currentColor, as the report has always had them
 // (no icon library: a dozen paths cost less than one).
+
 import type { ComponentProps, ReactNode } from 'react';
 
 type Props = ComponentProps<'svg'>;

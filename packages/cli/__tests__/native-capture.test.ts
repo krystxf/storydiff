@@ -3,15 +3,18 @@
 // a fake Expo app on a fake simulator (fixture/fake-expo.ts): stories that look alike, and an app
 // that stops rendering stories while the channel server still answers for each. No Xcode needed:
 // a shim named xcrun, first on PATH, plays the simulator.
+
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { describe, it } from 'node:test';
+
 import { PNG } from 'pngjs';
-import type { FakeScenario } from './fixture/fake-expo.ts';
+
 import { captureNative, nativeCaptureFailure } from '../src/native/run.ts';
+import type { FakeScenario } from './fixture/fake-expo.ts';
 import { gitIn, root, tempDir, type Result } from './helpers.ts';
 
 const tmp = tempDir('storydiff-native-capture-');

@@ -2,8 +2,8 @@
   "name": "@storydiff/storybook",
   "version": "0.0.0",
   "private": true,
-  "type": "module",
   "description": "A Storybook of the shared UI components, packages/ui/react.",
+  "type": "module",
   "scripts": {
     "dev": "storybook dev -p 6006",
     "build": "storybook build",

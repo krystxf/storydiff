@@ -3,11 +3,13 @@
 //
 //   pnpm --filter storydiff-cli test
 //   (needs Chromium: cd packages/cli && pnpm exec playwright install chromium)
+
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
+
 import { readJson, type Report } from '../src/lib.ts';
 import { BASE, HEAD, fixtureRepo, gitIn, ok, root, run, script, tempDir, withBuildLock, type Result } from './helpers.ts';
 
@@ -59,7 +61,7 @@ describe('storydiff CLI', () => {
     assert.ok(reused(ok(cli('main'))));
     // A cache without its cache.json (one from an older version, or a copy that was interrupted) is not used.
     const cache = path.join(app, '.storydiff', 'cache');
-    const [dir] = fs.readdirSync(cache).filter((d) => fs.existsSync(path.join(cache, d, 'cache.json')));
+    const dir = fs.readdirSync(cache).find((d) => fs.existsSync(path.join(cache, d, 'cache.json')))!;
     const { inputs } = readJson<{ inputs: Record<string, unknown> }>(path.join(cache, dir, 'cache.json'));
     assert.deepEqual(Object.keys(inputs), [
       'base',

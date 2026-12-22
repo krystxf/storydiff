@@ -22,7 +22,7 @@ What only one project needs stays in its own `tsconfig.json`, and so does every 
 a file here when two projects share the options. `apps/github-pages` extends Astro's preset instead,
 which already sets what `base.json` does for a site.
 
-The files hold no comments and nothing here runs: only `tsc`, editors, ESLint and Vite read them. The
+The files hold no comments and nothing here runs: only `tsc`, editors, oxlint and Vite read them. The
 actions install production dependencies only, so they never install this package.
 
 The package is private and never published.

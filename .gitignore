@@ -10,6 +10,8 @@ xcuserdata/
 DerivedData/
 # npm package build (pnpm --filter storydiff-cli run build)
 packages/cli/dist/
+# The report viewer, built from packages/viewer (pnpm --filter @storydiff/viewer run build)
+packages/cli/viewer-dist/
 
 # Turborepo and the Astro site
 .turbo/
@@ -29,3 +31,4 @@ apps/storybook/storybook-static/
 .claude/worktrees/
 .claude/settings.local.json
 .vrt/
+.vercel

@@ -51,7 +51,7 @@ export function parseColor(input: string | undefined | null): Rgba | null {
   let m = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/.exec(s);
   if (m) {
     let hex = m[1];
-    if (hex.length <= 4) hex = [...hex].map((c) => c + c).join('');
+    if (hex.length <= 4) hex = hex.replace(/./g, '$&$&');
     const n = (i: number) => parseInt(hex.slice(i, i + 2), 16);
     return { r: n(0), g: n(2), b: n(4), a: hex.length === 8 ? n(6) / 255 : 1 };
   }

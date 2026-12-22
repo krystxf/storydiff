@@ -1,6 +1,7 @@
 // Rendered snapshots: the page a snapshot is shown as (srcdoc), its size (what capture recorded, or
 // larger once its frame was measured), the page background it lends its pane, and the hidden copy a
 // live frame is sized by.
+
 import { getSingleWhich, type Item, type Model, type SnapshotRef, type Which } from '../../../lib/model.ts';
 import type { Size } from '../../../lib/zoom.ts';
 

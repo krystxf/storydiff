@@ -16,10 +16,10 @@ inputs:
     description: 'Comma-separated Storybook themes to capture (globals theme:<name>).'
     default: 'light,dark'
   min-diff-pixels:
-    description: 'Ignore diffs smaller than this many pixels.'
+    description: 'Ignore diffs smaller than this many pixels: a whole number, 0 or more. Another value fails the run.'
     default: '20'
   pixelmatch-threshold:
-    description: 'Per-pixel color sensitivity (0–1).'
+    description: 'Per-pixel color sensitivity, from 0 to 1. Another value fails the run.'
     default: '0.1'
   ignore-story-names:
     description: 'Comma-separated, case-insensitive story-name substrings to skip (composite stories).'
@@ -31,7 +31,7 @@ inputs:
     description: 'User token (PAT or OAuth) with repository push access; Actions GITHUB_TOKEN is unsupported for uploads.'
     required: true
   github-token:
-    description: 'Token with pull-requests:write, statuses:write, actions:read.'
+    description: 'Token with pull-requests:write, statuses:write, actions:read. It also reads whether the author of an approval has write access to the repository.'
     default: ${{ github.token }}
 
 runs:
@@ -98,6 +98,32 @@ runs:
         node "$SCRIPTS/src/capture.ts" --static "$STATIC_DIR" --out .storydiff/base --themes "$THEMES"
         git checkout -q --detach "$ORIG"
         node "$ACTION_PATH/packages/cli/src/diff.ts" --base .storydiff/base --head .storydiff/head --out .storydiff/out
+
+    # The HTML report inlines the report viewer, whose build (packages/viewer into
+    # packages/cli/viewer-dist) is not in git: build it when this checkout has none. After the
+    # screenshots, when the base checkout can no longer swap the sources (uses: ./). Everything is
+    # installed in the action's folder, from the lockfile, with the pnpm and the $RUNNER_TEMP store of
+    # "Install screenshot deps"; Vite is run directly, because `pnpm run` would first check the install
+    # against the runner's own store. Like the report, it never blocks the check.
+    # Interim: this step goes once the action runs the storydiff-cli package, which ships the viewer.
+    - name: Build the report viewer
+      if: github.event_name == 'pull_request'
+      continue-on-error: true
+      shell: bash
+      run: |
+        cd "${{ github.action_path }}"
+        if [ -f packages/cli/viewer-dist/viewer.js ]; then
+          echo "The report viewer is already built."
+          exit 0
+        fi
+        echo "building the report viewer"
+        trap 'echo "::error title=Storydiff::Could not build the report viewer, so this run has no HTML report. The comment and the check are not affected. See the log of this step."' ERR
+        pnpm="$(node -p 'require("./package.json").packageManager.split("+")[0]')"
+        tmp="$RUNNER_TEMP/storydiff-pnpm"
+        PNPM_HOME="$tmp/home" npx --yes "$pnpm" install --frozen-lockfile --ignore-scripts --filter '@storydiff/viewer...' \
+          --store-dir "$tmp/store" --cache-dir "$tmp/cache" --state-dir "$tmp/state" --config.minimum-release-age=0
+        cd packages/viewer
+        NODE_ENV=production node_modules/.bin/vite build
 
     # A standalone report that opens in the browser. Optional: a failure here never blocks the check.
     - name: Build HTML report
