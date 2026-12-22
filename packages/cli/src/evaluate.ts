@@ -32,6 +32,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { github, type GhComment } from './github.ts';
 import { isRecord, parseReport, type CheckedError, type CheckedItem, type CheckedReport } from './report-check.ts';
 
 const MARKER = '<!-- storydiff-bot -->';
@@ -48,19 +49,6 @@ const COMMENT_LIMIT = 65536 - 1000; // headroom for the part header and footer
 /** At most this many lines, and characters, of approval lines to copy in the first comment. */
 const LISTED = { lines: 50, chars: 8000 };
 const HEADING = '## 🖼️ Storydiff';
-const STATUS_CONTEXT = 'storydiff';
-/** Comments are read 100 to a page, up to this many pages. */
-const MAX_PAGES = 100;
-
-export type GhComment = {
-  id: number;
-  body: string;
-  html_url: string;
-  /** When the comment was last written (created or edited), by GitHub's clock. */
-  updated_at: string;
-  user?: { type?: string; login?: string };
-};
-
 /**
  * One `approve changes …` line: who wrote it, what it names (normalized with norm()) and when its
  * comment was last written, in milliseconds.
@@ -537,65 +525,7 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const api = process.env.GITHUB_API_URL || 'https://api.github.com';
-  const headers: Record<string, string> = {
-    authorization: `Bearer ${token}`,
-    accept: 'application/vnd.github+json',
-    'x-github-api-version': '2022-11-28',
-    'content-type': 'application/json',
-    'user-agent': 'storydiff',
-  };
-  async function gh<T = unknown>(method: string, url: string, bodyObj?: unknown): Promise<T> {
-    const res = await fetch(url, { method, headers, body: bodyObj ? JSON.stringify(bodyObj) : undefined });
-    if (!res.ok) throw new Error(`${method} ${url} -> ${res.status} ${await res.text()}`);
-    if (res.status === 204) return undefined as T;
-    const data: T = await res.json();
-    return data;
-  }
-
-  /**
-   * Who the token belongs to: the only author whose report comments this run updates or deletes.
-   * The workflow's own token is github-actions[bot] (the action says so in STORYDIFF_DEFAULT_TOKEN);
-   * a user token is that user (GET /user); a GitHub App's token is its bot, which GET /user refuses
-   * and GraphQL's viewer names.
-   */
-  async function whoAmI(): Promise<string> {
-    if (process.env.STORYDIFF_DEFAULT_TOKEN === 'true') return 'github-actions[bot]';
-    const errors: string[] = [];
-    try {
-      return (await gh<{ login: string }>('GET', `${api}/user`)).login;
-    } catch (err) {
-      errors.push((err as Error).message);
-    }
-    try {
-      const graphql = process.env.GITHUB_GRAPHQL_URL || `${api}/graphql`;
-      const { data } = await gh<{ data?: { viewer?: { login: string; __typename: string } } }>('POST', graphql, {
-        query: '{ viewer { login __typename } }',
-      });
-      const viewer = data?.viewer;
-      if (viewer?.login) return viewer.__typename === 'Bot' && !viewer.login.endsWith('[bot]') ? `${viewer.login}[bot]` : viewer.login;
-      errors.push('GraphQL viewer: no login');
-    } catch (err) {
-      errors.push((err as Error).message);
-    }
-    throw new Error(
-      `Cannot tell which account github-token belongs to, so the report comment cannot be found safely:\n${errors.join('\n')}`,
-    );
-  }
-
-  /**
-   * Every comment of the pull request, page by page: the report's own comments and the approvals
-   * can be anywhere. Past MAX_PAGES pages (10,000 comments) it stops rather than miss some.
-   */
-  async function fetchComments(): Promise<GhComment[]> {
-    const all: GhComment[] = [];
-    for (let page = 1; ; page++) {
-      const batch = await gh<GhComment[]>('GET', `${api}/repos/${repo}/issues/${pr}/comments?per_page=100&page=${page}`);
-      all.push(...batch);
-      if (batch.length < 100) return all;
-      if (page === MAX_PAGES) throw new Error(`#${pr} has more than ${MAX_PAGES * 100} comments: too many to read them all.`);
-    }
-  }
+  const { api, gh, whoAmI, fetchComments, setStatus } = github({ token, repo, pr, headSha });
 
   /**
    * The approvals whose authors may approve now: write access or more to the repository, checked
@@ -663,24 +593,6 @@ async function main(): Promise<void> {
       console.log(`deleted ${n > parts.length ? 'stale' : 'duplicate'} comment ${c.id} (part ${n})`);
     }
     return firstUrl;
-  }
-
-  async function setStatus(state: 'success' | 'failure' | 'error', description: string, target_url?: string): Promise<void> {
-    if (!headSha) {
-      console.log('no HEAD_SHA; skipping commit status');
-      return;
-    }
-    // GitHub refuses a status with a 4-byte character, such as an emoji, or with more than 140 characters.
-    const text = description.replace(/[\u{10000}-\u{10FFFF}]/gu, '?').slice(0, 140);
-    await gh('POST', `${api}/repos/${repo}/statuses/${headSha}`, {
-      state,
-      context: STATUS_CONTEXT,
-      description: text,
-      target_url,
-    });
-    console.log(`status=${state} · ${text}`);
-    // The action's last step leaves a status that is set here as it is.
-    if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, 'status-set=true\n');
   }
 
   // DRY_RUN avoids the network; APPROVALS lets a local dry-run simulate approval comments, which

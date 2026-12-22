@@ -22,8 +22,8 @@ import {
   parseApprovals,
   renderComment,
   reportComments,
-  type GhComment,
 } from '../src/evaluate.ts';
+import type { GhComment } from '../src/github.ts';
 import type { CaptureError, Report, ReportItem } from '../src/lib.ts';
 import { FakeGitHub, run } from './github.ts';
 
