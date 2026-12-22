@@ -16,7 +16,6 @@ import { PNG } from 'pngjs';
 import {
   readJson,
   ensureDir,
-  readPng,
   writePng,
   pad,
   storyKey,
@@ -100,9 +99,12 @@ function a11yOf(b?: ManifestEntry, h?: ManifestEntry): { a11y?: ReportItem['a11y
 }
 
 /** The pixels that differ between two screenshots, padded to the larger size, and the diff image. */
-function compare(bFile: string, hFile: string): { diff: PNG; diffPixels: number; ratio: number; didSizeChange: boolean } {
-  const bp = readPng(bFile);
-  const hp = readPng(hFile);
+function compare(bFile: string, hFile: string): { diff?: PNG; diffPixels: number; ratio: number; didSizeChange: boolean } {
+  const [bBytes, hBytes] = [fs.readFileSync(bFile), fs.readFileSync(hFile)];
+  // Chromium writes the same bytes for an unchanged story: skip decoding them (seconds a full-window pair).
+  if (bBytes.equals(hBytes)) return { diffPixels: 0, ratio: 0, didSizeChange: false };
+  const bp = PNG.sync.read(bBytes);
+  const hp = PNG.sync.read(hBytes);
   const w = Math.max(bp.width, hp.width);
   const ht = Math.max(bp.height, hp.height);
   const bb = bp.width === w && bp.height === ht ? bp : pad(bp, w, ht);
@@ -163,7 +165,7 @@ for (const k of keys) {
     const dfile = `${slug}.diff.png`;
     fs.copyFileSync(path.join(baseDir, b!.file!), path.join(outDir, before));
     fs.copyFileSync(path.join(headDir, h!.file!), path.join(outDir, after));
-    writePng(diff, path.join(outDir, dfile));
+    writePng(diff!, path.join(outDir, dfile));
     items.push({
       ...stub,
       status: 'changed',
