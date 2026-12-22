@@ -2,6 +2,7 @@
 // <script type="application/json" id="report-data">, written by html-report.ts, and the state the
 // review server (review.ts) sends the page. One definition for the writer and the reader, so they
 // cannot drift. Types only: nothing here exists at run time.
+
 import type { A11yResults, A11yTotals, CaptureDevice, DiffStatus, Report, Snapshot } from './lib.ts';
 
 export type { A11yNode, A11yRule, DiffStatus } from './lib.ts';

@@ -1,6 +1,8 @@
 // The accessibility nodes the reader points at in the panel (hover or focus), and the one they
 // clicked: the outlines in the story's frame show them strongly (features/a11y/utils/outlines.ts).
+
 import type { A11yNode } from '@storydiff/report-data';
+
 import { createStore } from '../lib/createStore.ts';
 
 export type A11yFocus = { hovered: readonly A11yNode[]; pinned: A11yNode | null };

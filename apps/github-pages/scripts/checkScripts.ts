@@ -1,6 +1,8 @@
 // Finds the JavaScript of the built site: what its pages load, and the files. astro.config.ts uses it.
+
 import fs from 'node:fs';
 import path from 'node:path';
+
 import { listFiles, UNCHECKED_SOURCES } from './checkLinks.ts';
 
 /** The files of the built site in `dist` that are its own: the sample report is a page of the viewer. */

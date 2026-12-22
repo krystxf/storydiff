@@ -3,12 +3,14 @@
 // The logic itself is covered by ../*.test.ts on a synthetic fixture.
 //
 //   pnpm install && pnpm test:react   (from the repository root; the fixture is a workspace member)
+
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
+
 import { readPng, type ManifestEntry, type Report, type ReportItem } from '../../src/lib.ts';
 
 const fixture = import.meta.dirname;

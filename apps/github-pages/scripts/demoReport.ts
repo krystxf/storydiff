@@ -3,6 +3,7 @@
 // restyled (STORYBOOK_VARIANT=demo).
 //
 //   pnpm --filter @storydiff/github-pages run demo      (needs Chromium: npx playwright install chromium)
+
 import { spawnSync, type SpawnSyncOptions } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';

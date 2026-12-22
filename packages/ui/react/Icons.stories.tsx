@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+
 import * as Icons from './Icons.tsx';
 
 const meta = { title: 'UI/Icons' } satisfies Meta;

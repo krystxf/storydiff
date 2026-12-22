@@ -2,9 +2,11 @@
 // issues were found in: faint for every element, strong for the ones pointed at or pinned in the
 // panel. The panel is how a keyboard or screen reader reaches the issues; the boxes only show where
 // they are, so they are hidden from assistive technology like the outlines in a rendered story.
+
 import { useLayoutEffect, useSyncExternalStore } from 'react';
-import type { Item } from '../../../lib/model.ts';
+
 import { useViewer } from '../../../hooks/useViewer.ts';
+import type { Item } from '../../../lib/model.ts';
 import { a11yFocusStore } from '../../../stores/a11yFocus.ts';
 import { getModel } from '../../../stores/viewer.ts';
 import { viewport } from '../../../stores/viewport.ts';

@@ -1,5 +1,6 @@
 // What the page shows when the viewer cannot: a plain message in place of a blank page. It takes an
 // error from reading the report (before React starts) or from rendering it.
+
 import { Component, type ReactNode } from 'react';
 
 type Props = { error: unknown; children: ReactNode };

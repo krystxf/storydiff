@@ -3,6 +3,7 @@
 // channel server relays every message to every other client, so a plain WebSocket client is
 // enough: no change to the server, the app's channel or capture's selection flow.
 // Needs a global WebSocket (Node >= 22).
+
 import { REQUEST_EVENT, RESULT_EVENT } from './probe.ts';
 import type { NativeTree } from './types.ts';
 

@@ -1,11 +1,12 @@
 // Expo Go on the simulator: the app that runs the project's Storybook bundle. Expo CLI installs it
 // when it opens a project itself; storydiff opens the project on a simulator of its choosing, so it
 // installs Expo Go there, from Expo CLI's download cache when that has the right version.
+
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { createRequire } from 'node:module';
 
 const BUNDLE_ID = 'host.exp.Exponent';
 const simctl = (...args: string[]): string =>

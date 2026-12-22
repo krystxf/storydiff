@@ -61,7 +61,8 @@ jobs:
         run: pnpm format:check
       - name: oxlint
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
-        run: pnpm lint
+        # The findings as annotations on the pull request.
+        run: pnpm exec oxlint --format github
       - name: knip
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: pnpm knip

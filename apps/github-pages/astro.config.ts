@@ -1,10 +1,12 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+
 import react from '@astrojs/react';
 import sitemap from '@astrojs/sitemap';
 import tailwindcss from '@tailwindcss/vite';
 import type { AstroIntegration } from 'astro';
 import { defineConfig } from 'astro/config';
+
 import { findBrokenLinks } from './scripts/checkLinks.ts';
 import { findLoadedScripts, listScriptFiles } from './scripts/checkScripts.ts';
 

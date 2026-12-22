@@ -1,8 +1,10 @@
 // What the platforms' capture.ts scripts share: theme arguments, finding out whether a commit has
 // stories, clearing an earlier run's outputs, console progress, and checking the manifest.json a
 // native test wrote. Dependency-free.
+
 import fs from 'node:fs';
 import path from 'node:path';
+
 import type { ManifestEntry } from './lib.ts';
 import { PLATFORM_LABEL, type Platform } from './platforms.ts';
 

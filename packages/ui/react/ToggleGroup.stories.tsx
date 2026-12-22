@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+
 import { ToggleGroup } from './ToggleGroup.tsx';
 
 const MODES = ['2 up', '1 up', 'Swipe', 'Overlay'] as const;
