@@ -171,4 +171,26 @@ describe('stage gestures', () => {
     tap(401, 300, 4);
     assert.equal(toggles.mock.callCount(), 1);
   });
+
+  it("zooms with Safari's pinch on a trackpad, and leaves a pinch on the screen to the pointers", () => {
+    viewport.showActualSize();
+    const gesture = (type: string, scale: number): Event => {
+      const event = Object.assign(new Event(type, { cancelable: true }), { scale, clientX: 200, clientY: 150 });
+      stage.dispatchEvent(event);
+      return event;
+    };
+    assert.equal(gesture('gesturestart', 1).defaultPrevented, true); // not the page's zoom
+    gesture('gesturechange', 1.5);
+    gesture('gesturechange', 2);
+    gesture('gestureend', 2);
+    assert.equal(viewport.getZoom(), 2);
+    // iOS sends gesture events for two fingers on the screen as well.
+    send('pointerdown', { id: 1, x: 170, y: 300 });
+    send('pointerdown', { id: 2, x: 220, y: 300 });
+    gesture('gesturestart', 1);
+    gesture('gesturechange', 0.5);
+    assert.equal(viewport.getZoom(), 2);
+    send('pointerup', { id: 1, x: 170, y: 300 });
+    send('pointerup', { id: 2, x: 220, y: 300 });
+  });
 });

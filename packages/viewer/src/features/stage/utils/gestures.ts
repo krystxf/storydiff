@@ -1,5 +1,6 @@
-// Drag to move, drag the divider to swipe, pinch or Ctrl-scroll to zoom, scroll to move, double click
-// or double tap to zoom, and the arrow keys to move a zoomed story that has the focus.
+// Drag to move, drag the divider to swipe, pinch or Ctrl-scroll to zoom (Safari pinches on a trackpad
+// with gesture events of its own), scroll to move, double click or double tap to zoom, and the arrow
+// keys to move a zoomed story that has the focus.
 //
 // A rendered story lives in an iframe, and an iframe takes the pointer events that land on it, so
 // :hover works and text can be selected there, but the stage never sees a drag or a wheel that starts
@@ -18,6 +19,8 @@ type Point = { x: number; y: number };
 type Pointer = Point & { start: Point; time: number; moved: number };
 type Drag = { kind: 'pan'; offset: Point } | { kind: 'divider'; divider: HTMLElement } | null;
 type Pinch = { distance: number; middle: Point } | null;
+/** Safari's GestureEvent, which the DOM's types do not have. */
+type SafariGestureEvent = Event & { scale: number; clientX: number; clientY: number };
 
 /** Px a press of an arrow key moves a zoomed story; with Shift, most of a pane. */
 const KEY_STEP = 40;
@@ -177,6 +180,27 @@ export const listenToGestures = (stage: HTMLElement, hasStory: () => boolean): (
     }
   };
 
+  // NOTE: Safari pinches on a trackpad with gesture events of its own (the scale since the pinch began), not
+  // with Ctrl and the wheel. iOS sends them for a pinch on the screen too, which the pointers already zoom.
+  let gestureFrom: number | null = null;
+  const handleGestureStart = (event: Event): void => {
+    if (!hasStory() || pointers.size) return;
+    event.preventDefault();
+    gestureFrom = viewport.getZoom();
+  };
+  const handleGestureChange = (event: Event): void => {
+    if (gestureFrom == null) return;
+    event.preventDefault();
+    const { scale, clientX, clientY } = event as SafariGestureEvent;
+    const point = { x: clientX, y: clientY };
+    viewport.zoomTo(gestureFrom * scale, getRelative(point, getPaneAt(stage, point)));
+  };
+  const handleGestureEnd = (event: Event): void => {
+    if (gestureFrom == null) return;
+    event.preventDefault();
+    gestureFrom = null;
+  };
+
   const handleDoubleClick = (event: MouseEvent): void => {
     if (!hasStory() || isOnDivider(event.target) || isOnScrollbar(event.target) || performance.now() - lastToggle < 500) return;
     toggleZoomAt({ x: event.clientX, y: event.clientY });
@@ -209,6 +233,9 @@ export const listenToGestures = (stage: HTMLElement, hasStory: () => boolean): (
     ['pointercancel', handlePointerEnd],
     ['dblclick', handleDoubleClick],
     ['keydown', handleKeyDown],
+    ['gesturestart', handleGestureStart],
+    ['gesturechange', handleGestureChange],
+    ['gestureend', handleGestureEnd],
   ] as const;
   listeners.forEach(([type, listener]) => stage.addEventListener(type, listener as EventListener));
   stage.addEventListener('wheel', handleWheel, { passive: false });
