@@ -38,14 +38,19 @@
 // results), <out>/a11y.json (whether the checks ran, and why not), <out>/metro.log (plus
 // <out>/failure.png, the device screen, and any Expo Go crash logs as <out>/crash-*, when the
 // capture fails). A failed capture writes no manifest.json.
+
+import { execFile, spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { execFile, spawn } from 'node:child_process';
-import { promisify, stripVTControlCharacters } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { promisify, stripVTControlCharacters } from 'node:util';
+
+import { nativeA11yRun } from '../../../packages/cli/src/native-a11y/story.ts';
+import { adbExecutable } from '../../../packages/native-core/scripts/android.ts';
+import { parseThemes, THEMES } from '../../../packages/native-core/scripts/capture-common.ts';
 import {
   listStories,
   ensureDir,
@@ -58,9 +63,6 @@ import {
   type Story,
   type StorybookIndex,
 } from '../../../packages/native-core/scripts/lib.ts';
-import { nativeA11yRun } from '../../../packages/cli/src/native-a11y/story.ts';
-import { parseThemes, THEMES } from '../../../packages/native-core/scripts/capture-common.ts';
-import { adbExecutable } from '../../../packages/native-core/scripts/android.ts';
 import {
   appearanceUnchanged,
   sameScreenCheck,

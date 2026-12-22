@@ -1,5 +1,6 @@
-import type { CSSProperties } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import type { CSSProperties } from 'react';
+
 import { shapes, type ShapeName } from '../shapes.ts';
 import { Shape } from './Shape.tsx';
 

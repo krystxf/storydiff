@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+
 import { A11yIcon, DiffIcon } from './Icons.tsx';
 import { Toggle } from './Toggle.tsx';
 

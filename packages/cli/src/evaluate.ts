@@ -21,10 +21,12 @@
 //      GITHUB_SERVER_URL, GITHUB_API_URL, GITHUB_GRAPHQL_URL, REPORT, DRY_RUN=1
 //      STORYDIFF_DEFAULT_TOKEN=true: GITHUB_TOKEN is the workflow's own token (github-actions[bot])
 //      STORYDIFF_FORK=1: the pull request comes from a fork (the comment warns about it)
+
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+
 import type { Report, ReportItem } from './lib.ts';
 
 /**

@@ -1,4 +1,5 @@
 import { Wordmark } from '@storydiff/ui/react';
+
 import { getModel } from '../../../stores/viewer.ts';
 
 /** The wordmark and what the report is of: the pull request, the label, the commit and when. */

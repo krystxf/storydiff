@@ -3,11 +3,13 @@
 // node_modules in the npm and pnpm layouts, so nothing is installed.
 //
 //   npm test        (the CLI test needs Chromium: npx playwright install chromium)
+
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
+
 import { linkDependencies, readJson, type Report } from '../src/lib.ts';
 import { gitIn, ok, root, script, tempDir } from './helpers.ts';
 

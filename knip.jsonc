@@ -25,7 +25,7 @@
     "packages/cli": {
       // The package's bin and its ./react-native export (built to dist/, published from there);
       // action.yml runs the others by path; the tests copy fixture/build.ts into an app and run it.
-      // The built viewer/ is not in the project: it is generated.
+      // The built viewer-dist/ is not in the project: it is generated.
       "entry": [
         "src/cli.ts",
         "src/native-a11y/probe.ts",
@@ -41,7 +41,6 @@
       "entry": ["scripts/{status,diff,publish-attachments,evaluate}.ts", "__tests__/*.test.ts"],
       "project": ["scripts/**/*.ts", "__tests__/**/*.ts"],
     },
-    "packages/oxfmt-config": {},
     "packages/typescript-config": {},
     "packages/ui": {
       // The entries are the package's exports, and the stories, which apps/storybook loads.

@@ -12,12 +12,12 @@ report's own look.
 pnpm --filter @storydiff/viewer run build
 ```
 
-Vite builds `src/app/main.tsx` into `packages/cli/viewer/`: `viewer.js` (one script, no chunks),
+Vite builds `src/app/main.tsx` into `packages/cli/viewer-dist/`: `viewer.js` (one script, no chunks),
 `viewer.css` and `report.html` (the page, from `report.html` here). `packages/cli/src/report-page.ts`
 fills the page with them and the report's data, so a report stays one file with nothing to load but
-the wordmark font. The output has no hashes or timestamps: the copy in `packages/cli/viewer` is
-committed (the GitHub Action runs the CLI from source, with no build step), and CI checks that it is
-what the source builds. Commit it with every change here.
+the wordmark font. The output has no hashes or timestamps, and it is not in git: `pnpm test` and
+`pnpm check` build it first, the npm package is published with a fresh build, and the GitHub Action,
+which runs the CLI from source, builds it on the runner.
 
 The build also writes `THIRD-PARTY-NOTICES.txt` next to them: the licence of each package bundled in
 the script or the stylesheet (React, Radix, cmdk, Tailwind CSS and the rest), which `viewer.js`
@@ -36,7 +36,7 @@ pnpm report:dev --port 5300
 ```
 
 Vite's dev server with hot reload, on the data of a real report (the sample is made by
-`pnpm --filter @storydiff/github-pages run demo`).
+`pnpm exec turbo run demo`).
 
 - `--review` starts the CLI's own review server (`packages/cli/src/review.ts`) on the report's
   stories, with its decisions in a temporary file, and proxies `/api` to it: Approve, Reject, the

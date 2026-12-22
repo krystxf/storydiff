@@ -17,9 +17,9 @@
 //      STORYDIFF_FORK=1: the pull request comes from a fork (the comment warns about it)
 //
 // Only type imports from lib.ts: this runs on the approval path, before any npm install.
+
 import fs from 'node:fs';
-import type { Report } from './lib.ts';
-import { currentFlavor } from './platforms.ts';
+
 import {
   approvalCheck,
   canApprove,
@@ -37,6 +37,8 @@ import {
   type GhComment,
   type RenderOptions,
 } from './comment.ts';
+import type { Report } from './lib.ts';
+import { currentFlavor } from './platforms.ts';
 
 /** Comments are read 100 to a page, up to this many pages. */
 const MAX_PAGES = 100;

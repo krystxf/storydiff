@@ -1,11 +1,13 @@
 // The scripts that call GitHub (status.ts, evaluate.ts), against a fake API (github.ts), and the
 // pure half of evaluate.ts. No browser and no Storybook: the reports are written by hand.
-import { after, before, beforeEach, describe, it } from 'node:test';
+
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { after, before, beforeEach, describe, it } from 'node:test';
+
 import {
   approvalCheck,
   approvalTargets,
@@ -407,7 +409,7 @@ describe('evaluate.ts against the API', () => {
     const report = reportOf([item({})]);
     await evaluate(report); // writes the comment, with the new look's time still to come
     await evaluate(report); // writes the time down
-    const [own] = gh.comments.filter((c) => c.user.login === gh.me.login);
+    const own = gh.comments.find((c) => c.user.login === gh.me.login)!;
     const written = own.updated_at;
     gh.sent = [];
     await evaluate(report);

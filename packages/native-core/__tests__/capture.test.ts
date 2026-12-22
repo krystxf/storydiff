@@ -1,8 +1,9 @@
-import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { test } from 'node:test';
+
 import { checkManifest, clearOutputs, findStoryImport, parseThemes, shellQuote, stringArg } from '../scripts/capture-common.ts';
 import { SCRIPTS, png, tempDir, writeCapture } from './helpers.ts';
 

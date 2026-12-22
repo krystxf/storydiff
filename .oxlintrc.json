@@ -1,0 +1,82 @@
+// `pnpm lint` checks, `pnpm lint:fix` fixes what it can. Every finding is an error and fails the CI.
+//
+// The rules are oxlint's own categories, so this file only says what differs from them. A rule that
+// is wrong for this code goes to the "off" list with its reason.
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import", "react", "jsx-a11y"],
+  "categories": { "correctness": "error", "suspicious": "error", "perf": "error" },
+  "options": { "typeAware": true, "denyWarnings": true, "reportUnusedDisableDirectives": "error" },
+
+  "rules": {
+    // ---- on, from outside the categories ----
+    "eqeqeq": ["error", "always", { "null": "ignore" }],
+    "import/no-cycle": "error",
+    "typescript/no-misused-promises": "error",
+    "unicorn/prefer-node-protocol": "error",
+    // Node runs the .ts files by stripping the types: an import that is only a type must say so.
+    "typescript/consistent-type-imports": ["error", { "fixStyle": "inline-type-imports", "disallowTypeAnnotations": false }],
+    "typescript/no-import-type-side-effects": "error",
+    // node:test itself waits for the promises of test() and describe().
+    "typescript/no-floating-promises": [
+      "error",
+      { "allowForKnownSafeCalls": [{ "from": "package", "package": "node:test", "name": ["test", "it", "describe", "suite"] }] }
+    ],
+
+    // ---- off, wrong for this code ----
+    "react/react-in-jsx-scope": "off", // the JSX transform imports React
+    "react/exhaustive-effect-dependencies": "off", // react/exhaustive-deps finds the same
+    "react/memo-dependencies": "off", // the same
+    "jsx-a11y/prefer-tag-over-role": "off", // the slider and the button groups have no tag of their own
+    "import/no-unassigned-import": "off", // stylesheets
+    "no-await-in-loop": "off", // one after the other on purpose: a device, a page, GitHub's API
+    "no-shadow": "off", // mostly `before` and `after`, which node:test exports too
+    "no-underscore-dangle": "off", // names React and Storybook chose
+    "no-unmodified-loop-condition": "off", // does not see a callback change the variable
+    "oxc/no-map-spread": "off", // the copies are meant
+    "typescript/consistent-return": "off", // `return send(…)` to leave a function early
+    "typescript/no-unnecessary-type-conversion": "off", // String(…) around outside data
+    "typescript/no-unnecessary-type-parameters": "off", // readJson<Report>(file)
+    "typescript/no-unsafe-type-assertion": "off", // every narrowing `as`
+    "unicorn/consistent-function-scoping": "off", // helpers stay next to their only use
+    "unicorn/no-array-reverse": "off", // done on fresh arrays only
+    "unicorn/no-array-sort": "off", // the same
+    "unicorn/prefer-add-event-listener": "off", // `image.onload = …` on an object just made
+    "unicorn/prefer-array-flat-map": "off", // wants filter() folded into the flatMap() after it
+    "unicorn/prefer-set-has": "off" // lists of two or three
+  },
+
+  "overrides": [
+    {
+      "files": ["**/__tests__/**"],
+      "rules": {
+        "typescript/no-extraneous-class": "off", // fakes
+        "typescript/require-array-sort-compare": "off" // strings, typed `any`
+      }
+    },
+    {
+      // The report is a web page. Its hooks are checked here only: elsewhere `use…` is no hook.
+      "files": ["packages/viewer/src/**", "packages/ui/**"],
+      "rules": { "import/no-nodejs-modules": "error", "react/rules-of-hooks": "error" }
+    },
+    {
+      // Security: what decides if a pull request is approved runs with a token that can write, some
+      // of it before anything is installed. No code from npm, and none from lib.ts (it imports pngjs).
+      "files": [
+        "packages/cli/src/{evaluate,status,publish-attachments}.ts",
+        "packages/native-core/scripts/{evaluate,status,publish-attachments,comment,platforms,same-screen}.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [{ "name": "./lib.ts", "allowTypeImports": true, "message": "Only types: lib.ts imports pngjs." }],
+            "patterns": [
+              { "group": ["*", "!node:*", "!./*"], "allowTypeImports": true, "message": "Nothing from npm on the approval path." }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

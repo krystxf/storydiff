@@ -3,6 +3,7 @@
 // story's element tree (collect.ts), checks it against the screenshot (check.ts), and keeps track
 // of why there are no results when the checks cannot run, so the CLI and the report can say so
 // instead of showing "no issues".
+
 import { checkNativeA11y, type NativeA11yResults } from './check.ts';
 import { connectProbe, ProbeTimeout, type ProbeClient } from './collect.ts';
 import type { Image } from './measure.ts';
