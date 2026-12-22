@@ -17,7 +17,7 @@
     "@storydiff/typescript-config": "workspace:*",
     "@types/node": "^25.9.3",
     "@types/pngjs": "^6.0.5",
-    "typescript": "^6.0.3"
+    "typescript": "^7.1.2"
   },
   "engines": {
     "node": ">=22.18"
