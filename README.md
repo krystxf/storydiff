@@ -210,8 +210,11 @@ What differs from web:
   view shows the images (2 up, 1 up, swipe, overlay, the diff highlight and zoom all work). The
   report's first line names the device and iOS version, and images are sized by the device's
   scale (3 on current iPhones). Every screenshot has the screen's round corners and Dynamic Island.
-- **No accessibility checks.** axe-core needs a DOM. The CLI says that the checks are web-only
-  instead of reporting zero issues, and the JSON has `"accessibility": { "checked": false }` in
+- **Its own accessibility checks**, when the app includes storydiff's probe (one decorator, see
+  [Accessibility of React Native stories](#accessibility-of-react-native-stories)): text
+  contrast, accessible names and touch target size, with the issues outlined on the screenshot.
+  Without the probe, or with `--no-a11y`, the CLI says why nothing was checked instead of
+  reporting zero issues, and the JSON has `"accessibility": { "checked": false, "reason" }` in
   place of `a11y`.
 - **`--threshold` defaults to `0.03`.** Both sides come from the same simulator, so unchanged
   stories match exactly and a lower tolerance shows subtle color changes.
@@ -340,8 +343,10 @@ story id is the Storybook id (`ui-card--default`), and a capture's key is that i
 (`ui-card--default__dark`), which is how `changes` are listed. `review.approved`, `review.rejected`
 and `review.notReviewed` are the same decisions per capture, kept for tools written for 0.3.0.
 
-`a11y` is left out with `--no-a11y`, and for React Native stories, where
-`"accessibility": { "checked": false, "reason" }` says that nothing was checked. `review.result` is `not-run` without `--review`, `approved` when
+`a11y` is left out with `--no-a11y`. For React Native stories it is there when the app answered
+storydiff's probe (its rules are `native-*`, see
+[Accessibility of React Native stories](#accessibility-of-react-native-stories)); when nothing was
+checked, `"accessibility": { "checked": false, "reason" }` says why, also with `--no-a11y`. `review.result` is `not-run` without `--review`, `approved` when
 everything is approved, `rejected` when a submitted review has rejections, and `incomplete` when it
 ended by a signal or timeout, or was submitted with stories not reviewed and none rejected. Exit
 codes: **0** all approved (or nothing to review); **1** rejected, incomplete, or `--fail-on-changes`
@@ -407,7 +412,48 @@ The HTML report shows the issues: a count on each story's row, an Accessibility 
 
 It is informational only: accessibility never changes the check's result. Automated checks catch only some issues. To skip it, set the `a11y` input to `false` (action) or pass `--no-a11y` (CLI).
 
-These checks are for web stories. A React Native story is a screenshot of a simulator, with no DOM for axe to read, so the CLI runs none for it and says so, in its output, in `--json` and in the report (a story's panel reads "Accessibility was not checked"), rather than showing zero issues.
+### Accessibility of React Native stories
+
+A React Native story is a screenshot of a simulator, with no DOM for axe to read. storydiff checks
+it with what the app itself knows about each element, which a small Storybook decorator reports
+over the channel the capture already uses, plus the screenshot for the colors:
+
+```sh
+npm install --save-dev storydiff-cli     # so that Metro can bundle the decorator
+```
+
+```tsx
+// .rnstorybook/preview.tsx
+import React from 'react';
+import { addons } from 'storybook/preview-api';
+import { storydiffA11y } from 'storydiff-cli/react-native';
+
+const preview: Preview = {
+  decorators: [/* yours, */ storydiffA11y({ React, getChannel: () => addons.getChannel() })],
+};
+```
+
+The decorator does nothing until storydiff asks; it imports nothing itself, so it works with
+whatever React and Storybook versions the app has. The rules, with ids of their own so they are
+never mistaken for axe's:
+
+| Rule | Impact | What it checks |
+|---|---|---|
+| `native-text-contrast` | serious | [WCAG 1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html): 4.5:1, or 3:1 for large text (24 pt, or 18.66 pt bold). Text and background colors are measured in the screenshot inside each text element's frame, and checked against the declared `color`. Text over a gradient or an image, or in more than one color, goes to "needs review" with the reason, never to a guess. |
+| `native-touchable-name` | critical | [WCAG 4.1.2](https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html): a pressable element with no `accessibilityLabel` and no text inside. One with a native child that may name it (an SF Symbol) needs review instead. |
+| `native-image-name` | serious | [WCAG 1.1.1](https://www.w3.org/WAI/WCAG22/Understanding/non-text-content.html): an image marked `accessible` (or role `image`) without a label. Decorative images, not marked, are left alone. |
+| `native-target-size` | serious | [WCAG 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html): a touch area under 24 × 24 (`hitSlop` counts) that is too close to another target. |
+| `native-target-size-hig` | minor | Apple's 44 × 44 pt ([HIG](https://developer.apple.com/design/human-interface-guidelines/accessibility#Mobile-considerations)) and Material's 48 × 48 dp. |
+
+The report lists them in the same panel as axe's and outlines each element on the screenshot;
+issues the base did not have are marked **New** (by rule and element: its path from the story root
+with its text or name). An unchanged story with issues keeps its screenshot in the report, so that
+they can be shown. Asking the app and checking take about 100 ms per screenshot.
+
+Without the decorator the app does not answer: after two stories storydiff stops asking, and the
+output, `--json` and the report (a story's panel reads "Accessibility was not checked", with the
+reason) say so rather than showing zero issues. The checks need Node 22 or newer (for its
+WebSocket).
 
 ## Inputs
 

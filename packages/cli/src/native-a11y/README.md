@@ -1,43 +1,62 @@
-# Accessibility checks for React Native stories (spike)
+# Accessibility checks for React Native stories
 
-**Status: research spike with a working prototype. Nothing here is wired into the CLI, the React
-Native action or the report.**
+What storydiff checks in a React Native story, and how. It started as a research spike; the
+research is kept below the first sections, because it is why the checks are built this way.
 
-## Recommendation
+## How it works
 
-Ship a small set of checks fed by **an in-app probe**: a Storybook decorator that reads the
-rendered React tree. Combine it with **colors measured in the screenshot** that capture already
-takes. Do **not** build on the iOS accessibility tree read from outside the app (idb, simctl,
-AXUIElement). With React Native Storybook it shows one element per story and nothing inside it.
+1. **In the app**, `probe.ts` is a Storybook decorator, published as
+   `storydiff-cli/react-native`. When storydiff asks over the Storybook channel, it walks the
+   rendered story's React tree and answers with each text, touchable and image element: its frame,
+   text, declared colors and font, and accessibility props.
+2. **In capture** (`actions/react-native/scripts/capture.ts`, used by the CLI and by the React
+   Native action), `story.ts` asks right after each screenshot has settled (`collect.ts` is the
+   WebSocket client), and `check.ts` checks the tree against the screenshot. The results go on the
+   story's manifest entry as `a11y`, in the shape axe's results have for web stories
+   (`A11yResults` in `../lib.ts`), with each node's `rect` in screenshot pixels. `a11y.json` next to
+   the manifest says whether anything was checked, and if not, why.
+3. **The CLI's diff and report**, and **native-core's diff and PR comment** for the action, take the
+   results as they take axe's: new versus existing issues by rule and target, the report's panel,
+   and boxes over the screenshot from each `rect`.
 
-What to ship, in order:
+What the app adds: storydiff-cli as a dev dependency, and one decorator:
 
-1. **Text contrast** (`native-text-contrast`, WCAG 1.4.3). The probe gives the frame, font size,
-   weight and declared color of each text. The colors are measured in the screenshot inside that
-   frame. When the pixels are not clean two-color text (an image, a gradient, an emoji, a colored
-   span or an overlay), it reports "needs review" with the reason, never a violation. All 36 text
-   elements of the demo app, in both themes, measured exactly their declared colors.
-2. **Missing name** on touchables (`native-touchable-name`, WCAG 4.1.2) and on images marked
-   accessible (`native-image-name`, WCAG 1.1.1). A touchable that contains a native view, such as
-   an SF Symbol, goes to "needs review" instead: iOS can name it natively, and JS cannot see that
-   name.
-3. **Touch target size.** Under 24×24 with a neighbour closer than WCAG 2.5.8's spacing
-   exception allows is a `serious` violation (`native-target-size`). Under the platform minimum is
-   `minor` (`native-target-size-hig`): 44×44 pt for Apple HIG, 48×48 dp for Material. `hitSlop`
-   counts toward the size.
+```tsx
+// .rnstorybook/preview.tsx
+import React from 'react';
+import { addons } from 'storybook/preview-api';
+import { storydiffA11y } from 'storydiff-cli/react-native';
 
-What the user adds: one decorator in `.rnstorybook/preview.tsx`, plus storydiff as a dev
-dependency so Metro can resolve the decorator. The spike's form is below. A shipped version would
-be `import { withStorydiffA11y } from 'storydiff-cli/react-native'` plus one `decorators` entry.
-Apps without the decorator get no native a11y results, rather than noisy ones.
+const preview: Preview = {
+  decorators: [/* yours, */ storydiffA11y({ React, getChannel: () => addons.getChannel() })],
+};
+```
 
-Per-story cost on top of capture:
+An app without it does not answer. After two unanswered stories (4 s each) the pass stops asking,
+and the CLI, `--json`, the report and the capture log say that nothing was checked, and why.
 
-- The probe answered in **1 ms median** (5 ms max), over the Storybook channel capture already
-  uses.
-- The checks took **96 ms median** (552 ms max), most of it decoding the 1170×2532 PNG.
-- No extra screenshots, no extra processes, no Xcode build. It works in **Expo Go**: everything
-  below ran in Expo Go 58, RN 0.88 (new architecture), on an iOS 26.5 simulator.
+Everything in this folder but `probe.ts` runs in Node, has no dependencies and imports nothing
+from outside the folder: the React Native action runs it from a copy of the repository with only
+packages/native-core installed. `probe.ts` runs in the app and imports nothing at all.
+
+## The rules
+
+| Rule | Impact | Basis | Reported when |
+| --- | --- | --- | --- |
+| `native-text-contrast` | serious | WCAG 1.4.3 | the colors measured in the screenshot, inside the text's frame, are under 4.5:1 (3:1 for 24 pt, or 18.66 pt bold) |
+| `native-touchable-name` | critical | WCAG 4.1.2 | a pressable element has no label and no text inside (with a non-core native child, e.g. an SF Symbol, it needs review instead) |
+| `native-image-name` | serious | WCAG 1.1.1 | an image marked `accessible` or role `image` has no label |
+| `native-target-size` | serious | WCAG 2.5.8 | a touch area (with `hitSlop`) is under 24 × 24 and too close to another target |
+| `native-target-size-hig` | minor | Apple HIG, Material | a touch area is under 44 × 44 pt (iOS) or 48 × 48 dp (Android) |
+
+A node's `target` names one element: its host path from the story root (with `#testID` where it
+has one), its text or accessible name, and ` (2)`, ` (3)` for elements that would otherwise share
+a target. That is what tells a new issue from an existing one, as axe's selectors do on the web.
+
+Measured on the demo app (16 stories, 2 themes, iPhone 17e simulator, iOS 26.5, Expo Go 58,
+RN 0.88): asking the app takes 1 to 2 ms (median) and checking 25 to 29 ms per screenshot; a head
+capture of the 32 screenshots took 52 s with the checks and 50 s without them, twice each, so
+about 60 ms per screenshot all told (decoding the PNG included).
 
 ## The question, and the constraint
 
@@ -108,24 +127,14 @@ Other, {{0.0, 0.0}, {390.0, 844.0}}, identifier: 'spike-a11ystress--touch-cases'
 - `collect.ts`: the Node side, a plain WebSocket client of the channel server.
 - `types.ts`: the tree format.
 
-Spike wiring in the demo's `.rnstorybook/preview.tsx`. It is the last, outermost decorator, so it
-also sees the themed background:
-
-```tsx
-import React from 'react';
-import { addons } from 'storybook/preview-api';
-import { storydiffA11y } from './storydiff-probe';
-// ...
-decorators: [themedBackground, storydiffA11y({ React, getChannel: () => addons.getChannel(), platform: 'ios' })],
-```
-
 How it works:
 
 - Node sends `{"type":"storydiff/a11y-request","args":[{"requestId":…}]}` to
   `ws://127.0.0.1:$STORYBOOK_WS_PORT`. The channel server relays every message to every other
   client, so it needs no server or channel change.
-- The app answers with `storydiff/a11y-result`. Capture would ask right after the story's
-  screenshot has settled, so the tree and the pixels describe the same frame.
+- The app answers with `storydiff/a11y-result`. Capture asks right after the story's screenshot
+  has settled, so the tree and the pixels describe the same frame, and drops an answer for another
+  story than the one selected.
 - The decorator is a class component. Its instance's `_reactInternals` is its fiber. From there
   the probe takes the committed tree (`HostRoot.stateNode.current`) and walks the host fibers:
   `tag` 5 and 6, `type` (`RCTText`, `RCTVirtualText`, `RCTImageView`, …) and `memoizedProps`.
@@ -162,17 +171,15 @@ Sample tree (`ui-collapsible--default`, light):
 
 ## The checks (`check.ts`, `measure.ts`, `color.ts`)
 
-`checkNativeA11y(tree, screenshotPng, { scale })` returns `A11yResults`. That is the type capture
-stores for web stories, so the report panel can list these results unchanged. Each node adds
-`rect`, the frame in screenshot pixels:
+`checkNativeA11y(tree, screenshot, { scale })` returns `A11yResults`, the type capture stores for
+web stories. Each node adds `rect`, the frame in screenshot pixels:
 
-- `target`: the host path.
+- `target`: the host path with the element's text or name.
 - `html`: an HTML-like description such as `<RCTText color="#3c87f7" fontSize=14>Primary link</RCTText>`.
 - `failureSummary`: the measured facts.
 
-The report outlines web nodes by selector in the DOM snapshot. Native stories have none, so the
-report would need a small change to draw `rect` over the screenshot. I did not make it (the report
-is out of scope here).
+The report outlines web nodes by selector in the DOM snapshot. Native stories have none, so it
+draws each `rect` as a box over the screenshot (`packages/viewer/src/features/a11y`).
 
 Rule ids are storydiff's own (`native-*`), not axe's. Each `helpUrl` links the WCAG 2.2
 Understanding page, or the Apple HIG for the platform minimum. Impacts follow axe's scale:
@@ -210,7 +217,7 @@ Sample (`themedtext--link-primary`, light):
 { "id": "native-text-contrast", "impact": "serious",
   "help": "Text must have a contrast ratio of at least 4.5:1 (3:1 for large text) against its background (WCAG 1.4.3). Colors measured in the screenshot.",
   "helpUrl": "https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html",
-  "nodes": [{ "target": ["Story > RCTView > RCTText"],
+  "nodes": [{ "target": ["Story > RCTView > RCTText \"Primary link\""],
     "html": "<RCTText color=\"#3c87f7\" fontSize=14>Primary link</RCTText>",
     "failureSummary": "Contrast 3.49:1 (text #3c87f7 on #ffffff), needs 4.5:1 for normal text, 14pt; matches the declared color #3c87f7.",
     "rect": { "x": 72, "y": 213, "width": 1026, "height": 91 } }] }
@@ -228,7 +235,11 @@ and JSON are in `/private/tmp/claude-501/s/114636085528/scratchpad/a11y/out/fina
 | UI/Collapsible / Default | light, dark | target 342×24 pt < 44 (minor) | yes: the Pressable row is 24 pt tall, ≥ 24 so no WCAG 2.5.8 failure |
 | UI/Collapsible / Long Title | light, dark | target 342×40.3 pt < 44 (minor) | yes |
 
-The demo app had **5 violations and 0 "needs review"; 0 wrong.**
+The demo app had **5 violations and 0 "needs review"; 0 wrong.** The shipped code, run by the CLI
+(`storydiff HEAD --platform react-native`) with the decorator from the packed npm package, gave the
+same 5, none new. With a `#c4c4c4` subtitle and an unlabelled 48 × 48 Pressable added to two
+stories, it reported exactly 3 new issues: the subtitle in light (1.74:1, large text; it passes in
+dark) and the Pressable in both themes.
 
 - Every text element was also checked: all 36 text measurements equalled the declared colors to
   the hex digit (e.g. `#60646c` on `#e0e1e6` = 4.55:1, a narrow pass).
@@ -313,48 +324,26 @@ measured here). Like XCUITest, it is only worth adding later to confirm names.
 
 ## Tests
 
-`packages/cli/test/native-a11y.test.ts`:
+- `packages/cli/test/native-a11y.test.ts`: the checks on recorded probe JSON and small synthetic
+  PNGs drawn in the test (pass, fail, large text, unknown font size, a gradient background, a
+  third color, thin strokes, opacity, invisible text, names, tiny targets, `hitSlop`, iOS and
+  Android minimums, distinct targets, the result shape), and a capture pass against a fake app
+  (scale from the root view, no answer, an answer for another story, turned off). Linux, no
+  simulator.
+- `packages/cli/test/native-a11y-report.test.ts`: native results through the CLI's diff and HTML
+  report, and in Chromium the panel and the boxes, at any zoom and in every compare mode.
+- `packages/viewer/test/boxes.test.ts`: the boxes' geometry.
+- `packages/native-core/test/{diff,comment}.test.ts`: the action's diff and PR comment.
+- `packages/cli/test/native/simulator.test.ts` (opt-in, `pnpm test:native` with
+  `STORYDIFF_RN_APP`): end to end on a simulator, checking the results when the app has the probe.
 
-- Recorded probe JSON from the simulator, plus small synthetic PNGs drawn in the test (anti-aliased
-  strokes).
-- Covers pass, fail, the large-text threshold, unknown font size, a gradient background, a third
-  color, thin strokes, opacity, invisible text, disabled and off-screen text, names, tiny targets,
-  `hitSlop`, iOS vs Android minimums and the result shape.
-- Runs on Linux without a simulator.
+## What is not verified
 
-```text
-$ node --disable-warning=ExperimentalWarning --test test/native-a11y.test.ts
-# tests 22
-# suites 4
-# pass 22
-# fail 0
-# cancelled 0
-# skipped 0
-# todo 0
-```
-
-## What I could not verify
-
-- Android, the Paper (old architecture) fallback, other RN and React versions, and dev builds as
-  opposed to Expo Go.
+- Android, the Paper (old architecture) fallback, other RN and React versions, and development
+  builds as opposed to Expo Go.
 - Expo Image, react-native-svg and vector-icon host types, which are treated as native children.
 - Text inside `ScrollView`s that are scrolled, transformed views, and Dynamic Type sizes other
   than the default.
-- Whether CI screenshots show Expo Go's tools button. The action does not turn it off today.
 - `AXUIElement` and Appium (not run, see the table).
-- The report rendering `rect` outlines (not built), and capture calling the probe (not wired).
-
-## Machine state
-
-- **Simulator:** I created my own "a11y-spike iPhone 17e" (iOS 26.5), used only that one, and
-  shut it down and deleted it at the end. It was also shut down once by the lead's runtime cleanup
-  mid-run. I rebooted it and re-ran the final audit and timings after that.
-- **Appearance:** I changed it only on my device.
-- **Processes:** I stopped my Metro (port 8211) and channel server (port 7117), and my idb
-  companion (gRPC port 10911), by their PIDs.
-- **Worktree:** I removed my demo worktree (`git worktree list` in the demo checkout shows only
-  the three that existed before).
-- **Downloads:** I deleted the idb downloads, the venv, the XCUITest project and the ESLint
-  sandbox. No `~/.idb` was created.
-- **Left in the scratch folder:** the screenshots, trees and overlays under `.../a11y/out/`. The
-  `package/` folder and `storybook-addon-a11y-*.tgz` in that folder are not mine, and I left them.
+- The React Native action's capture and PR comment on a real CI runner (the parts are tested on
+  their own, and the copy and install of the action's scripts were tried locally).
