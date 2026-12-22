@@ -7,11 +7,12 @@ on:
   push:
     branches: [main]
     paths:
-      # What the site is built from: its own app, the shared styles, the CLI (the sample report
-      # is made by the real scripts) and the READMEs the docs pages render.
+      # What the site is built from: its own app, the shared styles, the CLI and the viewer (the
+      # sample report is made by the real scripts) and the READMEs the docs pages render.
       - 'apps/github-pages/**'
       - 'packages/ui/**'
       - 'packages/cli/**'
+      - 'packages/viewer/**'
       - '**/README.md'
       - 'package.json'
       - 'package-lock.json'
@@ -20,11 +21,12 @@ on:
       - '.github/workflows/site.yml'
   pull_request:
     paths: # the same list as for push
-      # What the site is built from: its own app, the shared styles, the CLI (the sample report
-      # is made by the real scripts) and the READMEs the docs pages render.
+      # What the site is built from: its own app, the shared styles, the CLI and the viewer (the
+      # sample report is made by the real scripts) and the READMEs the docs pages render.
       - 'apps/github-pages/**'
       - 'packages/ui/**'
       - 'packages/cli/**'
+      - 'packages/viewer/**'
       - '**/README.md'
       - 'package.json'
       - 'package-lock.json'
