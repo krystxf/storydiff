@@ -30,7 +30,7 @@
     "typecheck": "tsc",
     "test": "node --disable-warning=ExperimentalWarning --test \"test/*.test.ts\"",
     "test:react": "node --disable-warning=ExperimentalWarning --test test/react/storybook.test.ts",
-    "build": "rm -rf dist && tsc -p tsconfig.build.json && cp -R src/report dist/report && mkdir dist/ui && cp ../ui/tokens.css ../ui/grain.css ../ui/wordmark.css dist/ui/ && tsc -p ../ui/tsconfig.json --noEmit false --outDir dist/ui && chmod +x dist/cli.js",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && tsc -p tsconfig.native.json && cp -R src/report dist/report && mkdir dist/ui && cp ../ui/tokens.css ../ui/grain.css ../ui/wordmark.css dist/ui/ && tsc -p ../ui/tsconfig.json --noEmit false --outDir dist/ui && chmod +x dist/cli.js",
     "prepack": "npm run build",
     "report:dev": "node --disable-warning=ExperimentalWarning dev/report-server.ts"
   },
