@@ -12,7 +12,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { chromium } from 'playwright';
 import crypto from 'node:crypto';
-import { findNodeModules, minDiffPixelsOf, safe, themesProblem, thresholdOf, type ManifestEntry, type Report } from './lib.ts';
+import { linkDependencies, minDiffPixelsOf, safe, themesProblem, thresholdOf, type ManifestEntry, type Report } from './lib.ts';
 import { choosePlatform, type Detected } from './native/platform.ts';
 import { captureNative, nativeA11yNote, nativeOptions, NATIVE_THRESHOLD, type NativeOptions } from './native/run.ts';
 import { loadSimulators } from './native/shared.ts';
@@ -402,11 +402,13 @@ async function withBaseTree(use: (treeCwd: string) => void | Promise<void>): Pro
       step(`Installing base dependencies: ${args['base-install']}`);
       if (!(await runChild(args['base-install'], [], { cwd: treeCwd, shell: true }))) fail('Installing base dependencies failed.');
     } else {
-      for (const nm of findNodeModules(repoRoot)) {
-        const target = path.join(tree, nm);
-        if (fs.existsSync(path.dirname(target)) && !fs.existsSync(target)) {
-          fs.symlinkSync(path.join(repoRoot, nm), target, 'junction');
-        }
+      // Your installed dependencies, with workspace packages taken from the base checkout.
+      const linked = linkDependencies(repoRoot, tree);
+      if (linked.workspace.length) console.log(`Workspace packages from ${shortBase}: ${linked.workspace.join(', ')}`);
+      for (const { dir, entry } of linked.unbuilt) {
+        console.warn(
+          `! ${dir} at ${shortBase} has no ${entry} (it is built, not committed). If the base build fails, pass --base-install "<command that installs and builds>".`,
+        );
       }
     }
     await use(treeCwd);
@@ -479,7 +481,9 @@ if (platform === 'web') {
       await withBaseTree(async (treeCwd) => {
         step(`Building Storybook for ${shortBase}`);
         if (!(await runChild(buildCommand, [], { cwd: treeCwd, shell: true }))) {
-          fail('The base Storybook build failed. If the base has different dependencies, pass --base-install "<install command>".');
+          fail(
+            'The base Storybook build failed. If the base has different dependencies, or workspace packages that must be built first, pass --base-install "<install command>".',
+          );
         }
         step(`Taking screenshots of ${shortBase}`);
         // Into a folder of its own, renamed when complete: an interrupted capture or copy must not look like a cache.
