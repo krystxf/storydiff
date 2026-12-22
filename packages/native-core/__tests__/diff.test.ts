@@ -61,6 +61,47 @@ test('diff.ts: MIN_DIFF_PIXELS decides what counts as changed', () => {
   assert.equal(report.items.find((i) => i.id === 'chip--tiny')!.status, 'changed');
 });
 
+test('diff.ts: empty settings mean the defaults; 0 counts any differing pixel, never none', () => {
+  const run = (env: Record<string, string>) => {
+    const dir = tempDir();
+    writeScenario(path.join(dir, 'captures'), ['ios']);
+    const res = runScript('diff.ts', ['--captures', 'captures', '--out', 'out'], { STORYDIFF_FLAVOR: 'ios', ...env }, dir);
+    assert.equal(res.code, 0, res.stderr);
+    const report: Report = JSON.parse(fs.readFileSync(path.join(dir, 'out', 'report.json'), 'utf8'));
+    return report;
+  };
+  const defaults = run({ MIN_DIFF_PIXELS: '', PIXELMATCH_THRESHOLD: ' ' });
+  assert.equal(defaults.minPixels, 20);
+  assert.equal(defaults.threshold, 0.03);
+  assert.deepEqual(defaults.totals, { changed: 4, added: 2, removed: 4, unchanged: 4 });
+
+  const zero = run({ MIN_DIFF_PIXELS: '0', PIXELMATCH_THRESHOLD: '0' });
+  assert.equal(zero.items.find((i) => i.id === 'chip--tiny')!.status, 'changed');
+  assert.equal(zero.items.find((i) => i.id === 'button--ghost')!.status, 'unchanged', 'identical captures');
+  assert.equal(run({ PIXELMATCH_THRESHOLD: '1' }).threshold, 1);
+});
+
+test('diff.ts: an invalid setting stops the run with a clear message', () => {
+  const cases: [Record<string, string>, string][] = [
+    [{ MIN_DIFF_PIXELS: 'abc' }, 'min-diff-pixels must be a whole number of pixels, 0 or more (got "abc")'],
+    [{ MIN_DIFF_PIXELS: '-1' }, 'min-diff-pixels must be a whole number of pixels, 0 or more (got "-1")'],
+    [{ MIN_DIFF_PIXELS: '2.5' }, 'min-diff-pixels must be a whole number of pixels, 0 or more (got "2.5")'],
+    [{ MIN_DIFF_PIXELS: '99999999999999999999' }, 'min-diff-pixels must be a whole number of pixels, 0 or more'],
+    [{ PIXELMATCH_THRESHOLD: 'x' }, 'pixelmatch-threshold must be a number from 0 to 1 (got "x")'],
+    [{ PIXELMATCH_THRESHOLD: '1.5' }, 'pixelmatch-threshold must be a number from 0 to 1 (got "1.5")'],
+    [{ PIXELMATCH_THRESHOLD: '-0.1' }, 'pixelmatch-threshold must be a number from 0 to 1 (got "-0.1")'],
+    [{ PIXELMATCH_THRESHOLD: 'Infinity' }, 'pixelmatch-threshold must be a number from 0 to 1 (got "Infinity")'],
+  ];
+  for (const [env, message] of cases) {
+    const dir = tempDir();
+    writeScenario(path.join(dir, 'captures'), ['ios']);
+    const res = runScript('diff.ts', ['--captures', 'captures', '--out', 'out'], { STORYDIFF_FLAVOR: 'ios', ...env }, dir);
+    assert.equal(res.code, 1, JSON.stringify(env));
+    assert.ok(res.stderr.includes(message), res.stderr);
+    assert.ok(!fs.existsSync(path.join(dir, 'out', 'report.json')));
+  }
+});
+
 test("diff.ts: only the flavor's platforms are compared", () => {
   const dir = tempDir();
   writeScenario(path.join(dir, 'captures'), ['android']);

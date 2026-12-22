@@ -7,7 +7,8 @@
 // compared only with its own base.
 //
 // Env: STORYDIFF_FLAVOR (ios, android or react-native; required)
-//      MIN_DIFF_PIXELS (default 20), PIXELMATCH_THRESHOLD (default 0.03)
+//      MIN_DIFF_PIXELS (a whole number, default 20), PIXELMATCH_THRESHOLD (0 to 1, default 0.03);
+//      empty means the default
 import fs from 'node:fs';
 import path from 'node:path';
 import pixelmatch from 'pixelmatch';
@@ -32,11 +33,26 @@ import {
 const args = parseArgs(process.argv.slice(2));
 const capturesDir = args.captures as string | undefined;
 const outDir = args.out as string | undefined;
-const minPixels = parseInt(process.env.MIN_DIFF_PIXELS ?? '20', 10);
-const threshold = parseFloat(process.env.PIXELMATCH_THRESHOLD ?? '0.03');
 
 if (!capturesDir || !outDir) {
   console.error('Usage: diff.ts --captures <dir> --out <dir>');
+  process.exit(1);
+}
+
+// The action always sets both variables, to an empty string for an empty input: that means the
+// default. Anything else that is not a valid value stops the run, rather than turning every
+// comparison into "unchanged" (NaN) or "changed".
+const setting = (name: string): string => (process.env[name] ?? '').trim();
+const minRaw = setting('MIN_DIFF_PIXELS');
+const minPixels = minRaw === '' ? 20 : /^\d+$/.test(minRaw) ? Number(minRaw) : NaN;
+if (!Number.isSafeInteger(minPixels)) {
+  console.error(`min-diff-pixels must be a whole number of pixels, 0 or more (got ${JSON.stringify(minRaw)})`);
+  process.exit(1);
+}
+const thresholdRaw = setting('PIXELMATCH_THRESHOLD');
+const threshold = thresholdRaw === '' ? 0.03 : Number(thresholdRaw);
+if (!Number.isFinite(threshold) || threshold < 0 || threshold > 1) {
+  console.error(`pixelmatch-threshold must be a number from 0 to 1 (got ${JSON.stringify(thresholdRaw)})`);
   process.exit(1);
 }
 ensureDir(outDir);
@@ -121,7 +137,8 @@ for (const platform of platforms) {
     const ratio = diffPixels / (w * ht);
     const sizeChanged = bp.width !== hp.width || bp.height !== hp.height;
 
-    if (diffPixels >= minPixels || sizeChanged) {
+    // With a minimum of 0, any differing pixel counts; identical captures never do.
+    if ((diffPixels > 0 && diffPixels >= minPixels) || sizeChanged) {
       const before = `${safe(k)}.before.png`;
       const after = `${safe(k)}.after.png`;
       const dfile = `${safe(k)}.diff.png`;
