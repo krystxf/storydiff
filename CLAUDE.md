@@ -28,6 +28,9 @@ judgment, not of a check.
 One pull request, one purpose. Its title is a conventional commit subject (`fix(report): …`):
 it becomes the merge commit, and the `Commits` workflow checks it. Write the body with the `pr` skill in `.agents/skills/pr`.
 
+Before merging, sync the branch with `main` and wait for the checks on the synced commit, as a
+merge queue would. Merge one pull request at a time. The `pr` skill has the steps.
+
 ## Releases
 
 The npm package `storydiff-cli` stays on `0.x.x` until the owner says otherwise.
