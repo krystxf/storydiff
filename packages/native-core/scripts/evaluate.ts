@@ -14,6 +14,7 @@
 //      GITHUB_SERVER_URL, GITHUB_API_URL, GITHUB_GRAPHQL_URL, REPORT, MAX_OPEN,
 //      DRY_RUN=1, APPROVALS (dry runs only)
 //      STORYDIFF_DEFAULT_TOKEN=true: GITHUB_TOKEN is the workflow's own token (github-actions[bot])
+//      STORYDIFF_FORK=1: the pull request comes from a fork (the comment warns about it)
 //
 // Only type imports from lib.ts: this runs on the approval path, before any npm install.
 import fs from 'node:fs';
@@ -206,6 +207,7 @@ const { bodies, blocking, description } = renderComment(report, flavor, {
   looks: looksBlocks(looks),
   headSha,
   maxOpen: parseInt(process.env.MAX_OPEN || '8', 10),
+  isFork: Boolean(process.env.STORYDIFF_FORK),
   imgUrl: (f) => {
     const url = report.imageUrls?.[f];
     if (!url && !isDryRun) throw new Error(`Missing attachment URL: ${f}`);

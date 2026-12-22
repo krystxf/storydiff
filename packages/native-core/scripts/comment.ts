@@ -318,6 +318,10 @@ const url = (href: unknown): string =>
 /** A count from the report, or 0. */
 const num = (n: unknown): number => (Number.isFinite(Number(n)) ? Number(n) : 0);
 
+/** What the comment says when the pull request comes from a fork (STORYDIFF_FORK). */
+export const FORK_NOTE =
+  "> [!WARNING]\n> This pull request comes from a fork. Its screenshots were taken by the fork's own code and workflow, so they show what its author chose to show: check the code before you approve, and do not rely on this status alone.\n\n";
+
 export type RenderOptions = {
   /** Whether a changed story is approved for the look it has now (approvalCheck()). */
   isApproved(i: ReportItem): boolean;
@@ -329,6 +333,8 @@ export type RenderOptions = {
   headSha?: string;
   /** How many "needs approval" stories start expanded. */
   maxOpen?: number;
+  /** Whether the pull request comes from a fork, whose run took the screenshots (FORK_NOTE). */
+  isFork?: boolean;
   /** An image file's hosted URL (throws for a missing one outside dry runs). */
   imgUrl(file: string): string;
   limit?: number;
@@ -363,7 +369,7 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
   const hasDiffs = changed.length + added.length + removed.length > 0;
 
   // The head always stays in the first comment; story blocks fill it and any continuation comments.
-  let head = `${m.marker}\n${flavor.heading}\n\n`;
+  let head = `${m.marker}\n${flavor.heading}\n\n` + (opts.isFork ? FORK_NOTE : '');
   const blocks: string[] = [];
   // Attach the section heading to its first block so a heading never ends a comment on its own.
   const section = (heading: string, list: string[]): void => {

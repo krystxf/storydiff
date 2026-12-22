@@ -20,6 +20,7 @@
 //      HEAD_SHA (commit the status attaches to; falls back to COMMIT_SHA)
 //      GITHUB_SERVER_URL, GITHUB_API_URL, GITHUB_GRAPHQL_URL, REPORT, DRY_RUN=1
 //      STORYDIFF_DEFAULT_TOKEN=true: GITHUB_TOKEN is the workflow's own token (github-actions[bot])
+//      STORYDIFF_FORK=1: the pull request comes from a fork (the comment warns about it)
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -329,6 +330,10 @@ const url = (href: unknown): string =>
 /** A count from the report, or 0. */
 const num = (n: unknown): number => (Number.isFinite(Number(n)) ? Number(n) : 0);
 
+/** What the comment says when the pull request comes from a fork (STORYDIFF_FORK). */
+export const FORK_NOTE =
+  "> [!WARNING]\n> This pull request comes from a fork. Its screenshots were taken by the fork's own code and workflow, so they show what its author chose to show: check the code before you approve, and do not rely on this status alone.\n\n";
+
 export type RenderOptions = {
   /** Whether a changed story is approved for the look it has now (approvalCheck()). */
   isApproved(i: ReportItem): boolean;
@@ -340,6 +345,8 @@ export type RenderOptions = {
   headSha?: string;
   /** How many "needs approval" stories start expanded. */
   maxOpen?: number;
+  /** Whether the pull request comes from a fork, whose run took the screenshots (FORK_NOTE). */
+  isFork?: boolean;
   /** An image file's hosted URL (throws for a missing one outside dry runs). */
   imgUrl(file: string): string;
   limit?: number;
@@ -372,7 +379,7 @@ export function renderComment(report: Report, opts: RenderOptions): Rendered {
   const hasDiffs = changed.length + added.length + removed.length > 0;
 
   // The head always stays in the first comment; story blocks fill it and any continuation comments.
-  let head = `${MARKER}\n${HEADING}\n\n`;
+  let head = `${MARKER}\n${HEADING}\n\n` + (opts.isFork ? FORK_NOTE : '');
   const blocks: string[] = [];
   // Attach the section heading to its first block so a heading never ends a comment on its own.
   const section = (heading: string, list: string[]): void => {
@@ -642,6 +649,7 @@ async function main(): Promise<void> {
     looks: looksBlocks(looks),
     headSha,
     maxOpen: parseInt(process.env.MAX_OPEN || '8', 10),
+    isFork: Boolean(process.env.STORYDIFF_FORK),
     imgUrl: (f) => {
       const url = report.imageUrls?.[f];
       if (!url && !isDryRun) throw new Error(`Missing attachment URL: ${f}`);

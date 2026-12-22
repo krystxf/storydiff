@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Report, ReportItem } from '../scripts/lib.ts';
+import { FORK_NOTE } from '../scripts/comment.ts';
 import { FakeGitHub, run } from './github.ts';
 import { tempDir } from './helpers.ts';
 
@@ -205,6 +206,15 @@ describe('evaluate.ts against the API', () => {
     assert.notEqual(res.code, 0);
     assert.match(res.stderr, /#1 has more than 10000 comments: too many to read them all\./);
     assert.equal(gh.statuses.length, 0);
+  });
+
+  it('warns in the comment when the pull request comes from a fork', async () => {
+    const report = reportOf([item({})]);
+    await evaluate(report);
+    assert.ok(!gh.bodiesBy()[0].includes(FORK_NOTE));
+    await evaluate(report, { STORYDIFF_FORK: '1' });
+    assert.ok(gh.bodiesBy()[0].includes(FORK_NOTE));
+    assert.match(gh.bodiesBy()[0], /^> \[!WARNING\]\n> This pull request comes from a fork\./m);
   });
 
   describe('an approval covers the look it was written for', () => {
