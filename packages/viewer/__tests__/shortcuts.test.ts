@@ -14,7 +14,7 @@ const press = (key: string, mods: { metaKey?: boolean; ctrlKey?: boolean; altKey
 });
 const ALL = { isReview: true, isLive: true };
 const NONE = { isReview: false, isLive: false };
-const IDS = Object.keys(SHORTCUTS) as ShortcutId[];
+const IDS = Object.keys(SHORTCUTS).filter((id): id is ShortcutId => Object.hasOwn(SHORTCUTS, id));
 
 describe('the shortcut registry', () => {
   it('shows every shortcut with at least one key', () => {

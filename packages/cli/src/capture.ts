@@ -1,15 +1,20 @@
 // Screenshot every Storybook story (per theme) from a built `storybook-static` dir.
 //
 //   node capture.ts --static <storybook-static> --out <dir> [--themes light,dark] [--concurrency 4] [--no-a11y]
+//                   [--story-errors]
 //
 // Writes <out>/<storyId>__<theme>.png and <out>/manifest.json.
+// A story that throws shows Storybook's error screen. With --story-errors (the CLI) it is recorded as
+// not captured, with its message; without it (the action, where one story that is not captured fails
+// the whole job) the error screen is screenshotted like any other story.
 
 import fs from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 
 import { AxeBuilder } from '@axe-core/playwright';
-import { chromium } from 'playwright';
+import { chromium, errors, type Browser, type Page, type Request } from 'playwright';
 
 import {
   listStories,
@@ -23,6 +28,8 @@ import {
   type A11yRule,
   type A11yResults,
 } from './lib.ts';
+import { startProgress } from './progress.ts';
+import { SIGNAL_EXIT, onStopSignals } from './signals.ts';
 
 // A snapshot above this size is skipped: the report embeds every snapshot.
 const MAX_SNAPSHOT_BYTES = 3 * 1024 * 1024;
@@ -33,18 +40,24 @@ type Area = { x: number; y: number; width: number; height: number };
 type StoryArea = { portals: number[]; area: Area | null };
 
 /**
- * Runs inside the story page. Dialogs, popovers and toasts are often portalled to the body, outside
- * #storybook-root: the visible children of the body that are not Storybook's own, and the area that
- * holds them and the root (null when there are none: the root alone is captured, as it always was).
+ * Runs inside the story page. A story is captured as its root's box, unless it draws outside it:
+ * dialogs, popovers and toasts are often portalled to the body, and a child can be positioned
+ * outside the root, or wider than it. Finds the visible children of the body that are not
+ * Storybook's own, and the area that holds them, the root and what sticks out of it (null when there
+ * is none of that: the root alone is captured).
  */
 function storyArea(): StoryArea {
+  type Box = { left: number; top: number; right: number; bottom: number };
+  const MAX_ELEMENTS = 5000;
+  /** CSS pixels: a carousel that hides nothing must not make a picture of a hundred screens. */
+  const MAX_WIDTH = 6400;
   const own = (el: Element): boolean =>
     ['SCRIPT', 'STYLE', 'LINK', 'META', 'NOSCRIPT', 'TEMPLATE'].includes(el.tagName) ||
     el.id.startsWith('storybook-') || // the root, docs, highlights
     el.classList.contains('sb-wrapper'); // the loading, no-preview and error screens
-  let box: { left: number; top: number; right: number; bottom: number } | null = null;
-  const add = (r: DOMRect): void => {
-    if (r.width < 1 || r.height < 1) return;
+  let box: Box | null = null;
+  const add = (r: Box): void => {
+    if (r.right - r.left < 1 || r.bottom - r.top < 1) return;
     box = box
       ? {
           left: Math.min(box.left, r.left),
@@ -54,6 +67,9 @@ function storyArea(): StoryArea {
         }
       : { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
   };
+  const root = document.getElementById('storybook-root');
+  const rootBox = (root ?? document.body).getBoundingClientRect();
+
   /** In a box of 1×1 px that cuts its content off, as live regions are hidden: nobody sees it. */
   const forScreenReaders = (e: Element, top: Element): boolean => {
     const { width, height } = e.getBoundingClientRect();
@@ -68,7 +84,7 @@ function storyArea(): StoryArea {
   Array.from(document.body.children).forEach((el, n) => {
     if (own(el)) return;
     // The portal's container often has no size of its own (its content is fixed or absolute).
-    const shown = [el, ...Array.from(el.querySelectorAll('*')).slice(0, 5000)].filter((e) => {
+    const shown = [el, ...Array.from(el.querySelectorAll('*')).slice(0, MAX_ELEMENTS)].filter((e) => {
       const { width, height } = e.getBoundingClientRect();
       return width >= 1 && height >= 1 && e.checkVisibility({ visibilityProperty: true }) && !forScreenReaders(e, el);
     });
@@ -76,21 +92,206 @@ function storyArea(): StoryArea {
     portals.push(n);
     for (const e of shown) add(e.getBoundingClientRect());
   });
-  if (!portals.length) return { portals, area: null };
-  const root = document.getElementById('storybook-root');
-  if (root) add(root.getBoundingClientRect());
+
+  /** The elements below `top`, those of open shadow roots included. */
+  const below = (top: Element | ShadowRoot, found: Element[] = []): Element[] => {
+    for (const el of Array.from(top.children)) {
+      if (found.length >= MAX_ELEMENTS) break;
+      found.push(el);
+      if (el.shadowRoot) below(el.shadowRoot, found);
+      below(el, found);
+    }
+    return found;
+  };
+  const parentOf = (el: Element): Element | null => {
+    const top = el.getRootNode();
+    return el.assignedSlot ?? el.parentElement ?? (top instanceof ShadowRoot ? top.host : null);
+  };
+  /** Whether a box reaches out of the root's: a rounded pixel does not. */
+  const sticksOut = (r: Box): boolean =>
+    r.right - r.left >= 1 &&
+    r.bottom - r.top >= 1 &&
+    (r.left <= rootBox.left - 1 || r.top <= rootBox.top - 1 || r.right >= rootBox.right + 1 || r.bottom >= rootBox.bottom + 1);
+  const isClear = (color: string): boolean => color === 'transparent' || /^rgba\(.*, 0\)$|\/ 0\)$/.test(color);
+  /** Whether a style draws a box; that of an invisible layer over the page (where toasts go) does not. */
+  const paints = (style: CSSStyleDeclaration): boolean =>
+    !isClear(style.backgroundColor) ||
+    style.backgroundImage !== 'none' ||
+    ['Top', 'Right', 'Bottom', 'Left'].some((side) => {
+      const border = (what: string): string => style.getPropertyValue(`border-${side.toLowerCase()}-${what}`);
+      return parseFloat(border('width')) > 0 && !['none', 'hidden'].includes(border('style')) && !isClear(border('color'));
+    });
+  const draws = (el: Element, style: CSSStyleDeclaration): boolean =>
+    ['IMG', 'svg', 'CANVAS', 'VIDEO', 'IFRAME', 'INPUT', 'TEXTAREA', 'SELECT', 'PROGRESS', 'METER', 'OBJECT', 'EMBED'].includes(
+      el.tagName,
+    ) || paints(style);
+  /**
+   * What `clip` and `clip-path` leave of an element's box: nothing for text that is for screen readers
+   * only. Exact for the shapes with straight sides; the box for a circle, a path or an SVG.
+   */
+  const clippedBox = (style: CSSStyleDeclaration, r: Box): Box => {
+    const [width, height] = [r.right - r.left, r.bottom - r.top];
+    const px = (length: string, whole: number): number => (parseFloat(length) || 0) * (length.endsWith('%') ? whole / 100 : 1);
+    const rect = /^rect\((.*)\)$/.exec(style.clip)?.[1].split(/[, ]+/);
+    if (rect) {
+      const [top, right, bottom, left] = rect.map((side, n) => (side === 'auto' ? [0, width, height, 0][n] : px(side, 0)));
+      return { left: r.left + left, top: r.top + top, right: r.left + right, bottom: r.top + bottom };
+    }
+    const [, shape, inside] = /^(\w+)\((.*)\)/.exec(style.clipPath) ?? [];
+    if (shape === 'inset') {
+      const [top, right = top, bottom = top, left = right] = inside.split(' round ')[0].split(' ');
+      return {
+        left: r.left + px(left, width),
+        top: r.top + px(top, height),
+        right: r.right - px(right, width),
+        bottom: r.bottom - px(bottom, height),
+      };
+    }
+    if (shape === 'polygon') {
+      const points = inside.replace(/^\w+, /, '').split(', ');
+      const xs = points.map((point) => r.left + px(point.split(' ')[0], width));
+      const ys = points.map((point) => r.top + px(point.split(' ')[1] ?? '', height));
+      return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) };
+    }
+    return /^(circle|ellipse)$/.test(shape ?? '') && /^0(px|%)?( |$)/.test(inside) ? { ...r, right: r.left } : r;
+  };
+  const overlap = (a: Box, b: Box): Box => ({
+    left: Math.max(a.left, b.left),
+    top: Math.max(a.top, b.top),
+    right: Math.min(a.right, b.right),
+    bottom: Math.min(a.bottom, b.bottom),
+  });
+  const holdsFixed = (style: CSSStyleDeclaration): boolean =>
+    style.transform !== 'none' || style.filter !== 'none' || /paint|layout|strict|content/.test(style.contain);
+  /** Whether an element is what a child with that position is placed in, and so can hide it. */
+  const isHolder = (style: CSSStyleDeclaration, position: string): boolean =>
+    position === 'fixed' ? holdsFixed(style) : position !== 'absolute' || style.position !== 'static' || holdsFixed(style);
+  /**
+   * What is left of a box in `el` after the elements around it that hide what overflows them; null when
+   * nothing is, or no more than the 1×1 px that hide a live region. `pseudo` is the style of the ::before or ::after of `el` whose box it is.
+   */
+  const visiblePart = (el: Element, r: Box, pseudo?: CSSStyleDeclaration): Box | null => {
+    if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return null;
+    let left: Box = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    if (pseudo) left = overlap(left, clippedBox(pseudo, r));
+    let { position } = pseudo ?? getComputedStyle(el);
+    for (let at: Element | null = el; at && at !== root; at = parentOf(at)) {
+      const style = getComputedStyle(at);
+      const outer = at.getBoundingClientRect();
+      if (style.clip !== 'auto' || style.clipPath !== 'none') left = overlap(left, clippedBox(style, outer));
+      if ((at === el && !pseudo) || !isHolder(style, position)) continue;
+      position = style.position;
+      if (style.overflowX !== 'visible') {
+        left.left = Math.max(left.left, outer.left);
+        left.right = Math.min(left.right, outer.right);
+      }
+      if (style.overflowY !== 'visible') {
+        left.top = Math.max(left.top, outer.top);
+        left.bottom = Math.min(left.bottom, outer.bottom);
+      }
+    }
+    return left.right - left.left > 1 || left.bottom - left.top > 1 ? left : null;
+  };
+  /** The boxes of the text right in `el`, a line each, no higher than the line. */
+  const lines = (el: Element, style: CSSStyleDeclaration): Box[] => {
+    const text = Array.from(el.childNodes).filter((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim());
+    const height = parseFloat(style.lineHeight); // NaN for "normal", which is never less than the letters
+    return text.flatMap((node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return Array.from(range.getClientRects()).map((r) => {
+        const spare = Math.max(0, (r.height - height) / 2 || 0);
+        return { left: r.left, top: r.top + spare, right: r.right, bottom: r.bottom - spare };
+      });
+    });
+  };
+  /** The box of a ::before or ::after of `el`, from its style: the page has no other way to ask for it. Null when it draws nothing. */
+  const pseudoBox = (el: Element, style: CSSStyleDeclaration): Box | null => {
+    if (['none', 'normal'].includes(style.content) || style.display === 'none') return null;
+    if (style.visibility !== 'visible' || style.opacity === '0') return null;
+    if (style.content === '""' && !paints(style)) return null;
+    // In the flow it is in the element's own box.
+    if (!['absolute', 'fixed'].includes(style.position)) return el.getBoundingClientRect();
+    let holder: Element | null = el;
+    while (holder && !isHolder(getComputedStyle(holder), style.position)) holder = parentOf(holder);
+    const outer = holder?.getBoundingClientRect();
+    const isFixedToPage = !holder && style.position === 'fixed';
+    const from = {
+      x: outer ? outer.left + holder!.clientLeft - holder!.scrollLeft : isFixedToPage ? 0 : -scrollX,
+      y: outer ? outer.top + holder!.clientTop - holder!.scrollTop : isFixedToPage ? 0 : -scrollY,
+    };
+    const sum = (...names: string[]): number => names.reduce((n, name) => n + (parseFloat(style.getPropertyValue(name)) || 0), 0);
+    const isWhole = style.boxSizing === 'border-box';
+    const width = sum('width') + (isWhole ? 0 : sum('padding-left', 'padding-right', 'border-left-width', 'border-right-width'));
+    const height = sum('height') + (isWhole ? 0 : sum('padding-top', 'padding-bottom', 'border-top-width', 'border-bottom-width'));
+    const [x, y] = [from.x + sum('left', 'margin-left'), from.y + sum('top', 'margin-top')];
+    if (style.transform === 'none') return { left: x, top: y, right: x + width, bottom: y + height };
+    const [originX, originY] = style.transformOrigin.split(' ').map(parseFloat);
+    const matrix = new DOMMatrix(style.transform);
+    const corners = [
+      [0, 0],
+      [width, 0],
+      [0, height],
+      [width, height],
+    ].map(([left, top]) => matrix.transformPoint(new DOMPoint(left - originX, top - originY)));
+    const xs = corners.map((corner) => x + originX + corner.x);
+    const ys = corners.map((corner) => y + originY + corner.y);
+    return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) };
+  };
+  /** What is visible of the ::before and ::after of `el`. */
+  const pseudoParts = (el: Element): Box[] =>
+    ['::before', '::after'].flatMap((name) => {
+      const style = getComputedStyle(el, name);
+      const drawn = pseudoBox(el, style);
+      return (drawn && visiblePart(el, drawn, style)) ?? [];
+    });
+
+  let isOutside = false;
+  // The boxes above are those of the elements alone.
+  for (const n of portals) for (const el of [document.body.children[n], ...below(document.body.children[n])]) pseudoParts(el).forEach(add);
+  // Without a size of its own the root is not what is captured: the whole page is, as it always was.
+  if (root && ((rootBox.width > 1 && rootBox.height > 1) || portals.length)) {
+    for (const el of below(root)) {
+      const style = getComputedStyle(el);
+      const boxes = lines(el, style);
+      if (sticksOut(el.getBoundingClientRect()) && draws(el, style)) boxes.push(el.getBoundingClientRect());
+      const parts = boxes.filter(sticksOut).flatMap((r) => visiblePart(el, r) ?? []);
+      for (const part of [...parts, ...pseudoParts(el)].filter(sticksOut)) {
+        isOutside = true;
+        add(part);
+      }
+    }
+  }
+  if (!portals.length && !isOutside) return { portals, area: null };
+  if (root) add(rootBox);
+  const page = document.documentElement;
   const b = box!;
   const x = Math.max(0, Math.floor(b.left + scrollX));
   const y = Math.max(0, Math.floor(b.top + scrollY));
-  return { portals, area: { x, y, width: Math.ceil(b.right + scrollX) - x, height: Math.ceil(b.bottom + scrollY) - y } };
+  const right = Math.min(Math.ceil(b.right + scrollX), Math.max(page.scrollWidth, page.clientWidth), x + MAX_WIDTH);
+  const bottom = Math.min(Math.ceil(b.bottom + scrollY), Math.max(page.scrollHeight, page.clientHeight));
+  return { portals, area: { x, y, width: right - x, height: bottom - y } };
 }
 
 /** Runs inside the story page: whether Storybook says the story finished rendering (its play function included). */
 function storyRendered(): boolean {
   const preview = (window as { __STORYBOOK_PREVIEW__?: { currentRender?: { phase?: string } } }).__STORYBOOK_PREVIEW__;
-  if (!preview) return true; // not a Storybook build that has it: the other waits are all there is
+  if (!preview) return document.readyState === 'complete'; // not a Storybook build that has it: the other waits are all there is
   const phase = preview.currentRender?.phase;
   return !!phase && ['completed', 'afterEach', 'finished', 'errored', 'aborted'].includes(phase);
+}
+
+/**
+ * Runs inside the story page: why Storybook shows one of its own screens instead of the story, or
+ * null. The error screen prints a stack trace with the URL of this run, so its screenshot is never
+ * the same twice.
+ */
+function storyFailure(): string | null {
+  const shows = (screen: string): boolean => document.body.classList.contains(`sb-show-${screen}`);
+  if (shows('nopreview')) return 'Storybook has no preview for the story';
+  if (!shows('errordisplay')) return null;
+  const message = document.getElementById('error-message')?.textContent?.trim().replaceAll(location.origin, '');
+  return `The story threw an error: ${message || '(no message)'}`;
 }
 
 /**
@@ -258,7 +459,7 @@ async function snapshotStory({ portals, area }: StoryArea): Promise<Snapshot> {
   };
   const rect = source.getBoundingClientRect();
   const isFallback = !root;
-  const size = root && extras.length && area ? { w: area.width, h: area.height } : null;
+  const size = root && area ? { w: area.width, h: area.height } : null;
   return {
     html: root ? clones.map((el) => el.outerHTML).join('') : clone.innerHTML,
     css,
@@ -269,13 +470,105 @@ async function snapshotStory({ portals, area }: StoryArea): Promise<Snapshot> {
   };
 }
 
+// How long a story may take, in ms.
+const PAGE_TIMEOUT = 30_000; // its HTML and scripts
+const RENDER_TIMEOUT = 15_000; // Storybook's root, and then its word that the story rendered
+const NETWORK_TIMEOUT = 30_000; // after that, until nothing was loading for half a second
+const POLLING_AFTER = 5_000; // into that wait: from when on requests that only repeat do not count
+const POLLS = 3; // a request that was answered this often is a poll
+
+const isInTime = (ready: Promise<unknown>): Promise<boolean> =>
+  ready.then(
+    () => true,
+    () => false,
+  );
+
+/** Follows what a page loads from now on. */
+function followRequests(page: Page): { pending: () => Request | undefined; quietSince: () => number; stop: () => void } {
+  const open = new Set<Request>();
+  const answered = new Map<string, number>();
+  let last = Date.now();
+  const idOf = (request: Request): string => `${request.method()} ${request.url()} ${request.postData() ?? ''}`;
+  /** Whether a request says nothing about the story being ready: one more poll, or a stream of events, which never ends. */
+  const isRepeated = (request: Request): boolean => request.resourceType() === 'eventsource' || (answered.get(idOf(request)) ?? 0) >= POLLS;
+  const onRequest = (request: Request): void => {
+    open.add(request);
+    if (!isRepeated(request)) last = Date.now();
+  };
+  const onEnd = (request: Request): void => {
+    if (!open.delete(request)) return; // of the story before
+    if (!isRepeated(request)) last = Date.now();
+    answered.set(idOf(request), (answered.get(idOf(request)) ?? 0) + 1);
+  };
+  page.on('request', onRequest).on('requestfinished', onEnd).on('requestfailed', onEnd);
+  return {
+    pending: () => [...open].find((request) => !isRepeated(request)),
+    quietSince: () => last,
+    stop: () => void page.off('request', onRequest).off('requestfinished', onEnd).off('requestfailed', onEnd),
+  };
+}
+
+/** Wait for `ready`, and name what was waited for when it takes too long (Playwright's own message is about its call). */
+async function waitFor(what: string, ms: number, ready: Promise<unknown>): Promise<void> {
+  try {
+    await ready;
+  } catch (e) {
+    throw e instanceof errors.TimeoutError ? new Error(`Waited ${ms / 1000} seconds for ${what}`, { cause: e }) : e;
+  }
+}
+
+/**
+ * Wait until the story has loaded. A quiet network is the sign of that, but a story that polls never
+ * has one: after a while requests that only repeat do not count. Returns what was still loading when
+ * the time was over, or null.
+ */
+async function loaded(page: Page, requests: ReturnType<typeof followRequests>): Promise<string | null> {
+  const started = Date.now();
+  let isQuiet: boolean | undefined;
+  void isInTime(page.waitForLoadState('networkidle', { timeout: NETWORK_TIMEOUT })).then((is) => (isQuiet = is));
+  while (isQuiet === undefined) {
+    const now = Date.now();
+    if (now - started > POLLING_AFTER && !requests.pending() && now - requests.quietSince() > 500) return null;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return isQuiet ? null : (requests.pending()?.url() ?? 'one request after the other');
+}
+
+/** Open a story and wait until it stands still. Returns what it was still loading when that took too long, or null. */
+async function settle(page: Page, url: string): Promise<string | null> {
+  const requests = followRequests(page);
+  try {
+    await waitFor("the story's page", PAGE_TIMEOUT, page.goto(url, { waitUntil: 'domcontentloaded', timeout: PAGE_TIMEOUT }));
+    await waitFor(
+      "Storybook's root element (#storybook-root)",
+      RENDER_TIMEOUT,
+      page.waitForSelector('#storybook-root', { state: 'attached', timeout: RENDER_TIMEOUT }),
+    );
+    // Storybook's own signal, where the build has it; a story that never gives it is captured as it is.
+    const isRendered = await isInTime(page.waitForFunction(storyRendered, undefined, { timeout: RENDER_TIMEOUT }));
+    const loading = await loaded(page, requests);
+    // Kill animations/transitions and the blinking caret for stable pixels.
+    await page.addStyleTag({
+      content:
+        '*,*::before,*::after{animation:none!important;transition:none!important;animation-duration:0s!important;caret-color:transparent!important}',
+    });
+    // Again: what loaded in between can have rendered the story anew.
+    if (isRendered) await isInTime(page.waitForFunction(storyRendered, undefined, { timeout: RENDER_TIMEOUT }));
+    await page.evaluate(() => document.fonts && document.fonts.ready).catch(() => {});
+    await page.waitForTimeout(150);
+    return loading;
+  } finally {
+    requests.stop();
+  }
+}
+
 // The same setup as Storybook's a11y addon: the story's body without Storybook's own chrome,
 // the `region` rule off (a component rarely has landmarks), violations plus "needs review".
 const AXE_EXCLUDE = ['.sb-wrapper', '#storybook-docs', '#storybook-highlights-root'];
 const MAX_NODES_PER_RULE = 20;
 
 /** axe's results cut down to what the report shows. */
-async function checkA11y(page: import('playwright').Page): Promise<A11yResults> {
+async function checkA11y(page: Page): Promise<A11yResults> {
   const results = await new AxeBuilder({ page })
     .include('body')
     .exclude(AXE_EXCLUDE)
@@ -305,6 +598,7 @@ const themes = String(args.themes ?? 'light')
   .map((s) => s.trim())
   .filter(Boolean);
 const isA11yOn = !args['no-a11y'] && String(process.env.STORYDIFF_A11Y ?? 'true').toLowerCase() !== 'false';
+const isErrorScreenFailure = Boolean(args['story-errors']);
 const concurrency = parseInt(String(args.concurrency ?? '4'), 10);
 
 if (!staticDir || !outDir) {
@@ -321,21 +615,52 @@ ensureDir(outDir);
 const stories = listStories(staticDir);
 const server = await serveStatic(staticDir);
 const { port } = server.address() as AddressInfo;
-const browser = await chromium.launch();
+let isStopping = false;
+let launched: Promise<Browser> | undefined;
+/** Less than the CLI waits for this process before it kills it. */
+const CLOSE_TIMEOUT_MS = 4000;
+// Before the launch: a browser that is only starting has a temporary profile already, which its close() removes.
+onStopSignals((signal) => {
+  if (isStopping) return;
+  isStopping = true;
+  const exit = (): never => process.exit(SIGNAL_EXIT[signal]);
+  Promise.resolve(launched)
+    .then((starting) => starting?.close())
+    .then(exit, exit);
+  setTimeout(exit, CLOSE_TIMEOUT_MS);
+});
+// Ctrl+C is handled above: Playwright would close the browser and leave the rest of the stories to
+// fail one by one, with an error each.
+launched = chromium.launch({ handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false });
+const browser = await launched;
+if (isStopping) await new Promise(() => {}); // until the handler exits
 
 const tasks: { story: (typeof stories)[number]; theme: string }[] = [];
 for (const story of stories) for (const theme of themes) tasks.push({ story, theme });
 
 const manifest: ManifestEntry[] = [];
 let cursor = 0;
+const progress = startProgress(tasks.length);
+/** Print a line about one story, in place of the progress. */
+const say = (line: string): void => {
+  progress.clear();
+  console.error(line);
+};
+
+const VIEWPORT = { width: 1280, height: 900 };
+/** Whether a screenshot of `area` reaches beyond the window. */
+const isBeyondWindow = (area: Area): boolean => area.x + area.width > VIEWPORT.width || area.y + area.height > VIEWPORT.height;
 
 async function worker(): Promise<void> {
   const ctx = await browser.newContext({
-    viewport: { width: 1280, height: 900 },
+    viewport: VIEWPORT,
     deviceScaleFactor: 2,
     reducedMotion: 'reduce',
   });
-  const page = await ctx.newPage();
+  let page = await ctx.newPage();
+  // Chromium lays text out a little differently in a page that had a screenshot beyond the window: the
+  // story that comes next, which is another one on each run, would differ by a few pixels. It gets a new page.
+  let isPageUsed = false;
   for (;;) {
     const t = tasks[cursor++];
     if (!t) break;
@@ -343,67 +668,79 @@ async function worker(): Promise<void> {
     const url = `http://127.0.0.1:${port}/iframe.html?id=${encodeURIComponent(story.id)}&viewMode=story&globals=theme:${theme}`;
     const file = `${safeId(story.id)}__${theme}.png`;
     try {
-      await page.goto(url, { waitUntil: 'networkidle', timeout: 30000 });
-      // Kill animations/transitions and the blinking caret for stable pixels.
-      await page.addStyleTag({
-        content:
-          '*,*::before,*::after{animation:none!important;transition:none!important;animation-duration:0s!important;caret-color:transparent!important}',
-      });
-      await page.waitForSelector('#storybook-root', { state: 'attached', timeout: 15000 });
-      // Storybook's own signal, where the build has it; a story that never gives it is captured as it is.
-      await page.waitForFunction(storyRendered, undefined, { timeout: 15000 }).catch(() => {});
-      await page.evaluate(() => document.fonts && document.fonts.ready).catch(() => {});
-      await page.waitForTimeout(150);
+      if (isPageUsed) {
+        await page.close();
+        page = await ctx.newPage();
+        isPageUsed = false;
+      }
+      const loading = await settle(page, url);
+      const failure = isErrorScreenFailure && (await page.evaluate(storyFailure));
+      if (failure) throw new Error(failure);
 
       const root = await page.$('#storybook-root');
       const box = root && (await root.boundingBox());
       const outside = await page.evaluate(storyArea);
       let buf: Buffer;
       if (outside.area && outside.area.width >= 1 && outside.area.height >= 1) {
-        // The root and what the story portalled to the body (a dialog, a popover, a toast).
+        // The root and what the story draws outside it (a dialog, a popover, a toast, a child that sticks out).
+        isPageUsed = isBeyondWindow(outside.area);
         buf = await page.screenshot({ animations: 'disabled', fullPage: true, clip: outside.area });
       } else if (root && box && box.width > 1 && box.height > 1) {
+        isPageUsed = isBeyondWindow(box);
         buf = await root.screenshot({ animations: 'disabled' });
       } else {
+        isPageUsed = true;
         buf = await page.screenshot({ animations: 'disabled', fullPage: true });
       }
       fs.writeFileSync(path.join(outDir!, file), buf);
       const entry: ManifestEntry = { id: story.id, title: story.title, name: story.name, theme, file };
+      if (loading) {
+        entry.unsettled = `captured while it was still loading, after ${NETWORK_TIMEOUT / 1000} seconds: ${loading.replace(new URL(url).origin, '')}`;
+        say(`  ! ${story.id} [${theme}]: ${entry.unsettled}`);
+      }
       // The screenshot is what is checked; a snapshot that fails is only a missing extra.
       try {
         const json = JSON.stringify(await page.evaluate(snapshotStory, outside));
         if (Buffer.byteLength(json) > MAX_SNAPSHOT_BYTES) {
-          console.warn(
-            `  ! ${story.id} [${theme}]: snapshot is ${(Buffer.byteLength(json) / 1024 / 1024).toFixed(1)} MB (over 3 MB), skipped`,
-          );
+          say(`  ! ${story.id} [${theme}]: snapshot is ${(Buffer.byteLength(json) / 1024 / 1024).toFixed(1)} MB (over 3 MB), skipped`);
         } else {
           entry.snapshot = file.replace(/\.png$/, '.snapshot.json');
           fs.writeFileSync(path.join(outDir!, entry.snapshot), json);
         }
       } catch (e) {
-        console.warn(`  ! ${story.id} [${theme}]: no snapshot: ${(e as Error).message}`);
+        if (isStopping) return;
+        say(`  ! ${story.id} [${theme}]: no snapshot: ${(e as Error).message}`);
       }
       if (isA11yOn) {
         try {
           entry.a11y = await checkA11y(page);
         } catch (e) {
-          console.warn(`  ! ${story.id} [${theme}]: accessibility not checked: ${(e as Error).message}`);
+          if (isStopping) return;
+          say(`  ! ${story.id} [${theme}]: accessibility not checked: ${(e as Error).message}`);
         }
       }
       manifest.push(entry);
     } catch (e) {
-      console.error(`  ✗ ${story.id} [${theme}]: ${(e as Error).message}`);
-      manifest.push({ id: story.id, title: story.title, name: story.name, theme, file: null, error: (e as Error).message });
+      if (isStopping) return;
+      const error = stripVTControlCharacters((e as Error).message); // Playwright colors its call log
+      say(`  ✗ ${story.id} [${theme}]: ${error}`);
+      manifest.push({ id: story.id, title: story.title, name: story.name, theme, file: null, error });
     }
+    progress.step();
   }
   await ctx.close();
 }
 
-await Promise.all(Array.from({ length: Math.min(concurrency, tasks.length) || 1 }, worker));
+const workers = Array.from({ length: Math.min(concurrency, tasks.length) || 1 }, worker);
+await Promise.all(workers).catch((e: unknown) => {
+  if (!isStopping) throw e;
+});
+if (isStopping) await new Promise(() => {}); // until the browser is closed: the signal's handler exits
+progress.clear();
 fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
 await browser.close();
 server.close();
 
 const ok = manifest.filter((m) => m.file).length;
-console.log(`captured ${ok}/${tasks.length} screenshots (themes: ${themes.join(', ')}) -> ${outDir}`);
+console.log(`captured ${ok}/${tasks.length} screenshots (themes: ${themes.join(', ')})`);
 if (ok < tasks.length) process.exitCode = 1;

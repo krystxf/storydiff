@@ -3,8 +3,7 @@ import { useState } from 'react';
 
 import { Command } from './Command.tsx';
 import { Dialog } from './Dialog.tsx';
-import { Kbd } from './Kbd.tsx';
-import { Shape } from './Shape.tsx';
+import { Kbd, KbdGroup } from './Kbd.tsx';
 
 type Item = { label: string; hint?: string };
 
@@ -34,7 +33,7 @@ const Menu = ({ initialQuery }: MenuProps) => {
   })).filter(({ items }) => items.length > 0);
   return (
     <Dialog defaultOpen>
-      <Dialog.Content className="palette" aria-describedby={undefined}>
+      <Dialog.Content aria-describedby={undefined}>
         <Dialog.Title className="sr-only">Command menu</Dialog.Title>
         <Command label="Command menu">
           <Command.Input placeholder="Type a command or find a story" value={query} onValueChange={setQuery} />
@@ -44,19 +43,22 @@ const Menu = ({ initialQuery }: MenuProps) => {
               <Command.Group key={heading} heading={heading}>
                 {items.map(({ label, hint }) => (
                   <Command.Item key={label} value={label}>
-                    <Shape />
-                    <span className="label">{label}</span>
-                    {hint ? <span className="hint">{hint}</span> : null}
+                    <Command.ItemShape />
+                    <Command.ItemLabel>{label}</Command.ItemLabel>
+                    {hint ? <Command.Shortcut>{hint}</Command.Shortcut> : null}
                   </Command.Item>
                 ))}
               </Command.Group>
             ))}
           </Command.List>
         </Command>
-        <p className="palette-hint">
-          <Kbd>↑</Kbd>
-          <Kbd>↓</Kbd> to move <Kbd>↵</Kbd> to run <Kbd>esc</Kbd> to close
-        </p>
+        <Command.Footer>
+          <KbdGroup>
+            <Kbd>↑</Kbd>
+            <Kbd>↓</Kbd>
+          </KbdGroup>{' '}
+          to move <Kbd>↵</Kbd> to run <Kbd>esc</Kbd> to close
+        </Command.Footer>
       </Dialog.Content>
     </Dialog>
   );
