@@ -6,6 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
@@ -45,13 +46,19 @@ function png(rgb: [number, number, number]): Buffer {
   return PNG.sync.write(image);
 }
 
-function freePort(): Promise<number> {
-  return new Promise((resolve) => {
-    const srv = net.createServer().listen(0, '127.0.0.1', () => {
-      const { port } = srv.address() as net.AddressInfo;
-      srv.close(() => resolve(port));
-    });
+// From a random one on, for two runs of this file at once.
+let lastPort = 20_000 + crypto.randomInt(10_000);
+/**
+ * A free port, below those that systems give to connections and to servers that ask for any: the
+ * capture finds out whether it is free, long before the fake app listens on it.
+ */
+async function freePort(): Promise<number> {
+  const port = ++lastPort;
+  const isFree = await new Promise<boolean>((resolve) => {
+    const srv = net.createServer().once('error', () => resolve(false));
+    srv.listen(port, '127.0.0.1', () => srv.close(() => resolve(true)));
   });
+  return isFree ? port : freePort();
 }
 
 /** Run a script with Node without blocking, so that the passes below run side by side. */
@@ -145,19 +152,19 @@ async function capturePass(scenario: Scenario, themes = 'light', env: NodeJS.Pro
   const { state, out, frames } = dev;
   const r = await runNode({ args: captureArgs(dev, themes), cwd: dev.dir, env: { ...dev.env, ...env } });
   const manifestFile = path.join(out, 'manifest.json');
-  const lines = (name: string): number =>
-    fs.existsSync(path.join(state, name)) ? fs.readFileSync(path.join(state, name), 'utf8').trim().split('\n').length : 0;
+  // Empty when the app never came that far: the test then fails with what the capture said.
+  const read = (name: string): string => (fs.existsSync(path.join(state, name)) ? fs.readFileSync(path.join(state, name), 'utf8') : '');
+  const lines = (name: string): number => (read(name) ? read(name).trim().split('\n').length : 0);
   const manifest: Pass['manifest'] = fs.existsSync(manifestFile) ? JSON.parse(fs.readFileSync(manifestFile, 'utf8')) : null;
   return {
     ...r,
     out,
     manifest,
-    launches: Number(fs.readFileSync(path.join(state, 'launches'), 'utf8')),
+    launches: Number(read('launches')),
     screenshots: lines('screenshots'),
     masks: [
       ...new Set(
-        fs
-          .readFileSync(path.join(state, 'screenshots'), 'utf8')
+        read('screenshots')
           .trim()
           .split('\n')
           .map((l) => l.split(' ')[1]),
@@ -493,22 +500,30 @@ setInterval(() => {}, 1000);`,
     fs.cpSync(path.join(first.app, '.rnstorybook'), path.join(first.app, 'other-storybook'), { recursive: true });
     gitIn(first.app)('add', 'other-storybook');
     gitIn(first.app)('commit', '-q', '-m', 'another Storybook');
+    const library = path.join(first.dir, 'library');
+    fs.mkdirSync(library);
+    gitIn(library)('init', '-q', '-b', 'main');
+    gitIn(library)('commit', '-q', '--allow-empty', '-m', 'library');
+    gitIn(first.app)('-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', library, 'library');
+    gitIn(first.app)('commit', '-q', '-m', 'a submodule');
+    gitIn(first.app)('submodule', '--quiet', 'deinit', '--force', 'library');
     const r = await storydiff(first, []);
     assert.equal(r.status, 0, log(r));
     assert.match(r.stdout, /0 changed · 0 added · 0 removed · 2 unchanged/);
     assert.doesNotMatch(r.stdout, REUSED);
 
     /** Another run with that cache at hand, on a device of its own. */
-    const again = async (args: string[], env: NodeJS.ProcessEnv = {}, sdk = 58): Promise<Result> => {
+    const again = async (args: string[], env: NodeJS.ProcessEnv = {}, sdk = 58, isFilled = false): Promise<Result> => {
       const dev = await project();
       fs.rmSync(dev.app, { recursive: true });
       fs.cpSync(first.app, dev.app, { recursive: true });
       installExpo(dev, sdk);
+      if (isFilled) gitIn(dev.app)('-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'update', '--init');
       const next = await storydiff(dev, args, env);
       assert.equal(next.status, 0, log(next));
       return next;
     };
-    const runs: [string, string[], NodeJS.ProcessEnv?, number?][] = [
+    const runs: [string, string[], NodeJS.ProcessEnv?, number?, boolean?][] = [
       ['--no-a11y', ['--no-a11y']],
       ['--config-path', ['--config-path', 'other-storybook']],
       ['--start-command', ['--start-command', `${first.env.STORYDIFF_START_COMMAND} --clear`]],
@@ -516,6 +531,7 @@ setInterval(() => {}, 1000);`,
       ['--base-install', ['--base-install', 'true']],
       ['STORYDIFF_SCREENSHOT_MASK', [], { STORYDIFF_SCREENSHOT_MASK: 'alpha' }],
       ['the Expo SDK', [], {}, 59],
+      ['a submodule that is no longer empty', [], {}, 58, true],
     ];
     const [same, ...others] = await Promise.all([again([]), ...runs.map(([, ...run]) => again(...run))]);
     assert.match(same.stdout, REUSED);
