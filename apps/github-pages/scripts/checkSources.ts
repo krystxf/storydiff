@@ -3,6 +3,7 @@
 // styles silently missing, so astro.config.ts fails the build on them.
 import fs from 'node:fs';
 import path from 'node:path';
+
 import { listFiles } from './checkLinks.ts';
 
 const UI = path.resolve(import.meta.dirname, '..', '..', '..', 'packages', 'ui');
