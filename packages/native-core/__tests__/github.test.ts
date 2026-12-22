@@ -83,7 +83,9 @@ describe('a token with a line break in it', () => {
 
   for (const script of ['status.ts', 'evaluate.ts']) {
     it(`is not printed by ${script}`, async () => {
-      for (const token of [`${first}\n${second}`, `\n${first}`, `${first} ${second}\n`]) {
+      // The last three end in white space that fetch() does not leave out.
+      const ends = ['\u00a0', '\v', '\f'].map((end) => `${first}\n${end}`);
+      for (const token of [`${first}\n${second}`, `\n${first}`, `${first} ${second}\n`, ...ends]) {
         const { stdout, stderr } = await runs(script, token);
         assert.match(stdout + stderr, /The GitHub token has a line break, a space or another character that no token has/);
         assert.doesNotMatch(stdout + stderr, /firstHalf|secondHalf/);

@@ -21,7 +21,7 @@ import { STUCK_SCREEN_FILE } from './same-screen.ts';
  * a token it would refuse stops here. White space at the end is fine: fetch() leaves it out.
  */
 export function bearer(token: string): string {
-  if (/^[\x21-\x7e]+\s*$/.test(token)) return `Bearer ${token}`;
+  if (/^[\x21-\x7e]+[\t\n\r ]*$/.test(token)) return `Bearer ${token}`;
   throw new Error('The GitHub token has a line break, a space or another character that no token has. Check the secret it comes from.');
 }
 
