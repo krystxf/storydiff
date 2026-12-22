@@ -545,6 +545,7 @@ kbd { font: 500 11px/1 var(--mono); padding: 4px 6px; border-radius: 6px; color:
 .row .thumb-frame .shape { --size: 26px; opacity: 0.45; } /* until the preview loads */
 .row .thumb-frame iframe { position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0; pointer-events: none; background: transparent; }
 .icon-button[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+.icon-button[aria-disabled="true"]:hover, .icon-button[aria-disabled="true"]:active { border-radius: 14px; background: var(--surface-high); } /* off, but it still shows its tooltip */
 
 /* ---- accessibility: row badge, facts, and the panel ---- */
 :root {

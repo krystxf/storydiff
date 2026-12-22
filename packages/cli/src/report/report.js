@@ -1317,6 +1317,10 @@
   // built in the browser from the diff image, which pixelmatch paints red where a pixel changed
   // and yellow where it only differs by anti-aliasing, and are sized and clipped like the screenshots.
   const diffAvailable = (item) => Boolean(item && item.status === 'changed' && item.images && item.images.diff);
+  // The overlays are drawn from the screenshots' diff. A live story is another origin, so this page cannot
+  // measure where its content sits, and it can render differently from its screenshot (fonts, data, motion):
+  // nothing guarantees that the highlight would line up, so it is not drawn over a live story.
+  const diffShown = (item) => diffAvailable(item) && !isLive(item);
 
   const masks = new Map(); // item key -> Promise<{ canvas, blocks, bw, bh } | null>
   const BLOCK = 8; // image px per block of the changed-pixel map that Focus reads
@@ -1400,7 +1404,7 @@
     const item = current();
     const target = stage.querySelector('.layer-after');
     const canvas = target && target.parentElement;
-    const usable = Boolean(canvas) && diffAvailable(item) && ['2up', '1up', 'swipe', 'overlay'].includes(state.mode);
+    const usable = Boolean(canvas) && diffShown(item) && ['2up', '1up', 'swipe', 'overlay'].includes(state.mode);
     const want = { diff: usable && state.diff, focus: usable && state.focusDiff, alt: usable && state.diff && state.flash };
     stage.classList.toggle('flashing', want.alt);
     for (const kind of ['diff', 'alt', 'focus']) {
@@ -1442,19 +1446,29 @@
     for (const el of stage.querySelectorAll('.layer-after, .layer-diff, .layer-alt, .layer-focus')) el.style.clipPath = clip;
   }
 
+  const LIVE_DIFF_NOTE = 'A live story can sit or render a little differently from its screenshot, so the highlight would not line up. Press L for the snapshots.';
   function renderDiffControls() {
     const item = current();
     const on = diffAvailable(item);
+    const live = on && !diffShown(item);
     $('diff-toggle').parentElement.hidden = !on; // nothing to compare: an added, removed or unchanged story
     const buttons = { 'diff-toggle': state.diff, 'diff-focus': state.focusDiff, 'diff-flash': state.flash };
     for (const [id, pressed] of Object.entries(buttons)) {
-      $(id).disabled = !on;
-      $(id).setAttribute('aria-pressed', String(on && pressed));
+      const b = $(id);
+      b.disabled = !on;
+      b.setAttribute('aria-pressed', String(on && !live && pressed));
+      // Off while the stories are live, and the tooltip says why. (aria-disabled: a disabled button gets no hover for its tooltip.)
+      b.dataset.tipOwn ??= b.getAttribute('data-tip');
+      if (live) b.setAttribute('aria-disabled', 'true');
+      else b.removeAttribute('aria-disabled');
+      b.setAttribute('data-tip', live ? `${b.dataset.tipOwn}: off for live stories` : b.dataset.tipOwn);
+      if (live) b.setAttribute('data-tip-note', LIVE_DIFF_NOTE);
+      else b.removeAttribute('data-tip-note');
     }
   }
 
   function setDiff(on) {
-    if (!diffAvailable(current())) return;
+    if (!diffShown(current())) return;
     state.diff = on;
     if (!on) state.flash = false; // there is nothing to blink
     store.set('diff', on ? '1' : '0');
@@ -1462,13 +1476,13 @@
     syncOverlays();
   }
   function setFocusDiff(on) {
-    if (!diffAvailable(current())) return;
+    if (!diffShown(current())) return;
     state.focusDiff = on;
     renderDiffControls();
     syncOverlays();
   }
   function setFlash(on) {
-    if (!diffAvailable(current())) return;
+    if (!diffShown(current())) return;
     state.flash = on;
     if (on && !state.diff) setDiff(true);
     renderDiffControls();
@@ -1993,7 +2007,7 @@
     if (item && item.status === 'changed') {
       MODES.forEach((m, n) => add('Compare', m.label, () => setMode(m.id), { hint: String(n + 1), keywords: 'view mode' }));
     }
-    if (diffAvailable(item)) {
+    if (diffShown(item)) {
       add('Compare', state.diff ? 'Hide the changed pixels' : 'Show the changed pixels', () => setDiff(!state.diff), { hint: 'D', keywords: 'diff differences highlight green overlay' });
       add('Compare', state.focusDiff ? 'Stop focusing on the changes' : 'Focus on the changes', () => setFocusDiff(!state.focusDiff), { hint: 'X', keywords: 'diff differences dim crosshair' });
       add('Compare', state.flash ? 'Stop flashing the changes' : 'Flash the changes', () => setFlash(!state.flash), { hint: 'S', keywords: 'diff differences blink strobe lightning' });

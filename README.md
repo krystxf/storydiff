@@ -233,14 +233,15 @@ carry a random token of that run, so other websites open in your browser cannot 
 **Interactive stories.** Served by the CLI, the report can show the real stories instead of
 static snapshots: the play button (key `L`) in the toolbar switches between the two. A live story
 sits in the compare view as its snapshot does, at the snapshot's size and on its page background,
-with the Diff, Focus and Flash layers over it, in every mode and at every zoom. Only the outlines
-of accessibility issues need the snapshot, so they are not drawn on a live story. The built
-Storybooks of your working tree and of the base commit are each served at the root of a local port
-of their own, as they are when the screenshots are taken, so files a story loads by an absolute URL
-(`/fonts/…`) are found; they are other origins than the report, so story code cannot reach the
-review. The base build is kept next to the cached screenshots
-(`.storydiff/cache/<commit>-<themes>/storybook`), which adds the size of one Storybook build per
-cached commit. In CI the report is a file and its stories stay static.
+in every mode and at every zoom. The Diff, Focus and Flash highlights are off while stories are
+live: they are drawn from the screenshots, and a live story can sit or render a little differently
+(the report cannot measure a story from another origin), so they would not line up. The outlines
+of accessibility issues need the snapshot too. The built Storybooks of your working tree and of the
+base commit are each served at the root of a local port of their own, as they are when the
+screenshots are taken, so files a story loads by an absolute URL (`/fonts/…`) are found; they are
+other origins than the report, so story code cannot reach the review. The base build is kept next
+to the cached screenshots (`.storydiff/cache/<commit>-<themes>/storybook`), which adds the size of
+one Storybook build per cached commit. In CI the report is a file and its stories stay static.
 
 ### For coding agents
 

@@ -134,7 +134,8 @@ describe('storydiff --review', () => {
     }
 
     // In the stage as a snapshot is: at the recorded size, on the page background of the story's snapshot (a
-    // frame from another origin can be neither measured nor read), under the Diff layer, in every mode.
+    // frame from another origin can be neither measured nor read), in every mode. The changed pixels are
+    // not drawn over it: nothing guarantees that a live story sits exactly where its screenshot did.
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(String(e)));
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -145,8 +146,18 @@ describe('storydiff --review', () => {
     assert.deepEqual([await bg(0), await bg(1)], ['rgb(32, 32, 32)', 'rgb(32, 32, 32)']);
     assert.deepEqual(await page.locator('iframe.layer-after.live').evaluate((f) => [(f as HTMLElement).style.width, (f as HTMLElement).style.height]), [`${PAGE_WIDTH / SCALE}px`, '32px']); // the root spans the page
     assert.equal(await text('#zoom-value'), 'Fit', 'wider than its pane: it opens at Fit');
-    await page.waitForSelector('.canvas:has(iframe.layer-after.live) canvas.layer-diff[data-ready]');
+    await page.waitForFunction(() => !document.querySelector('iframe.snapshot-probe'));
     assert.equal(await page.locator('iframe.snapshot-probe').count(), 0, 'the hidden copy is gone once read');
+    assert.equal(await page.locator('#stage canvas.layer-diff, #stage canvas.layer-focus, #stage canvas.layer-alt').count(), 0, 'no highlight over a live story');
+    for (const id of ['diff-toggle', 'diff-focus', 'diff-flash']) {
+      assert.equal(await page.locator(`#${id}`).getAttribute('aria-disabled'), 'true', id);
+      assert.equal(await page.locator(`#${id}`).getAttribute('aria-pressed'), 'false', id);
+    }
+    await page.keyboard.press('d'); // does nothing while live
+    await page.keyboard.press('x');
+    assert.equal(await page.locator('#stage canvas.layer-diff, #stage canvas.layer-focus').count(), 0);
+    await page.locator('#diff-toggle').hover();
+    await page.waitForFunction(() => /off for live stories.*would not line up\. Press L for the snapshots\./.test(document.querySelector('[role="tooltip"]')?.textContent ?? ''));
     await page.keyboard.press('3'); // swipe: the new version, and its highlight, from the divider on
     await page.waitForSelector('.divider');
     assert.match(await page.locator('iframe.layer-after.live').evaluate((f) => (f as HTMLElement).style.clipPath), /^inset\(/);
@@ -194,6 +205,10 @@ describe('storydiff --review', () => {
     assert.equal(await page.locator('iframe.live').count(), 0);
     assert.notEqual(await page.locator('iframe.layer-after').getAttribute('srcdoc'), null);
     assert.equal(await page.locator('#live-toggle').getAttribute('aria-pressed'), 'false');
+    // On the snapshots the changes are highlighted again.
+    await page.waitForSelector('.canvas:has(iframe.layer-after:not(.live)) canvas.layer-diff[data-ready]');
+    assert.equal(await page.locator('#diff-toggle').getAttribute('aria-disabled'), null);
+    assert.equal(await page.locator('#diff-toggle').getAttribute('aria-pressed'), 'true');
     await page.reload();
     await page.waitForSelector('iframe.layer-after');
     assert.equal(await page.locator('iframe.live').count(), 0);
