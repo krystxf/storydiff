@@ -69,8 +69,8 @@ jobs:
     if: >
       github.event_name == 'pull_request' ||
       (github.event.issue.pull_request && github.event.comment.user.type != 'Bot' &&
-       (contains(github.event.comment.body, 'approve changes') ||
-        contains(github.event.changes.body.from, 'approve changes')))
+       (contains(github.event.comment.body, 'approve change') ||
+        contains(github.event.changes.body.from, 'approve change')))
     runs-on: ubuntu-latest
     permissions:
       contents: read       # check out and build both commits

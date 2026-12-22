@@ -135,8 +135,8 @@ It is the Compose member of the storydiff family. The [web action](../../README.
            (github.event_name == 'pull_request' && needs.capture.result == 'success') ||
            (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
             github.event.comment.user.type != 'Bot' &&
-            (contains(github.event.comment.body, 'approve changes') ||
-             contains(github.event.changes.body.from, 'approve changes')))
+            (contains(github.event.comment.body, 'approve change') ||
+             contains(github.event.changes.body.from, 'approve change')))
          )
        runs-on: ubuntu-latest
        permissions:
