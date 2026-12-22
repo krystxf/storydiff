@@ -43,7 +43,7 @@ if [ "$1 $2 $3" = "pr comment --help" ]; then echo "--attach"; exit 0; fi
 if [ "$1 $2" = "pr comment" ]; then echo "https://github.com/acme/app/pull/7#issuecomment-101"; exit 0; fi
 echo "$*" >> "${reads}"
 if [ "$(wc -l < "${reads}")" -le ${failures} ]; then echo "gh: Failed (HTTP ${status})" >&2; exit 1; fi
-echo '${answer}'
+printf '%s' '${answer}'
 `,
     { mode: 0o755 },
   );
@@ -102,17 +102,20 @@ describe('reading an upload comment back', () => {
     }
   });
 
-  it('shows the answer when it is not JSON', () => {
-    const r = upload(0, { answer: '<html>Unicorn!</html>' });
-    assert.equal(r.code, 1);
-    assert.match(r.stderr, /SyntaxError: .*<html>.* is not valid JSON/);
-    assert.equal(r.reads.length, 1);
-    assert.deepEqual(r.pauses, []);
-  });
-
-  it('fails when the comment has no text', () => {
-    const r = upload(0, { answer: '{"message":"Moved"}' });
-    assert.equal(r.code, 1);
-    assert.match(r.stderr, /Error: GitHub returned the upload comment 101 without its text/);
+  it('shows the start of an answer that is not a comment', () => {
+    const page = `<!DOCTYPE html>\n<title>Unicorn!</title> authorization: token user-token ${'x'.repeat(200)}`;
+    const shown = JSON.stringify(page.replace('user-token', '***').slice(0, 200));
+    for (const [answer, end] of [
+      [page, shown],
+      ['', '""'],
+      ['{"message":"Moved"}', JSON.stringify('{"message":"Moved"}')],
+    ]) {
+      const r = upload(0, { answer });
+      assert.equal(r.code, 1);
+      assert.ok(r.stderr.includes(`Error: GitHub's answer for the upload comment 101 is not a comment: ${end}\n`), r.stderr);
+      assert.ok(!r.stderr.includes('user-token'));
+      assert.equal(r.reads.length, 1);
+      assert.deepEqual(r.pauses, []);
+    }
   });
 });

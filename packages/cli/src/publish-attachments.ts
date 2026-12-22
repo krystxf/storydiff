@@ -18,14 +18,22 @@ if (!cli(['pr', 'comment', '--help']).includes('--attach')) {
   throw new Error('GitHub CLI with gh pr comment --attach support is required; upgrade gh.');
 }
 const commentsPath = path.join(path.dirname(reportPath), 'upload-comments.json');
+/** The comment's text. Anything else GitHub sends, such as an error page, is shown without the token, should it repeat the request. */
+function textOfComment(id: string, answer: string): string {
+  let comment: unknown;
+  try {
+    comment = JSON.parse(answer);
+  } catch {} // shown below
+  if (isRecord(comment) && typeof comment.body === 'string') return comment.body;
+  const shown = JSON.stringify(answer.replaceAll(token, '***').slice(0, 200));
+  throw new Error(`GitHub's answer for the upload comment ${id} is not a comment: ${shown}`);
+}
 // GitHub can answer 404 for a comment it created a moment ago, so ask again: up to 5 times over 10
 // seconds. A comment that is returned already has its image URLs, so only a 404 is worth another try.
 async function readUploadComment(id: string): Promise<string> {
   for (let tries = 1; ; tries++) {
     try {
-      const comment: unknown = JSON.parse(cli(['api', `repos/${repo}/issues/comments/${id}`]));
-      if (isRecord(comment) && typeof comment.body === 'string') return comment.body;
-      throw new Error(`GitHub returned the upload comment ${id} without its text`);
+      return textOfComment(id, cli(['api', `repos/${repo}/issues/comments/${id}`]));
     } catch (err) {
       if (!outputOf(err, 'stderr').includes('HTTP 404')) throw err;
       if (tries === 5) throw new Error(`GitHub did not return the upload comment ${id} after ${tries} tries`, { cause: err });
