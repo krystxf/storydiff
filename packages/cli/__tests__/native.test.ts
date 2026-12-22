@@ -230,6 +230,7 @@ describe('the simulator', () => {
       ignoreStoryNames: 'All Variants',
       mask: 'black',
       baseInstall: '',
+      expoSdk: 58,
       folder: '',
     };
     const device = { name: 'iPhone 17 Pro Max', os: 'iOS 26.5', settings };
@@ -242,6 +243,7 @@ describe('the simulator', () => {
       ignoreStoryNames: '',
       mask: 'alpha',
       baseInstall: 'pnpm install',
+      expoSdk: 59,
       folder: 'apps/native/',
     };
     const names = [

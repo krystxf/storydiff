@@ -16,7 +16,7 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 
 import { linkDependencies, minDiffPixelsOf, readJson, safe, themesProblem, thresholdOf, type ManifestEntry, type Report } from './lib.ts';
-import { ensureExpoGo } from './native/expo-go.ts';
+import { ensureExpoGo, expoSdk } from './native/expo-go.ts';
 import { choosePlatform, type Detected } from './native/platform.ts';
 import {
   captureNative,
@@ -537,6 +537,12 @@ if (platform === 'web') {
   if (resolved.warning) console.warn(`\n! ${resolved.warning}`);
   const picked = resolved.device;
   device = { ...picked, scale: deviceScale(picked.udid) };
+  let sdk: number;
+  try {
+    sdk = expoSdk(appDir);
+  } catch (e) {
+    fail((e as Error).message);
+  }
   const settings = {
     a11y: !args['no-a11y'],
     configPath: native.configPath,
@@ -544,6 +550,7 @@ if (platform === 'web') {
     ignoreStoryNames: env.STORYDIFF_IGNORE_STORY_NAMES ?? '',
     mask: process.env.STORYDIFF_SCREENSHOT_MASK || 'black', // the capture script's default
     baseInstall: opt('base-install', ''),
+    expoSdk: sdk,
     folder: prefix,
   };
   baseDir = path.join(work, 'cache', nativeCacheName(shortBase, themes, { ...picked, settings }));

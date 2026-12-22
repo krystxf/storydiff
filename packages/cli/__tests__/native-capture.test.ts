@@ -404,23 +404,25 @@ describe('storydiff on a fake simulator', { concurrency: true, skip: process.pla
     assert.doesNotMatch(r.stdout, REUSED);
 
     /** Another run with that cache at hand, on a device of its own. */
-    const again = async (args: string[], env: NodeJS.ProcessEnv = {}): Promise<Result> => {
+    const again = async (args: string[], env: NodeJS.ProcessEnv = {}, sdk = 58): Promise<Result> => {
       const dev = await project();
       fs.rmSync(dev.app, { recursive: true });
       fs.cpSync(first.app, dev.app, { recursive: true });
+      installExpo(dev, sdk);
       const next = await storydiff(dev, args, env);
       assert.equal(next.status, 0, log(next));
       return next;
     };
-    const runs: [string, string[], NodeJS.ProcessEnv?][] = [
+    const runs: [string, string[], NodeJS.ProcessEnv?, number?][] = [
       ['--no-a11y', ['--no-a11y']],
       ['--config-path', ['--config-path', 'other-storybook']],
       ['--start-command', ['--start-command', `${first.env.STORYDIFF_START_COMMAND} --clear`]],
       ['--ignore-story-names', ['--ignore-story-names', 'Nothing']],
       ['--base-install', ['--base-install', 'true']],
       ['STORYDIFF_SCREENSHOT_MASK', [], { STORYDIFF_SCREENSHOT_MASK: 'alpha' }],
+      ['the Expo SDK', [], {}, 59],
     ];
-    const [same, ...others] = await Promise.all([again([]), ...runs.map(([, args, env]) => again(args, env))]);
+    const [same, ...others] = await Promise.all([again([]), ...runs.map(([, ...run]) => again(...run))]);
     assert.match(same.stdout, REUSED);
     others.forEach((other, i) => assert.doesNotMatch(other.stdout, REUSED, runs[i][0]));
   });
