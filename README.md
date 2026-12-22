@@ -582,8 +582,8 @@ pnpm report:dev     # the report viewer with hot reload, on the sample report (p
 pnpm site:dev       # the website at http://localhost:4321/storydiff/
 ```
 
-oxfmt formats the repository with one set of options, in
-[`packages/oxfmt-config`](packages/oxfmt-config): `pnpm format` writes, `pnpm format:check` reports.
+oxfmt formats the repository and sorts the imports, with the options in
+[`oxfmt.config.ts`](oxfmt.config.ts): `pnpm format` writes, `pnpm format:check` reports.
 oxlint checks it (`pnpm lint`, and `pnpm lint:fix`), with the rules in
 [`oxlint.config.ts`](oxlint.config.ts): every finding fails the CI. The
 pre-commit hook runs both on the staged files. The commits that only formatted are listed in

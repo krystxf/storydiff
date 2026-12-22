@@ -4,7 +4,6 @@
   "description": "The Storydiff repository: the GitHub Actions, the storydiff-cli npm package (packages/cli) and the website (apps/github-pages).",
   "license": "MIT",
   "type": "module",
-  "packageManager": "pnpm@12.30.1",
   "scripts": {
     "typecheck": "pnpm --filter storydiff-cli --filter @storydiff/ui --filter @storydiff/viewer run typecheck",
     "test": "pnpm --filter @storydiff/viewer --filter storydiff-cli --workspace-concurrency=1 test",
@@ -24,7 +23,6 @@
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
-    "@storydiff/oxfmt-config": "workspace:*",
     "knip": "^6.57.0",
     "lint-staged": "^17.7.1",
     "oxfmt": "^0.83.0",
@@ -32,5 +30,6 @@
     "oxlint-tsgolint": "^7.1.2000",
     "turbo": "^2.11.17",
     "typescript": "^6.0.3"
-  }
+  },
+  "packageManager": "pnpm@12.30.1"
 }
