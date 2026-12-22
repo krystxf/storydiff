@@ -1,5 +1,6 @@
 // Local review for `storydiff --review`: where approvals are saved, and the small HTTP server that
-// shows the report and takes the approvals. Nothing here leaves 127.0.0.1.
+// shows the report and takes the approvals. The servers listen on 127.0.0.1 only and nothing is sent
+// anywhere; the page itself loads one stylesheet and font from Google Fonts (the wordmark).
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -20,6 +21,10 @@ type Rejection = {
   theme: string;
   reason: string;
   at: string;
+  /** The review run that rejected it (its process, and an id of the run): while that run goes on, a run
+   *  that starts next to it on the same repository leaves its rejections be. */
+  pid?: number;
+  run?: string;
 };
 type ApprovalsFile = {
   version: 1;
@@ -28,27 +33,138 @@ type ApprovalsFile = {
   lastRejected?: Rejection[];
 };
 
-/** One file per repository, in the temp folder: <tmp>/storydiff/<12 hex of sha256(repo path)>/approvals.json */
-export function approvalsPath(repoRoot: string): string {
-  const id = crypto.createHash('sha256').update(path.resolve(repoRoot)).digest('hex').slice(0, 12);
-  return path.join(os.tmpdir(), 'storydiff', id, 'approvals.json');
+type Stored = { approved: Record<string, Approval>; lastRejected: Rejection[] };
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isApproval = (value: unknown): value is Approval => isRecord(value) && typeof value.key === 'string' && typeof value.at === 'string';
+const isRejection = (value: unknown): value is Rejection =>
+  isRecord(value) && ['key', 'title', 'name', 'theme', 'reason', 'at'].every((field) => typeof value[field] === 'string');
+
+/** Each problem with a file is said once per run: the file is read on every decision. */
+const warned = new Set<string>();
+const warnOnce = (message: string): void => {
+  if (warned.has(message)) return;
+  warned.add(message);
+  console.warn(`storydiff: ${message}`);
+};
+
+/** The approvals file as it is on disk: its well-formed entries only. Missing, unreadable or corrupt: empty. */
+function readStored(file: string): Stored {
+  const empty: Stored = { approved: {}, lastRejected: [] };
+  let text: string;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT')
+      warnOnce(`cannot read ${file} (${(e as Error).message}): nothing counts as approved.`);
+    return empty;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    parsed = undefined;
+  }
+  if (!isRecord(parsed) || parsed.version !== 1 || !isRecord(parsed.approved)) {
+    warnOnce(`${file} is not an approvals file storydiff can read: nothing counts as approved, and it is replaced at the next decision.`);
+    return empty;
+  }
+  const entries = Object.entries(parsed.approved);
+  // (fromEntries defines each entry: a look named __proto__ cannot change the object's prototype)
+  const approved: Record<string, Approval> = Object.fromEntries(
+    entries.flatMap(([look, a]) => (isApproval(a) ? [[look, { key: a.key, at: a.at }]] : [])),
+  );
+  const rejected = Array.isArray(parsed.lastRejected) ? parsed.lastRejected : [];
+  const lastRejected = rejected.filter(isRejection).map(({ key, title, name, theme, reason, at, pid, run }) => ({
+    key,
+    title,
+    name,
+    theme,
+    reason,
+    at,
+    ...(typeof pid === 'number' && typeof run === 'string' && { pid, run }),
+  }));
+  const dropped = entries.length - Object.keys(approved).length + rejected.length - lastRejected.length;
+  if (dropped) warnOnce(`ignored ${dropped} malformed ${dropped === 1 ? 'entry' : 'entries'} in ${file}.`);
+  return { approved, lastRejected };
 }
 
 export function readApprovals(file: string): Record<string, Approval> {
+  return readStored(file).approved;
+}
+
+/** Atomic: write a temp file next to it, then rename over it. Only this user can read it (0600). */
+function writeApprovals(file: string, approved: Record<string, Approval>, lastRejected: Rejection[] = []): void {
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
   try {
-    const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<ApprovalsFile>;
-    return parsed.version === 1 && parsed.approved && typeof parsed.approved === 'object' ? parsed.approved : {};
-  } catch {
-    return {}; // missing or unreadable: nothing is approved
+    fs.writeFileSync(tmp, JSON.stringify({ version: 1, approved, lastRejected } satisfies ApprovalsFile, null, 2), { mode: 0o600 });
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    fs.rmSync(tmp, { force: true });
+    throw e;
   }
 }
 
-/** Atomic: write a temp file next to it, then rename over it. */
-function writeApprovals(file: string, approved: Record<string, Approval>, lastRejected: Rejection[] = []): void {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify({ version: 1, approved, lastRejected } satisfies ApprovalsFile, null, 2));
-  fs.renameSync(tmp, file);
+/**
+ * Where storydiff keeps what it remembers for a user: a folder of the user's own, not the shared temp
+ * folder (there another user could replace the approvals, and cleaners and reboots erase them).
+ * STORYDIFF_STATE_DIR takes its place (the tests use a folder of their own).
+ */
+export function stateFolder(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, home: string): string {
+  if (env.STORYDIFF_STATE_DIR) return path.resolve(env.STORYDIFF_STATE_DIR);
+  if (platform === 'win32') return path.join(env.LOCALAPPDATA || path.join(home, 'AppData', 'Local'), 'storydiff');
+  if (platform === 'darwin') return path.join(home, 'Library', 'Application Support', 'storydiff');
+  const xdg = env.XDG_STATE_HOME; // the XDG spec: a relative path is to be ignored
+  return path.join(xdg && path.isAbsolute(xdg) ? xdg : path.join(home, '.local', 'state'), 'storydiff');
+}
+
+/** Make `dir` a folder only this user can open (0700). One that belongs to another user is refused. */
+function privateFolder(dir: string): void {
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (typeof process.getuid !== 'function') return; // Windows: the folder is in the user's own profile
+  const stat = fs.statSync(dir);
+  if (!stat.isDirectory()) throw new Error(`${dir} is not a folder.`);
+  if (stat.uid !== process.getuid()) {
+    throw new Error(`${dir} belongs to another user (uid ${stat.uid}): approvals are kept only in a folder of your own.`);
+  }
+  if (stat.mode & 0o077) fs.chmodSync(dir, 0o700);
+}
+
+/** Where approvals were kept before: the temp folder, which other users may write to. */
+const oldApprovalsPath = (id: string): string => path.join(os.tmpdir(), 'storydiff', id, 'approvals.json');
+
+/**
+ * Move the approvals from the old place to `file` when it has none yet, then remove the old file. A file
+ * there that is not this user's (or not a file) is left alone: it may have been put there to approve.
+ */
+function moveOldApprovals(old: string, file: string): void {
+  const stat = fs.lstatSync(old, { throwIfNoEntry: false });
+  if (!stat?.isFile() || (typeof process.getuid === 'function' && stat.uid !== process.getuid())) return;
+  if (!fs.existsSync(file)) {
+    const stored = readStored(old);
+    if (Object.keys(stored.approved).length || stored.lastRejected.length) writeApprovals(file, stored.approved, stored.lastRejected);
+  }
+  fs.rmSync(old, { force: true });
+  try {
+    fs.rmdirSync(path.dirname(old)); // the repository's old folder, when nothing else is in it
+  } catch {
+    // not empty: left as it is
+  }
+}
+
+/**
+ * One file per repository, in a folder of the user's own: <state folder>/<12 hex of sha256(repo path)>/approvals.json.
+ * Getting it makes the folders private (0700) and moves the approvals of the old temp folder in, so
+ * removing the file forgets the approvals in both places. Throws when a folder belongs to another user.
+ */
+export function approvalsPath(repoRoot: string): string {
+  const id = crypto.createHash('sha256').update(path.resolve(repoRoot)).digest('hex').slice(0, 12);
+  const root = stateFolder(process.platform, process.env, os.homedir());
+  privateFolder(root);
+  privateFolder(path.join(root, id));
+  const file = path.join(root, id, 'approvals.json');
+  moveOldApprovals(oldApprovalsPath(id), file);
+  return file;
 }
 
 /** One capture to review: a story in one theme, by what it looks like (`look`). */
@@ -63,9 +179,27 @@ export type ReviewItem = {
 };
 type Ended = 'approved' | 'submitted';
 
-/** A review run starts with no rejections on record. */
-export function resetRejections(file: string): void {
-  if (fs.existsSync(file)) writeApprovals(file, readApprovals(file), []);
+/** Whether a process is running (EPERM: it is, as another user's). */
+const isRunning = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM';
+  }
+};
+
+/**
+ * A review run starts with no rejections on record: the last run's are dropped. Only those of another
+ * review still running on the repository stay, unless they are of a capture this run asks about
+ * (`keys`): this run's decision is the newer one.
+ */
+export function resetRejections(file: string, keys: string[] = [], run = ''): void {
+  if (!fs.existsSync(file)) return;
+  const stored = readStored(file);
+  const asked = new Set(keys);
+  const running = stored.lastRejected.filter((r) => r.run && r.run !== run && r.pid && isRunning(r.pid) && !asked.has(r.key));
+  writeApprovals(file, stored.approved, running);
 }
 
 /** A story to decide: every capture of it that changed (one per theme). It is decided as a whole. */
@@ -126,8 +260,18 @@ export function decideStories(
   return out;
 }
 
+/**
+ * Text from the branch (story titles and names) or the page (reasons) made safe for a terminal: control
+ * characters (C0, C1: a line break, a carriage return, ESC that starts a colour or a title sequence) and
+ * the bidirectional overrides and isolates (U+202A-202E, U+2066-2069), which reorder what is shown, become
+ * one space. Otherwise a story named "x\n\nAll 5 stories approved" would print a block that never happened.
+ */
+// eslint-disable-next-line no-control-regex -- matching control characters is the point.
+const UNSAFE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]+/g;
+const printable = (text: string): string => text.replace(UNSAFE, ' ');
+
 /** "UI/Card › Default", with the story's themes in brackets when the run has several: "UI/Card › Default (dark, light)". */
-const label = (s: StoryReview, themes: boolean): string => `${s.title} › ${s.name}${themes ? ` (${s.themes.join(', ')})` : ''}`;
+const label = (s: StoryReview, themes: boolean): string => printable(`${s.title} › ${s.name}${themes ? ` (${s.themes.join(', ')})` : ''}`);
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
 /** The result as text for a terminal, a git hook and the AI agent that reads its output: the rejected
@@ -140,7 +284,8 @@ export function formatResult(r: ReviewResult, themes?: boolean): string {
   const sections: string[] = [];
   if (s.rejected.length) {
     const lines = s.rejected.map((story) => {
-      const text = (story.reason.trim() || '(no reason given)').split(/\r?\n/).map((l) => `      ${l}`);
+      // The reason's own line breaks stay lines of their own, each indented under the story.
+      const text = (story.reason.trim() || '(no reason given)').split(/\r\n|\r|\n/).map((l) => `      ${printable(l)}`);
       return `  ✗ ${label(story, named)}\n${text.join('\n')}`;
     });
     sections.push(`Rejected:\n${lines.join('\n')}`);
@@ -191,13 +336,71 @@ export type ReviewServer = {
 const MAX_BODY = 16 * 1024;
 const MAX_REASON = 2000;
 
+/** A request the API refuses, with the status to answer. */
+class RequestError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/**
+ * The review page. No other page may frame it: a live story or a website that knows the port could
+ * lay it, invisible, over something to click and have "Approve all" pressed. The rest of the policy
+ * only takes what the page never uses (plugins, <base>, form posts, requests to other servers); a
+ * snapshot's srcdoc frame inherits it, so images, fonts and styles stay open for the stories' own.
+ */
+const PAGE_HEADERS = {
+  'content-type': 'text/html; charset=utf-8',
+  'cache-control': 'no-store',
+  'x-content-type-options': 'nosniff',
+  'x-frame-options': 'DENY',
+  'content-security-policy': "frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; connect-src 'self'",
+};
+/** The API's answers: data for the page on this origin only, never a document. */
+const API_HEADERS = {
+  'cache-control': 'no-store',
+  'x-content-type-options': 'nosniff',
+  'x-frame-options': 'DENY',
+  'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
+  'cross-origin-resource-policy': 'same-origin',
+};
+
+/** Why the review server cannot listen on `port`, in words for whoever passed --port. */
+function listenError(e: NodeJS.ErrnoException, port: number): Error {
+  if (e.code === 'EADDRINUSE') return new Error(`port ${port} is in use: pass another --port, or leave it out to take a free one.`);
+  if (e.code === 'EACCES') return new Error(`port ${port} cannot be used without more permissions: pass another --port.`);
+  return e;
+}
+
+/**
+ * Whether the review server will be able to listen on `port` of 127.0.0.1: rejects, saying why, when
+ * it is taken. For an explicit --port, checked before the build and the screenshots, which take minutes.
+ */
+export function checkPort(port: number): Promise<void> {
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    return Promise.reject(new Error(`--port ${port} is not a port: pass a whole number from 1 to 65535.`));
+  }
+  return new Promise((resolve, reject) => {
+    const probe = http.createServer();
+    probe.once('error', (e) => reject(listenError(e, port)));
+    probe.listen(port, '127.0.0.1', () => probe.close(() => resolve()));
+  });
+}
+
 export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
   // Decisions are stored per capture (by look), so that a later change in one theme asks about its story again.
   const known = new Map(opts.items.map((i) => [i.look, i]));
   const total = known.size;
   let saved = readApprovals(opts.file);
   let rejected: Record<string, { reason: string; at: string }> = {};
-  resetRejections(opts.file);
+  const run = crypto.randomBytes(6).toString('hex');
+  resetRejections(
+    opts.file,
+    opts.items.map((i) => i.key),
+    run,
+  );
   let endedWith: Ended | null = null;
   let finish!: (e: Ended) => void;
   const ended = new Promise<Ended>((resolve) => (finish = resolve));
@@ -232,8 +435,8 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
     broadcast();
     finish(how);
   }
-  const rejections = (): { item: ReviewItem; reason: string }[] =>
-    opts.items.filter((i) => i.look in rejected).map((item) => ({ item, reason: rejected[item.look].reason }));
+  const rejections = (from = rejected): { item: ReviewItem; reason: string }[] =>
+    opts.items.filter((i) => i.look in from).map((item) => ({ item, reason: from[item.look].reason }));
   const result = (): ReviewResult => ({
     approved: opts.items.filter((i) => i.look in saved),
     rejected: rejections(),
@@ -244,34 +447,63 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
       (i) => rejected[i.look]?.reason,
     ),
   });
-  function save(): void {
-    const lastRejected = rejections().map(({ item, reason }) => ({
-      key: item.key,
-      title: item.title,
-      name: item.name,
-      theme: item.theme,
-      reason,
-      at: rejected[item.look].at,
-    }));
-    writeApprovals(opts.file, saved, lastRejected);
+  /** The decisions as they would be after a request: a copy, changed by `set` and taken by `save`. */
+  type Draft = { saved: typeof saved; rejected: typeof rejected };
+  const draft = (): Draft => ({ saved: { ...saved }, rejected: { ...rejected } });
+  /** Decide a capture in a draft: approve it, reject it with a reason, or take its decision back (null). */
+  function set(next: Draft, look: string, decision: 'approved' | { reason: string } | null): void {
+    const at = new Date().toISOString();
+    delete next.saved[look];
+    delete next.rejected[look];
+    if (decision === 'approved') next.saved[look] = { key: known.get(look)!.key, at };
+    else if (decision) next.rejected[look] = { reason: decision.reason, at };
+  }
+  /**
+   * Write the decisions on the captures a request changed (`touched`), then take them: when the file
+   * cannot be written (no permission, a full disk, the folder removed) this throws and nothing changed,
+   * here or in the open tabs. The file is read again first and only those captures change in it: another
+   * review on the same repository (a second terminal, a hook) keeps the decisions it saved meanwhile.
+   */
+  function save(next: Draft, touched: string[]): void {
+    const stored = readStored(opts.file);
+    const approved = { ...stored.approved };
+    for (const look of touched) {
+      delete approved[look];
+      if (look in next.saved) approved[look] = next.saved[look];
+    }
+    const keys = new Set(touched.map((look) => known.get(look)!.key));
+    const ours = rejections(next.rejected)
+      .filter(({ item }) => touched.includes(item.look))
+      .map(({ item, reason }) => ({
+        key: item.key,
+        title: item.title,
+        name: item.name,
+        theme: item.theme,
+        reason,
+        at: next.rejected[item.look].at,
+        pid: process.pid,
+        run,
+      }));
+    writeApprovals(opts.file, approved, [...stored.lastRejected.filter((r) => !keys.has(r.key)), ...ours]);
+    ({ saved, rejected } = next);
     broadcast();
     // Everything approved: nothing left to say. Anything else waits for "Submit review".
     if (total > 0 && approvedLooks().length === total) end('approved');
   }
-  function set(look: string, decision: 'approved' | 'rejected' | null, reason = ''): void {
-    const at = new Date().toISOString();
-    saved = { ...saved };
-    delete saved[look];
-    rejected = { ...rejected };
-    delete rejected[look];
-    if (decision === 'approved') saved[look] = { key: known.get(look)!.key, at };
-    if (decision === 'rejected') rejected[look] = { reason, at };
-  }
-
   const send = (res: http.ServerResponse, status: number, body: unknown): void => {
-    res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+    res.writeHead(status, { ...API_HEADERS, 'content-type': 'application/json' });
     res.end(JSON.stringify(body));
   };
+  /** Save a request's decisions, and answer with the new state, or 500 with why they were not saved. */
+  const saveOr500 = (res: http.ServerResponse, next: Draft, touched: string[]): void => {
+    try {
+      save(next, touched);
+    } catch (e) {
+      return send(res, 500, { error: `The decision could not be saved: ${(e as Error).message}` });
+    }
+    send(res, 200, snapshot());
+  };
+
   const hostOk = (host: string | undefined): boolean => host === `127.0.0.1:${port}` || host === `localhost:${port}`;
   const tokenOk = (given: string | string[] | undefined): boolean => {
     if (typeof given !== 'string') return false;
@@ -279,23 +511,28 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
     const b = Buffer.from(opts.token);
     return a.length === b.length && crypto.timingSafeEqual(a, b);
   };
-  function readBody(req: http.IncomingMessage): Promise<unknown> {
+  /** The JSON body of a request: at most MAX_BODY bytes (413), and an object (400). */
+  function readBody(req: http.IncomingMessage): Promise<Record<string, unknown>> {
     return new Promise((resolve, reject) => {
+      if (Number(req.headers['content-length'] ?? 0) > MAX_BODY) return reject(new RequestError(413, 'The request is too large'));
       let size = 0;
       const chunks: Buffer[] = [];
       req.on('data', (c: Buffer) => {
         size += c.length;
-        if (size > MAX_BODY) {
-          reject(new Error('too large'));
-          req.destroy();
-        } else chunks.push(c);
+        if (size <= MAX_BODY) return void chunks.push(c);
+        req.removeAllListeners('data');
+        req.pause(); // the rest is never read: the connection is closed after the answer
+        reject(new RequestError(413, 'The request is too large'));
       });
       req.on('end', () => {
+        let body: unknown;
         try {
-          resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {});
-        } catch (e) {
-          reject(e);
+          body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {};
+        } catch {
+          return reject(new RequestError(400, 'Send valid JSON'));
         }
+        if (typeof body === 'object' && body !== null && !Array.isArray(body)) resolve(body as Record<string, unknown>);
+        else reject(new RequestError(400, 'Send a JSON object'));
       });
       req.on('error', reject);
     });
@@ -313,21 +550,21 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
           return send(res, 403, { error: 'Forbidden origin' });
         if (!tokenOk(req.headers['x-storydiff-token'])) return send(res, 403, { error: 'Missing or wrong token' });
         if (!String(req.headers['content-type'] ?? '').startsWith('application/json')) return send(res, 415, { error: 'Send JSON' });
-      } else if (req.method !== 'GET') {
+      } else if (req.method !== 'GET' && req.method !== 'HEAD') {
         return send(res, 405, { error: 'Method not allowed' });
       }
 
       if (!post && url.pathname === '/') {
-        res.writeHead(200, {
-          'content-type': 'text/html; charset=utf-8',
-          'cache-control': 'no-store',
-          'x-content-type-options': 'nosniff',
-        });
+        // The page holds the token. The boundary is the browser: other sites, and the live stories on
+        // their own origins, cannot read it. Not the computer: any local process can ask for this page,
+        // as it can read your files, so another user on the machine is not kept out by the token.
+        res.writeHead(200, PAGE_HEADERS);
         return void res.end(opts.html);
       }
       if (!post && url.pathname === '/api/state') return send(res, 200, snapshot());
       if (!post && url.pathname === '/api/events') {
-        res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+        res.writeHead(200, { ...API_HEADERS, 'content-type': 'text/event-stream', connection: 'keep-alive' });
+        if (req.method === 'HEAD') return void res.end(); // (Node sends no body for HEAD: this one has no end)
         res.write(`event: state\ndata: ${JSON.stringify(snapshot())}\n\n`);
         clients.add(res);
         req.on('close', () => clients.delete(res));
@@ -335,7 +572,7 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
       }
       if (post && url.pathname.startsWith('/api/')) {
         if (endedWith) return send(res, 409, { error: 'The review has ended' });
-        const body = (await readBody(req)) as { look?: unknown; looks?: unknown; decision?: unknown; reason?: unknown };
+        const body = await readBody(req);
         if (url.pathname === '/api/decide') {
           // One capture (`look`), or several at once (`looks`: a story's themes), saved together.
           const { look, looks, decision, reason } = body;
@@ -344,9 +581,10 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
             return send(res, 400, { error: 'Unknown change' });
           if (decision !== 'approved' && decision !== 'rejected' && decision !== null) return send(res, 400, { error: 'Unknown decision' });
           if (reason !== undefined && typeof reason !== 'string') return send(res, 400, { error: 'The reason must be text' });
-          for (const l of which as string[]) set(l, decision, (reason ?? '').slice(0, MAX_REASON));
-          save();
-          return send(res, 200, snapshot());
+          const next = draft();
+          const taken = decision === 'rejected' ? { reason: (reason ?? '').slice(0, MAX_REASON) } : decision;
+          for (const l of which as string[]) set(next, l, taken);
+          return saveOr500(res, next, which as string[]);
         }
         if (url.pathname === '/api/submit') {
           end('submitted');
@@ -354,24 +592,32 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
         }
         if (url.pathname === '/api/approve-all') {
           // Only the stories still undecided: a rejected story stays rejected, in all its themes.
+          const next = draft();
+          const touched: string[] = [];
           for (const story of groupStories(opts.items)) {
             if (story.items.some((i) => i.look in rejected)) continue;
-            for (const i of story.items) if (!(i.look in saved)) set(i.look, 'approved');
+            for (const i of story.items) {
+              if (i.look in saved) continue;
+              set(next, i.look, 'approved');
+              touched.push(i.look);
+            }
           }
-          save();
-          return send(res, 200, snapshot());
+          return saveOr500(res, next, touched);
         }
       }
       send(res, 404, { error: 'Not found' });
-    } catch {
-      if (!res.headersSent) send(res, 400, { error: 'Bad request' });
-      else res.end();
+    } catch (e) {
+      if (res.headersSent) return void res.end();
+      const status = e instanceof RequestError ? e.status : 400;
+      // A body left unread is not read on: the connection goes with the answer.
+      if (status === 413) res.setHeader('connection', 'close');
+      send(res, status, { error: e instanceof RequestError ? e.message : 'Bad request' });
     }
   };
   const server = http.createServer((req, res) => void handleRequest(req, res));
 
   return new Promise((resolve, reject) => {
-    server.once('error', reject);
+    server.once('error', (e) => reject(listenError(e, opts.port ?? 0)));
     server.listen(opts.port ?? 0, '127.0.0.1', () => {
       port = (server.address() as AddressInfo).port;
       resolve({
@@ -473,7 +719,7 @@ export type StaticServer = {
  * takes the screenshots: a story that asks for /fonts/x.woff2 or /_next/... finds it here too. Each build
  * (head, base) gets its own port, and none is the review server's, so story code is another origin and
  * cannot read the review token or call the review API. Static files only: no directory listing, no path
- * outside the build directory.
+ * outside the build directory, by a link neither.
  */
 export function startStatic(dir: string): Promise<StaticServer> {
   const root = path.resolve(dir);
@@ -490,8 +736,18 @@ export function startStatic(dir: string): Promise<StaticServer> {
       const pathname = decodeURIComponent(new URL(req.url ?? '/', `http://127.0.0.1:${port}`).pathname);
       if (pathname.includes('\0')) return fail(404);
       const rel = pathname === '/' ? 'index.html' : pathname.slice(1);
-      const file = path.resolve(root, rel);
-      if (file !== root && !file.startsWith(root + path.sep)) return fail(403);
+      const asked = path.resolve(root, rel);
+      if (asked !== root && !asked.startsWith(root + path.sep)) return fail(403);
+      // Where it really is: a link in the build (a file or a folder) can point anywhere on the disk.
+      let file: string;
+      let realRoot: string;
+      try {
+        file = fs.realpathSync(asked);
+        realRoot = fs.realpathSync(root);
+      } catch {
+        return fail(404);
+      }
+      if (file !== realRoot && !file.startsWith(realRoot + path.sep)) return fail(403);
       const stat = fs.statSync(file, { throwIfNoEntry: false });
       if (!stat?.isFile()) return fail(404);
       if (rel === 'iframe.html') {

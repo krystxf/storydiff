@@ -584,6 +584,11 @@ function openInBrowser(target: string): void {
 }
 
 if (args.review) {
+  // The page with the run's token is served from memory only. The report left on disk is a plain one:
+  // whoever can read the file later (a backup, a tool that uploads .storydiff/) finds no token in it.
+  const reviewPage = fs.readFileSync(reportHtml, 'utf8');
+  const plain = reviewPage.replace(`,"review":${JSON.stringify({ api: '/api', token: reviewToken })}`, '');
+  fs.writeFileSync(reportHtml, plain.replaceAll(reviewToken, ''));
   const items = (JSON.parse(fs.readFileSync(path.join(outDir, 'review.json'), 'utf8')) as { items: ReviewItem[] }).items;
   if (!items.length) {
     console.log('Nothing to review');
@@ -593,7 +598,12 @@ if (args.review) {
   const stories = groupStories(items).length;
   const storiesText = `${stories} ${stories === 1 ? 'story' : 'stories'}`;
   const manyThemes = themes.split(',').filter((t) => t.trim()).length > 1;
-  const file = approvalsPath(repoRoot);
+  let file: string;
+  try {
+    file = approvalsPath(repoRoot);
+  } catch (e) {
+    fail(`Cannot keep approvals: ${(e as Error).message}`);
+  }
   console.log(`Approvals are saved in ${file}`);
   const savedNow = (): ReviewResult => {
     const saved = readApprovals(file);
@@ -615,21 +625,30 @@ if (args.review) {
     finish(0, outcome('approved', savedNow()));
   }
   const wantedPort = typeof args.port === 'string' ? Number(args.port) : 0;
-  const review = await startReview({ html: fs.readFileSync(reportHtml, 'utf8'), items, token: reviewToken, file, port: wantedPort }).catch(
-    (e: Error) => fail(`Cannot start the review server: ${e.message}`),
-  );
+  /** The server, once it runs: a signal can come before. */
+  const started: { review?: Awaited<ReturnType<typeof startReview>> } = {};
+  /** Set by the first way the review ends (all approved, submitted, a signal, --timeout): the others do nothing. */
+  let isEnding = false;
+  const forever = new Promise<never>(() => {});
   const stop = async (message: string, footer = '', submitted = false): Promise<never> => {
-    const result = review.result();
+    if (isEnding) return forever; // a second Ctrl+C, or a signal while the result is printed and the server closes
+    isEnding = true;
+    const result = started.review?.result() ?? savedNow();
     const details = formatResult(result, manyThemes);
     console.error(`\nstorydiff: ${message}${details ? `\n\n${details}` : ''}${footer ? `\n\n${footer}` : ''}`);
-    await review.close();
+    await started.review?.close();
     // Signals and timeouts leave the review incomplete; a submission is rejected when anything was rejected.
     finish(1, outcome(submitted && result.rejected.length ? 'rejected' : 'incomplete', result));
   };
-  const notFinished = (why: string): string => `${why}: ${summary(review.result())}`;
-  // Before the URL is printed: whoever reads it (a person, a hook, a test) may stop the review at
-  // once, and a signal that comes before its handler would kill the process without the summary.
+  const notFinished = (why: string): string => `${why}: ${summary(started.review?.result() ?? savedNow())}`;
+  // Before the server starts, and so before the URL is printed: whoever reads it (a person, a hook, a
+  // test) may stop the review at once, and a signal that comes before its handler would kill the
+  // process without the summary.
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(sig, () => void stop(notFinished('Review not finished')));
+  const review = await startReview({ html: reviewPage, items, token: reviewToken, file, port: wantedPort }).catch((e: Error) =>
+    fail(`Cannot start the review server: ${e.message}`),
+  );
+  started.review = review;
   const timeout = typeof args.timeout === 'string' ? Number(args.timeout) : 0;
   if (timeout > 0) {
     setTimeout(() => void stop(notFinished(`Review not finished after ${args.timeout} minutes`)), timeout * 60_000).unref();
@@ -648,6 +667,8 @@ if (args.review) {
     // Everything goes to stderr when the exit code is 1: a failed hook or tool shows that.
     await stop(`review submitted: ${summary(result)}`, closingLine(result), true);
   }
+  if (isEnding) await forever; // a signal came first: it prints the result and exits
+  isEnding = true;
   console.log(`\nAll ${storiesText} approved\n\n${formatResult(result, manyThemes)}`);
   await review.close();
   finish(0, outcome('approved', result));

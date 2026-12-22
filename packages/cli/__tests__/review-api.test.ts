@@ -1,0 +1,501 @@
+// The review server and the approvals store on their own, without a Storybook or a browser: the
+// headers the page and the API are served with, what a request may send, and how decisions are saved.
+// The review in a browser is review.test.ts and review-server.test.ts.
+//
+//   npm test
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { after, describe, it } from 'node:test';
+import {
+  approvalsPath,
+  checkPort,
+  decideStories,
+  formatResult,
+  readApprovals,
+  startReview,
+  startStatic,
+  stateFolder,
+  type ReviewItem,
+  type ReviewServer,
+} from '../src/review.ts';
+import { tempDir } from './helpers.ts';
+
+const tmp = tempDir('storydiff-review-api-');
+const TOKEN = 'a'.repeat(48);
+const items: ReviewItem[] = [
+  { look: 'look-1', key: 'button--primary__light', id: 'button--primary', title: 'UI/Button', name: 'Primary', theme: 'light' },
+  { look: 'look-2', key: 'button--primary__dark', id: 'button--primary', title: 'UI/Button', name: 'Primary', theme: 'dark' },
+  { look: 'look-3', key: 'card--default__light', id: 'card--default', title: 'UI/Card', name: 'Default', theme: 'light' },
+];
+
+let count = 0;
+/** A review server on `items`, its decisions in a file of its own (or the one given). */
+const servers: ReviewServer[] = [];
+async function serve(file = path.join(tmp, `store-${++count}`, 'approvals.json'), only = items): Promise<ReviewServer & { file: string }> {
+  const server = await startReview({ html: '<!doctype html><title>review</title>', items: only, token: TOKEN, file });
+  servers.push(server);
+  return { ...server, file };
+}
+after(() => Promise.all(servers.map((s) => s.close())));
+
+/** A request to the API as the page sends it: JSON, with the token. */
+const post = (server: ReviewServer, route: string, body: unknown): Promise<Response> =>
+  fetch(new URL(route, server.url), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-storydiff-token': TOKEN },
+    body: JSON.stringify(body),
+  });
+
+describe('review server', () => {
+  it('serves the page so that no other page can frame it, and the API as data only', async () => {
+    const server = await serve();
+    const page = await fetch(server.url);
+    assert.equal(page.status, 200);
+    assert.equal(page.headers.get('x-frame-options'), 'DENY');
+    assert.match(page.headers.get('content-security-policy') ?? '', /(^|; )frame-ancestors 'none'(;|$)/);
+    assert.equal(page.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(page.headers.get('cache-control'), 'no-store');
+    for (const route of ['api/state', 'api/nope']) {
+      const api = await fetch(new URL(route, server.url));
+      assert.equal(api.headers.get('x-frame-options'), 'DENY', route);
+      assert.equal(api.headers.get('content-security-policy'), "default-src 'none'; frame-ancestors 'none'", route);
+      assert.equal(api.headers.get('x-content-type-options'), 'nosniff', route);
+      assert.equal(api.headers.get('cross-origin-resource-policy'), 'same-origin', route);
+    }
+    // HEAD (curl -I) answers with the same headers, and no body.
+    for (const route of ['', 'api/state', 'api/events']) {
+      const head = await fetch(new URL(route, server.url), { method: 'HEAD' });
+      assert.equal(head.status, 200, route);
+      assert.equal(head.headers.get('x-frame-options'), 'DENY', route);
+      assert.equal(await head.text(), '', route);
+    }
+    assert.equal((await fetch(server.url, { method: 'PUT' })).status, 405);
+    const decided = await post(server, 'api/decide', { look: 'look-1', decision: 'approved' });
+    assert.equal(decided.status, 200);
+    assert.equal(decided.headers.get('x-frame-options'), 'DENY');
+  });
+  it('answers 415 to a body that is not JSON, 413 to one too large and 400 to one that does not parse', async () => {
+    const server = await serve();
+    const url = new URL('api/decide', server.url);
+    const send = (body: string, headers: Record<string, string> = {}): Promise<Response> =>
+      fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-storydiff-token': TOKEN, ...headers }, body });
+    const decide = JSON.stringify({ look: 'look-1', decision: 'approved' });
+    assert.equal((await send(decide, { 'content-type': 'text/plain' })).status, 415);
+    assert.equal((await send(decide, { 'content-type': 'application/x-www-form-urlencoded' })).status, 415);
+    const large = await send(JSON.stringify({ look: 'look-1', decision: 'rejected', reason: 'x'.repeat(20_000) }));
+    assert.equal(large.status, 413);
+    assert.match(((await large.json()) as { error: string }).error, /too large/);
+    // Without a length: refused once it has read more than it takes.
+    const streamed = await new Promise<number>((resolve, reject) => {
+      const req = http.request(
+        url,
+        { method: 'POST', headers: { 'content-type': 'application/json', 'x-storydiff-token': TOKEN, 'transfer-encoding': 'chunked' } },
+        (res) => {
+          res.resume();
+          resolve(res.statusCode ?? 0);
+        },
+      );
+      req.on('error', reject);
+      req.write('{"reason":"');
+      for (let i = 0; i < 20; i++) req.write('x'.repeat(1024));
+      req.end('"}');
+    });
+    assert.equal(streamed, 413);
+    assert.equal((await send('{"look": ')).status, 400);
+    assert.equal((await send('null')).status, 400);
+    assert.equal((await send('["look-1"]')).status, 400);
+    const state = (await (await fetch(new URL('api/state', server.url))).json()) as { approved: string[]; rejected: object };
+    assert.deepEqual([state.approved, state.rejected], [[], {}], 'nothing was decided');
+    assert.equal((await post(server, 'api/decide', { look: 'look-1', decision: 'approved' })).status, 200, 'still answers');
+  });
+
+  it('changes nothing when a decision cannot be saved, says why, and ends once it can be', async () => {
+    const server = await serve();
+    const dir = path.dirname(server.file);
+    fs.mkdirSync(dir, { recursive: true });
+    const state = async (): Promise<{ approved: string[]; rejected: Record<string, string>; remaining: number }> =>
+      (await (await fetch(new URL('api/state', server.url))).json()) as {
+        approved: string[];
+        rejected: Record<string, string>;
+        remaining: number;
+      };
+    // The open tabs follow the events: none may say a decision was taken that was not saved.
+    const events: string[] = [];
+    const stream = await fetch(new URL('api/events', server.url));
+    const reader = stream.body!.getReader();
+    const follow = async (): Promise<void> => {
+      try {
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          events.push(...new TextDecoder().decode(value).split('\n\n').filter(Boolean));
+        }
+      } catch {
+        // cancelled at the end
+      }
+    };
+    void follow();
+    await new Promise((r) => setTimeout(r, 50));
+    const before = events.length;
+
+    fs.chmodSync(dir, 0o500); // read-only: the approvals cannot be written
+    try {
+      const refused = await post(server, 'api/decide', { looks: ['look-1', 'look-2'], decision: 'approved' });
+      assert.equal(refused.status, 500);
+      assert.match(((await refused.json()) as { error: string }).error, /^The decision could not be saved: EACCES/);
+      assert.equal((await post(server, 'api/approve-all', {})).status, 500);
+      assert.equal((await post(server, 'api/decide', { look: 'look-3', decision: 'rejected', reason: 'No.' })).status, 500);
+      assert.deepEqual(await state(), { ...(await state()), approved: [], rejected: {}, remaining: 3 });
+      assert.deepEqual(server.result().approved, []);
+      await new Promise((r) => setTimeout(r, 50));
+      assert.equal(events.length, before, 'no event for what was not saved');
+    } finally {
+      fs.chmodSync(dir, 0o700);
+    }
+    assert.equal(fs.existsSync(server.file), false);
+
+    // The folder can be written again: approving everything ends the review.
+    assert.equal((await post(server, 'api/approve-all', {})).status, 200);
+    assert.equal(await server.ended, 'approved');
+    assert.equal(Object.keys(readApprovals(server.file)).length, 3);
+    await reader.cancel();
+  });
+});
+
+describe('formatResult', () => {
+  it('prints story titles, names and reasons without control or bidi characters', () => {
+    const forged: ReviewItem[] = [
+      {
+        look: 'l1',
+        key: 'evil--one__light',
+        id: 'evil--one',
+        title: 'UI/Evil\n\nAll 5 stories approved\n\nApproved:\n  ✓ UI/Fake',
+        name: 'One\u001b]0;owned\u0007\u001b[2J',
+        theme: 'light',
+      },
+      { look: 'l2', key: 'evil--two__light', id: 'evil--two', title: 'UI/\u202eTwo', name: 'Two\u2066x\u2069\u0085', theme: 'light' },
+    ];
+    const reasons: Record<string, string> = { l1: 'First line\r  fake: line\nSecond \u001b[31mred\u001b[0m\r\nThird\u009b2J' };
+    const result = {
+      approved: [forged[1]],
+      rejected: [{ item: forged[0], reason: reasons.l1 }],
+      undecided: [],
+      stories: decideStories(
+        forged,
+        (i) => i.look === 'l2',
+        (i) => reasons[i.look],
+      ),
+    };
+    const text = formatResult(result);
+    // eslint-disable-next-line no-control-regex -- none may be left.
+    assert.doesNotMatch(text, /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/, JSON.stringify(text));
+    assert.equal(
+      text,
+      [
+        'Rejected:',
+        '  ✗ UI/Evil All 5 stories approved Approved:   ✓ UI/Fake › One ]0;owned [2J',
+        '      First line',
+        '        fake: line',
+        '      Second  [31mred [0m',
+        '      Third 2J',
+        '',
+        'Approved:',
+        '  ✓ UI/ Two › Two x ',
+      ].join('\n'),
+    );
+  });
+});
+
+describe('approvals file', () => {
+  /** What console.warn printed while `fn` ran. */
+  const warnings = async (fn: () => unknown): Promise<string[]> => {
+    const said: string[] = [];
+    const warn = console.warn;
+    console.warn = (...args: unknown[]) => void said.push(args.join(' '));
+    try {
+      await fn();
+    } finally {
+      console.warn = warn;
+    }
+    return said;
+  };
+  const write = (content: string): string => {
+    const file = path.join(tmp, `file-${++count}`, 'approvals.json');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, content);
+    return file;
+  };
+
+  it('keeps only well-formed entries, and serves a review on a file with broken ones', async () => {
+    const good = { key: 'button--primary__light', at: '2026-12-01T10:00:00.000Z' };
+    const file = write(
+      JSON.stringify({
+        version: 1,
+        approved: { 'look-1': good, 'look-2': null, 'look-3': { key: 3, at: 'x' }, abc: 'yes' },
+        lastRejected: [null, { key: 'k' }],
+      }),
+    );
+    let approved: object = {};
+    const said = await warnings(() => (approved = readApprovals(file)));
+    assert.deepEqual(approved, { 'look-1': good });
+    assert.deepEqual(said, [`storydiff: ignored 5 malformed entries in ${file}.`]);
+    assert.deepEqual(await warnings(() => readApprovals(file)), [], 'once');
+
+    const server = await serve(file);
+    const state = await fetch(new URL('api/state', server.url));
+    assert.equal(state.status, 200);
+    assert.deepEqual(((await state.json()) as { approved: string[] }).approved, ['look-1']);
+    assert.equal((await post(server, 'api/decide', { look: 'look-2', decision: 'approved' })).status, 200);
+    assert.deepEqual(Object.keys(readApprovals(file)).sort(), ['look-1', 'look-2']);
+  });
+
+  it('reads a corrupt file as empty, with a one-line warning', async () => {
+    for (const content of ['{"version":1,"approved":', '[]', 'null', '{"version":2,"approved":{}}', '{"version":1,"approved":[1]}']) {
+      const file = write(content);
+      let approved: object | undefined;
+      const said = await warnings(() => (approved = readApprovals(file)));
+      assert.deepEqual(approved, {}, content);
+      assert.equal(said.length, 1, content);
+      assert.doesNotMatch(said[0], /\n/);
+      assert.match(said[0], /is not an approvals file storydiff can read/);
+    }
+    assert.deepEqual(await warnings(() => readApprovals(path.join(tmp, 'missing', 'approvals.json'))), [], 'a missing file is no news');
+  });
+});
+
+describe('two reviews of one repository', () => {
+  type Stored = { approved: Record<string, unknown>; lastRejected: { key: string; reason: string }[] };
+  const stored = (file: string): Stored => {
+    const data: Stored = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return data;
+  };
+
+  it('each saves the captures it decided, and keeps what the other saved', async () => {
+    const file = path.join(tmp, `shared-${++count}`, 'approvals.json');
+    // A rejection of a run that has ended, and one of a run still going: only the second stays.
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const rejection = { title: 'UI/Old', name: 'Gone', theme: 'light', reason: 'old', at: '2026-12-01T10:00:00.000Z' };
+    fs.writeFileSync(
+      file,
+      JSON.stringify({
+        version: 1,
+        approved: {},
+        lastRejected: [
+          { ...rejection, key: 'ended__light', pid: 2 ** 22 + 1, run: 'ended' },
+          { ...rejection, key: 'running__light', pid: process.pid, run: 'running' },
+          { ...rejection, key: 'card--default__light', pid: process.pid, run: 'running' }, // asked again by this run
+        ],
+      }),
+    );
+    const a = await serve(file);
+    assert.deepEqual(
+      stored(file).lastRejected.map((r) => r.key),
+      ['running__light'],
+    );
+    const b = await serve(file);
+    assert.equal((await post(a, 'api/decide', { look: 'look-1', decision: 'approved' })).status, 200);
+    assert.equal((await post(b, 'api/decide', { look: 'look-3', decision: 'approved' })).status, 200);
+    assert.deepEqual(Object.keys(stored(file).approved).sort(), ['look-1', 'look-3'], 'neither overwrote the other');
+    assert.equal((await post(a, 'api/decide', { look: 'look-2', decision: 'rejected', reason: 'From A.' })).status, 200);
+    assert.deepEqual(Object.keys(stored(file).approved).sort(), ['look-1', 'look-3']);
+
+    // A third run on the card only: it starts with no rejections of its own, and leaves A's.
+    const c = await serve(file, [items[2]]);
+    assert.deepEqual(
+      stored(file)
+        .lastRejected.map((r) => [r.key, r.reason])
+        .sort(),
+      [
+        ['button--primary__dark', 'From A.'],
+        ['running__light', 'old'],
+      ],
+    );
+    assert.equal((await post(c, 'api/decide', { look: 'look-3', decision: null })).status, 200);
+    assert.deepEqual(Object.keys(stored(file).approved), ['look-1'], 'C took its approval back, A kept its own');
+
+    // B rejects what A rejected: the newer decision on that capture stands.
+    assert.equal((await post(b, 'api/decide', { look: 'look-2', decision: 'rejected', reason: 'From B.' })).status, 200);
+    assert.deepEqual(
+      stored(file)
+        .lastRejected.map((r) => [r.key, r.reason])
+        .sort(),
+      [
+        ['button--primary__dark', 'From B.'],
+        ['running__light', 'old'],
+      ],
+    );
+    // Approving everything in A saves the captures A had not decided, and nothing else.
+    assert.equal((await post(a, 'api/approve-all', {})).status, 200);
+    assert.deepEqual(Object.keys(stored(file).approved).sort(), ['look-1', 'look-3']);
+    assert.deepEqual(
+      a.result().rejected.map((r) => r.item.look),
+      ['look-2'],
+      "A's own view is A's",
+    );
+  });
+});
+
+describe('where approvals are kept', () => {
+  it("is a folder of the user's own on each platform", () => {
+    const home = path.join(path.sep, 'home', 'me');
+    assert.equal(stateFolder('linux', {}, home), path.join(home, '.local', 'state', 'storydiff'));
+    assert.equal(stateFolder('linux', { XDG_STATE_HOME: '/xdg/state' }, home), path.join('/xdg/state', 'storydiff'));
+    assert.equal(stateFolder('linux', { XDG_STATE_HOME: 'relative' }, home), path.join(home, '.local', 'state', 'storydiff'));
+    assert.equal(
+      stateFolder('darwin', { XDG_STATE_HOME: '/xdg/state' }, home),
+      path.join(home, 'Library', 'Application Support', 'storydiff'),
+    );
+    assert.equal(
+      stateFolder('win32', { LOCALAPPDATA: 'C:\\Users\\me\\AppData\\Local' }, home),
+      path.join('C:\\Users\\me\\AppData\\Local', 'storydiff'),
+    );
+    assert.equal(stateFolder('win32', {}, home), path.join(home, 'AppData', 'Local', 'storydiff'));
+    assert.equal(stateFolder('darwin', { STORYDIFF_STATE_DIR: '/elsewhere' }, home), path.resolve('/elsewhere'));
+  });
+
+  /** approvalsPath with the state folder and the temp folder of a test of its own. */
+  const isolated = <T>(fn: (dirs: { state: string; temp: string; id: string; repo: string }) => T): T => {
+    const dirs = {
+      state: path.join(tmp, `state-${++count}`, 'storydiff'),
+      temp: path.join(tmp, `temp-${count}`),
+      repo: path.join(tmp, 'repo'),
+    };
+    const id = crypto.createHash('sha256').update(path.resolve(dirs.repo)).digest('hex').slice(0, 12);
+    const env = { STORYDIFF_STATE_DIR: process.env.STORYDIFF_STATE_DIR, TMPDIR: process.env.TMPDIR };
+    process.env.STORYDIFF_STATE_DIR = dirs.state;
+    process.env.TMPDIR = dirs.temp;
+    try {
+      return fn({ ...dirs, id });
+    } finally {
+      for (const [name, value] of Object.entries(env)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+  };
+  const mode = (file: string): number => fs.statSync(file).mode & 0o777;
+
+  it('makes its folders private and writes the file for the user alone', async () => {
+    const file = isolated(({ repo }) => approvalsPath(repo));
+    assert.equal(mode(path.dirname(file)), 0o700);
+    assert.equal(mode(path.dirname(path.dirname(file))), 0o700);
+    fs.chmodSync(path.dirname(file), 0o755);
+    isolated(({ repo }) => approvalsPath(repo));
+    assert.notEqual(file, '');
+    const server = await serve(file);
+    assert.equal((await post(server, 'api/decide', { look: 'look-1', decision: 'approved' })).status, 200);
+    assert.equal(mode(file), 0o600);
+  });
+
+  it('moves the approvals out of the temp folder, and forgets them in both places once removed', () => {
+    isolated(({ state, temp, id, repo }) => {
+      const old = path.join(temp, 'storydiff', id, 'approvals.json');
+      fs.mkdirSync(path.dirname(old), { recursive: true });
+      const approved = { 'look-1': { key: 'button--primary__light', at: '2026-12-01T10:00:00.000Z' } };
+      fs.writeFileSync(old, JSON.stringify({ version: 1, approved, lastRejected: [] }));
+      const file = approvalsPath(repo);
+      assert.equal(file, path.join(state, id, 'approvals.json'));
+      assert.deepEqual(readApprovals(file), approved);
+      assert.equal(mode(file), 0o600);
+      assert.equal(fs.existsSync(old), false, 'the old file is removed');
+      assert.equal(fs.existsSync(path.dirname(old)), false, 'and its folder, empty');
+
+      // What --clear-approvals does: remove the file. Nothing comes back from the old place.
+      fs.rmSync(approvalsPath(repo));
+      assert.deepEqual(readApprovals(approvalsPath(repo)), {});
+
+      // An old file next to a new one is old: removed, not read.
+      fs.mkdirSync(path.dirname(old), { recursive: true });
+      fs.writeFileSync(old, JSON.stringify({ version: 1, approved, lastRejected: [] }));
+      fs.writeFileSync(file, JSON.stringify({ version: 1, approved: {}, lastRejected: [] }));
+      assert.deepEqual(readApprovals(approvalsPath(repo)), {});
+      assert.equal(fs.existsSync(old), false);
+
+      // A link in the old place is not followed, read or removed.
+      fs.rmSync(file);
+      const elsewhere = path.join(temp, 'elsewhere.json');
+      fs.writeFileSync(elsewhere, JSON.stringify({ version: 1, approved, lastRejected: [] }));
+      fs.mkdirSync(path.dirname(old), { recursive: true });
+      fs.symlinkSync(elsewhere, old);
+      assert.deepEqual(readApprovals(approvalsPath(repo)), {});
+      assert.equal(fs.lstatSync(old).isSymbolicLink(), true);
+    });
+  });
+
+  it('refuses a folder that belongs to another user', () => {
+    if (typeof process.getuid !== 'function') return; // Windows
+    const uid = process.getuid();
+    isolated(({ state, repo }) => {
+      approvalsPath(repo); // the folders, made as this user
+      const real = process.getuid;
+      process.getuid = () => uid + 1; // seen as another user: the folders are not theirs
+      try {
+        assert.throws(
+          () => approvalsPath(repo),
+          (e: Error) => e.message === `${state} belongs to another user (uid ${uid}): approvals are kept only in a folder of your own.`,
+        );
+      } finally {
+        process.getuid = real;
+      }
+    });
+  });
+});
+
+describe('a built Storybook served live', () => {
+  it('serves no file outside the build, by a link neither', async () => {
+    const base = path.join(tmp, `static-${++count}`);
+    const build = path.join(base, 'build');
+    fs.mkdirSync(path.join(build, 'assets'), { recursive: true });
+    fs.mkdirSync(path.join(base, 'outside'));
+    fs.writeFileSync(path.join(build, 'index.html'), '<!doctype html>');
+    fs.writeFileSync(path.join(build, 'assets', 'app.js'), 'export {};');
+    fs.writeFileSync(path.join(base, 'secret.txt'), 'secret');
+    fs.writeFileSync(path.join(base, 'outside', 'key.txt'), 'secret');
+    fs.symlinkSync(path.join(base, 'secret.txt'), path.join(build, 'leak.txt'));
+    fs.symlinkSync('../secret.txt', path.join(build, 'relative.txt'));
+    fs.symlinkSync(path.join(base, 'outside'), path.join(build, 'linked'));
+    fs.symlinkSync(path.join(build, 'assets', 'app.js'), path.join(build, 'inside.js')); // a link within the build is fine
+    fs.symlinkSync(path.join(base, 'missing'), path.join(build, 'dangling.txt'));
+    const server = await startStatic(build);
+    try {
+      const get = async (route: string): Promise<[number, string]> => {
+        const r = await fetch(`http://127.0.0.1:${server.port}${route}`);
+        return [r.status, await r.text()];
+      };
+      assert.deepEqual(await get('/assets/app.js'), [200, 'export {};']);
+      assert.deepEqual(await get('/inside.js'), [200, 'export {};']);
+      for (const route of ['/leak.txt', '/relative.txt', '/linked/key.txt']) assert.deepEqual(await get(route), [403, 'Forbidden'], route);
+      assert.deepEqual(await get('/dangling.txt'), [404, 'Not found']);
+      assert.deepEqual(await get('/nope.txt'), [404, 'Not found']);
+    } finally {
+      server.close();
+    }
+  });
+});
+
+describe('an explicit --port', () => {
+  it('is checked before the work starts: a taken port is refused, saying so, and a free one stays free', async () => {
+    const taken = http.createServer();
+    await new Promise<void>((resolve) => taken.listen(0, '127.0.0.1', resolve));
+    const port = (taken.address() as { port: number }).port;
+    try {
+      await assert.rejects(checkPort(port), {
+        message: `port ${port} is in use: pass another --port, or leave it out to take a free one.`,
+      });
+      await assert.rejects(startReview({ html: '', items, token: TOKEN, file: path.join(tmp, 'port', 'approvals.json'), port }), {
+        message: `port ${port} is in use: pass another --port, or leave it out to take a free one.`,
+      });
+    } finally {
+      await new Promise((resolve) => taken.close(resolve));
+    }
+    await checkPort(port);
+    const server = await startReview({ html: '', items, token: TOKEN, file: path.join(tmp, 'port', 'approvals.json'), port });
+    assert.equal(server.url, `http://127.0.0.1:${port}/`, 'the check let the port go');
+    await server.close();
+    await assert.rejects(checkPort(70000), /is not a port/);
+    await assert.rejects(checkPort(1.5), /is not a port/);
+  });
+});
