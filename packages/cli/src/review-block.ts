@@ -155,7 +155,8 @@ export function read(body: string): ReadResult {
   const [fence, ...others] = fences.filter(isAttempt);
   const isLoose = outside.some(isMarked);
   if (!fence && !isLoose) return { kind: 'none' };
-  if (!fence) return unreadable('it is not in a ```yaml fence');
+  if (!fence)
+    return unreadable('it is not in a ```yaml fence at the start of a line: paste the review unchanged at the start of the comment');
   if (others.length || isLoose) return unreadable('the comment has more than one review block');
   if (fence.isAfterHtml)
     return unreadable('there is HTML, or a `<` that could start it, before it: put the review at the start of the comment');

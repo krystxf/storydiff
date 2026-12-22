@@ -222,7 +222,9 @@ describe('read', () => {
   const unreadable: [what: string, body: string, reason: RegExp][] = [
     ['two blocks', `${text}\n${text}`, /more than one/],
     ['a block and a loose one', `${text}\n${first}`, /more than one/],
-    ['no fence', text.replaceAll('```yaml', '').replaceAll('```', ''), /not in a/],
+    ['no fence', text.replaceAll('```yaml', '').replaceAll('```', ''), /not in a .* fence at the start of a line: paste/],
+    ['a fence in a list item', `- ${text.replaceAll('\n', '\n  ')}`, /at the start of a line: paste/],
+    ['an invisible character before the fence', `\u200b${text}`, /at the start of a line: paste/],
     ['a block after a list with a fence', `- ~~~md\n  x\n  ~~~\n\n${text}`, /an earlier fence/],
     ['a block in a fence after a byte-order mark', `\ufeff~~~\n${text}\n~~~`, /an earlier fence/],
     ['a block after a list whose fence ends with it', `- a\n\n  ~~~\n~~~\n${text}\n~~~`, /an earlier fence/],
