@@ -34,15 +34,19 @@ describe('the command line', () => {
   });
 
   it('refuses a time that no timer can wait', () => {
-    assert.equal(parseOptions(['--timeout', '35791']).args.timeout, '35791');
-    assert.throws(() => parseOptions(['--timeout', '35792']), /--timeout can be 35791 minutes at most/);
-    assert.throws(() => parseOptions(['--timeout', 'soon']), /--timeout needs a number/);
+    assert.equal(parseOptions(['--review', '--timeout', '35791']).args.timeout, '35791');
+    assert.throws(() => parseOptions(['--review', '--timeout', '35792']), /--timeout can be 35791 minutes at most/);
+    assert.throws(() => parseOptions(['--review', '--timeout', 'soon']), /--timeout needs a number/);
   });
 
-  it('refuses a port without --review, which is what serves on it', () => {
-    assert.equal(parseOptions(['--port', '65535', '--review']).args.port, '65535');
-    for (const args of [[], ['--review=false']])
-      assert.throws(() => parseOptions(['--port', '65535', ...args]), /--port only applies to --review\./);
+  it('refuses what only --review uses without it', () => {
+    for (const option of ['--port=65535', '--timeout=5', '--no-focus']) {
+      const name = option.split('=')[0];
+      assert.ok(name.slice(2) in parseOptions([option, '--review']).args);
+      for (const args of [[], ['--review=false']])
+        assert.throws(() => parseOptions([option, ...args]), new RegExp(`${name} only applies to --review\\.`));
+    }
+    assert.deepEqual(parseOptions(['--no-focus=false']).args, {});
   });
 
   it('says where approvals are kept', () => {

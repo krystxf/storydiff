@@ -103,7 +103,8 @@ export function parseOptions(argv: string[]): Options {
   }
   for (const name of ['port', 'timeout'])
     if (args[name] !== undefined && !/^\d+(\.\d+)?$/.test(String(args[name]))) throw new Error(`--${name} needs a number.`);
-  if (args.port !== undefined && !args.review) throw new Error('--port only applies to --review.');
+  for (const name of ['port', 'timeout', 'no-focus'])
+    if (args[name] !== undefined && !args.review) throw new Error(`--${name} only applies to --review.`);
   if (Number(args.timeout ?? 0) > MAX_TIMEOUT)
     throw new Error(`--timeout can be ${MAX_TIMEOUT} minutes at most (about 24 days). Leave it out to wait for ever.`);
   return { args, ref: refs[0] };
