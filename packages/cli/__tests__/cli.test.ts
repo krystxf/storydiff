@@ -380,7 +380,8 @@ describe('a story that throws', () => {
   });
 
   it('is not captured, with its message, and never a change', () => {
-    fs.writeFileSync(path.join(repo, 'stories.json'), stories('No theme provider'));
+    // In color, as Playwright and some test libraries write their messages.
+    fs.writeFileSync(path.join(repo, 'stories.json'), stories('\u001B[31mNo theme provider\u001B[39m'));
     const started = cli();
     assert.deepEqual(started.totals, { changed: 0, added: 0, removed: 0, unchanged: 1 });
     assert.deepEqual(started.errors, [{ ...error, side: 'head', error: 'The story threw an error: No theme provider' }]);

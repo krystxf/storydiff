@@ -9,6 +9,7 @@
 // the whole job) the error screen is screenshotted like any other story.
 import fs from 'node:fs';
 import path from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 import type { AddressInfo } from 'node:net';
 import { chromium, errors, type Page } from 'playwright';
 import { AxeBuilder } from '@axe-core/playwright';
@@ -585,8 +586,9 @@ async function worker(): Promise<void> {
       manifest.push(entry);
     } catch (e) {
       if (isStopping) return;
-      console.error(`  ✗ ${story.id} [${theme}]: ${(e as Error).message}`);
-      manifest.push({ id: story.id, title: story.title, name: story.name, theme, file: null, error: (e as Error).message });
+      const error = stripVTControlCharacters((e as Error).message); // Playwright colors its call log
+      console.error(`  ✗ ${story.id} [${theme}]: ${error}`);
+      manifest.push({ id: story.id, title: story.title, name: story.name, theme, file: null, error });
     }
   }
   await ctx.close();
