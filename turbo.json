@@ -58,6 +58,9 @@
         "$TURBO_ROOT$/packages/ui/shapes.ts"
       ]
     },
+    "@storydiff/native-core#test": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/test.mjs", "$TURBO_ROOT$/actions/*/action.yml"]
+    },
     "storydiff-cli#test": {
       "dependsOn": ["build"],
       "inputs": [
@@ -66,11 +69,13 @@
         "__tests__/fixture/**",
         "tsconfig*.json",
         "package.json",
+        "$TURBO_ROOT$/.release-please-manifest.json",
         "$TURBO_ROOT$/scripts/test.mjs",
         "$TURBO_ROOT$/packages/typescript-config/*.json",
         "$TURBO_ROOT$/packages/ui/shapes.ts",
         "$TURBO_ROOT$/actions/react-native/scripts/**",
         "$TURBO_ROOT$/packages/native-core/scripts/**",
+        "$TURBO_ROOT$/packages/native-core/__tests__/reports.ts",
         "$TURBO_ROOT$/action.yml"
       ]
     },
