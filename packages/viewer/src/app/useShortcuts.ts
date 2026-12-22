@@ -16,11 +16,13 @@ const handleEscape = (target: EventTarget | null): void => {
   else if (state.isSidebarHidden) toggleSidebar();
 };
 
+/** What Space presses or toggles when it has the focus: Space is then its, not the stage's. */
+const SPACE_CONTROLS =
+  'button, a, summary, select, [role="slider"], [role="treeitem"], [role="checkbox"], [role="radio"], [role="switch"], [role="option"], [role="tab"], [role="menuitem"]';
+
 /** Space held over a rendered story lets the pointer drag it (the frames take the pointer otherwise). */
 const isSpaceForStage = (event: KeyboardEvent): boolean =>
-  event.key === ' ' &&
-  viewport.isRendered() &&
-  !(event.target instanceof Element && event.target.closest('button, a, [role="slider"], [role="treeitem"]'));
+  event.key === ' ' && viewport.isRendered() && !(event.target instanceof Element && event.target.closest(SPACE_CONTROLS));
 
 export const useShortcuts = (): void => {
   useEffect(() => {

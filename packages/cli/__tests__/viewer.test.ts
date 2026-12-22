@@ -1055,6 +1055,32 @@ describe('HTML report viewer', () => {
         await page.keyboard.press('0');
       });
 
+      it('leaves Space to an element of the panel that has the focus', async () => {
+        await open('#card--default__light');
+        const panel = page.locator('#a11y-panel');
+        if (await panel.isHidden()) await page.keyboard.press('a');
+        const summary = panel.locator('.a11y-node summary').first();
+        await summary.focus();
+        await page.keyboard.down(' ');
+        assert.equal(await page.locator('#stage.panning').count(), 0, 'not held for the stage');
+        await page.keyboard.up(' ');
+        assert.equal(
+          await panel
+            .locator('.a11y-node')
+            .first()
+            .evaluate((el) => (el as HTMLDetailsElement).open),
+          true,
+        );
+        await page.keyboard.press(' ');
+        assert.equal(
+          await panel
+            .locator('.a11y-node')
+            .first()
+            .evaluate((el) => (el as HTMLDetailsElement).open),
+          false,
+        );
+      });
+
       it('highlights on the before frame of a removed story, and on the story of a rule', async () => {
         await open('#legacy--old__light');
         const frame = page.frameLocator('#stage .layer-only');
