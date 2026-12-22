@@ -49,11 +49,11 @@ describe('storydiff --review', () => {
     }
   });
 
-  it('keeps a normal report browser-only: Viewed, and no network requests', async () => {
+  it('keeps a normal report browser-only: Viewed, and no network requests but the wordmark font', async () => {
     ok(sync());
     const requests: string[] = [];
     page.on('request', (r) => {
-      if (/^https?:/.test(r.url())) requests.push(r.url());
+      if (/^https?:/.test(r.url()) && !/^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(r.url())) requests.push(r.url());
     });
     await page.goto(`file://${path.join(app, '.storydiff', 'out', 'storydiff-report.html')}`);
     assert.equal(await text('#viewed span'), 'Viewed');

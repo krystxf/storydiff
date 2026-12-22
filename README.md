@@ -84,7 +84,8 @@ base branch, diffs them, and posts/updates one comment. Visual **changes block**
 approved.
 
 Each run also uploads `storydiff-report.html` as a workflow artifact, linked from the report
-comment and the run summary. It is one self-contained file: a story list next to a compare
+comment and the run summary. It is one self-contained file (it loads only the font of its
+title, from Google Fonts, and works without it): a story list next to a compare
 view. The list is a tree like Storybook's (folder, component, story); click a heading to collapse
 or expand it (the choice is kept in your browser), and the folders in a story's title are buttons that
 scroll the list to them. Each story has one row, however many themes it was captured in; pick the
