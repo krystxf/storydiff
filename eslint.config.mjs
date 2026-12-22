@@ -36,6 +36,9 @@ const untypedTs = [
   // The fixture Storybook app (storydiff-react-fixture), a workspace package of its own.
   'packages/cli/__tests__/react/src/**',
   'packages/cli/__tests__/react/.storybook/**',
+  // The stories: apps/storybook/tsconfig.json has them, but ESLint asks the nearest one, which leaves
+  // them out.
+  'packages/ui/react/**/*.stories.tsx',
 ];
 
 export default defineConfig(
