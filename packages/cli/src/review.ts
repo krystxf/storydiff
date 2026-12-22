@@ -1,5 +1,5 @@
 // Local review for `storydiff --review`: where approvals are saved, and the small HTTP server that
-// shows the report and takes the approvals. The servers listen on 127.0.0.1 only and nothing is sent
+// shows the report and takes the approvals. It listens on 127.0.0.1 only and nothing is sent
 // anywhere; the page itself loads one stylesheet and font from Google Fonts (the wordmark).
 
 import crypto from 'node:crypto';
@@ -635,120 +635,6 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
             }, 150);
           }),
       });
-    });
-  });
-}
-
-// ---- the built Storybooks, each on a port of its own -------------------------------------------
-
-const MIME: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8',
-  '.htm': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
-  '.cjs': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json',
-  '.map': 'application/json',
-  '.txt': 'text/plain; charset=utf-8',
-  '.xml': 'application/xml',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif',
-  '.svg': 'image/svg+xml',
-  '.ico': 'image/x-icon',
-  '.webp': 'image/webp',
-  '.avif': 'image/avif',
-  '.woff2': 'font/woff2',
-  '.woff': 'font/woff',
-  '.ttf': 'font/ttf',
-  '.otf': 'font/otf',
-  '.eot': 'application/vnd.ms-fontobject',
-  '.wasm': 'application/wasm',
-  '.mp3': 'audio/mpeg',
-  '.mp4': 'video/mp4',
-  '.webm': 'video/webm',
-  '.webmanifest': 'application/manifest+json',
-};
-
-/** Put into a build's iframe.html as it is served: the story's root at the page's top left, as in its snapshot. */
-const LIVE_STYLE = '<style id="storydiff-live">html,body{margin:0!important;padding:0!important}</style>';
-
-export type StaticServer = {
-  port: number;
-  close(): void;
-};
-
-/**
- * Serves a built Storybook at the root of a port of its own on 127.0.0.1, as capture.ts does when it
- * takes the screenshots: a story that asks for /fonts/x.woff2 or /_next/... finds it here too. Each build
- * (head, base) gets its own port, and none is the review server's, so story code is another origin and
- * cannot read the review token or call the review API. Static files only: no directory listing, no path
- * outside the build directory, by a link neither.
- */
-export function startStatic(dir: string): Promise<StaticServer> {
-  const root = path.resolve(dir);
-  let port = 0;
-  const server = http.createServer((req, res) => {
-    const fail = (status: number): void => {
-      res.writeHead(status, { 'content-type': 'text/plain' });
-      res.end(status === 403 ? 'Forbidden' : status === 405 ? 'Method not allowed' : 'Not found');
-    };
-    try {
-      if (req.method !== 'GET' && req.method !== 'HEAD') return fail(405);
-      if (req.headers.host !== `127.0.0.1:${port}` && req.headers.host !== `localhost:${port}`) return fail(403);
-      // The query string (?id=..., a bundler's ?v=hash) is not part of the file.
-      const pathname = decodeURIComponent(new URL(req.url ?? '/', `http://127.0.0.1:${port}`).pathname);
-      if (pathname.includes('\0')) return fail(404);
-      const rel = pathname === '/' ? 'index.html' : pathname.slice(1);
-      const asked = path.resolve(root, rel);
-      if (asked !== root && !asked.startsWith(root + path.sep)) return fail(403);
-      // Where it really is: a link in the build (a file or a folder) can point anywhere on the disk.
-      let file: string;
-      let realRoot: string;
-      try {
-        file = fs.realpathSync(asked);
-        realRoot = fs.realpathSync(root);
-      } catch {
-        return fail(404);
-      }
-      if (file !== realRoot && !file.startsWith(realRoot + path.sep)) return fail(403);
-      const stat = fs.statSync(file, { throwIfNoEntry: false });
-      if (!stat?.isFile()) return fail(404);
-      if (rel === 'iframe.html') {
-        // The page a story runs in. The report shows a story at the size of its root, with no margin or
-        // padding around it (Storybook's "padded" layout), as capture.ts screenshots it: the same here.
-        const html = fs.readFileSync(file, 'utf8');
-        const head = html.search(/<\/head>/i);
-        const at = head >= 0 ? head : (/^\s*<!doctype[^>]*>/i.exec(html)?.[0].length ?? 0); // after the doctype: no quirks mode
-        const page = html.slice(0, at) + LIVE_STYLE + html.slice(at);
-        res.writeHead(200, {
-          'content-type': MIME['.html'],
-          'content-length': Buffer.byteLength(page),
-          'x-content-type-options': 'nosniff',
-          'cache-control': 'no-store',
-        });
-        return void res.end(req.method === 'HEAD' ? undefined : page);
-      }
-      res.writeHead(200, {
-        'content-type': MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream',
-        'content-length': stat.size,
-        'x-content-type-options': 'nosniff',
-      });
-      if (req.method === 'HEAD') return void res.end();
-      fs.createReadStream(file)
-        .on('error', () => res.destroy())
-        .pipe(res);
-    } catch {
-      fail(400);
-    }
-  });
-  return new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      port = (server.address() as AddressInfo).port;
-      resolve({ port, close: () => void server.close() });
     });
   });
 }

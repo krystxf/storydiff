@@ -60,11 +60,11 @@ import {
   readApprovals,
   resetRejections,
   startReview,
-  startStatic,
   summary,
   type ReviewItem,
   type ReviewResult,
 } from './review.ts';
+import type { StaticServer } from './review/static.ts';
 import { focusTerminal } from './review/terminal.ts';
 
 const HELP = `storydiff — local visual diff of your Storybook against a base commit
@@ -702,6 +702,8 @@ const reportJson = path.join(outDir, 'report.json');
 const reportHtml = path.join(outDir, 'storydiff-report.html');
 const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']) ?? 'HEAD';
 const reviewToken = crypto.randomBytes(24).toString('hex');
+/** Loaded when it is called: Hono, which serves the files, would slow down the start of every other run. */
+const startStatic = async (dir: string): Promise<StaticServer> => (await import('./review/static.ts')).startStatic(dir);
 // With --review the built Storybooks are served, each at the root of a port of its own (as capture serves
 // them, so that absolute URLs such as /fonts/x.woff2 work), and stories can be used live in the report.
 const baseBuild = path.join(baseDir, 'storybook');

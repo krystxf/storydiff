@@ -169,6 +169,18 @@ describe('storydiff CLI', () => {
     assert.match(ok(cli('--help')).stdout, /Usage: storydiff \[branch\] \[options\]/);
   });
 
+  it('starts without loading hono, which only a review needs', () => {
+    const refuse = `import { registerHooks } from 'node:module';
+registerHooks({ resolve(name, context, next) {
+  if (/^@?hono\\b/.test(name)) throw new Error('loads ' + name);
+  return next(name, context);
+} });`;
+    const start = (...args: string[]): Result =>
+      run(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(refuse)}`, ...args], root);
+    ok(start('src/cli.ts', '--help'));
+    assert.match(start('src/review/static.ts').stderr, /loads @hono\/node-server/, 'the check sees an import');
+  });
+
   it('says why --clear-approvals failed, without a stack', () => {
     const notAFolder = path.join(tmp, 'state-file');
     fs.writeFileSync(notAFolder, '');

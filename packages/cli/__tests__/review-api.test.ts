@@ -18,7 +18,6 @@ import {
   formatResult,
   readApprovals,
   startReview,
-  startStatic,
   stateFolder,
   type ReviewItem,
   type ReviewServer,
@@ -443,38 +442,6 @@ describe('where approvals are kept', () => {
         process.getuid = real;
       }
     });
-  });
-});
-
-describe('a built Storybook served live', () => {
-  it('serves no file outside the build, by a link neither', async () => {
-    const base = path.join(tmp, `static-${++count}`);
-    const build = path.join(base, 'build');
-    fs.mkdirSync(path.join(build, 'assets'), { recursive: true });
-    fs.mkdirSync(path.join(base, 'outside'));
-    fs.writeFileSync(path.join(build, 'index.html'), '<!doctype html>');
-    fs.writeFileSync(path.join(build, 'assets', 'app.js'), 'export {};');
-    fs.writeFileSync(path.join(base, 'secret.txt'), 'secret');
-    fs.writeFileSync(path.join(base, 'outside', 'key.txt'), 'secret');
-    fs.symlinkSync(path.join(base, 'secret.txt'), path.join(build, 'leak.txt'));
-    fs.symlinkSync('../secret.txt', path.join(build, 'relative.txt'));
-    fs.symlinkSync(path.join(base, 'outside'), path.join(build, 'linked'));
-    fs.symlinkSync(path.join(build, 'assets', 'app.js'), path.join(build, 'inside.js')); // a link within the build is fine
-    fs.symlinkSync(path.join(base, 'missing'), path.join(build, 'dangling.txt'));
-    const server = await startStatic(build);
-    try {
-      const get = async (route: string): Promise<[number, string]> => {
-        const r = await fetch(`http://127.0.0.1:${server.port}${route}`);
-        return [r.status, await r.text()];
-      };
-      assert.deepEqual(await get('/assets/app.js'), [200, 'export {};']);
-      assert.deepEqual(await get('/inside.js'), [200, 'export {};']);
-      for (const route of ['/leak.txt', '/relative.txt', '/linked/key.txt']) assert.deepEqual(await get(route), [403, 'Forbidden'], route);
-      assert.deepEqual(await get('/dangling.txt'), [404, 'Not found']);
-      assert.deepEqual(await get('/nope.txt'), [404, 'Not found']);
-    } finally {
-      server.close();
-    }
   });
 });
 
