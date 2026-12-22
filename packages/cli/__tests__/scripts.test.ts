@@ -12,6 +12,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
+import vm from 'node:vm';
 
 import { PNG } from 'pngjs';
 import sharp from 'sharp';
@@ -68,6 +69,30 @@ describe('the GitHub Actions', () => {
       const uses = [...fs.readFileSync(path.join(repo, file), 'utf8').matchAll(/^\s*(?:- )?uses: (.+)$/gm)].map((m) => m[1]);
       assert.ok(uses.length > 0, file);
       for (const action of uses) assert.match(action, /^[\w-]+\/[\w./-]+@[0-9a-f]{40} # v\d+$/, file);
+    }
+  });
+
+  it('have sample workflows where only a run with something to do can cancel a waiting one', () => {
+    const repo = path.resolve(import.meta.dirname, '../../..');
+    const comment = (body: string, more: object = {}, type = 'User'): object => ({
+      event_name: 'issue_comment',
+      event: { issue: { number: 7 }, comment: { body, user: { type } }, ...more },
+    });
+    for (const file of ['README.md', ...['ios', 'android', 'react-native'].map((name) => `actions/${name}/README.md`)]) {
+      const [, name, expression] = /^ *group: >-\s+([\w-]+)-\$\{\{(.+?)\}\}/ms.exec(fs.readFileSync(path.join(repo, file), 'utf8')) ?? [];
+      assert.ok(expression, `${file} has a concurrency group`);
+      // GitHub's expressions are close enough to JavaScript, but for a missing property, which is null there.
+      const script = expression.trim().replaceAll('.', '?.');
+      const contains = (text: string | undefined, part: string): boolean => (text ?? '').includes(part);
+      const groupOf = (github: object): string =>
+        `${name}-${vm.runInNewContext(script, { github: { ...github, run_id: 'own' }, contains })}`;
+      const shared = `${name}-7`;
+      assert.equal(groupOf({ event_name: 'pull_request', event: { pull_request: { number: 7 } } }), shared, file);
+      assert.equal(groupOf(comment('approve changes UI/Button')), shared, file);
+      assert.equal(groupOf(comment('never mind', { changes: { body: { from: 'approve change UI/Button' } } })), shared, file);
+      assert.equal(groupOf(comment('thanks')), `${name}-own`, file);
+      assert.equal(groupOf(comment('![](upload.png)', { action: 'deleted' })), `${name}-own`, file);
+      assert.equal(groupOf(comment('To approve: approve changes UI/Button', {}, 'Bot')), `${name}-own`, `${file}: the report itself`);
     }
   });
 });

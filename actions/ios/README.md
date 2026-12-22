@@ -64,7 +64,13 @@ It is the SwiftUI member of the storydiff family. The [web action](../../README.
    permissions: {} # none by default: each job lists what it needs
 
    concurrency:
-     group: storydiff-ios-${{ github.event.pull_request.number || github.event.issue.number }}
+     # One run at a time per pull request. A run that joins the group cancels the one waiting in it, so
+     # any other comment, which starts a run that does nothing, gets a group of its own.
+     group: >-
+       storydiff-ios-${{ (github.event_name == 'pull_request' || (github.event.comment.user.type != 'Bot' &&
+       (contains(github.event.comment.body, 'approve change') ||
+       contains(github.event.changes.body.from, 'approve change')))) &&
+       (github.event.pull_request.number || github.event.issue.number) || github.run_id }}
      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
    jobs:

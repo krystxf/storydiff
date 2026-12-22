@@ -60,7 +60,13 @@ on:
 permissions: {} # none by default: the job lists what it needs
 
 concurrency:
-  group: storydiff-${{ github.event.pull_request.number || github.event.issue.number }}
+  # One run at a time per pull request. A run that joins the group cancels the one waiting in it, so
+  # any other comment, which starts a run that does nothing, gets a group of its own.
+  group: >-
+    storydiff-${{ (github.event_name == 'pull_request' || (github.event.comment.user.type != 'Bot' &&
+    (contains(github.event.comment.body, 'approve change') ||
+    contains(github.event.changes.body.from, 'approve change')))) &&
+    (github.event.pull_request.number || github.event.issue.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
