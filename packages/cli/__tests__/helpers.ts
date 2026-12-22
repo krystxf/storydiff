@@ -259,9 +259,8 @@ export function reviewSession(tmp: string) {
   const asPrinted = (title: string): string => title.replace(/ \/ /g, '/');
   const progress = (t: string): Promise<unknown> =>
     page.waitForFunction((want) => document.querySelector('#progress-text')?.textContent === want, t);
-  /** Open the review page on a capture. (The page reads the link once, when it loads.) */
+  /** Open the review page on a capture. */
   const openAt = async (url: string, key: string): Promise<void> => {
-    await page.goto('about:blank');
     await page.goto(`${url}#${key}`);
     await page.waitForFunction(
       (k) =>

@@ -17,7 +17,7 @@ import { Sidebar } from '../features/storyList/components/Sidebar.tsx';
 import { Toolbar } from '../features/toolbar/components/Toolbar.tsx';
 import { useViewer } from '../hooks/useViewer.ts';
 import { cn } from '../lib/utils.ts';
-import { getCurrent, setListOpen, type ViewerState } from '../stores/viewer.ts';
+import { followLink, getCurrent, setListOpen, type ViewerState } from '../stores/viewer.ts';
 import { useShortcuts } from './useShortcuts.ts';
 
 /** The open story in the link: its key, and the compare mode when it is not the default. */
@@ -50,6 +50,12 @@ export const App = () => {
   useEffect(() => {
     if (app.hash && location.hash !== app.hash) history.replaceState(null, '', app.hash);
   }, [app.hash]);
+  // NOTE: a link pasted into the address bar (or Back and Forward) changes only the hash: the page stays.
+  useEffect(() => {
+    const handleHashChange = (): void => followLink(location.hash);
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
 
   useEffect(() => startReview(), []);
 

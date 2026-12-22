@@ -771,11 +771,17 @@ describe('HTML report viewer', () => {
       await host.close();
     });
 
-    it('reopens on the story and mode in the link', async () => {
-      await page.goto(`file://${file}#card--default__light:swipe`);
-      await page.reload();
+    it('reopens on the story and mode in the link, and follows a link pasted into the open report', async () => {
+      await page.goto(`file://${file}`);
+      await page.goto(`file://${file}#card--default__light:swipe`); // the same page: only the hash changes
       assert.equal(await text('#story-title'), 'UI / Card › Default');
       assert.equal(await checked('#modes [data-mode="swipe"]'), 'true');
+      await page.goto(`file://${file}#card--default__light`); // the same story, in 2 up
+      assert.equal(await checked('#modes [data-mode="2up"]'), 'true');
+      await page.locator('#search').fill('badge');
+      await page.goto(`file://${file}#button--primary__dark`); // a story the search hides
+      assert.equal(await text('#story-title'), 'UI / Button › Primary');
+      assert.equal(await page.locator('#search').inputValue(), '');
     });
 
     describe('diff controls', () => {

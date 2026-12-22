@@ -164,13 +164,31 @@ export const initViewer = (data: ReportData, hash: string): void => {
     viewed: isReview ? new Set() : getStoredSet('viewed'),
     review: isReview ? { rejected: {}, changedSince: new Set(), ended: null, error: '' } : null,
   });
-  const [hashKey = '', hashAsked = ''] = decodeHash(hash).split(':');
-  const hashMode = OLD_MODES[hashAsked] ?? hashAsked;
-  const start = model.byKey.get(hashKey) ?? model.browsable[0];
-  if (start?.status === 'changed' && isCompareMode(hashMode)) set({ mode: hashMode });
+  const link = readLink(hash);
+  const start = link.item ?? model.browsable[0];
+  if (start?.status === 'changed' && link.mode) set({ mode: link.mode });
   // NOTE: the old Differences view.
-  if (hashAsked === 'diff') set({ isDiffOn: true });
+  if (link.isOldDiff) set({ isDiffOn: true });
   openCapture(start?.key ?? null);
+};
+
+/** What a link asks for: its story, and the compare mode when it says one. */
+const readLink = (hash: string): { item: Item | null; mode: CompareMode | null; isOldDiff: boolean } => {
+  const [key = '', asked = ''] = decodeHash(hash).split(':');
+  const mode = OLD_MODES[asked] ?? asked;
+  return { item: model.byKey.get(key) ?? null, mode: isCompareMode(mode) ? mode : null, isOldDiff: asked === 'diff' };
+};
+
+/** A link pasted into the open report (the hash changed): open its story, in its mode, unless it is open already.
+ *  A story the filters hide shows them all again. */
+export const followLink = (hash: string): void => {
+  const { item, mode } = readLink(hash);
+  if (!item) return;
+  if (item.key !== get().key) {
+    if (!getShown().some((shown) => shown.key === item.key)) resetFilters();
+    openCapture(item.key);
+  }
+  if (item.status === 'changed') setMode(mode ?? '2up');
 };
 
 // ---- what is on screen -----------------------------------------------------------------------
