@@ -1,8 +1,7 @@
 // The lines of the story tree. They are treeitems, not buttons: a WAI-ARIA tree needs its items to be
 // treeitems, with the keyboard handled by the tree (StoryTree.tsx).
 import { memo, type CSSProperties } from 'react';
-import { ComponentIcon, FolderIcon, WarningIcon } from '@storydiff/ui/react';
-import { Shape } from '../../../components/Shape.tsx';
+import { ComponentIcon, FolderIcon, Shape, WarningIcon } from '@storydiff/ui/react';
 import { Tip } from '../../../components/Tip.tsx';
 import { formatIssuesText, formatNumber } from '../../../lib/format.ts';
 import { getIssueCount, getNewIssueCount, getStoryId, getWorst, type Item } from '../../../lib/model.ts';

@@ -130,17 +130,6 @@
     }
   }
 
-  /* A shape from Material's shape library (packages/ui/shapes.ts, set as --shape-* by main.tsx):
-   every shape has the same number of points, so one morphs into another. */
-  .shape {
-    display: inline-block;
-    flex: none;
-    width: var(--size, 12px);
-    height: var(--size, 12px);
-    background: var(--tone, var(--primary));
-    clip-path: var(--shape, circle(50%));
-  }
-
   /* ---- shell: two panes on a tonal background ---- */
   .app {
     display: grid;
@@ -1529,13 +1518,6 @@
       transition:
         background-color 0.2s var(--fade),
         color 0.2s var(--fade);
-    }
-    .shape {
-      transition:
-        clip-path var(--spring-time) var(--spring),
-        rotate var(--spring-time) var(--spring),
-        scale var(--spring-time) var(--spring),
-        background-color 0.2s var(--fade);
     }
     .tally button,
     .row,

@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Shape } from '../../../components/Shape.tsx';
+import { Shape } from '@storydiff/ui/react';
 import { formatReviewEnd } from '../../../lib/format.ts';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { getProgress, type ViewerState } from '../../../stores/viewer.ts';

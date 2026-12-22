@@ -24,6 +24,26 @@
 }
 
 @layer components {
+  /* A shape from Material's shape library (shapes.ts; the page sets them on <html> as
+     --shape-<name>): every shape has the same number of points, so one morphs into another. */
+  .shape {
+    display: inline-block;
+    flex: none;
+    width: var(--size, 12px);
+    height: var(--size, 12px);
+    background: var(--tone, var(--primary));
+    clip-path: var(--shape, circle(50%));
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .shape {
+      transition:
+        clip-path var(--spring-time) var(--spring),
+        rotate var(--spring-time) var(--spring),
+        scale var(--spring-time) var(--spring),
+        background-color 0.2s var(--fade);
+    }
+  }
+
   /* A connected button group: neighbors share small inner corners, the chosen one is a pill,
    and a pressed button pushes its neighbors aside. */
   .segmented {

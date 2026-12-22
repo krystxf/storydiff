@@ -1,4 +1,4 @@
-import { Shape } from '../../../components/Shape.tsx';
+import { Shape } from '@storydiff/ui/react';
 import { Tip } from '../../../components/Tip.tsx';
 import { formatIssuesText, formatNumber } from '../../../lib/format.ts';
 import { STATUS_LABEL, getIssueCount, getNewIssueCount } from '../../../lib/model.ts';
