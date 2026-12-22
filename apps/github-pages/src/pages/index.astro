@@ -7,6 +7,7 @@ import PlatformTile from '../components/PlatformTile.astro';
 import SampleReport from '../components/SampleReport.astro';
 import Section from '../components/Section.astro';
 import StepCard from '../components/StepCard.astro';
+import Terminal from '../components/Terminal.astro';
 import { LINK_CLASSES } from '../lib/classes';
 import { docs } from '../lib/docs';
 import type { ShapeName } from '../lib/shapes';
@@ -14,6 +15,10 @@ import { BASE_PATH } from '../lib/paths';
 
 // The shape behind each platform's logo, tile by tile.
 const platformShapes = ['burst', 'clover', 'flower', 'cookie'] as const satisfies readonly ShapeName[];
+const cliCommands = [
+  { comment: 'in the folder where you build Storybook', command: 'npx storydiff-cli' },
+  { comment: 'or compare with another branch', command: 'npx storydiff-cli develop' },
+] as const;
 const description =
   'Storydiff screenshots every story on your branch and on the base, and posts the differences as one comment on the pull request. Runs in GitHub Actions, with no outside service.';
 const schema = {
@@ -79,11 +84,7 @@ const schema = {
 
   <Section title="Check before you push." intro="The same comparison runs on your machine, against the branch you started from.">
     <div class="mt-8 grid grid-cols-2 gap-2 max-md:grid-cols-1">
-      <pre class="overflow-x-auto rounded-xl bg-terminal p-7 text-note leading-[1.7] text-on-terminal"><code><span class="text-on-terminal-variant"># in the folder where you build Storybook</span>
-npx storydiff-cli
-
-<span class="text-on-terminal-variant"># or compare with another branch</span>
-npx storydiff-cli develop</code></pre>
+      <Terminal commands={cliCommands} />
       <div class="space-y-3 rounded-xl bg-surface p-7 text-on-surface-variant">
         <p><strong class="text-on-surface">Your files stay as they are.</strong> The base is built in a temporary git worktree, and uncommitted changes are part of the comparison.</p>
         <p><strong class="text-on-surface">Nothing leaves your machine.</strong> The result is one HTML file that opens in your browser, the same report as above.</p>
