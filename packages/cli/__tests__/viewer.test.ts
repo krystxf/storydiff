@@ -328,6 +328,7 @@ describe('HTML report viewer', () => {
         const doc = (await frame.getAttribute('srcdoc'))!;
         assert.ok(doc.length > 0);
         assert.doesNotMatch(doc, /<script/i);
+        assert.match(doc, /<meta http-equiv="Content-Security-Policy" content="default-src 'none'; /);
       }
       // The frame shows the story: a red box on the left, a blue one on the right.
       const red = page.frameLocator('#stage iframe').first().locator('#storybook-root > div');
@@ -411,6 +412,38 @@ describe('HTML report viewer', () => {
       const at = await text('#position');
       await page.keyboard.press('j');
       assert.notEqual(await text('#position'), at);
+    });
+
+    it('keeps a rendered story in place when a link or a form in it is used', async () => {
+      await page.goto(`file://${file}#card--default__light`);
+      await page.reload();
+      const inner = page.frameLocator('#stage iframe.layer-after');
+      await inner.locator('#storybook-root').waitFor();
+      const requests: string[] = [];
+      await page.route('https://example.com/**', async (route) => {
+        requests.push(route.request().url());
+        await route.fulfill({ contentType: 'text/html', body: '<p>Another page</p>' });
+      });
+      // A link and a form, as a story can have.
+      await page
+        .locator('#stage iframe.layer-after')
+        .evaluate((el) =>
+          (el as HTMLIFrameElement).contentDocument!.body.insertAdjacentHTML(
+            'afterbegin',
+            '<a id="link" href="https://example.com/pricing" style="position:absolute;z-index:9;left:0;top:0;width:60px;height:30px">Pricing</a>' +
+              '<form action="https://example.com/signup"><input id="field" style="position:absolute;z-index:9;left:80px;top:0;width:60px">' +
+              '<button id="send" style="position:absolute;z-index:9;left:160px;top:0">Send</button></form>',
+          ),
+        );
+      await inner.locator('#link').click();
+      await inner.locator('#send').click();
+      await inner.locator('#field').fill('hello'); // typed into the story, not the page's keys
+      await inner.locator('#field').press('Enter');
+      assert.equal(await page.locator('#story-title').innerText(), 'UI / Card › Default');
+      await page.waitForTimeout(300);
+      assert.equal(await inner.locator('#storybook-root').count(), 1, 'still the story');
+      assert.deepEqual(requests, []);
+      await page.unroute('https://example.com/**');
     });
 
     it('shows every unchanged story, rendered, without screenshots or a Viewed button', async () => {

@@ -15,6 +15,12 @@ const formatAttributes = (attributes: Readonly<Record<string, string>> | undefin
  *  story's CSS and HTML). Only the latest few are kept: the open story's two, and a live story's copies. */
 const KEPT_SRCDOCS = 4;
 const srcdocs = new Map<SnapshotRef, string>();
+/** What a snapshot may load: its own inline CSS, and the images, fonts and media it shows. Capture inlines them
+ *  as data URIs; one it could not fetch keeps its address, and still shows as it did on the page. Nothing else:
+ *  no frames, no objects, no forms sent, and no other base for its links. */
+const CSP =
+  `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; ` +
+  `img-src data: blob: https: http:; font-src data: https: http:; media-src data: blob: https: http:; form-action 'none'; base-uri 'none'">`;
 const keepSrcdoc = (snapshot: SnapshotRef, page: string): string => {
   srcdocs.delete(snapshot);
   srcdocs.set(snapshot, page);
@@ -31,7 +37,7 @@ export const getSrcdoc = (snapshot: SnapshotRef, styles: Model['styles']): strin
   // "padded" layout) stay out. No scrollbars: the frame is sized to the whole story. Only the root element
   // is hidden; a hidden body would clip what sticks out of it, such as an absolutely positioned child.
   const page =
-    `<!doctype html><html${formatAttributes(snapshot.htmlAttrs)}><head><meta charset="utf-8"><style>${css}</style>` +
+    `<!doctype html><html${formatAttributes(snapshot.htmlAttrs)}><head><meta charset="utf-8">${CSP}<style>${css}</style>` +
     `<style>html,body{margin:0!important;padding:0!important}html{overflow:hidden!important}body{overflow:visible!important}</style></head><body${formatAttributes(snapshot.bodyAttrs)}>${snapshot.html}</body></html>`;
   return keepSrcdoc(snapshot, page);
 };

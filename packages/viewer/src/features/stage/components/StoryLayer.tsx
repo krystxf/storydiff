@@ -69,8 +69,9 @@ const LiveFrame = ({ item, name, snapshot, liveUrl, opacity }: Props & { snapsho
 };
 
 /** sandbox="allow-same-origin" and no allow-scripts: nothing in the frame can run (no script, no event handler),
- *  and it has no forms or navigation. The same-origin permission only lets the page read the frame's document,
- *  to measure how big the story is; without scripts the frame cannot use it to escape its sandbox. */
+ *  and it sends no forms. The same-origin permission only lets the page read the frame's document, to measure
+ *  how big the story is and to stop its links (utils/frameEvents.ts); without scripts the frame cannot use it
+ *  to escape its sandbox. */
 const SnapshotFrame = ({ item, name, snapshot, srcDoc, opacity }: Props & { snapshot: SnapshotRef; srcDoc: string }) => {
   const handleLoad = async (event: SyntheticEvent<HTMLIFrameElement>): Promise<void> => {
     const frame = event.currentTarget;

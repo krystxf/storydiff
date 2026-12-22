@@ -10,7 +10,10 @@ const snapshot = (html: string): SnapshotRef => ({ html, css: ['a'], htmlAttrs: 
 describe('snapshot pages', () => {
   it('is the story with its CSS and no script', () => {
     const page = getSrcdoc(snapshot('<div id="storybook-root">Hi</div>'), { a: 'div{color:red}</style><script>' });
-    assert.match(page, /^<!doctype html><html><head><meta charset="utf-8"><style>div\{color:red\}<\\\/style><script><\/style>/);
+    assert.match(
+      page,
+      /^<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; [^"]*"><style>div\{color:red\}<\\\/style><script><\/style>/,
+    );
     assert.match(page, /<body><div id="storybook-root">Hi<\/div><\/body><\/html>$/);
   });
 

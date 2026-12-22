@@ -1,15 +1,27 @@
 // A rendered snapshot's frame is a document of its own: same origin, no script, but its events stay
 // in it. A click there gives it the keyboard, so the page listens in it and passes on what is the
-// page's: the keys (to the stage, as if it had the focus).
+// page's: the keys (to the stage, as if it had the focus). And a snapshot is a picture of a story:
+// its links and forms go nowhere (the sandbox lets a frame navigate itself, to any page).
 // NOTE: imperative DOM listeners on another document, added once its frame has loaded.
 
-/** A text field inside the story: what is typed there stays there. (Its elements are of another window, so
- *  instanceof Element does not apply.) */
+/** Whether an element of the story matches a selector. (Its elements are of another window, so instanceof
+ *  Element does not apply.) */
+const isMatching = (target: EventTarget | null, selector: string): boolean =>
+  !!target && 'closest' in target && typeof target.closest === 'function' && !!target.closest(selector);
+
+/** A text field inside the story: what is typed there stays there. */
 const isTypingIn = (target: EventTarget | null): boolean =>
-  !!target &&
-  'matches' in target &&
-  typeof target.matches === 'function' &&
-  target.matches('input:not([type="range"]), textarea, [contenteditable]:not([contenteditable="false"])');
+  isMatching(target, 'input:not([type="range"]), textarea, [contenteditable]:not([contenteditable="false"])');
+
+/** What would take the frame to another page: a link, a form's submit button, Enter in a form's field.
+ *  (The sandbox already refuses to send a form, but says so in the console.) */
+const LEAVING_CLICK = 'a[href], area[href], button:not([type]), button[type="submit"], input[type="submit"], input[type="image"]';
+const stopLeavingClick = (event: MouseEvent): void => {
+  if (isMatching(event.target, LEAVING_CLICK)) event.preventDefault();
+};
+const stopLeavingEnter = (event: KeyboardEvent): void => {
+  if (event.key === 'Enter' && isMatching(event.target, 'form input')) event.preventDefault();
+};
 
 /** Listen in a snapshot frame's document for what belongs to the page. */
 export const listenInFrame = (frame: HTMLIFrameElement): void => {
@@ -38,4 +50,6 @@ export const listenInFrame = (frame: HTMLIFrameElement): void => {
   };
   doc.addEventListener('keydown', passKey);
   doc.addEventListener('keyup', passKey);
+  doc.addEventListener('click', stopLeavingClick, true);
+  doc.addEventListener('keydown', stopLeavingEnter, true);
 };
