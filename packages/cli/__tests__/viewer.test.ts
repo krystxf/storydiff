@@ -108,6 +108,37 @@ describe('HTML report viewer', () => {
       await context.close();
     });
 
+    it('lets a finger move a rendered story on a touch screen with a fine pointer too, such as a laptop', async () => {
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const page = await context.newPage();
+      await page.goto(`file://${file}#button--primary__dark:1up`);
+      assert.equal(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), false);
+      await page.locator('#stage iframe.layer-after').waitFor();
+      await page.keyboard.press('+');
+      await page.keyboard.press('+'); // 200%: it can move
+      const frame = page.locator('#stage iframe.layer-after');
+      const events = (): Promise<string> => frame.evaluate((el) => getComputedStyle(el).pointerEvents);
+      const canvas = page.locator('#stage .canvas').first();
+      const cdp = await context.newCDPSession(page);
+      const touch = (type: string, points: { x: number; y: number }[]) =>
+        cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((p, id) => ({ ...p, id })) } as never);
+      const box = (await frame.boundingBox())!;
+      const [x, y] = [720, box.y + Math.min(box.height, 60) / 2];
+      assert.equal(await events(), 'auto'); // with the mouse, hover works in the story
+      await touch('touchStart', [{ x, y }]);
+      await touch('touchEnd', []);
+      assert.equal(await events(), 'none'); // a finger: the next ones go to the stage
+      const before = (await canvas.boundingBox())!;
+      await touch('touchStart', [{ x, y }]);
+      for (let k = 1; k <= 6; k++) await touch('touchMove', [{ x: x - k * 20, y }]);
+      await touch('touchEnd', []);
+      assert.ok((await canvas.boundingBox())!.x < before.x - 60, 'moved by the finger');
+      await page.mouse.move(x, y);
+      await page.mouse.move(x + 10, y);
+      assert.equal(await events(), 'auto'); // the mouse again
+      await context.close();
+    });
+
     it('fits a phone on its side: a drawer for the list, one row each for the toolbar, and a tall stage', async () => {
       const context = await browser.newContext({ viewport: { width: 874, height: 402 }, hasTouch: true, isMobile: true });
       const page = await context.newPage();

@@ -1,9 +1,11 @@
 // A rendered snapshot's frame is a document of its own: same origin, no script, but its events stay
 // in it. A click there gives it the keyboard, so the page listens in it and passes on what is the
-// page's: the keys (to the stage, as if it had the focus), and Ctrl or ⌘ with the wheel (a trackpad's
-// pinch), which zooms the story rather than the page. And a snapshot is a picture of a story:
-// its links and forms go nowhere (the sandbox lets a frame navigate itself, to any page).
+// page's: the keys (to the stage, as if it had the focus); Ctrl or ⌘ with the wheel (a trackpad's
+// pinch), which zooms the story rather than the page; and a finger, after which the frames let the
+// next touches through to the stage. And a snapshot is a picture of a story: its links and forms go
+// nowhere (the sandbox lets a frame navigate itself, to any page).
 // NOTE: imperative DOM listeners on another document, added once its frame has loaded.
+import { viewport } from '../../../stores/viewport.ts';
 
 /** Whether an element of the story matches a selector. (Its elements are of another window, so instanceof
  *  Element does not apply.) */
@@ -61,6 +63,10 @@ export const listenInFrame = (frame: HTMLIFrameElement): void => {
     frame.dispatchEvent(new WheelEvent('wheel', init));
   };
 
+  // NOTE: a finger on the story: from the next touch on, the frames let it through to the stage.
+  const notePointer = (event: PointerEvent): void => viewport.notePointer(event.pointerType);
+
+  doc.addEventListener('pointerdown', notePointer, true);
   doc.addEventListener('wheel', passZoomWheel, { passive: false });
   doc.addEventListener('keydown', passKey);
   doc.addEventListener('keyup', passKey);

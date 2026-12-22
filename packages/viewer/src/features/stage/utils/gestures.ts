@@ -200,6 +200,8 @@ export const listenToGestures = (stage: HTMLElement, hasStory: () => boolean): (
     viewport.panBy({ x: direction.x * step.x, y: direction.y * step.y });
   };
 
+  const handleAnyPointer = (event: PointerEvent): void => viewport.notePointer(event.pointerType);
+
   const listeners = [
     ['pointerdown', handlePointerDown],
     ['pointermove', handlePointerMove],
@@ -210,8 +212,14 @@ export const listenToGestures = (stage: HTMLElement, hasStory: () => boolean): (
   ] as const;
   listeners.forEach(([type, listener]) => stage.addEventListener(type, listener as EventListener));
   stage.addEventListener('wheel', handleWheel, { passive: false });
+  // NOTE: on the whole page, before anything handles it: which pointer is in use.
+  const doc = stage.ownerDocument;
+  doc.addEventListener('pointerdown', handleAnyPointer, true);
+  doc.addEventListener('pointermove', handleAnyPointer, true);
   return () => {
     listeners.forEach(([type, listener]) => stage.removeEventListener(type, listener as EventListener));
     stage.removeEventListener('wheel', handleWheel);
+    doc.removeEventListener('pointerdown', handleAnyPointer, true);
+    doc.removeEventListener('pointermove', handleAnyPointer, true);
   };
 };

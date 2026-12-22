@@ -272,6 +272,12 @@ const createViewport = () => {
     setSpaceHeld: (isHeld: boolean): void => {
       stage?.classList.toggle('panning', isHeld);
     },
+    /** The pointer last used, anywhere on the page: while it is a finger, the frames let it through to the
+     *  stage (a touch screen with a fine pointer too, such as a laptop's, has no hover to keep). */
+    notePointer: (pointerType: string): void => {
+      const isTouch = pointerType === 'touch';
+      if (stage && stage.classList.contains('touch-input') !== isTouch) stage.classList.toggle('touch-input', isTouch);
+    },
     isRendered: (): boolean => !!stage?.classList.contains('rendered'),
   };
 };

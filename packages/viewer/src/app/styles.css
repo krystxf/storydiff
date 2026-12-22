@@ -1129,7 +1129,8 @@
     color-scheme: normal;
   }
   .stage.panning .canvas iframe,
-  .stage.touching .canvas iframe {
+  .stage.touching .canvas iframe,
+  .stage.touch-input .canvas iframe {
     pointer-events: none;
   }
   /* A hidden copy of a snapshot, read for what a live frame cannot tell (stage/snapshot.ts, readSnapshot). */

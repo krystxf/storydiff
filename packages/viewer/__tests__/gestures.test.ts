@@ -19,6 +19,7 @@ class FakeStage extends EventTarget {
     toggle: (name: string, isOn: unknown) => (isOn ? this.classes.add(name) : this.classes.delete(name)),
     contains: (name: string) => this.classes.has(name),
   };
+  readonly ownerDocument = new EventTarget();
   readonly pane = { clientWidth: BOX.width, clientHeight: BOX.height, getBoundingClientRect: () => BOX, querySelector: () => null };
   querySelectorAll(selector: string): unknown[] {
     return selector === ':scope > .pane' ? [this.pane] : [];
