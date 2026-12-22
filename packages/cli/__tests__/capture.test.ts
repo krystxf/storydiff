@@ -145,12 +145,19 @@ describe('a story taller than the window', () => {
       { ...box, id: 'text--before', name: 'Before' },
       { ...box, id: 'page--tall', name: 'Tall', height: 2000 },
       { ...box, id: 'text--after', name: 'After' },
+      // Its root has no height: the whole page is captured.
+      { ...box, id: 'page--absolute', name: 'Absolute', height: 0, text: '', child: 'position:absolute;top:0;width:9px;height:2500px' },
+      { ...box, id: 'text--last', name: 'Last' },
     ]);
     const shots = path.join(dir, 'shots');
     const args = ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--themes', 'light', '--no-a11y', '--concurrency', '1'];
     ok(script('capture.ts', args, dir));
-    const [first, last] = ['before', 'after'].map((name) => readPng(path.join(shots, `text--${name}__light.png`)));
-    assert.ok(first.data.equals(last.data));
+    const [first, ...others] = ['before', 'after', 'last'].map((name) => readPng(path.join(shots, `text--${name}__light.png`)));
+    assert.ok(readPng(path.join(shots, 'page--absolute__light.png')).height >= 2 * 2500);
+    assert.deepEqual(
+      others.map((other) => first.data.equals(other.data)),
+      [true, true],
+    );
   });
 });
 
