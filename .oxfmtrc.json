@@ -7,7 +7,8 @@
   "sortImports": true,
   // What .gitignore lists is skipped too.
   "ignorePatterns": [
-    "packages/viewer/report.html" // the scripts that fill it in look for its exact text
+    "packages/viewer/report.html", // the scripts that fill it in look for its exact text
+    "packages/cli/CHANGELOG.md" // release-please writes it
   ],
   "overrides": [
     { "files": ["*.css"], "options": { "singleQuote": false } },

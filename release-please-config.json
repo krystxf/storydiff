@@ -1,0 +1,17 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/v17.13.1/schemas/config.json",
+  "bootstrap-sha": "49bc40c0007c35081540af741444eff899452059",
+  "bump-minor-pre-major": true,
+  "separate-pull-requests": true,
+  "always-update": true,
+  "packages": {
+    ".": {
+      "release-type": "simple",
+      "package-name": "storydiff-cli",
+      "changelog-path": "packages/cli/CHANGELOG.md",
+      "extra-files": [{ "type": "json", "path": "packages/cli/package.json", "jsonpath": "$.version" }],
+      "exclude-paths": ["apps"],
+      "make-latest": false
+    }
+  }
+}
