@@ -15,8 +15,8 @@
 //
 // A story that could not be captured, on the PR or on its base, blocks too, and no approval covers
 // it. The capture already stops the job then, so no report is made: this is the second guard.
-// Anything that goes wrong (a report that report-check.ts cannot read, an error of GitHub's API) sets
-// the status to error, whatever it was before.
+// A report that report-check.ts cannot read, or an error of GitHub's API, sets the status to error,
+// whatever it was before. Only when that call fails too does the old status stay.
 //
 //   node evaluate.ts                  comment and set the status
 //   node evaluate.ts --record-looks   add each changed story's look to the report (no token needed)
