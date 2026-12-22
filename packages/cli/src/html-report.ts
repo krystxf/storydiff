@@ -120,7 +120,7 @@ const data: ReportData = {
     report.items.map(async (i): Promise<ReportDataItem> => ({
     key: i.key,
     id: i.id,
-    look: i.images ? look(i.key, i.images) : undefined,
+    look: i.images && i.status !== 'unchanged' ? look(i.key, i.images) : undefined,
     title: i.title,
     name: i.name,
     theme: i.theme,
