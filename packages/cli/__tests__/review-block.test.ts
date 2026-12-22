@@ -214,6 +214,8 @@ describe('read', () => {
     ['two blocks', `${text}\n${text}`, /more than one/],
     ['a block and a loose one', `${text}\n${first}`, /more than one/],
     ['no fence', text.replaceAll('```yaml', '').replaceAll('```', ''), /not in a/],
+    ['a block after a list with a fence', `- ~~~md\n  x\n  ~~~\n\n${text}`, /an earlier fence.* is still open/],
+    ['a block in an open fence', `~~~\n${text}`, /an earlier fence.* is still open/],
     ['a fence without a language', text.replace('```yaml', '```'), /does not start/],
     ['a yml fence', text.replace('```yaml', '```yml'), /does not start/],
     ['a YAML fence', text.replace('```yaml', '```YAML'), /does not start/],

@@ -144,6 +144,10 @@ export function read(body: string): ReadResult {
   if (others.length || isLoose) return unreadable('the comment has more than one review block');
   if (fence.isAfterHtml)
     return unreadable('there is HTML, or a `<` that could start it, before it: put the review at the start of the comment');
+  if (fence.lines.includes(`${FENCE}yaml`))
+    return unreadable(
+      'an earlier fence, for example one in a list, is still open where it starts: put the review at the start of the comment',
+    );
   if (fence.open !== `${FENCE}yaml`) return unreadable('its fence does not start with ```yaml');
   if (fence.close !== FENCE) return unreadable('its fence is not closed with ```');
   return parse(fence.lines);
