@@ -70,6 +70,8 @@ type Pass = Result & {
   manifest: { id: string; theme: string; file: string | null }[] | null;
   launches: number;
   screenshots: number;
+  /** The stories the channel server answered for, in order. */
+  selected: string[];
   /** The screen fake-expo.ts gave a story, as frames/<name>.png. */
   frame(name: string): Buffer;
   shot(file: string): Buffer;
@@ -128,6 +130,13 @@ async function capturePass(
     manifest,
     launches: Number(fs.readFileSync(path.join(state, 'launches'), 'utf8')),
     screenshots: lines('screenshots'),
+    selected: fs.existsSync(path.join(state, 'selections'))
+      ? fs
+          .readFileSync(path.join(state, 'selections'), 'utf8')
+          .trim()
+          .split('\n')
+          .map((l) => l.split(' ')[1])
+      : [],
     frame: (name) => fs.readFileSync(path.join(frames, `${name}.png`)),
     shot: (file) => fs.readFileSync(path.join(out, file)),
   };
@@ -212,6 +221,19 @@ describe('capturing React Native stories', { concurrency: true }, () => {
     assert.doesNotMatch(r.stdout, /captured \d+\/\d+/);
     // What the CLI then says, instead of comparing.
     assert.match(nativeCaptureFailure(r.out, 'your working tree'), /^The app did not render the stories of your working tree/);
+  });
+
+  it('stops once stories keep not rendering and the app cannot be reopened any more', async () => {
+    const stories = 'ABCDEFGH'.split('').map((c) => story(`Component${c}`, 'Default'));
+    const r = await capturePass({ crash: 'never', stories, goneAt: stories[1].id });
+    assert.equal(r.status, 1, log(r));
+    assert.equal(r.launches, 4, 'opened, then reopened 3 times');
+    assert.equal(r.manifest, null);
+    assert.match(
+      r.stderr,
+      /2 stories in a row did not render, and the app was reopened 3 times already: stopping instead of trying each of the stories left/,
+    );
+    assert.ok(!r.selected.includes(stories[7].id) && !r.stderr.includes(stories[7].id), 'the last story was not tried');
   });
 
   it('captures whatever is on screen when the check is turned off', async () => {

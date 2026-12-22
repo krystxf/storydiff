@@ -74,6 +74,11 @@ const RELAUNCH_AFTER_MS = 180_000;
 const MAX_RELAUNCHES = 3;
 /** Reopens per pass after the app stopped answering mid-capture (e.g. Expo Go crashed). */
 const MAX_RECOVERIES = 3;
+/**
+ * Stop the pass after this many stories in a row did not render with no reopen left: each would
+ * still take about 19 s of retries, and the app is gone.
+ */
+const MAX_LOST_IN_A_ROW = 2;
 /** A slow simulator can time out opening the app; then try again this soon. */
 const REOPEN_RETRY_MS = 30_000;
 const startedAt = Date.now();
@@ -534,6 +539,9 @@ try {
     /** Each theme's screenshots (frameKey) by story id, to tell whether switching the appearance changed anything. */
     const framesByTheme = new Map<string, Map<string, string>>();
 
+    /** Stories in a row that did not render once the app could not be reopened any more. */
+    let lostInARow = 0;
+
     for (const theme of themes) {
       await device.setAppearance(theme);
       // Some apps restart their activity on a dark-mode switch; wait until stories render again.
@@ -555,11 +563,16 @@ try {
         let frame: string | null = null;
         try {
           let rendered = await selectStory(story.id, 15);
-          if (!rendered && (await recover(`${story.id} did not render`, theme))) {
-            previous = null; // the screen now shows the first story, not the previous capture
-            rendered = await selectStory(story.id, 15);
+          if (!rendered) {
+            if (await recover(`${story.id} did not render`, theme)) {
+              previous = null; // the screen now shows the first story, not the previous capture
+              rendered = await selectStory(story.id, 15);
+            } else {
+              lostInARow++;
+            }
           }
           if (!rendered) throw new Error('story did not render');
+          lostInARow = 0;
           const png = await storyScreenshot(previous);
           fs.writeFileSync(path.join(outDir, file), png);
           previous = png;
@@ -570,6 +583,12 @@ try {
         } catch (e) {
           console.error(`  ✗ ${story.id} [${platform}, ${theme}]: ${(e as Error).message}`);
           manifest.push({ ...entry, file: null, error: (e as Error).message });
+        }
+        if (lostInARow >= MAX_LOST_IN_A_ROW) {
+          throw new Error(
+            `${lostInARow} stories in a row did not render, and the app was reopened ${MAX_RECOVERIES} times already: ` +
+              `stopping instead of trying each of the stories left. Look for the app's error in ${logFile}.`,
+          );
         }
         frames[i] = frame;
 

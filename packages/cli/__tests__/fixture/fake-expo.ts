@@ -26,6 +26,8 @@ export type FakeScenario = {
    */
   crash: 'never' | 'first-launch' | 'always' | 'mid-first-launch';
   crashAt?: string;
+  /** Once this story was selected, the channel server never again answers for any story but the first. */
+  goneAt?: string;
 };
 
 const state = process.env.FAKE_EXPO_STATE ?? '';
@@ -84,8 +86,15 @@ function app(): void {
       }
       const id = req.url?.match(/^\/select-story-sync\/([^/]+)$/)?.[1];
       if (req.method === 'POST' && id) {
-        if (!launches()) return reply(408, { success: false, error: 'no app connected' });
         const storyId = decodeURIComponent(id);
+        const gone =
+          scenario.goneAt &&
+          read('selections')
+            .split('\n')
+            .some((l) => l.endsWith(` ${scenario.goneAt}`));
+        if (!launches() || (gone && storyId !== scenario.stories[0].id)) {
+          return reply(408, { success: false, error: `Story "${storyId}" did not render in time` });
+        }
         fs.writeFileSync(file('selected'), storyId);
         fs.appendFileSync(file('selections'), `${launches()} ${storyId}\n`);
         return reply(200, { success: true, storyId });
