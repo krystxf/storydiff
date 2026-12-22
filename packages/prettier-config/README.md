@@ -17,7 +17,8 @@ needs an exception adds an entry to `overrides` here, with a comment saying why.
 
 The options were chosen by measurement: of the candidates tried on the code as it was, these made
 the smallest diff (single quotes, semicolons, trailing commas everywhere, 140 columns, double quotes
-in CSS, where the stylesheets already used them). In `packages/viewer`, `prettier-plugin-tailwindcss`
+in CSS, where the stylesheets already used them). Code samples inside Markdown are left as written:
+the docs align their comments by hand, and the website shows them as they are. In `packages/viewer`, `prettier-plugin-tailwindcss`
 also puts the Tailwind classes in Tailwind's order, using the viewer's own stylesheet; it is not used
 for the website's `.astro` files, which it does not sort.
 
