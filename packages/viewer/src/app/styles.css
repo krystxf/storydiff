@@ -789,10 +789,6 @@
   .icon-button[aria-pressed="true"]:active:not(:disabled) {
     border-radius: 8px;
   }
-  .icon-button.tonal {
-    background: var(--secondary-container);
-    color: var(--on-secondary-container);
-  }
   .text-button {
     height: 40px;
     padding: 0 18px;
