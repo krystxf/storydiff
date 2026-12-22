@@ -133,19 +133,31 @@ describe('the Screenshot & diff step of action.yml', { concurrency: true }, () =
     assert.deepEqual(ws.state(), { commit: 'head', changed: '' });
   });
 
-  it('goes back to the head when the run is cancelled', async () => {
-    const ws = workspace('cancelled');
-    const started = path.join(ws.app, '..', 'started');
-    // GitHub cancels with SIGINT to the step's shell, and SIGTERM 7.5 s later.
-    const r = await ws.run(`${BUILD}; if grep -q base story.txt; then touch "${started}"; sleep 1; fi`, (step) => {
-      const poll = setInterval(() => {
-        if (!fs.existsSync(started)) return;
-        clearInterval(poll);
-        step.kill('SIGTERM');
-      }, 20);
-      step.once('exit', () => clearInterval(poll));
+  // GitHub cancels with SIGINT to the step's shell, and SIGTERM 7.5 s later.
+  for (const [signal, stubborn] of [
+    ['SIGINT', false],
+    ['SIGTERM', false],
+    ['SIGTERM', true],
+  ] as const) {
+    const name = `${signal}${stubborn ? ', with a build that ignores it' : ''}`;
+    it(`stops the build and goes back to the head when the run is cancelled (${name})`, async () => {
+      const ws = workspace(`cancelled-${signal}-${stubborn}`);
+      const started = path.join(ws.app, '..', 'started');
+      // The base's build is a process of its own, which writes tracked files a while after the
+      // signal. run() waits until nothing holds the output any more, so also for a leftover build.
+      const base = `${stubborn ? 'trap "" TERM; ' : ''}touch "${started}"; sleep 4; echo late | tee config.txt generated.txt`;
+      const r = await ws.run(`${BUILD}; if grep -q base story.txt; then bash -c '${base}'; fi`, (step) => {
+        const poll = setInterval(() => {
+          if (!fs.existsSync(started)) return;
+          clearInterval(poll);
+          step.kill(signal);
+        }, 20);
+        step.once('exit', () => clearInterval(poll));
+      });
+      assert.notEqual(r.status, 0, r.output);
+      assert.deepEqual(ws.calls(), ['capture .storydiff/head on head: head']);
+      assert.deepEqual(ws.state(), { commit: 'head', changed: '' });
+      assert.doesNotMatch(r.output, /late/);
     });
-    assert.notEqual(r.status, 0, r.output);
-    assert.deepEqual(ws.state(), { commit: 'head', changed: '' });
-  });
+  }
 });
