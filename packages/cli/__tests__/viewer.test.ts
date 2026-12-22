@@ -358,26 +358,26 @@ describe('HTML report viewer', () => {
       const [one, two] = [await context.newPage(), await context.newPage()];
       await one.goto(`file://${file}#button--primary__dark`);
       await two.goto(`file://${file}#card--default__light`);
-      await one.keyboard.press('v');
-      await two.keyboard.press('v'); // the other tab has not reloaded since the first mark
-      // NOTE: the other tab hears of a change a moment later.
+      // NOTE: the other tab hears of a change a moment later (the tabs' storage is shared, not at once).
       const progress = (tab: Page, want: string): Promise<unknown> =>
         tab.waitForFunction((t) => document.querySelector('#progress-text')?.textContent === t, want, { timeout: 2000 });
+      await one.keyboard.press('v');
+      await progress(two, '1 of 9 viewed'); // it shows the other tab's mark
+      await two.keyboard.press('v'); // and keeps it with its own
       await progress(two, '2 of 9 viewed');
-      await progress(one, '2 of 9 viewed'); // it shows the other tab's mark too
-      await one.locator('.group-toggle[data-title="UI/Badge"]').click();
-      await two.locator('.group-toggle[data-title="UI/Switch"]').click();
-      for (const tab of [one, two]) {
-        await tab.waitForFunction(
-          () =>
-            document.querySelectorAll('.group-toggle[data-title="UI/Badge"], .group-toggle[data-title="UI/Switch"]').length === 2 &&
-            [...document.querySelectorAll('.group-toggle[data-title="UI/Badge"], .group-toggle[data-title="UI/Switch"]')].every(
-              (el) => el.getAttribute('aria-expanded') === 'false',
-            ),
-          null,
+      await progress(one, '2 of 9 viewed');
+      const collapsed = (tab: Page, titles: string[]): Promise<unknown> =>
+        tab.waitForFunction(
+          (list) =>
+            list.every((t) => document.querySelector(`.group-toggle[data-title="${t}"]`)?.getAttribute('aria-expanded') === 'false'),
+          titles,
           { timeout: 2000 },
         );
-      }
+      await one.locator('.group-toggle[data-title="UI/Badge"]').click();
+      await collapsed(two, ['UI/Badge']);
+      await two.locator('.group-toggle[data-title="UI/Switch"]').click();
+      await collapsed(two, ['UI/Badge', 'UI/Switch']);
+      await collapsed(one, ['UI/Badge', 'UI/Switch']);
       await one.reload();
       await progress(one, '2 of 9 viewed');
       await context.close();
