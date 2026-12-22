@@ -592,8 +592,8 @@ with those addresses blocked, the report works the same with a fallback font.
   except in files that differ between the pull request and its base: git cannot keep those, so they
   are dropped, before the base is built and again after it. The same goes for an untracked file that
   the other commit has. If git still refuses the checkout, all changes to tracked files are dropped;
-  that is always so when files with CRLF line endings were committed although `.gitattributes` marks
-  them as `text`. The run shows a warning that names the files.
+  that is always so when one of the differing files was committed with CRLF line endings although
+  `.gitattributes` marks it as `text`. The run shows a warning that names the files.
 - The `issue_comment` trigger runs from your repo's **default branch**, so this workflow must be
   on `main` before approvals take effect.
 - To make the gate _hard-block_ merges, add the **`storydiff`** status as a required check
