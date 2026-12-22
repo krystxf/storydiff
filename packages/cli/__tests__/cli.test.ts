@@ -106,6 +106,14 @@ describe('storydiff CLI', () => {
     }
   });
 
+  it('rejects a theme name that cannot go into a file name or report key', () => {
+    const r = cli('--themes', 'light,high contrast');
+    assert.equal(r.status, 1);
+    assert.ok(r.stderr.includes('--themes: theme "high contrast" cannot be used'), r.stderr);
+    assert.ok(r.stderr.includes('(for example high-contrast)'), r.stderr);
+    assert.doesNotMatch(r.stdout, /Building Storybook/);
+  });
+
   it('rejects an unknown option instead of taking the next argument as its value', () => {
     for (const [given, near] of [
       [['--treshold', '0.2'], '--threshold'],

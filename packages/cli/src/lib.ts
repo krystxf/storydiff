@@ -205,6 +205,22 @@ export function thresholdOf(raw: string | undefined, name = 'pixelmatch-threshol
   return n;
 }
 
+/**
+ * Why a comma-separated list of themes cannot be used, or null. A theme name goes into file names
+ * and report keys as it is, and the report groups a story's themes by that key: letters, digits,
+ * `-` and `_` only.
+ */
+export function themesProblem(list: string): string | null {
+  const themes = list
+    .split(',')
+    .map((t) => t.trim())
+    .filter(Boolean);
+  if (!themes.length) return 'themes needs at least one theme name';
+  const bad = themes.find((t) => !/^[A-Za-z0-9_-]+$/.test(t));
+  if (bad === undefined) return null;
+  return `theme ${JSON.stringify(bad)} cannot be used: a theme name has letters, digits, - and _ only (for example ${bad.replace(/[^A-Za-z0-9_-]+/g, '-')})`;
+}
+
 /** Filesystem/URL-safe slug. */
 export function safe(s: string): string {
   return String(s).replace(/[^a-zA-Z0-9._-]/g, '-');

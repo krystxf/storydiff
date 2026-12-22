@@ -10,7 +10,17 @@ import path from 'node:path';
 import { before, describe, it } from 'node:test';
 import { PNG } from 'pngjs';
 import sharp from 'sharp';
-import { pad, parseArgs, readPng, safe, type ManifestEntry, type Snapshot, type Report, type ReportItem } from '../src/lib.ts';
+import {
+  pad,
+  parseArgs,
+  readPng,
+  safe,
+  themesProblem,
+  type ManifestEntry,
+  type Snapshot,
+  type Report,
+  type ReportItem,
+} from '../src/lib.ts';
 import { BASE, PAGE_WIDTH, PR_ENV, SCALE, captureAndDiff, ok, script, tempDir, type Result } from './helpers.ts';
 
 const tmp = tempDir('storydiff-scripts-');
@@ -18,6 +28,13 @@ const tmp = tempDir('storydiff-scripts-');
 describe('lib', () => {
   it('safe() keeps only filename-safe characters', () => {
     assert.equal(safe('ui/button--primary__dark mode'), 'ui-button--primary__dark-mode');
+  });
+  it('themesProblem() accepts letters, digits, - and _ only', () => {
+    assert.equal(themesProblem('light,dark'), null);
+    assert.equal(themesProblem(' light , high-contrast,dark_2 ,'), null);
+    assert.match(themesProblem('light,high contrast') ?? '', /^theme "high contrast" cannot be used/);
+    assert.match(themesProblem('a/b') ?? '', /^theme "a\/b" cannot be used/);
+    assert.equal(themesProblem(' , '), 'themes needs at least one theme name');
   });
   it('parseArgs() reads values and bare flags', () => {
     assert.deepEqual(parseArgs(['--out', 'dir', '--cleanup', '--themes', 'light,dark']), {
@@ -203,6 +220,16 @@ describe('capture → diff → reports', () => {
       assert.ok(r.stderr.includes(`pixelmatch-threshold must be a number from 0 to 1 (got "${bad}")`), r.stderr);
     }
     for (const good of ['0', '1', '.5', '0.25']) ok(diff({ PIXELMATCH_THRESHOLD: good }));
+  });
+
+  it('stops for a theme name that cannot go into a file name', () => {
+    const r = script(
+      'capture.ts',
+      ['--static', path.join(work, 'base', 'storybook-static'), '--out', path.join(work, 'shots-bad-theme'), '--themes', 'high contrast'],
+      work,
+    );
+    assert.equal(r.status, 1);
+    assert.ok(r.stderr.includes('theme "high contrast" cannot be used'), r.stderr);
   });
 
   it('diffs each theme on its own', () => {

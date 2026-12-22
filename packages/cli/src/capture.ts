@@ -9,7 +9,17 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { chromium } from 'playwright';
 import { AxeBuilder } from '@axe-core/playwright';
-import { listStories, ensureDir, safe, parseArgs, type ManifestEntry, type Snapshot, type A11yRule, type A11yResults } from './lib.ts';
+import {
+  listStories,
+  ensureDir,
+  safe,
+  parseArgs,
+  themesProblem,
+  type ManifestEntry,
+  type Snapshot,
+  type A11yRule,
+  type A11yResults,
+} from './lib.ts';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html',
@@ -275,6 +285,11 @@ const concurrency = parseInt(String(args.concurrency ?? '4'), 10);
 
 if (!staticDir || !outDir) {
   console.error('Usage: capture.ts --static <dir> --out <dir> [--themes light,dark]');
+  process.exit(1);
+}
+const themeProblem = themesProblem(String(args.themes ?? 'light'));
+if (themeProblem) {
+  console.error(`capture.ts: ${themeProblem}`);
   process.exit(1);
 }
 
