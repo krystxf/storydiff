@@ -12,7 +12,7 @@ const NOW = 'aaaaaaaaaaaaaaaa';
 const OLD = 'bbbbbbbbbbbbbbbb';
 const button = { key: 'button__light', look: NOW, file: 'src/ui/Button.stories.tsx' };
 const card = { key: 'card__light', look: NOW, file: 'src/Card.stories.tsx' };
-const writers = ['ann', 'Ben', 'cat', 'ci[bot]'];
+const writers = ['ann', 'Ben', 'cat', 'ci[bot]', 'Other[BOT]'];
 
 /** `ann approved`, `ann rejected card__light bbbb…`: the story is the button's and the look the current one unless said. */
 type Said = [login: string, verdict: ReviewEntry['verdict'], more?: { at?: number; look?: string; story?: string }];
@@ -132,6 +132,7 @@ describe('who counts', () => {
     [undefined, 'ann', 'no-owners', 'writer'],
     [undefined, 'eve', 'no-owners', 'no-write-access'],
     [undefined, 'ci[bot]', 'no-owners', 'bot'],
+    [undefined, 'Other[BOT]', 'no-owners', 'bot'],
     ['/docs/ @ann', 'ben', 'no-owners', 'writer'],
     ['* @ann\n/src/ui/', 'ben', 'no-owners', 'writer'],
     ['* @ann', 'ann', 'owners', 'owner'],
@@ -327,13 +328,13 @@ describe('the discussion', () => {
 });
 
 it('stays fast with many large comments and many stories', () => {
-  const stories = Array.from({ length: 1000 }, (_, i) => ({ ...button, key: `s${i}` }));
+  const stories = Array.from({ length: 3000 }, (_, i) => ({ ...button, key: `s${i}` }));
   const entries = Array.from({ length: 400 }, (): ReviewEntry => ({ story: 'gone', look: NOW, verdict: 'approved' }));
   const body = write({ commit: 'c'.repeat(40), stories: entries });
   const comments = Array.from({ length: 300 }, () => ({ login: 'eve', body, editedAt: 0 }));
   const start = performance.now();
   decide({ stories, comments, codeowners: '* @ann', writers });
-  // About 0.2 s; looking through every entry for every story takes more than 10 s.
+  // Below a second; looking through every entry for every story takes about 15 s.
   const took = performance.now() - start;
-  assert.ok(took < 3000, `${took} ms`);
+  assert.ok(took < 6000, `${took} ms`);
 });
