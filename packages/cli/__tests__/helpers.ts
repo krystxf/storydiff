@@ -51,6 +51,7 @@ export type FixtureStory = {
   text?: string;
   child?: string;
   around?: string;
+  after?: string;
 };
 
 // The components on the base branch…
