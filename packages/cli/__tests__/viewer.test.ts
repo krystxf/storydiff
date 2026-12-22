@@ -4,6 +4,8 @@
 //   npm test        (needs Chromium: npx playwright install chromium)
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo, Socket } from 'node:net';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { chromium, type Browser, type Page } from 'playwright';
@@ -1640,6 +1642,58 @@ describe('HTML report viewer', () => {
       assert.match(await other.getByRole('alert').innerText(), /^This report could not be shown\.\n+\S/);
       assert.deepEqual(thrown, []);
       await other.close();
+    });
+
+    it('follows a review again when its events stop, and ends it only when the CLI does not answer', async () => {
+      // A stand-in for the server of `storydiff --review`: the page, its state, and its events.
+      const html = fs.readFileSync(
+        variant('review', (data) => (data.meta.review = { api: '/api', token: 'token' })),
+        'utf8',
+      );
+      const state = { approved: [], rejected: {}, changedSince: [], total: 5, remaining: 5, ended: null };
+      let followed = 0;
+      let stateError = '';
+      const sockets = new Set<Socket>();
+      const server = http.createServer((req, res) => {
+        if (req.url === '/') return void res.writeHead(200, { 'content-type': 'text/html' }).end(html);
+        if (req.url === '/api/state') {
+          const body = stateError ? { error: stateError } : state;
+          return void res.writeHead(stateError ? 500 : 200, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+        }
+        if (req.url !== '/api/events') return void res.writeHead(404).end();
+        followed += 1;
+        res.writeHead(200, { 'content-type': 'text/event-stream' }).write(`event: state\ndata: ${JSON.stringify(state)}\n\n`);
+        if (followed === 1) setTimeout(() => res.destroy(), 200); // the first connection drops
+      });
+      server.on('connection', (socket) => {
+        sockets.add(socket);
+        socket.on('close', () => sockets.delete(socket));
+      });
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+      const tab = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      try {
+        await tab.goto(url);
+        await tab.waitForFunction(() => document.querySelector('#progress-text')?.textContent?.includes('decided'));
+        // The events stopped, the CLI still answers: the page follows it again.
+        for (let n = 0; n < 50 && followed < 2; n++) await tab.waitForTimeout(100);
+        assert.equal(followed, 2);
+        assert.equal(await tab.getByText('The review has ended').count(), 0);
+        // A state the server could not give is said, not taken for an empty one.
+        stateError = 'The decisions file is not readable';
+        await tab.reload();
+        await tab.waitForFunction(() => document.querySelector('#progress-note')?.textContent?.startsWith('Could not load the review'));
+        assert.equal(await tab.locator('#progress-note').innerText(), 'Could not load the review: The decisions file is not readable');
+        stateError = '';
+        // The CLI is gone: the review has ended.
+        server.close();
+        sockets.forEach((socket) => socket.destroy());
+        await tab.getByText('The review has ended').first().waitFor({ timeout: 5000 });
+      } finally {
+        await tab.close();
+        server.close();
+        sockets.forEach((socket) => socket.destroy());
+      }
     });
 
     it('shows the report while the wordmark font is still on its way', async () => {

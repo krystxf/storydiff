@@ -1,6 +1,7 @@
 // Review mode: the decisions live in the CLI that opened the report (`storydiff --review`, see
 // packages/cli/src/review.ts). The page asks for the state once, follows it over server-sent events
-// (another tab deciding, the review ending), and posts each decision with the session's token.
+// (another tab deciding, the review ending), and posts each decision with the session's token. When
+// the events stop, the review has ended only if the CLI does not answer either.
 import type { ReviewState } from '@storydiff/report-data';
 import { applyReview, getModel, setReviewSender, viewerStore } from '../../../stores/viewer.ts';
 
@@ -32,14 +33,29 @@ const sendDecision = async (endpoint: string, body: object = {}): Promise<void> 
   }
 };
 
-const loadState = async (api: string): Promise<void> => {
+/** How a request for the state went: applied, answered with an error, or no answer (the CLI is gone). */
+type LoadResult = 'loaded' | 'refused' | 'unreachable';
+
+/** Ask for the state and apply it; a server that answers with an error says so in the progress line. */
+const loadState = async (api: string): Promise<LoadResult> => {
+  let response: Response;
   try {
-    const response = await fetch(`${api}/state`);
-    applyState((await response.json()) as ReviewState);
+    response = await fetch(`${api}/state`, { cache: 'no-store' });
   } catch {
     applyReview({ error: 'Could not reach the command that opened this report.' });
+    return 'unreachable';
   }
+  const reply = (await response.json().catch(() => null)) as (ReviewState & { error?: string }) | null;
+  if (!response.ok || !reply || !Array.isArray(reply.approved)) {
+    applyReview({ error: `Could not load the review: ${reply?.error || `the server answered ${response.status}`}` });
+    return 'refused';
+  }
+  applyState(reply);
+  return 'loaded';
 };
+
+/** The waits before following the state again after the events stopped: longer each time, up to 5 seconds. */
+const RETRY_MS = [500, 1000, 2000, 5000] as const;
 
 /** Connect to the review server. Returns a function that disconnects. */
 export const startReview = (): (() => void) => {
@@ -47,16 +63,43 @@ export const startReview = (): (() => void) => {
   if (!review) return () => {};
   setReviewSender((endpoint, body) => void sendDecision(endpoint, body));
   void loadState(review.api);
-  const events = new EventSource(`${review.api}/events`);
-  events.addEventListener('state', (event) => {
-    const state = JSON.parse((event as MessageEvent<string>).data) as ReviewState;
-    applyState(state);
-    if (state.ended) events.close();
-  });
-  events.addEventListener('error', () => {
-    // NOTE: the CLI is gone (finished, stopped or crashed); nothing more can be decided.
-    events.close();
-    applyReview({ ended: viewerStore.get().review?.ended ?? 'stopped' });
-  });
-  return () => events.close();
+  let events: EventSource | null = null;
+  let retries = 0;
+  let timer = 0;
+  let isClosed = false;
+
+  const follow = (): void => {
+    const source = new EventSource(`${review.api}/events`);
+    events = source;
+    source.addEventListener('open', () => {
+      retries = 0;
+    });
+    source.addEventListener('state', (event) => {
+      const state = JSON.parse((event as MessageEvent<string>).data) as ReviewState;
+      applyState(state);
+      if (state.ended) source.close();
+    });
+    // NOTE: the events can stop for a moment (a sleeping laptop, a dropped connection): the review has ended only
+    // when the CLI does not answer either. Otherwise the page follows it again, a little later each time.
+    source.addEventListener('error', () => {
+      source.close();
+      void recover();
+    });
+  };
+  const recover = async (): Promise<void> => {
+    const result = await loadState(review.api);
+    if (isClosed || viewerStore.get().review?.ended) return;
+    if (result === 'unreachable') {
+      applyReview({ ended: 'stopped', error: '' });
+      return;
+    }
+    timer = window.setTimeout(follow, RETRY_MS[Math.min(retries++, RETRY_MS.length - 1)]);
+  };
+
+  follow();
+  return () => {
+    isClosed = true;
+    clearTimeout(timer);
+    events?.close();
+  };
 };
