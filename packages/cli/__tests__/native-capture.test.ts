@@ -1,8 +1,8 @@
 // The React Native capture script (actions/react-native/scripts/capture.ts) for one pass, and the
-// CLI around it (on macOS: elsewhere it stops, saying that it needs a Mac), against
-// a fake Expo app on a fake simulator (fixture/fake-expo.ts): stories that look alike, and an app
-// that stops rendering stories while the channel server still answers for each. No Xcode needed:
-// a shim named xcrun, first on PATH, plays the simulator.
+// CLI around it (on macOS: elsewhere it stops, saying that it needs a Mac), against a fake Expo app
+// on a fake simulator (fixture/fake-expo.ts): stories that look alike, and an app that stops
+// rendering stories while the channel server still answers for each. No Xcode needed: a shim named
+// xcrun, first on PATH, plays the simulator.
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
@@ -347,32 +347,32 @@ describe('capturing React Native stories', { concurrency: true }, () => {
 
 // A Mac without Xcode is enough: xcrun is the shim, and plutil comes with macOS.
 describe('storydiff on a fake simulator', { concurrency: true, skip: process.platform !== 'darwin' }, () => {
-  const UDID = '29B0C565-4251-4E2B-AC29-7354674E3C12';
   const stories = STORIES.slice(1, 3);
 
+  /** The Expo SDK in the app's node_modules, and its Expo Go on the simulator. */
+  function installExpo(dev: FakeDevice, sdk: number): void {
+    const expo = path.join(dev.app, 'node_modules', 'expo');
+    fs.mkdirSync(expo, { recursive: true });
+    fs.writeFileSync(path.join(expo, 'package.json'), JSON.stringify({ name: 'expo', version: `${sdk}.1.3` }));
+    const expoGo = path.join(dev.state, 'ExpoGo.app');
+    fs.mkdirSync(expoGo, { recursive: true });
+    fs.writeFileSync(
+      path.join(expoGo, 'Info.plist'),
+      `<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>${sdk}.0.9</string></dict></plist>`,
+    );
+  }
+
   /** A fake device whose app is a git repository with everything committed, ready for the CLI. */
-  async function project(): Promise<FakeDevice> {
-    const dev = await fakeDevice({ crash: 'never', stories });
+  async function project(scenario: Partial<FakeScenario> = {}): Promise<FakeDevice> {
+    const dev = await fakeDevice({ crash: 'never', stories, ...scenario });
+    const device = { udid: '29B0C565-4251-4E2B-AC29-7354674E3C12', name: 'iPhone 18 Pro Max', state: 'Booted', isAvailable: true };
     fs.writeFileSync(
       path.join(dev.state, 'devices.json'),
-      JSON.stringify({
-        devices: {
-          'com.apple.CoreSimulator.SimRuntime.iOS-26-5': [{ udid: UDID, name: 'iPhone 18 Pro Max', state: 'Booted', isAvailable: true }],
-        },
-      }),
+      JSON.stringify({ devices: { 'com.apple.CoreSimulator.SimRuntime.iOS-26-5': [device] } }),
     );
-    fs.mkdirSync(path.join(dev.state, 'ExpoGo.app'));
-    fs.writeFileSync(
-      path.join(dev.state, 'ExpoGo.app', 'Info.plist'),
-      '<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>58.0.9</string></dict></plist>',
-    );
-    fs.mkdirSync(path.join(dev.app, 'node_modules', 'expo'), { recursive: true });
-    fs.writeFileSync(path.join(dev.app, 'node_modules', 'expo', 'package.json'), '{ "name": "expo", "version": "58.1.3" }');
+    installExpo(dev, 58);
     fs.writeFileSync(path.join(dev.app, '.gitignore'), 'node_modules\n.storydiff\n');
-    for (const folder of ['.rnstorybook', 'other-storybook']) {
-      fs.mkdirSync(path.join(dev.app, folder), { recursive: true });
-      fs.writeFileSync(path.join(dev.app, folder, 'main.ts'), '');
-    }
+    fs.writeFileSync(path.join(dev.app, '.rnstorybook', 'main.ts'), '');
     const git = gitIn(dev.app);
     git('init', '-q', '-b', 'main');
     git('add', '-A');
@@ -380,29 +380,24 @@ describe('storydiff on a fake simulator', { concurrency: true, skip: process.pla
     return dev;
   }
 
-  function storydiff(dev: FakeDevice, args: string[], extra: { env?: NodeJS.ProcessEnv; onSpawn?(child: ChildProcess): void } = {}) {
+  /** `storydiff HEAD` in the app; `args` come last, so they win over the ones here. */
+  function storydiff(dev: FakeDevice, args: string[], env: NodeJS.ProcessEnv = {}): Promise<Result> {
     const temp = path.join(dev.dir, 'tmp'); // of its own: the base checkout goes there, and the simulator's lock
     fs.mkdirSync(temp, { recursive: true });
+    const cli = path.join(root, 'src', 'cli.ts');
     return runNode({
-      args: [
-        path.join(root, 'src', 'cli.ts'),
-        'HEAD',
-        '--no-open',
-        '--themes',
-        'light',
-        '--start-command',
-        dev.env.STORYDIFF_START_COMMAND,
-        ...args,
-      ],
+      args: [cli, 'HEAD', '--no-open', '--themes', 'light', '--start-command', dev.env.STORYDIFF_START_COMMAND, ...args],
       cwd: dev.app,
-      env: { ...dev.env, STORYDIFF_A11Y: undefined, TMPDIR: temp, ...extra.env },
-      onSpawn: (child) => extra.onSpawn?.(child),
+      env: { ...dev.env, STORYDIFF_A11Y: undefined, TMPDIR: temp, ...env },
     });
   }
-  const REUSED = /Reusing the cached screenshots/;
 
   it('takes the base screenshots again when a setting that changes them did', async () => {
+    const REUSED = /Reusing the cached screenshots/;
     const first = await project();
+    fs.cpSync(path.join(first.app, '.rnstorybook'), path.join(first.app, 'other-storybook'), { recursive: true });
+    gitIn(first.app)('add', 'other-storybook');
+    gitIn(first.app)('commit', '-q', '-m', 'another Storybook');
     const r = await storydiff(first, []);
     assert.equal(r.status, 0, log(r));
     assert.match(r.stdout, /0 changed · 0 added · 0 removed · 2 unchanged/);
@@ -413,7 +408,7 @@ describe('storydiff on a fake simulator', { concurrency: true, skip: process.pla
       const dev = await project();
       fs.rmSync(dev.app, { recursive: true });
       fs.cpSync(first.app, dev.app, { recursive: true });
-      const next = await storydiff(dev, ['--start-command', first.env.STORYDIFF_START_COMMAND, ...args], { env });
+      const next = await storydiff(dev, args, env);
       assert.equal(next.status, 0, log(next));
       return next;
     };
