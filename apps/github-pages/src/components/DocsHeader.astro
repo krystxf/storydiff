@@ -1,9 +1,11 @@
 ---
 // The top of a docs page: the platform's logo, the title, a line about it and where to edit it.
 
+import { PlatformLogo } from '@storydiff/ui/react/site';
+
 import { LINK_CLASSES } from '../lib/classes';
 import type { Doc } from '../lib/docs';
-import PlatformLogo from './PlatformLogo.astro';
+import { platformLogos } from '../lib/icons';
 
 type Props = {
   doc: Doc;
@@ -14,7 +16,7 @@ const source = `https://github.com/krystxf/storydiff/blob/main/${doc.dir ? `${do
 ---
 
 <header class="pt-8 pb-6">
-  <PlatformLogo slug={doc.slug} shape="cookie" class="mb-5 size-18" />
+  <PlatformLogo {...platformLogos[doc.slug]} shape="cookie" className="mb-5 size-18" />
   <h1 class="text-page-title font-bold">{doc.title}</h1>
   <p class="mt-3 max-w-[60ch] text-summary text-on-surface-variant">{doc.summary}</p>
   <a class={`${LINK_CLASSES} mt-3.5 inline-block text-note`} href={source}>
