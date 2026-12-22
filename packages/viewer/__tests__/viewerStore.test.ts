@@ -2,6 +2,7 @@
 // localStorage, which the store does without.
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
+
 import type { Item, ReportData } from '../src/lib/model.ts';
 import { followLink, initViewer, setMode, stepStory, viewerStore } from '../src/stores/viewer.ts';
 

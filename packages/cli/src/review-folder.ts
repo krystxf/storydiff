@@ -2,6 +2,7 @@
 // the same repository meanwhile (a second terminal, a git hook): each keeps its pictures and report to itself.
 import fs from 'node:fs';
 import path from 'node:path';
+
 import { isRunning } from './lib.ts';
 
 /** How many folders of ended reviews stay: whoever reads the `--json` result still finds its pictures. */

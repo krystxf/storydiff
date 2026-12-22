@@ -2,6 +2,7 @@
 // the events at the same time, and either can come first. Node has no EventSource, so the test plays it.
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
+
 import { startReview } from '../src/features/review/api/reviewClient.ts';
 import { initViewer, viewerStore } from '../src/stores/viewer.ts';
 
