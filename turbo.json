@@ -7,6 +7,9 @@
       "dependsOn": ["demo"],
       "outputs": ["dist/**", ".astro/**"]
     },
+    "@storydiff/viewer#typecheck": {
+      "inputs": ["src/**", "test/**", "scripts/**", "vite.config.ts", "tsconfig.json", "package.json", "$TURBO_ROOT$/packages/cli/src/report-data.ts", "$TURBO_ROOT$/packages/cli/src/lib.ts", "$TURBO_ROOT$/packages/cli/src/review.ts", "$TURBO_ROOT$/packages/ui/**"]
+    },
     "storydiff-cli#typecheck": {
       "inputs": ["src/**", "dev/**", "test/**/*.ts", "tsconfig*.json", "package.json", "$TURBO_ROOT$/packages/ui/**"]
     },

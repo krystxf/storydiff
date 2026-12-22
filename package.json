@@ -7,10 +7,11 @@
   "workspaces": [
     "apps/*",
     "packages/ui",
+    "packages/viewer",
     "packages/cli"
   ],
   "scripts": {
-    "typecheck": "npm run typecheck -w storydiff-cli -w @storydiff/ui",
+    "typecheck": "npm run typecheck -w storydiff-cli -w @storydiff/ui -w @storydiff/viewer",
     "test": "npm test -w storydiff-cli",
     "test:react": "npm run test:react -w storydiff-cli",
     "build": "npm run build -w storydiff-cli",

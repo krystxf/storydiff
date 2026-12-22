@@ -1,0 +1,62 @@
+// The stage's zoom and position maths, without the DOM: Node tests it.
+//
+// The zoom stops are Fit (only when the story is larger than the pane at 100%), 100%, 200% and
+// 400%; nothing is zoomed out further than Fit, or than 100% where the story fits. A story never
+// roams freely: along an axis where it fits it stays centred, and where it is larger it moves only
+// as far as its edge plus a margin.
+export const MAX_ZOOM = 4;
+export const EPS = 0.002;
+
+export type Size = { w: number; h: number };
+/** A pane and the story's canvas in it, at 100%. */
+export type Fit = { pane: Size; canvas: Size };
+export type ScrollGeometry = { pad: number; room: number; size: number; range: number };
+
+/** The margin a fitted story keeps from the pane's edges, and that a zoomed one can be moved past its edge. */
+export const getPad = (paneWidth: number): number => Math.min(40, paneWidth * 0.06);
+
+/** The zoom at which the whole story fits the pane with its margin; 1 when it already does at 100%. */
+export const getFitZoom = ({ pane, canvas }: Fit): number => {
+  const pad = getPad(pane.w);
+  return Math.min(Math.max(Math.min((pane.w - pad * 2) / canvas.w, (pane.h - pad * 2) / canvas.h, 1), 0.02), 1);
+};
+/** The Fit stop exists: the story is larger than the pane at 100%. */
+export const isFitOffered = (fit: Fit): boolean => getFitZoom(fit) < 1 - EPS;
+export const getMinZoom = (fit: Fit): number => (isFitOffered(fit) ? getFitZoom(fit) : 1);
+export const getStops = (fit: Fit): number[] => [...(isFitOffered(fit) ? [getFitZoom(fit)] : []), 1, 2, MAX_ZOOM];
+
+/** The next stop up (direction > 0) or down from `zoom`, or null at the end. */
+export const getNextStop = (fit: Fit, { zoom, direction }: { zoom: number; direction: number }): number | null => {
+  const stops = getStops(fit);
+  const next = direction > 0 ? stops.find((v) => v > zoom + EPS) : [...stops].reverse().find((v) => v < zoom - EPS);
+  return next ?? null;
+};
+
+/** Where a story of `size` (already zoomed) sits along an axis of `room`, asked to be at `at`. */
+export const clampAxis = ({ at, size, room, pad }: { at: number; size: number; room: number; pad: number }): { at: number; isPannable: boolean } =>
+  size + pad * 2 <= room + 0.5 ? { at: (room - size) / 2, isPannable: false } : { at: Math.min(Math.max(at, room - size - pad), pad), isPannable: true };
+
+/** The position that keeps the point `around` of the pane where it is while the zoom goes from `from` to `to`. */
+export const zoomAround = ({ at, from, to, around }: { at: { x: number; y: number }; from: number; to: number; around: { x: number; y: number } }): { x: number; y: number } => ({
+  x: around.x - ((around.x - at.x) * to) / from,
+  y: around.y - ((around.y - at.y) * to) / from,
+});
+
+/** How far the story can move along an axis of a pane: its size and both margins, less the room. */
+export const getScrollGeometry = ({ room, canvasSize, zoom, pad }: { room: number; canvasSize: number; zoom: number; pad: number }): ScrollGeometry => {
+  const size = canvasSize * zoom;
+  return { pad, room, size, range: size + pad * 2 - room };
+};
+
+/** A scrollbar's thumb: its length and offset along a track, for a story at `at`. */
+export const getThumb = (geometry: ScrollGeometry, { track, at }: { track: number; at: number }): { length: number; offset: number } => {
+  const length = Math.min(track, Math.max(28, (track * geometry.room) / (geometry.size + geometry.pad * 2)));
+  const t = Math.min(Math.max((geometry.pad - at) / geometry.range, 0), 1);
+  return { length, offset: t * (track - length) };
+};
+
+/** The zoom as the toolbar says it: "Fit" at the Fit stop, else a percentage. */
+export const formatZoom = (fit: Fit, zoom: number): string => {
+  const isAtFit = isFitOffered(fit) && Math.abs(zoom - getFitZoom(fit)) < 0.005;
+  return isAtFit ? 'Fit' : `${Math.round(zoom * 100)}%`;
+};
