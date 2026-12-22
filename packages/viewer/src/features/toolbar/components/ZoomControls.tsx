@@ -1,6 +1,6 @@
+import { IconButton, MinusIcon, PlusIcon } from '@storydiff/ui/react';
 import { useSyncExternalStore } from 'react';
 
-import { MinusIcon, PlusIcon } from '../../../components/Icons.tsx';
 import { Tip } from '../../../components/Tip.tsx';
 import { viewport } from '../../../stores/viewport.ts';
 
@@ -14,16 +14,9 @@ export const ZoomControls = () => {
   return (
     <div className="zoom" role="group" aria-label="Zoom">
       <Tip tip="Zoom out" shortcut="zoomOut">
-        <button
-          type="button"
-          className="icon-button"
-          id="zoom-out"
-          aria-label="Zoom out"
-          aria-disabled={zoom.canZoomOut ? undefined : 'true'}
-          onClick={handleZoomOut}
-        >
+        <IconButton id="zoom-out" aria-label="Zoom out" aria-disabled={zoom.canZoomOut ? undefined : 'true'} onClick={handleZoomOut}>
           <MinusIcon />
-        </button>
+        </IconButton>
       </Tip>
       <Tip tip="Actual size" shortcut="actualSize">
         <button
@@ -37,16 +30,9 @@ export const ZoomControls = () => {
         </button>
       </Tip>
       <Tip tip="Zoom in" shortcut="zoomIn">
-        <button
-          type="button"
-          className="icon-button"
-          id="zoom-in"
-          aria-label="Zoom in"
-          aria-disabled={zoom.canZoomIn ? undefined : 'true'}
-          onClick={handleZoomIn}
-        >
+        <IconButton id="zoom-in" aria-label="Zoom in" aria-disabled={zoom.canZoomIn ? undefined : 'true'} onClick={handleZoomIn}>
           <PlusIcon />
-        </button>
+        </IconButton>
       </Tip>
     </div>
   );

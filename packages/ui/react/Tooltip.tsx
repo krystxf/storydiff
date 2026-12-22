@@ -4,7 +4,7 @@
 import * as TooltipPrimitive from '@radix-ui/react-tooltip';
 import type { ComponentProps } from 'react';
 
-import { cn } from '../../lib/utils.ts';
+import { cn } from './cn.ts';
 
 type ProviderProps = ComponentProps<typeof TooltipPrimitive.Provider>;
 type ContentProps = ComponentProps<typeof TooltipPrimitive.Content>;

@@ -1,0 +1,240 @@
+/* What the components of ./react need besides Tailwind and tailwind.css: import it after both.
+   It is one file for all of them, because their utilities need one @source and their rules one place in
+   the components layer, before the page's own rules, which adjust them where they are used. The
+   page brings its own reset (the report's base rules, or Tailwind's Preflight). */
+@source "./react";
+@source not "./react/**/*.stories.tsx";
+
+/* What changes shape does it on the spring; colors fade. (tailwind.css's transition-shape is for
+   clipped shapes.) */
+@utility transition-pill {
+  transition:
+    border-radius var(--spring-time) var(--spring),
+    flex-grow var(--spring-time) var(--spring),
+    padding var(--spring-time) var(--spring),
+    background-color 0.2s var(--fade),
+    color 0.2s var(--fade),
+    box-shadow 0.2s var(--fade);
+}
+@utility transition-fade {
+  transition:
+    background 0.2s var(--fade),
+    border-radius 0.2s var(--fade),
+    rotate 0.2s var(--fade);
+}
+
+@layer components {
+  /* A shape from Material's shape library (shapes.ts; the page sets them on <html> as
+     --shape-<name>): every shape has the same number of points, so one morphs into another. */
+  .shape {
+    display: inline-block;
+    flex: none;
+    width: var(--size, 12px);
+    height: var(--size, 12px);
+    background: var(--tone, var(--primary));
+    clip-path: var(--shape, circle(50%));
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .shape {
+      transition:
+        clip-path var(--spring-time) var(--spring),
+        rotate var(--spring-time) var(--spring),
+        scale var(--spring-time) var(--spring),
+        background-color 0.2s var(--fade);
+    }
+  }
+
+  /* Icon buttons rest as rounded squares, round off under the pointer and tighten when pressed. */
+  .icon-button {
+    display: inline-grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 14px;
+    background: var(--surface-high);
+  }
+  .icon-button svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .icon-button:hover:not(:disabled, [aria-disabled="true"]) {
+    border-radius: 22px;
+    background: var(--surface-highest);
+  }
+  .icon-button:active:not(:disabled, [aria-disabled="true"]) {
+    border-radius: 8px;
+  }
+  /* aria-disabled: off, but it keeps the focus (a zoom button at its limit). */
+  .icon-button:disabled,
+  .icon-button[aria-disabled="true"] {
+    opacity: 0.38;
+    cursor: default;
+  }
+  .icon-button[aria-pressed="true"] {
+    border-radius: 22px;
+    background: var(--primary);
+    color: var(--on-primary);
+  }
+  /* A pressed button stays filled under the pointer: the plain hover above would swap its fill. */
+  .icon-button[aria-pressed="true"]:hover:not(:disabled) {
+    background: color-mix(in oklch, var(--primary) 88%, var(--on-primary));
+  }
+  .icon-button[aria-pressed="true"]:active:not(:disabled) {
+    border-radius: 8px;
+  }
+  /* .held: pressed by something else than the pointer (a key held down). */
+  .text-button {
+    height: 40px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 20px;
+    background: var(--secondary-container);
+    color: var(--on-secondary-container);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .text-button:hover {
+    background: color-mix(in oklch, var(--secondary-container) 86%, var(--on-secondary-container));
+  }
+  .text-button:active,
+  .text-button.held {
+    border-radius: 10px;
+  }
+  .text-button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .text-button.primary {
+    background: var(--primary);
+    color: var(--on-primary);
+  }
+  .text-button.primary:hover:not(:disabled) {
+    background: color-mix(in oklch, var(--primary) 88%, var(--on-primary));
+  }
+
+  /* A key chip in the report's controls. */
+  .kbd {
+    font: 500 11px/1 var(--mono);
+    padding: 4px 6px;
+    border-radius: 6px;
+    color: var(--on-surface-variant);
+    background: var(--surface-highest);
+  }
+
+  /* A connected button group: neighbors share small inner corners, the chosen one is a pill,
+   and a pressed button pushes its neighbors aside. */
+  .segmented {
+    display: inline-flex;
+    gap: 3px;
+  }
+  .segmented button {
+    flex: 1 1 auto;
+    height: 44px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--surface-high);
+    color: var(--on-surface-variant);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .segmented button:first-child {
+    border-start-start-radius: 22px;
+    border-end-start-radius: 22px;
+  }
+  .segmented button:last-child {
+    border-start-end-radius: 22px;
+    border-end-end-radius: 22px;
+  }
+  .segmented button:hover {
+    color: var(--on-surface);
+    background: var(--surface-highest);
+  }
+  .segmented button[aria-checked="true"] {
+    border-radius: 22px;
+    background: var(--primary);
+    color: var(--on-primary);
+    font-weight: 600;
+  }
+  .segmented button:active {
+    flex-grow: 1.6;
+    padding: 0 24px;
+    border-radius: 6px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .icon-button,
+    .text-button,
+    .segmented button {
+      @apply transition-pill;
+    }
+  }
+
+  /* The command menu's inside: react/Command.tsx styles the surface with utilities. An item is a .shape, a
+     .label and a .hint; under the list, a line of key hints. */
+  [cmdk-group-heading] {
+    padding: 12px 18px 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--primary);
+  }
+  .palette-item .shape {
+    --size: 14px;
+    --tone: var(--item-tone, var(--outline));
+  }
+  .palette-item[data-selected="true"] .shape {
+    rotate: 90deg;
+    scale: 1.3;
+  }
+  .palette-item .label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 15px;
+  }
+  .palette-item .hint {
+    color: var(--on-surface-variant);
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .palette-hint {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 12px 24px 14px;
+    color: var(--on-surface-variant);
+    font-size: 12.5px;
+  }
+  .palette-hint kbd {
+    background: var(--surface);
+  }
+  .palette-hint kbd + kbd {
+    margin-left: -2px;
+  }
+  .palette input::placeholder {
+    color: var(--on-surface-variant);
+  }
+}
+
+/* The entrances of a dialog and of a tooltip. (Both close at once, without one.) */
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 16px;
+    scale: 0.96;
+  }
+}
+@keyframes tip-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}

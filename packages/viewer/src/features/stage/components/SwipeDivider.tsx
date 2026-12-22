@@ -1,6 +1,6 @@
+import { Shape } from '@storydiff/ui/react';
 import type { KeyboardEvent } from 'react';
 
-import { Shape } from '../../../components/Shape.tsx';
 import { consumeKey } from '../../../lib/keyEvents.ts';
 import { viewport } from '../../../stores/viewport.ts';
 

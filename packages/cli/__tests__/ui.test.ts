@@ -72,7 +72,7 @@ describe('packages/ui', () => {
     const html = emptyReport(path.join(root, 'src', 'html-report.ts'));
     assert.match(html, /<script>\n\/\*! storydiff report viewer\. [^*]*see THIRD-PARTY-NOTICES\.txt \*\//);
     const notices = fs.readFileSync(path.join(root, 'viewer', 'THIRD-PARTY-NOTICES.txt'), 'utf8');
-    for (const name of ['react', 'react-dom', 'scheduler', '@radix-ui/react-dialog', 'cmdk', 'clsx', 'tailwind-merge', 'tailwindcss']) {
+    for (const name of ['react', 'react-dom', 'scheduler', '@radix-ui/react-dialog', 'cmdk', 'clsx', 'tailwindcss']) {
       assert.match(notices, new RegExp(`^- ${name.replace('/', '\\/')} \\d+\\.\\d+\\.\\d+ \\(MIT\\)$`, 'm'), name);
     }
     assert.match(notices, /^Copyright \(c\) Meta Platforms, Inc\. and affiliates\.$/m);

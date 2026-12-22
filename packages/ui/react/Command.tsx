@@ -5,7 +5,7 @@
 import { Command as CommandPrimitive } from 'cmdk';
 import type { ComponentProps } from 'react';
 
-import { cn } from '../../lib/utils.ts';
+import { cn } from './cn.ts';
 
 type RootProps = ComponentProps<typeof CommandPrimitive>;
 type InputProps = ComponentProps<typeof CommandPrimitive.Input>;

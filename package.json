@@ -13,6 +13,7 @@
     "report:dev": "pnpm --filter @storydiff/viewer run dev",
     "site:dev": "turbo run dev --filter=@storydiff/github-pages",
     "site:build": "turbo run build --filter=@storydiff/github-pages",
+    "storybook": "pnpm --filter @storydiff/storybook run dev",
     "prepare": "[ -e .git ] && git config core.hooksPath .husky || true",
     "format": "oxfmt",
     "format:check": "oxfmt --check",

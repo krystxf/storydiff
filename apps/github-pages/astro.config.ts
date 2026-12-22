@@ -1,12 +1,14 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+import react from '@astrojs/react';
 import sitemap from '@astrojs/sitemap';
 import tailwindcss from '@tailwindcss/vite';
 import type { AstroIntegration } from 'astro';
 import { defineConfig } from 'astro/config';
 
 import { findBrokenLinks } from './scripts/checkLinks.ts';
+import { findLoadedScripts, listScriptFiles } from './scripts/checkScripts.ts';
 
 /** Fails the build when a page links to a page, file or #hash of the site that does not exist. */
 const linkCheck = (): AstroIntegration => {
@@ -46,6 +48,27 @@ const demoCheck = (): AstroIntegration => ({
   },
 });
 
+/**
+ * Keeps JavaScript out of the site. React only renders HTML here, at build time, but its integration
+ * still writes the 220 KB script that would run it in the browser, which no page loads: it is removed.
+ * A page that does load a script (a `client:` directive, a <script>) fails the build.
+ */
+const noScripts = (): AstroIntegration => ({
+  name: 'storydiff:no-scripts',
+  hooks: {
+    'astro:build:done': ({ dir, logger }) => {
+      const dist = fileURLToPath(dir);
+      const loaded = findLoadedScripts(dist);
+      for (const script of loaded) logger.error(`script: ${script}`);
+      if (loaded.length > 0) throw new Error('The site ships no JavaScript, but a page has some; see above.');
+      for (const file of listScriptFiles(dist)) {
+        fs.rmSync(file);
+        logger.info(`Removed ${file.slice(dist.length)}, which no page loads.`);
+      }
+    },
+  },
+});
+
 // Published to GitHub Pages as a project site: https://krystxf.github.io/storydiff/
 export default defineConfig({
   site: 'https://krystxf.github.io',
@@ -53,7 +76,7 @@ export default defineConfig({
   trailingSlash: 'always',
   // sitemap-index.xml and sitemap-0.xml, listing every page. The sample report under /demo/ is a
   // static file, not a page, so it is not listed.
-  integrations: [demoCheck(), sitemap(), linkCheck()],
+  integrations: [demoCheck(), react(), sitemap(), noScripts(), linkCheck()],
   // Tailwind v4 runs as a Vite plugin; its theme is the shared design, in src/styles/global.css.
   vite: { plugins: [tailwindcss()] },
 });

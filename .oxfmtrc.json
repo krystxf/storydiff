@@ -16,7 +16,7 @@
     { "files": ["*.md"], "options": { "embeddedLanguageFormatting": "off" } },
     // Tailwind classes in Tailwind's order.
     {
-      "files": ["packages/viewer/src/**"],
+      "files": ["packages/viewer/src/**", "packages/ui/react/**"],
       "options": { "sortTailwindcss": { "stylesheet": "./packages/viewer/src/app/styles.css", "functions": ["cn", "cva"] } }
     },
     {

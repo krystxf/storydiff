@@ -1,0 +1,27 @@
+{
+  "name": "@storydiff/storybook",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A Storybook of the shared UI components, packages/ui/react.",
+  "type": "module",
+  "scripts": {
+    "dev": "storybook dev -p 6006",
+    "build": "storybook build",
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "@storybook/react-vite": "^11.0.7",
+    "@storydiff/typescript-config": "workspace:*",
+    "@storydiff/ui": "*",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "postcss": "^8.5.35",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "storybook": "^11.0.7",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.5"
+  }
+}

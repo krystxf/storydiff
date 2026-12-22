@@ -4,9 +4,9 @@
 // box over the screenshot (React Native).
 
 import type { A11yRule as Rule } from '@storydiff/report-data';
+import { CrossIcon, IconButton } from '@storydiff/ui/react';
 import { useLayoutEffect, useRef } from 'react';
 
-import { CrossIcon } from '../../../components/Icons.tsx';
 import { Tip } from '../../../components/Tip.tsx';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { formatIssuesText } from '../../../lib/format.ts';
@@ -103,9 +103,9 @@ export const A11yPanel = () => {
           </p>
         </div>
         <Tip tip="Close" shortcut="a11y">
-          <button type="button" className="icon-button" id="a11y-close" aria-label="Close the accessibility panel" onClick={handleClose}>
+          <IconButton id="a11y-close" aria-label="Close the accessibility panel" onClick={handleClose}>
             <CrossIcon />
-          </button>
+          </IconButton>
         </Tip>
       </header>
       <div className="a11y-body" id="a11y-body" ref={bodyRef}>
