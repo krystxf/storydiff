@@ -54,7 +54,7 @@ import {
   type ReviewItem,
   type ReviewResult,
 } from './review.ts';
-import { checkFolder, removeFolder, resetFolder } from './work-folder.ts';
+import { checkFolder, makeRunFolder, removeFolder, replaceFolder, resetFolder } from './work-folder.ts';
 
 const HELP = `storydiff — local visual diff of your Storybook against a base commit
 
@@ -444,10 +444,14 @@ if (wanted) {
 const baseSha = git(['merge-base', 'HEAD', baseLabel]) ?? fail(`No common ancestor with ${baseLabel}.`);
 const shortBase = baseSha.slice(0, 7);
 
-const headDir = path.join(work, 'head');
+const lastHead = path.join(work, 'head');
 const outDir = path.join(work, 'out');
 // Now, not after the builds: they are checked again just before anything in them is removed.
-for (const dir of [headDir, outDir]) ownFolder(() => checkFolder(dir));
+for (const dir of [lastHead, outDir]) ownFolder(() => checkFolder(dir));
+// What this run makes goes to a folder of its own, and takes the place of the last run's when it is
+// complete. (A simulator has one run at a time, whose errors name files in head/: that stays in place.)
+const runDir = makeRunFolder(work);
+const headDir = platform === 'web' ? path.join(runDir, 'head') : lastHead;
 if (detected.note) console.log(`\n${detected.note}`);
 const baseInstall = typeof args['base-install'] === 'string' ? args['base-install'] : null;
 const outdated = baseInstall === null ? dependencyWarning(changedLockfiles({ repoRoot, prefix, baseSha }), shortBase) : null;
@@ -540,19 +544,18 @@ if (platform === 'web') {
   await capture(path.resolve(staticDir), headDir);
 
   // ---- base ----
-  // --review serves the base build too, so it is kept next to the cached screenshots (a cache made without it is rebuilt).
-  const baseBuild = path.join(baseDir, 'storybook');
-  const sameInputs = (): boolean => {
+  /** Whether `cache/` has these screenshots, by a run with the same inputs. --review serves the base build too, so it needs that. */
+  const isCached = (): boolean => {
     try {
-      return readJson<{ key?: string }>(cacheFile).key === cacheKey.key;
+      return readJson<{ key?: string }>(cacheFile).key === cacheKey.key && (!args.review || fs.existsSync(path.join(baseDir, 'storybook')));
     } catch {
-      return false; // none (a cache from before cache.json, or one that was never finished), or unreadable
+      return false; // none, or from before cache.json
     }
   };
-  const cached = sameInputs() && fs.existsSync(path.join(baseDir, 'manifest.json')) && (!args.review || fs.existsSync(baseBuild));
-  if (!args['no-cache'] && cached) {
+  if (!args['no-cache'] && isCached()) {
     step(`Reusing the cached screenshots of ${shortBase} (--no-cache rebuilds them)`);
   } else {
+    const made = path.join(runDir, 'base');
     // Ctrl+C from here on must not leave the base checkout behind (a full checkout, and an entry in `git worktree list`).
     const stopHandling = onStopSignals(stopOnSignal);
     try {
@@ -564,20 +567,18 @@ if (platform === 'web') {
           'The base Storybook build failed. If the base has different dependencies, or workspace packages that must be built first, pass --base-install "<install command>".',
         );
         step(`Taking screenshots of ${shortBase}`);
-        // Into a folder of its own, renamed when complete: an interrupted capture or copy must not look like a cache.
-        const partial = `${baseDir}.partial`;
-        await capture(path.resolve(treeCwd, staticDir), partial);
-        if (args.review) fs.cpSync(path.resolve(treeCwd, staticDir), path.join(partial, 'storybook'), { recursive: true });
-        ownFolder(() => removeFolder(baseDir));
-        fs.renameSync(partial, baseDir);
+        await capture(path.resolve(treeCwd, staticDir), made);
+        if (args.review) fs.cpSync(path.resolve(treeCwd, staticDir), path.join(made, 'storybook'), { recursive: true });
       });
     } finally {
       stopHandling();
     }
-    // cache.json comes last and marks the cache as usable; one with a failed capture is used this time only.
-    const manifest = readJson<ManifestEntry[]>(path.join(baseDir, 'manifest.json'));
-    if (manifest.every((m) => m.file)) fs.writeFileSync(cacheFile, `${JSON.stringify(cacheKey, null, 2)}\n`);
-    else console.warn(`Some screenshots of ${shortBase} could not be taken: they are not kept for the next run.`);
+    const isComplete = readJson<ManifestEntry[]>(path.join(made, 'manifest.json')).every((m) => m.file);
+    if (!isComplete) console.warn(`Some screenshots of ${shortBase} could not be taken: they are not kept for the next run.`);
+    if (isComplete && (args['no-cache'] || !isCached())) {
+      fs.writeFileSync(path.join(made, 'cache.json'), `${JSON.stringify(cacheKey, null, 2)}\n`);
+      ownFolder(() => replaceFolder(made, baseDir));
+    } else baseDir = made; // for this run only (another run that ended first has cached the same)
   }
   if (!readJson<ManifestEntry[]>(path.join(baseDir, 'manifest.json')).length)
     warn(`${shortBase} has no stories: all of yours show as added.`);
@@ -698,13 +699,14 @@ if (platform === 'web') {
 
 // ---- diff + report ----
 step('Comparing');
-ownFolder(() => resetFolder(outDir));
+const madeDir = path.join(runDir, 'out');
+resetFolder(madeDir);
 const captureInfo = {
   platform,
   ...(device && { device: { name: device.name, os: device.os, udid: device.udid, scale: device.scale } }),
   ...(a11yNote && { a11yNote }),
 };
-if (!script('diff', ['--base', baseDir, '--head', headDir, '--out', outDir], { STORYDIFF_CAPTURE: JSON.stringify(captureInfo) }))
+if (!script('diff', ['--base', baseDir, '--head', headDir, '--out', madeDir], { STORYDIFF_CAPTURE: JSON.stringify(captureInfo) }))
   fail('Diffing failed.');
 const reportJson = path.join(outDir, 'report.json');
 const reportHtml = path.join(outDir, 'storydiff-report.html');
@@ -715,7 +717,7 @@ const reviewToken = crypto.randomBytes(24).toString('hex');
 const baseBuild = path.join(baseDir, 'storybook');
 const liveHead = args.review && platform === 'web' ? await startStatic(path.resolve(staticDir)).catch(() => null) : null;
 const liveBase = liveHead && fs.existsSync(baseBuild) ? await startStatic(baseBuild).catch(() => null) : null;
-const built = script('html-report', ['--report', reportJson, '--out', reportHtml], {
+const built = script('html-report', ['--report', path.join(madeDir, 'report.json'), '--out', path.join(madeDir, 'storydiff-report.html')], {
   ...(args.review ? { STORYDIFF_REVIEW_TOKEN: reviewToken } : {}),
   ...(liveHead
     ? { STORYDIFF_LIVE_HEAD: `http://127.0.0.1:${liveHead.port}`, STORYDIFF_LIVE_BASE: liveBase ? `http://127.0.0.1:${liveBase.port}` : '' }
@@ -726,6 +728,10 @@ const built = script('html-report', ['--report', reportJson, '--out', reportHtml
   HEAD_SHA: '',
 });
 if (!built) fail('Writing the HTML report failed.');
+ownFolder(() => {
+  if (headDir !== lastHead) replaceFolder(headDir, lastHead);
+  replaceFolder(madeDir, outDir);
+});
 
 const reportData = JSON.parse(fs.readFileSync(reportJson, 'utf8')) as Report;
 const { totals } = reportData;

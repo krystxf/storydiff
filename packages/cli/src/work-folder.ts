@@ -1,7 +1,8 @@
-// The folders storydiff writes to and empties again on the next run: <out>/head, <out>/out and those
-// in <out>/cache. --out can name any folder of the user's, the project's own included, where `out/`
+// The folders storydiff writes to and replaces on the next run: <out>/head, <out>/out and those in
+// <out>/cache. --out can name any folder of the user's, the project's own included, where `out/`
 // is what Next.js exports to. So nothing is removed by its name alone: a folder is emptied only when
 // it carries storydiff's marker, or holds nothing but files that older versions (without one) wrote.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -56,4 +57,52 @@ export function resetFolder(dir: string): void {
   removeFolder(dir);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, MARKER), MARKER_TEXT);
+}
+
+/**
+ * Move `from` to where the result of an earlier run is, in one step for whoever reads there. Another
+ * run can do the same at the same moment: the last one stays.
+ */
+export function replaceFolder(from: string, to: string): void {
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  for (let attempt = 1; ; attempt++) {
+    checkFolder(to);
+    const old = `${from}.old-${attempt}`;
+    try {
+      if (fs.existsSync(to)) fs.renameSync(to, old);
+      fs.renameSync(from, to);
+      fs.rmSync(old, { recursive: true, force: true });
+      return;
+    } catch (e) {
+      fs.rmSync(old, { recursive: true, force: true });
+      const isRace = ['ENOENT', 'ENOTEMPTY', 'EEXIST', 'EPERM'].includes((e as NodeJS.ErrnoException).code ?? '');
+      if (!isRace || attempt === 10) throw e;
+    }
+  }
+}
+
+const RUN_FOLDER = /^run-(\d+)-[0-9a-f]{8}$/;
+
+function isRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM'; // someone else's
+  }
+}
+
+/**
+ * A folder in `work` for this run alone, so that two at once do not write over each other. It is
+ * removed when the process exits; those of runs that were killed before that are removed here.
+ */
+export function makeRunFolder(work: string): string {
+  const dir = path.join(work, `run-${process.pid}-${crypto.randomBytes(4).toString('hex')}`);
+  resetFolder(dir);
+  process.once('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const name of fs.readdirSync(work)) {
+    const pid = Number(RUN_FOLDER.exec(name)?.[1]);
+    if (pid && !isRunning(pid) && fs.existsSync(path.join(work, name, MARKER))) removeFolder(path.join(work, name));
+  }
+  return dir;
 }

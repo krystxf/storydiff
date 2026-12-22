@@ -2,9 +2,10 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { before, describe, it } from 'node:test';
-import { checkFolder, removeFolder, resetFolder } from '../src/work-folder.ts';
-import { fixtureRepo, script, tempDir } from './helpers.ts';
+import { checkFolder, makeRunFolder, removeFolder, replaceFolder, resetFolder } from '../src/work-folder.ts';
+import { HEAD, fixtureRepo, root, script, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-work-folder-');
 /** A folder with these files in it (each with its own name as the content). */
@@ -33,7 +34,7 @@ describe('a folder of --out', () => {
       for (const change of [checkFolder, removeFolder, resetFolder]) {
         assert.throws(() => change(dir), /has files that storydiff did not write \(.*Pass another --out folder/);
       }
-      assert.deepEqual(fs.readdirSync(dir).sort(), files.toSorted());
+      assert.deepEqual(fs.readdirSync(dir).toSorted(), files.toSorted());
     }
   });
 
@@ -52,6 +53,65 @@ describe('a folder of --out', () => {
   it('cannot be a file', () => {
     folder('files', ['out']);
     assert.throws(() => checkFolder(path.join(tmp, 'files', 'out')), /out is a file, and storydiff needs a folder there/);
+  });
+});
+
+describe('the folder of one run', () => {
+  it('takes the place of the last result, but never of files of the user', () => {
+    const work = path.join(tmp, 'work');
+    const run = makeRunFolder(work);
+    const make = (text: string): string => {
+      const dir = path.join(run, 'out');
+      resetFolder(dir);
+      fs.writeFileSync(path.join(dir, 'report.json'), text);
+      return dir;
+    };
+    const out = path.join(work, 'out');
+    for (const text of ['first', 'second']) {
+      replaceFolder(make(text), out);
+      assert.equal(fs.readFileSync(path.join(out, 'report.json'), 'utf8'), text);
+    }
+    const mine = folder('mine', ['index.html']);
+    assert.throws(() => replaceFolder(make('third'), mine), /has files that storydiff did not write/);
+    assert.deepEqual(fs.readdirSync(mine), ['index.html']);
+    assert.deepEqual(fs.readdirSync(run).toSorted(), ['.storydiff-folder', 'out']);
+  });
+
+  it('is removed by the next run when its own was killed', () => {
+    const work = path.join(tmp, 'killed');
+    const [killed, running, notOurs] = ['run-999999999-00000000', `run-${process.pid}-00000000`, 'run-999999998-00000000'].map((name) =>
+      path.join(work, name),
+    );
+    resetFolder(killed);
+    resetFolder(running);
+    fs.mkdirSync(notOurs);
+    makeRunFolder(work);
+    assert.deepEqual([killed, running, notOurs].map(fs.existsSync), [false, true, true]);
+  });
+});
+
+describe('two runs at once in one repository', () => {
+  it('both give the right result, and leave one cache and one report', async () => {
+    const repo = path.join(tmp, 'two');
+    fixtureRepo(repo, repo);
+    fs.writeFileSync(path.join(repo, 'stories.json'), JSON.stringify(HEAD));
+    const args = ['HEAD', '--build-command', 'node build.ts', '--no-open', '--no-a11y'];
+    const runs = [1, 2].map(
+      () =>
+        new Promise<string>((resolve) => {
+          const child = spawn(process.execPath, [path.join(root, 'src', 'cli.ts'), ...args], { cwd: repo });
+          let output = '';
+          for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk: Buffer) => (output += chunk.toString()));
+          child.on('close', (code) => resolve(`exit ${code}\n${output}`));
+        }),
+    );
+    for (const output of await Promise.all(runs)) {
+      assert.match(output, /^exit 0\n/);
+      assert.ok(output.includes('5 changed · 2 added · 2 removed · 5 unchanged'), output);
+    }
+    const work = path.join(repo, '.storydiff');
+    assert.deepEqual(fs.readdirSync(work).toSorted(), ['cache', 'head', 'out']);
+    assert.equal(fs.readdirSync(path.join(work, 'cache')).length, 1);
   });
 });
 
