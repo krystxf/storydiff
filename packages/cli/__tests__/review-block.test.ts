@@ -153,46 +153,60 @@ describe('read', () => {
   ];
   for (const [what, body] of around) it(`reads a block ${what}`, () => assert.deepEqual(read(body), { kind: 'block', block }));
 
-  const html: [what: string, before: string, after: string][] = [
-    ['a comment', '<!--', '-->'],
-    ['a comment that starts after text', 'Hi <!-- there', '-->'],
-    ['a comment in a list', '- <!--', '-->'],
-    ['a comment after a whole one', '<!-- a --> <!--', '-->'],
-    ['a comment with an empty line', '<!--\n', '-->'],
-    ['a comment that never ends', '<!--', ''],
-    ['pre', '<pre>\n', '</pre>'],
-    ['a processing instruction', '<?x\n', '?>'],
-    ['CDATA', '<![CDATA[ >\n', ']]>'],
-    ['a declaration', '<!X\n', '>'],
-    ['the attribute of a tag', '<p title="', '">'],
-    ['a closing tag without an empty line after it', '</details>', ''],
+  // GitHub shows none of these blocks (all but the last few), whatever seems to end the HTML before them.
+  const hidden: [what: string, before: string, after: string][] = [
+    ['in a comment', '<!--', '-->'],
+    ['in a comment that never ends', '<!--', ''],
+    ['in a comment that starts after text', 'Hi <!-- there', '-->'],
+    ['in a comment in a list', '- <!--', '-->'],
+    ['in a comment that starts where another ends', '<!-- a\n--> <!--', '-->'],
+    ['in a comment that starts where pre ends', '<pre>\n</pre><!--', '-->'],
+    ['in a comment inside a paragraph, after an empty line', '<p>\n<!--\n', '-->'],
+    ['in an open attribute', "<p title='\n", "\n'>"],
+    ['in an open attribute in a list', "- <p title='\n", "\n'>"],
+    ['in an open attribute in a quote', "> <p title='\n", "\n'>"],
+    ['in an open attribute with a comment in it', "<p title='<!--\n-->", "'>"],
+    ['in an open attribute of an indented tag', "   <p title='\n", "\n'>"],
+    ['after a fence in a list that HTML ends', "- a\n\n  ~~~\n<p title='\n  ~~~", "'>"],
+    ['in a script', '<script>\n', '</script>'],
+    ['in upper case', '<TEXTAREA>\n', '</TEXTAREA>'],
+    ['in a processing instruction', '<?x\n', '?>'],
+    ['in a declaration', '<!X\n', '>'],
+    // Shown, and refused all the same: nobody has to tell the two apart.
+    ['after a whole comment', '<!-- a -->\n', ''],
+    ['after a closing tag', '</details>\n', ''],
+    ['after an autolink', '<https://a.b>\n', ''],
   ];
-  for (const [what, before, after] of html) {
-    it(`does not count a block inside ${what}`, () => {
+  for (const [what, before, after] of hidden) {
+    it(`refuses a block ${what}`, () => {
       const result = read(`${before}\n${text}\n${after}`);
       assert.ok(result.kind === 'unreadable', result.kind);
-      assert.match(result.reason, /after HTML, leave an empty line/);
+      assert.match(result.reason, /there is HTML, or .* before it/);
     });
   }
 
-  const afterHtml = [
-    '<!-- a -->',
-    '<!--\na\n-->',
-    '<details>\n',
-    '<pre>\n\n</pre>',
-    '<?x\n?>',
-    '<!X\n>',
-    '<![CDATA[\n]]>',
-    '<https://a.b>',
-    '<!X>',
-    '<?x?>',
-    '<![CDATA[]]>',
-    '<pre></pre>\n',
-    '1 < 2',
-  ];
-  for (const before of afterHtml) {
-    it(`reads a block after ${JSON.stringify(before)}`, () => assert.deepEqual(read(`${before}\n${text}`), { kind: 'block', block }));
+  for (const [before, after] of [
+    ['1 < 2 <- <3 < b', ''],
+    ['> a quote\n\n- **a** list', ''],
+    ['', '<details>\n\n</details> <!-- a -->'],
+  ]) {
+    it(`reads a block between ${JSON.stringify([before, after])}`, () => {
+      assert.deepEqual(read(`${before}\n${text}\n${after}`), { kind: 'block', block });
+    });
   }
+
+  it('stays linear on hostile text', () => {
+    const size = 2 ** 19;
+    const fill = (piece: string): string => piece.repeat(size / piece.length);
+    // Eight times the longest comment GitHub takes. These take some 10 ms each; what looks at a line again
+    // for each of its pieces takes many seconds.
+    for (const body of [...['<!--', '<', '`', '~~~ ', '```\n', '\r', ' ', '\\u0060', '<p '].map(fill), `${fill('<!--')}${fill('x')}-->`]) {
+      const start = performance.now();
+      assert.notEqual(read(`${body}\nstorydiff-review: 1`).kind, 'block');
+      const took = performance.now() - start;
+      assert.ok(took < 2000, `${JSON.stringify(body.slice(0, 8))}: ${took} ms`);
+    }
+  });
 
   const line = (at: number): RegExp => new RegExp(`^line ${at} of the block`);
   const [, first, sha, stories, story, hash, verdict] = text.split('\n');
@@ -200,6 +214,8 @@ describe('read', () => {
     ['two blocks', `${text}\n${text}`, /more than one/],
     ['a block and a loose one', `${text}\n${first}`, /more than one/],
     ['no fence', text.replaceAll('```yaml', '').replaceAll('```', ''), /not in a/],
+    ['a block after a list with a fence', `- ~~~md\n  x\n  ~~~\n\n${text}`, /an earlier fence.* is still open/],
+    ['a block in an open fence', `~~~\n${text}`, /an earlier fence.* is still open/],
     ['a fence without a language', text.replace('```yaml', '```'), /does not start/],
     ['a yml fence', text.replace('```yaml', '```yml'), /does not start/],
     ['a YAML fence', text.replace('```yaml', '```YAML'), /does not start/],
@@ -210,6 +226,9 @@ describe('read', () => {
     ['another version', text.replace(first, 'storydiff-review: 2'), line(1)],
     ['a line before the first', text.replace(first, `# mine\n${first}`), line(1)],
     ['a short commit', text.replace(commit, '0123456'), line(2)],
+    ['a commit of 41 digits', text.replace(commit, `${commit}0`), line(2)],
+    ['a commit of 63 digits', text.replace(commit, 'a'.repeat(63)), line(2)],
+    ['a commit of 65 digits', text.replace(commit, 'a'.repeat(65)), line(2)],
     ['an upper-case commit', text.replace(commit, commit.toUpperCase()), line(2)],
     ['no commit', text.replace(`${sha}\n`, ''), line(2)],
     ['no stories line', text.replace(`${stories}\n`, ''), line(3)],

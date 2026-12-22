@@ -32,6 +32,7 @@ const DATA: ReviewData = {
         state: 'rejected',
         rule: 'owners',
         owners: { users: ['ann'], teams: ['acme/web'], emails: ['web@acme.test'] },
+        awaited: ['ben'],
         feedback: [
           {
             comment,

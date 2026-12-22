@@ -12,7 +12,10 @@ const NOW = 'aaaaaaaaaaaaaaaa';
 const OLD = 'bbbbbbbbbbbbbbbb';
 const button = { key: 'button__light', look: NOW, file: 'src/ui/Button.stories.tsx' };
 const card = { key: 'card__light', look: NOW, file: 'src/Card.stories.tsx' };
-const writers = ['ann', 'Ben', 'cat', 'ci[bot]', 'Other[BOT]'];
+const canWrite = new Map([
+  ...['ann', 'Ben', 'cat', 'ci[bot]', 'Other[BOT]'].map((login) => [login, true] as const),
+  ...['eve', 'Mal'].map((login) => [login, false] as const),
+]);
 
 /** `ann approved`, `ann rejected card__light bbbb…`: the story is the button's and the look the current one unless said. */
 type Said = [login: string, verdict: ReviewEntry['verdict'], more?: { at?: number; look?: string; story?: string }];
@@ -22,7 +25,7 @@ const commentsOf = (said: Said[]): ReviewComment[] =>
     body: write({ commit: 'c'.repeat(40), stories: [{ story, look, verdict }] }),
     editedAt: at,
   }));
-const decideOn = (said: Said[], codeowners?: string) => decide({ stories: [button], comments: commentsOf(said), codeowners, writers });
+const decideOn = (said: Said[], codeowners?: string) => decide({ stories: [button], comments: commentsOf(said), codeowners, canWrite });
 
 describe('a story', () => {
   const table: [what: string, said: Said[], state: string][] = [
@@ -181,8 +184,10 @@ describe('who counts', () => {
       ...commentsOf([
         ['ann', 'approved'],
         ['Ben', 'approved'],
+        ['ci[bot]', 'approved'],
       ]),
       { login: 'mal', body: 'nice', editedAt: 0 },
+      { login: 'zed', body: 'storydiff-review: 1', editedAt: 0 },
     ];
     const stories = [button, { ...card, file: './docs/a' }];
     assert.deepEqual(loginsToCheck({ stories, comments, codeowners: '* @ben @eve @org/team\n**/docs/ @zoe' }).sort(), [
@@ -221,13 +226,19 @@ describe('a line of CODEOWNERS that cannot be read', () => {
   }
 });
 
+it('a bot is a bot on a blocked story too', () => {
+  for (const codeowners of ['* @first.last', '* @eve']) {
+    assert.equal(decideOn([['ci[bot]', 'approved']], codeowners).stories[0].feedback[0].standing, 'bot');
+  }
+});
+
 describe('a path in another form', () => {
   const paths = ['', './src/a.tsx', '/src/a.tsx', '../src/a.tsx', 'src/./a.tsx', 'docs/../src/a.tsx', 'src//a.tsx', 'src/', 'src\\a.tsx'];
   for (const file of paths) {
     it(`${JSON.stringify(file)}: nobody can approve`, () => {
       const comments = commentsOf([['ann', 'approved']]);
       for (const codeowners of [undefined, '* @ann', '/src/ @ben\n/docs/ @ann']) {
-        const { status, stories } = decide({ stories: [{ ...button, file }], comments, codeowners, writers });
+        const { status, stories } = decide({ stories: [{ ...button, file }], comments, codeowners, canWrite });
         assert.equal(status, 'pending');
         assert.deepEqual(
           [stories[0].state, stories[0].rule, stories[0].feedback[0].standing],
@@ -239,7 +250,29 @@ describe('a path in another form', () => {
 
   it('dots inside a name are fine', () => {
     const file = '.storybook/..a/b...tsx';
-    assert.equal(decide({ stories: [{ ...button, file }], comments: [], codeowners: undefined, writers }).stories[0].state, 'pending');
+    assert.equal(decide({ stories: [{ ...button, file }], comments: [], codeowners: undefined, canWrite }).stories[0].state, 'pending');
+  });
+});
+
+describe('a login whose access is not known', () => {
+  const without = (login: string) => new Map([...canWrite].filter(([known]) => known !== login));
+  const said: Said[] = [
+    ['ann', 'rejected'],
+    ['ci[bot]', 'approved'],
+    ['Ben', 'approved'],
+  ];
+  const on = (login: string, codeowners?: string) =>
+    decide({ stories: [button], comments: commentsOf(said), codeowners, canWrite: without(login) });
+
+  for (const codeowners of [undefined, '* @ann @ben']) {
+    for (const login of ['ann', 'Ben']) {
+      it(`stops when it needs ${login} (${codeowners})`, () => assert.throws(() => on(login, codeowners), /access of ann|access of ben/i));
+    }
+  }
+
+  it('goes on when it does not need them', () => {
+    assert.equal(on('ann', '* @ben').status, 'success');
+    assert.equal(on('ci[bot]').status, 'failure');
   });
 });
 
@@ -255,31 +288,189 @@ describe('the status', () => {
   ];
   for (const [what, said, status] of table) {
     it(`${what} -> ${status}`, () => {
-      assert.equal(decide({ stories: [button, card], comments: commentsOf(said), codeowners: undefined, writers }).status, status);
+      assert.equal(decide({ stories: [button, card], comments: commentsOf(said), codeowners: undefined, canWrite }).status, status);
     });
   }
 
   it('nothing changed -> success', () => {
-    assert.equal(decide({ stories: [], comments: [], codeowners: undefined, writers }).status, 'success');
+    assert.equal(decide({ stories: [], comments: [], codeowners: undefined, canWrite }).status, 'success');
   });
 });
 
-describe('an edited comment', () => {
-  const [approval] = commentsOf([['ann', 'approved']]);
-  const on = (comment: ReviewComment) => decide({ stories: [button], comments: [comment], codeowners: undefined, writers });
+describe('a comment that someone else edited', () => {
+  type Edited = [login: string, verdict: ReviewEntry['verdict'] | 'nothing', more?: { by?: string; story?: string }];
+  /** The comments in the order of their last edit; `by` is who made it. */
+  const on = (all: Edited[], codeowners?: string) => {
+    const comments = all.map(([login, verdict, { by, story = button.key } = {}], editedAt): ReviewComment => {
+      const [comment] = commentsOf([[login, verdict === 'nothing' ? 'comment' : verdict, { at: editedAt, story }]]);
+      return { ...comment, ...(verdict === 'nothing' && { body: 'nice' }), ...(by !== undefined && { editor: by }) };
+    });
+    return { comments, ...decide({ stories: [button, card], comments, codeowners, canWrite }) };
+  };
+  const both = (login: string, verdict: ReviewEntry['verdict']): Edited[] => [
+    [login, verdict],
+    [login, verdict, { story: card.key }],
+  ];
+  const by = 'ben';
 
-  it('counts when its author edited it', () => assert.equal(on({ ...approval, editor: 'Ann' }).status, 'success'));
+  const table: [what: string, codeowners: string | undefined, all: Edited[], states: string[], status: string][] = [
+    [
+      'its own author did: counts',
+      '* @ann',
+      [...both('ann', 'approved'), ['ann', 'approved', { by: 'Ann' }]],
+      ['approved', 'approved'],
+      'success',
+    ],
+    // Ben owns nothing and edits the rejection that followed Ann's approval.
+    [
+      'a rejection after an approval',
+      '* @ann',
+      [...both('ann', 'approved'), ['ann', 'rejected', { by }]],
+      ['blocked', 'blocked'],
+      'pending',
+    ],
+    [
+      'a rejection made an approval',
+      '* @ann',
+      [...both('ann', 'approved'), ['ann', 'approved', { by }]],
+      ['blocked', 'blocked'],
+      'pending',
+    ],
+    ['a rejection taken out of it', '* @ann', [...both('ann', 'approved'), ['ann', 'nothing', { by }]], ['blocked', 'blocked'], 'pending'],
+    [
+      'the only one, others approve',
+      undefined,
+      [['ann', 'rejected', { by }], ...both('cat', 'approved')],
+      ['blocked', 'blocked'],
+      'pending',
+    ],
+    [
+      'another person rejects',
+      undefined,
+      [
+        ['ann', 'approved', { by }],
+        ['cat', 'rejected'],
+      ],
+      ['rejected', 'blocked'],
+      'failure',
+    ],
+    [
+      'the author posts a new block',
+      '* @ann',
+      [['ann', 'rejected', { by }], ...both('ann', 'approved')],
+      ['approved', 'approved'],
+      'success',
+    ],
+    [
+      'the new block is about one story',
+      '* @ann',
+      [...both('ann', 'approved'), ['ann', 'rejected', { by }], ['ann', 'approved']],
+      ['approved', 'pending'],
+      'pending',
+    ],
+    [
+      'the new comment is no block',
+      '* @ann',
+      [...both('ann', 'approved'), ['ann', 'rejected', { by }], ['ann', 'nothing']],
+      ['blocked', 'blocked'],
+      'pending',
+    ],
+    [
+      'a new block, edited again',
+      '* @ann',
+      [['ann', 'approved', { by }], ...both('ann', 'approved'), ['ann', 'comment', { by }]],
+      ['blocked', 'blocked'],
+      'pending',
+    ],
+    [
+      'its author does not count',
+      '* @ann',
+      [...both('ann', 'approved'), ['cat', 'rejected', { by }], ['eve', 'rejected', { by }]],
+      ['approved', 'approved'],
+      'success',
+    ],
+    [
+      'its author owns one story',
+      '/src/ui/ @ann',
+      [...both('cat', 'approved'), ['cat', 'approved', { by }]],
+      ['pending', 'blocked'],
+      'pending',
+    ],
+    ['its author is a bot', undefined, [...both('cat', 'approved'), ['ci[bot]', 'approved', { by }]], ['approved', 'approved'], 'success'],
+  ];
+  for (const [what, codeowners, all, states, status] of table) {
+    it(`${what} -> ${states.join(', ')}`, () => {
+      const result = on(all, codeowners);
+      assert.deepEqual(
+        result.stories.map(({ state }) => state),
+        states,
+      );
+      assert.equal(result.status, status);
+    });
+  }
 
-  it('counts for nothing when someone else did, and says so', () => {
-    const comment = { ...approval, editor: 'ben' };
-    const { status, stories, unreadable } = on(comment);
-    assert.equal(status, 'pending');
-    assert.deepEqual(stories[0].feedback, []);
-    assert.deepEqual(unreadable, [{ comment, reason: 'the comment was last edited by someone other than its author' }]);
+  it('says whom the story waits for, and which comment is the reason', () => {
+    const reason = 'the comment was last edited by someone other than its author';
+    const { comments, stories, unreadable } = on(
+      [
+        ['ann', 'approved'],
+        ['Ann', 'nothing', { by }],
+        ['eve', 'nothing', { by }],
+      ],
+      '* @ann',
+    );
+    assert.deepEqual(
+      stories.map(({ awaited }) => awaited),
+      [['Ann'], ['Ann']],
+    );
+    assert.deepEqual(unreadable, [{ comment: comments[1], reason }]);
+    assert.deepEqual(
+      stories[0].feedback.map((f) => [f.isCounting, f.isCurrent, f.isDeciding]),
+      [[true, true, false]],
+    );
   });
 
-  it('is not mentioned when it is no review', () => {
-    assert.deepEqual(on({ ...approval, body: 'nice', editor: 'ben' }).unreadable, []);
+  it('is listed with a block whoever wrote it, and a story then waits for nobody', () => {
+    const { stories, unreadable } = on([['eve', 'approved', { by }]]);
+    assert.equal(unreadable.length, 1);
+    assert.deepEqual(stories[0].awaited, []);
+    assert.deepEqual(stories[0].feedback, []);
+  });
+
+  it('needs the access of its author, block or not', () => {
+    const { comments } = on([
+      ['ann', 'nothing', { by }],
+      ['ci[bot]', 'nothing', { by }],
+      ['cat', 'nothing'],
+    ]);
+    assert.deepEqual(loginsToCheck({ stories: [button], comments, codeowners: undefined }), ['ann']);
+  });
+
+  // The rule itself, over every short history: an edit by someone else never turns the result greener.
+  it('never makes the result greener than the untouched history', () => {
+    const verdicts = ['approved', 'rejected'] as const;
+    const color = ['failure', 'pending', 'success'];
+    const steps: Edited[] = ['ann', 'cat'].flatMap((login) =>
+      verdicts.flatMap((verdict) => [button.key, card.key].map((story): Edited => [login, verdict, { story }])),
+    );
+    let checked = 0;
+    for (const codeowners of [undefined, '* @ann', '* @ann @cat']) {
+      for (const first of steps) {
+        for (const second of steps) {
+          for (const third of steps) {
+            const before = color.indexOf(on([first, second, third], codeowners).status);
+            if (before === 2) continue;
+            for (const verdict of [...verdicts, 'comment', 'nothing'] as const) {
+              const after = on([first, second, [third[0], verdict, { ...third[2], by }]], codeowners);
+              // Red can become yellow (nobody can merge either way), nothing becomes green.
+              assert.notEqual(after.status, 'success', JSON.stringify([codeowners, first, second, third, verdict]));
+              checked++;
+            }
+          }
+        }
+      }
+    }
+    assert.ok(checked > 5000, `${checked}`);
   });
 });
 
@@ -309,12 +500,12 @@ describe('the discussion', () => {
     const good = { ...approval, url: 'https://example.com/1' };
     const broken = { ...good, body: good.body.replace('"approved"', 'approved') };
     const comments = [{ ...good, body: 'approve all' }, broken, good];
-    const { stories, unreadable, status } = decide({ stories: [button], comments, codeowners: undefined, writers });
+    const { stories, unreadable, status } = decide({ stories: [button], comments, codeowners: undefined, canWrite });
     assert.equal(stories[0].feedback.length, 1);
     assert.equal(stories[0].feedback[0].comment, good);
     assert.deepEqual(unreadable, [{ comment: broken, reason: "line 6 of the block is not the entry's verdict" }]);
     assert.equal(status, 'success');
-    assert.equal(decide({ stories: [button], comments: [broken], codeowners: undefined, writers }).status, 'pending');
+    assert.equal(decide({ stories: [button], comments: [broken], codeowners: undefined, canWrite }).status, 'pending');
   });
 
   it('takes the later of two entries about a story in one block', () => {
@@ -327,7 +518,7 @@ describe('the discussion', () => {
       ],
     });
     const comments = [{ login: 'ann', body, editedAt: 0 }];
-    assert.equal(decide({ stories: [button], comments, codeowners: undefined, writers }).status, 'failure');
+    assert.equal(decide({ stories: [button], comments, codeowners: undefined, canWrite }).status, 'failure');
   });
 });
 
@@ -337,7 +528,7 @@ it('stays fast with many large comments and many stories', () => {
   const body = write({ commit: 'c'.repeat(40), stories: entries });
   const comments = Array.from({ length: 300 }, () => ({ login: 'eve', body, editedAt: 0 }));
   const start = performance.now();
-  decide({ stories, comments, codeowners: '* @ann', writers });
+  decide({ stories, comments, codeowners: '* @ann', canWrite });
   // Below a second; looking through every entry for every story takes about 15 s.
   const took = performance.now() - start;
   assert.ok(took < 6000, `${took} ms`);

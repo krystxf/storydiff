@@ -21,7 +21,10 @@ it('forReport() keeps the decision and who said what, without the text of the co
       { ...ben, body: 'storydiff-review: 1' },
     ],
     codeowners: '* @ann\ndocs ben',
-    writers: ['ann', 'ben'],
+    canWrite: new Map([
+      ['ann', true],
+      ['ben', true],
+    ]),
   });
   const carried: ReviewData['decision'] = forReport(decision);
   assert.deepEqual(carried, {
@@ -32,6 +35,7 @@ it('forReport() keeps the decision and who said what, without the text of the co
         state: 'approved',
         rule: 'owners',
         owners: { users: ['ann'], teams: [], emails: [] },
+        awaited: [],
         feedback: [{ comment: ann, entry, standing: 'owner', isCounting: true, isCurrent: true, isDeciding: true }],
       },
     ],

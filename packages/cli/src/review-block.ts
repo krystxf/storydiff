@@ -14,6 +14,9 @@
 //
 // It is YAML to people and to GitHub's highlighting. Here it is lines of one fixed shape: read()
 // accepts what write() produces and nothing else.
+//
+// A review comment is the block, optionally with plain Markdown text before it; a block with HTML
+// anywhere before it is not read, because GitHub might not show it to the person who posts it.
 
 const VERDICTS = ['approved', 'rejected', 'comment'] as const;
 type Verdict = (typeof VERDICTS)[number];
@@ -91,20 +94,12 @@ export function write({ commit, stories }: ReviewBlock): string {
 }
 
 /**
- * Where HTML starts in a line without ending there, and what ends it: Markdown sees no fence in between, and in a comment
- * nobody sees one. Wider than CommonMark, so that a block is rather refused than hidden: a comment can
- * start anywhere in a line, and any tag at the start of one runs to the next empty line.
+ * What can start HTML. A browser can hide what follows it, and Markdown and browsers disagree about
+ * where it ends, so nothing here looks for the end.
  */
-const HTML: [start: RegExp, end: RegExp][] = [
-  [/<!--(?!.*-->)/s, /-->/],
-  [/^ {0,3}<(?:pre|script|style|textarea)(?=[\s>]|$)(?!.*<\/(?:pre|script|style|textarea)>)/is, /<\/(?:pre|script|style|textarea)>/i],
-  [/^ {0,3}<\?(?!.*\?>)/s, /\?>/],
-  [/^ {0,3}<!\[CDATA\[(?!.*\]\]>)/s, /\]\]>/],
-  [/^ {0,3}<![a-z](?!.*>)/is, />/],
-  [/^ {0,3}<\/?[a-z][a-z0-9-]*(?=[\s/>]|$)/i, /^[ \t]*$/],
-];
+const HTML = /<[a-z/!?]/i;
 
-type Fence = { open: string; lines: string[]; close: string | undefined };
+type Fence = { open: string; lines: string[]; close: string | undefined; isAfterHtml: boolean };
 
 /**
  * The fenced code blocks of a comment and the lines outside them, by CommonMark's rules, which GitHub
@@ -116,7 +111,8 @@ function fencesOf(body: string): { fences: Fence[]; outside: string[] } {
   const outside: string[] = [];
   let current: Fence | undefined;
   let marker = '';
-  let htmlEnd: RegExp | undefined;
+  // Also HTML that seems to be in a fence: one in a list can end earlier than it looks.
+  let isAfterHtml = false;
   for (const line of body.split(/\r\n|\r|\n/)) {
     const [, run = '', rest = ''] = /^ {0,3}(`{3,}|~{3,})(.*)$/s.exec(line) ?? [];
     if (current) {
@@ -124,17 +120,12 @@ function fencesOf(body: string): { fences: Fence[]; outside: string[] } {
         current.close = line;
         current = undefined;
       } else current.lines.push(line);
-    } else if (htmlEnd) {
-      outside.push(line);
-      if (htmlEnd.test(line)) htmlEnd = undefined;
     } else if (run && !(run.startsWith('`') && rest.includes('`'))) {
       marker = run;
-      current = { open: line, lines: [], close: undefined };
+      current = { open: line, lines: [], close: undefined, isAfterHtml };
       fences.push(current);
-    } else {
-      outside.push(line);
-      htmlEnd = HTML.find(([start]) => start.test(line))?.[1];
-    }
+    } else outside.push(line);
+    isAfterHtml ||= HTML.test(line);
   }
   return { fences, outside };
 }
@@ -143,14 +134,20 @@ const isMarked = (line: string): boolean => /^\s*storydiff-review\s*:/.test(line
 /** Not a fence of another language: a ```markdown fence can show a review block as an example. */
 const isYaml = (open: string): boolean => /^ {0,3}[`~]+\s*(?:ya?ml\b.*)?$/i.test(open);
 
-/** The review block in a comment's body. Text around it is allowed, and every line end of Markdown. */
+/** The review block in a comment's body, with any line end of Markdown. */
 export function read(body: string): ReadResult {
   const { fences, outside } = fencesOf(body);
   const [fence, ...others] = fences.filter(({ open, lines }) => isYaml(open) && lines.some(isMarked));
   const isLoose = outside.some(isMarked);
   if (!fence && !isLoose) return { kind: 'none' };
-  if (!fence) return unreadable('it is not in a ```yaml fence of its own (after HTML, leave an empty line first)');
+  if (!fence) return unreadable('it is not in a ```yaml fence');
   if (others.length || isLoose) return unreadable('the comment has more than one review block');
+  if (fence.isAfterHtml)
+    return unreadable('there is HTML, or a `<` that could start it, before it: put the review at the start of the comment');
+  if (fence.lines.includes(`${FENCE}yaml`))
+    return unreadable(
+      'an earlier fence, for example one in a list, is still open where it starts: put the review at the start of the comment',
+    );
   if (fence.open !== `${FENCE}yaml`) return unreadable('its fence does not start with ```yaml');
   if (fence.close !== FENCE) return unreadable('its fence is not closed with ```');
   return parse(fence.lines);

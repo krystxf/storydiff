@@ -35,6 +35,7 @@ const storySchema = z.object({
   state: z.enum(['approved', 'rejected', 'pending', 'blocked']),
   rule: z.enum(['owners', 'no-owners', 'unresolved-owners', 'owners-cannot-write', 'unreadable-owners', 'unusable-path']),
   owners: z.object({ users: z.array(z.string()), teams: z.array(z.string()), emails: z.array(z.string()) }),
+  awaited: z.array(z.string()),
   feedback: z.array(feedbackSchema),
 });
 

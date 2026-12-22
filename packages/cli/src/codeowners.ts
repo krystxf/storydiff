@@ -108,9 +108,14 @@ function ownersOf(words: string[]): Owners | undefined {
   return owners;
 }
 
+/** Whether no path has such a segment: `.`, `..`, or an empty one other than at the start or the end of the pattern. */
+const isInNoPath = (segment: string, index: number, { length }: string[]): boolean =>
+  ['.', '..'].includes(segment) || (segment === '' && index > 0 && index < length - 1);
+
 /** Whether GitHub can use the pattern: it skips a line with one it cannot read, or the pattern matches nothing. */
 function isReadable(pattern: string): boolean {
   if (!READABLE.test(pattern) || pattern.includes('***') || pattern === '/' || pattern === '!') return false;
+  if (pattern.split('/').some(isInNoPath)) return false;
   const brackets = Array.from(pattern.matchAll(/\\(.)/gs), ([, escaped]) => escaped).filter((char) => char === '[' || char === ']');
   // Escaped brackets match nothing unless as many open as close, nor at the start of a pattern without a slash.
   if (brackets.filter((char) => char === '[').length * 2 !== brackets.length) return false;
@@ -121,7 +126,7 @@ function isReadable(pattern: string): boolean {
 const widened = (pattern: string): string =>
   pattern
     .split('/')
-    .map((segment) => (!READABLE.test(segment) || /\*\*\*|^!$/.test(segment) ? '**' : segment))
+    .map((segment, ...at) => (!READABLE.test(segment) || /\*\*\*|^!$/.test(segment) || isInNoPath(segment, ...at) ? '**' : segment))
     .join('/');
 
 /** The rule of a line; none for an empty line and a comment. */

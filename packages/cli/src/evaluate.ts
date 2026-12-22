@@ -387,7 +387,7 @@ export function renderComment(report: Report, opts: RenderOptions): Rendered {
   const removed = items.filter((i) => i.status === 'removed');
   const needs = changed.filter((i) => !isApproved(i));
   const okChanged = changed.filter(isApproved);
-  const blocking = needs.length > 0;
+  const isBlocking = needs.length > 0;
   const hasDiffs = changed.length + added.length + removed.length > 0;
 
   // The head always stays in the first comment; story blocks fill it and any continuation comments.
@@ -416,7 +416,7 @@ export function renderComment(report: Report, opts: RenderOptions): Rendered {
     parts.push(`${num(totals.unchanged)} unchanged`);
     head += `${parts.join(' · ')}${short ? ` · \`${short}\`` : ''}\n\n${a11yLine}`;
 
-    if (blocking) {
+    if (isBlocking) {
       const comps = [...new Set(needs.map((i) => i.title))].sort();
       const noun = needs.length > 1 ? 'changes need' : 'change needs';
       head += `> [!IMPORTANT]\n> ⛔ **${needs.length} visual ${noun} approval** before this PR can merge.\n\n`;
@@ -462,11 +462,11 @@ export function renderComment(report: Report, opts: RenderOptions): Rendered {
 
   let description: string;
   if (!hasDiffs) description = 'No visual changes';
-  else if (blocking) description = `${needs.length} visual change(s) need approval`;
+  else if (isBlocking) description = `${needs.length} visual change(s) need approval`;
   else if (changed.length) description = `All ${changed.length} visual change(s) approved`;
   else description = 'No changes needing approval';
 
-  return { bodies, blocking, description };
+  return { bodies, blocking: isBlocking, description };
 }
 
 /**

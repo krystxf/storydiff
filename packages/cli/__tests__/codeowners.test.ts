@@ -61,11 +61,14 @@ describe('patterns', () => {
     ['*', ['a', 'a/b/c'], []],
     ['/*', ['a'], ['a/b']],
     ['docs/*', ['docs/a.md'], ['docs/a/b.md', 'x/docs/a.md', 'docs']],
+    ['/a/b/*', ['a/b/c'], ['a/b/c/d', 'a/b', 'x/a/b/c']],
+    ['a/*/c/*', ['a/b/c/d'], ['a/b/c/d/e']],
     ['*.ts', ['a.ts', 'a/b.ts', 'a.ts/b'], ['a.tsx', 'ats']],
     ['src/*.ts', ['src/a.ts'], ['src/b/a.ts', 'x/src/a.ts']],
     ['a?c', ['abc', 'x/abc/d'], ['ac', 'a/c', 'abbc']],
     ['?.md', ['a.md'], ['é.md', '.md']],
     ['??.md', ['é.md', 'ab.md'], ['a.md']],
+    ['.a/..b/...', ['.a/..b/.../c'], ['a/b/c']],
     ['é*', ['é', 'x/éa/b'], ['e']],
     ['*a*b*', ['ab', 'xaxbx', 'aab/c'], ['ba', 'a/b']],
     ['a/**/b/**/c', ['a/b/c', 'a/x/b/b/y/c/d'], ['a/c/b']],
@@ -120,6 +123,13 @@ describe('lines that cannot be read', () => {
     ['\\]a\\[ @me', [']a['], []],
     ['src/a\\[1 @me', ['src/a[1'], ['a[1']],
     ['src/a\\]1 @me', ['src/a]1'], ['a]1']],
+    ['./src/ @me', ['src/a', 'src/ui/a'], ['a']],
+    ['../src/ @me', ['src/a'], ['a']],
+    ['. @me', ['a', 'a/b'], []],
+    ['//src/ @me', ['src/a'], ['a']],
+    ['src//ui/ @me', ['src/ui/a'], ['src/a', 'ui/a']],
+    ['src/./ui @me', ['src/ui/a'], ['src/a']],
+    ['src/../ui @me', ['src/ui/a'], ['src/a']],
     ['a me', ['a', 'b/a'], ['b']],
     ['a @me nobody', ['a'], ['b']],
     ['a @first.last', ['a'], ['b']],
@@ -139,6 +149,18 @@ describe('lines that cannot be read', () => {
       }
     });
   }
+
+  it('several are given in the order of the file', () => {
+    const { ownersOf, unreadable } = parseCodeowners('a me\na me too\n* @before\na one\nb\na two');
+    assert.deepEqual(
+      unreadable.map(({ line }) => line),
+      [1, 2, 4, 6],
+    );
+    assert.deepEqual(
+      ownersOf('a').unreadable.map(({ line }) => line),
+      [4, 6],
+    );
+  });
 
   it('a readable line after them settles who owns the file', () => {
     assert.deepEqual(parseCodeowners('a me\na').ownersOf('a'), { owners: { users: [], teams: [], emails: [] }, unreadable: [] });
