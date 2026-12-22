@@ -27,7 +27,7 @@ import type {
   PixelRect,
 } from './types.ts';
 
-export type { NativeA11yNode, NativeA11yResults, NativeA11yRule };
+export type { NativeA11yNode, NativeA11yResults };
 
 export type CheckOptions = {
   /** Screenshot pixels per point (3 on most iPhones). */
@@ -119,7 +119,7 @@ function quote(s: string, max = 80): string {
 }
 
 /** A short, HTML-like description of the element for the report's code line. */
-export function describe(e: NativeElement): string {
+function describe(e: NativeElement): string {
   const attrs: string[] = [];
   if (e.kind === 'text') {
     if (e.color) attrs.push(`color="${e.color}"`);
@@ -225,7 +225,7 @@ function blendPoints(bg: Rgb, fg: Rgb): Rgb[] {
 }
 
 /** The touch area: the frame grown by hitSlop. */
-export function touchArea(e: NativeTouchableElement): NativeFrame {
+function touchArea(e: NativeTouchableElement): NativeFrame {
   const s = e.hitSlop ?? {};
   return {
     x: e.frame.x - (s.left ?? 0),

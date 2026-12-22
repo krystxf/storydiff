@@ -13,7 +13,7 @@ const folder = [path.join(import.meta.dirname, 'viewer'), path.join(import.meta.
 );
 
 /** The text of a file of the built viewer. */
-export function viewerFile(name: ViewerFile): string {
+function viewerFile(name: ViewerFile): string {
   if (!folder)
     throw new Error(
       'The report viewer is not built (neither dist/viewer nor viewer next to src): pnpm --filter @storydiff/viewer run build',

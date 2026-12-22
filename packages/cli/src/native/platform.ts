@@ -3,8 +3,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export type Platform = 'web' | 'react-native';
-export const PLATFORMS: readonly Platform[] = ['web', 'react-native'];
+type Platform = 'web' | 'react-native';
+const PLATFORMS: readonly Platform[] = ['web', 'react-native'];
 
 export type Detected = {
   platform: Platform;

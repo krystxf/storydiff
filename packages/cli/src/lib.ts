@@ -60,7 +60,7 @@ export type DiffSnapshots = {
   after?: string;
 };
 
-export type DiffImages = {
+type DiffImages = {
   before?: string;
   after?: string;
   diff?: string;

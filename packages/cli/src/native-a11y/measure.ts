@@ -72,7 +72,7 @@ export function offBlend(c: Rgb, curve: Rgb[]): number {
 }
 
 /** The frame in pixels, clipped to the image; null when (nearly) nothing of it is on screen. */
-export function clip(img: Image, r: PixelRect): PixelRect | null {
+function clip(img: Image, r: PixelRect): PixelRect | null {
   const x0 = Math.max(0, Math.round(r.x));
   const y0 = Math.max(0, Math.round(r.y));
   const x1 = Math.min(img.width, Math.round(r.x + r.width));

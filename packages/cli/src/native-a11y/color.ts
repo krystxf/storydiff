@@ -79,7 +79,7 @@ function channel(c: number): number {
 }
 
 /** WCAG 2.x relative luminance. */
-export function luminance(c: Rgb): number {
+function luminance(c: Rgb): number {
   return 0.2126 * channel(c.r) + 0.7152 * channel(c.g) + 0.0722 * channel(c.b);
 }
 

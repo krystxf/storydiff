@@ -13,7 +13,7 @@ export type Approval = {
   key: string;
   at: string;
 };
-export type Rejection = {
+type Rejection = {
   key: string;
   title: string;
   name: string;
@@ -44,7 +44,7 @@ export function readApprovals(file: string): Record<string, Approval> {
 }
 
 /** Atomic: write a temp file next to it, then rename over it. */
-export function writeApprovals(file: string, approved: Record<string, Approval>, lastRejected: Rejection[] = []): void {
+function writeApprovals(file: string, approved: Record<string, Approval>, lastRejected: Rejection[] = []): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify({ version: 1, approved, lastRejected } satisfies ApprovalsFile, null, 2));
@@ -61,7 +61,7 @@ export type ReviewItem = {
   /** The Storybook id of the story (a review.json from before 0.4 has none: it is read from the key). */
   id?: string;
 };
-export type Ended = 'approved' | 'submitted';
+type Ended = 'approved' | 'submitted';
 
 /** A review run starts with no rejections on record. */
 export function resetRejections(file: string): void {
@@ -95,7 +95,7 @@ export type ReviewResult = {
 };
 
 /** The story a capture belongs to: its Storybook id. */
-export const storyId = (i: ReviewItem): string => i.id || (i.key.endsWith(`__${i.theme}`) ? i.key.slice(0, -(i.theme.length + 2)) : i.key);
+const storyId = (i: ReviewItem): string => i.id || (i.key.endsWith(`__${i.theme}`) ? i.key.slice(0, -(i.theme.length + 2)) : i.key);
 
 /** The captures grouped by story, in the order the stories first appear. */
 export function groupStories(items: ReviewItem[]): StoryReview[] {
