@@ -174,6 +174,7 @@ describe('the page of storydiff --review', () => {
     await page.keyboard.press('n');
     await page.waitForFunction(() => document.querySelector('#hint')?.textContent);
     assert.equal(await hint(), 'Every story is decided. Press Submit review to send your decisions.');
+    assert.equal(await page.locator('#hint').evaluate((el) => getComputedStyle(el).position), 'fixed', 'it is over the page');
   });
 
   it('shows the Reject button of a rejected story in the danger colour, in both color schemes', async () => {

@@ -351,6 +351,15 @@ describe('HTML report viewer', () => {
         '1',
         '2',
       ]);
+      const outside = await page.locator('[cmdk-item] .hint').evaluateAll((hints) =>
+        hints
+          .filter((el) => {
+            const [own, item] = [el, el.closest('[cmdk-item]')!].map((x) => x.getBoundingClientRect());
+            return own.left < item.left || own.right > item.right || own.top < item.top || own.bottom > item.bottom;
+          })
+          .map((el) => el.textContent),
+      );
+      assert.deepEqual(outside, [], 'each hint is in the row of its command');
       await page.keyboard.press('Escape');
       await run('removed');
       assert.equal(await checked('#tally button[data-status="removed"]'), 'true');

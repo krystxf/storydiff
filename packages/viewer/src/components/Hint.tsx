@@ -7,7 +7,7 @@ const selectHint = (state: ViewerState): string => state.hint;
 export const Hint = () => {
   const hint = useViewer(selectHint);
   return (
-    <div className="hint" id="hint" role="status">
+    <div id="hint" role="status">
       {hint}
     </div>
   );

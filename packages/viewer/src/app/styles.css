@@ -736,7 +736,7 @@
   .notice .text-button:hover {
     background: color-mix(in oklch, var(--on-danger-container) 24%, transparent);
   }
-  .hint {
+  #hint {
     position: fixed;
     inset: auto 16px 28px;
     z-index: 30;
@@ -751,7 +751,7 @@
     font-size: 13.5px;
     pointer-events: none;
   }
-  .hint:empty {
+  #hint:empty {
     display: none;
   }
   .detail-head {
