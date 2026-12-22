@@ -1,5 +1,5 @@
 // Build a self-contained HTML report (images, styles and script inlined) from report.json: a
-// workflow artifact in CI, a local file for the CLI. The page is the built viewer (packages/viewer).
+// workflow artifact in CI, a local file for the CLI. The page is the built viewer (packages/cli/viewer).
 //
 //   node html-report.ts [--report <report.json>] [--out <file.html>]
 //   node html-report.ts --record-url <artifact-url>   -> remember the uploaded report's URL
@@ -98,7 +98,7 @@ function look(key: string, images?: { before?: string; after?: string }): string
   return hash.digest('hex').slice(0, 16);
 }
 
-// What the page (packages/viewer) reads.
+// What the page (packages/cli/viewer) reads.
 const data: ReportData = {
   meta: {
     label: process.env.STORYDIFF_LABEL || '',

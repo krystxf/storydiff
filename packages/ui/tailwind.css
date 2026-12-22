@@ -1,7 +1,7 @@
 /* The Storydiff design as a Tailwind v4 theme: Tailwind's color, font and easing tokens point at
    the custom properties of tokens.css, so `bg-surface-high text-on-surface-variant` resolves to the
    same value as the report's CSS, in light and in dark, and follows --hue.
-   Import it after tailwindcss and tokens.css. The website and the report viewer (packages/viewer)
+   Import it after tailwindcss and tokens.css. The website and the report viewer (packages/cli/viewer)
    use it. `inline` makes utilities read var(--primary) themselves
    instead of a copy taken at :root, so a page that sets --hue on a subtree keeps working. */
 @theme inline {

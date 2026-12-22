@@ -65,7 +65,8 @@ runs (`action.yml` at the repository root runs `src/*.ts` directly with Node).
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/`        | The CLI (`cli.ts`) and the scripts it shares with the action (capture, diff, the HTML report, the PR comment and status).                                                                                             |
 | `src/native/` | The React Native flow: platform detection, the simulator, Expo Go. The capture itself is the React Native action's `actions/react-native/scripts/capture.ts`, used in place from a checkout.                          |
-| `viewer-dist` | The report viewer, built from `packages/viewer` (generated: `pnpm --filter @storydiff/viewer run build`). The HTML report inlines it.                                                                                 |
+| `viewer/`     | The report viewer, a React app ([README](viewer/README.md)). Not in the npm package, which ships it built.                                                                                                            |
+| `viewer-dist` | The built viewer (generated: `pnpm run build:viewer`). The HTML report inlines it.                                                                                                                                    |
 | `__tests__/`  | End-to-end tests on a fixture Storybook; `__tests__/react` is a real React Storybook. `__tests__/native` runs the React Native flow on an iOS simulator (opt-in: `STORYDIFF_RN_APP=<expo app> pnpm run test:native`). |
 
 `pnpm run build` compiles `src/` to `dist/` and copies the built viewer to `dist/viewer/`, so the

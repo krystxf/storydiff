@@ -1,5 +1,5 @@
 // The report and the website share packages/ui: the report gets it through the viewer's bundle
-// (packages/viewer, built into packages/cli/viewer-dist), and the npm package ships that bundle.
+// (packages/cli/viewer, built into packages/cli/viewer-dist), and the npm package ships that bundle.
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
