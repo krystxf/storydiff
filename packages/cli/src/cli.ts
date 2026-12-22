@@ -20,7 +20,7 @@ import { cacheDamage } from './base-cache.ts';
 import { changedLockfiles, dependencyWarning, installedDependencies } from './dependencies.ts';
 import { setAsideEarlierBuild } from './earlier-build.ts';
 import { MAX_WAIT_MINUTES, lockFolder } from './folder-lock.ts';
-import { git, runGit, type RunGit } from './git.ts';
+import { git, mainCheckout, runGit, type RunGit } from './git.ts';
 import {
   a11yIssues,
   linkDependencies,
@@ -67,7 +67,7 @@ import {
 } from './review.ts';
 import { SIGNAL_EXIT, onStopSignals, type StopSignal } from './signals.ts';
 import { checkOutSubmodules } from './submodules.ts';
-import { WORK_FOLDER, checkFolder, makeRunFolder, removeFolder, replaceFolder, resetFolder } from './work-folder.ts';
+import { WORK_FOLDER, checkFolder, makeRunFolder, makeWorkFolder, replaceFolder, resetFolder } from './work-folder.ts';
 
 const HELP = `storydiff — local visual diff of your Storybook against a base commit
 
@@ -458,6 +458,8 @@ if (missing && platform === 'web') warn(`${missing}, so there is nothing to comp
 else if (missing) fail(`${missing}, so there is nothing to compare with.`);
 
 const lastHead = path.join(work, 'head');
+/** Where a simulator's screenshots of the base are taken: Metro's log stays there when that fails, as in head/. */
+const nativeBase = path.join(work, 'base');
 const outDir = path.join(work, 'out');
 try {
   fs.accessSync(os.tmpdir(), fs.constants.W_OK);
@@ -465,7 +467,7 @@ try {
   fail(`The temp folder ${os.tmpdir()} does not exist, or cannot be written to. Set TMPDIR to one that can.`);
 }
 // Now, not after the builds: they are checked again just before anything in them is removed.
-for (const dir of [lastHead, outDir]) ownFolder(() => checkFolder(dir));
+for (const dir of [lastHead, outDir, ...(platform === 'web' ? [] : [nativeBase])]) ownFolder(() => checkFolder(dir));
 // From here on a signal must not leave anything behind: this run's folder, a build that runs, the base
 // checkout (a full one, and an entry in `git worktree list`), or the simulator changed.
 const stopHandling = onStopSignals((signal) => void stopOnSignal(signal));
@@ -477,6 +479,7 @@ ownFolder(() => {
 });
 const headBuild = path.join(runDir, 'storybook');
 const headDir = platform === 'web' ? path.join(runDir, 'head') : lastHead;
+const baseDir = path.join(runDir, 'base');
 if (detected.note) console.log(`\n${detected.note}`);
 const baseInstall = opt('base-install', '') || null;
 const outdated = baseInstall === null && !missing ? dependencyWarning(changedLockfiles({ repoRoot, prefix, baseSha }), shortBase) : null;
@@ -486,7 +489,7 @@ if (outdated) warn(outdated);
  * Check the base commit out into a throwaway worktree (your files are never touched), give it
  * dependencies, and run `use` in the folder that matches the current one.
  */
-async function withBaseTree(use: (treeCwd: string) => void | Promise<void>): Promise<void> {
+async function withBaseTree<T>(use: (treeCwd: string) => Promise<T>): Promise<T> {
   const tree = fs.mkdtempSync(path.join(os.tmpdir(), 'storydiff-base-'));
   let isRemoved = false;
   const remove = (): void => {
@@ -530,13 +533,12 @@ async function withBaseTree(use: (treeCwd: string) => void | Promise<void>): Pro
         );
       }
     }
-    await use(treeCwd);
+    return await use(treeCwd);
   } finally {
     if (forget(remove)) remove();
   }
 }
 
-let baseDir: string;
 /** False when the base was built without a submodule: its screenshots are not kept, as the submodule may be there next time. */
 let isBaseWhole = true;
 /** The simulator the stories were captured on (React Native). */
@@ -545,11 +547,10 @@ let device: (Device & { scale: number }) | undefined;
 let a11yNote: string | undefined;
 
 /**
- * Everything that decides what the base screenshots look like. A cache is reused only when its
- * cache.json has the same key, so changing any of them (or updating storydiff or Playwright)
- * takes the screenshots again.
+ * Everything that decides what the base screenshots look like, and the name in the cache that says
+ * so: changing any of them (or updating storydiff or Playwright) takes the screenshots again.
  */
-function webCacheKey(): { key: string; inputs: Record<string, unknown> } {
+function webCacheEntry(): { name: string; inputs: Record<string, unknown> } {
   const requireHere = createRequire(import.meta.url);
   const version = (file: string): string => readJson<{ version: string }>(file).version;
   const inputs = {
@@ -566,7 +567,8 @@ function webCacheKey(): { key: string; inputs: Record<string, unknown> } {
     storydiff: version(path.join(scripts, '..', 'package.json')),
     playwright: version(requireHere.resolve('playwright/package.json')),
   };
-  return { key: crypto.createHash('sha256').update(JSON.stringify(inputs)).digest('hex').slice(0, 16), inputs };
+  const key = crypto.createHash('sha256').update(JSON.stringify(inputs)).digest('hex').slice(0, 16);
+  return { name: `${shortBase}-${safe(themes)}-${key}`, inputs };
 }
 
 /** Copy a folder into this run's own, where no other run changes it. (Where the disk can, the copies share their blocks.) */
@@ -585,19 +587,57 @@ const lockOut = (folder: string, doing: string): Promise<() => void> =>
       ),
   });
 
-let isDamageSaid = false;
-/** Whether the cached screenshots in `dir` are whole; says once what is wrong when they are not (they are taken again). */
-function isUsable(dir: string): boolean {
-  const damage = cacheDamage(dir);
-  if (damage && !isDamageSaid) console.warn(`\n! The cached screenshots of ${shortBase} are damaged (${damage}): taking them again.`);
-  isDamageSaid ||= damage !== null;
+/** One for the repository, whichever of its worktrees this is and whatever --out says. */
+const cacheFolder = path.join(mainCheckout(repoRoot), WORK_FOLDER, 'cache');
+
+/**
+ * Take the base screenshots that the cache has; false when it has none that can be used. A copy:
+ * another run can replace or remove them at any time.
+ */
+function takeCached(entry: string): boolean {
+  const needsBuild = platform === 'web' && Boolean(args.review); // the base build, which --review serves too
+  if (!fs.existsSync(needsBuild ? path.join(entry, 'storybook') : entry)) return false;
+  try {
+    const cachedBuild = path.join(fs.realpathSync(entry), 'storybook');
+    resetFolder(baseDir);
+    copyFolder(entry, baseDir, (file) => needsBuild || file !== cachedBuild);
+  } catch {
+    return false; // replaced or removed while it was copied
+  }
+  const damage = cacheDamage(baseDir);
+  if (damage) console.warn(`\n! The cached screenshots of ${shortBase} are damaged (${damage}): taking them again.`);
   return !damage;
 }
 
+/** Keep the base screenshots for the next runs: complete, or not at all. */
+function keepCached(entry: string): void {
+  try {
+    const kept = path.join(runDir, 'cache');
+    copyFolder(baseDir, kept);
+    makeWorkFolder(path.dirname(cacheFolder));
+    replaceFolder(kept, entry);
+  } catch (e) {
+    console.warn(`\n! The screenshots of ${shortBase} are not kept for the next run: ${(e as Error).message}`);
+  }
+}
+
+/**
+ * Fill `baseDir` from the cache, or else with `take`, which says whether its screenshots can be kept.
+ * Of the runs that need the same ones, in any worktree, one takes them and the others wait for it.
+ */
+async function provideBase(name: string, take: () => Promise<boolean>): Promise<void> {
+  const entry = path.join(cacheFolder, name);
+  const doing = `is taking the screenshots of ${shortBase}`;
+  const unlock = args['no-cache']
+    ? null
+    : await lockOut(entry, doing).catch((e: unknown) => console.warn(`\n! ${(e as Error).message}\nGoing on without waiting.`));
+  if (!args['no-cache'] && takeCached(entry)) step(`Reusing the cached screenshots of ${shortBase} (--no-cache takes them again)`);
+  else if (await take()) keepCached(entry);
+  unlock?.();
+}
+
 if (platform === 'web') {
-  baseDir = path.join(runDir, 'base');
-  const cacheDir = path.join(work, 'cache', `${shortBase}-${safe(themes)}`);
-  const cacheKey = webCacheKey();
+  const cached = webCacheEntry(); // before the build, which can change what it is made of
 
   // ---- head: the working tree as it is, uncommitted changes included ----
   step(`Building Storybook for your working tree: ${buildCommand}`);
@@ -614,49 +654,29 @@ if (platform === 'web') {
   await capture(headBuild, headDir, 'in your working tree');
 
   // ---- base ----
-  const storybook = path.join(baseDir, 'storybook'); // the base build, which --review serves too
-  /**
-   * Take the screenshots that `cache/` has from a run with the same inputs; false when there are none.
-   * A copy: a run with other options can replace them at any time.
-   */
-  const takeCached = (): boolean => {
-    const isOurs = (dir: string): boolean => readJson<{ key?: string }>(path.join(dir, 'cache.json')).key === cacheKey.key;
-    try {
-      if (!isOurs(cacheDir) || (args.review && !fs.existsSync(path.join(cacheDir, 'storybook')))) return false;
-      resetFolder(baseDir);
-      const cachedBuild = path.join(fs.realpathSync(cacheDir), 'storybook');
-      copyFolder(cacheDir, baseDir, (file) => Boolean(args.review) || file !== cachedBuild);
-      return isOurs(baseDir) && isUsable(baseDir);
-    } catch {
-      return false; // none, one from before cache.json, or replaced while it was copied
-    }
-  };
   if (missing) {
     resetFolder(baseDir);
     fs.writeFileSync(path.join(baseDir, 'manifest.json'), '[]\n');
-  } else if (!args['no-cache'] && takeCached()) {
-    step(`Reusing the cached screenshots of ${shortBase} (--no-cache rebuilds them)`);
   } else {
-    await withBaseTree(async (treeCwd) => {
-      step(`Building Storybook for ${shortBase}`);
-      await buildStorybook(
-        path.resolve(treeCwd, staticDir),
-        () => runChild(buildCommand, [], { cwd: treeCwd, shell: true }),
-        'The base Storybook build failed. If the base has different dependencies, or workspace packages that must be built first, pass --base-install "<install command>".',
-      );
-      step(`Taking screenshots of ${shortBase}`);
-      await capture(path.resolve(treeCwd, staticDir), baseDir, `on ${shortBase}`);
-      if (args.review) copyFolder(path.resolve(treeCwd, staticDir), storybook);
+    await provideBase(cached.name, async () => {
+      await withBaseTree(async (treeCwd) => {
+        step(`Building Storybook for ${shortBase}`);
+        await buildStorybook(
+          path.resolve(treeCwd, staticDir),
+          () => runChild(buildCommand, [], { cwd: treeCwd, shell: true }),
+          'The base Storybook build failed. If the base has different dependencies, or workspace packages that must be built first, pass --base-install "<install command>".',
+        );
+        step(`Taking screenshots of ${shortBase}`);
+        await capture(path.resolve(treeCwd, staticDir), baseDir, `on ${shortBase}`);
+        if (args.review) copyFolder(path.resolve(treeCwd, staticDir), path.join(baseDir, 'storybook'));
+      });
+      const isCaptured = readJson<ManifestEntry[]>(path.join(baseDir, 'manifest.json')).every((m) => m.file && !m.unsettled);
+      if (!isCaptured)
+        console.warn(`Some screenshots of ${shortBase} could not be taken, or not of a loaded story: they are not kept for the next run.`);
+      // For whoever wonders why a run did not reuse them.
+      fs.writeFileSync(path.join(baseDir, 'cache.json'), `${JSON.stringify(cached.inputs, null, 2)}\n`);
+      return isCaptured && isBaseWhole;
     });
-    const isCaptured = readJson<ManifestEntry[]>(path.join(baseDir, 'manifest.json')).every((m) => m.file && !m.unsettled);
-    if (!isCaptured)
-      console.warn(`Some screenshots of ${shortBase} could not be taken, or not of a loaded story: they are not kept for the next run.`);
-    if (isCaptured && isBaseWhole) {
-      fs.writeFileSync(path.join(baseDir, 'cache.json'), `${JSON.stringify(cacheKey, null, 2)}\n`);
-      const kept = path.join(runDir, 'cache');
-      copyFolder(baseDir, kept);
-      ownFolder(() => replaceFolder(kept, cacheDir));
-    }
   }
   if (!missing && !readJson<ManifestEntry[]>(path.join(baseDir, 'manifest.json')).length)
     warn(`${shortBase} has no stories: all of yours show as added.`);
@@ -697,7 +717,6 @@ if (platform === 'web') {
     expoSdk: sdk,
     folder: prefix,
   };
-  baseDir = path.join(work, 'cache', nativeCacheName(shortBase, themes, { ...picked, settings }));
 
   let prepared: Prepared | undefined;
   const restoreDevice = (): void => prepared?.restore();
@@ -745,30 +764,21 @@ if (platform === 'web') {
     }
 
     // ---- base ----
-    if (!args['no-cache'] && fs.existsSync(path.join(baseDir, 'manifest.json')) && isUsable(baseDir)) {
-      step(`Reusing the cached screenshots of ${shortBase} on ${picked.name} (--no-cache takes them again)`);
-    } else {
-      await withBaseTree(async (treeCwd) => {
+    await provideBase(nativeCacheName(shortBase, themes, { ...picked, settings }), () =>
+      withBaseTree(async (treeCwd) => {
         step(`Taking screenshots of ${shortBase} on ${picked.name}`);
-        const tmp = `${baseDir}.partial`; // a capture that was interrupted must not look like a cache
-        const base = await captureSide(treeCwd, tmp, shortBase);
+        const base = await captureSide(treeCwd, nativeBase, shortBase);
         if (!base.entries.length && fs.existsSync(path.join(treeCwd, native.configPath))) {
           console.warn(
             `! ${shortBase} listed no stories: every story will show as added. If its dependencies differ, pass --base-install "<install command>".`,
           );
         }
-        if (base.complete && isBaseWhole) {
-          ownFolder(() => removeFolder(baseDir));
-          fs.renameSync(tmp, baseDir);
-        } else {
-          // A later run would show the missing stories as added: compare with this capture once, then drop it.
-          if (!base.complete)
-            console.warn(`! Not all of ${shortBase} was captured: its screenshots are used for this run only, not cached.`);
-          baseDir = tmp;
-          process.once('exit', () => removeFolder(tmp));
-        }
-      });
-    }
+        ownFolder(() => replaceFolder(nativeBase, baseDir));
+        // A later run would show the missing stories as added: compare with this capture once, then drop it.
+        if (!base.complete) console.warn(`! Not all of ${shortBase} was captured: its screenshots are used for this run only, not cached.`);
+        return base.complete && isBaseWhole;
+      }),
+    );
   } finally {
     forget(restoreDevice);
     restoreDevice();

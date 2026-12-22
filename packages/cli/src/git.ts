@@ -9,6 +9,17 @@ export function git(args: string[], cwd = process.cwd()): string | null {
   return r.status === 0 ? r.stdout.trim() : null;
 }
 
+/**
+ * The root of the repository's main checkout, from any of its worktrees (`checkout` is the root of
+ * one). `checkout` itself when there is none: a bare repository, or a git folder kept elsewhere
+ * (`--separate-git-dir`) that does not say what it belongs to.
+ */
+export function mainCheckout(checkout: string): string {
+  // Git lists the main one first: for a submodule by its git folder, which knows its checkout.
+  const first = /^worktree (.+)/.exec(git(['worktree', 'list', '--porcelain'], checkout) ?? '')?.[1];
+  return (first && git(['rev-parse', '--show-toplevel'], first)) || checkout;
+}
+
 /** Runs a git command that can take long (a checkout with its hooks, a clone, a fetch): whether it worked, and what it said. */
 export type RunGit = (args: string[], cwd: string) => Promise<{ ok: boolean; said: string }>;
 
