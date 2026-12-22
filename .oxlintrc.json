@@ -73,7 +73,6 @@
         "packages/cli/src/lib.ts",
         "packages/cli/src/lock.ts",
         "packages/cli/src/native-a11y/collect.ts",
-        "packages/cli/src/native-a11y/probe.ts",
         "packages/cli/src/native-a11y/story.ts",
         "packages/cli/src/native/expo-go.ts",
         "packages/cli/src/native/platform.ts",
