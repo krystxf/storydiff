@@ -521,4 +521,19 @@ setInterval(() => {}, 1000);`,
     assert.match(same.stdout, REUSED);
     others.forEach((other, i) => assert.doesNotMatch(other.stdout, REUSED, runs[i][0]));
   });
+
+  it('says that the stories it could not capture are not compared, and lists them', async () => {
+    const r = await storydiff(await project({ goneAt: stories[1].id }), ['--json', '--fail-on-changes']);
+    assert.equal(r.status, 1, log(r));
+    assert.match(
+      r.stderr,
+      /Some stories could not be captured \(see above\): they are not compared, and are listed again below the totals\.\n/,
+    );
+    assert.match(r.stderr, /· 1 not captured\n\n! Not compared: 1 screenshot could not be taken\n {2}✗ Button › Primary \[light\]/);
+    const { errors } = JSON.parse(r.stdout) as { errors: { key: string }[] };
+    assert.deepEqual(
+      errors.map((e) => e.key),
+      [`${stories[1].id}__light`],
+    );
+  });
 });
