@@ -568,6 +568,65 @@ describe('HTML report viewer', () => {
       await page.keyboard.press('0');
     });
 
+    it('leaves the wheel and an up or down drag to the page, unless they zoom or move the story', async () => {
+      await page.goto(`file://${file}#button--primary__dark`);
+      await page.reload();
+      await page.waitForTimeout(600);
+      // NOTE: a plain object type: Playwright's serializable type for WheelEventInit is too deep for tsc.
+      const wheel = (init: { deltaX?: number; deltaY?: number; ctrlKey?: boolean }): Promise<boolean> =>
+        page.locator('#stage').evaluate((el, i) => {
+          const event = new WheelEvent('wheel', { ...i, bubbles: true, cancelable: true });
+          el.dispatchEvent(event);
+          return event.defaultPrevented;
+        }, init);
+      const touchAction = (): Promise<string> => page.locator('#stage').evaluate((el) => getComputedStyle(el).touchAction);
+      assert.equal(await text('#zoom-value'), 'Fit');
+      assert.equal(await wheel({ deltaY: 100 }), false, 'the story fits: the page scrolls');
+      assert.equal(await touchAction(), 'pan-y');
+      await page.keyboard.press('0'); // 100%: wider than the pane
+      assert.equal(await touchAction(), 'none');
+      assert.equal(await wheel({ deltaX: 100 }), true, 'moves the story');
+      assert.equal(await wheel({ deltaX: -100000 }), true, 'back to its edge');
+      assert.equal(await wheel({ deltaX: -100 }), false, 'at its edge: the page scrolls');
+      assert.equal(await wheel({ deltaY: 100 }), false, '40 px tall: up and down are the page');
+      await page.keyboard.press('-'); // Fit
+      assert.equal(await wheel({ deltaY: -50, ctrlKey: true }), true, 'zooms');
+      await page.keyboard.press('-');
+      // Ctrl and the wheel over the rendered story zoom the story too, not the page.
+      const isZoomPrevented = await page.locator('#stage iframe.layer-after').evaluate((el) => {
+        const win = (el as HTMLIFrameElement).contentWindow as Window & typeof globalThis;
+        const event = new win.WheelEvent('wheel', {
+          deltaY: -50,
+          ctrlKey: true,
+          clientX: 10,
+          clientY: 10,
+          bubbles: true,
+          cancelable: true,
+        });
+        win.document.body.dispatchEvent(event);
+        return event.defaultPrevented;
+      });
+      assert.equal(isZoomPrevented, true);
+      assert.notEqual(await text('#zoom-value'), 'Fit');
+      await page.keyboard.press('0');
+
+      // In another page's frame (the website's sample), the wheel over the stage scrolls that page.
+      const embed = path.join(out, 'embed.html');
+      fs.writeFileSync(
+        embed,
+        '<!doctype html><body style="margin:0"><iframe src="storydiff-report.html#button--primary__dark" style="width:1200px;height:700px;border:0"></iframe><div style="height:3000px"></div></body>',
+      );
+      const host = await browser.newPage({ viewport: { width: 1300, height: 800 } });
+      await host.goto(`file://${embed}`);
+      const report = host.frameLocator('iframe');
+      await report.locator('#stage iframe').first().waitFor();
+      const stage = (await report.locator('#stage').boundingBox())!;
+      await host.mouse.move(stage.x + stage.width / 2, stage.y + stage.height / 2);
+      await host.mouse.wheel(0, 150);
+      await host.waitForFunction(() => scrollY > 0);
+      await host.close();
+    });
+
     it('reopens on the story and mode in the link', async () => {
       await page.goto(`file://${file}#card--default__light:swipe`);
       await page.reload();

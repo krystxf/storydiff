@@ -53,6 +53,11 @@
     overflow: hidden;
     overscroll-behavior: none;
   }
+  /* In another page (the website's sample): a scroll that reaches an end of the report goes on to that page. */
+  html.embedded,
+  html.embedded body {
+    overscroll-behavior: auto;
+  }
   body {
     margin: 0;
     color: var(--on-surface);
@@ -983,11 +988,13 @@
     margin: 0 16px;
     border-radius: 24px;
     overflow: hidden;
-    touch-action: none;
+    /* A finger that drags up or down scrolls the page around a story that cannot move; pinches and taps are the stage's. */
+    touch-action: pan-y;
     user-select: none;
   }
   .stage.pannable {
     cursor: grab;
+    touch-action: none;
   } /* only a zoomed-in story moves, and only up to its edges */
   .detail.no-foot .stage {
     margin-bottom: 16px;

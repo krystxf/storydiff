@@ -160,15 +160,20 @@ export const listenToGestures = (stage: HTMLElement, hasStory: () => boolean): (
     if (isDouble) toggleZoomAt({ x: event.clientX, y: event.clientY });
   };
 
+  // NOTE: the wheel is the page's unless it zooms or moves the story: a story that fits, or one at its edge,
+  // lets the page around it scroll (the report embedded in another page, a phone's list).
   const handleWheel = (event: WheelEvent): void => {
     if (!hasStory()) return;
-    event.preventDefault();
     if (event.ctrlKey || event.metaKey) {
+      event.preventDefault();
       const pane = event.target instanceof Element ? event.target.closest('.pane') : null;
       const box = pane?.getBoundingClientRect() ?? getPaneBoxes(stage)[0];
       viewport.zoomTo(viewport.getZoom() * Math.exp(-event.deltaY * 0.01), getRelative({ x: event.clientX, y: event.clientY }, box));
     } else if (viewport.isPannable()) {
+      const from = viewport.getPosition();
       viewport.panBy({ x: -event.deltaX, y: -event.deltaY });
+      const to = viewport.getPosition();
+      if (to.x !== from.x || to.y !== from.y) event.preventDefault();
     }
   };
 
