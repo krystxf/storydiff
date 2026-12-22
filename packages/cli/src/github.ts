@@ -17,7 +17,8 @@ export type GhComment = {
   html_url: string;
   /** When the comment was last written (created or edited), by GitHub's clock. */
   updated_at: string;
-  user?: { type?: string; login?: string };
+  /** Missing when the account is gone. */
+  user?: { type: string; login: string };
 };
 
 /** Send one request, and give the response whatever its status. */
@@ -54,8 +55,11 @@ function checkComment(value: unknown): GhComment {
 }
 
 /** Who wrote a comment: null in GitHub's answer when the account is gone. */
-const checkUser = (user: unknown): GhComment['user'] =>
-  isRecord(user) && typeof user.login === 'string' && typeof user.type === 'string' ? { login: user.login, type: user.type } : undefined;
+function checkUser(user: unknown): GhComment['user'] {
+  if (user === null || user === undefined) return undefined;
+  if (isRecord(user) && typeof user.login === 'string' && typeof user.type === 'string') return { login: user.login, type: user.type };
+  throw new Error("GitHub's answer has a comment whose author has no login or type");
+}
 
 /** What the calls are about: the pull request, and the commit its status attaches to (none: no status is set). */
 type Target = { token: string; repo: string; pr: string; headSha: string };

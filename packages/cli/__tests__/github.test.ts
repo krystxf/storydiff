@@ -25,7 +25,7 @@ import {
 } from '../src/evaluate.ts';
 import type { GhComment } from '../src/github.ts';
 import type { CaptureError, Report, ReportItem } from '../src/lib.ts';
-import { FakeGitHub, run } from './github.ts';
+import { FakeGitHub, run, type FakeUser } from './github.ts';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'storydiff-github-'));
 let gh: FakeGitHub;
@@ -571,6 +571,13 @@ describe('evaluate.ts against the API', () => {
       await approve();
       gh.comment('dev', 'hello', { updated_at: undefined });
       await endsAsError(reportOf([item({})]), /GitHub's answer has a comment without its id, body, address or time/);
+    });
+
+    it("GitHub answers with half of a comment's author", async () => {
+      await approve();
+      const noType: Partial<FakeUser> = { login: 'dev' };
+      gh.comment('dev', 'hello', { user: noType as FakeUser });
+      await endsAsError(reportOf([item({})]), /GitHub's answer has a comment whose author has no login or type/);
     });
 
     it('an image has no address', async () => {
