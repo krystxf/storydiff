@@ -2,7 +2,7 @@
 
 Visual regression for **Jetpack Compose** on an Android emulator. You describe your composables as stories in Kotlin. An instrumented test renders every story in light and dark mode, for the PR and for its base commit, on the same emulator. The result is a **single, auto-updating PR comment** with before/after/diff images, and changed stories block the `storydiff-android` status until someone approves them. No external services; works in private repos.
 
-This folder holds both halves: the Kotlin libraries (stories, the capture and an in-app story browser), built by [JitPack](https://jitpack.io) from this repository's tags, and the GitHub Action that runs them, `krystxf/storydiff/actions/android`.
+This folder holds both halves: the Kotlin libraries (stories, the capture and an in-app story browser), built by [JitPack](https://jitpack.io) from this repository's tags, and the GitHub Action that runs them, `krystxf/storydiff/android@v2`.
 
 It is the Compose member of the storydiff family. The [web action](../../README.md) does the same for web Storybook, [`actions/ios`](../ios) for SwiftUI and [`actions/react-native`](../react-native) for React Native Storybook. They all use the same comment, approval syntax and diffing, and can run in one repo because each reports under its own name (`storydiff`, `storydiff-ios`, `storydiff-android`, `storydiff-rn`).
 
@@ -121,7 +121,7 @@ It is the Compose member of the storydiff family. The [web action](../../README.
          - uses: actions/setup-node@v4
            with:
              node-version: 24
-         - uses: krystxf/storydiff/actions/android@v3
+         - uses: krystxf/storydiff/android@v2
            with:
              mode: capture
              module: app
@@ -141,11 +141,13 @@ It is the Compose member of the storydiff family. The [web action](../../README.
          - uses: actions/setup-node@v4
            with:
              node-version: 24
-         - uses: krystxf/storydiff/actions/android@v3
+         - uses: krystxf/storydiff/android@v2
            with:
              mode: report
              attachment-token: ${{ secrets.STORYDIFF_ATTACHMENT_TOKEN }}
    ```
+
+   > **On main, coming in v3.** The action moves to `krystxf/storydiff/actions/android`. To try `main`, use `krystxf/storydiff/actions/android@main` in both jobs, pinned to a commit SHA rather than `@main` in a workflow you rely on: `main` changes with every merge. See [Upgrading](../../README.md#upgrading).
 
 7. Keep the workflow on the default branch, because GitHub runs `issue_comment` workflows from there.
 8. Optionally, require the **`storydiff-android`** status in branch protection.

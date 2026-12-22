@@ -2,7 +2,7 @@
 
 Visual regression for **SwiftUI** on an iOS simulator. You describe your views as stories in Swift. An XCTest renders every story in light and dark mode, for the PR and for its base commit, on the same simulator. The result is a **single, auto-updating PR comment** with before/after/diff images, and changed stories block the `storydiff-ios` status until someone approves them. No external services; works in private repos.
 
-This folder holds both halves: the `Storydiff` Swift package (stories, the capture test and an in-app story browser) and the GitHub Action that runs it, `krystxf/storydiff/actions/ios`. The package's manifest is the repository's root [`Package.swift`](../../Package.swift), because Swift Package Manager only reads one there.
+This folder holds both halves: the `Storydiff` Swift package (stories, the capture test and an in-app story browser) and the GitHub Action that runs it, `krystxf/storydiff/ios@v2`. The package's manifest is the repository's root [`Package.swift`](../../Package.swift), because Swift Package Manager only reads one there.
 
 It is the SwiftUI member of the storydiff family. The [web action](../../README.md) does the same for web Storybook, [`actions/android`](../android) for Jetpack Compose and [`actions/react-native`](../react-native) for React Native Storybook. They all use the same comment, approval syntax and diffing, and can run in one repo because each reports under its own name (`storydiff`, `storydiff-ios`, `storydiff-android`, `storydiff-rn`).
 
@@ -84,7 +84,7 @@ It is the SwiftUI member of the storydiff family. The [web action](../../README.
          - uses: actions/setup-node@v4
            with:
              node-version: 24
-         - uses: krystxf/storydiff/actions/ios@v3
+         - uses: krystxf/storydiff/ios@v2
            with:
              mode: capture
              project: MyApp.xcodeproj
@@ -106,11 +106,13 @@ It is the SwiftUI member of the storydiff family. The [web action](../../README.
          - uses: actions/setup-node@v4
            with:
              node-version: 24
-         - uses: krystxf/storydiff/actions/ios@v3
+         - uses: krystxf/storydiff/ios@v2
            with:
              mode: report
              attachment-token: ${{ secrets.STORYDIFF_ATTACHMENT_TOKEN }}
    ```
+
+   > **On main, coming in v3.** The action moves to `krystxf/storydiff/actions/ios`. To try `main`, use `krystxf/storydiff/actions/ios@main` in both jobs, pinned to a commit SHA rather than `@main` in a workflow you rely on: `main` changes with every merge. See [Upgrading](../../README.md#upgrading).
 
 6. Keep the workflow on the default branch, because GitHub runs `issue_comment` workflows from there.
 7. Optionally, require the **`storydiff-ios`** status in branch protection.
