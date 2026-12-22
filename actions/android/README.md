@@ -53,7 +53,7 @@ It is the Compose member of the storydiff family. The [web action](../../README.
    }
    ```
 
-   The title works like a Storybook title (it defaults to the class name without `Stories`): it groups stories, and the PR comment and approvals use it. Story ids follow Storybook's rule, so `Components/HintRow › Custom content` becomes `components-hintrow--custom-content`. Each story needs an id of its own. An id keeps only the letters a-z and the digits of the title and the name, so two stories that differ only in other characters (`ボタン` and `カード`) count as duplicates.
+   The title works like a Storybook title (it defaults to the class name without `Stories`): it groups stories, and the PR comment and approvals use it. A story's id is made of the letters a-z and the digits of its title and name: `Components/HintRow › Custom content` becomes `components-hintrow--custom-content`. Each story needs an id of its own, so two stories that differ only in other characters (`ボタン` and `カード`) count as duplicates.
 
 3. **List them in a catalog.** Kotlin can't find an app's classes at runtime, so the collections are listed once. The optional decorator wraps every story, typically in the app's theme:
 
