@@ -799,14 +799,16 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  .icon-button:hover:not(:disabled) {
+  .icon-button:hover:not(:disabled, [aria-disabled="true"]) {
     border-radius: 22px;
     background: var(--surface-highest);
   }
-  .icon-button:active:not(:disabled) {
+  .icon-button:active:not(:disabled, [aria-disabled="true"]) {
     border-radius: 8px;
   }
-  .icon-button:disabled {
+  /* aria-disabled: off, but it keeps the focus (a zoom button at its limit). */
+  .icon-button:disabled,
+  .icon-button[aria-disabled="true"] {
     opacity: 0.38;
     cursor: default;
   }
@@ -958,7 +960,7 @@
   .zoom .icon-button:last-child {
     border-radius: 8px 22px 22px 8px;
   }
-  .zoom .icon-button:active:not(:disabled) {
+  .zoom .icon-button:active:not(:disabled, [aria-disabled="true"]) {
     border-radius: 8px;
   }
   .zoom-value {
@@ -1674,12 +1676,12 @@
     pointer-events: none;
     background: transparent;
   }
-  .icon-button[aria-disabled="true"] {
+  .diff-controls .icon-button[aria-disabled="true"] {
     opacity: 0.5;
     cursor: default;
   }
-  .icon-button[aria-disabled="true"]:hover,
-  .icon-button[aria-disabled="true"]:active {
+  .diff-controls .icon-button[aria-disabled="true"]:hover,
+  .diff-controls .icon-button[aria-disabled="true"]:active {
     border-radius: 14px;
     background: var(--surface-high);
   } /* off, but it still shows its tooltip */

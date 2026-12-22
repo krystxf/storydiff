@@ -623,6 +623,19 @@ describe('HTML report viewer', () => {
       await page.keyboard.press('0');
     });
 
+    it('keeps the focus on a zoom button that reaches its limit', async () => {
+      await page.goto(`file://${file}#button--primary__dark`);
+      await page.reload();
+      await page.locator('#zoom-in').focus();
+      for (let n = 0; n < 3; n++) await page.keyboard.press('Enter'); // Fit, 100%, 200%, 400%
+      assert.equal(await text('#zoom-value'), '400%');
+      assert.equal(await page.locator('#zoom-in').getAttribute('aria-disabled'), 'true');
+      assert.equal(await page.evaluate(() => document.activeElement?.id), 'zoom-in');
+      await page.keyboard.press('Enter');
+      assert.equal(await text('#zoom-value'), '400%');
+      await page.keyboard.press('0');
+    });
+
     it('leaves the wheel and an up or down drag to the page, unless they zoom or move the story', async () => {
       await page.goto(`file://${file}#button--primary__dark`);
       await page.reload();
