@@ -4,6 +4,9 @@
   "private": true,
   "description": "The Storydiff design: color tokens, film grain, shapes and React components, shared by the report and the website.",
   "type": "module",
+  "imports": {
+    "#react/*": "./react/*"
+  },
   "exports": {
     "./tokens.css": "./tokens.css",
     "./grain.css": "./grain.css",
