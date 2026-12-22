@@ -22,6 +22,21 @@ export function nativeA11yNote(out: string, turnedOff: boolean): string | undefi
   }
 }
 
+/** Where the capture script saves the screen when the app did not render the stories (STUCK_SCREEN_FILE in native-core's same-screen.ts). */
+const STUCK_SCREEN_FILE = 'stuck-screen.png';
+
+/** Why a capture into `out` left no manifest.json, in words for the CLI's error. */
+export function nativeCaptureFailure(out: string, what: string): string {
+  const log = path.join(out, 'metro.log');
+  const stuck = path.join(out, STUCK_SCREEN_FILE);
+  if (!fs.existsSync(stuck)) return `Capturing ${what} on the simulator failed (see above). Metro's output is in ${log}`;
+  return (
+    `The app did not render the stories of ${what}: the simulator showed the same screen from story to story (see above; ` +
+    `the screen is saved as ${stuck}). This is not a visual change, so there is no report. Run storydiff again; if it ` +
+    `happens again, look for the app's error in ${log}`
+  );
+}
+
 export type NativeOptions = {
   device?: string;
   os?: string;

@@ -10,6 +10,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { PNG } from 'pngjs';
 import type { FakeScenario } from './fixture/fake-expo.ts';
+import { nativeCaptureFailure } from '../src/native/run.ts';
 import { tempDir, type Result } from './helpers.ts';
 
 const tmp = tempDir('storydiff-native-capture-');
@@ -209,6 +210,8 @@ describe('capturing React Native stories', { concurrency: true }, () => {
     assert.ok(r.stderr.includes(`see ${stuck}`));
     assert.ok(r.stderr.includes(`look for the app's error in ${path.join(r.out, 'metro.log')}`));
     assert.doesNotMatch(r.stdout, /captured \d+\/\d+/);
+    // What the CLI then says, instead of comparing.
+    assert.match(nativeCaptureFailure(r.out, 'your working tree'), /^The app did not render the stories of your working tree/);
   });
 
   it('captures whatever is on screen when the check is turned off', async () => {

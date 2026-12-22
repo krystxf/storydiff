@@ -39,6 +39,12 @@ npx storydiff-cli --platform react-native   # in a project that has a web Storyb
   iPhone) is used and a warning names it. A device you ask for with `--device` must exist.
 - **Only screenshots:** the report has no rendered or live stories for React Native.
 - **No accessibility checks:** axe-core needs a DOM, so they are web-only, and the output says so.
+- **If the app crashes during capture:** when stories in a row get the same screenshot and the
+  screen does not change for another story either (Expo Go shows its error page), the app is
+  reopened and those stories captured again. If that happens twice, storydiff stops with an error
+  instead of reporting every story as changed, and saves the screen as `stuck-screen.png` next to
+  Metro's `metro.log`. Run it again; if it happens again, the app's error is in `metro.log`.
+  `STORYDIFF_SAME_SCREEN_CHECK=false` turns the check off.
 - **Time:** about 2 minutes for a first run of 16 stories in two themes, 1 min 15 s once the
   base is cached.
 

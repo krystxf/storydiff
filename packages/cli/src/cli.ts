@@ -14,7 +14,7 @@ import { chromium } from 'playwright';
 import crypto from 'node:crypto';
 import { safe, type ManifestEntry, type Report } from './lib.ts';
 import { choosePlatform, type Detected } from './native/platform.ts';
-import { captureNative, nativeA11yNote, nativeOptions, NATIVE_THRESHOLD, type NativeOptions } from './native/run.ts';
+import { captureNative, nativeA11yNote, nativeCaptureFailure, nativeOptions, NATIVE_THRESHOLD, type NativeOptions } from './native/run.ts';
 import { loadSimulators } from './native/shared.ts';
 import {
   deviceScale,
@@ -395,9 +395,7 @@ if (platform === 'web') {
       cleanups,
     });
     const manifest = path.join(out, 'manifest.json');
-    if (!fs.existsSync(manifest)) {
-      fail(`Capturing ${what} on the simulator failed (see above). Metro's output is in ${path.join(out, 'metro.log')}`);
-    }
+    if (!fs.existsSync(manifest)) fail(nativeCaptureFailure(out, what));
     if (!ok) console.warn('Some stories could not be captured (see above); they are left out of the diff.');
     return JSON.parse(fs.readFileSync(manifest, 'utf8')) as ManifestEntry[];
   };
