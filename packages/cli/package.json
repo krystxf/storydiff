@@ -35,7 +35,7 @@
     "test": "node --disable-warning=ExperimentalWarning --test \"__tests__/*.test.ts\"",
     "test:react": "node --disable-warning=ExperimentalWarning --test __tests__/react/storybook.test.ts",
     "test:native": "node --disable-warning=ExperimentalWarning --test __tests__/native/simulator.test.ts",
-    "build": "rm -rf dist && tsc -p tsconfig.build.json && tsc -p tsconfig.probe.json && tsc -p tsconfig.native.json && cp -R viewer dist/viewer && chmod +x dist/cli.js",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && tsc -p tsconfig.probe.json && tsc -p tsconfig.native.json && cp -R viewer-dist dist/viewer && chmod +x dist/cli.js",
     "prepack": "npm run build"
   },
   "dependencies": {

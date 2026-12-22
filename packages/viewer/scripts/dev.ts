@@ -55,9 +55,7 @@ const readReport = async (): Promise<{ json: string; proxy?: Record<string, Prox
   }
   const from = path.resolve(cwd, values.from ?? path.join(repo, 'apps', 'github-pages', 'public', 'demo', 'index.html'));
   if (!fs.existsSync(from)) {
-    console.error(
-      `No report at ${from}. Pass --from <storydiff-report.html>, or build the sample: pnpm --filter @storydiff/github-pages run demo`,
-    );
+    console.error(`No report at ${from}. Pass --from <storydiff-report.html>, or build the sample: pnpm exec turbo run demo`);
     process.exit(1);
   }
   const json = getReportJson(fs.readFileSync(from, 'utf8'), from);
