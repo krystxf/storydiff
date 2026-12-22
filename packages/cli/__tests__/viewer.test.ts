@@ -62,8 +62,8 @@ describe('HTML report viewer', () => {
       const cy = stage.y + stage.height / 2;
       assert.equal(await page.locator('#zoom-value').innerText(), 'Fit'); // a 1280px story on a phone opens whole
       const before = await zoom();
+      // Pinches, one right after the other: a pinch is never half of a double tap.
       for (let n = 0; n < 2; n++) {
-        await page.waitForTimeout(400); // not a double tap
         await touch('touchStart', [
           { x: 170, y: cy },
           { x: 220, y: cy },
@@ -83,7 +83,6 @@ describe('HTML report viewer', () => {
         await touch('touchStart', [{ x: 195, y: cy }]);
         await touch('touchEnd', []);
       };
-      await page.waitForTimeout(400);
       await tap();
       await tap();
       await page.waitForFunction(
@@ -94,7 +93,6 @@ describe('HTML report viewer', () => {
 
       // Pinch in: down to Fit, and no further.
       for (let n = 0; n < 2; n++) {
-        await page.waitForTimeout(400); // not a double tap
         await touch('touchStart', [
           { x: 100, y: cy },
           { x: 290, y: cy },
