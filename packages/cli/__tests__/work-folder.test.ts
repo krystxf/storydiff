@@ -191,7 +191,7 @@ describe('the .gitignore of a work folder', () => {
 describe('runs at once in one repository', () => {
   const RUNS = 3;
 
-  it('all give the right result, and leave one cache and one report', async () => {
+  it('all give the right result, and leave one report', async () => {
     const repo = path.join(tmp, 'two');
     fixtureRepo(repo, repo);
     // Like a real build: it empties its folder first, and takes a while. The first one lasts until all
@@ -236,7 +236,8 @@ await import('./build.ts');
     }
     const work = path.join(repo, '.storydiff');
     assert.deepEqual(fs.readdirSync(work).toSorted(), ['.gitignore', 'cache', 'head', 'out']);
-    assert.equal(fs.readdirSync(path.join(work, 'cache')).length, 1);
+    // The screenshots of the runs with the same options, and those of the one with --no-a11y.
+    assert.equal(fs.readdirSync(path.join(work, 'cache')).length, 2);
   });
 });
 
