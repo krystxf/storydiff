@@ -5,7 +5,7 @@
 # The checkout of the base can swap the files of the action itself, so this has to run from a copy
 # outside the workspace; action.yml makes it.
 #
-# Env: ACTION_PATH, BUILD_COMMAND, STATIC_DIR, THEMES, BASE_SHA (all required), and what capture.ts
+# Env: BUILD_COMMAND, STATIC_DIR, THEMES, BASE_SHA (all required), and what capture.ts
 # and diff.ts read.
 set -euo pipefail
 exec 3>&1 # the step's own output, for the trap below
@@ -14,7 +14,7 @@ SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # HEAD (the checked-out ref, typically the PR merge result)
 eval "$BUILD_COMMAND"
-node "$ACTION_PATH/packages/cli/src/capture.ts" --static "$STATIC_DIR" --out .storydiff/head --themes "$THEMES"
+node "$SCRIPTS/capture.ts" --static "$STATIC_DIR" --out .storydiff/head --themes "$THEMES"
 
 # BASE: flip the working tree to base, rebuild, restore. Reuses the workspace's
 # node_modules so the consumer's build-command resolves normally (no bin gymnastics).
@@ -126,4 +126,4 @@ wait $!
 
 checkout "$ORIG"
 trap - EXIT INT TERM
-node "$ACTION_PATH/packages/cli/src/diff.ts" --base .storydiff/base --head .storydiff/head --out .storydiff/out
+node "$SCRIPTS/diff.ts" --base .storydiff/base --head .storydiff/head --out .storydiff/out
