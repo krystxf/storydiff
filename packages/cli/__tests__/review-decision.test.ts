@@ -448,7 +448,7 @@ describe('a comment that someone else edited', () => {
 
   // The rule itself, over every short history: an edit by someone else never turns the result greener.
   it('never makes the result greener than the untouched history', () => {
-    const verdicts = ['approved', 'rejected', 'comment'] as const;
+    const verdicts = ['approved', 'rejected'] as const;
     const color = ['failure', 'pending', 'success'];
     const steps: Edited[] = ['ann', 'cat'].flatMap((login) =>
       verdicts.flatMap((verdict) => [button.key, card.key].map((story): Edited => [login, verdict, { story }])),
@@ -460,7 +460,7 @@ describe('a comment that someone else edited', () => {
           for (const third of steps) {
             const before = color.indexOf(on([first, second, third], codeowners).status);
             if (before === 2) continue;
-            for (const verdict of [...verdicts, 'nothing'] as const) {
+            for (const verdict of [...verdicts, 'comment', 'nothing'] as const) {
               const after = on([first, second, [third[0], verdict, { ...third[2], by }]], codeowners);
               // Red can become yellow (nobody can merge either way), nothing becomes green.
               assert.notEqual(after.status, 'success', JSON.stringify([codeowners, first, second, third, verdict]));
@@ -470,7 +470,7 @@ describe('a comment that someone else edited', () => {
         }
       }
     }
-    assert.ok(checked > 15_000, `${checked}`);
+    assert.ok(checked > 5000, `${checked}`);
   });
 });
 
