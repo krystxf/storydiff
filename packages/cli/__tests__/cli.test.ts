@@ -225,10 +225,7 @@ describe('storydiff CLI', () => {
       assert.ok(help.includes(folder), folder);
     }
     assert.match(help, /STORYDIFF_STATE_DIR/);
-    assert.match(
-      help,
-      /--fail-on-changes Exit with code 1 when stories changed or could not be captured\. Added and removed stories do not count\./,
-    );
+    assert.match(help, /--fail-on-changes Exit with code 1 when a story changed, was added or removed, or could not be captured\./);
   });
 
   it('says in --help that commands get no keyboard input', () => {
