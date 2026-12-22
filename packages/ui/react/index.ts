@@ -2,7 +2,7 @@
 // renders them to HTML at build time) and the Storybook in apps/storybook. Their styles are Tailwind
 // utilities and ../react.css.
 export { cn } from './cn.ts';
-export { Button, IconButton } from './Button.tsx';
+export { Button, ButtonLink, IconButton } from './Button.tsx';
 export {
   MenuIcon,
   CheckIcon,
@@ -30,4 +30,4 @@ export { Select } from './Select.tsx';
 export { Command } from './Command.tsx';
 export { Kbd } from './Kbd.tsx';
 export { Shape } from './Shape.tsx';
-export { Wordmark } from './Wordmark.tsx';
+export { Wordmark, WordmarkLink } from './Wordmark.tsx';
