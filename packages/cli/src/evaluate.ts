@@ -32,7 +32,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { github, messageOf, type GhComment } from './github.ts';
+import { messageOf } from './errors.ts';
+import { github, type GhComment } from './github.ts';
 import { isRecord, parseReport, type CheckedError, type CheckedItem, type CheckedReport } from './report-check.ts';
 
 const MARKER = '<!-- storydiff-bot -->';

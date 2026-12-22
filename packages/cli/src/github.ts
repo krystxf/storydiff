@@ -3,6 +3,7 @@
 
 import fs from 'node:fs';
 
+import { messageOf } from './errors.ts';
 import { isRecord } from './report-check.ts';
 
 /** GitHub Enterprise Server has its own. */
@@ -34,9 +35,6 @@ export const send = (token: string, method: string, url: string, body?: unknown)
     },
     body: body ? JSON.stringify(body) : undefined,
   });
-
-/** The message of whatever was thrown. */
-export const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 // What is read of GitHub's answers is checked here, so that nothing is decided from another shape.
 
