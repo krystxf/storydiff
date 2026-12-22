@@ -108,8 +108,9 @@ export default defineConfig(
       '@typescript-eslint/consistent-type-definitions': ['error', 'type'],
       // Node runs these files by stripping types: an import that is only a type must say so, or
       // the stripped import asks the module for a name it does not export. Matches
-      // verbatimModuleSyntax (packages/ui) where a tsconfig sets it.
-      '@typescript-eslint/consistent-type-imports': ['error', { fixStyle: 'inline-type-imports' }],
+      // verbatimModuleSyntax (packages/ui) where a tsconfig sets it. A type written as
+      // `import('x').T` is stripped whole, so it is allowed.
+      '@typescript-eslint/consistent-type-imports': ['error', { fixStyle: 'inline-type-imports', disallowTypeAnnotations: false }],
       'no-restricted-syntax': [
         'error',
         // playbook: typescript/enumerations — union of string literals or an `as const` object.
@@ -180,7 +181,8 @@ export default defineConfig(
       '@typescript-eslint/no-for-in-array': 'error',
       '@typescript-eslint/no-implied-eval': 'error',
       '@typescript-eslint/only-throw-error': 'error',
-      '@typescript-eslint/prefer-promise-reject-errors': 'error',
+      // Passing on what a catch caught is fine; a new rejection must be an Error.
+      '@typescript-eslint/prefer-promise-reject-errors': ['error', { allowThrowingUnknown: true }],
       '@typescript-eslint/return-await': ['error', 'in-try-catch'],
       '@typescript-eslint/no-base-to-string': 'error',
       '@typescript-eslint/switch-exhaustiveness-check': ['error', { considerDefaultExhaustiveForUnions: true }],
@@ -231,10 +233,11 @@ export default defineConfig(
     extends: [jsxA11y.configs.recommended],
   },
   {
-    files: ['packages/viewer/**/*.{ts,tsx}'],
+    files: ['packages/viewer/src/**/*.{ts,tsx}'],
     plugins: { 'check-file': checkFile },
     rules: {
-      // The viewer is new code, written to the playbook from the start: its conventions are errors.
+      // The viewer's app is new code, written to the playbook from the start: its conventions are
+      // errors. Its Node scripts (scripts/, vite.config.ts) are held to the same rules as the others.
       'func-style': ['error', 'expression'],
       'no-restricted-exports': ['error', { restrictDefaultExports: { direct: true, named: true, defaultFrom: true, namedFrom: true } }],
       'promise/prefer-await-to-then': ['error', { strict: false }],
