@@ -27,9 +27,12 @@ permissions: {} # none by default: each job lists what it needs
 
 concurrency:
   # One run at a time per pull request. A run that joins the group cancels the one waiting in it, so
-  # any other comment, which starts a run that does nothing, gets a group of its own.
+  # only commits and the approval comments of people who belong to the repository join it. Any other
+  # comment gets a group of its own.
   group: >-
-    storydiff-rn-${{ (github.event_name == 'pull_request' || (github.event.comment.user.type != 'Bot' &&
+    storydiff-rn-${{ (github.event_name == 'pull_request' ||
+    (github.event.comment.user.type != 'Bot' &&
+    contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association) &&
     (contains(github.event.comment.body, 'approve change') ||
     contains(github.event.changes.body.from, 'approve change')))) &&
     (github.event.pull_request.number || github.event.issue.number) || github.run_id }}

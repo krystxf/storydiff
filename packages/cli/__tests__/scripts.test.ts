@@ -74,25 +74,33 @@ describe('the GitHub Actions', () => {
 
   it('have sample workflows where only a run with something to do can cancel a waiting one', () => {
     const repo = path.resolve(import.meta.dirname, '../../..');
-    const comment = (body: string, more: object = {}, type = 'User'): object => ({
+    const comment = (body: string, more: object = {}, association = 'MEMBER', type = 'User'): object => ({
       event_name: 'issue_comment',
-      event: { issue: { number: 7 }, comment: { body, user: { type } }, ...more },
+      event: { issue: { number: 7 }, comment: { body, user: { type }, author_association: association }, ...more },
     });
     for (const file of ['README.md', ...['ios', 'android', 'react-native'].map((name) => `actions/${name}/README.md`)]) {
       const [, name, expression] = /^ *group: >-\s+([\w-]+)-\$\{\{(.+?)\}\}/ms.exec(fs.readFileSync(path.join(repo, file), 'utf8')) ?? [];
       assert.ok(expression, `${file} has a concurrency group`);
       // GitHub's expressions are close enough to JavaScript, but for a missing property, which is null there.
       const script = expression.trim().replaceAll('.', '?.');
-      const contains = (text: string | undefined, part: string): boolean => (text ?? '').includes(part);
+      const contains = (all: string | string[] | undefined, part: string): boolean => (all ?? '').includes(part);
       const groupOf = (github: object): string =>
-        `${name}-${vm.runInNewContext(script, { github: { ...github, run_id: 'own' }, contains })}`;
+        `${name}-${vm.runInNewContext(script, { github: { ...github, run_id: 'own' }, contains, fromJSON: JSON.parse })}`;
       const shared = `${name}-7`;
       assert.equal(groupOf({ event_name: 'pull_request', event: { pull_request: { number: 7 } } }), shared, file);
-      assert.equal(groupOf(comment('approve changes UI/Button')), shared, file);
+      for (const association of ['OWNER', 'MEMBER', 'COLLABORATOR'])
+        assert.equal(groupOf(comment('approve changes UI/Button', {}, association)), shared, `${file}: ${association}`);
+      // Nobody else can approve: their run does nothing, so it must not replace one that would.
+      for (const association of ['CONTRIBUTOR', 'FIRST_TIMER', 'FIRST_TIME_CONTRIBUTOR', 'MANNEQUIN', 'NONE'])
+        assert.equal(groupOf(comment('approve changes UI/Button', {}, association)), `${name}-own`, `${file}: ${association}`);
       assert.equal(groupOf(comment('never mind', { changes: { body: { from: 'approve change UI/Button' } } })), shared, file);
       assert.equal(groupOf(comment('thanks')), `${name}-own`, file);
       assert.equal(groupOf(comment('![](upload.png)', { action: 'deleted' })), `${name}-own`, file);
-      assert.equal(groupOf(comment('To approve: approve changes UI/Button', {}, 'Bot')), `${name}-own`, `${file}: the report itself`);
+      assert.equal(
+        groupOf(comment('To approve: approve changes UI/Button', {}, 'MEMBER', 'Bot')),
+        `${name}-own`,
+        `${file}: the report itself`,
+      );
     }
   });
 });
