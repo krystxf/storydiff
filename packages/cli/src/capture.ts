@@ -58,6 +58,7 @@ function storyArea(): StoryArea {
   const forScreenReaders = (e: Element, top: Element): boolean => {
     const { width, height } = e.getBoundingClientRect();
     if (width > 0 && height > 0 && width <= 1 && height <= 1 && getComputedStyle(e).overflow !== 'visible') return true;
+    if (getComputedStyle(e).position === 'fixed') return false; // no box around it cuts it off
     return e !== top && !!e.parentElement && forScreenReaders(e.parentElement, top);
   };
   const portals: number[] = [];
