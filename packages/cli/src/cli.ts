@@ -44,6 +44,7 @@ import {
   type Prepared,
 } from './native/simulator.ts';
 import { parseOptions, type Options } from './options.ts';
+import { stopProcessTree } from './process-tree.ts';
 import {
   approvalsPath,
   closingLine,
@@ -237,10 +238,6 @@ function git(gitArgs: string[], cwd = process.cwd()): string | null {
   const r = spawnSync('git', gitArgs, { cwd, encoding: 'utf8' });
   return r.status === 0 ? r.stdout.trim() : null;
 }
-/** Run a shell command, streaming its output; false if it failed. */
-function sh(command: string, cwd: string): boolean {
-  return spawnSync(command, { cwd, env, stdio: childStdio, shell: true }).status === 0;
-}
 
 const SIGNAL_EXIT = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 } as const;
 type StopSignal = keyof typeof SIGNAL_EXIT;
@@ -260,9 +257,13 @@ let isStopping = false;
  * Run a command without blocking the event loop (unlike spawnSync, during which no signal handler
  * can run), streaming its output; resolves false if it failed, and never once a signal stops it.
  */
-function runChild(command: string, commandArgs: string[], options: { cwd?: string; shell?: boolean } = {}): Promise<boolean> {
+function runChild(
+  command: string,
+  commandArgs: string[],
+  { extraEnv, ...options }: { cwd?: string; shell?: boolean; extraEnv?: NodeJS.ProcessEnv } = {},
+): Promise<boolean> {
   return new Promise((resolve) => {
-    const child = spawn(command, commandArgs, { ...options, env, stdio: childStdio });
+    const child = spawn(command, commandArgs, { ...options, env: { ...env, ...extraEnv }, stdio: childStdio });
     running = child;
     const ended = (code: number | null): void => {
       if (running === child) running = null;
@@ -281,37 +282,26 @@ function stopOnSignal(signal: StopSignal): void {
     for (const undo of cleanups.splice(0).reverse()) undo();
     process.exit(SIGNAL_EXIT[signal]);
   };
-  const child = running;
-  if (child?.exitCode !== null || child.signalCode !== null) done();
-  child!.once('exit', done);
-  // A terminal's Ctrl+C reaches the child already; a signal sent to storydiff alone does not.
-  const kill = (sig: NodeJS.Signals): void => {
-    if (child!.exitCode === null && child!.signalCode === null) child!.kill(sig);
-  };
-  kill(signal);
-  setTimeout(() => kill('SIGKILL'), 5000).unref();
+  if (running?.pid === undefined) done();
+  // A terminal's Ctrl+C reaches them already; a signal sent to storydiff alone does not.
+  else void stopProcessTree(running.pid, signal).then(done);
 }
 /** Run one of the storydiff scripts; false if it failed. */
-function script(name: string, scriptArgs: string[], extraEnv: NodeJS.ProcessEnv = {}): boolean {
-  const r = spawnSync(process.execPath, [path.join(scripts, name + ext), ...scriptArgs], {
-    env: { ...env, ...extraEnv },
-    stdio: childStdio,
-  });
-  return r.status === 0;
-}
+const script = (name: string, scriptArgs: string[], extraEnv: NodeJS.ProcessEnv = {}): Promise<boolean> =>
+  runChild(process.execPath, [path.join(scripts, name + ext), ...scriptArgs], { extraEnv });
 
 /** Playwright ships without browsers; fetch Chromium the first time (and after Playwright updates). */
-function ensureBrowser(): void {
+async function ensureBrowser(): Promise<void> {
   if (fs.existsSync(chromium.executablePath())) return;
   step('Downloading Chromium for screenshots (once per Playwright version)');
   const playwrightCli = path.join(path.dirname(createRequire(import.meta.url).resolve('playwright/package.json')), 'cli.js');
-  if (spawnSync(process.execPath, [playwrightCli, 'install', 'chromium'], { stdio: childStdio }).status !== 0) {
+  if (!(await runChild(process.execPath, [playwrightCli, 'install', 'chromium']))) {
     fail('Downloading Chromium failed. Try: npx playwright install chromium');
   }
 }
 
 /** Run a Storybook build that must leave a new build in `staticPath`; stops with `failure` when the command fails. */
-async function buildStorybook(staticPath: string, build: () => boolean | Promise<boolean>, failure: string): Promise<void> {
+async function buildStorybook(staticPath: string, build: () => Promise<boolean>, failure: string): Promise<void> {
   const earlier = setAsideEarlierBuild(staticPath);
   cleanups.push(earlier.restore);
   if (!(await build())) fail(failure);
@@ -343,8 +333,7 @@ function requireStories(staticPath: string): void {
 
 async function capture(staticPath: string, out: string): Promise<void> {
   ownFolder(() => resetFolder(out));
-  const ok = await runChild(process.execPath, [
-    path.join(scripts, 'capture' + ext),
+  const ok = await script('capture', [
     '--static',
     staticPath,
     '--out',
@@ -517,16 +506,19 @@ function isUsable(dir: string): boolean {
   return !damage;
 }
 
+/** Stops handling signals here. (The React Native capture handles them itself: it has more to stop.) */
+let stopHandling: () => void;
 if (platform === 'web') {
+  stopHandling = onStopSignals(stopOnSignal);
   baseDir = path.join(work, 'cache', `${shortBase}-${safe(themes)}`);
   const cacheKey = webCacheKey();
   const cacheFile = path.join(baseDir, 'cache.json');
 
   // ---- head: the working tree as it is, uncommitted changes included ----
   step(`Building Storybook for your working tree: ${buildCommand}`);
-  await buildStorybook(path.resolve(staticDir), () => sh(buildCommand, process.cwd()), 'The Storybook build failed.');
+  await buildStorybook(path.resolve(staticDir), () => runChild(buildCommand, [], { shell: true }), 'The Storybook build failed.');
   requireStories(path.resolve(staticDir));
-  ensureBrowser();
+  await ensureBrowser();
   step('Taking screenshots of your working tree');
   await capture(path.resolve(staticDir), headDir);
 
@@ -548,23 +540,17 @@ if (platform === 'web') {
     step(`Reusing the cached screenshots of ${shortBase} (--no-cache rebuilds them)`);
   } else {
     const made = path.join(runDir, 'base');
-    // Ctrl+C from here on must not leave the base checkout behind (a full checkout, and an entry in `git worktree list`).
-    const stopHandling = onStopSignals(stopOnSignal);
-    try {
-      await withBaseTree(async (treeCwd) => {
-        step(`Building Storybook for ${shortBase}`);
-        await buildStorybook(
-          path.resolve(treeCwd, staticDir),
-          () => runChild(buildCommand, [], { cwd: treeCwd, shell: true }),
-          'The base Storybook build failed. If the base has different dependencies, or workspace packages that must be built first, pass --base-install "<install command>".',
-        );
-        step(`Taking screenshots of ${shortBase}`);
-        await capture(path.resolve(treeCwd, staticDir), made);
-        if (args.review) fs.cpSync(path.resolve(treeCwd, staticDir), path.join(made, 'storybook'), { recursive: true });
-      });
-    } finally {
-      stopHandling();
-    }
+    await withBaseTree(async (treeCwd) => {
+      step(`Building Storybook for ${shortBase}`);
+      await buildStorybook(
+        path.resolve(treeCwd, staticDir),
+        () => runChild(buildCommand, [], { cwd: treeCwd, shell: true }),
+        'The base Storybook build failed. If the base has different dependencies, or workspace packages that must be built first, pass --base-install "<install command>".',
+      );
+      step(`Taking screenshots of ${shortBase}`);
+      await capture(path.resolve(treeCwd, staticDir), made);
+      if (args.review) fs.cpSync(path.resolve(treeCwd, staticDir), path.join(made, 'storybook'), { recursive: true });
+    });
     const isComplete = readJson<ManifestEntry[]>(path.join(made, 'manifest.json')).every((m) => m.file);
     if (!isComplete) console.warn(`Some screenshots of ${shortBase} could not be taken: they are not kept for the next run.`);
     if (isComplete && (args['no-cache'] || !isCached())) {
@@ -684,6 +670,7 @@ if (platform === 'web') {
     if (cleanups.includes(restoreDevice)) cleanups.splice(cleanups.indexOf(restoreDevice), 1);
     restoreDevice();
   }
+  stopHandling = onStopSignals(stopOnSignal);
   // Never "no issues" for a run that checked nothing: the report and --json say why instead.
   a11yNote = nativeA11yNote(headDir, Boolean(args['no-a11y']));
   if (a11yNote && !args['no-a11y']) console.warn(`\n! Accessibility not checked: ${a11yNote}`);
@@ -698,7 +685,7 @@ const captureInfo = {
   ...(device && { device: { name: device.name, os: device.os, udid: device.udid, scale: device.scale } }),
   ...(a11yNote && { a11yNote }),
 };
-if (!script('diff', ['--base', baseDir, '--head', headDir, '--out', madeDir], { STORYDIFF_CAPTURE: JSON.stringify(captureInfo) }))
+if (!(await script('diff', ['--base', baseDir, '--head', headDir, '--out', madeDir], { STORYDIFF_CAPTURE: JSON.stringify(captureInfo) })))
   fail('Diffing failed.');
 const reportJson = path.join(outDir, 'report.json');
 const reportHtml = path.join(outDir, 'storydiff-report.html');
@@ -709,21 +696,29 @@ const reviewToken = crypto.randomBytes(24).toString('hex');
 const baseBuild = path.join(baseDir, 'storybook');
 const liveHead = args.review && platform === 'web' ? await startStatic(path.resolve(staticDir)).catch(() => null) : null;
 const liveBase = liveHead && fs.existsSync(baseBuild) ? await startStatic(baseBuild).catch(() => null) : null;
-const built = script('html-report', ['--report', path.join(madeDir, 'report.json'), '--out', path.join(madeDir, 'storydiff-report.html')], {
-  ...(args.review ? { STORYDIFF_REVIEW_TOKEN: reviewToken } : {}),
-  ...(liveHead
-    ? { STORYDIFF_LIVE_HEAD: `http://127.0.0.1:${liveHead.port}`, STORYDIFF_LIVE_BASE: liveBase ? `http://127.0.0.1:${liveBase.port}` : '' }
-    : {}),
-  STORYDIFF_LABEL: `working tree (${branch}) vs ${baseLabel} @ ${shortBase}${device ? ` · ${device.name}, ${device.os}` : ''}`,
-  GITHUB_REPOSITORY: '',
-  PR_NUMBER: '',
-  HEAD_SHA: '',
-});
+const built = await script(
+  'html-report',
+  ['--report', path.join(madeDir, 'report.json'), '--out', path.join(madeDir, 'storydiff-report.html')],
+  {
+    ...(args.review ? { STORYDIFF_REVIEW_TOKEN: reviewToken } : {}),
+    ...(liveHead
+      ? {
+          STORYDIFF_LIVE_HEAD: `http://127.0.0.1:${liveHead.port}`,
+          STORYDIFF_LIVE_BASE: liveBase ? `http://127.0.0.1:${liveBase.port}` : '',
+        }
+      : {}),
+    STORYDIFF_LABEL: `working tree (${branch}) vs ${baseLabel} @ ${shortBase}${device ? ` · ${device.name}, ${device.os}` : ''}`,
+    GITHUB_REPOSITORY: '',
+    PR_NUMBER: '',
+    HEAD_SHA: '',
+  },
+);
 if (!built) fail('Writing the HTML report failed.');
 ownFolder(() => {
   if (headDir !== lastHead) replaceFolder(headDir, lastHead);
   replaceFolder(madeDir, outDir);
 });
+stopHandling(); // nothing is left to undo, and --review has handlers of its own
 
 const reportData = JSON.parse(fs.readFileSync(reportJson, 'utf8')) as Report;
 const { totals } = reportData;
