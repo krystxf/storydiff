@@ -180,6 +180,15 @@ describe('the .gitignore of a work folder', () => {
     assert.equal(fs.readFileSync(ignoreIn(changed), 'utf8'), '.gitignore');
   });
 
+  it('that cannot be written says why, and not to pass --out: the cache is not in that folder', () => {
+    const locked = path.join(folder('locked main checkout', []), '.storydiff');
+    fs.mkdirSync(locked, { mode: 0o555 });
+    assert.throws(
+      () => makeWorkFolder(locked),
+      (e: Error) => e.message.includes('EACCES') && !e.message.includes('--out'),
+    );
+  });
+
   it('is not written where a link leads', () => {
     const linked = folder('linked ignore/.storydiff', []);
     const target = path.join(tmp, 'not there');

@@ -108,12 +108,8 @@ function writeNew(file: string, text: string): void {
  * .gitignore inside it, as pytest and ruff do. A folder of the user's (`--out .`) gets none.
  */
 export function makeWorkFolder(dir: string): void {
-  try {
-    const isNew = fs.mkdirSync(dir, { recursive: true }) !== undefined;
-    if (isNew || path.basename(dir) === WORK_FOLDER) writeNew(path.join(dir, '.gitignore'), '*\n');
-  } catch (e) {
-    throw cannotWrite(dir, e);
-  }
+  const isNew = fs.mkdirSync(dir, { recursive: true }) !== undefined;
+  if (isNew || path.basename(dir) === WORK_FOLDER) writeNew(path.join(dir, '.gitignore'), '*\n');
 }
 
 /** An empty folder at `dir`, marked as storydiff's, in place of the one an earlier run left there. */
@@ -171,7 +167,11 @@ export function makeRunFolder(work: string): string {
   if (path.basename(work) === WORK_FOLDER) refuseLink(work); // a link with another name is there because --out names it
   if (fs.statSync(work, { throwIfNoEntry: false })?.isDirectory() === false)
     throw new Error(`${work} is a file, and storydiff needs a folder there. Move it away, or pass another --out folder.`);
-  makeWorkFolder(work);
+  try {
+    makeWorkFolder(work);
+  } catch (e) {
+    throw cannotWrite(work, e);
+  }
   const dir = path.join(work, `run-${process.pid}-${crypto.randomBytes(4).toString('hex')}`);
   resetFolder(dir);
   process.once('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
