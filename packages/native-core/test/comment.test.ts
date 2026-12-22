@@ -2,10 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { markers, norm, paginate, parseApprovals, renderComment, type GhComment } from '../scripts/comment.mts';
-import type { Report, ReportItem } from '../scripts/lib.mts';
-import { FLAVORS } from '../scripts/platforms.mts';
-import { runScript, tempDir, writeScenario } from './helpers.mts';
+import { markers, norm, paginate, parseApprovals, renderComment, type GhComment } from '../scripts/comment.ts';
+import type { Report, ReportItem } from '../scripts/lib.ts';
+import { FLAVORS } from '../scripts/platforms.ts';
+import { runScript, tempDir, writeScenario } from './helpers.ts';
 
 const ios = FLAVORS.ios;
 const m = markers(ios);
@@ -118,36 +118,38 @@ test('renderComment: a long report continues in more comments', () => {
   assert.equal((r.bodies[0].match(/<details open>/g) ?? []).length, 8); // MAX_OPEN
 });
 
-test('evaluate.mts: DRY_RUN prints the comment and the status, APPROVALS approves', () => {
+test('evaluate.ts: DRY_RUN prints the comment and the status, APPROVALS approves', () => {
   for (const [flavor, platforms] of [['ios', ['ios']], ['android', ['android']], ['react-native', ['ios', 'android']]] as const) {
     const dir = tempDir();
     writeScenario(path.join(dir, 'captures'), platforms);
     const id = FLAVORS[flavor].id;
-    assert.equal(runScript('diff.mts', ['--captures', 'captures', '--out', `.${id}/out`], { STORYDIFF_FLAVOR: flavor }, dir).code, 0);
+    assert.equal(runScript('diff.ts', ['--captures', 'captures', '--out', `.${id}/out`], { STORYDIFF_FLAVOR: flavor }, dir).code, 0);
     const env = { STORYDIFF_FLAVOR: flavor, DRY_RUN: '1', GITHUB_TOKEN: 'x', GITHUB_REPOSITORY: 'o/r', PR_NUMBER: '1', HEAD_SHA: '0123456789' };
 
-    const blocked = runScript('evaluate.mts', [], env, dir);
+    const blocked = runScript('evaluate.ts', [], env, dir);
     assert.equal(blocked.code, 0, blocked.stderr);
     assert.ok(blocked.stdout.startsWith(`<!-- ${id}-bot -->\n${FLAVORS[flavor].heading}\n`));
     assert.match(blocked.stdout, new RegExp(`status=failure · ${4 * platforms.length} visual change\\(s\\) need approval`));
     assert.match(blocked.stdout, /<img src="ios__|<img src="android__/); // dry runs show file names
 
-    const approved = runScript('evaluate.mts', [], { ...env, APPROVALS: 'UI/Button,ui/card › default' }, dir);
+    const approved = runScript('evaluate.ts', [], { ...env, APPROVALS: 'UI/Button,ui/card › default' }, dir);
     assert.match(approved.stdout, new RegExp(`status=success · All ${4 * platforms.length} visual change\\(s\\) approved`));
   }
 });
 
-test('evaluate.mts: runs without installed packages (the approval path)', () => {
+test('evaluate.ts: runs without installed packages (the approval path)', () => {
   // Copy the scripts somewhere without node_modules: only type imports may reach pngjs.
   const dir = tempDir();
   const scripts = path.join(dir, 'scripts');
+  // Like the action: scripts/ and package.json (its "type": "module" makes the .ts files ES modules).
   fs.cpSync(path.join(import.meta.dirname, '..', 'scripts'), scripts, { recursive: true });
+  fs.copyFileSync(path.join(import.meta.dirname, '..', 'package.json'), path.join(dir, 'package.json'));
   fs.mkdirSync(path.join(dir, '.storydiff-ios', 'out'), { recursive: true });
   fs.writeFileSync(path.join(dir, '.storydiff-ios', 'out', 'report.json'), JSON.stringify(reportOf([])));
   const { spawnSync } = process.getBuiltinModule('node:child_process');
   const env = { PATH: process.env.PATH ?? '', STORYDIFF_FLAVOR: 'ios', DRY_RUN: '1', GITHUB_TOKEN: 'x', GITHUB_REPOSITORY: 'o/r', PR_NUMBER: '1' };
-  for (const script of ['evaluate.mts', 'status.mts']) {
-    const args = script === 'status.mts' ? ['pending', 'x'] : [];
+  for (const script of ['evaluate.ts', 'status.ts']) {
+    const args = script === 'status.ts' ? ['pending', 'x'] : [];
     const res = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(scripts, script), ...args], { cwd: dir, env, encoding: 'utf8' });
     assert.equal(res.status, 0, `${script}: ${res.stderr}`);
   }

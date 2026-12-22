@@ -1,8 +1,8 @@
-// The pure half of evaluate.mts: read approvals from PR comments and render the sticky report
+// The pure half of evaluate.ts: read approvals from PR comments and render the sticky report
 // comment. No I/O and no dependencies, so it is unit-tested and runs on the approval path before
 // any npm install.
-import type { Report, ReportItem } from './lib.mts';
-import { PLATFORM_LABEL, type Flavor } from './platforms.mts';
+import type { Report, ReportItem } from './lib.ts';
+import { PLATFORM_LABEL, type Flavor } from './platforms.ts';
 
 export const APPROVER_ROLES = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 /** GitHub's comment limit, with headroom for the part header and footer. */

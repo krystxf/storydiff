@@ -1,6 +1,6 @@
 // Run the Storydiff instrumented test for the checked-out commit and check the screenshots it wrote.
 //
-//   node capture.mts --out <dir> [--app-dir .] [--module app] [--variant debug]
+//   node capture.ts --out <dir> [--app-dir .] [--module app] [--variant debug]
 //                    [--test com.example.StorydiffTest] [--themes light,dark]
 //
 // Env: ANDROID_SERIAL                adb device to use (needed when several are connected)
@@ -24,11 +24,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 import { spawn, execFileSync } from 'node:child_process';
-import { ensureDir, parseArgs, splitArgs } from '../../packages/native-core/scripts/lib.mts';
+import { ensureDir, parseArgs, splitArgs } from '../../packages/native-core/scripts/lib.ts';
 import {
   checkManifest, clearOutputs, findStoryImport, parseThemes, progress, shellQuote as quote, stringArg,
-} from '../../packages/native-core/scripts/capture-common.mts';
-import { adbExecutable, androidSdk } from '../../packages/native-core/scripts/android.mts';
+} from '../../packages/native-core/scripts/capture-common.ts';
+import { adbExecutable, androidSdk } from '../../packages/native-core/scripts/android.ts';
 
 /** Print a "still running" line when the console has been quiet this long. */
 const HEARTBEAT_MS = 120_000;
@@ -53,7 +53,7 @@ function fail(message: string): never {
 }
 
 if (!outArg) {
-  fail('Usage: capture.mts --out <dir> [--app-dir .] [--module app] [--variant debug] [--test <class>] [--themes light,dark]');
+  fail('Usage: capture.ts --out <dir> [--app-dir .] [--module app] [--variant debug] [--test <class>] [--themes light,dark]');
 }
 let themes: string[];
 try {

@@ -1,6 +1,6 @@
 // Screenshot every React Native Storybook story (per appearance) on a prepared device.
 //
-//   node capture.mts --platform ios|android --device-id <udid|serial> --out <dir>
+//   node capture.ts --platform ios|android --device-id <udid|serial> --out <dir>
 //                    [--themes light,dark] [--app-dir .] [--config-path .rnstorybook]
 //
 // Env: STORYDIFF_START_COMMAND  starts Metro and opens the app on the device
@@ -29,9 +29,9 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import {
   listStories, ensureDir, safe, parseArgs, isPlatform,
   type ManifestEntry, type Platform, type StorybookIndex,
-} from '../../packages/native-core/scripts/lib.mts';
-import { parseThemes, THEMES } from '../../packages/native-core/scripts/capture-common.mts';
-import { adbExecutable } from '../../packages/native-core/scripts/android.mts';
+} from '../../packages/native-core/scripts/lib.ts';
+import { parseThemes, THEMES } from '../../packages/native-core/scripts/capture-common.ts';
+import { adbExecutable } from '../../packages/native-core/scripts/android.ts';
 
 const run = promisify(execFile);
 /** Reopen the app when no story rendered this long after the start command opened it. */
@@ -56,7 +56,7 @@ const wsPort = parseInt(process.env.STORYDIFF_WS_PORT || '7007', 10);
 const readyTimeoutMs = parseInt(process.env.STORYDIFF_READY_TIMEOUT || '600', 10) * 1000;
 
 if (!isPlatform(platform) || !deviceId || !outDir) {
-  console.error('Usage: capture.mts --platform ios|android --device-id <udid|serial> --out <dir> [--themes light,dark] [--app-dir .] [--config-path .rnstorybook]');
+  console.error('Usage: capture.ts --platform ios|android --device-id <udid|serial> --out <dir> [--themes light,dark] [--app-dir .] [--config-path .rnstorybook]');
   process.exit(1);
 }
 let themes: string[];

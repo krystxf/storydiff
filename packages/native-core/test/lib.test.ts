@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PNG } from 'pngjs';
-import { ignoredStoryNames, listStories, pad, parseArgs, safe, splitArgs } from '../scripts/lib.mts';
-import { currentFlavor, FLAVORS, isPlatform } from '../scripts/platforms.mts';
-import { ANIMATION_SCALES, adbExecutable, readyDevices } from '../scripts/android.mts';
-import { iosSimulators, runtimeName, version } from '../scripts/simulators.mts';
+import { ignoredStoryNames, listStories, pad, parseArgs, safe, splitArgs } from '../scripts/lib.ts';
+import { currentFlavor, FLAVORS, isPlatform } from '../scripts/platforms.ts';
+import { ANIMATION_SCALES, adbExecutable, readyDevices } from '../scripts/android.ts';
+import { iosSimulators, runtimeName, version } from '../scripts/simulators.ts';
 
 test('parseArgs: values, flags and empty values', () => {
   assert.deepEqual(parseArgs(['--out', 'dir', '--cleanup', '--themes', 'light,dark']), { out: 'dir', cleanup: true, themes: 'light,dark' });

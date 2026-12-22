@@ -12,11 +12,11 @@
 //      HEAD_SHA (commit the status attaches to; falls back to COMMIT_SHA)
 //      GITHUB_SERVER_URL, REPORT, MAX_OPEN, DRY_RUN=1, APPROVALS (dry runs only)
 //
-// Only type imports from lib.mts: this runs on the approval path, before any npm install.
+// Only type imports from lib.ts: this runs on the approval path, before any npm install.
 import fs from 'node:fs';
-import type { Report } from './lib.mts';
-import { currentFlavor } from './platforms.mts';
-import { markers, norm, parseApprovals, renderComment, type GhComment } from './comment.mts';
+import type { Report } from './lib.ts';
+import { currentFlavor } from './platforms.ts';
+import { markers, norm, parseApprovals, renderComment, type GhComment } from './comment.ts';
 
 const flavor = currentFlavor();
 const { marker, partMarker, partRe } = markers(flavor);

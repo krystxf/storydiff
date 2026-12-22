@@ -6,5 +6,5 @@
   "compilerOptions": {
     "typeRoots": ["../packages/native-core/node_modules/@types"]
   },
-  "include": ["scripts/**/*.mts"]
+  "include": ["scripts/**/*.ts"]
 }

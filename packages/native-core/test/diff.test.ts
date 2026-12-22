@@ -2,16 +2,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Report } from '../scripts/lib.mts';
-import { FLAVORS, type FlavorName } from '../scripts/platforms.mts';
-import { runScript, tempDir, writeScenario } from './helpers.mts';
+import type { Report } from '../scripts/lib.ts';
+import { FLAVORS, type FlavorName } from '../scripts/platforms.ts';
+import { runScript, tempDir, writeScenario } from './helpers.ts';
 
 for (const name of Object.keys(FLAVORS) as FlavorName[]) {
   const flavor = FLAVORS[name];
-  test(`diff.mts (${name}): every outcome, per platform`, () => {
+  test(`diff.ts (${name}): every outcome, per platform`, () => {
     const dir = tempDir();
     writeScenario(path.join(dir, 'captures'), flavor.platforms);
-    const res = runScript('diff.mts', ['--captures', 'captures', '--out', 'out'], { STORYDIFF_FLAVOR: name }, dir);
+    const res = runScript('diff.ts', ['--captures', 'captures', '--out', 'out'], { STORYDIFF_FLAVOR: name }, dir);
     assert.equal(res.code, 0, res.stderr);
     const report = JSON.parse(fs.readFileSync(path.join(dir, 'out', 'report.json'), 'utf8')) as Report;
     const n = flavor.platforms.length;
@@ -52,28 +52,28 @@ for (const name of Object.keys(FLAVORS) as FlavorName[]) {
   });
 }
 
-test('diff.mts: MIN_DIFF_PIXELS decides what counts as changed', () => {
+test('diff.ts: MIN_DIFF_PIXELS decides what counts as changed', () => {
   const dir = tempDir();
   writeScenario(path.join(dir, 'captures'), ['ios']);
-  const res = runScript('diff.mts', ['--captures', 'captures', '--out', 'out'], { STORYDIFF_FLAVOR: 'ios', MIN_DIFF_PIXELS: '4' }, dir);
+  const res = runScript('diff.ts', ['--captures', 'captures', '--out', 'out'], { STORYDIFF_FLAVOR: 'ios', MIN_DIFF_PIXELS: '4' }, dir);
   assert.equal(res.code, 0, res.stderr);
   const report = JSON.parse(fs.readFileSync(path.join(dir, 'out', 'report.json'), 'utf8')) as Report;
   assert.equal(report.items.find((i) => i.id === 'chip--tiny')!.status, 'changed');
 });
 
-test('diff.mts: only the flavor\'s platforms are compared', () => {
+test('diff.ts: only the flavor\'s platforms are compared', () => {
   const dir = tempDir();
   writeScenario(path.join(dir, 'captures'), ['android']);
-  const res = runScript('diff.mts', ['--captures', 'captures', '--out', 'out'], { STORYDIFF_FLAVOR: 'ios' }, dir);
+  const res = runScript('diff.ts', ['--captures', 'captures', '--out', 'out'], { STORYDIFF_FLAVOR: 'ios' }, dir);
   assert.equal(res.code, 1);
   assert.match(res.stderr, /No platform captures in captures/);
 });
 
-test('diff.mts: usage and a missing flavor', () => {
+test('diff.ts: usage and a missing flavor', () => {
   const dir = tempDir();
-  assert.match(runScript('diff.mts', [], { STORYDIFF_FLAVOR: 'ios' }, dir).stderr, /Usage: diff.mts --captures <dir> --out <dir>/);
+  assert.match(runScript('diff.ts', [], { STORYDIFF_FLAVOR: 'ios' }, dir).stderr, /Usage: diff.ts --captures <dir> --out <dir>/);
   writeScenario(path.join(dir, 'captures'), ['ios']);
-  const res = runScript('diff.mts', ['--captures', 'captures', '--out', 'out'], {}, dir);
+  const res = runScript('diff.ts', ['--captures', 'captures', '--out', 'out'], {}, dir);
   assert.notEqual(res.code, 0);
   assert.match(res.stderr, /Set STORYDIFF_FLAVOR/);
 });
