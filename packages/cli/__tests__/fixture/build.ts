@@ -3,13 +3,14 @@
 //
 // Each story is a solid box, so screenshots are identical on every OS and the expected
 // pixel counts in the tests are exact:
-//   { id, title, name, width, height, color, darkColor?, page?, darkPage?, dot?, overflow?, a11y?, broken?, portal?, throws?, polls?, events?, loads?, image?, text?, child?, around? }
+//   { id, title, name, width, height, color, darkColor?, page?, darkPage?, dot?, overflow?, a11y?, broken?, portal?, throws?, polls?, events?, loads?, image?, text?, child?, around?, after? }
 // `page` (and `darkPage`) is the background of the page itself, behind the box; the report adopts it for the canvas.
 // `dot` adds a dot×dot px mark in the corner (a change too small to report).
 // `a11y` adds an invisible element with a known accessibility violation (it does not move a pixel):
 //   'img' is an <img> without alt text (axe rule image-alt), 'button' a button with no name (button-name).
 // `overflow` adds a child that sticks out below the box by that many px (the screenshot reaches down to its end).
 // `child` (CSS) adds an element with that style to the box, inside another one with the style `around` when that is given.
+// `after` (CSS) is the style of an ::after of that child, or of the portal's box.
 // `portal` (a color) adds an 80×40px box of that color to the body, outside the story root and below it, at
 // 300,60 and position:fixed: where a dialog or a popover portalled to the body is.
 // `broken` makes the page forbid inline styles (a CSP), so that taking its screenshot fails at once, as a
@@ -82,6 +83,7 @@ if (story.child) {
   const around = document.createElement('div');
   around.style.cssText = story.around || '';
   around.append(child);
+  if (story.after) child.className = 'with-after';
   box.append(around);
 }
 if (story.text) {
@@ -108,8 +110,14 @@ if (story.portal) {
   const layer = document.createElement('div'); // a portal's container: no size of its own
   const dialog = document.createElement('div');
   dialog.style.cssText = 'position:fixed;left:300px;top:60px;width:80px;height:40px;background:' + story.portal;
+  if (story.after) dialog.className = 'with-after';
   layer.append(dialog);
   document.body.append(layer);
+}
+if (story.after) {
+  const sheet = document.createElement('style');
+  sheet.textContent = '.with-after::after{' + story.after + '}';
+  document.head.append(sheet);
 }
 if (story.page) document.body.style.background = dark ? story.darkPage || story.page : story.page;
 if (story.polls) setInterval(() => fetch('/index.json'), 200);
