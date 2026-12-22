@@ -6,7 +6,7 @@
     "types": ["node", "vite/client"],
     "paths": {
       // The report's data types live with the CLI that writes them (one definition for both).
-      "@storydiff/report-data": ["../cli/src/report-data.ts"]
+      "@storydiff/report-data": ["../cli/src/report-data.ts", "../src/report-data.ts"]
     }
   },
   "include": ["src", "__tests__", "scripts", "vite.config.ts"]
