@@ -1,6 +1,8 @@
 import type { A11yNode, A11yRule as Rule } from '@storydiff/report-data';
-import { useSyncExternalStore, type MouseEvent } from 'react';
+import type { MouseEvent } from 'react';
+import { useStore } from 'zustand';
 
+import { countElements } from '../../../lib/model.ts';
 import { a11yFocusStore, setA11yHovered, togglePinned } from '../../../stores/a11yFocus.ts';
 import { formatTarget } from '../utils/outlines.ts';
 
@@ -19,7 +21,7 @@ type NodeProps = { node: A11yNode };
 /** An element of a rule: open while it is pinned, so that the details and the strong outline go together (and
  *  close together, when another one is pinned or the story changes). */
 const A11yNodeDetails = ({ node }: NodeProps) => {
-  const isPinned = useSyncExternalStore(a11yFocusStore.subscribe, () => a11yFocusStore.get().pinned === node);
+  const isPinned = useStore(a11yFocusStore, (focus) => focus.pinned === node);
   const handleClick = (event: MouseEvent<HTMLElement>): void => {
     // NOTE: the pin opens and closes it, not the summary's own toggle.
     event.preventDefault();
@@ -42,7 +44,8 @@ type Props = { rule: Rule; isNew: boolean };
 
 /** One rule axe found broken: how bad, whether it is new, the elements, and a link to learn more. */
 export const A11yRule = ({ rule, isNew }: Props) => {
-  const count = rule.nodes.length;
+  const count = countElements([rule]);
+  const rest = count - rule.nodes.length;
   return (
     <section className="a11y-rule" data-rule={rule.id}>
       <div className="a11y-rule-head" {...getHoverHandlers({ nodes: rule.nodes })}>
@@ -64,6 +67,7 @@ export const A11yRule = ({ rule, isNew }: Props) => {
         // oxlint-disable-next-line react/no-array-index-key -- the elements of a report never change.
         <A11yNodeDetails key={n} node={node} />
       ))}
+      {rest > 0 ? <p className="a11y-more">{`and ${rest} more`}</p> : null}
     </section>
   );
 };
