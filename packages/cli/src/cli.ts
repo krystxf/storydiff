@@ -439,12 +439,14 @@ const shortBase = baseSha.slice(0, 7);
 const runDir = args.review ? makeReviewFolder(work) : work;
 const headDir = path.join(runDir, 'head');
 const outDir = path.join(runDir, 'out');
-/** The working tree's Storybook that is captured. A review takes a copy: Storybook can be built again while it waits. */
-const headBuild = args.review ? path.join(runDir, 'storybook') : path.resolve(staticDir);
+/** What a review shows of the two Storybooks: copies, as another build or run can replace the originals while it waits. */
+const builds = path.join(runDir, 'storybook');
+const headBuild = args.review ? path.join(builds, 'head') : path.resolve(staticDir);
+const baseBuild = path.join(builds, 'base');
 if (args.review) {
   process.on('exit', () => {
-    // Only served while the review runs, and as big as a Storybook build.
-    fs.rmSync(headBuild, { recursive: true, force: true });
+    // Only served while the review runs, and as big as two Storybook builds.
+    fs.rmSync(builds, { recursive: true, force: true });
     // Without a report there is nothing to keep, but for what a failed capture left: the error names its log and screen.
     const isWorthReading = fs.existsSync(path.join(outDir, 'report.json')) || (hasFailed && fs.existsSync(headDir));
     if (!isWorthReading) fs.rmSync(runDir, { recursive: true, force: true });
@@ -543,7 +545,7 @@ if (platform === 'web') {
 
   // ---- base ----
   // --review serves the base build too, so it is kept next to the cached screenshots (a cache made without it is rebuilt).
-  const baseBuild = path.join(baseDir, 'storybook');
+  const cachedBuild = path.join(baseDir, 'storybook');
   const sameInputs = (): boolean => {
     try {
       return readJson<{ key?: string }>(cacheFile).key === cacheKey.key;
@@ -551,7 +553,7 @@ if (platform === 'web') {
       return false; // none (a cache from before cache.json, or one that was never finished), or unreadable
     }
   };
-  const cached = sameInputs() && fs.existsSync(path.join(baseDir, 'manifest.json')) && (!args.review || fs.existsSync(baseBuild));
+  const cached = sameInputs() && fs.existsSync(path.join(baseDir, 'manifest.json')) && (!args.review || fs.existsSync(cachedBuild));
   if (!args['no-cache'] && cached) {
     step(`Reusing the cached screenshots of ${shortBase} (--no-cache rebuilds them)`);
   } else {
@@ -575,6 +577,7 @@ if (platform === 'web') {
     if (manifest.every((m) => m.file)) fs.writeFileSync(cacheFile, `${JSON.stringify(cacheKey, null, 2)}\n`);
     else console.warn(`Some screenshots of ${shortBase} could not be taken: they are not kept for the next run.`);
   }
+  if (args.review) copyBuild(cachedBuild, baseBuild);
   stopHandling();
 } else {
   // ---- React Native: Expo Go on an iPhone simulator ----
@@ -708,7 +711,6 @@ const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']) ?? 'HEAD';
 const reviewToken = crypto.randomBytes(24).toString('hex');
 // With --review the built Storybooks are served, each at the root of a port of its own (as capture serves
 // them, so that absolute URLs such as /fonts/x.woff2 work), and stories can be used live in the report.
-const baseBuild = path.join(baseDir, 'storybook');
 const liveHead = args.review && platform === 'web' ? await startStatic(headBuild).catch(() => null) : null;
 const liveBase = liveHead && fs.existsSync(baseBuild) ? await startStatic(baseBuild).catch(() => null) : null;
 const live = liveHead && {

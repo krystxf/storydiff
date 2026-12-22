@@ -104,9 +104,21 @@ describe('a review next to other work in the repository', () => {
     const story = page.frameLocator('iframe.layer-after.live').locator('#storybook-root > *').first();
     assert.equal(await story.evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(0, 200, 0)');
     const folder = path.dirname(cli.outDir);
-    assert.ok(fs.existsSync(path.join(folder, 'storybook', 'iframe.html')));
+    assert.ok(fs.existsSync(path.join(folder, 'storybook', 'head', 'iframe.html')));
     cli.child.kill('SIGTERM');
     await cli.exited;
-    assert.equal(fs.existsSync(path.join(folder, 'storybook')), false, 'the copy goes with the review');
+    assert.equal(fs.existsSync(path.join(folder, 'storybook')), false, 'the copies go with the review');
+  });
+
+  it('keeps showing the base when another run takes its screenshots again', async () => {
+    const cli = await start('--review');
+    const html = await (await fetch(cli.url)).text();
+    const base = /"live":\{"head":"[^"]+","base":"([^"]+)"\}/.exec(html)![1];
+    const status = async (): Promise<number> => (await fetch(`${base}/iframe.html`)).status;
+    assert.equal(await status(), 200);
+    ok(sync('--no-cache'));
+    assert.equal(await status(), 200);
+    cli.child.kill('SIGTERM');
+    await cli.exited;
   });
 });
