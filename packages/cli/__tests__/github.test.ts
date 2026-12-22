@@ -22,8 +22,8 @@ import {
   parseApprovals,
   renderComment,
   reportComments,
-  type GhComment,
 } from '../src/evaluate.ts';
+import type { GhComment } from '../src/github.ts';
 import type { CaptureError, Report, ReportItem } from '../src/lib.ts';
 import { FakeGitHub, run } from './github.ts';
 
@@ -494,6 +494,17 @@ describe('evaluate.ts against the API', () => {
     assert.equal(await says(reportOf([item({})])), '');
   });
 
+  it('a status that GitHub answers with a 404 is not set, and not said to be', async () => {
+    const output = path.join(tmp, 'output-404');
+    fs.writeFileSync(output, '');
+    gh.statusError = 404;
+    const res = await evaluate(reportOf([]), { GITHUB_OUTPUT: output }, { ok: false });
+    assert.equal(res.code, 1);
+    assert.match(res.stderr, /POST .*\/statuses\/abcdef1234 -> 404/);
+    assert.doesNotMatch(res.stdout, /status=/);
+    assert.equal(fs.readFileSync(output, 'utf8'), '');
+  });
+
   it('--record-looks leaves a report it cannot read to the check, which sets the status', async () => {
     const { json } = BROKEN_REPORTS[0];
     fs.writeFileSync(reportFile, json);
@@ -565,6 +576,18 @@ describe('evaluate.ts against the API', () => {
       gh.commentsError = 0;
       await evaluate(reportOf([item({})]));
       assert.equal(gh.statuses.at(-1)!.state, 'failure', 'the next run decides again');
+    });
+
+    it('GitHub answers with something that is not a comment', async () => {
+      await approve();
+      gh.comment('dev', 'hello', { updated_at: undefined });
+      await endsAsError(reportOf([item({})]), /GitHub's answer has a comment with a wrong id, body, address or time/);
+    });
+
+    it("GitHub answers with half of a comment's author", async () => {
+      await approve();
+      Object.assign(gh.comment('dev', 'hello'), { user: { login: 'dev' } }); // no type
+      await endsAsError(reportOf([item({})]), /GitHub's answer has a comment whose author has no login or type/);
     });
 
     it('an image has no address', async () => {
@@ -667,6 +690,12 @@ describe('evaluate.ts against the API', () => {
       gh.statuses.map((s) => s.state),
       ['error'],
     );
+  });
+
+  it("skips a comment without a body, which GitHub's schema allows", async () => {
+    gh.comment('dev', '', { body: undefined });
+    await evaluate(reportOf([]));
+    assert.equal(gh.statuses.at(-1)!.state, 'success');
   });
 
   it('counts only the approvals of people with write access, asking once per person', async () => {
