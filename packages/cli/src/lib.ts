@@ -107,6 +107,18 @@ export type CaptureDevice = {
   scale: number;
 };
 
+/** A story (in one theme) whose capture failed on one side or both: it cannot be compared. */
+export type CaptureError = {
+  key: string;
+  id: string;
+  title: string;
+  name: string;
+  theme: string;
+  side: 'base' | 'head' | 'both';
+  /** Why (the head's reason when both failed). */
+  error: string;
+};
+
 export type Report = {
   /** What was captured: a web Storybook in Chromium (also when absent) or React Native stories on a simulator. */
   platform?: 'web' | 'react-native';
@@ -119,6 +131,8 @@ export type Report = {
   /** Why the stories have no accessibility results (a React Native run that could not check them). */
   a11yNote?: string;
   items: ReportItem[];
+  /** Stories that could not be captured, kept out of items and totals (absent when there are none). */
+  errors?: CaptureError[];
   minPixels: number;
   threshold: number;
 };

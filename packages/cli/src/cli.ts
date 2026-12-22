@@ -283,7 +283,7 @@ function capture(staticPath: string, out: string): void {
   if (!fs.existsSync(path.join(out, 'manifest.json'))) {
     fail('Taking screenshots failed (see above).');
   }
-  if (!ok) console.warn('Some stories could not be captured (see above); they are left out of the diff.');
+  if (!ok) console.warn('Some stories could not be captured (see above): the report lists them as errors, not as changes.');
 }
 
 /** Directories named node_modules in the repo, outside other node_modules, relative to `root`. */
@@ -544,6 +544,8 @@ if (!built) fail('Writing the HTML report failed.');
 
 const reportData = JSON.parse(fs.readFileSync(reportJson, 'utf8')) as Report;
 const { totals } = reportData;
+/** Stories that could not be captured on a side: neither changed nor unchanged, and never passed over. */
+const errors = reportData.errors ?? [];
 
 type ReviewOutcome = {
   result: 'approved' | 'rejected' | 'incomplete' | 'not-run';
@@ -625,6 +627,7 @@ function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING
       reportJson,
       totals,
       changes,
+      errors: errors.map(({ key, title, name, theme, side, error }) => ({ key, title, name, theme, side, error })),
       ...(a11y ? { a11y } : {}),
       // Never "0 issues" for a run that checked nothing.
       ...(platform !== 'web' && !a11y ? { accessibility: { checked: false, reason: a11yNote ?? 'No story could be checked.' } } : {}),
@@ -635,7 +638,15 @@ function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING
   if (reviewOpened) focusTerminal({ json: Boolean(args.json), disabled: Boolean(args['no-focus']) });
   process.exit(code);
 }
-console.log(`\n${totals.changed} changed · ${totals.added} added · ${totals.removed} removed · ${totals.unchanged} unchanged`);
+console.log(
+  `\n${totals.changed} changed · ${totals.added} added · ${totals.removed} removed · ${totals.unchanged} unchanged` +
+    (errors.length ? ` · ${errors.length} not captured` : ''),
+);
+if (errors.length) {
+  const where = { base: `on ${shortBase}`, head: 'in your working tree', both: 'on either side' };
+  console.warn(`\n! Not compared: ${errors.length} screenshot${errors.length === 1 ? '' : 's'} could not be taken`);
+  for (const e of errors) console.warn(`  ✗ ${e.title} › ${e.name} [${e.theme}], ${where[e.side]}: ${e.error.split('\n')[0]}`);
+}
 
 function openInBrowser(target: string): void {
   const [cmd, cmdArgs] =
@@ -721,4 +732,5 @@ if (args.review) {
 
 console.log(`Report: ${reportHtml}`);
 if (!args['no-open']) openInBrowser(reportHtml);
-finish(args['fail-on-changes'] && totals.changed > 0 ? 1 : 0);
+// A story that could not be compared may have changed: it fails the check too.
+finish(args['fail-on-changes'] && (totals.changed > 0 || errors.length > 0) ? 1 : 0);

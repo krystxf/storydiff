@@ -20,6 +20,7 @@ import {
   parseArgs,
   minDiffPixelsOf,
   thresholdOf,
+  type CaptureError,
   type ManifestEntry,
   type ReportItem,
   type A11yRule,
@@ -48,12 +49,16 @@ try {
 }
 ensureDir(outDir);
 
-const baseM = readJson<ManifestEntry[]>(path.join(baseDir, 'manifest.json')).filter((m) => m.file);
-const headM = readJson<ManifestEntry[]>(path.join(headDir, 'manifest.json')).filter((m) => m.file);
+const baseAll = readJson<ManifestEntry[]>(path.join(baseDir, 'manifest.json'));
+const headAll = readJson<ManifestEntry[]>(path.join(headDir, 'manifest.json'));
 const key = (m: ManifestEntry): string => `${m.id}__${m.theme}`;
-const baseMap = new Map(baseM.map((m) => [key(m), m]));
-const headMap = new Map(headM.map((m) => [key(m), m]));
-const keys = [...new Set([...baseMap.keys(), ...headMap.keys()])].sort();
+const baseMap = new Map(baseAll.filter((m) => m.file).map((m) => [key(m), m]));
+const headMap = new Map(headAll.filter((m) => m.file).map((m) => [key(m), m]));
+// A capture that failed on either side (a timeout, a crash) says nothing about the story: it is an
+// error of its own, never "added" or "removed" (which would pass a check that fails on changes).
+const baseFailed = new Map(baseAll.filter((m) => !m.file).map((m) => [key(m), m]));
+const headFailed = new Map(headAll.filter((m) => !m.file).map((m) => [key(m), m]));
+const keys = [...new Set([...baseMap.keys(), ...headMap.keys(), ...baseFailed.keys(), ...headFailed.keys()])].sort();
 
 /** Copy a capture's snapshot (if it has one) next to the images, as <key>.<side>.snapshot.json. */
 function copySnapshot(dir: string, m: ManifestEntry | undefined, name: string): string | undefined {
@@ -94,7 +99,23 @@ function a11yOf(b?: ManifestEntry, h?: ManifestEntry): { a11y?: ReportItem['a11y
 }
 
 const items: ReportItem[] = [];
+const errors: CaptureError[] = [];
 for (const k of keys) {
+  const fb = baseFailed.get(k);
+  const fh = headFailed.get(k);
+  if (fb || fh) {
+    const m = (fh ?? fb)!;
+    errors.push({
+      key: storyKey(m.id, m.theme),
+      id: m.id,
+      title: m.title,
+      name: m.name,
+      theme: m.theme,
+      side: fb && fh ? 'both' : fb ? 'base' : 'head',
+      error: m.error || 'not captured',
+    });
+    continue;
+  }
   const b = baseMap.get(k);
   const h = headMap.get(k);
   const meta = (h ?? b)!;
@@ -184,6 +205,16 @@ try {
 } catch {
   // not worth failing the diff for
 }
-const report: Report = { ...captured, totals, ...(a11yTotals && { a11yTotals }), items, minPixels, threshold };
+// errors only when there are some: a report without them keeps the shape it always had.
+const report: Report = {
+  ...captured,
+  totals,
+  ...(a11yTotals && { a11yTotals }),
+  items,
+  ...(errors.length && { errors }),
+  minPixels,
+  threshold,
+};
 fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(report, null, 2));
 console.log('diff totals:', JSON.stringify(totals));
+if (errors.length) console.log(`not captured: ${errors.length} (listed under "errors" in report.json)`);

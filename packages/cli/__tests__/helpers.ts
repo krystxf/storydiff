@@ -39,6 +39,7 @@ export type FixtureStory = {
   dot?: number;
   overflow?: number;
   a11y?: 'img' | 'button';
+  broken?: boolean;
 };
 
 // The components on the base branch…

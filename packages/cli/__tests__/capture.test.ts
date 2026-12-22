@@ -51,3 +51,69 @@ describe('story ids that are not filename-safe', () => {
     assert.ok(report.items.every((i) => i.key === `${safeId(i.id)}__light`));
   });
 });
+
+describe('a story that cannot be captured', () => {
+  const dir = path.join(tmp, 'broken');
+  const ok1: FixtureStory = { id: 'fine--story', title: 'UI/Fine', name: 'Story', width: 100, height: 20, color: '#ff0000' };
+  const flaky: FixtureStory = { id: 'flaky--story', title: 'UI/Flaky', name: 'Story', width: 100, height: 20, color: '#00ff00' };
+  /** Capture `stories` in light as `side`; the exit status is not checked (it is 1 when a story failed). */
+  const captureSide = (side: string, stories: FixtureStory[]): { status: number | null; shots: string } => {
+    buildStorybook(path.join(dir, side), stories);
+    const shots = path.join(dir, `shots-${side}`);
+    const r = script(
+      'capture.ts',
+      ['--static', path.join(dir, side, 'storybook-static'), '--out', shots, '--themes', 'light', '--no-a11y'],
+      dir,
+    );
+    return { status: r.status, shots };
+  };
+  const diff = (base: string, head: string, name: string): Report => {
+    const out = path.join(dir, `out-${name}`);
+    ok(script('diff.ts', ['--base', base, '--head', head, '--out', out], dir));
+    return reportOf(out);
+  };
+
+  it('is recorded with its error, and the others are captured', () => {
+    const { status, shots } = captureSide('broken', [ok1, { ...flaky, broken: true }]);
+    assert.equal(status, 1);
+    const manifest = manifestOf(shots);
+    assert.equal(manifest.find((m) => m.id === 'fine--story')!.file, 'fine--story__light.png');
+    const failed = manifest.find((m) => m.id === 'flaky--story')!;
+    assert.equal(failed.file, null);
+    assert.match(failed.error ?? '', /Content Security Policy/);
+  });
+
+  it('is an error in the report, never an added or removed story', () => {
+    const fine = captureSide('fine', [ok1, flaky]).shots;
+    const broken = path.join(dir, 'shots-broken');
+    for (const [base, head, side] of [
+      [broken, fine, 'base'],
+      [fine, broken, 'head'],
+      [broken, broken, 'both'],
+    ] as const) {
+      const report = diff(base, head, side);
+      assert.deepEqual(report.totals, { changed: 0, added: 0, removed: 0, unchanged: 1 }, side);
+      assert.deepEqual(
+        report.items.map((i) => i.id),
+        ['fine--story'],
+        side,
+      );
+      assert.equal(report.errors?.length, 1, side);
+      const [error] = report.errors;
+      assert.deepEqual(
+        { ...error, error: undefined },
+        {
+          key: 'flaky--story__light',
+          id: 'flaky--story',
+          title: 'UI/Flaky',
+          name: 'Story',
+          theme: 'light',
+          side,
+          error: undefined,
+        },
+      );
+      assert.match(error.error, /Content Security Policy/);
+    }
+    assert.equal(diff(fine, fine, 'none').errors, undefined);
+  });
+});

@@ -72,6 +72,54 @@ describe('storydiff CLI', () => {
     }
   });
 
+  it('prints the result as one JSON object, and nothing else, on stdout with --json', () => {
+    const r = ok(cli('main', '--json'));
+    const lines = r.stdout.trim().split('\n');
+    assert.equal(lines.length, 1, r.stdout);
+    assert.ok(r.stderr.includes(SUMMARY), 'the progress goes to stderr');
+    const json = JSON.parse(lines[0]) as Record<string, unknown> & {
+      totals: unknown;
+      changes: { key: string; status: string; images: Record<string, string | undefined> }[];
+      errors: unknown[];
+      a11y: {
+        stories: number;
+        violations: number;
+        new: number;
+        issues: { key: string; rule: string; isNew: boolean; targets: string[] }[];
+      };
+      review: { result: string };
+    };
+    for (const name of ['version', 'platform', 'base', 'report', 'reportJson', 'totals', 'changes', 'errors', 'a11y', 'review'])
+      assert.ok(name in json, name);
+    assert.equal(json.version, 1);
+    assert.equal(json.platform, 'web');
+    assert.match(String(json.base), /^main@[0-9a-f]{40}$/);
+    assert.ok(fs.existsSync(String(json.report)) && String(json.report).endsWith('storydiff-report.html'));
+    assert.ok(fs.existsSync(String(json.reportJson)));
+    assert.deepEqual(json.totals, { changed: 5, added: 2, removed: 2, unchanged: 5 });
+    assert.deepEqual(json.errors, []);
+    // Every story that is not unchanged, with absolute paths to its images.
+    assert.equal(json.changes.length, 9);
+    const primary = json.changes.find((c) => c.key === 'button--primary__light')!;
+    assert.deepEqual(Object.keys(primary), ['key', 'title', 'name', 'theme', 'status', 'diffPixels', 'ratio', 'images']);
+    assert.equal(primary.status, 'changed');
+    for (const which of ['before', 'after', 'diff']) assert.ok(fs.existsSync(primary.images[which]!), which);
+    assert.deepEqual(
+      [json.a11y.stories, json.a11y.violations, json.a11y.new, json.a11y.issues.length],
+      [6, 6, 4, 8], // the issues list the removed story's too
+    );
+    assert.deepEqual(
+      json.a11y.issues.find((i) => i.key === 'card--default__light'),
+      {
+        ...json.a11y.issues.find((i) => i.key === 'card--default__light'),
+        rule: 'image-alt',
+        isNew: true,
+        targets: ['#a11y-img'],
+      },
+    );
+    assert.equal(json.review.result, 'not-run');
+  });
+
   it('rejects an unknown branch', () => {
     const r = cli('no-such-branch');
     assert.equal(r.status, 1);
@@ -128,6 +176,40 @@ describe('storydiff CLI', () => {
       if (near) assert.ok(r.stderr.includes(`did you mean ${near}?`), r.stderr);
       else assert.doesNotMatch(r.stderr, /did you mean/);
     }
+  });
+});
+
+describe('a story that cannot be captured', () => {
+  const repo = path.join(tmp, 'broken-repo');
+  const app = path.join(repo, 'apps', 'web');
+  const cli = (...args: string[]): Result => script('cli.ts', [...args, '--build-command', 'node build.ts', '--no-open'], app);
+
+  before(() => {
+    fixtureRepo(repo, app);
+    // The card cannot be captured in the working tree; nothing else changed.
+    const stories = BASE.map((s) => (s.id === 'card--default' ? { ...s, broken: true } : s));
+    fs.writeFileSync(path.join(app, 'stories.json'), JSON.stringify(stories, null, 2));
+  });
+
+  it('is reported as not captured, not as removed, and fails --fail-on-changes', () => {
+    const r = cli('HEAD', '--fail-on-changes', '--json');
+    assert.equal(r.status, 1, r.stderr);
+    assert.ok(r.stderr.includes('0 changed · 0 added · 0 removed · 10 unchanged · 2 not captured'), r.stderr);
+    assert.match(r.stderr, /✗ UI\/Card › Default \[light\], in your working tree: .*Content Security Policy/);
+    const json = JSON.parse(r.stdout) as { totals: unknown; errors: { key: string; side: string; error: string }[] };
+    assert.deepEqual(json.totals, { changed: 0, added: 0, removed: 0, unchanged: 10 });
+    assert.deepEqual(
+      json.errors.map((e) => [e.key, e.side]),
+      [
+        ['card--default__dark', 'head'],
+        ['card--default__light', 'head'],
+      ],
+    );
+  });
+
+  it('does not fail without --fail-on-changes', () => {
+    const r = ok(cli('HEAD'));
+    assert.ok(r.stdout.includes('· 2 not captured'), r.stdout);
   });
 });
 
