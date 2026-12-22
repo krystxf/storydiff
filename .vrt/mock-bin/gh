@@ -1,0 +1,18 @@
+#!/usr/bin/env node
+const fs=require('node:fs');
+const args=process.argv.slice(2);
+const statePath=process.env.MOCK_STATE;
+const state=fs.existsSync(statePath)?JSON.parse(fs.readFileSync(statePath)): {comments:[],deleted:[]};
+if(args.includes('--help')) console.log('--attach');
+else if(args[0]==='pr') {
+ const count=args.filter(a=>a==='--attach').length;
+ if(count>50) process.exit(2);
+ const id=state.comments.length+1;
+ state.comments.push({count,body:Array.from({length:count},(_,i)=>`![vrt-${i}](https://github.com/user-attachments/assets/${id}-${i})`).join('\n')});
+ console.log(`https://github.com/test/repo/pull/1#issuecomment-${id}`);
+} else {
+ const id=Number(args.at(-1).split('/').at(-1));
+ if(args.includes('DELETE')) state.deleted.push(id);
+ else console.log(JSON.stringify(state.comments[id-1]));
+}
+fs.writeFileSync(statePath,JSON.stringify(state));

@@ -1,0 +1,30 @@
+{
+  "totals": {
+    "changed": 1,
+    "added": 0,
+    "removed": 0,
+    "unchanged": 0
+  },
+  "items": [
+    {
+      "id": "attachment-smoke-test",
+      "title": "Attachment upload verification",
+      "name": "Synthetic sample",
+      "theme": "light",
+      "key": "sample",
+      "status": "changed",
+      "images": {
+        "before": "before.png",
+        "after": "after.png",
+        "diff": "diff.png"
+      }
+    }
+  ],
+  "minPixels": 20,
+  "threshold": 0.1,
+  "imageUrls": {
+    "before.png": "https://github.com/user-attachments/assets/95970c4f-e0e8-46dc-a7b4-ce323aba173c",
+    "after.png": "https://github.com/user-attachments/assets/3167b2a8-aa30-4968-919e-67acb6cc38be",
+    "diff.png": "https://github.com/user-attachments/assets/3ebb41ab-cc5e-4f76-be78-c59c31d1ae12"
+  }
+}

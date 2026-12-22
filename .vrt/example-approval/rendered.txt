@@ -1,0 +1,147 @@
+<!-- visual-regression-bot -->
+## 🖼️ Visual regression
+
+🔴 **13** changed · 🟢 **2** added · 49 unchanged
+
+✅ All 13 visual changes approved.
+
+### ✅ Changed — approved
+
+<details>
+<summary>✅ <b>UI/Badge › Default · <i>dark</i></b></summary>
+
+| Before | After | Diff |
+| :--: | :--: | :--: |
+| <img src="https://github.com/user-attachments/assets/7dcd55cf-b985-4a0f-b982-f02a718d4cd0" width="260" alt=""> | <img src="https://github.com/user-attachments/assets/0bada668-e6f8-41e8-a686-6360554dd37b" width="260" alt=""> | <img src="https://github.com/user-attachments/assets/e74cf1f3-7424-4eda-9831-830be3d6ae6c" width="260" alt=""> |
+
+</details>
+
+<details>
+<summary>✅ <b>UI/Badge › Default · <i>light</i></b></summary>
+
+| Before | After | Diff |
+| :--: | :--: | :--: |
+| <img src="https://github.com/user-attachments/assets/c82a81b1-df88-4861-a086-11894a9552c5" width="260" alt=""> | <img src="https://github.com/user-attachments/assets/a013ea53-473c-468d-b52f-9097d7481a2f" width="260" alt=""> | <img src="https://github.com/user-attachments/assets/3d86b009-75e1-4caf-b14e-3690edd76613" width="260" alt=""> |
+
+</details>
+
+<details>
+<summary>✅ <b>UI/Badge › Destructive · <i>dark</i></b></summary>
+
+| Before | After | Diff |
+| :--: | :--: | :--: |
+| <img src="https://github.com/user-attachments/assets/34b0c591-9794-47f3-94b7-7f43e2a7d3be" width="260" alt=""> | <img src="https://github.com/user-attachments/assets/d97d7287-badf-480b-9aa6-1dbe7a103335" width="260" alt=""> | <img src="https://github.com/user-attachments/assets/2b3a654e-d2b1-4283-af02-4bfc8c1197ca" width="260" alt=""> |
+
+</details>
+
+<details>
+<summary>✅ <b>UI/Badge › Secondary · <i>dark</i></b></summary>
+
+| Before | After | Diff |
+| :--: | :--: | :--: |
+| <img src="https://github.com/user-attachments/assets/d36d74ee-bc9d-4a14-be37-c21860173ef2" width="260" alt=""> | <img src="https://github.com/user-attachments/assets/fa139f4d-6d65-4f1f-bb37-3873cbbd14b9" width="260" alt=""> | <img src="https://github.com/user-attachments/assets/7c6fd678-ff61-4301-9dc0-c0f3d06d8572" width="260" alt=""> |
+
+</details>
+
+<details>
+<summary>✅ <b>UI/Badge › With Icon · <i>dark</i></b></summary>
+
+| Before | After | Diff |
+| :--: | :--: | :--: |
+| <img src="https://github.com/user-attachments/assets/9c7aa5e8-b48f-40a8-86e8-b7d5690f45ce" width="260" alt=""> | <img src="https://github.com/user-attachments/assets/473f8ead-088e-482f-8a56-b6b2246df35a" width="260" alt=""> | <img src="https://github.com/user-attachments/assets/8bdb9ca2-be98-439d-9ee5-6c582a6dc3d0" width="260" alt=""> |
+
+</details>
+
+<details>
+<summary>✅ <b>UI/Badge › With Icon · <i>light</i></b></summary>
+
+| Before | After | Diff |
+| :--: | :--: | :--: |
+| <img src="https://github.com/user-attachments/assets/c49981e0-d06c-4157-8288-45e91a10eb28" width="260" alt=""> | <img src="https://github.com/user-attachments/assets/88680fd4-913b-4178-a129-fb1d630b9990" width="260" alt=""> | <img src="https://github.com/user-attachments/assets/1dfd05e7-d522-4a18-b851-65f75f03b8c6" width="260" alt=""> |
+
+</details>
+
+<details>
+<summary>✅ <b>UI/Switch › Checked · <i>dark</i></b></summary>
+
+| Before | After | Diff |
+| :--: | :--: | :--: |
+| <img src="https://github.com/user-attachments/assets/495a957f-6a49-4acc-bff6-069d067f50ac" width="260" alt=""> | <img src="https://github.com/user-attachments/assets/ee1ec82d-b498-4cca-ba75-f4d7d580f799" width="260" alt=""> | <img src="https://github.com/user-attachments/assets/6ebb300a-6c0e-4499-85d6-aa771ea77812" width="260" alt=""> |
+
+</details>
+
+<details>
+<summary>✅ <b>UI/Switch › Checked · <i>light</i></b></summary>
+
+| Before | After | Diff |
+| :--: | :--: | :--: |
+| <img src="https://github.com/user-attachments/assets/f7872a10-4694-4c3b-9c2a-23925016e77c" width="260" alt=""> | <img src="https://github.com/user-attachments/assets/420dfb03-a383-44e2-a8a5-df489b7a7218" width="260" alt=""> | <img src="https://github.com/user-attachments/assets/7d49ccbd-8857-4876-8941-0c013823ee3d" width="260" alt=""> |
+
+</details>
+
+<details>
+<summary>✅ <b>UI/Switch › Default · <i>dark</i></b></summary>
+
+| Before | After | Diff |
+| :--: | :--: | :--: |
+| <img src="https://github.com/user-attachments/assets/98bd24cc-1d4b-4fd9-9bd7-dfde89326001" width="260" alt=""> | <img src="https://github.com/user-attachments/assets/c3886e95-a492-4e3b-86ca-e8767259b906" width="260" alt=""> | <img src="https://github.com/user-attachments/assets/44ff9899-ec00-4910-a935-8b833322c1e8" width="260" alt=""> |
+
+</details>
+
+<details>
+<summary>✅ <b>UI/Switch › Disabled Checked · <i>dark</i></b></summary>
+
+| Before | After | Diff |
+| :--: | :--: | :--: |
+| <img src="https://github.com/user-attachments/assets/d8fcc5ad-94d2-41c0-a1c5-aa8d4f8c7335" width="260" alt=""> | <img src="https://github.com/user-attachments/assets/84397ccd-1ab3-44aa-a5d7-1eb44c8ba177" width="260" alt=""> | <img src="https://github.com/user-attachments/assets/d1260aa2-7c8b-4d1a-a5d6-42a6355e8033" width="260" alt=""> |
+
+</details>
+
+<details>
+<summary>✅ <b>UI/Switch › Disabled Checked · <i>light</i></b></summary>
+
+| Before | After | Diff |
+| :--: | :--: | :--: |
+| <img src="https://github.com/user-attachments/assets/64c5074f-c04e-4689-a133-151c8b59e699" width="260" alt=""> | <img src="https://github.com/user-attachments/assets/d8bc48c7-22c2-437a-b6f8-926e017a6d86" width="260" alt=""> | <img src="https://github.com/user-attachments/assets/656aa536-fc19-4357-9c4c-69d1d9b777b8" width="260" alt=""> |
+
+</details>
+
+<details>
+<summary>✅ <b>UI/Switch › Disabled · <i>dark</i></b></summary>
+
+| Before | After | Diff |
+| :--: | :--: | :--: |
+| <img src="https://github.com/user-attachments/assets/519b20f0-6ea5-44c9-b932-57c98edb3780" width="260" alt=""> | <img src="https://github.com/user-attachments/assets/a6843a57-3366-4311-83ca-70a2ae6fd8f2" width="260" alt=""> | <img src="https://github.com/user-attachments/assets/1c986cbc-d7e6-4bce-bd0d-21600f3f2884" width="260" alt=""> |
+
+</details>
+
+<details>
+<summary>✅ <b>UI/Switch › With Label · <i>dark</i></b></summary>
+
+| Before | After | Diff |
+| :--: | :--: | :--: |
+| <img src="https://github.com/user-attachments/assets/bffd2d8f-f78f-4d54-bce9-2fc501b29d2f" width="260" alt=""> | <img src="https://github.com/user-attachments/assets/4ceb9d8f-a2e6-433a-aac5-3ac6bd4d26de" width="260" alt=""> | <img src="https://github.com/user-attachments/assets/ef655778-8c02-4d38-aa53-8606b629ecdb" width="260" alt=""> |
+
+</details>
+
+### 🟢 Added <sub>(won't block)</sub>
+
+<details>
+<summary><b>UI/Button › Pill · <i>dark</i></b> — new story</summary>
+
+<img src="https://github.com/user-attachments/assets/176bc7cf-96b1-423a-acea-35b4cb502617" width="320" alt="">
+
+</details>
+
+<details>
+<summary><b>UI/Button › Pill · <i>light</i></b> — new story</summary>
+
+<img src="https://github.com/user-attachments/assets/31f66de2-4ca5-41bb-9afb-859ec69205bf" width="320" alt="">
+
+</details>
+
+
+<sub>🤖 Visual regression bot · compares against the base branch · updates on every push. Approve with <code>approve changes &lt;Component&gt;</code>.</sub>
+
+---
+status=success · All 13 visual change(s) approved

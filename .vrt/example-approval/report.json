@@ -1,0 +1,775 @@
+{
+  "totals": {
+    "changed": 13,
+    "added": 2,
+    "removed": 0,
+    "unchanged": 49
+  },
+  "items": [
+    {
+      "id": "ui-badge--default",
+      "title": "UI/Badge",
+      "name": "Default",
+      "theme": "dark",
+      "key": "ui-badge--default__dark",
+      "status": "changed",
+      "diffPixels": 108,
+      "ratio": 0.005879790940766551,
+      "sizeChanged": false,
+      "images": {
+        "before": "ui-badge--default__dark.before.png",
+        "after": "ui-badge--default__dark.after.png",
+        "diff": "ui-badge--default__dark.diff.png"
+      }
+    },
+    {
+      "id": "ui-badge--default",
+      "title": "UI/Badge",
+      "name": "Default",
+      "theme": "light",
+      "key": "ui-badge--default__light",
+      "status": "changed",
+      "diffPixels": 112,
+      "ratio": 0.006097560975609756,
+      "sizeChanged": false,
+      "images": {
+        "before": "ui-badge--default__light.before.png",
+        "after": "ui-badge--default__light.after.png",
+        "diff": "ui-badge--default__light.diff.png"
+      }
+    },
+    {
+      "id": "ui-badge--destructive",
+      "title": "UI/Badge",
+      "name": "Destructive",
+      "theme": "dark",
+      "key": "ui-badge--destructive__dark",
+      "status": "changed",
+      "diffPixels": 114,
+      "ratio": 0.006206445993031359,
+      "sizeChanged": false,
+      "images": {
+        "before": "ui-badge--destructive__dark.before.png",
+        "after": "ui-badge--destructive__dark.after.png",
+        "diff": "ui-badge--destructive__dark.diff.png"
+      }
+    },
+    {
+      "id": "ui-badge--destructive",
+      "title": "UI/Badge",
+      "name": "Destructive",
+      "theme": "light",
+      "key": "ui-badge--destructive__light",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-badge--outline",
+      "title": "UI/Badge",
+      "name": "Outline",
+      "theme": "dark",
+      "key": "ui-badge--outline__dark",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-badge--outline",
+      "title": "UI/Badge",
+      "name": "Outline",
+      "theme": "light",
+      "key": "ui-badge--outline__light",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-badge--secondary",
+      "title": "UI/Badge",
+      "name": "Secondary",
+      "theme": "dark",
+      "key": "ui-badge--secondary__dark",
+      "status": "changed",
+      "diffPixels": 116,
+      "ratio": 0.006315331010452962,
+      "sizeChanged": false,
+      "images": {
+        "before": "ui-badge--secondary__dark.before.png",
+        "after": "ui-badge--secondary__dark.after.png",
+        "diff": "ui-badge--secondary__dark.diff.png"
+      }
+    },
+    {
+      "id": "ui-badge--secondary",
+      "title": "UI/Badge",
+      "name": "Secondary",
+      "theme": "light",
+      "key": "ui-badge--secondary__light",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-badge--with-icon",
+      "title": "UI/Badge",
+      "name": "With Icon",
+      "theme": "dark",
+      "key": "ui-badge--with-icon__dark",
+      "status": "changed",
+      "diffPixels": 108,
+      "ratio": 0.004548517520215634,
+      "sizeChanged": false,
+      "images": {
+        "before": "ui-badge--with-icon__dark.before.png",
+        "after": "ui-badge--with-icon__dark.after.png",
+        "diff": "ui-badge--with-icon__dark.diff.png"
+      }
+    },
+    {
+      "id": "ui-badge--with-icon",
+      "title": "UI/Badge",
+      "name": "With Icon",
+      "theme": "light",
+      "key": "ui-badge--with-icon__light",
+      "status": "changed",
+      "diffPixels": 112,
+      "ratio": 0.0047169811320754715,
+      "sizeChanged": false,
+      "images": {
+        "before": "ui-badge--with-icon__light.before.png",
+        "after": "ui-badge--with-icon__light.after.png",
+        "diff": "ui-badge--with-icon__light.diff.png"
+      }
+    },
+    {
+      "id": "ui-button--default",
+      "title": "UI/Button",
+      "name": "Default",
+      "theme": "dark",
+      "key": "ui-button--default__dark",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-button--default",
+      "title": "UI/Button",
+      "name": "Default",
+      "theme": "light",
+      "key": "ui-button--default__light",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-button--destructive",
+      "title": "UI/Button",
+      "name": "Destructive",
+      "theme": "dark",
+      "key": "ui-button--destructive__dark",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-button--destructive",
+      "title": "UI/Button",
+      "name": "Destructive",
+      "theme": "light",
+      "key": "ui-button--destructive__light",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-button--disabled",
+      "title": "UI/Button",
+      "name": "Disabled",
+      "theme": "dark",
+      "key": "ui-button--disabled__dark",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-button--disabled",
+      "title": "UI/Button",
+      "name": "Disabled",
+      "theme": "light",
+      "key": "ui-button--disabled__light",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-button--ghost",
+      "title": "UI/Button",
+      "name": "Ghost",
+      "theme": "dark",
+      "key": "ui-button--ghost__dark",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-button--ghost",
+      "title": "UI/Button",
+      "name": "Ghost",
+      "theme": "light",
+      "key": "ui-button--ghost__light",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-button--icon-only",
+      "title": "UI/Button",
+      "name": "Icon Only",
+      "theme": "dark",
+      "key": "ui-button--icon-only__dark",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-button--icon-only",
+      "title": "UI/Button",
+      "name": "Icon Only",
+      "theme": "light",
+      "key": "ui-button--icon-only__light",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-button--link",
+      "title": "UI/Button",
+      "name": "Link",
+      "theme": "dark",
+      "key": "ui-button--link__dark",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-button--link",
+      "title": "UI/Button",
+      "name": "Link",
+      "theme": "light",
+      "key": "ui-button--link__light",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-button--outline",
+      "title": "UI/Button",
+      "name": "Outline",
+      "theme": "dark",
+      "key": "ui-button--outline__dark",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-button--outline",
+      "title": "UI/Button",
+      "name": "Outline",
+      "theme": "light",
+      "key": "ui-button--outline__light",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-button--pill",
+      "title": "UI/Button",
+      "name": "Pill",
+      "theme": "dark",
+      "key": "ui-button--pill__dark",
+      "status": "added",
+      "images": {
+        "after": "ui-button--pill__dark.after.png"
+      }
+    },
+    {
+      "id": "ui-button--pill",
+      "title": "UI/Button",
+      "name": "Pill",
+      "theme": "light",
+      "key": "ui-button--pill__light",
+      "status": "added",
+      "images": {
+        "after": "ui-button--pill__light.after.png"
+      }
+    },
+    {
+      "id": "ui-button--secondary",
+      "title": "UI/Button",
+      "name": "Secondary",
+      "theme": "dark",
+      "key": "ui-button--secondary__dark",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-button--secondary",
+      "title": "UI/Button",
+      "name": "Secondary",
+      "theme": "light",
+      "key": "ui-button--secondary__light",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-button--sizes",
+      "title": "UI/Button",
+      "name": "Sizes",
+      "theme": "dark",
+      "key": "ui-button--sizes__dark",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-button--sizes",
+      "title": "UI/Button",
+      "name": "Sizes",
+      "theme": "light",
+      "key": "ui-button--sizes__light",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-button--with-icon",
+      "title": "UI/Button",
+      "name": "With Icon",
+      "theme": "dark",
+      "key": "ui-button--with-icon__dark",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-button--with-icon",
+      "title": "UI/Button",
+      "name": "With Icon",
+      "theme": "light",
+      "key": "ui-button--with-icon__light",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-card--default",
+      "title": "UI/Card",
+      "name": "Default",
+      "theme": "dark",
+      "key": "ui-card--default__dark",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-card--default",
+      "title": "UI/Card",
+      "name": "Default",
+      "theme": "light",
+      "key": "ui-card--default__light",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-card--simple",
+      "title": "UI/Card",
+      "name": "Simple",
+      "theme": "dark",
+      "key": "ui-card--simple__dark",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-card--simple",
+      "title": "UI/Card",
+      "name": "Simple",
+      "theme": "light",
+      "key": "ui-card--simple__light",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-card--small",
+      "title": "UI/Card",
+      "name": "Small",
+      "theme": "dark",
+      "key": "ui-card--small__dark",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-card--small",
+      "title": "UI/Card",
+      "name": "Small",
+      "theme": "light",
+      "key": "ui-card--small__light",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-dialog--confirmation",
+      "title": "UI/Dialog",
+      "name": "Confirmation",
+      "theme": "dark",
+      "key": "ui-dialog--confirmation__dark",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-dialog--confirmation",
+      "title": "UI/Dialog",
+      "name": "Confirmation",
+      "theme": "light",
+      "key": "ui-dialog--confirmation__light",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-dialog--default",
+      "title": "UI/Dialog",
+      "name": "Default",
+      "theme": "dark",
+      "key": "ui-dialog--default__dark",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-dialog--default",
+      "title": "UI/Dialog",
+      "name": "Default",
+      "theme": "light",
+      "key": "ui-dialog--default__light",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-input--default",
+      "title": "UI/Input",
+      "name": "Default",
+      "theme": "dark",
+      "key": "ui-input--default__dark",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-input--default",
+      "title": "UI/Input",
+      "name": "Default",
+      "theme": "light",
+      "key": "ui-input--default__light",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-input--disabled",
+      "title": "UI/Input",
+      "name": "Disabled",
+      "theme": "dark",
+      "key": "ui-input--disabled__dark",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-input--disabled",
+      "title": "UI/Input",
+      "name": "Disabled",
+      "theme": "light",
+      "key": "ui-input--disabled__light",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-input--invalid",
+      "title": "UI/Input",
+      "name": "Invalid",
+      "theme": "dark",
+      "key": "ui-input--invalid__dark",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-input--invalid",
+      "title": "UI/Input",
+      "name": "Invalid",
+      "theme": "light",
+      "key": "ui-input--invalid__light",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-input--password",
+      "title": "UI/Input",
+      "name": "Password",
+      "theme": "dark",
+      "key": "ui-input--password__dark",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-input--password",
+      "title": "UI/Input",
+      "name": "Password",
+      "theme": "light",
+      "key": "ui-input--password__light",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-input--with-label",
+      "title": "UI/Input",
+      "name": "With Label",
+      "theme": "dark",
+      "key": "ui-input--with-label__dark",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-input--with-label",
+      "title": "UI/Input",
+      "name": "With Label",
+      "theme": "light",
+      "key": "ui-input--with-label__light",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-switch--checked",
+      "title": "UI/Switch",
+      "name": "Checked",
+      "theme": "dark",
+      "key": "ui-switch--checked__dark",
+      "status": "changed",
+      "diffPixels": 49,
+      "ratio": 0.0033001077586206897,
+      "sizeChanged": false,
+      "images": {
+        "before": "ui-switch--checked__dark.before.png",
+        "after": "ui-switch--checked__dark.after.png",
+        "diff": "ui-switch--checked__dark.diff.png"
+      }
+    },
+    {
+      "id": "ui-switch--checked",
+      "title": "UI/Switch",
+      "name": "Checked",
+      "theme": "light",
+      "key": "ui-switch--checked__light",
+      "status": "changed",
+      "diffPixels": 50,
+      "ratio": 0.003367456896551724,
+      "sizeChanged": false,
+      "images": {
+        "before": "ui-switch--checked__light.before.png",
+        "after": "ui-switch--checked__light.after.png",
+        "diff": "ui-switch--checked__light.diff.png"
+      }
+    },
+    {
+      "id": "ui-switch--default",
+      "title": "UI/Switch",
+      "name": "Default",
+      "theme": "dark",
+      "key": "ui-switch--default__dark",
+      "status": "changed",
+      "diffPixels": 37,
+      "ratio": 0.002491918103448276,
+      "sizeChanged": false,
+      "images": {
+        "before": "ui-switch--default__dark.before.png",
+        "after": "ui-switch--default__dark.after.png",
+        "diff": "ui-switch--default__dark.diff.png"
+      }
+    },
+    {
+      "id": "ui-switch--default",
+      "title": "UI/Switch",
+      "name": "Default",
+      "theme": "light",
+      "key": "ui-switch--default__light",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-switch--disabled-checked",
+      "title": "UI/Switch",
+      "name": "Disabled Checked",
+      "theme": "dark",
+      "key": "ui-switch--disabled-checked__dark",
+      "status": "changed",
+      "diffPixels": 44,
+      "ratio": 0.002963362068965517,
+      "sizeChanged": false,
+      "images": {
+        "before": "ui-switch--disabled-checked__dark.before.png",
+        "after": "ui-switch--disabled-checked__dark.after.png",
+        "diff": "ui-switch--disabled-checked__dark.diff.png"
+      }
+    },
+    {
+      "id": "ui-switch--disabled-checked",
+      "title": "UI/Switch",
+      "name": "Disabled Checked",
+      "theme": "light",
+      "key": "ui-switch--disabled-checked__light",
+      "status": "changed",
+      "diffPixels": 47,
+      "ratio": 0.0031654094827586205,
+      "sizeChanged": false,
+      "images": {
+        "before": "ui-switch--disabled-checked__light.before.png",
+        "after": "ui-switch--disabled-checked__light.after.png",
+        "diff": "ui-switch--disabled-checked__light.diff.png"
+      }
+    },
+    {
+      "id": "ui-switch--disabled",
+      "title": "UI/Switch",
+      "name": "Disabled",
+      "theme": "dark",
+      "key": "ui-switch--disabled__dark",
+      "status": "changed",
+      "diffPixels": 30,
+      "ratio": 0.0020204741379310346,
+      "sizeChanged": false,
+      "images": {
+        "before": "ui-switch--disabled__dark.before.png",
+        "after": "ui-switch--disabled__dark.after.png",
+        "diff": "ui-switch--disabled__dark.diff.png"
+      }
+    },
+    {
+      "id": "ui-switch--disabled",
+      "title": "UI/Switch",
+      "name": "Disabled",
+      "theme": "light",
+      "key": "ui-switch--disabled__light",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-switch--small",
+      "title": "UI/Switch",
+      "name": "Small",
+      "theme": "dark",
+      "key": "ui-switch--small__dark",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-switch--small",
+      "title": "UI/Switch",
+      "name": "Small",
+      "theme": "light",
+      "key": "ui-switch--small__light",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    },
+    {
+      "id": "ui-switch--with-label",
+      "title": "UI/Switch",
+      "name": "With Label",
+      "theme": "dark",
+      "key": "ui-switch--with-label__dark",
+      "status": "changed",
+      "diffPixels": 40,
+      "ratio": 0.001232741617357002,
+      "sizeChanged": false,
+      "images": {
+        "before": "ui-switch--with-label__dark.before.png",
+        "after": "ui-switch--with-label__dark.after.png",
+        "diff": "ui-switch--with-label__dark.diff.png"
+      }
+    },
+    {
+      "id": "ui-switch--with-label",
+      "title": "UI/Switch",
+      "name": "With Label",
+      "theme": "light",
+      "key": "ui-switch--with-label__light",
+      "status": "unchanged",
+      "diffPixels": 0,
+      "ratio": 0
+    }
+  ],
+  "minPixels": 20,
+  "threshold": 0.1,
+  "imageUrls": {
+    "ui-badge--default__dark.before.png": "https://github.com/user-attachments/assets/7dcd55cf-b985-4a0f-b982-f02a718d4cd0",
+    "ui-badge--default__dark.after.png": "https://github.com/user-attachments/assets/0bada668-e6f8-41e8-a686-6360554dd37b",
+    "ui-badge--default__dark.diff.png": "https://github.com/user-attachments/assets/e74cf1f3-7424-4eda-9831-830be3d6ae6c",
+    "ui-badge--default__light.before.png": "https://github.com/user-attachments/assets/c82a81b1-df88-4861-a086-11894a9552c5",
+    "ui-badge--default__light.after.png": "https://github.com/user-attachments/assets/a013ea53-473c-468d-b52f-9097d7481a2f",
+    "ui-badge--default__light.diff.png": "https://github.com/user-attachments/assets/3d86b009-75e1-4caf-b14e-3690edd76613",
+    "ui-badge--destructive__dark.before.png": "https://github.com/user-attachments/assets/34b0c591-9794-47f3-94b7-7f43e2a7d3be",
+    "ui-badge--destructive__dark.after.png": "https://github.com/user-attachments/assets/d97d7287-badf-480b-9aa6-1dbe7a103335",
+    "ui-badge--destructive__dark.diff.png": "https://github.com/user-attachments/assets/2b3a654e-d2b1-4283-af02-4bfc8c1197ca",
+    "ui-badge--secondary__dark.before.png": "https://github.com/user-attachments/assets/d36d74ee-bc9d-4a14-be37-c21860173ef2",
+    "ui-badge--secondary__dark.after.png": "https://github.com/user-attachments/assets/fa139f4d-6d65-4f1f-bb37-3873cbbd14b9",
+    "ui-badge--secondary__dark.diff.png": "https://github.com/user-attachments/assets/7c6fd678-ff61-4301-9dc0-c0f3d06d8572",
+    "ui-badge--with-icon__dark.before.png": "https://github.com/user-attachments/assets/9c7aa5e8-b48f-40a8-86e8-b7d5690f45ce",
+    "ui-badge--with-icon__dark.after.png": "https://github.com/user-attachments/assets/473f8ead-088e-482f-8a56-b6b2246df35a",
+    "ui-badge--with-icon__dark.diff.png": "https://github.com/user-attachments/assets/8bdb9ca2-be98-439d-9ee5-6c582a6dc3d0",
+    "ui-badge--with-icon__light.before.png": "https://github.com/user-attachments/assets/c49981e0-d06c-4157-8288-45e91a10eb28",
+    "ui-badge--with-icon__light.after.png": "https://github.com/user-attachments/assets/88680fd4-913b-4178-a129-fb1d630b9990",
+    "ui-badge--with-icon__light.diff.png": "https://github.com/user-attachments/assets/1dfd05e7-d522-4a18-b851-65f75f03b8c6",
+    "ui-button--pill__dark.after.png": "https://github.com/user-attachments/assets/176bc7cf-96b1-423a-acea-35b4cb502617",
+    "ui-button--pill__light.after.png": "https://github.com/user-attachments/assets/31f66de2-4ca5-41bb-9afb-859ec69205bf",
+    "ui-switch--checked__dark.before.png": "https://github.com/user-attachments/assets/495a957f-6a49-4acc-bff6-069d067f50ac",
+    "ui-switch--checked__dark.after.png": "https://github.com/user-attachments/assets/ee1ec82d-b498-4cca-ba75-f4d7d580f799",
+    "ui-switch--checked__dark.diff.png": "https://github.com/user-attachments/assets/6ebb300a-6c0e-4499-85d6-aa771ea77812",
+    "ui-switch--checked__light.before.png": "https://github.com/user-attachments/assets/f7872a10-4694-4c3b-9c2a-23925016e77c",
+    "ui-switch--checked__light.after.png": "https://github.com/user-attachments/assets/420dfb03-a383-44e2-a8a5-df489b7a7218",
+    "ui-switch--checked__light.diff.png": "https://github.com/user-attachments/assets/7d49ccbd-8857-4876-8941-0c013823ee3d",
+    "ui-switch--default__dark.before.png": "https://github.com/user-attachments/assets/98bd24cc-1d4b-4fd9-9bd7-dfde89326001",
+    "ui-switch--default__dark.after.png": "https://github.com/user-attachments/assets/c3886e95-a492-4e3b-86ca-e8767259b906",
+    "ui-switch--default__dark.diff.png": "https://github.com/user-attachments/assets/44ff9899-ec00-4910-a935-8b833322c1e8",
+    "ui-switch--disabled-checked__dark.before.png": "https://github.com/user-attachments/assets/d8fcc5ad-94d2-41c0-a1c5-aa8d4f8c7335",
+    "ui-switch--disabled-checked__dark.after.png": "https://github.com/user-attachments/assets/84397ccd-1ab3-44aa-a5d7-1eb44c8ba177",
+    "ui-switch--disabled-checked__dark.diff.png": "https://github.com/user-attachments/assets/d1260aa2-7c8b-4d1a-a5d6-42a6355e8033",
+    "ui-switch--disabled-checked__light.before.png": "https://github.com/user-attachments/assets/64c5074f-c04e-4689-a133-151c8b59e699",
+    "ui-switch--disabled-checked__light.after.png": "https://github.com/user-attachments/assets/d8bc48c7-22c2-437a-b6f8-926e017a6d86",
+    "ui-switch--disabled-checked__light.diff.png": "https://github.com/user-attachments/assets/656aa536-fc19-4357-9c4c-69d1d9b777b8",
+    "ui-switch--disabled__dark.before.png": "https://github.com/user-attachments/assets/519b20f0-6ea5-44c9-b932-57c98edb3780",
+    "ui-switch--disabled__dark.after.png": "https://github.com/user-attachments/assets/a6843a57-3366-4311-83ca-70a2ae6fd8f2",
+    "ui-switch--disabled__dark.diff.png": "https://github.com/user-attachments/assets/1c986cbc-d7e6-4bce-bd0d-21600f3f2884",
+    "ui-switch--with-label__dark.before.png": "https://github.com/user-attachments/assets/bffd2d8f-f78f-4d54-bce9-2fc501b29d2f",
+    "ui-switch--with-label__dark.after.png": "https://github.com/user-attachments/assets/4ceb9d8f-a2e6-433a-aac5-3ac6bd4d26de",
+    "ui-switch--with-label__dark.diff.png": "https://github.com/user-attachments/assets/ef655778-8c02-4d38-aa53-8606b629ecdb"
+  }
+}

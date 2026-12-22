@@ -1,0 +1,3 @@
+Uploading visual regression images…
+
+![vrt-0](/Users/krystof/code/personal/storybook-vrt/.vrt/batch-test/image-50.png)
