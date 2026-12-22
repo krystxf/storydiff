@@ -362,7 +362,7 @@ async function capture(staticPath: string, out: string): Promise<void> {
   if (!fs.existsSync(path.join(out, 'manifest.json'))) {
     fail('Taking screenshots failed (see above).');
   }
-  if (!ok) console.warn('Some stories could not be captured (see above): the report lists them as errors, not as changes.');
+  if (!ok) console.warn('Some stories could not be captured (see above): they are not compared, and are listed again below the totals.');
 }
 
 // ---- resolve what to compare ----
@@ -583,7 +583,7 @@ if (platform === 'web') {
     });
     const manifest = path.join(out, 'manifest.json');
     if (!fs.existsSync(manifest)) fail(nativeCaptureFailure(out, what));
-    if (!ok) console.warn('Some stories could not be captured (see above): the report lists them as errors.');
+    if (!ok) console.warn('Some stories could not be captured (see above): they are not compared, and are listed again below the totals.');
     const entries = JSON.parse(fs.readFileSync(manifest, 'utf8')) as ManifestEntry[];
     return { entries, complete: completeCapture({ exitedOk: ok, manifest: entries }) };
   };

@@ -392,11 +392,18 @@ describe('storydiff on a fake simulator', { concurrency: true, skip: process.pla
     });
   }
 
-  it('lists the stories it could not capture as errors, and says so', async () => {
+  it('says that the stories it could not capture are not compared, and lists them', async () => {
     const r = await storydiff(await project({ goneAt: stories[1].id }), ['--json', '--fail-on-changes']);
     assert.equal(r.status, 1, log(r));
-    assert.match(r.stderr, /Some stories could not be captured \(see above\): the report lists them as errors\.\n/);
+    assert.match(
+      r.stderr,
+      /Some stories could not be captured \(see above\): they are not compared, and are listed again below the totals\.\n/,
+    );
+    assert.match(r.stderr, /· 1 not captured\n\n! Not compared: 1 screenshot could not be taken\n {2}✗ Button › Primary \[light\]/);
     const { errors } = JSON.parse(r.stdout) as { errors: { key: string }[] };
-    assert.deepEqual([...new Set(errors.map((e) => e.key))], [`${stories[1].id}__light`]);
+    assert.deepEqual(
+      errors.map((e) => e.key),
+      [`${stories[1].id}__light`],
+    );
   });
 });

@@ -252,6 +252,7 @@ describe('a story that cannot be captured', () => {
     const r = cli('HEAD', '--fail-on-changes', '--json');
     assert.equal(r.status, 1, r.stderr);
     assert.ok(r.stderr.includes('0 changed · 0 added · 0 removed · 10 unchanged · 2 not captured'), r.stderr);
+    assert.match(r.stderr, /could not be captured \(see above\): they are not compared, and are listed again below the totals\.\n/);
     assert.match(r.stderr, /✗ UI\/Card › Default \[light\], in your working tree: .*Content Security Policy/);
     const json: { totals: unknown; errors: { key: string; side: string; error: string }[] } = JSON.parse(r.stdout);
     assert.deepEqual(json.totals, { changed: 0, added: 0, removed: 0, unchanged: 10 });
