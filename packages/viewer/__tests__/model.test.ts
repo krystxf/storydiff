@@ -3,7 +3,17 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { createModel, getFolders, getStoryId, getToReview, getVariants, getWorst, type Item, type ReportData } from '../src/lib/model.ts';
+import {
+  createModel,
+  getFolders,
+  getIssueCount,
+  getStoryId,
+  getToReview,
+  getVariants,
+  getWorst,
+  type Item,
+  type ReportData,
+} from '../src/lib/model.ts';
 
 const capture = (name: string, theme: string, status: Item['status'], extra: Partial<Item> = {}): Item => ({
   key: `ui-${name.toLowerCase()}__${theme}`,
@@ -33,6 +43,20 @@ describe('the model', () => {
     assert.deepEqual(getFolders('UI/ Forms /Input'), ['UI', 'Forms', 'Input']);
     assert.deepEqual(getFolders(''), ['Stories']);
     assert.equal(getStoryId(capture('Primary', 'dark', 'changed')), 'ui-primary');
+  });
+
+  it('counts every element of a rule, also the ones it does not list', () => {
+    const rule = (nodes: number, all?: number) => ({
+      id: 'r',
+      impact: null,
+      help: '',
+      helpUrl: '',
+      nodes: Array.from({ length: nodes }, (_, i) => ({ target: [`${i}`], html: '', failureSummary: '' })),
+      ...(all && { allTargets: Array.from({ length: all }, (_, i) => `${i}`) }),
+    });
+    const a11y = { violations: [rule(20, 25), rule(2)], incomplete: [], newViolations: [], newNodes: 0 };
+    assert.equal(getIssueCount(capture('Primary', 'dark', 'unchanged', { a11y })), 27);
+    assert.equal(getIssueCount(capture('Primary', 'dark', 'unchanged')), 0);
   });
 
   it('orders what to look at first, and keeps unchanged stories without a snapshot as text', () => {

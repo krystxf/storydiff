@@ -40,7 +40,12 @@ export type A11yRule = {
   help: string;
   helpUrl: string;
   nodes: A11yNode[];
+  /** A React Native rule with more elements than `nodes` lists (20): the target of every one (`target[0]`). */
+  allTargets?: string[];
 };
+
+/** The target of every element that a rule found: `nodes` holds the first 20 only, and allTargets all of them when there are more. */
+export const elementTargets = (rule: A11yRule): A11yNode['target'][] => rule.allTargets?.map((t) => [t]) ?? rule.nodes.map((n) => n.target);
 
 export type A11yResults = {
   violations: A11yRule[];
@@ -90,6 +95,23 @@ export type ReportItem = {
     newNodes: number;
   };
 } & Story;
+
+/** The accessibility issues of a report as `--json` lists them: one per rule of a story and theme, with every element. */
+export const a11yIssues = (items: readonly ReportItem[]) =>
+  items.flatMap((i) =>
+    (i.a11y?.violations ?? []).map((r) => ({
+      key: i.key,
+      title: i.title,
+      name: i.name,
+      theme: i.theme,
+      rule: r.id,
+      impact: r.impact,
+      help: r.help,
+      helpUrl: r.helpUrl,
+      isNew: i.a11y!.newViolations.includes(r.id),
+      targets: elementTargets(r).map((target) => target.map((t) => (Array.isArray(t) ? t.join(' ') : t)).join(' >> ')),
+    })),
+  );
 
 export type A11yTotals = {
   /** Stories (a story and theme each) with at least one violation. */
