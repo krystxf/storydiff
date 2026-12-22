@@ -9,7 +9,7 @@ import { cn } from './cn.ts';
 
 // NOTE: text-button and icon-button have no style: the report's stylesheet restyles the buttons by these names. They go
 // when it is converted to utilities.
-const buttonVariants = cva('', {
+export const buttonVariants = cva('', {
   variants: {
     /** primary: the one thing to do; secondary: the others; surface: a tool, quieter than both. */
     variant: {

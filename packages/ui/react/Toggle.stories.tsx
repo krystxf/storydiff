@@ -6,8 +6,7 @@ import { Toggle } from './Toggle.tsx';
 const meta = {
   title: 'UI/Toggle',
   component: Toggle,
-  // Its look comes from the caller; this is the one the report gives it.
-  args: { className: 'icon-button', 'aria-label': 'Accessibility issues', children: <A11yIcon /> },
+  args: { 'aria-label': 'Accessibility issues', children: <A11yIcon /> },
 } satisfies Meta<typeof Toggle>;
 export default meta;
 

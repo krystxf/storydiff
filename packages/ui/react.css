@@ -36,51 +36,6 @@
     }
   }
 
-  /* Icon buttons rest as rounded squares, round off under the pointer and tighten when pressed. */
-  .icon-button {
-    display: inline-grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    padding: 0;
-    border: 0;
-    border-radius: 14px;
-    background: var(--surface-high);
-  }
-  .icon-button svg {
-    width: 20px;
-    height: 20px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.8;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-  .icon-button:hover:not(:disabled, [aria-disabled="true"]) {
-    border-radius: 22px;
-    background: var(--surface-highest);
-  }
-  .icon-button:active:not(:disabled, [aria-disabled="true"]) {
-    border-radius: 8px;
-  }
-  /* aria-disabled: off, but it keeps the focus (a zoom button at its limit). */
-  .icon-button:disabled,
-  .icon-button[aria-disabled="true"] {
-    opacity: 0.38;
-    cursor: default;
-  }
-  .icon-button[aria-pressed="true"] {
-    border-radius: 22px;
-    background: var(--primary);
-    color: var(--on-primary);
-  }
-  /* A pressed button stays filled under the pointer: the plain hover above would swap its fill. */
-  .icon-button[aria-pressed="true"]:hover:not(:disabled) {
-    background: color-mix(in oklch, var(--primary) 88%, var(--on-primary));
-  }
-  .icon-button[aria-pressed="true"]:active:not(:disabled) {
-    border-radius: 8px;
-  }
   /* A key chip in the report's controls. */
   .kbd {
     font: 500 11px/1 var(--mono);
@@ -88,12 +43,6 @@
     border-radius: 6px;
     color: var(--on-surface-variant);
     background: var(--surface-highest);
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    .icon-button {
-      @apply transition-pill;
-    }
   }
 
   /* The command menu's inside: react/Command.tsx styles the surface with utilities. An item is a .shape, a
