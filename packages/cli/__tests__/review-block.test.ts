@@ -148,6 +148,8 @@ describe('read', () => {
 
   const around: [what: string, body: string][] = [
     ['after an inline ```x```', `\`\`\`x\`\`\`\n${text}`],
+    ['after a fence with an indented one in it', `~~~md\n  \`\`\`\n~~~\n${text}`],
+    ['before a list with a fence', `${text}\n\n- a\n\n  ~~~\n  x\n  ~~~`.trim()],
     ['after a fence indented by four spaces, which is none', `    ~~~md\n${text}`],
     ['after a closing fence with spaces and tabs', `~~~\n~~~ \t\n${text}`],
     ['after a byte-order mark', `\ufeff${text}`],
@@ -216,9 +218,12 @@ describe('read', () => {
     ['two blocks', `${text}\n${text}`, /more than one/],
     ['a block and a loose one', `${text}\n${first}`, /more than one/],
     ['no fence', text.replaceAll('```yaml', '').replaceAll('```', ''), /not in a/],
-    ['a block after a list with a fence', `- ~~~md\n  x\n  ~~~\n\n${text}`, /an earlier fence.* is still open/],
+    ['a block after a list with a fence', `- ~~~md\n  x\n  ~~~\n\n${text}`, /an earlier fence/],
     ['a block in a fence after a byte-order mark', `\ufeff~~~\n${text}\n~~~`, /an earlier fence/],
-    ['a block in an open fence', `~~~\n${text}`, /an earlier fence.* is still open/],
+    ['a block after a list whose fence ends with it', `- a\n\n  ~~~\n~~~\n${text}\n~~~`, /an earlier fence/],
+    ['the same with backticks', `- a\n\n  \`\`\`\`\n\`\`\`\`\n${text}\n\`\`\`\``, /an earlier fence/],
+    ['a block after a closed fence in a list', `- a\n\n   ~~~js\n   x\n   ~~~\n\n${text}`, /an earlier fence/],
+    ['a block in an open fence', `~~~\n${text}`, /an earlier fence/],
     ['a fence without a language', text.replace('```yaml', '```'), /does not start/],
     ['a yml fence', text.replace('```yaml', '```yml'), /does not start/],
     ['a YAML fence', text.replace('```yaml', '```YAML'), /does not start/],

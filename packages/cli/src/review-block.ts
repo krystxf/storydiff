@@ -99,12 +99,13 @@ export function write({ commit, stories }: ReviewBlock): string {
  */
 const HTML = /<[a-z/!?]/i;
 
-type Fence = { open: string; lines: string[]; close: string | undefined; isAfterHtml: boolean };
+type Fence = { open: string; lines: string[]; close: string | undefined; isAfterHtml: boolean; isAfterIndented: boolean };
 
 /**
  * The fenced code blocks of a comment and the lines outside them, by CommonMark's rules, which GitHub
- * follows; it drops a byte-order mark at the start. One difference is left: fences inside a list or a quote are not looked for. A block in a
- * quote is somebody else's, and one that is indented in a list is refused.
+ * follows; it drops a byte-order mark at the start. Lists and quotes are not looked for: a
+ * block in a quote is somebody else's. A fence in a list can end where the list does, so after an indented
+ * fence nobody can say here what the next one is.
  */
 function fencesOf(body: string): { fences: Fence[]; outside: string[] } {
   const fences: Fence[] = [];
@@ -113,6 +114,7 @@ function fencesOf(body: string): { fences: Fence[]; outside: string[] } {
   let marker = '';
   // Also HTML that seems to be in a fence: one in a list can end earlier than it looks.
   let isAfterHtml = false;
+  let isAfterIndented = false;
   for (const line of body.replace(/^\ufeff/, '').split(/\r\n|\r|\n/)) {
     const [, run = '', rest = ''] = /^ {0,3}(`{3,}|~{3,})(.*)$/s.exec(line) ?? [];
     if (current) {
@@ -122,8 +124,9 @@ function fencesOf(body: string): { fences: Fence[]; outside: string[] } {
       } else current.lines.push(line);
     } else if (run && !(run.startsWith('`') && rest.includes('`'))) {
       marker = run;
-      current = { open: line, lines: [], close: undefined, isAfterHtml };
+      current = { open: line, lines: [], close: undefined, isAfterHtml, isAfterIndented };
       fences.push(current);
+      isAfterIndented ||= line.startsWith(' ');
     } else outside.push(line);
     isAfterHtml ||= HTML.test(line);
   }
@@ -144,10 +147,8 @@ export function read(body: string): ReadResult {
   if (others.length || isLoose) return unreadable('the comment has more than one review block');
   if (fence.isAfterHtml)
     return unreadable('there is HTML, or a `<` that could start it, before it: put the review at the start of the comment');
-  if (fence.lines.includes(`${FENCE}yaml`))
-    return unreadable(
-      'an earlier fence, for example one in a list, is still open where it starts: put the review at the start of the comment',
-    );
+  if (fence.isAfterIndented || fence.lines.includes(`${FENCE}yaml`))
+    return unreadable('an earlier fence is indented (in a list?) or still open: put the review at the start of the comment');
   if (fence.open !== `${FENCE}yaml`) return unreadable('its fence does not start with ```yaml');
   if (fence.close !== FENCE) return unreadable('its fence is not closed with ```');
   return parse(fence.lines);
