@@ -67,8 +67,8 @@ function entriesOf(cache: string): { entries: Entry[]; left: string[] } {
       const stats = fs.readdirSync(dir, { recursive: true, encoding: 'utf8' }).map((file) => fs.lstatSync(path.join(dir, file)));
       const bytes = stats.reduce((sum, stat) => sum + (stat.isFile() ? stat.size : 0), 0);
       entries.push({ dir, bytes, used: fs.statSync(dir).mtimeMs });
-    } catch {
-      // another run removed it
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; // another run removed it
     }
   }
   return { entries, left };

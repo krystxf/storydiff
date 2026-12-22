@@ -231,6 +231,23 @@ describe('what storydiff did not make in the cache', () => {
   });
 });
 
+describe('a cache that cannot be used', () => {
+  it('because a folder in it cannot be read fails --clear-cache, which names the folder', () => {
+    const own = emptyRepo('unreadable');
+    const files = path.join(own, '.storydiff', 'cache', 'entry', 'storybook');
+    fs.mkdirSync(files, { recursive: true });
+    fs.writeFileSync(path.join(path.dirname(files), '.storydiff-folder'), '');
+    for (const dir of [files, path.dirname(files)]) {
+      fs.chmodSync(dir, 0);
+      const r = script('cli.ts', ['--clear-cache'], own);
+      fs.chmodSync(dir, 0o755);
+      assert.equal(r.status, 1, r.stdout);
+      assert.ok(r.stderr.includes('Cannot clear the cache: EACCES') && r.stderr.includes(dir), r.stderr);
+      assert.equal(r.stdout, '');
+    }
+  });
+});
+
 describe('the size of the cache', () => {
   /** A cache with folders of 100 bytes, each last used an hour after the one before it. */
   function cacheWith(name: string, entries: string[]): string {
