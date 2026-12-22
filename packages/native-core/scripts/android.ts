@@ -67,6 +67,21 @@ export function pinScreen(shell: DeviceShell, log: (message: string) => void): v
   demo(shell, 'notifications -e visible false');
 }
 
+/** Keep what pinScreen changes: returns what puts it back, the appearance too. */
+export function saveScreen(shell: DeviceShell): () => void {
+  const settings = [...ANIMATION_SCALES, 'hide_error_dialogs', 'sysui_demo_allowed', 'stay_on_while_plugged_in'].map((key) => ({
+    key,
+    value: shell(`settings get global ${key}`),
+  }));
+  const night = /Night mode: (\w+)/.exec(shell('cmd uimode night'))?.[1];
+  return () => {
+    demo(shell, 'exit');
+    for (const { key, value } of settings)
+      shell(value === 'null' ? `settings delete global ${key}` : `settings put global ${key} ${value}`);
+    if (night) shell(`cmd uimode night ${night}`);
+  };
+}
+
 /**
  * The APKs Gradle built for a variant ("freeDebug", "freeDebugAndroidTest"), found through the
  * output-metadata.json it writes next to them: with two flavor dimensions the folder's name cannot
