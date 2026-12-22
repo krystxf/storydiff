@@ -232,7 +232,7 @@ async function snapshotStory({ portals, area }: StoryArea): Promise<Snapshot> {
     }
     const style = to.getAttribute('style');
     if (style && /url\(/i.test(style)) {
-      jobs.push(inlineUrls(style, document.baseURI).then((s) => void to.setAttribute('style', s)));
+      jobs.push(inlineUrls(style, document.baseURI).then((s) => to.setAttribute('style', s)));
     }
   });
   for (const el of drop) el.remove();

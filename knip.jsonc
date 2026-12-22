@@ -37,7 +37,8 @@
       "entry": ["scripts/{status,diff,publish-attachments,evaluate}.ts", "__tests__/*.test.ts"],
       "project": ["scripts/**/*.ts", "__tests__/**/*.ts"],
     },
-    "packages/prettier-config": {},
+    "packages/oxfmt-config": {},
+    "packages/typescript-config": {},
     "packages/ui": {},
     "packages/viewer": {
       // knip finds src/app/main.tsx through vite.config.ts and scripts/dev.ts through the dev script.

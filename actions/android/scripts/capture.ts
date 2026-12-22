@@ -312,7 +312,7 @@ const instrumentCode = await run(
       return say(line);
     }
     if (/^(FAILURES!!!|Tests run: |INSTRUMENTATION_(RESULT|FAILED|ABORTED)|Process crashed)/.test(line)) return say(line);
-    if (/^\d+\) /.test(line) || /^Error in /.test(line)) {
+    if (/^\d+\) /.test(line) || line.startsWith('Error in ')) {
       inFailure = true;
       return say(line);
     }
@@ -321,7 +321,7 @@ const instrumentCode = await run(
       if (/^\S.*(Error|Exception)|^ {2}\S/.test(line)) return say(`  ${line}`);
       inFailure = false;
     }
-    if (/^Storydiff: /.test(line)) say(line);
+    if (line.startsWith('Storydiff: ')) say(line);
   },
   'running the test',
 );

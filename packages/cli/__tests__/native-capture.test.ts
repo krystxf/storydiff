@@ -123,7 +123,16 @@ type FakeDevice = Awaited<ReturnType<typeof fakeDevice>>;
 
 const captureArgs = (dev: FakeDevice, themes: string): string[] => [
   capture,
-  ...['--platform', 'ios', '--device-id', 'FAKE-UDID', '--out', dev.out, '--themes', themes, '--app-dir', dev.app],
+  '--platform',
+  'ios',
+  '--device-id',
+  'FAKE-UDID',
+  '--out',
+  dev.out,
+  '--themes',
+  themes,
+  '--app-dir',
+  dev.app,
 ];
 
 /** One capture pass on a fake device. */

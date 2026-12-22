@@ -1,7 +1,9 @@
 {
   "$schema": "https://turborepo.com/schema.json",
   "tasks": {
-    "typecheck": {},
+    "typecheck": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/typescript-config/*.json"]
+    },
     "test": {},
     "build": {
       "dependsOn": ["demo"],
@@ -15,6 +17,7 @@
         "vite.config.ts",
         "tsconfig.json",
         "package.json",
+        "$TURBO_ROOT$/packages/typescript-config/*.json",
         "$TURBO_ROOT$/packages/cli/src/report-data.ts",
         "$TURBO_ROOT$/packages/cli/src/lib.ts",
         "$TURBO_ROOT$/packages/cli/src/review.ts",
@@ -25,11 +28,26 @@
       "inputs": ["src/**", "__tests__/**", "package.json"]
     },
     "@storydiff/viewer#build": {
-      "inputs": ["src/**", "report.html", "vite.config.ts", "package.json", "$TURBO_ROOT$/packages/ui/**"],
+      "inputs": [
+        "src/**",
+        "report.html",
+        "vite.config.ts",
+        "tsconfig.json",
+        "package.json",
+        "$TURBO_ROOT$/packages/typescript-config/*.json",
+        "$TURBO_ROOT$/packages/ui/**"
+      ],
       "outputs": ["$TURBO_ROOT$/packages/cli/viewer/**"]
     },
     "storydiff-cli#typecheck": {
-      "inputs": ["src/**", "__tests__/**/*.ts", "tsconfig*.json", "package.json", "$TURBO_ROOT$/packages/ui/shapes.ts"]
+      "inputs": [
+        "src/**",
+        "__tests__/**/*.ts",
+        "tsconfig*.json",
+        "package.json",
+        "$TURBO_ROOT$/packages/typescript-config/*.json",
+        "$TURBO_ROOT$/packages/ui/shapes.ts"
+      ]
     },
     "storydiff-cli#test": {
       "dependsOn": ["build"],
@@ -40,6 +58,7 @@
         "__tests__/fixture/**",
         "tsconfig*.json",
         "package.json",
+        "$TURBO_ROOT$/packages/typescript-config/*.json",
         "$TURBO_ROOT$/packages/ui/shapes.ts",
         "$TURBO_ROOT$/actions/react-native/scripts/**",
         "$TURBO_ROOT$/packages/native-core/scripts/**"
@@ -52,6 +71,7 @@
         "viewer/**",
         "tsconfig*.json",
         "package.json",
+        "$TURBO_ROOT$/packages/typescript-config/*.json",
         "$TURBO_ROOT$/actions/react-native/scripts/**",
         "$TURBO_ROOT$/packages/native-core/scripts/**"
       ],
