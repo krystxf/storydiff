@@ -954,6 +954,32 @@ describe('HTML report viewer', () => {
         await page.keyboard.press('a');
       });
 
+      it('keeps the outlines in the rendered frame the same width on screen at any zoom', async () => {
+        await open('#card--default__light');
+        await page.locator('#a11y-panel').waitFor();
+        const frame = page.locator('#stage .layer-after');
+        await page.frameLocator('#stage .layer-after').locator('#a11y-img[data-storydiff-a11y]').waitFor({ state: 'attached' });
+        const zooms = (): Promise<[number, number]> =>
+          frame.evaluate((el) => {
+            const doc = (el as HTMLIFrameElement).contentDocument!;
+            const canvas = el.parentElement as HTMLElement;
+            return [
+              Number(getComputedStyle(doc.documentElement).getPropertyValue('--storydiff-zoom')),
+              Number(canvas.style.getPropertyValue('--zoom')),
+            ];
+          });
+        const [inFrame, onStage] = await zooms();
+        assert.ok(inFrame < 1 && inFrame === onStage, `${inFrame} ${onStage}`); // Fit
+        await page.keyboard.press('+');
+        await page.keyboard.press('+');
+        assert.deepEqual(await zooms(), [2, 2]);
+        const style = await frame.evaluate(
+          (el) => (el as HTMLIFrameElement).contentDocument!.getElementById('storydiff-a11y-style')!.textContent,
+        );
+        assert.match(style, /outline:calc\(1px \/ var\(--storydiff-zoom, 1\)\) dashed/);
+        await page.keyboard.press('0');
+      });
+
       it('highlights on the before frame of a removed story, and on the story of a rule', async () => {
         await open('#legacy--old__light');
         const frame = page.frameLocator('#stage .layer-only');
