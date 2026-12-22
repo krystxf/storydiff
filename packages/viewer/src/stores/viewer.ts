@@ -28,6 +28,7 @@ import {
   type Model,
   type ReportData,
 } from '../lib/model.ts';
+import type { ReviewDataResult } from '../lib/reviewData.ts';
 import { getStored, getStoredKey, getStoredSet, setStored, updateStoredSet } from '../lib/storage.ts';
 import { clearA11yFocus } from './a11yFocus.ts';
 import { viewport } from './viewport.ts';
@@ -86,6 +87,8 @@ export type ViewerState = {
   /** The browser lets the page save the marks. */
   canKeepViewed: boolean;
   review: ReviewView | null;
+  /** What was said and decided on the pull request, when the action wrote it into the report. */
+  reviewData: ReviewDataResult;
   isPaletteOpen: boolean;
   /** The key of the story being rejected: the reject dialog is open. */
   rejectingKey: string | null;
@@ -121,6 +124,7 @@ const createInitialState = (): ViewerState => ({
   viewed: new Set(),
   canKeepViewed: true,
   review: null,
+  reviewData: { kind: 'none' },
   isPaletteOpen: false,
   rejectingKey: null,
   isSubmitAskOpen: false,
@@ -182,12 +186,13 @@ const decodeHash = (hash: string): string => {
 };
 
 /** Read the report and the reader's saved settings, and open the story in the link (or the first). */
-export const initViewer = (data: ReportData, hash: string): void => {
+export const initViewer = (data: ReportData, reviewData: ReviewDataResult, hash: string): void => {
   model = createModel(data);
   collapsedKey = `collapsed:${getReportName(model)}`;
   const isReview = !!model.meta.review;
   set({
     ...createInitialState(),
+    reviewData,
     theme: getStored('theme') || model.themes[0] || '',
     isA11yOpen: getStored('a11y') === '1',
     isDiffOn: getStored('diff') !== '0',

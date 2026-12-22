@@ -14,6 +14,7 @@ import { after, before, describe, it } from 'node:test';
 import { chromium, type Browser, type Page } from 'playwright';
 
 import type { ReportData } from '../src/report-data.ts';
+import type { ReviewData } from '../src/review-data.ts';
 import { PAGE_WIDTH, PR_ENV, SCALE, captureAndDiff, ok, script, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-viewer-');
@@ -1747,6 +1748,46 @@ describe('HTML report viewer', () => {
         server.close();
         sockets.forEach((socket) => socket.destroy());
       }
+    });
+
+    it('shows the same report with review data in it, and warns in the console when it cannot read them', async () => {
+      const comment = { login: 'ann', editedAt: 1, url: 'https://x.test/1', avatar: 'https://x.test/a.png', profile: 'https://x.test/ann' };
+      const reviewData: ReviewData = {
+        build: { run: 1, attempt: 1, at: 1 },
+        api: 'https://api.github.com',
+        server: 'https://github.com',
+        repository: 'acme/app',
+        isPrivate: false,
+        pullRequest: 7,
+        commit: 'c'.repeat(40),
+        commentId: 1,
+        decision: { status: 'pending', stories: [], unreadable: [{ comment, reason: '</script><!--' }] },
+      };
+      const open = async (name: string, value?: unknown): Promise<{ shown: string; warnings: string[] }> => {
+        const copy = path.join(out, `${name}.html`);
+        fs.copyFileSync(file, copy);
+        if (value !== undefined) {
+          const json = path.join(out, `${name}.json`);
+          fs.writeFileSync(json, JSON.stringify(value));
+          ok(script('review-slot.ts', ['--report', copy, '--data', json], out));
+        }
+        const tab = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+        const warnings: string[] = [];
+        tab.on('pageerror', (e) => warnings.push(String(e)));
+        tab.on('console', (m) => m.text().startsWith('storydiff') && warnings.push(m.text()));
+        await tab.goto(`file://${copy}`);
+        const shown = await tab.locator('.app').innerText();
+        await tab.close();
+        return { shown, warnings };
+      };
+      const plain = await open('review-none');
+      assert.match(plain.shown, /Primary/);
+      assert.deepEqual(plain.warnings, []);
+      assert.deepEqual(await open('review-good', reviewData), plain);
+      const bad = await open('review-bad', { ...reviewData, build: 1 });
+      assert.equal(bad.shown, plain.shown);
+      assert.equal(bad.warnings.length, 1);
+      assert.match(bad.warnings[0] ?? '', /cannot read this report's review data:.*at build/s);
     });
 
     it('shows the report while the wordmark font is still on its way', async () => {

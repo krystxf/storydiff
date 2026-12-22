@@ -5,8 +5,9 @@
   "compilerOptions": {
     "types": ["node", "vite/client"],
     "paths": {
-      // The report's data types live with the CLI that writes them (one definition for both).
-      "@storydiff/report-data": ["../cli/src/report-data.ts"]
+      // The types of the report's data live with the CLI that writes them (one definition for both).
+      "@storydiff/report-data": ["../cli/src/report-data.ts"],
+      "@storydiff/review-data": ["../cli/src/review-data.ts"]
     }
   },
   "include": ["src", "__tests__", "scripts", "vite.config.ts"]

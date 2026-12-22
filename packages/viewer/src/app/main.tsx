@@ -4,12 +4,17 @@ import { StrictMode } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 
+import { readReviewData } from '../lib/reviewData.ts';
 import { getStored } from '../lib/storage.ts';
 import { applySeed, initViewer } from '../stores/viewer.ts';
 import { App } from './App.tsx';
 import { ErrorBoundary } from './ErrorBoundary.tsx';
 
 import './styles.css';
+
+const reviewData = readReviewData(document.getElementById('review-data')?.textContent ?? '');
+// NOTE: the report works without it.
+if (reviewData.kind === 'unreadable') console.warn(`storydiff cannot read this report's review data:\n${reviewData.reason}`);
 
 const readData = (): ReportData => JSON.parse(document.getElementById('report-data')?.textContent ?? 'null') as ReportData;
 
@@ -22,7 +27,7 @@ if (hue) applySeed(hue);
 // NOTE: a report that cannot be read says so (ErrorBoundary.tsx), rather than leaving the page blank.
 let startError: unknown = null;
 try {
-  initViewer(readData(), location.hash);
+  initViewer(readData(), reviewData, location.hash);
 } catch (error) {
   startError = error;
 }
