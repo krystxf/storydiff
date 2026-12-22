@@ -9,5 +9,7 @@ export const SEGMENT = cn(
   'hover-any:bg-surface-highest hover-any:text-on-surface',
   'active:rounded-xs',
   'chosen:rounded-[22px] chosen:bg-primary chosen:font-semibold chosen:text-on-primary chosen:active:rounded-xs',
+  // Under the pointer too: said again with more weight, so that it holds whatever the order of the variants.
+  'chosen:hover-any:bg-primary chosen:hover-any:text-on-primary',
   'motion-safe:transition-pill',
 );
