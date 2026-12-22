@@ -53,13 +53,11 @@ export const CommandMenu = () => {
     command.run();
   };
   // NOTE: a command that opened a dialog of its own (Reject, Submit, the shortcuts) keeps the focus there.
-  const handleCloseAutoFocus = (event: Event): void => {
-    if (isOverlayOpen()) event.preventDefault();
-  };
+  const getReturnFocus = (opener: Element | null): Element | null => (isOverlayOpen() ? null : opener);
 
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
-      <Dialog.Content className="palette" id="palette" aria-label="Command menu" aria-describedby={undefined} onCloseAutoFocus={handleCloseAutoFocus}>
+      <Dialog.Content className="palette" id="palette" aria-label="Command menu" aria-describedby={undefined} getReturnFocus={getReturnFocus}>
         <Dialog.Title className="sr-only">Command menu</Dialog.Title>
         <Command label="Command menu">
           <Command.Input id="palette-input" name="storydiff-command-search" placeholder="Type a command or find a story" value={query} onValueChange={setQuery} spellCheck={false} autoComplete="off" />

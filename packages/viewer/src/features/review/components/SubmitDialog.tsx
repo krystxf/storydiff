@@ -17,28 +17,22 @@ const handleOpenChange = (isOpen: boolean): void => {
   if (!isOpen) closeSubmitAsk();
 };
 
+/** Back to the button that asked; when the command menu asked (it is gone), to Submit review. */
+const getReturnFocus = (opener: Element | null): Element | null =>
+  opener?.isConnected && opener !== document.body ? opener : document.getElementById('submit-review');
+
 export const SubmitDialog = () => {
-  const openerRef = useRef<Element | null>(null);
   const keepRef = useRef<HTMLButtonElement>(null);
   const { isOpen, open } = useViewer(selectSubmit);
 
   const handleOpen = (event: Event): void => {
     event.preventDefault();
-    openerRef.current = document.activeElement;
     keepRef.current?.focus();
-  };
-  // NOTE: back to the button that asked; when the command menu asked, to Submit review.
-  const handleClose = (event: Event): void => {
-    const opener = openerRef.current;
-    openerRef.current = null;
-    if (opener instanceof HTMLElement && opener.isConnected && opener !== document.body) return;
-    event.preventDefault();
-    document.getElementById('submit-review')?.focus();
   };
 
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
-      <Dialog.Content className="palette reject-dialog" id="submit-dialog" aria-labelledby="submit-title" aria-describedby="submit-text" onOpenAutoFocus={handleOpen} onCloseAutoFocus={handleClose}>
+      <Dialog.Content className="palette reject-dialog" id="submit-dialog" aria-labelledby="submit-title" aria-describedby="submit-text" onOpenAutoFocus={handleOpen} getReturnFocus={getReturnFocus}>
         <form id="submit-form" onSubmit={(event) => event.preventDefault()}>
           <Dialog.Title asChild>
             <h3 id="submit-title">Submit review?</h3>
