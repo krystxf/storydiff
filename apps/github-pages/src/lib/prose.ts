@@ -7,7 +7,7 @@ import { LINK_CLASSES } from './classes';
 const elementClasses: Readonly<Record<string, string>> = {
   a: LINK_CLASSES,
   h2: 'text-subheading font-bold',
-  h3: 'text-title font-bold tracking-normal',
+  h3: 'text-title font-bold',
   ul: 'list-disc pl-[1.3em]',
   ol: 'list-decimal pl-[1.3em]',
   code: 'rounded-xs bg-surface-high px-1.5 py-0.5 text-[0.86em]',
