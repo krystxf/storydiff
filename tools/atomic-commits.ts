@@ -1,6 +1,7 @@
 // Checks that a commit is atomic, as CLAUDE.md asks: one logical change, named for what it is.
 // The message's format is commitlint's job (.commitlintrc); this looks at what the commit holds.
-// Run by the commit-msg hook (`atomic-commits.ts <message file>`) and in CI (`--range A..B`).
+// Run by the commit-msg hook (`atomic-commits.ts <message file>`) and in CI (`--range A..B`
+// for a pull request's commits, `--title <file>` for its title).
 // A person can bypass it knowingly with ATOMIC_OK=1; `git commit --no-verify` skips all hooks.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -71,6 +72,9 @@ if (process.argv[1]?.endsWith('atomic-commits.ts')) {
       const files = git('diff-tree', '--no-commit-id', '--name-only', '-r', sha).split('\n').filter(Boolean);
       ok = report(` ${sha.slice(0, 7)}`, check(git('log', '-1', '--format=%B', sha), files)) && ok;
     }
+  } else if (args[0] === '--title') {
+    // A pull request title: the subject rules only, as there is no single set of files.
+    ok = report(' title', check(fs.readFileSync(args[1], 'utf8'), []));
   } else if (args[0]) {
     const files = git('diff', '--cached', '--name-only').split('\n').filter(Boolean);
     ok = report('', check(fs.readFileSync(args[0], 'utf8'), files));
