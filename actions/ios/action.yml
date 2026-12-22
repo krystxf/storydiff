@@ -1,0 +1,314 @@
+name: 'Storydiff for SwiftUI'
+description: 'SwiftUI visual regression on an iOS simulator, posted inline on PRs'
+author: 'krystxf'
+branding:
+  icon: 'smartphone'
+  color: 'orange'
+
+# Two modes, used by two jobs (see the README for the workflow):
+#   capture  macOS runner: runs the Storydiff XCTest with xcodebuild for the PR head and its base
+#            on one iOS simulator, and uploads the screenshots as an artifact.
+#   report   any runner: diffs head against base, posts the sticky PR comment and sets the
+#            `storydiff-ios` status. On approval comments it only re-evaluates the gate.
+
+inputs:
+  mode:
+    description: 'capture (macOS runner with Xcode) or report (any runner).'
+    required: true
+  working-directory:
+    description: 'capture: folder of the Xcode project or workspace, relative to the repository root. xcodebuild runs here, and a commit has stories if a *.swift file under it imports Storydiff.'
+    default: '.'
+  project:
+    description: >
+      capture: .xcodeproj to test, relative to working-directory. If project and workspace are both
+      empty, the only .xcworkspace in working-directory is used, else the only .xcodeproj.
+    default: ''
+  workspace:
+    description: 'capture: .xcworkspace to test, relative to working-directory. Set project or workspace, not both.'
+    default: ''
+  scheme:
+    description: 'capture: the scheme to test. Required for capture.'
+    default: ''
+  test:
+    description: 'capture: -only-testing identifier of the Storydiff test, e.g. AppTests/StorydiffTests. Empty runs all tests of the scheme.'
+    default: ''
+  device:
+    description: 'capture: iOS simulator name, e.g. "iPhone 17". Empty picks the first iPhone on the newest iOS runtime the selected Xcode supports.'
+    default: ''
+  themes:
+    description: 'capture: comma-separated appearances to capture (light, dark).'
+    default: 'light,dark'
+  ignore-story-names:
+    description: 'capture: comma-separated, case-insensitive story-name substrings to skip (composite stories).'
+    default: 'All Variants'
+  xcodebuild-args:
+    description: >
+      capture: extra xcodebuild arguments on one line, split like a shell would, e.g.
+      "-skipMacroValidation CODE_SIGNING_ALLOWED=NO".
+    default: ''
+  min-diff-pixels:
+    description: 'report: ignore diffs smaller than this many pixels.'
+    default: '20'
+  pixelmatch-threshold:
+    description: 'report: per-pixel color tolerance (0–1, lower is stricter). Base and head come from the same simulator, so unchanged stories match exactly.'
+    default: '0.03'
+  attachment-token:
+    description: 'report: user token (PAT or OAuth) with repository push access; Actions GITHUB_TOKEN is unsupported for uploads.'
+    default: ''
+  github-token:
+    description: 'Token with pull-requests:write, statuses:write, actions:read.'
+    default: ${{ github.token }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Check inputs
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+        SCHEME: ${{ inputs.scheme }}
+        PROJECT: ${{ inputs.project }}
+        WORKSPACE: ${{ inputs.workspace }}
+      run: |
+        case "$MODE" in
+          capture)
+            if [ "$RUNNER_OS" != macOS ]; then echo "::error::mode 'capture' needs a macOS runner with Xcode."; exit 1; fi
+            if [ -z "$SCHEME" ]; then echo "::error::mode 'capture' needs the scheme input."; exit 1; fi
+            if [ -n "$PROJECT" ] && [ -n "$WORKSPACE" ]; then echo "::error::Set either project or workspace, not both."; exit 1; fi
+            ;;
+          report) ;;
+          *) echo "::error::Set mode to 'capture' (macOS runner) or 'report'."; exit 1 ;;
+        esac
+        # The scripts are TypeScript, run through Node's type stripping.
+        if ! node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 18) ? 0 : 1)'; then
+          echo "::error::storydiff-ios needs Node 22.18 or newer (found $(node --version 2>/dev/null || echo none)). Add actions/setup-node with node-version 24 before it."
+          exit 1
+        fi
+        case "$GITHUB_EVENT_NAME" in
+          pull_request | issue_comment) ;;
+          *) echo "::notice::storydiff-ios only acts on pull_request and issue_comment events; nothing to do for $GITHUB_EVENT_NAME." ;;
+        esac
+
+    # The action may live in the workspace (uses: ./actions/ios), which the base capture checks out to
+    # another commit (where these scripts may differ or not exist yet). Run a copy from outside it,
+    # laid out like the repository: actions/ios/scripts next to packages/native-core, the scripts
+    # every native action shares (and the only package to install).
+    # scripts/package.json and native-core's package.json both say "type": "module", so Node loads
+    # every copied .ts file as an ES module (no syntax detection), installed or not. The workspace's
+    # package.json, pnpm-workspace.yaml and pnpm-lock.yaml come along, to install native-core as
+    # locked.
+    - name: Copy action scripts
+      id: action
+      shell: bash
+      run: |
+        dir="$RUNNER_TEMP/storydiff-ios-action"
+        root="$GITHUB_ACTION_PATH/../.."
+        core="$root/packages/native-core"
+        rm -rf "$dir"
+        mkdir -p "$dir/actions/ios" "$dir/packages/native-core"
+        cp -R "$GITHUB_ACTION_PATH/scripts" "$dir/actions/ios/"
+        cp -R "$core/scripts" "$core/package.json" "$dir/packages/native-core/"
+        cp "$root/package.json" "$root/pnpm-workspace.yaml" "$root/pnpm-lock.yaml" "$dir/"
+        echo "dir=$dir" >> "$GITHUB_OUTPUT"
+        echo "core=$dir/packages/native-core/scripts" >> "$GITHUB_OUTPUT"
+        # Which action the shared scripts work for: its status context, comment marker and folder.
+        echo "STORYDIFF_FLAVOR=ios" >> "$GITHUB_ENV"
+
+    # pixelmatch and pngjs only, from the lockfile: native-core's production dependencies. With the
+    # pnpm that package.json pins, run through npx, so the runner's own pnpm (or none), PATH, store
+    # and settings stay as they were; its home, store, cache and state are in $RUNNER_TEMP. A frozen
+    # lockfile was checked against pnpm's minimum release age when it was written: no need to ask
+    # the registry again.
+    - name: Install screenshot deps
+      if: github.event_name == 'pull_request'
+      shell: bash
+      run: |
+        cd "${{ steps.action.outputs.dir }}"
+        pnpm="$(node -p 'require("./package.json").packageManager.split("+")[0]')"
+        tmp="$RUNNER_TEMP/storydiff-pnpm"
+        PNPM_HOME="$tmp/home" npx --yes "$pnpm" install --frozen-lockfile --prod --filter @storydiff/native-core \
+          --store-dir "$tmp/store" --cache-dir "$tmp/cache" --state-dir "$tmp/state" --config.minimum-release-age=0
+
+    # ---- capture: head + base on one simulator ----
+    - name: Mark check as running
+      if: inputs.mode == 'capture' && github.event_name == 'pull_request'
+      shell: bash
+      env:
+        STATUS_TOKEN: ${{ inputs.github-token }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      run: node "${{ steps.action.outputs.core }}/status.ts" pending "Taking iOS screenshots…"
+
+    - name: Configure capture
+      if: inputs.mode == 'capture' && github.event_name == 'pull_request'
+      shell: bash
+      env:
+        STORYDIFF_ACTION_DIR: ${{ steps.action.outputs.dir }}
+        STORYDIFF_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        STORYDIFF_APP_DIR: ${{ inputs.working-directory }}
+        STORYDIFF_PROJECT: ${{ inputs.project }}
+        STORYDIFF_WORKSPACE: ${{ inputs.workspace }}
+        STORYDIFF_SCHEME: ${{ inputs.scheme }}
+        STORYDIFF_TEST: ${{ inputs.test }}
+        STORYDIFF_DEVICE: ${{ inputs.device }}
+        STORYDIFF_THEMES: ${{ inputs.themes }}
+        STORYDIFF_IGNORE_STORY_NAMES: ${{ inputs.ignore-story-names }}
+        STORYDIFF_XCODEBUILD_ARGS: ${{ inputs.xcodebuild-args }}
+        # Shared by the head and base builds, so the base build is incremental.
+        STORYDIFF_DERIVED_DATA: ${{ runner.temp }}/storydiff-ios/DerivedData
+      run: |
+        for name in STORYDIFF_ACTION_DIR STORYDIFF_BASE_SHA STORYDIFF_APP_DIR STORYDIFF_PROJECT STORYDIFF_WORKSPACE STORYDIFF_SCHEME STORYDIFF_TEST \
+                    STORYDIFF_DEVICE STORYDIFF_THEMES STORYDIFF_IGNORE_STORY_NAMES STORYDIFF_XCODEBUILD_ARGS STORYDIFF_DERIVED_DATA; do
+          value="${!name}"
+          if [[ "$value" == *$'\n'* ]]; then echo "::error::$name must be a single line"; exit 1; fi
+          echo "$name=$value" >> "$GITHUB_ENV"
+        done
+
+    - name: Capture iOS screenshots
+      if: inputs.mode == 'capture' && github.event_name == 'pull_request'
+      shell: bash
+      run: bash "$STORYDIFF_ACTION_DIR/actions/ios/scripts/capture-pr.sh"
+
+    # Only the screenshots and manifests; the xcodebuild log and result bundle stay behind.
+    - name: Upload captures
+      if: inputs.mode == 'capture' && github.event_name == 'pull_request'
+      uses: actions/upload-artifact@v4
+      with:
+        name: storydiff-ios-captures-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-ios
+        path: |
+          .storydiff-ios/captures/ios/*/manifest.json
+          .storydiff-ios/captures/ios/*/*.png
+        retention-days: 1
+        overwrite: true
+
+    - name: Zip result bundles
+      if: failure() && inputs.mode == 'capture' && github.event_name == 'pull_request'
+      shell: bash
+      run: |
+        shopt -s nullglob
+        for bundle in .storydiff-ios/captures/ios/*/result.xcresult; do
+          ditto -c -k --keepParent "$bundle" "$bundle.zip"
+        done
+
+    - name: Upload xcodebuild logs
+      if: failure() && inputs.mode == 'capture' && github.event_name == 'pull_request'
+      uses: actions/upload-artifact@v4
+      with:
+        name: storydiff-ios-logs-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-ios
+        path: |
+          .storydiff-ios/captures/ios/*/xcodebuild.log
+          .storydiff-ios/captures/ios/*/result.xcresult.zip
+          .storydiff-ios/captures/ios/*/manifest.json
+        if-no-files-found: ignore
+        overwrite: true
+
+    # Without this, a failed or cancelled run would leave the status pending forever.
+    - name: Mark check as failed
+      if: (failure() || cancelled()) && inputs.mode == 'capture' && github.event_name == 'pull_request'
+      shell: bash
+      env:
+        STATUS_TOKEN: ${{ inputs.github-token }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      run: node "${{ steps.action.outputs.core }}/status.ts" error "iOS screenshots did not finish. Open the run for details."
+
+    # ---- report: diff head against base, comment, status ----
+    # A self-hosted runner keeps the workspace between runs; never mix in an earlier run's captures.
+    - name: Clear earlier captures
+      if: inputs.mode == 'report' && github.event_name == 'pull_request'
+      shell: bash
+      run: rm -rf .storydiff-ios/downloads .storydiff-ios/captures
+
+    - name: Download captures
+      if: inputs.mode == 'report' && github.event_name == 'pull_request'
+      uses: actions/download-artifact@v4
+      with:
+        pattern: storydiff-ios-captures-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-*
+        path: .storydiff-ios/downloads
+
+    - name: Diff
+      if: inputs.mode == 'report' && github.event_name == 'pull_request'
+      shell: bash
+      env:
+        MIN_DIFF_PIXELS: ${{ inputs.min-diff-pixels }}
+        PIXELMATCH_THRESHOLD: ${{ inputs.pixelmatch-threshold }}
+        NODE_OPTIONS: --disable-warning=ExperimentalWarning
+      run: |
+        set -euo pipefail
+        shopt -s nullglob
+        dirs=(.storydiff-ios/downloads/storydiff-ios-captures-*)
+        if [ "${#dirs[@]}" -eq 0 ]; then
+          echo "::error::No storydiff-ios-captures-* artifact for this PR head; run the capture job (mode: capture) first, in the same workflow run."
+          exit 1
+        fi
+        mkdir -p .storydiff-ios/captures
+        # storydiff-ios-captures-<pr>-<sha>-<platform> -> .storydiff-ios/captures/<platform>
+        for dir in "${dirs[@]}"; do mv "$dir" ".storydiff-ios/captures/${dir##*-}"; done
+        node "${{ steps.action.outputs.core }}/diff.ts" --captures .storydiff-ios/captures --out .storydiff-ios/out
+
+    - name: Upload screenshot attachments
+      if: inputs.mode == 'report' && github.event_name == 'pull_request'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.attachment-token }}
+        STATUS_TOKEN: ${{ inputs.github-token }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+      run: node "${{ steps.action.outputs.core }}/publish-attachments.ts"
+
+    - name: Save report for approval checks
+      if: inputs.mode == 'report' && github.event_name == 'pull_request'
+      uses: actions/upload-artifact@v4
+      with:
+        name: storydiff-ios-report-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+        path: .storydiff-ios/out/report.json
+        overwrite: true
+
+    - name: Comment & set status
+      id: evaluate
+      if: inputs.mode == 'report' && github.event_name == 'pull_request'
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        NODE_OPTIONS: --disable-warning=ExperimentalWarning
+      run: node "${{ steps.action.outputs.core }}/evaluate.ts"
+
+    - name: Remove temporary upload comments
+      if: always() && inputs.mode == 'report' && github.event_name == 'pull_request' # also after a failed or cancelled upload
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.attachment-token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+      run: node "${{ steps.action.outputs.core }}/publish-attachments.ts" --cleanup
+
+    # Skipped once the report step has set the final status, so a cleanup error cannot overwrite it.
+    - name: Mark check as failed
+      if: (failure() || cancelled()) && inputs.mode == 'report' && github.event_name == 'pull_request' && steps.evaluate.outcome != 'success'
+      shell: bash
+      env:
+        STATUS_TOKEN: ${{ inputs.github-token }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      run: node "${{ steps.action.outputs.core }}/status.ts" error "Storydiff did not finish. Open the run for details."
+
+    # ---- issue_comment: re-evaluate the approval gate (no new screenshots) ----
+    - name: Re-evaluate approvals
+      if: inputs.mode == 'report' && github.event_name == 'issue_comment'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        PR_NUMBER: ${{ github.event.issue.number }}
+        NODE_OPTIONS: --disable-warning=ExperimentalWarning
+      run: |
+        set -euo pipefail
+        HEAD_SHA=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .head.sha)
+        ARTIFACT_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=storydiff-ios-report-${PR_NUMBER}-${HEAD_SHA}&per_page=100" \
+          --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | last | .id // empty')
+        if [ -n "$ARTIFACT_ID" ]; then
+          mkdir -p .storydiff-ios/out
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > .storydiff-ios/report.zip
+          unzip -oq .storydiff-ios/report.zip -d .storydiff-ios/out
+          HEAD_SHA="$HEAD_SHA" node "${{ steps.action.outputs.core }}/evaluate.ts"
+        else
+          echo "No retained report for PR ${PR_NUMBER} at ${HEAD_SHA}; rerun storydiff-ios to evaluate approvals."
+        fi

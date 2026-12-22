@@ -1,0 +1,183 @@
+// The pure half of evaluate.ts: read approvals from PR comments and render the sticky report
+// comment. No I/O and no dependencies, so it is unit-tested and runs on the approval path before
+// any npm install.
+import type { Report, ReportItem } from './lib.ts';
+import { PLATFORM_LABEL, type Flavor } from './platforms.ts';
+
+export const APPROVER_ROLES = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
+/** GitHub's comment limit, with headroom for the part header and footer. */
+export const COMMENT_LIMIT = 65536 - 1000;
+
+export interface GhComment {
+  id: number;
+  body: string;
+  html_url: string;
+  author_association: string;
+  user?: { type?: string; login?: string };
+}
+
+/** The markers that tag the report's comments: part 1 is MARKER, later parts carry their number. */
+export interface Markers {
+  marker: string;
+  partMarker(n: number): string;
+  partRe: RegExp;
+}
+
+export function markers(flavor: Flavor): Markers {
+  const marker = `<!-- ${flavor.id}-bot -->`;
+  return {
+    marker,
+    // Reports over GitHub's comment limit continue in extra comments, each tagged with its part number.
+    partMarker: (n) => (n === 1 ? marker : `<!-- ${flavor.id}-bot part=${n} -->`),
+    partRe: new RegExp(`^<!-- ${flavor.id}-bot part=(\\d+) -->`),
+  };
+}
+
+// Normalize an approval target / story key so "UI/Button › Default", "ui/button > default" all match.
+export const norm = (s: string): string => String(s).toLowerCase().replace(/\s*[›>]\s*/g, '›').replace(/\s+/g, ' ').trim();
+
+export function parseApprovals(comments: GhComment[], m: Markers): Set<string> {
+  const set = new Set<string>();
+  for (const c of comments) {
+    if (!c.body || c.body.includes(m.marker) || m.partRe.test(c.body)) continue; // skip the bot's own comments
+    if (c.user && (c.user.type === 'Bot' || /\[bot\]$/i.test(c.user.login ?? ''))) continue; // never trust bots
+    if (!APPROVER_ROLES.has(c.author_association)) continue; // owners/members/collaborators only
+    // Ignore lines inside ``` fences so our own copy-paste instructions can never self-approve.
+    let inFence = false;
+    for (const line of c.body.split(/\r?\n/)) {
+      if (/^\s*```/.test(line)) {
+        inFence = !inFence;
+        continue;
+      }
+      if (inFence) continue;
+      const match = line.match(/^\s*approve\s+changes?\s+(.+?)\s*$/i);
+      if (match) set.add(norm(match[1]));
+    }
+  }
+  return set;
+}
+
+// Split the report into comment-sized parts; blocks are never cut in half.
+export function paginate(head: string, blocks: string[], footer: string, m: Markers, heading: string, limit = COMMENT_LIMIT): string[] {
+  const parts: string[] = [];
+  let cur = head;
+  for (const b of blocks) {
+    if (cur.length + b.length > limit) {
+      parts.push(cur);
+      cur = '';
+    }
+    cur += b;
+  }
+  parts.push(cur + footer);
+  if (parts.length === 1) return parts;
+  return parts.map((p, idx) => {
+    const n = idx + 1;
+    const nav = n < parts.length ? `\n<sub>Continued in the next comment (part ${n + 1}/${parts.length}).</sub>\n` : '';
+    return n === 1 ? p + nav : `${m.partMarker(n)}\n${heading} · part ${n}/${parts.length}\n\n${p}${nav}`;
+  });
+}
+
+export interface RenderOptions {
+  /** Approved components and stories, already normalized with norm(). */
+  approved: Set<string>;
+  /** The head commit, shown shortened in the summary line. */
+  headSha?: string;
+  /** How many "needs approval" stories start expanded. */
+  maxOpen?: number;
+  /** An image file's hosted URL (throws for a missing one outside dry runs). */
+  imgUrl(file: string): string;
+  limit?: number;
+}
+
+export interface Rendered {
+  /** The comment bodies: the first is the sticky report, the rest its continuations. */
+  bodies: string[];
+  blocking: boolean;
+  /** The commit status description. */
+  description: string;
+}
+
+export function renderComment(report: Report, flavor: Flavor, opts: RenderOptions): Rendered {
+  const m = markers(flavor);
+  const { totals, items } = report;
+  const short = opts.headSha ? opts.headSha.slice(0, 7) : '';
+  const maxOpen = opts.maxOpen ?? 8;
+  const img = (f: string, w = flavor.rowImageWidth): string => `<img src="${opts.imgUrl(f)}" width="${w}" alt="">`;
+  const titleOf = (i: ReportItem): string => `${i.title} › ${i.name} · <i>${PLATFORM_LABEL[i.platform]} · ${i.theme}</i>`;
+  const tableRow = (i: ReportItem): string =>
+    `| Before | After | Diff |\n| :--: | :--: | :--: |\n| ${img(i.images!.before!)} | ${img(i.images!.after!)} | ${img(i.images!.diff!)} |\n\n`;
+  const isApproved = (i: ReportItem): boolean =>
+    opts.approved.has(norm(i.title)) || opts.approved.has(norm(`${i.title} › ${i.name}`));
+
+  const changed = items.filter((i) => i.status === 'changed');
+  const added = items.filter((i) => i.status === 'added');
+  const removed = items.filter((i) => i.status === 'removed');
+  const needs = changed.filter((i) => !isApproved(i));
+  const okChanged = changed.filter(isApproved);
+  const blocking = needs.length > 0;
+  const hasDiffs = changed.length + added.length + removed.length > 0;
+
+  // The head always stays in the first comment; story blocks fill it and any continuation comments.
+  let head = `${m.marker}\n${flavor.heading}\n\n`;
+  const blocks: string[] = [];
+  // Attach the section heading to its first block so a heading never ends a comment on its own.
+  const section = (heading: string, list: string[]): void => {
+    if (list.length) blocks.push(`${heading}\n\n${list[0]}`, ...list.slice(1));
+  };
+
+  // Each platform is compared with its own base; summarize them separately.
+  const reportPlatforms = flavor.platforms.filter((p) => items.some((i) => i.platform === p));
+  const platformNames = reportPlatforms.map((p) => PLATFORM_LABEL[p]).join(' and ');
+  const perPlatform = reportPlatforms.map((p) => {
+    const count = (status: ReportItem['status']): number =>
+      items.filter((i) => i.platform === p && i.status === status).length;
+    const bits = (['changed', 'added', 'removed'] as const).filter((s) => count(s)).map((s) => `${count(s)} ${s}`);
+    return `**${PLATFORM_LABEL[p]}:** ${bits.length ? bits.join(', ') : 'no changes'}`;
+  }).join(' · ');
+
+  if (!items.length) {
+    head += `✅ **No stories to compare:** neither this PR nor its base has Storydiff stories${short ? ` · \`${short}\`` : ''}\n`;
+  } else if (!hasDiffs) {
+    head += `✅ **No visual changes** across ${totals.unchanged} screenshots on ${platformNames}${short ? ` · \`${short}\`` : ''}\n`;
+  } else {
+    const parts: string[] = [];
+    if (changed.length) parts.push(`🔴 **${changed.length}** changed`);
+    if (added.length) parts.push(`🟢 **${added.length}** added`);
+    if (removed.length) parts.push(`⚪ **${removed.length}** removed`);
+    parts.push(`${totals.unchanged} unchanged`);
+    head += `${parts.join(' · ')}${short ? ` · \`${short}\`` : ''}\n\n${perPlatform}\n\n`;
+
+    if (blocking) {
+      const comps = [...new Set(needs.map((i) => i.title))].sort();
+      const noun = needs.length > 1 ? 'changes need' : 'change needs';
+      head += `> [!IMPORTANT]\n> ⛔ **${needs.length} visual ${noun} approval** before this PR can merge.\n\n`;
+      head += `To approve, comment one line per item (\`approve changes <Component>\` covers all its variants):\n\n`;
+      head += '```\n' + comps.map((c) => `approve changes ${c}`).join('\n') + '\n```\n\n';
+    } else if (changed.length) {
+      head += `✅ All ${changed.length} visual change${changed.length > 1 ? 's' : ''} approved.\n\n`;
+    }
+
+    section('### 🔴 Changed — needs approval', needs.map((i, idx) => {
+      const suffix = i.sizeChanged ? ' — size changed' : '';
+      const open = idx < maxOpen ? ' open' : '';
+      return `<details${open}>\n<summary><b>${titleOf(i)}</b>${suffix}</summary>\n\n` + tableRow(i)
+        + `Approve this story: \`approve changes ${i.title} › ${i.name}\`\n\n</details>\n\n`;
+    }));
+    section('### ✅ Changed — approved', okChanged.map((i) =>
+      `<details>\n<summary>✅ <b>${titleOf(i)}</b></summary>\n\n` + tableRow(i) + `</details>\n\n`));
+    section(`### 🟢 Added <sub>(won't block)</sub>`, added.map((i) =>
+      `<details>\n<summary><b>${titleOf(i)}</b> — new story</summary>\n\n${img(i.images!.after!, flavor.singleImageWidth)}\n\n</details>\n\n`));
+    section(`### ⚪ Removed <sub>(won't block)</sub>`, removed.map((i) =>
+      `<details>\n<summary><b>${titleOf(i)}</b> — removed</summary>\n\n${img(i.images!.before!, flavor.singleImageWidth)}\n\n</details>\n\n`));
+  }
+  const footer = `\n<sub>🤖 Storydiff · ${flavor.footer(platformNames)} · updates on every push. Approve with <code>approve changes &lt;Component&gt;</code>.</sub>`;
+  const bodies = paginate(head, blocks, footer, m, flavor.heading, opts.limit);
+
+  let description: string;
+  if (!hasDiffs) description = 'No visual changes';
+  else if (blocking) description = `${needs.length} visual change(s) need approval`;
+  else if (changed.length) description = `All ${changed.length} visual change(s) approved`;
+  else description = 'No changes needing approval';
+
+  return { bodies, blocking, description };
+}

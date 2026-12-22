@@ -1,0 +1,75 @@
+// The viewer: the story list, and the open story (its head, the toolbar, the stage, the accessibility
+// panel and the foot), with the command menu, the dialogs and the shortcuts sheet over them. When a
+// review ends, all of it gives way to the end screen.
+import { useEffect, type MouseEvent } from 'react';
+import { TooltipProvider } from '../components/ui/Tooltip.tsx';
+import { A11yPanel } from '../features/a11y/components/A11yPanel.tsx';
+import { CommandMenu } from '../features/commandMenu/components/CommandMenu.tsx';
+import { startReview } from '../features/review/api/reviewClient.ts';
+import { RejectDialog } from '../features/review/components/RejectDialog.tsx';
+import { ReviewEnd } from '../features/review/components/ReviewEnd.tsx';
+import { SubmitDialog } from '../features/review/components/SubmitDialog.tsx';
+import { ShortcutsSheet } from '../features/shortcuts/components/ShortcutsSheet.tsx';
+import { Stage } from '../features/stage/components/Stage.tsx';
+import { StageFoot, selectHasFoot } from '../features/stage/components/StageFoot.tsx';
+import { StoryHeader } from '../features/storyHeader/components/StoryHeader.tsx';
+import { Sidebar } from '../features/storyList/components/Sidebar.tsx';
+import { Toolbar } from '../features/toolbar/components/Toolbar.tsx';
+import { useViewer } from '../hooks/useViewer.ts';
+import { cn } from '../lib/utils.ts';
+import { getCurrent, setListOpen, type ViewerState } from '../stores/viewer.ts';
+import { useShortcuts } from './useShortcuts.ts';
+
+/** The open story in the link: its key, and the compare mode when it is not the default. */
+const formatHash = (state: ViewerState): string => {
+  const item = getCurrent(state);
+  if (!item) return '';
+  const hasMode = item.status === 'changed' && state.mode !== '2up';
+  return `#${encodeURIComponent(item.key)}${hasMode ? `:${state.mode}` : ''}`;
+};
+
+const selectApp = (state: ViewerState) => ({
+  hash: formatHash(state),
+  hasStory: !!state.key,
+  hasFoot: selectHasFoot(state),
+  isA11yOpen: state.isA11yOpen && !!state.key,
+  isSidebarHidden: state.isSidebarHidden,
+  isListOpen: state.isListOpen,
+  isEnded: !!state.review?.ended,
+});
+
+// NOTE: a click anywhere in the story closes the drawer (on a phone), but the button that opens it.
+const handleDetailClick = (event: MouseEvent<HTMLElement>): void => {
+  if (event.target instanceof Element && !event.target.closest('#show-list')) setListOpen(false);
+};
+
+export const App = () => {
+  const app = useViewer(selectApp);
+  useShortcuts();
+
+  useEffect(() => {
+    if (app.hash && location.hash !== app.hash) history.replaceState(null, '', app.hash);
+  }, [app.hash]);
+
+  useEffect(() => startReview(), []);
+
+  if (app.isEnded) return <ReviewEnd />;
+  return (
+    <TooltipProvider>
+      <div className={cn('app', app.isSidebarHidden && 'focused', app.isListOpen && 'list-open')} id="app">
+        <Sidebar />
+        <main className={cn('detail', (!app.hasStory || !app.hasFoot) && 'no-foot', app.isA11yOpen && 'with-a11y')} id="detail" onClick={handleDetailClick}>
+          <StoryHeader />
+          <Toolbar />
+          <Stage />
+          <A11yPanel />
+          <StageFoot />
+        </main>
+      </div>
+      <CommandMenu />
+      <RejectDialog />
+      <SubmitDialog />
+      <ShortcutsSheet />
+    </TooltipProvider>
+  );
+};

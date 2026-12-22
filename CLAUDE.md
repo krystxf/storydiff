@@ -16,20 +16,20 @@ Make atomic commits: one logical change per commit.
   the body stay under 100 characters.
 - Merges follow the same format: `git merge -m "chore: merge main into <branch>"`, and a pull
   request's title is a conventional subject, because it becomes the merge commit.
-- A `docs`, `test` or `ci` commit changes only those files. A subject that needs "and" is two
-  commits.
 - Do not squash a series of atomic commits into one "misc" commit, and do not amend commits that
   are already pushed.
 
-The `commit-msg` hook (husky, installed by `npm install`) and the `Commits` workflow enforce
-this: commitlint with `.commitlintrc`, then `tools/atomic-commits.ts`. If a commit the check
-refuses really is one change, commit with `ATOMIC_OK=1`.
+The `commit-msg` hook (husky, installed by `pnpm install`) and the `Commits` workflow check the
+message format with commitlint and `.commitlintrc`. Keeping commits atomic is a matter of
+judgment, not of a check.
 
 ## Pull requests
 
-One pull request, one purpose. Its title is a conventional commit subject that names that one
-change (`fix(report): …`), with no "and": it becomes the merge commit, and the `Commits`
-workflow checks it. Write the body with the `pr` skill in `.agents/skills/pr`.
+One pull request, one purpose. Its title is a conventional commit subject (`fix(report): …`):
+it becomes the merge commit, and the `Commits` workflow checks it. Write the body with the `pr` skill in `.agents/skills/pr`.
+
+Before merging, sync the branch with `main` and wait for the checks on the synced commit, as a
+merge queue would. Merge one pull request at a time. The `pr` skill has the steps.
 
 ## Releases
 

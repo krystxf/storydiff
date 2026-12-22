@@ -1,0 +1,125 @@
+// Capturing React Native stories for the CLI: one simulator and one Expo Go for the whole run, and
+// one pass of the action's capture script (Metro, the Storybook channel server, the screenshots)
+// per side.
+import fs from 'node:fs';
+import net from 'node:net';
+import path from 'node:path';
+import { spawn, type ChildProcess, type StdioOptions } from 'node:child_process';
+import { sharedFile } from './shared.ts';
+
+/** Starts Metro without opening the app: storydiff opens it on the simulator it chose. */
+export const DEFAULT_START_COMMAND = 'npx expo start --localhost --no-dev --minify';
+/** Base and head come from the same simulator, so unchanged stories match exactly: a low tolerance shows subtle color changes. */
+export const NATIVE_THRESHOLD = '0.03';
+export const A11Y_WEB_ONLY = 'Accessibility checks are web-only (axe-core needs a DOM): not run for React Native stories.';
+
+export interface NativeOptions {
+  device?: string;
+  os?: string;
+  configPath: string;
+  startCommand: string;
+  /** 0: a free port. */
+  wsPort: number;
+}
+
+/** The React Native options from the parsed command line. Throws for a value that cannot be used. */
+export function nativeOptions(args: Record<string, string | boolean>): NativeOptions {
+  const text = (name: string): string | undefined => {
+    const value = args[name];
+    if (value === undefined) return undefined;
+    if (typeof value !== 'string' || !value.trim()) throw new Error(`--${name} needs a value.`);
+    return value.trim();
+  };
+  const port = text('ws-port');
+  if (port !== undefined && (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535)) throw new Error('--ws-port needs a port number.');
+  const configPath = text('config-path') ?? '.rnstorybook';
+  if (path.isAbsolute(configPath) || configPath.split(/[\\/]/).includes('..')) throw new Error('--config-path must be a folder inside the app.');
+  return {
+    device: text('device'),
+    os: text('os'),
+    configPath,
+    startCommand: text('start-command') ?? DEFAULT_START_COMMAND,
+    wsPort: port ? Number(port) : 0,
+  };
+}
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.once('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const { port } = srv.address() as net.AddressInfo;
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+export interface CaptureRun {
+  /** The folder of the Expo app (in the working tree or in the base checkout). */
+  appDir: string;
+  out: string;
+  udid: string;
+  /** Screenshot pixels per point. */
+  scale: number;
+  themes: string;
+  options: NativeOptions;
+  env: NodeJS.ProcessEnv;
+  stdio: StdioOptions;
+  /** Told about the capture process while it runs, so that a signal can stop it. */
+  onChild?(child: ChildProcess | null): void;
+  /** What the caller undoes when the run ends early; the capture adds its own part while it runs. */
+  cleanups?: (() => void)[];
+}
+
+/**
+ * Capture every story of the app in `appDir` into `out` (screenshots and manifest.json).
+ * Resolves to false when the capture process failed; some stories may still have been captured.
+ */
+export async function captureNative(run: CaptureRun): Promise<boolean> {
+  const { options } = run;
+  // Metro (withStorybook) rewrites this file with the channel port and options of the run: put it back.
+  const requires = ['ts', 'js'].map((ext) => path.join(run.appDir, options.configPath, `storybook.requires.${ext}`));
+  const before = requires.map((file) => (fs.existsSync(file) ? fs.readFileSync(file) : null));
+  let restored = false;
+  const restore = (): void => {
+    if (restored) return;
+    restored = true;
+    requires.forEach((file, i) => {
+      const was = before[i];
+      if (was && (!fs.existsSync(file) || !fs.readFileSync(file).equals(was))) fs.writeFileSync(file, was);
+      else if (!was) fs.rmSync(file, { force: true });
+    });
+  };
+  run.cleanups?.push(restore);
+  const wsPort = options.wsPort || (await freePort());
+  fs.rmSync(run.out, { recursive: true, force: true });
+  const child = spawn(
+    process.execPath,
+    [sharedFile('actions/react-native/scripts/capture'), '--platform', 'ios', '--device-id', run.udid, '--out', run.out, '--themes', run.themes, '--app-dir', '.', '--config-path', options.configPath],
+    {
+      cwd: run.appDir,
+      stdio: run.stdio,
+      env: {
+        ...run.env,
+        STORYDIFF_START_COMMAND: options.startCommand,
+        STORYDIFF_APP_URL: 'exp://127.0.0.1:{port}',
+        // The screen's round corners and Dynamic Island in every screenshot: the island otherwise appears in some.
+        STORYDIFF_SCREENSHOT_MASK: 'black',
+        STORYDIFF_WS_PORT: String(wsPort),
+        STORYDIFF_SCREEN_SCALE: String(run.scale),
+      },
+    },
+  );
+  run.onChild?.(child);
+  try {
+    const code = await new Promise<number | null>((resolve) => {
+      child.once('error', () => resolve(1));
+      child.once('exit', resolve);
+    });
+    return code === 0;
+  } finally {
+    run.onChild?.(null);
+    if (run.cleanups?.includes(restore)) run.cleanups.splice(run.cleanups.indexOf(restore), 1);
+    restore();
+  }
+}

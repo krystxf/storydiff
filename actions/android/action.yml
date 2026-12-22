@@ -1,0 +1,328 @@
+name: 'Storydiff for Jetpack Compose'
+description: 'Jetpack Compose visual regression on an Android emulator, posted inline on PRs'
+author: 'krystxf'
+branding:
+  icon: 'smartphone'
+  color: 'green'
+
+# Two modes, used by two jobs (see the README for the workflow):
+#   capture  Linux runner with KVM, a JDK and the Android SDK: builds the app and runs the
+#            Storydiff instrumented test for the PR head and its base on one Android emulator,
+#            and uploads the screenshots as an artifact.
+#   report   any runner: diffs head against base, posts the sticky PR comment and sets the
+#            `storydiff-android` status. On approval comments it only re-evaluates the gate.
+
+inputs:
+  mode:
+    description: 'capture (Linux runner with KVM, a JDK and the Android SDK) or report (any runner).'
+    required: true
+  working-directory:
+    description: 'capture: folder with the Gradle wrapper (gradlew), relative to the repository root. Gradle runs here, and a commit has stories if a *.kt file under it imports from dev.storydiff.'
+    default: '.'
+  module:
+    description: 'capture: Gradle project with the Storydiff test, e.g. app or feature:catalog.'
+    default: 'app'
+  variant:
+    description: 'capture: build variant to build and test, e.g. debug or freeDebug. It must be debuggable.'
+    default: 'debug'
+  test:
+    description: 'capture: fully qualified class of the Storydiff test, e.g. com.example.StorydiffTest. Empty runs all instrumented tests of the module.'
+    default: ''
+  api-level:
+    description: 'capture: Android API level of the emulator.'
+    default: '35'
+  target:
+    description: 'capture: system image target, e.g. google_apis or default.'
+    default: 'google_apis'
+  arch:
+    description: 'capture: system image ABI: x86_64 on Linux runners, arm64-v8a on Apple silicon.'
+    default: 'x86_64'
+  profile:
+    description: 'capture: emulator hardware profile (avdmanager list device).'
+    default: 'pixel_7'
+  themes:
+    description: 'capture: comma-separated appearances to capture (light, dark).'
+    default: 'light,dark'
+  ignore-story-names:
+    description: 'capture: comma-separated, case-insensitive story-name substrings to skip (composite stories).'
+    default: 'All Variants'
+  gradle-args:
+    description: >
+      capture: extra Gradle arguments on one line, split like a shell would, e.g.
+      "--stacktrace -Dorg.gradle.jvmargs=-Xmx4g".
+    default: ''
+  min-diff-pixels:
+    description: 'report: ignore diffs smaller than this many pixels.'
+    default: '20'
+  pixelmatch-threshold:
+    description: 'report: per-pixel color tolerance (0–1, lower is stricter). Base and head come from the same emulator, so unchanged stories match exactly.'
+    default: '0.03'
+  attachment-token:
+    description: 'report: user token (PAT or OAuth) with repository push access; Actions GITHUB_TOKEN is unsupported for uploads.'
+    default: ''
+  github-token:
+    description: 'Token with pull-requests:write, statuses:write, actions:read.'
+    default: ${{ github.token }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Check inputs
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+      run: |
+        case "$MODE" in
+          capture)
+            if [ -z "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}" ]; then
+              echo "::error::mode 'capture' needs the Android SDK: set ANDROID_HOME (GitHub's Ubuntu runners have it)."
+              exit 1
+            fi
+            if ! "${JAVA_HOME:+$JAVA_HOME/bin/}java" -version >/dev/null 2>&1; then
+              echo "::error::mode 'capture' needs a JDK (17 or newer) for Gradle. Add actions/setup-java (distribution: temurin, java-version: 17) before it."
+              exit 1
+            fi
+            ;;
+          report) ;;
+          *) echo "::error::Set mode to 'capture' (Linux runner with KVM) or 'report'."; exit 1 ;;
+        esac
+        # The scripts are TypeScript, run through Node's type stripping.
+        if ! node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 18) ? 0 : 1)'; then
+          echo "::error::storydiff-android needs Node 22.18 or newer (found $(node --version 2>/dev/null || echo none)). Add actions/setup-node with node-version 24 before it."
+          exit 1
+        fi
+        case "$GITHUB_EVENT_NAME" in
+          pull_request | issue_comment) ;;
+          *) echo "::notice::storydiff-android only acts on pull_request and issue_comment events; nothing to do for $GITHUB_EVENT_NAME." ;;
+        esac
+
+    # The action may live in the workspace (uses: ./actions/android), which the base capture checks
+    # out to another commit (where these scripts may differ or not exist yet). Run a copy from outside
+    # it, laid out like the repository: actions/android/scripts next to packages/native-core, the
+    # scripts every native action shares (and the only package to install).
+    # scripts/package.json and native-core's package.json both say "type": "module", so Node loads
+    # every copied .ts file as an ES module (no syntax detection), installed or not. The workspace's
+    # package.json, pnpm-workspace.yaml and pnpm-lock.yaml come along, to install native-core as
+    # locked.
+    - name: Copy action scripts
+      id: action
+      shell: bash
+      run: |
+        dir="$RUNNER_TEMP/storydiff-android-action"
+        root="$GITHUB_ACTION_PATH/../.."
+        core="$root/packages/native-core"
+        rm -rf "$dir"
+        mkdir -p "$dir/actions/android" "$dir/packages/native-core"
+        cp -R "$GITHUB_ACTION_PATH/scripts" "$dir/actions/android/"
+        cp -R "$core/scripts" "$core/package.json" "$dir/packages/native-core/"
+        cp "$root/package.json" "$root/pnpm-workspace.yaml" "$root/pnpm-lock.yaml" "$dir/"
+        echo "dir=$dir" >> "$GITHUB_OUTPUT"
+        echo "core=$dir/packages/native-core/scripts" >> "$GITHUB_OUTPUT"
+        # Which action the shared scripts work for: its status context, comment marker and folder.
+        echo "STORYDIFF_FLAVOR=android" >> "$GITHUB_ENV"
+
+    # pixelmatch and pngjs only, from the lockfile: native-core's production dependencies. With the
+    # pnpm that package.json pins, run through npx, so the runner's own pnpm (or none), PATH, store
+    # and settings stay as they were; its home, store, cache and state are in $RUNNER_TEMP. A frozen
+    # lockfile was checked against pnpm's minimum release age when it was written: no need to ask
+    # the registry again.
+    - name: Install screenshot deps
+      if: github.event_name == 'pull_request'
+      shell: bash
+      run: |
+        cd "${{ steps.action.outputs.dir }}"
+        pnpm="$(node -p 'require("./package.json").packageManager.split("+")[0]')"
+        tmp="$RUNNER_TEMP/storydiff-pnpm"
+        PNPM_HOME="$tmp/home" npx --yes "$pnpm" install --frozen-lockfile --prod --filter @storydiff/native-core \
+          --store-dir "$tmp/store" --cache-dir "$tmp/cache" --state-dir "$tmp/state" --config.minimum-release-age=0
+
+    # ---- capture: head + base on one emulator ----
+    - name: Mark check as running
+      if: inputs.mode == 'capture' && github.event_name == 'pull_request'
+      shell: bash
+      env:
+        STATUS_TOKEN: ${{ inputs.github-token }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      run: node "${{ steps.action.outputs.core }}/status.ts" pending "Taking Android screenshots…"
+
+    # Exported for capture-pr.sh, which runs inside the emulator action.
+    - name: Configure capture
+      if: inputs.mode == 'capture' && github.event_name == 'pull_request'
+      shell: bash
+      env:
+        STORYDIFF_ACTION_DIR: ${{ steps.action.outputs.dir }}
+        STORYDIFF_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        STORYDIFF_APP_DIR: ${{ inputs.working-directory }}
+        STORYDIFF_MODULE: ${{ inputs.module }}
+        STORYDIFF_VARIANT: ${{ inputs.variant }}
+        STORYDIFF_TEST: ${{ inputs.test }}
+        STORYDIFF_THEMES: ${{ inputs.themes }}
+        STORYDIFF_IGNORE_STORY_NAMES: ${{ inputs.ignore-story-names }}
+        STORYDIFF_GRADLE_ARGS: ${{ inputs.gradle-args }}
+      run: |
+        for name in STORYDIFF_ACTION_DIR STORYDIFF_BASE_SHA STORYDIFF_APP_DIR STORYDIFF_MODULE STORYDIFF_VARIANT STORYDIFF_TEST \
+                    STORYDIFF_THEMES STORYDIFF_IGNORE_STORY_NAMES STORYDIFF_GRADLE_ARGS; do
+          value="${!name}"
+          if [[ "$value" == *$'\n'* ]]; then echo "::error::$name must be a single line"; exit 1; fi
+          echo "$name=$value" >> "$GITHUB_ENV"
+        done
+
+    # GitHub-hosted Linux runners have KVM, but only root may open it.
+    - name: Enable KVM
+      if: inputs.mode == 'capture' && github.event_name == 'pull_request' && runner.os == 'Linux'
+      shell: bash
+      run: |
+        if [ -e /dev/kvm ] && ! { [ -r /dev/kvm ] && [ -w /dev/kvm ]; } && sudo -n true 2>/dev/null; then
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+        fi
+
+    - name: Capture Android screenshots
+      if: inputs.mode == 'capture' && github.event_name == 'pull_request'
+      uses: reactivecircus/android-emulator-runner@v2
+      with:
+        api-level: ${{ inputs.api-level }}
+        target: ${{ inputs.target }}
+        arch: ${{ inputs.arch }}
+        profile: ${{ inputs.profile }}
+        emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+        disable-animations: true
+        script: bash "$STORYDIFF_ACTION_DIR/actions/android/scripts/capture-pr.sh"
+
+    # Only the screenshots and manifests; the Gradle, test and device logs stay behind.
+    - name: Upload captures
+      if: inputs.mode == 'capture' && github.event_name == 'pull_request'
+      uses: actions/upload-artifact@v4
+      with:
+        name: storydiff-android-captures-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-android
+        path: |
+          .storydiff-android/captures/android/*/manifest.json
+          .storydiff-android/captures/android/*/*.png
+        retention-days: 1
+        overwrite: true
+
+    - name: Upload capture logs
+      if: failure() && inputs.mode == 'capture' && github.event_name == 'pull_request'
+      uses: actions/upload-artifact@v4
+      with:
+        name: storydiff-android-logs-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-android
+        path: |
+          .storydiff-android/captures/android/*/gradle.log
+          .storydiff-android/captures/android/*/instrument.log
+          .storydiff-android/captures/android/*/logcat.txt
+          .storydiff-android/captures/android/*/manifest.json
+        if-no-files-found: ignore
+        overwrite: true
+
+    # Without this, a failed or cancelled run would leave the status pending forever.
+    - name: Mark check as failed
+      if: (failure() || cancelled()) && inputs.mode == 'capture' && github.event_name == 'pull_request'
+      shell: bash
+      env:
+        STATUS_TOKEN: ${{ inputs.github-token }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      run: node "${{ steps.action.outputs.core }}/status.ts" error "Android screenshots did not finish. Open the run for details."
+
+    # ---- report: diff head against base, comment, status ----
+    # A self-hosted runner keeps the workspace between runs; never mix in an earlier run's captures.
+    - name: Clear earlier captures
+      if: inputs.mode == 'report' && github.event_name == 'pull_request'
+      shell: bash
+      run: rm -rf .storydiff-android/downloads .storydiff-android/captures
+
+    - name: Download captures
+      if: inputs.mode == 'report' && github.event_name == 'pull_request'
+      uses: actions/download-artifact@v4
+      with:
+        pattern: storydiff-android-captures-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-*
+        path: .storydiff-android/downloads
+
+    - name: Diff
+      if: inputs.mode == 'report' && github.event_name == 'pull_request'
+      shell: bash
+      env:
+        MIN_DIFF_PIXELS: ${{ inputs.min-diff-pixels }}
+        PIXELMATCH_THRESHOLD: ${{ inputs.pixelmatch-threshold }}
+        NODE_OPTIONS: --disable-warning=ExperimentalWarning
+      run: |
+        set -euo pipefail
+        shopt -s nullglob
+        dirs=(.storydiff-android/downloads/storydiff-android-captures-*)
+        if [ "${#dirs[@]}" -eq 0 ]; then
+          echo "::error::No storydiff-android-captures-* artifact for this PR head; run the capture job (mode: capture) first, in the same workflow run."
+          exit 1
+        fi
+        mkdir -p .storydiff-android/captures
+        # storydiff-android-captures-<pr>-<sha>-<platform> -> .storydiff-android/captures/<platform>
+        for dir in "${dirs[@]}"; do mv "$dir" ".storydiff-android/captures/${dir##*-}"; done
+        node "${{ steps.action.outputs.core }}/diff.ts" --captures .storydiff-android/captures --out .storydiff-android/out
+
+    - name: Upload screenshot attachments
+      if: inputs.mode == 'report' && github.event_name == 'pull_request'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.attachment-token }}
+        STATUS_TOKEN: ${{ inputs.github-token }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+      run: node "${{ steps.action.outputs.core }}/publish-attachments.ts"
+
+    - name: Save report for approval checks
+      if: inputs.mode == 'report' && github.event_name == 'pull_request'
+      uses: actions/upload-artifact@v4
+      with:
+        name: storydiff-android-report-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+        path: .storydiff-android/out/report.json
+        overwrite: true
+
+    - name: Comment & set status
+      id: evaluate
+      if: inputs.mode == 'report' && github.event_name == 'pull_request'
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        NODE_OPTIONS: --disable-warning=ExperimentalWarning
+      run: node "${{ steps.action.outputs.core }}/evaluate.ts"
+
+    - name: Remove temporary upload comments
+      if: always() && inputs.mode == 'report' && github.event_name == 'pull_request' # also after a failed or cancelled upload
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.attachment-token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+      run: node "${{ steps.action.outputs.core }}/publish-attachments.ts" --cleanup
+
+    # Skipped once the report step has set the final status, so a cleanup error cannot overwrite it.
+    - name: Mark check as failed
+      if: (failure() || cancelled()) && inputs.mode == 'report' && github.event_name == 'pull_request' && steps.evaluate.outcome != 'success'
+      shell: bash
+      env:
+        STATUS_TOKEN: ${{ inputs.github-token }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      run: node "${{ steps.action.outputs.core }}/status.ts" error "Storydiff did not finish. Open the run for details."
+
+    # ---- issue_comment: re-evaluate the approval gate (no new screenshots) ----
+    - name: Re-evaluate approvals
+      if: inputs.mode == 'report' && github.event_name == 'issue_comment'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        PR_NUMBER: ${{ github.event.issue.number }}
+        NODE_OPTIONS: --disable-warning=ExperimentalWarning
+      run: |
+        set -euo pipefail
+        HEAD_SHA=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .head.sha)
+        ARTIFACT_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=storydiff-android-report-${PR_NUMBER}-${HEAD_SHA}&per_page=100" \
+          --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | last | .id // empty')
+        if [ -n "$ARTIFACT_ID" ]; then
+          mkdir -p .storydiff-android/out
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > .storydiff-android/report.zip
+          unzip -oq .storydiff-android/report.zip -d .storydiff-android/out
+          HEAD_SHA="$HEAD_SHA" node "${{ steps.action.outputs.core }}/evaluate.ts"
+        else
+          echo "No retained report for PR ${PR_NUMBER} at ${HEAD_SHA}; rerun storydiff-android to evaluate approvals."
+        fi

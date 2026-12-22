@@ -1,7 +1,7 @@
 {
   // Type-check only — the scripts run via Node's native type stripping, so we keep the
-  // `.mts` import extensions (allowImportingTsExtensions) and never emit. The platforms'
-  // tsconfig.json (ios/, android/, react-native/) extend this one.
+  // `.ts` import extensions (allowImportingTsExtensions) and never emit. The platforms'
+  // tsconfig.json (actions/ios, actions/android, actions/react-native) extend this one.
   "compilerOptions": {
     "target": "ES2023",
     "lib": ["ES2023", "DOM"],
@@ -16,5 +16,5 @@
     "forceConsistentCasingInFileNames": true,
     "types": ["node"]
   },
-  "include": ["scripts/**/*.mts", "test/**/*.mts"]
+  "include": ["scripts/**/*.ts", "test/**/*.ts"]
 }

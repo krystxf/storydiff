@@ -5,65 +5,148 @@ on:
     branches: [main]
   pull_request:
 
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }} # a new push replaces the run
+
 jobs:
+  changes:
+    # Which parts of the repository this change touches (.github/filters.yml).
+    name: changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      cli: ${{ steps.filter.outputs.cli }}
+      native: ${{ steps.filter.outputs.native }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: .github/filters.yml
+
   e2e:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.cli == 'true') }}
     # Runs the web scripts and the CLI against a fixture Storybook in real Chromium and
     # compares the results with known values (packages/cli/test/*.test.ts).
     name: e2e (web)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v6 # the pnpm of package.json's packageManager
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-          cache: npm
+          cache: pnpm
       - name: Install deps
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' # only Chromium is needed; installed next
-        run: npm ci --no-audit --no-fund
+        # pnpm test runs the viewer's unit tests too.
+        run: pnpm install --frozen-lockfile --filter 'storydiff-cli...' --filter @storydiff/native-core --filter '@storydiff/viewer...'
       - name: Install Chromium
-        run: bash packages/cli/src/install-chromium.sh
+        working-directory: packages/cli # where playwright is installed
+        run: bash src/install-chromium.sh
       - name: Test
-        run: npm test
+        run: pnpm test
+
+  e2e-macos:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.cli == 'true') }}
+    # The same suite on macOS, where most people run the CLI: fonts render differently, the
+    # browser and the terminal are opened and focused through macOS, and paths are
+    # case-insensitive. Its own job, so the required check above keeps its name.
+    name: e2e (web, macos)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v6 # the pnpm of package.json's packageManager
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install deps
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        # pnpm test runs the viewer's unit tests too.
+        run: pnpm install --frozen-lockfile --filter 'storydiff-cli...' --filter @storydiff/native-core --filter '@storydiff/viewer...'
+      - name: Install Chromium
+        working-directory: packages/cli # where playwright is installed
+        run: bash src/install-chromium.sh
+      - name: Test
+        run: pnpm test
+
+  viewer-bundle:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.cli == 'true') }}
+    # The report viewer (packages/viewer) is committed built, in packages/cli/viewer, because the
+    # action runs the CLI from source with no build step. This fails when the committed bundle is
+    # not what the viewer's source builds: run `pnpm --filter @storydiff/viewer run build` and
+    # commit it.
+    name: viewer bundle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v6 # the pnpm of package.json's packageManager
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install deps
+        # The viewer and what it is built from (@storydiff/ui); the build needs no browser.
+        run: pnpm install --frozen-lockfile --filter '@storydiff/viewer...'
+      - name: Build the viewer
+        run: pnpm --filter @storydiff/viewer run build
+      - name: Compare with the committed bundle
+        run: |
+          if [ -n "$(git status --porcelain -- packages/cli/viewer)" ]; then
+            git status --short -- packages/cli/viewer
+            git diff --stat -- packages/cli/viewer
+            echo "::error::packages/cli/viewer is not what packages/viewer builds. Run pnpm --filter @storydiff/viewer run build and commit the result."
+            exit 1
+          fi
 
   native-core:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.native == 'true') }}
     # The logic the iOS, Android and React Native actions share, without a device: argument
     # parsing, the PNG diff, approvals and the PR comment (packages/native-core/test).
     name: test (native-core)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v6 # the pnpm of package.json's packageManager
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: packages/native-core/package-lock.json
+          cache: pnpm
       - name: Install deps
-        run: npm ci --no-audit --no-fund --prefix packages/native-core
+        run: pnpm install --frozen-lockfile --filter @storydiff/native-core
       - name: Test
-        run: npm test --prefix packages/native-core
+        run: pnpm --filter @storydiff/native-core test
 
   react:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.cli == 'true') }}
     # One check against a real Storybook, to catch Storybook changing what storydiff reads
     # (packages/cli/test/react/storybook.test.ts).
     name: e2e (react storybook)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v6 # the pnpm of package.json's packageManager
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            packages/cli/test/react/package-lock.json
+          cache: pnpm
       - name: Install deps
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
-        run: |
-          npm ci --no-audit --no-fund
-          npm ci --no-audit --no-fund --prefix packages/cli/test/react
+        run: pnpm install --frozen-lockfile --filter 'storydiff-cli...' --filter @storydiff/native-core --filter storydiff-react-fixture
       - name: Install Chromium
-        run: bash packages/cli/src/install-chromium.sh
+        working-directory: packages/cli
+        run: bash src/install-chromium.sh
       - name: Test
-        run: npm run test:react
+        run: pnpm run test:react

@@ -3,7 +3,7 @@
 *.log
 .DS_Store
 node_modules/
-# Swift package (Package.swift at the root, sources in ios/)
+# Swift package (Package.swift at the root, sources in actions/ios/)
 .build/
 .swiftpm/
 xcuserdata/
@@ -16,3 +16,13 @@ packages/cli/dist/
 apps/github-pages/dist/
 apps/github-pages/.astro/
 apps/github-pages/public/demo/
+
+# Local environment files (tokens for running the scripts by hand)
+.env
+.env.*
+!.env.example
+
+# Local agent state: worktrees of running agents, personal settings, scratch output
+.claude/worktrees/
+.claude/settings.local.json
+.vrt/

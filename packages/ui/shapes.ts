@@ -1,8 +1,6 @@
 // Material's shapes as CSS polygons with the same number of points, so that one can morph into
-// another. No dependencies: the website imports it, and the report inlines it as a plain script
-// (packages/cli/src/ui.ts removes the types and the `export` keywords). So keep it to declarations
-// and `export const`/`export function`, every top-level name exported, and types that can be
-// erased (no enums or namespaces: tsconfig.json sets erasableSyntaxOnly).
+// another. No dependencies: the website and the report viewer (packages/viewer) import it. Keep
+// its types erasable (no enums or namespaces: tsconfig.json sets erasableSyntaxOnly).
 
 /** A shape as its radius (0 to 1) for every angle around the center, in radians. */
 export type Radius = (angle: number) => number;

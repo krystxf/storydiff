@@ -1,0 +1,15 @@
+---
+// A section of the home page: its heading, an optional intro, then what the page puts in it.
+type Props = {
+  title: string;
+  intro?: string;
+};
+
+const { title, intro } = Astro.props;
+---
+
+<section class="pt-18 max-sm:pt-14">
+  <h2 class="max-w-[22ch] text-heading font-bold text-balance">{title}</h2>
+  {!!intro && <p class="mt-3.5 max-w-[60ch] text-on-surface-variant">{intro}</p>}
+  <slot />
+</section>

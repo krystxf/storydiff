@@ -23,8 +23,27 @@ permissions:
   statuses: write
 
 jobs:
+  changes:
+    # Which parts of the repository this change touches (.github/filters.yml).
+    name: changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      cli: ${{ steps.filter.outputs.cli }}
+      native: ${{ steps.filter.outputs.native }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: .github/filters.yml
+
   web:
     name: action (web)
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.cli == 'true') }}
     runs-on: ubuntu-latest
     env:
       PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -44,20 +63,18 @@ jobs:
         if: steps.token.outputs.present == 'true'
         with:
           fetch-depth: 0 # the action checks out the base commit
+      - uses: pnpm/action-setup@v6 # the pnpm of package.json's packageManager
+        if: steps.token.outputs.present == 'true'
       - uses: actions/setup-node@v4
         if: steps.token.outputs.present == 'true'
         with:
           node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: packages/cli/test/react/package-lock.json
-      # The fixture lives outside the workspace, so it is the same Storybook for both commits
-      # whatever the action checks out.
+          cache: pnpm
+      # A copy of the fixture outside the workspace, with its own node_modules (pnpm deploy), so it
+      # is the same Storybook for both commits whatever the action checks out.
       - name: Install the React fixture
         if: steps.token.outputs.present == 'true'
-        run: |
-          cp -R packages/cli/test/react "$RUNNER_TEMP/fixture"
-          cd "$RUNNER_TEMP/fixture"
-          npm ci --no-audit --no-fund
+        run: pnpm --filter storydiff-react-fixture deploy "$RUNNER_TEMP/fixture"
       - uses: ./
         if: steps.token.outputs.present == 'true'
         with:

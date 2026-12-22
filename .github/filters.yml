@@ -1,0 +1,33 @@
+# Which part of the repository a change touches. The workflows read this file with
+# dorny/paths-filter and run a job only when its part changed (see the `changes` jobs).
+# A change to CI itself, or to the Node version, counts for every part.
+
+shared: &shared
+  - '.github/**'
+  - '.nvmrc'
+
+# The npm package and what it is built from: the web action runs its scripts, it compiles the
+# React Native capture script, and it ships the report viewer built from packages/viewer.
+cli:
+  - *shared
+  - 'packages/cli/**'
+  - 'packages/viewer/**'
+  - 'packages/ui/**'
+  - 'packages/native-core/**'
+  - 'actions/react-native/scripts/**'
+  - 'action.yml'
+  - 'package.json'
+  - 'pnpm-lock.yaml'
+  - 'pnpm-workspace.yaml'
+  - 'turbo.json'
+
+# The iOS, Android and React Native actions and the scripts they share.
+native:
+  - *shared
+  - 'packages/native-core/**'
+  - 'actions/**'
+  # The actions install native-core's dependencies from the workspace's lockfile, with the pnpm
+  # that package.json pins.
+  - 'package.json'
+  - 'pnpm-lock.yaml'
+  - 'pnpm-workspace.yaml'
