@@ -1,6 +1,6 @@
 import { Shape } from '../../../components/Shape.tsx';
-import { formatNumber } from '../../../lib/format.ts';
 import { useViewer } from '../../../hooks/useViewer.ts';
+import { formatNumber } from '../../../lib/format.ts';
 import { getModel } from '../../../stores/viewer.ts';
 
 /** What the stage says when no story is open. */

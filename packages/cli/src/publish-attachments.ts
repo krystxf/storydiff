@@ -1,8 +1,10 @@
 // Upload screenshots in batches, retain their hosted URLs in the report, then
 // remove temporary upload comments after the sticky report references the assets. Attachments live independently of Git.
+
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+
 import type { Report } from './lib.ts';
 import { setProgress } from './status.ts';
 

@@ -9,11 +9,14 @@
 // Env: STORYDIFF_FLAVOR (ios, android or react-native; required)
 //      MIN_DIFF_PIXELS (a whole number, default 20), PIXELMATCH_THRESHOLD (0 to 1, default 0.03);
 //      empty means the default
+
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+
 import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
+
 import {
   readJson,
   ensureDir,

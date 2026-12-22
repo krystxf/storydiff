@@ -1,10 +1,12 @@
 // The scripts that call GitHub, against a fake API (github.ts).
-import { after, before, beforeEach, describe, it } from 'node:test';
+
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Report, ReportItem } from '../scripts/lib.ts';
+import { after, before, beforeEach, describe, it } from 'node:test';
+
 import { FORK_NOTE } from '../scripts/comment.ts';
+import type { Report, ReportItem } from '../scripts/lib.ts';
 import { FakeGitHub, run } from './github.ts';
 import { tempDir } from './helpers.ts';
 

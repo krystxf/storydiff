@@ -1,10 +1,11 @@
 import type { KeyboardEvent } from 'react';
+
 import { Tip } from '../../../components/Tip.tsx';
 import { Select } from '../../../components/ui/Select.tsx';
+import { useViewer } from '../../../hooks/useViewer.ts';
 import { capitalize } from '../../../lib/format.ts';
 import { keepForPage } from '../../../lib/keyEvents.ts';
 import { getVariants } from '../../../lib/model.ts';
-import { useViewer } from '../../../hooks/useViewer.ts';
 import { getCurrent, getModel, setTheme, setThemeMenuOpen, type ViewerState } from '../../../stores/viewer.ts';
 
 const selectThemes = (state: ViewerState) => ({ item: getCurrent(state), isOpen: state.isThemeMenuOpen });

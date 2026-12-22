@@ -1,6 +1,8 @@
 // Under the stage: the overlay's opacity, the button to hold for the old version, and (in a report for
 // a pull request) the comment that approves the change.
+
 import type { ChangeEvent, CSSProperties, KeyboardEvent } from 'react';
+
 import { Tip } from '../../../components/Tip.tsx';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import {

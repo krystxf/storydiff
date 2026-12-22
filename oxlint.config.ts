@@ -2,6 +2,7 @@
 //
 // The rules are oxlint's own categories, so this file only says what differs from them. A rule that is
 // wrong for this code goes to the "off" list with its reason; one exception gets a comment in the code.
+
 import { defineConfig } from 'oxlint';
 
 export default defineConfig({

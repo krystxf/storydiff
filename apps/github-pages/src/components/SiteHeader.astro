@@ -1,9 +1,10 @@
 ---
 // The top of every page: the wordmark, then the nav to each docs page and to the repository.
-import NavLink from './NavLink.astro';
-import Wordmark from './Wordmark.astro';
+
 import { docs } from '../lib/docs';
 import { BASE_PATH } from '../lib/paths';
+import NavLink from './NavLink.astro';
+import Wordmark from './Wordmark.astro';
 
 const here = Astro.url.pathname;
 ---

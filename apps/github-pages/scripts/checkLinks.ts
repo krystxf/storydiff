@@ -3,6 +3,7 @@
 // done (astro.config.ts) and fails on what it finds; it also runs on its own:
 //
 //   node scripts/checkLinks.ts [dist]
+
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';

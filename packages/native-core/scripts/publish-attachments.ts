@@ -4,9 +4,11 @@
 // CLI:  node publish-attachments.ts [--cleanup]
 // Env:  STORYDIFF_FLAVOR, GITHUB_REPOSITORY, PR_NUMBER, GH_TOKEN (the attachment token)  (required)
 //       REPORT (default .<flavor id>/out/report.json), STATUS_TOKEN, HEAD_SHA
+
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+
 import type { Report } from './lib.ts';
 import { currentFlavor } from './platforms.ts';
 import { setProgress } from './status.ts';

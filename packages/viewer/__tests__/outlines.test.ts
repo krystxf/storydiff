@@ -1,7 +1,9 @@
 // The accessibility outlines find an issue's element in a snapshot by axe's selector, shortened from
 // the front when the snapshot does not have the page around the story.
+
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+
 import { formatTarget, getTargetSelectors, splitSelector } from '../src/features/a11y/utils/outlines.ts';
 
 describe('axe targets', () => {

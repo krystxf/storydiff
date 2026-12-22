@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
+
 import { Shape } from '../../../components/Shape.tsx';
-import { formatReviewEnd } from '../../../lib/format.ts';
 import { useViewer } from '../../../hooks/useViewer.ts';
+import { formatReviewEnd } from '../../../lib/format.ts';
 import { getProgress, type ViewerState } from '../../../stores/viewer.ts';
 
 const selectEnd = (state: ViewerState): string => {

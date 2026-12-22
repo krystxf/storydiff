@@ -1,6 +1,8 @@
 ---
 // A blob: a box clipped to one of the shapes of lib/shapes. The caller sizes and colors it.
+
 import type { HTMLAttributes } from 'astro/types';
+
 import { clipClasses, type ShapeName } from '../lib/shapes';
 
 type Props = HTMLAttributes<'span'> & {

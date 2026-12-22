@@ -1,7 +1,9 @@
 // shadcn/ui's Tooltip (Radix), as a compound component and restyled: an inverse-surface label under
 // its control, which flips above when there is no room.
+
 import * as TooltipPrimitive from '@radix-ui/react-tooltip';
 import type { ComponentProps } from 'react';
+
 import { cn } from '../../lib/utils.ts';
 
 type ProviderProps = ComponentProps<typeof TooltipPrimitive.Provider>;

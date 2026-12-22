@@ -1,12 +1,15 @@
 // The report and the website share packages/ui: the report gets it through the viewer's bundle
 // (packages/viewer, committed in packages/cli/viewer), and the npm package ships that bundle.
+
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
+
 import { chromium, type Browser } from 'playwright';
+
 import { shapes } from '../../ui/shapes.ts';
 import { root, withBuildLock } from './helpers.ts';
 

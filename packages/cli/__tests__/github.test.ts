@@ -1,11 +1,13 @@
 // The scripts that call GitHub (status.ts, evaluate.ts), against a fake API (github.ts), and the
 // pure half of evaluate.ts. No browser and no Storybook: the reports are written by hand.
-import { after, before, beforeEach, describe, it } from 'node:test';
+
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { after, before, beforeEach, describe, it } from 'node:test';
+
 import {
   approvalCheck,
   approvalTargets,

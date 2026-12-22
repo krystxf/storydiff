@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+
 import type { DiffStatus } from '../lib/model.ts';
 import { cn } from '../lib/utils.ts';
 

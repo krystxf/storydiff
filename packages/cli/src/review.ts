@@ -1,13 +1,15 @@
 // Local review for `storydiff --review`: where approvals are saved, and the small HTTP server that
 // shows the report and takes the approvals. The servers listen on 127.0.0.1 only and nothing is sent
 // anywhere; the page itself loads one stylesheet and font from Google Fonts (the wordmark).
+
+import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+
 import type { ReviewState } from './report-data.ts';
 
 export type Approval = {

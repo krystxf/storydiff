@@ -1,8 +1,10 @@
 // shadcn/ui's Dialog (Radix), as a compound component and restyled as the report's sheets: a scrim,
 // and a large rounded surface near the top of the window that rises in on the spring. Focus is
 // trapped inside while it is open and goes back where it was, at once, when it closes.
+
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { useEffect, useRef, type ComponentProps } from 'react';
+
 import { cn } from '../../lib/utils.ts';
 
 type ContentProps = Omit<ComponentProps<typeof DialogPrimitive.Content>, 'onCloseAutoFocus'> & {

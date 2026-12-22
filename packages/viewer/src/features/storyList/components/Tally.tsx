@@ -1,10 +1,11 @@
 import type { CSSProperties } from 'react';
+
 import { Shape } from '../../../components/Shape.tsx';
 import { Tip } from '../../../components/Tip.tsx';
 import { ToggleGroup } from '../../../components/ui/ToggleGroup.tsx';
+import { useViewer } from '../../../hooks/useViewer.ts';
 import { formatNumber } from '../../../lib/format.ts';
 import { STATUSES, STATUS_LABEL, type DiffStatus } from '../../../lib/model.ts';
-import { useViewer } from '../../../hooks/useViewer.ts';
 import { getModel, setFilterByName } from '../../../stores/viewer.ts';
 
 const formatTip = (status: DiffStatus, isChosen: boolean): string =>

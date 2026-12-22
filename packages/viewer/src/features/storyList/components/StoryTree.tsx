@@ -2,11 +2,13 @@
 // themes are a switch in the toolbar). It is a WAI-ARIA tree: one line takes the Tab stop, the arrow
 // keys move between lines and open or close sections, Home and End go to the ends, and moving onto a
 // story opens it (as J and K do anywhere on the page).
+
 import { useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
-import { consumeKey } from '../../../lib/keyEvents.ts';
-import { formatNumber, formatStoryName } from '../../../lib/format.ts';
-import { getFolders, getStoryId, type Item } from '../../../lib/model.ts';
+
 import { useViewer } from '../../../hooks/useViewer.ts';
+import { formatNumber, formatStoryName } from '../../../lib/format.ts';
+import { consumeKey } from '../../../lib/keyEvents.ts';
+import { getFolders, getStoryId, type Item } from '../../../lib/model.ts';
 import {
   collapseGroup,
   expandGroup,

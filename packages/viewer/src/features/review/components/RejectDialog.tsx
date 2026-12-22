@@ -1,10 +1,12 @@
 // The reject dialog: a reason (optional), then the story is rejected in all its themes and the next one
 // opens. A rejected story opens it again, to edit the reason or withdraw the rejection.
+
 import { useState, type FormEvent, type KeyboardEvent } from 'react';
+
 import { Dialog } from '../../../components/ui/Dialog.tsx';
+import { useViewer } from '../../../hooks/useViewer.ts';
 import { capitalize, formatThemeList, formatTitle } from '../../../lib/format.ts';
 import { getToReview, type Item } from '../../../lib/model.ts';
-import { useViewer } from '../../../hooks/useViewer.ts';
 import { closeReject, getModel, getRejecting, isRejected, submitReject, withdrawReject, type ViewerState } from '../../../stores/viewer.ts';
 
 const formatStoryLine = (item: Item): string => {

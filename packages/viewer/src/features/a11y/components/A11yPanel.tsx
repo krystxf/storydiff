@@ -2,13 +2,15 @@
 // small screen): axe's for a web story, storydiff's own checks for a React Native one. Pointing at
 // an issue outlines its element: in the rendered frame that shows the head version (web), or as a
 // box over the screenshot (React Native).
-import { useLayoutEffect, useRef } from 'react';
+
 import type { A11yRule as Rule } from '@storydiff/report-data';
+import { useLayoutEffect, useRef } from 'react';
+
 import { CrossIcon } from '../../../components/Icons.tsx';
 import { Tip } from '../../../components/Tip.tsx';
+import { useViewer } from '../../../hooks/useViewer.ts';
 import { formatIssuesText } from '../../../lib/format.ts';
 import { getIssueCount, type Item } from '../../../lib/model.ts';
-import { useViewer } from '../../../hooks/useViewer.ts';
 import { getCurrent, getModel, isLive, setA11yOpen, type ViewerState } from '../../../stores/viewer.ts';
 import { useOutlines } from '../hooks/useOutlines.ts';
 import { A11yRule } from './A11yRule.tsx';

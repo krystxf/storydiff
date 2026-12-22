@@ -4,12 +4,15 @@
 //
 //   pnpm --filter storydiff-cli test
 //   (needs Chromium: cd packages/cli && pnpm exec playwright install chromium)
+
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
+
 import type { Page } from 'playwright';
+
 import { PAGE_WIDTH, SCALE, ok, reviewSession, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-review-server-');

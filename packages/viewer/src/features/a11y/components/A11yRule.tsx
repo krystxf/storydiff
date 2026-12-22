@@ -1,5 +1,6 @@
-import { useSyncExternalStore, type MouseEvent } from 'react';
 import type { A11yNode, A11yRule as Rule } from '@storydiff/report-data';
+import { useSyncExternalStore, type MouseEvent } from 'react';
+
 import { a11yFocusStore, setA11yHovered, togglePinned } from '../../../stores/a11yFocus.ts';
 import { formatTarget } from '../utils/outlines.ts';
 

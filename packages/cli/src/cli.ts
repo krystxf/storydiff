@@ -5,14 +5,18 @@
 //   storydiff [branch] [--build-command <cmd>] [--static-dir <dir>] [--themes light,dark]
 //
 // Run it from the directory you build Storybook in. `storydiff --help` lists every option.
+
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { createRequire } from 'node:module';
+
 import { chromium } from 'playwright';
-import crypto from 'node:crypto';
+
 import { linkDependencies, minDiffPixelsOf, readJson, safe, themesProblem, thresholdOf, type ManifestEntry, type Report } from './lib.ts';
+import { ensureExpoGo } from './native/expo-go.ts';
 import { choosePlatform, type Detected } from './native/platform.ts';
 import {
   captureNative,
@@ -34,7 +38,6 @@ import {
   type Device,
   type Prepared,
 } from './native/simulator.ts';
-import { ensureExpoGo } from './native/expo-go.ts';
 import {
   approvalsPath,
   closingLine,

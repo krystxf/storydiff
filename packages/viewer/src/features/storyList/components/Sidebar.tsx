@@ -1,6 +1,7 @@
 // The story list: the wordmark and the report's facts, the tally (the summary and the filter), the
 // search, the viewed marks or the review's progress, and the tree of stories. On a phone it is a
 // drawer, inert while it is closed so that Tab does not wander into it.
+
 import { NARROW_QUERY, useMediaQuery } from '../../../hooks/useMediaQuery.ts';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { Brand } from './Brand.tsx';

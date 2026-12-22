@@ -12,13 +12,16 @@
 // running (the URL it opened): its token, its live Storybooks, its decisions; the API is proxied, so
 // the decisions reach that CLI. Nothing here is built: the report's HTML shell is filled with the
 // data and the viewer's source, as the built report is filled with the bundle.
+
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+
 import { createServer, type ProxyOptions } from 'vite';
-import { startReview, type ReviewItem } from '../../cli/src/review.ts';
+
 import type { ReportData } from '../../cli/src/report-data.ts';
+import { startReview, type ReviewItem } from '../../cli/src/review.ts';
 
 const viewer = path.resolve(import.meta.dirname, '..');
 const repo = path.resolve(viewer, '..', '..');

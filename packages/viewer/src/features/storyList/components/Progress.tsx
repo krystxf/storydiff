@@ -1,5 +1,5 @@
-import { formatNumber, formatReviewEnd } from '../../../lib/format.ts';
 import { useViewer } from '../../../hooks/useViewer.ts';
+import { formatNumber, formatReviewEnd } from '../../../lib/format.ts';
 import {
   approveAll,
   askSubmit,

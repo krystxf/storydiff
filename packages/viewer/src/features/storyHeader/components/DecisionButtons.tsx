@@ -1,8 +1,8 @@
 import { CheckIcon, CrossIcon } from '../../../components/Icons.tsx';
 import { Tip } from '../../../components/Tip.tsx';
+import { useViewer } from '../../../hooks/useViewer.ts';
 import { formatThemeList } from '../../../lib/format.ts';
 import { getToReview } from '../../../lib/model.ts';
-import { useViewer } from '../../../hooks/useViewer.ts';
 import { askReject, getCurrent, getModel, getStoryState, isViewed, toggleViewed, type ViewerState } from '../../../stores/viewer.ts';
 
 const selectDecision = (state: ViewerState) => {

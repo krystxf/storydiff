@@ -1,9 +1,11 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+
 import sitemap from '@astrojs/sitemap';
 import tailwindcss from '@tailwindcss/vite';
 import type { AstroIntegration } from 'astro';
 import { defineConfig } from 'astro/config';
+
 import { findBrokenLinks } from './scripts/checkLinks.ts';
 
 /** Fails the build when a page links to a page, file or #hash of the site that does not exist. */

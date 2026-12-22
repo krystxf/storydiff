@@ -1,7 +1,9 @@
 // The viewer: the story list, and the open story (its head, the toolbar, the stage, the accessibility
 // panel and the foot), with the command menu, the dialogs and the shortcuts sheet over them. When a
 // review ends, all of it gives way to the end screen.
+
 import { useEffect, type MouseEvent } from 'react';
+
 import { TooltipProvider } from '../components/ui/Tooltip.tsx';
 import { A11yPanel } from '../features/a11y/components/A11yPanel.tsx';
 import { CommandMenu } from '../features/commandMenu/components/CommandMenu.tsx';

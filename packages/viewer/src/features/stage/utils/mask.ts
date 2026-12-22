@@ -2,6 +2,7 @@
 // pixel changed and yellow where it only differs by anti-aliasing: the highlight (the changed pixels
 // in one vivid color) and Focus (a coarse map of where, which dims all but the changed areas).
 // NOTE: the pixel loops stay imperative for speed: a diff can have millions of pixels.
+
 import type { Item } from '../../../lib/model.ts';
 import type { Size } from '../../../lib/zoom.ts';
 

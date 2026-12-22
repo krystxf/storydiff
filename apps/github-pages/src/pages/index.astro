@@ -1,5 +1,4 @@
 ---
-import Base from '../layouts/Base.astro';
 import Button from '../components/Button.astro';
 import Hero from '../components/Hero.astro';
 import Kbd from '../components/Kbd.astro';
@@ -8,10 +7,11 @@ import SampleReport from '../components/SampleReport.astro';
 import Section from '../components/Section.astro';
 import StepCard from '../components/StepCard.astro';
 import Terminal from '../components/Terminal.astro';
+import Base from '../layouts/Base.astro';
 import { LINK_CLASSES } from '../lib/classes';
 import { docs } from '../lib/docs';
-import type { ShapeName } from '../lib/shapes';
 import { BASE_PATH } from '../lib/paths';
+import type { ShapeName } from '../lib/shapes';
 
 // The shape behind each platform's logo, tile by tile.
 const platformShapes = ['burst', 'clover', 'flower', 'cookie'] as const satisfies readonly ShapeName[];

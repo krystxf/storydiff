@@ -1,8 +1,10 @@
 // The story list as a WAI-ARIA tree: its lines, and where the keys go.
+
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { Item } from '../src/lib/model.ts';
+
 import { getSiblingPositions, getTreeLines, getTreeMove, type TreeLine } from '../src/features/storyList/utils/treeLines.ts';
+import type { Item } from '../src/lib/model.ts';
 
 const story = (title: string, name: string): Item => ({ key: `${title}/${name}__light`, title, name, theme: 'light', status: 'changed' });
 const ROWS = [story('UI/Button', 'Primary'), story('UI/Button', 'Ghost'), story('UI/Forms/Input', 'Empty'), story('Pages/Home', 'Default')];
