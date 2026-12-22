@@ -1,8 +1,9 @@
 name: Publish to npm
 
 # Publishes storydiff-cli (packages/cli) when the version in packages/cli/package.json on main is
-# not on npm yet. To release: bump "version" in packages/cli/package.json and merge. CI never
-# changes the version itself, and it refuses to publish anything outside 0.x.x (see the guard below).
+# not on npm yet. To release: merge the release pull request that release-please.yml keeps open, which
+# bumps that version. A person has to merge it: a push made with GITHUB_TOKEN starts no workflow.
+# Nothing outside 0.x.x is published (see the guard below).
 #
 # Authenticates with npm trusted publishing (OIDC), so there is no token to store. On npmjs.com
 # the package's trusted publisher must be this repository and this file name (publish.yml).

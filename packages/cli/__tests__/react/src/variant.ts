@@ -4,5 +4,5 @@
 //   demo  a pull request that also restyles the card (the sample report on the website)
 const variant = import.meta.env.STORYBOOK_VARIANT;
 
-export const buttonRestyled = variant === 'head' || variant === 'demo';
-export const cardRestyled = variant === 'demo';
+export const isButtonRestyled = variant === 'head' || variant === 'demo';
+export const isCardRestyled = variant === 'demo';
