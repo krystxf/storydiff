@@ -1,8 +1,10 @@
+import checkFile from 'eslint-plugin-check-file';
 // oxlint is the linter (.oxlintrc.json). ESLint runs only the rules oxlint does not have, and a rule
 // comes here only for that reason: no presets. `pnpm lint` runs both, and every finding fails the CI.
 //
 // naming-convention: oxlint 1.98.0 rejects it in its config, and its JS plugins get no types. Once oxlint
-// has it, the rule moves to .oxlintrc.json, and ESLint goes if nothing else is left here.
+// has it, the rule moves to .oxlintrc.json, and ESLint goes if nothing else is left here. The file names
+// (check-file) have no rule in oxlint either.
 import { defineConfig, globalIgnores, includeIgnoreFile } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 
@@ -39,6 +41,19 @@ export default defineConfig(
         },
         // Destructured names keep the names of outside data (report.json, GitHub's API).
         { selector: ['variable', 'parameter'], modifiers: ['destructured'], types: ['boolean'], format: null },
+      ],
+    },
+  },
+  {
+    // The React code: components in PascalCase, hooks and everything else in camelCase.
+    files: ['packages/{viewer/src,ui/react}/**/*.{ts,tsx}'],
+    ignores: ['packages/viewer/src/app/main.tsx'], // the Vite entry
+    plugins: { 'check-file': checkFile },
+    rules: {
+      'check-file/filename-naming-convention': [
+        'error',
+        { '**/use*.{ts,tsx}': 'CAMEL_CASE', '**/!(use*).tsx': 'PASCAL_CASE', '**/!(use*).ts': 'CAMEL_CASE' },
+        { ignoreMiddleExtensions: true },
       ],
     },
   },
