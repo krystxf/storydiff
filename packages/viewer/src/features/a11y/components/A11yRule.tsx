@@ -1,5 +1,6 @@
 import type { A11yNode, A11yRule as Rule } from '@storydiff/report-data';
-import { useSyncExternalStore, type MouseEvent } from 'react';
+import type { MouseEvent } from 'react';
+import { useStore } from 'zustand';
 
 import { a11yFocusStore, setA11yHovered, togglePinned } from '../../../stores/a11yFocus.ts';
 import { formatTarget } from '../utils/outlines.ts';
@@ -19,7 +20,7 @@ type NodeProps = { node: A11yNode };
 /** An element of a rule: open while it is pinned, so that the details and the strong outline go together (and
  *  close together, when another one is pinned or the story changes). */
 const A11yNodeDetails = ({ node }: NodeProps) => {
-  const isPinned = useSyncExternalStore(a11yFocusStore.subscribe, () => a11yFocusStore.get().pinned === node);
+  const isPinned = useStore(a11yFocusStore, (focus) => focus.pinned === node);
   const handleClick = (event: MouseEvent<HTMLElement>): void => {
     // NOTE: the pin opens and closes it, not the summary's own toggle.
     event.preventDefault();
