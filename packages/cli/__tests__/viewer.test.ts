@@ -633,6 +633,40 @@ describe('HTML report viewer', () => {
       await page.unroute('https://example.com/**');
     });
 
+    it("keeps its keys, and a story's links shut, where a frame without scripts runs no listeners (Safari)", async () => {
+      const safari = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      // The suite runs in Chromium: a listener added to a frame's document does nothing, as in WebKit.
+      await safari.addInitScript(() => {
+        const { get } = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentDocument')!;
+        Object.defineProperty(HTMLIFrameElement.prototype, 'contentDocument', {
+          get(this: HTMLIFrameElement) {
+            const doc = get!.call(this) as Document | null;
+            if (doc) Object.defineProperty(doc, 'addEventListener', { value: () => {}, configurable: true });
+            return doc;
+          },
+        });
+      });
+      const linked = variant('linked', (data) =>
+        data.items.forEach((item) =>
+          Object.values(item.snapshots ?? {}).forEach((snapshot) => {
+            const link = '<a href="https://example.com/pricing" style="position:absolute;z-index:9;inset:0">Pricing</a>';
+            snapshot.html = snapshot.html.replace('id="storybook-root">', `id="storybook-root">${link}`);
+          }),
+        ),
+      );
+      await safari.goto(`file://${linked}#card--default__light`);
+      const frame = safari.locator('#stage iframe.layer-after');
+      await safari.frameLocator('#stage iframe.layer-after').locator('a').waitFor();
+      await safari.waitForTimeout(300);
+      const box = (await frame.boundingBox())!;
+      await safari.mouse.click(box.x + 10, box.y + 10);
+      await safari.waitForTimeout(300);
+      assert.equal(await safari.frameLocator('#stage iframe.layer-after').locator('#storybook-root').count(), 1, 'still the story');
+      await safari.keyboard.press('4');
+      assert.equal(await safari.locator('#modes [data-mode="overlay"]').getAttribute('aria-checked'), 'true');
+      await safari.close();
+    });
+
     it('shows every unchanged story, rendered, without screenshots or a Viewed button', async () => {
       await page.goto(`file://${file}`);
       await page.reload();

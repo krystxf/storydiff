@@ -26,11 +26,30 @@ const stopLeavingEnter = (event: KeyboardEvent): void => {
   if (event.key === 'Enter' && isMatching(event.target, 'form input')) event.preventDefault();
 };
 
+/** WebKit (Safari) runs no listener in a document that may not run scripts, also not one this page adds: there the
+ *  frame would keep every key after a click in it, and its links would open in it. */
+const canListenIn = (doc: Document): boolean => {
+  let isHeard = false;
+  const probe = 'storydiff-probe';
+  const note = (): void => {
+    isHeard = true;
+  };
+  doc.addEventListener(probe, note);
+  doc.dispatchEvent(new Event(probe));
+  doc.removeEventListener(probe, note);
+  return isHeard;
+};
+
 /** Listen in a snapshot frame's document for what belongs to the page. */
 export const listenInFrame = (frame: HTMLIFrameElement): void => {
   const doc = frame.contentDocument;
   const stage = frame.closest<HTMLElement>('.stage');
   if (!doc || !stage) return;
+  if (!canListenIn(doc)) {
+    // NOTE: the pointer and the keyboard then stay with the stage around it. A snapshot has nothing to operate.
+    frame.inert = true;
+    return;
+  }
 
   const passKey = (event: KeyboardEvent): void => {
     if (isTypingIn(event.target)) return;
