@@ -41,7 +41,7 @@ export default defineConfig(
           prefix: [...prefixes, ...prefixes.map((word) => `${word.toUpperCase()}_`)],
           leadingUnderscore: 'allow',
         },
-        // Destructured names keep the names of outside data (report.json, GitHub's API).
+        // Shorthand destructured names keep the names of outside data (report.json, GitHub's API).
         { selector: ['variable', 'parameter'], modifiers: ['destructured'], types: ['boolean'], format: null },
       ],
     },
