@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
+
 import { gitIn, root, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-action-checkout-');
