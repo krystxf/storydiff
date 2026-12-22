@@ -282,6 +282,25 @@ describe('HTML report viewer', () => {
       await held.close();
     });
 
+    it('opens a link that arrives while the address of the last story still waits', async () => {
+      await page.goto(`file://${file}#button--primary__dark`);
+      await page.reload();
+      await page.evaluate(async () => {
+        const setTimeout = window.setTimeout.bind(window);
+        const waiting: (() => void)[] = [];
+        Object.assign(window, { setTimeout: (run: () => void) => waiting.push(run) });
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }));
+        await new Promise((resolve) => setTimeout(resolve, 50)); // rendered
+        Object.assign(window, { setTimeout });
+        location.hash = '#switch--on__dark';
+        for (const run of waiting) run(); // the write is due before the page hears of the link
+      });
+      await page.waitForTimeout(300);
+      assert.equal(await text('#story-title'), 'UI / Switch › On');
+      assert.match(page.url(), /#switch--on__dark$/);
+      await page.goto(`file://${file}#button--primary__dark:overlay`); // as the test above left it
+    });
+
     it('blends before and after with the opacity slider', async () => {
       const opacity = (): Promise<string> => page.locator('#stage .layer-after').evaluate((el) => getComputedStyle(el).opacity);
       assert.equal(await opacity(), '0.5');
@@ -474,6 +493,7 @@ describe('HTML report viewer', () => {
       assert.match(await text('.row[aria-current="true"] .sub'), /^Viewed · dark \+ light/);
       await page.keyboard.press('n'); // the next one that is not viewed: not Primary again
       assert.equal(await text('#story-title'), 'UI / Card › Default');
+      await page.waitForURL(/#card--default__/);
 
       await page.reload(); // the marks are still there
       assert.equal(await text('#progress-text'), '2 of 9 viewed');

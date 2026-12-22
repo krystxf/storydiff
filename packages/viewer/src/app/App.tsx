@@ -49,9 +49,11 @@ export const App = () => {
   useShortcuts();
 
   // NOTE: delayed, so that a held J writes once: Safari throws at more than 100 writes in 10 seconds.
+  // A link opened meanwhile stays: its hashchange comes after.
   useEffect(() => {
+    const before = location.hash;
     const timer = setTimeout(() => {
-      if (app.hash && location.hash !== app.hash) history.replaceState(null, '', app.hash);
+      if (app.hash && before !== app.hash && location.hash === before) history.replaceState(null, '', app.hash);
     }, 150);
     return () => clearTimeout(timer);
   }, [app.hash]);
