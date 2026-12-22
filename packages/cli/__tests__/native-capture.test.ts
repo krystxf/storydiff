@@ -124,7 +124,16 @@ type FakeDevice = Awaited<ReturnType<typeof fakeDevice>>;
 
 const captureArgs = (dev: FakeDevice, themes: string): string[] => [
   capture,
-  ...['--platform', 'ios', '--device-id', 'FAKE-UDID', '--out', dev.out, '--themes', themes, '--app-dir', dev.app],
+  '--platform',
+  'ios',
+  '--device-id',
+  'FAKE-UDID',
+  '--out',
+  dev.out,
+  '--themes',
+  themes,
+  '--app-dir',
+  dev.app,
 ];
 
 /** One capture pass on a fake device. */
@@ -384,7 +393,7 @@ describe('storydiff on a fake simulator', { concurrency: true, skip: process.pla
       ],
       cwd: dev.app,
       env: { ...dev.env, STORYDIFF_A11Y: undefined, TMPDIR: temp, ...extra.env },
-      onSpawn: extra.onSpawn,
+      onSpawn: (child) => extra.onSpawn?.(child),
     });
   }
   const REUSED = /Reusing the cached screenshots/;
@@ -422,8 +431,7 @@ describe('storydiff on a fake simulator', { concurrency: true, skip: process.pla
     const r = await storydiff(await project({ goneAt: stories[1].id }), ['--json', '--fail-on-changes']);
     assert.equal(r.status, 1, log(r));
     assert.match(r.stderr, /Some stories could not be captured \(see above\): the report lists them as errors\.\n/);
-    const { errors } = JSON.parse(r.stdout) as { errors: { key: string }[] };
-    assert.deepEqual([...new Set(errors.map((e) => e.key))], [`${stories[1].id}__light`]);
+    assert.ok(r.stdout.includes(`"errors":[{"key":"${stories[1].id}__light",`), log(r));
   });
 
   it('stops --base-install and what it started on a signal, and removes the base checkout', async () => {

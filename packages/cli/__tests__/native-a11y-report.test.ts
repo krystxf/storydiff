@@ -120,9 +120,9 @@ describe('React Native accessibility results in the report', () => {
 
   it('compares every element of a rule that found more than the 20 it lists', () => {
     const buttons = Array.from({ length: 25 }, (_, i) => node(`Story > RCTView#button${i + 1}`, { x: i, y: 0, width: 9, height: 9 }));
-    const crowded = (name: string, before: NativeA11yNode[], after: NativeA11yNode[]) => {
+    const crowded = (name: string, inBase: NativeA11yNode[], inHead: NativeA11yNode[]) => {
       const shot = (nodes: NativeA11yNode[]) => [{ id: 'list--long', color: 0, a11y: results(rule('native-touchable-name', nodes)) }];
-      const { items, a11yTotals } = report(name, shot(before), shot(after)).report;
+      const { items, a11yTotals } = report(name, shot(inBase), shot(inHead)).report;
       return { newViolations: items[0].a11y!.newViolations, a11yTotals };
     };
     // The third one fixed: the 21st, listed now, was there before.

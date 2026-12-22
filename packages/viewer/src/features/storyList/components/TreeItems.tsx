@@ -44,7 +44,7 @@ export const StoryRow = memo(
     const worst = getWorst(getModel(), item);
     const handleClick = (): void => selectFromList(item.key);
     return (
-      // eslint-disable-next-line jsx-a11y-x/click-events-have-key-events -- the tree handles the keys of its items (StoryTree.tsx).
+      // oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- the tree handles the keys of its items (StoryTree.tsx).
       <div
         role="treeitem"
         data-line={lineId}
@@ -88,9 +88,8 @@ export const GroupRow = memo(
   ({ lineId, isTabbable, level, position, size, path, name, depth, isComponent, count, isExpanded }: GroupRowProps) => {
     const handleClick = (): void => toggleGroup(path);
     return (
-      // eslint-disable-next-line jsx-a11y-x/click-events-have-key-events -- the tree handles the keys of its items (StoryTree.tsx).
+      // oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- the tree handles the keys of its items (StoryTree.tsx).
       <div
-        // eslint-disable-next-line jsx-a11y-x/role-has-required-aria-props -- ARIA 1.2 requires no aria-selected on a treeitem; a group is never selected.
         role="treeitem"
         data-line={lineId}
         tabIndex={isTabbable ? 0 : -1}

@@ -128,7 +128,7 @@ export const Stage = () => {
     stage.classList.remove('stacked');
     viewport.setStage(stage, { isSide: mode === '2up' });
     viewport.setCanvas(getCanvasSize(item, { scale: getModel().scale, isRendered }));
-  }, [panesKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [panesKey]); // oxlint-disable-line react/exhaustive-deps
 
   // NOTE: a story that opens settles in.
   useLayoutEffect(() => {
@@ -138,7 +138,7 @@ export const Stage = () => {
     const handleEnd = (): void => stage.classList.remove('swap');
     stage.addEventListener('animationend', handleEnd, { once: true });
     return () => stage.removeEventListener('animationend', handleEnd);
-  }, [view.openCount]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [view.openCount]); // oxlint-disable-line react/exhaustive-deps
 
   useLayoutEffect(() => {
     stageRef.current?.classList.toggle('flashing', view.isFlashOn);
@@ -165,7 +165,7 @@ export const Stage = () => {
       className="stage"
       id="stage"
       ref={stageRef}
-      // eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex -- a tab stop, so that the arrow keys scroll the zoomed screenshot.
+      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a tab stop, so that the arrow keys scroll the zoomed screenshot.
       tabIndex={0}
       role="region"
       aria-label="Screenshot. Drag to move, pinch or Ctrl-scroll to zoom, arrow keys to scroll when zoomed in."

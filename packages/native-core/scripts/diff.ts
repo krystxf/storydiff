@@ -108,7 +108,7 @@ function a11yOf(b?: ManifestEntry, h?: ManifestEntry): { a11y?: ReportItem['a11y
     const known = b ? (b.a11y ? new Set(b.a11y.violations.flatMap(elementKeys)) : null) : new Set<string>();
     if (known) {
       for (const r of own.violations) {
-        const fresh = elementKeys(r).filter((key) => !known.has(key)).length;
+        const fresh = elementKeys(r).filter((k) => !known.has(k)).length;
         if (fresh) newViolations.push(r.id);
         newNodes += fresh;
       }

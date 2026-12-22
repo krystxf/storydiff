@@ -29,7 +29,6 @@ const root = document.getElementById('root');
 // NOTE: rendered at once, as the page loads, so that the report is whole (and its keys work) by the load event.
 if (root) {
   const reactRoot = createRoot(root);
-  // eslint-disable-next-line @eslint-react/dom-no-flush-sync -- see the NOTE above.
   flushSync(() =>
     reactRoot.render(
       <StrictMode>

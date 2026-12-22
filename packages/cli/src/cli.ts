@@ -414,7 +414,7 @@ const baseSha = git(['merge-base', 'HEAD', baseLabel]) ?? fail(`No common ancest
 const shortBase = baseSha.slice(0, 7);
 
 // Now, not after the builds and the screenshots, which take minutes.
-if (args.review && typeof args.port === 'string') await checkPort(Number(args.port)).catch((e: Error) => fail(e.message));
+if (args.review && typeof args.port === 'string') await checkPort(Number(args.port)).catch((e: unknown) => fail((e as Error).message));
 
 const headDir = path.join(work, 'head');
 const outDir = path.join(work, 'out');

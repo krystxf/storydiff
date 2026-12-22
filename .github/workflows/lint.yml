@@ -1,6 +1,6 @@
 name: Lint
 
-# Prettier (format:check), ESLint (lint) and knip over the whole repository. Each check runs even
+# oxfmt (format:check), oxlint (lint) and knip over the whole repository. Each check runs even
 # when an earlier one fails, so one run reports all three. Not a required check.
 
 on:
@@ -56,10 +56,10 @@ jobs:
       - name: Astro types
         # .astro/types.d.ts, which the site's tsconfig.json includes.
         run: pnpm --filter @storydiff/github-pages exec astro sync
-      - name: Prettier
+      - name: oxfmt
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: pnpm format:check
-      - name: ESLint
+      - name: oxlint
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: pnpm lint
       - name: knip

@@ -23,7 +23,7 @@ const testFiles = (dir) =>
     return entry.name.endsWith('.test.ts') ? [file] : [];
   });
 
-const files = fs.existsSync('__tests__') ? testFiles('__tests__').sort() : [];
+const files = fs.existsSync('__tests__') ? testFiles('__tests__').toSorted() : [];
 if (!files.length) {
   console.error(`No *.test.ts files in ${path.resolve('__tests__')}: nothing was tested.`);
   process.exit(1);
