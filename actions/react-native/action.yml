@@ -51,6 +51,13 @@ inputs:
   ignore-story-names:
     description: 'capture: comma-separated, case-insensitive story-name substrings to skip (composite stories).'
     default: 'All Variants'
+  a11y:
+    description: >
+      capture: check every story for accessibility (text contrast, accessible names, touch target
+      size) and list the issues in the PR comment. Needs the storydiffA11y decorator from
+      storydiff-cli/react-native in the app (see the README); without it nothing is checked.
+      Informational: never fails the check. Set to false to turn off.
+    default: 'true'
   min-diff-pixels:
     description: 'report: ignore diffs smaller than this many pixels.'
     default: '20'
@@ -154,9 +161,10 @@ runs:
         STORYDIFF_WS_PORT: ${{ inputs.ws-port }}
         STORYDIFF_READY_TIMEOUT: ${{ inputs.ready-timeout }}
         STORYDIFF_IGNORE_STORY_NAMES: ${{ inputs.ignore-story-names }}
+        STORYDIFF_A11Y: ${{ inputs.a11y }}
       run: |
         for name in STORYDIFF_ACTION_DIR STORYDIFF_PLATFORM STORYDIFF_BASE_SHA STORYDIFF_DEVICE STORYDIFF_START_COMMAND STORYDIFF_APP_DIR STORYDIFF_CONFIG_PATH \
-                    STORYDIFF_THEMES STORYDIFF_WS_PORT STORYDIFF_READY_TIMEOUT STORYDIFF_IGNORE_STORY_NAMES; do
+                    STORYDIFF_THEMES STORYDIFF_WS_PORT STORYDIFF_READY_TIMEOUT STORYDIFF_IGNORE_STORY_NAMES STORYDIFF_A11Y; do
           value="${!name}"
           if [[ "$value" == *$'\n'* ]]; then echo "::error::$name must be a single line"; exit 1; fi
           echo "$name=$value" >> "$GITHUB_ENV"

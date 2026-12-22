@@ -135,17 +135,24 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
     return `**${PLATFORM_LABEL[p]}:** ${bits.length ? bits.join(', ') : 'no changes'}`;
   }).join(' · ');
 
+  // Accessibility (react-native, when the app has storydiff's probe): informational, as for the web.
+  // The web's comment points at its HTML report; this one lists the issues itself.
+  const t = report.a11yTotals;
+  const a11yLine = t
+    ? `♿ **${t.violations}** accessibility issue${t.violations === 1 ? '' : 's'} in **${t.stories}** screenshot${t.stories === 1 ? '' : 's'} (${t.new} new)${t.violations ? ' — listed below' : ''}\n\n`
+    : '';
+
   if (!items.length) {
     head += `✅ **No stories to compare:** neither this PR nor its base has Storydiff stories${short ? ` · \`${short}\`` : ''}\n`;
   } else if (!hasDiffs) {
-    head += `✅ **No visual changes** across ${totals.unchanged} screenshots on ${platformNames}${short ? ` · \`${short}\`` : ''}\n`;
+    head += `✅ **No visual changes** across ${totals.unchanged} screenshots on ${platformNames}${short ? ` · \`${short}\`` : ''}\n${a11yLine && `\n${a11yLine}`}`;
   } else {
     const parts: string[] = [];
     if (changed.length) parts.push(`🔴 **${changed.length}** changed`);
     if (added.length) parts.push(`🟢 **${added.length}** added`);
     if (removed.length) parts.push(`⚪ **${removed.length}** removed`);
     parts.push(`${totals.unchanged} unchanged`);
-    head += `${parts.join(' · ')}${short ? ` · \`${short}\`` : ''}\n\n${perPlatform}\n\n`;
+    head += `${parts.join(' · ')}${short ? ` · \`${short}\`` : ''}\n\n${perPlatform}\n\n${a11yLine}`;
 
     if (blocking) {
       const comps = [...new Set(needs.map((i) => i.title))].sort();
@@ -170,6 +177,7 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
     section(`### ⚪ Removed <sub>(won't block)</sub>`, removed.map((i) =>
       `<details>\n<summary><b>${titleOf(i)}</b> — removed</summary>\n\n${img(i.images!.before!, flavor.singleImageWidth)}\n\n</details>\n\n`));
   }
+  section(`### ♿ Accessibility <sub>(won't block)</sub>`, a11yBlocks(items, titleOf));
   const footer = `\n<sub>🤖 Storydiff · ${flavor.footer(platformNames)} · updates on every push. Approve with <code>approve changes &lt;Component&gt;</code>.</sub>`;
   const bodies = paginate(head, blocks, footer, m, flavor.heading, opts.limit);
 
@@ -180,4 +188,31 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
   else description = 'No changes needing approval';
 
   return { bodies, blocking, description };
+}
+
+/** Markdown-safe text: no HTML, no code spans or table cells broken. */
+const plain = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/[`|]/g, "'").replace(/\s+/g, ' ').trim();
+/** Text for a code span, where GitHub shows entities as they are written. */
+const code = (text: string): string => `\`${text.replace(/`/g, "'").replace(/\s+/g, ' ').trim()}\``;
+const NODES_SHOWN = 5;
+
+/** One block per screenshot with accessibility violations: the ones with new issues first, open. */
+export function a11yBlocks(items: ReportItem[], titleOf: (i: ReportItem) => string): string[] {
+  const withIssues = items.filter((i) => i.status !== 'removed' && i.a11y?.violations.length);
+  const ordered = [...withIssues.filter((i) => i.a11y!.newNodes), ...withIssues.filter((i) => !i.a11y!.newNodes)];
+  return ordered.map((i) => {
+    const a11y = i.a11y!;
+    const count = a11y.violations.reduce((n, r) => n + r.nodes.length, 0);
+    const rules = a11y.violations.map((r) => {
+      const isNew = a11y.newViolations.includes(r.id);
+      const nodes = r.nodes.slice(0, NODES_SHOWN).map((n) => {
+        const target = n.target.map((t) => (Array.isArray(t) ? t.join(' ') : t)).join(' ');
+        return `  - ${code(target)}: ${plain(n.failureSummary)}\n`;
+      });
+      const more = r.nodes.length > NODES_SHOWN ? `  - and ${r.nodes.length - NODES_SHOWN} more\n` : '';
+      return `- ${isNew ? '**New** · ' : ''}${r.impact ?? 'unknown'} · [${plain(r.help)}](${r.helpUrl}) (\`${r.id}\`)\n${nodes.join('')}${more}`;
+    });
+    const summary = `${count} issue${count === 1 ? '' : 's'}${a11y.newNodes ? `, ${a11y.newNodes} new` : ''}`;
+    return `<details${a11y.newNodes ? ' open' : ''}>\n<summary><b>${titleOf(i)}</b> — ${summary}</summary>\n\n${rules.join('')}\n</details>\n\n`;
+  });
 }

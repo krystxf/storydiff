@@ -36,7 +36,7 @@ import { promisify } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
 import {
   listStories, ensureDir, safe, parseArgs, isPlatform, readPng,
-  type ManifestEntry, type Platform, type Story, type StorybookIndex,
+  type A11yResults, type ManifestEntry, type Platform, type Story, type StorybookIndex,
 } from '../../../packages/native-core/scripts/lib.ts';
 import { nativeA11yRun } from '../../../packages/cli/src/native-a11y/story.ts';
 import { parseThemes, THEMES } from '../../../packages/native-core/scripts/capture-common.ts';
@@ -358,11 +358,11 @@ const a11y = nativeA11yRun({
  * (`{ violations, incomplete }`, see A11yResults in packages/cli/src/lib.ts); they go into the
  * story's manifest entry as `a11y` and from there into the report.
  */
-async function storyA11y(on: StoryOnScreen): Promise<object | undefined> {
+async function storyA11y(on: StoryOnScreen): Promise<A11yResults | undefined> {
   return a11y.check({ storyId: on.story.id, screenshot: readPng(path.join(outDir, on.file)) });
 }
 
-const manifest: (ManifestEntry & { a11y?: object })[] = [];
+const manifest: ManifestEntry[] = [];
 let total = 0;
 
 /** Stop Metro and the app, and put the appearance back. */
