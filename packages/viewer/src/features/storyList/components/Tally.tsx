@@ -24,6 +24,7 @@ export const Tally = () => {
   return (
     <ToggleGroup
       type="single"
+      variant="plain"
       orientation="horizontal"
       className={filter === 'all' ? 'tally' : 'tally filtered'}
       id="tally"

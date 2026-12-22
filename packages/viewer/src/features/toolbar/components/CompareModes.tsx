@@ -24,7 +24,7 @@ export const CompareModes = () => {
     <ToggleGroup
       type="single"
       orientation="horizontal"
-      className="segmented"
+      variant="segmented"
       id="modes"
       aria-label="How to compare"
       hidden={!isChanged}

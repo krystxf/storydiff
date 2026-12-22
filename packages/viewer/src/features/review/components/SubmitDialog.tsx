@@ -36,7 +36,7 @@ export const SubmitDialog = () => {
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
       <Dialog.Content
-        className="palette reject-dialog"
+        className="reject-dialog"
         id="submit-dialog"
         aria-labelledby="submit-title"
         aria-describedby="submit-text"
@@ -60,7 +60,7 @@ export const SubmitDialog = () => {
                 Keep reviewing <Kbd>esc</Kbd>
               </Button>
             </Dialog.Close>
-            <Button tone="primary" className="reject-submit" id="submit-yes" onClick={submitReview}>
+            <Button variant="primary" className="reject-submit" id="submit-yes" onClick={submitReview}>
               Submit
             </Button>
           </div>

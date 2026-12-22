@@ -1,6 +1,6 @@
 // The keyboard shortcuts, as `?` shows them: made from the shortcut registry, so it cannot go stale.
 
-import { Dialog, Kbd } from '@storydiff/ui/react';
+import { Dialog, Kbd, KbdGroup } from '@storydiff/ui/react';
 import { Fragment } from 'react';
 
 import { useViewer } from '../../../hooks/useViewer.ts';
@@ -15,7 +15,7 @@ export const ShortcutsSheet = () => {
   const sheet = getShortcutSheet({ isReview, isLive: !!getModel().meta.live });
   return (
     <Dialog open={isOpen} onOpenChange={setShortcutsOpen}>
-      <Dialog.Content className="palette shortcuts-sheet" id="shortcuts" aria-describedby={undefined} getFallbackFocus={getTreeFallback}>
+      <Dialog.Content className="shortcuts-sheet" id="shortcuts" aria-describedby={undefined} getFallbackFocus={getTreeFallback}>
         <Dialog.Title className="px-7 pt-6 pb-1 text-[22px] font-medium">Keyboard shortcuts</Dialog.Title>
         {/* NOTE: a tab stop, so that the keys scroll the sheet when it is taller than the window. */}
         {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- see the NOTE above. */}
@@ -27,10 +27,12 @@ export const ShortcutsSheet = () => {
                 {ids.map((id) => (
                   <Fragment key={id}>
                     <dt className="text-[14px]">{SHORTCUTS[id].label}</dt>
-                    <dd className="m-0 flex justify-end gap-1">
-                      {getShortcutKeys(id, { isMac: IS_MAC }).map((key) => (
-                        <Kbd key={key}>{key}</Kbd>
-                      ))}
+                    <dd className="m-0 flex justify-end">
+                      <KbdGroup>
+                        {getShortcutKeys(id, { isMac: IS_MAC }).map((key) => (
+                          <Kbd key={key}>{key}</Kbd>
+                        ))}
+                      </KbdGroup>
                     </dd>
                   </Fragment>
                 ))}
