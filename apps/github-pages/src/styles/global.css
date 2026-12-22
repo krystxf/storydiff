@@ -1,5 +1,5 @@
-/* The Storydiff website: Tailwind, themed by the shared design (packages/ui). Almost everything is
-   utility classes in the markup. What is here is what utilities say badly. */
+/* The Storydiff website: Tailwind, themed by the shared design (packages/ui/tailwind.css). The
+   pages are utility classes, the rendered READMEs included (src/lib/prose.ts). */
 @import "tailwindcss";
 @import "@storydiff/ui/tokens.css";
 /* NOTE: in the base layer, so that a utility on <body> (bg-fixed) wins over its background. */
@@ -8,5 +8,9 @@
 @import "@storydiff/ui/tailwind.css";
 
 @layer base {
-  :focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
+  /* NOTE: a base rule, not classes, because the browser decides some of what takes focus: a code
+     block or a table that scrolls becomes focusable on its own, and gets the same ring. */
+  :focus-visible {
+    @apply outline-3 outline-offset-3 outline-primary;
+  }
 }
