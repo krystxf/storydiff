@@ -7,12 +7,32 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { before, describe, it } from 'node:test';
+import { after, before, describe, it } from 'node:test';
 import { pathToFileURL } from 'node:url';
 
+import { chromium } from 'playwright';
+
+import { cacheDamage } from '../src/base-cache.ts';
 import { readJson, type Report } from '../src/lib.ts';
-import { BASE, HEAD, fixtureRepo, gitIn, isRunning, ok, root, run, script, tempDir, withBuildLock, type Result } from './helpers.ts';
+import {
+  BASE,
+  HEAD,
+  descendants,
+  fixtureRepo,
+  gitIn,
+  isRunning,
+  ok,
+  root,
+  run,
+  script,
+  tempDir,
+  withBuildLock,
+  type FixtureStory,
+  type Result,
+} from './helpers.ts';
 
 const tmp = tempDir('storydiff-cli-');
 
@@ -51,7 +71,7 @@ describe('storydiff CLI', () => {
   });
 
   it('takes the base screenshots again when what they depend on changed', () => {
-    const reused = (r: Result): boolean => /Reusing the cached screenshots/.test(r.stdout);
+    const reused = (r: Result): boolean => r.stdout.includes('Reusing the cached screenshots');
     assert.ok(reused(ok(cli('main'))));
     // Another set of skipped stories, a11y off, another build command: each has screenshots of its own.
     assert.ok(!reused(ok(cli('main', '--ignore-story-names', 'Nothing'))));
@@ -73,6 +93,8 @@ describe('storydiff CLI', () => {
       'ignoreStoryNames',
       'a11y',
       'baseInstall',
+      'dependencies',
+      'emptySubmodules',
       'storydiff',
       'playwright',
     ]);
@@ -82,6 +104,23 @@ describe('storydiff CLI', () => {
     assert.ok(!reused(r));
     assert.ok(r.stdout.includes(SUMMARY), r.stdout);
     assert.ok(!fs.readdirSync(cache).some((d) => d.endsWith('.partial')));
+  });
+
+  it('takes the base screenshots again when the cached ones are damaged', () => {
+    const cache = path.join(app, '.storydiff', 'cache');
+    const dir = path.join(
+      cache,
+      fs.readdirSync(cache).find((d) => fs.existsSync(path.join(cache, d, 'cache.json')))!,
+    );
+    const png = fs.readdirSync(dir).find((f) => f.endsWith('.png'))!;
+    fs.truncateSync(path.join(dir, png), 100);
+    const r = ok(cli('main'));
+    assert.equal(r.stderr.split(`are damaged (${png} is missing or cut short): taking them again.`).length, 2, r.stderr);
+    assert.ok(r.stdout.includes(SUMMARY), r.stdout);
+    assert.equal(cacheDamage(dir), null);
+    fs.writeFileSync(path.join(dir, 'manifest.json'), '[{"id"');
+    assert.equal(cacheDamage(dir), 'manifest.json cannot be read');
+    fs.rmSync(dir, { recursive: true });
   });
 
   it('compares with the fork point of the branch, not its tip', () => {
@@ -120,6 +159,7 @@ describe('storydiff CLI', () => {
       totals: unknown;
       changes: { key: string; status: string; images: Record<string, string | undefined> }[];
       errors: unknown[];
+      warnings: unknown[];
       a11y: {
         stories: number;
         violations: number;
@@ -128,7 +168,7 @@ describe('storydiff CLI', () => {
       };
       review: { result: string };
     } = JSON.parse(lines[0]);
-    for (const name of ['version', 'platform', 'base', 'report', 'reportJson', 'totals', 'changes', 'errors', 'a11y', 'review'])
+    for (const name of ['version', 'platform', 'base', 'report', 'reportJson', 'totals', 'changes', 'errors', 'a11y', 'warnings', 'review'])
       assert.ok(name in json, name);
     assert.equal(json.version, 1);
     assert.equal(json.platform, 'web');
@@ -137,6 +177,7 @@ describe('storydiff CLI', () => {
     assert.ok(fs.existsSync(String(json.reportJson)));
     assert.deepEqual(json.totals, { changed: 5, added: 2, removed: 2, unchanged: 5 });
     assert.deepEqual(json.errors, []);
+    assert.deepEqual(json.warnings, []);
     // Every story that is not unchanged, with absolute paths to its images.
     assert.equal(json.changes.length, 9);
     const primary = json.changes.find((c) => c.key === 'button--primary__light')!;
@@ -185,10 +226,7 @@ describe('storydiff CLI', () => {
       assert.ok(help.includes(folder), folder);
     }
     assert.match(help, /STORYDIFF_STATE_DIR/);
-    assert.match(
-      help,
-      /--fail-on-changes Exit with code 1 when stories changed or could not be captured\. Added and removed stories do not count\./,
-    );
+    assert.match(help, /--fail-on-changes Exit with code 1 when a story changed, was added or removed, or could not be captured\./);
   });
 
   it('says in --help that commands get no keyboard input', () => {
@@ -286,6 +324,22 @@ describe('a story that cannot be captured', () => {
     );
   });
 
+  it('is listed in the HTML report, with the reason', async () => {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      await page.goto(`file://${path.join(app, '.storydiff', 'out', 'storydiff-report.html')}`);
+      const list = page.locator('#not-captured');
+      assert.equal(await list.locator('summary').innerText(), '2 not captured, so not compared');
+      assert.match(
+        await list.locator('li').first().innerText(),
+        /^UI\/Card › Default\S* \(dark\)\s+Failed with your changes: .*Content Security/,
+      );
+    } finally {
+      await browser.close();
+    }
+  });
+
   it('does not fail without --fail-on-changes', () => {
     const r = ok(cli('HEAD'));
     assert.ok(r.stdout.includes('· 2 not captured'), r.stdout);
@@ -307,14 +361,262 @@ describe('a story that cannot be captured', () => {
   });
 });
 
+describe('a repository that has no base to compare with', () => {
+  const cli = (repo: string, ...args: string[]): Result => {
+    const r = script('cli.ts', [...args, '--build-command', 'node build.ts', '--no-open', '--no-a11y'], repo);
+    assert.equal(r.status, 1, r.stdout);
+    return r;
+  };
+
+  it('is told that it has no commits', () => {
+    const repo = path.join(tmp, 'no-commits');
+    fs.mkdirSync(repo);
+    gitIn(repo)('init', '-q');
+    assert.match(cli(repo).stderr, /This repository has no commits yet/);
+  });
+
+  it('is told how to get the rest of a shallow clone', () => {
+    const repo = path.join(tmp, 'deep');
+    fixtureRepo(repo, repo);
+    gitIn(repo)('commit', '-q', '--allow-empty', '-m', 'second');
+    const shallow = path.join(tmp, 'shallow');
+    gitIn(tmp)('clone', '-q', '--depth', '1', `file://${repo}`, shallow);
+    assert.match(cli(shallow, 'HEAD~1').stderr, /Unknown branch or ref: HEAD~1\nThis is a shallow clone.*git fetch --unshallow/);
+    assert.doesNotMatch(cli(repo, 'HEAD~9').stderr, /shallow/);
+  });
+
+  it("is told git's reason when the base cannot be checked out", () => {
+    const repo = path.join(tmp, 'hook');
+    fixtureRepo(repo, repo);
+    const hook = path.join(repo, '.git', 'hooks', 'post-checkout');
+    fs.mkdirSync(path.dirname(hook), { recursive: true });
+    fs.writeFileSync(hook, '#!/bin/sh\necho "the hook says no" >&2\nexit 1\n', { mode: 0o755 });
+    assert.match(cli(repo, 'HEAD').stderr, /git worktree add failed\.\n[^]*the hook says no/);
+    assert.equal(gitIn(repo)('worktree', 'list').stdout.trim().split('\n').length, 1);
+  });
+});
+
+describe('a submodule that is empty in the working tree', () => {
+  it('is empty for the base too, which is built again once the submodule is there', () => {
+    const library = path.join(tmp, 'late-library');
+    fixtureRepo(library, library);
+    fs.writeFileSync(path.join(library, 'stories.json'), JSON.stringify([BASE[3]]));
+    gitIn(library)('commit', '-q', '-am', 'one story');
+    const repo = path.join(tmp, 'late-submodule');
+    fixtureRepo(repo, repo);
+    const git = gitIn(repo);
+    const allowed = ['-c', 'protocol.file.allow=always', 'submodule', '--quiet'];
+    git(...allowed, 'add', library, 'library');
+    git('commit', '-q', '-m', 'a library');
+    git('submodule', '--quiet', 'deinit', '--force', 'library');
+    // The stories of the library, when it is there.
+    const build = 'cp library/stories.json . 2>/dev/null; node build.ts';
+    const cli = (): Result => ok(script('cli.ts', ['HEAD', '--build-command', build, '--no-open', '--no-a11y', '--themes', 'light'], repo));
+    const REUSED = /Reusing the cached screenshots/;
+    assert.match(cli().stdout, /0 changed · 0 added · 0 removed · 6 unchanged/);
+    assert.match(cli().stdout, REUSED);
+    git(...allowed, 'update', '--init');
+    const filled = cli().stdout;
+    assert.match(filled, /0 changed · 0 added · 0 removed · 1 unchanged/);
+    assert.doesNotMatch(filled, REUSED);
+  });
+});
+
+describe('a submodule that cannot be had for the base', () => {
+  it('is a warning, and the base is not kept', () => {
+    const library = path.join(tmp, 'lost-library');
+    fixtureRepo(library, library);
+    const repo = path.join(tmp, 'lost-submodule');
+    fixtureRepo(repo, repo);
+    const git = gitIn(repo);
+    git('-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', library, 'library');
+    // The base names a commit that nobody has.
+    git('update-index', '--cacheinfo', `160000,${'1'.repeat(40)},library`);
+    git('commit', '-q', '-m', 'a library');
+    const args = ['HEAD', '--build-command', 'node build.ts', '--no-open', '--no-a11y', '--themes', 'light', '--json'];
+    const warnings = (env: NodeJS.ProcessEnv, install = '', isKept = false): string => {
+      const json = JSON.parse(ok(script('cli.ts', [...args, ...(install ? ['--base-install', install] : [])], repo, env)).stdout) as {
+        totals: unknown;
+        warnings: string[];
+      };
+      assert.deepEqual(json.totals, { changed: 0, added: 0, removed: 0, unchanged: 6 });
+      assert.equal(fs.existsSync(path.join(repo, '.storydiff', 'cache')), isKept);
+      return json.warnings.join('\n');
+    };
+    // Git refuses to read a folder on this disk, so nothing says that the commit is gone.
+    const unread = warnings({});
+    assert.match(unread, /^The submodule library is empty at \w{7}: stories that use it can show as changed/);
+    assert.match(unread, /fetch its commit 1{40} in the submodule of your checkout, or pass --base-install [^]*\nGit said: \S/);
+    // The library can be read, and does not have the commit: nothing the user can run brings it back.
+    const lost = warnings({ GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'protocol.file.allow', GIT_CONFIG_VALUE_0: 'always' });
+    assert.match(lost, /^The submodule library is empty at \w{7}: [^\n]* does not have the commit that \w{7} names, 1{40}\.\nGit said: \S/);
+    assert.doesNotMatch(lost, /--base-install|git submodule update --init/);
+
+    // The same when --base-install does not get it, but not when it does.
+    assert.match(
+      warnings({}, 'true'),
+      /^The submodule library is empty at \w{7}: [^]* or make the --base-install command get it: it did not\./,
+    );
+    assert.equal(warnings({}, 'echo > library/index.js', true), '');
+  });
+});
+
+describe('a git hook in the checkout of the base', () => {
+  it('has its output shown, and git says nothing of its own', () => {
+    const repo = path.join(tmp, 'talking-hook');
+    fixtureRepo(repo, repo);
+    const hook = path.join(repo, '.git', 'hooks', 'post-checkout');
+    fs.mkdirSync(path.dirname(hook), { recursive: true });
+    fs.writeFileSync(hook, '#!/bin/sh\necho "the hook ran"\n', { mode: 0o755 });
+    const r = ok(script('cli.ts', ['HEAD', '--build-command', 'node build.ts', '--no-open', '--no-a11y', '--themes', 'light'], repo));
+    assert.match(r.stderr, /^the hook ran$/m);
+    assert.doesNotMatch(r.stderr, /Preparing worktree/);
+  });
+});
+
+describe('--fail-on-changes', () => {
+  it('counts a story that was only added or removed', () => {
+    const repo = path.join(tmp, 'add-remove');
+    fixtureRepo(repo, repo);
+    const status = (stories: FixtureStory[]): number | null => {
+      fs.writeFileSync(path.join(repo, 'stories.json'), JSON.stringify(stories));
+      const args = ['HEAD', '--build-command', 'node build.ts', '--no-open', '--no-a11y', '--themes', 'light', '--fail-on-changes'];
+      return script('cli.ts', args, repo).status;
+    };
+    assert.equal(status(BASE), 0);
+    assert.equal(status([...BASE, { ...BASE[0], id: 'one--more', name: 'More' }]), 1, 'added');
+    assert.equal(status(BASE.slice(1)), 1, 'removed');
+  });
+});
+
+describe('a Storybook that the base does not have', () => {
+  const added = (repo: string, cwd: string): string[] => {
+    const r = ok(script('cli.ts', ['HEAD', '--build-command', 'node build.ts', '--no-open', '--no-a11y', '--json'], cwd));
+    assert.doesNotMatch(r.stderr, /Checking out/);
+    const json = JSON.parse(r.stdout) as { totals: unknown; warnings: string[] };
+    assert.deepEqual(json.totals, { changed: 0, added: 12, removed: 0, unchanged: 0 });
+    assert.equal(gitIn(repo)('worktree', 'list').stdout.trim().split('\n').length, 1);
+    return json.warnings;
+  };
+
+  it('shows every story as added, in a new folder', () => {
+    const repo = path.join(tmp, 'new-folder');
+    fixtureRepo(repo, path.join(repo, 'apps', 'old'));
+    fs.cpSync(path.join(repo, 'apps', 'old'), path.join(repo, 'apps', 'new'), { recursive: true });
+    const [warning] = added(repo, path.join(repo, 'apps', 'new'));
+    assert.match(warning, /^apps\/new\/ does not exist at \w{7}, so there is nothing to compare with: every story shows as added\.$/);
+  });
+
+  it('shows every story as added, in a folder that had none', () => {
+    const repo = path.join(tmp, 'new-storybook');
+    fixtureRepo(repo, repo);
+    fs.mkdirSync(path.join(repo, '.storybook'));
+    fs.writeFileSync(path.join(repo, '.storybook', 'main.ts'), '');
+    // .gitignore names storybook-static, which is no Storybook.
+    assert.match(added(repo, repo)[0], /^There is no Storybook at \w{7}/);
+  });
+});
+
+describe('a small change of color', () => {
+  it('is found with the default threshold', () => {
+    const repo = path.join(tmp, 'color-repo');
+    fixtureRepo(repo, repo);
+    const write = (colors: string[]): void => {
+      const stories = colors.map((color, n) => ({ id: `box--${n}`, title: 'Box', name: `Box ${n}`, width: 200, height: 200, color }));
+      fs.writeFileSync(path.join(repo, 'stories.json'), JSON.stringify(stories));
+    };
+    write(['#ffffff', '#000000', '#333333', '#777777']);
+    gitIn(repo)('commit', '-q', '-am', 'boxes');
+    write(['#e5e5e5', '#1a1a1a', '#533333', '#777777']);
+    const r = ok(script('cli.ts', ['HEAD', '--build-command', 'node build.ts', '--no-open', '--themes', 'light', '--no-a11y'], repo));
+    assert.ok(r.stdout.includes('3 changed · 0 added · 0 removed · 1 unchanged'), r.stdout);
+  });
+});
+
+describe('a story that throws', () => {
+  const repo = path.join(tmp, 'throwing-repo');
+  const stories = (throws?: string): string => JSON.stringify([BASE[0], { ...BASE[3], throws }]);
+  const cli = (...args: string[]): { errors: unknown[]; totals: Record<string, number> } => {
+    const command = ['HEAD', '--build-command', 'node build.ts', '--no-open', '--themes', 'light', '--no-a11y', '--json', ...args];
+    return JSON.parse(ok(script('cli.ts', command, repo)).stdout) as ReturnType<typeof cli>;
+  };
+  const error = { key: 'card--default__light', title: 'UI/Card', name: 'Default', theme: 'light' };
+
+  before(() => {
+    fixtureRepo(repo, repo);
+    fs.writeFileSync(path.join(repo, 'stories.json'), stories());
+    gitIn(repo)('commit', '-q', '-am', 'two stories');
+  });
+
+  it('is not captured, with its message, and never a change', () => {
+    // In color, as Playwright and some test libraries write their messages.
+    fs.writeFileSync(path.join(repo, 'stories.json'), stories('\u001B[31mNo theme provider\u001B[39m'));
+    const started = cli();
+    assert.deepEqual(started.totals, { changed: 0, added: 0, removed: 0, unchanged: 1 });
+    assert.deepEqual(started.errors, [{ ...error, side: 'head', error: 'The story threw an error: No theme provider' }]);
+
+    gitIn(repo)('commit', '-q', '-am', 'the card throws');
+    const both = cli();
+    assert.deepEqual(both.totals, { changed: 0, added: 0, removed: 0, unchanged: 1 });
+    assert.deepEqual(both.errors, [{ ...error, side: 'both', error: 'The story threw an error: No theme provider' }]);
+  });
+
+  it('is told from one that Storybook has no preview for', () => {
+    fs.writeFileSync(path.join(repo, 'stories.json'), JSON.stringify([BASE[0], { ...BASE[3], noPreview: true }]));
+    assert.deepEqual(cli().errors, [{ ...error, side: 'both', error: 'Storybook has no preview for the story' }]);
+  });
+});
+
+describe('a Storybook without stories', () => {
+  const repo = path.join(tmp, 'empty-repo');
+  const cli = (...args: string[]): Result =>
+    script('cli.ts', ['HEAD', '--build-command', 'node build.ts', '--no-open', '--themes', 'light', '--no-a11y', ...args], repo);
+
+  before(() => fixtureRepo(repo, repo));
+
+  it('is an error, not a success or a list of removed stories', () => {
+    const skipped = cli('--ignore-story-names', 'primary,ghost,variants,default,tiny,on,old');
+    assert.equal(skipped.status, 1, skipped.stdout);
+    assert.match(skipped.stderr, /--ignore-story-names \(primary,.*\) skips all 7 of them/);
+
+    fs.writeFileSync(path.join(repo, 'stories.json'), '[]');
+    const empty = cli();
+    assert.equal(empty.status, 1, empty.stdout);
+    assert.match(empty.stderr, /No stories found: .*Check the `stories` globs/);
+    assert.doesNotMatch(empty.stdout, /Taking screenshots/);
+  });
+
+  it('is only a warning when it is the base', () => {
+    gitIn(repo)('commit', '-q', '-am', 'no stories');
+    fs.writeFileSync(path.join(repo, 'stories.json'), JSON.stringify(BASE));
+    const r = ok(cli('--json'));
+    const json: { totals: Record<string, number>; warnings: string[] } = JSON.parse(r.stdout);
+    assert.deepEqual(json.totals, { changed: 0, added: 6, removed: 0, unchanged: 0 });
+    assert.match(json.warnings.join(), /^[0-9a-f]{7} has no stories: all of yours show as added/);
+  });
+});
+
 describe('stopped by a signal', () => {
   const repo = path.join(tmp, 'signal-repo');
   const app = path.join(repo, 'apps', 'web');
   const isolated = path.join(tmp, 'signal-tmp'); // the CLI's os.tmpdir(), where the base checkout goes
   const slowDiff = path.join(tmp, 'slow-diff.mjs');
+  const template = path.join(tmp, 'signal-template'); // what git copies into a new clone, that of a submodule
+  const hooks = path.join(template, 'hooks');
   const git = gitIn(repo);
+  const baseCheckouts = (): string[] => fs.readdirSync(isolated).filter((d) => d.startsWith('storydiff-base-'));
+  const runFolders = (): string[] => {
+    const work = path.join(app, '.storydiff');
+    return fs.existsSync(work) ? fs.readdirSync(work).filter((d) => d.startsWith('run-')) : [];
+  };
+  const worktrees = (): number => git('worktree', 'list').stdout.trim().split('\n').length;
+  // Capturing the slow ones takes some seconds: long enough to be stopped.
+  const slow = Array.from({ length: 12 }, (_, n) => ({ ...BASE[0], id: `slow--${n}`, name: `Slow ${n}`, polls: true }));
+  const committed: FixtureStory[] = [BASE[0], ...slow];
+  // A server that never answers, to download Chromium from.
+  const silent = http.createServer(() => {});
 
-  before(() => {
+  before(async () => {
     fixtureRepo(repo, app);
     // Builds at once, but on the side SLOW_SIDE names it writes its pid and waits until it is stopped.
     fs.writeFileSync(
@@ -334,14 +636,19 @@ if (side === process.env.SLOW_SIDE) {
 } else execFileSync(process.execPath, ['build.ts'], { stdio: 'inherit' });
 `,
     );
+    fs.writeFileSync(path.join(app, 'stories.json'), JSON.stringify(committed));
+    const library = path.join(tmp, 'signal-library');
+    fixtureRepo(library, library);
+    git('-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', library, 'library');
     git('add', '-A');
     git('commit', '-q', '-m', 'a slow build');
-    // The same for a checkout of the base, as of a large repository.
-    const hooks = path.join(tmp, 'signal-hooks');
-    fs.mkdirSync(hooks);
+    // The same for a checkout of the base, as of a large repository. The hook is a child of git's,
+    // and has started another process.
+    fs.mkdirSync(hooks, { recursive: true });
     fs.writeFileSync(
       path.join(hooks, 'post-checkout'),
-      '#!/bin/sh\nif [ "$SLOW_SIDE" = checkout ]; then echo $$ > "$SLOW_BUILD_PID"; exec sleep 60; fi\n',
+      // In the clone of a submodule .git is a folder, in the checkout of the base a file.
+      '#!/bin/sh\nif [ -d .git ]; then here=submodule; else here=checkout; fi\nif [ "$SLOW_SIDE" = $here ]; then sleep 61 & echo $$ > "$SLOW_BUILD_PID"; exec sleep 60; fi\n',
       { mode: 0o755 },
     );
     git('config', 'core.hooksPath', hooks);
@@ -356,81 +663,129 @@ if (process.env.SLOW_SIDE === 'comparison' && /[\\\\/]diff\\.ts$/.test(process.a
 `,
     );
     fs.mkdirSync(isolated);
+    await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', resolve));
+  });
+  after(() => {
+    silent.closeAllConnections();
+    silent.close();
   });
 
   type Stop = {
-    /** Where the run is stopped: SLOW_SIDE. */
-    side: 'base' | 'head' | 'checkout' | 'comparison';
-    signal: 'SIGINT' | 'SIGTERM' | 'SIGQUIT';
+    /** Where the run is stopped: SLOW_SIDE, whose slow part writes its pid. */
+    side?: 'base' | 'head' | 'checkout' | 'submodule' | 'comparison';
+    /** Without a side: as soon as the run has a folder of its own. */
+    isAtStart?: boolean;
+    /** Or once this was printed, and that many processes run (with a browser open, for screenshots). */
+    when?: { printed: RegExp; processes: number };
+    signal: 'SIGINT' | 'SIGTERM' | 'SIGHUP' | 'SIGQUIT';
     code: number;
+    /** Whether the base is checked out then. */
+    isInBase?: boolean;
     isStubborn?: boolean;
     /** Signal the process group, as Ctrl+C in a terminal does, not storydiff alone, as `kill` does. */
     isFromTerminal?: boolean;
+    /** Whether the slow stories are captured too, and the stories of the working tree when they are others. */
+    isCaptureSlow?: boolean;
+    head?: FixtureStory[];
+    /** There is no Chromium yet. */
+    isDownload?: boolean;
   };
   const stops: Record<string, Stop> = {
-    'the base, on SIGINT': { side: 'base', signal: 'SIGINT', code: 130 },
-    'the base, on SIGTERM': { side: 'base', signal: 'SIGTERM', code: 143 },
-    'the base, on SIGQUIT (Ctrl+\\)': { side: 'base', signal: 'SIGQUIT', code: 131 },
-    'the base, also when the build ignores the signal': { side: 'base', signal: 'SIGTERM', code: 143, isStubborn: true },
-    'the working tree': { side: 'head', signal: 'SIGTERM', code: 143 },
-    'the checkout of the base, on Ctrl+C': { side: 'checkout', signal: 'SIGINT', code: 130, isFromTerminal: true },
+    'the start': { isAtStart: true, signal: 'SIGTERM', code: 143 },
+    'the build of the base, on SIGINT': { side: 'base', signal: 'SIGINT', code: 130, isInBase: true },
+    'the build of the base, on SIGTERM': { side: 'base', signal: 'SIGTERM', code: 143, isInBase: true },
+    'the build of the base, on SIGQUIT (Ctrl+\\)': { side: 'base', signal: 'SIGQUIT', code: 131, isInBase: true },
+    'the build of the base, when it ignores the signal': { side: 'base', signal: 'SIGTERM', code: 143, isInBase: true, isStubborn: true },
+    'the build of the working tree': { side: 'head', signal: 'SIGTERM', code: 143 },
+    'the checkout of the base, on Ctrl+C': { side: 'checkout', signal: 'SIGINT', code: 130, isInBase: true, isFromTerminal: true },
+    'the checkout of the base, on SIGTERM': { side: 'checkout', signal: 'SIGTERM', code: 143, isInBase: true },
+    'the checkout of a submodule of the base, on SIGHUP': { side: 'submodule', signal: 'SIGHUP', code: 129, isInBase: true },
+    'the download of Chromium': {
+      when: { printed: /Downloading Chromium/, processes: 2 },
+      signal: 'SIGTERM',
+      code: 143,
+      isDownload: true,
+    },
+    'the screenshots of the working tree': {
+      when: { printed: /Taking screenshots of your working tree/, processes: 4 },
+      signal: 'SIGTERM',
+      code: 143,
+      isCaptureSlow: true,
+    },
+    'the screenshots of the base, on SIGQUIT': {
+      when: { printed: /Taking screenshots of [0-9a-f]{7}/, processes: 4 },
+      signal: 'SIGQUIT',
+      code: 131,
+      isInBase: true,
+      isCaptureSlow: true,
+      head: [BASE[0]],
+    },
     'the comparison': { side: 'comparison', signal: 'SIGTERM', code: 143 },
   };
-  for (const [title, { side, signal, code, isStubborn, isFromTerminal }] of Object.entries(stops)) {
-    it(`stops what runs, removes the base checkout and exits ${code}: ${title}`, async () => {
-      const pidFile = path.join(tmp, `slow-build-${title.replaceAll(/\W+/g, '-')}.pid`);
-      const child = spawn(
-        process.execPath,
-        // Two commands: the shell runs the first as a process of its own, which must be stopped too.
-        [path.join(root, 'src', 'cli.ts'), 'HEAD', '--build-command', 'node slow-build.ts && node --version', '--no-open', '--no-cache'],
-        {
-          cwd: app,
-          detached: isFromTerminal, // a process group of its own, to signal
-          env: {
-            ...process.env,
-            NODE_OPTIONS: `--disable-warning=ExperimentalWarning --import=${pathToFileURL(slowDiff).href}`,
-            TMPDIR: isolated,
-            SLOW_BUILD_PID: pidFile,
-            SLOW_SIDE: side,
-            STUBBORN: isStubborn ? '1' : '',
-          },
+  for (const [title, stop] of Object.entries(stops)) {
+    const { side, isAtStart, when, signal, code, isInBase, isStubborn, isFromTerminal, isCaptureSlow, head = committed, isDownload } = stop;
+    it(`stops what runs, leaves nothing behind and exits ${code}: ${title}`, async () => {
+      const pidFile = path.join(tmp, `slow-${title.replaceAll(/\W+/g, '-')}.pid`);
+      fs.writeFileSync(path.join(app, 'stories.json'), JSON.stringify(head));
+      // Two commands: the shell runs the first as a process of its own, which must be stopped too.
+      const args = ['HEAD', '--build-command', 'node slow-build.ts && node --version', '--no-open', '--no-cache', '--no-a11y'];
+      if (!isCaptureSlow) args.push('--ignore-story-names', 'Slow');
+      const child = spawn(process.execPath, [path.join(root, 'src', 'cli.ts'), ...args], {
+        cwd: app,
+        detached: isFromTerminal, // a process group of its own, to signal
+        env: {
+          ...process.env,
+          NODE_OPTIONS: `--disable-warning=ExperimentalWarning --import=${pathToFileURL(slowDiff).href}`,
+          TMPDIR: isolated,
+          SLOW_BUILD_PID: pidFile,
+          SLOW_SIDE: side ?? '',
+          GIT_TEMPLATE_DIR: template,
+          STUBBORN: isStubborn ? '1' : '',
+          ...(isDownload && {
+            PLAYWRIGHT_BROWSERS_PATH: path.join(tmp, 'no-browsers'),
+            PLAYWRIGHT_DOWNLOAD_HOST: `http://127.0.0.1:${(silent.address() as AddressInfo).port}`,
+          }),
         },
-      );
+      });
       let output = '';
       child.stdout.on('data', (c: Buffer) => (output += c));
       child.stderr.on('data', (c: Buffer) => (output += c));
       const exited = new Promise<number | null>((resolve) => child.on('exit', resolve));
-      let buildPid = 0;
+      /** Whether it has come to the moment to stop it. */
+      const isThere = (): boolean => {
+        if (isAtStart) return runFolders().length > 0;
+        if (when) return when.printed.test(output) && descendants(child.pid!).length >= when.processes;
+        return fs.existsSync(pidFile) && fs.readFileSync(pidFile, 'utf8') !== '';
+      };
+      let started: number[] = [];
       try {
         const deadline = Date.now() + 120_000;
-        while (!fs.existsSync(pidFile) || !fs.readFileSync(pidFile, 'utf8')) {
-          if (Date.now() > deadline || child.exitCode !== null) assert.fail(`the slow part never started\n${output}`);
-          await new Promise((r) => setTimeout(r, 50));
+        while (!isThere()) {
+          if (Date.now() > deadline || child.exitCode !== null) assert.fail(`it never came to that\n${output}`);
+          await new Promise((r) => setTimeout(r, isAtStart ? 1 : 50));
         }
-        const checkouts = side === 'base' || side === 'checkout' ? 1 : 0;
-        assert.equal(fs.readdirSync(isolated).filter((d) => d.startsWith('storydiff-base-')).length, checkouts);
-        assert.equal(git('worktree', 'list').stdout.trim().split('\n').length, 1 + checkouts);
+        assert.equal(baseCheckouts().length, isInBase ? 1 : 0);
+        assert.equal(worktrees(), isInBase ? 2 : 1);
 
-        buildPid = Number(fs.readFileSync(pidFile, 'utf8'));
+        started = descendants(child.pid!);
+        if (side) assert.ok(started.includes(Number(fs.readFileSync(pidFile, 'utf8'))));
         if (isFromTerminal) process.kill(-child.pid!, signal);
-        else child.kill(signal); // it must stop its build itself
+        else child.kill(signal); // it must stop what it started itself
         const status = await Promise.race([exited, new Promise((r) => setTimeout(() => r('still running after 30 s'), 30_000).unref())]);
-        assert.equal(isRunning(buildPid), false, `what it started is still running\n${output}`);
+        assert.deepEqual(started.filter(isRunning), [], `what it started is still running\n${output}`);
         assert.equal(status, code, output);
         if (side === 'base' || side === 'head') {
           // Not SIGQUIT, which ends a program before it can clean up (Chromium's temporary profile).
           assert.equal(fs.readFileSync(`${pidFile}.signal`, 'utf8'), signal === 'SIGQUIT' ? 'SIGTERM' : signal);
         }
         assert.ok(output.includes(`stopped (${signal})`), output);
-        assert.deepEqual(
-          fs.readdirSync(isolated).filter((d) => d.startsWith('storydiff-base-')),
-          [],
-        );
-        assert.equal(git('worktree', 'list').stdout.trim().split('\n').length, 1);
+        assert.deepEqual(baseCheckouts(), []);
+        assert.equal(worktrees(), 1);
+        assert.deepEqual(runFolders(), []);
       } finally {
         // Only now, after the checks: nothing that a failed test left may outlive it.
+        for (const pid of started.length ? started : descendants(child.pid!)) if (isRunning(pid)) process.kill(pid, 'SIGKILL');
         child.kill('SIGKILL');
-        if (buildPid && isRunning(buildPid)) process.kill(buildPid, 'SIGKILL');
       }
     });
   }
