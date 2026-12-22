@@ -94,7 +94,7 @@ jobs:
   viewer-bundle:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.cli == 'true') }}
-    # The report viewer (packages/viewer) is committed built, in packages/cli/viewer, because the
+    # The report viewer (packages/viewer) is committed built, in packages/cli/viewer-dist, because the
     # action runs the CLI from source with no build step. This fails when the committed bundle is
     # not what the viewer's source builds: run `pnpm --filter @storydiff/viewer run build` and
     # commit it.
@@ -114,10 +114,10 @@ jobs:
         run: pnpm --filter @storydiff/viewer run build
       - name: Compare with the committed bundle
         run: |
-          if [ -n "$(git status --porcelain -- packages/cli/viewer)" ]; then
-            git status --short -- packages/cli/viewer
-            git diff --stat -- packages/cli/viewer
-            echo "::error::packages/cli/viewer is not what packages/viewer builds. Run pnpm --filter @storydiff/viewer run build and commit the result."
+          if [ -n "$(git status --porcelain -- packages/cli/viewer-dist)" ]; then
+            git status --short -- packages/cli/viewer-dist
+            git diff --stat -- packages/cli/viewer-dist
+            echo "::error::packages/cli/viewer-dist is not what packages/viewer builds. Run pnpm --filter @storydiff/viewer run build and commit the result."
             exit 1
           fi
 

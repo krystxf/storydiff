@@ -77,9 +77,9 @@ jobs:
         if: steps.version.outputs.publish == 'true'
         run: |
           pnpm --filter @storydiff/viewer run build
-          if [ -n "$(git status --porcelain -- packages/cli/viewer)" ]; then
-            git status --short -- packages/cli/viewer
-            echo "::error::packages/cli/viewer is not what packages/viewer builds: the package would ship a stale report viewer."
+          if [ -n "$(git status --porcelain -- packages/cli/viewer-dist)" ]; then
+            git status --short -- packages/cli/viewer-dist
+            echo "::error::packages/cli/viewer-dist is not what packages/viewer builds: the package would ship a stale report viewer."
             exit 1
           fi
       - name: Test the package
@@ -128,9 +128,9 @@ jobs:
       - name: Compare the viewer bundle with the committed one
         run: |
           npx --yes "$PNPM" --filter @storydiff/viewer run build
-          if [ -n "$(git status --porcelain -- packages/cli/viewer)" ]; then
-            git status --short -- packages/cli/viewer
-            echo "::error::packages/cli/viewer is not what packages/viewer builds: the package would ship a stale report viewer."
+          if [ -n "$(git status --porcelain -- packages/cli/viewer-dist)" ]; then
+            git status --short -- packages/cli/viewer-dist
+            echo "::error::packages/cli/viewer-dist is not what packages/viewer builds: the package would ship a stale report viewer."
             exit 1
           fi
       # npm packs and publishes the package, not pnpm: npm publish is what npm's trusted publishing

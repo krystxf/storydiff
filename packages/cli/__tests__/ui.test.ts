@@ -1,5 +1,5 @@
 // The report and the website share packages/ui: the report gets it through the viewer's bundle
-// (packages/viewer, committed in packages/cli/viewer), and the npm package ships that bundle.
+// (packages/viewer, committed in packages/cli/viewer-dist), and the npm package ships that bundle.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -68,7 +68,7 @@ describe('packages/ui', () => {
   it('points to the licences of the code it bundles, in every report', () => {
     const html = emptyReport(path.join(root, 'src', 'html-report.ts'));
     assert.match(html, /<script>\n\/\*! storydiff report viewer\. [^*]*see THIRD-PARTY-NOTICES\.txt \*\//);
-    const notices = fs.readFileSync(path.join(root, 'viewer', 'THIRD-PARTY-NOTICES.txt'), 'utf8');
+    const notices = fs.readFileSync(path.join(root, 'viewer-dist', 'THIRD-PARTY-NOTICES.txt'), 'utf8');
     for (const name of ['react', 'react-dom', 'scheduler', '@radix-ui/react-dialog', 'cmdk', 'clsx', 'tailwind-merge', 'tailwindcss']) {
       assert.match(notices, new RegExp(`^- ${name.replace('/', '\\/')} \\d+\\.\\d+\\.\\d+ \\(MIT\\)$`, 'm'), name);
     }

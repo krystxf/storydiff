@@ -589,11 +589,11 @@ reports. The commit that first formatted everything is listed in `.git-blame-ign
 does by itself).
 
 The report viewer is a React app in [`packages/viewer`](packages/viewer). Vite builds it into one
-script and one stylesheet in [`packages/cli/viewer/`](packages/cli/viewer), and
+script and one stylesheet in [`packages/cli/viewer-dist/`](packages/cli/viewer-dist), and
 `packages/cli/src/html-report.ts` inlines them, with the report's data, into one HTML file. The
 built viewer is committed, because the web action runs the CLI from source without a build step:
 after changing `packages/viewer`, run `pnpm --filter @storydiff/viewer run build` and commit
-`packages/cli/viewer` too (the `viewer bundle` check fails otherwise). See
+`packages/cli/viewer-dist` too (the `viewer bundle` check fails otherwise). See
 [`packages/viewer/README.md`](packages/viewer/README.md) for the dev loop, also on a review.
 
 The tests in [`packages/cli/__tests__/`](packages/cli/__tests__) build a small fixture Storybook of

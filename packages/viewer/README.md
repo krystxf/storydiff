@@ -11,10 +11,10 @@ cmdk), restyled to the report's own look.
 pnpm --filter @storydiff/viewer run build
 ```
 
-Vite builds `src/app/main.tsx` into `packages/cli/viewer/`: `viewer.js` (one script, no chunks),
+Vite builds `src/app/main.tsx` into `packages/cli/viewer-dist/`: `viewer.js` (one script, no chunks),
 `viewer.css` and `report.html` (the page, from `report.html` here). `packages/cli/src/report-page.ts`
 fills the page with them and the report's data, so a report stays one file with nothing to load but
-the wordmark font. The output has no hashes or timestamps: the copy in `packages/cli/viewer` is
+the wordmark font. The output has no hashes or timestamps: the copy in `packages/cli/viewer-dist` is
 committed (the GitHub Action runs the CLI from source, with no build step), and CI checks that it is
 what the source builds. Commit it with every change here.
 
