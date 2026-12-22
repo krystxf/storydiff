@@ -9,7 +9,7 @@ import { getIssueCount, getNewIssueCount, getStoryId, getWorst, type Item } from
 import { getModel, selectFromList, toggleGroup } from '../../../stores/viewer.ts';
 
 /** Where a line sits in the tree, for assistive technology, and whether it has the Tab stop. */
-export type LinePlace = { lineId: string; isTabbable: boolean; level: number; position: number; size: number };
+type LinePlace = { lineId: string; isTabbable: boolean; level: number; position: number; size: number };
 
 const getDepthStyle = (depth: number): CSSProperties => ({ '--depth': String(depth) }) as CSSProperties;
 

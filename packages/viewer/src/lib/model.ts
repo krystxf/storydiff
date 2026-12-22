@@ -3,7 +3,7 @@
 // of the report data, with no DOM, so that Node can test them.
 import type { DiffStatus, ReportData, ReportDataItem, ReportMeta } from '@storydiff/report-data';
 
-export type { DiffStatus, ReportData, ReportMeta, SnapshotRef } from '@storydiff/report-data';
+export type { DiffStatus, ReportData, SnapshotRef } from '@storydiff/report-data';
 export type Item = ReportDataItem;
 export type Which = 'before' | 'after';
 
@@ -26,7 +26,7 @@ export const getFolders = (title: string | undefined): string[] => {
 /** A story is captured once per theme: the story a capture belongs to. */
 export const getStoryId = (item: Item): string =>
   item.key.endsWith(`__${item.theme}`) ? item.key.slice(0, -(item.theme.length + 2)) : item.key;
-export const hasSnapshot = (item: Item): boolean => !!(item.snapshots?.after || item.snapshots?.before);
+const hasSnapshot = (item: Item): boolean => !!(item.snapshots?.after || item.snapshots?.before);
 /** An unchanged story there is something to show of: rendered (web), or its screenshot, which a
  *  React Native report keeps for a story with accessibility issues to outline on it. */
 const isBrowsable = (item: Item): boolean => hasSnapshot(item) || !!item.images?.after;
@@ -57,7 +57,7 @@ export const createTree = (list: readonly Item[]): TreeRoot => {
 };
 
 /** The stories of a tree in its order: a node's own stories, then its sub-folders'. */
-export const flattenTree = (node: TreeRoot): Item[] => [...node.kids.values()].flatMap((kid) => [...kid.items, ...flattenTree(kid)]);
+const flattenTree = (node: TreeRoot): Item[] => [...node.kids.values()].flatMap((kid) => [...kid.items, ...flattenTree(kid)]);
 
 export const countStories = (node: TreeNode): number =>
   node.items.length + [...node.kids.values()].reduce((n, kid) => n + countStories(kid), 0);
@@ -130,7 +130,7 @@ export const getStoryLooks = (model: Model, item: Item): string[] =>
 /** The version a single capture shows: the old one when only it exists (a removed story). */
 export const getSingleWhich = (item: Item): Which => (item.images && !item.images.after ? 'before' : 'after');
 /** Which snapshots a mode's layers need. */
-export const getNeededSnapshots = (item: Item, mode: string): Which[] => (mode === 'single' ? [getSingleWhich(item)] : ['before', 'after']);
+const getNeededSnapshots = (item: Item, mode: string): Which[] => (mode === 'single' ? [getSingleWhich(item)] : ['before', 'after']);
 /** Every layer the mode needs has a snapshot: the story shows rendered (else on its screenshots). */
 export const hasSnapshots = (item: Item, mode: string): boolean =>
   getNeededSnapshots(item, mode).every((which) => !!item.snapshots?.[which]);

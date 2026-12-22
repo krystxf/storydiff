@@ -17,7 +17,7 @@ import { chromium, type Browser, type Page } from 'playwright';
 
 /** packages/cli */
 export const root = path.resolve(import.meta.dirname, '..');
-export const fixtureBuild = path.join(import.meta.dirname, 'fixture', 'build.ts');
+const fixtureBuild = path.join(import.meta.dirname, 'fixture', 'build.ts');
 
 /** A new temporary directory for one test file, removed when the file is done. */
 export function tempDir(prefix: string): string {
@@ -97,7 +97,7 @@ export function ok(r: Result): Result {
   return r;
 }
 /** Build the fixture Storybook for `stories` in `dir` (into dir/storybook-static). */
-export function buildStorybook(dir: string, stories: FixtureStory[]): void {
+function buildStorybook(dir: string, stories: FixtureStory[]): void {
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'stories.json'), JSON.stringify(stories, null, 2));
   ok(run(process.execPath, [fixtureBuild], dir));

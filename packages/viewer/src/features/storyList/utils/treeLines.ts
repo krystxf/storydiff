@@ -2,7 +2,7 @@
 // and where the arrow keys go from a line. Pure, so that Node can test it.
 import { countStories, createTree, type Item, type TreeRoot } from '../../../lib/model.ts';
 
-export type GroupLine = {
+type GroupLine = {
   type: 'group';
   /** "UI/Forms": the folder path, which is also how its collapsed state is remembered. */
   path: string;
@@ -15,7 +15,7 @@ export type GroupLine = {
   /** Index of the parent group's line, or -1 at the top. */
   parent: number;
 };
-export type StoryLine = { type: 'story'; item: Item; depth: number; parent: number };
+type StoryLine = { type: 'story'; item: Item; depth: number; parent: number };
 export type TreeLine = GroupLine | StoryLine;
 
 /** The lines of the tree for these stories (one capture per story), with collapsed sections closed. */
@@ -45,7 +45,7 @@ export const getTreeLines = (rows: readonly Item[], isCollapsed: (path: string) 
   return lines;
 };
 
-export const TREE_KEYS = ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End'] as const;
+const TREE_KEYS = ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End'] as const;
 export type TreeKey = (typeof TREE_KEYS)[number];
 export const isTreeKey = (key: string): key is TreeKey => (TREE_KEYS as readonly string[]).includes(key);
 export type TreeMove = { focus: number } | { expand: string } | { collapse: string } | null;

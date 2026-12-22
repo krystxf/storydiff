@@ -1,0 +1,45 @@
+// knip: unused files, exports and dependencies. `pnpm knip`.
+// Entries are what runs a file without importing it: the action.yml files and shell scripts run
+// scripts by path (`node …/status.ts`), the tests run by glob, and people run the dev scripts.
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {
+      // The native actions' own scripts: each capture-pr.sh runs capture.ts and device.ts by path.
+      // A package.json there only marks them as ES modules, so they are files of the root.
+      "entry": ["actions/*/scripts/{capture,device}.ts"],
+      "project": ["actions/*/scripts/**/*.ts"],
+    },
+    "apps/github-pages": {
+      // demoReport.ts is the `demo` script; ogImage.ts is run by hand (see its header).
+      "entry": ["scripts/*.ts"],
+      "project": ["src/**/*.{ts,tsx,astro,css}", "scripts/**/*.ts"],
+    },
+    "packages/cli": {
+      // The package's bin and its ./react-native export (built to dist/, published from there);
+      // action.yml runs the others by path; the tests copy fixture/build.ts into an app and run it.
+      // The built viewer/ is not in the project: it is generated.
+      "entry": [
+        "src/cli.ts",
+        "src/native-a11y/probe.ts",
+        "src/{status,capture,diff,html-report,publish-attachments,evaluate}.ts",
+        "__tests__/**/*.test.ts",
+        "__tests__/fixture/build.ts",
+      ],
+      "project": ["src/**/*.ts", "__tests__/**/*.ts", "!__tests__/react/**"],
+    },
+    "packages/cli/__tests__/react": {},
+    "packages/native-core": {
+      // The native action.yml files run these by path, from a copy of the folder.
+      "entry": ["scripts/{status,diff,publish-attachments,evaluate}.ts", "__tests__/*.test.ts"],
+      "project": ["scripts/**/*.ts", "__tests__/**/*.ts"],
+    },
+    "packages/prettier-config": {},
+    "packages/ui": {},
+    "packages/viewer": {
+      // knip finds src/app/main.tsx through vite.config.ts and scripts/dev.ts through the dev script.
+      "entry": ["__tests__/*.test.ts"],
+      "project": ["src/**/*.{ts,tsx,css}", "scripts/**/*.ts", "__tests__/**/*.ts"],
+    },
+  },
+}

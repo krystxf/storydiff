@@ -16,7 +16,8 @@
     "prepare": "husky || true",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "knip": "knip"
   },
   "prettier": "@storydiff/prettier-config",
   "devDependencies": {
@@ -35,6 +36,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.15.0",
     "husky": "^9.1.7",
+    "knip": "^6.57.0",
     "prettier": "^3.10.3",
     "turbo": "^2.11.17",
     "typescript": "^6.0.3",

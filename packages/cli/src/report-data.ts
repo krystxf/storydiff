@@ -4,7 +4,7 @@
 // cannot drift. Types only: nothing here exists at run time.
 import type { A11yResults, A11yTotals, CaptureDevice, DiffStatus, Report, Snapshot } from './lib.ts';
 
-export type { A11yNode, A11yResults, A11yRule, A11yTotals, DiffStatus } from './lib.ts';
+export type { A11yNode, A11yRule, DiffStatus } from './lib.ts';
 
 /** An embedded screenshot: a data URI and its size in image pixels (2x the CSS size). */
 export type Shot = {
@@ -16,7 +16,7 @@ export type Shot = {
 /** A rendered snapshot as the report embeds it: its stylesheets are keys of ReportData.styles. */
 export type SnapshotRef = Omit<Snapshot, 'css'> & { css: string[] };
 
-export type ReportItemA11y = {
+type ReportItemA11y = {
   /** Ids of the violated rules with an element (rule + selector) that the base did not have. */
   newViolations: string[];
   /** How many violating elements the base did not have. */
@@ -75,7 +75,7 @@ export type ReportData = {
 };
 
 /** How a review ended: everything approved, or the reviewer submitted. */
-export type ReviewEnded = 'approved' | 'submitted';
+type ReviewEnded = 'approved' | 'submitted';
 
 /** The review server's state, as GET /api/state, every POST and the SSE `state` event send it. */
 export type ReviewState = {

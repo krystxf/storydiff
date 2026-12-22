@@ -9,7 +9,7 @@ import type { Image } from './measure.ts';
 import type { NativeTree } from './types.ts';
 
 /** What capture writes next to the manifest as a11y.json. */
-export type A11yStatus = {
+type A11yStatus = {
   checked: boolean;
   /** Why no story was checked. */
   reason?: string;
@@ -24,7 +24,7 @@ export const PROBE_MISSING_REASON =
   "The app did not answer storydiff's accessibility probe. Add storydiffA11y from storydiff-cli/react-native " +
   'to the decorators in .rnstorybook/preview (see the README).';
 
-export type StoryCheck = {
+type StoryCheck = {
   storyId: string;
   /** The screenshot, decoded. */
   screenshot: Image;

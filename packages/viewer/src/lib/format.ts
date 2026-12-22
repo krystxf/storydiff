@@ -11,7 +11,7 @@ export const capitalize = (text: string): string => (text ? `${text[0].toUpperCa
 export const formatThemeList = (themes: readonly string[]): string =>
   themes.length > 1 ? `${themes.slice(0, -1).join(', ')} and ${themes[themes.length - 1]}` : themes[0] || '';
 
-export const formatIssues = (n: number): string => `${formatNumber(n)} accessibility issue${n === 1 ? '' : 's'}`;
+const formatIssues = (n: number): string => `${formatNumber(n)} accessibility issue${n === 1 ? '' : 's'}`;
 export const formatIssuesText = (item: Item): string => {
   const newCount = getNewIssueCount(item);
   return `${formatIssues(getIssueCount(item))}${newCount ? ` (${formatNumber(newCount)} new)` : ''}`;

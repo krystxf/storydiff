@@ -10,7 +10,7 @@ export type NativeFrame = {
   height: number;
 };
 
-export type Insets = {
+type Insets = {
   top?: number;
   left?: number;
   bottom?: number;
@@ -48,7 +48,7 @@ export type NativeTextElement = {
   mixedColors?: boolean;
 } & ElementBase;
 
-export type NativeA11yProps = {
+type NativeA11yProps = {
   accessible?: boolean;
   /** accessibilityLabel / aria-label as declared. */
   label?: string;
@@ -70,7 +70,7 @@ export type NativeTouchableElement = {
 } & ElementBase &
   NativeA11yProps;
 
-export type NativeImageElement = {
+type NativeImageElement = {
   kind: 'image';
 } & ElementBase &
   NativeA11yProps;
