@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Shape } from '@storydiff/ui/react';
+import { Shape, Wordmark } from '@storydiff/ui/react';
 import { formatReviewEnd } from '../../../lib/format.ts';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { getProgress, type ViewerState } from '../../../stores/viewer.ts';
@@ -25,7 +25,7 @@ export const ReviewEnd = () => {
     <main className="review-end" id="review-end">
       <div className="review-end-card">
         <Shape />
-        <h1>storydiff</h1>
+        <Wordmark />
         <p className="review-end-result" id="review-end-result">
           {result}
         </p>

@@ -30,3 +30,4 @@ export { Select } from './Select.tsx';
 export { Command } from './Command.tsx';
 export { Kbd } from './Kbd.tsx';
 export { Shape } from './Shape.tsx';
+export { Wordmark } from './Wordmark.tsx';

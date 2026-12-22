@@ -150,12 +150,8 @@
   .brand {
     padding: 8px 12px 16px;
   }
-  /* The wordmark. Libre Baskerville Bold (SIL Open Font License 1.1), cut down to the letters of
-   "storydiff" and inlined, so the report stays one file that works offline. */
   .brand h1 {
-    font-family: var(--font-wordmark);
     font-size: 28px;
-    font-weight: 700;
     line-height: 1.15;
     letter-spacing: -0.01em;
   }
@@ -538,9 +534,7 @@
     margin-bottom: 10px;
   }
   .review-end h1 {
-    font-family: var(--font-wordmark);
     font-size: 22px;
-    font-weight: 700;
     color: var(--on-surface);
   }
   .review-end .review-end-result {
