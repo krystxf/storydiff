@@ -27,7 +27,6 @@ export const ViewSwitches = () => {
         shortcut="live"
       >
         <Toggle
-          className="icon-button"
           id="live-toggle"
           aria-label="Interactive stories"
           hidden={!hasLive || !switches.hasItem}
@@ -40,7 +39,6 @@ export const ViewSwitches = () => {
       </Tip>
       <Tip tip={switches.isA11yOpen ? 'Hide accessibility issues' : 'Show accessibility issues'} shortcut="a11y">
         <Toggle
-          className="icon-button"
           id="a11y"
           aria-label="Accessibility issues"
           aria-controls="a11y-panel"
@@ -52,13 +50,7 @@ export const ViewSwitches = () => {
         </Toggle>
       </Tip>
       <Tip tip={listLabel} shortcut="sidebar">
-        <Toggle
-          className="icon-button"
-          id="focus"
-          aria-label={listLabel}
-          pressed={switches.isSidebarHidden}
-          onPressedChange={toggleSidebar}
-        >
+        <Toggle id="focus" aria-label={listLabel} pressed={switches.isSidebarHidden} onPressedChange={toggleSidebar}>
           <CornersIcon />
         </Toggle>
       </Tip>

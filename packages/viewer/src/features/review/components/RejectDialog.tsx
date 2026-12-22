@@ -79,7 +79,7 @@ const RejectForm = ({ item, reason }: FormProps) => {
             Cancel <Kbd>esc</Kbd>
           </Button>
         </Dialog.Close>
-        <Button type="submit" tone="primary" className="reject-submit" id="reject-submit">
+        <Button type="submit" variant="primary" className="reject-submit" id="reject-submit">
           Reject <Kbd>⌘↵</Kbd>
         </Button>
       </div>
@@ -99,7 +99,7 @@ export const RejectDialog = () => {
   return (
     <Dialog open={!!item} onOpenChange={handleOpenChange}>
       <Dialog.Content
-        className="palette reject-dialog"
+        className="reject-dialog"
         id="reject-dialog"
         aria-labelledby="reject-title"
         aria-describedby="reject-story-name"

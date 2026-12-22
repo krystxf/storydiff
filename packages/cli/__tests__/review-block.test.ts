@@ -137,6 +137,8 @@ describe('read', () => {
     ['an example in a fence with a line separator in its first line', `~~~md\u2028\n${text}\n~~~`],
     ['an example in a fence that ends with a lone CR', `~~~md\r${text}\n~~~`],
     ['a fence of a language that starts like yaml', '```yamlish\nstorydiff-review: 1\n```'],
+    ['a formula after a byte-order mark', `\ufeff\`\`\`\`math\n\\phantom{\n${text}\n}\n\`\`\`\``],
+    ['an example in a list', `- a\n\n  ~~~md\n${text.replaceAll(/^/gm, '  ')}\n  ~~~`],
     ['the words in a sentence', 'The line `storydiff-review: 1` starts a block'],
   ];
   for (const [what, body] of none) it(`finds no block in ${what}`, () => assert.deepEqual(read(body), { kind: 'none' }));
@@ -147,8 +149,11 @@ describe('read', () => {
 
   const around: [what: string, body: string][] = [
     ['after an inline ```x```', `\`\`\`x\`\`\`\n${text}`],
+    ['after a fence with an indented one in it', `~~~md\n  \`\`\`\n~~~\n${text}`],
+    ['before a list with a fence', `${text}\n\n- a\n\n  ~~~\n  x\n  ~~~`.trim()],
     ['after a fence indented by four spaces, which is none', `    ~~~md\n${text}`],
     ['after a closing fence with spaces and tabs', `~~~\n~~~ \t\n${text}`],
+    ['after a byte-order mark', `\ufeff${text}`],
     ['with lone CR line ends', text.replaceAll('\n', '\r')],
   ];
   for (const [what, body] of around) it(`reads a block ${what}`, () => assert.deepEqual(read(body), { kind: 'block', block }));
@@ -214,8 +219,15 @@ describe('read', () => {
     ['two blocks', `${text}\n${text}`, /more than one/],
     ['a block and a loose one', `${text}\n${first}`, /more than one/],
     ['no fence', text.replaceAll('```yaml', '').replaceAll('```', ''), /not in a/],
-    ['a block after a list with a fence', `- ~~~md\n  x\n  ~~~\n\n${text}`, /an earlier fence.* is still open/],
-    ['a block in an open fence', `~~~\n${text}`, /an earlier fence.* is still open/],
+    ['a block after a list with a fence', `- ~~~md\n  x\n  ~~~\n\n${text}`, /an earlier fence/],
+    ['a block in a fence after a byte-order mark', `\ufeff~~~\n${text}\n~~~`, /an earlier fence/],
+    ['a block after a list whose fence ends with it', `- a\n\n  ~~~\n~~~\n${text}\n~~~`, /an earlier fence/],
+    ['the same with backticks', `- a\n\n  \`\`\`\`\n\`\`\`\`\n${text}\n\`\`\`\``, /an earlier fence/],
+    ['a block after a closed fence in a list', `- a\n\n   ~~~js\n   x\n   ~~~\n\n${text}`, /an earlier fence/],
+    ['a block after a list with an open fence', `* x\n  ~~~md\n\n${text}`, /an earlier fence/],
+    ['a block in an open fence after an indented one', `* x\n  ~~~\n  ~~~\n~~~md\n${text}`, /an earlier fence/],
+    ['a block after a list with a fence and another fence', `* x\n  ~~~\n  ~~~\n~~~\n~~~\n${text}`, /an earlier fence/],
+    ['a block in an open fence', `~~~\n${text}`, /an earlier fence/],
     ['a fence without a language', text.replace('```yaml', '```'), /does not start/],
     ['a yml fence', text.replace('```yaml', '```yml'), /does not start/],
     ['a YAML fence', text.replace('```yaml', '```YAML'), /does not start/],

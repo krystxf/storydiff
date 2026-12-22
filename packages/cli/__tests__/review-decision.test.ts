@@ -194,6 +194,7 @@ describe('who counts', () => {
       'ann',
       'ben',
       'eve',
+      'zed',
     ]);
   });
 
@@ -251,6 +252,51 @@ describe('a path in another form', () => {
   it('dots inside a name are fine', () => {
     const file = '.storybook/..a/b...tsx';
     assert.equal(decide({ stories: [{ ...button, file }], comments: [], codeowners: undefined, canWrite }).stories[0].state, 'pending');
+  });
+});
+
+describe('a review that cannot be read', () => {
+  const [approval, rejection] = commentsOf([
+    ['ann', 'approved', { at: 1 }],
+    ['ann', 'rejected', { at: 2 }],
+  ]);
+  const refused = { ...rejection, body: `<details></details>\n\n${rejection.body}` };
+  const on = (comments: ReviewComment[], codeowners?: string) => decide({ stories: [button], comments, codeowners, canWrite });
+
+  it('leaves no older approval in force, and the story waits for its author', () => {
+    const { status, stories, unreadable } = on([approval, refused]);
+    assert.equal(status, 'pending');
+    assert.equal(stories[0].state, 'blocked');
+    assert.deepEqual(stories[0].awaited, ['ann']);
+    assert.equal(stories[0].feedback[0].isDeciding, false);
+    assert.equal(unreadable[0].comment, refused);
+    assert.match(unreadable[0].reason, /there is HTML/);
+  });
+
+  it('is settled by a new verdict', () => {
+    for (const login of ['ann', 'Ann']) {
+      const { status, stories } = on([
+        { ...refused, login },
+        { ...approval, editedAt: 3 },
+      ]);
+      assert.equal(status, 'success', login);
+      assert.deepEqual(stories[0].awaited, []);
+    }
+  });
+
+  it('changes nothing when its author does not count', () => {
+    for (const login of ['eve', 'cat', 'ci[bot]']) {
+      const { status, stories, unreadable } = on([approval, { ...refused, login }], '* @ann');
+      assert.equal(status, 'success', login);
+      assert.deepEqual(stories[0].awaited, []);
+      assert.equal(unreadable.length, 1);
+    }
+  });
+
+  it('an example or a quoted review is no attempt', () => {
+    for (const body of [rejection.body.replaceAll(/^/gm, '> '), `\`\`\`\`md\n${rejection.body}\n\`\`\`\``]) {
+      assert.equal(on([approval, { ...rejection, body }]).status, 'success');
+    }
   });
 });
 
@@ -362,10 +408,25 @@ describe('a comment that someone else edited', () => {
       'success',
     ],
     [
-      'the new block is about one story',
+      'the new verdict is on one story',
       '* @ann',
       [...both('ann', 'approved'), ['ann', 'rejected', { by }], ['ann', 'approved']],
-      ['approved', 'pending'],
+      ['approved', 'blocked'],
+      'pending',
+    ],
+    // Ann rejects one story, Ben edits that away, and Ann's next review does not repeat it.
+    [
+      'the new review leaves the rejected story out',
+      '* @ann @cat',
+      [...both('cat', 'approved'), ['ann', 'rejected', { by }], ['ann', 'approved', { story: card.key }]],
+      ['blocked', 'approved'],
+      'pending',
+    ],
+    [
+      'the new review only comments',
+      '* @ann @cat',
+      [...both('cat', 'approved'), ['ann', 'rejected', { by }], ...both('ann', 'comment')],
+      ['blocked', 'blocked'],
       'pending',
     ],
     [
@@ -437,6 +498,12 @@ describe('a comment that someone else edited', () => {
     assert.deepEqual(stories[0].feedback, []);
   });
 
+  it('is listed with a block that cannot be read as well', () => {
+    const comment = { login: 'eve', editor: by, body: 'storydiff-review: 1', editedAt: 0 };
+    const { unreadable } = decide({ stories: [button], comments: [comment], codeowners: undefined, canWrite });
+    assert.deepEqual(unreadable, [{ comment, reason: 'the comment was last edited by someone other than its author' }]);
+  });
+
   it('needs the access of its author, block or not', () => {
     const { comments } = on([
       ['ann', 'nothing', { by }],
@@ -446,25 +513,37 @@ describe('a comment that someone else edited', () => {
     assert.deepEqual(loginsToCheck({ stories: [button], comments, codeowners: undefined }), ['ann']);
   });
 
-  // The rule itself, over every short history: an edit by someone else never turns the result greener.
+  // The rule itself, over short histories with the edit at any place in them.
   it('never makes the result greener than the untouched history', () => {
-    const verdicts = ['approved', 'rejected'] as const;
-    const color = ['failure', 'pending', 'success'];
-    const steps: Edited[] = ['ann', 'cat'].flatMap((login) =>
-      verdicts.flatMap((verdict) => [button.key, card.key].map((story): Edited => [login, verdict, { story }])),
-    );
+    const entry = { look: NOW };
+    const bodyOf = (...entries: Omit<ReviewEntry, 'look'>[]): string =>
+      write({ commit: 'c'.repeat(40), stories: entries.map((one) => ({ ...entry, ...one })) });
+    const approval = { story: button.key, verdict: 'approved' } as const;
+    const cardApproval = { story: card.key, verdict: 'approved' } as const;
+    const all = bodyOf(approval, cardApproval);
+    const bodies = [all, bodyOf(cardApproval), bodyOf({ ...approval, verdict: 'rejected' }), bodyOf({ ...approval, verdict: 'comment' })];
+    const steps = ['ann', 'cat'].flatMap((login) => bodies.map((body) => ({ login, body })));
+    /**
+     * What can happen to a comment: someone else takes the review out of it or makes it an approval, or its
+     * author posts it in a form that cannot be read.
+     */
+    const changes = [{ body: 'nice', editor: by }, { body: all, editor: by }, { body: 'storydiff-review: 1' }];
     let checked = 0;
     for (const codeowners of [undefined, '* @ann', '* @ann @cat']) {
+      const statusOf = (history: Omit<ReviewComment, 'editedAt'>[]) =>
+        decide({ stories: [button, card], comments: history.map((one, editedAt) => ({ ...one, editedAt })), codeowners, canWrite }).status;
       for (const first of steps) {
         for (const second of steps) {
           for (const third of steps) {
-            const before = color.indexOf(on([first, second, third], codeowners).status);
-            if (before === 2) continue;
-            for (const verdict of [...verdicts, 'comment', 'nothing'] as const) {
-              const after = on([first, second, [third[0], verdict, { ...third[2], by }]], codeowners);
-              // Red can become yellow (nobody can merge either way), nothing becomes green.
-              assert.notEqual(after.status, 'success', JSON.stringify([codeowners, first, second, third, verdict]));
-              checked++;
+            const history = [first, second, third];
+            if (statusOf(history) === 'success') continue;
+            for (const at of history.keys()) {
+              for (const change of changes) {
+                const changed = history.with(at, { ...history[at], ...change });
+                // Red can become yellow (nobody can merge either way), nothing becomes green.
+                assert.notEqual(statusOf(changed), 'success', JSON.stringify([codeowners, changed]));
+                checked++;
+              }
             }
           }
         }
