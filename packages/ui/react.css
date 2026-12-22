@@ -44,6 +44,15 @@
     }
   }
 
+  /* A key chip in the report's controls. */
+  .kbd {
+    font: 500 11px/1 var(--mono);
+    padding: 4px 6px;
+    border-radius: 6px;
+    color: var(--on-surface-variant);
+    background: var(--surface-highest);
+  }
+
   /* A connected button group: neighbors share small inner corners, the chosen one is a pill,
    and a pressed button pushes its neighbors aside. */
   .segmented {

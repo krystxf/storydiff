@@ -1,4 +1,4 @@
-import { CheckIcon, CrossIcon } from '@storydiff/ui/react';
+import { CheckIcon, CrossIcon, Kbd } from '@storydiff/ui/react';
 import { Tip } from '../../../components/Tip.tsx';
 import { formatThemeList } from '../../../lib/format.ts';
 import { getToReview } from '../../../lib/model.ts';
@@ -50,7 +50,7 @@ export const DecisionButtons = () => {
         >
           <CheckIcon />
           <span>{formatViewedLabel(decision)}</span>
-          <kbd aria-hidden="true">V</kbd>
+          <Kbd aria-hidden="true">V</Kbd>
         </button>
       </Tip>
       <Tip
@@ -69,7 +69,7 @@ export const DecisionButtons = () => {
         >
           <CrossIcon />
           <span>{decision.isRejected ? 'Rejected' : 'Reject'}</span>
-          <kbd aria-hidden="true">R</kbd>
+          <Kbd aria-hidden="true">R</Kbd>
         </button>
       </Tip>
     </>

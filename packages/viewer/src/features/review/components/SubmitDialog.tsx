@@ -1,6 +1,6 @@
 // Submit with stories still undecided: the reviewer is asked first.
 import { useRef } from 'react';
-import { Dialog } from '@storydiff/ui/react';
+import { Dialog, Kbd } from '@storydiff/ui/react';
 import { formatStoryCount } from '../../../lib/format.ts';
 import { getTreeFallback } from '../../../lib/treeFocus.ts';
 import { useViewer } from '../../../hooks/useViewer.ts';
@@ -55,7 +55,7 @@ export const SubmitDialog = () => {
             <span className="reject-spacer" />
             <Dialog.Close asChild>
               <button type="button" className="text-button" id="submit-keep" ref={keepRef}>
-                Keep reviewing <kbd>esc</kbd>
+                Keep reviewing <Kbd>esc</Kbd>
               </button>
             </Dialog.Close>
             <button type="button" className="text-button reject-submit" id="submit-yes" onClick={submitReview}>
