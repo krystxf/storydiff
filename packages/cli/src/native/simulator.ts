@@ -168,36 +168,50 @@ export type Prepared = {
   restore(): void;
 };
 
-/** Boot the simulator if it is not running and pin its status bar (9:41, full battery and signal). */
-export function prepareDevice(device: Device, sims: SimulatorsModule, log: (message: string) => void): Prepared {
-  const bootedHere = !device.booted;
-  if (bootedHere) {
-    log(`Booting ${device.name} (${device.os})`);
-    try {
-      simctl('boot', device.udid);
-    } catch (e) {
-      if (!/current state: Booted/.test(String((e as { stderr?: string }).stderr))) throw e;
-    }
-  }
-  simctl('bootstatus', device.udid, '-b');
-  simctl('status_bar', device.udid, 'override', ...sims.STATUS_BAR_OVERRIDE);
-  let restored = false;
-  return {
-    restore() {
-      if (restored) return;
-      restored = true;
+/** Runs `xcrun simctl <args>`: its output, or it throws (the error's `stderr` says why). */
+type Simctl = (...args: string[]) => string;
+
+type DeviceDeps = {
+  /** Default: the real `xcrun simctl`. */
+  simctl?: Simctl;
+};
+
+/** `prepareDevice` with what it runs passed in: tests give it a fake simctl. */
+export function devicePreparer({ simctl: run = simctl }: DeviceDeps = {}) {
+  /** Boot the simulator if it is not running and pin its status bar (9:41, full battery and signal). */
+  return function prepare(device: Device, sims: Pick<SimulatorsModule, 'STATUS_BAR_OVERRIDE'>, log: (message: string) => void): Prepared {
+    const bootedHere = !device.booted;
+    if (bootedHere) {
+      log(`Booting ${device.name} (${device.os})`);
       try {
-        simctl('status_bar', device.udid, 'clear');
-      } catch {
-        // the simulator is gone already
+        run('boot', device.udid);
+      } catch (e) {
+        if (!/current state: Booted/.test(String((e as { stderr?: string }).stderr))) throw e;
       }
-      if (bootedHere) {
+    }
+    run('bootstatus', device.udid, '-b');
+    run('status_bar', device.udid, 'override', ...sims.STATUS_BAR_OVERRIDE);
+    let restored = false;
+    return {
+      restore() {
+        if (restored) return;
+        restored = true;
         try {
-          simctl('shutdown', device.udid);
+          run('status_bar', device.udid, 'clear');
         } catch {
-          // already shut down
+          // the simulator is gone already
         }
-      }
-    },
+        if (bootedHere) {
+          try {
+            run('shutdown', device.udid);
+          } catch {
+            // already shut down
+          }
+        }
+      },
+    };
   };
 }
+
+/** Boot the simulator if it is not running and pin its status bar (9:41, full battery and signal). */
+export const prepareDevice = devicePreparer();
