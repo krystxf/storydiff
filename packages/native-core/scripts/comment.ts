@@ -307,13 +307,15 @@ function approvalList(components: string[]): string {
 // of the pull request's own code: every string from it is escaped, kept on one line (so nothing
 // from it starts a line of the comment), and every number is checked.
 
-/** Markdown-safe text: no HTML, no code spans or table cells broken, no line breaks, no @mentions. */
+/** Markdown-safe text: no HTML, no links or images, no code spans or table cells broken, no line breaks, no @mentions. */
 const plain = (text: unknown): string =>
   String(text)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/[`|]/g, "'")
+    // The characters that make a link, written so that they are only shown: [x](y), https://x, www.x
+    .replace(/[[\]]|:(?=\/\/)|(?<=www)\./gi, (c) => `&#${c.charCodeAt(0)};`)
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/@(?=\w)/g, '@\u2060'); // a word joiner: @org/team is shown, but no one is notified
@@ -505,6 +507,8 @@ export function renderComment(report: CheckedReport, flavor: Flavor, opts: Rende
 }
 
 const NODES_SHOWN = 5;
+/** Where the rules of packages/cli/src/native-a11y have their help: a report can name any address, and only these are linked. */
+const HELP_URL = /^https:\/\/(?:www\.w3\.org\/WAI|developer\.apple\.com\/design)\//;
 
 type Node = Pick<A11yRule['nodes'][number], 'target' | 'failureSummary'>;
 type Rule = Pick<A11yRule, 'id' | 'impact' | 'help' | 'helpUrl' | 'allTargets'> & { nodes: Node[] };
@@ -544,7 +548,7 @@ function a11yBlocks(items: CheckedItem[], titleOf: (i: CheckedItem) => string): 
       });
       const rest = elementTargets(r).length - nodes.length;
       const more = rest > 0 ? `  - and ${rest} more\n` : '';
-      const help = /^https?:\/\//i.test(String(r.helpUrl)) ? `[${plain(r.help)}](${url(r.helpUrl)})` : plain(r.help);
+      const help = HELP_URL.test(r.helpUrl) ? `[${plain(r.help)}](${url(r.helpUrl)})` : plain(r.help);
       return `- ${isNew ? '**New** · ' : ''}${plain(r.impact ?? 'unknown')} · ${help} (${code(r.id)})\n${nodes.join('')}${more}`;
     });
     const summary = `${count} issue${count === 1 ? '' : 's'}${a11y.newNodes ? `, ${num(a11y.newNodes)} new` : ''}`;

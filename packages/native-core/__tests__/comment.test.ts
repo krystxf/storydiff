@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 
+import { RULES } from '../../cli/src/native-a11y/check.ts';
 import {
   approvalCheck,
   approvalTargets,
@@ -436,6 +437,23 @@ test('renderComment: React Native accessibility issues are listed, and never blo
   assert.match(long, /`button 5`: .*\n {2}- and 20 more\n/);
   // Without results (iOS, Android, or an app without the probe) there is no line at all.
   assert.doesNotMatch(render(reportOf([item({})])).bodies[0], /♿/);
+});
+
+test("renderComment: links only the help of storydiff's own accessibility rules", () => {
+  // A fork's pull request brings its own report, and the comment is the action's.
+  const bodyFor = (helpUrl: string) => {
+    const nodes = [{ target: ['t'], html: '', failureSummary: 'see [s](https://evil.example) www.evil.example' }];
+    const a11y = { violations: [{ id: 'r', impact: 'minor', help: 'h', helpUrl, nodes }], incomplete: [], newViolations: [], newNodes: 0 };
+    return render(reportOf([item({ status: 'unchanged', images: undefined, a11y })]), [], FLAVORS['react-native']).bodies[0];
+  };
+  for (const { helpUrl } of Object.values(RULES)) assert.ok(bodyFor(helpUrl).includes(`[h](${helpUrl})`), helpUrl);
+  for (const other of ['https://evil.example/', 'https://www.w3.org.evil.example/WAI/', 'https://www.w3.org@evil.example/WAI/']) {
+    assert.match(
+      bodyFor(other),
+      /- minor · h \(`r`\)\n {2}- `t`: see &#91;s&#93;\(https&#58;\/\/evil\.example\) www&#46;evil\.example\n/,
+      other,
+    );
+  }
 });
 
 test('renderComment: what the report says cannot add lines, HTML or mentions to the comment', () => {
