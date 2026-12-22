@@ -216,6 +216,27 @@ describe('storydiff CLI', () => {
     assert.match(help, /before the review is open exits with its own code \(Ctrl\+C 130, SIGTERM 143, SIGHUP 129\)/);
   });
 
+  describe('hono, which only a review needs', () => {
+    /** Node options under which importing hono fails, as in a broken install. */
+    const withoutHono = `--disable-warning=ExperimentalWarning --import=data:text/javascript,${encodeURIComponent(`
+      import { registerHooks } from 'node:module';
+      registerHooks({ resolve(name, context, next) {
+        if (/^@?hono\\b/.test(name)) throw new Error('no ' + name);
+        return next(name, context);
+      } });`)}`;
+
+    it('is not loaded by any other run', () => {
+      ok(script('cli.ts', ['--help'], app, { NODE_OPTIONS: withoutHono }));
+    });
+
+    it('stops a review when it cannot be loaded, saying so', () => {
+      const env = { NODE_OPTIONS: withoutHono, STORYDIFF_STATE_DIR: path.join(tmp, 'state') };
+      const r = script('cli.ts', ['--review', '--timeout', '0.02', '--build-command', 'node build.ts', '--no-open'], app, env);
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, /storydiff: Cannot load the server of the live stories: no @hono\/node-server\n/);
+    });
+  });
+
   it('says why --clear-approvals failed, without a stack', () => {
     const notAFolder = path.join(tmp, 'state-file');
     fs.writeFileSync(notAFolder, '');
