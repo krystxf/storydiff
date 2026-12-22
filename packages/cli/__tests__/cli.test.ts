@@ -169,16 +169,25 @@ describe('storydiff CLI', () => {
     assert.match(ok(cli('--help')).stdout, /Usage: storydiff \[branch\] \[options\]/);
   });
 
-  it('starts without loading hono, which only a review needs', () => {
-    const refuse = `import { registerHooks } from 'node:module';
-registerHooks({ resolve(name, context, next) {
-  if (/^@?hono\\b/.test(name)) throw new Error('loads ' + name);
-  return next(name, context);
-} });`;
-    const start = (...args: string[]): Result =>
-      run(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(refuse)}`, ...args], root);
-    ok(start('src/cli.ts', '--help'));
-    assert.match(start('src/review/static.ts').stderr, /loads @hono\/node-server/, 'the check sees an import');
+  describe('hono, which only a review needs', () => {
+    /** Node options under which importing hono fails, as in a broken install. */
+    const withoutHono = `--disable-warning=ExperimentalWarning --import=data:text/javascript,${encodeURIComponent(`
+      import { registerHooks } from 'node:module';
+      registerHooks({ resolve(name, context, next) {
+        if (/^@?hono\\b/.test(name)) throw new Error('no ' + name);
+        return next(name, context);
+      } });`)}`;
+
+    it('is not loaded by any other run', () => {
+      ok(script('cli.ts', ['--help'], app, { NODE_OPTIONS: withoutHono }));
+    });
+
+    it('stops a review when it cannot be loaded, saying so', () => {
+      const env = { NODE_OPTIONS: withoutHono, STORYDIFF_STATE_DIR: path.join(tmp, 'state') };
+      const r = script('cli.ts', ['--review', '--build-command', 'node build.ts', '--no-open'], app, env);
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, /storydiff: Cannot load the server of the live stories: no @hono\/node-server\n/);
+    });
   });
 
   it('says why --clear-approvals failed, without a stack', () => {
