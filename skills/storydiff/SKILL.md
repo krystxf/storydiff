@@ -12,6 +12,7 @@ storydiff builds Storybook for the base branch and for the working tree, screens
 - The project has Storybook. Find the build command in the `scripts` of `package.json` (commonly `build-storybook`). The default is `npm run build-storybook`.
 - In a monorepo, `cd` to the package that owns Storybook first.
 - The first run downloads Chromium and can take a while.
+- A React Native project (an Expo app with a `.rnstorybook` folder) needs no build command: run the command in the app's folder, on macOS with Xcode. The stories are captured on an iPhone simulator, which takes one to three minutes before the review page appears.
 
 ## Run
 
@@ -22,6 +23,7 @@ npx storydiff-cli [base] --review --json [--build-command "<cmd>"]
 - `base` defaults to the repository's default branch, which is what the pull request will show.
 - Uncommitted changes are included.
 - Other flags: `--no-a11y`, `--no-open` (do not open a browser, print the URL), `--port <n>`, `--timeout <minutes>`, `--themes light,dark`.
+- React Native only: `--device "<simulator name>"` (default: iPhone 18 Pro Max, else the newest Pro Max, with a warning), `--platform react-native` when the project also has a web Storybook. Do not pass `--build-command`.
 
 The command waits for a human. Use a timeout of at least 30 minutes, or run it in the background if your shell tool supports that. As soon as stderr prints `Review N stories ...: http://127.0.0.1:<port>/`, tell the user a review page is waiting and give them that URL. Then wait.
 
@@ -45,6 +47,8 @@ Approvals are remembered on the machine per exact pixels, so a rerun only asks a
 
 If `a11y` is present, list the issues where `isNew` is true: rule, story, selector (`targets`) and `helpUrl`. Offer to fix them. They never fail the command.
 
+For React Native stories (`platform` is `react-native`) there is no `a11y`; `accessibility.checked` is `false`. Say that accessibility was not checked. Do not report it as no issues.
+
 ## Rules
 
 - Never approve on the user's behalf.
@@ -58,6 +62,7 @@ If `a11y` is present, list the issues where `isNew` is true: rule, story, select
 - Nothing changed (`changed`, `added` and `removed` are all 0): say so and continue.
 - The build fails: show the build error, fix it, rerun.
 - No browser can open: rerun with `--no-open` and give the user the URL.
+- React Native: the error names the fix (not macOS, Xcode missing, the simulator named with `--device` does not exist and which ones do, no `.rnstorybook` folder, Expo Go could not be downloaded). Do not install simulators or runtimes yourself: tell the user. If the capture itself failed, read the Metro log whose path the error gives.
 - The command was interrupted (Ctrl+C or timeout; exit 1, `review.result` is `incomplete`, or there is no JSON at all): nothing new was approved. Tell the user and rerun when they are ready; raise `--timeout` if the review simply took longer.
 
 ## Example

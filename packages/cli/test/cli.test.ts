@@ -93,6 +93,10 @@ describe('npm package', () => {
       assert.ok(built.includes('./lib.js') && !built.includes('./lib.ts'));
       for (const asset of ['report.html', 'viewer.css', 'viewer.js']) assert.ok(fs.existsSync(path.join(root, 'dist', 'viewer', asset)), asset);
       assert.ok(fs.existsSync(path.join(root, 'dist', 'review.js')), 'review.js');
+      // The React Native capture, compiled from the action's sources (tsconfig.native.json).
+      for (const shared of ['react-native/scripts/capture.js', 'packages/native-core/scripts/simulators.js', 'packages/native-core/scripts/lib.js']) {
+        assert.ok(fs.existsSync(path.join(root, 'dist', 'native', shared)), shared);
+      }
       assert.match(ok(run(process.execPath, [path.join(root, 'dist', 'cli.js'), '--help'], root)).stdout, /Usage: storydiff/);
     }));
 

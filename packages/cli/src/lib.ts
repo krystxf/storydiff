@@ -91,7 +91,20 @@ export interface A11yTotals {
   new: number;
 }
 
+/** The simulator a React Native run captured on. */
+export interface CaptureDevice {
+  name: string;
+  /** "iOS 26.5" */
+  os: string;
+  udid: string;
+  /** Screenshot pixels per point. */
+  scale: number;
+}
+
 export interface Report {
+  /** What was captured: a web Storybook in Chromium (also when absent) or React Native stories on a simulator. */
+  platform?: 'web' | 'react-native';
+  device?: CaptureDevice;
   imageUrls?: Record<string, string>;
   /** Workflow artifact URL of the standalone HTML report, when it was uploaded. */
   htmlReportUrl?: string;

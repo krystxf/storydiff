@@ -1,0 +1,110 @@
+{
+  "devices": {
+    "com.apple.CoreSimulator.SimRuntime.tvOS-27-3": [
+      {
+        "udid": "FE8DE1F0-5441-44C1-A5FE-8360CE2D6B1E",
+        "name": "Storydiff Apple TV",
+        "state": "Shutdown",
+        "isAvailable": true,
+        "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.Apple-TV-4K-3rd-generation-1080p"
+      }
+    ],
+    "com.apple.CoreSimulator.SimRuntime.iOS-27-2": [
+      {
+        "udid": "B7CE932B-AB96-4D34-AB98-20106C130C36",
+        "name": "Storydiff iPhone 17",
+        "state": "Shutdown",
+        "isAvailable": true,
+        "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-17"
+      }
+    ],
+    "com.apple.CoreSimulator.SimRuntime.iOS-26-5": [
+      {
+        "udid": "C51FBB25-CDAF-45E9-A308-535208B5338A",
+        "name": "iPhone 17 Pro",
+        "state": "Shutdown",
+        "isAvailable": true,
+        "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro"
+      },
+      {
+        "udid": "29B0C565-4251-4E2B-AC29-7354674E3C12",
+        "name": "iPhone 17 Pro Max",
+        "state": "Shutdown",
+        "isAvailable": true,
+        "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro-Max"
+      },
+      {
+        "udid": "1249E8C3-414F-430F-9FC7-F221E874C922",
+        "name": "iPhone 17e",
+        "state": "Shutdown",
+        "isAvailable": true,
+        "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-17e"
+      },
+      {
+        "udid": "ACA4AEF8-3C98-465B-996C-7839DE169E6F",
+        "name": "iPhone Air",
+        "state": "Shutdown",
+        "isAvailable": true,
+        "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-Air"
+      },
+      {
+        "udid": "51C7ADF9-9DE0-41F4-BC9D-05EF0C12D2E4",
+        "name": "iPhone 17",
+        "state": "Shutdown",
+        "isAvailable": true,
+        "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-17"
+      },
+      {
+        "udid": "5DC95EF9-F01A-42F4-8986-AF0760DD28FE",
+        "name": "iPad Pro 13-inch (M5)",
+        "state": "Shutdown",
+        "isAvailable": true,
+        "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPad-Pro-13-inch-M5-12GB"
+      },
+      {
+        "udid": "090D92A5-2E45-4935-A9DC-08F44B097356",
+        "name": "iPad Pro 11-inch (M5)",
+        "state": "Shutdown",
+        "isAvailable": true,
+        "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPad-Pro-11-inch-M5-12GB"
+      },
+      {
+        "udid": "69808AB9-8D13-427D-9A39-FA30BBCCDE67",
+        "name": "iPad mini (A17 Pro)",
+        "state": "Shutdown",
+        "isAvailable": true,
+        "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPad-mini-A17-Pro"
+      },
+      {
+        "udid": "734F9270-7BC6-474C-9EC7-E12962CDBBD4",
+        "name": "iPad Air 13-inch (M4)",
+        "state": "Shutdown",
+        "isAvailable": true,
+        "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPad-Air-13-inch-M4"
+      },
+      {
+        "udid": "4C585240-EBB3-4547-A647-6E59422E2402",
+        "name": "iPad Air 11-inch (M4)",
+        "state": "Shutdown",
+        "isAvailable": true,
+        "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPad-Air-11-inch-M4"
+      },
+      {
+        "udid": "49D7D5E2-1188-4AB7-A59E-C65D03A6524A",
+        "name": "iPad (A16)",
+        "state": "Shutdown",
+        "isAvailable": true,
+        "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPad-A16"
+      }
+    ],
+    "com.apple.CoreSimulator.SimRuntime.watchOS-27-3": [
+      {
+        "udid": "98205CD4-E9A5-4300-9EDD-8AC6951033AA",
+        "name": "Storydiff Apple Watch",
+        "state": "Shutdown",
+        "isAvailable": true,
+        "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-11-46mm"
+      }
+    ]
+  }
+}

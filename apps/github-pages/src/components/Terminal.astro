@@ -1,0 +1,14 @@
+---
+// Commands to type, each under a comment saying what it does, in a terminal's dark colors.
+type Props = {
+  commands: readonly { comment: string; command: string }[];
+};
+
+const { commands } = Astro.props;
+---
+
+<pre class="overflow-x-auto rounded-xl bg-terminal p-7 text-note leading-[1.7] text-on-terminal"><code>{
+  commands.map(({ comment, command }, index) => (
+    <Fragment>{index > 0 && '\n\n'}<span class="text-on-terminal-variant">{`# ${comment}`}</span>{`\n${command}`}</Fragment>
+  ))
+}</code></pre>

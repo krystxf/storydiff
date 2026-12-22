@@ -21,8 +21,9 @@
   }
 }
 
-/* What changes shape does it on the spring; colors fade. */
-@utility transition-shape {
+/* What changes shape does it on the spring; colors fade. (packages/ui's transition-shape is for
+   clipped shapes.) */
+@utility transition-pill {
   transition:
     border-radius var(--spring-time) var(--spring),
     flex-grow var(--spring-time) var(--spring),

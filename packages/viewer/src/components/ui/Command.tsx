@@ -41,7 +41,7 @@ const CommandItem = ({ className, ...props }: ItemProps) => (
     className={cn(
       'palette-item flex min-h-12 cursor-pointer items-center gap-3.5 rounded-md px-[18px] py-2',
       'data-[selected=true]:rounded-[24px] data-[selected=true]:bg-secondary-container data-[selected=true]:text-on-secondary-container',
-      'motion-safe:transition-shape',
+      'motion-safe:transition-pill',
       className,
     )}
     {...props}

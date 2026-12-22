@@ -8,30 +8,39 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { chromium } from 'playwright';
 import crypto from 'node:crypto';
-import { safe, type Report } from './lib.ts';
+import { safe, type ManifestEntry, type Report } from './lib.ts';
+import { choosePlatform, type Detected } from './native/platform.ts';
+import { A11Y_WEB_ONLY, captureNative, nativeOptions, NATIVE_THRESHOLD, type NativeOptions } from './native/run.ts';
+import { loadSimulators } from './native/shared.ts';
+import { deviceScale, listDevices, nativeCacheName, prepareDevice, resolveDevice, simulatorProblem, type Device, type Prepared } from './native/simulator.ts';
+import { ensureExpoGo } from './native/expo-go.ts';
 import { approvalsPath, closingLine, decideStories, focusTerminal, formatResult, groupStories, readApprovals, resetRejections, startReview, startStatic, summary, type ReviewItem, type ReviewResult } from './review.ts';
 
 const HELP = `storydiff — local visual diff of your Storybook against a base commit
 
-Usage: storydiff [branch] [options]      (run where you build Storybook)
+Usage: storydiff [branch] [options]      (run where you build Storybook; for React Native, in the Expo app)
 
   branch                  Branch, tag or commit to compare against. Default: the default branch.
                           Your working tree is compared with the commit it forked from that branch.
   --base <ref>            Same as passing the branch as an argument.
-  --build-command <cmd>   Builds Storybook into the static dir. Default: npx storybook build
-  --static-dir <dir>      Where the build lands. Default: storybook-static
-  --themes <list>         Storybook themes to capture. Default: light,dark
+  --platform <name>       web or react-native. Default: detected. A .rnstorybook folder or the
+                          @storybook/react-native package means react-native; a project with a web
+                          Storybook too runs web.
+  --build-command <cmd>   Web: builds Storybook into the static dir. Default: npx storybook build
+  --static-dir <dir>      Web: where the build lands. Default: storybook-static
+  --themes <list>         Storybook themes to capture (React Native: the simulator's appearance,
+                          light and dark only). Default: light,dark
   --ignore-story-names <list>  Story-name substrings to skip. Default: All Variants
   --min-diff-pixels <n>   Ignore diffs smaller than this. Default: 20
-  --threshold <0-1>       Per-pixel color sensitivity. Default: 0.1
+  --threshold <0-1>       Per-pixel color sensitivity. Default: 0.1 (React Native: 0.03)
   --out <dir>             Work and output directory. Default: .storydiff
   --base-install <cmd>    Install dependencies in the base checkout with this command instead of
                           reusing your node_modules (use it when the base has different deps).
-  --no-a11y               Skip the accessibility checks (axe-core).
+  --no-a11y               Skip the accessibility checks (axe-core; they are web-only).
   --no-cache              Rebuild the base screenshots even if this commit was captured before.
   --no-open               Do not open the report in the browser.
   --fail-on-changes       Exit with code 1 when stories changed.
@@ -48,6 +57,15 @@ Usage: storydiff [branch] [options]      (run where you build Storybook)
   --no-focus              With --review on macOS, do not bring the terminal back to the front when the
                           review ends (also: STORYDIFF_NO_FOCUS=1).
   --clear-approvals       Forget this repository's saved approvals and exit.
+
+React Native stories are captured in Expo Go on an iOS simulator (macOS with Xcode):
+  --device <name|udid>    The iPhone simulator. Default: iPhone 18 Pro Max; when it is not installed,
+                          the newest Pro Max, else the newest iPhone (a warning says which).
+  --os <version>          The iOS version, when the device exists with several (e.g. 26.5).
+  --config-path <dir>     The Storybook config folder. Default: .rnstorybook
+  --start-command <cmd>   Starts Metro without opening the app.
+                          Default: npx expo start --localhost --no-dev --minify
+  --ws-port <n>           Port of the Storybook channel server. Default: a free one.
 `;
 
 // Flags that take no value, so `storydiff --no-open main` still reads `main` as the branch.
@@ -91,6 +109,28 @@ const opt = (name: string, fallback: string): string =>
 // the temporary base worktree must not touch that index, so git finds the repository from cwd again.
 for (const name of ['GIT_INDEX_FILE', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_PREFIX']) delete process.env[name];
 
+// ---- web or React Native ----
+let detected: Detected;
+let native: NativeOptions;
+try {
+  native = nativeOptions(args);
+  detected = choosePlatform(typeof args.platform === 'string' ? args.platform : args.platform === undefined ? undefined : '', process.cwd(), native.configPath);
+} catch (e) {
+  console.error(`storydiff: ${(e as Error).message} See storydiff --help.`);
+  process.exit(1);
+}
+const platform = detected.platform;
+if (platform === 'web') {
+  const used = ['device', 'os', 'config-path', 'start-command', 'ws-port'].filter((name) => args[name] !== undefined);
+  if (used.length) {
+    console.error(
+      `storydiff: --${used.join(', --')} only appl${used.length === 1 ? 'ies' : 'y'} to React Native stories` +
+        `${detected.reactNative ? ': add --platform react-native' : ', and no React Native Storybook was found here (.rnstorybook or @storybook/react-native)'}.`,
+    );
+    process.exit(1);
+  }
+}
+
 const scripts = import.meta.dirname;
 const ext = path.extname(import.meta.filename); // .ts from a checkout, .js from the npm package
 const buildCommand = opt('build-command', 'npx storybook build');
@@ -101,12 +141,15 @@ const env: NodeJS.ProcessEnv = {
   ...process.env,
   NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --disable-warning=ExperimentalWarning`.trim(),
   MIN_DIFF_PIXELS: opt('min-diff-pixels', process.env.MIN_DIFF_PIXELS ?? '20'),
-  PIXELMATCH_THRESHOLD: opt('threshold', process.env.PIXELMATCH_THRESHOLD ?? '0.1'),
+  PIXELMATCH_THRESHOLD: opt('threshold', process.env.PIXELMATCH_THRESHOLD ?? (platform === 'web' ? '0.1' : NATIVE_THRESHOLD)),
   STORYDIFF_IGNORE_STORY_NAMES: opt('ignore-story-names', process.env.STORYDIFF_IGNORE_STORY_NAMES ?? 'All Variants'),
 };
 
+/** What to undo before the process ends early (a failure, Ctrl+C), newest last. */
+const cleanups: (() => void)[] = [];
 function fail(message: string): never {
   console.error(`\nstorydiff: ${message}`);
+  for (const undo of cleanups.splice(0).reverse()) undo();
   process.exit(1);
 }
 const step = (message: string): void => console.log(`\n▸ ${message}`);
@@ -192,23 +235,20 @@ const shortBase = baseSha.slice(0, 7);
 
 const headDir = path.join(work, 'head');
 const outDir = path.join(work, 'out');
-const baseDir = path.join(work, 'cache', `${shortBase}-${safe(themes)}`);
+if (detected.note) console.log(`\n${detected.note}`);
 
-// ---- head: the working tree as it is, uncommitted changes included ----
-step(`Building Storybook for your working tree: ${buildCommand}`);
-if (!sh(buildCommand, process.cwd())) fail('The Storybook build failed.');
-ensureBrowser();
-step('Taking screenshots of your working tree');
-capture(path.resolve(staticDir), headDir);
-
-// ---- base: a throwaway worktree, so your files are never touched ----
-// --review serves the base build too, so it is kept next to the cached screenshots (a cache made without it is rebuilt).
-const baseBuild = path.join(baseDir, 'storybook');
-const cached = fs.existsSync(path.join(baseDir, 'manifest.json')) && (!args.review || fs.existsSync(baseBuild));
-if (!args['no-cache'] && cached) {
-  step(`Reusing the cached screenshots of ${shortBase} (--no-cache rebuilds them)`);
-} else {
+/**
+ * Check the base commit out into a throwaway worktree (your files are never touched), give it
+ * dependencies, and run `use` in the folder that matches the current one.
+ */
+async function withBaseTree(use: (treeCwd: string) => void | Promise<void>): Promise<void> {
   const tree = fs.mkdtempSync(path.join(os.tmpdir(), 'storydiff-base-'));
+  const remove = (): void => {
+    git(['worktree', 'remove', '--force', tree]);
+    fs.rmSync(tree, { recursive: true, force: true });
+    git(['worktree', 'prune']);
+  };
+  cleanups.push(remove);
   try {
     step(`Checking out ${baseLabel} (${shortBase}) into a temporary worktree`);
     if (git(['worktree', 'add', '--detach', '--force', tree, baseSha]) === null) fail('git worktree add failed.');
@@ -225,36 +265,159 @@ if (!args['no-cache'] && cached) {
         }
       }
     }
-    step(`Building Storybook for ${shortBase}`);
-    if (!sh(buildCommand, treeCwd)) {
-      fail('The base Storybook build failed. If the base has different dependencies, pass --base-install "<install command>".');
-    }
-    step(`Taking screenshots of ${shortBase}`);
-    capture(path.resolve(treeCwd, staticDir), baseDir);
-    if (args.review) fs.cpSync(path.resolve(treeCwd, staticDir), baseBuild, { recursive: true });
+    await use(treeCwd);
   } finally {
-    git(['worktree', 'remove', '--force', tree]);
-    fs.rmSync(tree, { recursive: true, force: true });
-    git(['worktree', 'prune']);
+    if (cleanups.includes(remove)) {
+      cleanups.splice(cleanups.indexOf(remove), 1);
+      remove();
+    }
   }
+}
+
+let baseDir: string;
+/** The simulator the stories were captured on (React Native). */
+let device: (Device & { scale: number }) | undefined;
+
+if (platform === 'web') {
+  baseDir = path.join(work, 'cache', `${shortBase}-${safe(themes)}`);
+
+  // ---- head: the working tree as it is, uncommitted changes included ----
+  step(`Building Storybook for your working tree: ${buildCommand}`);
+  if (!sh(buildCommand, process.cwd())) fail('The Storybook build failed.');
+  ensureBrowser();
+  step('Taking screenshots of your working tree');
+  capture(path.resolve(staticDir), headDir);
+
+  // ---- base ----
+  // --review serves the base build too, so it is kept next to the cached screenshots (a cache made without it is rebuilt).
+  const baseBuild = path.join(baseDir, 'storybook');
+  const cached = fs.existsSync(path.join(baseDir, 'manifest.json')) && (!args.review || fs.existsSync(baseBuild));
+  if (!args['no-cache'] && cached) {
+    step(`Reusing the cached screenshots of ${shortBase} (--no-cache rebuilds them)`);
+  } else {
+    await withBaseTree((treeCwd) => {
+      step(`Building Storybook for ${shortBase}`);
+      if (!sh(buildCommand, treeCwd)) {
+        fail('The base Storybook build failed. If the base has different dependencies, pass --base-install "<install command>".');
+      }
+      step(`Taking screenshots of ${shortBase}`);
+      capture(path.resolve(treeCwd, staticDir), baseDir);
+      if (args.review) fs.cpSync(path.resolve(treeCwd, staticDir), baseBuild, { recursive: true });
+    });
+  }
+} else {
+  // ---- React Native: Expo Go on an iPhone simulator ----
+  const problem = simulatorProblem();
+  if (problem) fail(problem);
+  const appDir = process.cwd();
+  if (!fs.existsSync(path.join(appDir, native.configPath))) {
+    fail(`There is no ${native.configPath} folder in ${appDir}. Run storydiff in the Expo app's folder, or pass --config-path <dir>.`);
+  }
+  if (themes.split(',').some((t) => !['light', 'dark'].includes(t.trim()))) {
+    fail(`React Native stories are captured in the simulator's light and dark appearance: --themes ${themes} cannot be used.`);
+  }
+  const sims = await loadSimulators();
+  let resolved;
+  try {
+    resolved = resolveDevice(listDevices(), sims, native.device, native.os);
+  } catch (e) {
+    fail((e as Error).message);
+  }
+  if (resolved.warning) console.warn(`\n! ${resolved.warning}`);
+  const picked = resolved.device;
+  device = { ...picked, scale: deviceScale(picked.udid) };
+  baseDir = path.join(work, 'cache', nativeCacheName(shortBase, themes, picked));
+
+  let prepared: Prepared | undefined;
+  let child: ChildProcess | null = null;
+  const restoreDevice = (): void => prepared?.restore();
+  cleanups.push(restoreDevice);
+  // Ctrl+C: stop the capture (it stops Metro and Expo Go), then put the simulator back and remove the base checkout.
+  const interrupted = (): void => {
+    const done = (): never => {
+      for (const undo of cleanups.splice(0).reverse()) undo();
+      process.exit(130);
+    };
+    if (!child) done();
+    child!.once('exit', done);
+    child!.kill('SIGTERM');
+  };
+  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
+  for (const sig of signals) process.on(sig, interrupted);
+
+  const captureSide = async (dir: string, out: string, what: string): Promise<ManifestEntry[]> => {
+    const ok = await captureNative({
+      appDir: dir, out, udid: picked.udid, scale: device!.scale, themes, options: native, env,
+      // The capture process must not get the terminal's Ctrl+C itself: it is stopped from here.
+      stdio: ['ignore', args.json ? 2 : 'inherit', args.json ? 2 : 'inherit'],
+      onChild: (c) => { child = c; },
+      cleanups,
+    });
+    const manifest = path.join(out, 'manifest.json');
+    if (!fs.existsSync(manifest)) {
+      fail(`Capturing ${what} on the simulator failed (see above). Metro's output is in ${path.join(out, 'metro.log')}`);
+    }
+    if (!ok) console.warn('Some stories could not be captured (see above); they are left out of the diff.');
+    return JSON.parse(fs.readFileSync(manifest, 'utf8')) as ManifestEntry[];
+  };
+
+  try {
+    step(`Preparing ${picked.name} (${picked.os})`);
+    try {
+      prepared = prepareDevice(picked, sims, (m) => console.log(m));
+      await ensureExpoGo(picked.udid, appDir, (m) => console.log(m));
+    } catch (e) {
+      fail((e as Error).message);
+    }
+
+    // ---- head: the working tree as it is, uncommitted changes included ----
+    step(`Taking screenshots of your working tree on ${picked.name} (Metro bundles the stories first: about a minute)`);
+    const head = await captureSide(appDir, headDir, 'your working tree');
+    if (!head.length) {
+      fail(`Storybook listed no stories. Check the stories globs in ${native.configPath}/main.ts and --ignore-story-names.`);
+    }
+
+    // ---- base ----
+    if (!args['no-cache'] && fs.existsSync(path.join(baseDir, 'manifest.json'))) {
+      step(`Reusing the cached screenshots of ${shortBase} on ${picked.name} (--no-cache takes them again)`);
+    } else {
+      await withBaseTree(async (treeCwd) => {
+        step(`Taking screenshots of ${shortBase} on ${picked.name}`);
+        const tmp = `${baseDir}.partial`; // a capture that was interrupted must not look like a cache
+        const base = await captureSide(treeCwd, tmp, shortBase);
+        if (!base.length && fs.existsSync(path.join(treeCwd, native.configPath))) {
+          console.warn(`! ${shortBase} listed no stories: every story will show as added. If its dependencies differ, pass --base-install "<install command>".`);
+        }
+        fs.rmSync(baseDir, { recursive: true, force: true });
+        fs.renameSync(tmp, baseDir);
+      });
+    }
+  } finally {
+    for (const sig of signals) process.removeListener(sig, interrupted);
+    if (cleanups.includes(restoreDevice)) cleanups.splice(cleanups.indexOf(restoreDevice), 1);
+    restoreDevice();
+  }
+  if (!args['no-a11y']) console.log(`\n${A11Y_WEB_ONLY}`);
 }
 
 // ---- diff + report ----
 step('Comparing');
 fs.rmSync(outDir, { recursive: true, force: true });
-if (!script('diff', ['--base', baseDir, '--head', headDir, '--out', outDir])) fail('Diffing failed.');
+const captureInfo = { platform, ...(device && { device: { name: device.name, os: device.os, udid: device.udid, scale: device.scale } }) };
+if (!script('diff', ['--base', baseDir, '--head', headDir, '--out', outDir], { STORYDIFF_CAPTURE: JSON.stringify(captureInfo) })) fail('Diffing failed.');
 const reportJson = path.join(outDir, 'report.json');
 const reportHtml = path.join(outDir, 'storydiff-report.html');
 const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']) ?? 'HEAD';
 const reviewToken = crypto.randomBytes(24).toString('hex');
 // With --review the built Storybooks are served, each at the root of a port of its own (as capture serves
 // them, so that absolute URLs such as /fonts/x.woff2 work), and stories can be used live in the report.
-const liveHead = args.review ? await startStatic(path.resolve(staticDir)).catch(() => null) : null;
+const baseBuild = path.join(baseDir, 'storybook');
+const liveHead = args.review && platform === 'web' ? await startStatic(path.resolve(staticDir)).catch(() => null) : null;
 const liveBase = liveHead && fs.existsSync(baseBuild) ? await startStatic(baseBuild).catch(() => null) : null;
 const built = script('html-report', ['--report', reportJson, '--out', reportHtml], {
   ...(args.review ? { STORYDIFF_REVIEW_TOKEN: reviewToken } : {}),
   ...(liveHead ? { STORYDIFF_LIVE_HEAD: `http://127.0.0.1:${liveHead.port}`, STORYDIFF_LIVE_BASE: liveBase ? `http://127.0.0.1:${liveBase.port}` : '' } : {}),
-  STORYDIFF_LABEL: `working tree (${branch}) vs ${baseLabel} @ ${shortBase}`,
+  STORYDIFF_LABEL: `working tree (${branch}) vs ${baseLabel} @ ${shortBase}${device ? ` · ${device.name}, ${device.os}` : ''}`,
   GITHUB_REPOSITORY: '', PR_NUMBER: '', HEAD_SHA: '',
 });
 if (!built) fail('Writing the HTML report failed.');
@@ -315,7 +478,14 @@ function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING
         })),
       ),
     };
-    const json = { version: 1, base: `${baseLabel}@${baseSha}`, report: reportHtml, reportJson, totals, changes, ...(a11y ? { a11y } : {}), review };
+    const json = {
+      version: 1, platform, ...(captureInfo.device && { device: captureInfo.device }),
+      base: `${baseLabel}@${baseSha}`, report: reportHtml, reportJson, totals, changes,
+      ...(a11y ? { a11y } : {}),
+      // Never "0 issues" for a run that checked nothing.
+      ...(platform !== 'web' && !a11y ? { accessibility: { checked: false, reason: A11Y_WEB_ONLY } } : {}),
+      review,
+    };
     fs.writeSync(1, `${JSON.stringify(json)}\n`);
   }
   if (reviewOpened) focusTerminal({ json: Boolean(args.json), disabled: Boolean(args['no-focus']) });

@@ -2,7 +2,7 @@
 // <script type="application/json" id="report-data">, written by html-report.ts, and the state the
 // review server (review.ts) sends the page. One definition for the writer and the reader, so they
 // cannot drift. Types only: nothing here exists at run time.
-import type { A11yResults, A11yTotals, DiffStatus, Snapshot } from './lib.ts';
+import type { A11yResults, A11yTotals, CaptureDevice, DiffStatus, Report, Snapshot } from './lib.ts';
 
 export type { A11yNode, A11yResults, A11yRule, A11yTotals, DiffStatus } from './lib.ts';
 
@@ -51,8 +51,14 @@ export interface ReportMeta {
   generated: string;
   /** Approving by comment exists: the report was made for a pull request. */
   approvals: boolean;
-  /** Screenshots are taken at this scale (2). */
+  /** Screenshot pixels per CSS pixel: 2 for a web Storybook, the screen's scale for a simulator. */
   scale: number;
+  /** What was captured, for a React Native run (absent for the web). */
+  platform?: Report['platform'];
+  /** The simulator a React Native run captured on. */
+  device?: Pick<CaptureDevice, 'name' | 'os'>;
+  /** Why the stories have no accessibility results, when none were run. */
+  a11yNote?: string;
   /** Set by `storydiff --review`: decisions go to the CLI's local server. */
   review?: { api: string; token: string };
   /** Where `storydiff --review` serves the built Storybooks (base is null when it has none). */
