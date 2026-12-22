@@ -29,3 +29,16 @@ Rules:
 - A component here knows nothing of the report: no story, no store, no shortcut registry. What is
   about those stays in the viewer, around the component.
 - The components bring no reset. They sit on the viewer's base rules or on Tailwind's Preflight.
+
+## Storybook
+
+```sh
+pnpm storybook                                 # http://localhost:6006, with a light and dark switch
+pnpm --filter @storydiff/storybook run build   # a static one, in apps/storybook/storybook-static
+```
+
+The app is `apps/storybook`; the stories are here, next to what they show: `react/Button.tsx` has
+`react/Button.stories.tsx`, titled `UI/Button`. Add one with every component, with its variants and
+states. Keep a story the same on every run (no dates, no randomness), so that it can be compared by
+screenshot. The report and the website never get the stories: `react.css` leaves them out of
+`@source`, and `tsconfig.json` out of the type check, which `apps/storybook` does.
