@@ -138,7 +138,8 @@ export function approvalTargets(body: string): string[] {
     // A note after the name, as the README shows: `approve changes UI/Button    # every variant`.
     // It takes two spaces or a tab before the #, so a title such as "Pages/Issue #12" stays whole.
     line = line.replace(/(?:[ \t]{2,}|\t)#.*$/, '');
-    const match = /^ {0,3}approve\s+changes?\s+(.+?)\s*$/i.exec(line);
+    // One space only: the workflows in the READMEs look for `approve change` in the comment.
+    const match = /^ {0,3}approve changes?\s+(.+?)\s*$/i.exec(line);
     const target = match && norm(match[1]);
     if (target) targets.push(target);
   }

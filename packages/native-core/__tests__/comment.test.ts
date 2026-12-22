@@ -109,6 +109,8 @@ test('approvalTargets: only lines GitHub shows as text', () => {
     'text <!-- approve changes UI/InlineComment --> more',
     '<!-- hidden',
     'approve changes UI/InCommentToo --> approve changes UI/NotAtStart',
+    'approve  changes UI/TwoSpaces', // no workflow run starts for these two
+    'approve\tchanges UI/Tab',
     'approve changes UI/C',
     'approve changes   ',
   ].join('\n');
