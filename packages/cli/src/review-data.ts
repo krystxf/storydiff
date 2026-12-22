@@ -1,0 +1,61 @@
+// What a report knows about the review of its pull request: the JSON in its
+// <script type="application/json" id="review-data">, written by the action when it builds the report
+// and again after every review (review-slot.ts), and shown by the viewer, which decides nothing itself.
+//
+// The approval path writes it, so there is no zod here. The viewer reads it with a schema
+// (packages/viewer/src/lib/reviewData.ts) that does not compile when it differs from these types.
+
+import type { Decision, ReviewComment } from './review-decision.ts';
+
+/** A comment without its text: each of its entries is in the decision already. */
+type ReportComment = Omit<ReviewComment, 'body'> & {
+  /** The comment on GitHub. */
+  url: string;
+  /** Its author's picture and profile page. */
+  avatar: string;
+  profile: string;
+};
+
+type Story = Decision<ReviewComment>['stories'][number];
+type Feedback = Story['feedback'][number];
+type Unreadable = Decision<ReviewComment>['unreadable'][number];
+
+/** A Decision whose comments are ReportComments. */
+type ReportDecision = {
+  status: Decision<ReviewComment>['status'];
+  stories: (Omit<Story, 'feedback'> & { feedback: (Omit<Feedback, 'comment'> & { comment: ReportComment })[] })[];
+  unreadable: (Omit<Unreadable, 'comment'> & { comment: ReportComment })[];
+};
+
+export type ReviewData = {
+  /** The run and attempt that built the report, and when, in milliseconds: the newer of two was built later. */
+  build: { run: number; attempt: number; at: number };
+  /** GitHub's API and its website, without a slash at the end: `https://api.github.com`, `https://github.com`. */
+  api: string;
+  server: string;
+  /** `owner/name` */
+  repository: string;
+  isPrivate: boolean;
+  pullRequest: number;
+  /** The full sha of the head commit the report was built for: a review block names it. */
+  commit: string;
+  /** The id of the action's own comment, which links to the latest report. */
+  commentId: number;
+  decision: ReportDecision;
+};
+
+/**
+ * What decide() returned, as the report carries it. A comment is repeated on each of its entries, so
+ * its text (up to 64 kB, with a line for every entry) must not be.
+ */
+export function forReport({ status, stories, unreadable }: Decision<ReviewComment & ReportComment>): ReportDecision {
+  const slim = <T extends { comment: ReportComment }>({ comment, ...rest }: T) => {
+    const { login, editedAt, url, avatar, profile } = comment;
+    return { ...rest, comment: { login, editedAt, url, avatar, profile } };
+  };
+  return {
+    status,
+    stories: stories.map((story) => ({ ...story, feedback: story.feedback.map(slim) })),
+    unreadable: unreadable.map(slim),
+  };
+}
