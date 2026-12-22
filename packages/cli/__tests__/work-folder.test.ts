@@ -56,6 +56,17 @@ describe('a folder of --out', () => {
     }
   });
 
+  it('with only screenshots can be of a run that was killed, and the message says so', () => {
+    assert.throws(
+      () => checkFolder(folder('unfinished', ['button--primary__light.png'])),
+      /older version .* was killed: then remove the folder\./,
+    );
+    assert.throws(
+      () => checkFolder(folder('someone', ['index.html'])),
+      (e: Error) => !e.message.includes('older version'),
+    );
+  });
+
   it('cannot be a file', () => {
     folder('files', ['out']);
     assert.throws(() => checkFolder(path.join(tmp, 'files', 'out')), /out is a file, and storydiff needs a folder there/);

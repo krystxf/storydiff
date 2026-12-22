@@ -38,13 +38,17 @@ function listIn(file: string, pick: (json: unknown) => unknown): unknown[] {
   }
 }
 
+/** Whether all of these can be files of an older storydiff, by their names. */
+const areNamedLikeOutput = (names: string[]): boolean =>
+  names.every((name) => STORY_FILE.test(name) || OTHER_FILES.has(name) || name.startsWith('crash-'));
+
 /**
  * Whether a folder without a marker holds the output of an older storydiff and nothing else. Names
  * alone prove nothing (`hero__dark.png` can be anyone's): the manifest or the report must be there
  * too, with stories in it.
  */
 function isOldOutput(dir: string, names: string[]): boolean {
-  if (!names.every((name) => STORY_FILE.test(name) || OTHER_FILES.has(name) || name.startsWith('crash-'))) return false;
+  if (!areNamedLikeOutput(names)) return false;
   const stories = [
     ...listIn(path.join(dir, 'manifest.json'), (json) => json),
     ...listIn(path.join(dir, 'report.json'), (json) => (json as { items?: unknown } | null)?.items),
@@ -60,9 +64,12 @@ export function checkFolder(dir: string): void {
   const names = fs.readdirSync(dir);
   if (!names.length || names.includes(MARKER) || isOldOutput(dir, names)) return;
   const listed = names.slice(0, 3).join(', ') + (names.length > 3 ? ', …' : '');
+  const unfinished = areNamedLikeOutput(names)
+    ? ' They can also be what a run of an older version of storydiff left when it was killed: then remove the folder.'
+    : '';
   throw new Error(
     `${dir} has files that storydiff did not write (${listed}). storydiff replaces that folder on every run, so it stops here ` +
-      `instead of deleting them. Pass another --out folder (the default is .storydiff), or move the files away.`,
+      `instead of deleting them. Pass another --out folder (the default is .storydiff), or move the files away.${unfinished}`,
   );
 }
 
