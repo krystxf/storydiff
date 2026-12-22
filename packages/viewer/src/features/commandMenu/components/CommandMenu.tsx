@@ -1,7 +1,6 @@
 // The ⌘K command menu: type to find a command or a story, the arrows to move, Enter to run.
 import { useMemo, useState, type CSSProperties } from 'react';
-import { Command, Dialog } from '@storydiff/ui/react';
-import { Kbd } from '../../../components/ui/Kbd.tsx';
+import { Command, Dialog, Kbd } from '@storydiff/ui/react';
 import { getTreeFallback } from '../../../lib/treeFocus.ts';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { isOverlayOpen, setPaletteOpen, viewerStore, type ViewerState } from '../../../stores/viewer.ts';

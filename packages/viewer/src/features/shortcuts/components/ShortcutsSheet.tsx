@@ -1,7 +1,6 @@
 // The keyboard shortcuts, as `?` shows them: made from the shortcut registry, so it cannot go stale.
 import { Fragment } from 'react';
-import { Dialog } from '@storydiff/ui/react';
-import { Kbd } from '../../../components/ui/Kbd.tsx';
+import { Dialog, Kbd } from '@storydiff/ui/react';
 import { IS_MAC } from '../../../lib/keyEvents.ts';
 import { SHORTCUTS, getShortcutKeys, getShortcutSheet } from '../../../lib/shortcuts.ts';
 import { getTreeFallback } from '../../../lib/treeFocus.ts';

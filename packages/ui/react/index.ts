@@ -27,3 +27,4 @@ export { TooltipProvider, Tooltip } from './Tooltip.tsx';
 export { Dialog } from './Dialog.tsx';
 export { Select } from './Select.tsx';
 export { Command } from './Command.tsx';
+export { Kbd } from './Kbd.tsx';
