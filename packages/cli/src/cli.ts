@@ -203,11 +203,9 @@ if (args.review && args['fail-on-changes']) {
   );
   process.exit(1);
 }
-for (const name of ['port', 'timeout']) {
-  if (args[name] !== undefined && !/^\d+(\.\d+)?$/.test(String(args[name]))) {
-    console.error(`storydiff: --${name} needs a number. See storydiff --help.`);
-    process.exit(1);
-  }
+if (args.port !== undefined && !/^\d+(\.\d+)?$/.test(String(args.port))) {
+  console.error('storydiff: --port needs a number. See storydiff --help.');
+  process.exit(1);
 }
 if (args.review && args.port !== undefined) {
   // Before the build and the screenshots, which take minutes.
