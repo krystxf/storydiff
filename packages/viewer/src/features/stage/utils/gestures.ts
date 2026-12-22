@@ -22,6 +22,13 @@ type Drag = { kind: 'pan'; offset: Point } | { kind: 'divider'; divider: HTMLEle
 type Pinch = { distance: number; middle: Point } | null;
 /** Safari's GestureEvent, which the DOM's types do not have. */
 type SafariGestureEvent = Event & { scale: number; clientX: number; clientY: number };
+declare global {
+  interface HTMLElementEventMap {
+    gesturestart: SafariGestureEvent;
+    gesturechange: SafariGestureEvent;
+    gestureend: SafariGestureEvent;
+  }
+}
 
 /** Px a press of an arrow key moves a zoomed story; with Shift, most of a pane. */
 const KEY_STEP = 40;
@@ -189,10 +196,10 @@ export const listenToGestures = (stage: HTMLElement, hasStory: () => boolean): (
     event.preventDefault();
     gestureFrom = viewport.getZoom();
   };
-  const handleGestureChange = (event: Event): void => {
+  const handleGestureChange = (event: SafariGestureEvent): void => {
     if (gestureFrom == null) return;
     event.preventDefault();
-    const { scale, clientX, clientY } = event as SafariGestureEvent;
+    const { scale, clientX, clientY } = event;
     const point = { x: clientX, y: clientY };
     viewport.zoomTo(gestureFrom * scale, getRelative(point, getPaneAt(stage, point)));
   };
@@ -227,27 +234,21 @@ export const listenToGestures = (stage: HTMLElement, hasStory: () => boolean): (
 
   const handleAnyPointer = (event: PointerEvent): void => viewport.notePointer(event.pointerType);
 
-  const listeners = [
-    ['pointerdown', handlePointerDown],
-    ['pointermove', handlePointerMove],
-    ['pointerup', handlePointerEnd],
-    ['pointercancel', handlePointerEnd],
-    ['dblclick', handleDoubleClick],
-    ['keydown', handleKeyDown],
-    ['gesturestart', handleGestureStart],
-    ['gesturechange', handleGestureChange],
-    ['gestureend', handleGestureEnd],
-  ] as const;
-  listeners.forEach(([type, listener]) => stage.addEventListener(type, listener as EventListener));
-  stage.addEventListener('wheel', handleWheel, { passive: false });
+  const listening = new AbortController();
+  const { signal } = listening;
+  stage.addEventListener('pointerdown', handlePointerDown, { signal });
+  stage.addEventListener('pointermove', handlePointerMove, { signal });
+  stage.addEventListener('pointerup', handlePointerEnd, { signal });
+  stage.addEventListener('pointercancel', handlePointerEnd, { signal });
+  stage.addEventListener('dblclick', handleDoubleClick, { signal });
+  stage.addEventListener('keydown', handleKeyDown, { signal });
+  stage.addEventListener('gesturestart', handleGestureStart, { signal });
+  stage.addEventListener('gesturechange', handleGestureChange, { signal });
+  stage.addEventListener('gestureend', handleGestureEnd, { signal });
+  stage.addEventListener('wheel', handleWheel, { signal, passive: false });
   // NOTE: on the whole page, before anything handles it: which pointer is in use.
   const doc = stage.ownerDocument;
-  doc.addEventListener('pointerdown', handleAnyPointer, true);
-  doc.addEventListener('pointermove', handleAnyPointer, true);
-  return () => {
-    listeners.forEach(([type, listener]) => stage.removeEventListener(type, listener as EventListener));
-    stage.removeEventListener('wheel', handleWheel);
-    doc.removeEventListener('pointerdown', handleAnyPointer, true);
-    doc.removeEventListener('pointermove', handleAnyPointer, true);
-  };
+  doc.addEventListener('pointerdown', handleAnyPointer, { signal, capture: true });
+  doc.addEventListener('pointermove', handleAnyPointer, { signal, capture: true });
+  return () => listening.abort();
 };

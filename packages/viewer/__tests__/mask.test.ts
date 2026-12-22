@@ -77,10 +77,17 @@ describe('diff mask', () => {
     });
     afterEach(() => Object.assign(globals, saved));
 
-    const story = (key: string): Item => ({ key, images: { diff: { src: `${key}.png`, w: 4, h: 4 } } }) as unknown as Item;
+    const story = (key: string, size = { w: 4, h: 4 }): Item => ({
+      key,
+      title: 'UI/Button',
+      name: key,
+      theme: 'light',
+      status: 'changed',
+      images: { diff: { src: `${key}.png`, ...size } },
+    });
 
     it('keeps the open story and the one before it, and makes the others again', async () => {
-      const [a, b, c] = ['a', 'b', 'c'].map(story);
+      const [a, b, c] = ['a', 'b', 'c'].map((key) => story(key));
       const first = getMask(a);
       assert.equal(getMask(a), first, 'asked again: the same');
       assert.ok(await first);
@@ -95,7 +102,7 @@ describe('diff mask', () => {
     });
 
     it('reads a tall image in chunks, with the page getting its turn between them', async () => {
-      const tall = { key: 'tall', images: { diff: { src: 'tall.png', w: 1024, h: 3000 } } } as unknown as Item;
+      const tall = story('tall', { w: 1024, h: 3000 });
       const timers = mock.method(globalThis, 'setTimeout');
       const mask = await getMask(tall);
       assert.ok(mask);
