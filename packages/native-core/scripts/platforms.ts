@@ -6,7 +6,7 @@
 // itself on GitHub (commit status, comment marker, work folder). The action sets STORYDIFF_FLAVOR
 // for every script it runs.
 export type Platform = 'ios' | 'android';
-export const PLATFORMS: readonly Platform[] = ['ios', 'android'];
+const PLATFORMS: readonly Platform[] = ['ios', 'android'];
 export const PLATFORM_LABEL: Record<Platform, string> = { ios: 'iOS', android: 'Android' };
 export const isPlatform = (p: unknown): p is Platform => PLATFORMS.includes(p as Platform);
 

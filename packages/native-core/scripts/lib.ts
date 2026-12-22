@@ -25,7 +25,7 @@ export type ManifestEntry = {
 } & Story;
 
 /** An element a rule found, as the web's axe results have it (A11yNode in packages/cli/src/lib.ts). */
-export type A11yNode = {
+type A11yNode = {
   target: (string | string[])[];
   html: string;
   failureSummary: string;
@@ -56,7 +56,7 @@ export type A11yTotals = {
   new: number;
 };
 
-export type DiffImages = {
+type DiffImages = {
   before?: string;
   after?: string;
   diff?: string;

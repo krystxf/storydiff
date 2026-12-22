@@ -4,9 +4,9 @@
 import type { Report, ReportItem } from './lib.ts';
 import { PLATFORM_LABEL, type Flavor } from './platforms.ts';
 
-export const APPROVER_ROLES = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
+const APPROVER_ROLES = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 /** GitHub's comment limit, with headroom for the part header and footer. */
-export const COMMENT_LIMIT = 65536 - 1000;
+const COMMENT_LIMIT = 65536 - 1000;
 
 export type GhComment = {
   id: number;
@@ -221,7 +221,7 @@ const code = (text: string): string => `\`${text.replace(/`/g, "'").replace(/\s+
 const NODES_SHOWN = 5;
 
 /** One block per screenshot with accessibility violations: the ones with new issues first, open. */
-export function a11yBlocks(items: ReportItem[], titleOf: (i: ReportItem) => string): string[] {
+function a11yBlocks(items: ReportItem[], titleOf: (i: ReportItem) => string): string[] {
   const withIssues = items.filter((i) => i.status !== 'removed' && i.a11y?.violations.length);
   const ordered = [...withIssues.filter((i) => i.a11y!.newNodes), ...withIssues.filter((i) => !i.a11y!.newNodes)];
   return ordered.map((i) => {
