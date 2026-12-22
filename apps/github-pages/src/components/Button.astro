@@ -11,7 +11,7 @@ const { href, tone = 'primary' } = Astro.props;
 
 <a
   class:list={[
-    'inline-flex h-14 items-center rounded-xl px-7 text-body font-semibold no-underline motion-safe:transition-morph',
+    'inline-flex h-14 items-center rounded-xl px-7 text-body font-semibold motion-safe:transition-morph',
     'hover:rounded-[18px] active:rounded-[10px]',
     tone === 'primary' ? 'bg-primary text-on-primary' : 'bg-secondary-container text-on-secondary-container',
   ]}

@@ -7,8 +7,6 @@
 @import "@storydiff/ui/wordmark.css";
 @import "@storydiff/ui/tailwind.css";
 
-/* Preflight strips links, lists and headings to nothing; the pages want these back. */
 @layer base {
-  a { color: var(--primary); text-decoration-line: underline; text-underline-offset: 3px; }
   :focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
 }

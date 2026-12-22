@@ -1,6 +1,7 @@
 ---
 // The foot of every page: the license, then links to the code, the package and the sample report.
 import { siGithub as githubIcon, siNpm as npmIcon } from 'simple-icons';
+import { LINK_CLASSES } from '../lib/classes';
 import { BASE_PATH } from '../lib/paths';
 
 const links = [
@@ -14,7 +15,7 @@ const links = [
   <span class="mr-auto">Storydiff is open source under the MIT license.</span>
   {
     links.map((link) => (
-      <a class="inline-flex items-center gap-2" href={link.href}>
+      <a class={`${LINK_CLASSES} inline-flex items-center gap-2`} href={link.href}>
         {'icon' in link && (
           <svg class="size-4.5 fill-current" viewBox="0 0 24 24" aria-hidden="true">
             <path d={link.icon.path} />

@@ -1,9 +1,11 @@
 // The README of a docs page has no classes of its own, so they are added to its HTML as it is
 // rendered: Tailwind utilities, like the rest of the site.
 import type { Element, Root, RootContent } from 'hast';
+import { LINK_CLASSES } from './classes';
 
 /** How each element looks, wherever it is. */
 const elementClasses: Readonly<Record<string, string>> = {
+  a: LINK_CLASSES,
   h2: 'text-subheading font-bold',
   h3: 'text-title font-bold tracking-normal',
   ul: 'list-disc pl-[1.3em]',

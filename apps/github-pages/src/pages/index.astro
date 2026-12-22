@@ -5,6 +5,7 @@ import Kbd from '../components/Kbd.astro';
 import PlatformLogo from '../components/PlatformLogo.astro';
 import Section from '../components/Section.astro';
 import StepCard from '../components/StepCard.astro';
+import { LINK_CLASSES } from '../lib/classes';
 import { docs } from '../lib/docs';
 import type { ShapeName } from '../lib/shapes';
 import { BASE_PATH } from '../lib/paths';
@@ -59,7 +60,7 @@ const schema = {
   >
     <div class="mt-8 grid grid-cols-[repeat(auto-fit,minmax(250px,1fr))] gap-2">
       {docs.filter((d) => d.platform).map((d, n) => (
-        <a class="group flex flex-col gap-1.5 rounded-xl bg-surface p-6 text-inherit no-underline hover:rounded-[48px] hover:bg-primary-container hover:text-on-primary-container active:rounded-[16px] motion-safe:transition-morph" href={`${BASE_PATH}/docs/${d.slug}/`}>
+        <a class="group flex flex-col gap-1.5 rounded-xl bg-surface p-6 hover:rounded-[48px] hover:bg-primary-container hover:text-on-primary-container active:rounded-[16px] motion-safe:transition-morph" href={`${BASE_PATH}/docs/${d.slug}/`}>
           <PlatformLogo slug={d.slug} shape={platformShapes[n]} class="mb-8 size-21 group-hover:scale-110" />
           <h3 class="text-card-title font-bold">{d.title}</h3>
           <p class="text-card text-on-surface-variant group-hover:text-inherit">{d.summary}</p>
@@ -94,7 +95,7 @@ npx storydiff-cli develop</code></pre>
       <div class="space-y-3 rounded-xl bg-surface p-7 text-on-surface-variant">
         <p><strong class="text-on-surface">Your files stay as they are.</strong> The base is built in a temporary git worktree, and uncommitted changes are part of the comparison.</p>
         <p><strong class="text-on-surface">Nothing leaves your machine.</strong> The result is one HTML file that opens in your browser, the same report as above.</p>
-        <p><a href={`${BASE_PATH}/docs/cli/`}>All the options</a></p>
+        <p><a class={LINK_CLASSES} href={`${BASE_PATH}/docs/cli/`}>All the options</a></p>
       </div>
     </div>
   </Section>
