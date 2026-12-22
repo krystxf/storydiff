@@ -63,4 +63,4 @@ src/
 Every keyboard shortcut is defined once, in `src/lib/shortcuts.ts`: the key handler, the tooltips'
 key chips, the command menu's hints and the `?` sheet read it. Unit tests (`pnpm --filter
 @storydiff/viewer test`) cover the registry, the tree, the zoom maths, the selector handling and the
-command search; the browser tests are in `packages/cli/test`.
+command search; the browser tests are in `packages/cli/__tests__`.

@@ -31,7 +31,7 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.cli == 'true') }}
     # Runs the web scripts and the CLI against a fixture Storybook in real Chromium and
-    # compares the results with known values (packages/cli/test/*.test.ts).
+    # compares the results with known values (packages/cli/__tests__/*.test.ts).
     name: e2e (web)
     runs-on: ubuntu-latest
     steps:
@@ -112,7 +112,7 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.native == 'true') }}
     # The logic the iOS, Android and React Native actions share, without a device: argument
-    # parsing, the PNG diff, approvals and the PR comment (packages/native-core/test).
+    # parsing, the PNG diff, approvals and the PR comment (packages/native-core/__tests__).
     name: test (native-core)
     runs-on: ubuntu-latest
     steps:
@@ -131,7 +131,7 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.cli == 'true') }}
     # One check against a real Storybook, to catch Storybook changing what storydiff reads
-    # (packages/cli/test/react/storybook.test.ts).
+    # (packages/cli/__tests__/react/storybook.test.ts).
     name: e2e (react storybook)
     runs-on: ubuntu-latest
     steps:

@@ -2,7 +2,7 @@ packages:
   - apps/*
   - packages/*
   # The React Storybook the tests and the website's sample report build (storydiff-react-fixture).
-  - packages/cli/test/react
+  - packages/cli/__tests__/react
 
 # Every package resolves its imports from its own node_modules, which holds only what its
 # package.json declares; nothing relies on hoisting. That is how the actions run their scripts too:
