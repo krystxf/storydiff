@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Rect
 import android.os.Bundle
 import android.util.Log
+import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,8 +21,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.test.SemanticsNodeInteractionCollection
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isPopup
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -82,7 +89,10 @@ object StoryCapture {
             val lines = duplicates.keys.sorted().joinToString("\n") { id ->
                 "  $id: " + duplicates.getValue(id).joinToString(", ") { "\"${it.title}\" / \"${it.name}\"" }
             }
-            throw IllegalStateException("Duplicate story ids. Rename the stories so that each id is unique:\n$lines")
+            throw IllegalStateException(
+                "Duplicate story ids. An id keeps only the letters a-z and the digits of the title and the name. " +
+                    "Rename the stories so that each id is unique:\n$lines",
+            )
         }
 
         val entries = all.filterNot { configuration.isIgnored(it.name) }.sortedBy { it.id }
@@ -140,9 +150,17 @@ object StoryCapture {
             host.current = entry to theme
             host.offset = 0
         }
-        // Let enter animations and effects (LaunchedEffect, image loads from memory) land.
-        compose.mainClock.advanceTimeBy(1_000)
-        compose.waitForIdle()
+        // Let enter animations and effects (LaunchedEffect, image loads from memory) land. A dialog or
+        // menu starts to animate only once its window is laid out: each new one gets the same time.
+        // One that closes is the previous story's, and must not change the time this story gets.
+        var windows = windows(compose)
+        for (attempt in 1..MAX_DRAWS) {
+            compose.mainClock.advanceTimeBy(1_000)
+            compose.waitForIdle()
+            val shown = windows(compose)
+            if ((shown - windows).isEmpty()) break
+            windows = shown
+        }
 
         var previous: Bitmap? = null
         repeat(MAX_DRAWS) {
@@ -172,15 +190,18 @@ object StoryCapture {
             "The story is ${size.height} px tall, over the $MAX_HEIGHT_PX px limit. Give it a fixed height or use StoryLayout.Fullscreen."
         }
         val width = minOf(size.width, window.width)
-        val result = Bitmap.createBitmap(width, size.height, Bitmap.Config.ARGB_8888)
+        // A dialog or menu can be anywhere in the window, also below a short story: show all of it.
+        val hasOverlay = overlays(compose).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+        val height = if (hasOverlay) maxOf(size.height, window.height) else size.height
+        val result = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(result)
         var offset = 0
         var tile = window
         while (true) {
-            val rows = minOf(window.height, size.height - offset)
+            val rows = minOf(window.height, height - offset)
             canvas.drawBitmap(tile, Rect(0, 0, width, rows), Rect(0, offset, width, offset + rows), null)
             offset += rows
-            if (offset >= size.height) break
+            if (offset >= height) break
             // Shift the content up by a screen and capture the next tile.
             compose.runOnUiThread { host.offset = offset }
             compose.mainClock.advanceTimeByFrame()
@@ -203,7 +224,7 @@ object StoryCapture {
         var attempt = 1
         while (true) {
             try {
-                return compose.onRoot().captureToImage().asAndroidBitmap()
+                return drawWindow(compose)
             } catch (e: AssertionError) {
                 if (attempt >= PIXEL_COPY_ATTEMPTS || e.message?.contains("PixelCopy") != true) throw e
                 log("PixelCopy failed (${e.message}); retrying ($attempt/$PIXEL_COPY_ATTEMPTS)")
@@ -213,6 +234,51 @@ object StoryCapture {
             }
         }
     }
+
+    /** What identifies the windows on screen: their Compose roots. */
+    private fun windows(compose: ComposeContentTestRule): Set<Any?> =
+        compose.onAllNodes(isRoot()).fetchSemanticsNodes(atLeastOneRootRequired = false).map { it.root }.toSet()
+
+    /** The dialogs, popups and menus on screen. Each is a window, and a Compose root, of its own. */
+    private fun overlays(compose: ComposeContentTestRule): SemanticsNodeInteractionCollection =
+        compose.onAllNodes(isDialog() or isPopup(), useUnmergedTree = true)
+
+    /**
+     * The story's window with the dialogs, popups and menus over it. The dimming behind a dialog is
+     * drawn by the system, not by a window, and is left out.
+     */
+    private fun drawWindow(compose: ComposeContentTestRule): Bitmap {
+        val roots = compose.onAllNodes(isRoot())
+        val rootNodes = roots.fetchSemanticsNodes()
+        if (rootNodes.size == 1) return compose.onRoot().captureToImage().asAndroidBitmap()
+
+        val storyRoot = compose.onNodeWithTag(STORY_TAG, useUnmergedTree = true).fetchSemanticsNode().root
+        val index = rootNodes.indexOfFirst { it.root === storyRoot }
+        val window = roots[index].captureToImage().asAndroidBitmap()
+        val overlays = overlays(compose)
+        val overlayNodes = overlays.fetchSemanticsNodes(atLeastOneRootRequired = false)
+        // Never leave a window out silently: a change in it would go unnoticed.
+        val drawn = (overlayNodes + rootNodes[index]).map { it.windowView }
+        check(rootNodes.all { it.windowView in drawn }) {
+            "The story shows a window that is not a Compose Dialog or Popup, which cannot be captured."
+        }
+
+        val origin = rootNodes[index].positionOnScreen
+        val result = window.copy(Bitmap.Config.ARGB_8888, true)
+        val canvas = Canvas(result)
+        for ((i, node) in overlayNodes.withIndex()) {
+            val bounds = node.boundsInRoot
+            if (bounds.isEmpty) continue
+            val position = node.positionOnScreen - node.positionInRoot + bounds.topLeft - origin
+            // A copy, because a software canvas cannot draw a hardware bitmap.
+            val image = overlays[i].captureToImage().asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false)
+            canvas.drawBitmap(image, position.x, position.y, null)
+        }
+        return result
+    }
+
+    /** The top view of the window a node is in. */
+    private val SemanticsNode.windowView: View get() = (root as ViewRootForTest).view.rootView
 
     private class CaptureHost(private val catalog: StoryCatalog) {
         var current by mutableStateOf<Pair<StoryEntry, StoryTheme>?>(null)

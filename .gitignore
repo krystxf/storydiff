@@ -31,4 +31,3 @@ apps/storybook/storybook-static/
 .claude/worktrees/
 .claude/settings.local.json
 .vrt/
-.vercel
