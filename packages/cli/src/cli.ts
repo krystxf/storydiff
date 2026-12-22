@@ -560,6 +560,9 @@ let device: (Device & { scale: number }) | undefined;
 /** Why a React Native run has no accessibility results. */
 let a11yNote: string | undefined;
 
+/** What the base is built with, unless --base-install gives it dependencies of its own. */
+const dependencies = baseInstall === null ? installedDependencies({ repoRoot, prefix }) : null;
+
 /**
  * Everything that decides what the base screenshots look like, and the name in the cache that says
  * so: changing any of them (or updating storydiff or Playwright) takes the screenshots again.
@@ -576,8 +579,7 @@ function webCacheEntry(): { name: string; inputs: Record<string, unknown> } {
     ignoreStoryNames: env.STORYDIFF_IGNORE_STORY_NAMES,
     a11y: !args['no-a11y'] && String(process.env.STORYDIFF_A11Y ?? 'true').toLowerCase() !== 'false',
     baseInstall,
-    // Without --base-install the base is built with what is installed here.
-    dependencies: baseInstall === null ? installedDependencies({ repoRoot, prefix }) : null,
+    dependencies,
     emptySubmodules: emptySubmodules(repoRoot),
     storydiff: version(path.join(scripts, '..', 'package.json')),
     playwright: version(requireHere.resolve('playwright/package.json')),
@@ -733,6 +735,7 @@ if (platform === 'web') {
     mask: process.env.STORYDIFF_SCREENSHOT_MASK || 'black', // the capture script's default
     baseInstall: opt('base-install', ''),
     emptySubmodules: emptySubmodules(repoRoot),
+    dependencies,
     expoSdk: sdk,
     folder: prefix,
   };

@@ -513,17 +513,17 @@ setInterval(() => {}, 1000);`,
     assert.doesNotMatch(r.stdout, REUSED);
 
     /** Another run with that cache at hand, on a device of its own. */
-    const again = async (args: string[], env: NodeJS.ProcessEnv = {}, sdk = 58, isFilled = false): Promise<Result> => {
+    const again = async (args: string[], env: NodeJS.ProcessEnv = {}, sdk = 58, change?: (app: string) => void): Promise<Result> => {
       const dev = await project();
       fs.rmSync(dev.app, { recursive: true });
       fs.cpSync(first.app, dev.app, { recursive: true });
       installExpo(dev, sdk);
-      if (isFilled) gitIn(dev.app)('-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'update', '--init');
+      change?.(dev.app);
       const next = await storydiff(dev, args, env);
       assert.equal(next.status, 0, log(next));
       return next;
     };
-    const runs: [string, string[], NodeJS.ProcessEnv?, number?, boolean?][] = [
+    const runs: [string, string[], NodeJS.ProcessEnv?, number?, ((app: string) => void)?][] = [
       ['--no-a11y', ['--no-a11y']],
       ['--config-path', ['--config-path', 'other-storybook']],
       ['--start-command', ['--start-command', `${first.env.STORYDIFF_START_COMMAND} --clear`]],
@@ -531,7 +531,14 @@ setInterval(() => {}, 1000);`,
       ['--base-install', ['--base-install', 'true']],
       ['STORYDIFF_SCREENSHOT_MASK', [], { STORYDIFF_SCREENSHOT_MASK: 'alpha' }],
       ['the Expo SDK', [], {}, 59],
-      ['a submodule that is no longer empty', [], {}, 58, true],
+      [
+        'a submodule that is no longer empty',
+        [],
+        {},
+        58,
+        (app) => void gitIn(app)('-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'update', '--init'),
+      ],
+      ['another dependency', [], {}, 58, (app) => fs.writeFileSync(path.join(app, 'node_modules', '.package-lock.json'), '{}')],
     ];
     const [same, ...others] = await Promise.all([again([]), ...runs.map(([, ...run]) => again(...run))]);
     assert.match(same.stdout, REUSED);
