@@ -365,10 +365,14 @@ async function capture(staticPath: string, out: string): Promise<void> {
 // ---- resolve what to compare ----
 const repoRoot = git(['rev-parse', '--show-toplevel']) ?? fail('Run storydiff inside a git repository.');
 if (args['clear-approvals']) {
-  const file = approvalsPath(repoRoot);
-  const had = fs.existsSync(file);
-  fs.rmSync(file, { force: true });
-  console.log(had ? `Cleared the approvals (${file})` : `No saved approvals (${file})`);
+  try {
+    const file = approvalsPath(repoRoot);
+    const had = fs.existsSync(file);
+    fs.rmSync(file, { force: true });
+    console.log(had ? `Cleared the approvals (${file})` : `No saved approvals (${file})`);
+  } catch (e) {
+    fail(`Cannot clear the approvals: ${(e as Error).message}`);
+  }
   process.exit(0);
 }
 const prefix = git(['rev-parse', '--show-prefix']) ?? ''; // cwd relative to the repo root

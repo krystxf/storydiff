@@ -168,6 +168,15 @@ describe('storydiff CLI', () => {
     assert.match(ok(cli('--help')).stdout, /Usage: storydiff \[branch\] \[options\]/);
   });
 
+  it('says why --clear-approvals failed, without a stack', () => {
+    const notAFolder = path.join(tmp, 'state-file');
+    fs.writeFileSync(notAFolder, '');
+    const r = script('cli.ts', ['--clear-approvals'], app, { STORYDIFF_STATE_DIR: notAFolder });
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /^\nstorydiff: Cannot clear the approvals: .*state-file/);
+    assert.doesNotMatch(r.stderr, /\n +at /);
+  });
+
   it('accepts every option that --help lists', () => {
     const help = ok(cli('--help')).stdout;
     const options = [...help.matchAll(/^ {2}--([a-z][a-z0-9-]*)( <[^>]+>)?/gm)].flatMap(([, name, value]) =>
