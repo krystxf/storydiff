@@ -19,33 +19,43 @@
 //     `stateNode.node`, else the Paper host instance's own `measureInWindow`.
 //   - Host component names: RCTText/RCTVirtualText (text), RCTImageView and Expo Image (images).
 
-import type { NativeElement, NativeTree, NativeFrame } from './types.ts';
+import type { NativeElement, NativeFrame, NativeTouchableElement, NativeTree } from './types.ts';
 
 export const REQUEST_EVENT = 'storydiff/a11y-request';
 export const RESULT_EVENT = 'storydiff/a11y-result';
 
-/** The bits of React the probe needs (passed in so this file has no imports). */
-export type ReactLike = {
-  Component: new (props: any) => any;
-  createElement: (type: any, props?: any, ...children: any[]) => any;
+/** The bits of React the probe needs (passed in so this file has no imports). `Element` is what createElement makes. */
+export type ReactLike<Element = unknown> = {
+  Component: new <Props>(props: Props) => { readonly props: Readonly<Props> };
+  createElement(type: unknown, props?: object | null, ...children: unknown[]): Element;
 };
 
 /** A Storybook channel: `addons.getChannel()`. */
 export type ChannelLike = {
-  on(event: string, listener: (...args: any[]) => void): void;
-  emit(event: string, ...args: any[]): void;
+  on(event: string, listener: (request?: unknown) => void): void;
+  emit(event: string, answer: unknown): void;
 };
 
+/** The fields of a fiber the probe reads. What React and the app put in them is checked where it is used. */
 type Fiber = {
   tag: number;
   type: unknown;
-  memoizedProps: any;
-  stateNode: any;
+  memoizedProps: unknown;
+  stateNode: unknown;
   child: Fiber | null;
   sibling: Fiber | null;
   return: Fiber | null;
-  alternate: Fiber | null;
 };
+type Fields = Record<string, unknown>;
+
+const isObject = (value: unknown): value is Fields => typeof value === 'object' && value !== null;
+/** A field of a value that may be anything. */
+const read = (value: unknown, field: string): unknown => (isObject(value) ? value[field] : undefined);
+/** NOTE: checks the tag only. The other fields are React's to keep, on this fiber and on those it links to. */
+const isFiber = (value: unknown): value is Fiber => typeof read(value, 'tag') === 'number';
+const propsOf = (fiber: Fiber): Fields => (isObject(fiber.memoizedProps) ? fiber.memoizedProps : {});
+const textOf = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
+const numberOf = (value: unknown): number | undefined => (typeof value === 'number' ? value : undefined);
 
 const HOST_ROOT = 3;
 const HOST_COMPONENT = 5;
@@ -56,9 +66,7 @@ const VIRTUAL_TEXT_TYPES = new Set(['RCTVirtualText']);
 const MAX_ELEMENTS = 2000;
 const IMAGE_TYPE = /(^RCTImageView$|Image)/; // RN Image, Expo Image (ViewManagerAdapter_ExpoImage), ...
 
-type Style = Record<string, any>;
-
-function flatten(style: any, out: Style = {}): Style {
+function flatten(style: unknown, out: Fields = {}): Fields {
   if (!style) return out;
   if (Array.isArray(style)) {
     for (const s of style) flatten(s, out);
@@ -81,8 +89,8 @@ function isTransparent(c: string | undefined): boolean {
   return s === 'transparent' || /^rgba\(.*,0(\.0+)?\)$/.test(s) || /^#[0-9a-f]{6}00$/.test(s) || /^#[0-9a-f]{3}0$/.test(s);
 }
 
-function isHiddenFromA11y(p: any): boolean {
-  return p?.accessibilityElementsHidden === true || p?.['aria-hidden'] === true || p?.importantForAccessibility === 'no-hide-descendants';
+function isHiddenFromA11y(p: Fields): boolean {
+  return p.accessibilityElementsHidden === true || p['aria-hidden'] === true || p.importantForAccessibility === 'no-hide-descendants';
 }
 
 /**
@@ -97,23 +105,27 @@ const SCROLL_TYPES =
 /** Text input host views (TextInput spreads Pressability's handlers on them, for focus on press). */
 const INPUT_TYPES = /^(RCTSinglelineTextInputView|RCTMultilineTextInputView|AndroidTextInput)$/;
 
-function isTouchable(type: string, p: any): boolean {
+function isTouchable(type: string, p: Fields): boolean {
   if (SCROLL_TYPES.test(type) || INPUT_TYPES.test(type)) return false;
   // Pressability (Pressable, Touchable*, Text onPress) gives its host view onClick and the responder
   // handlers; Storybook's own wrapper only has onStartShouldSetResponder, so it does not count.
-  return typeof p?.onClick === 'function' || typeof p?.onResponderRelease === 'function' || typeof p?.onPress === 'function';
+  return typeof p.onClick === 'function' || typeof p.onResponderRelease === 'function' || typeof p.onPress === 'function';
 }
 
-function labelOf(p: any): string | undefined {
-  const l = p?.accessibilityLabel ?? p?.['aria-label'];
-  return typeof l === 'string' ? l : undefined;
+const labelOf = (p: Fields): string | undefined => textOf(p.accessibilityLabel ?? p['aria-label']);
+
+/** `hitSlop`: one number for every side, or a number for some. */
+function hitSlopOf(value: unknown): NativeTouchableElement['hitSlop'] {
+  if (typeof value === 'number') return { top: value, left: value, bottom: value, right: value };
+  if (!isObject(value)) return undefined;
+  return { top: numberOf(value.top), left: numberOf(value.left), bottom: numberOf(value.bottom), right: numberOf(value.right) };
 }
 
 /** All strings rendered below a fiber (its HostText descendants), in order. */
 function textBelow(fiber: Fiber | null, out: string[] = []): string[] {
   for (let f = fiber; f; f = f.sibling) {
     if (f.tag === HOST_TEXT && typeof f.memoizedProps === 'string') out.push(f.memoizedProps);
-    else if (!(f.tag === HOST_COMPONENT && isHiddenFromA11y(f.memoizedProps))) textBelow(f.child, out);
+    else if (!(f.tag === HOST_COMPONENT && isHiddenFromA11y(propsOf(f)))) textBelow(f.child, out);
   }
   return out;
 }
@@ -132,16 +144,20 @@ const isLabelNeutral = (type: string): boolean => LABEL_NEUTRAL.test(type) || SC
  * might add a label JS does not know about.
  */
 function accessibleName(fiber: Fiber): { name: string; nativeChildren?: string[] } {
-  const own = labelOf(fiber.memoizedProps);
+  const own = labelOf(propsOf(fiber));
   if (own !== undefined) return { name: own.trim() };
   const parts: string[] = [];
   const natives = new Set<string>();
   const walk = (f: Fiber | null) => {
     for (; f; f = f.sibling) {
       if (f.tag === HOST_TEXT && typeof f.memoizedProps === 'string') parts.push(f.memoizedProps);
-      else if (f.tag === HOST_COMPONENT && isHiddenFromA11y(f.memoizedProps)) continue;
-      else if (f.tag === HOST_COMPONENT && labelOf(f.memoizedProps)) parts.push(labelOf(f.memoizedProps)!);
+      else if (f.tag === HOST_COMPONENT && isHiddenFromA11y(propsOf(f))) continue;
       else {
+        const label = f.tag === HOST_COMPONENT ? labelOf(propsOf(f)) : undefined;
+        if (label) {
+          parts.push(label);
+          continue;
+        }
         if (f.tag === HOST_COMPONENT && !isLabelNeutral(String(f.type))) natives.add(String(f.type));
         walk(f.child);
       }
@@ -151,6 +167,9 @@ function accessibleName(fiber: Fiber): { name: string; nativeChildren?: string[]
   const name = parts.join(' ').replace(/\s+/g, ' ').trim();
   return natives.size ? { name, nativeChildren: [...natives] } : { name };
 }
+
+type Measurer = { measureInWindow(...args: unknown[]): void };
+const isMeasurer = (value: unknown): value is Measurer => typeof read(value, 'measureInWindow') === 'function';
 
 function measure(fiber: Fiber): Promise<NativeFrame | null> {
   return new Promise((resolve) => {
@@ -162,10 +181,10 @@ function measure(fiber: Fiber): Promise<NativeFrame | null> {
       done(x, y, w, h);
     };
     try {
-      const fabric = (globalThis as any).nativeFabricUIManager;
-      const node = fiber.stateNode?.node;
-      if (fabric && node) fabric.measureInWindow(node, finish);
-      else if (typeof fiber.stateNode?.measureInWindow === 'function') fiber.stateNode.measureInWindow(finish);
+      const fabric = read(globalThis, 'nativeFabricUIManager');
+      const node = read(fiber.stateNode, 'node');
+      if (node && isMeasurer(fabric)) fabric.measureInWindow(node, finish);
+      else if (isMeasurer(fiber.stateNode)) fiber.stateNode.measureInWindow(finish);
       else {
         clearTimeout(timer);
         resolve(null);
@@ -178,17 +197,16 @@ function measure(fiber: Fiber): Promise<NativeFrame | null> {
 }
 
 /** The committed (current) fiber of a mounted class instance. */
-function currentFiberOf(instance: any): Fiber | null {
-  const fiber: Fiber | undefined = instance?._reactInternals ?? instance?._reactInternalFiber;
-  if (!fiber) return null;
-  let root: Fiber = fiber;
+function currentFiberOf(instance: unknown): Fiber | null {
+  const fiber = read(instance, '_reactInternals') ?? read(instance, '_reactInternalFiber');
+  if (!isFiber(fiber)) return null;
+  let root = fiber;
   while (root.return) root = root.return;
-  const current: Fiber | undefined = root.tag === HOST_ROOT ? root.stateNode?.current : undefined;
-  if (!current) return fiber;
+  const current = root.tag === HOST_ROOT ? read(root.stateNode, 'current') : undefined;
+  if (!isFiber(current)) return fiber;
   // The instance is shared by a fiber and its alternate; find the one in the committed tree.
-  const stack: Fiber[] = [current];
-  while (stack.length) {
-    const f = stack.pop()!;
+  const stack = [current];
+  for (let f = stack.pop(); f; f = stack.pop()) {
     if (f.stateNode === instance) return f;
     if (f.sibling) stack.push(f.sibling);
     if (f.child) stack.push(f.child);
@@ -203,7 +221,7 @@ type Pending = {
 };
 
 /** Walk the story's tree and measure the elements the checks need. */
-export async function collect(instance: any, storyId: string, platform: string): Promise<NativeTree> {
+export async function collect(instance: unknown, storyId: string, platform: string): Promise<NativeTree> {
   const probe = currentFiberOf(instance);
   const pending: Pending[] = [];
   let seq = 0;
@@ -225,11 +243,11 @@ export async function collect(instance: any, storyId: string, platform: string):
         continue;
       }
       const type = String(f.type);
-      const props = f.memoizedProps ?? {};
+      const props = propsOf(f);
       const style = flatten(props.style);
       if (style.display === 'none') continue;
-      const testID = typeof props.testID === 'string' && props.testID ? props.testID : undefined;
-      const nativeID = typeof props.nativeID === 'string' && props.nativeID ? props.nativeID : undefined;
+      const testID = textOf(props.testID) || undefined;
+      const nativeID = textOf(props.nativeID) || undefined;
       const path = `${ctx.path} > ${type}${testID || nativeID ? `#${testID ?? nativeID}` : ''}`;
       const opacity = ctx.opacity * (typeof style.opacity === 'number' ? style.opacity : 1);
       const bg = colorValue(style.backgroundColor);
@@ -240,7 +258,8 @@ export async function collect(instance: any, storyId: string, platform: string):
         hidden: ctx.hidden || isHiddenFromA11y(props),
         inText: ctx.inText || TEXT_TYPES.has(type),
         inAccessible: ctx.inAccessible || props.accessible === true,
-        disabled: ctx.disabled || props.disabled === true || props.accessibilityState?.disabled === true || props['aria-disabled'] === true,
+        disabled:
+          ctx.disabled || props.disabled === true || read(props.accessibilityState, 'disabled') === true || props['aria-disabled'] === true,
       };
       const base = {
         id: `e${seq++}`,
@@ -256,13 +275,10 @@ export async function collect(instance: any, storyId: string, platform: string):
       const a11y = {
         accessible: typeof props.accessible === 'boolean' ? props.accessible : undefined,
         label: labelOf(props),
-        role: props.accessibilityRole ?? props.role,
-        hint: props.accessibilityHint,
-        state: props.accessibilityState ?? undefined,
-        hitSlop:
-          typeof props.hitSlop === 'number'
-            ? { top: props.hitSlop, left: props.hitSlop, bottom: props.hitSlop, right: props.hitSlop }
-            : (props.hitSlop ?? undefined),
+        role: textOf(props.accessibilityRole ?? props.role),
+        hint: textOf(props.accessibilityHint),
+        state: isObject(props.accessibilityState) ? props.accessibilityState : undefined,
+        hitSlop: hitSlopOf(props.hitSlop),
       };
       if (TEXT_TYPES.has(type) && !ctx.inText) {
         pending.push({
@@ -273,7 +289,7 @@ export async function collect(instance: any, storyId: string, platform: string):
             text: textBelow(f.child).join(''),
             color: colorValue(style.color),
             fontSize: fontSizeOf(style, f.child),
-            fontWeight: style.fontWeight != null ? String(style.fontWeight) : undefined,
+            fontWeight: textOf(style.fontWeight) ?? numberOf(style.fontWeight)?.toString(),
             backgroundColor: next.background, // its own, else the nearest ancestor's
             mixedColors: hasNestedColor(f.child) || undefined,
           },
@@ -324,7 +340,8 @@ function rootHostOf(fiber: Fiber | null): Fiber | null {
   if (!fiber) return null;
   let root: Fiber = fiber;
   while (root.return) root = root.return;
-  for (let f: Fiber | null = root.stateNode?.current ?? root; f; f = f.child) {
+  const current = read(root.stateNode, 'current');
+  for (let f: Fiber | null = isFiber(current) ? current : root; f; f = f.child) {
     if (f.tag === HOST_COMPONENT) return f;
   }
   return null;
@@ -338,7 +355,7 @@ const DEFAULT_FONT_SIZE = 14;
  * inherit from a View), or a nested span's when that is smaller (spans inherit the parent's size
  * unless they set one), since the smallest text sets the contrast threshold.
  */
-function fontSizeOf(style: Style, children: Fiber | null): number {
+function fontSizeOf(style: Fields, children: Fiber | null): number {
   let size = typeof style.fontSize === 'number' ? style.fontSize : DEFAULT_FONT_SIZE;
   const walk = (fiber: Fiber | null) => {
     for (let f = fiber; f; f = f.sibling) {
@@ -346,7 +363,7 @@ function fontSizeOf(style: Style, children: Fiber | null): number {
         walk(f.child);
         continue;
       }
-      const nested = flatten(f.memoizedProps?.style).fontSize;
+      const nested = flatten(propsOf(f).style).fontSize;
       if (typeof nested === 'number' && textBelow(f.child).join('').trim()) size = Math.min(size, nested);
       walk(f.child);
     }
@@ -357,7 +374,7 @@ function fontSizeOf(style: Style, children: Fiber | null): number {
 
 function hasNestedColor(fiber: Fiber | null): boolean {
   for (let f = fiber; f; f = f.sibling) {
-    if (f.tag === HOST_COMPONENT && flatten(f.memoizedProps?.style).color != null) return true;
+    if (f.tag === HOST_COMPONENT && flatten(propsOf(f).style).color != null) return true;
     if (hasNestedColor(f.child)) return true;
   }
   return false;
@@ -367,9 +384,9 @@ function hasNestedColor(fiber: Fiber | null): boolean {
  * The decorator. Mount it once in `.rnstorybook/preview.tsx`. It answers REQUEST_EVENT with
  * RESULT_EVENT `{ requestId, storyId, tree | error }` for the story that is on screen.
  */
-export function storydiffA11y(opts: { React: ReactLike; getChannel: () => ChannelLike; platform?: string }) {
+export function storydiffA11y<Element>(opts: { React: ReactLike<Element>; getChannel: () => ChannelLike; platform?: string }) {
   const { React } = opts;
-  let mounted: { instance: any; storyId: string } | null = null;
+  let mounted: { instance: unknown; storyId: string } | null = null;
   let isListening = false;
 
   const listen = () => {
@@ -382,37 +399,38 @@ export function storydiffA11y(opts: { React: ReactLike; getChannel: () => Channe
     }
     isListening = true;
     // Answers one request; it reports any failure on the channel, so the listener ignores the promise.
-    const answer = async (req: { requestId?: string } = {}): Promise<void> => {
-      const reply = { requestId: req?.requestId, storyId: mounted?.storyId };
+    const answer = async (req: unknown): Promise<void> => {
+      const reply = { requestId: read(req, 'requestId'), storyId: mounted?.storyId };
       try {
         if (!mounted) throw new Error('no story is mounted');
         const tree = await collect(mounted.instance, mounted.storyId, opts.platform ?? '');
         // Through JSON first: the channel's serializer would send undefined as "_undefined_".
-        channel.emit(RESULT_EVENT, { ...reply, tree: JSON.parse(JSON.stringify(tree)) });
+        const plain: unknown = JSON.parse(JSON.stringify(tree));
+        channel.emit(RESULT_EVENT, { ...reply, tree: plain });
       } catch (e) {
-        channel.emit(RESULT_EVENT, { ...reply, error: String((e as Error)?.message ?? e) });
+        channel.emit(RESULT_EVENT, { ...reply, error: String(read(e, 'message') ?? e) });
       }
     };
-    channel.on(REQUEST_EVENT, (req?: { requestId?: string }) => void answer(req));
+    channel.on(REQUEST_EVENT, (req) => void answer(req));
   };
 
-  class StorydiffA11yProbe extends React.Component {
+  class StorydiffA11yProbe extends React.Component<{ storyId: string; children?: unknown }> {
     // No `declare props`: Metro's Babel preset rejects declare fields.
     componentDidMount() {
-      mounted = { instance: this, storyId: (this as any).props.storyId };
+      mounted = { instance: this, storyId: this.props.storyId };
     }
     componentDidUpdate() {
-      mounted = { instance: this, storyId: (this as any).props.storyId };
+      mounted = { instance: this, storyId: this.props.storyId };
     }
     componentWillUnmount() {
       if (mounted?.instance === this) mounted = null;
     }
     render() {
-      return (this as any).props.children;
+      return this.props.children;
     }
   }
 
-  return (Story: any, context: { id: string }) => {
+  return (Story: unknown, context: { id: string }): Element => {
     listen();
     return React.createElement(StorydiffA11yProbe, { storyId: context.id }, React.createElement(Story));
   };
