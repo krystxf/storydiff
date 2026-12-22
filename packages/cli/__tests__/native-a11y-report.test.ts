@@ -231,6 +231,21 @@ describe('React Native accessibility results in the report', () => {
       await caption.locator('summary').click();
     });
 
+    it('opens the details of the pinned element, and only of it', async () => {
+      const summary = (rule: string) => page.locator(`#a11y-panel .a11y-rule[data-rule="${rule}"] .a11y-node summary`);
+      const open = (): Promise<boolean[]> =>
+        page.locator('#a11y-panel .a11y-node').evaluateAll((els) => els.map((el) => (el as HTMLDetailsElement).open));
+      assert.deepEqual(await open(), [false, false]);
+      await summary('native-touchable-name').click();
+      assert.deepEqual(await open(), [true, false]);
+      await summary('native-text-contrast').click(); // pins the other one
+      assert.deepEqual(await open(), [false, true]);
+      await summary('native-text-contrast').click(); // and lets it go
+      assert.deepEqual(await open(), [false, false]);
+      await page.mouse.move(5, 5);
+      assert.equal(await page.locator('#stage .a11y-box[data-active]').count(), 0);
+    });
+
     it('keeps the boxes on their elements when zoomed and in every compare mode', async () => {
       await page.keyboard.press('+');
       await page.keyboard.press('+');
@@ -291,6 +306,22 @@ describe('React Native accessibility results in the report', () => {
       await phone.waitForSelector('#a11y-panel:not([hidden])');
       assert.equal(await phone.locator('#stage .a11y-box').count(), 2);
       await phone.close();
+    });
+
+    it('cuts the boxes at the divider as soon as they show, on a narrow screen too', async () => {
+      // NOTE: there the panel is a sheet over the stage, so opening it does not resize the stage.
+      const context = await browser.newContext({ viewport: { width: 800, height: 900 } });
+      const narrow = await context.newPage();
+      await narrow.goto(`file://${checked.html}#button--primary__light:swipe`);
+      await narrow.locator('#stage .divider').waitFor();
+      await narrow.keyboard.press('a');
+      await narrow.locator('#stage .a11y-boxes').waitFor();
+      const clips = await narrow.evaluate(() =>
+        ['.layer-after', '.a11y-boxes'].map((s) => (document.querySelector(`#stage ${s}`) as HTMLElement).style.clipPath),
+      );
+      assert.match(clips[0], /^inset\(/);
+      assert.equal(clips[1], clips[0]);
+      await context.close();
     });
 
     it('shows why a story was not checked', async () => {

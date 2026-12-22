@@ -1,5 +1,6 @@
-// Drag to move, drag the divider to swipe, pinch or Ctrl-scroll to zoom, scroll to move, double click
-// or double tap to zoom, and the arrow keys to move a zoomed story that has the focus.
+// Drag to move, drag the divider to swipe, pinch or Ctrl-scroll to zoom (Safari pinches on a trackpad
+// with gesture events of its own), scroll to move, double click or double tap to zoom, and the arrow
+// keys to move a zoomed story that has the focus.
 //
 // A rendered story lives in an iframe, and an iframe takes the pointer events that land on it, so
 // :hover works and text can be selected there, but the stage never sees a drag or a wheel that starts
@@ -14,12 +15,20 @@ import { consumeKey } from '../../../lib/keyEvents.ts';
 import { viewport } from '../../../stores/viewport.ts';
 
 type Point = { x: number; y: number };
+/** A pointer that is down: where it is, where and when it went down, and how far it has gone from there. */
+type Pointer = Point & { start: Point; time: number; moved: number };
 type Drag = { kind: 'pan'; offset: Point } | { kind: 'divider'; divider: HTMLElement } | null;
 type Pinch = { distance: number; middle: Point } | null;
+/** Safari's GestureEvent, which the DOM's types do not have. */
+type SafariGestureEvent = Event & { scale: number; clientX: number; clientY: number };
 
 /** Px a press of an arrow key moves a zoomed story; with Shift, most of a pane. */
 const KEY_STEP = 40;
 const PAGE_SHARE = 0.9;
+/** A tap is a touch that lifts this soon and this close to where it went down, with no other finger on the stage. */
+const TAP_MS = 300;
+const TAP_PX = 10;
+/** The second tap of a double tap comes this soon after the first, and this close to it. */
 const DOUBLE_TAP_MS = 300;
 const DOUBLE_TAP_PX = 24;
 const PAN_KEYS: Readonly<Record<string, Point>> = {
@@ -43,10 +52,12 @@ const isOnScrollbar = (target: EventTarget | null): boolean => target instanceof
 
 /** Listen for the stage's gestures. `hasStory` says whether a story is open. Returns a function that stops. */
 export const listenToGestures = (stage: HTMLElement, hasStory: () => boolean): (() => void) => {
-  const pointers = new Map<number, Point>();
+  const pointers = new Map<number, Pointer>();
   let drag: Drag = null;
   let pinch: Pinch = null;
   let lastTap: (Point & { time: number }) | null = null;
+  /** More than one pointer was down since the last time none was: a pinch, never a tap. */
+  let wasMultiTouch = false;
   // NOTE: a touch double tap may be followed by a dblclick of its own.
   let lastToggle = 0;
 
@@ -72,8 +83,10 @@ export const listenToGestures = (stage: HTMLElement, hasStory: () => boolean): (
   const handlePointerDown = (event: PointerEvent): void => {
     if (!hasStory() || event.button !== 0 || isOnScrollbar(event.target)) return;
     if (event.pointerType === 'touch') stage.classList.add('touching');
-    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    const point = { x: event.clientX, y: event.clientY };
+    pointers.set(event.pointerId, { ...point, start: point, time: performance.now(), moved: 0 });
     stage.setPointerCapture(event.pointerId);
+    if (pointers.size > 1) wasMultiTouch = true;
     if (pointers.size === 2) {
       endDrag();
       pinch = getTwoPointers();
@@ -95,6 +108,7 @@ export const listenToGestures = (stage: HTMLElement, hasStory: () => boolean): (
     if (!point) return;
     point.x = event.clientX;
     point.y = event.clientY;
+    point.moved = Math.max(point.moved, Math.hypot(point.x - point.start.x, point.y - point.start.y));
     if (pinch && pointers.size === 2) {
       const now = getTwoPointers();
       viewport.zoomTo(viewport.getZoom() * (now.distance / pinch.distance), getRelative(now.middle, getPaneAt(stage, now.middle)));
@@ -112,36 +126,79 @@ export const listenToGestures = (stage: HTMLElement, hasStory: () => boolean): (
     }
   };
 
+  /** A touch that went down and up in place, quickly, alone: half of a double tap. */
+  const isTap = (event: PointerEvent, was: Pointer | undefined): was is Pointer =>
+    event.type === 'pointerup' &&
+    event.pointerType === 'touch' &&
+    !!was &&
+    !wasMultiTouch &&
+    was.moved < TAP_PX &&
+    performance.now() - was.time < TAP_MS &&
+    hasStory() &&
+    !isOnDivider(event.target);
+
   const handlePointerEnd = (event: PointerEvent): void => {
     const was = pointers.get(event.pointerId);
     pointers.delete(event.pointerId);
+    // NOTE: a double tap, because touch screens send no dblclick.
+    const tap = isTap(event, was) ? was : null;
+    if (!pointers.size) {
+      stage.classList.remove('touching');
+      wasMultiTouch = false;
+    }
     if (pinch) {
-      pinch = null;
-      // NOTE: go on as a pan with the finger that is left.
+      // NOTE: go on as a pan with the finger that is left, or as a pinch with the two that are.
+      pinch = pointers.size === 2 ? getTwoPointers() : null;
       if (pointers.size === 1) startPan();
       return;
     }
     endDrag();
-    if (!pointers.size) stage.classList.remove('touching');
-    // NOTE: a double tap, because touch screens send no dblclick.
-    const isTap = event.type === 'pointerup' && event.pointerType === 'touch' && !!was && hasStory() && !isOnDivider(event.target);
-    if (!isTap || !was) return;
+    if (!tap) {
+      if (event.pointerType === 'touch') lastTap = null;
+      return;
+    }
     const now = performance.now();
-    const isDouble = !!lastTap && now - lastTap.time < DOUBLE_TAP_MS && Math.hypot(was.x - lastTap.x, was.y - lastTap.y) < DOUBLE_TAP_PX;
-    lastTap = isDouble ? null : { ...was, time: now };
+    const isDouble = !!lastTap && now - lastTap.time < DOUBLE_TAP_MS && Math.hypot(tap.x - lastTap.x, tap.y - lastTap.y) < DOUBLE_TAP_PX;
+    lastTap = isDouble ? null : { x: tap.x, y: tap.y, time: now };
     if (isDouble) toggleZoomAt({ x: event.clientX, y: event.clientY });
   };
 
+  // NOTE: the wheel is the page's unless it zooms or moves the story: a story that fits, or one at its edge,
+  // lets the page around it scroll (the report embedded in another page, a phone's list).
   const handleWheel = (event: WheelEvent): void => {
     if (!hasStory()) return;
-    event.preventDefault();
     if (event.ctrlKey || event.metaKey) {
+      event.preventDefault();
       const pane = event.target instanceof Element ? event.target.closest('.pane') : null;
       const box = pane?.getBoundingClientRect() ?? getPaneBoxes(stage)[0];
       viewport.zoomTo(viewport.getZoom() * Math.exp(-event.deltaY * 0.01), getRelative({ x: event.clientX, y: event.clientY }, box));
     } else if (viewport.isPannable()) {
+      const from = viewport.getPosition();
       viewport.panBy({ x: -event.deltaX, y: -event.deltaY });
+      const to = viewport.getPosition();
+      if (to.x !== from.x || to.y !== from.y) event.preventDefault();
     }
+  };
+
+  // NOTE: Safari pinches on a trackpad with gesture events of its own (the scale since the pinch began), not
+  // with Ctrl and the wheel. iOS sends them for a pinch on the screen too, which the pointers already zoom.
+  let gestureFrom: number | null = null;
+  const handleGestureStart = (event: Event): void => {
+    if (!hasStory() || pointers.size) return;
+    event.preventDefault();
+    gestureFrom = viewport.getZoom();
+  };
+  const handleGestureChange = (event: Event): void => {
+    if (gestureFrom == null) return;
+    event.preventDefault();
+    const { scale, clientX, clientY } = event as SafariGestureEvent;
+    const point = { x: clientX, y: clientY };
+    viewport.zoomTo(gestureFrom * scale, getRelative(point, getPaneAt(stage, point)));
+  };
+  const handleGestureEnd = (event: Event): void => {
+    if (gestureFrom == null) return;
+    event.preventDefault();
+    gestureFrom = null;
   };
 
   const handleDoubleClick = (event: MouseEvent): void => {
@@ -167,6 +224,8 @@ export const listenToGestures = (stage: HTMLElement, hasStory: () => boolean): (
     viewport.panBy({ x: direction.x * step.x, y: direction.y * step.y });
   };
 
+  const handleAnyPointer = (event: PointerEvent): void => viewport.notePointer(event.pointerType);
+
   const listeners = [
     ['pointerdown', handlePointerDown],
     ['pointermove', handlePointerMove],
@@ -174,11 +233,20 @@ export const listenToGestures = (stage: HTMLElement, hasStory: () => boolean): (
     ['pointercancel', handlePointerEnd],
     ['dblclick', handleDoubleClick],
     ['keydown', handleKeyDown],
+    ['gesturestart', handleGestureStart],
+    ['gesturechange', handleGestureChange],
+    ['gestureend', handleGestureEnd],
   ] as const;
   listeners.forEach(([type, listener]) => stage.addEventListener(type, listener as EventListener));
   stage.addEventListener('wheel', handleWheel, { passive: false });
+  // NOTE: on the whole page, before anything handles it: which pointer is in use.
+  const doc = stage.ownerDocument;
+  doc.addEventListener('pointerdown', handleAnyPointer, true);
+  doc.addEventListener('pointermove', handleAnyPointer, true);
   return () => {
     listeners.forEach(([type, listener]) => stage.removeEventListener(type, listener as EventListener));
     stage.removeEventListener('wheel', handleWheel);
+    doc.removeEventListener('pointerdown', handleAnyPointer, true);
+    doc.removeEventListener('pointermove', handleAnyPointer, true);
   };
 };

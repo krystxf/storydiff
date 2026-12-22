@@ -8,12 +8,12 @@ import {
   formatApproval,
   getCurrent,
   getModel,
+  hasBeforeToShow,
+  hideBefore,
   setOpacity,
-  setShowingBefore,
+  showBefore,
   type ViewerState,
 } from '../../../stores/viewer.ts';
-
-const MODES_WITH_BEFORE = ['1up', 'swipe', 'overlay'] as const;
 
 const selectFoot = (state: ViewerState) => {
   const item = getCurrent(state);
@@ -22,7 +22,7 @@ const selectFoot = (state: ViewerState) => {
     item,
     opacity: state.opacity,
     hasBlend: !!item && state.mode === 'overlay',
-    hasBlink: !!item && (MODES_WITH_BEFORE as readonly string[]).includes(state.mode),
+    hasBlink: hasBeforeToShow(state),
     // NOTE: approving by comment is for CI; a review decides in the page.
     hasApprove: !!item && isChanged && getModel().meta.approvals && !state.review,
     isShowingBefore: state.isShowingBefore,
@@ -37,8 +37,6 @@ export const selectHasFoot = (state: ViewerState): boolean => {
 };
 
 const handleOpacity = (event: ChangeEvent<HTMLInputElement>): void => setOpacity(Number(event.target.value));
-const showBefore = (): void => setShowingBefore(true);
-const hideBefore = (): void => setShowingBefore(false);
 const handleBlinkKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
   if (event.key === ' ' || event.key === 'Enter') showBefore();
 };

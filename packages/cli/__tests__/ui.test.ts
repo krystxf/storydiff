@@ -65,6 +65,17 @@ describe('packages/ui', () => {
     assert.deepEqual(await pageShapes(html), shapes);
   });
 
+  it('points to the licences of the code it bundles, in every report', () => {
+    const html = emptyReport(path.join(root, 'src', 'html-report.ts'));
+    assert.match(html, /<script>\n\/\*! storydiff report viewer\. [^*]*see THIRD-PARTY-NOTICES\.txt \*\//);
+    const notices = fs.readFileSync(path.join(root, 'viewer', 'THIRD-PARTY-NOTICES.txt'), 'utf8');
+    for (const name of ['react', 'react-dom', 'scheduler', '@radix-ui/react-dialog', 'cmdk', 'clsx', 'tailwind-merge', 'tailwindcss']) {
+      assert.match(notices, new RegExp(`^- ${name.replace('/', '\\/')} \\d+\\.\\d+\\.\\d+ \\(MIT\\)$`, 'm'), name);
+    }
+    assert.match(notices, /^Copyright \(c\) Meta Platforms, Inc\. and affiliates\.$/m);
+    assert.doesNotMatch(notices, /\/Users\/|\/home\/|[A-Z]:\\/, 'no paths of the machine that built it');
+  });
+
   it('is in the npm package under dist/viewer', async () => {
     const { files, html } = withBuildLock(() => {
       const built = spawnSync('npm', ['run', 'build'], { cwd: root, encoding: 'utf8' });
@@ -76,7 +87,9 @@ describe('packages/ui', () => {
       const entry = (Array.isArray(listing) ? listing[0] : Object.values(listing as object)[0]) as { files: { path: string }[] };
       return { files: entry.files.map((f) => f.path), html: emptyReport(path.join(root, 'dist', 'html-report.js')) };
     });
-    for (const f of ['report.html', 'viewer.css', 'viewer.js']) assert.ok(files.includes(`dist/viewer/${f}`), `dist/viewer/${f}`);
+    for (const f of ['report.html', 'viewer.css', 'viewer.js', 'THIRD-PARTY-NOTICES.txt']) {
+      assert.ok(files.includes(`dist/viewer/${f}`), `dist/viewer/${f}`);
+    }
     assert.ok(files.includes('dist/report-page.js'));
     // The viewer is built in: the package needs no React, and no workspace package, of its own.
     const { dependencies = {} } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')) as {

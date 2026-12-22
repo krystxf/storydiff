@@ -53,6 +53,11 @@
     overflow: hidden;
     overscroll-behavior: none;
   }
+  /* In another page (the website's sample): a scroll that reaches an end of the report goes on to that page. */
+  html.embedded,
+  html.embedded body {
+    overscroll-behavior: auto;
+  }
   body {
     margin: 0;
     color: var(--on-surface);
@@ -794,14 +799,16 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  .icon-button:hover:not(:disabled) {
+  .icon-button:hover:not(:disabled, [aria-disabled="true"]) {
     border-radius: 22px;
     background: var(--surface-highest);
   }
-  .icon-button:active:not(:disabled) {
+  .icon-button:active:not(:disabled, [aria-disabled="true"]) {
     border-radius: 8px;
   }
-  .icon-button:disabled {
+  /* aria-disabled: off, but it keeps the focus (a zoom button at its limit). */
+  .icon-button:disabled,
+  .icon-button[aria-disabled="true"] {
     opacity: 0.38;
     cursor: default;
   }
@@ -953,7 +960,7 @@
   .zoom .icon-button:last-child {
     border-radius: 8px 22px 22px 8px;
   }
-  .zoom .icon-button:active:not(:disabled) {
+  .zoom .icon-button:active:not(:disabled, [aria-disabled="true"]) {
     border-radius: 8px;
   }
   .zoom-value {
@@ -983,11 +990,13 @@
     margin: 0 16px;
     border-radius: 24px;
     overflow: hidden;
-    touch-action: none;
+    /* A finger that drags up or down scrolls the page around a story that cannot move; pinches and taps are the stage's. */
+    touch-action: pan-y;
     user-select: none;
   }
   .stage.pannable {
     cursor: grab;
+    touch-action: none;
   } /* only a zoomed-in story moves, and only up to its edges */
   .detail.no-foot .stage {
     margin-bottom: 16px;
@@ -1122,7 +1131,8 @@
     color-scheme: normal;
   }
   .stage.panning .canvas iframe,
-  .stage.touching .canvas iframe {
+  .stage.touching .canvas iframe,
+  .stage.touch-input .canvas iframe {
     pointer-events: none;
   }
   /* A hidden copy of a snapshot, read for what a live frame cannot tell (stage/snapshot.ts, readSnapshot). */
@@ -1666,12 +1676,12 @@
     pointer-events: none;
     background: transparent;
   }
-  .icon-button[aria-disabled="true"] {
+  .diff-controls .icon-button[aria-disabled="true"] {
     opacity: 0.5;
     cursor: default;
   }
-  .icon-button[aria-disabled="true"]:hover,
-  .icon-button[aria-disabled="true"]:active {
+  .diff-controls .icon-button[aria-disabled="true"]:hover,
+  .diff-controls .icon-button[aria-disabled="true"]:active {
     border-radius: 14px;
     background: var(--surface-high);
   } /* off, but it still shows its tooltip */

@@ -6,7 +6,8 @@ import { viewport } from '../../../stores/viewport.ts';
 const handleZoomOut = (): void => viewport.stepZoom(-1);
 const handleZoomIn = (): void => viewport.stepZoom(1);
 
-/** Zoom out, the zoom (a click goes to actual size), zoom in. */
+/** Zoom out, the zoom (a click goes to actual size), zoom in. A button at its limit is aria-disabled: a disabled
+ *  one would drop the focus, to the page, as the last press reached the limit. */
 export const ZoomControls = () => {
   const zoom = useSyncExternalStore(viewport.subscribe, viewport.getSnapshot);
   return (
@@ -17,7 +18,7 @@ export const ZoomControls = () => {
           className="icon-button"
           id="zoom-out"
           aria-label="Zoom out"
-          disabled={!zoom.canZoomOut}
+          aria-disabled={zoom.canZoomOut ? undefined : 'true'}
           onClick={handleZoomOut}
         >
           <MinusIcon />
@@ -35,7 +36,14 @@ export const ZoomControls = () => {
         </button>
       </Tip>
       <Tip tip="Zoom in" shortcut="zoomIn">
-        <button type="button" className="icon-button" id="zoom-in" aria-label="Zoom in" disabled={!zoom.canZoomIn} onClick={handleZoomIn}>
+        <button
+          type="button"
+          className="icon-button"
+          id="zoom-in"
+          aria-label="Zoom in"
+          aria-disabled={zoom.canZoomIn ? undefined : 'true'}
+          onClick={handleZoomIn}
+        >
           <PlusIcon />
         </button>
       </Tip>

@@ -18,6 +18,10 @@ the wordmark font. The output has no hashes or timestamps: the copy in `packages
 committed (the GitHub Action runs the CLI from source, with no build step), and CI checks that it is
 what the source builds. Commit it with every change here.
 
+The build also writes `THIRD-PARTY-NOTICES.txt` next to them: the licence of each package bundled in
+the script or the stylesheet (React, Radix, cmdk, Tailwind CSS and the rest), which `viewer.js`
+points to in its first line. The CLI's build copies the folder whole, so the npm package ships it.
+
 The report's data types are `packages/cli/src/report-data.ts`, shared with the CLI that writes them.
 
 ## Dev loop

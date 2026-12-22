@@ -1,7 +1,7 @@
 // What the command menu offers, given the page's state: filters, compare modes and layers, the view,
 // the review, the seed colors, and the stories. The order is the menu's.
 import { capitalize, formatNumber, formatStoryName } from '../../../lib/format.ts';
-import { STATUSES, STATUS_LABEL, getToReview, getVariants } from '../../../lib/model.ts';
+import { STATUSES, STATUS_LABEL, countStoriesOf, getToReview, getVariants } from '../../../lib/model.ts';
 import { getShortcutHint, type ShortcutId } from '../../../lib/shortcuts.ts';
 import {
   MODES,
@@ -39,14 +39,14 @@ import type { Command } from './commandSearch.ts';
 const MODE_SHORTCUTS = ['mode2up', 'mode1up', 'modeSwipe', 'modeOverlay'] as const satisfies readonly ShortcutId[];
 
 const getFilterCommands = (): Command[] => {
-  const { items, withIssues, count } = getModel();
+  const { withIssues, count, storyCount } = getModel();
   return [
     {
       id: 'show:all',
       group: 'Show',
       label: 'All stories',
       run: () => setFilter('all'),
-      hint: formatNumber(items.length),
+      hint: formatNumber(storyCount),
       keywords: 'filter everything reset',
     },
     ...(withIssues.length
@@ -56,7 +56,7 @@ const getFilterCommands = (): Command[] => {
             group: 'Show',
             label: 'Stories with accessibility issues',
             run: () => setFilter('a11y'),
-            hint: formatNumber(withIssues.length),
+            hint: formatNumber(countStoriesOf(withIssues)),
             keywords: 'filter a11y axe violations',
           } as const,
         ]
