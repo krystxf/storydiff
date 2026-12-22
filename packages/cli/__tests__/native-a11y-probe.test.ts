@@ -130,6 +130,22 @@ describe('native-a11y probe: the fiber walk', () => {
     assert.equal(t.mixedColors, undefined);
   });
 
+  it("checks text at React Native's default 14 pt when no style sets a size, and at its smallest span", async () => {
+    const sizes = async (story: Node) => (await elementsOf(story)).map((e) => e.kind === 'text' && e.fontSize);
+    assert.deepEqual(await sizes(h('RCTView', { style: { fontSize: 30 } }, h('RCTText', {}, 'Plain'))), [14]);
+    assert.deepEqual(await sizes(h('RCTText', { style: { fontSize: 18 } }, 'Big ', h('RCTVirtualText', {}, 'inherits'))), [18]);
+    assert.deepEqual(
+      await sizes(h('RCTText', { style: { fontSize: 18 } }, 'Big ', h('RCTVirtualText', { style: { fontSize: 11 } }, 'fine print'))),
+      [11],
+    );
+    assert.deepEqual(await sizes(h('RCTText', {}, 'Body ', h('RCTVirtualText', { style: { fontSize: 30 } }, 'shout'))), [14]);
+    assert.deepEqual(
+      await sizes(h('RCTText', { style: { fontSize: 18 } }, 'Big', h('RCTVirtualText', { style: { fontSize: 8 } }))),
+      [18],
+      'an empty span',
+    );
+  });
+
   it('notes nested spans with colors of their own, and multiplies opacity down the tree', async () => {
     const [t] = await elementsOf(
       h(

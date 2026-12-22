@@ -268,7 +268,7 @@ export async function collect(instance: any, storyId: string, platform: string):
             kind: 'text',
             text: textBelow(f.child).join(''),
             color: colorValue(style.color),
-            fontSize: typeof style.fontSize === 'number' ? style.fontSize : undefined,
+            fontSize: fontSizeOf(style, f.child),
             fontWeight: style.fontWeight != null ? String(style.fontWeight) : undefined,
             backgroundColor: next.background, // its own, else the nearest ancestor's
             mixedColors: hasNestedColor(f.child) || undefined,
@@ -324,6 +324,31 @@ function rootHostOf(fiber: Fiber | null): Fiber | null {
     if (f.tag === HOST_COMPONENT) return f;
   }
   return null;
+}
+
+/** React Native's text size when no style sets one (TextAttributes::defaultTextAttributes). */
+const DEFAULT_FONT_SIZE = 14;
+
+/**
+ * The size a top-level Text is checked at: its own, else React Native's default (a Text does not
+ * inherit from a View), or a nested span's when that is smaller (spans inherit the parent's size
+ * unless they set one), since the smallest text sets the contrast threshold.
+ */
+function fontSizeOf(style: Style, children: Fiber | null): number {
+  let size = typeof style.fontSize === 'number' ? style.fontSize : DEFAULT_FONT_SIZE;
+  const walk = (fiber: Fiber | null) => {
+    for (let f = fiber; f; f = f.sibling) {
+      if (f.tag !== HOST_COMPONENT) {
+        walk(f.child);
+        continue;
+      }
+      const nested = flatten(f.memoizedProps?.style).fontSize;
+      if (typeof nested === 'number' && textBelow(f.child).join('').trim()) size = Math.min(size, nested);
+      walk(f.child);
+    }
+  };
+  walk(children);
+  return size;
 }
 
 function hasNestedColor(fiber: Fiber | null): boolean {
