@@ -210,13 +210,18 @@ export default defineConfig(
 
   // ---- browser code: the report viewer, the shared components and the fixture Storybook ----
   {
-    files: ['packages/viewer/src/**', 'packages/ui/react/**', 'packages/cli/__tests__/react/src/**'],
+    files: ['packages/viewer/src/**', 'packages/ui/react/**', 'apps/storybook/.storybook/**', 'packages/cli/__tests__/react/src/**'],
     languageOptions: { globals: globals.browser },
   },
 
   // ---- React: the report viewer (packages/viewer), the shared components (packages/ui/react) and the fixture Storybook ----
   {
-    files: ['packages/viewer/**/*.{ts,tsx}', 'packages/ui/react/**/*.{ts,tsx}', 'packages/cli/__tests__/react/**/*.{ts,tsx}'],
+    files: [
+      'packages/viewer/**/*.{ts,tsx}',
+      'packages/ui/react/**/*.{ts,tsx}',
+      'apps/storybook/**/*.{ts,tsx}',
+      'packages/cli/__tests__/react/**/*.{ts,tsx}',
+    ],
     extends: [eslintReact.configs['recommended-typescript'], reactHooks.configs.flat.recommended],
     rules: {
       // Each hooks rule once: from eslint-plugin-react-hooks (the React team's), not again here.

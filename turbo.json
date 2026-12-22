@@ -82,6 +82,13 @@
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/README.md", "$TURBO_ROOT$/actions/*/README.md", "$TURBO_ROOT$/packages/ui/**"],
       "outputs": ["dist/**", ".astro/**"]
     },
+    "@storydiff/storybook#typecheck": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/typescript-config/*.json", "$TURBO_ROOT$/packages/ui/**"]
+    },
+    "@storydiff/storybook#build": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/typescript-config/*.json", "$TURBO_ROOT$/packages/ui/**"],
+      "outputs": ["storybook-static/**"]
+    },
     "demo": {
       "dependsOn": ["@storydiff/viewer#build"],
       "inputs": [
