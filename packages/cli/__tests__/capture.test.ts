@@ -2,10 +2,13 @@
 //
 //   npm test        (needs Chromium: npx playwright install chromium)
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { describe, it } from 'node:test';
 import { readJson, readPng, safeId, storyKey, type ManifestEntry, type Report } from '../src/lib.ts';
-import { buildStorybook, ok, script, tempDir, type FixtureStory } from './helpers.ts';
+import { buildStorybook, ok, root, script, tempDir, type FixtureStory } from './helpers.ts';
 
 const tmp = tempDir('storydiff-capture-');
 const manifestOf = (dir: string): ManifestEntry[] => readJson<ManifestEntry[]>(path.join(dir, 'manifest.json'));
@@ -232,5 +235,27 @@ describe('a story that draws outside the box of its root', () => {
       const first = (png.width * at[1] * 2 + at[0] * 2) * 4;
       assert.deepEqual([...png.data.subarray(first, first + 3)], [255, 0, 0], name);
     }
+  });
+});
+
+describe('a capture that is stopped', () => {
+  it('ends without an error for each story that is left', async () => {
+    const dir = path.join(tmp, 'stopped');
+    const box = { title: 'Box', width: 100, height: 20, color: '#0000ff' };
+    buildStorybook(
+      dir,
+      Array.from({ length: 60 }, (_, n) => ({ ...box, id: `box--${n}`, name: `Box ${n}` })),
+    );
+    const shots = path.join(dir, 'shots');
+    const args = [path.join(root, 'src', 'capture.ts'), '--static', path.join(dir, 'storybook-static'), '--out', shots];
+    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', ...args]);
+    let output = '';
+    for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk: Buffer) => (output += chunk.toString()));
+    const exited = new Promise<number | null>((resolve) => child.on('close', resolve));
+    while (child.exitCode === null && !(fs.existsSync(shots) && fs.readdirSync(shots).some((f) => f.endsWith('.png')))) await sleep(20);
+    child.kill('SIGINT');
+    assert.equal(await exited, 130, output);
+    assert.equal(output, '');
+    assert.ok(!fs.existsSync(path.join(shots, 'manifest.json')));
   });
 });

@@ -489,7 +489,23 @@ ensureDir(outDir);
 const stories = listStories(staticDir);
 const server = await serveStatic(staticDir);
 const { port } = server.address() as AddressInfo;
-const browser = await chromium.launch();
+// Ctrl+C is handled here: Playwright would close the browser and leave the rest of the stories to
+// fail one by one, with an error each.
+const browser = await chromium.launch({ handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false });
+let isStopping = false;
+for (const [signal, code] of [
+  ['SIGINT', 130],
+  ['SIGTERM', 143],
+  ['SIGHUP', 129],
+] as const) {
+  process.on(signal, () => {
+    if (isStopping) return;
+    isStopping = true;
+    const exit = (): never => process.exit(code);
+    browser.close().then(exit, exit);
+    setTimeout(exit, 2000);
+  });
+}
 
 const tasks: { story: (typeof stories)[number]; theme: string }[] = [];
 for (const story of stories) for (const theme of themes) tasks.push({ story, theme });
@@ -555,17 +571,20 @@ async function worker(): Promise<void> {
           fs.writeFileSync(path.join(outDir!, entry.snapshot), json);
         }
       } catch (e) {
+        if (isStopping) return;
         console.warn(`  ! ${story.id} [${theme}]: no snapshot: ${(e as Error).message}`);
       }
       if (a11yOn) {
         try {
           entry.a11y = await checkA11y(page);
         } catch (e) {
+          if (isStopping) return;
           console.warn(`  ! ${story.id} [${theme}]: accessibility not checked: ${(e as Error).message}`);
         }
       }
       manifest.push(entry);
     } catch (e) {
+      if (isStopping) return;
       console.error(`  ✗ ${story.id} [${theme}]: ${(e as Error).message}`);
       manifest.push({ id: story.id, title: story.title, name: story.name, theme, file: null, error: (e as Error).message });
     }
@@ -573,7 +592,11 @@ async function worker(): Promise<void> {
   await ctx.close();
 }
 
-await Promise.all(Array.from({ length: Math.min(concurrency, tasks.length) || 1 }, worker));
+const workers = Array.from({ length: Math.min(concurrency, tasks.length) || 1 }, worker);
+await Promise.all(workers).catch((e: unknown) => {
+  if (!isStopping) throw e;
+});
+if (isStopping) await new Promise(() => {}); // until the browser is closed: the signal's handler exits
 fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
 await browser.close();
 server.close();
