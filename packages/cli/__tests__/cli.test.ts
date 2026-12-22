@@ -285,6 +285,41 @@ describe('a story that cannot be captured', () => {
   });
 });
 
+describe('a repository that has no base to compare with', () => {
+  const cli = (repo: string, ...args: string[]): Result => {
+    const r = script('cli.ts', [...args, '--build-command', 'node build.ts', '--no-open', '--no-a11y'], repo);
+    assert.equal(r.status, 1, r.stdout);
+    return r;
+  };
+
+  it('is told that it has no commits', () => {
+    const repo = path.join(tmp, 'no-commits');
+    fs.mkdirSync(repo);
+    gitIn(repo)('init', '-q');
+    assert.match(cli(repo).stderr, /This repository has no commits yet/);
+  });
+
+  it('is told how to get the rest of a shallow clone', () => {
+    const repo = path.join(tmp, 'deep');
+    fixtureRepo(repo, repo);
+    gitIn(repo)('commit', '-q', '--allow-empty', '-m', 'second');
+    const shallow = path.join(tmp, 'shallow');
+    gitIn(tmp)('clone', '-q', '--depth', '1', `file://${repo}`, shallow);
+    assert.match(cli(shallow, 'HEAD~1').stderr, /Unknown branch or ref: HEAD~1\nThis is a shallow clone.*git fetch --unshallow/);
+    assert.doesNotMatch(cli(repo, 'HEAD~9').stderr, /shallow/);
+  });
+
+  it("is told git's reason when the base cannot be checked out", () => {
+    const repo = path.join(tmp, 'hook');
+    fixtureRepo(repo, repo);
+    const hook = path.join(repo, '.git', 'hooks', 'post-checkout');
+    fs.mkdirSync(path.dirname(hook), { recursive: true });
+    fs.writeFileSync(hook, '#!/bin/sh\necho "the hook says no" >&2\nexit 1\n', { mode: 0o755 });
+    assert.match(cli(repo, 'HEAD').stderr, /git worktree add failed\.\n[^]*the hook says no/);
+    assert.equal(gitIn(repo)('worktree', 'list').stdout.trim().split('\n').length, 1);
+  });
+});
+
 describe('a small change of color', () => {
   it('is found with the default threshold', () => {
     const repo = path.join(tmp, 'color-repo');

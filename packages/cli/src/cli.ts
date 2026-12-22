@@ -366,11 +366,17 @@ if (args['clear-approvals']) {
 }
 const prefix = git(['rev-parse', '--show-prefix']) ?? ''; // cwd relative to the repo root
 const commit = (ref: string): string | null => git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
+if (commit('HEAD') === null) fail('This repository has no commits yet, so there is nothing to compare with. Commit your work first.');
+/** Why a commit is not here, in a clone that has only the newest ones (what CI makes by default). */
+const shallowHint =
+  git(['rev-parse', '--is-shallow-repository']) === 'true'
+    ? '\nThis is a shallow clone, which lacks older commits. Get them with "git fetch --unshallow" (in actions/checkout: fetch-depth: 0).'
+    : '';
 const wanted = options.ref;
 let baseLabel: string;
 if (wanted) {
   // A branch that only exists on the remote works by its short name too.
-  baseLabel = [wanted, `origin/${wanted}`].find((r) => commit(r) !== null) ?? fail(`Unknown branch or ref: ${wanted}`);
+  baseLabel = [wanted, `origin/${wanted}`].find((r) => commit(r) !== null) ?? fail(`Unknown branch or ref: ${wanted}${shallowHint}`);
 } else {
   const candidates = [
     git(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']),
@@ -379,11 +385,11 @@ if (wanted) {
     'main',
     'master',
   ].filter((r): r is string => !!r && commit(r) !== null);
-  baseLabel = candidates[0] ?? fail('Cannot find the default branch. Pass it: storydiff <branch>');
+  baseLabel = candidates[0] ?? fail(`Cannot find the default branch. Pass it: storydiff <branch>${shallowHint}`);
 }
 // Compare with where this branch forked off, like a pull request does. For a commit that is
 // already an ancestor (a tag, HEAD~3) this is that commit itself.
-const baseSha = git(['merge-base', 'HEAD', baseLabel]) ?? fail(`No common ancestor with ${baseLabel}.`);
+const baseSha = git(['merge-base', 'HEAD', baseLabel]) ?? fail(`No common ancestor with ${baseLabel}.${shallowHint}`);
 const shortBase = baseSha.slice(0, 7);
 
 const lastHead = path.join(work, 'head');
@@ -424,7 +430,8 @@ async function withBaseTree(use: (treeCwd: string) => void | Promise<void>): Pro
   cleanups.push(remove);
   try {
     step(`Checking out ${baseLabel} (${shortBase}) into a temporary worktree`);
-    if (git(['worktree', 'add', '--detach', '--force', tree, baseSha]) === null) fail('git worktree add failed.');
+    const added = spawnSync('git', ['worktree', 'add', '--detach', '--force', tree, baseSha], { encoding: 'utf8' });
+    if (added.status !== 0) fail(`The base could not be checked out: git worktree add failed.\n${added.stderr.trim()}`);
     try {
       const filled = checkOutSubmodules({ repo: repoRoot, tree, sha: baseSha });
       if (filled.length) console.log(`Submodules at ${shortBase}: ${filled.join(', ')}`);
