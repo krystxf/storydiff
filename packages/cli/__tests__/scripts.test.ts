@@ -71,7 +71,7 @@ describe('the GitHub Actions', () => {
     for (const file of files) {
       const uses = [...fs.readFileSync(path.join(repo, file), 'utf8').matchAll(/^\s*(?:- )?uses: (.+)$/gm)].map((m) => m[1]);
       assert.ok(uses.length > 0, file);
-      for (const action of uses) assert.match(action, /^[\w-]+\/[\w./-]+@[0-9a-f]{40} # v\d+(?:\.\d+)*$/, file);
+      for (const action of uses) assert.match(action, /^[\w-]+\/[\w./-]+@[0-9a-f]{40} # v\d+(\.\d+)*$/, file);
     }
   });
 
