@@ -31,7 +31,7 @@ inputs:
     description: 'User token (PAT or OAuth) with repository push access; Actions GITHUB_TOKEN is unsupported for uploads.'
     required: true
   github-token:
-    description: 'Token with pull-requests:write, statuses:write, actions:read.'
+    description: 'Token with pull-requests:write, statuses:write, actions:read. It also reads whether the author of an approval has write access to the repository.'
     default: ${{ github.token }}
 
 runs:

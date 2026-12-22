@@ -411,7 +411,7 @@ reasons are printed where the agent or you can read them. Skip a hook once with 
 
 ## Approving / revoking
 
-Comment on the PR (owner/member/collaborator only), one line per item. To approve every story of a component, give its title:
+Comment on the PR, one line per item. To approve every story of a component, give its title:
 
 ```text
 approve changes UI/Button
@@ -423,7 +423,32 @@ To approve one story, give its title and name, with `›` (or `>`) between them:
 approve changes UI/Button › Default
 ```
 
-Deleting (or editing out) an approval comment **revokes** it. Added/removed stories never block.
+> **On main, coming in v3.** The rules below are those of `main`. In `@v2`, repository owners,
+> organization members and collaborators can approve whatever their access is, an approval also
+> covers later changes of the story, and a line with a `# note` approves nothing.
+
+- **Who can approve:** people with write access to the repository (write, maintain or admin).
+  Comments of anyone else, and of bots, are ignored.
+- **What an approval covers:** the stories it names, in every theme, as the report shows them when the
+  comment is written. It keeps counting after a push that leaves their screenshots as they are. A
+  story that changes again needs a new approval, also when it changes back to how it looked before.
+- **Revoking:** delete the comment, or edit the line out. A comment counts from its last edit, so
+  editing one approves what the report shows at that time.
+- **Notes:** a `#` after two or more spaces, or a tab, starts a note. After a single space it belongs
+  to the title, as in `Pages/Issue #12`. Lines in a code block or a quote do not count.
+
+  ```text
+  approve changes UI/Button    # checked with design
+  ```
+
+- **The report must come from the same workflow file:** an approval comment is checked against the
+  report that a `pull_request` run of that file made for the pull request's latest commit. Keep both
+  triggers in one file. When there is no such report, run the workflow again.
+- **Pull requests from forks:** a fork's run uses the fork's own code and workflow, so its
+  screenshots show what its author chose to show. The comment warns about it: read the code before
+  you approve, and do not rely on the `storydiff` status alone.
+
+Added and removed stories never block.
 
 ## Accessibility
 
@@ -515,10 +540,16 @@ their addresses gain `actions/`. Change the `uses:` lines of your workflows:
 
 `@v2` keeps working on the old layout: the `v2` tags stay on the commits where the actions were
 at `ios/`, `android/` and `react-native/`, so existing workflows run as they did, without the
-changes of v3. Inputs, statuses, artifacts and approval comments carry over to v3, which adds:
+changes of v3. Inputs, statuses and artifacts carry over to v3, which adds:
 
 - the HTML report artifact of the web action, linked from its comment;
 - accessibility checks, with an `a11y` input, in the web and React Native actions.
+
+v3 is stricter about approvals (see [Approving / revoking](#approving--revoking)): they need write
+access and cover only the look they were written for. The comments are written the same way, but
+**approvals on pull requests that are open while you upgrade must be given again**: push to each of
+them (re-running an old run would use the old workflow file), then comment once the new report is
+there.
 
 The web action (`krystxf/storydiff`), the Swift package's URL and the JitPack coordinates do not
 change. To get v3 of the Swift package, allow 3.x in its dependency rule (Xcode's "Up to Next
