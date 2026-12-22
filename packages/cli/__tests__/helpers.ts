@@ -42,6 +42,7 @@ export type FixtureStory = {
   broken?: boolean;
   portal?: string;
   throws?: string;
+  polls?: boolean;
 };
 
 // The components on the base branch…

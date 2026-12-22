@@ -116,6 +116,16 @@ describe('a story that cannot be captured', () => {
   });
 });
 
+describe('a story whose network is never quiet', () => {
+  it('is captured once it stands still', () => {
+    const dir = path.join(tmp, 'polling');
+    buildStorybook(dir, [{ id: 'chart--live', title: 'Chart', name: 'Live', width: 100, height: 20, color: '#ff0000', polls: true }]);
+    const shots = path.join(dir, 'shots');
+    ok(script('capture.ts', ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--themes', 'light', '--no-a11y'], dir));
+    assert.deepEqual(corner(path.join(shots, 'chart--live__light.png')), [255, 0, 0]);
+  });
+});
+
 describe('a story that renders outside its root', () => {
   const dir = path.join(tmp, 'portal');
   // A box in the root, and a dialog portalled to the body below it; the head recolors the dialog only.

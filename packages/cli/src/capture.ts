@@ -10,7 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
-import { chromium } from 'playwright';
+import { chromium, errors, type Page } from 'playwright';
 import { AxeBuilder } from '@axe-core/playwright';
 import {
   listStories,
@@ -79,7 +79,7 @@ function storyArea(): StoryArea {
 /** Runs inside the story page: whether Storybook says the story finished rendering (its play function included). */
 function storyRendered(): boolean {
   const preview = (window as { __STORYBOOK_PREVIEW__?: { currentRender?: { phase?: string } } }).__STORYBOOK_PREVIEW__;
-  if (!preview) return true; // not a Storybook build that has it: the other waits are all there is
+  if (!preview) return document.readyState === 'complete'; // not a Storybook build that has it: the other waits are all there is
   const phase = preview.currentRender?.phase;
   return !!phase && ['completed', 'afterEach', 'finished', 'errored', 'aborted'].includes(phase);
 }
@@ -273,13 +273,78 @@ async function snapshotStory({ portals, area }: StoryArea): Promise<Snapshot> {
   };
 }
 
+// How long a story may take, in ms.
+const PAGE_TIMEOUT = 30_000; // its HTML and scripts
+const RENDER_TIMEOUT = 15_000; // Storybook's root, and then its word that the story rendered
+const NETWORK_TIMEOUT = 5_000; // after that, until nothing was loading for half a second
+const IMAGES_TIMEOUT = 25_000; // the images of a story whose network is never quiet
+
+/** What the page still loads, once its images and its own files are what counts; null when that is nothing. */
+function stillLoading(): string | null {
+  const image = Array.from(document.images).find((img) => !img.complete && img.loading !== 'lazy');
+  if (image) return `the image ${image.currentSrc || image.src}`;
+  return document.readyState === 'complete' ? null : 'the page';
+}
+
+const isInTime = (ready: Promise<unknown>): Promise<boolean> =>
+  ready.then(
+    () => true,
+    () => false,
+  );
+
+/** Wait until the story's images are there. */
+async function imagesLoaded(page: Page): Promise<void> {
+  const deadline = Date.now() + IMAGES_TIMEOUT;
+  for (;;) {
+    const what = await page.evaluate(stillLoading);
+    if (!what) return;
+    if (Date.now() > deadline) throw new Error(`Waited ${(NETWORK_TIMEOUT + IMAGES_TIMEOUT) / 1000} seconds for ${what} to load`);
+    await page.waitForTimeout(100);
+  }
+}
+
+/** Wait for `ready`, and name what was waited for when it takes too long (Playwright's own message is about its call). */
+async function waitFor(what: string, ms: number, ready: Promise<unknown>): Promise<void> {
+  try {
+    await ready;
+  } catch (e) {
+    throw e instanceof errors.TimeoutError ? new Error(`Waited ${ms / 1000} seconds for ${what}`, { cause: e }) : e;
+  }
+}
+
+/**
+ * Open a story and wait until it stands still. A quiet network is the best sign of that, but one
+ * that polls or keeps a connection open never has it: after a while its images decide.
+ */
+async function settle(page: Page, url: string): Promise<void> {
+  await waitFor("the story's page", PAGE_TIMEOUT, page.goto(url, { waitUntil: 'domcontentloaded', timeout: PAGE_TIMEOUT }));
+  await waitFor(
+    "Storybook's root element (#storybook-root)",
+    RENDER_TIMEOUT,
+    page.waitForSelector('#storybook-root', { state: 'attached', timeout: RENDER_TIMEOUT }),
+  );
+  // Storybook's own signal, where the build has it; a story that never gives it is captured as it is.
+  const isRendered = await isInTime(page.waitForFunction(storyRendered, undefined, { timeout: RENDER_TIMEOUT }));
+  const isQuiet = await isInTime(page.waitForLoadState('networkidle', { timeout: NETWORK_TIMEOUT }));
+  // Kill animations/transitions and the blinking caret for stable pixels.
+  await page.addStyleTag({
+    content:
+      '*,*::before,*::after{animation:none!important;transition:none!important;animation-duration:0s!important;caret-color:transparent!important}',
+  });
+  // Again: what loaded in between can have rendered the story anew.
+  if (isRendered) await isInTime(page.waitForFunction(storyRendered, undefined, { timeout: RENDER_TIMEOUT }));
+  if (!isQuiet) await imagesLoaded(page);
+  await page.evaluate(() => document.fonts && document.fonts.ready).catch(() => {});
+  await page.waitForTimeout(150);
+}
+
 // The same setup as Storybook's a11y addon: the story's body without Storybook's own chrome,
 // the `region` rule off (a component rarely has landmarks), violations plus "needs review".
 const AXE_EXCLUDE = ['.sb-wrapper', '#storybook-docs', '#storybook-highlights-root'];
 const MAX_NODES_PER_RULE = 20;
 
 /** axe's results cut down to what the report shows. */
-async function checkA11y(page: import('playwright').Page): Promise<A11yResults> {
+async function checkA11y(page: Page): Promise<A11yResults> {
   const results = await new AxeBuilder({ page })
     .include('body')
     .exclude(AXE_EXCLUDE)
@@ -348,17 +413,7 @@ async function worker(): Promise<void> {
     const url = `http://127.0.0.1:${port}/iframe.html?id=${encodeURIComponent(story.id)}&viewMode=story&globals=theme:${theme}`;
     const file = `${safeId(story.id)}__${theme}.png`;
     try {
-      await page.goto(url, { waitUntil: 'networkidle', timeout: 30000 });
-      // Kill animations/transitions and the blinking caret for stable pixels.
-      await page.addStyleTag({
-        content:
-          '*,*::before,*::after{animation:none!important;transition:none!important;animation-duration:0s!important;caret-color:transparent!important}',
-      });
-      await page.waitForSelector('#storybook-root', { state: 'attached', timeout: 15000 });
-      // Storybook's own signal, where the build has it; a story that never gives it is captured as it is.
-      await page.waitForFunction(storyRendered, undefined, { timeout: 15000 }).catch(() => {});
-      await page.evaluate(() => document.fonts && document.fonts.ready).catch(() => {});
-      await page.waitForTimeout(150);
+      await settle(page, url);
       const failure = isErrorScreenFailure && (await page.evaluate(storyFailure));
       if (failure) throw new Error(failure);
 
