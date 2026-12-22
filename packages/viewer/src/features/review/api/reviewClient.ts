@@ -15,10 +15,11 @@ const applyState = (state: ReviewState): void => {
 
 const formatError = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/** Ask the CLI's server to change something. On failure the old state stays and the error is shown. */
-const sendDecision = async (endpoint: string, body: object = {}): Promise<void> => {
+/** Ask the CLI's server to change something, and apply its answer. Resolves to null, or to why it failed: the old
+ *  state stays then. */
+const sendDecision = async (endpoint: string, body: object = {}): Promise<string | null> => {
   const { review } = getModel().meta;
-  if (!review || viewerStore.get().review?.ended) return;
+  if (!review || viewerStore.get().review?.ended) return null;
   try {
     const response = await fetch(`${review.api}${endpoint}`, {
       method: 'POST',
@@ -28,8 +29,11 @@ const sendDecision = async (endpoint: string, body: object = {}): Promise<void> 
     const reply = (await response.json().catch(() => ({}))) as ReviewState & { error?: string };
     if (!response.ok) throw new Error(reply.error || `The server answered ${response.status}`);
     applyState(reply);
+    return null;
   } catch (error) {
-    applyReview({ error: viewerStore.get().review?.ended ? '' : `Could not save: ${formatError(error)}` });
+    if (viewerStore.get().review?.ended) return null;
+    // NOTE: a TypeError is fetch getting no answer; its own words differ from browser to browser.
+    return error instanceof TypeError ? 'The command that opened this report does not answer.' : formatError(error);
   }
 };
 
@@ -61,7 +65,7 @@ const RETRY_MS = [500, 1000, 2000, 5000] as const;
 export const startReview = (): (() => void) => {
   const { review } = getModel().meta;
   if (!review) return () => {};
-  setReviewSender((endpoint, body) => void sendDecision(endpoint, body));
+  setReviewSender(sendDecision);
   void loadState(review.api);
   let events: EventSource | null = null;
   let retries = 0;

@@ -10,6 +10,7 @@ import { startReview } from '../features/review/api/reviewClient.ts';
 import { ApproveAllDialog } from '../features/review/components/ApproveAllDialog.tsx';
 import { RejectDialog } from '../features/review/components/RejectDialog.tsx';
 import { ReviewEnd } from '../features/review/components/ReviewEnd.tsx';
+import { SaveFailure } from '../features/review/components/SaveFailure.tsx';
 import { SubmitDialog } from '../features/review/components/SubmitDialog.tsx';
 import { ShortcutsSheet } from '../features/shortcuts/components/ShortcutsSheet.tsx';
 import { Stage } from '../features/stage/components/Stage.tsx';
@@ -78,6 +79,7 @@ export const App = () => {
           onClick={handleDetailClick}
         >
           <div className="notices">
+            <SaveFailure />
             <CaptureNotice />
           </div>
           <StoryHeader />

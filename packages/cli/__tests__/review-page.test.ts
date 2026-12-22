@@ -5,6 +5,8 @@
 //   pnpm --filter storydiff-cli test
 //   (needs Chromium: cd packages/cli && pnpm exec playwright install chromium)
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
 import type { Page } from 'playwright';
 import { ok, reviewSession, tempDir } from './helpers.ts';
@@ -12,7 +14,7 @@ import { ok, reviewSession, tempDir } from './helpers.ts';
 const tmp = tempDir('storydiff-review-page-');
 
 describe('the page of storydiff --review', () => {
-  const { sync, start, text, openAt, setUp, tearDown } = reviewSession(tmp);
+  const { sync, start, approvalsFile, text, openKey, progress, openAt, setUp, tearDown } = reviewSession(tmp);
   let page: Page;
   let cli: Awaited<ReturnType<typeof start>>;
 
@@ -57,5 +59,37 @@ describe('the page of storydiff --review', () => {
     assert.equal(await text('#progress-text'), '0 of 5 decided: 0 approved, 0 rejected');
     await page.locator('#approve-all-yes').click();
     assert.equal(await cli.exited, 0);
+  });
+
+  it('stays on the story when its decision cannot be saved, says why in full, and tries again', async () => {
+    const folder = path.dirname(approvalsFile());
+    fs.mkdirSync(folder, { recursive: true });
+    const failure = page.locator('#save-failure');
+    fs.chmodSync(folder, 0o500);
+    try {
+      await page.keyboard.press('v');
+      await failure.waitFor();
+      const said = await failure.locator('p').innerText();
+      assert.ok(said.startsWith('UI/Button › Primary was not approved. The decision could not be saved: EACCES'), said);
+      assert.ok(said.includes(`${approvalsFile()}.`), said);
+      assert.ok(await failure.locator('p').evaluate((el) => el.scrollWidth <= el.clientWidth), 'the path wraps');
+      assert.equal(await openKey(), 'button--primary__dark', 'still on the story');
+      assert.equal(await text('#progress-text'), '0 of 5 decided: 0 approved, 0 rejected');
+      // A rejection keeps its reason for the next try.
+      await page.keyboard.press('r');
+      await page.keyboard.type('Too dark.');
+      await page.keyboard.press('Control+Enter');
+      await page.waitForFunction(() => document.querySelector('#save-failure p')?.textContent?.includes('was not rejected'));
+      assert.equal(await openKey(), 'button--primary__dark');
+    } finally {
+      fs.chmodSync(folder, 0o700);
+    }
+    await failure.getByRole('button', { name: 'Try again' }).click();
+    await progress('1 of 5 decided: 0 approved, 1 rejected');
+    await failure.waitFor({ state: 'detached' });
+    assert.equal(await openKey(), 'card--default__dark', 'saved: on to the next story');
+    await openAt(cli.url, 'button--primary__light');
+    await page.keyboard.press('r');
+    assert.equal(await page.locator('#reject-reason').inputValue(), 'Too dark.');
   });
 });

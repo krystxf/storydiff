@@ -534,6 +534,7 @@
     text-decoration: underline;
   }
   .progress-note.error {
+    overflow-wrap: anywhere;
     color: var(--danger);
   }
   .review-actions {

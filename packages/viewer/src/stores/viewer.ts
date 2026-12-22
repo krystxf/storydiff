@@ -46,13 +46,18 @@ const OLD_MODES: Readonly<Record<string, CompareMode>> = { side: '2up', diff: '2
 const isCompareMode = (value: string): value is CompareMode => MODES.some((m) => m.id === value);
 const isFilter = (value: string): value is Filter => value === 'all' || value === 'a11y' || (STATUSES as readonly string[]).includes(value);
 
+/** A decision that could not be saved: what did not happen, why, and how to try it again. */
+export type SaveFailure = { what: string; error: string; retry: () => void };
+
 export type ReviewView = {
   /** The reasons of the rejected captures, by look. */
   rejected: Readonly<Record<string, string>>;
   /** Captures approved before at other pixels: their story changed since it was approved. */
   changedSince: ReadonlySet<string>;
   ended: ReviewEnd | null;
+  /** The state could not be loaded. */
   error: string;
+  failure: SaveFailure | null;
 };
 
 export type ViewerState = {
@@ -196,7 +201,7 @@ export const initViewer = (data: ReportData, hash: string): void => {
     isLiveOn: !!model.meta.live && getStored('live') !== '0',
     collapsed: readCollapsed(),
     viewed: isReview ? new Set() : getStoredSet('viewed'),
-    review: isReview ? { rejected: {}, changedSince: new Set(), ended: null, error: '' } : null,
+    review: isReview ? { rejected: {}, changedSince: new Set(), ended: null, error: '', failure: null } : null,
   });
   const link = readLink(hash);
   // NOTE: with no link, the first story, in the theme the reader last looked at when it has one.
@@ -491,8 +496,9 @@ export const syncFromStorage = (event: StorageEvent): void => {
   if (key === collapsedKey) set({ collapsed: getStoredSet(collapsedKey) });
 };
 
-type ReviewSender = (endpoint: string, body?: object) => void;
-let sendReview: ReviewSender = () => {};
+/** Sends a request and applies the state it answers with. Resolves to why it failed, or to null. */
+type ReviewSender = (endpoint: string, body?: object) => Promise<string | null>;
+let sendReview: ReviewSender = () => Promise.resolve(null);
 /** The review client (features/review/api/reviewClient.ts) sends the decisions to the CLI's server. */
 export const setReviewSender = (sender: ReviewSender): void => {
   sendReview = sender;
@@ -500,6 +506,34 @@ export const setReviewSender = (sender: ReviewSender): void => {
 export const applyReview = (patch: Partial<ReviewView>, viewed?: ReadonlySet<string>): void => {
   const review = get().review;
   if (review) set({ review: { ...review, ...patch }, ...(viewed ? { viewed } : {}) });
+  if (viewed) moveOnWhenSaved();
+};
+
+/** The story just decided on this page. The next one opens once the CLI's state has the decision, not before: when
+ *  it cannot be saved, the page stays on the story. */
+let deciding: { item: Item; wanted: StoryState } | null = null;
+const moveOnWhenSaved = (): void => {
+  if (!deciding || getStoryState(get(), deciding.item) !== deciding.wanted) return;
+  const { item } = deciding;
+  deciding = null;
+  if (isOpenStory(item)) goToNextUndecided();
+};
+
+type ReviewRequest = {
+  endpoint: string;
+  body?: object;
+  /** What has not happened when it fails, for the reviewer. */
+  what: string;
+  /** The page moves on from `item` once it is `wanted`. */
+  moveOn?: { item: Item; wanted: StoryState };
+};
+const requestReview = async (request: ReviewRequest): Promise<void> => {
+  deciding = request.moveOn ?? null;
+  const error = await sendReview(request.endpoint, request.body);
+  // NOTE: the last failure stays on the page until something is saved, or fails in its place.
+  if (error === null) return applyReview({ failure: null });
+  deciding = null;
+  applyReview({ failure: { what: request.what, error, retry: () => void requestReview(request) } });
 };
 
 const isOpenStory = (item: Item): boolean => {
@@ -513,9 +547,12 @@ const setViewed = (item: Item | null, isOn: boolean): void => {
   if (get().review) {
     const looks = getStoryLooks(model, item);
     if (!looks.length) return;
-    sendReview('/decide', { looks, decision: isOn ? 'approved' : null });
-    // NOTE: approving moves on to the next story that still needs a decision; the answer comes back a moment later.
-    if (isOn && isOpenStory(item)) goToNextUndecided();
+    void requestReview({
+      endpoint: '/decide',
+      body: { looks, decision: isOn ? 'approved' : null },
+      what: isOn ? `${formatStoryName(item)} was not approved` : `The approval of ${formatStoryName(item)} was not withdrawn`,
+      ...(isOn && { moveOn: { item, wanted: 'approved' } }),
+    });
     return;
   }
   const { look } = item;
@@ -553,9 +590,8 @@ const goToNextUnviewedCapture = (): void => {
   if (next) openCapture(next.key);
 };
 
-/** Review mode: the next story in the list's order that still needs a decision, after the open one (which was
- *  just decided: its new state comes back from the server a moment later). It opens in a theme that needs the
- *  decision, the current theme when that is one. */
+/** Review mode: the next story in the list's order that still needs a decision, after the open one. It opens in a
+ *  theme that needs the decision, the current theme when that is one. */
 const goToNextUndecided = (): void => {
   const state = get();
   const item = getCurrent();
@@ -582,25 +618,34 @@ export const submitReject = (reason: string): void => {
   closeReject();
   if (!item) return;
   // NOTE: the reason is kept on each of the story's captures.
-  sendReview('/decide', { looks: getStoryLooks(model, item), decision: 'rejected', reason: reason.trim() });
-  if (isOpenStory(item)) goToNextUndecided();
+  void requestReview({
+    endpoint: '/decide',
+    body: { looks: getStoryLooks(model, item), decision: 'rejected', reason: reason.trim() },
+    what: `${formatStoryName(item)} was not rejected`,
+    moveOn: { item, wanted: 'rejected' },
+  });
 };
 export const withdrawReject = (): void => {
   const item = getRejecting(get());
   closeReject();
-  if (item) sendReview('/decide', { looks: getStoryLooks(model, item), decision: null });
+  if (!item) return;
+  void requestReview({
+    endpoint: '/decide',
+    body: { looks: getStoryLooks(model, item), decision: null },
+    what: `The rejection of ${formatStoryName(item)} was not withdrawn`,
+  });
 };
 /** Send the decisions. With stories still undecided the reviewer is asked first. */
 export const askSubmit = (): void => {
   const state = get();
   if (!state.review || state.review.ended) return;
   if (hasUndecided(state)) set({ isSubmitAskOpen: true, isPaletteOpen: false });
-  else sendReview('/submit');
+  else submitReview();
 };
 export const closeSubmitAsk = (): void => set({ isSubmitAskOpen: false });
 export const submitReview = (): void => {
   closeSubmitAsk();
-  sendReview('/submit');
+  void requestReview({ endpoint: '/submit', what: 'The review was not submitted' });
 };
 /** Approve what is undecided, the stories that the filter or the search hides too: the reviewer is asked first. */
 export const askApproveAll = (): void => {
@@ -610,7 +655,7 @@ export const askApproveAll = (): void => {
 export const closeApproveAllAsk = (): void => set({ isApproveAllAskOpen: false });
 export const approveAll = (): void => {
   closeApproveAllAsk();
-  sendReview('/approve-all');
+  void requestReview({ endpoint: '/approve-all', what: 'The stories were not approved' });
 };
 
 // ---- compare and view -------------------------------------------------------------------------------
