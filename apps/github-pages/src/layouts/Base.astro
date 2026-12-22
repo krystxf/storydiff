@@ -1,5 +1,6 @@
 ---
 import '../styles/global.css';
+import NavLink from '../components/NavLink.astro';
 import { docs } from '../lib/docs';
 import { shapeVariables } from '../lib/shapes';
 import { siGithub, siNpm } from 'simple-icons';
@@ -21,9 +22,6 @@ const image = new URL(`${base}/og.png`, Astro.site).href;
 const sitemap = new URL(`${base}/sitemap-index.xml`, Astro.site).href;
 const footLink = 'inline-flex items-center gap-2';
 const footIcon = 'size-4.5 fill-current';
-// A segment of the nav: rounded at the ends of the row, a pill when current, squarer when pressed.
-const navLink =
-  'inline-flex h-11 items-center rounded-sm bg-surface-high px-4.5 text-note font-medium text-on-surface-variant no-underline first:rounded-s-[22px] last:rounded-e-[22px] hover:bg-surface-highest hover:text-on-surface current:rounded-[22px] current:bg-primary current:font-semibold current:text-on-primary active:rounded-xs active:current:rounded-xs max-sm:h-10 max-sm:px-3.25 max-sm:text-small motion-safe:transition-morph';
 ---
 
 <!doctype html>
@@ -65,9 +63,9 @@ const navLink =
         <a class="group mr-auto inline-flex items-center gap-2.5 font-brand text-wordmark font-bold text-inherit no-underline" href={`${base}/`}><span class="shape [--size:26px] [--shape:var(--shape-cookie)] group-hover:[--shape:var(--shape-clover)] group-hover:rotate-90" aria-hidden="true"></span>storydiff</a>
         <nav aria-label="Documentation" class="flex flex-wrap gap-0.75">
           {docs.map((d) => (
-            <a class={navLink} href={`${base}/docs/${d.slug}/`} aria-current={here.includes(`/docs/${d.slug}/`) ? 'page' : undefined}>{d.name}</a>
+            <NavLink href={`${base}/docs/${d.slug}/`} aria-current={here.includes(`/docs/${d.slug}/`) ? 'page' : undefined}>{d.name}</NavLink>
           ))}
-          <a class={navLink} href="https://github.com/krystxf/storydiff">GitHub</a>
+          <NavLink href="https://github.com/krystxf/storydiff">GitHub</NavLink>
         </nav>
       </header>
       <main><slot /></main>
