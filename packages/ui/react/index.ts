@@ -29,6 +29,5 @@ export { Dialog } from './Dialog.tsx';
 export { Select } from './Select.tsx';
 export { Command } from './Command.tsx';
 export { Kbd } from './Kbd.tsx';
-export { SegmentedNav } from './SegmentedNav.tsx';
 export { Shape } from './Shape.tsx';
 export { Wordmark, WordmarkLink } from './Wordmark.tsx';

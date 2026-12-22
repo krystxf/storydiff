@@ -12,7 +12,7 @@ type Props = Omit<ComponentProps<'nav'>, 'children'> & {
   links: readonly Link[];
 };
 
-/** Links to a few pages, with the look of a ToggleGroup (.segmented, in ../segmented.css) but not its
+/** Links to a few pages, with the look of a ToggleGroup (.segmented, in ../../segmented.css) but not its
  *  behavior: they are links, not radios, and need no JavaScript. On a phone they are smaller, and wrap. */
 export const SegmentedNav = ({ links, ...props }: Props) => (
   <nav {...props}>

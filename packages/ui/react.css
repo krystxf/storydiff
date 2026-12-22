@@ -6,7 +6,6 @@
 @source "./react";
 @source not "./react/**/*.stories.tsx";
 /* Only the website uses these, and the report would get their classes. */
-@source not "./react/SegmentedNav.tsx";
 @source not "./react/site/*.tsx";
 
 @utility transition-fade {

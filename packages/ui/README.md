@@ -18,7 +18,7 @@ website (`apps/github-pages`).
   (`@source`) and the rules that are not utilities. Import it after `tailwind.css`.
 - `react/`: the React components, imported from `@storydiff/ui/react`. Those only the website
   renders are in `react/site/`, imported from `@storydiff/ui/react/site`: the report gets neither their code nor
-  their classes.
+  their classes, only the rules of the nav's links in the shared `segmented.css`.
 
 Rules:
 

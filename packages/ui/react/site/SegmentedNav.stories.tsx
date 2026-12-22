@@ -8,7 +8,7 @@ const getLinks = (current?: string) => PAGES.map((label) => ({ href: `#${label}`
 /** The website's nav. Compare it with UI/ToggleGroup: one look, on links here and on radios there. Point at a link and
  *  it darkens; press it and its corners tighten, but unlike a button it does not push its neighbors aside. */
 const meta = {
-  title: 'UI/SegmentedNav',
+  title: 'Site/SegmentedNav',
   component: SegmentedNav,
   args: { 'aria-label': 'Documentation', links: getLinks() },
 } satisfies Meta<typeof SegmentedNav>;

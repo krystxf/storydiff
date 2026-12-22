@@ -1,5 +1,5 @@
 /* A connected row: neighbors share small inner corners, and the chosen one is a pill. The items are
-   a toggle group's buttons, or the links of react/SegmentedNav.tsx, each in an <li>. Import it after
+   a toggle group's buttons, or the links of react/site/SegmentedNav.tsx, each in an <li>. Import it after
    tailwind.css; react.css brings it along. */
 @layer components {
   .segmented {
