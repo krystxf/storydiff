@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 
-import { gitIn, root, tempDir } from './helpers.ts';
+import { BASE, buildStorybook, gitIn, root, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-action-checkout-');
 
@@ -287,6 +287,30 @@ describe('the Screenshot & diff step of action.yml', { concurrency: true }, () =
     assert.deepEqual(ws.state(), { commit: 'head', changed: 'M config.txt' });
     assert.deepEqual(dropped(r.output), []);
   });
+
+  // With the real scripts, on the fixture Storybook: a red box that the head turns blue.
+  for (const side of ['base', 'head']) {
+    it(`fails when the build of the ${side} writes to another folder, and compares no earlier build`, async () => {
+      const ws = workspace(`elsewhere-${side}`);
+      const action = path.join(ws.app, '..', 'action', 'packages', 'cli');
+      fs.cpSync(path.join(root, 'src'), path.join(action, 'src'), { recursive: true });
+      fs.rmdirSync(path.join(action, 'node_modules'));
+      fs.symlinkSync(path.join(root, 'node_modules'), path.join(action, 'node_modules'));
+      buildStorybook(ws.app, [BASE[0]]);
+      fs.renameSync(path.join(ws.app, 'storybook-static'), path.join(ws.app, 'static')); // an earlier build
+      const fixture = path.join(root, '__tests__', 'fixture', 'build.ts');
+      const stories = `[${JSON.stringify(BASE[0])}]`;
+      const blue = stories.replace(BASE[0].color, '#0000ff');
+      const build = `if grep -q head story.txt; then echo '${blue}'; else echo '${stories}'; fi > stories.json
+node "${fixture}" "$(if grep -q ${side} story.txt; then echo elsewhere; else echo static; fi)"`;
+      const r = await ws.run(build);
+      const report = path.join(ws.app, '.storydiff', 'out', 'report.json');
+      assert.ok(!fs.existsSync(report), `compared: ${fs.existsSync(report) && fs.readFileSync(report, 'utf8')}`);
+      assert.equal(r.status, 1, r.output);
+      assert.match(r.output, /ENOENT.*static\/index\.json/);
+      assert.equal(ws.state().commit, 'head');
+    });
+  }
 
   it('goes back to the head when the build of the base fails', async () => {
     const ws = workspace('failing');

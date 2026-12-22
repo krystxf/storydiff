@@ -13,6 +13,9 @@ exec 3>&1 # the step's own output, for the trap below
 SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # HEAD (the checked-out ref, typically the PR merge result)
+# Without the index.json of an earlier build, capture.ts fails when this one writes to another folder.
+# (Only that file: Turborepo and Nx bring a cached build back when it is gone.)
+rm -f -- "$STATIC_DIR/index.json"
 eval "$BUILD_COMMAND"
 node "$SCRIPTS/capture.ts" --static "$STATIC_DIR" --out .storydiff/head --themes "$THEMES"
 
@@ -118,6 +121,7 @@ checkout "$BASE_SHA"
 
 set -m
 (
+  rm -f -- "$STATIC_DIR/index.json" # the head's: it would be compared with itself
   eval "$BUILD_COMMAND"
   node "$SCRIPTS/capture.ts" --static "$STATIC_DIR" --out .storydiff/base --themes "$THEMES"
 ) &
