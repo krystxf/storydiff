@@ -1,12 +1,9 @@
 ---
 import '../styles/global.css';
-import NavLink from '../components/NavLink.astro';
 import SeoHead from '../components/SeoHead.astro';
 import SiteFooter from '../components/SiteFooter.astro';
-import Wordmark from '../components/Wordmark.astro';
-import { docs } from '../lib/docs';
+import SiteHeader from '../components/SiteHeader.astro';
 import { shapeVariables } from '../lib/shapes';
-import { BASE_PATH } from '../lib/paths';
 
 interface Props {
   title: string;
@@ -17,7 +14,6 @@ interface Props {
   schema?: Record<string, unknown>;
 }
 const { title, description, type = 'website', schema } = Astro.props;
-const here = Astro.url.pathname;
 ---
 
 <!doctype html>
@@ -29,15 +25,7 @@ const here = Astro.url.pathname;
        grain over the page and under the sample report (z-11). -->
   <body class="bg-fixed px-4 text-body text-on-surface antialiased max-sm:text-body-narrow [--grain-layer:10]">
     <div class="mx-auto max-w-page">
-      <header class="flex items-center gap-2 py-4 max-sm:flex-wrap">
-        <Wordmark />
-        <nav aria-label="Documentation" class="flex flex-wrap gap-0.75">
-          {docs.map((d) => (
-            <NavLink href={`${BASE_PATH}/docs/${d.slug}/`} aria-current={here.includes(`/docs/${d.slug}/`) ? 'page' : undefined}>{d.name}</NavLink>
-          ))}
-          <NavLink href="https://github.com/krystxf/storydiff">GitHub</NavLink>
-        </nav>
-      </header>
+      <SiteHeader />
       <main><slot /></main>
       <SiteFooter />
     </div>
