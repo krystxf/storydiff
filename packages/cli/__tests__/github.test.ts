@@ -24,7 +24,7 @@ import {
   reportComments,
   type GhComment,
 } from '../src/evaluate.ts';
-import type { Report, ReportItem } from '../src/lib.ts';
+import type { CaptureError, Report, ReportItem } from '../src/lib.ts';
 import { FakeGitHub, run } from './github.ts';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'storydiff-github-'));
@@ -276,6 +276,39 @@ describe('evaluate.ts: the pure half', () => {
     assert.equal(r.blocking, false);
     assert.equal(r.description, 'All 3 visual change(s) approved');
   });
+  it('renderComment: a failed capture blocks, whatever is approved', () => {
+    const error = (over: Partial<CaptureError> = {}): CaptureError => ({
+      key: 'ui-chart--default__light',
+      id: 'ui-chart--default',
+      title: 'UI/Chart',
+      name: 'Default',
+      theme: 'light',
+      side: 'head',
+      error: 'story did not render\n    at render',
+      ...over,
+    });
+    // Nothing else to say: not "no visual changes", which it cannot know.
+    let r = render({ ...reportOf([item({ status: 'unchanged', images: undefined })]), errors: [error()] });
+    assert.equal(r.blocking, true);
+    assert.equal(r.description, '1 screenshot(s) could not be taken');
+    assert.match(r.bodies[0], /⚠️ \*\*1\*\* not captured · 1 unchanged · `abcdef1`\n/);
+    assert.match(r.bodies[0], /⛔ \*\*1 screenshot could not be taken\*\*/);
+    assert.match(r.bodies[0], /### ⚠️ Not captured\n\n- <b>UI\/Chart › Default · <i>light<\/i><\/b>, on this PR: story did not render\n/);
+    assert.doesNotMatch(r.bodies[0], /No visual changes|visual change.* approv/);
+
+    r = render({ ...reportOf([]), errors: [error({ side: 'both' }), error({ side: 'base' })] });
+    assert.equal(r.description, '2 screenshot(s) could not be taken');
+    assert.match(r.bodies[0], /, on this PR and its base: /);
+    assert.match(r.bodies[0], /, on the base: /);
+
+    // An approval covers changes, not a capture that failed.
+    const changed = { ...reportOf([item({})]), errors: [error()] };
+    assert.equal(render(changed).description, '1 screenshot(s) could not be taken, 1 visual change(s) need approval');
+    r = render(changed, ['UI/Button', 'UI/Chart']);
+    assert.equal(r.blocking, true);
+    assert.equal(r.description, '1 screenshot(s) could not be taken');
+  });
+
   it('renderComment: thousands of components still fit, and say how many more there are', () => {
     const items = Array.from({ length: 2500 }, (_, i) =>
       item({ id: `c${i}`, title: `Components/Very/Long/Path/Component${i}`, key: `k${i}` }),
@@ -406,6 +439,29 @@ describe('evaluate.ts against the API', () => {
     assert.equal(gh.bodiesBy().length, 1, 'the same comment, updated');
     assert.match(gh.bodiesBy()[0], /✅ All 1 visual change approved\./);
     assert.equal(gh.statuses.at(-1)!.state, 'success');
+  });
+
+  it('fails on a story that could not be captured, and an approval written meanwhile does not cover it', async () => {
+    const primary = item({});
+    const secondary = item({ name: 'Secondary', key: 'ui-button--secondary__light', look: LOOK_B });
+    const { id, title, name, theme, key } = primary;
+    const last = () => [gh.statuses.at(-1)!.state, gh.statuses.at(-1)!.description];
+    await evaluate(reportOf([primary]));
+
+    // Primary fails: whoever approves the component now sees only Secondary.
+    for (const side of ['head', 'base', 'both'] as const) {
+      const failing = { ...reportOf([secondary]), errors: [{ id, title, name, theme, key, side, error: 'crashed' }] };
+      await evaluate(failing);
+      assert.deepEqual(last(), ['failure', '1 screenshot(s) could not be taken, 1 visual change(s) need approval'], side);
+      const approval = gh.comment('maintainer', 'approve changes UI/Button');
+      await evaluate(failing);
+      assert.deepEqual(last(), ['failure', '1 screenshot(s) could not be taken'], side);
+      if (side !== 'both') gh.comments = gh.comments.filter((c) => c !== approval);
+    }
+
+    // Primary is back with the look of the first report, which that approval did not see.
+    await evaluate(reportOf([primary, secondary]));
+    assert.deepEqual(last(), ['failure', '1 visual change(s) need approval']);
   });
 
   describe('a report it cannot read: the status is an error, whatever is approved', () => {

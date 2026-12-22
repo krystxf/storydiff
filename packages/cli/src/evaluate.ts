@@ -13,6 +13,8 @@
 // written (or last edited) after that time. A story that looks different starts over, and so does
 // one that changes back.
 //
+// A story that could not be captured, on the PR or on its base, blocks too, and no approval covers
+// it. The capture already stops the job then, so no report is made: this is the second guard.
 // A report that report-check.ts cannot read sets the status to error, whatever it was before.
 //
 //   node evaluate.ts                  comment and set the status
@@ -29,7 +31,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import type { Report, ReportItem } from './lib.ts';
+import type { CaptureError, Report, ReportItem } from './lib.ts';
 import { parseReport } from './report-check.ts';
 
 /**
@@ -380,7 +382,7 @@ export function renderComment(report: Report, opts: RenderOptions): Rendered {
   const short = opts.headSha ? opts.headSha.slice(0, 7) : '';
   const maxOpen = opts.maxOpen ?? 8;
   const img = (f: string, w = 260): string => `<img src="${url(opts.imgUrl(f))}" width="${w}" alt="">`;
-  const titleOf = (i: ReportItem): string => `${plain(i.title)} › ${plain(i.name)} · <i>${plain(i.theme)}</i>`;
+  const titleOf = (i: ReportItem | CaptureError): string => `${plain(i.title)} › ${plain(i.name)} · <i>${plain(i.theme)}</i>`;
   const tableRow = (i: ReportItem): string =>
     `| Before | After | Diff |\n| :--: | :--: | :--: |\n| ${img(i.images!.before!)} | ${img(i.images!.after!)} | ${img(i.images!.diff!)} |\n\n`;
   const isApproved = (i: ReportItem): boolean => opts.isApproved(i);
@@ -390,7 +392,9 @@ export function renderComment(report: Report, opts: RenderOptions): Rendered {
   const removed = items.filter((i) => i.status === 'removed');
   const needs = changed.filter((i) => !isApproved(i));
   const okChanged = changed.filter(isApproved);
-  const blocking = needs.length > 0;
+  // A story that could not be captured may have changed: it blocks, and no approval covers it.
+  const errors = report.errors ?? [];
+  const blocking = needs.length > 0 || errors.length > 0;
   const hasDiffs = changed.length + added.length + removed.length > 0;
 
   // The head always stays in the first comment; story blocks fill it and any continuation comments.
@@ -409,17 +413,22 @@ export function renderComment(report: Report, opts: RenderOptions): Rendered {
     return `♿ **${violations}** accessibility issue${violations === 1 ? '' : 's'} in **${stories}** ${stories === 1 ? 'story' : 'stories'} (${num(t.new)} new) — see the HTML report\n\n`;
   })();
 
-  if (!hasDiffs) {
+  if (!hasDiffs && !errors.length) {
     head += `✅ **No visual changes** across ${num(totals.unchanged)} stories${short ? ` · \`${short}\`` : ''}\n${a11yLine && `\n${a11yLine}`}`;
   } else {
     const parts: string[] = [];
+    if (errors.length) parts.push(`⚠️ **${errors.length}** not captured`);
     if (changed.length) parts.push(`🔴 **${changed.length}** changed`);
     if (added.length) parts.push(`🟢 **${added.length}** added`);
     if (removed.length) parts.push(`⚪ **${removed.length}** removed`);
     parts.push(`${num(totals.unchanged)} unchanged`);
     head += `${parts.join(' · ')}${short ? ` · \`${short}\`` : ''}\n\n${a11yLine}`;
 
-    if (blocking) {
+    if (errors.length) {
+      const noun = errors.length > 1 ? 'screenshots' : 'screenshot';
+      head += `> [!CAUTION]\n> ⛔ **${errors.length} ${noun} could not be taken**, so nothing says whether ${errors.length > 1 ? 'those stories' : 'that story'} changed. This cannot be approved: fix the cause below, or re-run the job.\n\n`;
+    }
+    if (needs.length) {
       const comps = [...new Set(needs.map((i) => i.title))].sort();
       const noun = needs.length > 1 ? 'changes need' : 'change needs';
       head += `> [!IMPORTANT]\n> ⛔ **${needs.length} visual ${noun} approval** before this PR can merge.\n\n`;
@@ -430,6 +439,14 @@ export function renderComment(report: Report, opts: RenderOptions): Rendered {
       head += `✅ All ${changed.length} visual change${changed.length > 1 ? 's' : ''} approved.\n\n`;
     }
 
+    const where = { head: 'on this PR', base: 'on the base', both: 'on this PR and its base' };
+    section(
+      '### ⚠️ Not captured',
+      errors.map((e, idx) => {
+        const reason = plain(String(e.error).split('\n')[0].slice(0, 300));
+        return `- <b>${titleOf(e)}</b>, ${where[e.side]}: ${reason}\n${idx === errors.length - 1 ? '\n' : ''}`;
+      }),
+    );
     section(
       '### 🔴 Changed — needs approval',
       needs.map((i, idx) => {
@@ -464,8 +481,10 @@ export function renderComment(report: Report, opts: RenderOptions): Rendered {
   const bodies = paginate({ head, blocks, footer }, opts.limit);
 
   let description: string;
-  if (!hasDiffs) description = 'No visual changes';
-  else if (blocking) description = `${needs.length} visual change(s) need approval`;
+  const toApprove = `${needs.length} visual change(s) need approval`;
+  if (errors.length) description = `${errors.length} screenshot(s) could not be taken${needs.length ? `, ${toApprove}` : ''}`;
+  else if (!hasDiffs) description = 'No visual changes';
+  else if (blocking) description = toApprove;
   else if (changed.length) description = `All ${changed.length} visual change(s) approved`;
   else description = 'No changes needing approval';
 
