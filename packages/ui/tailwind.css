@@ -42,7 +42,7 @@
   --text-key: 13px; /* key caps */
   --text-small: 14px; /* code blocks, the nav on a phone */
   --text-note: 15px; /* nav, footer, captions, the terminal */
-  --text-card: 15.5px; /* the text of cards and tables */
+  --text-detail: 15.5px; /* the text of cards and tables */
   --text-body-narrow: 16px; /* body text on a phone */
   --text-body: 17px; /* body text, buttons */
   --text-body--line-height: 1.55;
