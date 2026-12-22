@@ -2,6 +2,7 @@
 import { useRef } from 'react';
 import { Dialog } from '../../../components/ui/Dialog.tsx';
 import { formatStoryCount } from '../../../lib/format.ts';
+import { getTreeFallback } from '../../../lib/treeFocus.ts';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { closeSubmitAsk, getProgress, submitReview, type ViewerState } from '../../../stores/viewer.ts';
 
@@ -39,6 +40,7 @@ export const SubmitDialog = () => {
         aria-describedby="submit-text"
         onOpenAutoFocus={handleOpen}
         getReturnFocus={getReturnFocus}
+        getFallbackFocus={getTreeFallback}
       >
         <form id="submit-form" onSubmit={(event) => event.preventDefault()}>
           <Dialog.Title asChild>

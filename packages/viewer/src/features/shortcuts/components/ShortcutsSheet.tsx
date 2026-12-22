@@ -4,6 +4,7 @@ import { Dialog } from '../../../components/ui/Dialog.tsx';
 import { Kbd } from '../../../components/ui/Kbd.tsx';
 import { IS_MAC } from '../../../lib/keyEvents.ts';
 import { SHORTCUTS, getShortcutKeys, getShortcutSheet } from '../../../lib/shortcuts.ts';
+import { getTreeFallback } from '../../../lib/treeFocus.ts';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { getModel, setShortcutsOpen } from '../../../stores/viewer.ts';
 
@@ -13,7 +14,7 @@ export const ShortcutsSheet = () => {
   const sheet = getShortcutSheet({ isReview, isLive: !!getModel().meta.live });
   return (
     <Dialog open={isOpen} onOpenChange={setShortcutsOpen}>
-      <Dialog.Content className="palette shortcuts-sheet" id="shortcuts" aria-describedby={undefined}>
+      <Dialog.Content className="palette shortcuts-sheet" id="shortcuts" aria-describedby={undefined} getFallbackFocus={getTreeFallback}>
         <Dialog.Title className="px-7 pt-6 pb-1 text-[22px] font-medium">Keyboard shortcuts</Dialog.Title>
         {/* NOTE: a tab stop, so that the keys scroll the sheet when it is taller than the window. */}
         {/* eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex -- see the NOTE above. */}

@@ -4,6 +4,7 @@ import { useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Dialog } from '../../../components/ui/Dialog.tsx';
 import { capitalize, formatThemeList, formatTitle } from '../../../lib/format.ts';
 import { getToReview, type Item } from '../../../lib/model.ts';
+import { getTreeFallback } from '../../../lib/treeFocus.ts';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { closeReject, getModel, getRejecting, isRejected, submitReject, withdrawReject, type ViewerState } from '../../../stores/viewer.ts';
 
@@ -101,6 +102,7 @@ export const RejectDialog = () => {
         aria-labelledby="reject-title"
         aria-describedby="reject-story-name"
         onOpenAutoFocus={handleOpen}
+        getFallbackFocus={getTreeFallback}
       >
         {item ? <RejectForm key={item.key} item={item} reason={reason} /> : null}
       </Dialog.Content>

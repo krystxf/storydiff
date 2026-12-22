@@ -3,6 +3,7 @@ import { useMemo, useState, type CSSProperties } from 'react';
 import { Command } from '../../../components/ui/Command.tsx';
 import { Dialog } from '../../../components/ui/Dialog.tsx';
 import { Kbd } from '../../../components/ui/Kbd.tsx';
+import { getTreeFallback } from '../../../lib/treeFocus.ts';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { isOverlayOpen, setPaletteOpen, viewerStore, type ViewerState } from '../../../stores/viewer.ts';
 import { filterCommands, groupCommands, type Command as MenuCommand } from '../utils/commandSearch.ts';
@@ -69,6 +70,7 @@ export const CommandMenu = () => {
         aria-label="Command menu"
         aria-describedby={undefined}
         getReturnFocus={getReturnFocus}
+        getFallbackFocus={getTreeFallback}
       >
         <Dialog.Title className="sr-only">Command menu</Dialog.Title>
         <Command label="Command menu">
