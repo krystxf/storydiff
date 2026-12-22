@@ -24,8 +24,8 @@ jobs:
       cli: ${{ steps.filter.outputs.cli }}
       native: ${{ steps.filter.outputs.native }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dorny/paths-filter@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3
         id: filter
         with:
           filters: .github/filters.yml
@@ -52,11 +52,11 @@ jobs:
       - name: Nothing to check
         if: env.RUN != 'true'
         run: echo "No change touches what this job checks."
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         if: env.RUN == 'true'
-      - uses: pnpm/action-setup@v6 # the pnpm of package.json's packageManager
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6: the pnpm of package.json's packageManager
         if: env.RUN == 'true'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         if: env.RUN == 'true'
         with:
           node-version-file: .nvmrc
