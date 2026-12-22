@@ -79,6 +79,7 @@ Usage: storydiff [branch] [options]      (run where you build Storybook; for Rea
   --no-cache              Rebuild the base screenshots even if this commit was captured before.
   --no-open               Do not open the report in the browser.
   --fail-on-changes       Exit with code 1 when stories changed or could not be captured.
+                          Added and removed stories do not count.
   --review                Review the changes before you open a pull request (or in a git hook):
                           serve the report on 127.0.0.1 and wait until every changed story is
                           approved, or the review is submitted. A story is decided once for all its

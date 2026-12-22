@@ -184,7 +184,10 @@ describe('storydiff CLI', () => {
       assert.ok(help.includes(folder), folder);
     }
     assert.match(help, /STORYDIFF_STATE_DIR/);
-    assert.match(help, /--fail-on-changes Exit with code 1 when stories changed or could not be captured\./);
+    assert.match(
+      help,
+      /--fail-on-changes Exit with code 1 when stories changed or could not be captured\. Added and removed stories do not count\./,
+    );
   });
 
   it('accepts every option that --help lists', () => {
