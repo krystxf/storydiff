@@ -18,7 +18,7 @@ if (!cli(['pr', 'comment', '--help']).includes('--attach')) {
 }
 const commentsPath = path.join(path.dirname(reportPath), 'upload-comments.json');
 // GitHub can answer 404 for a comment it created a moment ago, so ask again: up to 5 times over 10
-// seconds. Only the read: gh posts the comment with its image URLs already in the body.
+// seconds. A comment that is returned already has its image URLs, so only a 404 is worth another try.
 async function readUploadComment(id: string): Promise<{ body: string }> {
   for (let tries = 1; ; tries++) {
     try {
@@ -26,6 +26,7 @@ async function readUploadComment(id: string): Promise<{ body: string }> {
     } catch (err) {
       if (!(err as { stderr: string }).stderr.includes('HTTP 404')) throw err;
       if (tries === 5) throw new Error(`GitHub did not return the upload comment ${id} after ${tries} tries`, { cause: err });
+      console.error(`Upload comment ${id} is not there yet, reading it again`);
       await new Promise((resolve) => setTimeout(resolve, tries * 1000));
     }
   }
