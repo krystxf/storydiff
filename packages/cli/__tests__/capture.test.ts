@@ -2,16 +2,14 @@
 //
 //   npm test        (needs Chromium: npx playwright install chromium)
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { readPng, safeId, storyKey, type ManifestEntry, type Report } from '../src/lib.ts';
+import { readJson, readPng, safeId, storyKey, type ManifestEntry, type Report } from '../src/lib.ts';
 import { buildStorybook, ok, script, tempDir, type FixtureStory } from './helpers.ts';
 
 const tmp = tempDir('storydiff-capture-');
-const manifestOf = (dir: string): ManifestEntry[] =>
-  JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8')) as ManifestEntry[];
-const reportOf = (dir: string): Report => JSON.parse(fs.readFileSync(path.join(dir, 'report.json'), 'utf8')) as Report;
+const manifestOf = (dir: string): ManifestEntry[] => readJson<ManifestEntry[]>(path.join(dir, 'manifest.json'));
+const reportOf = (dir: string): Report => readJson<Report>(path.join(dir, 'report.json'));
 const corner = (file: string): number[] => [...readPng(file).data.subarray(0, 3)];
 
 describe('story ids that are not filename-safe', () => {
@@ -146,11 +144,7 @@ describe('a story that renders outside its root', () => {
     const at = (x: number, y: number): number[] => [...png.data.subarray((png.width * y + x) * 4, (png.width * y + x) * 4 + 3)];
     assert.deepEqual(at(0, 0), [255, 0, 0]); // the box in the root
     assert.deepEqual(at(2 * 320, 2 * 80), [0, 0, 255]); // the dialog
-    const snapshot = JSON.parse(fs.readFileSync(path.join(shots('base'), 'dialog--open__light.snapshot.json'), 'utf8')) as {
-      html: string;
-      w: number;
-      h: number;
-    };
+    const snapshot = readJson<{ html: string; w: number; h: number }>(path.join(shots('base'), 'dialog--open__light.snapshot.json'));
     assert.match(snapshot.html, /^<div id="storybook-root">.*<\/div><div><div style="position: ?fixed;[^"]*rgb\(0, 0, 255\)/s);
     assert.deepEqual([snapshot.w, snapshot.h], [1280, 100]);
 

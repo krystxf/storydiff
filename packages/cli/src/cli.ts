@@ -12,7 +12,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { chromium } from 'playwright';
 import crypto from 'node:crypto';
-import { linkDependencies, minDiffPixelsOf, safe, themesProblem, thresholdOf, type ManifestEntry, type Report } from './lib.ts';
+import { linkDependencies, minDiffPixelsOf, readJson, safe, themesProblem, thresholdOf, type ManifestEntry, type Report } from './lib.ts';
 import { choosePlatform, type Detected } from './native/platform.ts';
 import { captureNative, nativeA11yNote, nativeOptions, NATIVE_THRESHOLD, type NativeOptions } from './native/run.ts';
 import { loadSimulators } from './native/shared.ts';
@@ -218,13 +218,15 @@ const work = path.resolve(opt('out', '.storydiff'));
 /** A number option from its flag, else its environment variable, else the default; exits for a value out of range. */
 function numberOption(
   flag: string,
-  envName: string,
-  parse: (raw: string | undefined, name: string, fallback: number) => number,
-  fallback: number,
+  {
+    envName,
+    parse,
+    fallback,
+  }: { envName: string; parse: (raw: string | undefined, name: string, fallback: number) => number; fallback: number },
 ): string {
-  const fromFlag = typeof args[flag] === 'string';
+  const isFromFlag = typeof args[flag] === 'string';
   try {
-    return String(parse(fromFlag ? (args[flag] as string) : process.env[envName], fromFlag ? `--${flag}` : envName, fallback));
+    return String(parse(isFromFlag ? (args[flag] as string) : process.env[envName], isFromFlag ? `--${flag}` : envName, fallback));
   } catch (e) {
     console.error(`storydiff: ${(e as Error).message}. See storydiff --help.`);
     process.exit(1);
@@ -233,8 +235,12 @@ function numberOption(
 const env: NodeJS.ProcessEnv = {
   ...process.env,
   NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --disable-warning=ExperimentalWarning`.trim(),
-  MIN_DIFF_PIXELS: numberOption('min-diff-pixels', 'MIN_DIFF_PIXELS', minDiffPixelsOf, 20),
-  PIXELMATCH_THRESHOLD: numberOption('threshold', 'PIXELMATCH_THRESHOLD', thresholdOf, platform === 'web' ? 0.1 : Number(NATIVE_THRESHOLD)),
+  MIN_DIFF_PIXELS: numberOption('min-diff-pixels', { envName: 'MIN_DIFF_PIXELS', parse: minDiffPixelsOf, fallback: 20 }),
+  PIXELMATCH_THRESHOLD: numberOption('threshold', {
+    envName: 'PIXELMATCH_THRESHOLD',
+    parse: thresholdOf,
+    fallback: platform === 'web' ? 0.1 : Number(NATIVE_THRESHOLD),
+  }),
   STORYDIFF_IGNORE_STORY_NAMES: opt('ignore-story-names', process.env.STORYDIFF_IGNORE_STORY_NAMES ?? 'All Variants'),
 };
 
@@ -269,7 +275,7 @@ function onStopSignals(handler: (signal: StopSignal) => void): () => void {
 /** The command that runChild is waiting for: a signal stops it before the cleanups run. */
 let running: ChildProcess | null = null;
 /** Set once a signal is being handled: a child that ends then is not reported as a failure. */
-let stopping = false;
+let isStopping = false;
 /**
  * Run a command without blocking the event loop (unlike spawnSync, during which no signal handler
  * can run), streaming its output; resolves false if it failed, and never once a signal stops it.
@@ -278,18 +284,18 @@ function runChild(command: string, commandArgs: string[], options: { cwd?: strin
   return new Promise((resolve) => {
     const child = spawn(command, commandArgs, { ...options, env, stdio: childStdio });
     running = child;
-    const ended = (ok: boolean): void => {
+    const ended = (code: number | null): void => {
       if (running === child) running = null;
-      if (!stopping) resolve(ok);
+      if (!isStopping) resolve(code === 0);
     };
-    child.once('error', () => ended(false));
-    child.once('exit', (code) => ended(code === 0));
+    child.once('error', () => ended(null));
+    child.once('exit', ended);
   });
 }
 /** Stop whatever runs, undo what was set up (the base checkout), and exit as a signal does. */
 function stopOnSignal(signal: StopSignal): void {
-  if (stopping) return;
-  stopping = true;
+  if (isStopping) return;
+  isStopping = true;
   console.error(`\nstorydiff: stopped (${signal})`);
   const done = (): never => {
     for (const undo of cleanups.splice(0).reverse()) undo();
@@ -384,10 +390,10 @@ if (detected.note) console.log(`\n${detected.note}`);
  */
 async function withBaseTree(use: (treeCwd: string) => void | Promise<void>): Promise<void> {
   const tree = fs.mkdtempSync(path.join(os.tmpdir(), 'storydiff-base-'));
-  let removed = false;
+  let isRemoved = false;
   const remove = (): void => {
-    if (removed) return;
-    removed = true;
+    if (isRemoved) return;
+    isRemoved = true;
     git(['worktree', 'remove', '--force', tree]);
     fs.rmSync(tree, { recursive: true, force: true });
     git(['worktree', 'prune']);
@@ -433,7 +439,7 @@ let a11yNote: string | undefined;
  */
 function webCacheKey(): { key: string; inputs: Record<string, unknown> } {
   const requireHere = createRequire(import.meta.url);
-  const version = (file: string): string => (JSON.parse(fs.readFileSync(file, 'utf8')) as { version: string }).version;
+  const version = (file: string): string => readJson<{ version: string }>(file).version;
   const inputs = {
     base: baseSha,
     folder: prefix,
@@ -466,7 +472,7 @@ if (platform === 'web') {
   const baseBuild = path.join(baseDir, 'storybook');
   const sameInputs = (): boolean => {
     try {
-      return (JSON.parse(fs.readFileSync(cacheFile, 'utf8')) as { key?: string }).key === cacheKey.key;
+      return readJson<{ key?: string }>(cacheFile).key === cacheKey.key;
     } catch {
       return false; // none (a cache from before cache.json, or one that was never finished), or unreadable
     }
@@ -497,7 +503,7 @@ if (platform === 'web') {
       stopHandling();
     }
     // cache.json comes last and marks the cache as usable; one with a failed capture is used this time only.
-    const manifest = JSON.parse(fs.readFileSync(path.join(baseDir, 'manifest.json'), 'utf8')) as ManifestEntry[];
+    const manifest = readJson<ManifestEntry[]>(path.join(baseDir, 'manifest.json'));
     if (manifest.every((m) => m.file)) fs.writeFileSync(cacheFile, `${JSON.stringify(cacheKey, null, 2)}\n`);
     else console.warn(`Some screenshots of ${shortBase} could not be taken: they are not kept for the next run.`);
   }

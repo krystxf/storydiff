@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
-import type { Report } from '../src/lib.ts';
+import { readJson, type Report } from '../src/lib.ts';
 import { BASE, HEAD, fixtureRepo, gitIn, ok, root, run, script, tempDir, withBuildLock, type Result } from './helpers.ts';
 
 const tmp = tempDir('storydiff-cli-');
@@ -59,7 +59,7 @@ describe('storydiff CLI', () => {
     // A cache without its cache.json (one from an older version, or a copy that was interrupted) is not used.
     const cache = path.join(app, '.storydiff', 'cache');
     const [dir] = fs.readdirSync(cache).filter((d) => fs.existsSync(path.join(cache, d, 'cache.json')));
-    const inputs = (JSON.parse(fs.readFileSync(path.join(cache, dir, 'cache.json'), 'utf8')) as { inputs: Record<string, unknown> }).inputs;
+    const { inputs } = readJson<{ inputs: Record<string, unknown> }>(path.join(cache, dir, 'cache.json'));
     assert.deepEqual(Object.keys(inputs), [
       'base',
       'folder',
@@ -112,7 +112,7 @@ describe('storydiff CLI', () => {
     const lines = r.stdout.trim().split('\n');
     assert.equal(lines.length, 1, r.stdout);
     assert.ok(r.stderr.includes(SUMMARY), 'the progress goes to stderr');
-    const json = JSON.parse(lines[0]) as Record<string, unknown> & {
+    const json: Record<string, unknown> & {
       totals: unknown;
       changes: { key: string; status: string; images: Record<string, string | undefined> }[];
       errors: unknown[];
@@ -123,7 +123,7 @@ describe('storydiff CLI', () => {
         issues: { key: string; rule: string; isNew: boolean; targets: string[] }[];
       };
       review: { result: string };
-    };
+    } = JSON.parse(lines[0]);
     for (const name of ['version', 'platform', 'base', 'report', 'reportJson', 'totals', 'changes', 'errors', 'a11y', 'review'])
       assert.ok(name in json, name);
     assert.equal(json.version, 1);
@@ -231,7 +231,7 @@ describe('a story that cannot be captured', () => {
     assert.equal(r.status, 1, r.stderr);
     assert.ok(r.stderr.includes('0 changed · 0 added · 0 removed · 10 unchanged · 2 not captured'), r.stderr);
     assert.match(r.stderr, /✗ UI\/Card › Default \[light\], in your working tree: .*Content Security Policy/);
-    const json = JSON.parse(r.stdout) as { totals: unknown; errors: { key: string; side: string; error: string }[] };
+    const json: { totals: unknown; errors: { key: string; side: string; error: string }[] } = JSON.parse(r.stdout);
     assert.deepEqual(json.totals, { changed: 0, added: 0, removed: 0, unchanged: 10 });
     assert.deepEqual(
       json.errors.map((e) => [e.key, e.side]),
@@ -254,7 +254,7 @@ describe('a story that cannot be captured', () => {
       assert.equal(r.status, 0, r.stderr);
       assert.doesNotMatch(r.stderr, /Reusing the cached screenshots/);
       assert.match(r.stderr, /are not kept for the next run/);
-      const json = JSON.parse(r.stdout) as { errors: { side: string }[] };
+      const json: { errors: { side: string }[] } = JSON.parse(r.stdout);
       assert.deepEqual(
         json.errors.map((e) => e.side),
         ['both', 'both'],

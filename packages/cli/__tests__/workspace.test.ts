@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
-import { linkDependencies, type Report } from '../src/lib.ts';
+import { linkDependencies, readJson, type Report } from '../src/lib.ts';
 import { gitIn, ok, root, script, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-workspace-');
@@ -146,7 +146,7 @@ execFileSync(process.execPath, ['build.ts'], { stdio: 'inherit' });
     );
     assert.match(r.stdout, /Workspace packages from [0-9a-f]{7}: packages\/ui/);
     assert.ok(r.stdout.includes('1 changed · 0 added · 0 removed · 0 unchanged'), r.stdout);
-    const report = JSON.parse(fs.readFileSync(path.join(app, '.storydiff', 'out', 'report.json'), 'utf8')) as Report;
+    const report = readJson<Report>(path.join(app, '.storydiff', 'out', 'report.json'));
     assert.equal(report.items[0].status, 'changed');
     assert.equal(git('worktree', 'list').stdout.trim().split('\n').length, 1);
   });

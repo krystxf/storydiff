@@ -354,7 +354,7 @@ export function linkDependencies(repo: string, tree: string): LinkedDependencies
 
 function readPackageField(file: string, field: string): string | null {
   try {
-    const value = (JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>)[field];
+    const value = readJson<Record<string, unknown>>(file)[field];
     return typeof value === 'string' ? value : null;
   } catch {
     return null;

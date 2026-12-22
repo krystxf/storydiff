@@ -15,6 +15,7 @@ import sharp from 'sharp';
 import {
   pad,
   parseArgs,
+  readJson,
   readPng,
   safe,
   serveStatic,
@@ -231,7 +232,7 @@ describe('capture → diff → reports', () => {
         MIN_DIFF_PIXELS: '0',
       }),
     );
-    const zeroReport = JSON.parse(fs.readFileSync(path.join(zero, 'report.json'), 'utf8')) as Report;
+    const zeroReport = readJson<Report>(path.join(zero, 'report.json'));
     const status = (id: string): string | undefined => zeroReport.items.find((i) => i.id === id && i.theme === 'light')?.status;
     assert.equal(status('badge--tiny'), 'changed'); // 16 pixels
     assert.equal(status('button--ghost'), 'unchanged'); // 0 pixels
@@ -246,7 +247,7 @@ describe('capture → diff → reports', () => {
         PIXELMATCH_THRESHOLD: ' ',
       }),
     );
-    const blankReport = JSON.parse(fs.readFileSync(path.join(blank, 'report.json'), 'utf8')) as Report;
+    const blankReport = readJson<Report>(path.join(blank, 'report.json'));
     assert.deepEqual(blankReport.totals, report.totals);
     assert.deepEqual([blankReport.minPixels, blankReport.threshold], [20, 0.1]);
   });
