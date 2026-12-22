@@ -4,7 +4,7 @@
 import { useEffect } from 'react';
 import { isKeyConsumed, isKeyUsed, isTyping } from '../lib/keyEvents.ts';
 import { matchShortcut } from '../lib/shortcuts.ts';
-import { getModel, isOverlayOpen, isReviewOver, setListOpen, setShowingBefore, toggleSidebar, viewerStore } from '../stores/viewer.ts';
+import { getModel, hideBefore, isOverlayOpen, isReviewOver, setListOpen, toggleSidebar, viewerStore } from '../stores/viewer.ts';
 import { viewport } from '../stores/viewport.ts';
 import { SHORTCUT_ACTIONS, isGlobalShortcut } from './shortcutActions.ts';
 
@@ -66,10 +66,14 @@ export const useShortcuts = (): void => {
     };
 
     const handleKeyUp = (event: KeyboardEvent): void => {
-      if (event.key.toLowerCase() === 'b') setShowingBefore(false);
+      if (event.key.toLowerCase() === 'b') hideBefore();
       if (event.key === ' ') viewport.setSpaceHeld(false);
     };
-    const handleBlur = (): void => viewport.setSpaceHeld(false);
+    // NOTE: a key let go in another window (after Alt-Tab or ⌘-Tab) never comes back up here.
+    const handleBlur = (): void => {
+      viewport.setSpaceHeld(false);
+      hideBefore();
+    };
 
     window.addEventListener('keydown', handleCapture, true);
     document.addEventListener('keydown', handleKeyDown);

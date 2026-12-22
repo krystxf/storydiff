@@ -325,7 +325,7 @@ export const openStory = (key: string): void => {
 export const setMode = (mode: CompareMode): void => {
   if (getCurrent()?.status !== 'changed') return;
   viewport.resetToBase();
-  set({ mode });
+  set({ mode, ...(MODES_WITH_BEFORE.includes(mode) ? {} : { isShowingBefore: false }) });
 };
 
 /** Show the open story in another theme. */
@@ -509,7 +509,14 @@ export const setLive = (isOn: boolean): void => {
 };
 export const toggleSidebar = (): void => set({ isSidebarHidden: !get().isSidebarHidden });
 export const setListOpen = (isOpen: boolean): void => set({ isListOpen: isOpen });
-export const setShowingBefore = (isShowing: boolean): void => set({ isShowingBefore: isShowing });
+/** The modes that show the old version while B is held (2 up shows it beside the new one already). */
+const MODES_WITH_BEFORE: readonly Mode[] = ['1up', 'swipe', 'overlay'];
+export const hasBeforeToShow = (state: ViewerState): boolean => !!getCurrent(state) && MODES_WITH_BEFORE.includes(state.mode);
+/** B held, or the button under the stage: the old version in place of the new one. */
+export const showBefore = (): void => {
+  if (hasBeforeToShow(get())) set({ isShowingBefore: true });
+};
+export const hideBefore = (): void => set({ isShowingBefore: false });
 export const setOpacity = (opacity: number): void => set({ opacity });
 
 // ---- dialogs and menus ------------------------------------------------------------------------------

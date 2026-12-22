@@ -247,6 +247,30 @@ describe('HTML report viewer', () => {
       assert.equal(await visibility(), 'visible');
     });
 
+    it('shows the old version only where it has a place, and lets go of B with the window', async () => {
+      const isHeld = (): Promise<number> => page.locator('#stage.showing-before').count();
+      await page.keyboard.press('2'); // 1 up
+      await page.keyboard.down('b');
+      assert.equal(await isHeld(), 1);
+      // B let go in another window (after Alt-Tab) never comes back up here.
+      await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+      assert.equal(await isHeld(), 0);
+      await page.keyboard.up('b');
+      // 2 up shows both already: B there blanked the new version.
+      await page.keyboard.press('1');
+      await page.keyboard.down('b');
+      assert.equal(await isHeld(), 0);
+      assert.equal(
+        await page
+          .locator('#stage .pane >> nth=1')
+          .locator('.layer-after')
+          .evaluate((el) => getComputedStyle(el).visibility),
+        'visible',
+      );
+      await page.keyboard.up('b');
+      await page.keyboard.press('4');
+    });
+
     it('swipes between before and after', async () => {
       await page.keyboard.press('3');
       const clip = (): Promise<string> => page.locator('#stage .layer-after').evaluate((el) => (el as HTMLElement).style.clipPath);
