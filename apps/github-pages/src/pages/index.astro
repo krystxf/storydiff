@@ -1,5 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
+import Button from '../components/Button.astro';
 import { docs } from '../lib/docs';
 import { cutoutIcons, platformIcons } from '../lib/icons';
 
@@ -9,7 +10,6 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const h2 = 'max-w-[22ch] text-heading font-bold text-balance';
 const intro = 'mt-3.5 max-w-[60ch] text-on-surface-variant';
 const section = 'pt-18 max-sm:pt-14';
-const button = 'inline-flex h-14 items-center rounded-xl px-7 text-body font-semibold no-underline hover:rounded-[18px] active:rounded-[10px] motion-safe:transition-morph';
 const code = 'rounded-xs bg-surface-high px-1.5 py-0.5 text-[0.88em]';
 const stepTitle = 'text-title font-bold';
 const stepText = 'mt-1.5 text-card text-on-surface-variant';
@@ -44,8 +44,8 @@ const schema = {
       It runs in GitHub Actions, with no outside service, and works in private repositories.
     </p>
     <div class="mt-8 flex flex-wrap gap-2.5">
-      <a class={`${button} bg-primary text-on-primary`} href={`${base}/docs/web/`}>Set it up</a>
-      <a class={`${button} bg-secondary-container text-on-secondary-container`} href={`${base}/demo/`}>Open the sample report</a>
+      <Button href={`${base}/docs/web/`}>Set it up</Button>
+      <Button href={`${base}/demo/`} tone="secondary">Open the sample report</Button>
     </div>
   </section>
 
