@@ -200,6 +200,15 @@ describe('storydiff CLI', () => {
     }
   });
 
+  it('rejects --port without --review, which is what serves on it', () => {
+    for (const port of ['5000', '99999']) {
+      const r = cli('--port', port);
+      assert.equal(r.status, 1);
+      assert.equal(r.stderr, 'storydiff: --port only applies to --review. See storydiff --help.\n');
+      assert.equal(r.stdout, '');
+    }
+  });
+
   it('rejects a theme name that cannot go into a file name or report key', () => {
     const r = cli('--themes', 'light,high contrast');
     assert.equal(r.status, 1);

@@ -185,6 +185,10 @@ for (const name of ['port', 'timeout']) {
     process.exit(1);
   }
 }
+if (args.port !== undefined && !args.review) {
+  console.error('storydiff: --port only applies to --review. See storydiff --help.');
+  process.exit(1);
+}
 // With --json stdout holds only the result: progress and messages move to stderr.
 if (args.json) console.log = console.error;
 const opt = (name: string, fallback: string): string => (typeof args[name] === 'string' ? args[name] : fallback);
