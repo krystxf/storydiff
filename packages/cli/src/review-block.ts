@@ -137,10 +137,17 @@ const isMarked = (line: string): boolean => /^\s*storydiff-review\s*:/.test(line
 /** Not a fence of another language: a ```markdown fence can show a review block as an example. */
 const isYaml = (open: string): boolean => /^ {0,3}[`~]+\s*(?:ya?ml\b.*)?$/i.test(open);
 
+/**
+ * Whether a fence holds a review block, or what is meant as one. In a fence of another language it is an
+ * example, unless that fence may have ended before it (isAfterIndented).
+ */
+const isAttempt = ({ open, lines, isAfterIndented }: Fence): boolean =>
+  isYaml(open) ? lines.some(isMarked) : (isAfterIndented || open.startsWith(' ')) && lines.includes(FIRST_LINE);
+
 /** The review block in a comment's body, with any line end of Markdown. */
 export function read(body: string): ReadResult {
   const { fences, outside } = fencesOf(body);
-  const [fence, ...others] = fences.filter(({ open, lines }) => isYaml(open) && lines.some(isMarked));
+  const [fence, ...others] = fences.filter(isAttempt);
   const isLoose = outside.some(isMarked);
   if (!fence && !isLoose) return { kind: 'none' };
   if (!fence) return unreadable('it is not in a ```yaml fence');
