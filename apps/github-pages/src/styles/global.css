@@ -8,6 +8,12 @@
 @import "@storydiff/ui/tailwind.css";
 
 @layer base {
+  /* NOTE: a base rule, so that every heading takes the serif, those of the rendered READMEs too. */
+  h1,
+  h2,
+  h3 {
+    @apply font-heading;
+  }
   /* NOTE: a base rule, not classes, because the browser decides some of what takes focus: a code
      block or a table that scrolls becomes focusable on its own, and gets the same ring. */
   :focus-visible {
