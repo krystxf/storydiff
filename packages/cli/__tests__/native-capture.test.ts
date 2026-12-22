@@ -14,7 +14,7 @@ import { PNG } from 'pngjs';
 
 import { captureNative, nativeCaptureFailure } from '../src/native/run.ts';
 import type { FakeScenario } from './fixture/fake-expo.ts';
-import { tempDir, type Result } from './helpers.ts';
+import { gitIn, root, tempDir, type Result } from './helpers.ts';
 
 const tmp = tempDir('storydiff-native-capture-');
 const capture = path.resolve(import.meta.dirname, '../../../actions/react-native/scripts/capture.ts');
@@ -341,5 +341,69 @@ describe('capturing React Native stories', { concurrency: true }, () => {
     const r = await capturePass({ crash: 'never', sameInDark: true }, 'light,dark');
     assert.equal(r.status, 0, log(r));
     assert.match(r.stderr, /every dark screenshot is identical to its light one: the appearance switch did not reach the app/);
+  });
+});
+
+// A Mac without Xcode is enough: xcrun is the shim, and plutil comes with macOS.
+describe('storydiff on a fake simulator', { concurrency: true, skip: process.platform !== 'darwin' }, () => {
+  const UDID = '29B0C565-4251-4E2B-AC29-7354674E3C12';
+  const stories = STORIES.slice(1, 3);
+
+  /** A fake device whose app is a git repository with everything committed, ready for the CLI. */
+  async function project(scenario: Partial<FakeScenario> = {}): Promise<FakeDevice> {
+    const dev = await fakeDevice({ crash: 'never', stories, ...scenario });
+    fs.writeFileSync(
+      path.join(dev.state, 'devices.json'),
+      JSON.stringify({
+        devices: {
+          'com.apple.CoreSimulator.SimRuntime.iOS-26-5': [{ udid: UDID, name: 'iPhone 18 Pro Max', state: 'Booted', isAvailable: true }],
+        },
+      }),
+    );
+    fs.mkdirSync(path.join(dev.state, 'ExpoGo.app'));
+    fs.writeFileSync(
+      path.join(dev.state, 'ExpoGo.app', 'Info.plist'),
+      '<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>58.0.9</string></dict></plist>',
+    );
+    fs.mkdirSync(path.join(dev.app, 'node_modules', 'expo'), { recursive: true });
+    fs.writeFileSync(path.join(dev.app, 'node_modules', 'expo', 'package.json'), '{ "name": "expo", "version": "58.1.3" }');
+    fs.writeFileSync(path.join(dev.app, '.gitignore'), 'node_modules\n.storydiff\n');
+    for (const folder of ['.rnstorybook', 'other-storybook']) {
+      fs.mkdirSync(path.join(dev.app, folder), { recursive: true });
+      fs.writeFileSync(path.join(dev.app, folder, 'main.ts'), '');
+    }
+    const git = gitIn(dev.app);
+    git('init', '-q', '-b', 'main');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'base');
+    return dev;
+  }
+
+  function storydiff(dev: FakeDevice, args: string[], extra: { env?: NodeJS.ProcessEnv; onSpawn?(child: ChildProcess): void } = {}) {
+    const temp = path.join(dev.dir, 'tmp'); // of its own: the base checkout goes there, and the simulator's lock
+    fs.mkdirSync(temp, { recursive: true });
+    return runNode({
+      args: [
+        path.join(root, 'src', 'cli.ts'),
+        'HEAD',
+        '--no-open',
+        '--themes',
+        'light',
+        '--start-command',
+        dev.env.STORYDIFF_START_COMMAND,
+        ...args,
+      ],
+      cwd: dev.app,
+      env: { ...dev.env, STORYDIFF_A11Y: undefined, TMPDIR: temp, ...extra.env },
+      onSpawn: (child) => extra.onSpawn?.(child),
+    });
+  }
+
+  it('lists the stories it could not capture as errors, and says so', async () => {
+    const r = await storydiff(await project({ goneAt: stories[1].id }), ['--json', '--fail-on-changes']);
+    assert.equal(r.status, 1, log(r));
+    assert.match(r.stderr, /Some stories could not be captured \(see above\): the report lists them as errors\.\n/);
+    const { errors } = JSON.parse(r.stdout) as { errors: { key: string }[] };
+    assert.deepEqual([...new Set(errors.map((e) => e.key))], [`${stories[1].id}__light`]);
   });
 });

@@ -166,7 +166,7 @@ const simctl = (...args: string[]): string =>
 /** Why simulators cannot be used on this machine, with what to do about it; null when they can. */
 export function simulatorProblem(platform: NodeJS.Platform = process.platform): string | null {
   if (platform !== 'darwin') {
-    return 'React Native stories are captured on an iOS simulator, which needs macOS with Xcode. Run storydiff on a Mac, or use the React Native GitHub Action (krystxf/storydiff/react-native).';
+    return 'React Native stories are captured on an iOS simulator, which needs macOS with Xcode. Run storydiff on a Mac, or use the React Native GitHub Action: https://krystxf.github.io/storydiff/docs/react-native/';
   }
   try {
     simctl('help');

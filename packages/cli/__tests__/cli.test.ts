@@ -177,6 +177,16 @@ describe('storydiff CLI', () => {
     assert.doesNotMatch(r.stderr, /\n +at /);
   });
 
+  it('says in --help where approvals are kept, and what fails a check', () => {
+    const help = ok(cli('--help')).stdout.replace(/\s+/g, ' ');
+    assert.doesNotMatch(help, /temp folder/);
+    for (const folder of ['~/Library/Application Support/storydiff', '~/.local/state/storydiff', '%LOCALAPPDATA%\\storydiff']) {
+      assert.ok(help.includes(folder), folder);
+    }
+    assert.match(help, /STORYDIFF_STATE_DIR/);
+    assert.match(help, /--fail-on-changes Exit with code 1 when stories changed or could not be captured\./);
+  });
+
   it('accepts every option that --help lists', () => {
     const help = ok(cli('--help')).stdout;
     const options = [...help.matchAll(/^ {2}--([a-z][a-z0-9-]*)( <[^>]+>)?/gm)].flatMap(([, name, value]) =>

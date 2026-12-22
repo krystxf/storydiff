@@ -78,13 +78,16 @@ Usage: storydiff [branch] [options]      (run where you build Storybook; for Rea
                           checks of the storydiffA11y decorator, which the app must include).
   --no-cache              Rebuild the base screenshots even if this commit was captured before.
   --no-open               Do not open the report in the browser.
-  --fail-on-changes       Exit with code 1 when stories changed.
+  --fail-on-changes       Exit with code 1 when stories changed or could not be captured.
   --review                Review the changes before you open a pull request (or in a git hook):
                           serve the report on 127.0.0.1 and wait until every changed story is
                           approved, or the review is submitted. A story is decided once for all its
                           themes. Exit 0 when all are approved; exit 1 when any is rejected (the
                           reasons are printed), not reviewed, or on Ctrl+C or --timeout. Approvals
-                          are saved in the temp folder, per repository, for those exact pixels.
+                          are saved per repository, for those exact pixels, in a folder of yours:
+                          ~/Library/Application Support/storydiff (macOS), ~/.local/state/storydiff
+                          or $XDG_STATE_HOME/storydiff (Linux), %LOCALAPPDATA%\\storydiff (Windows),
+                          or the one STORYDIFF_STATE_DIR names.
   --port <n>              Port for --review. Default: a free one.
   --timeout <minutes>     With --review: give up (exit 1) after this long. Default: wait for ever.
   --json                  Print one JSON object with the result as the last thing on stdout; all other
@@ -580,7 +583,7 @@ if (platform === 'web') {
     });
     const manifest = path.join(out, 'manifest.json');
     if (!fs.existsSync(manifest)) fail(nativeCaptureFailure(out, what));
-    if (!ok) console.warn('Some stories could not be captured (see above); they are left out of the diff.');
+    if (!ok) console.warn('Some stories could not be captured (see above): the report lists them as errors.');
     const entries = JSON.parse(fs.readFileSync(manifest, 'utf8')) as ManifestEntry[];
     return { entries, complete: completeCapture({ exitedOk: ok, manifest: entries }) };
   };
