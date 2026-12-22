@@ -69,6 +69,53 @@
       @apply transition-pill;
     }
   }
+
+  /* The command menu's inside: react/Command.tsx styles the surface with utilities. An item is a .shape, a
+     .label and a .hint; under the list, a line of key hints. */
+  [cmdk-group-heading] {
+    padding: 12px 18px 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--primary);
+  }
+  .palette-item .shape {
+    --size: 14px;
+    --tone: var(--item-tone, var(--outline));
+  }
+  .palette-item[data-selected="true"] .shape {
+    rotate: 90deg;
+    scale: 1.3;
+  }
+  .palette-item .label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 15px;
+  }
+  .palette-item .hint {
+    color: var(--on-surface-variant);
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .palette-hint {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 12px 24px 14px;
+    color: var(--on-surface-variant);
+    font-size: 12.5px;
+  }
+  .palette-hint kbd {
+    background: var(--surface);
+  }
+  .palette-hint kbd + kbd {
+    margin-left: -2px;
+  }
+  .palette input::placeholder {
+    color: var(--on-surface-variant);
+  }
 }
 
 /* The entrances of a dialog and of a tooltip. (Both close at once, without one.) */
