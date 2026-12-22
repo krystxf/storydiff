@@ -153,4 +153,24 @@ describe('the page of storydiff --review', () => {
     await page.keyboard.press('Enter');
     await progress('0 of 5 decided: 0 approved, 0 rejected');
   });
+
+  it('says why N goes nowhere: all is decided, or the filter hides what is not', async () => {
+    const hint = (): Promise<string> => text('#hint');
+    await page.click('#tally button[data-status="added"]'); // Tooltip only
+    await page.keyboard.press('v');
+    await progress('1 of 5 decided: 1 approved, 0 rejected');
+    await page.waitForFunction(() => document.querySelector('#hint')?.textContent);
+    assert.equal(await hint(), 'Every story shown here is decided. The filter hides 4 undecided stories.');
+    await page.click('#tally button[data-status="added"]');
+    await page.keyboard.press('n');
+    await page.keyboard.press('r');
+    await page.keyboard.press('Control+Enter');
+    await progress('2 of 5 decided: 1 approved, 1 rejected');
+    await page.locator('#approve-all').click();
+    await page.locator('#approve-all-yes').click();
+    await progress('5 of 5 decided: 4 approved, 1 rejected');
+    await page.keyboard.press('n');
+    await page.waitForFunction(() => document.querySelector('#hint')?.textContent);
+    assert.equal(await hint(), 'Every story is decided. Press Submit review to send your decisions.');
+  });
 });

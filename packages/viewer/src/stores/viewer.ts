@@ -626,6 +626,16 @@ const goToNextUnviewedCapture = (): void => {
   const all = getShown().flatMap((story) => sortByTheme(getVariants(model, story)));
   const next = rotateAfter(all, item ? all.indexOf(item) : -1).find(isOpen);
   if (next) openCapture(next.key);
+  else showNothingOpen(model.visual.filter((v) => !isDecided(state, v) && !isPassing(state, v)).length);
+};
+
+const showNothingOpen = (hidden: number): void => {
+  const { review } = get();
+  if (review?.ended) return;
+  const [done, open] = review ? ['decided', 'undecided'] : ['viewed', 'unviewed'];
+  if (hidden)
+    showHint(`Every story shown here is ${done}. The filter hides ${hidden === 1 ? `one ${open} story` : `${hidden} ${open} stories`}.`);
+  else showHint(`Every story is ${done}.${review ? ' Press Submit review to send your decisions.' : ''}`);
 };
 
 /** Review mode: the next story in the list's order that still needs a decision, after the open one. It opens in a
@@ -643,7 +653,7 @@ const openFirstUndecided = (): void => {
 const openUndecided = (order: readonly Item[]): void => {
   const state = get();
   const next = order.find((i) => getStoryState(state, i) === 'open');
-  if (!next) return;
+  if (!next) return showNothingOpen(countUndecided(state).hidden);
   const open = getToReview(model, next).filter((v) => !isDecided(state, v));
   const pick = open.find((v) => v.theme === state.theme) ?? sortByTheme(open)[0] ?? next;
   openCapture(pick.key);
