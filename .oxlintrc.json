@@ -7,7 +7,12 @@
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript", "unicorn", "oxc", "import", "react", "jsx-a11y"],
   "categories": { "correctness": "error", "suspicious": "error", "perf": "error" },
-  "options": { "typeAware": true, "denyWarnings": true, "reportUnusedDisableDirectives": "error" },
+  "options": {
+    "typeAware": true,
+    "denyWarnings": true,
+    "reportUnusedDisableDirectives": "error",
+    "respectEslintDisableDirectives": false // they are for ESLint's rules, which oxlint would call unused
+  },
 
   "rules": {
     // ---- on, from outside the categories ----
