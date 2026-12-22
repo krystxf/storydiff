@@ -92,16 +92,20 @@ export function write({ commit, stories }: ReviewBlock): string {
 
 type Fence = { open: string; lines: string[]; close: string | undefined };
 
-/** The fenced code blocks of a comment, by Markdown's rules, and the lines outside them. */
+/**
+ * The fenced code blocks of a comment and the lines outside them, by CommonMark's rules, which GitHub
+ * follows. One difference is left: fences inside a list or a quote are not looked for. A block in a
+ * quote is somebody else's, and one that is indented in a list is refused.
+ */
 function fencesOf(body: string): { fences: Fence[]; outside: string[] } {
   const fences: Fence[] = [];
   const outside: string[] = [];
   let current: Fence | undefined;
   let marker = '';
-  for (const line of body.split(/\r?\n/)) {
-    const [, run = '', rest = ''] = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line) ?? [];
+  for (const line of body.split(/\r\n|\r|\n/)) {
+    const [, run = '', rest = ''] = /^ {0,3}(`{3,}|~{3,})(.*)$/s.exec(line) ?? [];
     if (current) {
-      if (run.startsWith(marker) && !rest.trim()) {
+      if (run.startsWith(marker) && /^[ \t]*$/.test(rest)) {
         current.close = line;
         current = undefined;
       } else current.lines.push(line);
@@ -118,7 +122,7 @@ const isMarked = (line: string): boolean => /^\s*storydiff-review\s*:/.test(line
 /** Not a fence of another language: a ```markdown fence can show a review block as an example. */
 const isYaml = (open: string): boolean => /^ {0,3}[`~]+\s*(?:ya?ml\b.*)?$/i.test(open);
 
-/** The review block in a comment's body. Text around it is allowed, and so are CRLF line ends. */
+/** The review block in a comment's body. Text around it is allowed, and every line end of Markdown. */
 export function read(body: string): ReadResult {
   const { fences, outside } = fencesOf(body);
   const [fence, ...others] = fences.filter(({ open, lines }) => isYaml(open) && lines.some(isMarked));

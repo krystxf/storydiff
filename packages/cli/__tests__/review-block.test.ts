@@ -132,6 +132,11 @@ describe('read', () => {
     ['an example in a longer fence', `\`\`\`\`markdown\n${text}\n\`\`\`\``],
     ['an example in a tilde fence', `~~~md\n${text}\n~~~`],
     ['an example after a shorter fence inside a longer one', '````md\n```\n```\nstorydiff-review: 1\n````'],
+    ['an example whose fence a line with text does not close', '```md\n``` x\n```yaml\nstorydiff-review: 1\n```'],
+    ['an example whose fence a no-break space does not close', `\`\`\`\`md\n\`\`\`\`\u00a0\n${text}\n\`\`\`\``],
+    ['an example in a fence with a line separator in its first line', `~~~md\u2028\n${text}\n~~~`],
+    ['an example in a fence that ends with a lone CR', `~~~md\r${text}\n~~~`],
+    ['a fence of a language that starts like yaml', '```yamlish\nstorydiff-review: 1\n```'],
     ['the words in a sentence', 'The line `storydiff-review: 1` starts a block'],
   ];
   for (const [what, body] of none) it(`finds no block in ${what}`, () => assert.deepEqual(read(body), { kind: 'none' }));
@@ -139,6 +144,14 @@ describe('read', () => {
   it('reads a block next to another fence', () => {
     assert.deepEqual(read(`\`\`\`yaml\non: push\n\`\`\`\n${text}\n~~~js\n1\n~~~`), { kind: 'block', block });
   });
+
+  const around: [what: string, body: string][] = [
+    ['after an inline ```x```', `\`\`\`x\`\`\`\n${text}`],
+    ['after a fence indented by four spaces, which is none', `    ~~~md\n${text}`],
+    ['after a closing fence with spaces and tabs', `~~~\n~~~ \t\n${text}`],
+    ['with lone CR line ends', text.replaceAll('\n', '\r')],
+  ];
+  for (const [what, body] of around) it(`reads a block ${what}`, () => assert.deepEqual(read(body), { kind: 'block', block }));
 
   const line = (at: number): RegExp => new RegExp(`^line ${at} of the block`);
   const [, first, sha, stories, story, hash, verdict] = text.split('\n');
@@ -148,6 +161,9 @@ describe('read', () => {
     ['no fence', text.replaceAll('```yaml', '').replaceAll('```', ''), /not in a/],
     ['a fence without a language', text.replace('```yaml', '```'), /does not start/],
     ['a yml fence', text.replace('```yaml', '```yml'), /does not start/],
+    ['a YAML fence', text.replace('```yaml', '```YAML'), /does not start/],
+    ['spaces around the first words', text.replace(first, ' storydiff-review : 1'), line(1)],
+    ['an indented fence', text.replace('```yaml', ' ```yaml'), /does not start/],
     ['a longer fence', text.replace('```yaml', '````yaml').replace(/```$/, '````'), /does not start/],
     ['an open fence', text.slice(0, -4), /not closed/],
     ['another version', text.replace(first, 'storydiff-review: 2'), line(1)],
