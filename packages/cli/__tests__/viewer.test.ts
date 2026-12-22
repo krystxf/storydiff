@@ -661,6 +661,20 @@ describe('HTML report viewer', () => {
       await page.keyboard.press('0');
     });
 
+    it('keeps the zoom when the mode shown is chosen again, and when the window changes size', async () => {
+      await page.goto(`file://${file}#button--primary__dark`);
+      await page.reload();
+      await page.keyboard.press('+');
+      await page.keyboard.press('+');
+      assert.equal(await text('#zoom-value'), '200%');
+      await page.keyboard.press('1'); // 2 up, as it is
+      await page.setViewportSize({ width: 1400, height: 880 });
+      await page.waitForTimeout(200);
+      assert.equal(await text('#zoom-value'), '200%');
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.keyboard.press('0');
+    });
+
     it('keeps the focus on a zoom button that reaches its limit', async () => {
       await page.goto(`file://${file}#button--primary__dark`);
       await page.reload();

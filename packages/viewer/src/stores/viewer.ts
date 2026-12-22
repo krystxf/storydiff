@@ -323,7 +323,8 @@ export const openStory = (key: string): void => {
 };
 
 export const setMode = (mode: CompareMode): void => {
-  if (getCurrent()?.status !== 'changed') return;
+  // NOTE: the mode already shown keeps its view (the panes stay; going back to the base view waits for none).
+  if (getCurrent()?.status !== 'changed' || mode === get().mode) return;
   viewport.resetToBase();
   set({ mode, ...(MODES_WITH_BEFORE.includes(mode) ? {} : { isShowingBefore: false }) });
 };
