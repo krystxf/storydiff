@@ -92,11 +92,14 @@ runs:
         rm -rf "$SCRIPTS" && mkdir -p "$SCRIPTS"
         cp -R "$ACTION_PATH/packages/cli/src" "$ACTION_PATH/packages/cli/package.json" "$SCRIPTS/"
         ln -s "$ACTION_PATH/packages/cli/node_modules" "$SCRIPTS/node_modules"
+        # --force also drops what the head's build changed in tracked files. The trap brings the head
+        # back when the base fails or the run is cancelled, for the steps that come after.
         ORIG="$(git rev-parse HEAD)"
-        git checkout -q --detach "$BASE_SHA"
+        trap 'git checkout -q --force --detach "$ORIG"' EXIT
+        git checkout -q --force --detach "$BASE_SHA"
         eval "$BUILD_COMMAND"
         node "$SCRIPTS/src/capture.ts" --static "$STATIC_DIR" --out .storydiff/base --themes "$THEMES"
-        git checkout -q --detach "$ORIG"
+        git checkout -q --force --detach "$ORIG"
         node "$ACTION_PATH/packages/cli/src/diff.ts" --base .storydiff/base --head .storydiff/head --out .storydiff/out
 
     # A standalone report that opens in the browser. Optional: a failure here never blocks the check.
