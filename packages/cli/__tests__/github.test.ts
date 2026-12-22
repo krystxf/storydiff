@@ -494,6 +494,17 @@ describe('evaluate.ts against the API', () => {
     assert.equal(await says(reportOf([item({})])), '');
   });
 
+  it('a status that GitHub answers with a 404 is not set, and not said to be', async () => {
+    const output = path.join(tmp, 'output-404');
+    fs.writeFileSync(output, '');
+    gh.statusError = 404;
+    const res = await evaluate(reportOf([]), { GITHUB_OUTPUT: output }, { ok: false });
+    assert.equal(res.code, 1);
+    assert.match(res.stderr, /POST .*\/statuses\/abcdef1234 -> 404/);
+    assert.doesNotMatch(res.stdout, /status=/);
+    assert.equal(fs.readFileSync(output, 'utf8'), '');
+  });
+
   it('--record-looks leaves a report it cannot read to the check, which sets the status', async () => {
     const { json } = BROKEN_REPORTS[0];
     fs.writeFileSync(reportFile, json);
