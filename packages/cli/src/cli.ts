@@ -33,20 +33,11 @@ import {
   type ManifestEntry,
   type Report,
 } from './lib.ts';
-import { ensureExpoGo, expoSdk } from './native/expo-go.ts';
+import { chooseDevice, prepareDevice, type ReadyDevice } from './native/device.ts';
+import { expoSdk } from './native/expo-go.ts';
 import { choosePlatform, type Detected } from './native/platform.ts';
 import { captureNative, completeCapture, nativeA11yNote, nativeCaptureFailure, nativeOptions, type NativeOptions } from './native/run.ts';
-import { loadSimulators } from './native/shared.ts';
-import {
-  deviceScale,
-  listDevices,
-  nativeCacheName,
-  prepareDevice,
-  resolveDevice,
-  simulatorProblem,
-  type Device,
-  type Prepared,
-} from './native/simulator.ts';
+import { nativeCacheName } from './native/simulator.ts';
 import { parseOptions, type Options } from './options.ts';
 import {
   approvalsPath,
@@ -81,7 +72,7 @@ Usage: storydiff [branch] [options]      (run where you build Storybook; for Rea
                           Storybook too runs web.
   --build-command <cmd>   Web: builds Storybook into the static dir. Default: npx storybook build
   --static-dir <dir>      Web: where the build lands. Default: storybook-static
-  --themes <list>         Storybook themes to capture (React Native: the simulator's appearance,
+  --themes <list>         Storybook themes to capture (React Native: the device's appearance,
                           light and dark only). Default: light,dark
   --ignore-story-names <list>  Story-name substrings to skip. Default: All Variants
   --min-diff-pixels <n>   Ignore diffs smaller than this. Default: 20
@@ -115,10 +106,14 @@ Usage: storydiff [branch] [options]      (run where you build Storybook; for Rea
   --clear-approvals       Forget this repository's saved approvals and exit.
   --version               Print the version and exit.
 
-React Native stories are captured in Expo Go on an iOS simulator (macOS with Xcode):
-  --device <name|udid>    The iPhone simulator. Default: iPhone 18 Pro Max; when it is not installed,
-                          the newest Pro Max, else the newest iPhone (a warning says which).
-  --os <version>          The iOS version, when the device exists with several (e.g. 26.5).
+React Native stories are captured in Expo Go on an iPhone simulator (macOS with Xcode) or an Android
+emulator (the Android SDK):
+  --device <name|id>      An iPhone simulator (name or UDID), or an Android virtual device (the name
+                          that "emulator -list-avds" prints, or the adb serial of a running one).
+                          Default: iPhone 18 Pro Max; when it is not installed, the newest Pro Max,
+                          else the newest iPhone (a warning says which). On Linux and Windows: the
+                          Android emulator that runs, else the first virtual device.
+  --os <version>          The iOS version, when the iPhone exists with several (e.g. 26.5).
   --config-path <dir>     The Storybook config folder. Default: .rnstorybook
   --start-command <cmd>   Starts Metro without opening the app.
                           Default: npx expo start --localhost --no-dev --minify
@@ -468,10 +463,10 @@ try {
 // Now, not after the builds: they are checked again just before anything in them is removed.
 for (const dir of [lastHead, outDir]) ownFolder(() => checkFolder(dir));
 // From here on a signal must not leave anything behind: this run's folder, a build that runs, the base
-// checkout (a full one, and an entry in `git worktree list`), or the simulator changed.
+// checkout (a full one, and an entry in `git worktree list`), or the device changed.
 const stopHandling = onStopSignals((signal) => void stopOnSignal(signal));
 // What this run makes goes to a folder of its own, and takes the place of the last run's when it is
-// complete. (A simulator has one run at a time, whose errors name files in head/: that stays in place.)
+// complete. (A device has one run at a time, whose errors name files in head/: that stays in place.)
 let runDir = '';
 ownFolder(() => {
   runDir = makeRunFolder(work);
@@ -537,8 +532,8 @@ async function withBaseTree(use: (treeCwd: string) => void | Promise<void>): Pro
 let baseDir: string;
 /** False when the base was built without a submodule: its screenshots are not kept, as the submodule may be there next time. */
 let isBaseWhole = true;
-/** The simulator the stories were captured on (React Native). */
-let device: (Device & { scale: number }) | undefined;
+/** The device the stories were captured on (React Native). */
+let device: ReadyDevice | undefined;
 /** Why a React Native run has no accessibility results. */
 let a11yNote: string | undefined;
 
@@ -653,32 +648,39 @@ if (platform === 'web') {
   if (!missing && !readJson<ManifestEntry[]>(path.join(baseDir, 'manifest.json')).length)
     warn(`${shortBase} has no stories: all of yours show as added.`);
 } else {
-  // ---- React Native: Expo Go on an iPhone simulator ----
-  const problem = simulatorProblem();
-  if (problem) fail(problem);
+  // ---- React Native: Expo Go on an iPhone simulator or an Android emulator ----
   const appDir = process.cwd();
   if (!fs.existsSync(path.join(appDir, native.configPath))) {
     fail(`There is no ${native.configPath} folder in ${appDir}. Run storydiff in the Expo app's folder, or pass --config-path <dir>.`);
   }
   if (themes.split(',').some((t) => !['light', 'dark'].includes(t.trim()))) {
-    fail(`React Native stories are captured in the simulator's light and dark appearance: --themes ${themes} cannot be used.`);
+    fail(`React Native stories are captured in the device's light and dark appearance: --themes ${themes} cannot be used.`);
   }
-  const sims = await loadSimulators();
-  let resolved;
-  try {
-    resolved = resolveDevice(listDevices(), sims, native.device, native.os);
-  } catch (e) {
-    fail((e as Error).message);
-  }
-  if (resolved.warning) console.warn(`\n! ${resolved.warning}`);
-  const picked = resolved.device;
-  device = { ...picked, scale: deviceScale(picked.udid) };
+  const chosen = await chooseDevice(native).catch((e: unknown) => fail((e as Error).message));
+  if (chosen.warning) console.warn(`\n! ${chosen.warning}`);
   let sdk: number;
   try {
     sdk = expoSdk(appDir);
   } catch (e) {
     fail((e as Error).message);
   }
+
+  const undoDevice: (() => void)[] = [];
+  const restoreDevice = (): void => {
+    for (const undo of undoDevice.splice(0).reverse()) {
+      try {
+        undo();
+      } catch {
+        // the device is gone already
+      }
+    }
+  };
+  cleanups.push(restoreDevice);
+  step(`Preparing ${chosen.device.name}${chosen.device.platform === 'ios' ? ` (${chosen.device.os})` : ''}`);
+  const picked = await prepareDevice(chosen.device, { appDir, log: (m) => console.log(m), undo: undoDevice }).catch((e: unknown) =>
+    fail((e as Error).message),
+  );
+  device = picked;
   const settings = {
     a11y: !args['no-a11y'],
     configPath: native.configPath,
@@ -688,21 +690,18 @@ if (platform === 'web') {
     baseInstall: opt('base-install', ''),
     emptySubmodules: emptySubmodules(repoRoot),
     expoSdk: sdk,
+    screen: picked.screen,
     folder: prefix,
   };
   baseDir = path.join(work, 'cache', nativeCacheName(shortBase, themes, { ...picked, settings }));
 
-  let prepared: Prepared | undefined;
-  const restoreDevice = (): void => prepared?.restore();
-  cleanups.push(restoreDevice);
-
   /** The stories captured into `out`, and whether every one of them was (only then may a base be cached). */
   const captureSide = async (dir: string, out: string, what: string): Promise<{ entries: ManifestEntry[]; complete: boolean }> => {
+    await picked.pin?.().catch((e: unknown) => fail((e as Error).message));
     const didSucceed = await captureNative({
       appDir: dir,
       out,
-      udid: picked.udid,
-      scale: device!.scale,
+      device: picked,
       themes,
       options: native,
       env,
@@ -716,6 +715,10 @@ if (platform === 'web') {
     });
     const manifest = path.join(out, 'manifest.json');
     if (!fs.existsSync(manifest)) fail(nativeCaptureFailure(out, what));
+    if (picked.isPinned?.() === false)
+      fail(
+        `Android restarted the status bar of ${picked.name} during the capture, so its screenshots cannot be compared. Run storydiff again.`,
+      );
     if (!didSucceed)
       console.warn('Some stories could not be captured (see above): they are not compared, and are listed again below the totals.');
     const entries = JSON.parse(fs.readFileSync(manifest, 'utf8')) as ManifestEntry[];
@@ -723,14 +726,6 @@ if (platform === 'web') {
   };
 
   try {
-    step(`Preparing ${picked.name} (${picked.os})`);
-    try {
-      prepared = prepareDevice(picked, sims, (m) => console.log(m));
-      await ensureExpoGo(picked.udid, appDir, (m) => console.log(m));
-    } catch (e) {
-      fail((e as Error).message);
-    }
-
     // ---- head: the working tree as it is, uncommitted changes included ----
     step(`Taking screenshots of your working tree on ${picked.name} (Metro bundles the stories first: about a minute)`);
     const head = (await captureSide(appDir, headDir, 'your working tree')).entries;

@@ -107,7 +107,7 @@ const data: ReportData = {
     sha: (process.env.HEAD_SHA ?? '').slice(0, 7),
     generated: `${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`,
     approvals: Boolean(pr), // approving by comment only exists on a pull request
-    scale: report.device?.scale ?? 2, // capture.ts screenshots at 2x; a simulator at its screen's scale
+    scale: report.device?.scale ?? 2, // capture.ts screenshots at 2x; a device at its screen's scale
     // A React Native run: where it was captured, and why its stories have no accessibility results.
     ...(report.platform && { platform: report.platform }),
     ...(report.device && { device: { name: report.device.name, os: report.device.os } }),

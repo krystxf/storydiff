@@ -218,11 +218,8 @@ describe('the simulator', () => {
   });
 
   it('cannot be used off macOS, and says what to use', () => {
-    assert.equal(
-      simulatorProblem('linux'),
-      'React Native stories are captured on an iOS simulator, which needs macOS with Xcode. Run storydiff on a Mac, or use the React Native GitHub Action: https://krystxf.github.io/storydiff/docs/react-native/',
-    );
-    assert.match(simulatorProblem('win32')!, /needs macOS/);
+    assert.equal(simulatorProblem('linux'), 'An iPhone simulator needs macOS with Xcode.');
+    assert.equal(simulatorProblem('win32'), simulatorProblem('linux'));
   });
 
   it('keys the cached base screenshots by commit, themes, device, OS, settings and version', () => {
@@ -235,9 +232,10 @@ describe('the simulator', () => {
       baseInstall: '',
       emptySubmodules: [],
       expoSdk: 58,
+      screen: '',
       folder: '',
     };
-    const device = { name: 'iPhone 17 Pro Max', os: 'iOS 26.5', settings };
+    const device = { platform: 'ios' as const, name: 'iPhone 17 Pro Max', os: 'iOS 26.5', settings };
     const name = nativeCacheName('001d632', 'light,dark', device);
     assert.match(name, /^001d632-light-dark-ios-iPhone-17-Pro-Max-iOS-26\.5-[0-9a-f]{8}$/);
     const others: CaptureSettings = {
@@ -249,6 +247,7 @@ describe('the simulator', () => {
       baseInstall: 'pnpm install',
       emptySubmodules: ['library'],
       expoSdk: 59,
+      screen: 'Physical density: 420',
       folder: 'apps/native/',
     };
     const names = [
@@ -257,6 +256,7 @@ describe('the simulator', () => {
       nativeCacheName('001d632', 'light', device),
       nativeCacheName('001d632', 'light,dark', { ...device, name: 'iPhone 17' }),
       nativeCacheName('001d632', 'light,dark', { ...device, os: 'iOS 27.2' }),
+      nativeCacheName('001d632', 'light,dark', { ...device, platform: 'android' }),
       // Each setting on its own.
       ...Object.entries(others).map(([key, value]) =>
         nativeCacheName('001d632', 'light,dark', { ...device, settings: { ...settings, [key]: value } }),
@@ -315,7 +315,7 @@ describe('a React Native capture that failed', () => {
     const out = project('capture-failed', { 'metro.log': '' });
     assert.equal(
       nativeCaptureFailure(out, 'your working tree'),
-      `Capturing your working tree on the simulator failed (see above). Metro's output is in ${path.join(out, 'metro.log')}`,
+      `Capturing your working tree on the device failed (see above). Metro's output is in ${path.join(out, 'metro.log')}`,
     );
   });
 
@@ -323,7 +323,7 @@ describe('a React Native capture that failed', () => {
     const out = project('capture-stuck', { 'metro.log': '', 'stuck-screen.png': '' });
     assert.equal(
       nativeCaptureFailure(out, '001d632'),
-      'The app did not render the stories of 001d632: the simulator showed the same screen from story to story (see above; ' +
+      'The app did not render the stories of 001d632: the device showed the same screen from story to story (see above; ' +
         `the screen is saved as ${path.join(out, 'stuck-screen.png')}). This is not a visual change, so there is no report. ` +
         `Run storydiff again; if it happens again, look for the app's error in ${path.join(out, 'metro.log')}`,
     );
@@ -389,7 +389,7 @@ describe('storydiff CLI for React Native', () => {
     const help = ok(cli(app, '--help')).stdout;
     for (const option of [
       '--platform <name>',
-      '--device <name|udid>',
+      '--device <name|id>',
       '--os <version>',
       '--config-path <dir>',
       '--start-command <cmd>',

@@ -233,30 +233,46 @@ has a `head/` or `out/` of yours (`--out .` in a Next.js app, say), it stops bef
 ### React Native stories
 
 In an Expo app with [React Native Storybook](https://storybookjs.github.io/react-native/docs/intro/)
-the same command captures the stories on an iOS simulator instead of in Chromium:
+the same command captures the stories on an iPhone simulator or an Android emulator instead of in
+Chromium:
 
 ```sh
 cd ~/code/my-app/apps/native     # the Expo app: the folder with .rnstorybook
 npx storydiff-cli                # on the iPhone 18 Pro Max simulator
 npx storydiff-cli --device "iPhone 17"
+npx storydiff-cli --device Pixel_9_API_36   # on an Android virtual device
 npx storydiff-cli --review --json
 ```
 
 The rest is as for web: the same branch argument, base checkout, cache, report, `--review`,
-`--json` and approvals. It needs macOS with Xcode and an iPhone simulator, an app that runs in
+`--json` and approvals. It needs a device (macOS with Xcode and an iPhone simulator, or the
+Android SDK with its Emulator and a virtual device), an app that runs in
 Expo Go with Metro wrapped in `withStorybook`, and the app's dependencies installed (the same
 requirements as the [React Native action](actions/react-native/README.md), whose capture script it runs).
 
-| Option                  | Default                                        | Description                                                                                                                                                                                                                           |
-| ----------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--platform <name>`     | detected                                       | `web` or `react-native`. A `.rnstorybook` folder or the `@storybook/react-native` package means React Native. A project that also has a web Storybook (`.storybook`) runs web, and says so: pass `--platform react-native`.           |
-| `--device <name\|udid>` | `iPhone 18 Pro Max`                            | The iPhone simulator, by its exact name or UDID. A device you name must exist: the error lists the iPhones you have. When the default is not installed, the newest Pro Max is used, else the newest iPhone, and a warning says which. |
-| `--os <version>`        | the newest                                     | The iOS version, when the device exists with several (`26.5`, or `26`).                                                                                                                                                               |
-| `--config-path <dir>`   | `.rnstorybook`                                 | The Storybook config folder, relative to the app.                                                                                                                                                                                     |
-| `--start-command <cmd>` | `npx expo start --localhost --no-dev --minify` | Starts Metro. It must not open the app (no `--ios`): storydiff opens it on the simulator it chose.                                                                                                                                    |
-| `--ws-port <n>`         | a free port                                    | Port of the Storybook channel server. Metro always gets a free port.                                                                                                                                                                  |
+| Option                  | Default                                        | Description                                                                                                                                                                                                                 |
+| ----------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--platform <name>`     | detected                                       | `web` or `react-native`. A `.rnstorybook` folder or the `@storybook/react-native` package means React Native. A project that also has a web Storybook (`.storybook`) runs web, and says so: pass `--platform react-native`. |
+| `--device <name\|id>`   | `iPhone 18 Pro Max`                            | An iPhone simulator, by its exact name or UDID, or an Android virtual device, by its name (as `emulator -list-avds` prints it) or by the adb serial of a running one. See [Which device](#which-device).                    |
+| `--os <version>`        | the newest                                     | The iOS version, when the iPhone exists with several (`26.5`, or `26`). Not for Android: a virtual device has one version.                                                                                                  |
+| `--config-path <dir>`   | `.rnstorybook`                                 | The Storybook config folder, relative to the app.                                                                                                                                                                           |
+| `--start-command <cmd>` | `npx expo start --localhost --no-dev --minify` | Starts Metro. It must not open the app (no `--ios`): storydiff opens it on the device it chose.                                                                                                                             |
+| `--ws-port <n>`         | a free port                                    | Port of the Storybook channel server. Metro always gets a free port.                                                                                                                                                        |
 
-How a run goes:
+#### Which device
+
+The name says whether it is an iPhone or an Android device. If both have the same name, the iPhone is
+used; the serial (`emulator-5554`) then names the Android one.
+
+- **Without `--device`** it is the iPhone 18 Pro Max on macOS. When that is not installed, it is the
+  newest Pro Max, else the newest iPhone, and a warning says which. On Linux and Windows, which have no
+  iPhone simulators, it is the Android emulator that runs, else the first virtual device.
+- **A device you name must exist.** The error lists the iPhones and the Android virtual devices you
+  have. storydiff never creates, wipes or deletes one, and never uses a phone that is plugged in.
+- **The Android SDK** is the one in `ANDROID_HOME` or `ANDROID_SDK_ROOT`, else the one where Android
+  Studio puts it (`~/Library/Android/sdk`, `~/Android/Sdk`, `%LOCALAPPDATA%\Android\Sdk`).
+
+How a run goes (what is different on Android is [below](#on-an-android-emulator)):
 
 1. The simulator is booted if it is not running, and its status bar is pinned (9:41, full battery
    and signal). Expo Go for the app's Expo SDK is installed on it if it is missing, from Expo CLI's
@@ -294,8 +310,22 @@ Measured on a MacBook Pro (M4 Pro) with a 16-story app in two themes (32 screens
 simulator's disk warm, and 1 min 15 s once the base is cached. About 45 s of each side is Metro
 bundling and Expo Go starting; a screenshot takes about half a second.
 
-Android emulators are not supported by the CLI yet; the
-[React Native action](actions/react-native/README.md) captures both platforms in CI.
+#### On an Android emulator
+
+- **The emulator** is started without a window, with software rendering and without a snapshot, and is
+  stopped at the end. One that runs already is used as it is, and keeps running.
+- **For stable screenshots** the status bar goes into Android's demo mode (9:41, full battery and
+  signal, no notifications), and animations and error dialogs are turned off. All of it, and the
+  appearance, is put back. The screenshot has the navigation bar in it.
+- **Expo Go** must be the one for Expo SDK 58 or newer: older ones show their developer menu over
+  every story. The one for the app's Expo SDK is installed if it is missing (about 220 MB, downloaded once for
+  each virtual device), in place of one for another SDK. Its data is cleared before each side, or it
+  would open the bundle it has instead of the new one: a login or project list in it is lost.
+- **The base screenshots** are used again only on the same virtual device, system image, screen size,
+  density and renderer. An emulator you started with your graphics card has another renderer than one
+  storydiff starts, so its base is taken anew.
+- **In `--json`** the `udid` of the device is its adb serial, and `scale` is its density over 160
+  (2.625 on a Pixel 7).
 
 ### Review before you open a pull request
 
@@ -393,7 +423,7 @@ Run `npx storydiff-cli --review --json` and wait for it (it blocks until a perso
 {
   "version": 1,
   "platform": "web" | "react-native",
-  "device": { "name": "iPhone 18 Pro Max", "os": "iOS 27.2", "udid", "scale": 3 },   // React Native only
+  "device": { "name": "iPhone 18 Pro Max", "os": "iOS 27.2" | "Android 16", "udid", "scale": 3 },   // React Native only
   "base": "<ref>@<sha>", "report": "<abs path>/storydiff-report.html", "reportJson": "<abs path>/report.json",
   "totals": { "changed": 5, "added": 2, "removed": 2, "unchanged": 5 },
   "changes": [ { "key", "title", "name", "theme", "status", "diffPixels", "ratio",
@@ -546,7 +576,7 @@ It is informational only: accessibility never changes the check's result. Automa
 
 ### Accessibility of React Native stories
 
-A React Native story is a screenshot of a simulator, with no DOM for axe to read. storydiff checks
+A React Native story is a screenshot of a device, with no DOM for axe to read. storydiff checks
 it with what the app itself knows about each element, which a small Storybook decorator reports
 over the channel the capture already uses, plus the screenshot for the colors:
 
