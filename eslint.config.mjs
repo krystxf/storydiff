@@ -1,5 +1,5 @@
 // ESLint for the whole repository. The rules catch bugs, plus the checkable rules of the Applifting
-// frontend playbook (each marked "playbook:" with its page). Formatting is Prettier's: the
+// frontend playbook (each marked "playbook:" with its page). Formatting is oxfmt's: the
 // eslint-config-prettier block at the end turns off every rule that would fight it.
 //
 //   pnpm lint
@@ -28,11 +28,13 @@ const defaultExportFiles = [
   '**/*.config.{js,mjs,cjs,ts,mts}',
   '**/.storybook/*.{ts,tsx}',
   '**/*.stories.{ts,tsx}',
+  'packages/oxfmt-config/index.js',
   'packages/prettier-config/index.js',
 ];
 
 // TypeScript that no tsconfig.json includes: linted without type information.
 const untypedTs = [
+  'oxfmt.config.mts',
   // The fixture Storybook app (storydiff-react-fixture), a workspace package of its own.
   'packages/cli/__tests__/react/src/**',
   'packages/cli/__tests__/react/.storybook/**',
@@ -285,6 +287,6 @@ export default defineConfig(
   // Files a tool loads by their default export.
   { files: defaultExportFiles, rules: { 'no-restricted-exports': 'off' } },
 
-  // Turns off every rule that Prettier makes redundant. Keep it last.
+  // Turns off every rule that the formatter makes redundant. Keep it last.
   prettier,
 );

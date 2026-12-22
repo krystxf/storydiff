@@ -37,6 +37,7 @@
       "entry": ["scripts/{status,diff,publish-attachments,evaluate}.ts", "__tests__/*.test.ts"],
       "project": ["scripts/**/*.ts", "__tests__/**/*.ts"],
     },
+    "packages/oxfmt-config": {},
     "packages/prettier-config": {},
     "packages/ui": {},
     "packages/viewer": {

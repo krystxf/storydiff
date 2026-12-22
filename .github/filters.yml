@@ -34,11 +34,10 @@ native:
   - 'pnpm-lock.yaml'
   - 'pnpm-workspace.yaml'
 
-# What Prettier, ESLint and knip read: the code, the docs, the configuration, and the
+# What oxfmt, ESLint and knip read: the code, the docs, the configuration, and the
 # dependencies that decide what knip counts as used.
 lint:
   - *shared
   - '**/*.{js,mjs,cjs,ts,mts,cts,tsx,jsx,astro,css,html,json,jsonc,md,yml,yaml}'
-  - '.prettierignore'
-  - '.gitignore' # Prettier skips what it lists too
+  - '.gitignore' # oxfmt skips what it lists too
   - '.husky/**'
