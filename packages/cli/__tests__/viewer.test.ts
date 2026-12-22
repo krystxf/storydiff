@@ -846,14 +846,23 @@ describe('HTML report viewer', () => {
 
     it('reopens on the story and mode in the link, and follows a link pasted into the open report', async () => {
       // A hash-only navigation loads nothing, so goto returns before the viewer has rendered the new story: wait for it.
+      // If it never comes, fail with what the page shows and not with a bare timeout.
       const follow = async (hash: string, title: string, mode: string): Promise<void> => {
         await page.goto(`file://${file}#${hash}`);
-        await page.waitForFunction(
-          ([t, m]) =>
-            document.querySelector('#story-title')?.textContent === t &&
-            document.querySelector(`#modes [data-mode="${m}"]`)?.getAttribute('aria-checked') === 'true',
-          [title, mode],
-        );
+        await page
+          .waitForFunction(
+            ([t, m]) =>
+              document.querySelector('#story-title')?.textContent === t &&
+              document.querySelector(`#modes [data-mode="${m}"]`)?.getAttribute('aria-checked') === 'true',
+            [title, mode],
+            { timeout: 5000 },
+          )
+          .catch(async () => {
+            assert.deepEqual(
+              { title: await text('#story-title'), [mode]: await checked(`#modes [data-mode="${mode}"]`) },
+              { title, [mode]: 'true' },
+            );
+          });
       };
       await page.goto(`file://${file}`);
       await follow('card--default__light:swipe', 'UI / Card › Default', 'swipe');
