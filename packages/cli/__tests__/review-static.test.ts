@@ -114,9 +114,13 @@ describe('a built Storybook served live', () => {
       assert.equal((await get(route)).headers['x-content-type-options'], 'nosniff', route);
   });
 
-  it('puts the live style into the page a story runs in, which is never cached', async () => {
+  it('lets the browser keep nothing: a later review can get the same port', async () => {
+    for (const route of ['/clip.mp4', '/iframe.html', '/nope.txt'])
+      assert.equal((await get(route)).headers['cache-control'], 'no-store', route);
+  });
+
+  it('puts the live style into the page a story runs in', async () => {
     const page = await get('/iframe.html?id=x');
     assert.match(page.body, /^<!doctype html><head><title>x<\/title><style id="storydiff-live">.*<\/style><\/head>$/);
-    assert.equal(page.headers['cache-control'], 'no-store');
   });
 });

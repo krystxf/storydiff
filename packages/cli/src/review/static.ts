@@ -58,10 +58,11 @@ const buildFiles =
   (root: string): MiddlewareHandler =>
   async (c, next) => {
     c.header('x-content-type-options', 'nosniff');
+    c.header('cache-control', 'no-store'); // a later review can get this port, for another build
     // Hono leaves reserved characters encoded: /%40scope.js is a file named @scope.js.
     const asked = path.join(root, c.req.path === '/' ? 'index.html' : tryDecodeURIComponent(c.req.path));
     const file = fileInside(root, asked);
-    if (asked === path.join(root, 'iframe.html')) return c.html(livePage(file), 200, { 'cache-control': 'no-store' });
+    if (asked === path.join(root, 'iframe.html')) return c.html(livePage(file));
     return serveStatic({ path: file })(c, next);
   };
 
