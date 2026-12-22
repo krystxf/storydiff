@@ -274,8 +274,8 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
     broadcast();
     finish(how);
   }
-  const rejections = (): { item: ReviewItem; reason: string }[] =>
-    opts.items.filter((i) => i.look in rejected).map((item) => ({ item, reason: rejected[item.look].reason }));
+  const rejections = (from = rejected): { item: ReviewItem; reason: string }[] =>
+    opts.items.filter((i) => i.look in from).map((item) => ({ item, reason: from[item.look].reason }));
   const result = (): ReviewResult => ({
     approved: opts.items.filter((i) => i.look in saved),
     rejected: rejections(),
@@ -286,34 +286,50 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
       (i) => rejected[i.look]?.reason,
     ),
   });
-  function save(): void {
-    const lastRejected = rejections().map(({ item, reason }) => ({
+  /** The decisions as they would be after a request: a copy, changed by `set` and taken by `save`. */
+  type Draft = { saved: typeof saved; rejected: typeof rejected };
+  const draft = (): Draft => ({ saved: { ...saved }, rejected: { ...rejected } });
+  /** Decide a capture in a draft: approve it, reject it with a reason, or take its decision back (null). */
+  function set(next: Draft, look: string, decision: 'approved' | { reason: string } | null): void {
+    const at = new Date().toISOString();
+    delete next.saved[look];
+    delete next.rejected[look];
+    if (decision === 'approved') next.saved[look] = { key: known.get(look)!.key, at };
+    else if (decision) next.rejected[look] = { reason: decision.reason, at };
+  }
+  /**
+   * Write the decisions, then take them: when the file cannot be written (no permission, a full disk,
+   * the folder removed) this throws and nothing changed, here or in the open tabs.
+   */
+  function save(next: Draft): void {
+    const lastRejected = rejections(next.rejected).map(({ item, reason }) => ({
       key: item.key,
       title: item.title,
       name: item.name,
       theme: item.theme,
       reason,
-      at: rejected[item.look].at,
+      at: next.rejected[item.look].at,
     }));
-    writeApprovals(opts.file, saved, lastRejected);
+    writeApprovals(opts.file, next.saved, lastRejected);
+    ({ saved, rejected } = next);
     broadcast();
     // Everything approved: nothing left to say. Anything else waits for "Submit review".
     if (total > 0 && approvedLooks().length === total) end('approved');
   }
-  function set(look: string, decision: 'approved' | 'rejected' | null, reason = ''): void {
-    const at = new Date().toISOString();
-    saved = { ...saved };
-    delete saved[look];
-    rejected = { ...rejected };
-    delete rejected[look];
-    if (decision === 'approved') saved[look] = { key: known.get(look)!.key, at };
-    if (decision === 'rejected') rejected[look] = { reason, at };
-  }
-
   const send = (res: http.ServerResponse, status: number, body: unknown): void => {
     res.writeHead(status, { ...API_HEADERS, 'content-type': 'application/json' });
     res.end(JSON.stringify(body));
   };
+  /** Save a request's decisions, and answer with the new state, or 500 with why they were not saved. */
+  const saveOr500 = (res: http.ServerResponse, next: Draft): void => {
+    try {
+      save(next);
+    } catch (e) {
+      return send(res, 500, { error: `The decision could not be saved: ${(e as Error).message}` });
+    }
+    send(res, 200, snapshot());
+  };
+
   const hostOk = (host: string | undefined): boolean => host === `127.0.0.1:${port}` || host === `localhost:${port}`;
   const tokenOk = (given: string | string[] | undefined): boolean => {
     if (typeof given !== 'string') return false;
@@ -387,9 +403,10 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
             return send(res, 400, { error: 'Unknown change' });
           if (decision !== 'approved' && decision !== 'rejected' && decision !== null) return send(res, 400, { error: 'Unknown decision' });
           if (reason !== undefined && typeof reason !== 'string') return send(res, 400, { error: 'The reason must be text' });
-          for (const l of which as string[]) set(l, decision, (reason ?? '').slice(0, MAX_REASON));
-          save();
-          return send(res, 200, snapshot());
+          const next = draft();
+          const taken = decision === 'rejected' ? { reason: (reason ?? '').slice(0, MAX_REASON) } : decision;
+          for (const l of which as string[]) set(next, l, taken);
+          return saveOr500(res, next);
         }
         if (url.pathname === '/api/submit') {
           end('submitted');
@@ -397,12 +414,12 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
         }
         if (url.pathname === '/api/approve-all') {
           // Only the stories still undecided: a rejected story stays rejected, in all its themes.
+          const next = draft();
           for (const story of groupStories(opts.items)) {
             if (story.items.some((i) => i.look in rejected)) continue;
-            for (const i of story.items) if (!(i.look in saved)) set(i.look, 'approved');
+            for (const i of story.items) if (!(i.look in saved)) set(next, i.look, 'approved');
           }
-          save();
-          return send(res, 200, snapshot());
+          return saveOr500(res, next);
         }
       }
       send(res, 404, { error: 'Not found' });

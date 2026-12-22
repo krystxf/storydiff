@@ -4,10 +4,11 @@
 //
 //   npm test
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
-import { decideStories, formatResult, startReview, type ReviewItem, type ReviewServer } from '../src/review.ts';
+import { decideStories, formatResult, readApprovals, startReview, type ReviewItem, type ReviewServer } from '../src/review.ts';
 import { tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-review-api-');
@@ -89,6 +90,58 @@ describe('review server', () => {
     const state = (await (await fetch(new URL('api/state', server.url))).json()) as { approved: string[]; rejected: object };
     assert.deepEqual([state.approved, state.rejected], [[], {}], 'nothing was decided');
     assert.equal((await post(server, 'api/decide', { look: 'look-1', decision: 'approved' })).status, 200, 'still answers');
+  });
+
+  it('changes nothing when a decision cannot be saved, says why, and ends once it can be', async () => {
+    const server = await serve();
+    const dir = path.dirname(server.file);
+    fs.mkdirSync(dir, { recursive: true });
+    const state = async (): Promise<{ approved: string[]; rejected: Record<string, string>; remaining: number }> =>
+      (await (await fetch(new URL('api/state', server.url))).json()) as {
+        approved: string[];
+        rejected: Record<string, string>;
+        remaining: number;
+      };
+    // The open tabs follow the events: none may say a decision was taken that was not saved.
+    const events: string[] = [];
+    const stream = await fetch(new URL('api/events', server.url));
+    const reader = stream.body!.getReader();
+    const follow = async (): Promise<void> => {
+      try {
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          events.push(...new TextDecoder().decode(value).split('\n\n').filter(Boolean));
+        }
+      } catch {
+        // cancelled at the end
+      }
+    };
+    void follow();
+    await new Promise((r) => setTimeout(r, 50));
+    const before = events.length;
+
+    fs.chmodSync(dir, 0o500); // read-only: the approvals cannot be written
+    try {
+      const refused = await post(server, 'api/decide', { looks: ['look-1', 'look-2'], decision: 'approved' });
+      assert.equal(refused.status, 500);
+      assert.match(((await refused.json()) as { error: string }).error, /^The decision could not be saved: EACCES/);
+      assert.equal((await post(server, 'api/approve-all', {})).status, 500);
+      assert.equal((await post(server, 'api/decide', { look: 'look-3', decision: 'rejected', reason: 'No.' })).status, 500);
+      assert.deepEqual(await state(), { ...(await state()), approved: [], rejected: {}, remaining: 3 });
+      assert.deepEqual(server.result().approved, []);
+      await new Promise((r) => setTimeout(r, 50));
+      assert.equal(events.length, before, 'no event for what was not saved');
+    } finally {
+      fs.chmodSync(dir, 0o700);
+    }
+    assert.equal(fs.existsSync(server.file), false);
+
+    // The folder can be written again: approving everything ends the review.
+    assert.equal((await post(server, 'api/approve-all', {})).status, 200);
+    assert.equal(await server.ended, 'approved');
+    assert.equal(Object.keys(readApprovals(server.file)).length, 3);
+    await reader.cancel();
   });
 });
 
