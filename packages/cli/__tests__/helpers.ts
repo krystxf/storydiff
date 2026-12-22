@@ -43,7 +43,7 @@ export type FixtureStory = {
   a11y?: 'img' | 'button';
   broken?: boolean;
   portal?: string;
-  portalClips?: boolean;
+  portalClips?: 'fixed' | 'absolute';
   liveRegion?: boolean;
 };
 

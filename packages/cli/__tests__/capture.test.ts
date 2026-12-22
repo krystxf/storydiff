@@ -124,7 +124,8 @@ describe('a story that renders outside its root', () => {
   const story: FixtureStory = { id: 'dialog--open', title: 'UI/Dialog', name: 'Open', width: 100, height: 20, color: '#ff0000' };
   const plain: FixtureStory = { id: 'box--plain', title: 'UI/Box', name: 'Plain', width: 100, height: 20, color: '#00ff00' };
   const live: FixtureStory = { ...plain, id: 'box--live', name: 'Live' };
-  const clips: FixtureStory = { ...story, id: 'dialog--clips', name: 'Clips', portalClips: true };
+  const clips: FixtureStory = { ...story, id: 'dialog--clips', name: 'Clips', portalClips: 'fixed' };
+  const popover: FixtureStory = { ...story, id: 'dialog--popover', name: 'Popover', portalClips: 'absolute' };
   const shots = (side: string): string => path.join(dir, `shots-${side}`);
   let report: Report;
 
@@ -133,7 +134,13 @@ describe('a story that renders outside its root', () => {
       ['base', '#0000ff'],
       ['head', '#ffaa00'],
     ] as const) {
-      buildStorybook(path.join(dir, side), [{ ...story, portal }, { ...clips, portal }, plain, { ...live, liveRegion: side === 'head' }]);
+      buildStorybook(path.join(dir, side), [
+        { ...story, portal },
+        { ...clips, portal },
+        { ...popover, portal },
+        plain,
+        { ...live, liveRegion: side === 'head' },
+      ]);
       ok(
         script(
           'capture.ts',
@@ -163,10 +170,12 @@ describe('a story that renders outside its root', () => {
     assert.equal(dialog.diffPixels, 80 * 40 * 4);
   });
 
-  it('is captured whole when a 1×1 px container holds a fixed dialog, which it does not cut off', () => {
-    const png = readPng(path.join(shots('base'), 'dialog--clips__light.png'));
-    assert.deepEqual([png.width, png.height], [1280 * 2, 100 * 2]);
-    assert.equal(report.items.find((i) => i.id === 'dialog--clips')!.diffPixels, 80 * 40 * 4);
+  it('is captured whole when a 1×1 px container does not cut off the fixed or absolute box in it', () => {
+    for (const { id } of [clips, popover]) {
+      const png = readPng(path.join(shots('base'), `${id}__light.png`));
+      assert.deepEqual([png.width, png.height], [1280 * 2, 100 * 2], id);
+      assert.equal(report.items.find((i) => i.id === id)!.diffPixels, 80 * 40 * 4, id);
+    }
   });
 
   it('leaves a story without a portal captured as before: its root alone', () => {

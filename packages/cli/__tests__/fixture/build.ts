@@ -11,7 +11,8 @@
 // `overflow` adds a child that sticks out below the box by that many px (outside the screenshot).
 // `portal` (a color) adds an 80×40px box of that color to the body, outside the story root and below it, at
 // 300,60 and position:fixed: where a dialog or a popover portalled to the body is.
-// `portalClips` makes the container of that box 1×1px and overflow:hidden, which does not cut off a fixed child.
+// `portalClips` makes the container of that box 1×1px and overflow:hidden, and the box itself 'fixed', or 'absolute'
+// in a container that is not positioned: neither is cut off.
 // `liveRegion` adds a 1×1px screen-reader live region to the body, below the root, with a message in it.
 // `broken` makes the page forbid inline styles (a CSP), so that taking its screenshot fails at once, as a
 // story that never settles would after its timeout.
@@ -90,7 +91,9 @@ if (story.portal) {
   const layer = document.createElement('div'); // a portal's container: no size of its own
   const dialog = document.createElement('div');
   dialog.style.cssText = 'position:fixed;left:300px;top:60px;width:80px;height:40px;background:' + story.portal;
-  if (story.portalClips) layer.style.cssText = 'position:absolute;top:0;width:1px;height:1px;overflow:hidden';
+  if (story.portalClips) layer.style.cssText = 'top:0;width:1px;height:1px;overflow:hidden';
+  if (story.portalClips === 'fixed') layer.style.position = 'absolute';
+  if (story.portalClips === 'absolute') dialog.style.position = 'absolute';
   layer.append(dialog);
   document.body.append(layer);
 }

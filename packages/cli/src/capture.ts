@@ -58,8 +58,11 @@ function storyArea(): StoryArea {
   const forScreenReaders = (e: Element, top: Element): boolean => {
     const { width, height } = e.getBoundingClientRect();
     if (width > 0 && height > 0 && width <= 1 && height <= 1 && getComputedStyle(e).overflow !== 'visible') return true;
-    if (getComputedStyle(e).position === 'fixed') return false; // no box around it cuts it off
-    return e !== top && !!e.parentElement && forScreenReaders(e.parentElement, top);
+    const { position } = getComputedStyle(e);
+    if (position === 'fixed') return false; // no box around it cuts it off
+    // Only a positioned box cuts off an absolute one: the boxes between the two do not.
+    const around = position === 'absolute' && e instanceof HTMLElement ? e.offsetParent : e.parentElement;
+    return e !== top && !!around && top.contains(around) && forScreenReaders(around, top);
   };
   const portals: number[] = [];
   Array.from(document.body.children).forEach((el, n) => {
