@@ -49,7 +49,7 @@ jobs:
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' # only Chromium is needed; installed next
         # pnpm test builds the viewer, which the reports inline, and runs its unit tests too.
-        run: pnpm install --frozen-lockfile --filter 'storydiff-cli...' --filter @storydiff/native-core --filter '@storydiff/viewer...'
+        run: pnpm install --frozen-lockfile --filter 'storydiff-cli...' --filter @storydiff/native-core
       - name: Install Chromium
         working-directory: packages/cli # where playwright is installed
         run: bash src/install-chromium.sh
@@ -75,7 +75,7 @@ jobs:
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
         # pnpm test builds the viewer, which the reports inline, and runs its unit tests too.
-        run: pnpm install --frozen-lockfile --filter 'storydiff-cli...' --filter @storydiff/native-core --filter '@storydiff/viewer...'
+        run: pnpm install --frozen-lockfile --filter 'storydiff-cli...' --filter @storydiff/native-core
       - name: Install Chromium
         working-directory: packages/cli # where playwright is installed
         run: bash src/install-chromium.sh

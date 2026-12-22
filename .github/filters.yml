@@ -8,11 +8,10 @@ shared: &shared
   - 'scripts/**' # runs the tests
 
 # The npm package and what it is built from: the web action runs its scripts, it compiles the
-# React Native capture script, and it ships the report viewer built from packages/viewer.
+# React Native capture script, and it ships the report viewer built from packages/cli/viewer.
 cli:
   - *shared
   - 'packages/cli/**'
-  - 'packages/viewer/**'
   - 'packages/cn/**'
   - 'packages/ui/**'
   - 'packages/native-core/**'
