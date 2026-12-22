@@ -310,6 +310,17 @@ async function storyScreenshot(previous: Buffer | null): Promise<Buffer> {
 const manifest: ManifestEntry[] = [];
 let total = 0;
 
+/** Stop Metro and the app, and put the appearance back. */
+async function cleanUp(): Promise<void> {
+  await stopMetro();
+  await device.stopApp();
+  if (THEMES.has(initialAppearance)) await device.setAppearance(initialAppearance).catch(() => {});
+}
+// Metro runs in a process group of its own: a Ctrl+C in the terminal would leave it running.
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
+  process.once(signal, () => void cleanUp().finally(() => process.exit(130)));
+}
+
 try {
   const index = await waitFor('the Storybook channel server', async () => {
     const res = await request('GET', '/index.json');
@@ -414,10 +425,8 @@ try {
   console.error(`--- last lines of ${logFile} ---\n${tail}`);
   process.exitCode = 1;
 } finally {
-  await stopMetro();
+  await cleanUp();
   fs.closeSync(logFd);
-  await device.stopApp();
-  if (THEMES.has(initialAppearance)) await device.setAppearance(initialAppearance).catch(() => {});
 }
 
 if (process.exitCode) process.exit();
