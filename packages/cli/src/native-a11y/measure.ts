@@ -8,6 +8,8 @@
 //      farthest from it (fully covered glyph pixels); anti-aliased edge pixels lie between the two.
 //   3. Two colors only: every text pixel must be a blend of background and text color (in sRGB or
 //      linear light). An icon, emoji, image or nested text of another color breaks that: give up.
+//   4. Stroke width: how thick the glyphs' core (the pixels at the text color) is, in pixels. Strokes
+//      about one pixel wide may never reach the declared color; thicker ones do.
 // "Give up" is an `undetermined` result with the reason, never a guess.
 import { distance, type Rgb } from './color.ts';
 import type { PixelRect } from './types.ts';
@@ -22,7 +24,15 @@ export type Image = {
 };
 
 export type ColorMeasurement =
-  | { status: 'measured'; fg: Rgb; bg: Rgb; textPixels: number; backgroundShare: number }
+  | {
+      status: 'measured';
+      fg: Rgb;
+      bg: Rgb;
+      textPixels: number;
+      backgroundShare: number;
+      /** The median width of the glyphs' core, in screenshot pixels (see strokeWidth). */
+      strokeWidth: number;
+    }
   | { status: 'undetermined'; code: 'offscreen' | 'background' | 'no-text' | 'colors'; reason: string; bg?: Rgb };
 
 /** Two colors closer than this (RGB distance, 0..441) are the same color (simulator renders exactly). */
@@ -116,14 +126,14 @@ export function measureTextColors(img: Image, frame: PixelRect): ColorMeasuremen
   }
 
   // 2. Text pixels and the text color.
-  const text: { c: Rgb; d: number }[] = [];
+  const text: { c: Rgb; d: number; x: number; y: number }[] = [];
   let area = 0;
   for (let y = r.y; y < y1; y++) {
     for (let x = r.x; x < x1; x++) {
       area++;
       const c = px(img, x, y);
       const d = distance(c, bg);
-      if (d > SAME) text.push({ c, d });
+      if (d > SAME) text.push({ c, d, x, y });
     }
   }
   if (text.length < Math.max(8, area * 0.002)) {
@@ -154,5 +164,44 @@ export function measureTextColors(img: Image, frame: PixelRect): ColorMeasuremen
       bg,
     };
   }
-  return { status: 'measured', fg, bg, textPixels: text.length, backgroundShare: share };
+  return { status: 'measured', fg, bg, textPixels: text.length, backgroundShare: share, strokeWidth: strokeWidth(core, r) };
+}
+
+/**
+ * How thick the strokes of a set of pixels are: for each pixel, the shorter of the horizontal and
+ * the vertical run of set pixels through it; the median of those. 1 for hairlines, 3 for a 3 px
+ * stem, the block's smaller side for a solid block.
+ */
+function strokeWidth(pixels: { x: number; y: number }[], r: PixelRect): number {
+  const w = r.width;
+  const h = r.height;
+  const set = new Uint8Array(w * h);
+  for (const p of pixels) set[(p.y - r.y) * w + (p.x - r.x)] = 1;
+  const across = new Uint16Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w;) {
+      if (!set[y * w + x]) {
+        x++;
+        continue;
+      }
+      let end = x;
+      while (end < w && set[y * w + end]) end++;
+      for (let i = x; i < end; i++) across[y * w + i] = end - x;
+      x = end;
+    }
+  }
+  const widths: number[] = [];
+  for (let x = 0; x < w; x++) {
+    for (let y = 0; y < h;) {
+      if (!set[y * w + x]) {
+        y++;
+        continue;
+      }
+      let end = y;
+      while (end < h && set[end * w + x]) end++;
+      for (let i = y; i < end; i++) widths.push(Math.min(end - y, across[i * w + x]));
+      y = end;
+    }
+  }
+  return widths.length ? median(widths) : 0;
 }
