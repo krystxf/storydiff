@@ -257,6 +257,27 @@ describe('the Screenshot & diff step of action.yml', { concurrency: true }, () =
     });
   }
 
+  it('names an untracked repository that a forced checkout removes, and no other', async () => {
+    const ws = workspace('repositories');
+    ws.git('checkout', '-q', 'HEAD~1');
+    ws.write('clash', 'a file\n');
+    ws.git('add', 'clash');
+    ws.git('commit', '-q', '-m', 'base');
+    ws.git('rm', '-q', 'clash');
+    ws.write('story.txt', 'head\n');
+    ws.git('commit', '-q', '-a', '-m', 'head');
+    for (const name of ['clash', 'other']) {
+      fs.mkdirSync(path.join(ws.app, name));
+      const git = gitIn(path.join(ws.app, name));
+      git('init', '-q');
+      git('commit', '-q', '--allow-empty', '-m', name);
+    }
+    const r = await ws.run(BUILD);
+    assert.equal(r.status, 0, r.output);
+    assert.deepEqual(ws.state(), { commit: 'head', changed: '?? other/' });
+    assert.deepEqual(dropped(r.output), ['clash/']);
+  });
+
   it('does not say that changes were dropped when git cannot check out the base', async () => {
     const ws = workspace('locked');
     ws.write('config.txt', 'patched\n');

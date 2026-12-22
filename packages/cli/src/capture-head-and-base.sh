@@ -63,9 +63,9 @@ checkout() {
     "${repo[@]}" "${changes[@]}" HEAD > "$dropped"
     "${repo[@]}" ls-files --others --exclude-standard -z > "$untracked"
     git checkout -q --force --detach "$1"
-    # Git also removes untracked files in the way. (A name that ends in / is a repository: it stays.)
+    # Git also removes untracked files in the way. (A name that ends in / is a repository.)
     while IFS= read -r -d '' file; do
-      [[ -f $top/$file || -L $top/$file || $file == */ ]] || printf '%s\0' "$file"
+      [[ -f $top/$file || -L $top/$file || ( $file == */ && -d $top/$file ) ]] || printf '%s\0' "$file"
     done < "$untracked" >> "$dropped"
     warn_dropped "$dropped" "Git refused to check out $1, for the reason above."
   fi
