@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { messageOf, outputOf } from './errors.ts';
-import type { Report } from './lib.ts';
+import { isRecord, parseReport } from './report-check.ts';
 import { setProgress } from './status.ts';
 
 const repo = process.env.GITHUB_REPOSITORY;
@@ -20,10 +20,12 @@ if (!cli(['pr', 'comment', '--help']).includes('--attach')) {
 const commentsPath = path.join(path.dirname(reportPath), 'upload-comments.json');
 // GitHub can answer 404 for a comment it created a moment ago, so ask again: up to 5 times over 10
 // seconds. A comment that is returned already has its image URLs, so only a 404 is worth another try.
-async function readUploadComment(id: string): Promise<{ body: string }> {
+async function readUploadComment(id: string): Promise<string> {
   for (let tries = 1; ; tries++) {
     try {
-      return JSON.parse(cli(['api', `repos/${repo}/issues/comments/${id}`])) as { body: string };
+      const comment: unknown = JSON.parse(cli(['api', `repos/${repo}/issues/comments/${id}`]));
+      if (isRecord(comment) && typeof comment.body === 'string') return comment.body;
+      throw new Error(`GitHub returned the upload comment ${id} without its text`);
     } catch (err) {
       if (!outputOf(err, 'stderr').includes('HTTP 404')) throw err;
       if (tries === 5) throw new Error(`GitHub did not return the upload comment ${id} after ${tries} tries`, { cause: err });
@@ -35,7 +37,8 @@ async function readUploadComment(id: string): Promise<{ body: string }> {
 if (process.argv.includes('--cleanup')) {
   // Also runs after a failed or cancelled job, so the upload step may never have started.
   if (!fs.existsSync(commentsPath)) process.exit(0);
-  const ids: string[] = JSON.parse(fs.readFileSync(commentsPath, 'utf8'));
+  const ids: unknown = JSON.parse(fs.readFileSync(commentsPath, 'utf8'));
+  if (!Array.isArray(ids)) throw new Error(`${commentsPath} is not a list of comments`);
   let failed = 0;
   for (const id of ids) {
     try {
@@ -47,7 +50,7 @@ if (process.argv.includes('--cleanup')) {
   }
   process.exit(failed ? 1 : 0);
 }
-const report = JSON.parse(fs.readFileSync(reportPath, 'utf8')) as Report;
+const report = parseReport(fs.readFileSync(reportPath, 'utf8'));
 const files = [...new Set(report.items.flatMap((i) => Object.values(i.images || {})))];
 const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN || '';
 if (!token || /^(ghs_|ghr_)/.test(token)) {
@@ -57,7 +60,7 @@ if (!token || /^(ghs_|ghr_)/.test(token)) {
 }
 const commentIds: string[] = [];
 fs.writeFileSync(commentsPath, '[]');
-report.imageUrls = {};
+const imageUrls: Record<string, string> = {};
 const batchCount = Math.ceil(files.length / 50);
 for (let start = 0; start < files.length; start += 50) {
   const batch = files.slice(start, start + 50);
@@ -89,14 +92,14 @@ for (let start = 0; start < files.length; start += 50) {
   if (!id) throw new Error(`Cannot identify upload comment: ${url}`);
   commentIds.push(id);
   fs.writeFileSync(commentsPath, JSON.stringify(commentIds));
-  const comment = await readUploadComment(id);
+  const body = await readUploadComment(id);
   for (let i = 0; i < batch.length; i++) {
-    const uploaded = comment.body.match(new RegExp(`!\\[storydiff-${i}\\]\\((https://[^\\s)]+)\\)`))?.[1];
+    const uploaded = body.match(new RegExp(`!\\[storydiff-${i}\\]\\((https://[^\\s)]+)\\)`))?.[1];
     if (!uploaded) throw new Error(`Missing attachment URL for ${batch[i]}`);
-    report.imageUrls[batch[i]] = uploaded;
+    imageUrls[batch[i]] = uploaded;
   }
   // Keep uploads referenced until the sticky report has been published.
-  fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
+  fs.writeFileSync(reportPath, JSON.stringify({ ...report, imageUrls }, null, 2));
 }
-fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
+fs.writeFileSync(reportPath, JSON.stringify({ ...report, imageUrls }, null, 2));
 await setProgress('pending', 'Posting report…');

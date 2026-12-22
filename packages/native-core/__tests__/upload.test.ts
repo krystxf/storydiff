@@ -13,6 +13,11 @@ import { runScript, tempDir } from './helpers.ts';
 
 const URL_AFTER = 'https://github.com/user-attachments/assets/after';
 const COMMENT = JSON.stringify({ body: `![storydiff-0](${URL_AFTER})` });
+const REPORT = {
+  totals: { changed: 0, added: 1, removed: 0, unchanged: 0 },
+  items: [{ key: 'k', title: 'UI/Button', name: 'Primary', theme: 'light', status: 'added', images: { after: 'after.png' } }],
+  minPixels: 20,
+};
 
 /** Run the script with a gh that answers the first `failures` reads of the comment with `status`, then with `answer`. */
 function upload(failures: number, { status = 404, answer = COMMENT } = {}) {
@@ -21,7 +26,7 @@ function upload(failures: number, { status = 404, answer = COMMENT } = {}) {
   const reads = path.join(dir, 'reads.log');
   const pauses = path.join(dir, 'pauses.log');
   const preload = path.join(dir, 'no-pause.mjs');
-  fs.writeFileSync(reportFile, JSON.stringify({ items: [{ images: { after: 'after.png' } }] }));
+  fs.writeFileSync(reportFile, JSON.stringify(REPORT));
   fs.writeFileSync(path.join(dir, 'after.png'), 'png');
   // The script's pauses are written down and not waited for.
   fs.writeFileSync(
@@ -58,11 +63,12 @@ echo '${answer}'
     dir,
   );
   const lines = (file: string): string[] => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n') : []);
+  const report: unknown = JSON.parse(fs.readFileSync(reportFile, 'utf8'));
   return {
     ...result,
     reads: lines(reads),
     pauses: lines(pauses).map(Number),
-    imageUrls: (JSON.parse(fs.readFileSync(reportFile, 'utf8')) as { imageUrls?: Record<string, string> }).imageUrls,
+    report,
   };
 }
 
@@ -70,7 +76,7 @@ describe('reading an upload comment back', () => {
   it('asks again while GitHub does not have the comment yet', () => {
     const r = upload(2);
     assert.equal(r.code, 0, r.stderr);
-    assert.deepEqual(r.imageUrls, { 'after.png': URL_AFTER });
+    assert.deepEqual(r.report, { ...REPORT, imageUrls: { 'after.png': URL_AFTER } });
     assert.deepEqual(
       r.reads,
       Array.from({ length: 3 }, () => 'api repos/acme/app/issues/comments/101'),
@@ -102,5 +108,11 @@ describe('reading an upload comment back', () => {
     assert.match(r.stderr, /SyntaxError: .*<html>.* is not valid JSON/);
     assert.equal(r.reads.length, 1);
     assert.deepEqual(r.pauses, []);
+  });
+
+  it('fails when the comment has no text', () => {
+    const r = upload(0, { answer: '{"message":"Moved"}' });
+    assert.equal(r.code, 1);
+    assert.match(r.stderr, /Error: GitHub returned the upload comment 101 without its text/);
   });
 });
