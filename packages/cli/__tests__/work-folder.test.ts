@@ -78,6 +78,31 @@ describe('the folder of one run', () => {
     assert.deepEqual(fs.readdirSync(run).toSorted(), ['.storydiff-folder', 'out']);
   });
 
+  it('takes that place also while other runs do the same', async () => {
+    const to = path.join(tmp, 'raced', 'out');
+    const code = `
+      import { makeRunFolder, replaceFolder, resetFolder } from ${JSON.stringify(path.join(root, 'src', 'work-folder.ts'))};
+      const run = makeRunFolder(${JSON.stringify(path.dirname(to))});
+      for (let n = 0; n < 400; n++) {
+        resetFolder(run + '/out');
+        replaceFolder(run + '/out', ${JSON.stringify(to)});
+      }`;
+    const args = ['--disable-warning=ExperimentalWarning', '--input-type=module', '--eval', code];
+    const errors = await Promise.all(
+      [1, 2, 3].map(
+        () =>
+          new Promise<string>((resolve) => {
+            const child = spawn(process.execPath, args);
+            let output = '';
+            child.stderr.on('data', (chunk: Buffer) => (output += chunk.toString()));
+            child.on('close', () => resolve(output));
+          }),
+      ),
+    );
+    assert.deepEqual(errors, ['', '', '']);
+    assert.deepEqual(fs.readdirSync(to), ['.storydiff-folder']);
+  });
+
   it('is removed by the next run when its own was killed', () => {
     const work = path.join(tmp, 'killed');
     const [killed, running, notOurs] = ['run-999999999-00000000', `run-${process.pid}-00000000`, 'run-999999998-00000000'].map((name) =>

@@ -74,9 +74,9 @@ export function resetFolder(dir: string): void {
 export function replaceFolder(from: string, to: string): void {
   fs.mkdirSync(path.dirname(to), { recursive: true });
   for (let attempt = 1; ; attempt++) {
-    checkFolder(to);
     const old = `${from}.old-${attempt}`;
     try {
+      checkFolder(to); // reads it, while another run may be moving it: its own errors have no code
       if (fs.existsSync(to)) fs.renameSync(to, old);
       fs.renameSync(from, to);
       fs.rmSync(old, { recursive: true, force: true });
@@ -84,7 +84,7 @@ export function replaceFolder(from: string, to: string): void {
     } catch (e) {
       fs.rmSync(old, { recursive: true, force: true });
       const isRace = ['ENOENT', 'ENOTEMPTY', 'EEXIST', 'EPERM'].includes((e as NodeJS.ErrnoException).code ?? '');
-      if (!isRace || attempt === 10) throw e;
+      if (!isRace || attempt === 100) throw e;
     }
   }
 }
