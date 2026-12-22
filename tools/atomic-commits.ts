@@ -16,8 +16,8 @@ const isLock = (f: string) => /(^|\/)(package-lock\.json|pnpm-lock\.yaml)$/.test
 /** The part of the repo a file belongs to; files that go along with any change belong to none. */
 export function area(f: string): string | null {
   if (isDoc(f) || isLock(f) || isTest(f)) return null;
-  const m = /^(packages|apps|actions)\/([^/]+)\//.exec(f) ?? /^(ios|android|react-native)\//.exec(f);
-  if (m) return m[2] ? `${m[1]}/${m[2]}` : m[1];
+  const m = /^(packages|apps|actions)\/([^/]+)\//.exec(f);
+  if (m) return `${m[1]}/${m[2]}`;
   return null; // root config, workflows, hooks
 }
 

@@ -33,6 +33,6 @@ test('notes, without refusing, a commit across several parts of the repo', () =>
   assert.deepEqual(v.errors, []);
   assert.match(v.warnings[0], /3 parts of the repo/);
   assert.equal(area('packages/cli/test/ui.test.ts'), null);
-  assert.equal(area('ios/scripts/capture.ts'), 'ios');
   assert.equal(area('actions/ios/action.yml'), 'actions/ios');
+  assert.equal(area('Package.swift'), null);
 });
