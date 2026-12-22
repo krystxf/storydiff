@@ -41,17 +41,13 @@ export const messageOf = (err: unknown): string => (err instanceof Error ? err.m
 // What is read of GitHub's answers is checked here, so that nothing is decided from another shape.
 
 function checkComment(value: unknown): GhComment {
-  if (
-    !isRecord(value) ||
-    typeof value.id !== 'number' ||
-    typeof value.html_url !== 'string' ||
-    typeof value.updated_at !== 'string' ||
-    typeof value.body !== 'string'
-  ) {
-    throw new Error("GitHub's answer has a comment without its id, body, address or time");
+  if (isRecord(value)) {
+    const { id, body = '', html_url, updated_at, user } = value; // GitHub's schema lets the body be missing
+    if (typeof id === 'number' && typeof body === 'string' && typeof html_url === 'string' && typeof updated_at === 'string') {
+      return { id, body, html_url, updated_at, user: checkUser(user) };
+    }
   }
-  const { id, body, html_url, updated_at, user } = value;
-  return { id, body, html_url, updated_at, user: checkUser(user) };
+  throw new Error("GitHub's answer has a comment with a wrong id, body, address or time");
 }
 
 /** Who wrote a comment: null in GitHub's answer when the account is gone. */

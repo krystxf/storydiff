@@ -570,7 +570,7 @@ describe('evaluate.ts against the API', () => {
     it('GitHub answers with something that is not a comment', async () => {
       await approve();
       gh.comment('dev', 'hello', { updated_at: undefined });
-      await endsAsError(reportOf([item({})]), /GitHub's answer has a comment without its id, body, address or time/);
+      await endsAsError(reportOf([item({})]), /GitHub's answer has a comment with a wrong id, body, address or time/);
     });
 
     it("GitHub answers with half of a comment's author", async () => {
@@ -680,6 +680,12 @@ describe('evaluate.ts against the API', () => {
       gh.statuses.map((s) => s.state),
       ['error'],
     );
+  });
+
+  it("skips a comment without a body, which GitHub's schema allows", async () => {
+    gh.comment('dev', '', { body: undefined });
+    await evaluate(reportOf([]));
+    assert.equal(gh.statuses.at(-1)!.state, 'success');
   });
 
   it('counts only the approvals of people with write access, asking once per person', async () => {
