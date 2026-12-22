@@ -39,6 +39,7 @@ import {
   type Prepared,
 } from './native/simulator.ts';
 import { ensureExpoGo } from './native/expo-go.ts';
+import { cacheDamage } from './base-cache.ts';
 import { parseOptions, type Options } from './options.ts';
 import {
   approvalsPath,
@@ -486,6 +487,15 @@ function webCacheKey(): { key: string; inputs: Record<string, unknown> } {
   return { key: crypto.createHash('sha256').update(JSON.stringify(inputs)).digest('hex').slice(0, 16), inputs };
 }
 
+let isDamageSaid = false;
+/** Whether the cached screenshots in `dir` are whole; says once what is wrong when they are not (they are taken again). */
+function isUsable(dir: string): boolean {
+  const damage = cacheDamage(dir);
+  if (damage && !isDamageSaid) console.warn(`\n! The cached screenshots of ${shortBase} are damaged (${damage}): taking them again.`);
+  isDamageSaid ||= damage !== null;
+  return !damage;
+}
+
 if (platform === 'web') {
   baseDir = path.join(work, 'cache', `${shortBase}-${safe(themes)}`);
   const cacheKey = webCacheKey();
@@ -503,10 +513,11 @@ if (platform === 'web') {
   /** Whether `cache/` has these screenshots, by a run with the same inputs. --review serves the base build too, so it needs that. */
   const isCached = (): boolean => {
     try {
-      return readJson<{ key?: string }>(cacheFile).key === cacheKey.key && (!args.review || fs.existsSync(path.join(baseDir, 'storybook')));
+      if (readJson<{ key?: string }>(cacheFile).key !== cacheKey.key) return false;
     } catch {
       return false; // none, or from before cache.json
     }
+    return isUsable(baseDir) && (!args.review || fs.existsSync(path.join(baseDir, 'storybook')));
   };
   if (!args['no-cache'] && isCached()) {
     step(`Reusing the cached screenshots of ${shortBase} (--no-cache rebuilds them)`);
@@ -620,7 +631,7 @@ if (platform === 'web') {
     }
 
     // ---- base ----
-    if (!args['no-cache'] && fs.existsSync(path.join(baseDir, 'manifest.json'))) {
+    if (!args['no-cache'] && fs.existsSync(path.join(baseDir, 'manifest.json')) && isUsable(baseDir)) {
       step(`Reusing the cached screenshots of ${shortBase} on ${picked.name} (--no-cache takes them again)`);
     } else {
       await withBaseTree(async (treeCwd) => {

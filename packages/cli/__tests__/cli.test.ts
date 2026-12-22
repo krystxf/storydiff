@@ -4,6 +4,7 @@
 //   pnpm --filter storydiff-cli test
 //   (needs Chromium: cd packages/cli && pnpm exec playwright install chromium)
 import assert from 'node:assert/strict';
+import { cacheDamage } from '../src/base-cache.ts';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -80,6 +81,23 @@ describe('storydiff CLI', () => {
     assert.ok(!reused(r));
     assert.ok(r.stdout.includes(SUMMARY), r.stdout);
     assert.ok(!fs.readdirSync(cache).some((d) => d.endsWith('.partial')));
+  });
+
+  it('takes the base screenshots again when the cached ones are damaged', () => {
+    const cache = path.join(app, '.storydiff', 'cache');
+    const dir = path.join(
+      cache,
+      fs.readdirSync(cache).find((d) => fs.existsSync(path.join(cache, d, 'cache.json')))!,
+    );
+    const [png] = fs.readdirSync(dir).filter((f) => f.endsWith('.png'));
+    fs.truncateSync(path.join(dir, png), 100);
+    const r = ok(cli('main'));
+    assert.equal(r.stderr.split(`are damaged (${png} is missing or cut short): taking them again.`).length, 2, r.stderr);
+    assert.ok(r.stdout.includes(SUMMARY), r.stdout);
+    assert.equal(cacheDamage(dir), null);
+    fs.writeFileSync(path.join(dir, 'manifest.json'), '[{"id"');
+    assert.equal(cacheDamage(dir), 'manifest.json cannot be read');
+    fs.rmSync(dir, { recursive: true });
   });
 
   it('compares with the fork point of the branch, not its tip', () => {
