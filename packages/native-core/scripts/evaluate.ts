@@ -44,6 +44,7 @@ import {
 } from './comment.ts';
 import { currentFlavor } from './platforms.ts';
 import { isRecord, parseReport } from './report-check.ts';
+import { bearer } from './status.ts';
 
 /** Comments are read 100 to a page, up to this many pages. */
 const MAX_PAGES = 100;
@@ -62,7 +63,7 @@ if (!token || !repo || !pr) {
 
 const api = process.env.GITHUB_API_URL || 'https://api.github.com';
 const headers: Record<string, string> = {
-  authorization: `Bearer ${token}`,
+  authorization: bearer(token),
   accept: 'application/vnd.github+json',
   'x-github-api-version': '2022-11-28',
   'content-type': 'application/json',

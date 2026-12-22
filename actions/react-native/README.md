@@ -61,7 +61,7 @@ jobs:
         with:
           fetch-depth: 0 # needed to capture the base commit
           persist-credentials: false # nothing pushes: keep the token out of .git/config
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -89,7 +89,7 @@ jobs:
       pull-requests: write # upsert the sticky comment
       statuses: write      # set the storydiff-rn status
     steps:
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - uses: krystxf/storydiff/react-native@v2

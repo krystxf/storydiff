@@ -118,16 +118,18 @@ It is the Compose member of the storydiff family. The [web action](../../README.
          contents: read  # check out the PR and its base commit
          statuses: write # show progress in the storydiff-android status
        steps:
-         - uses: actions/checkout@v4
+         - uses: actions/checkout@v7
            with:
              fetch-depth: 0 # needed to capture the base commit
              persist-credentials: false # nothing pushes: keep the token out of .git/config
-         - uses: actions/setup-java@v4
+         - uses: actions/setup-java@v6
            with:
              distribution: temurin
              java-version: 17
-         - uses: gradle/actions/setup-gradle@v4
-         - uses: actions/setup-node@v4
+         - uses: gradle/actions/setup-gradle@v6
+           with:
+             cache-provider: basic # the open-source cache; the default one falls under Gradle's Terms of Use
+         - uses: actions/setup-node@v7
            with:
              node-version: 24
          - uses: krystxf/storydiff/android@v2
@@ -153,7 +155,7 @@ It is the Compose member of the storydiff family. The [web action](../../README.
          pull-requests: write # upsert the sticky comment
          statuses: write      # set the storydiff-android status
        steps:
-         - uses: actions/setup-node@v4
+         - uses: actions/setup-node@v7
            with:
              node-version: 24
          - uses: krystxf/storydiff/android@v2
