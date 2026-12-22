@@ -190,6 +190,9 @@ const decodeHash = (hash: string): string => {
   }
 };
 
+/** A review opened with no link: what was decided in an earlier run is not known yet, only with the first state. */
+let isStarting = false;
+
 /** Read the report and the reader's saved settings, and open the story in the link (or the first). */
 export const initViewer = (data: ReportData, hash: string): void => {
   model = createModel(data);
@@ -213,6 +216,7 @@ export const initViewer = (data: ReportData, hash: string): void => {
   // NOTE: the old Differences view.
   if (link.isOldDiff) set({ isDiffOn: true });
   openCapture(start?.key ?? null);
+  isStarting = isReview && !link.item;
 };
 
 /** What a link asks for: its story, and the compare mode when it says one. */
@@ -362,6 +366,7 @@ const setCollapsedPaths = (paths: readonly string[], isCollapsedNow: boolean): v
 
 /** Show a capture. The view goes back to its base (Fit or 100%) and the accessibility outlines start over. */
 const showCapture = (key: string | null): void => {
+  isStarting = false;
   const state = get();
   const item = key ? (model.byKey.get(key) ?? null) : null;
   const mode: Mode = item && item.status !== 'changed' ? 'single' : state.compareMode;
@@ -508,7 +513,12 @@ export const setReviewSender = (sender: ReviewSender): void => {
 export const applyReview = (patch: Partial<ReviewView>, viewed?: ReadonlySet<string>): void => {
   const review = get().review;
   if (review) set({ review: { ...review, ...patch }, ...(viewed ? { viewed } : {}) });
-  if (viewed) moveOnWhenSaved();
+  if (!viewed) return;
+  if (isStarting) {
+    isStarting = false;
+    openFirstUndecided();
+  }
+  moveOnWhenSaved();
 };
 
 /** The story just decided on this page. The next one opens once the CLI's state has the decision, not before: when
@@ -603,10 +613,17 @@ const goToNextUnviewedCapture = (): void => {
 /** Review mode: the next story in the list's order that still needs a decision, after the open one. It opens in a
  *  theme that needs the decision, the current theme when that is one. */
 const goToNextUndecided = (): void => {
-  const state = get();
   const item = getCurrent();
   const shown = getShown();
-  const order = rotateAfter(shown, item ? shown.findIndex((i) => getStoryId(i) === getStoryId(item)) : -1);
+  openUndecided(rotateAfter(shown, item ? shown.findIndex((i) => getStoryId(i) === getStoryId(item)) : -1));
+};
+/** The review starts on the first story that needs a decision: the ones before it were approved in an earlier run. */
+const openFirstUndecided = (): void => {
+  const state = get();
+  if (getStoryState(state, getCurrent()) !== 'open') openUndecided(getShown());
+};
+const openUndecided = (order: readonly Item[]): void => {
+  const state = get();
   const next = order.find((i) => getStoryState(state, i) === 'open');
   if (!next) return;
   const open = getToReview(model, next).filter((v) => !isDecided(state, v));

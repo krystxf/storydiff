@@ -110,4 +110,16 @@ describe('the page of storydiff --review', () => {
     await page.waitForFunction(() => document.querySelector('#progress-note')?.textContent?.startsWith('Decisions are saved'));
     await page.unroute('**/api/decide');
   });
+
+  it('opens on the first story that needs a decision, unless a link names another', async () => {
+    await page.keyboard.press('v');
+    await progress('1 of 5 decided: 1 approved, 0 rejected');
+    await page.goto('about:blank');
+    await page.goto(cli.url);
+    await page.waitForFunction(() => location.hash.startsWith('#card--default'));
+    await openAt(cli.url, 'button--primary__dark');
+    await page.reload();
+    await progress('1 of 5 decided: 1 approved, 0 rejected');
+    assert.equal(await openKey(), 'button--primary__dark', 'the story in the link');
+  });
 });
