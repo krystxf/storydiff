@@ -399,13 +399,19 @@ for (const story of stories) for (const theme of themes) tasks.push({ story, the
 const manifest: ManifestEntry[] = [];
 let cursor = 0;
 
+const VIEWPORT = { width: 1280, height: 900 };
+/** Whether a screenshot of `area` (null: the whole page) reaches beyond the window. */
+const isBeyondWindow = (area: Area | null): boolean =>
+  !area || area.x + area.width > VIEWPORT.width || area.y + area.height > VIEWPORT.height;
+
 async function worker(): Promise<void> {
   const ctx = await browser.newContext({
-    viewport: { width: 1280, height: 900 },
+    viewport: VIEWPORT,
     deviceScaleFactor: 2,
     reducedMotion: 'reduce',
   });
-  const page = await ctx.newPage();
+  let page = await ctx.newPage();
+  let isPageUsed = false;
   for (;;) {
     const t = tasks[cursor++];
     if (!t) break;
@@ -413,6 +419,11 @@ async function worker(): Promise<void> {
     const url = `http://127.0.0.1:${port}/iframe.html?id=${encodeURIComponent(story.id)}&viewMode=story&globals=theme:${theme}`;
     const file = `${safeId(story.id)}__${theme}.png`;
     try {
+      if (isPageUsed) {
+        await page.close();
+        page = await ctx.newPage();
+        isPageUsed = false;
+      }
       await settle(page, url);
       const failure = isErrorScreenFailure && (await page.evaluate(storyFailure));
       if (failure) throw new Error(failure);
@@ -420,6 +431,9 @@ async function worker(): Promise<void> {
       const root = await page.$('#storybook-root');
       const box = root && (await root.boundingBox());
       const outside = await page.evaluate(storyArea);
+      // Chromium lays text out a little differently in a page that had such a screenshot: the story that
+      // comes next, which is another one on each run, would differ by a few pixels. It gets a new page.
+      isPageUsed = isBeyondWindow(outside.area ?? box);
       let buf: Buffer;
       if (outside.area && outside.area.width >= 1 && outside.area.height >= 1) {
         // The root and what the story portalled to the body (a dialog, a popover, a toast).

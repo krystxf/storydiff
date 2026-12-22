@@ -126,6 +126,23 @@ describe('a story whose network is never quiet', () => {
   });
 });
 
+describe('a story taller than the window', () => {
+  it('does not change how the next one is drawn', () => {
+    const dir = path.join(tmp, 'tall');
+    const box = { title: 'Text', width: 400, height: 20, color: '#ffffff', text: 'The quick brown fox jumps over the lazy dog' };
+    buildStorybook(dir, [
+      { ...box, id: 'text--before', name: 'Before' },
+      { ...box, id: 'page--tall', name: 'Tall', height: 2000 },
+      { ...box, id: 'text--after', name: 'After' },
+    ]);
+    const shots = path.join(dir, 'shots');
+    const args = ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--themes', 'light', '--no-a11y', '--concurrency', '1'];
+    ok(script('capture.ts', args, dir));
+    const [first, last] = ['before', 'after'].map((name) => readPng(path.join(shots, `text--${name}__light.png`)));
+    assert.ok(first.data.equals(last.data));
+  });
+});
+
 describe('a story that renders outside its root', () => {
   const dir = path.join(tmp, 'portal');
   // A box in the root, and a dialog portalled to the body below it; the head recolors the dialog only.

@@ -3,7 +3,7 @@
 //
 // Each story is a solid box, so screenshots are identical on every OS and the expected
 // pixel counts in the tests are exact:
-//   { id, title, name, width, height, color, darkColor?, page?, darkPage?, dot?, overflow?, a11y?, broken?, portal?, throws?, polls? }
+//   { id, title, name, width, height, color, darkColor?, page?, darkPage?, dot?, overflow?, a11y?, broken?, portal?, throws?, polls?, text? }
 // `page` (and `darkPage`) is the background of the page itself, behind the box; the report adopts it for the canvas.
 // `dot` adds a dot×dot px mark in the corner (a change too small to report).
 // `a11y` adds an invisible element with a known accessibility violation (it does not move a pixel):
@@ -15,6 +15,7 @@
 // story that never settles would after its timeout.
 // `throws` (a message) shows Storybook's error screen instead of the box: the message, and a stack with the URL.
 // `polls` fetches a file every 200 ms, so that the network is never quiet.
+// `text` is written in the box, in the system's font: the one thing here that no two systems draw the same.
 //
 // Like a real build, the page also loads files of its own, each by an absolute URL (/...) and by a relative
 // one: a stylesheet that sets a custom property, and a font (./font.woff2, next to this file). None of them
@@ -68,6 +69,10 @@ if (story.overflow) {
   const out = document.createElement('div');
   out.style.cssText = 'position:absolute;left:0;top:' + story.height + 'px;width:50px;height:' + story.overflow + 'px;background:#000';
   box.append(out);
+}
+if (story.text) {
+  box.style.font = '14px sans-serif';
+  box.append(story.text);
 }
 if (story.dot) {
   const dot = document.createElement('div');
