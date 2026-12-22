@@ -578,6 +578,21 @@ describe('evaluate.ts against the API', () => {
       assert.equal(gh.statuses.at(-1)!.state, 'success');
     });
 
+    it('also when the first copy shows the look of the head already', async () => {
+      const [head, other] = [reportOf([item({ look: LOOK_A })]), reportOf([item({ look: LOOK_B })])];
+      const [first, second] = await postTwice(head, other);
+      await evaluate(head); // it read the comments before the approval below was there
+      assert.ok(!gh.comments.includes(first), 'posted again, for a new time');
+      const approval = gh.comment('maintainer', 'approve changes UI/Button');
+      approval.updated_at = second.updated_at; // written with the other look on screen
+      await evaluate(head);
+      assert.equal(gh.statuses.at(-1)!.state, 'failure');
+      assert.equal(gh.bodiesBy().length, 1);
+      gh.comment('maintainer', 'approve changes UI/Button');
+      await evaluate(head);
+      assert.equal(gh.statuses.at(-1)!.state, 'success');
+    });
+
     it('deletes the copies of every part of a long report', async () => {
       const long = reportOf(Array.from({ length: 400 }, (_, i) => item({ id: `s${i}`, name: `Story ${i}`, key: `k${i}` })));
       await evaluate(long);

@@ -27,6 +27,7 @@ import {
   looksBlocks,
   nextLooks,
   readLooks,
+  startsLooks,
   markers,
   norm,
   parseApprovals,
@@ -142,13 +143,15 @@ async function byWriters(approvals: Approval[]): Promise<Approval[]> {
 }
 
 // Update the report's own comments in place, create missing parts, and delete the rest: parts no
-// longer needed, and the later copies of a part, which two overlapping first runs leave.
+// longer needed, and the other copies of a part, which two overlapping first runs leave.
 async function upsert(parts: string[], own: GhComment[], login: string): Promise<string | undefined> {
   let firstUrl: string | undefined;
   const kept = new Set<number>();
   for (let n = 1; n <= parts.length; n++) {
     const body = parts[n - 1];
-    const existing = own.find((c) => reportPart(c.body, m) === n); // the oldest, for every run
+    const oldest = own.find((c) => reportPart(c.body, m) === n); // the same one for every run
+    // An edit that changes nothing may not move the comment's time: then post it again, and delete this one.
+    const existing = oldest?.body === body && startsLooks(body) ? undefined : oldest;
     if (existing) kept.add(existing.id);
     if (existing?.body === body) {
       // Unchanged: leave it, so that GitHub keeps its time and no edit event starts another run.

@@ -208,6 +208,13 @@ export function readLooks(own: GhComment[]): Looks {
 }
 
 /**
+ * Whether a comment records a look as shown since the comment was written (`-`). A report has that
+ * for a look to start over: a comment that says so already must be posted again, for a new time.
+ */
+export const startsLooks = (body: string): boolean =>
+  [...body.matchAll(LOOKS_LINE)].some(([, entries]) => entries.split(' ').some((entry) => entry.endsWith(':-')));
+
+/**
  * The record for this report: each changed story with its look, which keeps the time it was
  * first shown when it is the look on record, and has none yet when it is new.
  */
@@ -589,13 +596,15 @@ async function main(): Promise<void> {
   }
 
   // Update the report's own comments in place, create missing parts, and delete the rest: parts no
-  // longer needed, and the later copies of a part, which two overlapping first runs leave.
+  // longer needed, and the other copies of a part, which two overlapping first runs leave.
   async function upsert(parts: string[], own: GhComment[], login: string): Promise<string | undefined> {
     let firstUrl: string | undefined;
     const kept = new Set<number>();
     for (let n = 1; n <= parts.length; n++) {
       const body = parts[n - 1];
-      const existing = own.find((c) => reportPart(c.body) === n); // the oldest, for every run
+      const oldest = own.find((c) => reportPart(c.body) === n); // the same one for every run
+      // An edit that changes nothing may not move the comment's time: then post it again, and delete this one.
+      const existing = oldest?.body === body && startsLooks(body) ? undefined : oldest;
       if (existing) kept.add(existing.id);
       if (existing?.body === body) {
         // Unchanged: leave it, so that GitHub keeps its time and no edit event starts another run.
