@@ -30,7 +30,7 @@ describe('a folder of --out', () => {
   });
 
   it('is never emptied when it has files that storydiff did not write', () => {
-    for (const files of [['index.html', '404.html'], ['manifest.json'], ['button--primary__light.png', 'notes.md']]) {
+    for (const files of [['index.html', '404.html'], ['manifest.json'], ['button--primary__light.png', 'notes.md'], ['hero__dark.png']]) {
       const dir = folder(`foreign-${files[0]}`, files);
       for (const change of [checkFolder, removeFolder, resetFolder]) {
         assert.throws(() => change(dir), /has files that storydiff did not write \(.*Pass another --out folder/);
@@ -43,9 +43,14 @@ describe('a folder of --out', () => {
     for (const files of [
       ['button--primary__light.png', 'button--primary__light.snapshot.json', 'manifest.json', 'cache.json'],
       ['button--primary__dark.before.png', 'button--primary__dark.after.snapshot.json', 'report.json', 'storydiff-report.html'],
-      ['card--default__light.png'], // a capture that was interrupted
     ]) {
       const dir = folder(`old-${files[0]}`, files);
+      const story = { id: 'button--primary', theme: 'light' };
+      for (const [name, content] of [
+        ['manifest.json', [story]],
+        ['report.json', { items: [story] }],
+      ] as const)
+        if (files.includes(name)) fs.writeFileSync(path.join(dir, name), JSON.stringify(content));
       resetFolder(dir);
       assert.ok(!fs.existsSync(path.join(dir, files[0])));
     }

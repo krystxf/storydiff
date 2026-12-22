@@ -1,7 +1,7 @@
 // The folders storydiff writes to and replaces on the next run: <out>/head, <out>/out and those in
 // <out>/cache. --out can name any folder of the user's, the project's own included, where `out/`
 // is what Next.js exports to. So nothing is removed by its name alone: a folder is emptied only when
-// it carries storydiff's marker, or holds nothing but files that older versions (without one) wrote.
+// it carries storydiff's marker, or has the manifest or report of an older version, and only its files.
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -28,11 +28,28 @@ const OTHER_FILES = new Set([
   '.DS_Store',
 ]);
 
-/** Whether a folder without a marker holds the output of an older storydiff and nothing else. */
-function isOldOutput(names: string[]): boolean {
-  const isKnown = (name: string): boolean => STORY_FILE.test(name) || OTHER_FILES.has(name) || name.startsWith('crash-');
-  // The other names alone (a web app's manifest.json) say nothing about who wrote them.
-  return names.every(isKnown) && names.some((name) => STORY_FILE.test(name) || ['storydiff-report.html', 'metro.log'].includes(name));
+/** The entries of a list in a JSON file; none when there is no such file or list. */
+function listIn(file: string, pick: (json: unknown) => unknown): unknown[] {
+  try {
+    const list = pick(JSON.parse(fs.readFileSync(file, 'utf8')));
+    return Array.isArray(list) ? (list as unknown[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Whether a folder without a marker holds the output of an older storydiff and nothing else. Names
+ * alone prove nothing (`hero__dark.png` can be anyone's): the manifest or the report must be there
+ * too, with stories in it.
+ */
+function isOldOutput(dir: string, names: string[]): boolean {
+  if (!names.every((name) => STORY_FILE.test(name) || OTHER_FILES.has(name) || name.startsWith('crash-'))) return false;
+  const stories = [
+    ...listIn(path.join(dir, 'manifest.json'), (json) => json),
+    ...listIn(path.join(dir, 'report.json'), (json) => (json as { items?: unknown } | null)?.items),
+  ];
+  return stories.some((story) => typeof story === 'object' && story !== null && 'id' in story && 'theme' in story);
 }
 
 /** Throws when `dir` holds something that storydiff did not put there. */
@@ -41,7 +58,7 @@ export function checkFolder(dir: string): void {
   if (!stat) return;
   if (!stat.isDirectory()) throw new Error(`${dir} is a file, and storydiff needs a folder there. Pass another --out folder.`);
   const names = fs.readdirSync(dir);
-  if (!names.length || names.includes(MARKER) || isOldOutput(names)) return;
+  if (!names.length || names.includes(MARKER) || isOldOutput(dir, names)) return;
   const listed = names.slice(0, 3).join(', ') + (names.length > 3 ? ', …' : '');
   throw new Error(
     `${dir} has files that storydiff did not write (${listed}). storydiff replaces that folder on every run, so it stops here ` +
