@@ -1,9 +1,11 @@
 // scripts/test.mjs, which runs the `test` script of every package.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 import { root, tempDir } from './helpers.ts';
 
@@ -11,17 +13,24 @@ const tmp = tempDir('storydiff-run-tests-');
 const PASSES = "import { it } from 'node:test'; it('passes', () => {});";
 const FAILS = "import { it } from 'node:test'; it('fails', () => { throw new Error('no'); });";
 
-/** Run the script in a package with these files in __tests__. */
-function runTests(name: string, files: Record<string, string>, args: string[] = []) {
+const script = path.join(root, '..', '..', 'scripts', 'test.mjs');
+// NODE_TEST_CONTEXT: set in this process, it would make the inner run report to this one.
+const { NODE_TEST_CONTEXT: _, ...env } = process.env;
+
+/** A package with these files in __tests__. */
+function testPackage(name: string, files: Record<string, string>) {
   const dir = path.join(tmp, name);
   for (const [file, source] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(dir, '__tests__', file)), { recursive: true });
     fs.writeFileSync(path.join(dir, '__tests__', file), source);
   }
   fs.mkdirSync(dir, { recursive: true });
-  // NODE_TEST_CONTEXT: set in this process, it would make the inner run report to this one.
-  const { NODE_TEST_CONTEXT: _, ...env } = process.env;
-  const script = path.join(root, '..', '..', 'scripts', 'test.mjs');
+  return dir;
+}
+
+/** Run the script in such a package. */
+function runTests(name: string, files: Record<string, string>, args: string[] = []) {
+  const dir = testPackage(name, files);
   const r = spawnSync(process.execPath, [script, ...args, '--test-reporter=tap'], { cwd: dir, encoding: 'utf8', env });
   return { status: r.status, output: r.stdout + r.stderr };
 }
@@ -52,5 +61,39 @@ describe('the test script of the packages', () => {
     const r = runTests('skipped', files, ['--skip=native', '--skip=react']);
     assert.equal(r.status, 0, r.output);
     assert.match(r.output, /# pass 1\n/);
+  });
+
+  it('takes the tests down with it on SIGTERM', async () => {
+    const pids = path.join(tmp, 'pids');
+    const slow = `import fs from 'node:fs'; import { it } from 'node:test';
+      it('waits', () => {
+        fs.writeFileSync(${JSON.stringify(pids)}, JSON.stringify([process.ppid, process.pid]));
+        return new Promise((resolve) => setTimeout(resolve, 30_000));
+      });`;
+    const dir = testPackage('terminated', { 'slow.test.ts': slow });
+    const child = spawn(process.execPath, [script], { cwd: dir, env, stdio: 'ignore' });
+    const exited = once(child, 'exit');
+    const alive = (pid: number) => {
+      try {
+        return process.kill(pid, 0);
+      } catch {
+        return false;
+      }
+    };
+    let started: number[] = [];
+    try {
+      while (!started.length) {
+        assert.equal(child.exitCode, null);
+        await sleep(50);
+        if (fs.existsSync(pids) && fs.statSync(pids).size) started = JSON.parse(fs.readFileSync(pids, 'utf8'));
+      }
+      child.kill('SIGTERM');
+      assert.deepEqual(await exited, [1, null]);
+      for (let i = 0; i < 100 && started.some(alive); i++) await sleep(50);
+      assert.deepEqual(started.filter(alive), []);
+    } finally {
+      child.kill();
+      for (const pid of started.filter(alive)) process.kill(pid);
+    }
   });
 });

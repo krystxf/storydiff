@@ -5,7 +5,7 @@
 //   node ../../scripts/test.mjs [--skip=<folder in __tests__>]... [options of node --test]
 //
 // --skip is for tests with a script of their own, such as test:native, which boots a simulator.
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -27,7 +27,9 @@ if (!files.length) {
   process.exit(1);
 }
 const options = args.filter((a) => !a.startsWith(SKIP));
-const { status } = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', '--test', ...options, ...files], {
+const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', '--test', ...options, ...files], {
   stdio: 'inherit',
 });
-process.exit(status ?? 1);
+// A SIGTERM sent to this script alone would otherwise leave the tests running.
+process.on('SIGTERM', () => child.kill('SIGTERM'));
+child.on('exit', (code) => process.exit(code ?? 1));
