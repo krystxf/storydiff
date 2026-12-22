@@ -392,6 +392,20 @@ if (wanted) {
 const baseSha = git(['merge-base', 'HEAD', baseLabel]) ?? fail(`No common ancestor with ${baseLabel}.${shallowHint}`);
 const shortBase = baseSha.slice(0, 7);
 
+/** Why there is nothing at the base to build (this folder, or its Storybook, is new since then), or null. */
+function missingAtBase(): string | null {
+  const isFolderNew = prefix !== '' && git(['cat-file', '-e', `${baseSha}:${prefix.replace(/\/$/, '')}`]) === null;
+  if (isFolderNew) return `${prefix} does not exist at ${shortBase}`;
+  if (platform !== 'web' || !fs.existsSync('.storybook')) return null;
+  // A config folder of another name, or a script of package.json, can be the Storybook of the base.
+  const files = spawnSync('git', ['ls-tree', '-r', '--name-only', baseSha], { encoding: 'utf8', maxBuffer: 2 ** 30 }).stdout;
+  const isThere = /storybook/i.test(files) || /storybook/i.test(git(['show', `${baseSha}:./package.json`]) ?? '');
+  return isThere ? null : `There is no Storybook at ${shortBase}`;
+}
+const missing = missingAtBase();
+if (missing && platform === 'web') warn(`${missing}, so there is nothing to compare with: every story shows as added.`);
+else if (missing) fail(`${missing}, so there is nothing to compare with.`);
+
 const lastHead = path.join(work, 'head');
 const outDir = path.join(work, 'out');
 try {
@@ -410,7 +424,7 @@ ownFolder(() => {
 const headDir = platform === 'web' ? path.join(runDir, 'head') : lastHead;
 if (detected.note) console.log(`\n${detected.note}`);
 const baseInstall = opt('base-install', '') || null;
-const outdated = baseInstall === null ? dependencyWarning(changedLockfiles({ repoRoot, prefix, baseSha }), shortBase) : null;
+const outdated = baseInstall === null && !missing ? dependencyWarning(changedLockfiles({ repoRoot, prefix, baseSha }), shortBase) : null;
 if (outdated) warn(outdated);
 
 /**
@@ -440,7 +454,6 @@ async function withBaseTree(use: (treeCwd: string) => void | Promise<void>): Pro
       console.warn(`! ${(e as Error).message}`); // the command may get it
     }
     const treeCwd = path.join(tree, prefix);
-    if (!fs.existsSync(treeCwd)) fail(`${prefix} does not exist at ${shortBase}.`);
     if (baseInstall !== null) {
       step(`Installing base dependencies: ${baseInstall}`);
       if (!(await runChild(baseInstall, [], { cwd: treeCwd, shell: true }))) fail('Installing base dependencies failed.');
@@ -526,7 +539,11 @@ if (platform === 'web') {
     }
     return isUsable(baseDir) && (!args.review || fs.existsSync(path.join(baseDir, 'storybook')));
   };
-  if (!args['no-cache'] && isCached()) {
+  if (missing) {
+    baseDir = path.join(runDir, 'base');
+    resetFolder(baseDir);
+    fs.writeFileSync(path.join(baseDir, 'manifest.json'), '[]\n');
+  } else if (!args['no-cache'] && isCached()) {
     step(`Reusing the cached screenshots of ${shortBase} (--no-cache rebuilds them)`);
   } else {
     const made = path.join(runDir, 'base');
@@ -554,7 +571,7 @@ if (platform === 'web') {
       ownFolder(() => replaceFolder(made, baseDir));
     } else baseDir = made; // for this run only (another run that ended first has cached the same)
   }
-  if (!readJson<ManifestEntry[]>(path.join(baseDir, 'manifest.json')).length)
+  if (!missing && !readJson<ManifestEntry[]>(path.join(baseDir, 'manifest.json')).length)
     warn(`${shortBase} has no stories: all of yours show as added.`);
 } else {
   // ---- React Native: Expo Go on an iPhone simulator ----

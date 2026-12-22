@@ -320,6 +320,34 @@ describe('a repository that has no base to compare with', () => {
   });
 });
 
+describe('a Storybook that the base does not have', () => {
+  const added = (repo: string, cwd: string): string[] => {
+    const r = ok(script('cli.ts', ['HEAD', '--build-command', 'node build.ts', '--no-open', '--no-a11y', '--json'], cwd));
+    assert.doesNotMatch(r.stderr, /Checking out/);
+    const json = JSON.parse(r.stdout) as { totals: unknown; warnings: string[] };
+    assert.deepEqual(json.totals, { changed: 0, added: 12, removed: 0, unchanged: 0 });
+    assert.equal(gitIn(repo)('worktree', 'list').stdout.trim().split('\n').length, 1);
+    return json.warnings;
+  };
+
+  it('shows every story as added, in a new folder', () => {
+    const repo = path.join(tmp, 'new-folder');
+    fixtureRepo(repo, path.join(repo, 'apps', 'old'));
+    fs.cpSync(path.join(repo, 'apps', 'old'), path.join(repo, 'apps', 'new'), { recursive: true });
+    const [warning] = added(repo, path.join(repo, 'apps', 'new'));
+    assert.match(warning, /^apps\/new\/ does not exist at \w{7}, so there is nothing to compare with: every story shows as added\.$/);
+  });
+
+  it('shows every story as added, in a folder that had none', () => {
+    const repo = path.join(tmp, 'new-storybook');
+    fixtureRepo(repo, repo);
+    fs.mkdirSync(path.join(repo, '.storybook'));
+    fs.writeFileSync(path.join(repo, '.storybook', 'main.ts'), '');
+    // .gitignore names storybook-static, which is no Storybook.
+    assert.match(added(repo, repo)[0], /^There is no Storybook at \w{7}/);
+  });
+});
+
 describe('a small change of color', () => {
   it('is found with the default threshold', () => {
     const repo = path.join(tmp, 'color-repo');
