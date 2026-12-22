@@ -16,7 +16,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { chromium } from 'playwright';
 
-import { cacheDamage } from './base-cache.ts';
+import { cacheDamage, clearCache, trimCache } from './base-cache.ts';
 import { changedLockfiles, dependencyWarning, installedDependencies } from './dependencies.ts';
 import { setAsideEarlierBuild } from './earlier-build.ts';
 import { MAX_WAIT_MINUTES, lockFolder } from './folder-lock.ts';
@@ -94,6 +94,9 @@ Usage: storydiff [branch] [options]      (run where you build Storybook; for Rea
   --no-a11y               Skip the accessibility checks (axe-core on the web; for React Native, the
                           checks of the storydiffA11y decorator, which the app must include).
   --no-cache              Rebuild the base screenshots even if this commit was captured before.
+  --cache-limit <MB>      Size of the base screenshots that are kept, for all worktrees of the
+                          repository together; the least recently used go first. Default: 1000
+  --clear-cache           Remove the base screenshots that are kept, and exit.
   --no-open               Do not open the report in the browser.
   --fail-on-changes       Exit with code 1 when a story changed, was added or removed, or could not be
                           captured.
@@ -416,6 +419,17 @@ if (args['clear-approvals']) {
   }
   process.exit(0);
 }
+/** One for the repository, whichever of its worktrees this is and whatever --out says. */
+const cacheFolder = path.join(mainCheckout(repoRoot), WORK_FOLDER, 'cache');
+const megabytes = (bytes: number): string => `${(bytes / 1e6).toFixed(1)} MB`;
+if (args['clear-cache']) {
+  try {
+    console.log(`Cleared the cache of base screenshots: ${megabytes(clearCache(cacheFolder))} freed (${cacheFolder})`);
+  } catch (e) {
+    fail(`Cannot clear the cache: ${(e as Error).message}`);
+  }
+  process.exit(0);
+}
 const prefix = git(['rev-parse', '--show-prefix']) ?? ''; // cwd relative to the repo root
 const commit = (ref: string): string | null => git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
 if (commit('HEAD') === null) fail('This repository has no commits yet, so there is nothing to compare with. Commit your work first.');
@@ -587,9 +601,6 @@ const lockOut = (folder: string, doing: string): Promise<() => void> =>
       ),
   });
 
-/** One for the repository, whichever of its worktrees this is and whatever --out says. */
-const cacheFolder = path.join(mainCheckout(repoRoot), WORK_FOLDER, 'cache');
-
 /**
  * Take the base screenshots that the cache has; false when it has none that can be used. A copy:
  * another run can replace or remove them at any time.
@@ -634,6 +645,12 @@ async function provideBase(name: string, take: () => Promise<boolean>): Promise<
   if (!args['no-cache'] && takeCached(entry)) step(`Reusing the cached screenshots of ${shortBase} (--no-cache takes them again)`);
   else if (await take()) keepCached(entry);
   unlock?.();
+  try {
+    const freed = trimCache(cacheFolder, { used: entry, maxBytes: Number(opt('cache-limit', '1000')) * 1e6 });
+    if (freed) console.log(`Removed the least recently used base screenshots from the cache: ${megabytes(freed)} freed (--cache-limit)`);
+  } catch (e) {
+    console.warn(`\n! The cache cannot be kept to its size: ${(e as Error).message}`);
+  }
 }
 
 if (platform === 'web') {

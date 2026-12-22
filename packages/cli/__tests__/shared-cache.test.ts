@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
 
+import { clearCache, trimCache } from '../src/base-cache.ts';
 import { mainCheckout } from '../src/git.ts';
 import { HEAD, fixtureRepo, gitIn, ok, root, script, tempDir } from './helpers.ts';
 
@@ -109,12 +110,60 @@ describe('the cache of a repository', () => {
     assert.equal(fs.readdirSync(cache).length, 2);
   });
 
+  it('keeps to --cache-limit, and is emptied by --clear-cache, from any worktree', () => {
+    assert.match(ok(script('cli.ts', [...ARGS, '--cache-limit', '0'], path.join(worktree, web))).stdout, REUSED);
+    assert.equal(fs.readdirSync(cache).length, 1);
+    fs.writeFileSync(path.join(cache, fs.readdirSync(cache)[0], 'large'), Buffer.alloc(1_500_000));
+    const cleared = ok(script('cli.ts', ['--clear-cache'], worktree)).stdout;
+    assert.ok(/: 1\.5 MB freed/.test(cleared) && cleared.includes(cache), cleared);
+    assert.deepEqual(fs.readdirSync(cache), []);
+    assert.match(ok(script('cli.ts', ['--clear-cache'], worktree)).stdout, /: 0\.0 MB freed/);
+  });
+
   it('that cannot be written to does not fail the run', () => {
     const own = inTmp('unwritable');
     fixtureRepo(own, own);
     fs.mkdirSync(path.join(own, '.storydiff'));
     fs.writeFileSync(path.join(own, '.storydiff', 'cache'), '');
     assert.match(ok(script('cli.ts', ARGS, own)).stderr, /The screenshots of \w{7} are not kept for the next run: /);
+  });
+});
+
+describe('the size of the cache', () => {
+  /** A cache with folders of 100 bytes, each last used an hour after the one before it. */
+  function cacheWith(name: string, entries: string[]): string {
+    const cache = inTmp(name);
+    entries.forEach((entry, hour) => {
+      const dir = path.join(cache, entry);
+      fs.mkdirSync(path.join(dir, 'storybook'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'a.png'), 'x'.repeat(40));
+      fs.writeFileSync(path.join(dir, 'storybook', 'index.html'), 'x'.repeat(60));
+      const used = new Date(2026, 0, 1, hour);
+      fs.utimesSync(dir, used, used);
+    });
+    return cache;
+  }
+
+  it('is kept by removing what was not used for the longest time', () => {
+    const cache = cacheWith('trimmed', ['a', 'b', 'c', 'd']);
+    assert.equal(trimCache(cache, { used: path.join(cache, 'a'), maxBytes: 400 }), 0);
+    assert.equal(trimCache(cache, { used: path.join(cache, 'b'), maxBytes: 399 }), 100);
+    assert.deepEqual(fs.readdirSync(cache).toSorted(), ['a', 'b', 'd']);
+    assert.equal(trimCache(cache, { used: path.join(cache, 'not kept'), maxBytes: 200 }), 100);
+    assert.deepEqual(fs.readdirSync(cache).toSorted(), ['a', 'b']);
+  });
+
+  it('may be more for the screenshots of this run alone', () => {
+    const cache = cacheWith('small', ['a', 'b']);
+    assert.equal(trimCache(cache, { used: path.join(cache, 'a'), maxBytes: 10 }), 100);
+    assert.deepEqual(fs.readdirSync(cache), ['a']);
+  });
+
+  it('is what clearing it frees', () => {
+    const cache = cacheWith('cleared', ['a', 'b']);
+    assert.equal(clearCache(cache), 200);
+    assert.deepEqual(fs.readdirSync(cache), []);
+    assert.equal(clearCache(inTmp('no cache')), 0);
   });
 });
 

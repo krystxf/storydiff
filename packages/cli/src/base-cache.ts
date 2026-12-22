@@ -1,4 +1,4 @@
-// The screenshots of a base commit that an earlier run kept in <out>/cache.
+// The cache of base screenshots: a folder for each base commit and set of options, <commit>-<themes>-….
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -30,4 +30,58 @@ export function cacheDamage(dir: string): string | null {
     if (snapshot && !fs.existsSync(path.join(dir, snapshot))) return `${snapshot} is missing`;
   }
   return null;
+}
+
+/** The folders in the cache, with the size of their files and when they were last used. */
+function entriesOf(cache: string): { dir: string; bytes: number; used: number }[] {
+  if (!fs.existsSync(cache)) return [];
+  return fs
+    .readdirSync(cache, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .flatMap(({ name }) => {
+      const dir = path.join(cache, name);
+      try {
+        const stats = fs.readdirSync(dir, { recursive: true, encoding: 'utf8' }).map((file) => fs.lstatSync(path.join(dir, file)));
+        const bytes = stats.reduce((sum, stat) => sum + (stat.isFile() ? stat.size : 0), 0);
+        return [{ dir, bytes, used: fs.statSync(dir).mtimeMs }];
+      } catch {
+        return []; // another run removed it
+      }
+    });
+}
+
+/** Remove a folder of the cache, in one step for a run that reads it. */
+function removeEntry(dir: string): void {
+  const removed = `${dir}.removed-${process.pid}`;
+  try {
+    fs.renameSync(dir, removed);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return; // another run did
+    throw e;
+  }
+  fs.rmSync(removed, { recursive: true, force: true });
+}
+
+/**
+ * Note that `used` is in use now, and remove what was not used for the longest time until the rest
+ * fits in `maxBytes`: how many bytes that freed. `used` stays, also when it alone is larger.
+ */
+export function trimCache(cache: string, { used, maxBytes }: { used: string; maxBytes: number }): number {
+  const now = new Date();
+  if (fs.existsSync(used)) fs.utimesSync(used, now, now);
+  let [total, freed] = [0, 0];
+  for (const { dir, bytes } of entriesOf(cache).toSorted((a, b) => b.used - a.used)) {
+    total += bytes;
+    if (total <= maxBytes || dir === used) continue;
+    removeEntry(dir);
+    freed += bytes;
+  }
+  return freed;
+}
+
+/** Remove everything in the cache: how many bytes that freed. */
+export function clearCache(cache: string): number {
+  const entries = entriesOf(cache);
+  for (const { dir } of entries) removeEntry(dir);
+  return entries.reduce((sum, { bytes }) => sum + bytes, 0);
 }

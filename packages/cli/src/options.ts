@@ -6,6 +6,7 @@ const FLAGS = new Set([
   'help',
   'version',
   'no-cache',
+  'clear-cache',
   'no-open',
   'no-a11y',
   'fail-on-changes',
@@ -25,6 +26,7 @@ const VALUED = new Set([
   'min-diff-pixels',
   'threshold',
   'out',
+  'cache-limit',
   'base-install',
   'port',
   'timeout',
@@ -101,7 +103,7 @@ export function parseOptions(argv: string[]): Options {
     const all = refs.map((ref, n) => (typeof args.base === 'string' && n === refs.length - 1 ? `--base ${ref}` : ref));
     throw new Error(`expected one branch, got: ${all.join(' ')}.`);
   }
-  for (const name of ['port', 'timeout'])
+  for (const name of ['port', 'timeout', 'cache-limit'])
     if (args[name] !== undefined && !/^\d+(\.\d+)?$/.test(String(args[name]))) throw new Error(`--${name} needs a number.`);
   for (const name of ['port', 'timeout', 'no-focus'])
     if (args[name] !== undefined && !args.review) throw new Error(`--${name} only applies to --review.`);
