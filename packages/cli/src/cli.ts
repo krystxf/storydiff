@@ -396,7 +396,7 @@ if (platform === 'web') {
       options: native,
       env,
       a11y: !args['no-a11y'],
-      // The capture process must not get the terminal's Ctrl+C itself: it is stopped from here.
+      // The capture process does not get the terminal's Ctrl+C (it runs detached): it is stopped from here.
       stdio: ['ignore', args.json ? 2 : 'inherit', args.json ? 2 : 'inherit'],
       onChild: (c) => {
         child = c;

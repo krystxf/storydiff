@@ -3,14 +3,14 @@
 // that stops rendering stories while the channel server still answers for each. No Xcode needed:
 // a shim named xcrun, first on PATH, plays the simulator.
 import assert from 'node:assert/strict';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { PNG } from 'pngjs';
 import type { FakeScenario } from './fixture/fake-expo.ts';
-import { nativeCaptureFailure } from '../src/native/run.ts';
+import { captureNative, nativeCaptureFailure } from '../src/native/run.ts';
 import { tempDir, type Result } from './helpers.ts';
 
 const tmp = tempDir('storydiff-native-capture-');
@@ -243,6 +243,56 @@ describe('capturing React Native stories', { concurrency: true }, () => {
       /2 stories in a row did not render, and the app was reopened 3 times already: stopping instead of trying each of the stories left/,
     );
     assert.ok(!r.selected.includes(stories[7].id) && !r.stderr.includes(stories[7].id), 'the last story was not tried');
+  });
+
+  it('cleans up when stopped, also when a second Ctrl+C comes while it does', async () => {
+    const dev = await fakeDevice({ crash: 'never' });
+    fs.writeFileSync(path.join(dev.state, 'appearance'), 'dark'); // the simulator's own
+    const r = await runNode({
+      args: captureArgs(dev, 'light'),
+      cwd: dev.dir,
+      env: dev.env,
+      onSpawn(child) {
+        const poll = setInterval(() => {
+          if (!fs.existsSync(path.join(dev.state, 'selections'))) return; // not capturing yet
+          clearInterval(poll);
+          child.kill('SIGINT');
+          setTimeout(() => child.kill('SIGINT'), 50);
+        }, 50);
+      },
+    });
+    assert.equal(r.status, 130, log(r));
+    assert.equal(fs.readFileSync(path.join(dev.state, 'appearance'), 'utf8'), 'dark', 'the appearance is put back');
+    const metroGone = await new Promise((resolve) => {
+      const socket = net.connect(Number(dev.env.STORYDIFF_WS_PORT), '127.0.0.1');
+      socket.once('connect', () => (socket.destroy(), resolve(false)));
+      socket.once('error', () => resolve(true));
+    });
+    assert.ok(metroGone, 'Metro and its channel server are stopped');
+  });
+
+  it('runs in a process group of its own for the CLI, so that a Ctrl+C in the terminal reaches only storydiff', async () => {
+    const dev = await fakeDevice({ crash: 'never', stories: STORIES.slice(0, 2) });
+    let group = 0;
+    let pid = 0;
+    const hasCaptured = await captureNative({
+      appDir: dev.app,
+      out: dev.out,
+      udid: 'FAKE-UDID',
+      scale: 3,
+      themes: 'light',
+      options: { configPath: '.rnstorybook', startCommand: dev.env.STORYDIFF_START_COMMAND, wsPort: Number(dev.env.STORYDIFF_WS_PORT) },
+      env: { ...process.env, ...dev.env },
+      stdio: 'ignore',
+      a11y: false,
+      onChild(child) {
+        if (!child) return;
+        pid = child.pid!;
+        group = Number(execFileSync('ps', ['-o', 'pgid=', '-p', String(pid)], { encoding: 'utf8' }));
+      },
+    });
+    assert.equal(hasCaptured, true);
+    assert.equal(group, pid, 'the leader of a group of its own');
   });
 
   it('captures whatever is on screen when the check is turned off', async () => {

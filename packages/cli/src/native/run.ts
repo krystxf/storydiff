@@ -146,6 +146,9 @@ export async function captureNative(run: CaptureRun): Promise<boolean> {
     {
       cwd: run.appDir,
       stdio: run.stdio,
+      // A process group of its own: the terminal's Ctrl+C reaches only storydiff, which stops the
+      // capture (onChild), once, and the capture then stops Metro and the app.
+      detached: true,
       env: {
         ...run.env,
         STORYDIFF_START_COMMAND: options.startCommand,

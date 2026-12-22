@@ -454,9 +454,16 @@ async function cleanUp(): Promise<void> {
   await device.stopApp();
   if (THEMES.has(initialAppearance)) await device.setAppearance(initialAppearance).catch(() => {});
 }
-// Metro runs in a process group of its own: a Ctrl+C in the terminal would leave it running.
+// Metro runs in a process group of its own: a Ctrl+C in the terminal would leave it running. A
+// second signal while cleaning up (an impatient Ctrl+C, or the terminal's and the CLI's at once)
+// must not cut the cleanup short.
+let isStopping = false;
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
-  process.once(signal, () => void cleanUp().finally(() => process.exit(130)));
+  process.on(signal, () => {
+    if (isStopping) return;
+    isStopping = true;
+    void cleanUp().finally(() => process.exit(130));
+  });
 }
 
 try {
