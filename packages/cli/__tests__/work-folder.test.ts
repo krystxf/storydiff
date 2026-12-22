@@ -142,19 +142,24 @@ describe('the folder of one run', () => {
 });
 
 describe('runs at once in one repository', () => {
-  /** The runs start one after the other, so that one builds while the other takes its screenshots. */
-  const STAGGER = [0, 1500, 3000];
+  const RUNS = 3;
 
   it('all give the right result, and leave one cache and one report', async () => {
     const repo = path.join(tmp, 'two');
     fixtureRepo(repo, repo);
-    // Like a real build: it empties its folder first, and takes a while.
+    // Like a real build: it empties its folder first, and takes a while. The first one lasts until all
+    // the runs are there, so that the others come to theirs in the meantime.
     fs.writeFileSync(
       path.join(repo, 'slow.ts'),
       `import fs from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 fs.rmSync('storybook-static', { recursive: true, force: true });
-await sleep(1500);
+const runs = () => fs.readdirSync('.storydiff').filter((name) => name.startsWith('run-')).length;
+if (fs.existsSync('.storydiff') && !fs.existsSync('all-there')) {
+  for (const end = Date.now() + 60_000; runs() < ${RUNS} && Date.now() < end; ) await sleep(50);
+  fs.writeFileSync('all-there', '');
+}
+await sleep(2000);
 await import('./build.ts');
 `,
     );
@@ -162,20 +167,22 @@ await import('./build.ts');
     gitIn(repo)('commit', '-q', '-m', 'a slow build');
     fs.writeFileSync(path.join(repo, 'stories.json'), JSON.stringify(HEAD));
     const args = ['HEAD', '--build-command', 'node slow.ts', '--no-open'];
-    const runs = STAGGER.map(
-      (wait, n) =>
+    const runs = Array.from(
+      { length: RUNS },
+      (_, n) =>
         new Promise<string>((resolve) => {
-          setTimeout(() => {
-            const child = spawn(process.execPath, [path.join(root, 'src', 'cli.ts'), ...args, ...(n === 1 ? ['--no-a11y'] : [])], {
-              cwd: repo,
-            });
-            let output = '';
-            for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk: Buffer) => (output += chunk.toString()));
-            child.on('close', (code) => resolve(`exit ${code}\n${output}`));
-          }, wait);
+          const child = spawn(process.execPath, [path.join(root, 'src', 'cli.ts'), ...args, ...(n === 1 ? ['--no-a11y'] : [])], {
+            cwd: repo,
+          });
+          let output = '';
+          for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk: Buffer) => (output += chunk.toString()));
+          child.on('close', (code) => resolve(`exit ${code}\n${output}`));
         }),
     );
-    for (const output of await Promise.all(runs)) {
+    const outputs = await Promise.all(runs);
+    const waiting = /Another storydiff run \(pid \d+\) is building it here: waiting for that, 30 minutes at most \(lock file: .+\.lock\)\./;
+    assert.equal(outputs.filter((output) => waiting.test(output)).length, RUNS - 1, outputs.join('\n\n'));
+    for (const output of outputs) {
       assert.match(output, /^exit 0\n/);
       assert.ok(output.includes('5 changed · 2 added · 2 removed · 5 unchanged'), output);
     }
