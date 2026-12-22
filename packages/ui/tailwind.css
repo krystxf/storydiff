@@ -101,8 +101,8 @@
 @custom-variant hover-enabled (&:hover:not(:disabled, [aria-disabled="true"]));
 @custom-variant active-enabled (&:active:not(:disabled, [aria-disabled="true"]));
 
-/* One of several, and the one that is on: a radio or a link to the page you are on. */
-@custom-variant chosen (&:is([aria-checked="true"], [aria-current="page"]));
+/* The one that is on: a radio, a toggle, or a link to the page you are on. */
+@custom-variant chosen (&:is([aria-checked="true"], [aria-pressed="true"], [aria-current="page"]));
 
 /* How the icons (react/Icons.tsx) are drawn on a control: lines in the text's color. */
 @utility line-icon {
