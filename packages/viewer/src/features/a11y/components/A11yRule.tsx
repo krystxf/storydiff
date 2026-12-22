@@ -2,6 +2,7 @@ import type { A11yNode, A11yRule as Rule } from '@storydiff/report-data';
 import type { MouseEvent } from 'react';
 import { useStore } from 'zustand';
 
+import { countElements } from '../../../lib/model.ts';
 import { a11yFocusStore, setA11yHovered, togglePinned } from '../../../stores/a11yFocus.ts';
 import { formatTarget } from '../utils/outlines.ts';
 
@@ -43,7 +44,8 @@ type Props = { rule: Rule; isNew: boolean };
 
 /** One rule axe found broken: how bad, whether it is new, the elements, and a link to learn more. */
 export const A11yRule = ({ rule, isNew }: Props) => {
-  const count = rule.nodes.length;
+  const count = countElements([rule]);
+  const rest = count - rule.nodes.length;
   return (
     <section className="a11y-rule" data-rule={rule.id}>
       <div className="a11y-rule-head" {...getHoverHandlers({ nodes: rule.nodes })}>
@@ -65,6 +67,7 @@ export const A11yRule = ({ rule, isNew }: Props) => {
         // oxlint-disable-next-line react/no-array-index-key -- the elements of a report never change.
         <A11yNodeDetails key={n} node={node} />
       ))}
+      {rest > 0 ? <p className="a11y-more">{`and ${rest} more`}</p> : null}
     </section>
   );
 };

@@ -16,7 +16,17 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { chromium } from 'playwright';
 
-import { linkDependencies, minDiffPixelsOf, readJson, safe, themesProblem, thresholdOf, type ManifestEntry, type Report } from './lib.ts';
+import {
+  a11yIssues,
+  linkDependencies,
+  minDiffPixelsOf,
+  readJson,
+  safe,
+  themesProblem,
+  thresholdOf,
+  type ManifestEntry,
+  type Report,
+} from './lib.ts';
 import { ensureExpoGo, expoSdk } from './native/expo-go.ts';
 import { choosePlatform, type Detected } from './native/platform.ts';
 import {
@@ -768,24 +778,7 @@ function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING
         ratio: i.ratio,
         images: { before: abs(i.images?.before), after: abs(i.images?.after), diff: abs(i.images?.diff) },
       }));
-    const target = (t: (string | string[])[]): string => t.map((x) => (Array.isArray(x) ? x.join(' ') : x)).join(' >> ');
-    const a11y = reportData.a11yTotals && {
-      ...reportData.a11yTotals,
-      issues: reportData.items.flatMap((i) =>
-        (i.a11y?.violations ?? []).map((r) => ({
-          key: i.key,
-          title: i.title,
-          name: i.name,
-          theme: i.theme,
-          rule: r.id,
-          impact: r.impact,
-          help: r.help,
-          helpUrl: r.helpUrl,
-          isNew: i.a11y!.newViolations.includes(r.id),
-          targets: r.nodes.map((n) => target(n.target)),
-        })),
-      ),
-    };
+    const a11y = reportData.a11yTotals && { ...reportData.a11yTotals, issues: a11yIssues(reportData.items) };
     const json = {
       version: 1,
       platform,
