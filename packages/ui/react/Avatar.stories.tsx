@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
-import { Avatar, AvatarGroup, AvatarGroupCount } from './Avatar.tsx';
+import { Avatar } from './Avatar.tsx';
 
 // A picture of the story's own: one from the network would not be the same on every run.
 const picture = `data:image/svg+xml,${encodeURIComponent(
@@ -39,15 +39,3 @@ export const BesideAName: Story = {
     </div>
   ),
 };
-
-export const Group: Story = {
-  render: (args) => (
-    <AvatarGroup>
-      <Avatar {...args} />
-      <Avatar login="hubot" src={broken} alt="hubot" size={args.size} />
-      <Avatar login="monalisa" alt="monalisa" size={args.size} />
-      <AvatarGroupCount aria-label="3 more reviewers">+3</AvatarGroupCount>
-    </AvatarGroup>
-  ),
-};
-export const SmallGroup: Story = { ...Group, args: { size: 'small' } };

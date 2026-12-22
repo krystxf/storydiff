@@ -1,6 +1,5 @@
 // shadcn/ui's Avatar (Radix), restyled: a person's picture, round, with the first letter of their login
-// where there is no picture (none given, it failed to load, or the report is read offline). Several of
-// them stack in an AvatarGroup, which counts the rest in an AvatarGroupCount.
+// where there is no picture (none given, it failed to load, or the report is read offline).
 
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from 'cn';
@@ -49,27 +48,4 @@ export const Avatar = ({ login, src, alt, size = 'default', className, ...props 
       {login.charAt(0).toUpperCase()}
     </AvatarPrimitive.Fallback>
   </AvatarPrimitive.Root>
-);
-
-/** Avatars that belong together, overlapping, each ringed in the page's color. */
-export const AvatarGroup = ({ className, ...props }: ComponentProps<'div'>) => (
-  <div
-    data-slot="avatar-group"
-    className={cn('group/avatar-group flex -space-x-1.5 *:ring-2 *:ring-background has-data-[size=small]:-space-x-1', className)}
-    {...props}
-  />
-);
-
-/** How many more there are than the group shows, as its last circle. It needs a name that says of what. */
-export const AvatarGroupCount = ({ className, ...props }: ComponentProps<'span'> & { 'aria-label': string }) => (
-  <span
-    data-slot="avatar-group-count"
-    role="img"
-    className={cn(
-      'relative flex size-8 shrink-0 items-center justify-center rounded-full bg-surface-highest text-xs font-medium text-on-surface-variant',
-      'group-has-data-[size=small]/avatar-group:size-6',
-      className,
-    )}
-    {...props}
-  />
 );
