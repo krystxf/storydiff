@@ -16,8 +16,18 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { chromium } from 'playwright';
 
-import { linkDependencies, minDiffPixelsOf, readJson, safe, themesProblem, thresholdOf, type ManifestEntry, type Report } from './lib.ts';
-import { ensureExpoGo } from './native/expo-go.ts';
+import {
+  a11yIssues,
+  linkDependencies,
+  minDiffPixelsOf,
+  readJson,
+  safe,
+  themesProblem,
+  thresholdOf,
+  type ManifestEntry,
+  type Report,
+} from './lib.ts';
+import { ensureExpoGo, expoSdk } from './native/expo-go.ts';
 import { choosePlatform, type Detected } from './native/platform.ts';
 import {
   captureNative,
@@ -83,13 +93,17 @@ Usage: storydiff [branch] [options]      (run where you build Storybook; for Rea
                           checks of the storydiffA11y decorator, which the app must include).
   --no-cache              Rebuild the base screenshots even if this commit was captured before.
   --no-open               Do not open the report in the browser.
-  --fail-on-changes       Exit with code 1 when stories changed.
+  --fail-on-changes       Exit with code 1 when stories changed or could not be captured.
+                          Added and removed stories do not count.
   --review                Review the changes before you open a pull request (or in a git hook):
                           serve the report on 127.0.0.1 and wait until every changed story is
                           approved, or the review is submitted. A story is decided once for all its
                           themes. Exit 0 when all are approved; exit 1 when any is rejected (the
                           reasons are printed), not reviewed, or on Ctrl+C or --timeout. Approvals
-                          are saved in the temp folder, per repository, for those exact pixels.
+                          are saved per repository, for those exact pixels, in a folder of yours:
+                          ~/Library/Application Support/storydiff (macOS), ~/.local/state/storydiff
+                          or $XDG_STATE_HOME/storydiff (Linux), %LOCALAPPDATA%\\storydiff (Windows),
+                          or the one STORYDIFF_STATE_DIR names.
   --port <n>              Port for --review. Default: a free one.
   --timeout <minutes>     With --review: give up (exit 1) after this long. Default: wait for ever.
   --json                  Print one JSON object with the result as the last thing on stdout; all other
@@ -394,16 +408,21 @@ async function capture(staticPath: string, out: string): Promise<void> {
   if (!fs.existsSync(path.join(out, 'manifest.json'))) {
     fail('Taking screenshots failed (see above).');
   }
-  if (!didSucceed) console.warn('Some stories could not be captured (see above): the report lists them as errors, not as changes.');
+  if (!didSucceed)
+    console.warn('Some stories could not be captured (see above): they are not compared, and are listed again below the totals.');
 }
 
 // ---- resolve what to compare ----
 const repoRoot = git(['rev-parse', '--show-toplevel']) ?? fail('Run storydiff inside a git repository.');
 if (args['clear-approvals']) {
-  const file = approvalsPath(repoRoot);
-  const didExist = fs.existsSync(file);
-  fs.rmSync(file, { force: true });
-  console.log(didExist ? `Cleared the approvals (${file})` : `No saved approvals (${file})`);
+  try {
+    const file = approvalsPath(repoRoot);
+    const didExist = fs.existsSync(file);
+    fs.rmSync(file, { force: true });
+    console.log(didExist ? `Cleared the approvals (${file})` : `No saved approvals (${file})`);
+  } catch (e) {
+    fail(`Cannot clear the approvals: ${(e as Error).message}`);
+  }
   process.exit(0);
 }
 const prefix = git(['rev-parse', '--show-prefix']) ?? ''; // cwd relative to the repo root
@@ -574,7 +593,23 @@ if (platform === 'web') {
   if (resolved.warning) console.warn(`\n! ${resolved.warning}`);
   const picked = resolved.device;
   device = { ...picked, scale: deviceScale(picked.udid) };
-  baseDir = path.join(work, 'cache', nativeCacheName(shortBase, themes, picked));
+  let sdk: number;
+  try {
+    sdk = expoSdk(appDir);
+  } catch (e) {
+    fail((e as Error).message);
+  }
+  const settings = {
+    a11y: !args['no-a11y'],
+    configPath: native.configPath,
+    startCommand: native.startCommand,
+    ignoreStoryNames: env.STORYDIFF_IGNORE_STORY_NAMES ?? '',
+    mask: process.env.STORYDIFF_SCREENSHOT_MASK || 'black', // the capture script's default
+    baseInstall: opt('base-install', ''),
+    expoSdk: sdk,
+    folder: prefix,
+  };
+  baseDir = path.join(work, 'cache', nativeCacheName(shortBase, themes, { ...picked, settings }));
 
   let prepared: Prepared | undefined;
   const restoreDevice = (): void => prepared?.restore();
@@ -600,7 +635,8 @@ if (platform === 'web') {
     });
     const manifest = path.join(out, 'manifest.json');
     if (!fs.existsSync(manifest)) fail(nativeCaptureFailure(out, what));
-    if (!didSucceed) console.warn('Some stories could not be captured (see above); they are left out of the diff.');
+    if (!didSucceed)
+      console.warn('Some stories could not be captured (see above): they are not compared, and are listed again below the totals.');
     const entries = JSON.parse(fs.readFileSync(manifest, 'utf8')) as ManifestEntry[];
     return { entries, complete: completeCapture({ exitedOk: didSucceed, manifest: entries }) };
   };
@@ -744,24 +780,7 @@ function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING
         ratio: i.ratio,
         images: { before: abs(i.images?.before), after: abs(i.images?.after), diff: abs(i.images?.diff) },
       }));
-    const target = (t: (string | string[])[]): string => t.map((x) => (Array.isArray(x) ? x.join(' ') : x)).join(' >> ');
-    const a11y = reportData.a11yTotals && {
-      ...reportData.a11yTotals,
-      issues: reportData.items.flatMap((i) =>
-        (i.a11y?.violations ?? []).map((r) => ({
-          key: i.key,
-          title: i.title,
-          name: i.name,
-          theme: i.theme,
-          rule: r.id,
-          impact: r.impact,
-          help: r.help,
-          helpUrl: r.helpUrl,
-          isNew: i.a11y!.newViolations.includes(r.id),
-          targets: r.nodes.map((n) => target(n.target)),
-        })),
-      ),
-    };
+    const a11y = reportData.a11yTotals && { ...reportData.a11yTotals, issues: a11yIssues(reportData.items) };
     const json = {
       version: 1,
       platform,
