@@ -434,7 +434,7 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
       '### ⚠️ Not captured',
       errors.map((e, idx) => {
         const reason = plain(String(e.error).split('\n')[0].slice(0, 300));
-        return `- <b>${titleOf(e)}</b>, ${where[e.side] ?? where.head}: ${reason}\n${idx === errors.length - 1 ? '\n' : ''}`;
+        return `- <b>${titleOf(e)}</b>, ${where[e.side]}: ${reason}\n${idx === errors.length - 1 ? '\n' : ''}`;
       }),
     );
     section(
