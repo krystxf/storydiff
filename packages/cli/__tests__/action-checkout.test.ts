@@ -89,6 +89,10 @@ fs.appendFileSync(${JSON.stringify(path.join(dir, 'calls'))}, \`${script} \${out
   };
 }
 
+/** The files that each warning about dropped changes names. */
+const dropped = (output: string): string[] =>
+  [...output.matchAll(/^::warning .*dropped local changes::.* without the changes to: (.*?) *$/gm)].map((m) => m[1]);
+
 /** Calls `then` as soon as the file exists, unless the step has ended. */
 function whenThere(file: string, step: ChildProcess, then: () => void): void {
   const poll = setInterval(() => {
@@ -113,7 +117,8 @@ describe('the Screenshot & diff step of action.yml', { concurrency: true }, () =
       'diff .storydiff/out on head: base',
     ]);
     assert.deepEqual(ws.state(), { commit: 'head', changed: '' });
-    assert.match(r.output, /^::warning .*dropped local changes::.* generated\.txt/m);
+    // Once for each build.
+    assert.deepEqual(dropped(r.output), ['generated.txt', 'generated.txt']);
   });
 
   it('builds both commits with what an earlier step changed in a tracked file', async () => {
@@ -130,14 +135,21 @@ describe('the Screenshot & diff step of action.yml', { concurrency: true }, () =
     assert.doesNotMatch(r.output, /::warning/);
   });
 
-  it('says so when it has to drop what an earlier step changed', async () => {
+  it('drops only the changes that git cannot keep, and names them', async () => {
     const ws = workspace('dropped');
     ws.write('config.txt', 'patched\n');
     ws.write('generated.txt', 'patched\n');
-    const r = await ws.run(BUILD);
+    ws.write('new.txt', 'added, and tracked in neither commit\n');
+    ws.git('add', 'new.txt', 'generated.txt');
+    const r = await ws.run('echo "$(cat story.txt) $(cat config.txt)" > static.txt');
     assert.equal(r.status, 0, r.output);
-    assert.deepEqual(ws.state(), { commit: 'head', changed: '' });
-    assert.match(r.output, /^::warning .*dropped local changes::.* config\.txt generated\.txt/m);
+    assert.deepEqual(ws.calls(), [
+      'capture .storydiff/head on head: head patched',
+      'capture .storydiff/base on base: base patched',
+      'diff .storydiff/out on head: base patched',
+    ]);
+    assert.deepEqual(ws.state(), { commit: 'head', changed: 'M config.txt\nA  new.txt' });
+    assert.deepEqual(dropped(r.output), ['generated.txt']);
   });
 
   it('goes back to the head when the build of the base fails', async () => {

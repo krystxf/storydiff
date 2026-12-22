@@ -588,9 +588,9 @@ with those addresses blocked, the report works the same with a fallback font.
 - **Node ≥ 24** (or ≥ 22.18) in the caller — the action runs TypeScript scripts via Node's
   native type stripping.
 - **`fetch-depth: 0`** in `actions/checkout` so the base commit can be built.
-- Changes that earlier steps make to tracked files are in both builds. If git cannot keep them when
-  it switches between the two commits, because a changed file differs between them, all of them are
-  dropped before the other build and for later steps, and the run shows a warning that names the files.
+- Changes that earlier steps make to tracked files are in both builds and still there afterwards,
+  except in files that differ between the pull request and its base: git cannot keep those, so they
+  are dropped before the base is built. The run then shows a warning that names the files.
 - The `issue_comment` trigger runs from your repo's **default branch**, so this workflow must be
   on `main` before approvals take effect.
 - To make the gate _hard-block_ merges, add the **`storydiff`** status as a required check

@@ -18,22 +18,49 @@ node "$ACTION_PATH/packages/cli/src/capture.ts" --static "$STATIC_DIR" --out .st
 # BASE: flip the working tree to base, rebuild, restore. Reuses the workspace's
 # node_modules so the consumer's build-command resolves normally (no bin gymnastics).
 
-# A plain checkout carries local changes to tracked files over, so what an earlier step patched
-# is in both builds. Git refuses it when a changed file differs between the two commits; then
-# --force drops every local change, and the warning says so.
+ORIG="$(git rev-parse HEAD)"
+top="$(git rev-parse --show-toplevel)"
+repo=(git --literal-pathspecs -C "$top")
+
+# File lists are NUL-separated, one file each, next to this script.
+differ="$SCRIPTS/differ" # what differs between the two commits
+"${repo[@]}" diff --name-only --no-renames -z "$ORIG" "$BASE_SHA" > "$differ"
+
+# with_files <list> <command…>: run the command with the files of the list as its last arguments.
+with_files() {
+  [ ! -s "$1" ] || xargs -0 "${@:2}" < "$1"
+}
+
+# warn_dropped <list> <why>
+warn_dropped() {
+  echo "::warning title=Storydiff dropped local changes::$2 From here on the job runs without the changes to: $(tr '\0\n\r' ' ' < "$1")"
+}
+
+# checkout <commit>: git carries local changes to tracked files over, so what an earlier step patched
+# is in both builds. It cannot do that for a file that differs between the two commits, and then
+# refuses the checkout: drop the changes to those files alone, and say so.
 checkout() {
-  git checkout -q --detach "$1" && return
-  local files
-  files="$(git diff --name-only HEAD | tr '\n' ' ')"
-  git checkout -q --force --detach "$1"
-  echo "::warning title=Storydiff dropped local changes::Git could not keep them when it checked out $1. From here on the job runs without the changes to: $files"
+  local changed="$SCRIPTS/changed" added="$SCRIPTS/added" dropped="$SCRIPTS/dropped"
+  local changes=(diff --name-only --no-renames -z)
+  with_files "$differ" "${repo[@]}" "${changes[@]}" --diff-filter=a HEAD -- > "$changed"
+  with_files "$differ" "${repo[@]}" "${changes[@]}" --diff-filter=A HEAD -- > "$added"
+  cat "$changed" "$added" > "$dropped"
+  if [ -s "$dropped" ]; then
+    warn_dropped "$dropped" "Git cannot keep changes to files that differ between the pull request and its base."
+    with_files "$changed" "${repo[@]}" checkout -q HEAD --
+    with_files "$added" "${repo[@]}" rm -q -f --
+  fi
+  if ! git checkout -q --detach "$1"; then
+    "${repo[@]}" "${changes[@]}" HEAD > "$dropped"
+    warn_dropped "$dropped" "Git refused to check out $1, for the reason above."
+    git checkout -q --force --detach "$1"
+  fi
 }
 
 # The base is built in a process group of its own (set -m), so that all of it can be stopped.
 # When it fails or the run is cancelled, the trap does that, then brings the head back for the
 # steps that come after: a build that still runs could write into the head's files.
 # GitHub sends SIGINT, SIGTERM 7.5 s later, and ends the step after another 2.5 s.
-ORIG="$(git rev-parse HEAD)"
 base=""
 back_to_head() {
   trap '' INT TERM
