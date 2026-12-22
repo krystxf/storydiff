@@ -93,12 +93,18 @@ const outDir = typeof args.out === 'string' ? args.out : '';
 const appDir = String(args['app-dir'] ?? '.');
 const configPath = String(args['config-path'] ?? '.rnstorybook');
 const wsPort = parseInt(process.env.STORYDIFF_WS_PORT || '7007', 10);
-const readyTimeoutMs = parseInt(process.env.STORYDIFF_READY_TIMEOUT || '600', 10) * 1000;
+const readyTimeout = process.env.STORYDIFF_READY_TIMEOUT?.trim() || '600';
+const readyTimeoutMs = Number(readyTimeout) * 1000;
 
 if (!isPlatform(platform) || !deviceId || !outDir) {
   console.error(
     'Usage: capture.ts --platform ios|android --device-id <udid|serial> --out <dir> [--themes light,dark] [--app-dir .] [--config-path .rnstorybook]',
   );
+  process.exit(1);
+}
+// parseInt read "10m" as 10 s, and a word as NaN: no timeout at all.
+if (!/^\d+$/.test(readyTimeout) || !readyTimeoutMs) {
+  console.error(`STORYDIFF_READY_TIMEOUT (the ready-timeout input) must be a number of seconds, like 600, not "${readyTimeout}".`);
   process.exit(1);
 }
 let themes: string[];

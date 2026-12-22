@@ -307,6 +307,16 @@ describe('capturing React Native stories', { concurrency: true }, () => {
     assert.equal(group, pid, 'the leader of a group of its own');
   });
 
+  it('refuses a ready timeout that is not a number of seconds', async () => {
+    const dev = await fakeDevice({ crash: 'never' });
+    for (const value of ['10m', 'ten', '0']) {
+      const r = await runNode({ args: captureArgs(dev, 'light'), cwd: dev.dir, env: { ...dev.env, STORYDIFF_READY_TIMEOUT: value } });
+      assert.equal(r.status, 1, log(r));
+      assert.equal(r.stderr, `STORYDIFF_READY_TIMEOUT (the ready-timeout input) must be a number of seconds, like 600, not "${value}".\n`);
+    }
+    assert.ok(!fs.existsSync(path.join(dev.state, 'launches')), 'nothing was started');
+  });
+
   it('captures whatever is on screen when the check is turned off', async () => {
     const r = await capturePass({ crash: 'always' }, 'light', { STORYDIFF_SAME_SCREEN_CHECK: 'false', STORYDIFF_SCREENSHOT_MASK: 'alpha' });
     assert.equal(r.status, 0, log(r));
