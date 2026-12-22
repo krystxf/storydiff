@@ -109,7 +109,10 @@ describe('the GitHub Actions', () => {
    * Runs the "Re-evaluate approvals" step of an action with stand-ins for gh, unzip and node, and
    * returns the scripts it called with node.
    */
-  const reEvaluate = (file: string, env: { AUTHOR_ASSOCIATION: string; PERMISSION: string }): string[] => {
+  const reEvaluate = (
+    file: string,
+    env: { AUTHOR_ASSOCIATION: string; PERMISSION: string; ARTIFACT?: string; HAS_STATUS?: string },
+  ): string[] => {
     const dir = fs.mkdtempSync(path.join(tmp, 're-evaluate-'));
     const bin = path.join(dir, 'bin');
     fs.mkdirSync(bin);
@@ -119,7 +122,8 @@ describe('the GitHub Actions', () => {
       `case "$2" in
         */permission) echo "$PERMISSION" ;;
         */pulls/7) printf 'abc\\t1\\t1\\n' ;;
-        */artifacts\\?*) echo '5 6' ;;
+        */artifacts\\?*) echo "$ARTIFACT" ;;
+        */commits/abc/status*) echo "$HAS_STATUS" ;;
         */runs/6) echo true ;;
         */zip) echo zip ;;
         *) echo "unexpected: $2" >&2; exit 1 ;;
@@ -141,6 +145,7 @@ describe('the GitHub Actions', () => {
         GITHUB_TOKEN: 'token',
         PR_NUMBER: '7',
         SENDER: 'someone',
+        ARTIFACT: '5 6',
         ...env,
       },
     });
@@ -155,6 +160,16 @@ describe('the GitHub Actions', () => {
         assert.deepEqual(reEvaluate(file, { AUTHOR_ASSOCIATION, PERMISSION: 'read' }), evaluated, `${file}: ${AUTHOR_ASSOCIATION}`);
       assert.deepEqual(reEvaluate(file, { AUTHOR_ASSOCIATION: 'NONE', PERMISSION: 'write' }), evaluated, file);
       assert.deepEqual(reEvaluate(file, { AUTHOR_ASSOCIATION: 'NONE', PERMISSION: 'read' }), [], file);
+    }
+  });
+
+  it('give a commit whose waiting run a comment replaced an error status, and keep any other status', () => {
+    for (const file of ['action.yml', ...['ios', 'android', 'react-native'].map((name) => `actions/${name}/action.yml`)]) {
+      const comment = { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', ARTIFACT: '' };
+      const [call, ...others] = reEvaluate(file, { ...comment, HAS_STATUS: 'false' });
+      assert.match(call, /^node status\.ts error No report for this commit/, file);
+      assert.deepEqual(others, [], file);
+      assert.deepEqual(reEvaluate(file, { ...comment, HAS_STATUS: 'true' }), [], file);
     }
   });
 });

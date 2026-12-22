@@ -365,6 +365,12 @@ runs:
         done <<< "$candidates"
         if [ -z "$ARTIFACT_ID" ]; then
           echo "No retained report for PR ${PR_NUMBER} at ${HEAD_SHA} from this workflow; rerun storydiff-android to evaluate approvals."
+          # An approval comment replaces the run of a new commit that still waits for the one before it.
+          # That commit then has no status at all: say what to do. A status that is there stays.
+          has_status=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/status?per_page=100" --jq 'any(.statuses[]; .context == "storydiff-android")')
+          if [ "$has_status" = false ]; then
+            STATUS_TOKEN="$GITHUB_TOKEN" node "${{ steps.action.outputs.core }}/status.ts" error "No report for this commit: its run was cancelled or has not finished. Re-run it."
+          fi
           exit 0
         fi
         if [ "$HEAD_REPO_ID" != "$BASE_REPO_ID" ]; then
