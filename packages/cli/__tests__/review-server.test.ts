@@ -18,7 +18,7 @@ import { PAGE_WIDTH, SCALE, ok, reviewSession, tempDir } from './helpers.ts';
 const tmp = tempDir('storydiff-review-server-');
 
 describe('storydiff --review', () => {
-  const { app, sync, start, post, text, openKey, progress, openAt, setUp, tearDown } = reviewSession(tmp);
+  const { app, sync, start, post, text, openKey, progress, openAt, approvalsFile, setUp, tearDown } = reviewSession(tmp);
   let page: Page;
 
   before(async () => {
@@ -434,6 +434,20 @@ describe('storydiff --review', () => {
     } finally {
       await new Promise((resolve) => taken.close(resolve));
     }
+  });
+
+  it('exits 1 for an approvals file of another version, before building anything, and leaves it as it is', () => {
+    const content = '{"version":2,"approved":{}}';
+    fs.mkdirSync(path.dirname(approvalsFile()), { recursive: true });
+    fs.writeFileSync(approvalsFile(), content);
+    const r = sync('--review');
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /storydiff: Cannot keep approvals: .* is not an approvals file this version of storydiff can read\./);
+    assert.ok(r.stderr.includes(approvalsFile()));
+    assert.equal(r.stdout, '');
+    assert.equal(fs.readFileSync(approvalsFile(), 'utf8'), content);
+    ok(sync('--clear-approvals'));
+    assert.equal(fs.existsSync(approvalsFile()), false);
   });
 
   it('exits 1 for a --port that is not one, before building anything', () => {

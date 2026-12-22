@@ -444,6 +444,17 @@ const shortBase = baseSha.slice(0, 7);
 // Now, not after the builds and the screenshots, which take minutes.
 if (args.review && typeof args.port === 'string') await checkPort(Number(args.port)).catch((e: unknown) => fail((e as Error).message));
 
+/** Where the approvals are kept, for --review. Also checked now: one that cannot be read stops the review. */
+let approvalsFile = '';
+if (args.review) {
+  try {
+    approvalsFile = approvalsPath(repoRoot);
+    readApprovals(approvalsFile);
+  } catch (e) {
+    fail(`Cannot keep approvals: ${(e as Error).message}`);
+  }
+}
+
 /** Why there is nothing at the base to build (this folder, or its Storybook, is new since then), or null. */
 function missingAtBase(): string | null {
   const isFolderNew = prefix !== '' && git(['cat-file', '-e', `${baseSha}:${prefix.replace(/\/$/, '')}`]) === null;
@@ -940,15 +951,9 @@ if (args.review) {
   const stories = groupStories(items).length;
   const storiesText = `${stories} ${stories === 1 ? 'story' : 'stories'}`;
   const hasManyThemes = themes.split(',').filter((t) => t.trim()).length > 1;
-  let file: string;
-  try {
-    file = approvalsPath(repoRoot);
-  } catch (e) {
-    fail(`Cannot keep approvals: ${(e as Error).message}`);
-  }
-  console.log(`Approvals are saved in ${file}`);
+  console.log(`Approvals are saved in ${approvalsFile}`);
   const savedNow = (): ReviewResult => {
-    const saved = readApprovals(file);
+    const saved = readApprovals(approvalsFile);
     const approved = items.filter((i) => i.look in saved);
     return {
       approved,
@@ -962,7 +967,7 @@ if (args.review) {
     };
   };
   if (savedNow().undecided.length === 0) {
-    resetRejections(file);
+    resetRejections(approvalsFile);
     console.log(`All ${storiesText} were already approved`);
     finish(0, outcome('approved', savedNow()));
   }
@@ -987,8 +992,8 @@ if (args.review) {
   // test) may stop the review at once, and a signal that comes before its handler would kill the
   // process without the summary.
   onStopSignals(() => void stop(notFinished('Review not finished')));
-  const review = await startReview({ html: reviewPage, items, token: reviewToken, file, port: wantedPort }).catch((e: Error) =>
-    fail(`Cannot start the review server: ${e.message}`),
+  const review = await startReview({ html: reviewPage, items, token: reviewToken, file: approvalsFile, port: wantedPort }).catch(
+    (e: Error) => fail(`Cannot start the review server: ${e.message}`),
   );
   started.review = review;
   const timeout = typeof args.timeout === 'string' ? Number(args.timeout) : 0;

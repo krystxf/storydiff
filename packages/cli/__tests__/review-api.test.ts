@@ -17,6 +17,7 @@ import {
   decideStories,
   formatResult,
   readApprovals,
+  resetRejections,
   startReview,
   stateFolder,
   type ReviewItem,
@@ -257,17 +258,34 @@ describe('approvals file', () => {
     assert.deepEqual(Object.keys(readApprovals(file)).sort(), ['look-1', 'look-2']);
   });
 
-  it('reads a corrupt file as empty, with a one-line warning', async () => {
-    for (const content of ['{"version":1,"approved":', '[]', 'null', '{"version":2,"approved":{}}', '{"version":1,"approved":[1]}']) {
+  it('refuses a file it cannot read, and leaves it as it is', async () => {
+    const newer = JSON.stringify({ version: 2, approved: { 'look-1': { key: 'k', at: '2026-12-01T10:00:00.000Z' } } });
+    for (const content of [newer, '{"version":1,"approved":', '[]', 'null', '{"version":1,"approved":[1]}']) {
       const file = write(content);
-      let approved: object | undefined;
-      const said = await warnings(() => (approved = readApprovals(file)));
-      assert.deepEqual(approved, {}, content);
-      assert.equal(said.length, 1, content);
-      assert.doesNotMatch(said[0], /\n/);
-      assert.match(said[0], /is not an approvals file storydiff can read/);
+      const refused = (e: Error): boolean => e.message.startsWith(`${file} is not an approvals file this version of storydiff can read.`);
+      assert.throws(() => readApprovals(file), refused);
+      assert.throws(() => resetRejections(file), refused);
+      await assert.rejects(serve(file), refused);
+      assert.equal(fs.readFileSync(file, 'utf8'), content);
     }
-    assert.deepEqual(await warnings(() => readApprovals(path.join(tmp, 'missing', 'approvals.json'))), [], 'a missing file is no news');
+    const folder = path.join(tmp, `file-${++count}`);
+    fs.mkdirSync(folder); // reading it fails for every user, also for root
+    assert.throws(
+      () => readApprovals(folder),
+      (e: Error) => e.message.startsWith(`${folder} cannot be read (EISDIR`),
+    );
+    assert.deepEqual(readApprovals(path.join(tmp, 'missing', 'approvals.json')), {}, 'a missing file is fine');
+  });
+
+  it('saves no decision over a file that it cannot read any more', async () => {
+    const server = await serve();
+    const content = '{"version":2,"approved":{}}';
+    fs.mkdirSync(path.dirname(server.file), { recursive: true });
+    fs.writeFileSync(server.file, content);
+    const answer = await post(server, 'api/decide', { look: 'look-1', decision: 'approved' });
+    assert.equal(answer.status, 500);
+    assert.ok((await answer.text()).includes(server.file));
+    assert.equal(fs.readFileSync(server.file, 'utf8'), content);
   });
 });
 
