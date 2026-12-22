@@ -52,8 +52,19 @@ function addressOf(tree: string, name: string): string {
   return `${from}${/^[^/]*@[^/:]+$/.test(from) ? ':' : '/'}${rest}`;
 }
 
-/** The paths of the submodules that have their files now, and of those that could not be had, with git's reason. */
-type Submodules = { filled: string[]; missing: { at: string; reason: string }[] };
+/** A submodule that could not be had: its path, the commit it should be at, and git's reason. */
+export type MissingSubmodule = {
+  at: string;
+  commit: string;
+  /** Whether the user's checkout has the submodule, so that the commit can be fetched there. */
+  isHere: boolean;
+  /** Whether the repository it comes from could be read, and does not have the commit. */
+  isLost: boolean;
+  reason: string;
+};
+
+/** The paths of the submodules that have their files now, and those that could not be had. */
+type Submodules = { filled: string[]; missing: MissingSubmodule[] };
 
 type Checkout = { repo: string; tree: string; sha: string; run?: RunGit };
 
@@ -84,7 +95,9 @@ export async function checkOutSubmodules({ repo, tree, sha, run = runGit }: Chec
       const config = settings.flatMap((setting) => ['-c', `submodule.${name}.${setting}`]);
       const fetched = await run([...config, 'submodule', 'update', '--', at], tree);
       if (!fetched.ok) {
-        missing.push({ at, reason: fetched.said });
+        // Git leaves the clone, without files, when only the commit could not be had.
+        const isLost = fs.existsSync(path.join(there, '.git')) && git(['cat-file', '-e', `${commit}^{commit}`], there) === null;
+        missing.push({ at, commit, isHere, isLost, reason: fetched.said });
         continue;
       }
     }
@@ -93,4 +106,27 @@ export async function checkOutSubmodules({ repo, tree, sha, run = runGit }: Chec
     missing.push(...inner.missing.map((one) => ({ ...one, at: path.posix.join(at, one.at) })));
   }
   return { filled, missing };
+}
+
+/** Whether the submodule at `at` has no files in `tree`: git leaves a .git there when it could not get the commit. */
+export function isEmptySubmodule(tree: string, at: string): boolean {
+  const folder = path.join(tree, at);
+  return !fs.existsSync(folder) || fs.readdirSync(folder).every((entry) => entry === '.git');
+}
+
+/** What a submodule that is empty in the checkout of the base means, and what helps, if anything does. */
+export function missingSubmoduleWarning(
+  { at, commit, isHere, isLost, reason }: MissingSubmodule,
+  { shortBase, isInstalled }: { shortBase: string; isInstalled: boolean },
+): string {
+  const install = isInstalled
+    ? 'make the --base-install command get it: it did not.'
+    : 'pass --base-install with a command that gets the submodule and installs the dependencies.';
+  const help = isLost
+    ? `The repository it comes from does not have the commit that ${shortBase} names, ${commit}.`
+    : `If so, ${isHere ? `fetch its commit ${commit} in the submodule of your checkout, or ` : ''}${install}`;
+  return (
+    `The submodule ${at} is empty at ${shortBase}: stories that use it can show as changed, or the base build can fail. ` +
+    `${help}\nGit said: ${reason}`
+  );
 }

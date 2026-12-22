@@ -66,7 +66,7 @@ import {
   type ReviewResult,
 } from './review.ts';
 import { SIGNAL_EXIT, onStopSignals, type StopSignal } from './signals.ts';
-import { checkOutSubmodules, emptySubmodules } from './submodules.ts';
+import { checkOutSubmodules, emptySubmodules, isEmptySubmodule, missingSubmoduleWarning } from './submodules.ts';
 import { WORK_FOLDER, checkFolder, makeRunFolder, makeWorkFolder, replaceFolder, resetFolder } from './work-folder.ts';
 
 const HELP = `storydiff — local visual diff of your Storybook against a base commit
@@ -521,20 +521,12 @@ async function withBaseTree<T>(use: (treeCwd: string) => Promise<T>): Promise<T>
     if (added.said) console.warn(added.said); // of a hook
     const submodules = await checkOutSubmodules({ repo: repoRoot, tree, sha: baseSha, run: runStoppableGit });
     if (submodules.filled.length) console.log(`Submodules at ${shortBase}: ${submodules.filled.join(', ')}`);
-    for (const { at, reason } of submodules.missing) {
-      const problem = `The submodule ${at} could not be checked out for ${shortBase}: ${reason}`;
-      if (baseInstall !== null) {
-        console.warn(`! ${problem}`); // the command may get it
-        continue;
-      }
-      isBaseWhole = false;
-      warn(
-        `${problem}\nIt is empty there: stories that use it can show as changed, or the base build can fail. If so, run ` +
-          '"git submodule update --init" in your checkout, or pass --base-install with the commands that get it.',
-      );
-    }
     const treeCwd = path.join(tree, prefix);
     if (baseInstall !== null) {
+      for (const { at, reason } of submodules.missing)
+        console.warn(
+          `! The submodule ${at} could not be checked out for ${shortBase}, unless the --base-install command gets it: ${reason}`,
+        );
       step(`Installing base dependencies: ${baseInstall}`);
       if (!(await runChild(baseInstall, [], { cwd: treeCwd, shell: true }))) fail('Installing base dependencies failed.');
     } else {
@@ -546,6 +538,11 @@ async function withBaseTree<T>(use: (treeCwd: string) => Promise<T>): Promise<T>
           `! ${dir} at ${shortBase} has no ${entry} (it is built, not committed). If the base build fails, pass --base-install "<command that installs and builds>".`,
         );
       }
+    }
+    for (const submodule of submodules.missing) {
+      if (!isEmptySubmodule(tree, submodule.at)) continue; // the command got it
+      isBaseWhole = false;
+      warn(missingSubmoduleWarning(submodule, { shortBase, isInstalled: baseInstall !== null }));
     }
     return await use(treeCwd);
   } finally {

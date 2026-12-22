@@ -142,4 +142,22 @@ describe('a lock', () => {
     setTimeout(() => fs.rmSync(file), 150);
     (await lockFolder(path.join(tmp, 'static'), { doing, onWait: () => assert.fail('said that it waits') }))();
   });
+
+  it('is not said to be held by a run that only tries to have it', async (t) => {
+    const doing = 'is building there';
+    t.mock.method(os, 'tmpdir', () => tmp);
+    const release = await lockFolder(path.join(tmp, 'tried'), { doing, onWait: () => assert.fail('nobody has it') });
+    const mine = fs.readdirSync(tmp).find((f) => f.startsWith('storydiff-folder-') && f.endsWith(`.${process.pid}.lock`))!;
+    release();
+    const name = path.join(tmp, mine.replace(`.${process.pid}.lock`, ''));
+    const identity = identityOf(other.pid!);
+    // Each try writes the file anew, with a new time.
+    leave(name, identity);
+    const tries = setInterval(() => leave(name, identity), 10);
+    setTimeout(() => {
+      clearInterval(tries);
+      fs.rmSync(`${name}.${other.pid}.lock`);
+    }, 1200);
+    (await lockFolder(path.join(tmp, 'tried'), { doing, onWait: () => assert.fail('named a run that only tries') }))();
+  });
 });

@@ -205,9 +205,10 @@ and `npx` installs a missing package without asking.
 Base screenshots are kept, so later runs only rebuild your working tree. They
 are used again as long as everything that decides them is the same: the commit, the folder you run
 in, `--build-command`, `--static-dir`, `--themes`, `--ignore-story-names`, `--no-a11y`,
-`--base-install`, your installed dependencies (without `--base-install`), and the versions of
-storydiff and Playwright. A base with a screenshot that could not be taken is not kept.
-`--no-cache` takes them again.
+`--base-install`, your installed dependencies (without `--base-install`), which git submodules are
+empty in your checkout, and the versions of storydiff and Playwright. A base with a screenshot that
+could not be taken, or without a submodule that git could not get, is not kept. `--no-cache` takes
+them again.
 
 They are in `.storydiff/cache` in the root of the repository's main checkout. All its git worktrees
 share that one cache, so a new worktree starts with what the others captured, and when two need the
@@ -284,9 +285,9 @@ How a run goes:
    are cached per commit, themes, device and iOS version, and used again only while these are the
    same: `--no-a11y`, `--config-path`, `--start-command`, `--ignore-story-names`,
    `--base-install`, your installed dependencies (without `--base-install`), the screenshot mask
-   (`STORYDIFF_SCREENSHOT_MASK`), the app's folder in the repository, its Expo SDK and the version of
-   storydiff. Nothing else is noticed, such as an `EXPO_PUBLIC_*` variable: take the base again with
-   `--no-cache` after such a change.
+   (`STORYDIFF_SCREENSHOT_MASK`), which git submodules are empty in your checkout, the app's folder in
+   the repository, its Expo SDK and the version of storydiff. Nothing else is noticed, such as an
+   `EXPO_PUBLIC_*` variable: take the base again with `--no-cache` after such a change.
 4. Metro and Expo Go are stopped, the status bar and the appearance are put back, and a simulator
    that storydiff booted is shut down. One that was running already keeps running.
 
