@@ -13,6 +13,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, type Report, type Snapshot } from './lib.ts';
+import type { ReportData, ReportDataItem, Shot, SnapshotRef } from './report-data.ts';
 import { reportCss, reportJs } from './ui.ts';
 
 const args = parseArgs(process.argv.slice(2));
@@ -37,12 +38,6 @@ const server = process.env.GITHUB_SERVER_URL || 'https://github.com';
 const reviewToken = process.env.STORYDIFF_REVIEW_TOKEN ?? '';
 const liveHead = process.env.STORYDIFF_LIVE_HEAD ?? '';
 const liveBase = process.env.STORYDIFF_LIVE_BASE ?? '';
-
-interface Shot {
-  src: string;
-  w: number;
-  h: number;
-}
 
 // Every image is inside the one file, so its size is the report's size. Lossless WebP is about
 // half the size of the PNG screenshots and shows the same pixels. sharp is an optional
@@ -79,7 +74,7 @@ async function shot(file?: string): Promise<Shot | undefined> {
 // under a short hash, and a snapshot lists the hashes it uses.
 const styles: Record<string, string> = {};
 
-function snapshot(file?: string): (Omit<Snapshot, 'css'> & { css: string[] }) | undefined {
+function snapshot(file?: string): SnapshotRef | undefined {
   if (!file || !fs.existsSync(path.join(dir, file))) return undefined;
   try {
     const { css, ...rest } = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')) as Snapshot;
@@ -102,7 +97,7 @@ function look(key: string, images?: { before?: string; after?: string }): string
 }
 
 // What the page (report/report.js) reads.
-const data = {
+const data: ReportData = {
   meta: {
     label: process.env.STORYDIFF_LABEL || '',
     prLabel: repo && pr ? `${repo} #${pr}` : '',
@@ -118,7 +113,7 @@ const data = {
   totals: report.totals,
   a11yTotals: report.a11yTotals,
   items: await Promise.all(
-    report.items.map(async (i) => ({
+    report.items.map(async (i): Promise<ReportDataItem> => ({
     key: i.key,
     id: i.id,
     look: i.images ? look(i.key, i.images) : undefined,

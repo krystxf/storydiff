@@ -7,6 +7,7 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import type { ReviewState } from './report-data.ts';
 
 export interface Approval {
   key: string;
@@ -203,7 +204,7 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
     const keys = new Set(Object.values(saved).map((a) => a.key));
     return [...known.values()].filter((i) => !(i.look in saved) && keys.has(i.key)).map((i) => i.look);
   };
-  const snapshot = () => {
+  const snapshot = (): ReviewState => {
     const approved = approvedLooks();
     const reasons = Object.fromEntries(Object.entries(rejected).map(([look, r]) => [look, r.reason]));
     return { approved, rejected: reasons, changedSince: changedSince(), total, remaining: total - approved.length - Object.keys(rejected).length, ended: endedWith };
