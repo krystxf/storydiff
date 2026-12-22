@@ -13,11 +13,9 @@ cli:
   - 'packages/cli/**'
   - 'packages/ui/**'
   - 'packages/native-core/**'
-  - 'react-native/scripts/**'
   - 'actions/react-native/scripts/**'
   - 'action.yml'
   - 'package.json'
-  - 'package-lock.json'
   - 'pnpm-lock.yaml'
   - 'pnpm-workspace.yaml'
   - 'turbo.json'
@@ -26,7 +24,9 @@ cli:
 native:
   - *shared
   - 'packages/native-core/**'
-  - 'ios/**'
-  - 'android/**'
-  - 'react-native/**'
   - 'actions/**'
+  # The actions install native-core's dependencies from the workspace's lockfile, with the pnpm
+  # that package.json pins.
+  - 'package.json'
+  - 'pnpm-lock.yaml'
+  - 'pnpm-workspace.yaml'

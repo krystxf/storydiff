@@ -14,8 +14,8 @@ on:
       - 'packages/cli/**'
       - '**/README.md'
       - 'package.json'
-      - 'package-lock.json'
       - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
       - '.nvmrc'
       - '.github/workflows/site.yml'
   pull_request:
@@ -27,8 +27,8 @@ on:
       - 'packages/cli/**'
       - '**/README.md'
       - 'package.json'
-      - 'package-lock.json'
       - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
       - '.nvmrc'
       - '.github/workflows/site.yml'
   workflow_dispatch:
