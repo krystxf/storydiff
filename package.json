@@ -17,20 +17,22 @@
     "prepare": "[ -e .git ] && git config core.hooksPath .husky || true",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "lint": "oxlint --format default",
-    "lint:fix": "oxlint --format default --fix",
+    "lint": "oxlint --format default && eslint --max-warnings 0",
+    "lint:fix": "oxlint --format default --fix && eslint --max-warnings 0 --fix",
     "knip": "knip"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
+    "eslint": "^10.17.0",
     "knip": "^6.57.0",
     "lint-staged": "^17.7.1",
     "oxfmt": "^0.83.0",
     "oxlint": "^1.98.0",
     "oxlint-tsgolint": "^7.1.2000",
     "turbo": "^2.11.17",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.76.0"
   },
   "packageManager": "pnpm@12.30.1"
 }

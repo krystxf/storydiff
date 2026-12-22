@@ -1,4 +1,5 @@
 // `pnpm lint` checks, `pnpm lint:fix` fixes what it can. Every finding is an error and fails the CI.
+// Both then run ESLint for what oxlint has no rule for (eslint.config.mjs).
 //
 // The rules are oxlint's own categories, so this file only says what differs from them. A rule that
 // is wrong for this code goes to the "off" list with its reason.

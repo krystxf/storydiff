@@ -636,8 +636,10 @@ pnpm storybook      # the shared components (packages/ui/react) in a Storybook, 
 oxfmt formats the repository and sorts the imports, with the options in
 [`.oxfmtrc.json`](.oxfmtrc.json): `pnpm format` writes, `pnpm format:check` reports.
 oxlint checks it (`pnpm lint`, and `pnpm lint:fix`), with the rules in
-[`.oxlintrc.json`](.oxlintrc.json): every finding fails the CI. The
-pre-commit hook runs both on the staged files. The commits that only formatted are listed in
+[`.oxlintrc.json`](.oxlintrc.json): every finding fails the CI. ESLint runs after it, in the same
+commands, for what oxlint has no rule for ([`eslint.config.mjs`](eslint.config.mjs)): today that a
+boolean is named `isOpen`, `hasChanges`, `shouldRetry`, which needs type information. The
+pre-commit hook runs them all on the staged files. The commits that only formatted are listed in
 `.git-blame-ignore-revs`; run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once so that
 `git blame` skips them (GitHub does by itself).
 
