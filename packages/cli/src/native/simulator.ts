@@ -130,6 +130,12 @@ export type CaptureSettings = {
   ignoreStoryNames: string;
   /** The screenshot mask (`simctl io screenshot --mask`). */
   mask: string;
+  /** --base-install: the base ran with dependencies of its own. */
+  baseInstall: string;
+  /** The Expo SDK in the app's node_modules: the base runs in its Expo Go, and with those node_modules without --base-install. */
+  expoSdk: number;
+  /** The app's folder in the repository (two apps can share one --out). */
+  folder: string;
 };
 
 /** storydiff's own version: a base captured by another one may hold other results. */
@@ -150,7 +156,7 @@ function storydiffVersion(): string {
 export function nativeCacheName(
   shortSha: string,
   themes: string,
-  device: Pick<Device, 'name' | 'os'> & { settings?: Partial<CaptureSettings> },
+  device: Pick<Device, 'name' | 'os'> & { settings: CaptureSettings },
 ): string {
   const slug = (s: string): string => s.replace(/[^a-zA-Z0-9._-]+/g, '-');
   const settings = Object.entries({ ...device.settings, storydiff: storydiffVersion() }).sort(([a], [b]) => a.localeCompare(b));
@@ -166,7 +172,7 @@ const simctl = (...args: string[]): string =>
 /** Why simulators cannot be used on this machine, with what to do about it; null when they can. */
 export function simulatorProblem(platform: NodeJS.Platform = process.platform): string | null {
   if (platform !== 'darwin') {
-    return 'React Native stories are captured on an iOS simulator, which needs macOS with Xcode. Run storydiff on a Mac, or use the React Native GitHub Action (krystxf/storydiff/react-native).';
+    return 'React Native stories are captured on an iOS simulator, which needs macOS with Xcode. Run storydiff on a Mac, or use the React Native GitHub Action: https://krystxf.github.io/storydiff/docs/react-native/';
   }
   try {
     simctl('help');
