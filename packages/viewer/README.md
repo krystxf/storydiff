@@ -62,7 +62,7 @@ src/
     shortcuts/    the sheet ? opens
   hooks/          useViewer (the store, by selector), useMediaQuery
   lib/            the model of the report's data, formatting, storage, zoom maths, the shortcut registry
-  stores/         the page's state (viewer.ts), the stage's view (viewport.ts), the a11y focus
+  stores/         the page's state (viewer.ts) and the a11y focus, in zustand; the stage's view (viewport.ts)
 ```
 
 Every keyboard shortcut is defined once, in `src/lib/shortcuts.ts`: the key handler, the tooltips'

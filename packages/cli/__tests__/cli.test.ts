@@ -169,6 +169,28 @@ describe('storydiff CLI', () => {
     assert.match(ok(cli('--help')).stdout, /Usage: storydiff \[branch\] \[options\]/);
   });
 
+  it('says why --clear-approvals failed, without a stack', () => {
+    const notAFolder = path.join(tmp, 'state-file');
+    fs.writeFileSync(notAFolder, '');
+    const r = script('cli.ts', ['--clear-approvals'], app, { STORYDIFF_STATE_DIR: notAFolder });
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /^\nstorydiff: Cannot clear the approvals: .*state-file/);
+    assert.doesNotMatch(r.stderr, /\n +at /);
+  });
+
+  it('says in --help where approvals are kept, and what fails a check', () => {
+    const help = ok(cli('--help')).stdout.replace(/\s+/g, ' ');
+    assert.doesNotMatch(help, /temp folder/);
+    for (const folder of ['~/Library/Application Support/storydiff', '~/.local/state/storydiff', '%LOCALAPPDATA%\\storydiff']) {
+      assert.ok(help.includes(folder), folder);
+    }
+    assert.match(help, /STORYDIFF_STATE_DIR/);
+    assert.match(
+      help,
+      /--fail-on-changes Exit with code 1 when stories changed or could not be captured\. Added and removed stories do not count\./,
+    );
+  });
+
   it('says in --help that commands get no keyboard input', () => {
     assert.match(
       ok(cli('--help')).stdout.replaceAll(/\s+/g, ' '),
@@ -250,6 +272,7 @@ describe('a story that cannot be captured', () => {
     const r = cli('HEAD', '--fail-on-changes', '--json');
     assert.equal(r.status, 1, r.stderr);
     assert.ok(r.stderr.includes('0 changed · 0 added · 0 removed · 10 unchanged · 2 not captured'), r.stderr);
+    assert.match(r.stderr, /could not be captured \(see above\): they are not compared, and are listed again below the totals\.\n/);
     // The escape sequence in the story's name (it would clear the screen) does not reach the terminal.
     assert.match(r.stderr, /✗ UI\/Card › Default \[2J \[light\], in your working tree: .*Content Security Policy/);
     const json: { totals: unknown; errors: { key: string; side: string; error: string }[] } = JSON.parse(r.stdout);
