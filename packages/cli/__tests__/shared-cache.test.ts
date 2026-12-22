@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
+import { pathToFileURL } from 'node:url';
 
 import { checkCache, clearCache, trimCache } from '../src/base-cache.ts';
 import { mainCheckout } from '../src/git.ts';
@@ -25,6 +26,21 @@ function emptyRepo(name: string, ...initArgs: string[]): string {
 function worktreeOf(repo: string, name: string): string {
   gitIn(repo)('worktree', 'add', '-q', '--detach', inTmp(name));
   return inTmp(name);
+}
+
+/** A cache with folders of 100 bytes, each last used an hour after the one before it. */
+function cacheWith(name: string, entries: string[]): string {
+  const cache = inTmp(name);
+  entries.forEach((entry, hour) => {
+    const dir = path.join(cache, entry);
+    fs.mkdirSync(path.join(dir, 'storybook'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.storydiff-folder'), '');
+    fs.writeFileSync(path.join(dir, 'a.png'), 'x'.repeat(40));
+    fs.writeFileSync(path.join(dir, 'storybook', 'index.html'), 'x'.repeat(60));
+    const used = new Date(2026, 0, 1, hour);
+    fs.utimesSync(dir, used, used);
+  });
+  return cache;
 }
 
 describe('the main checkout', () => {
@@ -260,21 +276,6 @@ describe('a cache that cannot be used', () => {
 });
 
 describe('the size of the cache', () => {
-  /** A cache with folders of 100 bytes, each last used an hour after the one before it. */
-  function cacheWith(name: string, entries: string[]): string {
-    const cache = inTmp(name);
-    entries.forEach((entry, hour) => {
-      const dir = path.join(cache, entry);
-      fs.mkdirSync(path.join(dir, 'storybook'), { recursive: true });
-      fs.writeFileSync(path.join(dir, '.storydiff-folder'), '');
-      fs.writeFileSync(path.join(dir, 'a.png'), 'x'.repeat(40));
-      fs.writeFileSync(path.join(dir, 'storybook', 'index.html'), 'x'.repeat(60));
-      const used = new Date(2026, 0, 1, hour);
-      fs.utimesSync(dir, used, used);
-    });
-    return cache;
-  }
-
   it('is kept by removing what was not used for the longest time', () => {
     const cache = cacheWith('trimmed', ['a', 'b', 'c', 'd']);
     assert.equal(trimCache(cache, { used: path.join(cache, 'a'), maxBytes: 400 }).freed, 0);
@@ -304,6 +305,39 @@ describe('the size of the cache', () => {
     assert.equal(clearCache(cache).freed, 200);
     assert.deepEqual(fs.readdirSync(cache), []);
     assert.equal(clearCache(inTmp('no cache')).freed, 0);
+  });
+});
+
+describe('another run', () => {
+  it('can remove a folder of the cache first', (t) => {
+    const cache = cacheWith('raced', ['a', 'b']);
+    const { renameSync } = fs;
+    t.mock.method(fs, 'renameSync', (from: string, to: string) => {
+      fs.rmSync(from, { recursive: true });
+      renameSync(from, to);
+    });
+    clearCache(cache);
+    assert.deepEqual(fs.readdirSync(cache), []);
+  });
+
+  it('is not waited for when the lock cannot be had', () => {
+    const repo = inTmp('no-lock');
+    fixtureRepo(repo, repo);
+    // The first lock is of the build, which cannot go on without it. The second is of the cache.
+    const preload = inTmp('no-second-lock.mjs');
+    fs.writeFileSync(
+      preload,
+      `import fs from 'node:fs';
+const { writeFileSync } = fs;
+const locks = new Set();
+fs.writeFileSync = (file, ...rest) => {
+  if (String(file).includes('storydiff-folder-') && locks.add(file).size > 1) throw new Error('ENOSPC: no space left on device');
+  return writeFileSync(file, ...rest);
+};`,
+    );
+    const r = ok(script('cli.ts', ARGS, repo, { NODE_OPTIONS: `--import=${pathToFileURL(preload).href}` }));
+    assert.match(r.stderr, /! The lock file .* cannot be written: ENOSPC.*\nGoing on without waiting\./);
+    assert.match(r.stdout, /\n0 changed · 0 added · 0 removed · 6 unchanged/);
   });
 });
 
