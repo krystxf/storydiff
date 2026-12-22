@@ -39,6 +39,7 @@ import {
   type Prepared,
 } from './native/simulator.ts';
 import { ensureExpoGo } from './native/expo-go.ts';
+import { parseOptions, type Options } from './options.ts';
 import {
   approvalsPath,
   closingLine,
@@ -94,6 +95,7 @@ Usage: storydiff [branch] [options]      (run where you build Storybook; for Rea
   --no-focus              With --review on macOS, do not bring the terminal back to the front when the
                           review ends (also: STORYDIFF_NO_FOCUS=1).
   --clear-approvals       Forget this repository's saved approvals and exit.
+  --version               Print the version and exit.
 
 React Native stories are captured in Expo Go on an iOS simulator (macOS with Xcode):
   --device <name|udid>    The iPhone simulator. Default: iPhone 18 Pro Max; when it is not installed,
@@ -105,83 +107,21 @@ React Native stories are captured in Expo Go on an iOS simulator (macOS with Xco
   --ws-port <n>           Port of the Storybook channel server. Default: a free one.
 `;
 
-// Flags that take no value, so `storydiff --no-open main` still reads `main` as the branch.
-const FLAGS = new Set(['help', 'no-cache', 'no-open', 'no-a11y', 'fail-on-changes', 'review', 'clear-approvals', 'json', 'no-focus']);
-// Options that take one (the next argument, or --name=value).
-const VALUED = new Set([
-  'base',
-  'platform',
-  'build-command',
-  'static-dir',
-  'themes',
-  'ignore-story-names',
-  'min-diff-pixels',
-  'threshold',
-  'out',
-  'base-install',
-  'port',
-  'timeout',
-  'device',
-  'os',
-  'config-path',
-  'start-command',
-  'ws-port',
-]);
-
-/** Edit distance, for "did you mean" on a mistyped option. */
-function distance(a: string, b: string): number {
-  let row = Array.from({ length: b.length + 1 }, (_, j) => j);
-  for (let i = 1; i <= a.length; i++) {
-    const next = [i];
-    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-    row = next;
-  }
-  return row[b.length];
-}
-/** An unknown option would swallow the next argument as its value: stop instead. */
-function unknownOption(given: string): never {
-  const name = given.replace(/^-+/, '');
-  const near = [...FLAGS, ...VALUED]
-    .map((known) => ({ known, d: distance(name, known) }))
-    .filter(({ known, d }) => d <= Math.max(1, Math.floor(known.length / 4)) || (name.length >= 3 && known.startsWith(name)))
-    .sort((x, y) => x.d - y.d)[0];
-  console.error(`storydiff: unknown option ${given}${near ? ` (did you mean --${near.known}?)` : ''}. See storydiff --help.`);
+let options: Options;
+try {
+  options = parseOptions(process.argv.slice(2));
+} catch (e) {
+  console.error(`storydiff: ${(e as Error).message} See storydiff --help.`);
   process.exit(1);
 }
-
-const args: Record<string, string | boolean> = {};
-const positional: string[] = [];
-const argv = process.argv.slice(2);
-for (let i = 0; i < argv.length; i++) {
-  const a = argv[i];
-  if (a === '-h') args.help = true;
-  else if (!a.startsWith('-')) positional.push(a);
-  else if (!a.startsWith('--')) unknownOption(a);
-  else if (a.includes('=')) {
-    const name = a.slice(2, a.indexOf('='));
-    if (!VALUED.has(name) && !FLAGS.has(name)) unknownOption(`--${name}`);
-    args[name] = a.slice(a.indexOf('=') + 1);
-  } else if (FLAGS.has(a.slice(2))) args[a.slice(2)] = true;
-  else if (!VALUED.has(a.slice(2))) unknownOption(a);
-  else if (i + 1 < argv.length) args[a.slice(2)] = argv[++i];
-  else {
-    console.error(`storydiff: ${a} needs a value. See storydiff --help.`);
-    process.exit(1);
-  }
-}
+const { args } = options;
 if (args.help) {
   console.log(HELP);
   process.exit(0);
 }
-if (positional.length > 1) {
-  console.error(`storydiff: expected one branch, got: ${positional.join(' ')}`);
-  process.exit(1);
-}
-for (const name of ['port', 'timeout']) {
-  if (args[name] !== undefined && !/^\d+(\.\d+)?$/.test(String(args[name]))) {
-    console.error(`storydiff: --${name} needs a number. See storydiff --help.`);
-    process.exit(1);
-  }
+if (args.version) {
+  console.log(readJson<{ version: string }>(path.join(import.meta.dirname, '..', 'package.json')).version);
+  process.exit(0);
 }
 // With --json stdout holds only the result: progress and messages move to stderr.
 if (args.json) console.log = console.error;
@@ -424,7 +364,7 @@ if (args['clear-approvals']) {
 }
 const prefix = git(['rev-parse', '--show-prefix']) ?? ''; // cwd relative to the repo root
 const commit = (ref: string): string | null => git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
-const wanted = positional[0] ?? (typeof args.base === 'string' ? args.base : undefined);
+const wanted = options.ref;
 let baseLabel: string;
 if (wanted) {
   // A branch that only exists on the remote works by its short name too.
@@ -453,7 +393,7 @@ for (const dir of [lastHead, outDir]) ownFolder(() => checkFolder(dir));
 const runDir = makeRunFolder(work);
 const headDir = platform === 'web' ? path.join(runDir, 'head') : lastHead;
 if (detected.note) console.log(`\n${detected.note}`);
-const baseInstall = typeof args['base-install'] === 'string' ? args['base-install'] : null;
+const baseInstall = opt('base-install', '') || null;
 const outdated = baseInstall === null ? dependencyWarning(changedLockfiles({ repoRoot, prefix, baseSha }), shortBase) : null;
 if (outdated) warn(outdated);
 
