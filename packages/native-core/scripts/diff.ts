@@ -63,6 +63,32 @@ if (!platforms.length) {
   process.exit(1);
 }
 
+const fail = (message: string): never => {
+  console.error(message);
+  process.exit(1);
+};
+
+/**
+ * A capture's screenshot, checked again here: the captures come from another job's artifact. The
+ * manifest must name a plain file in its own folder, and the file must be a regular file (not a
+ * link) that decodes as a PNG, before anything copies or uploads it.
+ */
+function screenshot(dir: string, m: ManifestEntry): { file: string; png: PNG } {
+  const where = `${path.join(dir, 'manifest.json')} (${m.id}, ${m.theme})`;
+  const name = m.file;
+  if (typeof name !== 'string' || path.basename(name) !== name || name === '.' || name === '..') {
+    return fail(`${where} names a file outside its folder: ${JSON.stringify(name)}`);
+  }
+  const file = path.join(dir, name);
+  if (!fs.lstatSync(file, { throwIfNoEntry: false })?.isFile())
+    return fail(`${where} points at a missing file or a link: ${JSON.stringify(name)}`);
+  try {
+    return { file, png: readPng(file) };
+  } catch (err) {
+    return fail(`${where}: ${JSON.stringify(name)} is not a valid PNG (${(err as Error).message})`);
+  }
+}
+
 const nodeKey = (rule: A11yRule, target: unknown): string => `${rule.id}\0${JSON.stringify(target)}`;
 
 /**
@@ -111,19 +137,20 @@ for (const platform of platforms) {
 
     if (b && !h) {
       const before = `${safe(k)}.before.png`;
-      fs.copyFileSync(path.join(baseDir, b.file!), path.join(outDir, before));
+      fs.copyFileSync(screenshot(baseDir, b).file, path.join(outDir, before));
       items.push({ ...stub, status: 'removed', images: { before }, ...a11yOf(b, undefined) });
       continue;
     }
     if (!b && h) {
       const after = `${safe(k)}.after.png`;
-      fs.copyFileSync(path.join(headDir, h.file!), path.join(outDir, after));
+      fs.copyFileSync(screenshot(headDir, h).file, path.join(outDir, after));
       items.push({ ...stub, status: 'added', images: { after }, ...a11yOf(undefined, h) });
       continue;
     }
 
-    const bp = readPng(path.join(baseDir, b!.file!));
-    const hp = readPng(path.join(headDir, h!.file!));
+    const base = screenshot(baseDir, b!);
+    const head = screenshot(headDir, h!);
+    const [bp, hp] = [base.png, head.png];
     const w = Math.max(bp.width, hp.width);
     const ht = Math.max(bp.height, hp.height);
     const bb = bp.width === w && bp.height === ht ? bp : pad(bp, w, ht);
@@ -142,8 +169,8 @@ for (const platform of platforms) {
       const before = `${safe(k)}.before.png`;
       const after = `${safe(k)}.after.png`;
       const dfile = `${safe(k)}.diff.png`;
-      fs.copyFileSync(path.join(baseDir, b!.file!), path.join(outDir, before));
-      fs.copyFileSync(path.join(headDir, h!.file!), path.join(outDir, after));
+      fs.copyFileSync(base.file, path.join(outDir, before));
+      fs.copyFileSync(head.file, path.join(outDir, after));
       writePng(diff, path.join(outDir, dfile));
       items.push({ ...stub, status: 'changed', diffPixels, ratio, sizeChanged, images: { before, after, diff: dfile }, ...a11yOf(b, h) });
     } else {

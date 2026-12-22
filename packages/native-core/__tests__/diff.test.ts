@@ -102,6 +102,51 @@ test('diff.ts: an invalid setting stops the run with a clear message', () => {
   }
 });
 
+test('diff.ts: a manifest may only name a PNG in its own folder', () => {
+  const tamper = (side: string, id: string, change: (dir: string, m: ManifestEntry) => void) => {
+    const dir = tempDir();
+    const captures = path.join(dir, 'captures');
+    writeScenario(captures, ['ios']);
+    fs.writeFileSync(path.join(dir, 'secret.png'), 'not for the report');
+    const sideDir = path.join(captures, 'ios', side);
+    const file = path.join(sideDir, 'manifest.json');
+    const manifest: ManifestEntry[] = JSON.parse(fs.readFileSync(file, 'utf8'));
+    change(
+      sideDir,
+      manifest.find((m) => m.id === id && m.theme === 'light')!,
+    );
+    fs.writeFileSync(file, JSON.stringify(manifest));
+    const res = runScript('diff.ts', ['--captures', 'captures', '--out', 'out'], { STORYDIFF_FLAVOR: 'ios' }, dir);
+    assert.equal(res.code, 1, `${side} ${id}: ${res.stdout}`);
+    assert.ok(!fs.existsSync(path.join(dir, 'out', 'report.json')));
+    return res.stderr;
+  };
+  // Removed, added and changed stories alike.
+  assert.match(
+    tamper('base', 'badge--old', (_, m) => (m.file = '../../../secret.png')),
+    /names a file outside its folder: "..\/..\/..\/secret.png"/,
+  );
+  assert.match(
+    tamper('head', 'badge--new', (_, m) => (m.file = '/etc/hosts')),
+    /names a file outside its folder: "\/etc\/hosts"/,
+  );
+  assert.match(
+    tamper('head', 'button--primary', (_, m) => (m.file = '..')),
+    /names a file outside its folder/,
+  );
+  assert.match(
+    tamper('head', 'badge--new', (dir, m) => fs.writeFileSync(path.join(dir, m.file!), 'GIF89a')),
+    /"badge--new__light.png" is not a valid PNG/,
+  );
+  assert.match(
+    tamper('base', 'badge--old', (dir, m) => {
+      fs.rmSync(path.join(dir, m.file!));
+      fs.symlinkSync(path.join(dir, '..', '..', '..', 'secret.png'), path.join(dir, m.file!));
+    }),
+    /points at a missing file or a link: "badge--old__light.png"/,
+  );
+});
+
 test("diff.ts: only the flavor's platforms are compared", () => {
   const dir = tempDir();
   writeScenario(path.join(dir, 'captures'), ['android']);
