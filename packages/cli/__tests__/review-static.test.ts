@@ -51,6 +51,7 @@ describe('a built Storybook served live', () => {
           res.setEncoding('utf8');
           res.on('data', (chunk: string) => (body += chunk));
           res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body }));
+          res.on('error', reject); // cut off in the middle of the answer
         })
         .on('error', reject)
         .end();

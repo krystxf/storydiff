@@ -184,7 +184,7 @@ describe('storydiff CLI', () => {
 
     it('stops a review when it cannot be loaded, saying so', () => {
       const env = { NODE_OPTIONS: withoutHono, STORYDIFF_STATE_DIR: path.join(tmp, 'state') };
-      const r = script('cli.ts', ['--review', '--build-command', 'node build.ts', '--no-open'], app, env);
+      const r = script('cli.ts', ['--review', '--timeout', '0.02', '--build-command', 'node build.ts', '--no-open'], app, env);
       assert.equal(r.status, 1);
       assert.match(r.stderr, /storydiff: Cannot load the server of the live stories: no @hono\/node-server\n/);
     });
