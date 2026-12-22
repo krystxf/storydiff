@@ -64,7 +64,7 @@ jobs:
         run: bash src/install-chromium.sh && pnpm test
       # npm packs and publishes the package, not pnpm: npm publish is what npm's trusted publishing
       # (OIDC) and provenance are made for, and the tarball stays what npm made before the switch
-      # to pnpm (its devDependencies keep "@storydiff/ui": "*"). From packages/cli, the workspace
+      # to pnpm. From packages/cli, the workspace
       # package, not the private repository root: prepack builds packages/cli/dist/, and
       # "repository.directory" in its package.json points the provenance at packages/cli.
       - name: Publish
