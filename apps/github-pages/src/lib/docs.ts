@@ -81,11 +81,19 @@ const splitSections = (markdown: string): { intro: string; parts: { heading: str
   };
 };
 
+/**
+ * Code blocks in GitHub's colors, light or dark with the page (the dark ones in global.css). Not
+ * Shiki's default github-dark: its comments, which carry instructions in the YAML, are 3.05:1 on
+ * its background. These themes' comments are 4.55:1 (light) and 6.15:1 (dark), and every other
+ * token more.
+ */
+const shikiConfig = { themes: { light: 'github-light-default', dark: 'github-dark-default' }, defaultColor: 'light' } as const;
 // NOTE: rehype-raw parses the HTML written in the READMEs (<kbd>) so that it gets classes too.
-const processor = await createMarkdownProcessor({ gfm: true, rehypePlugins: [rehypeRaw, () => addProseClasses] });
+const processor = await createMarkdownProcessor({ gfm: true, shikiConfig, rehypePlugins: [rehypeRaw, () => addProseClasses] });
 /** For one section of a README shown as a page: its headings move up a level, under the page's h1. */
 const sectionProcessor = await createMarkdownProcessor({
   gfm: true,
+  shikiConfig,
   rehypePlugins: [rehypeRaw, () => addProseClasses, () => promoteHeadings],
 });
 
