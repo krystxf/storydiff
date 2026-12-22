@@ -310,10 +310,12 @@ function stopOnSignal(signal: StopSignal): void {
     process.exit(SIGNAL_EXIT[signal]);
   };
   const child = running;
-  if (!child || child.exitCode !== null || child.signalCode !== null) done();
+  if (child?.exitCode !== null || child.signalCode !== null) done();
   child!.once('exit', done);
   // A terminal's Ctrl+C reaches the child already; a signal sent to storydiff alone does not.
-  const kill = (sig: NodeJS.Signals): void => void (child!.exitCode === null && child!.signalCode === null && child!.kill(sig));
+  const kill = (sig: NodeJS.Signals): void => {
+    if (child!.exitCode === null && child!.signalCode === null) child!.kill(sig);
+  };
   kill(signal);
   setTimeout(() => kill('SIGKILL'), 5000).unref();
 }
