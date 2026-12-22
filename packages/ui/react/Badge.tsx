@@ -3,7 +3,7 @@
 
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from 'cn';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 
 import { CheckIcon, ClockIcon, CommentIcon, CrossIcon, MinusIcon } from './Icons.tsx';
 
@@ -34,7 +34,7 @@ const icons = {
   uncounted: MinusIcon,
 } satisfies Record<Variant, unknown>;
 
-type Props = ComponentProps<'span'> & { variant: Variant };
+type Props = ComponentProps<'span'> & { variant: Variant; children: ReactNode };
 
 export const Badge = ({ variant, className, children, ...props }: Props) => {
   const Icon = icons[variant];
