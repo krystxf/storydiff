@@ -45,6 +45,16 @@ export type FixtureStory = {
   portal?: string;
   portalClips?: 'fixed' | 'absolute';
   liveRegion?: boolean;
+  throws?: string;
+  noPreview?: boolean;
+  polls?: boolean;
+  events?: string;
+  loads?: string[];
+  image?: string;
+  text?: string;
+  child?: string;
+  around?: string;
+  after?: string;
 };
 
 // The components on the base branch…
@@ -144,6 +154,17 @@ export function isRunning(pid: number): boolean {
   } catch {
     return false;
   }
+}
+
+/** The processes that `pid` started, and those that they started. */
+export function descendants(pid: number): number[] {
+  const rows = ok(run('ps', ['-A', '-o', 'pid=,ppid='], root))
+    .stdout.trim()
+    .split('\n')
+    .map((line) => line.trim().split(/\s+/).map(Number));
+  const childrenOf = (parent: number): number[] =>
+    rows.filter(([, ppid]) => ppid === parent).flatMap(([child]) => [child, ...childrenOf(child)]);
+  return childrenOf(pid);
 }
 
 /** A git command in `repo`, as a test user that never signs. */
