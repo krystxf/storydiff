@@ -89,7 +89,8 @@ Usage: storydiff [branch] [options]      (run where you build Storybook; for Rea
                           approved, or the review is submitted. A story is decided once for all its
                           themes. Exit 0 when all are approved; exit 1 when any is rejected (the
                           reasons are printed), not reviewed, or on Ctrl+C or --timeout. Approvals
-                          are saved in the temp folder, per repository, for those exact pixels.
+                          are saved for your user, per repository, for those exact pixels (the path
+                          is printed; STORYDIFF_STATE_DIR sets another folder).
   --port <n>              Port for --review. Default: a free one.
   --timeout <minutes>     With --review: give up (exit 1) after this long. Default: 0, no limit.
   --json                  Print one JSON object with the result as the last thing on stdout; all other

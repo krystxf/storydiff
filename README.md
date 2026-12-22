@@ -309,8 +309,10 @@ page names it above the story list, and even with every other story approved (or
 command exits 1 and lists it under `Could not be captured:` with the reason. Your approvals are
 kept: fix the story and run again.
 
-Approvals are saved in `<temp folder>/storydiff/<id of the repository>/approvals.json` (the path is
-printed), one entry per theme of a story. An approval covers exactly the pixels that were approved:
+Approvals are saved in `<state folder>/<id of the repository>/approvals.json` (the path is printed),
+one entry per theme of a story. The state folder is `~/Library/Application Support/storydiff` on macOS,
+`$XDG_STATE_HOME/storydiff` (`~/.local/state/storydiff` when it is not set) on Linux and
+`%LOCALAPPDATA%\storydiff` on Windows; `STORYDIFF_STATE_DIR` sets another one. An approval covers exactly the pixels that were approved:
 run again with the same result and it passes without opening the browser (`All N stories were
 already approved`); a story that looks different again in any of its themes needs a new decision,
 and its row says which theme changed since you approved it. Rejections are not carried over, but the
