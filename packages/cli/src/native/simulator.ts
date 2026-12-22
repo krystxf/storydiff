@@ -1,5 +1,9 @@
 // Choosing and preparing the iPhone simulator that React Native stories are captured on.
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import type { SimDevice, Simulator, SimulatorsModule } from './shared.ts';
 
 export const DEFAULT_DEVICE = 'iPhone 18 Pro Max';
@@ -40,7 +44,7 @@ const model = (d: Simulator): number => Number(/iPhone[- ](\d+)/.exec(`${d.devic
  * A device that was asked for (by name or UDID, with `os` to choose among runtimes) must exist: the
  * error lists the iPhones there are. Without one, it is the iPhone 18 Pro Max; when that is not
  * installed, the newest Pro Max, else the newest iPhone, with a warning that names it. Of several
- * simulators with the same name, the one on the newest runtime is used.
+ * simulators with the same name, the one on the newest runtime is used, and of two there the booted one.
  */
 export function resolveDevice(list: SimctlDevices, sims: SimulatorsModule, wanted?: string, os?: string): ResolvedDevice {
   const all = sims.iosSimulators(list.devices); // newest runtime first
@@ -74,8 +78,12 @@ export function resolveDevice(list: SimctlDevices, sims: SimulatorsModule, wante
     return { device: describe(found) };
   }
 
-  const named = (n: string): Simulator | undefined =>
-    iphones.find((d) => d.name === n && onOs(d)) ?? iphones.find((d) => d.name.toLowerCase() === n.toLowerCase() && onOs(d));
+  /** The device of that name (exact, else ignoring case) on the newest runtime; of two there, the booted one. */
+  const named = (n: string): Simulator | undefined => {
+    const exact = iphones.filter((d) => d.name === n && onOs(d));
+    const found = exact.length ? exact : iphones.filter((d) => d.name.toLowerCase() === n.toLowerCase() && onOs(d));
+    return found.find((d) => d.runtime === found[0].runtime && d.state === 'Booted') ?? found[0];
+  };
 
   if (name) {
     const found = named(name);
@@ -100,18 +108,52 @@ export function resolveDevice(list: SimctlDevices, sims: SimulatorsModule, wante
   const newest = (ds: Simulator[]): Simulator | undefined => [...ds].sort((a, b) => model(b) - model(a))[0];
   const picked = newest(candidates.filter(isProMax)) ?? newest(candidates)!;
   const device = describe(picked);
+  const defaultElsewhere = iphones.filter((d) => d.name === DEFAULT_DEVICE).map((d) => sims.runtimeName(d.runtime));
   return {
     device,
-    warning:
-      `${DEFAULT_DEVICE} is not installed: using ${device.name} (${device.os}). ` +
-      `Choose one with --device "<name>", or create the default: ${createCommand(DEFAULT_DEVICE)}`,
+    warning: defaultElsewhere.length
+      ? `${DEFAULT_DEVICE} is not installed with iOS ${osVersion} (it has ${defaultElsewhere.join(', ')}): using ${device.name} (${device.os}). ` +
+        `Choose one with --device "<name>", or drop --os to use ${DEFAULT_DEVICE}.`
+      : `${DEFAULT_DEVICE} is not installed: using ${device.name} (${device.os}). ` +
+        `Choose one with --device "<name>", or create the default: ${createCommand(DEFAULT_DEVICE)}`,
   };
 }
 
-/** The folder name of the cached base screenshots: they are only good for the same commit, themes, device and OS. */
-export function nativeCacheName(shortSha: string, themes: string, device: Pick<Device, 'name' | 'os'>): string {
+/** The settings other than commit, themes and device that change what a capture of the base holds. */
+export type CaptureSettings = {
+  /** Accessibility checks on (a base captured with --no-a11y has no results to compare with). */
+  a11y: boolean;
+  configPath: string;
+  startCommand: string;
+  ignoreStoryNames: string;
+  /** The screenshot mask (`simctl io screenshot --mask`). */
+  mask: string;
+};
+
+/** storydiff's own version: a base captured by another one may hold other results. */
+function storydiffVersion(): string {
+  try {
+    const pkg: unknown = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+    return typeof pkg === 'object' && pkg !== null && 'version' in pkg && typeof pkg.version === 'string' ? pkg.version : 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
+/**
+ * The folder name of the cached base screenshots, `<sha>-<themes>-ios-<device>-<os>-<hash8>`: they
+ * are only good for the same commit, themes, device and OS, and the hash covers what else changes
+ * them: the settings and storydiff's version.
+ */
+export function nativeCacheName(
+  shortSha: string,
+  themes: string,
+  device: Pick<Device, 'name' | 'os'> & { settings?: Partial<CaptureSettings> },
+): string {
   const slug = (s: string): string => s.replace(/[^a-zA-Z0-9._-]+/g, '-');
-  return `${shortSha}-${slug(themes)}-ios-${slug(device.name)}-${slug(device.os)}`;
+  const settings = Object.entries({ ...device.settings, storydiff: storydiffVersion() }).sort(([a], [b]) => a.localeCompare(b));
+  const hash = createHash('sha256').update(JSON.stringify(settings)).digest('hex').slice(0, 8);
+  return `${shortSha}-${slug(themes)}-ios-${slug(device.name)}-${slug(device.os)}-${hash}`;
 }
 
 // ---- the simulator itself (macOS only) ----
@@ -164,40 +206,149 @@ export function deviceScale(udid: string): number {
 }
 
 export type Prepared = {
-  /** Clear the status bar and shut the simulator down if this run booted it. */
+  /** Clear the status bar, shut the simulator down if this run booted it, and let other runs use it. */
   restore(): void;
 };
 
-/** Boot the simulator if it is not running and pin its status bar (9:41, full battery and signal). */
-export function prepareDevice(device: Device, sims: SimulatorsModule, log: (message: string) => void): Prepared {
-  const bootedHere = !device.booted;
-  if (bootedHere) {
-    log(`Booting ${device.name} (${device.os})`);
-    try {
-      simctl('boot', device.udid);
-    } catch (e) {
-      if (!/current state: Booted/.test(String((e as { stderr?: string }).stderr))) throw e;
-    }
+/** Runs `xcrun simctl <args>`: its output, or it throws (the error's `stderr` says why). */
+type Simctl = (...args: string[]) => string;
+
+type DeviceDeps = {
+  /** Default: the real `xcrun simctl`. */
+  simctl?: Simctl;
+  /** Where the lock files are. Default: the user's temporary folder. */
+  lockDir?: string;
+  /** This run's process id. */
+  pid?: number;
+  /** Whether a process is running. Default: `process.kill(pid, 0)`. */
+  isRunning?: (pid: number) => boolean;
+};
+
+type Lock = { pid: number; started: string };
+
+const errorCode = (e: unknown): unknown => (e instanceof Error && 'code' in e ? e.code : undefined);
+
+function processRuns(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return errorCode(e) === 'EPERM'; // it runs, as another user
   }
-  simctl('bootstatus', device.udid, '-b');
-  simctl('status_bar', device.udid, 'override', ...sims.STATUS_BAR_OVERRIDE);
-  let restored = false;
-  return {
-    restore() {
-      if (restored) return;
-      restored = true;
-      try {
-        simctl('status_bar', device.udid, 'clear');
-      } catch {
-        // the simulator is gone already
-      }
-      if (bootedHere) {
+}
+
+/** Create the lock file; false when it exists. */
+function createLock(file: string, lock: Lock): boolean {
+  try {
+    fs.writeFileSync(file, JSON.stringify(lock), { flag: 'wx' });
+    return true;
+  } catch (e) {
+    if (errorCode(e) === 'EEXIST') return false;
+    throw e;
+  }
+}
+
+/** What a lock file says; nothing when it is unreadable or half written. */
+function readLock(file: string): Partial<Lock> {
+  try {
+    const held: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (typeof held !== 'object' || held === null) return {};
+    return {
+      pid: 'pid' in held && typeof held.pid === 'number' ? held.pid : undefined,
+      started: 'started' in held && typeof held.started === 'string' ? held.started : undefined,
+    };
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * One storydiff run per simulator: two would fight (each relaunches Expo Go, and the one that
+ * booted it shuts it down under the other). The lock is a file per UDID with the holder's pid and
+ * start time; a lock whose process is gone (killed, crashed) is stale and taken over. Returns what
+ * releases it.
+ */
+function lockDevice(device: Device, { lockDir = os.tmpdir(), pid = process.pid, isRunning = processRuns }: DeviceDeps): () => void {
+  const file = path.join(lockDir, `storydiff-simulator-${device.udid}.lock`);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (createLock(file, { pid, started: new Date().toISOString() })) {
+      const release = (): void => {
+        process.removeListener('exit', release);
+        if (readLock(file).pid === pid) fs.rmSync(file, { force: true });
+      };
+      process.on('exit', release); // a run that ends without restoring (a crash) still lets go
+      return release;
+    }
+    const held = readLock(file);
+    if (held.pid !== undefined && held.pid !== pid && isRunning(held.pid)) {
+      const since = held.started ? `, since ${new Date(held.started).toLocaleTimeString()}` : '';
+      throw new Error(
+        `The simulator ${device.name} (${device.os}) is in use by another storydiff run (pid ${held.pid}${since}); pass --device to use another one.`,
+      );
+    }
+    fs.rmSync(file, { force: true }); // stale: its run is gone
+  }
+  throw new Error(`Could not lock the simulator ${device.name}: ${file} keeps coming back.`);
+}
+
+function shutDown(run: Simctl, udid: string): void {
+  try {
+    run('shutdown', udid);
+  } catch {
+    // shut down already, or never booted
+  }
+}
+
+/** `prepareDevice` with what it runs passed in: tests give it a fake simctl. */
+export function devicePreparer(deps: DeviceDeps = {}) {
+  const run = deps.simctl ?? simctl;
+  /** Lock the simulator, boot it if it is not running and pin its status bar (9:41, full battery and signal). */
+  return function prepare(device: Device, sims: Pick<SimulatorsModule, 'STATUS_BAR_OVERRIDE'>, log: (message: string) => void): Prepared {
+    const unlock = lockDevice(device, deps);
+    /** This run booted it, so it shuts it down: never one that was running already. */
+    let bootedHere = false;
+    try {
+      if (!device.booted) {
+        log(`Booting ${device.name} (${device.os})`);
         try {
-          simctl('shutdown', device.udid);
-        } catch {
-          // already shut down
+          run('boot', device.udid);
+          bootedHere = true;
+        } catch (e) {
+          // Booted meanwhile by someone else: theirs. Any other failure (Ctrl+C among them) may have
+          // left a boot under way, which is ours to stop.
+          if (!/current state: Booted/.test(String((e as { stderr?: string }).stderr))) {
+            bootedHere = true;
+            throw e;
+          }
         }
       }
-    },
+      run('bootstatus', device.udid, '-b');
+      run('status_bar', device.udid, 'override', ...sims.STATUS_BAR_OVERRIDE);
+    } catch (e) {
+      // Nothing is returned to restore: a simulator this run booted must not stay booted, headless.
+      if (bootedHere) shutDown(run, device.udid);
+      unlock();
+      throw e;
+    }
+    let restored = false;
+    return {
+      restore() {
+        if (restored) return;
+        restored = true;
+        try {
+          run('status_bar', device.udid, 'clear');
+        } catch {
+          // the simulator is gone already
+        }
+        if (bootedHere) shutDown(run, device.udid);
+        unlock();
+      },
+    };
   };
 }
+
+/**
+ * Lock the simulator to this run (it throws when another storydiff run has it), boot it if it is
+ * not running and pin its status bar (9:41, full battery and signal).
+ */
+export const prepareDevice = devicePreparer();

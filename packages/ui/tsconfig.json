@@ -1,18 +1,14 @@
 {
   // Type-check only. shapes.ts runs as it is in Node (type stripping) and in Vite (the website
-  // and the report viewer), so its syntax must be erasable.
+  // and the report viewer), so its syntax must be erasable (erasableSyntaxOnly, in the shared
+  // config).
+  "extends": "@storydiff/typescript-config/node.json",
   "compilerOptions": {
-    "target": "ES2023",
+    // No DOM and no Node types: it runs in both.
     "lib": ["ES2023"],
-    "module": "NodeNext",
-    "moduleResolution": "NodeNext",
-    "noEmit": true,
-    "strict": true,
-    "erasableSyntaxOnly": true,
+    "types": [],
     "verbatimModuleSyntax": true,
-    "isolatedModules": true,
-    "skipLibCheck": true,
-    "types": []
+    "isolatedModules": true
   },
   "include": ["shapes.ts"]
 }

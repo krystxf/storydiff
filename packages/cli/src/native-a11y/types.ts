@@ -22,8 +22,10 @@ type ElementBase = {
   id: string;
   /** The host component, e.g. RCTView, RCTText, RCTImageView. */
   hostType: string;
-  /** Host components from the story root down, e.g. "Story > RCTView > RCTText". */
+  /** Host components from the story root down, with `#testID` (else `#nativeID`) where one has it, e.g. "Story > RCTView#card > RCTText". */
   path: string;
+  /** Its testID. */
+  testID?: string;
   frame: NativeFrame;
   /** Inside an element hidden from assistive technology (aria-hidden, accessibilityElementsHidden, ...). */
   hidden?: boolean;
@@ -33,6 +35,8 @@ type ElementBase = {
   disabled?: boolean;
   /** The product of its own and its ancestors' style opacity, when not 1. */
   opacity?: number;
+  /** Its nativeID (or id), which accessibilityLabelledBy refers to. */
+  nativeID?: string;
 };
 
 export type NativeTextElement = {
@@ -70,12 +74,21 @@ export type NativeTouchableElement = {
 } & ElementBase &
   NativeA11yProps;
 
+/** A TextInput. Its `name` is its own label only: what it holds is its value, not its name. */
+export type NativeInputElement = {
+  kind: 'input';
+  placeholder?: string;
+  /** accessibilityLabelledBy / aria-labelledby: nativeIDs of the elements that label it (Android). */
+  labelledBy?: string[];
+} & ElementBase &
+  NativeA11yProps;
+
 type NativeImageElement = {
   kind: 'image';
 } & ElementBase &
   NativeA11yProps;
 
-export type NativeElement = NativeTextElement | NativeTouchableElement | NativeImageElement;
+export type NativeElement = NativeTextElement | NativeTouchableElement | NativeInputElement | NativeImageElement;
 
 export type NativeTree = {
   source: 'rn-fiber-probe';
@@ -99,7 +112,11 @@ export type PixelRect = {
  * the screenshot: a native story has no DOM to outline in, so the report draws `rect` instead.
  */
 export type NativeA11yNode = {
-  /** One entry: the element's path from the story root, with its text or name, e.g. `Story > RCTView > RCTText "Save"`. */
+  /**
+   * One entry, what names the element: `RCTView#save` by its testID or nativeID, else
+   * `button "Save"` by its role (or host type) and its text or name, else its host path from the
+   * nearest ancestor with an id (or from the story root), e.g. `RCTView#toolbar > RCTView`.
+   */
   target: string[];
   html: string;
   failureSummary: string;
@@ -111,7 +128,14 @@ export type NativeA11yRule = {
   impact: 'critical' | 'serious' | 'moderate' | 'minor';
   help: string;
   helpUrl: string;
+  /** The first 20 elements, for the report. */
   nodes: NativeA11yNode[];
+  /**
+   * Only when there are more than `nodes` holds: every element's target (`target[0]`), in the same
+   * order, so that telling new issues from existing ones can compare them all. The 21st element of
+   * the base is then not "new" in a head where an earlier one was fixed.
+   */
+  allTargets?: string[];
 };
 
 /** The shape capture saves for a web story (A11yResults in ../lib.ts). */

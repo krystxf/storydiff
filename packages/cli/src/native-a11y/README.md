@@ -9,6 +9,15 @@ research is kept below the first sections, because it is why the checks are buil
    `storydiff-cli/react-native`. When storydiff asks over the Storybook channel, it walks the
    rendered story's React tree and answers with each text, touchable and image element: its frame,
    text, declared colors and font, and accessibility props.
+
+   A touchable is a host view with a press handler (`onClick`, which Pressability gives Pressable,
+   the Touchables and a `Text` with `onPress`; `onPress`; or `onResponderRelease`). Scroll views
+   (`RCTScrollView`, `RCTScrollContentView`, `AndroidHorizontalScrollView`,
+   `AndroidHorizontalScrollContentView`, `AndroidScrollView`) are not: ScrollView gives its host
+   view the responder handlers only to track drags. Text inputs (`RCTSinglelineTextInputView`,
+   `RCTMultilineTextInputView`, `AndroidTextInput`) are not either: TextInput adds Pressability
+   to focus on press.
+
 2. **In capture** (`actions/react-native/scripts/capture.ts`, used by the CLI and by the React
    Native action), `story.ts` asks right after each screenshot has settled (`collect.ts` is the
    WebSocket client), and `check.ts` checks the tree against the screenshot. The results go on the
@@ -44,17 +53,29 @@ packages/native-core installed. `probe.ts` runs in the app and imports nothing a
 
 ## The rules
 
-| Rule                     | Impact   | Basis               | Reported when                                                                                                                  |
-| ------------------------ | -------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `native-text-contrast`   | serious  | WCAG 1.4.3          | the colors measured in the screenshot, inside the text's frame, are under 4.5:1 (3:1 for 24 pt, or 18.66 pt bold)              |
-| `native-touchable-name`  | critical | WCAG 4.1.2          | a pressable element has no label and no text inside (with a non-core native child, e.g. an SF Symbol, it needs review instead) |
-| `native-image-name`      | serious  | WCAG 1.1.1          | an image marked `accessible` or role `image` has no label                                                                      |
-| `native-target-size`     | serious  | WCAG 2.5.8          | a touch area (with `hitSlop`) is under 24 × 24 and too close to another target                                                 |
-| `native-target-size-hig` | minor    | Apple HIG, Material | a touch area is under 44 × 44 pt (iOS) or 48 × 48 dp (Android)                                                                 |
+| Rule                     | Impact   | Basis               | Reported when                                                                                                                                         |
+| ------------------------ | -------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `native-text-contrast`   | serious  | WCAG 1.4.3          | the colors measured in the screenshot, inside the text's frame, are under 4.5:1 (3:1 for 24 pt, or 18.66 pt bold)                                     |
+| `native-touchable-name`  | critical | WCAG 4.1.2          | a pressable element has no label and no text inside (with a non-core native child, e.g. an SF Symbol, it needs review instead)                        |
+| `native-input-name`      | critical | WCAG 4.1.2          | a text input has no `accessibilityLabel` (on Android, nor a `Text` that `accessibilityLabelledBy` points at); with only a placeholder it needs review |
+| `native-image-name`      | serious  | WCAG 1.1.1          | an image marked `accessible` or role `image` has no label                                                                                             |
+| `native-target-size`     | serious  | WCAG 2.5.8          | a touch area (with `hitSlop`) is under 24 × 24 and too close to another target                                                                        |
+| `native-target-size-hig` | minor    | Apple HIG, Material | a touch area is under 44 × 44 pt (iOS) or 48 × 48 dp (Android)                                                                                        |
 
-A node's `target` names one element: its host path from the story root (with `#testID` where it
-has one), its text or accessible name, and ` (2)`, ` (3)` for elements that would otherwise share
-a target. That is what tells a new issue from an existing one, as axe's selectors do on the web.
+A node's `target` names one element, by the most stable thing it has:
+
+1. its `testID`, else its `nativeID`: `RCTText#price`;
+2. else its text (a text element), or the name assistive technology reads (others), after its
+   role or host type: `RCTText "Total"`, `button "Save"`, `RCTSinglelineTextInputView "Email"`
+   (an input's placeholder when it has no label);
+3. else its host path, from the nearest ancestor with a `testID` or `nativeID`
+   (`RCTView#toolbar > RCTView > RCTView`), or from the story root when none has one.
+
+Elements that would share a target get ` (2)`, ` (3)` in tree order. The target is what tells a new
+issue from an existing one (same rule, same target), as axe's selectors do on the web. So a wrapper
+`View` added above an element changes only the targets of the third kind without an anchor, and a
+`testID` on an element, or on a container, keeps its issues matched across such changes. A changed
+text changes a target of the second kind: the issue is then reported as new.
 
 Measured on the demo app (16 stories, 2 themes, iPhone 17e simulator, iOS 26.5, Expo Go 58,
 RN 0.88): asking the app takes 1 to 2 ms (median) and checking 25 to 29 ms per screenshot; a head
@@ -177,9 +198,14 @@ Sample tree (`ui-collapsible--default`, light):
 `checkNativeA11y(tree, screenshot, { scale })` returns `A11yResults`, the type capture stores for
 web stories. Each node adds `rect`, the frame in screenshot pixels:
 
-- `target`: the host path with the element's text or name.
+- `target`: what names the element (above).
 - `html`: an HTML-like description such as `<RCTText color="#3c87f7" fontSize=14>Primary link</RCTText>`.
 - `failureSummary`: the measured facts.
+
+A rule keeps its first 20 nodes, as capture does for axe's. When it has more, the rule also has
+`allTargets`: every node's target (`target[0]`), in the same order, the first 20 being those of
+`nodes`. Telling new issues from existing ones must compare `allTargets ?? nodes.map((n) => n.target[0])` on both sides: with only the stored 20, fixing the 3rd of 25 issues would
+make the 21st look new. The report still shows `nodes`.
 
 The report outlines web nodes by selector in the DOM snapshot. Native stories have none, so it
 draws each `rect` as a box over the screenshot (`packages/viewer/src/features/a11y`).
@@ -189,6 +215,7 @@ Understanding page, or the Apple HIG for the platform minimum. Impacts follow ax
 
 - `native-text-contrast` is `serious`, like axe `color-contrast`.
 - `native-touchable-name` is `critical`, like `button-name`.
+- `native-input-name` is `critical`, like axe `label`.
 - `native-image-name` is `serious`.
 - `native-target-size` is `serious`, like axe `target-size`. That is the normative WCAG AA
   criterion (2.5.8), including its spacing exception.
@@ -205,14 +232,40 @@ How the contrast check works:
 4. **Cross-check against the declared color.** The declared color is composited with its opacity
    over the measured background. Three outcomes:
    - It matches the measured color: noted in the summary.
-   - The measured color lies between the background and the declared color (strokes too thin to
-     reach it): the declared color is used.
+   - The measured color lies between the background and the declared color, and the glyphs are
+     hairlines (the median width of their core, the pixels at the text color, is at most 2
+     screenshot pixels): such strokes never reach the declared color, so it is used. Thicker
+     strokes do reach it, so a lighter color there is real (an animated or native-driver opacity, a
+     translucent overlay) and the measured color is used.
    - Otherwise, the measured color is used and the mismatch is noted.
 5. **Thresholds:** 4.5:1, or 3:1 for large text (24 pt, or 18.66 pt bold; RN sizes are pt/dp,
-   like CSS px). If the font size is unknown, 3–4.5:1 is "needs review".
+   like CSS px). A `Text` that no style gives a size is React Native's default, 14 (a `Text` does
+   not inherit from a `View`); a nested span that sets a smaller size than its parent's is checked
+   at that size. If the font size is unknown (a probe from before this default), 3–4.5:1 is "needs
+   review". Font scaling (`allowFontScaling`, Dynamic Type) is not applied: capture runs at the
+   simulator's default text size, a font scale of 1.
 6. **Invisible text:** a frame with no text pixels is a violation only when the declared color
    _is_ the background (contrast 1:1, a dark-mode bug). Otherwise it is "needs review".
-7. **Skipped:** disabled text and text that is mostly off-screen.
+7. **Skipped:** disabled text, text that is mostly off-screen, and invisible text: a color alpha
+   times opacity under 0.01 (`opacity: 0`, `color: 'transparent'`), as axe skips hidden text. An
+   _opaque_ color equal to the background is still the 1:1 violation of step 6.
+
+How a text input is named (`native-input-name`):
+
+- `accessibilityLabel` or `aria-label` names it everywhere.
+- `accessibilityLabelledBy` / `aria-labelledby` names it on Android, when it points at the
+  `nativeID` of a `Text` in the story (Android's `labelFor`). React Native passes it on Android
+  only, so on iOS the field needs review.
+- A `placeholder` alone needs review, never a violation. VoiceOver and TalkBack read it while the
+  field is empty, and Android recommends it as the hint of an editable field
+  ([Principles for improving app accessibility, "Editable elements"](https://developer.android.com/guide/topics/ui/accessibility/views/principles-views#editable-elements)).
+  But it is not a label: the W3C's forms tutorial says "placeholder text is not a replacement for
+  labels" ([Instructions, "Placeholder text"](https://www.w3.org/WAI/tutorials/forms/instructions/)),
+  and Apple's HIG notes that it "disappears when people start typing", so a separate label is
+  useful ([Text fields](https://developer.apple.com/design/human-interface-guidelines/text-fields)).
+- With none of these it is a violation: the field is announced without a name.
+
+Text inputs also count as touch targets for the two target-size rules.
 
 Sample (`themedtext--link-primary`, light):
 
@@ -220,7 +273,7 @@ Sample (`themedtext--link-primary`, light):
 { "id": "native-text-contrast", "impact": "serious",
   "help": "Text must have a contrast ratio of at least 4.5:1 (3:1 for large text) against its background (WCAG 1.4.3). Colors measured in the screenshot.",
   "helpUrl": "https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html",
-  "nodes": [{ "target": ["Story > RCTView > RCTText \"Primary link\""],
+  "nodes": [{ "target": ["RCTText \"Primary link\""],
     "html": "<RCTText color=\"#3c87f7\" fontSize=14>Primary link</RCTText>",
     "failureSummary": "Contrast 3.49:1 (text #3c87f7 on #ffffff), needs 4.5:1 for normal text, 14pt; matches the declared color #3c87f7.",
     "rect": { "x": 72, "y": 213, "width": 1026, "height": 91 } }] }
@@ -251,6 +304,15 @@ dark) and the Pressable in both themes.
   violations**: the two-color test refused to measure, as intended. With the button off (Expo Go
   dev menu, "Tools button"), it gave the result above. Capture should switch it off anyway: it is
   in the screenshots too.
+
+A rerun after the scroll view, text input, invisible text, hairline and font size fixes (iPhone 17,
+iOS 26.5, Expo Go, the demo plus a scratch story with a ScrollView holding a labelled 20 × 20
+Pressable, a horizontal FlatList without text, a TextInput with only a placeholder, a labelled one,
+an `opacity: 0` text and an unsized text) gave the same 5 findings on the demo's own stories, and
+on the scratch story went from 9 violations (the ScrollView and the input as unnamed touchables,
+the Pressable "too close" to the ScrollView, the invisible text, and a real 1.11:1 contrast) to 3
+(that contrast, and the Pressable as a minor platform-minimum issue), with the placeholder-only
+input as "needs review".
 
 The demo has no images, icon buttons or low-contrast text. So I added three **scratch-only
 stories with known answers** (`Spike/A11yStress`, in my demo worktree, never committed) and ran
@@ -333,6 +395,10 @@ measured here). Like XCUITest, it is only worth adding later to confirm names.
   Android minimums, distinct targets, the result shape), and a capture pass against a fake app
   (scale from the root view, no answer, an answer for another story, turned off). Linux, no
   simulator.
+- `packages/cli/__tests__/native-a11y-probe.test.ts`: the probe's walk on fake React fibers (text,
+  touchables, inputs, names, hidden elements, font sizes), and its trees through the checks.
+- `packages/cli/__tests__/native-a11y-collect.test.ts`: asking the app over a fake channel
+  (request ids, answers out of order, errors, timeouts, late answers).
 - `packages/cli/__tests__/native-a11y-report.test.ts`: native results through the CLI's diff and HTML
   report, and in Chromium the panel and the boxes, at any zoom and in every compare mode.
 - `packages/viewer/__tests__/boxes.test.ts`: the boxes' geometry.
@@ -343,7 +409,9 @@ measured here). Like XCUITest, it is only worth adding later to confirm names.
 ## What is not verified
 
 - Android, the Paper (old architecture) fallback, other RN and React versions, and development
-  builds as opposed to Expo Go.
+  builds as opposed to Expo Go. On Android in particular: the `AndroidTextInput`,
+  `AndroidHorizontalScrollView` and `AndroidHorizontalScrollContentView` host names (taken from
+  React Native 0.88's sources), and `accessibilityLabelledBy` naming a text input.
 - Expo Image, react-native-svg and vector-icon host types, which are treated as native children.
 - Text inside `ScrollView`s that are scrolled, transformed views, and Dynamic Type sizes other
   than the default.

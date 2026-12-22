@@ -14,6 +14,7 @@ cli:
   - 'packages/viewer/**'
   - 'packages/ui/**'
   - 'packages/native-core/**'
+  - 'packages/typescript-config/**' # their tsconfig.json files extend it
   - 'actions/react-native/scripts/**'
   - 'action.yml'
   - 'package.json'
@@ -25,6 +26,7 @@ cli:
 native:
   - *shared
   - 'packages/native-core/**'
+  - 'packages/typescript-config/**' # their tsconfig.json files extend it
   - 'actions/**'
   # The React Native action's capture runs the accessibility checks from here.
   - 'packages/cli/src/native-a11y/**'

@@ -13,6 +13,7 @@ on:
       - 'packages/ui/**'
       - 'packages/cli/**'
       - 'packages/viewer/**'
+      - 'packages/typescript-config/**' # the compiler options Vite builds the viewer with
       - '**/README.md'
       - 'package.json'
       - 'pnpm-lock.yaml'
@@ -28,6 +29,7 @@ on:
       - 'packages/ui/**'
       - 'packages/cli/**'
       - 'packages/viewer/**'
+      - 'packages/typescript-config/**' # the compiler options Vite builds the viewer with
       - '**/README.md'
       - 'package.json'
       - 'pnpm-lock.yaml'

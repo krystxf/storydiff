@@ -16,6 +16,7 @@
     "@radix-ui/react-toggle": "^1.2.5",
     "@radix-ui/react-toggle-group": "^1.2.6",
     "@radix-ui/react-tooltip": "^1.5.1",
+    "@storydiff/typescript-config": "workspace:*",
     "@storydiff/ui": "*",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^25.9.13",
