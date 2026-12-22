@@ -16,7 +16,7 @@ import { after, before, describe, it } from 'node:test';
 
 import type { Browser, Page } from 'playwright';
 
-import { terminalApp } from '../src/review.ts';
+import { terminalApp } from '../src/review/terminal.ts';
 import { ok, reviewSession, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-review-');
