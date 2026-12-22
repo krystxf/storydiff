@@ -503,6 +503,18 @@ describe('evaluate.ts against the API', () => {
     assert.equal(fs.readFileSync(reportFile, 'utf8'), json);
   });
 
+  // The other half of the status-set output above.
+  it('the last step of the action runs only when the check has set no status', () => {
+    const steps = fs.readFileSync(path.join(import.meta.dirname, '../../../action.yml'), 'utf8').split(/^    - name: /m);
+    assert.match(
+      steps.find((s) => s.includes('id: evaluate'))!,
+      /run: node .*\/evaluate\.ts"/,
+    );
+    const last = steps.filter((s) => s.includes('Storydiff did not finish'));
+    assert.equal(last.length, 1);
+    assert.match(last[0], /if: .* && steps\.evaluate\.outputs\.status-set != 'true'\n/);
+  });
+
   it('sets a status that GitHub accepts, whatever the report says', async () => {
     const report = JSON.stringify(reportOf([item({})]));
     for (const [status, shown] of [
