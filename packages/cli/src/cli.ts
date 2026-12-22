@@ -563,7 +563,8 @@ if (platform === 'web') {
   cleanups.push(restoreDevice);
   // Ctrl+C: stop the capture (it stops Metro and Expo Go), then put the simulator back and remove the base checkout.
   const interrupted = (signal: StopSignal): void => {
-    if (running) return void stopOnSignal(signal); // --base-install, before the capture of the base
+    // --base-install, before the capture of the base. Its shell can be gone while the rest still stops.
+    if (running || isStopping) return void stopOnSignal(signal);
     const done = (): never => {
       for (const undo of cleanups.splice(0).reverse()) undo();
       process.exit(130);

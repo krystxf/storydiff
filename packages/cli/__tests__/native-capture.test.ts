@@ -403,33 +403,43 @@ describe('storydiff on a fake simulator', { concurrency: true, skip: process.pla
     });
   }
 
-  it('stops --base-install and what it started on a signal, and removes the base checkout', async () => {
-    const dev = await project();
-    const pidFile = path.join(dev.dir, 'install.pid');
-    const install = path.join(dev.dir, 'install.mjs');
-    fs.writeFileSync(
-      install,
-      `import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setInterval(() => {}, 1000);`,
-    );
-    let isLeft = true;
-    const r = await storydiff(dev, ['--base-install', `"${process.execPath}" "${install}" && true`], {
-      onSpawn(child) {
-        const poll = setInterval(() => {
-          if (!fs.existsSync(pidFile) || !fs.readFileSync(pidFile, 'utf8')) return; // not installing yet
-          clearInterval(poll);
-          const pid = Number(fs.readFileSync(pidFile, 'utf8'));
-          child.once('exit', () => {
-            isLeft = isRunning(pid);
-            if (isLeft) process.kill(pid, 'SIGKILL'); // it holds the output open: the test would not end
-          });
-          child.kill('SIGTERM');
-        }, 50);
-        child.once('exit', () => clearInterval(poll));
-      },
+  for (const { title, isStubborn } of [
+    { title: 'on a signal', isStubborn: false },
+    { title: 'when a second signal comes while the install is still stopping', isStubborn: true },
+  ]) {
+    it(`stops --base-install and what it started, and removes the base checkout: ${title}`, async () => {
+      const dev = await project();
+      const pidFile = path.join(dev.dir, 'install.pid');
+      const install = path.join(dev.dir, 'install.mjs');
+      fs.writeFileSync(
+        install,
+        `import fs from 'node:fs';
+${isStubborn ? "process.on('SIGTERM', () => {});" : ''}
+fs.writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));
+setInterval(() => {}, 1000);`,
+      );
+      let isLeft = true;
+      // The shell ends on the first signal, also when the install it started does not.
+      const r = await storydiff(dev, ['--base-install', `"${process.execPath}" "${install}" && true`], {
+        onSpawn(child) {
+          const poll = setInterval(() => {
+            if (!fs.existsSync(pidFile) || !fs.readFileSync(pidFile, 'utf8')) return; // not installing yet
+            clearInterval(poll);
+            const pid = Number(fs.readFileSync(pidFile, 'utf8'));
+            child.once('exit', () => {
+              isLeft = isRunning(pid);
+              if (isLeft) process.kill(pid, 'SIGKILL'); // it holds the output open: the test would not end
+            });
+            child.kill('SIGTERM');
+            if (isStubborn) setTimeout(() => child.kill('SIGTERM'), 500);
+          }, 50);
+          child.once('exit', () => clearInterval(poll));
+        },
+      });
+      assert.ok(fs.existsSync(pidFile), log(r));
+      assert.equal(isLeft, false, 'the install is still running');
+      assert.equal(r.status, 143, log(r));
+      assert.equal(gitIn(dev.app)('worktree', 'list').stdout.trim().split('\n').length, 1);
     });
-    assert.ok(fs.existsSync(pidFile), log(r));
-    assert.equal(isLeft, false, 'the install is still running');
-    assert.equal(r.status, 143, log(r));
-    assert.equal(gitIn(dev.app)('worktree', 'list').stdout.trim().split('\n').length, 1);
-  });
+  }
 });
