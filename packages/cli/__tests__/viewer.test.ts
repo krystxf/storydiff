@@ -637,10 +637,10 @@ describe('HTML report viewer', () => {
       const safari = await browser.newPage({ viewport: { width: 1440, height: 900 } });
       // The suite runs in Chromium: a listener added to a frame's document does nothing, as in WebKit.
       await safari.addInitScript(() => {
-        const { get } = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentDocument')!;
+        const original = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentDocument')!;
         Object.defineProperty(HTMLIFrameElement.prototype, 'contentDocument', {
           get(this: HTMLIFrameElement) {
-            const doc = get!.call(this) as Document | null;
+            const doc = original.get!.call(this) as Document | null;
             if (doc) Object.defineProperty(doc, 'addEventListener', { value: () => {}, configurable: true });
             return doc;
           },

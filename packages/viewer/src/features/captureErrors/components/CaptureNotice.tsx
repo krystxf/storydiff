@@ -1,16 +1,18 @@
-import { flushSync } from 'react-dom';
 import { WarningIcon } from '../../../components/Icons.tsx';
 import { formatStoryCount } from '../../../lib/format.ts';
 import { getModel, showList } from '../../../stores/viewer.ts';
 
-const handleShow = (): void => {
-  // eslint-disable-next-line @eslint-react/dom-no-flush-sync -- the list must be on screen before it can scroll and take the focus.
-  flushSync(showList);
+const focusSection = (): void => {
   const section = document.getElementById('capture-errors');
   if (!(section instanceof HTMLDetailsElement)) return;
   section.open = true;
   document.getElementById('list')?.scrollTo({ top: 0 });
   section.querySelector<HTMLElement>('summary')?.focus({ preventScroll: true });
+};
+const handleShow = (): void => {
+  showList();
+  // NOTE: the list can scroll and take the focus only once it is on screen.
+  requestAnimationFrame(focusSection);
 };
 
 /** Over the open story: some stories could not be captured, so the report is not the whole picture. */
