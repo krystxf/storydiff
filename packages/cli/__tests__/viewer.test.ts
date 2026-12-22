@@ -395,6 +395,24 @@ describe('HTML report viewer', () => {
       assert.equal(swipe.clip, `inset(0px 0px 0px ${swipe.canvas / 2}px)`);
     });
 
+    it("keeps the page's keys after a click in a rendered story", async () => {
+      const clickStory = async (): Promise<void> => {
+        await page.frameLocator('#stage iframe.layer-after').locator('#storybook-root').waitFor();
+        const box = (await page.locator('#stage iframe.layer-after').boundingBox())!;
+        await page.mouse.click(box.x + 10, box.y + 10);
+        assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'IFRAME'); // the story has the keyboard
+      };
+      await page.goto(`file://${file}#card--default__light`);
+      await page.reload();
+      await clickStory();
+      await page.keyboard.press('4');
+      assert.equal(await checked('#modes [data-mode="overlay"]'), 'true');
+      await clickStory();
+      const at = await text('#position');
+      await page.keyboard.press('j');
+      assert.notEqual(await text('#position'), at);
+    });
+
     it('shows every unchanged story, rendered, without screenshots or a Viewed button', async () => {
       await page.goto(`file://${file}`);
       await page.reload();

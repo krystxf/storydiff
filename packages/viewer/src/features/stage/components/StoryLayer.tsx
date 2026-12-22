@@ -5,6 +5,7 @@ import type { Shot } from '@storydiff/report-data';
 import type { Item, SnapshotRef } from '../../../lib/model.ts';
 import { getModel } from '../../../stores/viewer.ts';
 import { viewport } from '../../../stores/viewport.ts';
+import { listenInFrame } from '../utils/frameEvents.ts';
 import { getBackground, getCanvasSize, getSnapshotSize, growToStory, readSnapshot } from '../utils/snapshot.ts';
 
 export type LayerName = 'before' | 'after' | 'only';
@@ -80,6 +81,7 @@ const SnapshotFrame = ({ item, name, snapshot, srcDoc, opacity }: Props & { snap
     };
     const background = getBackground(frame);
     if (background) setPaneBackground(frame, background);
+    listenInFrame(frame);
     grow();
     viewport.notifyFrameLoad();
     // NOTE: web fonts (data URIs) can change the layout a moment after the load event.
