@@ -39,6 +39,8 @@ export type FixtureStory = {
   dot?: number;
   overflow?: number;
   a11y?: 'img' | 'button';
+  broken?: boolean;
+  portal?: string;
 };
 
 // The components on the base branch…
@@ -97,7 +99,7 @@ export function ok(r: Result): Result {
   return r;
 }
 /** Build the fixture Storybook for `stories` in `dir` (into dir/storybook-static). */
-function buildStorybook(dir: string, stories: FixtureStory[]): void {
+export function buildStorybook(dir: string, stories: FixtureStory[]): void {
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'stories.json'), JSON.stringify(stories, null, 2));
   ok(run(process.execPath, [fixtureBuild], dir));
@@ -182,13 +184,14 @@ export function withBuildLock<T>(fn: () => T): T {
 
 /**
  * `storydiff HEAD --review` on the fixture: the working tree (HEAD stories) against the last
- * commit (BASE), like a pre-commit hook, with a browser to decide in. The CLI's os.tmpdir() is
- * `isolated`, so the real approvals are never touched.
+ * commit (BASE), like a pre-commit hook, with a browser to decide in. The CLI's state folder and
+ * os.tmpdir() are the test's own, so the real approvals are never touched.
  */
 export function reviewSession(tmp: string) {
   const repo = path.join(tmp, 'review-repo');
   const app = path.join(repo, 'apps', 'web');
-  const isolated = path.join(tmp, 'review-tmp'); // the CLI's os.tmpdir(), so the real approvals are never touched
+  const isolated = path.join(tmp, 'review-tmp'); // the CLI's os.tmpdir(), where approvals were kept before
+  const state = path.join(tmp, 'review-state'); // the CLI's state folder, so the real approvals are never touched
   const git = gitIn(repo);
   const cliArgs = (...args: string[]): string[] => [
     path.join(root, 'src', 'cli.ts'),
@@ -198,7 +201,12 @@ export function reviewSession(tmp: string) {
     'node build.ts',
     '--no-open',
   ];
-  const env = (): NodeJS.ProcessEnv => ({ ...process.env, NODE_OPTIONS: '--disable-warning=ExperimentalWarning', TMPDIR: isolated });
+  const env = (): NodeJS.ProcessEnv => ({
+    ...process.env,
+    NODE_OPTIONS: '--disable-warning=ExperimentalWarning',
+    TMPDIR: isolated,
+    STORYDIFF_STATE_DIR: state,
+  });
   const sync = (...args: string[]): Result => {
     const r = spawnSync(process.execPath, cliArgs(...args), { cwd: app, encoding: 'utf8', env: env() });
     return { status: r.status, stdout: r.stdout, stderr: r.stderr };
@@ -245,7 +253,7 @@ export function reviewSession(tmp: string) {
     });
   const approvalsFile = (): string => {
     const top = git('rev-parse', '--show-toplevel').stdout.trim();
-    return path.join(isolated, 'storydiff', crypto.createHash('sha256').update(top).digest('hex').slice(0, 12), 'approvals.json');
+    return path.join(state, crypto.createHash('sha256').update(top).digest('hex').slice(0, 12), 'approvals.json');
   };
   let browser: Browser;
   let page: Page;
@@ -259,9 +267,8 @@ export function reviewSession(tmp: string) {
   const asPrinted = (title: string): string => title.replace(/ \/ /g, '/');
   const progress = (t: string): Promise<unknown> =>
     page.waitForFunction((want) => document.querySelector('#progress-text')?.textContent === want, t);
-  /** Open the review page on a capture. (The page reads the link once, when it loads.) */
+  /** Open the review page on a capture. */
   const openAt = async (url: string, key: string): Promise<void> => {
-    await page.goto('about:blank');
     await page.goto(`${url}#${key}`);
     await page.waitForFunction(
       (k) =>

@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useSyncExternalStore, type MouseEvent } from 'react';
 import type { A11yNode, A11yRule as Rule } from '@storydiff/report-data';
 import { a11yFocusStore, setA11yHovered, togglePinned } from '../../../stores/a11yFocus.ts';
 import { formatTarget } from '../utils/outlines.ts';
@@ -15,11 +15,17 @@ const getHoverHandlers = ({ nodes }: HoverProps) => ({
 
 type NodeProps = { node: A11yNode };
 
+/** An element of a rule: open while it is pinned, so that the details and the strong outline go together (and
+ *  close together, when another one is pinned or the story changes). */
 const A11yNodeDetails = ({ node }: NodeProps) => {
-  const pinned = useSyncExternalStore(a11yFocusStore.subscribe, () => a11yFocusStore.get().pinned);
-  const handleClick = (): void => togglePinned(node);
+  const isPinned = useSyncExternalStore(a11yFocusStore.subscribe, () => a11yFocusStore.get().pinned === node);
+  const handleClick = (event: MouseEvent<HTMLElement>): void => {
+    // NOTE: the pin opens and closes it, not the summary's own toggle.
+    event.preventDefault();
+    togglePinned(node);
+  };
   return (
-    <details className="a11y-node" data-pinned={pinned === node ? '' : undefined} {...getHoverHandlers({ nodes: [node] })}>
+    <details className="a11y-node" open={isPinned} data-pinned={isPinned ? '' : undefined} {...getHoverHandlers({ nodes: [node] })}>
       <summary onClick={handleClick}>
         <code className="a11y-target">{formatTarget(node)}</code>
       </summary>

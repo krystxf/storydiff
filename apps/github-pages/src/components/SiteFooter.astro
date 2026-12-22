@@ -1,6 +1,7 @@
 ---
-// The foot of every page: the license, then links to the code, the package and the sample report.
-import { siGithub as GithubIcon, siNpm as NpmIcon } from 'simple-icons';
+// The foot of every page: the license, links to the code, the package and the sample report, and
+// where the platforms' logos come from.
+import { siGithub as GithubIcon, siNpm as NpmIcon, siStorybook } from 'simple-icons';
 import { LINK_CLASSES } from '../lib/classes';
 import { BASE_PATH } from '../lib/paths';
 
@@ -23,4 +24,16 @@ const links = [
       {link.label}
     </a>
   ))}
+  <p class="max-w-[90ch] basis-full text-small">
+    Logos from{' '}
+    <a class={LINK_CLASSES} href="https://simpleicons.org">
+      Simple Icons
+    </a>
+    ; Storybook's is from{' '}
+    <a class={LINK_CLASSES} href={siStorybook.source}>
+      storybookjs/brand
+    </a>
+    , under the MIT license. Storybook, Swift, Jetpack Compose, React, npm and GitHub are trademarks of their owners, shown to name what
+    Storydiff works with; Storydiff is not affiliated with or endorsed by them.
+  </p>
 </footer>

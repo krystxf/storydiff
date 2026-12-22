@@ -10,9 +10,11 @@ type Props = {
   type: 'website' | 'article';
   /** Structured data (schema.org) describing the page, for search engines. */
   schema?: Record<string, unknown>;
+  /** Whether search engines should list the page; a page that is not has no canonical address. */
+  isIndexed: boolean;
 };
 
-const { title, description, type, schema } = Astro.props;
+const { title, description, type, schema, isIndexed } = Astro.props;
 // Absolute addresses: search engines and link previews do not resolve relative ones.
 const canonical = new URL(Astro.url.pathname, Astro.site).href;
 const image = new URL(`${BASE_PATH}/og.png`, Astro.site).href;
@@ -26,9 +28,9 @@ const sitemap = new URL(`${BASE_PATH}/sitemap-index.xml`, Astro.site).href;
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#272a4b" />
 <title>{title}</title>
 <meta name="description" content={description} />
-<link rel="canonical" href={canonical} />
+{isIndexed && <link rel="canonical" href={canonical} />}
 <link rel="sitemap" href={sitemap} />
-<meta name="robots" content="index, follow" />
+<meta name="robots" content={isIndexed ? 'index, follow' : 'noindex'} />
 <meta property="og:site_name" content="Storydiff" />
 <meta property="og:type" content={type} />
 <meta property="og:url" content={canonical} />

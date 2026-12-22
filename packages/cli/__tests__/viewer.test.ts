@@ -1,12 +1,16 @@
 // The HTML report in a browser: the viewer (packages/viewer) on the report of the fixture
 // Storybook, on a desktop and on a phone. The report's data is checked in scripts.test.ts.
 //
-//   npm test        (needs Chromium: npx playwright install chromium)
+//   pnpm --filter storydiff-cli test
+//   (needs Chromium: cd packages/cli && pnpm exec playwright install chromium)
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo, Socket } from 'node:net';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { chromium, type Browser, type Page } from 'playwright';
+import type { ReportData } from '../src/report-data.ts';
 import { PAGE_WIDTH, PR_ENV, SCALE, captureAndDiff, ok, script, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-viewer-');
@@ -20,6 +24,18 @@ describe('HTML report viewer', () => {
     captureAndDiff(work, out);
     ok(script('html-report.ts', ['--report', path.join(out, 'report.json')], work, PR_ENV));
   });
+
+  /** A copy of the report, next to it, with its data changed by `edit`. */
+  const variant = (name: string, edit: (data: ReportData) => void): string => {
+    const html = fs.readFileSync(file, 'utf8');
+    const start = html.indexOf('>', html.indexOf('id="report-data"')) + 1;
+    const end = html.indexOf('</script>', start);
+    const data: unknown = JSON.parse(html.slice(start, end));
+    edit(data as ReportData);
+    const copy = path.join(out, `${name}.html`);
+    fs.writeFileSync(copy, html.slice(0, start) + JSON.stringify(data).replace(/</g, '\\u003c') + html.slice(end));
+    return copy;
+  };
 
   describe('on a phone', () => {
     let browser: Browser;
@@ -62,8 +78,8 @@ describe('HTML report viewer', () => {
       const cy = stage.y + stage.height / 2;
       assert.equal(await page.locator('#zoom-value').innerText(), 'Fit'); // a 1280px story on a phone opens whole
       const before = await zoom();
+      // Pinches, one right after the other: a pinch is never half of a double tap.
       for (let n = 0; n < 2; n++) {
-        await page.waitForTimeout(400); // not a double tap
         await touch('touchStart', [
           { x: 170, y: cy },
           { x: 220, y: cy },
@@ -83,7 +99,6 @@ describe('HTML report viewer', () => {
         await touch('touchStart', [{ x: 195, y: cy }]);
         await touch('touchEnd', []);
       };
-      await page.waitForTimeout(400);
       await tap();
       await tap();
       await page.waitForFunction(
@@ -94,7 +109,6 @@ describe('HTML report viewer', () => {
 
       // Pinch in: down to Fit, and no further.
       for (let n = 0; n < 2; n++) {
-        await page.waitForTimeout(400); // not a double tap
         await touch('touchStart', [
           { x: 100, y: cy },
           { x: 290, y: cy },
@@ -107,6 +121,37 @@ describe('HTML report viewer', () => {
         await touch('touchEnd', []);
       }
       assert.equal(await page.locator('#zoom-value').innerText(), 'Fit');
+      await context.close();
+    });
+
+    it('lets a finger move a rendered story on a touch screen with a fine pointer too, such as a laptop', async () => {
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const page = await context.newPage();
+      await page.goto(`file://${file}#button--primary__dark:1up`);
+      assert.equal(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), false);
+      await page.locator('#stage iframe.layer-after').waitFor();
+      await page.keyboard.press('+');
+      await page.keyboard.press('+'); // 200%: it can move
+      const frame = page.locator('#stage iframe.layer-after');
+      const events = (): Promise<string> => frame.evaluate((el) => getComputedStyle(el).pointerEvents);
+      const canvas = page.locator('#stage .canvas').first();
+      const cdp = await context.newCDPSession(page);
+      const touch = (type: string, points: { x: number; y: number }[]) =>
+        cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((p, id) => ({ ...p, id })) } as never);
+      const box = (await frame.boundingBox())!;
+      const [x, y] = [720, box.y + Math.min(box.height, 60) / 2];
+      assert.equal(await events(), 'auto'); // with the mouse, hover works in the story
+      await touch('touchStart', [{ x, y }]);
+      await touch('touchEnd', []);
+      assert.equal(await events(), 'none'); // a finger: the next ones go to the stage
+      const before = (await canvas.boundingBox())!;
+      await touch('touchStart', [{ x, y }]);
+      for (let k = 1; k <= 6; k++) await touch('touchMove', [{ x: x - k * 20, y }]);
+      await touch('touchEnd', []);
+      assert.ok((await canvas.boundingBox())!.x < before.x - 60, 'moved by the finger');
+      await page.mouse.move(x, y);
+      await page.mouse.move(x + 10, y);
+      assert.equal(await events(), 'auto'); // the mouse again
       await context.close();
     });
 
@@ -173,7 +218,12 @@ describe('HTML report viewer', () => {
     });
 
     it('filters by result from the tally', async () => {
-      assert.deepEqual(await page.locator('#tally .count').allInnerTexts(), ['5', '2', '2', '5']);
+      // Stories by their worst theme, as their rows show: Primary, Card and Switch changed (Switch in dark only),
+      // Tooltip added, Legacy removed, Ghost and Badge unchanged. 7 in all, as the pager counts them.
+      assert.deepEqual(await page.locator('#tally .count').allInnerTexts(), ['3', '1', '1', '2']);
+      await page.click('#tally button[data-status="changed"]');
+      assert.equal(await page.locator('.row').count(), 3);
+      await page.click('#tally button[data-status="changed"]');
       await page.click('#tally button[data-status="added"]');
       assert.equal(await page.locator('.row').count(), 1);
       assert.equal(await text('#story-title'), 'UI / Tooltip › New <b>&');
@@ -218,6 +268,30 @@ describe('HTML report viewer', () => {
       assert.equal(await visibility(), 'visible');
     });
 
+    it('shows the old version only where it has a place, and lets go of B with the window', async () => {
+      const isHeld = (): Promise<number> => page.locator('#stage.showing-before').count();
+      await page.keyboard.press('2'); // 1 up
+      await page.keyboard.down('b');
+      assert.equal(await isHeld(), 1);
+      // B let go in another window (after Alt-Tab) never comes back up here.
+      await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+      assert.equal(await isHeld(), 0);
+      await page.keyboard.up('b');
+      // 2 up shows both already: B there blanked the new version.
+      await page.keyboard.press('1');
+      await page.keyboard.down('b');
+      assert.equal(await isHeld(), 0);
+      assert.equal(
+        await page
+          .locator('#stage .pane >> nth=1')
+          .locator('.layer-after')
+          .evaluate((el) => getComputedStyle(el).visibility),
+        'visible',
+      );
+      await page.keyboard.up('b');
+      await page.keyboard.press('4');
+    });
+
     it('swipes between before and after', async () => {
       await page.keyboard.press('3');
       const clip = (): Promise<string> => page.locator('#stage .layer-after').evaluate((el) => (el as HTMLElement).style.clipPath);
@@ -225,6 +299,27 @@ describe('HTML report viewer', () => {
       await page.locator('#stage .divider').focus();
       await page.keyboard.press('ArrowLeft');
       assert.equal(await clip(), 'inset(0px 0px 0px 614.4px)');
+    });
+
+    it('moves the divider with the pointer', async () => {
+      await page.goto(`file://${file}#button--primary__dark:swipe`);
+      await page.reload();
+      const clipLeft = async (): Promise<number> =>
+        Number(
+          /^inset\(0px 0px 0px ([\d.]+)px\)$/.exec(
+            await page.locator('#stage .layer-after').evaluate((el) => (el as HTMLElement).style.clipPath),
+          )?.[1],
+        );
+      await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running')); // the story has settled
+      const handle = (await page.locator('#stage .divider').boundingBox())!;
+      const story = (await page.locator('#stage .layer-after').boundingBox())!;
+      const y = handle.y + handle.height / 2;
+      await page.mouse.move(handle.x + handle.width / 2, y);
+      await page.mouse.down();
+      await page.mouse.move(story.x + story.width / 4, y, { steps: 5 }); // a quarter into the story
+      await page.mouse.up();
+      const left = await clipLeft();
+      assert.ok(Math.abs(left - 320) < 2, `a quarter of the 1280px screenshot: ${left}`);
     });
 
     it('zooms in, and back to actual size', async () => {
@@ -243,6 +338,17 @@ describe('HTML report viewer', () => {
         await page.keyboard.type(query);
         await page.keyboard.press('Enter');
       };
+      // The menu counts the stories as the tally does.
+      await page.keyboard.press('ControlOrMeta+k');
+      const hint = (id: string): Promise<string> => page.locator(`[cmdk-item][data-value="${id}"] .hint`).innerText();
+      assert.deepEqual(await Promise.all(['show:all', 'show:changed', 'show:added', 'show:removed', 'show:unchanged'].map(hint)), [
+        '7',
+        '3',
+        '1',
+        '1',
+        '2',
+      ]);
+      await page.keyboard.press('Escape');
       await run('removed');
       assert.equal(await checked('#tally button[data-status="removed"]'), 'true');
       assert.equal(await text('#story-title'), 'UI / Legacy › Old');
@@ -257,14 +363,68 @@ describe('HTML report viewer', () => {
       await run('changed pixels');
       assert.equal(await pressed('#diff-toggle'), 'true');
       await run('unchanged');
-      assert.equal(await page.locator('.row').count(), 3); // Ghost, Badge and Switch (light)
+      assert.equal(await page.locator('.row').count(), 2); // Ghost and Badge (Switch changed in dark)
       assert.equal(await page.locator('.unchanged-list li').count(), 0); // all have a snapshot
       await run('switch on'); // the Stories group lists unchanged stories too
       assert.match(await text('#story-title'), /UI \/ Switch › On/);
     });
 
-    it('marks stories as viewed, for this browser only', async () => {
+    it('repeats only the next story and the zoom while a key is held down', async () => {
       await page.goto(`file://${file}`);
+      await page.reload();
+      /** A key held down: the browser repeats its keydown, and lets it go. */
+      const hold = async (key: string, times: number): Promise<void> => {
+        for (let n = 0; n < times; n++) {
+          await page.keyboard.down(key); // the second and later: repeat
+          await page.waitForTimeout(50);
+        }
+        await page.keyboard.up(key);
+      };
+      await hold('v', 2);
+      assert.equal(await text('#progress-text'), '1 of 9 viewed'); // marked once, not marked and taken back
+      await hold('/', 3);
+      assert.equal(await page.locator('#search').inputValue(), ''); // focused, and nothing typed
+      await page.keyboard.press('Escape');
+      await hold('j', 3);
+      assert.equal(await text('#position'), '4 of 7');
+      await hold('+', 3);
+      assert.equal(await text('#zoom-value'), '400%'); // Fit, 100%, 200%, 400%
+      await page.keyboard.press('0');
+      await page.locator('#clear-viewed').click();
+    });
+
+    it('keeps the marks and the collapsed sections of the same report open in two tabs', async () => {
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const [one, two] = [await context.newPage(), await context.newPage()];
+      await one.goto(`file://${file}#button--primary__dark`);
+      await two.goto(`file://${file}#card--default__light`);
+      // NOTE: the other tab hears of a change a moment later (the tabs' storage is shared, not at once).
+      const progress = (tab: Page, want: string): Promise<unknown> =>
+        tab.waitForFunction((t) => document.querySelector('#progress-text')?.textContent === t, want, { timeout: 2000 });
+      await one.keyboard.press('v');
+      await progress(two, '1 of 9 viewed'); // it shows the other tab's mark
+      await two.keyboard.press('v'); // and keeps it with its own
+      await progress(two, '2 of 9 viewed');
+      await progress(one, '2 of 9 viewed');
+      const collapsed = (tab: Page, titles: string[]): Promise<unknown> =>
+        tab.waitForFunction(
+          (list) =>
+            list.every((t) => document.querySelector(`.group-toggle[data-title="${t}"]`)?.getAttribute('aria-expanded') === 'false'),
+          titles,
+          { timeout: 2000 },
+        );
+      await one.locator('.group-toggle[data-title="UI/Badge"]').click();
+      await collapsed(two, ['UI/Badge']);
+      await two.locator('.group-toggle[data-title="UI/Switch"]').click();
+      await collapsed(two, ['UI/Badge', 'UI/Switch']);
+      await collapsed(one, ['UI/Badge', 'UI/Switch']);
+      await one.reload();
+      await progress(one, '2 of 9 viewed');
+      await context.close();
+    });
+
+    it('marks stories as viewed, for this browser only', async () => {
+      await page.goto(`file://${file}#button--primary__dark`);
       await page.reload();
       assert.equal(await text('#progress-text'), '0 of 9 viewed'); // captures: story x theme
       assert.match(await text('#progress-note'), /saved in this browser only.*do not approve/i);
@@ -330,6 +490,7 @@ describe('HTML report viewer', () => {
         const doc = (await frame.getAttribute('srcdoc'))!;
         assert.ok(doc.length > 0);
         assert.doesNotMatch(doc, /<script/i);
+        assert.match(doc, /<meta http-equiv="Content-Security-Policy" content="default-src 'none'; /);
       }
       // The frame shows the story: a red box on the left, a blue one on the right.
       const red = page.frameLocator('#stage iframe').first().locator('#storybook-root > div');
@@ -397,14 +558,89 @@ describe('HTML report viewer', () => {
       assert.equal(swipe.clip, `inset(0px 0px 0px ${swipe.canvas / 2}px)`);
     });
 
+    it('measures a story as tall as its frame at its captured size, so that it does not grow each time it opens', async () => {
+      // A story at least as tall as its viewport, and 10 px more.
+      const tall = variant('viewport-tall', (data) =>
+        data.items.forEach((item) =>
+          Object.values(item.snapshots ?? {}).forEach((snapshot) => {
+            snapshot.html = snapshot.html.replace(
+              'id="storybook-root"',
+              'id="storybook-root" style="min-height:100vh;padding-bottom:10px"',
+            );
+          }),
+        ),
+      );
+      const height = async (): Promise<number> => {
+        await page.frameLocator('#stage iframe').locator('#storybook-root').waitFor();
+        await page.waitForTimeout(300); // the load, and the fonts
+        return page.locator('#stage iframe').evaluate((el) => (el as HTMLElement).offsetHeight);
+      };
+      await page.goto(`file://${tall}#badge--tiny__light`);
+      assert.equal(await height(), 30); // 20 px, as captured, and the 10
+      await page.keyboard.press('k');
+      await page.keyboard.press('j');
+      assert.equal(await text('#story-title'), 'UI / Badge › Tiny');
+      assert.equal(await height(), 30);
+    });
+
+    it("keeps the page's keys after a click in a rendered story", async () => {
+      const clickStory = async (): Promise<void> => {
+        await page.frameLocator('#stage iframe.layer-after').locator('#storybook-root').waitFor();
+        const box = (await page.locator('#stage iframe.layer-after').boundingBox())!;
+        await page.mouse.click(box.x + 10, box.y + 10);
+        assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'IFRAME'); // the story has the keyboard
+      };
+      await page.goto(`file://${file}#card--default__light`);
+      await page.reload();
+      await clickStory();
+      await page.keyboard.press('4');
+      assert.equal(await checked('#modes [data-mode="overlay"]'), 'true');
+      await clickStory();
+      const at = await text('#position');
+      await page.keyboard.press('j');
+      assert.notEqual(await text('#position'), at);
+    });
+
+    it('keeps a rendered story in place when a link or a form in it is used', async () => {
+      await page.goto(`file://${file}#card--default__light`);
+      await page.reload();
+      const inner = page.frameLocator('#stage iframe.layer-after');
+      await inner.locator('#storybook-root').waitFor();
+      const requests: string[] = [];
+      await page.route('https://example.com/**', async (route) => {
+        requests.push(route.request().url());
+        await route.fulfill({ contentType: 'text/html', body: '<p>Another page</p>' });
+      });
+      // A link and a form, as a story can have.
+      await page
+        .locator('#stage iframe.layer-after')
+        .evaluate((el) =>
+          (el as HTMLIFrameElement).contentDocument!.body.insertAdjacentHTML(
+            'afterbegin',
+            '<a id="link" href="https://example.com/pricing" style="position:absolute;z-index:9;left:0;top:0;width:60px;height:30px">Pricing</a>' +
+              '<form action="https://example.com/signup"><input id="field" style="position:absolute;z-index:9;left:80px;top:0;width:60px">' +
+              '<button id="send" style="position:absolute;z-index:9;left:160px;top:0">Send</button></form>',
+          ),
+        );
+      await inner.locator('#link').click();
+      await inner.locator('#send').click();
+      await inner.locator('#field').fill('hello'); // typed into the story, not the page's keys
+      await inner.locator('#field').press('Enter');
+      assert.equal(await page.locator('#story-title').innerText(), 'UI / Card › Default');
+      await page.waitForTimeout(300);
+      assert.equal(await inner.locator('#storybook-root').count(), 1, 'still the story');
+      assert.deepEqual(requests, []);
+      await page.unroute('https://example.com/**');
+    });
+
     it('shows every unchanged story, rendered, without screenshots or a Viewed button', async () => {
       await page.goto(`file://${file}`);
       await page.reload();
       await page.click('#tally button[data-status="unchanged"]');
-      assert.equal(await page.locator('.row').count(), 3); // Ghost, Badge and Switch (light)
+      assert.equal(await page.locator('.row').count(), 2); // Ghost and Badge (Switch changed in dark)
       // Rows have no preview: no thumbnail and no frame in the list.
       assert.equal(await page.locator('#list img, #list iframe, #list .thumb').count(), 0);
-      assert.equal(await text('#position'), '1 of 3');
+      assert.equal(await text('#position'), '1 of 2');
       assert.match(await text('#story-facts'), /Unchanged/);
       assert.equal(await page.locator('#stage iframe').count(), 1);
       assert.equal(await page.locator('#stage img').count(), 0);
@@ -412,7 +648,7 @@ describe('HTML report viewer', () => {
       assert.equal(await page.locator('#modes').isHidden(), true);
       const first = page.url();
       await page.keyboard.press('j');
-      assert.equal(await text('#position'), '2 of 3');
+      assert.equal(await text('#position'), '2 of 2');
       assert.notEqual(page.url(), first);
       assert.equal(await page.locator('#stage iframe').count(), 1);
       assert.equal(await text('#progress-text'), '0 of 9 viewed'); // progress is for what changed
@@ -519,11 +755,103 @@ describe('HTML report viewer', () => {
       await page.keyboard.press('0');
     });
 
-    it('reopens on the story and mode in the link', async () => {
-      await page.goto(`file://${file}#card--default__light:swipe`);
+    it('keeps the zoom when the mode shown is chosen again, and when the window changes size', async () => {
+      await page.goto(`file://${file}#button--primary__dark`);
       await page.reload();
+      await page.keyboard.press('+');
+      await page.keyboard.press('+');
+      assert.equal(await text('#zoom-value'), '200%');
+      await page.keyboard.press('1'); // 2 up, as it is
+      await page.setViewportSize({ width: 1400, height: 880 });
+      await page.waitForTimeout(200);
+      assert.equal(await text('#zoom-value'), '200%');
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.keyboard.press('0');
+    });
+
+    it('keeps the focus on a zoom button that reaches its limit', async () => {
+      await page.goto(`file://${file}#button--primary__dark`);
+      await page.reload();
+      await page.locator('#zoom-in').focus();
+      for (let n = 0; n < 3; n++) await page.keyboard.press('Enter'); // Fit, 100%, 200%, 400%
+      assert.equal(await text('#zoom-value'), '400%');
+      assert.equal(await page.locator('#zoom-in').getAttribute('aria-disabled'), 'true');
+      assert.equal(await page.evaluate(() => document.activeElement?.id), 'zoom-in');
+      await page.keyboard.press('Enter');
+      assert.equal(await text('#zoom-value'), '400%');
+      await page.keyboard.press('0');
+    });
+
+    it('leaves the wheel and an up or down drag to the page, unless they zoom or move the story', async () => {
+      await page.goto(`file://${file}#button--primary__dark`);
+      await page.reload();
+      await page.waitForTimeout(600);
+      // NOTE: a plain object type: Playwright's serializable type for WheelEventInit is too deep for tsc.
+      const wheel = (init: { deltaX?: number; deltaY?: number; ctrlKey?: boolean }): Promise<boolean> =>
+        page.locator('#stage').evaluate((el, i) => {
+          const event = new WheelEvent('wheel', { ...i, bubbles: true, cancelable: true });
+          el.dispatchEvent(event);
+          return event.defaultPrevented;
+        }, init);
+      const touchAction = (): Promise<string> => page.locator('#stage').evaluate((el) => getComputedStyle(el).touchAction);
+      assert.equal(await text('#zoom-value'), 'Fit');
+      assert.equal(await wheel({ deltaY: 100 }), false, 'the story fits: the page scrolls');
+      assert.equal(await touchAction(), 'pan-y');
+      await page.keyboard.press('0'); // 100%: wider than the pane
+      assert.equal(await touchAction(), 'none');
+      assert.equal(await wheel({ deltaX: 100 }), true, 'moves the story');
+      assert.equal(await wheel({ deltaX: -100000 }), true, 'back to its edge');
+      assert.equal(await wheel({ deltaX: -100 }), false, 'at its edge: the page scrolls');
+      assert.equal(await wheel({ deltaY: 100 }), false, '40 px tall: up and down are the page');
+      await page.keyboard.press('-'); // Fit
+      assert.equal(await wheel({ deltaY: -50, ctrlKey: true }), true, 'zooms');
+      await page.keyboard.press('-');
+      // Ctrl and the wheel over the rendered story zoom the story too, not the page.
+      const isZoomPrevented = await page.locator('#stage iframe.layer-after').evaluate((el) => {
+        const win = (el as HTMLIFrameElement).contentWindow as Window & typeof globalThis;
+        const event = new win.WheelEvent('wheel', {
+          deltaY: -50,
+          ctrlKey: true,
+          clientX: 10,
+          clientY: 10,
+          bubbles: true,
+          cancelable: true,
+        });
+        win.document.body.dispatchEvent(event);
+        return event.defaultPrevented;
+      });
+      assert.equal(isZoomPrevented, true);
+      assert.notEqual(await text('#zoom-value'), 'Fit');
+      await page.keyboard.press('0');
+
+      // In another page's frame (the website's sample), the wheel over the stage scrolls that page.
+      const embed = path.join(out, 'embed.html');
+      fs.writeFileSync(
+        embed,
+        '<!doctype html><body style="margin:0"><iframe src="storydiff-report.html#button--primary__dark" style="width:1200px;height:700px;border:0"></iframe><div style="height:3000px"></div></body>',
+      );
+      const host = await browser.newPage({ viewport: { width: 1300, height: 800 } });
+      await host.goto(`file://${embed}`);
+      const report = host.frameLocator('iframe');
+      await report.locator('#stage iframe').first().waitFor();
+      const stage = (await report.locator('#stage').boundingBox())!;
+      await host.mouse.move(stage.x + stage.width / 2, stage.y + stage.height / 2);
+      await host.mouse.wheel(0, 150);
+      await host.waitForFunction(() => scrollY > 0);
+      await host.close();
+    });
+
+    it('reopens on the story and mode in the link, and follows a link pasted into the open report', async () => {
+      await page.goto(`file://${file}`);
+      await page.goto(`file://${file}#card--default__light:swipe`); // the same page: only the hash changes
       assert.equal(await text('#story-title'), 'UI / Card › Default');
       assert.equal(await checked('#modes [data-mode="swipe"]'), 'true');
+      await page.goto(`file://${file}#card--default__light`); // the same story, in 2 up
+      assert.equal(await checked('#modes [data-mode="2up"]'), 'true');
+      await page.locator('#search').fill('badge');
+      await page.goto(`file://${file}#button--primary__dark`); // a story the search hides
+      assert.equal(await text('#story-title'), 'UI / Button › Primary');
+      assert.equal(await page.locator('#search').inputValue(), '');
     });
 
     describe('diff controls', () => {
@@ -642,6 +970,19 @@ describe('HTML report viewer', () => {
         assert.equal(await page.locator('#stage.flashing').count(), 0);
         assert.equal(await page.locator('#stage .layer-alt').count(), 0);
         await page.keyboard.press('d');
+      });
+
+      it('flashes slowly with reduced motion, still in turns', async () => {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await open('#button--primary__dark');
+        await page.keyboard.press('s');
+        await page.locator('#stage .layer-alt[data-ready]').waitFor();
+        const timing = (selector: string): Promise<string[]> =>
+          page.locator(selector).evaluate((el) => [getComputedStyle(el).animationName, getComputedStyle(el).animationDuration]);
+        assert.deepEqual(await timing('#stage .layer-diff'), ['flash-a', '2s']);
+        assert.deepEqual(await timing('#stage .layer-alt'), ['flash-b', '2s']);
+        await page.keyboard.press('s');
+        await page.emulateMedia({ reducedMotion: null });
       });
 
       it('lists the three in the command menu and shows their keys in tooltips', async () => {
@@ -815,6 +1156,58 @@ describe('HTML report viewer', () => {
         await page.keyboard.press('a');
       });
 
+      it('keeps the outlines in the rendered frame the same width on screen at any zoom', async () => {
+        await open('#card--default__light');
+        await page.locator('#a11y-panel').waitFor();
+        const frame = page.locator('#stage .layer-after');
+        await page.frameLocator('#stage .layer-after').locator('#a11y-img[data-storydiff-a11y]').waitFor({ state: 'attached' });
+        const zooms = (): Promise<[number, number]> =>
+          frame.evaluate((el) => {
+            const doc = (el as HTMLIFrameElement).contentDocument!;
+            const canvas = el.parentElement as HTMLElement;
+            return [
+              Number(getComputedStyle(doc.documentElement).getPropertyValue('--storydiff-zoom')),
+              Number(canvas.style.getPropertyValue('--zoom')),
+            ];
+          });
+        const [inFrame, onStage] = await zooms();
+        assert.ok(inFrame < 1 && inFrame === onStage, `${inFrame} ${onStage}`); // Fit
+        await page.keyboard.press('+');
+        await page.keyboard.press('+');
+        assert.deepEqual(await zooms(), [2, 2]);
+        const style = await frame.evaluate(
+          (el) => (el as HTMLIFrameElement).contentDocument!.getElementById('storydiff-a11y-style')!.textContent,
+        );
+        assert.match(style, /outline:calc\(1px \/ var\(--storydiff-zoom, 1\)\) dashed/);
+        await page.keyboard.press('0');
+      });
+
+      it('leaves Space to an element of the panel that has the focus', async () => {
+        await open('#card--default__light');
+        const panel = page.locator('#a11y-panel');
+        if (await panel.isHidden()) await page.keyboard.press('a');
+        const summary = panel.locator('.a11y-node summary').first();
+        await summary.focus();
+        await page.keyboard.down(' ');
+        assert.equal(await page.locator('#stage.panning').count(), 0, 'not held for the stage');
+        await page.keyboard.up(' ');
+        assert.equal(
+          await panel
+            .locator('.a11y-node')
+            .first()
+            .evaluate((el) => (el as HTMLDetailsElement).open),
+          true,
+        );
+        await page.keyboard.press(' ');
+        assert.equal(
+          await panel
+            .locator('.a11y-node')
+            .first()
+            .evaluate((el) => (el as HTMLDetailsElement).open),
+          false,
+        );
+      });
+
       it('highlights on the before frame of a removed story, and on the story of a rule', async () => {
         await open('#legacy--old__light');
         const frame = page.frameLocator('#stage .layer-only');
@@ -875,8 +1268,9 @@ describe('HTML report viewer', () => {
         await page.reload();
       };
       const heading = (title: string): ReturnType<Page['locator']> => page.locator(`.group-toggle[data-title="${title}"]`);
+      // NOTE: kept per Storybook: here the repository of the pull request (PR_ENV).
       const collapsedStored = (): Promise<string[]> =>
-        page.evaluate(() => JSON.parse(localStorage.getItem('storydiff-collapsed') || '[]') as string[]);
+        page.evaluate(() => JSON.parse(localStorage.getItem('storydiff-collapsed:acme/app') || '[]') as string[]);
 
       it('files the stories as folder, component and story, with counts', async () => {
         await open('');
@@ -929,13 +1323,111 @@ describe('HTML report viewer', () => {
         assert.deepEqual((await collapsedStored()).sort(), ['UI', 'UI/Card']);
         await heading('UI').click();
         assert.equal(await page.locator('.row').count(), 6);
-        // A search shows every match, collapsed or not.
+        // A search shows every match, collapsed or not, and leaves the sections as they were.
         await page.fill('#search', 'card');
         assert.equal(await page.locator('.row[data-story="card--default"]').count(), 1);
-        await page.fill('#search', ''); // it opened the story it found, and so its section
+        await heading('UI/Card').click(); // nothing to see: it is not kept either
+        await page.fill('#search', ''); // back to Primary, where the search began
+        assert.equal(await text('#story-title'), 'UI / Button › Primary');
+        assert.equal(await heading('UI/Card').getAttribute('aria-expanded'), 'false');
+        assert.equal(await page.locator('.row').count(), 6);
+        assert.deepEqual(await collapsedStored(), ['UI/Card']);
+        // A story chosen in the search stays open, and its section opens.
+        await page.fill('#search', 'card');
+        await page.locator('.row[data-story="card--default"]').click();
+        await page.fill('#search', '');
+        assert.equal(await text('#story-title'), 'UI / Card › Default');
         assert.equal(await heading('UI/Card').getAttribute('aria-expanded'), 'true');
-        assert.equal(await page.locator('.row').count(), 7);
         assert.deepEqual(await collapsedStored(), []);
+      });
+
+      it('goes back to where the search began when it is cleared, even after a search with no match', async () => {
+        await open('#switch--on__dark');
+        await page.fill('#search', 'b');
+        await page.fill('#search', 'ba'); // opens Badge, as Switch does not match
+        assert.equal(await text('#story-title'), 'UI / Badge › Tiny');
+        await page.fill('#search', 'bazooka'); // no match: nothing open
+        assert.equal(await page.locator('.row').count(), 0);
+        await page.fill('#search', '');
+        assert.equal(await text('#story-title'), 'UI / Switch › On');
+        assert.equal(await page.evaluate(() => location.hash), '#switch--on__dark');
+      });
+
+      it("keeps each Storybook's collapsed sections apart, and only so many", async () => {
+        await open('#button--primary__dark');
+        await heading('UI/Card').click();
+        // Another Storybook's report, opened from disk too (one storage for both), with no pull request.
+        const other = variant('other-storybook', (data) => {
+          data.meta.prUrl = '';
+          data.items.forEach((item) => (item.title = item.title.replace(/^UI\//, 'Kit/')));
+        });
+        await page.goto(`file://${other}`);
+        assert.equal(await heading('Kit/Card').getAttribute('aria-expanded'), 'true');
+        await heading('Kit/Badge').click();
+        await page.goto(`file://${file}`);
+        assert.equal(await heading('UI/Card').getAttribute('aria-expanded'), 'false');
+        assert.equal(await heading('UI/Badge').getAttribute('aria-expanded'), 'true');
+        assert.deepEqual(await collapsedStored(), ['UI/Card']);
+        // The list of an older report, shared by all: each report takes its own folders from it.
+        await page.evaluate(() => {
+          localStorage.clear();
+          localStorage.setItem('storydiff-collapsed', JSON.stringify(['UI/Switch', 'Kit/Badge']));
+        });
+        await page.reload();
+        assert.equal(await heading('UI/Switch').getAttribute('aria-expanded'), 'false');
+        await page.goto(`file://${other}`);
+        assert.equal(await heading('Kit/Badge').getAttribute('aria-expanded'), 'false');
+        assert.equal(await heading('Kit/Switch').getAttribute('aria-expanded'), 'true');
+        // Only the last 500 are kept.
+        await page.goto(`file://${file}`);
+        await page.evaluate(() => {
+          const old = Array.from({ length: 600 }, (_, n) => `Gone/${n}`);
+          localStorage.setItem('storydiff-collapsed:acme/app', JSON.stringify(old));
+        });
+        await page.reload();
+        await heading('UI/Card').click();
+        const kept = await collapsedStored();
+        assert.equal(kept.length, 500);
+        assert.equal(kept.at(-1), 'UI/Card');
+      });
+
+      it('moves through the tree with the keyboard, with one Tab stop that follows the open story', async () => {
+        await open('#button--primary__dark');
+        const focused = (): Promise<string | null> =>
+          page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.line ?? null);
+        const tabStops = (): Promise<(string | undefined)[]> =>
+          page.locator('[role="tree"] [tabindex="0"]').evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.line));
+        assert.deepEqual(await tabStops(), ['s:button--primary']); // the open story's line
+        await page.locator('[role="tree"] [tabindex="0"]').focus();
+        await page.keyboard.press('ArrowDown'); // the next line, whose story opens
+        assert.equal(await focused(), 's:button--ghost');
+        assert.equal(await text('#story-title'), 'UI / Button › Ghost');
+        assert.deepEqual(await tabStops(), ['s:button--ghost']);
+        await page.keyboard.press('ArrowLeft'); // a story: to its component
+        assert.equal(await focused(), 'g:UI/Button');
+        await page.keyboard.press('ArrowLeft'); // an open component: it closes
+        assert.equal(await heading('UI/Button').getAttribute('aria-expanded'), 'false');
+        await page.keyboard.press('ArrowRight'); // a closed one: it opens
+        assert.equal(await heading('UI/Button').getAttribute('aria-expanded'), 'true');
+        await page.keyboard.press('ArrowRight'); // an open one: to its first line
+        assert.equal(await focused(), 's:button--primary');
+        await page.keyboard.press('Home');
+        assert.equal(await focused(), 'g:UI');
+        await page.keyboard.press('End');
+        assert.equal(await focused(), await page.locator('[role="tree"] [role="treeitem"]').last().getAttribute('data-line'));
+        // K, from the tree (End opened the last story): the focus goes on with the open story.
+        await page.keyboard.press('Home');
+        await page.keyboard.press('k');
+        const current = await page.locator('.row[aria-current="true"]').getAttribute('data-line');
+        assert.equal(await focused(), current);
+        assert.deepEqual(await tabStops(), [current]);
+        // A command that filters out the line with the focus: the focus stays in the tree, on the open story.
+        await page.keyboard.press('ControlOrMeta+k');
+        await page.keyboard.type('added stories');
+        await page.keyboard.press('Enter');
+        assert.equal(await text('#story-title'), 'UI / Tooltip › New <b>&');
+        assert.equal(await focused(), 's:tooltip--new');
+        await page.click('#tally button[data-status="added"]');
       });
 
       it('opens a collapsed section when stepping into it', async () => {
@@ -946,6 +1438,18 @@ describe('HTML report viewer', () => {
         assert.equal(await text('#story-title'), 'UI / Card › Default');
         assert.equal(await heading('UI/Card').getAttribute('aria-expanded'), 'true');
         assert.equal(await page.locator('.row[data-story="card--default"]').getAttribute('aria-current'), 'true');
+      });
+
+      it('opens a report with no link in the theme last looked at', async () => {
+        await open('');
+        assert.equal(await page.locator('#themes').getAttribute('data-value'), 'dark'); // the first theme
+        await page.keyboard.press('t');
+        assert.equal(await page.locator('#themes').getAttribute('data-value'), 'light');
+        await page.goto('about:blank');
+        await page.goto(`file://${file}`);
+        assert.equal(await text('#story-title'), 'UI / Button › Primary');
+        assert.equal(await page.locator('#themes').getAttribute('data-value'), 'light');
+        assert.equal(await page.evaluate(() => localStorage.getItem('storydiff-theme')), 'light');
       });
 
       it('switches the theme from the select and with T, keeping the story and its row', async () => {
@@ -1056,6 +1560,38 @@ describe('HTML report viewer', () => {
         );
       });
 
+      it("takes the new version's page background where both versions share a pane", async () => {
+        // The old Card on a page of its own color, and slower to load than the new one.
+        const colored = variant('colored-before', (data) =>
+          data.items
+            .filter((item) => item.key.startsWith('card--default'))
+            .forEach((item) => {
+              const before = item.snapshots!.before!;
+              Object.assign(before.bodyAttrs, { style: 'background:#123456' });
+              before.html += `<div hidden>${'<b>slow</b>'.repeat(100_000)}</div>`;
+            }),
+        );
+        const backgrounds = async (count: number): Promise<string[]> => {
+          await page.waitForFunction(
+            (n) =>
+              document.querySelectorAll('#stage iframe').length === 2 &&
+              document.querySelectorAll('#stage .pane[style*="--story-bg"]').length === n,
+            count,
+          );
+          await page.waitForTimeout(200); // both frames loaded
+          return page
+            .locator('#stage .pane')
+            .evaluateAll((els) => els.map((el) => (el as HTMLElement).style.getPropertyValue('--story-bg')));
+        };
+        await page.goto(`file://${colored}#card--default__light`);
+        assert.deepEqual(await backgrounds(2), ['rgb(18, 52, 86)', '#fff']); // 2 up: each its own
+        for (const mode of ['2', '3', '4']) {
+          await page.keyboard.press(mode);
+          assert.deepEqual(await backgrounds(1), ['#fff'], mode);
+        }
+        await page.keyboard.press('1');
+      });
+
       it('makes each folder of the title a button that scrolls the list to its heading', async () => {
         const small = await browser.newPage({ viewport: { width: 1440, height: 640 } });
         await small.goto(`file://${file}#badge--tiny__light`);
@@ -1127,6 +1663,101 @@ describe('HTML report viewer', () => {
         assert.equal(await cursor(), 'auto');
         await page.mouse.up();
       });
+    });
+
+    it('opens the first story from a link cut short, and says so when it cannot read the report', async () => {
+      const other = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      const thrown: string[] = [];
+      other.on('pageerror', (e) => thrown.push(String(e)));
+      await other.goto(`file://${file}#button--primary__dark%`);
+      assert.equal(await other.locator('#story-title').innerText(), 'UI / Button › Primary');
+      assert.ok((await other.locator('.row').count()) > 0);
+      const unreadable = variant('unreadable', (data) => Object.assign(data, { items: null }));
+      await other.goto(`file://${unreadable}`);
+      assert.match(await other.getByRole('alert').innerText(), /^This report could not be shown\.\n+\S/);
+      assert.deepEqual(thrown, []);
+      await other.close();
+    });
+
+    it('follows a review again when its events stop, and ends it only when the CLI does not answer', async () => {
+      // A stand-in for the server of `storydiff --review`: the page, its state, and its events.
+      const html = fs.readFileSync(
+        variant('review', (data) => (data.meta.review = { api: '/api', token: 'token' })),
+        'utf8',
+      );
+      const state = { approved: [], rejected: {}, changedSince: [], total: 5, remaining: 5, ended: null };
+      let followed = 0;
+      let stateError = '';
+      const sockets = new Set<Socket>();
+      const server = http.createServer((req, res) => {
+        if (req.url === '/') return void res.writeHead(200, { 'content-type': 'text/html' }).end(html);
+        if (req.url === '/api/state') {
+          const body = stateError ? { error: stateError } : state;
+          return void res.writeHead(stateError ? 500 : 200, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+        }
+        if (req.url !== '/api/events') return void res.writeHead(404).end();
+        followed += 1;
+        res.writeHead(200, { 'content-type': 'text/event-stream' }).write(`event: state\ndata: ${JSON.stringify(state)}\n\n`);
+        if (followed === 1) setTimeout(() => res.destroy(), 200); // the first connection drops
+      });
+      server.on('connection', (socket) => {
+        sockets.add(socket);
+        socket.on('close', () => sockets.delete(socket));
+      });
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+      const tab = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      try {
+        await tab.goto(url);
+        await tab.waitForFunction(() => document.querySelector('#progress-text')?.textContent?.includes('decided'));
+        // The events stopped, the CLI still answers: the page follows it again.
+        for (let n = 0; n < 50 && followed < 2; n++) await tab.waitForTimeout(100);
+        assert.equal(followed, 2);
+        assert.equal(await tab.getByText('The review has ended').count(), 0);
+        // A state the server could not give is said, not taken for an empty one.
+        stateError = 'The decisions file is not readable';
+        await tab.reload();
+        await tab.waitForFunction(() => document.querySelector('#progress-note')?.textContent?.startsWith('Could not load the review'));
+        assert.equal(await tab.locator('#progress-note').innerText(), 'Could not load the review: The decisions file is not readable');
+        stateError = '';
+        // The CLI is gone: the review has ended.
+        server.close();
+        sockets.forEach((socket) => socket.destroy());
+        await tab.getByText('The review has ended').first().waitFor({ timeout: 5000 });
+      } finally {
+        await tab.close();
+        server.close();
+        sockets.forEach((socket) => socket.destroy());
+      }
+    });
+
+    it('shows the report while the wordmark font is still on its way', async () => {
+      const slow = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      await slow.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, () => {}); // never answers
+      await slow.goto(`file://${file}`, { waitUntil: 'commit' });
+      await slow.locator('.row').first().waitFor({ timeout: 1000 });
+      assert.equal(await slow.locator('#story-title').innerText(), 'UI / Button › Primary');
+      await slow.close();
+    });
+
+    it('shows the keyboard shortcuts with ?, and holds the page keys while it is open', async () => {
+      await page.goto(`file://${file}#button--primary__dark`);
+      await page.reload();
+      await page.keyboard.press('?');
+      const sheet = page.locator('#shortcuts');
+      await sheet.waitFor();
+      assert.equal(await sheet.getByRole('heading', { name: 'Keyboard shortcuts' }).count(), 1);
+      const labels = await sheet.locator('dt').allInnerTexts();
+      for (const label of ['Show the keyboard shortcuts', 'Next story', 'Previous story', 'Find a story']) {
+        assert.ok(labels.includes(label), label);
+      }
+      assert.ok(!labels.includes('Reject the story'), 'a review key, not in a file');
+      await page.keyboard.press('j'); // the sheet has the keyboard
+      assert.equal(await text('#position'), '1 of 7');
+      await page.keyboard.press('Escape');
+      await sheet.waitFor({ state: 'hidden' });
+      await page.keyboard.press('j');
+      assert.equal(await text('#position'), '2 of 7');
     });
 
     it('logs no errors', () => {

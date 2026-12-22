@@ -73,6 +73,11 @@ export type ReportItem = {
   ratio?: number;
   sizeChanged?: boolean;
   images?: DiffImages;
+  /**
+   * What a changed story looks like: a hash of its key and of its head screenshot's bytes (16 hex
+   * digits). An approval covers this look only.
+   */
+  look?: string;
   a11y?: A11yResults & {
     /** Ids of the violated rules with an element (rule + target) that the base did not have. */
     newViolations: string[];

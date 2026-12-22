@@ -8,7 +8,7 @@
 // "approved": the CLI's server keeps the decisions (features/review/api/reviewClient.ts), a story
 // is decided as a whole in all its themes, and `review` holds the state of that conversation.
 import { createStore } from '../lib/createStore.ts';
-import { getStored, getStoredSet, setStored } from '../lib/storage.ts';
+import { getStored, getStoredKey, getStoredSet, setStored, updateStoredSet } from '../lib/storage.ts';
 import {
   STATUSES,
   createModel,
@@ -16,6 +16,7 @@ import {
   getIssueCount,
   getStoryId,
   getStoryLooks,
+  getStoryStatus,
   getToReview,
   getVariants,
   getWorst,
@@ -140,9 +141,46 @@ let model: Model = createModel({
 });
 export const getModel = (): Model => model;
 
+const getFolderPaths = (path: readonly string[]): string[] => path.map((_, n) => path.slice(0, n + 1).join('/'));
+
+/** A short, stable name for a text (FNV-1a). */
+const hashText = (text: string): string => {
+  let hash = 0x811c9dc5;
+  for (const char of text) hash = Math.imul(hash ^ (char.codePointAt(0) ?? 0), 0x01000193) >>> 0;
+  return hash.toString(36);
+};
+/** What the reports of one Storybook share, whatever they changed: its repository (from the pull request's
+ *  link), or else its top-level folders. */
+const getReportName = (report: Model): string => {
+  const repo = /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\//.exec(report.meta.prUrl)?.[1];
+  if (repo) return repo;
+  const tops = new Set([...report.browsable, ...report.textOnly].map((item) => getFolders(item.title)[0]));
+  return hashText([...tops].sort().join('\n'));
+};
+/** The collapsed folders are kept per Storybook (every report opened from disk shares the page's storage). */
+let collapsedKey = 'collapsed';
+const KEPT_COLLAPSED = 500;
+const readCollapsed = (): Set<string> => {
+  if (getStored(collapsedKey) !== null) return getStoredSet(collapsedKey);
+  // NOTE: reports before this kept one list for all: this one takes its own folders from it.
+  const own = new Set(model.browsable.flatMap((item) => getFolderPaths(getFolders(item.title))));
+  return new Set([...getStoredSet('collapsed')].filter((path) => own.has(path)));
+};
+
+/** The link's story and mode, as written in it. A link cut short (#story%) is read as it is. */
+const decodeHash = (hash: string): string => {
+  const text = hash.replace(/^#/, '');
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+};
+
 /** Read the report and the reader's saved settings, and open the story in the link (or the first). */
 export const initViewer = (data: ReportData, hash: string): void => {
   model = createModel(data);
+  collapsedKey = `collapsed:${getReportName(model)}`;
   const isReview = !!model.meta.review;
   set({
     ...createInitialState(),
@@ -150,17 +188,37 @@ export const initViewer = (data: ReportData, hash: string): void => {
     isA11yOpen: getStored('a11y') === '1',
     isDiffOn: getStored('diff') !== '0',
     isLiveOn: !!model.meta.live && getStored('live') !== '0',
-    collapsed: getStoredSet('collapsed'),
+    collapsed: readCollapsed(),
     viewed: isReview ? new Set() : getStoredSet('viewed'),
     review: isReview ? { rejected: {}, changedSince: new Set(), ended: null, error: '' } : null,
   });
-  const [hashKey = '', hashAsked = ''] = decodeURIComponent(hash.replace(/^#/, '')).split(':');
-  const hashMode = OLD_MODES[hashAsked] ?? hashAsked;
-  const start = model.byKey.get(hashKey) ?? model.browsable[0];
-  if (start?.status === 'changed' && isCompareMode(hashMode)) set({ mode: hashMode });
+  const link = readLink(hash);
+  // NOTE: with no link, the first story, in the theme the reader last looked at when it has one.
+  const first = model.browsable[0];
+  const start = link.item ?? (first && getVariants(model, first).find((v) => v.theme === get().theme)) ?? first;
+  if (start?.status === 'changed' && link.mode) set({ mode: link.mode });
   // NOTE: the old Differences view.
-  if (hashAsked === 'diff') set({ isDiffOn: true });
+  if (link.isOldDiff) set({ isDiffOn: true });
   openCapture(start?.key ?? null);
+};
+
+/** What a link asks for: its story, and the compare mode when it says one. */
+const readLink = (hash: string): { item: Item | null; mode: CompareMode | null; isOldDiff: boolean } => {
+  const [key = '', asked = ''] = decodeHash(hash).split(':');
+  const mode = OLD_MODES[asked] ?? asked;
+  return { item: model.byKey.get(key) ?? null, mode: isCompareMode(mode) ? mode : null, isOldDiff: asked === 'diff' };
+};
+
+/** A link pasted into the open report (the hash changed): open its story, in its mode, unless it is open already.
+ *  A story the filters hide shows them all again. */
+export const followLink = (hash: string): void => {
+  const { item, mode } = readLink(hash);
+  if (!item) return;
+  if (item.key !== get().key) {
+    if (!getShown().some((shown) => shown.key === item.key)) resetFilters();
+    openCapture(item.key);
+  }
+  if (item.status === 'changed') setMode(mode ?? '2up');
 };
 
 // ---- what is on screen -----------------------------------------------------------------------
@@ -168,8 +226,13 @@ export const initViewer = (data: ReportData, hash: string): void => {
 export const getCurrent = (state: ViewerState = get()): Item | null => (state.key ? (model.byKey.get(state.key) ?? null) : null);
 const isMatch = (state: ViewerState, item: Item): boolean =>
   !state.query || `${formatStoryName(item)} ${item.theme}`.toLowerCase().includes(state.query);
+/** A result's filter shows the stories of that result (their worst theme's), each in a theme with that result. */
 const isInFilter = (state: ViewerState, item: Item): boolean =>
-  state.filter === 'all' ? true : state.filter === 'a11y' ? getIssueCount(item) > 0 : item.status === state.filter;
+  state.filter === 'all'
+    ? true
+    : state.filter === 'a11y'
+      ? getIssueCount(item) > 0
+      : item.status === state.filter && getStoryStatus(model, item) === state.filter;
 const isPassing = (state: ViewerState, item: Item): boolean => isInFilter(state, item) && isMatch(state, item);
 
 /** One capture per story that passes the filter and the search: the open one, else the one in the current theme, else the first. */
@@ -184,7 +247,9 @@ export const getShown = (state: ViewerState = get()): Item[] => {
 };
 /** The text-only unchanged stories the list shows under the tree. */
 export const getTextOnlyShown = (state: ViewerState): Item[] =>
-  state.filter === 'all' || state.filter === 'unchanged' ? model.textOnly.filter((item) => isMatch(state, item)) : [];
+  state.filter === 'all' || state.filter === 'unchanged'
+    ? model.textOnly.filter((item) => isMatch(state, item) && isInFilter(state, item))
+    : [];
 
 export const isViewed = (state: ViewerState, item: Item): boolean => !!item.look && state.viewed.has(item.look);
 export const isRejected = (state: ViewerState, item: Item): boolean =>
@@ -263,13 +328,17 @@ export const isDiffShown = (state: ViewerState, item: Item | null): boolean => h
 
 // ---- opening stories -----------------------------------------------------------------------------
 
-const getFolderPaths = (path: readonly string[]): string[] => path.map((_, n) => path.slice(0, n + 1).join('/'));
-
 const setCollapsedPaths = (paths: readonly string[], isCollapsedNow: boolean): void => {
-  const collapsed = new Set(get().collapsed);
-  paths.forEach((path) => (isCollapsedNow ? collapsed.add(path) : collapsed.delete(path)));
-  setStored('collapsed', JSON.stringify([...collapsed]));
-  set({ collapsed });
+  const { list } = updateStoredSet(collapsedKey, {
+    fallback: get().collapsed,
+    keep: KEPT_COLLAPSED,
+    update: (collapsed) => {
+      // NOTE: newest last, so that the oldest drop off the front.
+      paths.forEach((path) => collapsed.delete(path));
+      if (isCollapsedNow) paths.forEach((path) => collapsed.add(path));
+    },
+  });
+  set({ collapsed: list });
 };
 
 /** Show a capture. The view goes back to its base (Fit or 100%) and the accessibility outlines start over. */
@@ -284,16 +353,29 @@ const showCapture = (key: string | null): void => {
   set({ key, mode, theme, isListOpen: false, openCount: state.openCount + 1 });
 };
 
-/** Open a capture chosen in the list: its row is already in view. */
-export const selectFromList = (key: string): void => showCapture(key);
+/** While a search is on: the story open when it began, and the last one it opened itself (as the open one left
+ *  the matches). Cleared, the search goes back to the first, unless the reader chose another one meanwhile. */
+let searchFrom: { key: string | null; opened: string | null } | null = null;
+
+/** Open a capture chosen in the list: its row is already in view. Chosen in a search, it stays open after it. */
+export const selectFromList = (key: string): void => {
+  if (searchFrom) searchFrom.opened = null;
+  showCapture(key);
+};
+
+/** Scroll a capture's row into view, opening its sections first. (A search shows every section: they stay as
+ *  they are until it is cleared.) */
+const revealCapture = (key: string | null): void => {
+  const item = key ? model.byKey.get(key) : undefined;
+  const closed = item && !get().query ? getFolderPaths(getFolders(item.title)).filter((path) => get().collapsed.has(path)) : [];
+  if (closed.length) setCollapsedPaths(closed, false);
+  set({ revealCount: get().revealCount + 1 });
+};
 
 /** Open a capture from elsewhere (J and K, the command menu, a link): its section opens and its row scrolls into view. */
 const openCapture = (key: string | null): void => {
-  const item = key ? model.byKey.get(key) : undefined;
-  const closed = item ? getFolderPaths(getFolders(item.title)).filter((path) => get().collapsed.has(path)) : [];
-  if (closed.length) setCollapsedPaths(closed, false);
   showCapture(key);
-  set({ revealCount: get().revealCount + 1 });
+  revealCapture(key);
 };
 
 export const stepStory = (by: number): void => {
@@ -309,10 +391,23 @@ export const setFilter = (filter: Filter): void => {
 };
 export const setFilterByName = (name: string): void => setFilter(isFilter(name) ? name : 'all');
 export const setSearch = (text: string): void => {
-  set({ search: text, query: text.trim().toLowerCase() });
-  setFilter(get().filter);
+  const query = text.trim().toLowerCase();
+  const { key: keyBefore, query: queryBefore } = get();
+  if (query && !queryBefore) searchFrom = { key: keyBefore, opened: keyBefore };
+  set({ search: text, query });
+  if (query) {
+    setFilter(get().filter);
+    if (searchFrom && get().key !== keyBefore) searchFrom.opened = get().key;
+    return;
+  }
+  const back = searchFrom && (!keyBefore || keyBefore === searchFrom.opened) ? searchFrom.key : keyBefore;
+  searchFrom = null;
+  if (!back || !getShown().some((item) => item.key === back)) setFilter(get().filter);
+  else if (back === keyBefore) revealCapture(back);
+  else openCapture(back);
 };
 export const resetFilters = (): void => {
+  searchFrom = null;
   set({ search: '', query: '' });
   setFilter('all');
 };
@@ -323,9 +418,10 @@ export const openStory = (key: string): void => {
 };
 
 export const setMode = (mode: CompareMode): void => {
-  if (getCurrent()?.status !== 'changed') return;
+  // NOTE: the mode already shown keeps its view (the panes stay; going back to the base view waits for none).
+  if (getCurrent()?.status !== 'changed' || mode === get().mode) return;
   viewport.resetToBase();
-  set({ mode });
+  set({ mode, ...(MODES_WITH_BEFORE.includes(mode) ? {} : { isShowingBefore: false }) });
 };
 
 /** Show the open story in another theme. */
@@ -343,9 +439,16 @@ export const showNextTheme = (): void => {
 };
 
 export const isCollapsed = (state: ViewerState, path: string): boolean => !state.query && state.collapsed.has(path);
-export const toggleGroup = (path: string): void => setCollapsedPaths([path], !get().collapsed.has(path));
-export const expandGroup = (path: string): void => setCollapsedPaths([path], false);
-export const collapseGroup = (path: string): void => setCollapsedPaths([path], true);
+// NOTE: a search shows every section open: a section toggled then would change nothing to see, and be kept.
+export const toggleGroup = (path: string): void => {
+  if (!get().query) setCollapsedPaths([path], !get().collapsed.has(path));
+};
+export const expandGroup = (path: string): void => {
+  if (!get().query) setCollapsedPaths([path], false);
+};
+export const collapseGroup = (path: string): void => {
+  if (!get().query) setCollapsedPaths([path], true);
+};
 
 /** Scroll the list to the first story filed under a folder path (the crumbs of the title). */
 export const revealFolder = (path: readonly string[]): void => {
@@ -363,9 +466,17 @@ export const revealFolder = (path: readonly string[]): void => {
 
 // ---- marks and decisions --------------------------------------------------------------------------
 
-const saveViewed = (viewed: ReadonlySet<string>): void => {
-  // NOTE: newest last; old reports' marks drop off the front.
-  set({ viewed, canKeepViewed: setStored('viewed', JSON.stringify([...viewed].slice(-3000))) });
+/** Change the viewed marks; newest last, so that old reports' marks drop off the front. */
+const updateViewed = (update: (viewed: Set<string>) => void): void => {
+  const { list, isSaved } = updateStoredSet('viewed', { fallback: get().viewed, keep: 3000, update });
+  set({ viewed: list, canKeepViewed: isSaved });
+};
+
+/** Another tab changed what this one shows from storage: the viewed marks (in a file) or the collapsed sections. */
+export const syncFromStorage = (event: StorageEvent): void => {
+  const key = getStoredKey(event);
+  if (key === 'viewed' && !get().review) set({ viewed: getStoredSet('viewed') });
+  if (key === collapsedKey) set({ collapsed: getStoredSet(collapsedKey) });
 };
 
 type ReviewSender = (endpoint: string, body?: object) => void;
@@ -395,11 +506,12 @@ const setViewed = (item: Item | null, isOn: boolean): void => {
     if (isOn && isOpenStory(item)) goToNextUndecided();
     return;
   }
-  if (!item.look) return;
-  const viewed = new Set(get().viewed);
-  viewed.delete(item.look);
-  if (isOn) viewed.add(item.look);
-  saveViewed(viewed);
+  const { look } = item;
+  if (!look) return;
+  updateViewed((viewed) => {
+    viewed.delete(look);
+    if (isOn) viewed.add(look);
+  });
 };
 /** V: approve the open story or withdraw its approval (in a review); mark the capture on screen (in a file). */
 export const toggleViewed = (): void => {
@@ -408,8 +520,7 @@ export const toggleViewed = (): void => {
   setViewed(item, state.review ? getStoryState(state, item) !== 'approved' : !(item && isViewed(state, item)));
 };
 export const clearViewed = (): void => {
-  const looks = new Set(model.visual.map((item) => item.look));
-  saveViewed(new Set([...get().viewed].filter((look) => !looks.has(look))));
+  updateViewed((viewed) => model.visual.forEach((item) => item.look && viewed.delete(item.look)));
 };
 
 const sortByTheme = (items: readonly Item[]): Item[] =>
@@ -509,7 +620,14 @@ export const setLive = (isOn: boolean): void => {
 };
 export const toggleSidebar = (): void => set({ isSidebarHidden: !get().isSidebarHidden });
 export const setListOpen = (isOpen: boolean): void => set({ isListOpen: isOpen });
-export const setShowingBefore = (isShowing: boolean): void => set({ isShowingBefore: isShowing });
+/** The modes that show the old version while B is held (2 up shows it beside the new one already). */
+const MODES_WITH_BEFORE: readonly Mode[] = ['1up', 'swipe', 'overlay'];
+export const hasBeforeToShow = (state: ViewerState): boolean => !!getCurrent(state) && MODES_WITH_BEFORE.includes(state.mode);
+/** B held, or the button under the stage: the old version in place of the new one. */
+export const showBefore = (): void => {
+  if (hasBeforeToShow(get())) set({ isShowingBefore: true });
+};
+export const hideBefore = (): void => set({ isShowingBefore: false });
 export const setOpacity = (opacity: number): void => set({ opacity });
 
 // ---- dialogs and menus ------------------------------------------------------------------------------

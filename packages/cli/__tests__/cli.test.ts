@@ -1,12 +1,14 @@
 // The storydiff CLI end to end, on a git repository with the fixture Storybook (base on main,
 // the changes uncommitted on a feature branch), and the npm package it is published as.
 //
-//   npm test        (needs Chromium: npx playwright install chromium)
+//   pnpm --filter storydiff-cli test
+//   (needs Chromium: cd packages/cli && pnpm exec playwright install chromium)
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
-import type { Report } from '../src/lib.ts';
+import { readJson, type Report } from '../src/lib.ts';
 import { BASE, HEAD, fixtureRepo, gitIn, ok, root, run, script, tempDir, withBuildLock, type Result } from './helpers.ts';
 
 const tmp = tempDir('storydiff-cli-');
@@ -45,6 +47,40 @@ describe('storydiff CLI', () => {
     assert.ok(r.stdout.includes(SUMMARY), r.stdout);
   });
 
+  it('takes the base screenshots again when what they depend on changed', () => {
+    const reused = (r: Result): boolean => /Reusing the cached screenshots/.test(r.stdout);
+    assert.ok(reused(ok(cli('main'))));
+    // Another set of skipped stories, a11y off, another build command: each has screenshots of its own.
+    assert.ok(!reused(ok(cli('main', '--ignore-story-names', 'Nothing'))));
+    assert.ok(reused(ok(cli('main', '--ignore-story-names', 'Nothing'))));
+    assert.ok(!reused(ok(cli('main', '--no-a11y'))));
+    assert.ok(!reused(ok(script('cli.ts', ['main', '--build-command', 'node ./build.ts', '--no-open'], app))));
+    assert.ok(!reused(ok(cli('main'))));
+    assert.ok(reused(ok(cli('main'))));
+    // A cache without its cache.json (one from an older version, or a copy that was interrupted) is not used.
+    const cache = path.join(app, '.storydiff', 'cache');
+    const [dir] = fs.readdirSync(cache).filter((d) => fs.existsSync(path.join(cache, d, 'cache.json')));
+    const { inputs } = readJson<{ inputs: Record<string, unknown> }>(path.join(cache, dir, 'cache.json'));
+    assert.deepEqual(Object.keys(inputs), [
+      'base',
+      'folder',
+      'buildCommand',
+      'staticDir',
+      'themes',
+      'ignoreStoryNames',
+      'a11y',
+      'baseInstall',
+      'storydiff',
+      'playwright',
+    ]);
+    assert.equal(inputs.folder, 'apps/web/');
+    fs.rmSync(path.join(cache, dir, 'cache.json'));
+    const r = ok(cli('main'));
+    assert.ok(!reused(r));
+    assert.ok(r.stdout.includes(SUMMARY), r.stdout);
+    assert.ok(!fs.readdirSync(cache).some((d) => d.endsWith('.partial')));
+  });
+
   it('compares with the fork point of the branch, not its tip', () => {
     // main moves on after the feature branch forked off; the report must not change.
     git('stash', '-q');
@@ -72,6 +108,54 @@ describe('storydiff CLI', () => {
     }
   });
 
+  it('prints the result as one JSON object, and nothing else, on stdout with --json', () => {
+    const r = ok(cli('main', '--json'));
+    const lines = r.stdout.trim().split('\n');
+    assert.equal(lines.length, 1, r.stdout);
+    assert.ok(r.stderr.includes(SUMMARY), 'the progress goes to stderr');
+    const json: Record<string, unknown> & {
+      totals: unknown;
+      changes: { key: string; status: string; images: Record<string, string | undefined> }[];
+      errors: unknown[];
+      a11y: {
+        stories: number;
+        violations: number;
+        new: number;
+        issues: { key: string; rule: string; isNew: boolean; targets: string[] }[];
+      };
+      review: { result: string };
+    } = JSON.parse(lines[0]);
+    for (const name of ['version', 'platform', 'base', 'report', 'reportJson', 'totals', 'changes', 'errors', 'a11y', 'review'])
+      assert.ok(name in json, name);
+    assert.equal(json.version, 1);
+    assert.equal(json.platform, 'web');
+    assert.match(String(json.base), /^main@[0-9a-f]{40}$/);
+    assert.ok(fs.existsSync(String(json.report)) && String(json.report).endsWith('storydiff-report.html'));
+    assert.ok(fs.existsSync(String(json.reportJson)));
+    assert.deepEqual(json.totals, { changed: 5, added: 2, removed: 2, unchanged: 5 });
+    assert.deepEqual(json.errors, []);
+    // Every story that is not unchanged, with absolute paths to its images.
+    assert.equal(json.changes.length, 9);
+    const primary = json.changes.find((c) => c.key === 'button--primary__light')!;
+    assert.deepEqual(Object.keys(primary), ['key', 'title', 'name', 'theme', 'status', 'diffPixels', 'ratio', 'images']);
+    assert.equal(primary.status, 'changed');
+    for (const which of ['before', 'after', 'diff']) assert.ok(fs.existsSync(primary.images[which]!), which);
+    assert.deepEqual(
+      [json.a11y.stories, json.a11y.violations, json.a11y.new, json.a11y.issues.length],
+      [6, 6, 4, 8], // the issues list the removed story's too
+    );
+    assert.deepEqual(
+      json.a11y.issues.find((i) => i.key === 'card--default__light'),
+      {
+        ...json.a11y.issues.find((i) => i.key === 'card--default__light'),
+        rule: 'image-alt',
+        isNew: true,
+        targets: ['#a11y-img'],
+      },
+    );
+    assert.equal(json.review.result, 'not-run');
+  });
+
   it('rejects an unknown branch', () => {
     const r = cli('no-such-branch');
     assert.equal(r.status, 1);
@@ -81,6 +165,182 @@ describe('storydiff CLI', () => {
   it('prints help', () => {
     assert.match(ok(cli('--help')).stdout, /Usage: storydiff \[branch\] \[options\]/);
   });
+
+  it('accepts every option that --help lists', () => {
+    const help = ok(cli('--help')).stdout;
+    const options = [...help.matchAll(/^ {2}--([a-z][a-z0-9-]*)( <[^>]+>)?/gm)].flatMap(([, name, value]) =>
+      value ? [`--${name}`, '1'] : [`--${name}`],
+    );
+    assert.ok(options.length > 20, options.join(' '));
+    // Options are all read before --help is acted on: an unknown one would stop with an error.
+    assert.match(ok(cli('--help', ...options)).stdout, /Usage: storydiff/);
+  });
+
+  it('rejects a --min-diff-pixels or --threshold that is not a number in range, before building anything', () => {
+    for (const [flag, value, message] of [
+      ['--min-diff-pixels', '1.5', '--min-diff-pixels must be a whole number of pixels, 0 or more (got "1.5")'],
+      ['--min-diff-pixels', 'many', '--min-diff-pixels must be a whole number of pixels, 0 or more (got "many")'],
+      ['--threshold', '2', '--threshold must be a number from 0 to 1 (got "2")'],
+      ['--threshold', 'x', '--threshold must be a number from 0 to 1 (got "x")'],
+    ] as const) {
+      const r = cli(flag, value);
+      assert.equal(r.status, 1, `${flag} ${value}`);
+      assert.ok(r.stderr.includes(message), r.stderr);
+      assert.doesNotMatch(r.stdout, /Building Storybook/);
+    }
+  });
+
+  it('rejects a theme name that cannot go into a file name or report key', () => {
+    const r = cli('--themes', 'light,high contrast');
+    assert.equal(r.status, 1);
+    assert.ok(r.stderr.includes('--themes: theme "high contrast" cannot be used'), r.stderr);
+    assert.ok(r.stderr.includes('(for example high-contrast)'), r.stderr);
+    assert.doesNotMatch(r.stdout, /Building Storybook/);
+  });
+
+  it('rejects an unknown option instead of taking the next argument as its value', () => {
+    for (const [given, near] of [
+      [['--treshold', '0.2'], '--threshold'],
+      [['--no-opn', 'main'], '--no-open'],
+      [['--min-diff=5'], '--min-diff-pixels'],
+      [['--frobnicate'], undefined],
+      [['-x'], undefined],
+    ] as const) {
+      const r = cli(...given);
+      assert.equal(r.status, 1, given.join(' '));
+      assert.ok(r.stderr.includes(`unknown option ${given[0].split('=')[0]}`), r.stderr);
+      if (near) assert.ok(r.stderr.includes(`did you mean ${near}?`), r.stderr);
+      else assert.doesNotMatch(r.stderr, /did you mean/);
+    }
+  });
+});
+
+describe('a story that cannot be captured', () => {
+  const repo = path.join(tmp, 'broken-repo');
+  const app = path.join(repo, 'apps', 'web');
+  const cli = (...args: string[]): Result => script('cli.ts', [...args, '--build-command', 'node build.ts', '--no-open'], app);
+
+  before(() => {
+    fixtureRepo(repo, app);
+    // The card cannot be captured in the working tree; nothing else changed.
+    const stories = BASE.map((s) => (s.id === 'card--default' ? { ...s, broken: true } : s));
+    fs.writeFileSync(path.join(app, 'stories.json'), JSON.stringify(stories, null, 2));
+  });
+
+  it('is reported as not captured, not as removed, and fails --fail-on-changes', () => {
+    const r = cli('HEAD', '--fail-on-changes', '--json');
+    assert.equal(r.status, 1, r.stderr);
+    assert.ok(r.stderr.includes('0 changed · 0 added · 0 removed · 10 unchanged · 2 not captured'), r.stderr);
+    assert.match(r.stderr, /✗ UI\/Card › Default \[light\], in your working tree: .*Content Security Policy/);
+    const json: { totals: unknown; errors: { key: string; side: string; error: string }[] } = JSON.parse(r.stdout);
+    assert.deepEqual(json.totals, { changed: 0, added: 0, removed: 0, unchanged: 10 });
+    assert.deepEqual(
+      json.errors.map((e) => [e.key, e.side]),
+      [
+        ['card--default__dark', 'head'],
+        ['card--default__light', 'head'],
+      ],
+    );
+  });
+
+  it('does not fail without --fail-on-changes', () => {
+    const r = ok(cli('HEAD'));
+    assert.ok(r.stdout.includes('· 2 not captured'), r.stdout);
+  });
+
+  it('is not kept in the cache when it is the base that failed', () => {
+    gitIn(repo)('commit', '-q', '-am', 'the card breaks');
+    for (let n = 0; n < 2; n++) {
+      const r = cli('HEAD', '--json');
+      assert.equal(r.status, 0, r.stderr);
+      assert.doesNotMatch(r.stderr, /Reusing the cached screenshots/);
+      assert.match(r.stderr, /are not kept for the next run/);
+      const json: { errors: { side: string }[] } = JSON.parse(r.stdout);
+      assert.deepEqual(
+        json.errors.map((e) => e.side),
+        ['both', 'both'],
+      );
+    }
+  });
+});
+
+describe('stopped while it builds the base', () => {
+  const repo = path.join(tmp, 'signal-repo');
+  const app = path.join(repo, 'apps', 'web');
+  const isolated = path.join(tmp, 'signal-tmp'); // the CLI's os.tmpdir(), where the base checkout goes
+  const git = gitIn(repo);
+
+  before(() => {
+    fixtureRepo(repo, app);
+    // Builds the working tree at once; in the base checkout, writes its pid and waits until it is stopped.
+    fs.writeFileSync(
+      path.join(app, 'slow-build.ts'),
+      `import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
+if (process.cwd().includes('storydiff-base-')) {
+  fs.writeFileSync(process.env.SLOW_BUILD_PID, String(process.pid));
+  setInterval(() => {}, 1000);
+} else execFileSync(process.execPath, ['build.ts'], { stdio: 'inherit' });
+`,
+    );
+    git('add', '-A');
+    git('commit', '-q', '-m', 'a slow build');
+    fs.mkdirSync(isolated);
+  });
+
+  for (const [signal, code] of [
+    ['SIGINT', 130],
+    ['SIGTERM', 143],
+  ] as const) {
+    it(`removes the base checkout and its worktree on ${signal}, and exits ${code}`, async () => {
+      const pidFile = path.join(tmp, `slow-build-${signal}.pid`);
+      const child = spawn(
+        process.execPath,
+        [path.join(root, 'src', 'cli.ts'), 'HEAD', '--build-command', 'node slow-build.ts', '--no-open', '--no-cache'],
+        {
+          cwd: app,
+          env: { ...process.env, NODE_OPTIONS: '--disable-warning=ExperimentalWarning', TMPDIR: isolated, SLOW_BUILD_PID: pidFile },
+        },
+      );
+      let output = '';
+      child.stdout.on('data', (c: Buffer) => (output += c));
+      child.stderr.on('data', (c: Buffer) => (output += c));
+      const exited = new Promise<number | null>((resolve) => child.on('close', resolve));
+      const deadline = Date.now() + 120_000;
+      while (!fs.existsSync(pidFile) || !fs.readFileSync(pidFile, 'utf8')) {
+        if (Date.now() > deadline || child.exitCode !== null) {
+          child.kill('SIGKILL');
+          assert.fail(`the base build never started\n${output}`);
+        }
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      assert.equal(fs.readdirSync(isolated).filter((d) => d.startsWith('storydiff-base-')).length, 1);
+      assert.equal(git('worktree', 'list').stdout.trim().split('\n').length, 2);
+
+      const buildPid = Number(fs.readFileSync(pidFile, 'utf8'));
+      child.kill(signal); // storydiff alone, as `kill` does: it must stop its build itself
+      // A build left running would hold the output open, and the CLI would never be seen to close.
+      const timer = setTimeout(() => {
+        for (const pid of [child.pid!, buildPid]) {
+          try {
+            process.kill(pid, 'SIGKILL');
+          } catch {
+            // gone already
+          }
+        }
+      }, 30_000);
+      const status = await exited;
+      clearTimeout(timer);
+      assert.equal(status, code, output);
+      assert.ok(output.includes(`stopped (${signal})`), output);
+      assert.deepEqual(
+        fs.readdirSync(isolated).filter((d) => d.startsWith('storydiff-base-')),
+        [],
+      );
+      assert.equal(git('worktree', 'list').stdout.trim().split('\n').length, 1);
+      assert.throws(() => process.kill(buildPid, 0), /ESRCH/, 'the base build is still running');
+    });
+  }
 });
 
 describe('npm package', () => {

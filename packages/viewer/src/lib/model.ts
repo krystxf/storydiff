@@ -82,14 +82,29 @@ export type Model = {
   reviewStories: readonly Item[];
   byKey: ReadonlyMap<string, Item>;
   variants: ReadonlyMap<string, readonly Item[]>;
+  /** Each story's result: the worst of its themes' (changed before added, removed, unchanged). */
+  storyStatus: ReadonlyMap<string, DiffStatus>;
+  /** The stories (not the captures: a story is captured once per theme) by result. */
   count: Readonly<Record<DiffStatus, number>>;
+  /** All the stories, the text-only ones too. */
+  storyCount: number;
 };
 
 const groupVariants = (browsable: readonly Item[]): Map<string, Item[]> =>
   browsable.reduce((map, item) => map.set(getStoryId(item), [...(map.get(getStoryId(item)) ?? []), item]), new Map<string, Item[]>());
 
+/** How many stories the captures are of. */
+export const countStoriesOf = (items: readonly Item[]): number => new Set(items.map(getStoryId)).size;
+
+const getStoryStatuses = (items: readonly Item[]): Map<string, DiffStatus> =>
+  items.reduce((map, item) => {
+    const known = map.get(getStoryId(item));
+    return known && getStatusRank(known) <= getStatusRank(item.status) ? map : map.set(getStoryId(item), item.status);
+  }, new Map<string, DiffStatus>());
+
 export const createModel = (data: ReportData): Model => {
   const { items } = data;
+  const storyStatus = getStoryStatuses(items);
   const visual = items.filter((item) => item.status !== 'unchanged').sort((a, b) => getStatusRank(a.status) - getStatusRank(b.status));
   const unchanged = items.filter((item) => item.status === 'unchanged');
   const browsable = flattenTree(createTree([...visual, ...unchanged.filter(isBrowsable)]));
@@ -107,13 +122,17 @@ export const createModel = (data: ReportData): Model => {
     reviewStories: [...new Map(visual.map((item) => [getStoryId(item), item])).values()],
     byKey: new Map(browsable.map((item) => [item.key, item])),
     variants: groupVariants(browsable),
-    count: Object.fromEntries(STATUSES.map((status) => [status, items.filter((item) => item.status === status).length])) as Record<
+    storyStatus,
+    count: Object.fromEntries(STATUSES.map((status) => [status, [...storyStatus.values()].filter((s) => s === status).length])) as Record<
       DiffStatus,
       number
     >,
+    storyCount: storyStatus.size,
   };
 };
 
+/** A story's result, the worst of its themes'. */
+export const getStoryStatus = (model: Model, item: Item): DiffStatus => model.storyStatus.get(getStoryId(item)) ?? item.status;
 /** A story's captures, one per theme. */
 export const getVariants = (model: Model, item: Item): readonly Item[] => model.variants.get(getStoryId(item)) ?? [item];
 /** The capture with the most to look at: changed before added, removed, unchanged. */

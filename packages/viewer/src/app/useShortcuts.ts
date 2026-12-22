@@ -1,10 +1,11 @@
 // The page's keyboard shortcuts: one handler, driven by the registry (lib/shortcuts.ts).
 // While a dialog or a menu is open, or the review is over, the page's own keys wait (⌘K excepted).
-// A key a component handled itself is left alone (lib/keyEvents.ts).
+// A key a component handled itself is left alone (lib/keyEvents.ts). A key held down repeats
+// only what can go on (the next story, the zoom): held, the others act once.
 import { useEffect } from 'react';
 import { isKeyConsumed, isKeyUsed, isTyping } from '../lib/keyEvents.ts';
-import { matchShortcut } from '../lib/shortcuts.ts';
-import { getModel, isOverlayOpen, isReviewOver, setListOpen, setShowingBefore, toggleSidebar, viewerStore } from '../stores/viewer.ts';
+import { matchShortcut, type ShortcutId } from '../lib/shortcuts.ts';
+import { getModel, hideBefore, isOverlayOpen, isReviewOver, setListOpen, toggleSidebar, viewerStore } from '../stores/viewer.ts';
 import { viewport } from '../stores/viewport.ts';
 import { SHORTCUT_ACTIONS, isGlobalShortcut } from './shortcutActions.ts';
 
@@ -16,18 +17,37 @@ const handleEscape = (target: EventTarget | null): void => {
   else if (state.isSidebarHidden) toggleSidebar();
 };
 
+/** What Space presses or toggles when it has the focus: Space is then its, not the stage's. */
+const SPACE_CONTROLS =
+  'button, a, summary, select, [role="slider"], [role="treeitem"], [role="checkbox"], [role="radio"], [role="switch"], [role="option"], [role="tab"], [role="menuitem"]';
+
 /** Space held over a rendered story lets the pointer drag it (the frames take the pointer otherwise). */
 const isSpaceForStage = (event: KeyboardEvent): boolean =>
-  event.key === ' ' &&
-  viewport.isRendered() &&
-  !(event.target instanceof Element && event.target.closest('button, a, [role="slider"], [role="treeitem"]'));
+  event.key === ' ' && viewport.isRendered() && !(event.target instanceof Element && event.target.closest(SPACE_CONTROLS));
+
+/** What a key held down does again and again; any other shortcut acts once. */
+const REPEATING: ReadonlySet<ShortcutId> = new Set(['next', 'prev', 'nextOpen', 'zoomIn', 'zoomOut']);
+/** A key, the same whatever Shift makes of it (the ? of / comes up as /). */
+const getKeyId = (event: KeyboardEvent): string => event.code || event.key.toLowerCase();
 
 export const useShortcuts = (): void => {
   useEffect(() => {
     // NOTE: whether a dialog or menu was open when the key went down, before Radix closes it on Escape.
     let wasOverlayOpen = false;
-    const handleCapture = (): void => {
+    // The keys down whose shortcut ran once: what they repeat is no one's (not the field or the dialog
+    // the shortcut opened: / repeated would type into the search, R into the reason).
+    const heldKeys = new Set<string>();
+    const handleCapture = (event: KeyboardEvent): void => {
+      if (event.repeat && heldKeys.has(getKeyId(event))) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
       wasOverlayOpen = isOverlayOpen();
+    };
+    const runOnce = (event: KeyboardEvent, action: () => void): void => {
+      heldKeys.add(getKeyId(event));
+      action();
     };
 
     const handleKeyDown = (event: KeyboardEvent): void => {
@@ -37,7 +57,7 @@ export const useShortcuts = (): void => {
       if (id === 'palette') {
         event.preventDefault();
         // NOTE: not over another dialog: one at a time.
-        if (state.isPaletteOpen || !isOverlayOpen(state)) SHORTCUT_ACTIONS.palette();
+        if (state.isPaletteOpen || !isOverlayOpen(state)) runOnce(event, SHORTCUT_ACTIONS.palette);
         return;
       }
       if (
@@ -62,21 +82,32 @@ export const useShortcuts = (): void => {
       }
       if (!id || !isGlobalShortcut(id)) return;
       event.preventDefault();
-      SHORTCUT_ACTIONS[id]();
+      if (REPEATING.has(id)) SHORTCUT_ACTIONS[id]();
+      else if (!event.repeat) runOnce(event, SHORTCUT_ACTIONS[id]);
     };
 
+    const handleKeyUpCapture = (event: KeyboardEvent): void => {
+      heldKeys.delete(getKeyId(event));
+    };
     const handleKeyUp = (event: KeyboardEvent): void => {
-      if (event.key.toLowerCase() === 'b') setShowingBefore(false);
+      if (event.key.toLowerCase() === 'b') hideBefore();
       if (event.key === ' ') viewport.setSpaceHeld(false);
     };
-    const handleBlur = (): void => viewport.setSpaceHeld(false);
+    // NOTE: a key let go in another window (after Alt-Tab or ⌘-Tab) never comes back up here.
+    const handleBlur = (): void => {
+      heldKeys.clear();
+      viewport.setSpaceHeld(false);
+      hideBefore();
+    };
 
     window.addEventListener('keydown', handleCapture, true);
+    window.addEventListener('keyup', handleKeyUpCapture, true);
     document.addEventListener('keydown', handleKeyDown);
     document.addEventListener('keyup', handleKeyUp);
     window.addEventListener('blur', handleBlur);
     return () => {
       window.removeEventListener('keydown', handleCapture, true);
+      window.removeEventListener('keyup', handleKeyUpCapture, true);
       document.removeEventListener('keydown', handleKeyDown);
       document.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('blur', handleBlur);

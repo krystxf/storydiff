@@ -28,17 +28,24 @@ const DialogContent = ({ className, children, onOpenAutoFocus, getReturnFocus, .
   const contentRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<Element | null>(null);
 
+  const openerTreeRef = useRef<Element | null>(null);
+
   const handleOpenAutoFocus = (event: Event): void => {
     openerRef.current = document.activeElement;
+    openerTreeRef.current = document.activeElement?.closest('[role="tree"]') ?? null;
     onOpenAutoFocus?.(event);
   };
   const returnFocus = (): void => {
     // NOTE: StrictMode's rehearsal unmounts and mounts again with the content still in the page: not a close.
     if (contentRef.current?.isConnected) return;
-    const opener = openerRef.current;
+    const [opener, tree] = [openerRef.current, openerTreeRef.current];
     openerRef.current = null;
+    openerTreeRef.current = null;
     const target = getReturnFocus ? getReturnFocus(opener) : opener;
     if (canTakeFocus(target)) target.focus();
+    // NOTE: a line of the story tree that the dialog's command filtered out: the tree's Tab stop takes the focus.
+    else if (target && target === opener && tree?.isConnected)
+      tree.querySelector<HTMLElement>('[tabindex="0"]')?.focus({ preventScroll: true });
   };
 
   return (

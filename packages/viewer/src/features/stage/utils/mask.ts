@@ -22,47 +22,74 @@ export type Mask = {
   bh: number;
 };
 
+/** How many stories keep their mask: a mask is a canvas the size of the diff image (16 MB for 1280 × 800 at
+ *  2x), so only the open story's, and the one before it to go back to, are kept. */
+const KEPT_MASKS = 2;
+/** About this many pixels are read at a time, a few milliseconds' work, so that a large diff does not hold up
+ *  the page while the story opens. */
+const CHUNK_PIXELS = 1 << 20;
+
+type Rows = { width: number; from: number; to: number; blocks: Uint8Array; bw: number };
+
+/** Turn rows [from, to) of the diff image into the mask, in place: the highlight color where a pixel changed
+ *  (fainter where it is anti-aliased) and transparent elsewhere, and mark the blocks with changes. */
+export const paintChangedRows = (d: Uint8ClampedArray, { width, from, to, blocks, bw }: Rows): void => {
+  for (let y = from, at = from * width * 4; y < to; y++) {
+    for (let x = 0; x < width; x++, at += 4) {
+      const [r, g, b] = [d[at], d[at + 1], d[at + 2]];
+      let alpha = 0;
+      if (r > 200 && g < 60 && b < 60) {
+        alpha = 255;
+        blocks[Math.floor(y / BLOCK) * bw + Math.floor(x / BLOCK)] = 1;
+      } else if (r > 200 && g > 200 && b < 60) alpha = 110;
+      d[at] = HIGHLIGHT[0];
+      d[at + 1] = HIGHLIGHT[1];
+      d[at + 2] = HIGHLIGHT[2];
+      d[at + 3] = alpha;
+    }
+  }
+};
+
+const loadImage = (src: string): Promise<HTMLImageElement | null> =>
+  new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
+const makeMask = async ({ src, w, h }: { src: string; w: number; h: number }): Promise<Mask | null> => {
+  const img = await loadImage(src);
+  if (!img) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(img, 0, 0);
+  const pixels = ctx.getImageData(0, 0, w, h);
+  const bw = Math.ceil(w / BLOCK);
+  const bh = Math.ceil(h / BLOCK);
+  const blocks = new Uint8Array(bw * bh);
+  const rows = Math.max(1, Math.floor(CHUNK_PIXELS / w));
+  for (let from = 0; from < h; from += rows) {
+    // NOTE: the page gets its turn between chunks; the result is the same as in one go.
+    if (from) await pause();
+    paintChangedRows(pixels.data, { width: w, from, to: Math.min(from + rows, h), blocks, bw });
+  }
+  ctx.putImageData(pixels, 0, 0);
+  return { canvas, blocks, bw, bh };
+};
+
+/** The latest masks asked for, oldest first. */
 const masks = new Map<string, Promise<Mask | null>>();
 /** The diff image reduced to the changed pixels: the highlight color where a pixel changed (fainter where it is
  *  anti-aliased) and transparent elsewhere, and a coarse map of where. */
 export const getMask = (item: Item): Promise<Mask | null> => {
-  let found = masks.get(item.key);
-  if (!found) {
-    const shot = item.images!.diff!;
-    found = new Promise((resolve) => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        canvas.width = shot.w;
-        canvas.height = shot.h;
-        const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-        ctx.drawImage(img, 0, 0);
-        const pixels = ctx.getImageData(0, 0, shot.w, shot.h);
-        const d = pixels.data;
-        const bw = Math.ceil(shot.w / BLOCK);
-        const blocks = new Uint8Array(bw * Math.ceil(shot.h / BLOCK));
-        for (let y = 0, at = 0; y < shot.h; y++) {
-          for (let x = 0; x < shot.w; x++, at += 4) {
-            const [r, g, b] = [d[at], d[at + 1], d[at + 2]];
-            let alpha = 0;
-            if (r > 200 && g < 60 && b < 60) {
-              alpha = 255;
-              blocks[Math.floor(y / BLOCK) * bw + Math.floor(x / BLOCK)] = 1;
-            } else if (r > 200 && g > 200 && b < 60) alpha = 110;
-            d[at] = HIGHLIGHT[0];
-            d[at + 1] = HIGHLIGHT[1];
-            d[at + 2] = HIGHLIGHT[2];
-            d[at + 3] = alpha;
-          }
-        }
-        ctx.putImageData(pixels, 0, 0);
-        resolve({ canvas, blocks, bw, bh: Math.ceil(shot.h / BLOCK) });
-      };
-      img.onerror = () => resolve(null);
-      img.src = shot.src;
-    });
-    masks.set(item.key, found);
-  }
+  const found = masks.get(item.key) ?? makeMask(item.images!.diff!);
+  masks.delete(item.key);
+  masks.set(item.key, found);
+  [...masks.keys()].slice(0, -KEPT_MASKS).forEach((key) => masks.delete(key));
   return found;
 };
 

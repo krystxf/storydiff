@@ -1,0 +1,150 @@
+// A stand-in for the GitHub REST API on a free local port: the scripts call it when
+// GITHUB_API_URL points at it. It answers the endpoints they use from memory and records every
+// request. The scripts run as child processes (run()), never with spawnSync: the fake answers from
+// this process's event loop.
+import { execFile } from 'node:child_process';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import path from 'node:path';
+import { SCRIPTS } from './helpers.ts';
+
+export type Sent = { method: string; path: string; body: unknown };
+type Answer = { status: number; body?: unknown };
+export type FakeUser = { login: string; type: 'User' | 'Bot' };
+export type FakeComment = {
+  id: number;
+  body: string;
+  html_url: string;
+  author_association: string;
+  user: FakeUser;
+  created_at: string;
+  updated_at: string;
+};
+
+const iso = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
+
+export class FakeGitHub {
+  url = '';
+  /** Every request, in order. */
+  sent: Sent[] = [];
+  /** The commit statuses set, in order. */
+  statuses: { sha: string; state: string; context: string; description: string; target_url?: string }[] = [];
+  /** The pull request's comments, oldest first. */
+  comments: FakeComment[] = [];
+  /**
+   * Who the token belongs to: the author of the comments the scripts write. GET /user answers for
+   * a user's token and refuses a bot's, as for a GitHub App installation token; GraphQL's viewer
+   * answers for both, unless `graphql` is off.
+   */
+  me: FakeUser = { login: 'github-actions[bot]', type: 'Bot' };
+  graphql = true;
+  /**
+   * What GET /repos/{repo}/collaborators/{login}/permission answers, by login: a permission
+   * (admin, write, read, none), or an HTTP status for an error. A missing login is a 404.
+   */
+  permissions: Record<string, string | number> = {};
+  /** GitHub's clock, in milliseconds: every comment written moves it on by a second. */
+  now = Date.parse('2026-06-01T12:00:00Z');
+  private nextId = 1;
+  private server = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', (chunk: Buffer) => (raw += chunk.toString()));
+    req.on('end', () => {
+      const url = new URL(req.url ?? '/', this.url);
+      const body: unknown = raw ? JSON.parse(raw) : undefined;
+      this.sent.push({ method: req.method ?? '', path: url.pathname, body });
+      const answer = this.answer(req.method ?? '', url, body);
+      res.writeHead(answer.status, { 'content-type': 'application/json', date: new Date(this.now).toUTCString() });
+      res.end(answer.body === undefined ? '' : JSON.stringify(answer.body));
+    });
+  });
+
+  async start(): Promise<this> {
+    await new Promise<void>((resolve) => this.server.listen(0, '127.0.0.1', resolve));
+    this.url = `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
+    return this;
+  }
+
+  async close(): Promise<void> {
+    await new Promise((resolve) => this.server.close(resolve));
+  }
+
+  /** Add a comment, as `user` wrote it now. */
+  comment(user: FakeUser | string, body: string, extra: Partial<FakeComment> = {}): FakeComment {
+    const author = typeof user === 'string' ? { login: user, type: 'User' as const } : user;
+    const at = iso((this.now += 1000));
+    const c: FakeComment = {
+      id: this.nextId++,
+      body,
+      html_url: `https://github.example/o/r/pull/1#issuecomment-${this.nextId}`,
+      author_association: 'MEMBER',
+      user: author,
+      created_at: at,
+      updated_at: at,
+      ...extra,
+    };
+    this.comments.push(c);
+    return c;
+  }
+
+  /** The bodies of the comments `login` wrote. */
+  bodiesBy(login = this.me.login): string[] {
+    return this.comments.filter((c) => c.user.login === login).map((c) => c.body);
+  }
+
+  private answer(method: string, url: URL, body: unknown): Answer {
+    const route = `${method} ${url.pathname}`;
+    let m: RegExpMatchArray | null;
+    if (route === 'GET /user') {
+      return this.me.type === 'User'
+        ? { status: 200, body: { login: this.me.login, type: 'User' } }
+        : { status: 403, body: { message: 'Resource not accessible by integration' } };
+    }
+    if (route === 'POST /graphql') {
+      if (!this.graphql) return { status: 502, body: { message: 'Bad Gateway' } };
+      return { status: 200, body: { data: { viewer: { login: this.me.login.replace(/\[bot\]$/, ''), __typename: this.me.type } } } };
+    }
+    if ((m = route.match(/^GET \/repos\/[^/]+\/[^/]+\/collaborators\/([^/]+)\/permission$/))) {
+      const permission = this.permissions[decodeURIComponent(m[1])] ?? 404;
+      return typeof permission === 'number'
+        ? { status: permission, body: { message: `HTTP ${permission}` } }
+        : { status: 200, body: { permission, role_name: permission, user: { login: m[1] } } };
+    }
+    if (/^GET \/repos\/[^/]+\/[^/]+\/issues\/\d+\/comments$/.test(route)) {
+      const perPage = Number(url.searchParams.get('per_page') ?? 30);
+      const page = Number(url.searchParams.get('page') ?? 1);
+      return { status: 200, body: this.comments.slice((page - 1) * perPage, page * perPage) };
+    }
+    if (/^POST \/repos\/[^/]+\/[^/]+\/issues\/\d+\/comments$/.test(route)) {
+      return { status: 201, body: this.comment(this.me, (body as { body: string }).body) };
+    }
+    if ((m = route.match(/^(PATCH|DELETE) \/repos\/[^/]+\/[^/]+\/issues\/comments\/(\d+)$/))) {
+      const c = this.comments.find((x) => x.id === Number(m![2]));
+      if (!c) return { status: 404, body: { message: 'Not Found' } };
+      if (m[1] === 'DELETE') {
+        this.comments = this.comments.filter((x) => x !== c);
+        return { status: 204 };
+      }
+      c.body = (body as { body: string }).body;
+      c.updated_at = iso((this.now += 1000));
+      return { status: 200, body: c };
+    }
+    if ((m = route.match(/^POST \/repos\/[^/]+\/[^/]+\/statuses\/(\w+)$/))) {
+      this.statuses.push({ sha: m[1], ...(body as Omit<FakeGitHub['statuses'][number], 'sha'>) });
+      return { status: 201, body: {} };
+    }
+    return { status: 404, body: { message: `Not Found: ${route}` } };
+  }
+}
+
+/** Run one of the scripts with Node, in `cwd`, with only `env` (plus PATH) set. */
+export async function run(script: string, env: Record<string, string>, opts: { cwd: string; args?: string[] }) {
+  return new Promise<{ code: number; stdout: string; stderr: string }>((resolve) => {
+    execFile(
+      process.execPath,
+      ['--disable-warning=ExperimentalWarning', path.join(SCRIPTS, script), ...(opts.args ?? [])],
+      { cwd: opts.cwd, env: { PATH: process.env.PATH ?? '', ...env }, encoding: 'utf8' },
+      (err, stdout, stderr) => resolve({ code: err ? Number(err.code ?? 1) : 0, stdout, stderr }),
+    );
+  });
+}

@@ -1,20 +1,42 @@
 // The pure half of evaluate.ts: read approvals from PR comments and render the sticky report
 // comment. No I/O and no dependencies, so it is unit-tested and runs on the approval path before
 // any npm install.
+//
+// An approval covers the look it was written for. The report comment carries a hidden record of
+// the look of each changed story (a hash of its head screenshot, from diff.ts) and of when a
+// report comment first showed that look: the time GitHub gives the comment that first carried it.
+// An approval counts for a story when it names the story and was written (or last edited) after
+// that time. A story that looks different starts over, and so does one that changes back.
+import { createHash } from 'node:crypto';
 import type { Report, ReportItem } from './lib.ts';
 import { PLATFORM_LABEL, type Flavor } from './platforms.ts';
 
-const APPROVER_ROLES = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 /** GitHub's comment limit, with headroom for the part header and footer. */
 const COMMENT_LIMIT = 65536 - 1000;
+/** At most this many lines, and characters, of approval lines to copy in the first comment. */
+const LISTED = { lines: 50, chars: 8000 };
 
 export type GhComment = {
   id: number;
   body: string;
   html_url: string;
-  author_association: string;
+  /** When the comment was last written (created or edited), by GitHub's clock. */
+  updated_at: string;
   user?: { type?: string; login?: string };
 };
+
+/**
+ * One `approve changes …` line: who wrote it, what it names (normalized with norm()) and when its
+ * comment was last written, in milliseconds.
+ */
+export type Approval = { login: string; target: string; at: number };
+
+/**
+ * Whether a permission, as GET /repos/{repo}/collaborators/{login}/permission gives it, may approve:
+ * write access or more. GitHub reports maintain as write, triage as read, and a custom role as
+ * the base role it extends.
+ */
+export const canApprove = (permission: string | undefined): boolean => permission === 'admin' || permission === 'write';
 
 /** The markers that tag the report's comments: part 1 is MARKER, later parts carry their number. */
 export type Markers = {
@@ -33,6 +55,23 @@ export function markers(flavor: Flavor): Markers {
   };
 }
 
+/** Which part of the report a comment is (1 = the main comment), or 0 if it is not one. */
+export const reportPart = (body: string | undefined, m: Markers): number =>
+  body?.startsWith(m.marker) ? 1 : Number(body?.match(m.partRe)?.[1] ?? 0);
+
+/** Logins are case-insensitive. */
+const sameLogin = (a = '', b = ''): boolean => a.toLowerCase() === b.toLowerCase();
+
+/**
+ * The report's own comments: tagged with a marker AND written by `login`, the account of the token
+ * (anyone can post a comment that starts with the marker). Part 1 first.
+ */
+export function reportComments(comments: GhComment[], m: Markers, login: string): GhComment[] {
+  return comments
+    .filter((c) => reportPart(c.body, m) > 0 && sameLogin(c.user?.login, login))
+    .sort((a, b) => reportPart(a.body, m) - reportPart(b.body, m));
+}
+
 // Normalize an approval target / story key so "UI/Button › Default", "ui/button > default" all match.
 export const norm = (s: string): string =>
   String(s)
@@ -41,32 +80,178 @@ export const norm = (s: string): string =>
     .replace(/\s+/g, ' ')
     .trim();
 
-export function parseApprovals(comments: GhComment[], m: Markers): Set<string> {
-  const set = new Set<string>();
-  for (const c of comments) {
-    if (!c.body || c.body.includes(m.marker) || m.partRe.test(c.body)) continue; // skip the bot's own comments
-    if (c.user && (c.user.type === 'Bot' || /\[bot\]$/i.test(c.user.login ?? ''))) continue; // never trust bots
-    if (!APPROVER_ROLES.has(c.author_association)) continue; // owners/members/collaborators only
-    // Ignore lines inside ``` fences so our own copy-paste instructions can never self-approve.
-    let inFence = false;
-    for (const line of c.body.split(/\r?\n/)) {
-      if (/^\s*```/.test(line)) {
-        inFence = !inFence;
-        continue;
-      }
-      if (inFence) continue;
-      const match = line.match(/^\s*approve\s+changes?\s+(.+?)\s*$/i);
-      if (match) set.add(norm(match[1]));
+/**
+ * A comment of any Storydiff report: the web action's, each native action's (storydiff-ios,
+ * storydiff-android, storydiff-rn) and the old name's. Their approval lines are instructions, never
+ * approvals, whichever action reads them: with a user token, every report's author is a person.
+ */
+const ANY_REPORT_MARKER = /<!-- (?:storydiff(?:-[a-z]+)?|visual-regression)-bot(?: part=\d+)? -->/;
+
+/**
+ * The approval targets in one comment, normalized with norm(): each line that starts with
+ * `approve changes` (or `approve change`), indented by at most three spaces, without a trailing
+ * `  # note`. Lines that GitHub does not show as text are skipped: inside a ``` or ~~~ fence, or
+ * inside an HTML comment.
+ */
+export function approvalTargets(body: string): string[] {
+  const targets: string[] = [];
+  let fence = ''; // the open fence's backticks or tildes
+  let isInComment = false;
+  for (const raw of body.split(/\r?\n/)) {
+    if (fence) {
+      // A fence closes with at least as many of the same character, and nothing else.
+      if (new RegExp(`^ {0,3}${fence[0] === '`' ? '`' : '~'}{${fence.length},}[ \\t]*$`).test(raw)) fence = '';
+      continue;
     }
+    if (isInComment) {
+      // The line that closes a comment is not an approval, even after the -->.
+      if (raw.includes('-->')) isInComment = false;
+      continue;
+    }
+    let line = raw;
+    const opening = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (opening) {
+      fence = opening[1];
+      continue;
+    }
+    line = line.replace(/<!--[\s\S]*?-->/g, '');
+    if (line.includes('<!--')) {
+      isInComment = true;
+      line = line.slice(0, line.indexOf('<!--'));
+    }
+    // A note after the name, as the README shows: `approve changes UI/Button    # every variant`.
+    // It takes two spaces or a tab before the #, so a title such as "Pages/Issue #12" stays whole.
+    line = line.replace(/(?:[ \t]{2,}|\t)#.*$/, '');
+    const match = /^ {0,3}approve\s+changes?\s+(.+?)\s*$/i.exec(line);
+    const target = match && norm(match[1]);
+    if (target) targets.push(target);
   }
-  return set;
+  return targets;
 }
 
-// Split the report into comment-sized parts; blocks are never cut in half.
-export function paginate(head: string, blocks: string[], footer: string, m: Markers, heading: string, limit = COMMENT_LIMIT): string[] {
+/**
+ * Every approval line in the comments of people: not in a bot's comment, nor in any Storydiff
+ * report. Whether its author may approve is for the caller to check (canApprove).
+ */
+export function parseApprovals(comments: GhComment[]): Approval[] {
+  return comments.flatMap((c) => {
+    if (!c.body || ANY_REPORT_MARKER.test(c.body)) return []; // a report's own instructions
+    if (!c.user?.login || c.user.type === 'Bot' || /\[bot\]$/i.test(c.user.login)) return []; // never trust bots
+    const [login, at] = [c.user.login, Date.parse(c.updated_at)];
+    return approvalTargets(c.body).map((target) => ({ login, target, at }));
+  });
+}
+
+/**
+ * A look in the hidden record: what a story looks like, and since when a report comment shows it
+ * (milliseconds), unknown until a report comment has carried it once.
+ */
+type Seen = { look: string; since?: number };
+/** The hidden record: the look of each changed story, by a hash of the story's key. */
+export type Looks = Map<string, Seen>;
+
+const storyHash = (key: string): string => createHash('sha256').update(String(key)).digest('hex').slice(0, 12);
+const LOOK = /^[0-9a-f]{16}$/;
+/** Whether the report says what a changed story looks like (reports of older versions do not). */
+export const hasLook = (i: ReportItem): boolean => typeof i.look === 'string' && LOOK.test(i.look);
+// Lines of the record: `<!-- storydiff-looks 1 <story>:<look>:<since> … -->`, where since is in
+// seconds, base 36, or `-` for "when this comment was last written". Only a whole line counts:
+// nothing from the report can start a line of the comment.
+const LOOKS_LINE = /^<!-- storydiff-looks 1 ([-0-9a-z: ]*) -->$/gm;
+const LOOKS_ENTRY = /^([0-9a-f]{12}):([0-9a-f]{16}):([0-9a-z]{1,9}|-)$/;
+/** Characters of record per line, so that a line fits in a comment with room to spare. */
+const LOOKS_CHUNK = 16000;
+
+/**
+ * The record that the report's own comments (reportComments()) carry. A story recorded twice was
+ * not recorded by this code, which writes each once: it is left out, so its look starts over.
+ */
+export function readLooks(own: GhComment[]): Looks {
+  const looks: Looks = new Map();
+  const twice = new Set<string>();
+  for (const c of own) {
+    const written = Date.parse(c.updated_at);
+    for (const [, entries] of (c.body ?? '').matchAll(LOOKS_LINE)) {
+      for (const entry of entries.split(' ')) {
+        const e = LOOKS_ENTRY.exec(entry);
+        const since = e && (e[3] === '-' ? written : parseInt(e[3], 36) * 1000);
+        if (!e || !Number.isFinite(since)) continue;
+        if (looks.has(e[1])) twice.add(e[1]);
+        looks.set(e[1], { look: e[2], since: since! });
+      }
+    }
+  }
+  for (const story of twice) looks.delete(story);
+  return looks;
+}
+
+/**
+ * The record for this report: each changed story with its look, which keeps the time it was
+ * first shown when it is the look on record, and has none yet when it is new.
+ */
+export function nextLooks(prev: Looks, items: ReportItem[]): Looks {
+  const next: Looks = new Map();
+  for (const i of items) {
+    if (i.status !== 'changed' || !hasLook(i)) continue;
+    const story = storyHash(i.key);
+    const seen = prev.get(story);
+    next.set(story, { look: i.look!, since: seen && seen.look === i.look ? seen.since : undefined });
+  }
+  return next;
+}
+
+/** The record as blocks for the comment: hidden lines of at most LOOKS_CHUNK characters. */
+export function looksBlocks(looks: Looks, chunk = LOOKS_CHUNK): string[] {
+  const lines: string[][] = [];
+  let size = Infinity;
+  for (const [story, { look, since }] of looks) {
+    const entry = `${story}:${look}:${since === undefined ? '-' : Math.floor(since / 1000).toString(36)}`;
+    if (size + entry.length + 1 > chunk) {
+      lines.push([]);
+      size = 0;
+    }
+    lines.at(-1)!.push(entry);
+    size += entry.length + 1;
+  }
+  return lines.map((entries) => `<!-- storydiff-looks 1 ${entries.join(' ')} -->\n`);
+}
+
+/** The approval lines that name a story: its component, or the story itself. */
+function naming(approvals: Approval[], i: ReportItem): Approval[] {
+  const targets = [norm(i.title), norm(`${i.title} › ${i.name}`)];
+  return approvals.filter((a) => targets.includes(a.target));
+}
+
+/**
+ * Whether a changed story is approved: an approval names it and was written after a report comment
+ * first showed its current look. The approvals must already be checked (canApprove).
+ */
+export function approvalCheck(approvals: Approval[], looks: Looks): Pick<RenderOptions, 'isApproved' | 'wasApproved'> {
+  return {
+    isApproved: (i) => {
+      const since = looks.get(storyHash(i.key))?.since;
+      return since !== undefined && naming(approvals, i).some((a) => a.at > since);
+    },
+    wasApproved: (i) => naming(approvals, i).length > 0,
+  };
+}
+
+/** What a part of the report holds: its blocks, after the head (part 1) and before the footer (the last). */
+export type Content = { head: string; blocks: string[]; footer: string };
+
+/**
+ * Split the report into comment-sized parts; blocks are never cut in half. A block too long for any
+ * comment (a story with an enormous title) is left out with a note: GitHub would refuse the comment.
+ */
+export function paginate({ head, blocks, footer }: Content, opts: { m: Markers; heading: string; limit?: number }): string[] {
+  const limit = opts.limit ?? COMMENT_LIMIT;
   const parts: string[] = [];
   let cur = head;
-  for (const b of blocks) {
+  for (const block of blocks) {
+    const b =
+      block.length <= limit
+        ? block
+        : `> ⚠️ A story's section is too long for a GitHub comment (${block.length} characters) and is left out.\n\n`;
     if (cur.length + b.length > limit) {
       parts.push(cur);
       cur = '';
@@ -78,17 +263,78 @@ export function paginate(head: string, blocks: string[], footer: string, m: Mark
   return parts.map((p, idx) => {
     const n = idx + 1;
     const nav = n < parts.length ? `\n<sub>Continued in the next comment (part ${n + 1}/${parts.length}).</sub>\n` : '';
-    return n === 1 ? p + nav : `${m.partMarker(n)}\n${heading} · part ${n}/${parts.length}\n\n${p}${nav}`;
+    return n === 1 ? p + nav : `${opts.m.partMarker(n)}\n${opts.heading} · part ${n}/${parts.length}\n\n${p}${nav}`;
   });
 }
 
+/**
+ * The approval lines to copy, one per component, in a fence: as many as fit LISTED, then how many
+ * more there are (each story below has its own line).
+ */
+function approvalList(components: string[]): string {
+  const lines: string[] = [];
+  let chars = 0;
+  for (const c of components) {
+    const line = `approve changes ${oneLine(c)}`;
+    if (lines.length === LISTED.lines || chars + line.length > LISTED.chars) break;
+    lines.push(line);
+    chars += line.length + 1;
+  }
+  const more = components.length - lines.length;
+  const fence = lines.length ? '```\n' + lines.join('\n') + '\n```\n\n' : '';
+  return fence + (more ? `…and ${more} more component${more === 1 ? '' : 's'}: each story below has its approval line.\n\n` : '');
+}
+
+// What the report says goes into Markdown that GitHub renders, and the report can come from a run
+// of the pull request's own code: every string from it is escaped, kept on one line (so nothing
+// from it starts a line of the comment), and every number is checked.
+
+/** Markdown-safe text: no HTML, no code spans or table cells broken, no line breaks, no @mentions. */
+const plain = (text: unknown): string =>
+  String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/[`|]/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/@(?=\w)/g, '@\u2060'); // a word joiner: @org/team is shown, but no one is notified
+/** Text for a code span, where GitHub shows entities as they are written. */
+const code = (text: unknown): string => `\`${String(text).replace(/`/g, "'").replace(/\s+/g, ' ').trim()}\``;
+/** A code span that shows `text` exactly as written (on one line), backticks included, to copy. */
+const literal = (text: string): string => {
+  const line = text.replace(/\s+/g, ' ').trim();
+  const ticks = '`'.repeat(Math.max(0, ...(line.match(/`+/g) ?? []).map((run) => run.length)) + 1);
+  const pad = line.startsWith('`') || line.endsWith('`') ? ' ' : '';
+  return `${ticks}${pad}${line}${pad}${ticks}`;
+};
+/** One line of a ``` fence: shown as written; it cannot close the fence, which needs a line of its own. */
+const oneLine = (text: unknown): string => String(text).replace(/\s+/g, ' ').trim();
+/** A URL in an HTML attribute, a Markdown link or a table cell: nothing in it ends any of them early. */
+const url = (href: unknown): string =>
+  String(href)
+    .replace(/[\s"'<>()[\]\\`|]/g, (c) => encodeURIComponent(c).replace(/'/g, '%27').replace(/\(/g, '%28').replace(/\)/g, '%29'))
+    .replace(/&/g, '&amp;');
+/** A count from the report, or 0. */
+const num = (n: unknown): number => (Number.isFinite(Number(n)) ? Number(n) : 0);
+
+/** What the comment says when the pull request comes from a fork (STORYDIFF_FORK). */
+export const FORK_NOTE =
+  "> [!WARNING]\n> This pull request comes from a fork. Its screenshots were taken by the fork's own code and workflow, so they show what its author chose to show: check the code before you approve, and do not rely on this status alone.\n\n";
+
 export type RenderOptions = {
-  /** Approved components and stories, already normalized with norm(). */
-  approved: Set<string>;
+  /** Whether a changed story is approved for the look it has now (approvalCheck()). */
+  isApproved(i: ReportItem): boolean;
+  /** Whether an approval names a story that still needs one: it was for an earlier look. */
+  wasApproved?(i: ReportItem): boolean;
+  /** The hidden record of looks to carry for the next run (looksBlocks()). */
+  looks?: string[];
   /** The head commit, shown shortened in the summary line. */
   headSha?: string;
   /** How many "needs approval" stories start expanded. */
   maxOpen?: number;
+  /** Whether the pull request comes from a fork, whose run took the screenshots (FORK_NOTE). */
+  isFork?: boolean;
   /** An image file's hosted URL (throws for a missing one outside dry runs). */
   imgUrl(file: string): string;
   limit?: number;
@@ -107,11 +353,12 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
   const { totals, items } = report;
   const short = opts.headSha ? opts.headSha.slice(0, 7) : '';
   const maxOpen = opts.maxOpen ?? 8;
-  const img = (f: string, w = flavor.rowImageWidth): string => `<img src="${opts.imgUrl(f)}" width="${w}" alt="">`;
-  const titleOf = (i: ReportItem): string => `${i.title} › ${i.name} · <i>${PLATFORM_LABEL[i.platform]} · ${i.theme}</i>`;
+  const img = (f: string, w = flavor.rowImageWidth): string => `<img src="${url(opts.imgUrl(f))}" width="${w}" alt="">`;
+  const titleOf = (i: ReportItem): string =>
+    `${plain(i.title)} › ${plain(i.name)} · <i>${PLATFORM_LABEL[i.platform] ?? plain(i.platform)} · ${plain(i.theme)}</i>`;
   const tableRow = (i: ReportItem): string =>
     `| Before | After | Diff |\n| :--: | :--: | :--: |\n| ${img(i.images!.before!)} | ${img(i.images!.after!)} | ${img(i.images!.diff!)} |\n\n`;
-  const isApproved = (i: ReportItem): boolean => opts.approved.has(norm(i.title)) || opts.approved.has(norm(`${i.title} › ${i.name}`));
+  const isApproved = (i: ReportItem): boolean => opts.isApproved(i);
 
   const changed = items.filter((i) => i.status === 'changed');
   const added = items.filter((i) => i.status === 'added');
@@ -122,7 +369,7 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
   const hasDiffs = changed.length + added.length + removed.length > 0;
 
   // The head always stays in the first comment; story blocks fill it and any continuation comments.
-  let head = `${m.marker}\n${flavor.heading}\n\n`;
+  let head = `${m.marker}\n${flavor.heading}\n\n` + (opts.isFork ? FORK_NOTE : '');
   const blocks: string[] = [];
   // Attach the section heading to its first block so a heading never ends a comment on its own.
   const section = (heading: string, list: string[]): void => {
@@ -143,20 +390,21 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
   // Accessibility (react-native, when the app has storydiff's probe): informational, as for the web.
   // The web's comment points at its HTML report; this one lists the issues itself.
   const t = report.a11yTotals;
+  const [violations, stories] = [num(t?.violations), num(t?.stories)];
   const a11yLine = t
-    ? `♿ **${t.violations}** accessibility issue${t.violations === 1 ? '' : 's'} in **${t.stories}** screenshot${t.stories === 1 ? '' : 's'} (${t.new} new)${t.violations ? ' — listed below' : ''}\n\n`
+    ? `♿ **${violations}** accessibility issue${violations === 1 ? '' : 's'} in **${stories}** screenshot${stories === 1 ? '' : 's'} (${num(t.new)} new)${violations ? ' — listed below' : ''}\n\n`
     : '';
 
   if (!items.length) {
     head += `✅ **No stories to compare:** neither this PR nor its base has Storydiff stories${short ? ` · \`${short}\`` : ''}\n`;
   } else if (!hasDiffs) {
-    head += `✅ **No visual changes** across ${totals.unchanged} screenshots on ${platformNames}${short ? ` · \`${short}\`` : ''}\n${a11yLine && `\n${a11yLine}`}`;
+    head += `✅ **No visual changes** across ${num(totals.unchanged)} screenshots on ${platformNames}${short ? ` · \`${short}\`` : ''}\n${a11yLine && `\n${a11yLine}`}`;
   } else {
     const parts: string[] = [];
     if (changed.length) parts.push(`🔴 **${changed.length}** changed`);
     if (added.length) parts.push(`🟢 **${added.length}** added`);
     if (removed.length) parts.push(`⚪ **${removed.length}** removed`);
-    parts.push(`${totals.unchanged} unchanged`);
+    parts.push(`${num(totals.unchanged)} unchanged`);
     head += `${parts.join(' · ')}${short ? ` · \`${short}\`` : ''}\n\n${perPlatform}\n\n${a11yLine}`;
 
     if (blocking) {
@@ -164,7 +412,8 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
       const noun = needs.length > 1 ? 'changes need' : 'change needs';
       head += `> [!IMPORTANT]\n> ⛔ **${needs.length} visual ${noun} approval** before this PR can merge.\n\n`;
       head += `To approve, comment one line per item (\`approve changes <Component>\` covers all its variants):\n\n`;
-      head += '```\n' + comps.map((c) => `approve changes ${c}`).join('\n') + '\n```\n\n';
+      head += approvalList(comps);
+      head += `An approval covers the screenshots shown when it is written: a later change needs a new one.\n\n`;
     } else if (changed.length) {
       head += `✅ All ${changed.length} visual change${changed.length > 1 ? 's' : ''} approved.\n\n`;
     }
@@ -172,12 +421,13 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
     section(
       '### 🔴 Changed — needs approval',
       needs.map((i, idx) => {
-        const suffix = i.sizeChanged ? ' — size changed' : '';
+        const suffix =
+          (i.sizeChanged ? ' — size changed' : '') + (opts.wasApproved?.(i) ? ' — its approval is older than these screenshots' : '');
         const open = idx < maxOpen ? ' open' : '';
         return (
           `<details${open}>\n<summary><b>${titleOf(i)}</b>${suffix}</summary>\n\n` +
           tableRow(i) +
-          `Approve this story: \`approve changes ${i.title} › ${i.name}\`\n\n</details>\n\n`
+          `Approve this story: ${literal(`approve changes ${i.title} › ${i.name}`)}\n\n</details>\n\n`
         );
       }),
     );
@@ -201,8 +451,9 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
     );
   }
   section(`### ♿ Accessibility <sub>(won't block)</sub>`, a11yBlocks(items, titleOf));
+  blocks.push(...(opts.looks ?? [])); // last, so a new look's time is that of the last part written
   const footer = `\n<sub>🤖 Storydiff · ${flavor.footer(platformNames)} · updates on every push. Approve with <code>approve changes &lt;Component&gt;</code>.</sub>`;
-  const bodies = paginate(head, blocks, footer, m, flavor.heading, opts.limit);
+  const bodies = paginate({ head, blocks, footer }, { m, heading: flavor.heading, limit: opts.limit });
 
   let description: string;
   if (!hasDiffs) description = 'No visual changes';
@@ -213,11 +464,6 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
   return { bodies, blocking, description };
 }
 
-/** Markdown-safe text: no HTML, no code spans or table cells broken. */
-const plain = (text: string): string =>
-  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/[`|]/g, "'").replace(/\s+/g, ' ').trim();
-/** Text for a code span, where GitHub shows entities as they are written. */
-const code = (text: string): string => `\`${text.replace(/`/g, "'").replace(/\s+/g, ' ').trim()}\``;
 const NODES_SHOWN = 5;
 
 /** One block per screenshot with accessibility violations: the ones with new issues first, open. */
@@ -234,9 +480,10 @@ function a11yBlocks(items: ReportItem[], titleOf: (i: ReportItem) => string): st
         return `  - ${code(target)}: ${plain(n.failureSummary)}\n`;
       });
       const more = r.nodes.length > NODES_SHOWN ? `  - and ${r.nodes.length - NODES_SHOWN} more\n` : '';
-      return `- ${isNew ? '**New** · ' : ''}${r.impact ?? 'unknown'} · [${plain(r.help)}](${r.helpUrl}) (\`${r.id}\`)\n${nodes.join('')}${more}`;
+      const help = /^https?:\/\//i.test(String(r.helpUrl)) ? `[${plain(r.help)}](${url(r.helpUrl)})` : plain(r.help);
+      return `- ${isNew ? '**New** · ' : ''}${plain(r.impact ?? 'unknown')} · ${help} (${code(r.id)})\n${nodes.join('')}${more}`;
     });
-    const summary = `${count} issue${count === 1 ? '' : 's'}${a11y.newNodes ? `, ${a11y.newNodes} new` : ''}`;
+    const summary = `${count} issue${count === 1 ? '' : 's'}${a11y.newNodes ? `, ${num(a11y.newNodes)} new` : ''}`;
     return `<details${a11y.newNodes ? ' open' : ''}>\n<summary><b>${titleOf(i)}</b> — ${summary}</summary>\n\n${rules.join('')}\n</details>\n\n`;
   });
 }
