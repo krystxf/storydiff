@@ -534,12 +534,13 @@ if (side === process.env.SLOW_SIDE) {
     fs.writeFileSync(path.join(app, 'stories.json'), JSON.stringify(committed));
     git('add', '-A');
     git('commit', '-q', '-m', 'a slow build');
-    // The same for a checkout of the base, as of a large repository. The hook is a child of git's.
+    // The same for a checkout of the base, as of a large repository. The hook is a child of git's,
+    // and has started another process.
     const hooks = path.join(tmp, 'signal-hooks');
     fs.mkdirSync(hooks);
     fs.writeFileSync(
       path.join(hooks, 'post-checkout'),
-      '#!/bin/sh\nif [ "$SLOW_SIDE" = checkout ]; then echo $$ > "$SLOW_BUILD_PID"; exec sleep 60; fi\n',
+      '#!/bin/sh\nif [ "$SLOW_SIDE" = checkout ]; then sleep 61 & echo $$ > "$SLOW_BUILD_PID"; exec sleep 60; fi\n',
       { mode: 0o755 },
     );
     git('config', 'core.hooksPath', hooks);
