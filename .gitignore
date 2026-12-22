@@ -21,3 +21,8 @@ apps/github-pages/public/demo/
 .env
 .env.*
 !.env.example
+
+# Local agent state: worktrees of running agents, personal settings, scratch output
+.claude/worktrees/
+.claude/settings.local.json
+.vrt/
