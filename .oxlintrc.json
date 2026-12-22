@@ -62,7 +62,7 @@
     },
     {
       // The report is a web page. Its hooks are checked here only: elsewhere `use…` is no hook.
-      "files": ["packages/viewer/src/**", "packages/ui/**"],
+      "files": ["packages/cli/viewer/src/**", "packages/ui/**"],
       "rules": { "import/no-nodejs-modules": "error", "react/rules-of-hooks": "error" }
     },
     {

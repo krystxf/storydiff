@@ -48,8 +48,8 @@ export default defineConfig(
   },
   {
     // The React code: components in PascalCase, hooks and everything else in camelCase.
-    files: ['packages/{viewer/src,ui/react}/**/*.{ts,tsx,mts,cts}'],
-    ignores: ['packages/viewer/src/app/main.tsx'], // the Vite entry
+    files: ['packages/{cli/viewer/src,ui/react}/**/*.{ts,tsx,mts,cts}'],
+    ignores: ['packages/cli/viewer/src/app/main.tsx'], // the Vite entry
     plugins: { 'check-file': checkFile },
     rules: {
       'check-file/filename-naming-convention': [
@@ -57,7 +57,7 @@ export default defineConfig(
         { '**/use*.*': 'CAMEL_CASE', '**/!(use*).tsx': 'PASCAL_CASE', '**/!(use*).{ts,mts,cts}': 'CAMEL_CASE' },
         { ignoreMiddleExtensions: true },
       ],
-      'check-file/folder-naming-convention': ['error', { 'packages/viewer/src/**/': '+([a-zA-Z0-9])' }],
+      'check-file/folder-naming-convention': ['error', { 'packages/cli/viewer/src/**/': '+([a-zA-Z0-9])' }],
     },
   },
 );
