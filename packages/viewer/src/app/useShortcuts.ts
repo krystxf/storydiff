@@ -2,7 +2,9 @@
 // While a dialog or a menu is open, or the review is over, the page's own keys wait (⌘K excepted).
 // A key a component handled itself is left alone (lib/keyEvents.ts). A key held down repeats
 // only what can go on (the next story, the zoom): held, the others act once.
+
 import { useEffect } from 'react';
+
 import { isKeyConsumed, isKeyUsed, isTyping } from '../lib/keyEvents.ts';
 import { matchShortcut, type ShortcutId } from '../lib/shortcuts.ts';
 import { getModel, hideBefore, isOverlayOpen, isReviewOver, setListOpen, toggleSidebar, viewerStore } from '../stores/viewer.ts';

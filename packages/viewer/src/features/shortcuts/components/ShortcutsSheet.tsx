@@ -1,10 +1,12 @@
 // The keyboard shortcuts, as `?` shows them: made from the shortcut registry, so it cannot go stale.
-import { Fragment } from 'react';
+
 import { Dialog, Kbd } from '@storydiff/ui/react';
+import { Fragment } from 'react';
+
+import { useViewer } from '../../../hooks/useViewer.ts';
 import { IS_MAC } from '../../../lib/keyEvents.ts';
 import { SHORTCUTS, getShortcutKeys, getShortcutSheet } from '../../../lib/shortcuts.ts';
 import { getTreeFallback } from '../../../lib/treeFocus.ts';
-import { useViewer } from '../../../hooks/useViewer.ts';
 import { getModel, setShortcutsOpen } from '../../../stores/viewer.ts';
 
 export const ShortcutsSheet = () => {

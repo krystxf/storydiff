@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+
 import { Card } from './Card';
 
 const meta = { title: 'UI/Card', component: Card } satisfies Meta<typeof Card>;

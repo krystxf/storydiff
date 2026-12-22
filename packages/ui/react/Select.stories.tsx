@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+
 import { Select } from './Select.tsx';
 
 const FEW = ['Light', 'Dark'] as const;

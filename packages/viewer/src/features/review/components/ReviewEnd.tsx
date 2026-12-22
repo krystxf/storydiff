@@ -1,7 +1,8 @@
-import { useEffect } from 'react';
 import { Shape, Wordmark } from '@storydiff/ui/react';
-import { formatReviewEnd } from '../../../lib/format.ts';
+import { useEffect } from 'react';
+
 import { useViewer } from '../../../hooks/useViewer.ts';
+import { formatReviewEnd } from '../../../lib/format.ts';
 import { getProgress, type ViewerState } from '../../../stores/viewer.ts';
 
 const selectEnd = (state: ViewerState): string => {

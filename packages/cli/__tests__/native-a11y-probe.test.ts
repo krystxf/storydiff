@@ -1,8 +1,10 @@
 // The in-app probe (src/native-a11y/probe.ts) on fake React fiber trees: what it collects from a
 // rendered story, without React Native. The fibers carry only the fields the probe reads (tag,
 // type, memoizedProps, stateNode, child, sibling, return), as React 19 lays them out.
+
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+
 import { checkNativeA11y } from '../src/native-a11y/check.ts';
 import { collect } from '../src/native-a11y/probe.ts';
 import type { NativeElement, NativeFrame, NativeTree } from '../src/native-a11y/types.ts';

@@ -6,6 +6,7 @@
 // No free roaming: along each axis where the story fits in the pane it stays centred; where it is
 // larger (zoomed in), it moves only as far as its edge plus the margin a fitted story keeps
 // (lib/zoom.ts).
+
 import {
   EPS,
   MAX_ZOOM,

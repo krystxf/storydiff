@@ -6,10 +6,13 @@
 //      and anything else that is not a number in range stops the diff
 //      STORYDIFF_CAPTURE (JSON, from the CLI: the platform, and the device of a React Native run and
 //                         why its stories have no accessibility results)
+
 import fs from 'node:fs';
 import path from 'node:path';
+
 import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
+
 import {
   readJson,
   ensureDir,

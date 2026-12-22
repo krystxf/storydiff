@@ -2,12 +2,9 @@
   "name": "@storydiff/native-core",
   "version": "0.0.0",
   "private": true,
-  "type": "module",
   "description": "The scripts the iOS, Android and React Native actions share: diff, the PR comment and status, attachment uploads, and capture helpers.",
   "license": "MIT",
-  "engines": {
-    "node": ">=22.18"
-  },
+  "type": "module",
   "scripts": {
     "typecheck": "tsc",
     "test": "node --disable-warning=ExperimentalWarning --test \"__tests__/*.test.ts\""
@@ -21,5 +18,8 @@
     "@types/node": "^25.9.3",
     "@types/pngjs": "^6.0.5",
     "typescript": "^6.0.3"
+  },
+  "engines": {
+    "node": ">=22.18"
   }
 }
