@@ -17,6 +17,7 @@
 //
 // A review comment is the block, optionally with plain Markdown text before it; a block with HTML
 // anywhere before it is not read, because GitHub might not show it to the person who posts it.
+// Paste the review first: screenshots and other HTML go after it.
 
 const VERDICTS = ['approved', 'rejected', 'comment'] as const;
 type Verdict = (typeof VERDICTS)[number];
