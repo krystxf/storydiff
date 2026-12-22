@@ -83,6 +83,14 @@ export function replaceFolder(from: string, to: string): void {
       return;
     } catch (e) {
       fs.rmSync(old, { recursive: true, force: true });
+      if ((e as NodeJS.ErrnoException).code === 'EXDEV') {
+        // On another volume (a mounted cache folder, say): moved there first, then into place in one step.
+        const near = `${to}.new-${crypto.randomBytes(4).toString('hex')}`;
+        fs.cpSync(from, near, { recursive: true });
+        fs.rmSync(from, { recursive: true, force: true });
+        replaceFolder(near, to);
+        return;
+      }
       const isRace = ['ENOENT', 'ENOTEMPTY', 'EEXIST', 'EPERM'].includes((e as NodeJS.ErrnoException).code ?? '');
       if (!isRace || attempt === 100) throw e;
     }

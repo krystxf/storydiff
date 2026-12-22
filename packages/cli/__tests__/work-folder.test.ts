@@ -78,6 +78,26 @@ describe('the folder of one run', () => {
     assert.deepEqual(fs.readdirSync(run).toSorted(), ['.storydiff-folder', 'out']);
   });
 
+  it('takes that place also on another volume', (t) => {
+    const volume = path.join(tmp, 'volume');
+    const run = makeRunFolder(path.join(tmp, 'near'));
+    const { renameSync } = fs;
+    t.mock.method(fs, 'renameSync', (from: string, to: string) => {
+      if (from.startsWith(volume) !== to.startsWith(volume))
+        throw Object.assign(new Error('EXDEV: cross-device link not permitted'), { code: 'EXDEV' });
+      renameSync(from, to);
+    });
+    for (const text of ['first', 'second']) {
+      const dir = path.join(run, 'base');
+      resetFolder(dir);
+      fs.writeFileSync(path.join(dir, 'manifest.json'), text);
+      replaceFolder(dir, path.join(volume, 'base'));
+      assert.equal(fs.readFileSync(path.join(volume, 'base', 'manifest.json'), 'utf8'), text);
+    }
+    assert.deepEqual(fs.readdirSync(volume), ['base']);
+    assert.deepEqual(fs.readdirSync(run), ['.storydiff-folder']);
+  });
+
   it('takes that place also while other runs do the same', async () => {
     const to = path.join(tmp, 'raced', 'out');
     const code = `
