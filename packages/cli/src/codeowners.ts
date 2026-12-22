@@ -34,15 +34,15 @@ function matcherOf(pattern: string): RegExp {
   const last = segments.pop() ?? '';
   // `**` stands for any number of directories, none included.
   const directories = segments.map((segment) => (segment === '**' ? '(?:.+/)?' : `${segmentOf(segment)}/`)).join('');
-  return new RegExp(`^${directories}${lastOf(last, pattern.includes('/'))}$`, 'su');
+  return new RegExp(`^${directories}${lastOf(last)}$`, 'su');
 }
 
-function lastOf(segment: string, isAnchored: boolean): string {
+function lastOf(segment: string): string {
   // `dir/` and `dir/**` own everything inside.
   if (segment === '' || segment === '**') return '.+';
-  // `docs/*` owns the files of docs/, not those further down (a `*` alone owns everything).
+  // `docs/*` owns the files of docs/, not those further down (a `*` alone matches at any depth).
   // Any other name can be a directory, and owns what is in it.
-  return segment === '*' && isAnchored ? '[^/]+' : `${segmentOf(segment)}(?:/.*)?`;
+  return segment === '*' ? '[^/]+' : `${segmentOf(segment)}(?:/.*)?`;
 }
 
 /** The owners a line names, or undefined when one of them cannot be an owner. */
