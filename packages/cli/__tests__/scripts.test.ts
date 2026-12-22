@@ -6,6 +6,8 @@
 //   npm test        (needs Chromium: npx playwright install chromium)
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
 import { PNG } from 'pngjs';
@@ -15,6 +17,7 @@ import {
   parseArgs,
   readPng,
   safe,
+  serveStatic,
   themesProblem,
   type ManifestEntry,
   type Snapshot,
@@ -49,6 +52,53 @@ describe('lib', () => {
     const out = pad(src, 2, 2, [1, 2, 3, 4]);
     assert.deepEqual([...out.data.subarray(0, 4)], [10, 20, 30, 255]);
     assert.deepEqual([...out.data.subarray(12, 16)], [1, 2, 3, 4]);
+  });
+});
+
+describe('static server', () => {
+  const get = (port: number, route: string): Promise<{ status: number; body: string }> =>
+    new Promise((resolve, reject) => {
+      // The path is sent as it is: a browser would resolve the dot segments first.
+      http
+        .get({ host: '127.0.0.1', port, path: route }, (res) => {
+          let body = '';
+          res.on('data', (c: Buffer) => (body += c));
+          res.on('end', () => resolve({ status: res.statusCode ?? 0, body }));
+        })
+        .on('error', reject);
+    });
+
+  it('serves the build and nothing next to it or behind a symlink', async () => {
+    const dir = path.join(tmp, 'static-server');
+    const build = path.join(dir, 'storybook-static');
+    fs.mkdirSync(path.join(build, 'sub'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'storybook-static-old'));
+    fs.mkdirSync(path.join(dir, 'outside'));
+    fs.writeFileSync(path.join(build, 'index.html'), 'index');
+    fs.writeFileSync(path.join(build, 'sub', 'ok.txt'), 'ok');
+    fs.writeFileSync(path.join(dir, 'storybook-static-old', 'secret.txt'), 'old secret');
+    fs.writeFileSync(path.join(dir, 'outside', 'secret.txt'), 'outside secret');
+    fs.symlinkSync(path.join(dir, 'outside'), path.join(build, 'link'), 'junction');
+    const server = await serveStatic(build);
+    try {
+      const { port } = server.address() as AddressInfo;
+      assert.deepEqual(await get(port, '/'), { status: 200, body: 'index' });
+      assert.deepEqual(await get(port, '/sub/ok.txt'), { status: 200, body: 'ok' });
+      assert.equal((await get(port, '/sub/../sub/ok.txt')).status, 200);
+      for (const route of [
+        '/../storybook-static-old/secret.txt',
+        '/..%2fstorybook-static-old%2fsecret.txt',
+        '/link/secret.txt',
+        '/../outside/secret.txt',
+      ]) {
+        const r = await get(port, route);
+        assert.equal(r.status, 403, route);
+        assert.doesNotMatch(r.body, /secret/, route);
+      }
+      assert.equal((await get(port, '/missing.txt')).status, 404);
+    } finally {
+      server.close();
+    }
   });
 });
 

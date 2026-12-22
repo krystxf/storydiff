@@ -267,14 +267,19 @@ const MIME: Record<string, string> = {
 
 /** Serve a built Storybook on a free port of 127.0.0.1, at the root (its files use absolute URLs too). */
 export function serveStatic(root: string): Promise<http.Server> {
-  const resolvedRoot = path.resolve(root);
+  // The real path, so that a symlink inside the build cannot lead out of it.
+  const resolvedRoot = fs.realpathSync(path.resolve(root));
+  // root + separator: a bare prefix would also let in a sibling such as storybook-static-old.
+  const inside = (f: string): boolean =>
+    f === resolvedRoot || f.startsWith(resolvedRoot.endsWith(path.sep) ? resolvedRoot : resolvedRoot + path.sep);
   return new Promise((resolve) => {
     const server = http.createServer((req, res) => {
       try {
         let p = decodeURIComponent((req.url ?? '/').split('?')[0]);
         if (p === '/' || p === '') p = '/index.html';
         const file = path.join(resolvedRoot, p);
-        if (!file.startsWith(resolvedRoot)) {
+        const real = fs.existsSync(file) ? fs.realpathSync(file) : file;
+        if (!inside(file) || !inside(real)) {
           res.writeHead(403);
           res.end();
           return;
