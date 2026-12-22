@@ -281,6 +281,20 @@ describe('a story that freezes or crashes its page', () => {
   });
 });
 
+describe('a story that saves something in the browser', () => {
+  it('does not change the ones after it', () => {
+    const dir = path.join(tmp, 'saves');
+    const box = { title: 'Box', width: 100, height: 20, color: '#ff0000', saves: true };
+    buildStorybook(dir, [
+      { ...box, id: 'saves--one', name: 'One' },
+      { ...box, id: 'saves--two', name: 'Two' },
+    ]);
+    const shots = path.join(dir, 'shots');
+    ok(script('capture.ts', ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--no-a11y', '--concurrency', '1'], dir));
+    for (const { id, file } of manifestOf(shots)) assert.deepEqual(corner(path.join(shots, file ?? '')), [255, 0, 0], id);
+  });
+});
+
 describe('a story taller than the window', () => {
   it('does not change how the next one is drawn', () => {
     const dir = path.join(tmp, 'tall');
