@@ -568,7 +568,7 @@ pnpm 10 or later switches by itself to the version that `packageManager` in `pac
 | `actions/ios`, `actions/android`, `actions/react-native` | The other actions: `action.yml`, the native libraries, and each platform's own `device.ts`, `capture.ts` and `capture-pr.sh` in `scripts/` (whose `package.json` only marks them as ES modules).                                                                                                                                                                                                      |
 | `packages/native-core`                                   | The scripts the three native actions share: diff, the PR comment and status, image uploads, the head/base checkout and capture helpers. The actions install only its two runtime packages at run time: `pnpm --filter @storydiff/native-core test`.                                                                                                                                                   |
 | `apps/github-pages`                                      | The website (Astro, Tailwind CSS), published to GitHub Pages.                                                                                                                                                                                                                                                                                                                                         |
-| `packages/cli`                                           | The `storydiff-cli` npm package and the web action's scripts (`src/`; `src/native/` is the CLI's React Native flow, which runs `actions/react-native/scripts/capture.ts` and is built with a compiled copy of it in `dist/native`), its end-to-end tests (`__tests__/`; `__tests__/react` is a real React Storybook used as a fixture) and the built report viewer (`viewer/`, generated: see below). |
+| `packages/cli`                                           | The `storydiff-cli` npm package and the web action's scripts (`src/`; `src/native/` is the CLI's React Native flow, which runs `actions/react-native/scripts/capture.ts` and is built with a compiled copy of it in `dist/native`), its end-to-end tests (`__tests__/`; `__tests__/react` is a real React Storybook used as a fixture) and the built report viewer (`viewer-dist/`, kept out of git). |
 | `packages/viewer`                                        | The report viewer: a React and TypeScript app, built into one script and one stylesheet that every HTML report inlines.                                                                                                                                                                                                                                                                               |
 | `packages/ui`                                            | The design shared by the report and the website: color tokens, film grain, shapes (plain CSS and TypeScript).                                                                                                                                                                                                                                                                                         |
 
@@ -578,7 +578,7 @@ pnpm check          # type check, test and build everything, cached by Turborepo
 pnpm test           # the viewer's unit tests, then end-to-end: a fixture Storybook through capture, diff, the reports and the CLI
 pnpm test:react     # the same scripts on a real React Storybook (packages/cli/__tests__/react)
 STORYDIFF_RN_APP=<expo app> pnpm --filter storydiff-cli run test:native   # opt-in: the React Native flow on an iOS simulator (macOS)
-pnpm report:dev     # the report viewer with hot reload, on the sample report (pnpm --filter @storydiff/github-pages run demo)
+pnpm report:dev     # the report viewer with hot reload, on the sample report (pnpm exec turbo run demo)
 pnpm site:dev       # the website at http://localhost:4321/storydiff/
 ```
 
@@ -591,10 +591,11 @@ does by itself).
 The report viewer is a React app in [`packages/viewer`](packages/viewer). Vite builds it into one
 script and one stylesheet in [`packages/cli/viewer-dist/`](packages/cli/viewer-dist), and
 `packages/cli/src/html-report.ts` inlines them, with the report's data, into one HTML file. The
-built viewer is committed, because the web action runs the CLI from source without a build step:
-after changing `packages/viewer`, run `pnpm --filter @storydiff/viewer run build` and commit
-`packages/cli/viewer-dist` too (the `viewer bundle` check fails otherwise). See
-[`packages/viewer/README.md`](packages/viewer/README.md) for the dev loop, also on a review.
+built viewer is not in git: `pnpm test`, `pnpm check` and the site's build make it first, and
+`pnpm --filter @storydiff/viewer run build` makes it alone, for running the scripts by hand. The npm
+package is published with a fresh build of it. The web action runs the CLI from source, so it builds
+the viewer on the runner. See [`packages/viewer/README.md`](packages/viewer/README.md) for the dev
+loop, also on a review.
 
 The tests in [`packages/cli/__tests__/`](packages/cli/__tests__) build a small fixture Storybook of
 solid-color components, so the expected screenshots and pixel counts are exact on every OS.

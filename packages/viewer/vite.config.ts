@@ -1,7 +1,7 @@
 // Builds the viewer into what packages/cli inlines into every report: one script (viewer.js), one
 // stylesheet (viewer.css) and the page around them (report.html, with __TITLE__, __CSS__, __JS__ and
 // __DATA__ to fill), and the licences of the packages bundled in them (THIRD-PARTY-NOTICES.txt). No chunks, no hashes, no assets of its own: the output is the same on every
-// machine, so the copy committed in packages/cli/viewer-dist can be checked against a fresh build.
+// machine. It goes to packages/cli/viewer-dist, which is not in git.
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';

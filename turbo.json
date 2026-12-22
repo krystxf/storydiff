@@ -35,7 +35,6 @@
       "dependsOn": ["build"],
       "inputs": [
         "src/**",
-        "viewer-dist/**",
         "__tests__/*.ts",
         "__tests__/fixture/**",
         "tsconfig*.json",
@@ -49,7 +48,6 @@
       "dependsOn": ["@storydiff/viewer#build"],
       "inputs": [
         "src/**",
-        "viewer-dist/**",
         "tsconfig*.json",
         "package.json",
         "$TURBO_ROOT$/actions/react-native/scripts/**",
@@ -64,12 +62,7 @@
     },
     "demo": {
       "dependsOn": ["@storydiff/viewer#build"],
-      "inputs": [
-        "scripts/**",
-        "$TURBO_ROOT$/packages/cli/src/**",
-        "$TURBO_ROOT$/packages/cli/viewer-dist/**",
-        "$TURBO_ROOT$/packages/cli/__tests__/react/**"
-      ],
+      "inputs": ["scripts/**", "$TURBO_ROOT$/packages/cli/src/**", "$TURBO_ROOT$/packages/cli/__tests__/react/**"],
       "outputs": ["public/demo/**"]
     },
     "dev": {
