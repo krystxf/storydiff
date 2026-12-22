@@ -185,7 +185,11 @@ describe('who counts', () => {
       { login: 'mal', body: 'nice', editedAt: 0 },
     ];
     const stories = [button, { ...card, file: './docs/a' }];
-    assert.deepEqual(loginsToCheck({ stories, comments, codeowners: '* @ben @eve @org/team\n/docs/ @zoe' }).sort(), ['ann', 'ben', 'eve']);
+    assert.deepEqual(loginsToCheck({ stories, comments, codeowners: '* @ben @eve @org/team\n**/docs/ @zoe' }).sort(), [
+      'ann',
+      'ben',
+      'eve',
+    ]);
   });
 
   it('names the owners it could not resolve', () => {

@@ -112,7 +112,7 @@ describe('lines that cannot be read', () => {
     ['app/[id]/ @me', ['app/[id]/a', 'app/a/b'], ['src/app/a', 'src/a']],
     ['app/*/[id]/a.ts @me', ['app/x/[id]/a.ts'], ['app/x/[id]/b.ts', 'src/a.ts']],
     ['lib/a*** @me', ['lib/a', 'lib/b/c'], ['a']],
-    ['src/\\a @me', ['src/a'], ['a']],
+    ['src/\\a @me', ['src/a', 'src/b/c'], ['a']],
     ['src/a\\', ['src/a'], ['a']],
     ['/ @me', ['a', 'a/b'], []],
     ['! @me', ['!'], []],
