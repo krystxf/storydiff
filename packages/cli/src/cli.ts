@@ -12,6 +12,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { chromium } from 'playwright';
 import crypto from 'node:crypto';
+import { changedLockfiles, dependencyWarning, installedDependencies } from './dependencies.ts';
 import { linkDependencies, minDiffPixelsOf, readJson, safe, themesProblem, thresholdOf, type ManifestEntry, type Report } from './lib.ts';
 import { choosePlatform, type Detected } from './native/platform.ts';
 import {
@@ -261,6 +262,12 @@ function fail(message: string): never {
   process.exit(1);
 }
 const step = (message: string): void => console.log(`\n▸ ${message}`);
+/** What makes this run's result less sure than it looks: printed as it comes up, and in the JSON. */
+const warnings: string[] = [];
+function warn(message: string): void {
+  warnings.push(message);
+  console.warn(`\n! ${message}`);
+}
 /** Do something to one of storydiff's folders; stops when it holds files of the user's. */
 function ownFolder(use: () => void): void {
   try {
@@ -404,6 +411,9 @@ const outDir = path.join(work, 'out');
 // Now, not after the builds: they are checked again just before anything in them is removed.
 for (const dir of [headDir, outDir]) ownFolder(() => checkFolder(dir));
 if (detected.note) console.log(`\n${detected.note}`);
+const baseInstall = typeof args['base-install'] === 'string' ? args['base-install'] : null;
+const outdated = baseInstall === null ? dependencyWarning(changedLockfiles({ repoRoot, prefix, baseSha }), shortBase) : null;
+if (outdated) warn(outdated);
 
 /**
  * Check the base commit out into a throwaway worktree (your files are never touched), give it
@@ -425,9 +435,9 @@ async function withBaseTree(use: (treeCwd: string) => void | Promise<void>): Pro
     if (git(['worktree', 'add', '--detach', '--force', tree, baseSha]) === null) fail('git worktree add failed.');
     const treeCwd = path.join(tree, prefix);
     if (!fs.existsSync(treeCwd)) fail(`${prefix} does not exist at ${shortBase}.`);
-    if (typeof args['base-install'] === 'string') {
-      step(`Installing base dependencies: ${args['base-install']}`);
-      if (!(await runChild(args['base-install'], [], { cwd: treeCwd, shell: true }))) fail('Installing base dependencies failed.');
+    if (baseInstall !== null) {
+      step(`Installing base dependencies: ${baseInstall}`);
+      if (!(await runChild(baseInstall, [], { cwd: treeCwd, shell: true }))) fail('Installing base dependencies failed.');
     } else {
       // Your installed dependencies, with workspace packages taken from the base checkout.
       const linked = linkDependencies(repoRoot, tree);
@@ -469,7 +479,9 @@ function webCacheKey(): { key: string; inputs: Record<string, unknown> } {
     themes,
     ignoreStoryNames: env.STORYDIFF_IGNORE_STORY_NAMES,
     a11y: !args['no-a11y'] && String(process.env.STORYDIFF_A11Y ?? 'true').toLowerCase() !== 'false',
-    baseInstall: typeof args['base-install'] === 'string' ? args['base-install'] : null,
+    baseInstall,
+    // Without --base-install the base is built with what is installed here.
+    dependencies: baseInstall === null ? installedDependencies({ repoRoot, prefix }) : null,
     storydiff: version(path.join(scripts, '..', 'package.json')),
     playwright: version(requireHere.resolve('playwright/package.json')),
   };
@@ -763,6 +775,7 @@ function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING
       ...(a11y ? { a11y } : {}),
       // Never "0 issues" for a run that checked nothing.
       ...(platform !== 'web' && !a11y ? { accessibility: { checked: false, reason: a11yNote ?? 'No story could be checked.' } } : {}),
+      warnings,
       review,
     };
     fs.writeSync(1, `${JSON.stringify(json)}\n`);

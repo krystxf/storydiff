@@ -48,7 +48,7 @@ describe('storydiff CLI', () => {
   });
 
   it('takes the base screenshots again when what they depend on changed', () => {
-    const reused = (r: Result): boolean => /Reusing the cached screenshots/.test(r.stdout);
+    const reused = (r: Result): boolean => r.stdout.includes('Reusing the cached screenshots');
     assert.ok(reused(ok(cli('main'))));
     // Another set of skipped stories, a11y off, another build command: each has screenshots of its own.
     assert.ok(!reused(ok(cli('main', '--ignore-story-names', 'Nothing'))));
@@ -70,6 +70,7 @@ describe('storydiff CLI', () => {
       'ignoreStoryNames',
       'a11y',
       'baseInstall',
+      'dependencies',
       'storydiff',
       'playwright',
     ]);
@@ -117,6 +118,7 @@ describe('storydiff CLI', () => {
       totals: unknown;
       changes: { key: string; status: string; images: Record<string, string | undefined> }[];
       errors: unknown[];
+      warnings: unknown[];
       a11y: {
         stories: number;
         violations: number;
@@ -125,7 +127,7 @@ describe('storydiff CLI', () => {
       };
       review: { result: string };
     } = JSON.parse(lines[0]);
-    for (const name of ['version', 'platform', 'base', 'report', 'reportJson', 'totals', 'changes', 'errors', 'a11y', 'review'])
+    for (const name of ['version', 'platform', 'base', 'report', 'reportJson', 'totals', 'changes', 'errors', 'a11y', 'warnings', 'review'])
       assert.ok(name in json, name);
     assert.equal(json.version, 1);
     assert.equal(json.platform, 'web');
@@ -134,6 +136,7 @@ describe('storydiff CLI', () => {
     assert.ok(fs.existsSync(String(json.reportJson)));
     assert.deepEqual(json.totals, { changed: 5, added: 2, removed: 2, unchanged: 5 });
     assert.deepEqual(json.errors, []);
+    assert.deepEqual(json.warnings, []);
     // Every story that is not unchanged, with absolute paths to its images.
     assert.equal(json.changes.length, 9);
     const primary = json.changes.find((c) => c.key === 'button--primary__light')!;

@@ -1,0 +1,89 @@
+// The base is built with the working tree's node_modules unless --base-install is given: a run must
+// say when its lockfile says otherwise, and never reuse base screenshots made with other packages.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { before, describe, it } from 'node:test';
+import { changedLockfiles, dependencyWarning, installedDependencies } from '../src/dependencies.ts';
+import { fixtureRepo, gitIn, ok, script, tempDir, type Result } from './helpers.ts';
+
+const tmp = tempDir('storydiff-dependencies-');
+
+describe('the lockfiles', () => {
+  const repo = path.join(tmp, 'repo');
+  const app = path.join(repo, 'apps', 'web');
+  const git = gitIn(repo);
+  const place = { repoRoot: repo, prefix: 'apps/web/' };
+  const write = (file: string, text: string): void => {
+    fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+    fs.writeFileSync(path.join(repo, file), text);
+  };
+  const changed = (): string[] => changedLockfiles({ ...place, baseSha: git('rev-parse', 'main').stdout.trim() });
+
+  before(() => {
+    fs.mkdirSync(app, { recursive: true });
+    write('.gitignore', 'node_modules\nbun.lock\n');
+    write('pnpm-lock.yaml', 'v1\n');
+    write('packages/other/yarn.lock', 'v1\n'); // not above the app
+    git('init', '-q', '-b', 'main');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'base');
+  });
+
+  it('are compared with the base commit, from the current folder up to the root', () => {
+    assert.deepEqual(changed(), []);
+    write('packages/other/yarn.lock', 'v2\n');
+    write('bun.lock', 'ignored by git, so no commit has it\n');
+    assert.deepEqual(changed(), []);
+    write('pnpm-lock.yaml', 'v2\n');
+    write('apps/web/package-lock.json', '{}'); // only in the working tree
+    assert.deepEqual(changed(), ['apps/web/package-lock.json', 'pnpm-lock.yaml']);
+    fs.rmSync(path.join(repo, 'pnpm-lock.yaml'));
+    assert.deepEqual(changed(), ['apps/web/package-lock.json', 'pnpm-lock.yaml']);
+  });
+
+  it('give a warning that has the command to pass', () => {
+    assert.equal(dependencyWarning([], 'abc1234'), null);
+    const text = dependencyWarning(['pnpm-lock.yaml'], 'abc1234') ?? '';
+    assert.match(text, /^pnpm-lock\.yaml is not the same at abc1234/);
+    assert.ok(text.includes('--base-install "pnpm install --frozen-lockfile"'), text);
+  });
+
+  it('name what is installed, together with what node_modules says about itself', () => {
+    const first = installedDependencies(place);
+    assert.equal(installedDependencies(place), first);
+    write('node_modules/.package-lock.json', '{"react":"19"}');
+    const second = installedDependencies(place);
+    assert.notEqual(second, first);
+    write('package-lock.json', '{"react":"20"}');
+    assert.notEqual(installedDependencies(place), second);
+  });
+});
+
+describe('storydiff after a dependency was upgraded', () => {
+  const repo = path.join(tmp, 'bump');
+  const cli = (...args: string[]): { r: Result; json: { warnings: string[] } } => {
+    const command = ['HEAD', '--build-command', 'node build.ts', '--no-open', '--themes', 'light', '--no-a11y', '--json', ...args];
+    const r = ok(script('cli.ts', command, repo));
+    return { r, json: JSON.parse(r.stdout) as { warnings: string[] } };
+  };
+  before(() => {
+    fixtureRepo(repo, repo);
+    fs.writeFileSync(path.join(repo, 'package-lock.json'), '{"tokens":"1.0.0"}');
+    gitIn(repo)('add', '-A');
+    gitIn(repo)('commit', '-q', '-m', 'lock');
+  });
+
+  it('warns, and takes the base screenshots again', () => {
+    assert.deepEqual(cli().json.warnings, []);
+    assert.match(cli().r.stderr, /Reusing the cached screenshots/);
+    fs.writeFileSync(path.join(repo, 'package-lock.json'), '{"tokens":"2.0.0"}');
+    const { r, json } = cli();
+    assert.doesNotMatch(r.stderr, /Reusing the cached screenshots/);
+    assert.equal(json.warnings.length, 1);
+    assert.ok(json.warnings[0].includes('--base-install "npm ci"'), json.warnings[0]);
+    assert.ok(r.stderr.includes(`! ${json.warnings[0]}`), r.stderr);
+    // With dependencies of its own, the base has nothing to warn about.
+    assert.deepEqual(cli('--base-install', 'echo installed').json.warnings, []);
+  });
+});

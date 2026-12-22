@@ -175,8 +175,10 @@ The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on
 | `--platform <name>`           | detected              | `web` or `react-native`. See [React Native stories](#react-native-stories).                                                                                                                  |
 
 The base is built in a temporary git worktree, so your files are never touched. It reuses your
-installed `node_modules` through symlinks; if the base commit needs different dependencies, pass
-`--base-install "pnpm install --frozen-lockfile"`. Base screenshots are cached per commit, so
+installed `node_modules` through symlinks, so what an upgraded dependency changes is on both sides
+and does not show: storydiff warns when your lockfile is not the one of the base commit. Pass
+`--base-install "pnpm install --frozen-lockfile"` to build the base with its own dependencies. Base
+screenshots are cached per commit, and taken again when your installed dependencies change, so
 later runs only rebuild your working tree. Local screenshots can differ slightly from the ones
 CI takes on Linux (fonts, antialiasing), so compare local runs with local runs.
 
@@ -348,6 +350,7 @@ Run `npx storydiff-cli --review --json` and wait for it (it blocks until a perso
                  "images": { "before", "after", "diff" } } ],   // absolute paths; changed, added, removed only
   "a11y": { "stories": n, "violations": n, "new": n,
             "issues": [ { "key", "title", "name", "theme", "rule", "impact", "help", "helpUrl", "isNew", "targets": [] } ] },
+  "warnings": [ "pnpm-lock.yaml is not the same at …" ],   // what makes the result less sure than it looks
   "review": { "result": "approved" | "rejected" | "incomplete" | "not-run",
               "stories": { "approved": [story ids],
                            "rejected": [ { "id", "title", "name", "themes": ["dark", "light"], "reason" } ],
