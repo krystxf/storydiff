@@ -268,6 +268,10 @@ runs:
       shell: bash
       env:
         GITHUB_TOKEN: ${{ inputs.github-token }}
+        # The report comment is found by its author: github-actions[bot] for the workflow's token.
+        STORYDIFF_DEFAULT_TOKEN: ${{ inputs.github-token == github.token }}
+        # A fork's run takes its own screenshots: the comment says so.
+        STORYDIFF_FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository && '1' || '' }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         NODE_OPTIONS: --disable-warning=ExperimentalWarning
@@ -297,18 +301,57 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.github-token }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
+        STORYDIFF_DEFAULT_TOKEN: ${{ inputs.github-token == github.token }}
         PR_NUMBER: ${{ github.event.issue.number }}
+        # Who wrote, edited or deleted the comment.
+        SENDER: ${{ github.event.sender.login }}
         NODE_OPTIONS: --disable-warning=ExperimentalWarning
       run: |
         set -euo pipefail
-        HEAD_SHA=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .head.sha)
-        ARTIFACT_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=storydiff-ios-report-${PR_NUMBER}-${HEAD_SHA}&per_page=100" \
-          --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | last | .id // empty')
-        if [ -n "$ARTIFACT_ID" ]; then
-          mkdir -p .storydiff-ios/out
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > .storydiff-ios/report.zip
-          unzip -oq .storydiff-ios/report.zip -d .storydiff-ios/out
-          HEAD_SHA="$HEAD_SHA" node "${{ steps.action.outputs.core }}/evaluate.ts"
-        else
-          echo "No retained report for PR ${PR_NUMBER} at ${HEAD_SHA}; rerun storydiff-ios to evaluate approvals."
+        # Anyone can comment, and this job holds a write token: only someone who may approve
+        # (write access or more) gets the status re-evaluated.
+        permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$SENDER/permission" --jq .permission 2>/dev/null) || permission="no known"
+        case "$permission" in
+          admin | write) ;;
+          *)
+            echo "$SENDER has $permission access to $GITHUB_REPOSITORY; only people with write access can approve. Nothing to re-evaluate."
+            exit 0
+            ;;
+        esac
+        pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '[.head.sha, (.head.repo.id // 0), .base.repo.id] | @tsv')
+        read -r HEAD_SHA HEAD_REPO_ID BASE_REPO_ID <<< "$pr"
+        # The workflow file this job runs, from the default branch (owner/repo/<path>@<ref>).
+        WORKFLOW_PATH="${GITHUB_WORKFLOW_REF#"$GITHUB_REPOSITORY/"}"
+        WORKFLOW_PATH="${WORKFLOW_PATH%%@*}"
+        export HEAD_SHA HEAD_REPO_ID BASE_REPO_ID WORKFLOW_PATH
+        # Any workflow run can upload an artifact with the report's name, a fork's included. Take
+        # the newest one that a pull_request run of this same workflow file made for the PR's head
+        # commit, in the PR's own head repository.
+        candidates=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=storydiff-ios-report-${PR_NUMBER}-${HEAD_SHA}&per_page=100" \
+          --jq '[.artifacts[] | select(.expired == false and .workflow_run.head_sha == $ENV.HEAD_SHA)] | sort_by(.created_at) | reverse | .[] | "\(.id) \(.workflow_run.id)"')
+        ARTIFACT_ID=""
+        while read -r artifact run; do
+          [ -n "$artifact" ] || continue
+          verified=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.event == "pull_request" and .head_sha == $ENV.HEAD_SHA
+            and .path == $ENV.WORKFLOW_PATH and (.repository.id | tostring) == $ENV.BASE_REPO_ID
+            and (.head_repository.id | tostring) == $ENV.HEAD_REPO_ID') || verified=false
+          if [ "$verified" = true ]; then
+            ARTIFACT_ID="$artifact"
+            break
+          fi
+          echo "Ignoring artifact $artifact: run $run is not a pull_request run of $WORKFLOW_PATH for $HEAD_SHA from the pull request's head repository."
+        done <<< "$candidates"
+        if [ -z "$ARTIFACT_ID" ]; then
+          echo "No retained report for PR ${PR_NUMBER} at ${HEAD_SHA} from this workflow; rerun storydiff-ios to evaluate approvals."
+          exit 0
         fi
+        if [ "$HEAD_REPO_ID" != "$BASE_REPO_ID" ]; then
+          echo "::warning::PR ${PR_NUMBER} comes from a fork: its report was made by a run of the fork's own code and workflow, so it cannot be trusted as a check."
+          export STORYDIFF_FORK=1
+        fi
+        rm -rf .storydiff-ios/out
+        mkdir -p .storydiff-ios/out
+        gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > .storydiff-ios/report.zip
+        # report.json only, as data: no other path or link from the zip reaches the disk.
+        unzip -p .storydiff-ios/report.zip report.json > .storydiff-ios/out/report.json
+        HEAD_SHA="$HEAD_SHA" node "${{ steps.action.outputs.core }}/evaluate.ts"
