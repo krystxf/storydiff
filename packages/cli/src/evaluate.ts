@@ -49,6 +49,7 @@ const COMMENT_LIMIT = 65536 - 1000; // headroom for the part header and footer
 /** At most this many lines, and characters, of approval lines to copy in the first comment. */
 const LISTED = { lines: 50, chars: 8000 };
 const HEADING = '## 🖼️ Storydiff';
+
 /**
  * One `approve changes …` line: who wrote it, what it names (normalized with norm()) and when its
  * comment was last written, in milliseconds.
