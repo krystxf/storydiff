@@ -120,15 +120,19 @@ describe('a lock', () => {
 
   it('is waited for only so long, and the error names its file', async (t) => {
     t.mock.method(os, 'tmpdir', () => tmp);
-    const release = await lockFolder(path.join(tmp, 'static'), { onWait: () => assert.fail('nobody has it') });
-    const mine = fs.readdirSync(tmp).find((f) => f.startsWith('storydiff-static-'))!;
+    const doing = 'is building there';
+    const release = await lockFolder(path.join(tmp, 'static'), { doing, onWait: () => assert.fail('nobody has it') });
+    const mine = fs.readdirSync(tmp).find((f) => f.startsWith('storydiff-folder-'))!;
     release();
     const file = leave(path.join(tmp, mine.replace(`.${process.pid}.lock`, '')));
     const waited: Holder[] = [];
-    await assert.rejects(lockFolder(path.join(tmp, 'static'), { onWait: (holder) => waited.push(holder), minutes: 0.02 }), (e: Error) => {
-      assert.ok(e.message.includes(`pid ${other.pid}`) && e.message.includes(file), e.message);
-      return true;
-    });
+    await assert.rejects(
+      lockFolder(path.join(tmp, 'static'), { doing, onWait: (holder) => waited.push(holder), minutes: 0.02 }),
+      (e: Error) => {
+        assert.ok(e.message.includes(`(pid ${other.pid}) that is building there.`) && e.message.includes(file), e.message);
+        return true;
+      },
+    );
     assert.deepEqual(
       waited.map((holder) => holder.file),
       [file],
@@ -136,6 +140,6 @@ describe('a lock', () => {
 
     // Two that start together can both step back once: nobody builds, so there is nothing to say.
     setTimeout(() => fs.rmSync(file), 150);
-    (await lockFolder(path.join(tmp, 'static'), { onWait: () => assert.fail('said that it waits') }))();
+    (await lockFolder(path.join(tmp, 'static'), { doing, onWait: () => assert.fail('said that it waits') }))();
   });
 });

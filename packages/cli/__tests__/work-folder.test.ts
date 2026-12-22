@@ -191,7 +191,8 @@ await import('./build.ts');
         }),
     );
     const outputs = await Promise.all(runs);
-    const waiting = /Another storydiff run \(pid \d+\) is building it here: waiting for that, 30 minutes at most \(lock file: .+\.lock\)\./;
+    const waiting =
+      /Another storydiff run \(pid \d+\) is building into \S+storybook-static: waiting for that, 30 minutes at most \(lock file: .+\.lock\)\./;
     assert.equal(outputs.filter((output) => waiting.test(output)).length, RUNS - 1, outputs.join('\n\n'));
     for (const output of outputs) {
       assert.match(output, /^exit 0\n/);

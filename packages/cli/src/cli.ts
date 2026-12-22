@@ -575,6 +575,16 @@ function copyFolder(from: string, to: string, isWanted?: (file: string) => boole
   fs.cpSync(fs.realpathSync(from), to, { recursive: true, verbatimSymlinks: true, mode: fs.constants.COPYFILE_FICLONE, filter: isWanted });
 }
 
+/** Wait for other runs that write to `folder`, saying so, and keep them out until the returned function is called. */
+const lockOut = (folder: string, doing: string): Promise<() => void> =>
+  lockFolder(folder, {
+    doing,
+    onWait: ({ pid, file }) =>
+      console.log(
+        `Another storydiff run (pid ${pid}) ${doing}: waiting for that, ${MAX_WAIT_MINUTES} minutes at most (lock file: ${file}).`,
+      ),
+  });
+
 let isDamageSaid = false;
 /** Whether the cached screenshots in `dir` are whole; says once what is wrong when they are not (they are taken again). */
 function isUsable(dir: string): boolean {
@@ -592,12 +602,9 @@ if (platform === 'web') {
   // ---- head: the working tree as it is, uncommitted changes included ----
   step(`Building Storybook for your working tree: ${buildCommand}`);
   // Every run in this folder builds to the same place: one at a time, and each takes a copy of its own.
-  const unlock = await lockFolder(path.resolve(staticDir), {
-    onWait: ({ pid, file }) =>
-      console.log(
-        `Another storydiff run (pid ${pid}) is building it here: waiting for that, ${MAX_WAIT_MINUTES} minutes at most (lock file: ${file}).`,
-      ),
-  }).catch((e: unknown) => fail((e as Error).message));
+  const unlock = await lockOut(path.resolve(staticDir), `is building into ${path.resolve(staticDir)}`).catch((e: unknown) =>
+    fail((e as Error).message),
+  );
   await buildStorybook(path.resolve(staticDir), () => runChild(buildCommand, [], { shell: true }), 'The Storybook build failed.');
   requireStories(path.resolve(staticDir));
   copyFolder(path.resolve(staticDir), headBuild);
