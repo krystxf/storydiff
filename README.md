@@ -524,6 +524,18 @@ The web action (`krystxf/storydiff`), the Swift package's URL and the JitPack co
 change. To get v3 of the Swift package, allow 3.x in its dependency rule (Xcode's "Up to Next
 Major Version" from 2.5.0 stops before 3.0.0); for the Kotlin libraries, use a v3 tag.
 
+## Privacy
+
+storydiff has no service of its own and sends nothing to one. The action talks only to GitHub:
+it uploads the screenshots as pull request attachments, posts the comment and the status, and
+keeps the reports as workflow artifacts. The CLI uploads nothing; its first run downloads
+Chromium.
+
+The HTML report, like this project's website, loads one font from Google Fonts, for the
+"storydiff" wordmark: opening it sends a request to `fonts.googleapis.com` and
+`fonts.gstatic.com`, which see your IP address and browser but nothing of the report. Offline, or
+with those addresses blocked, the report works the same with a fallback font.
+
 ## Requirements & notes
 
 - **Node ≥ 24** (or ≥ 22.18) in the caller — the action runs TypeScript scripts via Node's
