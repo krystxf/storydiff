@@ -17,7 +17,14 @@ import { cachedExpoGo, expoSdk } from '../src/native/expo-go.ts';
 import { choosePlatform, detectPlatform } from '../src/native/platform.ts';
 import { completeCapture, DEFAULT_START_COMMAND, nativeCaptureFailure, nativeOptions } from '../src/native/run.ts';
 import { loadSimulators, sharedFile, type SimulatorsModule } from '../src/native/shared.ts';
-import { DEFAULT_DEVICE, nativeCacheName, resolveDevice, simulatorProblem, type SimctlDevices } from '../src/native/simulator.ts';
+import {
+  DEFAULT_DEVICE,
+  nativeCacheName,
+  resolveDevice,
+  simulatorProblem,
+  type CaptureSettings,
+  type SimctlDevices,
+} from '../src/native/simulator.ts';
 import { fixtureRepo, ok, script, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-native-');
@@ -30,11 +37,11 @@ const PRO_MAX_17 = '29B0C565-4251-4E2B-AC29-7354674E3C12';
 function withDevices(
   runtime: string,
   devices: { name: string; type?: string; udid?: string; state?: string }[],
-  keep = true,
+  shouldKeep = true,
 ): SimctlDevices {
   const list = structuredClone(recorded);
   list.devices[runtime] = [
-    ...(keep ? (list.devices[runtime] ?? []) : []),
+    ...(shouldKeep ? (list.devices[runtime] ?? []) : []),
     ...devices.map((d, i) => ({
       udid: d.udid ?? `00000000-0000-4000-8000-00000000000${i}`,
       name: d.name,
@@ -211,46 +218,52 @@ describe('the simulator', () => {
   });
 
   it('cannot be used off macOS, and says what to use', () => {
-    assert.match(simulatorProblem('linux')!, /needs macOS with Xcode\. Run storydiff on a Mac, or use the React Native GitHub Action/);
+    assert.equal(
+      simulatorProblem('linux'),
+      'React Native stories are captured on an iOS simulator, which needs macOS with Xcode. Run storydiff on a Mac, or use the React Native GitHub Action: https://krystxf.github.io/storydiff/docs/react-native/',
+    );
     assert.match(simulatorProblem('win32')!, /needs macOS/);
   });
 
   it('keys the cached base screenshots by commit, themes, device, OS, settings and version', () => {
-    const device = { name: 'iPhone 17 Pro Max', os: 'iOS 26.5' };
-    const settings = {
+    const settings: CaptureSettings = {
       a11y: true,
       configPath: '.rnstorybook',
       startCommand: 'npx expo start',
       ignoreStoryNames: 'All Variants',
       mask: 'black',
+      baseInstall: '',
+      expoSdk: 58,
+      folder: '',
     };
-    assert.match(nativeCacheName('001d632', 'light,dark', device), /^001d632-light-dark-ios-iPhone-17-Pro-Max-iOS-26\.5-[0-9a-f]{8}$/);
-    const names = new Set([
-      nativeCacheName('001d632', 'light,dark', device),
+    const device = { name: 'iPhone 17 Pro Max', os: 'iOS 26.5', settings };
+    const name = nativeCacheName('001d632', 'light,dark', device);
+    assert.match(name, /^001d632-light-dark-ios-iPhone-17-Pro-Max-iOS-26\.5-[0-9a-f]{8}$/);
+    const others: CaptureSettings = {
+      a11y: false,
+      configPath: 'storybook',
+      startCommand: 'yarn start',
+      ignoreStoryNames: '',
+      mask: 'alpha',
+      baseInstall: 'pnpm install',
+      expoSdk: 59,
+      folder: 'apps/native/',
+    };
+    const names = [
+      name,
       nativeCacheName('001d633', 'light,dark', device),
       nativeCacheName('001d632', 'light', device),
       nativeCacheName('001d632', 'light,dark', { ...device, name: 'iPhone 17' }),
       nativeCacheName('001d632', 'light,dark', { ...device, os: 'iOS 27.2' }),
-      nativeCacheName('001d632', 'light,dark', { ...device, settings }),
-      nativeCacheName('001d632', 'light,dark', { ...device, settings: { ...settings, a11y: false } }),
-      nativeCacheName('001d632', 'light,dark', { ...device, settings: { ...settings, configPath: 'storybook' } }),
-      nativeCacheName('001d632', 'light,dark', { ...device, settings: { ...settings, startCommand: 'yarn start' } }),
-      nativeCacheName('001d632', 'light,dark', { ...device, settings: { ...settings, ignoreStoryNames: '' } }),
-      nativeCacheName('001d632', 'light,dark', { ...device, settings: { ...settings, mask: 'alpha' } }),
-    ]);
-    assert.equal(names.size, 11);
+      // Each setting on its own.
+      ...Object.entries(others).map(([key, value]) =>
+        nativeCacheName('001d632', 'light,dark', { ...device, settings: { ...settings, [key]: value } }),
+      ),
+    ];
+    assert.equal(new Set(names).size, names.length);
     // The same settings in another order are the same cache; the hash also covers storydiff's version.
-    const reordered = {
-      mask: 'black',
-      ignoreStoryNames: 'All Variants',
-      startCommand: 'npx expo start',
-      configPath: '.rnstorybook',
-      a11y: true,
-    };
-    assert.equal(
-      nativeCacheName('001d632', 'light,dark', { ...device, settings: reordered }),
-      nativeCacheName('001d632', 'light,dark', { ...device, settings }),
-    );
+    const { a11y, ...rest } = settings;
+    assert.equal(nativeCacheName('001d632', 'light,dark', { ...device, settings: { ...rest, a11y } }), name);
   });
 });
 
@@ -264,6 +277,14 @@ describe('the React Native options', () => {
       wsPort: 0,
     });
     assert.doesNotMatch(DEFAULT_START_COMMAND, /--ios/); // storydiff opens the app, on the simulator it chose
+  });
+
+  it('take a folder in any spelling as the same one', () => {
+    for (const given of ['./.rnstorybook', '.rnstorybook/', './/.rnstorybook//']) {
+      assert.equal(nativeOptions({ 'config-path': given }).configPath, nativeOptions({}).configPath, given);
+    }
+    assert.equal(nativeOptions({ 'config-path': './config/storybook/' }).configPath, path.normalize('config/storybook'));
+    assert.equal(nativeOptions({ 'config-path': '.' }).configPath, '.');
   });
 
   it('are read from the command line', () => {

@@ -9,11 +9,13 @@
 // covers the look a story had when it was written (see comment.ts): a later change needs a new one.
 // A story that could not be captured, on the PR or on its base, blocks too, and no approval covers
 // it. The capture jobs already fail then, so no report is made: this is the second guard.
+// A report that report-check.ts cannot read, or an error of GitHub's API, sets the status to error,
+// whatever it was before. Only when that call fails too does the old status stay.
 //
 // Env: STORYDIFF_FLAVOR (ios, android or react-native), GITHUB_TOKEN, GITHUB_REPOSITORY,
 //      PR_NUMBER                                               (required)
 //      HEAD_SHA (commit the status attaches to; falls back to COMMIT_SHA)
-//      GITHUB_SERVER_URL, GITHUB_API_URL, GITHUB_GRAPHQL_URL, REPORT, MAX_OPEN,
+//      GITHUB_SERVER_URL, GITHUB_API_URL, GITHUB_GRAPHQL_URL, GITHUB_RUN_ID, GITHUB_OUTPUT, REPORT, MAX_OPEN,
 //      DRY_RUN=1, APPROVALS (dry runs only)
 //      STORYDIFF_DEFAULT_TOKEN=true: GITHUB_TOKEN is the workflow's own token (github-actions[bot])
 //      STORYDIFF_FORK=1: the pull request comes from a fork (the comment warns about it)
@@ -40,8 +42,8 @@ import {
   type GhComment,
   type RenderOptions,
 } from './comment.ts';
-import type { Report } from './lib.ts';
 import { currentFlavor } from './platforms.ts';
+import { isRecord, parseReport } from './report-check.ts';
 
 /** Comments are read 100 to a page, up to this many pages. */
 const MAX_PAGES = 100;
@@ -183,62 +185,82 @@ async function upsert(parts: string[], own: GhComment[], login: string): Promise
   return firstUrl;
 }
 
-async function setStatus(state: 'success' | 'failure', description: string, target_url?: string): Promise<void> {
+async function setStatus(state: 'success' | 'failure' | 'error', description: string, target_url?: string): Promise<void> {
   if (!headSha) {
     console.log('no HEAD_SHA; skipping commit status');
     return;
   }
+  // GitHub refuses a status with a 4-byte character, such as an emoji, or with more than 140 characters.
+  const text = description.replace(/[\u{10000}-\u{10FFFF}]/gu, '?').slice(0, 140);
   await gh('POST', `${api}/repos/${repo}/statuses/${headSha}`, {
     state,
     context: flavor.id,
-    description: description.slice(0, 140),
+    description: text,
     target_url,
   });
-  console.log(`status=${state} · ${description}`);
+  console.log(`status=${state} · ${text}`);
+  // The action's last step leaves a status that is set here as it is.
+  if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, 'status-set=true\n');
 }
-
-const reportPath = process.env.REPORT || `.${flavor.id}/out/report.json`;
-const report = JSON.parse(fs.readFileSync(reportPath, 'utf8')) as Report;
 
 // DRY_RUN avoids the network; APPROVALS lets a local dry-run simulate approval comments, which
 // then approve whatever the stories look like.
 const isDryRun = Boolean(process.env.DRY_RUN);
-const comments = isDryRun ? [] : await fetchComments();
-const me = isDryRun ? '' : await whoAmI();
-const own = reportComments(comments, m, me);
-const looks = nextLooks(readLooks(own), report.items);
-const unknown = report.items.filter((i) => i.status === 'changed' && !hasLook(i)).length;
-if (unknown) {
-  console.log(
-    `::warning::${unknown} changed ${unknown === 1 ? 'story has' : 'stories have'} no look in the report (made by an older version?) and cannot be approved: run the workflow again for this commit.`,
-  );
-}
-let check: Pick<RenderOptions, 'isApproved' | 'wasApproved'>;
-if (isDryRun && process.env.APPROVALS) {
-  const named = new Set(process.env.APPROVALS.split(/[\n,]/).map(norm).filter(Boolean));
-  check = { isApproved: (i) => named.has(norm(i.title)) || named.has(norm(`${i.title} › ${i.name}`)) };
-} else {
-  check = approvalCheck(await byWriters(parseApprovals(comments)), looks);
+
+/** Read the report and the approvals, write the comment and set the status. */
+async function decide(): Promise<void> {
+  const reportPath = process.env.REPORT || `.${flavor.id}/out/report.json`;
+  const report = parseReport(fs.readFileSync(reportPath, 'utf8'));
+  const comments = isDryRun ? [] : await fetchComments();
+  const me = isDryRun ? '' : await whoAmI();
+  const own = reportComments(comments, m, me);
+  const looks = nextLooks(readLooks(own), report.items);
+  const unknown = report.items.filter((i) => i.status === 'changed' && !hasLook(i)).length;
+  if (unknown) {
+    console.log(
+      `::warning::${unknown} changed ${unknown === 1 ? 'story has' : 'stories have'} no look in the report (made by an older version?) and cannot be approved: run the workflow again for this commit.`,
+    );
+  }
+  let check: Pick<RenderOptions, 'isApproved' | 'wasApproved'>;
+  if (isDryRun && process.env.APPROVALS) {
+    const named = new Set(process.env.APPROVALS.split(/[\n,]/).map(norm).filter(Boolean));
+    check = { isApproved: (i) => named.has(norm(i.title)) || named.has(norm(`${i.title} › ${i.name}`)) };
+  } else {
+    check = approvalCheck(await byWriters(parseApprovals(comments)), looks);
+  }
+
+  const { bodies, blocking, description } = renderComment(report, flavor, {
+    ...check,
+    looks: looksBlocks(looks),
+    headSha,
+    maxOpen: parseInt(process.env.MAX_OPEN || '8', 10),
+    isFork: Boolean(process.env.STORYDIFF_FORK),
+    imgUrl: (f) => {
+      const url = isRecord(report.imageUrls) ? report.imageUrls[f] : undefined;
+      if (typeof url === 'string' && url) return url;
+      if (!isDryRun) throw new Error(`Missing attachment URL: ${f}`);
+      return f;
+    },
+  });
+
+  if (isDryRun) {
+    console.log(bodies.join('\n\n===== next comment =====\n\n'));
+    console.log(`\n---\nstatus=${blocking ? 'failure' : 'success'} · ${description}`);
+    process.exit(0);
+  }
+
+  const htmlUrl = await upsert(bodies, own, me);
+  await setStatus(blocking ? 'failure' : 'success', description, htmlUrl || `${server}/${repo}/pull/${pr}`);
 }
 
-const { bodies, blocking, description } = renderComment(report, flavor, {
-  ...check,
-  looks: looksBlocks(looks),
-  headSha,
-  maxOpen: parseInt(process.env.MAX_OPEN || '8', 10),
-  isFork: Boolean(process.env.STORYDIFF_FORK),
-  imgUrl: (f) => {
-    const url = report.imageUrls?.[f];
-    if (!url && !isDryRun) throw new Error(`Missing attachment URL: ${f}`);
-    return url || f;
-  },
-});
-
-if (isDryRun) {
-  console.log(bodies.join('\n\n===== next comment =====\n\n'));
-  console.log(`\n---\nstatus=${blocking ? 'failure' : 'success'} · ${description}`);
-  process.exit(0);
+try {
+  await decide();
+} catch (err) {
+  // Whatever went wrong, a status from an earlier run must not stay: it may be a green one.
+  const [reason] = (err instanceof Error ? err.message : String(err)).split('\n');
+  const runId = process.env.GITHUB_RUN_ID;
+  if (!isDryRun) {
+    await setStatus('error', reason, runId && `${server}/${repo}/actions/runs/${runId}`).catch((e) => console.error(e));
+  }
+  throw err;
 }
-
-const htmlUrl = await upsert(bodies, own, me);
-await setStatus(blocking ? 'failure' : 'success', description, htmlUrl || `${server}/${repo}/pull/${pr}`);
