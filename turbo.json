@@ -65,7 +65,8 @@
         "$TURBO_ROOT$/packages/typescript-config/*.json",
         "$TURBO_ROOT$/packages/ui/shapes.ts",
         "$TURBO_ROOT$/actions/react-native/scripts/**",
-        "$TURBO_ROOT$/packages/native-core/scripts/**"
+        "$TURBO_ROOT$/packages/native-core/scripts/**",
+        "$TURBO_ROOT$/action.yml"
       ]
     },
     "storydiff-cli#build": {

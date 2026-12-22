@@ -8,7 +8,8 @@
 // "approved": the CLI's server keeps the decisions (features/review/api/reviewClient.ts), a story
 // is decided as a whole in all its themes, and `review` holds the state of that conversation.
 
-import { createStore } from '../lib/createStore.ts';
+import { createStore } from 'zustand';
+
 import { formatFact, formatStoryName } from '../lib/format.ts';
 import {
   STATUSES,
@@ -131,8 +132,10 @@ const createInitialState = (): ViewerState => ({
   revealFolder: null,
 });
 
-export const viewerStore = createStore<ViewerState>(createInitialState());
-const { get, set } = viewerStore;
+const store = createStore<ViewerState>(createInitialState);
+const { getState: get, setState: set } = store;
+/** The store, with `get` for what reads it outside React (the keyboard, the command menu, the review client). */
+export const viewerStore = { ...store, get };
 
 let model: Model = createModel({
   meta: { label: '', prLabel: '', prUrl: '', sha: '', generated: '', approvals: false, scale: 2 },
