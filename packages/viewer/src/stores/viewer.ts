@@ -624,6 +624,8 @@ export const setLive = (isOn: boolean): void => {
 };
 export const toggleSidebar = (): void => set({ isSidebarHidden: !get().isSidebarHidden });
 export const setListOpen = (isOpen: boolean): void => set({ isListOpen: isOpen });
+/** Bring the story list on screen: back in its column, or as the drawer on a phone. */
+export const showList = (): void => set({ isSidebarHidden: false, isListOpen: true });
 /** The modes that show the old version while B is held (2 up shows it beside the new one already). */
 const MODES_WITH_BEFORE: readonly Mode[] = ['1up', 'swipe', 'overlay'];
 export const hasBeforeToShow = (state: ViewerState): boolean => !!getCurrent(state) && MODES_WITH_BEFORE.includes(state.mode);

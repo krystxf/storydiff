@@ -1,7 +1,7 @@
 // The report's stories as the viewer reads them: which ones are browsable, how captures group into
 // stories (one per theme each), and how stories file into Storybook's folder tree. Pure functions
 // of the report data, with no DOM, so that Node can test them.
-import type { DiffStatus, ReportData, ReportDataItem, ReportMeta } from '@storydiff/report-data';
+import type { CaptureError, DiffStatus, ReportData, ReportDataItem, ReportMeta } from '@storydiff/report-data';
 
 export type { DiffStatus, ReportData, SnapshotRef } from '@storydiff/report-data';
 export type Item = ReportDataItem;
@@ -62,6 +62,19 @@ const flattenTree = (node: TreeRoot): Item[] => [...node.kids.values()].flatMap(
 export const countStories = (node: TreeNode): number =>
   node.items.length + [...node.kids.values()].reduce((n, kid) => n + countStories(kid), 0);
 
+/** A story that could not be captured, in the themes that failed the same way. */
+export type CaptureFailure = Pick<CaptureError, 'id' | 'title' | 'name' | 'side' | 'error'> & { themes: string[] };
+const groupFailures = (errors: readonly CaptureError[]): CaptureFailure[] => {
+  const failures = new Map<string, CaptureFailure>();
+  errors.forEach(({ id, title, name, theme, side, error }) => {
+    const key = [id, side, error].join('\0');
+    const known = failures.get(key);
+    if (known) known.themes.push(theme);
+    else failures.set(key, { id, title, name, side, error, themes: [theme] });
+  });
+  return [...failures.values()];
+};
+
 export type Model = {
   meta: ReportMeta;
   styles: Readonly<Record<string, string>>;
@@ -88,6 +101,10 @@ export type Model = {
   count: Readonly<Record<DiffStatus, number>>;
   /** All the stories, the text-only ones too. */
   storyCount: number;
+  /** What could not be captured, and so is in none of the above. */
+  failures: readonly CaptureFailure[];
+  /** How many stories that is. */
+  failedCount: number;
 };
 
 const groupVariants = (browsable: readonly Item[]): Map<string, Item[]> =>
@@ -128,6 +145,8 @@ export const createModel = (data: ReportData): Model => {
       number
     >,
     storyCount: storyStatus.size,
+    failures: groupFailures(data.errors ?? []),
+    failedCount: new Set(data.errors?.map((error) => error.id)).size,
   };
 };
 

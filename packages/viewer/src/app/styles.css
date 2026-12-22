@@ -689,6 +689,44 @@
     padding: 4px 0;
     overflow-wrap: anywhere;
   }
+  .capture-errors {
+    margin: 0 0 8px;
+    border-radius: 16px;
+    background: var(--danger-container);
+    color: var(--on-danger-container);
+  }
+  .capture-errors summary {
+    padding: 10px 16px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .capture-errors ul {
+    margin: 0;
+    padding: 0 16px 6px;
+    list-style: none;
+    font-size: 13px;
+  }
+  .capture-errors li {
+    padding: 0 0 10px;
+    overflow-wrap: anywhere;
+  }
+  .capture-errors strong {
+    font-weight: 600;
+  }
+  .capture-errors .where {
+    display: block;
+    font-size: 12px;
+  }
+  /* A message can be a page long (Playwright adds its call log): it scrolls. */
+  .capture-errors pre {
+    max-height: 9.5em;
+    margin: 4px 0 0;
+    overflow-y: auto;
+    font: 12px/1.45 var(--mono);
+    white-space: pre-wrap;
+    scrollbar-width: thin;
+  }
   .list-empty {
     padding: 24px 16px;
     color: var(--on-surface-variant);
@@ -705,14 +743,54 @@
   .detail {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
     min-width: 0;
     min-height: 0;
     border-radius: 28px;
     background: var(--surface);
   }
-  .detail-head {
+  /* What the reader must know before the story: empty (and no taller) most of the time. */
+  .notices {
     grid-row: 1;
+  }
+  .notice {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 16px 16px 0;
+    padding: 10px 10px 10px 16px;
+    border-radius: 16px;
+    background: var(--danger-container);
+    color: var(--on-danger-container);
+    font-size: 13.5px;
+  }
+  .notice > svg {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .notice p {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .notice .text-button {
+    flex: none;
+    height: 32px;
+    padding: 0 14px;
+    background: color-mix(in oklch, var(--on-danger-container) 14%, transparent);
+    color: inherit;
+  }
+  .notice .text-button:hover {
+    background: color-mix(in oklch, var(--on-danger-container) 24%, transparent);
+  }
+  .detail-head {
+    grid-row: 2;
     display: flex;
     align-items: center;
     gap: 12px;
@@ -876,7 +954,7 @@
   }
 
   .toolbar {
-    grid-row: 2;
+    grid-row: 3;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -982,7 +1060,7 @@
 
   /* ---- stage: where the screenshots are compared ---- */
   .stage {
-    grid-row: 3;
+    grid-row: 4;
     position: relative;
     z-index: 6; /* above the grain: the screenshots stay exact */
     display: grid;
@@ -1268,7 +1346,7 @@
   }
 
   .detail-foot {
-    grid-row: 4;
+    grid-row: 5;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -1744,7 +1822,7 @@
   }
   .a11y-panel {
     grid-column: 2;
-    grid-row: 3;
+    grid-row: 4;
     position: relative;
     z-index: 7;
     display: flex;

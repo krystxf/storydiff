@@ -4,6 +4,7 @@
 import { useEffect, type MouseEvent } from 'react';
 import { TooltipProvider } from '../components/ui/Tooltip.tsx';
 import { A11yPanel } from '../features/a11y/components/A11yPanel.tsx';
+import { CaptureNotice } from '../features/captureErrors/components/CaptureNotice.tsx';
 import { CommandMenu } from '../features/commandMenu/components/CommandMenu.tsx';
 import { startReview } from '../features/review/api/reviewClient.ts';
 import { RejectDialog } from '../features/review/components/RejectDialog.tsx';
@@ -38,9 +39,9 @@ const selectApp = (state: ViewerState) => ({
   isEnded: !!state.review?.ended,
 });
 
-// NOTE: a click anywhere in the story closes the drawer (on a phone), but the button that opens it.
+// NOTE: a click anywhere in the story closes the drawer (on a phone), but the buttons that open it.
 const handleDetailClick = (event: MouseEvent<HTMLElement>): void => {
-  if (event.target instanceof Element && !event.target.closest('#show-list')) setListOpen(false);
+  if (event.target instanceof Element && !event.target.closest('#show-list, #show-capture-errors')) setListOpen(false);
 };
 
 export const App = () => {
@@ -75,6 +76,9 @@ export const App = () => {
           id="detail"
           onClick={handleDetailClick}
         >
+          <div className="notices">
+            <CaptureNotice />
+          </div>
           <StoryHeader />
           <Toolbar />
           <Stage />

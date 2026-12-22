@@ -22,6 +22,7 @@ import {
   toggleGroup,
   type ViewerState,
 } from '../../../stores/viewer.ts';
+import { CaptureErrorList } from '../../captureErrors/components/CaptureErrorList.tsx';
 import { getSiblingPositions, getTreeLines, getTreeMove, isTreeKey, type TreeLine } from '../utils/treeLines.ts';
 import { GroupRow, StoryRow } from './TreeItems.tsx';
 
@@ -139,6 +140,7 @@ export const StoryTree = () => {
 
   return (
     <nav className="list" id="list" aria-label="Story tree" ref={listRef}>
+      <CaptureErrorList />
       {lines.length > 0 ? (
         // eslint-disable-next-line jsx-a11y-x/interactive-supports-focus -- a tree takes focus through its items (roving tabindex), not itself.
         <div role="tree" aria-label="Stories" onKeyDown={handleKeyDown} onFocus={handleFocus}>
@@ -178,7 +180,7 @@ export const StoryTree = () => {
           hasHidden={rows.some((item) => item.status === 'unchanged')}
         />
       ) : null}
-      {!lines.length && !textOnly.length ? (
+      {!lines.length && !textOnly.length && getModel().items.length > 0 ? (
         <p className="list-empty">
           No story matches.{' '}
           <button type="button" onClick={resetFilters}>

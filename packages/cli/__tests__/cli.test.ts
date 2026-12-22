@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
 import { readJson, type Report } from '../src/lib.ts';
+import type { ReportData } from '../src/report-data.ts';
 import { BASE, HEAD, fixtureRepo, gitIn, ok, root, run, script, tempDir, withBuildLock, type Result } from './helpers.ts';
 
 const tmp = tempDir('storydiff-cli-');
@@ -246,6 +247,17 @@ describe('a story that cannot be captured', () => {
   it('does not fail without --fail-on-changes', () => {
     const r = ok(cli('HEAD'));
     assert.ok(r.stdout.includes('· 2 not captured'), r.stdout);
+    // The HTML report has them too, for its page to show.
+    const html = fs.readFileSync(path.join(app, '.storydiff', 'out', 'storydiff-report.html'), 'utf8');
+    const data = JSON.parse(html.match(/<script type="application\/json" id="report-data">(.*?)<\/script>/s)![1]) as ReportData;
+    assert.deepEqual(
+      data.errors?.map((e) => [e.key, e.side]),
+      [
+        ['card--default__dark', 'head'],
+        ['card--default__light', 'head'],
+      ],
+    );
+    assert.match(data.errors[0].error, /Content Security Policy/);
   });
 
   it('is not kept in the cache when it is the base that failed', () => {

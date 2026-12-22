@@ -1731,6 +1731,35 @@ describe('HTML report viewer', () => {
       }
     });
 
+    it('names the stories that could not be captured, and why, above the list and the open story', async () => {
+      const reason = `page.screenshot: Timeout 30000ms exceeded. ${'/a/very/long/path'.repeat(12)}`;
+      const failure = { id: 'gauge--live', title: 'UI/Gauge', name: 'Live <i>', side: 'head' as const, error: reason };
+      const failures = ['dark', 'light'].map((theme) => ({ ...failure, key: `gauge--live__${theme}`, theme }));
+      const tab = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`file://${variant('failures', (data) => (data.errors = failures))}`);
+      const banner = tab.locator('#capture-notice');
+      assert.match(await banner.innerText(), /^1 story could not be captured, so it was not compared\./);
+      const list = tab.locator('#capture-errors');
+      assert.match(await list.locator('summary').innerText(), /1 not captured/);
+      assert.equal(await list.locator('li').count(), 1, 'one entry for both themes');
+      const entry = await list.locator('li').innerText();
+      assert.ok(entry.includes('UI/Gauge › Live <i>') && entry.includes('dark and light') && entry.includes(reason), entry);
+      const [box, item] = [(await tab.locator('#list').boundingBox())!, (await list.locator('li').boundingBox())!];
+      assert.ok(item.x + item.width <= box.x + box.width + 1, 'the reason wraps');
+      // The button brings the section back from a hidden list.
+      await tab.keyboard.press('f');
+      assert.equal(await list.isVisible(), false);
+      await banner.getByRole('button').click();
+      assert.equal(await list.isVisible(), true);
+      // Nothing else to show: the stage does not say that all is the same.
+      await tab.goto(`file://${variant('failures-only', (data) => Object.assign(data, { errors: failures, items: [] }))}`);
+      assert.match(await tab.locator('#stage').innerText(), /^Nothing to compare\n/);
+      assert.equal(await tab.locator('#capture-errors li').count(), 1);
+      await tab.close();
+
+      assert.equal(await page.locator('#capture-notice, #capture-errors').count(), 0, 'nothing of it in a report without errors');
+    });
+
     it('shows the report while the wordmark font is still on its way', async () => {
       const slow = await browser.newPage({ viewport: { width: 1440, height: 900 } });
       await slow.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, () => {}); // never answers

@@ -136,7 +136,8 @@ command menu (<kbd>⌘K</kbd> / <kbd>Ctrl K</kbd>) to filter, switch views and j
 
 See the same diff before you push. The CLI builds Storybook for your working tree (uncommitted
 changes included) and for the commit your branch started from, then opens an HTML report.
-Nothing is uploaded or posted.
+Nothing is uploaded or posted. A story that could not be captured is in neither the changes nor
+the totals: the report names it, with the reason, above the story list.
 
 ```sh
 cd ~/code/my-app                 # wherever you build Storybook

@@ -61,6 +61,30 @@ describe('the model', () => {
     assert.ok(model.browsable.some((i) => i.key === 'ui-icon__dark'));
   });
 
+  it('groups the captures that failed by story and reason', () => {
+    const failed = (id: string, theme: string, error: string) =>
+      ({ key: `${id}__${theme}`, id, title: 'UI/Card', name: id, theme, side: 'head', error }) as const;
+    const model = createModel({
+      ...DATA,
+      errors: [
+        failed('a', 'dark', 'Timeout'),
+        failed('a', 'light', 'Timeout'),
+        failed('b', 'dark', 'Crash'),
+        failed('b', 'light', 'Timeout'),
+      ],
+    });
+    assert.deepEqual(
+      model.failures.map(({ id, themes, error }) => [id, themes, error]),
+      [
+        ['a', ['dark', 'light'], 'Timeout'],
+        ['b', ['dark'], 'Crash'],
+        ['b', ['light'], 'Timeout'],
+      ],
+    );
+    assert.equal(model.failedCount, 2, 'stories, not captures');
+    assert.deepEqual(createModel(DATA).failures, []);
+  });
+
   it("groups a story's themes, and finds the one to show", () => {
     const model = createModel(DATA);
     const ghost = model.byKey.get('ui-ghost__dark')!;

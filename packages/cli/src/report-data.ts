@@ -2,9 +2,9 @@
 // <script type="application/json" id="report-data">, written by html-report.ts, and the state the
 // review server (review.ts) sends the page. One definition for the writer and the reader, so they
 // cannot drift. Types only: nothing here exists at run time.
-import type { A11yResults, A11yTotals, CaptureDevice, DiffStatus, Report, Snapshot } from './lib.ts';
+import type { A11yResults, A11yTotals, CaptureDevice, CaptureError, DiffStatus, Report, Snapshot } from './lib.ts';
 
-export type { A11yNode, A11yRule, DiffStatus } from './lib.ts';
+export type { A11yNode, A11yRule, CaptureError, DiffStatus } from './lib.ts';
 
 /** An embedded screenshot: a data URI and its size in image pixels (2x the CSS size). */
 export type Shot = {
@@ -70,6 +70,8 @@ export type ReportData = {
   totals: Record<DiffStatus, number>;
   a11yTotals?: A11yTotals;
   items: ReportDataItem[];
+  /** The captures that failed, which are in neither the items nor the totals (absent when there are none). */
+  errors?: CaptureError[];
   /** Every distinct stylesheet of the snapshots, once, by a short hash. */
   styles: Record<string, string>;
 };
