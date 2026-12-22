@@ -8,7 +8,7 @@
 //
 // Env: GITHUB_TOKEN, GITHUB_REPOSITORY, PR_NUMBER            (required)
 //      HEAD_SHA (commit the status attaches to; falls back to COMMIT_SHA)
-//      GITHUB_SERVER_URL, REPORT, DRY_RUN=1
+//      GITHUB_SERVER_URL, GITHUB_API_URL, REPORT, DRY_RUN=1
 import fs from 'node:fs';
 import type { Report, ReportItem } from './lib.ts';
 
@@ -45,7 +45,7 @@ type GhComment = {
   user?: { type?: string; login?: string };
 };
 
-const api = 'https://api.github.com';
+const api = process.env.GITHUB_API_URL || 'https://api.github.com';
 const headers: Record<string, string> = {
   authorization: `Bearer ${token}`,
   accept: 'application/vnd.github+json',

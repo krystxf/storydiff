@@ -10,7 +10,7 @@
 // Env: STORYDIFF_FLAVOR (ios, android or react-native), GITHUB_TOKEN, GITHUB_REPOSITORY,
 //      PR_NUMBER                                               (required)
 //      HEAD_SHA (commit the status attaches to; falls back to COMMIT_SHA)
-//      GITHUB_SERVER_URL, REPORT, MAX_OPEN, DRY_RUN=1, APPROVALS (dry runs only)
+//      GITHUB_SERVER_URL, GITHUB_API_URL, REPORT, MAX_OPEN, DRY_RUN=1, APPROVALS (dry runs only)
 //
 // Only type imports from lib.ts: this runs on the approval path, before any npm install.
 import fs from 'node:fs';
@@ -31,7 +31,7 @@ if (!token || !repo || !pr) {
   process.exit(1);
 }
 
-const api = 'https://api.github.com';
+const api = process.env.GITHUB_API_URL || 'https://api.github.com';
 const headers: Record<string, string> = {
   authorization: `Bearer ${token}`,
   accept: 'application/vnd.github+json',
