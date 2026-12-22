@@ -3,12 +3,14 @@
 //
 // Each story is a solid box, so screenshots are identical on every OS and the expected
 // pixel counts in the tests are exact:
-//   { id, title, name, width, height, color, darkColor?, page?, darkPage?, dot?, overflow?, a11y?, broken? }
+//   { id, title, name, width, height, color, darkColor?, page?, darkPage?, dot?, overflow?, a11y?, broken?, portal? }
 // `page` (and `darkPage`) is the background of the page itself, behind the box; the report adopts it for the canvas.
 // `dot` adds a dot×dot px mark in the corner (a change too small to report).
 // `a11y` adds an invisible element with a known accessibility violation (it does not move a pixel):
 //   'img' is an <img> without alt text (axe rule image-alt), 'button' a button with no name (button-name).
 // `overflow` adds a child that sticks out below the box by that many px (outside the screenshot).
+// `portal` (a color) adds an 80×40px box of that color to the body, outside the story root and below it, at
+// 300,60 and position:fixed: where a dialog or a popover portalled to the body is.
 // `broken` makes the page forbid inline styles (a CSP), so that taking its screenshot fails at once, as a
 // story that never settles would after its timeout.
 //
@@ -80,6 +82,13 @@ if (story.a11y) {
 }
 // Stories are live in the CLI's review: a click counts itself on the box (no pixel changes).
 box.addEventListener('click', () => { box.dataset.clicked = String(Number(box.dataset.clicked || 0) + 1); });
+if (story.portal) {
+  const layer = document.createElement('div'); // a portal's container: no size of its own
+  const dialog = document.createElement('div');
+  dialog.style.cssText = 'position:fixed;left:300px;top:60px;width:80px;height:40px;background:' + story.portal;
+  layer.append(dialog);
+  document.body.append(layer);
+}
 if (story.page) document.body.style.background = dark ? story.darkPage || story.page : story.page;
 document.getElementById('storybook-root').append(box);
 </script>

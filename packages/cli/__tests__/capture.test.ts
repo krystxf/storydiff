@@ -117,3 +117,57 @@ describe('a story that cannot be captured', () => {
     assert.equal(diff(fine, fine, 'none').errors, undefined);
   });
 });
+
+describe('a story that renders outside its root', () => {
+  const dir = path.join(tmp, 'portal');
+  // A box in the root, and a dialog portalled to the body below it; the head recolors the dialog only.
+  const story: FixtureStory = { id: 'dialog--open', title: 'UI/Dialog', name: 'Open', width: 100, height: 20, color: '#ff0000' };
+  const plain: FixtureStory = { id: 'box--plain', title: 'UI/Box', name: 'Plain', width: 100, height: 20, color: '#00ff00' };
+  const shots = (side: string): string => path.join(dir, `shots-${side}`);
+  let report: Report;
+
+  it('is captured with what it portalled, in the screenshot and the snapshot', () => {
+    for (const [side, portal] of [
+      ['base', '#0000ff'],
+      ['head', '#ffaa00'],
+    ] as const) {
+      buildStorybook(path.join(dir, side), [{ ...story, portal }, plain]);
+      ok(
+        script(
+          'capture.ts',
+          ['--static', path.join(dir, side, 'storybook-static'), '--out', shots(side), '--themes', 'light', '--no-a11y'],
+          dir,
+        ),
+      );
+    }
+    const png = readPng(path.join(shots('base'), 'dialog--open__light.png'));
+    // From the top of the root to the bottom of the dialog (60 + 40px), at 2x; as wide as the root.
+    assert.deepEqual([png.width, png.height], [1280 * 2, 100 * 2]);
+    const at = (x: number, y: number): number[] => [...png.data.subarray((png.width * y + x) * 4, (png.width * y + x) * 4 + 3)];
+    assert.deepEqual(at(0, 0), [255, 0, 0]); // the box in the root
+    assert.deepEqual(at(2 * 320, 2 * 80), [0, 0, 255]); // the dialog
+    const snapshot = JSON.parse(fs.readFileSync(path.join(shots('base'), 'dialog--open__light.snapshot.json'), 'utf8')) as {
+      html: string;
+      w: number;
+      h: number;
+    };
+    assert.match(snapshot.html, /^<div id="storybook-root">.*<\/div><div><div style="position: ?fixed;[^"]*rgb\(0, 0, 255\)/s);
+    assert.deepEqual([snapshot.w, snapshot.h], [1280, 100]);
+
+    const out = path.join(dir, 'out');
+    ok(script('diff.ts', ['--base', shots('base'), '--head', shots('head'), '--out', out], dir));
+    report = reportOf(out);
+  });
+
+  it('is changed when only what it portalled changed', () => {
+    const dialog = report.items.find((i) => i.id === 'dialog--open')!;
+    assert.equal(dialog.status, 'changed');
+    assert.equal(dialog.diffPixels, 80 * 40 * 4);
+  });
+
+  it('leaves a story without a portal captured as before: its root alone', () => {
+    const png = readPng(path.join(shots('base'), 'box--plain__light.png'));
+    assert.deepEqual([png.width, png.height], [1280 * 2, 20 * 2]);
+    assert.equal(report.items.find((i) => i.id === 'box--plain')!.status, 'unchanged');
+  });
+});

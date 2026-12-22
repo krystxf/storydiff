@@ -24,12 +24,68 @@ import {
 // A snapshot above this size is skipped: the report embeds every snapshot.
 const MAX_SNAPSHOT_BYTES = 3 * 1024 * 1024;
 
+/** A rectangle in CSS pixels, from the top left of the page. */
+type Area = { x: number; y: number; width: number; height: number };
+/** What a screenshot covers: the indexes (in document.body.children) of what the story rendered outside its root, and the area. */
+type StoryArea = { portals: number[]; area: Area | null };
+
+/**
+ * Runs inside the story page. Dialogs, popovers and toasts are often portalled to the body, outside
+ * #storybook-root: the visible children of the body that are not Storybook's own, and the area that
+ * holds them and the root (null when there are none: the root alone is captured, as it always was).
+ */
+function storyArea(): StoryArea {
+  const own = (el: Element): boolean =>
+    ['SCRIPT', 'STYLE', 'LINK', 'META', 'NOSCRIPT', 'TEMPLATE'].includes(el.tagName) ||
+    el.id.startsWith('storybook-') || // the root, docs, highlights
+    el.classList.contains('sb-wrapper'); // the loading, no-preview and error screens
+  let box: { left: number; top: number; right: number; bottom: number } | null = null;
+  const add = (r: DOMRect): void => {
+    if (r.width < 1 || r.height < 1) return;
+    box = box
+      ? {
+          left: Math.min(box.left, r.left),
+          top: Math.min(box.top, r.top),
+          right: Math.max(box.right, r.right),
+          bottom: Math.max(box.bottom, r.bottom),
+        }
+      : { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+  };
+  const portals: number[] = [];
+  Array.from(document.body.children).forEach((el, n) => {
+    if (own(el)) return;
+    // The portal's container often has no size of its own (its content is fixed or absolute).
+    const shown = [el, ...Array.from(el.querySelectorAll('*')).slice(0, 5000)].filter(
+      (e) =>
+        e.checkVisibility({ visibilityProperty: true }) && e.getBoundingClientRect().width >= 1 && e.getBoundingClientRect().height >= 1,
+    );
+    if (!shown.length) return;
+    portals.push(n);
+    for (const e of shown) add(e.getBoundingClientRect());
+  });
+  if (!portals.length) return { portals, area: null };
+  const root = document.getElementById('storybook-root');
+  if (root) add(root.getBoundingClientRect());
+  const b = box!;
+  const x = Math.max(0, Math.floor(b.left + scrollX));
+  const y = Math.max(0, Math.floor(b.top + scrollY));
+  return { portals, area: { x, y, width: Math.ceil(b.right + scrollX) - x, height: Math.ceil(b.bottom + scrollY) - y } };
+}
+
+/** Runs inside the story page: whether Storybook says the story finished rendering (its play function included). */
+function storyRendered(): boolean {
+  const preview = (window as { __STORYBOOK_PREVIEW__?: { currentRender?: { phase?: string } } }).__STORYBOOK_PREVIEW__;
+  if (!preview) return true; // not a Storybook build that has it: the other waits are all there is
+  const phase = preview.currentRender?.phase;
+  return !!phase && ['completed', 'afterEach', 'finished', 'errored', 'aborted'].includes(phase);
+}
+
 /**
  * Runs inside the story page (Playwright serializes it, so it must not use anything from this
  * file). Returns the rendered story as static HTML plus the CSS that applies to it, with
  * fonts and images inlined as data URIs and no script anywhere.
  */
-async function snapshotStory(): Promise<Snapshot> {
+async function snapshotStory({ portals, area }: StoryArea): Promise<Snapshot> {
   const dataUrls = new Map<string, Promise<string | null>>();
   const toDataUrl = (url: string): Promise<string | null> => {
     let found = dataUrls.get(url);
@@ -75,13 +131,15 @@ async function snapshotStory(): Promise<Snapshot> {
   // Font files are most of a snapshot's weight, and Storybook ships its own for its interface.
   // Keep only the @font-face rules for families the story's elements actually ask for.
   const storyRoot = document.getElementById('storybook-root') ?? document.body;
+  // What the story portalled to the body is in the screenshot, so it is in the snapshot too.
+  const extras = portals.map((n) => document.body.children[n]).filter((el) => el && el !== storyRoot);
   const familyName = (f: string): string =>
     f
       .trim()
       .replace(/^["']|["']$/g, '')
       .toLowerCase();
   const usedFamilies = new Set<string>();
-  for (const el of [storyRoot, ...Array.from(storyRoot.querySelectorAll('*'))]) {
+  for (const el of [storyRoot, ...extras].flatMap((top) => [top, ...Array.from(top.querySelectorAll('*'))])) {
     for (const pseudo of [null, '::before', '::after']) {
       for (const f of getComputedStyle(el, pseudo).fontFamily.split(',')) usedFamilies.add(familyName(f));
     }
@@ -117,9 +175,11 @@ async function snapshotStory(): Promise<Snapshot> {
 
   const root = document.getElementById('storybook-root');
   const source: Element = root ?? document.body;
-  const clone = source.cloneNode(true) as Element;
-  const live = [source, ...Array.from(source.querySelectorAll('*'))];
-  const copy = [clone, ...Array.from(clone.querySelectorAll('*'))];
+  const sources = root ? [source, ...extras] : [source];
+  const clones = sources.map((el) => el.cloneNode(true) as Element);
+  const clone = clones[0];
+  const live = sources.flatMap((el) => [el, ...Array.from(el.querySelectorAll('*'))]);
+  const copy = clones.flatMap((el) => [el, ...Array.from(el.querySelectorAll('*'))]);
 
   const jobs: Promise<void>[] = [];
   const inlineAttr = (el: Element, name: string, url: string): void => {
@@ -185,13 +245,14 @@ async function snapshotStory(): Promise<Snapshot> {
   };
   const rect = source.getBoundingClientRect();
   const fallback = !root;
+  const size = root && extras.length && area ? { w: area.width, h: area.height } : null;
   return {
-    html: root ? clone.outerHTML : clone.innerHTML,
+    html: root ? clones.map((el) => el.outerHTML).join('') : clone.innerHTML,
     css,
     htmlAttrs: attrs(document.documentElement),
     bodyAttrs: attrs(document.body),
-    w: Math.ceil(fallback ? document.documentElement.scrollWidth : rect.width),
-    h: Math.ceil(fallback ? document.documentElement.scrollHeight : rect.height),
+    w: size ? size.w : Math.ceil(fallback ? document.documentElement.scrollWidth : rect.width),
+    h: size ? size.h : Math.ceil(fallback ? document.documentElement.scrollHeight : rect.height),
   };
 }
 
@@ -276,13 +337,19 @@ async function worker(): Promise<void> {
           '*,*::before,*::after{animation:none!important;transition:none!important;animation-duration:0s!important;caret-color:transparent!important}',
       });
       await page.waitForSelector('#storybook-root', { state: 'attached', timeout: 15000 });
+      // Storybook's own signal, where the build has it; a story that never gives it is captured as it is.
+      await page.waitForFunction(storyRendered, undefined, { timeout: 15000 }).catch(() => {});
       await page.evaluate(() => document.fonts && document.fonts.ready).catch(() => {});
       await page.waitForTimeout(150);
 
       const root = await page.$('#storybook-root');
       const box = root && (await root.boundingBox());
+      const outside = await page.evaluate(storyArea);
       let buf: Buffer;
-      if (root && box && box.width > 1 && box.height > 1) {
+      if (outside.area && outside.area.width >= 1 && outside.area.height >= 1) {
+        // The root and what the story portalled to the body (a dialog, a popover, a toast).
+        buf = await page.screenshot({ animations: 'disabled', fullPage: true, clip: outside.area });
+      } else if (root && box && box.width > 1 && box.height > 1) {
         buf = await root.screenshot({ animations: 'disabled' });
       } else {
         buf = await page.screenshot({ animations: 'disabled', fullPage: true });
@@ -291,7 +358,7 @@ async function worker(): Promise<void> {
       const entry: ManifestEntry = { id: story.id, title: story.title, name: story.name, theme, file };
       // The screenshot is what is checked; a snapshot that fails is only a missing extra.
       try {
-        const json = JSON.stringify(await page.evaluate(snapshotStory));
+        const json = JSON.stringify(await page.evaluate(snapshotStory, outside));
         if (Buffer.byteLength(json) > MAX_SNAPSHOT_BYTES) {
           console.warn(
             `  ! ${story.id} [${theme}]: snapshot is ${(Buffer.byteLength(json) / 1024 / 1024).toFixed(1)} MB (over 3 MB), skipped`,

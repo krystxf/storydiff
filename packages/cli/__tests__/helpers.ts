@@ -40,6 +40,7 @@ export type FixtureStory = {
   overflow?: number;
   a11y?: 'img' | 'button';
   broken?: boolean;
+  portal?: string;
 };
 
 // The components on the base branch…
