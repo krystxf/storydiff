@@ -19,7 +19,7 @@ type Waiting = {
 };
 
 /** Wait until no other run builds into `staticDir`, then keep them out: returns what lets them in again. Throws after `minutes`. */
-export async function lockBuild(staticDir: string, { onWait, minutes = MAX_WAIT_MINUTES }: Waiting): Promise<() => void> {
+export async function lockFolder(staticDir: string, { onWait, minutes = MAX_WAIT_MINUTES }: Waiting): Promise<() => void> {
   let folder = path.dirname(staticDir); // the static dir itself may not be there yet, or be a link that a build replaces
   if (fs.existsSync(folder)) folder = fs.realpathSync(folder);
   const id = crypto
