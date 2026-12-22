@@ -58,11 +58,15 @@ jobs:
 
   e2e-macos:
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.cli == 'true') }}
+    if: ${{ !cancelled() && github.event_name == 'push' && (needs.changes.result != 'success' || needs.changes.outputs.cli == 'true') }}
     # The same suite on macOS, where most people run the CLI: fonts render differently, the
     # browser and the terminal are opened and focused through macOS, and paths are
-    # case-insensitive. Its own job, so the required check above keeps its name.
+    # case-insensitive. Its own job, so the required check above keeps its name. Only on main:
+    # GitHub gives few macOS machines at once, and pull requests filled the queue.
     name: e2e (web, macos)
+    # One runs and the newest waits. The suite is always run in full, so the newest covers the rest.
+    concurrency:
+      group: e2e-macos
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
