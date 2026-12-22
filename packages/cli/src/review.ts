@@ -1,5 +1,6 @@
 // Local review for `storydiff --review`: where approvals are saved, and the small HTTP server that
-// shows the report and takes the approvals. Nothing here leaves 127.0.0.1.
+// shows the report and takes the approvals. The servers listen on 127.0.0.1 only and nothing is sent
+// anywhere; the page itself loads one stylesheet and font from Google Fonts (the wordmark).
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
