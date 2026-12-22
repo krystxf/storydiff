@@ -1,0 +1,24 @@
+// The story list: the wordmark and the report's facts, the tally (the summary and the filter), the
+// search, the viewed marks or the review's progress, and the tree of stories. On a phone it is a
+// drawer, inert while it is closed so that Tab does not wander into it.
+import { NARROW_QUERY, useMediaQuery } from '../../../hooks/useMediaQuery.ts';
+import { useViewer } from '../../../hooks/useViewer.ts';
+import { Brand } from './Brand.tsx';
+import { Progress } from './Progress.tsx';
+import { Search } from './Search.tsx';
+import { StoryTree } from './StoryTree.tsx';
+import { Tally } from './Tally.tsx';
+
+export const Sidebar = () => {
+  const isListOpen = useViewer((state) => state.isListOpen);
+  const isNarrow = useMediaQuery(NARROW_QUERY);
+  return (
+    <aside className="sidebar" aria-label="Stories" inert={isNarrow && !isListOpen}>
+      <Brand />
+      <Tally />
+      <Search />
+      <Progress />
+      <StoryTree />
+    </aside>
+  );
+};

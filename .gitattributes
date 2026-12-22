@@ -1,0 +1,3 @@
+# The report viewer's bundle, built from packages/viewer (pnpm --filter @storydiff/viewer run build)
+# and committed because the GitHub Action runs the CLI without a build step. Never edit it by hand.
+packages/cli/viewer/** linguist-generated=true

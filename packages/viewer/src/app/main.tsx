@@ -1,0 +1,30 @@
+import { StrictMode } from 'react';
+import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
+import { shapes } from '@storydiff/ui/shapes.ts';
+import type { ReportData } from '@storydiff/report-data';
+import { getStored } from '../lib/storage.ts';
+import { applySeed, initViewer } from '../stores/viewer.ts';
+import { App } from './App.tsx';
+import './styles.css';
+
+const readData = (): ReportData => JSON.parse(document.getElementById('report-data')?.textContent ?? 'null') as ReportData;
+
+// NOTE: Material's shapes as polygons with the same number of points, so that CSS can morph between them.
+Object.entries(shapes).forEach(([name, value]) => document.documentElement.style.setProperty(`--shape-${name}`, value));
+const hue = getStored('hue');
+if (hue) applySeed(hue);
+initViewer(readData(), location.hash);
+
+const root = document.getElementById('root');
+// NOTE: rendered at once, as the page loads, so that the report is whole (and its keys work) by the load event.
+if (root) {
+  const reactRoot = createRoot(root);
+  flushSync(() =>
+    reactRoot.render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    ),
+  );
+}

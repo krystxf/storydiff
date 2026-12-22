@@ -6,11 +6,12 @@ shared: &shared
   - '.github/**'
   - '.nvmrc'
 
-# The npm package and what it is built from: the web action runs its scripts, and it compiles
-# the React Native capture script.
+# The npm package and what it is built from: the web action runs its scripts, it compiles the
+# React Native capture script, and it ships the report viewer built from packages/viewer.
 cli:
   - *shared
   - 'packages/cli/**'
+  - 'packages/viewer/**'
   - 'packages/ui/**'
   - 'packages/native-core/**'
   - 'actions/react-native/scripts/**'

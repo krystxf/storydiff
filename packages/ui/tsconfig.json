@@ -1,7 +1,6 @@
 {
-  // Type-check only. shapes.ts runs as it is in Node (type stripping) and in Vite (the website),
-  // and its types are removed before the report inlines it, so its syntax must be erasable.
-  // packages/cli's build compiles it to dist/ui/shapes.js for the npm package.
+  // Type-check only. shapes.ts runs as it is in Node (type stripping) and in Vite (the website
+  // and the report viewer), so its syntax must be erasable.
   "compilerOptions": {
     "target": "ES2023",
     "lib": ["ES2023"],

@@ -7,19 +7,31 @@
       "dependsOn": ["demo"],
       "outputs": ["dist/**", ".astro/**"]
     },
+    "@storydiff/viewer#typecheck": {
+      "inputs": ["src/**", "test/**", "scripts/**", "vite.config.ts", "tsconfig.json", "package.json", "$TURBO_ROOT$/packages/cli/src/report-data.ts", "$TURBO_ROOT$/packages/cli/src/lib.ts", "$TURBO_ROOT$/packages/cli/src/review.ts", "$TURBO_ROOT$/packages/ui/**"]
+    },
+    "@storydiff/viewer#test": {
+      "inputs": ["src/**", "test/**", "package.json"]
+    },
+    "@storydiff/viewer#build": {
+      "inputs": ["src/**", "report.html", "vite.config.ts", "package.json", "$TURBO_ROOT$/packages/ui/**"],
+      "outputs": ["$TURBO_ROOT$/packages/cli/viewer/**"]
+    },
     "storydiff-cli#typecheck": {
-      "inputs": ["src/**", "dev/**", "test/**/*.ts", "tsconfig*.json", "package.json", "$TURBO_ROOT$/packages/ui/**"]
+      "inputs": ["src/**", "test/**/*.ts", "tsconfig*.json", "package.json", "$TURBO_ROOT$/packages/ui/shapes.ts"]
     },
     "storydiff-cli#test": {
       "dependsOn": ["build"],
-      "inputs": ["src/**", "test/*.ts", "test/fixture/**", "tsconfig*.json", "package.json", "$TURBO_ROOT$/packages/ui/**", "$TURBO_ROOT$/actions/react-native/scripts/**", "$TURBO_ROOT$/packages/native-core/scripts/**"]
+      "inputs": ["src/**", "viewer/**", "test/*.ts", "test/fixture/**", "tsconfig*.json", "package.json", "$TURBO_ROOT$/packages/ui/shapes.ts", "$TURBO_ROOT$/actions/react-native/scripts/**", "$TURBO_ROOT$/packages/native-core/scripts/**"]
     },
     "storydiff-cli#build": {
-      "inputs": ["src/**", "tsconfig*.json", "package.json", "$TURBO_ROOT$/packages/ui/**", "$TURBO_ROOT$/actions/react-native/scripts/**", "$TURBO_ROOT$/packages/native-core/scripts/**"],
+      "dependsOn": ["@storydiff/viewer#build"],
+      "inputs": ["src/**", "viewer/**", "tsconfig*.json", "package.json", "$TURBO_ROOT$/actions/react-native/scripts/**", "$TURBO_ROOT$/packages/native-core/scripts/**"],
       "outputs": ["dist/**"]
     },
     "demo": {
-      "inputs": ["scripts/**", "$TURBO_ROOT$/packages/cli/src/**", "$TURBO_ROOT$/packages/ui/**", "$TURBO_ROOT$/packages/cli/test/react/**"],
+      "dependsOn": ["@storydiff/viewer#build"],
+      "inputs": ["scripts/**", "$TURBO_ROOT$/packages/cli/src/**", "$TURBO_ROOT$/packages/cli/viewer/**", "$TURBO_ROOT$/packages/cli/test/react/**"],
       "outputs": ["public/demo/**"]
     },
     "dev": {

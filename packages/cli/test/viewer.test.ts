@@ -1,4 +1,4 @@
-// The HTML report in a browser: the viewer (src/report) on the report of the fixture
+// The HTML report in a browser: the viewer (packages/viewer) on the report of the fixture
 // Storybook, on a desktop and on a phone. The report's data is checked in scripts.test.ts.
 //
 //   npm test        (needs Chromium: npx playwright install chromium)
@@ -113,6 +113,8 @@ describe('HTML report viewer', () => {
     const errors: string[] = [];
     const text = (selector: string): Promise<string> => page.locator(selector).innerText();
     const pressed = (selector: string): Promise<string | null> => page.locator(selector).getAttribute('aria-pressed');
+    // The tally and the compare modes are radio groups: one choice at a time.
+    const checked = (selector: string): Promise<string | null> => page.locator(selector).getAttribute('aria-checked');
 
     before(async () => {
       browser = await chromium.launch();
@@ -162,7 +164,7 @@ describe('HTML report viewer', () => {
       assert.equal(await text('#position'), '1 of 7');
       assert.deepEqual(await page.locator('#modes button').allInnerTexts(), ['2 up', '1 up', 'Swipe', 'Overlay']);
       await page.keyboard.press('4');
-      assert.equal(await pressed('#modes [data-mode="overlay"]'), 'true');
+      assert.equal(await checked('#modes [data-mode="overlay"]'), 'true');
       assert.equal(await page.locator('#stage .pane').count(), 1);
       assert.match(page.url(), /#button--primary__dark:overlay$/);
     });
@@ -209,9 +211,9 @@ describe('HTML report viewer', () => {
         await page.keyboard.press('Enter');
       };
       await run('removed');
-      assert.equal(await pressed('#tally button[data-status="removed"]'), 'true');
+      assert.equal(await checked('#tally button[data-status="removed"]'), 'true');
       assert.equal(await text('#story-title'), 'UI / Legacy › Old');
-      assert.equal(await page.locator('#palette').evaluate((el) => (el as HTMLDialogElement).open), false);
+      assert.equal(await page.locator('#palette').isHidden(), true);
       await run('all stories');
       assert.equal(await page.locator('.row').count(), 7);
       await run('card light');
@@ -457,7 +459,7 @@ describe('HTML report viewer', () => {
       await page.goto(`file://${file}#card--default__light:swipe`);
       await page.reload();
       assert.equal(await text('#story-title'), 'UI / Card › Default');
-      assert.equal(await pressed('#modes [data-mode="swipe"]'), 'true');
+      assert.equal(await checked('#modes [data-mode="swipe"]'), 'true');
     });
 
     describe('diff controls', () => {
@@ -567,7 +569,8 @@ describe('HTML report viewer', () => {
         await page.keyboard.press('ControlOrMeta+k');
         await page.keyboard.type('diff');
         assert.equal(await page.locator('.palette-item .label').count(), 3);
-        await page.evaluate(() => (document.getElementById('palette') as HTMLDialogElement).close());
+        await page.keyboard.press('Escape');
+        await page.locator('#palette').waitFor({ state: 'hidden' });
         const tip = page.locator('[role="tooltip"]');
         for (const [id, key] of [['#diff-toggle', 'D'], ['#diff-focus', 'X'], ['#diff-flash', 'S']]) {
           await page.locator(id).hover();
@@ -596,10 +599,10 @@ describe('HTML report viewer', () => {
 
       it('maps the old Differences link to 2 up with the highlight on', async () => {
         await open('#button--primary__dark:diff');
-        assert.equal(await pressed('#modes [data-mode="2up"]'), 'true');
+        assert.equal(await checked('#modes [data-mode="2up"]'), 'true');
         assert.equal(await page.locator('#stage .layer-diff').count(), 1);
         await open('#card--default__light:side');
-        assert.equal(await pressed('#modes [data-mode="2up"]'), 'true');
+        assert.equal(await checked('#modes [data-mode="2up"]'), 'true');
       });
     });
 
@@ -850,11 +853,12 @@ describe('HTML report viewer', () => {
       it('switches the theme from the select and with T, keeping the story and its row', async () => {
         await open('#switch--on__dark');
         assert.equal(await page.locator('#theme-field').isVisible(), true);
-        assert.deepEqual(await page.locator('#theme-menu [role="option"]').allTextContents(), ['Dark', 'Light']);
         assert.equal(await page.locator('#themes').getAttribute('data-value'), 'dark');
         assert.match(await text('#story-facts'), /^Changed\s+\d[\d,]* px differ/);
         await page.click('#themes');
         assert.equal(await page.locator('#theme-menu').isVisible(), true);
+        // NOTE: the menu's options exist while it is open.
+        assert.deepEqual(await page.locator('#theme-menu [role="option"]').allTextContents(), ['Dark', 'Light']);
         assert.equal(await page.locator('#theme-menu [aria-selected="true"]').textContent(), 'Dark');
         await page.keyboard.press('ArrowDown'); // the page's own keys wait while the menu is open
         await page.keyboard.press('Enter');
@@ -976,7 +980,7 @@ describe('HTML report viewer', () => {
         });
         assert.equal(same, true);
         await page.click('#tally button[data-status="changed"]');
-        assert.equal(await pressed('#tally button[data-status="changed"]'), 'true');
+        assert.equal(await checked('#tally button[data-status="changed"]'), 'true');
         const during = await widths();
         assert.equal(during[0], before[0], 'the selected one does not change width');
         await page.click('#tally button[data-status="changed"]');

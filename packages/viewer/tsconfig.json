@@ -1,0 +1,28 @@
+{
+  // Type-check only: Vite builds the bundle, and the unit tests run the plain-TS modules of
+  // src/lib with Node's type stripping (hence the explicit .ts/.tsx import extensions).
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "noEmit": true,
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "isolatedModules": true,
+    "types": ["node", "vite/client"],
+    "paths": {
+      // The report's data types live with the CLI that writes them (one definition for both).
+      "@storydiff/report-data": ["../cli/src/report-data.ts"]
+    }
+  },
+  "include": ["src", "test", "scripts", "vite.config.ts"]
+}

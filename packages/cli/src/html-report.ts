@@ -1,5 +1,5 @@
 // Build a self-contained HTML report (images, styles and script inlined) from report.json: a
-// workflow artifact in CI, a local file for the CLI. The page itself lives in ./report/.
+// workflow artifact in CI, a local file for the CLI. The page is the built viewer (packages/viewer).
 //
 //   node html-report.ts [--report <report.json>] [--out <file.html>]
 //   node html-report.ts --record-url <artifact-url>   -> remember the uploaded report's URL
@@ -13,7 +13,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, type Report, type Snapshot } from './lib.ts';
-import { reportCss, reportJs } from './ui.ts';
+import type { ReportData, ReportDataItem, Shot, SnapshotRef } from './report-data.ts';
+import { reportPage } from './report-page.ts';
 
 const args = parseArgs(process.argv.slice(2));
 const reportPath = (args.report as string) || process.env.REPORT || '.storydiff/out/report.json';
@@ -37,12 +38,6 @@ const server = process.env.GITHUB_SERVER_URL || 'https://github.com';
 const reviewToken = process.env.STORYDIFF_REVIEW_TOKEN ?? '';
 const liveHead = process.env.STORYDIFF_LIVE_HEAD ?? '';
 const liveBase = process.env.STORYDIFF_LIVE_BASE ?? '';
-
-interface Shot {
-  src: string;
-  w: number;
-  h: number;
-}
 
 // Every image is inside the one file, so its size is the report's size. Lossless WebP is about
 // half the size of the PNG screenshots and shows the same pixels. sharp is an optional
@@ -79,7 +74,7 @@ async function shot(file?: string): Promise<Shot | undefined> {
 // under a short hash, and a snapshot lists the hashes it uses.
 const styles: Record<string, string> = {};
 
-function snapshot(file?: string): (Omit<Snapshot, 'css'> & { css: string[] }) | undefined {
+function snapshot(file?: string): SnapshotRef | undefined {
   if (!file || !fs.existsSync(path.join(dir, file))) return undefined;
   try {
     const { css, ...rest } = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')) as Snapshot;
@@ -101,8 +96,8 @@ function look(key: string, images?: { before?: string; after?: string }): string
   return hash.digest('hex').slice(0, 16);
 }
 
-// What the page (report/report.js) reads.
-const data = {
+// What the page (packages/viewer) reads.
+const data: ReportData = {
   meta: {
     label: process.env.STORYDIFF_LABEL || '',
     prLabel: repo && pr ? `${repo} #${pr}` : '',
@@ -122,7 +117,7 @@ const data = {
   totals: report.totals,
   a11yTotals: report.a11yTotals,
   items: await Promise.all(
-    report.items.map(async (i) => ({
+    report.items.map(async (i): Promise<ReportDataItem> => ({
     key: i.key,
     id: i.id,
     look: i.images ? look(i.key, i.images) : undefined,
@@ -141,15 +136,7 @@ const data = {
   styles,
 };
 
-const asset = (name: string): string => fs.readFileSync(path.join(import.meta.dirname, 'report', name), 'utf8');
-const escapeHtml = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-// Replacement functions, so that `$` in the assets or the data is never read as a pattern.
-const html = asset('report.html')
-  .replace('__TITLE__', () => escapeHtml(`Storydiff report${pr ? ` #${pr}` : ''}`))
-  .replace('/*__CSS__*/', () => reportCss(asset('report.css')))
-  .replace('/*__JS__*/', () => reportJs(asset('report.js')))
-  // "<" is escaped so that no story name can close the script element.
-  .replace('"__DATA__"', () => JSON.stringify(data).replace(/</g, '\\u003c'));
+const html = reportPage({ title: `Storydiff report${pr ? ` #${pr}` : ''}`, json: JSON.stringify(data) });
 
 fs.writeFileSync(outPath, html);
 if (reviewToken) {

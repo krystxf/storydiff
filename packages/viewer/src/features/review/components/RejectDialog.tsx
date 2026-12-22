@@ -1,0 +1,103 @@
+// The reject dialog: a reason (optional), then the story is rejected in all its themes and the next one
+// opens. A rejected story opens it again, to edit the reason or withdraw the rejection.
+import { useState, type FormEvent, type KeyboardEvent } from 'react';
+import { Dialog } from '../../../components/ui/Dialog.tsx';
+import { capitalize, formatThemeList, formatTitle } from '../../../lib/format.ts';
+import { getToReview, type Item } from '../../../lib/model.ts';
+import { useViewer } from '../../../hooks/useViewer.ts';
+import { closeReject, getModel, getRejecting, isRejected, submitReject, withdrawReject, type ViewerState } from '../../../stores/viewer.ts';
+
+const formatStoryLine = (item: Item): string => {
+  const model = getModel();
+  const themes = getToReview(model, item).map((v) => v.theme);
+  const themeNote = model.themes.length > 1 ? ` · ${capitalize(formatThemeList(themes))} theme${themes.length > 1 ? 's' : ''}` : '';
+  return `${formatTitle(item.title)} › ${item.name}${themeNote}`;
+};
+
+/** The reason the story was rejected with, when it was. */
+const getReason = (state: ViewerState, item: Item | null): string | null => {
+  const rejected = item ? getToReview(getModel(), item).find((v) => isRejected(state, v)) : undefined;
+  return rejected?.look ? (state.review?.rejected[rejected.look] ?? '') : null;
+};
+
+const selectRejecting = (state: ViewerState) => {
+  const item = getRejecting(state);
+  return { item, reason: getReason(state, item) };
+};
+
+const handleOpenChange = (isOpen: boolean): void => {
+  if (!isOpen) closeReject();
+};
+
+type FormProps = { item: Item; reason: string | null };
+
+/** The dialog's form. It is made anew each time the dialog opens, with the reason the story has. */
+const RejectForm = ({ item, reason }: FormProps) => {
+  const [text, setText] = useState(reason ?? '');
+
+  const handleSubmit = (event: FormEvent): void => {
+    event.preventDefault();
+    submitReject(text);
+  };
+  const handleReasonKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
+    if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return;
+    event.preventDefault();
+    submitReject(text);
+  };
+
+  return (
+    <form id="reject-form" onSubmit={handleSubmit}>
+      <Dialog.Title asChild>
+        <h3 id="reject-title">{`Reject ${item.name}`}</h3>
+      </Dialog.Title>
+      <Dialog.Description asChild>
+        <p className="reject-story" id="reject-story-name">
+          {formatStoryLine(item)}
+        </p>
+      </Dialog.Description>
+      <label htmlFor="reject-reason">What is wrong? (optional)</label>
+      <textarea
+        id="reject-reason"
+        name="storydiff-reject-reason"
+        rows={5}
+        maxLength={2000}
+        spellCheck
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={handleReasonKeyDown}
+      />
+      <div className="reject-buttons">
+        <button type="button" className="text-button" id="reject-withdraw" hidden={reason == null} onClick={withdrawReject}>
+          Withdraw rejection
+        </button>
+        <span className="reject-spacer" />
+        <Dialog.Close asChild>
+          <button type="button" className="text-button" id="reject-cancel">
+            Cancel <kbd>esc</kbd>
+          </button>
+        </Dialog.Close>
+        <button type="submit" className="text-button reject-submit" id="reject-submit">
+          Reject <kbd>⌘↵</kbd>
+        </button>
+      </div>
+    </form>
+  );
+};
+
+export const RejectDialog = () => {
+  const { item, reason } = useViewer(selectRejecting);
+
+  // NOTE: the reason takes the focus; closing goes back to what opened the dialog (components/ui/Dialog.tsx).
+  const handleOpen = (event: Event): void => {
+    event.preventDefault();
+    document.getElementById('reject-reason')?.focus();
+  };
+
+  return (
+    <Dialog open={!!item} onOpenChange={handleOpenChange}>
+      <Dialog.Content className="palette reject-dialog" id="reject-dialog" aria-labelledby="reject-title" aria-describedby="reject-story-name" onOpenAutoFocus={handleOpen}>
+        {item ? <RejectForm key={item.key} item={item} reason={reason} /> : null}
+      </Dialog.Content>
+    </Dialog>
+  );
+};

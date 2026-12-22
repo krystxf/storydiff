@@ -1,7 +1,6 @@
 /* The Storydiff design tokens: tonal color from one seed hue (Material 3 Expressive), light and
-   dark by prefers-color-scheme, plus fonts and motion. Plain CSS, shared by the report
-   (packages/cli/src/report) and the website (apps/github-pages). Change --hue and everything
-   follows. */
+   dark by prefers-color-scheme, plus fonts and motion. Plain CSS, shared by the report viewer
+   (packages/viewer) and the website (apps/github-pages). Change --hue and everything follows. */
 :root {
   color-scheme: light dark;
   --hue: 275; /* the seed; the command menu can change it */
@@ -34,6 +33,12 @@
   --removed-container: var(--surface-highest);
   --unchanged: oklch(70% 0.02 var(--hue));
   --unchanged-container: var(--surface-high);
+  /* Errors and warnings: a rejected story, a new accessibility issue. */
+  --danger: oklch(58% 0.21 25);
+  --danger-container: oklch(92% 0.05 25);
+  --on-danger-container: oklch(38% 0.15 25);
+  --caution: oklch(52% 0.11 80);
+  --caution-container: oklch(93% 0.07 90);
 
   --font: "Google Sans Flex", "Google Sans", "Roboto Flex", Roboto, "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   --mono: "Google Sans Code", "Roboto Mono", ui-monospace, Menlo, monospace;
@@ -68,5 +73,10 @@
     --added-container: oklch(34% 0.07 155);
     --removed: oklch(78% 0.02 var(--hue));
     --unchanged: oklch(55% 0.02 var(--hue));
+    --danger: oklch(72% 0.17 25);
+    --danger-container: oklch(36% 0.1 25);
+    --on-danger-container: oklch(92% 0.05 25);
+    --caution: oklch(82% 0.12 85);
+    --caution-container: oklch(38% 0.07 85);
   }
 }
