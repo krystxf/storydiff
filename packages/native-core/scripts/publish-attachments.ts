@@ -53,7 +53,9 @@ if (process.argv.includes('--cleanup')) {
   // Also runs after a failed or cancelled job, so the upload step may never have started.
   if (!fs.existsSync(commentsPath)) process.exit(0);
   const ids: unknown = JSON.parse(fs.readFileSync(commentsPath, 'utf8'));
-  if (!Array.isArray(ids)) throw new Error(`${commentsPath} is not a list of comments`);
+  if (!Array.isArray(ids) || !ids.every((id: unknown) => typeof id === 'string')) {
+    throw new Error(`${commentsPath} is not a list of comment ids`);
+  }
   let failed = 0;
   for (const id of ids) {
     try {
