@@ -280,10 +280,12 @@ describe('native-a11y: text contrast from the screenshot', () => {
     ]);
   });
 
-  it('checks text that is on the screen although its props say opacity 0 (a native fade-in)', () => {
+  it('asks to review text that seems to be on the screen although its props say opacity 0 (a native fade-in)', () => {
     const faded = checkText('#cccccc', '#ffffff', { opacity: 0 });
-    assert.deepEqual(ids(faded.violations), ['native-text-contrast:1']);
-    assert.match(faded.violations[0].nodes[0].failureSummary, /^Contrast 1\.60:1 \(text #cccccc on #ffffff\)/);
+    assert.deepEqual(ids(faded.incomplete), ['native-text-contrast:1']);
+    assert.match(faded.incomplete[0].nodes[0].failureSummary, /^Contrast 1\.60:1 \(text #cccccc on #ffffff\).* props say opacity 0/);
+    // Not a violation: a loading button's hidden label has the color of the spinner over it.
+    assert.deepEqual(faded.violations, []);
     assert.deepEqual(checkText('#333333', '#ffffff', { opacity: 0 }), { violations: [], incomplete: [] }, 'readable');
     // Pixels of another color, or where a visible text is, are not this text: a label that swaps with another.
     assert.deepEqual(checkText('#cccccc', '#ffffff', { opacity: 0, color: '#ff0000' }), { violations: [], incomplete: [] });

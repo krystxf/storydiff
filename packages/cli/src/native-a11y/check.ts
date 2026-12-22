@@ -195,10 +195,11 @@ const overlap = (a: NativeFrame, b: NativeFrame) =>
 
 /**
  * Whether text that its props say is invisible is on the screen all the same: a fade-in that runs
- * natively leaves opacity 0 in the props. The pixels are its own when they are its color, at any
- * opacity, and no visible text is in the same place (two labels that swap).
+ * natively leaves opacity 0 in the props. The pixels can be its own when they are its color, at any
+ * opacity, and no visible text is in the same place (two labels that swap). They can also be a spinner's
+ * over a hidden label, so such text is never more than something to review.
  */
-function isDrawn(e: NativeTextElement, declared: Rgba | null, m: ColorMeasurement, texts: NativeTextElement[]): boolean {
+function mayBeDrawn(e: NativeTextElement, declared: Rgba | null, m: ColorMeasurement, texts: NativeTextElement[]): boolean {
   if (m.status !== 'measured' || !declared || declared.a < INVISIBLE) return false;
   if (offBlend(m.fg, blendPoints(m.bg, composite(declared, m.bg, 1))) > 12) return false;
   return !texts.some((t) => t !== e && (t.opacity ?? 1) >= INVISIBLE && overlap(t.frame, e.frame));
@@ -209,7 +210,8 @@ function checkContrast(e: NativeTextElement, img: Image, o: CheckOptions, out: C
   const m = measureTextColors(img, toPixels(e.frame, o));
   const declaredColor = e.mixedColors ? null : parseColor(e.color);
   // Invisible on purpose (opacity 0, a transparent color): nothing to read, as axe skips hidden text.
-  if ((declaredColor?.a ?? 1) * (e.opacity ?? 1) < INVISIBLE && !isDrawn(e, declaredColor, m, texts)) return;
+  const isHidden = (declaredColor?.a ?? 1) * (e.opacity ?? 1) < INVISIBLE;
+  if (isHidden && !mayBeDrawn(e, declaredColor, m, texts)) return;
   if (m.status === 'undetermined' && m.code === 'no-text' && m.bg && declaredColor) {
     // Nothing differs from the background, and the declared color says why: it is the background.
     const expected = composite(declaredColor, m.bg, e.opacity ?? 1);
@@ -261,6 +263,11 @@ function checkContrast(e: NativeTextElement, img: Image, o: CheckOptions, out: C
     : 'font size unknown';
   const summary = `Contrast ${fmt(ratio)}:1 (text ${hex(fg)} on ${hex(m.bg)}), needs ${need}:1 for ${what}${notes.length ? `; ${notes.join('; ')}` : ''}.`;
   if (ratio >= need) return;
+  if (isHidden) {
+    const review = 'Its props say opacity 0: ignore this if something else is drawn there, like a spinner.';
+    out.add('incomplete', 'native-text-contrast', node(e, o, `${summary} ${review}`));
+    return;
+  }
   if (!known && ratio >= 3) {
     out.add('incomplete', 'native-text-contrast', node(e, o, `${summary} Passes if the text is large.`));
     return;
