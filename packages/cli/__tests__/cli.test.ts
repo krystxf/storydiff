@@ -10,7 +10,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
 import { readJson, type Report } from '../src/lib.ts';
-import { BASE, HEAD, fixtureRepo, gitIn, ok, root, run, script, tempDir, withBuildLock, type Result } from './helpers.ts';
+import {
+  BASE,
+  HEAD,
+  fixtureRepo,
+  gitIn,
+  ok,
+  root,
+  run,
+  script,
+  tempDir,
+  withBuildLock,
+  type FixtureStory,
+  type Result,
+} from './helpers.ts';
 
 const tmp = tempDir('storydiff-cli-');
 
@@ -317,6 +330,21 @@ describe('a repository that has no base to compare with', () => {
     fs.writeFileSync(hook, '#!/bin/sh\necho "the hook says no" >&2\nexit 1\n', { mode: 0o755 });
     assert.match(cli(repo, 'HEAD').stderr, /git worktree add failed\.\n[^]*the hook says no/);
     assert.equal(gitIn(repo)('worktree', 'list').stdout.trim().split('\n').length, 1);
+  });
+});
+
+describe('--fail-on-changes', () => {
+  it('counts a story that was only added or removed', () => {
+    const repo = path.join(tmp, 'add-remove');
+    fixtureRepo(repo, repo);
+    const status = (stories: FixtureStory[]): number | null => {
+      fs.writeFileSync(path.join(repo, 'stories.json'), JSON.stringify(stories));
+      const args = ['HEAD', '--build-command', 'node build.ts', '--no-open', '--no-a11y', '--themes', 'light', '--fail-on-changes'];
+      return script('cli.ts', args, repo).status;
+    };
+    assert.equal(status(BASE), 0);
+    assert.equal(status([...BASE, { ...BASE[0], id: 'one--more', name: 'More' }]), 1, 'added');
+    assert.equal(status(BASE.slice(1)), 1, 'removed');
   });
 });
 

@@ -165,7 +165,7 @@ The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on
 | `--no-a11y`                   |                       | Skip the accessibility checks: axe-core on the web, the `storydiffA11y` decorator's checks for React Native. See [Accessibility](#accessibility).                                            |
 | `--no-cache`                  |                       | Rebuild the base screenshots even if that commit was captured before.                                                                                                                        |
 | `--no-open`                   |                       | Do not open the report in the browser.                                                                                                                                                       |
-| `--fail-on-changes`           |                       | Exit with code 1 when stories changed.                                                                                                                                                       |
+| `--fail-on-changes`           |                       | Exit with code 1 when a story changed, was added or removed, or could not be captured.                                                                                                       |
 | `--review`                    |                       | Wait until every change is approved or rejected in the report; exit 0 if all are approved, 1 otherwise. See [Review before you open a pull request](#review-before-you-open-a-pull-request). |
 | `--port <n>`                  | a free port           | Port of the `--review` server (127.0.0.1 only).                                                                                                                                              |
 | `--timeout <minutes>`         | none                  | With `--review`: exit 1 when this long has passed.                                                                                                                                           |
@@ -385,7 +385,7 @@ checked, `"accessibility": { "checked": false, "reason" }` says why, also with `
 everything is approved, `rejected` when a submitted review has rejections, and `incomplete` when it
 ended by a signal or timeout, or was submitted with stories not reviewed and none rejected. Exit
 codes: **0** all approved (or nothing to review); **1** rejected, incomplete, or `--fail-on-changes`
-with changes; other failures (a broken build, no git repository) exit 1 with a message on stderr and
+with a story that changed, was added or removed, or could not be captured; other failures (a broken build, no git repository) exit 1 with a message on stderr and
 no JSON.
 
 On exit 1, read `review.stories.rejected`, fix those stories and run again: approved stories stay

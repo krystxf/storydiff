@@ -83,7 +83,8 @@ Usage: storydiff [branch] [options]      (run where you build Storybook; for Rea
                           checks of the storydiffA11y decorator, which the app must include).
   --no-cache              Rebuild the base screenshots even if this commit was captured before.
   --no-open               Do not open the report in the browser.
-  --fail-on-changes       Exit with code 1 when stories changed.
+  --fail-on-changes       Exit with code 1 when a story changed, was added or removed, or could not be
+                          captured.
   --review                Review the changes before you open a pull request (or in a git hook):
                           serve the report on 127.0.0.1 and wait until every changed story is
                           approved, or the review is submitted. A story is decided once for all its
@@ -937,4 +938,5 @@ if (args.review) {
 console.log(`Report: ${reportHtml}`);
 if (!args['no-open']) openInBrowser(reportHtml);
 // A story that could not be compared may have changed: it fails the check too.
-finish(args['fail-on-changes'] && (totals.changed > 0 || errors.length > 0) ? 1 : 0);
+const isDifferent = totals.changed + totals.added + totals.removed + errors.length > 0;
+finish(args['fail-on-changes'] && isDifferent ? 1 : 0);
