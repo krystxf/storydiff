@@ -52,4 +52,26 @@ describe('the simulator, prepared and put back', () => {
     assert.doesNotThrow(() => prepared.restore());
     assert.deepEqual(calls.slice(3), [`status_bar ${UDID} clear`, `shutdown ${UDID}`]);
   });
+
+  it('shuts down a simulator it booted when preparing it fails, and only then', () => {
+    for (const step of ['bootstatus', 'status_bar']) {
+      const { calls, simctl } = fakeSimctl({ [step]: 'interrupted' });
+      assert.throws(() => devicePreparer({ simctl })(device('Shutdown'), sims, () => {}), new RegExp(`simctl ${step} failed`));
+      assert.equal(calls.at(-1), `shutdown ${UDID}`, step);
+    }
+    // A boot cut short (Ctrl+C) may still be under way: stopped too.
+    const cut = fakeSimctl({ boot: '' });
+    assert.throws(() => devicePreparer({ simctl: cut.simctl })(device('Shutdown'), sims, () => {}));
+    assert.deepEqual(cut.calls, [`boot ${UDID}`, `shutdown ${UDID}`]);
+    // One that was running is left running.
+    const running = fakeSimctl({ bootstatus: 'interrupted' });
+    assert.throws(() => devicePreparer({ simctl: running.simctl })(device('Booted'), sims, () => {}));
+    assert.ok(!running.calls.some((c) => c.startsWith('shutdown')));
+  });
+
+  it('leaves running a simulator someone else booted in the meantime', () => {
+    const { calls, simctl } = fakeSimctl({ boot: 'Unable to boot device in current state: Booted' });
+    devicePreparer({ simctl })(device('Shutdown'), sims, () => {}).restore();
+    assert.ok(!calls.some((c) => c.startsWith('shutdown')), calls.join('\n'));
+  });
 });

@@ -176,21 +176,42 @@ type DeviceDeps = {
   simctl?: Simctl;
 };
 
+function shutDown(run: Simctl, udid: string): void {
+  try {
+    run('shutdown', udid);
+  } catch {
+    // shut down already, or never booted
+  }
+}
+
 /** `prepareDevice` with what it runs passed in: tests give it a fake simctl. */
 export function devicePreparer({ simctl: run = simctl }: DeviceDeps = {}) {
   /** Boot the simulator if it is not running and pin its status bar (9:41, full battery and signal). */
   return function prepare(device: Device, sims: Pick<SimulatorsModule, 'STATUS_BAR_OVERRIDE'>, log: (message: string) => void): Prepared {
-    const bootedHere = !device.booted;
-    if (bootedHere) {
-      log(`Booting ${device.name} (${device.os})`);
-      try {
-        run('boot', device.udid);
-      } catch (e) {
-        if (!/current state: Booted/.test(String((e as { stderr?: string }).stderr))) throw e;
+    /** This run booted it, so it shuts it down: never one that was running already. */
+    let bootedHere = false;
+    try {
+      if (!device.booted) {
+        log(`Booting ${device.name} (${device.os})`);
+        try {
+          run('boot', device.udid);
+          bootedHere = true;
+        } catch (e) {
+          // Booted meanwhile by someone else: theirs. Any other failure (Ctrl+C among them) may have
+          // left a boot under way, which is ours to stop.
+          if (!/current state: Booted/.test(String((e as { stderr?: string }).stderr))) {
+            bootedHere = true;
+            throw e;
+          }
+        }
       }
+      run('bootstatus', device.udid, '-b');
+      run('status_bar', device.udid, 'override', ...sims.STATUS_BAR_OVERRIDE);
+    } catch (e) {
+      // Nothing is returned to restore: a simulator this run booted must not stay booted, headless.
+      if (bootedHere) shutDown(run, device.udid);
+      throw e;
     }
-    run('bootstatus', device.udid, '-b');
-    run('status_bar', device.udid, 'override', ...sims.STATUS_BAR_OVERRIDE);
     let restored = false;
     return {
       restore() {
@@ -201,13 +222,7 @@ export function devicePreparer({ simctl: run = simctl }: DeviceDeps = {}) {
         } catch {
           // the simulator is gone already
         }
-        if (bootedHere) {
-          try {
-            run('shutdown', device.udid);
-          } catch {
-            // already shut down
-          }
-        }
+        if (bootedHere) shutDown(run, device.udid);
       },
     };
   };
