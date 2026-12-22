@@ -1,9 +1,16 @@
-// oxlint for the whole repository. The rules catch bugs, plus the checkable rules of the Applifting
-// frontend playbook (each marked "playbook:" with its page). Formatting is oxfmt's.
+// oxlint for the whole repository: rules that catch bugs, limits that show long and tangled code, and
+// the checkable rules of the Applifting frontend playbook (each marked "playbook:" with its page).
+// Formatting is oxfmt's.
 //
 //   pnpm lint
 //
-// Every rule is listed here (the categories are off), so an upgrade of oxlint adds none by itself.
+// Errors fail the CI. Warnings do not yet: they are the list of what to clean up. A rule that the code
+// already keeps is an error; one that it does not is a warning until the code does.
+//
+// Three categories of oxlint are on whole: correctness, suspicious and perf. What is wrong for this
+// code is turned off by name, with the reason. The rules of the other categories (pedantic, style,
+// restriction, nursery) are matters of taste or not always right, so each one wanted is named.
+//
 // The rules with type information (typescript/no-floating-promises and the like) are run by
 // oxlint-tsgolint, from each file's own tsconfig.json.
 import { defineConfig } from 'oxlint';
@@ -14,6 +21,14 @@ const warnings = (...rules: string[]) => Object.fromEntries(rules.map((rule) => 
 const typescript = ['**/*.{ts,mts,cts,tsx}'];
 const react = ['packages/viewer/**/*.{ts,tsx}', 'packages/cli/__tests__/react/**/*.{ts,tsx}'];
 const viewer = ['packages/viewer/src/**/*.{ts,tsx}'];
+const tests = ['**/__tests__/**'];
+
+// What decides whether a pull request is approved, and what it runs. The actions run it on its own,
+// some of it before anything is installed, with a token that can write: no code from npm.
+const approvalPath = [
+  'packages/cli/src/{evaluate,status,publish-attachments}.ts',
+  'packages/native-core/scripts/{evaluate,status,publish-attachments,comment,platforms,same-screen}.ts',
+];
 
 // Files that a tool loads by its default export, so the "named exports only" rule cannot apply.
 const defaultExportFiles = [
@@ -35,9 +50,9 @@ const declaredType =
   ':matches(TSTypeAliasDeclaration, TSInterfaceDeclaration, ClassDeclaration, ClassExpression, TSEnumDeclaration) > Identifier.id';
 
 export default defineConfig({
-  plugins: ['eslint', 'typescript', 'unicorn', 'promise', 'react', 'jsx-a11y'],
+  plugins: ['eslint', 'typescript', 'unicorn', 'oxc', 'import', 'promise', 'node', 'react', 'react-perf', 'jsx-a11y'],
   jsPlugins: ['./oxlint.plugin.mts'],
-  categories: { correctness: 'off' },
+  categories: { correctness: 'error', suspicious: 'error', perf: 'error' },
   options: { typeAware: true, reportUnusedDisableDirectives: 'error' },
   env: { node: true },
   // oxlint also skips what .gitignore lists (node_modules, build output).
@@ -60,83 +75,141 @@ export default defineConfig({
   // ---- every file: JavaScript, TypeScript, and the frontmatter and scripts of .astro files ----
   // oxlint does not read the markup of .astro files.
   rules: {
-    // What ESLint's recommended configuration has.
+    // ---- off, although their category is on ----
+    // The JSX transform imports React itself.
+    'react/react-in-jsx-scope': 'off',
+    // One after the other on purpose: a device, a browser page, GitHub's API.
+    'no-await-in-loop': 'off',
+    // `__name` marks what is put on `window` for the page and the tests to find.
+    'no-underscore-dangle': 'off',
+    // Wants every helper moved to the top of its file, away from the one place that uses it.
+    'unicorn/consistent-function-scoping': 'off',
+    // Does not see that a callback changes the variable while the loop awaits.
+    'no-unmodified-loop-condition': 'off',
+    // Every `as` that narrows. The ones that matter, on outside data, are in local/warn-syntax.
+    'typescript/no-unsafe-type-assertion': 'off',
+    // Asks to remove the String(…) around values that come from outside and only claim to be strings.
+    'typescript/no-unnecessary-type-conversion': 'off',
+    // Early exits (`return send(…)`) in functions that return nothing.
+    'typescript/consistent-return': 'off',
+    // Stylesheets and polyfills are imported for their effect.
+    'import/no-unassigned-import': 'off',
+    // promise/prefer-await-to-then asks for the same code to go.
+    'promise/always-return': 'off',
+    // `image.onload = …` on an object made one line above.
+    'unicorn/prefer-add-event-listener': 'off',
+    // Lists of a few items, and copies that are meant to be copies.
+    'unicorn/prefer-set-has': 'off',
+    'oxc/no-map-spread': 'off',
+    // Nothing in the viewer is slow because of a new function or object in its props.
+    'react-perf/jsx-no-jsx-as-prop': 'off',
+    'react-perf/jsx-no-new-array-as-prop': 'off',
+    'react-perf/jsx-no-new-function-as-prop': 'off',
+    'react-perf/jsx-no-new-object-as-prop': 'off',
+    // The same findings as react/exhaustive-deps, which has the comments that explain the exceptions.
+    'react/exhaustive-effect-dependencies': 'off',
+    'react/memo-dependencies': 'off',
+    // A slider, a group of buttons and a region have the ARIA role that says what they are.
+    'jsx-a11y/prefer-tag-over-role': 'off',
+
+    // ---- on in their category, but not kept yet ----
+    ...warnings(
+      'no-shadow',
+      'react/iframe-missing-sandbox',
+      'react/no-array-index-key',
+      'typescript/no-misused-spread',
+      'typescript/no-unnecessary-template-expression',
+      'typescript/no-unnecessary-type-parameters',
+      'typescript/require-array-sort-compare',
+      'oxc/no-accumulating-spread',
+      'unicorn/prefer-array-find',
+      'unicorn/prefer-array-flat-map',
+    ),
+    // In place, `sort()` also changes the array of whoever passed it in.
+    'unicorn/no-array-sort': ['warn', { allowAfterSpread: true }],
+    'unicorn/no-array-reverse': 'warn',
+
+    // ---- bugs ----
     ...errors(
-      'constructor-super',
-      'for-direction',
-      'getter-return',
-      'no-async-promise-executor',
+      'array-callback-return',
+      'default-case-last',
+      'no-alert',
       'no-case-declarations',
-      'no-class-assign',
-      'no-compare-neg-zero',
-      'no-cond-assign',
-      'no-const-assign',
-      'no-constant-binary-expression',
-      'no-constant-condition',
-      'no-control-regex',
-      'no-debugger',
-      'no-delete-var',
-      'no-dupe-class-members',
-      'no-dupe-else-if',
-      'no-dupe-keys',
-      'no-duplicate-case',
+      'no-constructor-return',
       'no-empty',
-      'no-empty-character-class',
-      'no-empty-pattern',
-      'no-empty-static-block',
-      'no-ex-assign',
       'no-fallthrough',
-      'no-func-assign',
-      'no-global-assign',
-      'no-import-assign',
-      'no-invalid-regexp',
-      'no-irregular-whitespace',
-      'no-loss-of-precision',
-      'no-misleading-character-class',
-      'no-new-native-nonconstructor',
-      'no-nonoctal-decimal-escape',
-      'no-obj-calls',
+      'no-inner-declarations',
+      'no-new-func',
+      'no-new-wrappers',
+      'no-object-constructor',
+      'no-proto',
       'no-prototype-builtins',
       'no-redeclare',
       'no-regex-spaces',
-      'no-self-assign',
-      'no-setter-return',
-      'no-shadow-restricted-names',
-      'no-sparse-arrays',
-      'no-this-before-super',
-      'no-unassigned-vars',
-      'no-unreachable',
-      'no-unsafe-finally',
-      'no-unsafe-negation',
-      'no-unsafe-optional-chaining',
-      'no-unused-labels',
-      'no-unused-private-class-members',
+      'no-self-compare',
+      'no-unreachable-loop',
       'no-useless-assignment',
-      'no-useless-backreference',
-      'no-useless-catch',
-      'no-useless-escape',
-      'no-with',
       'preserve-caught-error',
-      'require-yield',
-      'use-isnan',
-      'valid-typeof',
+      'radix',
+      'node/handle-callback-err',
+      'node/no-new-require',
+      'node/no-path-concat',
+      'promise/no-return-in-finally',
+      'promise/no-return-wrap',
+      'unicorn/consistent-empty-array-spread',
+      'unicorn/no-abusive-eslint-disable',
+      'unicorn/no-document-cookie',
+      'unicorn/no-instanceof-array',
+      'unicorn/no-length-as-slice-end',
+      'unicorn/no-useless-promise-resolve-reject',
     ),
+    ...warnings('no-param-reassign', 'no-sequences', 'unicorn/no-object-as-default-parameter', 'unicorn/prefer-type-error'),
     'no-unused-vars': ['error', unusedVars],
-    // playbook: coding-patterns/boolean-conversion — `new Boolean(user)` is always truthy.
-    'no-new-wrappers': 'error',
     // playbook: coding-patterns/boolean-conversion — no loose comparison with `true`.
     eqeqeq: ['error', 'always', { null: 'ignore' }],
+
+    // ---- modules ----
+    ...errors('import/first', 'import/no-commonjs', 'import/no-cycle', 'import/no-duplicates', 'import/no-mutable-exports'),
+    'unicorn/prefer-node-protocol': 'error',
+    // playbook: coding-patterns/function-best-practices — named exports, not default exports.
+    'no-restricted-exports': ['error', noDefaultExports],
+
+    // ---- readable code ----
+    ...errors(
+      'logical-assignment-operators',
+      'no-else-return',
+      'no-lone-blocks',
+      'no-lonely-if',
+      'no-useless-return',
+      'oxc/branches-sharing-code',
+      'unicorn/no-lonely-if',
+      'unicorn/no-typeof-undefined',
+      'unicorn/no-unreadable-iife',
+      'unicorn/no-useless-switch-case',
+      'unicorn/prefer-array-flat',
+      'unicorn/prefer-array-some',
+      'unicorn/prefer-date-now',
+      'unicorn/prefer-negative-index',
+      'unicorn/prefer-optional-catch-binding',
+      'unicorn/prefer-regexp-test',
+    ),
+    ...warnings('no-nested-ternary', 'unicorn/prefer-at', 'unicorn/prefer-math-min-max'),
     // playbook: coding-patterns/function-best-practices — async/await, not promise chains.
     'promise/prefer-await-to-then': ['warn', { strict: false }],
     // playbook: coding-patterns/function-best-practices — arrow callbacks (autofix keeps `this`).
     'prefer-arrow-callback': 'error',
     // playbook: tooling/code-comments — markers are TODO:, FIXME: or NOTE:, not XXX or HACK.
     'no-warning-comments': ['warn', { terms: ['xxx', 'hack'], location: 'start' }],
+
+    // ---- long and tangled code: the list for the refactor ----
+    'max-lines': ['warn', { max: 400, skipBlankLines: true, skipComments: true }],
+    'max-lines-per-function': ['warn', { max: 60, skipBlankLines: true, skipComments: true }],
+    'max-depth': ['warn', { max: 4 }],
+    'max-nested-callbacks': ['warn', { max: 4 }],
+    complexity: ['warn', { max: 15 }],
     // playbook: coding-patterns/function-best-practices — 1–2 arguments, 3 is a warning sign, more
     // take an options object.
     'max-params': ['warn', { max: 3 }],
-    // playbook: coding-patterns/function-best-practices — named exports, not default exports.
-    'no-restricted-exports': ['warn', noDefaultExports],
   },
 
   overrides: [
@@ -147,31 +220,24 @@ export default defineConfig({
     {
       files: typescript,
       rules: {
-        // What typescript-eslint's recommended configuration has.
         ...errors(
           'no-array-constructor',
-          'no-unused-expressions',
           'no-var',
           'prefer-const',
           'prefer-rest-params',
           'prefer-spread',
           'typescript/ban-ts-comment',
-          'typescript/no-duplicate-enum-values',
+          'typescript/consistent-type-assertions',
+          'typescript/consistent-type-exports',
           'typescript/no-empty-object-type',
-          'typescript/no-extra-non-null-assertion',
-          'typescript/no-misused-new',
+          'typescript/no-import-type-side-effects',
+          'typescript/no-invalid-void-type',
           'typescript/no-namespace',
-          'typescript/no-non-null-asserted-optional-chain',
           'typescript/no-require-imports',
-          'typescript/no-this-alias',
-          'typescript/no-unnecessary-type-constraint',
-          'typescript/no-unsafe-declaration-merging',
           'typescript/no-unsafe-function-type',
-          'typescript/no-wrapper-object-types',
-          'typescript/prefer-as-const',
-          'typescript/prefer-namespace-keyword',
-          'typescript/triple-slash-reference',
         ),
+        // `x!` hides the missing case until it happens.
+        'typescript/no-non-null-assertion': 'warn',
         // playbook: typescript/type-vs-interface — "Never use the `any` type."
         'typescript/no-explicit-any': 'warn',
         // playbook: typescript/type-vs-interface — default to `type`.
@@ -197,12 +263,30 @@ export default defineConfig({
         // With type information.
         ...errors(
           'typescript/no-misused-promises',
-          'typescript/await-thenable',
-          'typescript/no-for-in-array',
-          'typescript/no-implied-eval',
           'typescript/only-throw-error',
-          'typescript/no-base-to-string',
+          'typescript/prefer-find',
+          'typescript/prefer-reduce-type-parameter',
+          'typescript/related-getter-setter-pairs',
         ),
+        // An `any` that spreads: from JSON and from React Native's internals.
+        ...warnings(
+          'typescript/no-unsafe-argument',
+          'typescript/no-unsafe-assignment',
+          'typescript/no-unsafe-call',
+          'typescript/no-unsafe-member-access',
+          'typescript/no-unsafe-return',
+        ),
+        ...warnings(
+          'typescript/no-deprecated',
+          'typescript/prefer-includes',
+          'typescript/prefer-optional-chain',
+          'typescript/require-await',
+          'typescript/restrict-plus-operands',
+          'typescript/use-unknown-in-catch-callback-variable',
+        ),
+        // Only where the left side cannot be '', 0 or false: `process.env.X || 'default'` means the
+        // empty string too.
+        'typescript/prefer-nullish-coalescing': ['warn', { ignorePrimitives: true }],
         // node:test's test() and describe() return promises the runner itself awaits.
         'typescript/no-floating-promises': [
           'error',
@@ -212,7 +296,6 @@ export default defineConfig({
         'typescript/prefer-promise-reject-errors': ['error', { allowThrowingUnknown: true }],
         'typescript/return-await': ['error', 'in-try-catch'],
         'typescript/switch-exhaustiveness-check': ['error', { considerDefaultExhaustiveForUnions: true }],
-        'typescript/no-unnecessary-type-assertion': 'warn',
 
         'local/no-restricted-syntax': [
           'error',
@@ -288,86 +371,38 @@ export default defineConfig({
     // ---- browser code: the report viewer, the fixture Storybook, and the website ----
     { files: ['packages/viewer/src/**', 'packages/cli/__tests__/react/src/**', '**/*.astro'], env: { browser: true, astro: true } },
 
+    {
+      // The report is a web page: nothing of Node's exists there, and its console is the reader's.
+      files: [...viewer, 'packages/ui/**/*.ts'],
+      rules: { 'import/no-nodejs-modules': 'error', 'no-console': 'error' },
+    },
+
     // ---- React: the report viewer (packages/viewer) and the fixture Storybook ----
     {
       files: react,
       rules: {
-        // Hooks, and what the React Compiler's analysis finds.
+        // The rest of the hooks rules, and those from the React Compiler, are in the categories.
         ...errors(
           'react/rules-of-hooks',
-          'react/error-boundaries',
-          'react/globals',
-          'react/immutability',
-          'react/preserve-manual-memoization',
-          'react/purity',
-          'react/refs',
-          'react/set-state-in-effect',
-          'react/set-state-in-render',
-          'react/static-components',
-          'react/use-memo',
-        ),
-        ...warnings('react/exhaustive-deps', 'react/incompatible-library', 'react/unsupported-syntax'),
-        // Components and JSX.
-        ...errors(
-          'react/no-danger-with-children',
-          'react/no-direct-mutation-state',
-          'react/no-find-dom-node',
-          'react/no-namespace',
-          'react/no-render-return-value',
-          'react/no-unstable-nested-components',
-          'react/void-dom-elements-no-children',
-        ),
-        'react/jsx-key': ['error', { checkKeyMustBeforeSpread: true }],
-        ...warnings(
-          'react/hook-use-state',
-          'react/iframe-missing-sandbox',
-          'react/jsx-no-comment-textnodes',
-          'react/jsx-no-script-url',
-          'react/no-array-index-key',
-          'react/no-children-prop',
+          'react/button-has-type',
+          'react/checked-requires-onchange-or-readonly',
+          'react/jsx-no-target-blank',
+          'react/jsx-no-useless-fragment',
           'react/no-clone-element',
           'react/no-danger',
-          'react/no-did-mount-set-state',
-          'react/no-did-update-set-state',
           'react/no-react-children',
-          'react/no-unsafe',
-          'react/no-will-update-set-state',
+          'react/no-unknown-property',
         ),
+        'react/jsx-key': ['error', { checkKeyMustBeforeSpread: true }],
+        ...warnings('react/hook-use-state', 'react/unsupported-syntax', 'jsx-a11y/anchor-ambiguous-text'),
       },
     },
     {
       // playbook: html-accessibility/accessibility and html-accessibility/semantic-html — alt text,
-      // labels, keyboard access, native elements, real links. What jsx-a11y's recommended
-      // configuration has, with its options.
+      // labels, keyboard access, native elements, real links. The correctness category has the rules;
+      // these are the ones with options, from jsx-a11y's recommended configuration.
       files: ['packages/viewer/**/*.tsx', 'packages/cli/__tests__/react/**/*.tsx'],
       rules: {
-        ...errors(
-          'jsx-a11y/alt-text',
-          'jsx-a11y/anchor-has-content',
-          'jsx-a11y/anchor-is-valid',
-          'jsx-a11y/aria-activedescendant-has-tabindex',
-          'jsx-a11y/aria-props',
-          'jsx-a11y/aria-proptypes',
-          'jsx-a11y/aria-role',
-          'jsx-a11y/aria-unsupported-elements',
-          'jsx-a11y/autocomplete-valid',
-          'jsx-a11y/click-events-have-key-events',
-          'jsx-a11y/heading-has-content',
-          'jsx-a11y/html-has-lang',
-          'jsx-a11y/iframe-has-title',
-          'jsx-a11y/img-redundant-alt',
-          'jsx-a11y/label-has-associated-control',
-          'jsx-a11y/media-has-caption',
-          'jsx-a11y/mouse-events-have-key-events',
-          'jsx-a11y/no-access-key',
-          'jsx-a11y/no-autofocus',
-          'jsx-a11y/no-distracting-elements',
-          'jsx-a11y/no-redundant-roles',
-          'jsx-a11y/role-has-required-aria-props',
-          'jsx-a11y/role-supports-aria-props',
-          'jsx-a11y/scope',
-          'jsx-a11y/tabindex-no-positive',
-        ),
         'jsx-a11y/interactive-supports-focus': [
           'error',
           { tabbable: ['button', 'checkbox', 'link', 'searchbox', 'spinbutton', 'switch', 'textbox'] },
@@ -415,7 +450,6 @@ export default defineConfig({
         // declared further down (hoisting), so each would have to move above its first use, for no
         // change in behaviour.
         'func-style': ['error', 'expression'],
-        'no-restricted-exports': ['error', noDefaultExports],
         'promise/prefer-await-to-then': ['error', { strict: false }],
         // playbook: naming-conventions/file-naming — components PascalCase, hooks and everything
         // else camelCase (the entries below); folders camelCase, or PascalCase for a folder of
@@ -442,6 +476,47 @@ export default defineConfig({
       // its CLI names in kebab-case (playbook: ui-styling/ui-components recommends shadcn/ui).
       files: ['packages/viewer/src/app/main.tsx', 'packages/viewer/src/components/ui/**', 'packages/viewer/src/vite-env.d.ts'],
       rules: { 'unicorn/filename-case': 'off' },
+    },
+
+    // ---- the approval path: no code from npm, whichever way it is imported ----
+    {
+      files: approvalPath,
+      rules: {
+        'no-restricted-imports': [
+          'error',
+          {
+            paths: [
+              {
+                name: './lib.ts',
+                allowTypeImports: true,
+                message: 'lib.ts imports pngjs, and the approval path runs without node_modules: import types only.',
+              },
+            ],
+            patterns: [
+              {
+                group: ['*', '!node:*', '!./*'],
+                allowTypeImports: true,
+                message: 'The approval path runs without node_modules: only node: modules and its own files.',
+              },
+            ],
+          },
+        ],
+      },
+    },
+
+    // ---- tests ----
+    {
+      files: tests,
+      rules: {
+        // A fake class needs only its name.
+        'typescript/no-extraneous-class': 'off',
+        // A missing value fails the test, which is what a test is for.
+        'typescript/no-non-null-assertion': 'off',
+        // A `describe` is as long as its tests, and nests them.
+        'max-lines-per-function': 'off',
+        'max-nested-callbacks': 'off',
+        'max-lines': ['warn', { max: 800, skipBlankLines: true, skipComments: true }],
+      },
     },
 
     // Files a tool loads by their default export.
