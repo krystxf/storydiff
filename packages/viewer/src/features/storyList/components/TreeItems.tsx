@@ -1,8 +1,9 @@
 // The lines of the story tree. They are treeitems, not buttons: a WAI-ARIA tree needs its items to be
 // treeitems, with the keyboard handled by the tree (StoryTree.tsx).
+
+import { ComponentIcon, FolderIcon, Shape, WarningIcon } from '@storydiff/ui/react';
 import { memo, type CSSProperties } from 'react';
-import { ComponentIcon, FolderIcon, WarningIcon } from '../../../components/Icons.tsx';
-import { Shape } from '../../../components/Shape.tsx';
+
 import { Tip } from '../../../components/Tip.tsx';
 import { formatIssuesText, formatNumber } from '../../../lib/format.ts';
 import { getIssueCount, getNewIssueCount, getStoryId, getWorst, type Item } from '../../../lib/model.ts';
@@ -63,7 +64,7 @@ export const StoryRow = memo(
         style={getDepthStyle(depth)}
         onClick={handleClick}
       >
-        <Shape status={worst.status} />
+        <Shape data-status={worst.status} />
         <span className="title-line">
           <span className="name">{item.name}</span>
           <span className="sub">{sub}</span>

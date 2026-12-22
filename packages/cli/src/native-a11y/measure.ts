@@ -11,6 +11,7 @@
 //   4. Stroke width: how thick the glyphs' core (the pixels at the text color) is, in pixels. Strokes
 //      about one pixel wide may never reach the declared color; thicker ones do.
 // "Give up" is an `undetermined` result with the reason, never a guess.
+
 import { distance, type Rgb } from './color.ts';
 import type { PixelRect } from './types.ts';
 

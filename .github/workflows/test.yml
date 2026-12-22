@@ -23,6 +23,7 @@ jobs:
     outputs:
       cli: ${{ steps.filter.outputs.cli }}
       native: ${{ steps.filter.outputs.native }}
+      storybook: ${{ steps.filter.outputs.storybook }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3
@@ -47,7 +48,7 @@ jobs:
       - name: Install deps
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' # only Chromium is needed; installed next
-        # pnpm test runs the viewer's unit tests too.
+        # pnpm test builds the viewer, which the reports inline, and runs its unit tests too.
         run: pnpm install --frozen-lockfile --filter 'storydiff-cli...' --filter @storydiff/native-core --filter '@storydiff/viewer...'
       - name: Install Chromium
         working-directory: packages/cli # where playwright is installed
@@ -78,7 +79,7 @@ jobs:
       - name: Install deps
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
-        # pnpm test runs the viewer's unit tests too.
+        # pnpm test builds the viewer, which the reports inline, and runs its unit tests too.
         run: pnpm install --frozen-lockfile --filter 'storydiff-cli...' --filter @storydiff/native-core --filter '@storydiff/viewer...'
       - name: Install Chromium
         working-directory: packages/cli # where playwright is installed
@@ -90,36 +91,6 @@ jobs:
             compgen -G "$dir/__tests__/*.test.ts" >/dev/null || { echo "::error::No tests in $dir/__tests__"; exit 1; }
           done
           pnpm test
-
-  viewer-bundle:
-    needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.cli == 'true') }}
-    # The report viewer (packages/viewer) is committed built, in packages/cli/viewer, because the
-    # action runs the CLI from source with no build step. This fails when the committed bundle is
-    # not what the viewer's source builds: run `pnpm --filter @storydiff/viewer run build` and
-    # commit it.
-    name: viewer bundle
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6: the pnpm of package.json's packageManager
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - name: Install deps
-        # The viewer and what it is built from (@storydiff/ui); the build needs no browser.
-        run: pnpm install --frozen-lockfile --filter '@storydiff/viewer...'
-      - name: Build the viewer
-        run: pnpm --filter @storydiff/viewer run build
-      - name: Compare with the committed bundle
-        run: |
-          if [ -n "$(git status --porcelain -- packages/cli/viewer)" ]; then
-            git status --short -- packages/cli/viewer
-            git diff --stat -- packages/cli/viewer
-            echo "::error::packages/cli/viewer is not what packages/viewer builds. Run pnpm --filter @storydiff/viewer run build and commit the result."
-            exit 1
-          fi
 
   native-core:
     needs: changes
@@ -166,3 +137,24 @@ jobs:
         run: bash src/install-chromium.sh
       - name: Test
         run: pnpm run test:react
+
+  storybook:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.storybook == 'true') }}
+    # The Storybook of the shared components (apps/storybook) builds, and its stories, which sit in
+    # packages/ui, type-check. Nothing is published and no screenshot is taken.
+    name: storybook build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6: the pnpm of package.json's packageManager
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install deps
+        run: pnpm install --frozen-lockfile --filter '@storydiff/storybook...'
+      - name: Type check
+        run: pnpm --filter @storydiff/storybook run typecheck
+      - name: Build
+        run: pnpm --filter @storydiff/storybook run build

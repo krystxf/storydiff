@@ -2,7 +2,8 @@
 // React Storybook in packages/cli/__tests__/react, once as it is and once with a few components
 // restyled (STORYBOOK_VARIANT=demo).
 //
-//   pnpm --filter @storydiff/github-pages run demo      (needs Chromium: npx playwright install chromium)
+//   pnpm exec turbo run demo      (builds the report viewer first; needs Chromium: npx playwright install chromium)
+
 import { spawnSync, type SpawnSyncOptions } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';

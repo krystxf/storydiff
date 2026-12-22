@@ -2,7 +2,9 @@
 // packages/cli/src/review.ts). The page asks for the state once, follows it over server-sent events
 // (another tab deciding, the review ending), and posts each decision with the session's token. When
 // the events stop, the review has ended only if the CLI does not answer either.
+
 import type { ReviewState } from '@storydiff/report-data';
+
 import { applyReview, getModel, setReviewSender, viewerStore } from '../../../stores/viewer.ts';
 
 const applyState = (state: ReviewState): void => {

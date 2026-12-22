@@ -3,6 +3,7 @@
 // done (astro.config.ts) and fails on what it finds; it also runs on its own:
 //
 //   node scripts/checkLinks.ts [dist]
+
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -16,9 +17,9 @@ type Site = {
 };
 
 /** The sample report is a page of the viewer, not of the site: links into it are checked, its own are not. */
-const UNCHECKED_SOURCES = ['demo/'];
+export const UNCHECKED_SOURCES = ['demo/'];
 
-const listFiles = (dir: string): string[] =>
+export const listFiles = (dir: string): string[] =>
   fs
     .readdirSync(dir, { recursive: true, withFileTypes: true })
     .flatMap((entry) => (entry.isFile() ? [path.join(entry.parentPath, entry.name)] : []));

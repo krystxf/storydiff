@@ -1,4 +1,5 @@
 import { useRef, useSyncExternalStore } from 'react';
+
 import { viewerStore, type ViewerState } from '../stores/viewer.ts';
 
 const isShallowEqual = (a: unknown, b: unknown): boolean => {

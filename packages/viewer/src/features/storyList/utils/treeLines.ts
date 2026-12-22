@@ -1,5 +1,6 @@
 // The story list as a WAI-ARIA tree: the visible lines (folders, components and stories) in order,
 // and where the arrow keys go from a line. Pure, so that Node can test it.
+
 import { countStories, createTree, type Item, type TreeRoot } from '../../../lib/model.ts';
 
 type GroupLine = {

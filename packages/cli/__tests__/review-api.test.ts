@@ -3,12 +3,14 @@
 // The review in a browser is review.test.ts and review-server.test.ts.
 //
 //   npm test
+
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
+
 import {
   approvalsPath,
   checkPort,

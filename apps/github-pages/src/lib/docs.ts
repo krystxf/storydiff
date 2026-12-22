@@ -1,8 +1,11 @@
 // The documentation pages are the repository's READMEs, so there is one place to edit them.
+
 import fs from 'node:fs';
 import path from 'node:path';
+
 import { createMarkdownProcessor } from '@astrojs/markdown-remark';
 import rehypeRaw from 'rehype-raw';
+
 import type { PlatformSlug } from './icons';
 import { addProseClasses, promoteHeadings } from './prose';
 

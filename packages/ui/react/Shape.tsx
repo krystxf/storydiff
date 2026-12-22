@@ -1,0 +1,34 @@
+import type { ComponentProps } from 'react';
+
+import type { ShapeName } from '../shapes.ts';
+import { cn } from './cn.ts';
+
+/** The clip-* utility of each shape (../tailwind.css names them). */
+const CLIP_CLASSES = {
+  circle: 'clip-circle',
+  burst: 'clip-burst',
+  clover: 'clip-clover',
+  square: 'clip-square',
+  cookie: 'clip-cookie',
+  flower: 'clip-flower',
+  threeSided: 'clip-three-sided',
+  fiveSided: 'clip-five-sided',
+  eightSided: 'clip-eight-sided',
+} as const satisfies Record<ShapeName, string>;
+
+type Props = ComponentProps<'span'> & {
+  /** The shape to clip to; the caller sizes and colors it with classes. Without one, `.shape` in ../react.css draws it,
+   *  in the shape, size and tone its context sets (--shape, --size, --tone). */
+  shape?: ShapeName;
+  /** With `shape`: spring into a new shape, turn or size when a class changes it, unless the reader asked for less motion. */
+  isMorphing?: boolean;
+};
+
+/** A shape from Material's shape library (../shapes.ts), empty or around something. Empty, it is decoration. */
+export const Shape = ({ shape, isMorphing = false, className, ...props }: Props) => (
+  <span
+    className={cn(shape ? CLIP_CLASSES[shape] : 'shape', isMorphing && 'motion-safe:transition-shape', className)}
+    {...props}
+    aria-hidden={props['aria-hidden'] ?? (props.children ? undefined : 'true')}
+  />
+);
