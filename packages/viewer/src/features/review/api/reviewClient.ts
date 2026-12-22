@@ -37,19 +37,27 @@ const sendDecision = async (endpoint: string, body: object = {}): Promise<string
   }
 };
 
+/** How many states the events brought. Each change is sent there too, so a state from the events is never older
+ *  than the answer to a request made before it came. */
+let statesFollowed = 0;
+
 /** How a request for the state went: applied, answered with an error, or no answer (the CLI is gone). */
 type LoadResult = 'loaded' | 'refused' | 'unreachable';
 
 /** Ask for the state and apply it; a server that answers with an error says so in the progress line. */
 const loadState = async (api: string): Promise<LoadResult> => {
+  const followedBefore = statesFollowed;
+  const isOutdated = (): boolean => statesFollowed !== followedBefore;
   let response: Response;
   try {
     response = await fetch(`${api}/state`, { cache: 'no-store' });
   } catch {
+    if (isOutdated()) return 'loaded';
     applyReview({ error: 'Could not reach the command that opened this report.' });
     return 'unreachable';
   }
   const reply = (await response.json().catch(() => null)) as (ReviewState & { error?: string }) | null;
+  if (isOutdated()) return 'loaded';
   if (!response.ok || !reply || !Array.isArray(reply.approved)) {
     applyReview({ error: `Could not load the review: ${reply?.error || `the server answered ${response.status}`}` });
     return 'refused';
@@ -80,6 +88,7 @@ export const startReview = (): (() => void) => {
     });
     source.addEventListener('state', (event) => {
       const state = JSON.parse((event as MessageEvent<string>).data) as ReviewState;
+      statesFollowed += 1;
       applyState(state);
       if (state.ended) source.close();
     });
