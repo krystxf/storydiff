@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { chromium, type Browser, type Page } from 'playwright';
+import type { ReportData } from '../src/report-data.ts';
 import { PAGE_WIDTH, PR_ENV, SCALE, captureAndDiff, ok, script, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-viewer-');
@@ -20,6 +21,18 @@ describe('HTML report viewer', () => {
     captureAndDiff(work, out);
     ok(script('html-report.ts', ['--report', path.join(out, 'report.json')], work, PR_ENV));
   });
+
+  /** A copy of the report, next to it, with its data changed by `edit`. */
+  const variant = (name: string, edit: (data: ReportData) => void): string => {
+    const html = fs.readFileSync(file, 'utf8');
+    const start = html.indexOf('>', html.indexOf('id="report-data"')) + 1;
+    const end = html.indexOf('</script>', start);
+    const data: unknown = JSON.parse(html.slice(start, end));
+    edit(data as ReportData);
+    const copy = path.join(out, `${name}.html`);
+    fs.writeFileSync(copy, html.slice(0, start) + JSON.stringify(data).replace(/</g, '\\u003c') + html.slice(end));
+    return copy;
+  };
 
   describe('on a phone', () => {
     let browser: Browser;
@@ -449,6 +462,31 @@ describe('HTML report viewer', () => {
         .locator('#stage .layer-after')
         .evaluate((el) => ({ clip: (el as HTMLElement).style.clipPath, canvas: (el.parentElement as HTMLElement).offsetWidth }));
       assert.equal(swipe.clip, `inset(0px 0px 0px ${swipe.canvas / 2}px)`);
+    });
+
+    it('measures a story as tall as its frame at its captured size, so that it does not grow each time it opens', async () => {
+      // A story at least as tall as its viewport, and 10 px more.
+      const tall = variant('viewport-tall', (data) =>
+        data.items.forEach((item) =>
+          Object.values(item.snapshots ?? {}).forEach((snapshot) => {
+            snapshot.html = snapshot.html.replace(
+              'id="storybook-root"',
+              'id="storybook-root" style="min-height:100vh;padding-bottom:10px"',
+            );
+          }),
+        ),
+      );
+      const height = async (): Promise<number> => {
+        await page.frameLocator('#stage iframe').locator('#storybook-root').waitFor();
+        await page.waitForTimeout(300); // the load, and the fonts
+        return page.locator('#stage iframe').evaluate((el) => (el as HTMLElement).offsetHeight);
+      };
+      await page.goto(`file://${tall}#badge--tiny__light`);
+      assert.equal(await height(), 30); // 20 px, as captured, and the 10
+      await page.keyboard.press('k');
+      await page.keyboard.press('j');
+      assert.equal(await text('#story-title'), 'UI / Badge › Tiny');
+      assert.equal(await height(), 30);
     });
 
     it("keeps the page's keys after a click in a rendered story", async () => {

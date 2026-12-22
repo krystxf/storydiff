@@ -72,15 +72,22 @@ export const getBackground = (frame: HTMLIFrameElement): string | null => {
   return [doc.body, doc.documentElement].map((el) => getComputedStyle(el).backgroundColor).find((color) => !isClear(color)) ?? '#fff';
 };
 
-/** Grow a snapshot's size to the whole of its story, as its frame shows it. True when it grew. */
+/** Measure a snapshot's story as its frame shows it, and keep the size of the whole of it (never less than capture
+ *  recorded). It is measured with the frame at the captured size: a story as tall as its viewport (min-height:
+ *  100vh) and a little more would otherwise grow each time it was measured. The frame keeps its size; true
+ *  when the size changed. */
 export const growToStory = (frame: HTMLIFrameElement, snapshot: SnapshotRef): boolean => {
   const doc = getFrameDocument(frame);
   if (!doc?.documentElement || !doc.body) return false;
-  const box = doc.getElementById('storybook-root')?.getBoundingClientRect();
   const known = getSnapshotSize(snapshot);
-  const w = Math.ceil(Math.max(known.w, doc.documentElement.scrollWidth, doc.body.scrollWidth, box?.right ?? 0));
-  const h = Math.ceil(Math.max(known.h, doc.documentElement.scrollHeight, doc.body.scrollHeight, box?.bottom ?? 0));
-  if (w <= known.w && h <= known.h) return false;
+  const { width, height } = frame.style;
+  // NOTE: no paint in between: the frame is measured and put back in one go.
+  Object.assign(frame.style, { width: `${snapshot.w}px`, height: `${snapshot.h}px` });
+  const box = doc.getElementById('storybook-root')?.getBoundingClientRect();
+  const w = Math.ceil(Math.max(snapshot.w, doc.documentElement.scrollWidth, doc.body.scrollWidth, box?.right ?? 0));
+  const h = Math.ceil(Math.max(snapshot.h, doc.documentElement.scrollHeight, doc.body.scrollHeight, box?.bottom ?? 0));
+  Object.assign(frame.style, { width, height });
+  if (w === known.w && h === known.h) return false;
   measuredSizes.set(snapshot, { w, h });
   return true;
 };
