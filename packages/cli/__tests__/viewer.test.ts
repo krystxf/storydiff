@@ -1296,6 +1296,38 @@ describe('HTML report viewer', () => {
         );
       });
 
+      it("takes the new version's page background where both versions share a pane", async () => {
+        // The old Card on a page of its own color, and slower to load than the new one.
+        const colored = variant('colored-before', (data) =>
+          data.items
+            .filter((item) => item.key.startsWith('card--default'))
+            .forEach((item) => {
+              const before = item.snapshots!.before!;
+              Object.assign(before.bodyAttrs, { style: 'background:#123456' });
+              before.html += `<div hidden>${'<b>slow</b>'.repeat(100_000)}</div>`;
+            }),
+        );
+        const backgrounds = async (count: number): Promise<string[]> => {
+          await page.waitForFunction(
+            (n) =>
+              document.querySelectorAll('#stage iframe').length === 2 &&
+              document.querySelectorAll('#stage .pane[style*="--story-bg"]').length === n,
+            count,
+          );
+          await page.waitForTimeout(200); // both frames loaded
+          return page
+            .locator('#stage .pane')
+            .evaluateAll((els) => els.map((el) => (el as HTMLElement).style.getPropertyValue('--story-bg')));
+        };
+        await page.goto(`file://${colored}#card--default__light`);
+        assert.deepEqual(await backgrounds(2), ['rgb(18, 52, 86)', '#fff']); // 2 up: each its own
+        for (const mode of ['2', '3', '4']) {
+          await page.keyboard.press(mode);
+          assert.deepEqual(await backgrounds(1), ['#fff'], mode);
+        }
+        await page.keyboard.press('1');
+      });
+
       it('makes each folder of the title a button that scrolls the list to its heading', async () => {
         const small = await browser.newPage({ viewport: { width: 1440, height: 640 } });
         await small.goto(`file://${file}#badge--tiny__light`);

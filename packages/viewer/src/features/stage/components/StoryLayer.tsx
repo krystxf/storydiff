@@ -28,8 +28,12 @@ const getSizeStyle = (size: { w: number; h: number }, opacity?: number): CSSProp
 
 /** The canvas grows to the largest layer of the view, a frame that turned out bigger included. */
 const resizeCanvas = (item: Item): void => viewport.setCanvas(getCanvasSize(item, { scale: getModel().scale, isRendered: true }));
-const setPaneBackground = (frame: HTMLElement, background: string): void => {
-  frame.closest<HTMLElement>('.pane')?.style.setProperty('--story-bg', background);
+/** The pane takes the background of the version it shows: in 1 up, Swipe and Overlay both are in one pane, and
+ *  the new one's is the pane's (whichever frame loads last). */
+const setPaneBackground = (frame: HTMLElement, { name, background }: { name: LayerName; background: string }): void => {
+  const pane = frame.closest<HTMLElement>('.pane');
+  if (name === 'before' && pane?.querySelector('.layer-after')) return;
+  pane?.style.setProperty('--story-bg', background);
 };
 const setFrameSize = (frame: HTMLIFrameElement, snapshot: SnapshotRef): void => {
   const size = getSnapshotSize(snapshot);
@@ -48,12 +52,12 @@ const LiveFrame = ({ item, name, snapshot, liveUrl, opacity }: Props & { snapsho
       styles: getModel().styles,
       onRead: (background) => {
         if (!frame.isConnected) return;
-        setPaneBackground(frame, background);
+        setPaneBackground(frame, { name, background });
         setFrameSize(frame, snapshot);
         resizeCanvas(item);
       },
     });
-  }, [item, snapshot]);
+  }, [item, name, snapshot]);
   return (
     <iframe
       ref={frameRef}
@@ -81,7 +85,7 @@ const SnapshotFrame = ({ item, name, snapshot, srcDoc, opacity }: Props & { snap
       resizeCanvas(item);
     };
     const background = getBackground(frame);
-    if (background) setPaneBackground(frame, background);
+    if (background) setPaneBackground(frame, { name, background });
     listenInFrame(frame);
     grow();
     viewport.notifyFrameLoad();
