@@ -36,7 +36,8 @@ export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 function wrong(field: string, value: unknown, expected: string): never {
-  const found = value === undefined ? 'missing' : JSON.stringify(value).slice(0, 40);
+  // toWellFormed(): the cut can leave half an emoji.
+  const found = value === undefined ? 'missing' : JSON.stringify(value).slice(0, 40).toWellFormed();
   throw new Error(`report.json: ${field} is ${found}, expected ${expected}`);
 }
 

@@ -166,14 +166,14 @@ describe('evaluate.ts against the API', () => {
     const report = JSON.stringify(reportOf([item({})]));
     for (const [status, shown] of [
       ['🔴', '"?"'],
-      [`${'x'.repeat(38)}🔴`, `"${'x'.repeat(38)}`], // cut in the middle of the emoji
+      [`${'x'.repeat(38)}🔴`, `"${'x'.repeat(38)}\uFFFD`], // cut in the middle of the emoji
       ['ボタン', '"ボタン"'],
       ['x'.repeat(200), `"${'x'.repeat(39)}`],
     ]) {
       await evaluate(report.replace('"status":"changed"', `"status":"${status}"`), {}, { ok: false });
       const last = gh.statuses.at(-1)!;
       assert.equal(last.state, 'error');
-      assert.ok(last.description.startsWith(`report.json: items[0].status is ${shown}`), last.description);
+      assert.equal(last.description, `report.json: items[0].status is ${shown}, expected one of changed, added, removed, unchanged`);
     }
     assert.equal(gh.statuses.length, 4);
   });
