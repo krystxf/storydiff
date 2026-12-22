@@ -6,6 +6,10 @@ name: Publish to npm
 #
 # Authenticates with npm trusted publishing (OIDC), so there is no token to store. On npmjs.com
 # the package's trusted publisher must be this repository and this file name (publish.yml).
+#
+# Two jobs: `test` checks everything that ships, with no way to get an npm identity; `publish`,
+# the only job that may request an OIDC token (id-token: write), runs only for main, with as few
+# steps and third-party tools as publishing needs.
 on:
   push:
     branches: [main]
@@ -14,22 +18,25 @@ on:
 
 permissions:
   contents: read
-  id-token: write # npm trusted publishing
 
 concurrency:
   group: publish-npm
   cancel-in-progress: false
 
 jobs:
-  publish:
+  test:
     runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.version.outputs.publish }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@v6 # the pnpm of package.json's packageManager
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-          registry-url: https://registry.npmjs.org
+          cache: pnpm
       - name: Check whether this version is already published
         id: version
         run: |
@@ -47,27 +54,90 @@ jobs:
           else
             echo "publish=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: Update npm # trusted publishing needs npm >= 11.5.1
-        if: steps.version.outputs.publish == 'true'
-        run: npm install -g npm@latest
       - name: Install deps
         if: steps.version.outputs.publish == 'true'
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' # the test step installs Chromium only
-        run: pnpm install --frozen-lockfile --filter 'storydiff-cli...' --filter @storydiff/native-core
+        # The package, the viewer it ships built, and native-core, whose scripts it compiles
+        # into dist/native.
+        run: pnpm install --frozen-lockfile --filter 'storydiff-cli...' --filter '@storydiff/viewer...' --filter @storydiff/native-core
       - name: Type check
         if: steps.version.outputs.publish == 'true'
-        run: pnpm --filter storydiff-cli run typecheck
-      - name: Test
+        run: pnpm run typecheck
+      - name: Test the viewer and native-core
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          # node --test passes when its glob matches no file: make sure there are tests to run.
+          for dir in packages/viewer packages/native-core; do
+            compgen -G "$dir/__tests__/*.test.ts" >/dev/null || { echo "::error::No tests in $dir/__tests__"; exit 1; }
+          done
+          pnpm --filter @storydiff/viewer test
+          pnpm --filter @storydiff/native-core test
+      - name: Compare the viewer bundle with the committed one
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          pnpm --filter @storydiff/viewer run build
+          if [ -n "$(git status --porcelain -- packages/cli/viewer)" ]; then
+            git status --short -- packages/cli/viewer
+            echo "::error::packages/cli/viewer is not what packages/viewer builds: the package would ship a stale report viewer."
+            exit 1
+          fi
+      - name: Test the package
         if: steps.version.outputs.publish == 'true'
         working-directory: packages/cli
-        run: bash src/install-chromium.sh && pnpm test
+        run: |
+          compgen -G "__tests__/*.test.ts" >/dev/null || { echo "::error::No tests in packages/cli/__tests__"; exit 1; }
+          bash src/install-chromium.sh
+          pnpm test
+
+  publish:
+    needs: test
+    # Only main publishes, also when the workflow is started by hand on another branch.
+    if: github.ref == 'refs/heads/main' && needs.test.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          registry-url: https://registry.npmjs.org
+      # Node 24.5.0 and later bundle npm 11.5.1 or later, which trusted publishing needs: no npm
+      # install from the registry in this job, only a check.
+      - name: Check npm
+        run: |
+          version="$(npm --version)"
+          echo "npm $version"
+          node -e '
+            const [major, minor, patch] = process.argv[1].split(".").map(Number);
+            process.exit(major > 11 || (major === 11 && (minor > 5 || (minor === 5 && patch >= 1))) ? 0 : 1);
+          ' "$version" || { echo "::error::npm $version is too old for trusted publishing (11.5.1 or later)."; exit 1; }
+      # pnpm through npx, as action.yml runs it, rather than a third-party setup action in the job
+      # that can get an npm identity. Only what the build and the bundle check need: the package
+      # (prepack compiles it, with native-core's scripts) and the viewer.
+      - name: Install deps
+        run: |
+          pnpm="$(node -p 'require("./package.json").packageManager.split("+")[0]')"
+          echo "PNPM=$pnpm" >> "$GITHUB_ENV"
+          npx --yes "$pnpm" install --frozen-lockfile \
+            --filter storydiff-cli --filter @storydiff/native-core --filter '@storydiff/viewer...'
+      - name: Compare the viewer bundle with the committed one
+        run: |
+          npx --yes "$PNPM" --filter @storydiff/viewer run build
+          if [ -n "$(git status --porcelain -- packages/cli/viewer)" ]; then
+            git status --short -- packages/cli/viewer
+            echo "::error::packages/cli/viewer is not what packages/viewer builds: the package would ship a stale report viewer."
+            exit 1
+          fi
       # npm packs and publishes the package, not pnpm: npm publish is what npm's trusted publishing
       # (OIDC) and provenance are made for, and the tarball stays what npm made before the switch
-      # to pnpm. From packages/cli, the workspace
-      # package, not the private repository root: prepack builds packages/cli/dist/, and
-      # "repository.directory" in its package.json points the provenance at packages/cli.
+      # to pnpm. From packages/cli, the workspace package, not the private repository root:
+      # prepack builds packages/cli/dist/, and "repository.directory" in its package.json points
+      # the provenance at packages/cli.
       - name: Publish
-        if: steps.version.outputs.publish == 'true'
         working-directory: packages/cli
         run: npm publish --access public
