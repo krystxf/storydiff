@@ -1,10 +1,12 @@
-// The scripts that call GitHub (status.ts, evaluate.ts), against a fake API (github.ts). No
-// browser and no Storybook: the reports are written by hand.
-import { after, before, describe, it } from 'node:test';
+// The scripts that call GitHub (status.ts, evaluate.ts), against a fake API (github.ts), and the
+// pure half of evaluate.ts. No browser and no Storybook: the reports are written by hand.
+import { after, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { norm, paginate, parseApprovals, renderComment, type GhComment } from '../src/evaluate.ts';
+import type { Report, ReportItem } from '../src/lib.ts';
 import { FakeGitHub, run } from './github.ts';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'storydiff-github-'));
@@ -13,6 +15,35 @@ before(async () => (gh = await new FakeGitHub().start()));
 after(async () => {
   await gh.close();
   fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+const item = (over: Partial<ReportItem>): ReportItem => ({
+  id: 'ui-button--primary',
+  title: 'UI/Button',
+  name: 'Primary',
+  theme: 'light',
+  key: 'ui-button--primary__light',
+  status: 'changed',
+  images: { before: 'b.png', after: 'a.png', diff: 'd.png' },
+  ...over,
+});
+const reportOf = (items: ReportItem[]): Report => {
+  const totals = { changed: 0, added: 0, removed: 0, unchanged: 0 };
+  for (const i of items) totals[i.status]++;
+  const imageUrls = Object.fromEntries(
+    items.flatMap((i) => Object.values(i.images ?? {})).map((f) => [f, `https://github.example/user-attachments/${f}`]),
+  );
+  return { totals, items, minPixels: 20, threshold: 0.1, imageUrls };
+};
+const render = (report: Report, approved: string[] = []) =>
+  renderComment(report, { approved: new Set(approved.map(norm)), headSha: 'abcdef1234', imgUrl: (f) => `https://x/${f}` });
+const comment = (body: string, extra: Partial<GhComment> = {}): GhComment => ({
+  id: 1,
+  body,
+  html_url: '',
+  author_association: 'MEMBER',
+  user: { type: 'User', login: 'dev' },
+  ...extra,
 });
 
 describe('status.ts', () => {
@@ -33,5 +64,103 @@ describe('status.ts', () => {
       description: 'Building Storybook…',
       target_url: 'https://ghe.example/o/r/actions/runs/9',
     });
+  });
+});
+
+describe('evaluate.ts: the pure half', () => {
+  it('norm: › and > and case and spacing all match', () => {
+    assert.equal(norm('UI/Button › Default'), norm('ui/button>default'));
+    assert.equal(norm('  UI/Button   >  Default '), 'ui/button›default');
+  });
+
+  it('parseApprovals: who may approve, and what is not an approval', () => {
+    const approvals = parseApprovals([
+      comment('approve changes UI/Button\nApprove change UI/Card › Default  \r\n  nothing here'),
+      comment('approve changes UI/Bot', { user: { type: 'Bot', login: 'x' } }),
+      comment('approve changes UI/Bot2', { user: { type: 'User', login: 'renovate[bot]' } }),
+      comment('<!-- storydiff-bot -->\napprove changes UI/Self'),
+      comment('<!-- storydiff-bot part=2 -->\napprove changes UI/SelfPart'),
+      comment('To approve:\n```\napprove changes UI/Fenced\n```\napprove changes UI/AfterFence'),
+      comment('please approve changes UI/Inline'),
+    ]);
+    assert.deepEqual([...approvals].sort(), ['ui/afterfence', 'ui/button', 'ui/card›default']);
+  });
+
+  it('paginate: blocks are never split; parts carry markers and navigation', () => {
+    assert.deepEqual(paginate({ head: 'H', blocks: ['a', 'b'], footer: 'F' }, 100), ['HabF']);
+    const parts = paginate({ head: 'HEAD\n', blocks: ['x'.repeat(40), 'y'.repeat(40), 'z'.repeat(40)], footer: '\nFOOT' }, 100);
+    assert.equal(parts.length, 2);
+    assert.ok(parts[0].startsWith('HEAD\n' + 'x'.repeat(40) + 'y'.repeat(40)));
+    assert.ok(parts[0].endsWith('<sub>Continued in the next comment (part 2/2).</sub>\n'));
+    assert.ok(parts[1].startsWith(`<!-- storydiff-bot part=2 -->\n## 🖼️ Storydiff · part 2/2\n\n${'z'.repeat(40)}\nFOOT`));
+  });
+
+  it('renderComment: changes block until approved, per component or per story', () => {
+    const report = reportOf([
+      item({}),
+      item({ theme: 'dark', key: 'k2' }),
+      item({ id: 'card', title: 'UI/Card', name: 'Default', key: 'k3' }),
+    ]);
+    let r = render(report);
+    assert.equal(r.blocking, true);
+    assert.equal(r.description, '3 visual change(s) need approval');
+    assert.match(r.bodies[0], /```\napprove changes UI\/Button\napprove changes UI\/Card\n```/);
+    r = render(report, ['UI/Button']);
+    assert.equal(r.description, '1 visual change(s) need approval');
+    r = render(report, ['ui/button', 'UI/Card > Default']);
+    assert.equal(r.blocking, false);
+    assert.equal(r.description, 'All 3 visual change(s) approved');
+  });
+});
+
+describe('evaluate.ts against the API', () => {
+  const reportFile = path.join(tmp, 'report.json');
+  const evaluate = async (report: Report, env: Record<string, string> = {}) => {
+    fs.writeFileSync(reportFile, JSON.stringify(report));
+    const res = await run(
+      'evaluate.ts',
+      {
+        GITHUB_TOKEN: 't',
+        GITHUB_REPOSITORY: 'o/r',
+        PR_NUMBER: '1',
+        HEAD_SHA: 'abcdef1234',
+        GITHUB_API_URL: gh.url,
+        REPORT: reportFile,
+        ...env,
+      },
+      { cwd: tmp },
+    );
+    assert.equal(res.code, 0, res.stderr);
+    return res;
+  };
+  beforeEach(() => {
+    gh.comments = [];
+    gh.statuses = [];
+  });
+
+  it('writes one sticky comment, updates it in place, and sets the status', async () => {
+    const report = reportOf([item({})]);
+    await evaluate(report);
+    assert.equal(gh.bodiesBy().length, 1);
+    assert.match(gh.bodiesBy()[0], /^<!-- storydiff-bot -->\n## 🖼️ Storydiff\n/);
+    assert.deepEqual(
+      gh.statuses.map((s) => [s.sha, s.state, s.context, s.description]),
+      [['abcdef1234', 'failure', 'storydiff', '1 visual change(s) need approval']],
+    );
+    gh.comment('maintainer', 'approve changes UI/Button');
+    await evaluate(report);
+    assert.equal(gh.bodiesBy().length, 1, 'the same comment, updated');
+    assert.match(gh.bodiesBy()[0], /✅ All 1 visual change approved\./);
+    assert.equal(gh.statuses.at(-1)!.state, 'success');
+  });
+
+  it('continues a long report in more comments, and deletes the parts it no longer needs', async () => {
+    const many = Array.from({ length: 400 }, (_, i) => item({ id: `s${i}`, name: `Story ${i}`, key: `k${i}` }));
+    await evaluate(reportOf(many));
+    const parts = gh.bodiesBy();
+    assert.ok(parts.length > 1);
+    assert.ok(parts.every((b) => b.length <= 65536));
+    await evaluate(reportOf([item({})]));
+    assert.equal(gh.bodiesBy().length, 1);
   });
 });

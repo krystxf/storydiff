@@ -11,6 +11,18 @@ const SCRIPTS = path.join(import.meta.dirname, '..', 'src');
 
 export type Sent = { method: string; path: string; body: unknown };
 type Answer = { status: number; body?: unknown };
+export type FakeUser = { login: string; type: 'User' | 'Bot' };
+export type FakeComment = {
+  id: number;
+  body: string;
+  html_url: string;
+  author_association: string;
+  user: FakeUser;
+  created_at: string;
+  updated_at: string;
+};
+
+const iso = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
 
 export class FakeGitHub {
   url = '';
@@ -18,6 +30,13 @@ export class FakeGitHub {
   sent: Sent[] = [];
   /** The commit statuses set, in order. */
   statuses: { sha: string; state: string; context: string; description: string; target_url?: string }[] = [];
+  /** The pull request's comments, oldest first. */
+  comments: FakeComment[] = [];
+  /** Who the token belongs to: the author of the comments the scripts write. */
+  me: FakeUser = { login: 'github-actions[bot]', type: 'Bot' };
+  /** GitHub's clock, in milliseconds: every comment written moves it on by a second. */
+  now = Date.parse('2026-06-01T12:00:00Z');
+  private nextId = 1;
   private server = http.createServer((req, res) => {
     let raw = '';
     req.on('data', (chunk: Buffer) => (raw += chunk.toString()));
@@ -26,7 +45,7 @@ export class FakeGitHub {
       const body: unknown = raw ? JSON.parse(raw) : undefined;
       this.sent.push({ method: req.method ?? '', path: url.pathname, body });
       const answer = this.answer(req.method ?? '', url, body);
-      res.writeHead(answer.status, { 'content-type': 'application/json' });
+      res.writeHead(answer.status, { 'content-type': 'application/json', date: new Date(this.now).toUTCString() });
       res.end(answer.body === undefined ? '' : JSON.stringify(answer.body));
     });
   });
@@ -41,9 +60,51 @@ export class FakeGitHub {
     await new Promise((resolve) => this.server.close(resolve));
   }
 
+  /** Add a comment, as `user` wrote it now. */
+  comment(user: FakeUser | string, body: string, extra: Partial<FakeComment> = {}): FakeComment {
+    const author = typeof user === 'string' ? { login: user, type: 'User' as const } : user;
+    const at = iso((this.now += 1000));
+    const c: FakeComment = {
+      id: this.nextId++,
+      body,
+      html_url: `https://github.example/o/r/pull/1#issuecomment-${this.nextId}`,
+      author_association: 'MEMBER',
+      user: author,
+      created_at: at,
+      updated_at: at,
+      ...extra,
+    };
+    this.comments.push(c);
+    return c;
+  }
+
+  /** The bodies of the comments `login` wrote. */
+  bodiesBy(login = this.me.login): string[] {
+    return this.comments.filter((c) => c.user.login === login).map((c) => c.body);
+  }
+
   private answer(method: string, url: URL, body: unknown): Answer {
     const route = `${method} ${url.pathname}`;
     let m: RegExpMatchArray | null;
+    if (/^GET \/repos\/[^/]+\/[^/]+\/issues\/\d+\/comments$/.test(route)) {
+      const perPage = Number(url.searchParams.get('per_page') ?? 30);
+      const page = Number(url.searchParams.get('page') ?? 1);
+      return { status: 200, body: this.comments.slice((page - 1) * perPage, page * perPage) };
+    }
+    if (/^POST \/repos\/[^/]+\/[^/]+\/issues\/\d+\/comments$/.test(route)) {
+      return { status: 201, body: this.comment(this.me, (body as { body: string }).body) };
+    }
+    if ((m = route.match(/^(PATCH|DELETE) \/repos\/[^/]+\/[^/]+\/issues\/comments\/(\d+)$/))) {
+      const c = this.comments.find((x) => x.id === Number(m![2]));
+      if (!c) return { status: 404, body: { message: 'Not Found' } };
+      if (m[1] === 'DELETE') {
+        this.comments = this.comments.filter((x) => x !== c);
+        return { status: 204 };
+      }
+      c.body = (body as { body: string }).body;
+      c.updated_at = iso((this.now += 1000));
+      return { status: 200, body: c };
+    }
     if ((m = route.match(/^POST \/repos\/[^/]+\/[^/]+\/statuses\/(\w+)$/))) {
       this.statuses.push({ sha: m[1], ...(body as Omit<FakeGitHub['statuses'][number], 'sha'>) });
       return { status: 201, body: {} };
