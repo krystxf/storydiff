@@ -63,7 +63,10 @@ export type ViewerState = {
   query: string;
   key: string | null;
   theme: string;
+  /** The mode on screen: a story with nothing to compare shows alone. */
   mode: Mode;
+  /** The compare mode chosen: the next changed story opens in it. */
+  compareMode: CompareMode;
   opacity: number;
   isA11yOpen: boolean;
   /** The changed pixels in green over the new version. */
@@ -106,6 +109,7 @@ const createInitialState = (): ViewerState => ({
   key: null,
   theme: '',
   mode: '2up',
+  compareMode: '2up',
   opacity: 50,
   isA11yOpen: false,
   isDiffOn: true,
@@ -196,7 +200,7 @@ export const initViewer = (data: ReportData, hash: string): void => {
   // NOTE: with no link, the first story, in the theme the reader last looked at when it has one.
   const first = model.browsable[0];
   const start = link.item ?? (first && getVariants(model, first).find((v) => v.theme === get().theme)) ?? first;
-  if (start?.status === 'changed' && link.mode) set({ mode: link.mode });
+  if (start?.status === 'changed' && link.mode) set({ compareMode: link.mode });
   // NOTE: the old Differences view.
   if (link.isOldDiff) set({ isDiffOn: true });
   openCapture(start?.key ?? null);
@@ -345,7 +349,7 @@ const setCollapsedPaths = (paths: readonly string[], isCollapsedNow: boolean): v
 const showCapture = (key: string | null): void => {
   const state = get();
   const item = key ? (model.byKey.get(key) ?? null) : null;
-  const mode: Mode = item && item.status !== 'changed' ? 'single' : state.mode === 'single' ? '2up' : state.mode;
+  const mode: Mode = item && item.status !== 'changed' ? 'single' : state.compareMode;
   viewport.resetToBase();
   clearA11yFocus();
   const theme = item && item.theme !== state.theme ? item.theme : state.theme;
@@ -421,7 +425,7 @@ export const setMode = (mode: CompareMode): void => {
   // NOTE: the mode already shown keeps its view (the panes stay; going back to the base view waits for none).
   if (getCurrent()?.status !== 'changed' || mode === get().mode) return;
   viewport.resetToBase();
-  set({ mode, ...(MODES_WITH_BEFORE.includes(mode) ? {} : { isShowingBefore: false }) });
+  set({ mode, compareMode: mode, ...(MODES_WITH_BEFORE.includes(mode) ? {} : { isShowingBefore: false }) });
 };
 
 /** Show the open story in another theme. */
