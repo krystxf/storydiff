@@ -381,7 +381,7 @@ export function renderComment(report: CheckedReport, flavor: Flavor, opts: Rende
   const okChanged = changed.filter(isApproved);
   // A story that could not be captured may have changed: it blocks, and no approval covers it.
   const errors = report.errors ?? [];
-  const blocking = needs.length > 0 || errors.length > 0;
+  const isBlocking = needs.length > 0 || errors.length > 0;
   const hasDiffs = changed.length + added.length + removed.length > 0;
 
   // The head always stays in the first comment; story blocks fill it and any continuation comments.
@@ -493,11 +493,11 @@ export function renderComment(report: CheckedReport, flavor: Flavor, opts: Rende
   const toApprove = `${needs.length} visual change(s) need approval`;
   if (errors.length) description = `${errors.length} screenshot(s) could not be taken${needs.length ? `, ${toApprove}` : ''}`;
   else if (!hasDiffs) description = 'No visual changes';
-  else if (blocking) description = toApprove;
+  else if (isBlocking) description = toApprove;
   else if (changed.length) description = `All ${changed.length} visual change(s) approved`;
   else description = 'No changes needing approval';
 
-  return { bodies, blocking, description };
+  return { bodies, blocking: isBlocking, description };
 }
 
 const NODES_SHOWN = 5;

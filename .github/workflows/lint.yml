@@ -1,7 +1,7 @@
 name: Lint
 
-# oxfmt (format:check), oxlint (lint) and knip over the whole repository. Each check runs even
-# when an earlier one fails, so one run reports all three. Not a required check.
+# oxfmt (format:check), oxlint and ESLint (lint) and knip over the whole repository. Each check
+# runs even when an earlier one fails, so one run reports them all. Not a required check.
 
 on:
   push:
@@ -63,6 +63,9 @@ jobs:
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         # The findings as annotations on the pull request.
         run: pnpm exec oxlint --format github
+      - name: ESLint
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: pnpm exec eslint --max-warnings 0
       - name: knip
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: pnpm knip
