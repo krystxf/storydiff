@@ -24,6 +24,9 @@ export const getFolders = (title: string | undefined): string[] => {
 export const getStoryId = (item: Item): string =>
   item.key.endsWith(`__${item.theme}`) ? item.key.slice(0, -(item.theme.length + 2)) : item.key;
 export const hasSnapshot = (item: Item): boolean => !!(item.snapshots?.after || item.snapshots?.before);
+/** An unchanged story there is something to show of: rendered (web), or its screenshot, which a
+ *  React Native report keeps for a story with accessibility issues to outline on it. */
+const isBrowsable = (item: Item): boolean => hasSnapshot(item) || !!item.images?.after;
 /** Violating elements axe found in a story (the list is cut at 20 per rule). */
 export const getIssueCount = (item: Item): number => item.a11y?.violations.reduce((n, rule) => n + rule.nodes.length, 0) ?? 0;
 export const getNewIssueCount = (item: Item): number => item.a11y?.newNodes ?? 0;
@@ -85,7 +88,7 @@ export const createModel = (data: ReportData): Model => {
   const { items } = data;
   const visual = items.filter((item) => item.status !== 'unchanged').sort((a, b) => getStatusRank(a.status) - getStatusRank(b.status));
   const unchanged = items.filter((item) => item.status === 'unchanged');
-  const browsable = flattenTree(createTree([...visual, ...unchanged.filter(hasSnapshot)]));
+  const browsable = flattenTree(createTree([...visual, ...unchanged.filter(isBrowsable)]));
   return {
     meta: data.meta,
     styles: data.styles || {},
@@ -94,7 +97,7 @@ export const createModel = (data: ReportData): Model => {
     visual,
     unchanged,
     browsable,
-    textOnly: unchanged.filter((item) => !hasSnapshot(item)),
+    textOnly: unchanged.filter((item) => !isBrowsable(item)),
     themes: [...new Set(browsable.map((item) => item.theme))],
     withIssues: browsable.filter((item) => getIssueCount(item) > 0),
     reviewStories: [...new Map(visual.map((item) => [getStoryId(item), item])).values()],

@@ -26,6 +26,8 @@ native:
   - *shared
   - 'packages/native-core/**'
   - 'actions/**'
+  # The React Native action's capture runs the accessibility checks from here.
+  - 'packages/cli/src/native-a11y/**'
   # The actions install native-core's dependencies from the workspace's lockfile, with the pnpm
   # that package.json pins.
   - 'package.json'

@@ -154,3 +154,33 @@ test('evaluate.ts: runs without installed packages (the approval path)', () => {
     assert.equal(res.status, 0, `${script}: ${res.stderr}`);
   }
 });
+
+test('renderComment: React Native accessibility issues are listed, and never block', () => {
+  const rn = FLAVORS['react-native'];
+  const rule = (id: string, targets: string[]) => ({
+    id, impact: 'serious', help: 'Text must have a contrast ratio of at least 4.5:1 <WCAG>', helpUrl: 'https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html',
+    nodes: targets.map((t) => ({ target: [t], html: '', failureSummary: 'Contrast 2.84:1 | `x`', rect: { x: 0, y: 0, width: 1, height: 1 } })),
+  });
+  const a11y = (newIds: string[], ...rules: ReturnType<typeof rule>[]) =>
+    ({ violations: rules, incomplete: [], newViolations: newIds, newNodes: newIds.length ? 1 : 0 });
+  const items = [
+    item({ status: 'unchanged', images: undefined, a11y: a11y([], rule('native-target-size', ['Story > RCTView#close'])) }),
+    item({ key: 'k2', title: 'UI/Link', status: 'unchanged', images: undefined, a11y: a11y(['native-text-contrast'], rule('native-text-contrast', ['Story > RCTText "Saved"'])) }),
+    item({ key: 'k3', title: 'UI/Card', status: 'unchanged', images: undefined, a11y: a11y([]) }),
+  ];
+  const report = { ...reportOf(items), a11yTotals: { stories: 2, violations: 2, new: 1 } };
+  const r = render(report, [], rn);
+  assert.equal(r.blocking, false);
+  assert.equal(r.description, 'No visual changes');
+  const body = r.bodies[0];
+  assert.match(body, /✅ \*\*No visual changes\*\* across 3 screenshots on iOS · `abcdef1`\n\n♿ \*\*2\*\* accessibility issues in \*\*2\*\* screenshots \(1 new\) — listed below\n/);
+  assert.match(body, /### ♿ Accessibility <sub>\(won't block\)<\/sub>/);
+  // The one with a new issue first, open; the old one closed.
+  assert.ok(body.indexOf('UI/Link') < body.indexOf('UI/Button'));
+  assert.match(body, /<details open>\n<summary><b>UI\/Link › Primary · <i>iOS · light<\/i><\/b> — 1 issue, 1 new<\/summary>/);
+  assert.match(body, /- \*\*New\*\* · serious · \[Text must have a contrast ratio of at least 4\.5:1 &lt;WCAG&gt;\]\(https:\/\/www\.w3\.org\/WAI\/WCAG22\/Understanding\/contrast-minimum\.html\) \(`native-text-contrast`\)\n  - `Story > RCTText "Saved"`: Contrast 2\.84:1 ' 'x'\n/);
+  assert.match(body, /<details>\n<summary><b>UI\/Button › Primary · <i>iOS · light<\/i><\/b> — 1 issue<\/summary>\n\n- serious/);
+  assert.doesNotMatch(body, /UI\/Card/, 'nothing found: not listed');
+  // Without results (iOS, Android, or an app without the probe) there is no line at all.
+  assert.doesNotMatch(render(reportOf([item({})])).bodies[0], /♿/);
+});

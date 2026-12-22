@@ -294,7 +294,7 @@ describe('a React Native report', () => {
 
   it('gives the page the device, its scale and the label', () => {
     assert.match(html, /"label":"working tree \(feature\) vs main @ 001d632 · iPhone 17 Pro Max, iOS 26\.5"/);
-    assert.match(html, /"scale":3,"platform":"react-native","device":\{"name":"iPhone 17 Pro Max","os":"iOS 26\.5"\},"a11yNote":"Accessibility checks are web-only/);
+    assert.match(html, /"scale":3,"platform":"react-native","device":\{"name":"iPhone 17 Pro Max","os":"iOS 26\.5"\},"a11yNote":"Accessibility was not checked for these React Native stories\."/);
     assert.doesNotMatch(html, /"snapshots":\{/); // only screenshots: nothing rendered, nothing live
     assert.doesNotMatch(html, new RegExp(PRO_MAX_17)); // the UDID stays out of a file that is shared
   });

@@ -108,7 +108,7 @@ An approval covers both platforms and both themes. Deleting the comment, or edit
 
 ## How screenshots are taken
 
-**Where the scripts live:** this folder's [`scripts/`](scripts) holds what is React Native-specific: `device.ts`, `capture.ts` and `capture-pr.sh`, plus a `package.json` that marks them as ES modules for Node's type stripping. The diff, the PR comment and status, the image uploads and the head/base checkout (`diff.ts`, `evaluate.ts`, `publish-attachments.ts`, `status.ts`, `capture-head-and-base.sh`) are shared with the other native actions in [`packages/native-core`](../../packages/native-core). The action runs a copy of both from `$RUNNER_TEMP` and installs only native-core's two runtime packages (pixelmatch and pngjs).
+**Where the scripts live:** this folder's [`scripts/`](scripts) holds what is React Native-specific: `device.ts`, `capture.ts` and `capture-pr.sh`, plus a `package.json` that marks them as ES modules for Node's type stripping. The diff, the PR comment and status, the image uploads and the head/base checkout (`diff.ts`, `evaluate.ts`, `publish-attachments.ts`, `status.ts`, `capture-head-and-base.sh`) are shared with the other native actions in [`packages/native-core`](../../packages/native-core). The accessibility checks come from [`packages/cli/src/native-a11y`](../../packages/cli/src/native-a11y), which has no dependencies. The action runs a copy of all three from `$RUNNER_TEMP` and installs only native-core's two runtime packages (pixelmatch and pngjs).
 
 1. `device.ts` prepares the device:
    - the status bar shows 9:41 with full battery
@@ -118,7 +118,7 @@ An approval covers both platforms and both themes. Deleting the comment, or edit
    - `STORYBOOK_ENABLED=true`: Metro swaps the app entry for `.rnstorybook/index.ts`
    - `STORYBOOK_DISABLE_UI=true`: the story renders without the on-device sidebar
    - `STORYBOOK_WS_HOST/PORT`: the address of the channel server the app connects to
-3. Stories come from the channel server's `GET /index.json`. Each one is opened with `POST /select-story-sync/<id>`. The screen is captured once it has moved off the previous story and two frames match. This repeats for each appearance (`light`, `dark`).
+3. Stories come from the channel server's `GET /index.json`. Each one is opened with `POST /select-story-sync/<id>`. The screen is captured once it has moved off the previous story and two frames match. Then, unless `a11y` is `false`, the app is asked over the same channel for the story's elements and they are checked (see [Accessibility](#accessibility)). This repeats for each appearance (`light`, `dark`).
 4. `capture-pr.sh` does this for the PR head, then (through native-core's `capture-head-and-base.sh`) runs `git checkout --force` to the base commit and does it again on the same device.
 
 ## Inputs
@@ -137,10 +137,37 @@ An approval covers both platforms and both themes. Deleting the comment, or edit
 | `ws-port` | `7007` | `capture`: Storybook channel server port. |
 | `ready-timeout` | `600` | `capture`: seconds to wait for Metro and the app (includes installing Expo Go). |
 | `ignore-story-names` | `All Variants` | `capture`: comma-separated story-name substrings to skip. |
+| `a11y` | `true` | `capture`: check every story for accessibility and list the issues in the comment (see [Accessibility](#accessibility)). Needs the decorator in the app. Never fails the check. Set `false` to turn off. |
 | `min-diff-pixels` | `20` | `report`: ignore smaller diffs. |
 | `pixelmatch-threshold` | `0.03` | `report`: per-pixel color tolerance (0–1, lower is stricter). Base and head come from the same device, so unchanged stories match exactly; storydiff's 0.1 would miss subtle color-token changes. |
 | `attachment-token` | | `report`: user PAT or OAuth token with push access, for image uploads. |
 | `github-token` | `${{ github.token }}` | Comments, statuses, artifacts. |
+
+## Accessibility
+
+Each story is checked for text contrast (WCAG 1.4.3, colors measured in the screenshot), accessible
+names on pressable elements and images (WCAG 4.1.2, 1.1.1) and touch target size (WCAG 2.5.8, and
+the 44 pt / 48 dp platform minimum), from what the app reports about each element. The rules and
+what they check are in the [main README](../../README.md#accessibility-of-react-native-stories).
+The app reports through a Storybook decorator, which needs `storydiff-cli` as a dev dependency:
+
+```tsx
+// .rnstorybook/preview.tsx
+import React from 'react';
+import { addons } from 'storybook/preview-api';
+import { storydiffA11y } from 'storydiff-cli/react-native';
+
+const preview: Preview = {
+  decorators: [/* yours, */ storydiffA11y({ React, getChannel: () => addons.getChannel() })],
+};
+```
+
+The PR comment then gets a line with the number of issues and how many are new, and lists them per
+screenshot (the ones with new issues first). As in the web action, accessibility is informational:
+it never changes the `storydiff-rn` status. Issues are new when the base did not have the same rule
+on the same element (its path from the story root, with its text or name); a base commit without
+the decorator has no results, so nothing is marked new. Without the decorator nothing is checked,
+the comment has no accessibility line, and the capture log says why.
 
 ## Notes
 

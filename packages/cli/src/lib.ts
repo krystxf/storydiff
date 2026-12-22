@@ -19,10 +19,14 @@ export interface ManifestEntry extends Story {
 }
 
 export interface A11yNode {
-  /** axe's selector path: one entry per frame, an array for an element inside a shadow root. */
+  /** axe's selector path: one entry per frame, an array for an element inside a shadow root. A React
+   *  Native story's: one entry, the element's path from the story root with its text or name. */
   target: (string | string[])[];
   html: string;
   failureSummary: string;
+  /** Where the element is on the screenshot, in its pixels: React Native results only (there is no
+   *  DOM snapshot to find the element in, so the report outlines this rectangle). */
+  rect?: { x: number; y: number; width: number; height: number };
 }
 
 export interface A11yRule {
@@ -110,6 +114,8 @@ export interface Report {
   htmlReportUrl?: string;
   totals: Record<DiffStatus, number>;
   a11yTotals?: A11yTotals;
+  /** Why the stories have no accessibility results (a React Native run that could not check them). */
+  a11yNote?: string;
   items: ReportItem[];
   minPixels: number;
   threshold: number;

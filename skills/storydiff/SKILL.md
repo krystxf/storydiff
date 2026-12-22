@@ -47,7 +47,7 @@ Approvals are remembered on the machine per exact pixels, so a rerun only asks a
 
 If `a11y` is present, list the issues where `isNew` is true: rule, story, selector (`targets`) and `helpUrl`. Offer to fix them. They never fail the command.
 
-For React Native stories (`platform` is `react-native`) there is no `a11y`; `accessibility.checked` is `false`. Say that accessibility was not checked. Do not report it as no issues.
+For React Native stories (`platform` is `react-native`), `a11y` has the same shape when the app includes storydiff's probe decorator; its rules are `native-*` (contrast, accessible names, touch target size) and `targets` are element paths from the story root with their text or name (`Story > RCTView > RCTText "Save"`), not CSS selectors. When nothing was checked there is no `a11y` and `accessibility` is `{ "checked": false, "reason" }`: say that accessibility was not checked and give the reason (often: add `storydiffA11y` from `storydiff-cli/react-native` to the decorators in `.rnstorybook/preview`). Do not report it as no issues.
 
 ## Rules
 

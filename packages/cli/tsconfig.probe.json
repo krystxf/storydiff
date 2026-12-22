@@ -1,0 +1,14 @@
+{
+  // Emits the types of storydiff-cli/react-native (the probe decorator an app imports in its
+  // .rnstorybook/preview), next to the dist/native-a11y/probe.js that tsconfig.build.json emits.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    "rewriteRelativeImportExtensions": true
+  },
+  "include": ["src/native-a11y/probe.ts"]
+}

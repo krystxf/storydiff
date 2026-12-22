@@ -3,7 +3,8 @@
 //   node diff.ts --base <dir> --head <dir> --out <dir>
 //
 // Env: MIN_DIFF_PIXELS (default 20), PIXELMATCH_THRESHOLD (default 0.1)
-//      STORYDIFF_CAPTURE (JSON, from the CLI: the platform, and the device of a React Native run)
+//      STORYDIFF_CAPTURE (JSON, from the CLI: the platform, and the device of a React Native run and
+//                         why its stories have no accessibility results)
 import fs from 'node:fs';
 import path from 'node:path';
 import pixelmatch from 'pixelmatch';
@@ -112,7 +113,14 @@ for (const k of keys) {
     items.push({ ...stub, status: 'changed', diffPixels, ratio, sizeChanged, images: { before, after, diff: dfile }, ...snapshotsOf(k, b, h), ...a11yOf(b, h) });
   } else {
     // No images, which is the size saved; the snapshot is small (its CSS is shared) and lets the report show the story.
-    items.push({ ...stub, status: 'unchanged', diffPixels, ratio, ...snapshotsOf(k, undefined, h), ...a11yOf(b, h) });
+    // Without a snapshot (React Native), a story with accessibility issues keeps its screenshot, to outline them on.
+    const snapshots = snapshotsOf(k, undefined, h);
+    let images: { images?: { after: string } } = {};
+    if (!snapshots.snapshots && h!.a11y?.violations.length) {
+      images = { images: { after: `${safe(k)}.after.png` } };
+      fs.copyFileSync(path.join(headDir, h!.file!), path.join(outDir, images.images!.after));
+    }
+    items.push({ ...stub, status: 'unchanged', diffPixels, ratio, ...images, ...snapshots, ...a11yOf(b, h) });
   }
 }
 
@@ -129,10 +137,10 @@ for (const it of items) {
   a11yTotals.violations += nodes;
   a11yTotals.new += it.a11y.newNodes;
 }
-let captured: Pick<Report, 'platform' | 'device'> = {};
+let captured: Pick<Report, 'platform' | 'device' | 'a11yNote'> = {};
 try {
-  const { platform, device } = JSON.parse(process.env.STORYDIFF_CAPTURE || '{}') as Pick<Report, 'platform' | 'device'>;
-  captured = { ...(platform && { platform }), ...(device && { device }) };
+  const { platform, device, a11yNote } = JSON.parse(process.env.STORYDIFF_CAPTURE || '{}') as Pick<Report, 'platform' | 'device' | 'a11yNote'>;
+  captured = { ...(platform && { platform }), ...(device && { device }), ...(!a11yTotals && a11yNote && { a11yNote }) };
 } catch {
   // not worth failing the diff for
 }

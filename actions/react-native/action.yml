@@ -51,6 +51,13 @@ inputs:
   ignore-story-names:
     description: 'capture: comma-separated, case-insensitive story-name substrings to skip (composite stories).'
     default: 'All Variants'
+  a11y:
+    description: >
+      capture: check every story for accessibility (text contrast, accessible names, touch target
+      size) and list the issues in the PR comment. Needs the storydiffA11y decorator from
+      storydiff-cli/react-native in the app (see the README); without it nothing is checked.
+      Informational: never fails the check. Set to false to turn off.
+    default: 'true'
   min-diff-pixels:
     description: 'report: ignore diffs smaller than this many pixels.'
     default: '20'
@@ -86,7 +93,8 @@ runs:
     # The action may live in the workspace (uses: ./actions/react-native), which the base capture
     # checks out to another commit (where these scripts may differ or not exist yet). Run a copy from
     # outside it, laid out like the repository: actions/react-native/scripts next to packages/native-
-    # core, the scripts every native action shares (and the only package to install).
+    # core, the scripts every native action shares (and the only package to install), and
+    # packages/cli/src/native-a11y, the accessibility checks.
     # scripts/package.json and native-core's package.json both say "type": "module", so Node loads
     # every copied .ts file as an ES module (no syntax detection), installed or not. The workspace's
     # package.json, pnpm-workspace.yaml and pnpm-lock.yaml come along, to install native-core as
@@ -99,9 +107,13 @@ runs:
         root="$GITHUB_ACTION_PATH/../.."
         core="$root/packages/native-core"
         rm -rf "$dir"
-        mkdir -p "$dir/actions/react-native" "$dir/packages/native-core"
+        mkdir -p "$dir/actions/react-native" "$dir/packages/native-core" "$dir/packages/cli/src"
         cp -R "$GITHUB_ACTION_PATH/scripts" "$dir/actions/react-native/"
         cp -R "$core/scripts" "$core/package.json" "$dir/packages/native-core/"
+        # The accessibility checks capture runs (no dependencies), as ES modules like the rest. Without
+        # packages/cli/package.json, pnpm does not take packages/cli for a workspace package.
+        cp -R "$root/packages/cli/src/native-a11y" "$dir/packages/cli/src/"
+        echo '{ "private": true, "type": "module" }' > "$dir/packages/cli/src/native-a11y/package.json"
         cp "$root/package.json" "$root/pnpm-workspace.yaml" "$root/pnpm-lock.yaml" "$dir/"
         echo "dir=$dir" >> "$GITHUB_OUTPUT"
         echo "core=$dir/packages/native-core/scripts" >> "$GITHUB_OUTPUT"
@@ -149,9 +161,10 @@ runs:
         STORYDIFF_WS_PORT: ${{ inputs.ws-port }}
         STORYDIFF_READY_TIMEOUT: ${{ inputs.ready-timeout }}
         STORYDIFF_IGNORE_STORY_NAMES: ${{ inputs.ignore-story-names }}
+        STORYDIFF_A11Y: ${{ inputs.a11y }}
       run: |
         for name in STORYDIFF_ACTION_DIR STORYDIFF_PLATFORM STORYDIFF_BASE_SHA STORYDIFF_DEVICE STORYDIFF_START_COMMAND STORYDIFF_APP_DIR STORYDIFF_CONFIG_PATH \
-                    STORYDIFF_THEMES STORYDIFF_WS_PORT STORYDIFF_READY_TIMEOUT STORYDIFF_IGNORE_STORY_NAMES; do
+                    STORYDIFF_THEMES STORYDIFF_WS_PORT STORYDIFF_READY_TIMEOUT STORYDIFF_IGNORE_STORY_NAMES STORYDIFF_A11Y; do
           value="${!name}"
           if [[ "$value" == *$'\n'* ]]; then echo "::error::$name must be a single line"; exit 1; fi
           echo "$name=$value" >> "$GITHUB_ENV"

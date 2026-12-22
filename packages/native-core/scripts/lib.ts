@@ -20,6 +20,40 @@ export interface ManifestEntry extends Story {
   theme: string;
   file: string | null;
   error?: string;
+  /** react-native: the story's accessibility results (packages/cli/src/native-a11y), when checked. */
+  a11y?: A11yResults;
+}
+
+/** An element a rule found, as the web's axe results have it (A11yNode in packages/cli/src/lib.ts). */
+export interface A11yNode {
+  target: (string | string[])[];
+  html: string;
+  failureSummary: string;
+  /** Where it is on the screenshot, in its pixels. */
+  rect?: { x: number; y: number; width: number; height: number };
+}
+
+export interface A11yRule {
+  id: string;
+  impact: string | null;
+  help: string;
+  helpUrl: string;
+  nodes: A11yNode[];
+}
+
+export interface A11yResults {
+  violations: A11yRule[];
+  /** Needs review: the checks could not decide. */
+  incomplete: A11yRule[];
+}
+
+export interface A11yTotals {
+  /** Screenshots (a story on a platform, in a theme) with at least one violation. */
+  stories: number;
+  /** Violating elements. */
+  violations: number;
+  /** Violating elements the base did not have. */
+  new: number;
 }
 
 export interface DiffImages {
@@ -39,11 +73,19 @@ export interface ReportItem extends Story {
   ratio?: number;
   sizeChanged?: boolean;
   images?: DiffImages;
+  a11y?: A11yResults & {
+    /** Ids of the violated rules with an element (rule + target) that the base did not have. */
+    newViolations: string[];
+    /** How many violating elements the base did not have. */
+    newNodes: number;
+  };
 }
 
 export interface Report {
   imageUrls?: Record<string, string>;
   totals: Record<DiffStatus, number>;
+  /** Present when any screenshot was checked for accessibility (react-native). */
+  a11yTotals?: A11yTotals;
   items: ReportItem[];
   minPixels: number;
   threshold: number;

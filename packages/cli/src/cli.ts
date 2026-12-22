@@ -14,7 +14,7 @@ import { chromium } from 'playwright';
 import crypto from 'node:crypto';
 import { safe, type ManifestEntry, type Report } from './lib.ts';
 import { choosePlatform, type Detected } from './native/platform.ts';
-import { A11Y_WEB_ONLY, captureNative, nativeOptions, NATIVE_THRESHOLD, type NativeOptions } from './native/run.ts';
+import { captureNative, nativeA11yNote, nativeOptions, NATIVE_THRESHOLD, type NativeOptions } from './native/run.ts';
 import { loadSimulators } from './native/shared.ts';
 import { deviceScale, listDevices, nativeCacheName, prepareDevice, resolveDevice, simulatorProblem, type Device, type Prepared } from './native/simulator.ts';
 import { ensureExpoGo } from './native/expo-go.ts';
@@ -40,7 +40,8 @@ Usage: storydiff [branch] [options]      (run where you build Storybook; for Rea
   --out <dir>             Work and output directory. Default: .storydiff
   --base-install <cmd>    Install dependencies in the base checkout with this command instead of
                           reusing your node_modules (use it when the base has different deps).
-  --no-a11y               Skip the accessibility checks (axe-core; they are web-only).
+  --no-a11y               Skip the accessibility checks (axe-core on the web; for React Native, the
+                          checks of the storydiffA11y decorator, which the app must include).
   --no-cache              Rebuild the base screenshots even if this commit was captured before.
   --no-open               Do not open the report in the browser.
   --fail-on-changes       Exit with code 1 when stories changed.
@@ -277,6 +278,8 @@ async function withBaseTree(use: (treeCwd: string) => void | Promise<void>): Pro
 let baseDir: string;
 /** The simulator the stories were captured on (React Native). */
 let device: (Device & { scale: number }) | undefined;
+/** Why a React Native run has no accessibility results. */
+let a11yNote: string | undefined;
 
 if (platform === 'web') {
   baseDir = path.join(work, 'cache', `${shortBase}-${safe(themes)}`);
@@ -347,7 +350,7 @@ if (platform === 'web') {
 
   const captureSide = async (dir: string, out: string, what: string): Promise<ManifestEntry[]> => {
     const ok = await captureNative({
-      appDir: dir, out, udid: picked.udid, scale: device!.scale, themes, options: native, env,
+      appDir: dir, out, udid: picked.udid, scale: device!.scale, themes, options: native, env, a11y: !args['no-a11y'],
       // The capture process must not get the terminal's Ctrl+C itself: it is stopped from here.
       stdio: ['ignore', args.json ? 2 : 'inherit', args.json ? 2 : 'inherit'],
       onChild: (c) => { child = c; },
@@ -397,13 +400,19 @@ if (platform === 'web') {
     if (cleanups.includes(restoreDevice)) cleanups.splice(cleanups.indexOf(restoreDevice), 1);
     restoreDevice();
   }
-  if (!args['no-a11y']) console.log(`\n${A11Y_WEB_ONLY}`);
+  // Never "no issues" for a run that checked nothing: the report and --json say why instead.
+  a11yNote = nativeA11yNote(headDir, Boolean(args['no-a11y']));
+  if (a11yNote && !args['no-a11y']) console.warn(`\n! Accessibility not checked: ${a11yNote}`);
 }
 
 // ---- diff + report ----
 step('Comparing');
 fs.rmSync(outDir, { recursive: true, force: true });
-const captureInfo = { platform, ...(device && { device: { name: device.name, os: device.os, udid: device.udid, scale: device.scale } }) };
+const captureInfo = {
+  platform,
+  ...(device && { device: { name: device.name, os: device.os, udid: device.udid, scale: device.scale } }),
+  ...(a11yNote && { a11yNote }),
+};
 if (!script('diff', ['--base', baseDir, '--head', headDir, '--out', outDir], { STORYDIFF_CAPTURE: JSON.stringify(captureInfo) })) fail('Diffing failed.');
 const reportJson = path.join(outDir, 'report.json');
 const reportHtml = path.join(outDir, 'storydiff-report.html');
@@ -483,7 +492,7 @@ function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING
       base: `${baseLabel}@${baseSha}`, report: reportHtml, reportJson, totals, changes,
       ...(a11y ? { a11y } : {}),
       // Never "0 issues" for a run that checked nothing.
-      ...(platform !== 'web' && !a11y ? { accessibility: { checked: false, reason: A11Y_WEB_ONLY } } : {}),
+      ...(platform !== 'web' && !a11y ? { accessibility: { checked: false, reason: a11yNote ?? 'No story could be checked.' } } : {}),
       review,
     };
     fs.writeSync(1, `${JSON.stringify(json)}\n`);
