@@ -94,6 +94,15 @@ export function removeFolder(dir: string): void {
 const cannotWrite = (dir: string, e: unknown): Error =>
   new Error(`storydiff cannot write to ${dir}: ${(e as Error).message}. Pass another --out folder.`, { cause: e });
 
+/** Write a file unless something has that name: a link that leads nowhere counts too, and is not followed. */
+function writeNew(file: string, text: string): void {
+  try {
+    fs.writeFileSync(file, text, { flag: 'wx' });
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+  }
+}
+
 /**
  * Make `dir` when it is not there, and have git ignore all of it, so that no project has to: with a
  * .gitignore inside it, as pytest and ruff do. A folder of the user's (`--out .`) gets none.
@@ -101,8 +110,7 @@ const cannotWrite = (dir: string, e: unknown): Error =>
 export function makeWorkFolder(dir: string): void {
   try {
     const isNew = fs.mkdirSync(dir, { recursive: true }) !== undefined;
-    const ignore = path.join(dir, '.gitignore');
-    if ((isNew || path.basename(dir) === WORK_FOLDER) && !fs.existsSync(ignore)) fs.writeFileSync(ignore, '*\n');
+    if (isNew || path.basename(dir) === WORK_FOLDER) writeNew(path.join(dir, '.gitignore'), '*\n');
   } catch (e) {
     throw cannotWrite(dir, e);
   }

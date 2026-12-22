@@ -180,6 +180,14 @@ describe('the .gitignore of a work folder', () => {
     assert.equal(fs.readFileSync(ignoreIn(changed), 'utf8'), '.gitignore');
   });
 
+  it('is not written where a link leads', () => {
+    const linked = folder('linked ignore/.storydiff', []);
+    const target = path.join(tmp, 'not there');
+    fs.symlinkSync(target, ignoreIn(linked));
+    makeWorkFolder(linked);
+    assert.ok(!fs.existsSync(target));
+  });
+
   it('keeps git status clean after a run in a fresh clone that ignores nothing', () => {
     const origin = path.join(tmp, 'origin');
     fixtureRepo(origin, path.join(origin, 'apps', 'web'));
