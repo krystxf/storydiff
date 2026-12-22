@@ -54,7 +54,7 @@ jobs:
         if: steps.version.outputs.publish == 'true'
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' # the test step installs Chromium only
-        run: pnpm install --frozen-lockfile --filter 'storydiff-cli...'
+        run: pnpm install --frozen-lockfile --filter 'storydiff-cli...' --filter @storydiff/native-core
       - name: Type check
         if: steps.version.outputs.publish == 'true'
         run: pnpm --filter storydiff-cli run typecheck
