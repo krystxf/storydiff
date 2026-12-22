@@ -390,9 +390,9 @@ story id is the Storybook id (`ui-card--default`), and a capture's key is that i
 and `review.notReviewed` are the same decisions per capture, kept for tools written for 0.3.0.
 
 `errors` lists the captures that failed on a side, so nothing is known about those stories: they are
-in neither `totals` nor `changes`. With `--fail-on-changes` they make the exit code 1. `--review`
-does not ask about them, and they do not change `review.result`: look at `errors` also when it says
-`approved`.
+in neither `totals` nor `changes`. `--review` does not ask about them, and does not pass without them:
+the exit code is 1, and `review.result` is `errors` where it would be `approved`. With
+`--fail-on-changes` they make the exit code 1 too.
 
 `a11y` is left out with `--no-a11y`. For React Native stories it is there when the app answered
 storydiff's probe (its rules are `native-*`, see
