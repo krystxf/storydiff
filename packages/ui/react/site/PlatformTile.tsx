@@ -18,6 +18,6 @@ export const PlatformTile = ({ href, title, summary, logo, shape }: Props) => (
   >
     <PlatformLogo {...logo} shape={shape} className="mb-8 size-21 group-hover:scale-110" />
     <h3 className="font-heading text-card-title font-bold">{title}</h3>
-    <p className="text-card text-on-surface-variant group-hover:text-inherit">{summary}</p>
+    <p className="text-detail text-on-surface-variant group-hover:text-inherit">{summary}</p>
   </a>
 );
