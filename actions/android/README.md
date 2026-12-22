@@ -53,7 +53,7 @@ It is the Compose member of the storydiff family. The [web action](../../README.
    }
    ```
 
-   The title works like a Storybook title (it defaults to the class name without `Stories`): it groups stories, and the PR comment and approvals use it. Story ids follow Storybook's rule, so `Components/HintRow › Custom content` becomes `components-hintrow--custom-content`. Story names must be unique within a title.
+   The title works like a Storybook title (it defaults to the class name without `Stories`): it groups stories, and the PR comment and approvals use it. Story ids follow Storybook's rule, so `Components/HintRow › Custom content` becomes `components-hintrow--custom-content`. Each story needs an id of its own. An id keeps only the letters a-z and the digits of the title and the name, so two stories that differ only in other characters (`ボタン` and `カード`) count as duplicates.
 
 3. **List them in a catalog.** Kotlin can't find an app's classes at runtime, so the collections are listed once. The optional decorator wraps every story, typically in the app's theme:
 
@@ -220,7 +220,8 @@ approve changes Components/HintRow › Default
   screenshots show what its author chose to show. The comment warns about it: read the code before
   you approve, and do not rely on the `storydiff-android` status alone.
 
-Added and removed stories never block.
+Added and removed stories never block. A story that cannot be captured, on the PR or on its base,
+fails the capture job. That blocks too, and no approval covers it: fix the cause or re-run the job.
 
 ## Modes
 
