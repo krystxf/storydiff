@@ -99,7 +99,7 @@ export const RejectDialog = () => {
   return (
     <Dialog open={!!item} onOpenChange={handleOpenChange}>
       <Dialog.Content
-        className="palette reject-dialog"
+        className="reject-dialog"
         id="reject-dialog"
         aria-labelledby="reject-title"
         aria-describedby="reject-story-name"

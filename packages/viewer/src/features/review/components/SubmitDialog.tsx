@@ -36,7 +36,7 @@ export const SubmitDialog = () => {
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
       <Dialog.Content
-        className="palette reject-dialog"
+        className="reject-dialog"
         id="submit-dialog"
         aria-labelledby="submit-title"
         aria-describedby="submit-text"

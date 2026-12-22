@@ -15,7 +15,7 @@ export const ShortcutsSheet = () => {
   const sheet = getShortcutSheet({ isReview, isLive: !!getModel().meta.live });
   return (
     <Dialog open={isOpen} onOpenChange={setShortcutsOpen}>
-      <Dialog.Content className="palette shortcuts-sheet" id="shortcuts" aria-describedby={undefined} getFallbackFocus={getTreeFallback}>
+      <Dialog.Content className="shortcuts-sheet" id="shortcuts" aria-describedby={undefined} getFallbackFocus={getTreeFallback}>
         <Dialog.Title className="px-7 pt-6 pb-1 text-[22px] font-medium">Keyboard shortcuts</Dialog.Title>
         {/* NOTE: a tab stop, so that the keys scroll the sheet when it is taller than the window. */}
         {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- see the NOTE above. */}
