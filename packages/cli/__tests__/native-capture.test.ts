@@ -1,0 +1,226 @@
+// The React Native capture script (actions/react-native/scripts/capture.ts) for one pass, against
+// a fake Expo app on a fake simulator (fixture/fake-expo.ts): stories that look alike, and an app
+// that stops rendering stories while the channel server still answers for each. No Xcode needed:
+// a shim named xcrun, first on PATH, plays the simulator.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import net from 'node:net';
+import path from 'node:path';
+import { describe, it } from 'node:test';
+import { PNG } from 'pngjs';
+import type { FakeScenario } from './fixture/fake-expo.ts';
+import { tempDir, type Result } from './helpers.ts';
+
+const tmp = tempDir('storydiff-native-capture-');
+const capture = path.resolve(import.meta.dirname, '../../../actions/react-native/scripts/capture.ts');
+const fakeExpo = path.join(import.meta.dirname, 'fixture', 'fake-expo.ts');
+const bin = path.join(tmp, 'bin');
+fs.mkdirSync(bin);
+fs.writeFileSync(path.join(bin, 'xcrun'), `#!/bin/sh\nexec "${process.execPath}" "${fakeExpo}" xcrun "$@"\n`, { mode: 0o755 });
+
+type Story = FakeScenario['stories'][number];
+const story = (title: string, name: string): Story => ({
+  id: `${title.toLowerCase()}--${name.toLowerCase()}`,
+  title,
+  name,
+});
+const STORIES = [
+  story('Avatar', 'Small'),
+  story('Avatar', 'Large'),
+  story('Button', 'Primary'),
+  story('Button', 'Secondary'),
+  story('Button', 'Ghost'),
+  story('Card', 'Default'),
+];
+
+function png(rgb: [number, number, number]): Buffer {
+  const image = new PNG({ width: 4, height: 8 });
+  for (let i = 0; i < image.data.length; i += 4) image.data.set([...rgb, 255], i);
+  return PNG.sync.write(image);
+}
+
+function freePort(): Promise<number> {
+  return new Promise((resolve) => {
+    const srv = net.createServer().listen(0, '127.0.0.1', () => {
+      const { port } = srv.address() as net.AddressInfo;
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+/** Run a script with Node without blocking, so that the passes below run side by side. */
+function runNode(args: string[], cwd: string, env: NodeJS.ProcessEnv): Promise<Result> {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, args, {
+      cwd,
+      env: { ...process.env, NODE_OPTIONS: '--disable-warning=ExperimentalWarning', ...env },
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (d: Buffer) => (stdout += d));
+    child.stderr.on('data', (d: Buffer) => (stderr += d));
+    child.once('close', (status) => resolve({ status, stdout, stderr }));
+  });
+}
+
+type Pass = Result & {
+  out: string;
+  manifest: { id: string; theme: string; file: string | null }[] | null;
+  launches: number;
+  screenshots: number;
+  /** The screen fake-expo.ts gave a story, as frames/<name>.png. */
+  frame(name: string): Buffer;
+  shot(file: string): Buffer;
+};
+
+let passes = 0;
+/**
+ * One capture pass of `stories` on the fake app. `alike` lists groups of story ids that render
+ * the same screen; `sameInDark` gives the dark appearance the light one's screens.
+ */
+async function capturePass(
+  scenario: Omit<FakeScenario, 'stories'> & { stories?: Story[]; alike?: string[][]; sameInDark?: boolean },
+  themes = 'light',
+  env: NodeJS.ProcessEnv = {},
+): Promise<Pass> {
+  const dir = path.join(tmp, `pass-${++passes}`);
+  const state = path.join(dir, 'state');
+  const app = path.join(dir, 'app');
+  const out = path.join(dir, 'out');
+  const stories = scenario.stories ?? STORIES;
+  fs.mkdirSync(path.join(state, 'frames'), { recursive: true });
+  fs.mkdirSync(path.join(app, '.rnstorybook'), { recursive: true });
+  fs.writeFileSync(path.join(state, 'scenario.json'), JSON.stringify({ ...scenario, stories }));
+  const frames = path.join(state, 'frames');
+  fs.writeFileSync(path.join(frames, 'home.png'), png([0, 0, 0]));
+  fs.writeFileSync(path.join(frames, 'crash.png'), png([30, 60, 200]));
+  stories.forEach((s, i) => {
+    const group = scenario.alike?.findIndex((ids) => ids.includes(s.id)) ?? -1;
+    const shade = group >= 0 ? 100 + group : 10 + i;
+    fs.writeFileSync(path.join(frames, `${s.id}__light.png`), png([shade, 250, 250]));
+    fs.writeFileSync(path.join(frames, `${s.id}__dark.png`), png(scenario.sameInDark ? [shade, 250, 250] : [shade, 20, 20]));
+  });
+
+  const r = await runNode(
+    [capture, '--platform', 'ios', '--device-id', 'FAKE-UDID', '--out', out, '--themes', themes, '--app-dir', app],
+    dir,
+    {
+      PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+      HOME: dir, // no crash logs of a real Expo Go
+      FAKE_EXPO_STATE: state,
+      STORYDIFF_START_COMMAND: `"${process.execPath}" "${fakeExpo}" app`,
+      STORYDIFF_APP_URL: 'exp://127.0.0.1:{port}',
+      STORYDIFF_WS_PORT: String(await freePort()),
+      STORYDIFF_A11Y: 'false',
+      STORYDIFF_CHANGE_TIMEOUT_MS: '600',
+      ...env,
+    },
+  );
+  const manifestFile = path.join(out, 'manifest.json');
+  const lines = (name: string): number =>
+    fs.existsSync(path.join(state, name)) ? fs.readFileSync(path.join(state, name), 'utf8').trim().split('\n').length : 0;
+  const manifest: Pass['manifest'] = fs.existsSync(manifestFile) ? JSON.parse(fs.readFileSync(manifestFile, 'utf8')) : null;
+  return {
+    ...r,
+    out,
+    manifest,
+    launches: Number(fs.readFileSync(path.join(state, 'launches'), 'utf8')),
+    screenshots: lines('screenshots'),
+    frame: (name) => fs.readFileSync(path.join(frames, `${name}.png`)),
+    shot: (file) => fs.readFileSync(path.join(out, file)),
+  };
+}
+
+const log = (r: Result): string => `${r.stdout}\n${r.stderr}`;
+/** Every story captured once per theme, each showing its own screen. */
+function capturedAll(r: Pass, themes: string[], stories = STORIES): void {
+  assert.equal(r.status, 0, log(r));
+  assert.deepEqual(
+    r.manifest!.map((m) => `${m.id}__${m.theme}`),
+    themes.flatMap((theme) => stories.map((s) => `${s.id}__${theme}`)),
+  );
+  for (const m of r.manifest!) assert.ok(r.shot(m.file!).equals(r.frame(`${m.id}__${m.theme}`)), `${m.id} [${m.theme}]`);
+  assert.ok(!fs.existsSync(path.join(r.out, 'stuck-screen.png')));
+}
+
+// Each pass takes 5-20 s, mostly waiting: run them side by side.
+describe('capturing React Native stories', { concurrency: true }, () => {
+  it('takes two screenshots per story and checks nothing more when every story looks different', async () => {
+    const r = await capturePass({ crash: 'never' }, 'light,dark');
+    capturedAll(r, ['light', 'dark']);
+    assert.equal(r.launches, 1);
+    assert.equal(r.screenshots, 2 * STORIES.length * 2, 'one to see the story, one to see it settled');
+    assert.doesNotMatch(log(r), /look the same|did not reach the app/);
+  });
+
+  it('tells stories that look alike from an app that stopped rendering, by asking for the one before them', async () => {
+    const r = await capturePass({ crash: 'never', alike: [['button--primary', 'button--secondary', 'button--ghost']] });
+    capturedAll(r, ['light']);
+    assert.equal(r.launches, 1, 'not reopened');
+    assert.match(
+      r.stderr,
+      /3 stories in a row look the same \(Button › Primary, Button › Secondary and Button › Ghost\); does the screen change for avatar--large\?/,
+    );
+    assert.match(r.stderr, /it does: they look alike/);
+  });
+
+  it('lets two stories look alike without asking', async () => {
+    const r = await capturePass({ crash: 'never', alike: [['button--primary', 'button--secondary']] });
+    capturedAll(r, ['light']);
+    assert.doesNotMatch(log(r), /look the same/);
+  });
+
+  it('only warns when a storybook of three stories looks the same throughout', async () => {
+    const stories = STORIES.slice(2, 5);
+    const r = await capturePass({ crash: 'never', stories, alike: [stories.map((s) => s.id)] });
+    capturedAll(r, ['light'], stories);
+    assert.equal(r.launches, 1);
+    assert.match(r.stderr, /all 3 stories look the same in light: too few to tell whether the app rendered them/);
+  });
+
+  it('reopens an app that crashed mid-pass and captures the stories since the last good one again', async () => {
+    const r = await capturePass({ crash: 'mid-first-launch', crashAt: 'button--primary' });
+    capturedAll(r, ['light']);
+    assert.equal(r.launches, 2);
+    assert.match(r.stderr, /does the screen change for avatar--large\?/);
+    assert.match(r.stderr, /it does not: the app stopped rendering stories; reopening the app \(1\/3\)/);
+    assert.match(r.stderr, /capturing Button › Primary, Button › Secondary and Button › Ghost again/);
+  });
+
+  it('reopens an app that showed its error page from the start (a cold device)', async () => {
+    const r = await capturePass({ crash: 'first-launch' }, 'light,dark');
+    capturedAll(r, ['light', 'dark']);
+    assert.equal(r.launches, 2);
+    assert.match(r.stderr, /does the screen change for card--default\?/, 'a story of another component');
+  });
+
+  it('fails without a manifest when the app still does not render after reopening it', async () => {
+    const r = await capturePass({ crash: 'always' }, 'light,dark');
+    assert.equal(r.status, 1, log(r));
+    assert.equal(r.launches, 2, 'reopened once');
+    assert.equal(r.manifest, null, 'nothing the diff could take for screenshots');
+    const stuck = path.join(r.out, 'stuck-screen.png');
+    assert.ok(fs.readFileSync(stuck).equals(r.frame('crash')));
+    assert.match(
+      r.stderr,
+      /The app did not render the stories: the ios screen stayed the same for 3 stories in a row \(Avatar › Small, Avatar › Large and Button › Primary; light\) and did not change for another story either, also after reopening the app\./,
+    );
+    assert.ok(r.stderr.includes(`see ${stuck}`));
+    assert.ok(r.stderr.includes(`look for the app's error in ${path.join(r.out, 'metro.log')}`));
+    assert.doesNotMatch(r.stdout, /captured \d+\/\d+/);
+  });
+
+  it('captures whatever is on screen when the check is turned off', async () => {
+    const r = await capturePass({ crash: 'always' }, 'light', { STORYDIFF_SAME_SCREEN_CHECK: 'false' });
+    assert.equal(r.status, 0, log(r));
+    assert.equal(r.launches, 1);
+    assert.ok(r.manifest!.every((m) => r.shot(m.file!).equals(r.frame('crash'))));
+  });
+
+  it('warns when the appearance switch changed no screenshot', async () => {
+    const r = await capturePass({ crash: 'never', sameInDark: true }, 'light,dark');
+    assert.equal(r.status, 0, log(r));
+    assert.match(r.stderr, /every dark screenshot is identical to its light one: the appearance switch did not reach the app/);
+  });
+});

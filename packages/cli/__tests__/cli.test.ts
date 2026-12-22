@@ -98,6 +98,7 @@ describe('npm package', () => {
         'actions/react-native/scripts/capture.js',
         'packages/native-core/scripts/simulators.js',
         'packages/native-core/scripts/lib.js',
+        'packages/native-core/scripts/same-screen.js',
       ]) {
         assert.ok(fs.existsSync(path.join(root, 'dist', 'native', shared)), shared);
       }
