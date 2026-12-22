@@ -98,7 +98,7 @@ jobs:
 
 ## Approving changes
 
-Repository owners, members and collaborators can comment, one line per item. To approve every story of a component, give its title:
+Comment on the PR, one line per item. To approve every story of a component, give its title:
 
 ```text
 approve changes Components/HintRow
@@ -110,7 +110,32 @@ To approve one story, give its title and name, with `›` (or `>`) between them:
 approve changes Components/HintRow › Default
 ```
 
-An approval covers both platforms and both themes. Deleting the comment, or editing the line out, revokes the approval. Added and removed stories never block.
+> **On main, coming in v3.** The rules below are those of `main`. In `@v2`, repository owners,
+> organization members and collaborators can approve whatever their access is, an approval also
+> covers later changes of the story, and a line with a `# note` approves nothing.
+
+- **Who can approve:** people with write access to the repository (write, maintain or admin).
+  Comments of anyone else, and of bots, are ignored.
+- **What an approval covers:** the stories it names, on both platforms and in both themes, as the report shows them when the
+  comment is written. It keeps counting after a push that leaves their screenshots as they are. A
+  story that changes again needs a new approval, also when it changes back to how it looked before.
+- **Revoking:** delete the comment, or edit the line out. A comment counts from its last edit, so
+  editing one approves what the report shows at that time.
+- **Notes:** a `#` after two or more spaces, or a tab, starts a note. After a single space it belongs
+  to the title, as in `Pages/Issue #12`. Lines in a code block or a quote do not count.
+
+  ```text
+  approve changes Components/HintRow    # checked with design
+  ```
+
+- **The report must come from the same workflow file:** an approval comment is checked against the
+  report that a `pull_request` run of that file made for the pull request's latest commit. Keep both
+  triggers in one file. When there is no such report, run the workflow again.
+- **Pull requests from forks:** a fork's run uses the fork's own code and workflow, so its
+  screenshots show what its author chose to show. The comment warns about it: read the code before
+  you approve, and do not rely on the `storydiff-rn` status alone.
+
+Added and removed stories never block.
 
 ## Modes
 
@@ -162,7 +187,7 @@ An approval covers both platforms and both themes. Deleting the comment, or edit
 > **On main, coming in v3.** The action checks accessibility from `krystxf/storydiff/actions/react-native@main`; `@v2` does not. The decorator is in `storydiff-cli` on npm today, and the [CLI](../../README.md#react-native-stories) uses it on your machine.
 
 Each story is checked for text contrast (WCAG 1.4.3, colors measured in the screenshot), accessible
-names on pressable elements and images (WCAG 4.1.2, 1.1.1) and touch target size (WCAG 2.5.8, and
+names on pressable elements, text inputs and images (WCAG 4.1.2, 1.1.1) and touch target size (WCAG 2.5.8, and
 the 44 pt / 48 dp platform minimum), from what the app reports about each element. The rules and
 what they check are in the [main README](../../README.md#accessibility-of-react-native-stories).
 The app reports through a Storybook decorator, which needs `storydiff-cli` as a dev dependency:
