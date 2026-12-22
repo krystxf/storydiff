@@ -29,7 +29,27 @@ export const GOOD_REPORTS: { name: string; json: string }[] = [
   { name: 'added', json: withItem({ status: 'added', images: { after: 'a.png' } }, { added: 1 }) },
   { name: 'removed', json: withItem({ status: 'removed', images: { before: 'b.png' } }, { removed: 1 }) },
   { name: 'a failed capture', json: withError({}) },
+  { name: 'a story with its file', json: withItem({ file: 'apps/web/src/[id]/Käse Button.stories.tsx' }) },
+  { name: 'a removed story with its file', json: withItem({ status: 'removed', file: 'Button.stories.tsx' }, { removed: 1 }) },
   { name: 'fields of a newer version', json: JSON.stringify({ ...report, items: [{ ...unchanged, new: 1 }], new: { a: [1] } }) },
+];
+
+/** Values that are no path from the repository's root, with how the error shows them. */
+const BAD_FILES: [string, unknown, string?][] = [
+  ['null', null],
+  ['a list', ['a.tsx']],
+  ['empty', ''],
+  ['a path with ./', './src/a.tsx'],
+  ['a path with ../', '../../etc/passwd'],
+  ['a path with .. inside', 'src/../../a.tsx'],
+  ['an absolute path', '/etc/passwd'],
+  ['a path with //', 'src//a.tsx'],
+  ['a folder', 'src/'],
+  ['backslashes', 'src\\a.tsx'],
+  ['a line end', 'src/a.tsx\n::error::x'],
+  ['an escape sequence', 'src/\u001b[2Ja.tsx'],
+  ['a C1 control character', 'src/\u009b2Ja.tsx'],
+  ['an enormous path', 'a'.repeat(4097), `"${'a'.repeat(39)}`],
 ];
 
 const STATUSES = 'one of changed, added, removed, unchanged';
@@ -89,6 +109,11 @@ export const BROKEN_REPORTS: { name: string; json: string; message: string }[] =
     json: withItem({ images: { before: 'b.png', after: 'a.png' } }),
     message: 'items[1].images.diff is missing, expected a string',
   },
+  ...BAD_FILES.map(([name, file, shown = JSON.stringify(file)]) => ({
+    name: `a file that is ${name}`,
+    json: withItem({ file }),
+    message: `items[1].file is ${shown}, expected ${typeof file === 'string' ? "a path from the repository's root" : 'a string'}`,
+  })),
   {
     name: 'errors not a list',
     json: JSON.stringify({ ...report, errors: { length: 0 } }),

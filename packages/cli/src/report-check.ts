@@ -12,7 +12,13 @@ import type { CaptureError, DiffStatus } from './lib.ts';
 type Images = { before?: string; after?: string; diff?: string };
 type Names = { title: string; name: string; theme: string; [field: string]: unknown };
 /** A story of the report. */
-export type CheckedItem = Names & { key: string; status: DiffStatus; images?: Images };
+export type CheckedItem = Names & {
+  key: string;
+  status: DiffStatus;
+  images?: Images;
+  /** The file that defines it (isRepositoryPath()). Absent: no file is known, which is not the same as one that nobody owns. */
+  file?: string;
+};
 /** A story that could not be captured. */
 export type CheckedError = Names & { side: CaptureError['side']; error: string };
 export type CheckedReport = {
@@ -35,6 +41,15 @@ const STATUSES = Object.keys(IMAGES).filter(isStatus);
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+/** Linux takes no longer path. */
+const MAX_PATH = 4096;
+/**
+ * Whether a path has the one form that CODEOWNERS patterns are matched against: from the repository's
+ * root, as git lists it (`apps/web/src/Button.stories.tsx`). Says nothing about whether it exists.
+ */
+export const isRepositoryPath = (value: string): boolean =>
+  value.length <= MAX_PATH && !/[\\\p{Cc}]/u.test(value) && !value.split('/').some((name) => ['', '.', '..'].includes(name));
+
 function wrong(field: string, value: unknown, expected: string): never {
   // toWellFormed(): the cut can leave half an emoji.
   const found = value === undefined ? 'missing' : JSON.stringify(value).slice(0, 40).toWellFormed();
@@ -46,6 +61,11 @@ const list = (field: string, value: unknown): unknown[] => (Array.isArray(value)
 const text = (field: string, value: unknown): string => (typeof value === 'string' ? value : wrong(field, value, 'a string'));
 const oneOf = <T extends string>(field: string, value: unknown, known: T[]): T =>
   known.find((k) => k === value) ?? wrong(field, value, `one of ${known.join(', ')}`);
+
+function repositoryPath(field: string, value: unknown): string {
+  const path = text(field, value);
+  return isRepositoryPath(path) ? path : wrong(field, value, "a path from the repository's root");
+}
 
 const checkNames = (field: string, value: Record<string, unknown>): Names => ({
   ...value,
@@ -73,6 +93,7 @@ function checkItem(field: string, value: unknown): CheckedItem {
     key: text(`${field}.key`, item.key),
     status,
     ...checkImages(`${field}.images`, item.images, IMAGES[status]),
+    ...(item.file !== undefined && { file: repositoryPath(`${field}.file`, item.file) }),
   };
 }
 
