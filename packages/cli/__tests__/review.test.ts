@@ -308,7 +308,6 @@ describe('storydiff --review', () => {
     ok(sync('--clear-approvals'));
   });
 
-  let rejectedStories: string[] = [];
   it('rejects stories one by one in a dialog, and waits for Submit before exiting 1 with the reasons', async () => {
     const cli = await start('--review');
     await page.goto(cli.url);
@@ -345,7 +344,6 @@ describe('storydiff --review', () => {
     await page.locator('#reject-submit').click();
     await movedFrom(secondKey);
     await page.waitForFunction(() => document.querySelector('#progress-text')?.textContent === '2 of 5 decided: 0 approved, 2 rejected');
-    rejectedStories = [first, second];
 
     // Re-opening a rejected story shows its reason.
     await page.locator(`.row[data-rejected]`).first().click();
