@@ -170,12 +170,15 @@ The app reports through a Storybook decorator, which needs `storydiff-cli` as a 
 ```tsx
 // .rnstorybook/preview.tsx
 import React from 'react';
+import type { Preview } from '@storybook/react-native';
 import { addons } from 'storybook/preview-api';
 import { storydiffA11y } from 'storydiff-cli/react-native';
 
 const preview: Preview = {
   decorators: [/* yours, */ storydiffA11y({ React, getChannel: () => addons.getChannel() })],
 };
+
+export default preview;
 ```
 
 The PR comment then gets a line with the number of issues and how many are new, and lists them per

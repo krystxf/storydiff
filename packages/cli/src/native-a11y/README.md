@@ -24,12 +24,15 @@ What the app adds: storydiff-cli as a dev dependency, and one decorator:
 ```tsx
 // .rnstorybook/preview.tsx
 import React from 'react';
+import type { Preview } from '@storybook/react-native';
 import { addons } from 'storybook/preview-api';
 import { storydiffA11y } from 'storydiff-cli/react-native';
 
 const preview: Preview = {
   decorators: [/* yours, */ storydiffA11y({ React, getChannel: () => addons.getChannel() })],
 };
+
+export default preview;
 ```
 
 An app without it does not answer. After two unanswered stories (4 s each) the pass stops asking,

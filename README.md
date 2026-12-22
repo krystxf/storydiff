@@ -448,12 +448,15 @@ npm install --save-dev storydiff-cli     # so that Metro can bundle the decorato
 ```tsx
 // .rnstorybook/preview.tsx
 import React from 'react';
+import type { Preview } from '@storybook/react-native';
 import { addons } from 'storybook/preview-api';
 import { storydiffA11y } from 'storydiff-cli/react-native';
 
 const preview: Preview = {
   decorators: [/* yours, */ storydiffA11y({ React, getChannel: () => addons.getChannel() })],
 };
+
+export default preview;
 ```
 
 The decorator does nothing until storydiff asks; it imports nothing itself, so it works with
