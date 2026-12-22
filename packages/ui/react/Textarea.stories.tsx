@@ -7,7 +7,7 @@ import { Textarea } from './Textarea.tsx';
 const meta = {
   title: 'UI/Textarea',
   component: Textarea,
-  args: { placeholder: 'What is wrong?', rows: 3 },
+  args: { placeholder: 'What is wrong?' },
   render: (args) => (
     <div className="grid max-w-md gap-1.5">
       <label htmlFor="message" className="font-semibold">
