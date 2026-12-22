@@ -2,10 +2,10 @@
 // open, over a rounded menu whose options round off under the pointer and show a check by the
 // chosen one.
 
-import * as SelectPrimitive from '@radix-ui/react-select';
+import { cn } from 'cn';
+import { Select as SelectPrimitive } from 'radix-ui';
 import type { ComponentProps, KeyboardEvent } from 'react';
 
-import { cn } from './cn.ts';
 import { ChevronDownIcon } from './Icons.tsx';
 
 type TriggerProps = ComponentProps<typeof SelectPrimitive.Trigger>;
@@ -20,7 +20,7 @@ const SelectTrigger = ({ className, children, ...props }: TriggerProps) => (
       'bg-surface-high text-on-surface',
       'not-aria-expanded:hover:bg-surface-highest',
       'aria-expanded:bg-secondary-container aria-expanded:text-on-secondary-container',
-      '[&_svg]:size-3.5 [&_svg]:fill-none [&_svg]:stroke-current [&_svg]:stroke-[1.8] [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round]',
+      '[&_svg]:size-3.5 [&_svg]:line-icon',
       'aria-expanded:[&_svg]:rotate-180',
       'motion-safe:transition-fade motion-safe:[&_svg]:transition-fade',
       className,
@@ -102,9 +102,11 @@ type RootProps = ComponentProps<typeof SelectPrimitive.Root>;
 // NOTE: a wrapper, so that the subcomponents are not assigned onto Radix's own export.
 const SelectRoot = (props: RootProps) => <SelectPrimitive.Root {...props} />;
 
+const SelectValue = (props: ComponentProps<typeof SelectPrimitive.Value>) => <SelectPrimitive.Value data-slot="select-value" {...props} />;
+
 export const Select = Object.assign(SelectRoot, {
   Trigger: SelectTrigger,
-  Value: SelectPrimitive.Value,
+  Value: SelectValue,
   Content: SelectContent,
   Item: SelectItem,
 });
