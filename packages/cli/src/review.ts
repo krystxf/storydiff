@@ -550,7 +550,7 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
           return send(res, 403, { error: 'Forbidden origin' });
         if (!tokenOk(req.headers['x-storydiff-token'])) return send(res, 403, { error: 'Missing or wrong token' });
         if (!String(req.headers['content-type'] ?? '').startsWith('application/json')) return send(res, 415, { error: 'Send JSON' });
-      } else if (req.method !== 'GET') {
+      } else if (req.method !== 'GET' && req.method !== 'HEAD') {
         return send(res, 405, { error: 'Method not allowed' });
       }
 
@@ -564,6 +564,7 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
       if (!post && url.pathname === '/api/state') return send(res, 200, snapshot());
       if (!post && url.pathname === '/api/events') {
         res.writeHead(200, { ...API_HEADERS, 'content-type': 'text/event-stream', connection: 'keep-alive' });
+        if (req.method === 'HEAD') return void res.end(); // (Node sends no body for HEAD: this one has no end)
         res.write(`event: state\ndata: ${JSON.stringify(snapshot())}\n\n`);
         clients.add(res);
         req.on('close', () => clients.delete(res));

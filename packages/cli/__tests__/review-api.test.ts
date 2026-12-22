@@ -65,6 +65,14 @@ describe('review server', () => {
       assert.equal(api.headers.get('x-content-type-options'), 'nosniff', route);
       assert.equal(api.headers.get('cross-origin-resource-policy'), 'same-origin', route);
     }
+    // HEAD (curl -I) answers with the same headers, and no body.
+    for (const route of ['', 'api/state', 'api/events']) {
+      const head = await fetch(new URL(route, server.url), { method: 'HEAD' });
+      assert.equal(head.status, 200, route);
+      assert.equal(head.headers.get('x-frame-options'), 'DENY', route);
+      assert.equal(await head.text(), '', route);
+    }
+    assert.equal((await fetch(server.url, { method: 'PUT' })).status, 405);
     const decided = await post(server, 'api/decide', { look: 'look-1', decision: 'approved' });
     assert.equal(decided.status, 200);
     assert.equal(decided.headers.get('x-frame-options'), 'DENY');
