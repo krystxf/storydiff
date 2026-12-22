@@ -44,6 +44,8 @@ export type FixtureStory = {
   throws?: string;
   polls?: boolean;
   text?: string;
+  child?: string;
+  around?: string;
 };
 
 // The components on the base branch…

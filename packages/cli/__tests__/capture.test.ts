@@ -192,3 +192,45 @@ describe('a story that renders outside its root', () => {
     assert.equal(report.items.find((i) => i.id === 'box--plain')!.status, 'unchanged');
   });
 });
+
+describe('a story that draws outside the box of its root', () => {
+  const RED = 'background:#f00;width:80px;height:80px;';
+  // A 100x20 box in the root (which is as wide as the page), and the size of the screenshot in CSS pixels.
+  const CASES: Record<string, { child: string; around?: string; size: [number, number]; at?: [number, number] }> = {
+    'an absolute child': { child: `${RED}position:absolute;top:100px;left:100px`, size: [1280, 180], at: [140, 140] },
+    'a fixed child': { child: `${RED}position:fixed;top:300px;left:0`, size: [1280, 380], at: [40, 340] },
+    'a child wider than the page': { child: `${RED}width:1500px;height:10px`, size: [1500, 20], at: [1490, 5] },
+    'a child that something hides': { child: `${RED}margin-top:40px`, around: 'overflow:hidden;height:20px', size: [1280, 20] },
+    'an absolute child that its parent does not hide': {
+      child: `${RED}position:absolute;top:60px`,
+      around: 'overflow:hidden;height:20px',
+      size: [1280, 140],
+      at: [40, 100],
+    },
+    'a child above the page': { child: `${RED}position:absolute;top:-200px`, size: [1280, 20] },
+    'a transparent child': { child: `${RED}opacity:0;position:absolute;top:60px`, size: [1280, 20] },
+    'an empty layer over the page': { child: 'position:fixed;inset:0', size: [1280, 20] },
+    'text for screen readers': { child: `${RED}position:absolute;top:60px;clip:rect(0,0,0,0)`, size: [1280, 20] },
+  };
+  const id = (name: string): string => `${name.replaceAll(' ', '-')}--story`;
+
+  it('is captured with that, and with nothing that cannot be seen', () => {
+    const dir = path.join(tmp, 'outside');
+    const box = { title: 'Outside', width: 100, height: 20, color: '#0000ff' };
+    buildStorybook(
+      dir,
+      Object.entries(CASES).map(([name, { child, around }]) => ({ ...box, id: id(name), name, child, around })),
+    );
+    const shots = path.join(dir, 'shots');
+    ok(script('capture.ts', ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--themes', 'light', '--no-a11y'], dir));
+    for (const [name, { size, at }] of Object.entries(CASES)) {
+      const png = readPng(path.join(shots, `${id(name)}__light.png`));
+      assert.deepEqual([png.width / 2, png.height / 2], size, name);
+      const snapshot = readJson<{ w: number; h: number }>(path.join(shots, `${id(name)}__light.snapshot.json`));
+      assert.deepEqual([snapshot.w, snapshot.h], size, name);
+      if (!at) continue;
+      const first = (png.width * at[1] * 2 + at[0] * 2) * 4;
+      assert.deepEqual([...png.data.subarray(first, first + 3)], [255, 0, 0], name);
+    }
+  });
+});

@@ -182,6 +182,11 @@ screenshots are cached per commit, and taken again when your installed dependenc
 later runs only rebuild your working tree. Local screenshots can differ slightly from the ones
 CI takes on Linux (fonts, antialiasing), so compare local runs with local runs.
 
+A screenshot is Storybook's root element together with what the story draws outside it: a dialog
+portalled to the body, a positioned child, content wider than the page (up to 6400 px). Shadows and
+outlines that reach out of it are cut off. A story that throws, or that does not load, is listed as
+not captured with the reason, and is neither changed nor unchanged.
+
 storydiff keeps everything in the `--out` folder: `head/` and `out/` (the report), which every run
 replaces, and `cache/`. It only ever empties folders it made itself. When `--out` names a folder that
 has a `head/` or `out/` of yours (`--out .` in a Next.js app, say), it stops before the build.

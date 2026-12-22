@@ -34,18 +34,24 @@ type Area = { x: number; y: number; width: number; height: number };
 type StoryArea = { portals: number[]; area: Area | null };
 
 /**
- * Runs inside the story page. Dialogs, popovers and toasts are often portalled to the body, outside
- * #storybook-root: the visible children of the body that are not Storybook's own, and the area that
- * holds them and the root (null when there are none: the root alone is captured, as it always was).
+ * Runs inside the story page. A story is captured as its root's box, unless it draws outside it:
+ * dialogs, popovers and toasts are often portalled to the body, and a child can be positioned
+ * outside the root, or wider than it. Finds the visible children of the body that are not
+ * Storybook's own, and the area that holds them, the root and what sticks out of it (null when there
+ * is none of that: the root alone is captured).
  */
 function storyArea(): StoryArea {
+  type Box = { left: number; top: number; right: number; bottom: number };
+  const MAX_ELEMENTS = 5000;
+  /** CSS pixels: a carousel that hides nothing must not make a picture of a hundred screens. */
+  const MAX_WIDTH = 6400;
   const own = (el: Element): boolean =>
     ['SCRIPT', 'STYLE', 'LINK', 'META', 'NOSCRIPT', 'TEMPLATE'].includes(el.tagName) ||
     el.id.startsWith('storybook-') || // the root, docs, highlights
     el.classList.contains('sb-wrapper'); // the loading, no-preview and error screens
-  let box: { left: number; top: number; right: number; bottom: number } | null = null;
-  const add = (r: DOMRect): void => {
-    if (r.width < 1 || r.height < 1) return;
+  let box: Box | null = null;
+  const add = (r: Box): void => {
+    if (r.right - r.left < 1 || r.bottom - r.top < 1) return;
     box = box
       ? {
           left: Math.min(box.left, r.left),
@@ -55,11 +61,14 @@ function storyArea(): StoryArea {
         }
       : { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
   };
+  const root = document.getElementById('storybook-root');
+  const rootBox = (root ?? document.body).getBoundingClientRect();
+
   const portals: number[] = [];
   Array.from(document.body.children).forEach((el, n) => {
     if (own(el)) return;
     // The portal's container often has no size of its own (its content is fixed or absolute).
-    const shown = [el, ...Array.from(el.querySelectorAll('*')).slice(0, 5000)].filter(
+    const shown = [el, ...Array.from(el.querySelectorAll('*')).slice(0, MAX_ELEMENTS)].filter(
       (e) =>
         e.checkVisibility({ visibilityProperty: true }) && e.getBoundingClientRect().width >= 1 && e.getBoundingClientRect().height >= 1,
     );
@@ -67,13 +76,102 @@ function storyArea(): StoryArea {
     portals.push(n);
     for (const e of shown) add(e.getBoundingClientRect());
   });
-  if (!portals.length) return { portals, area: null };
-  const root = document.getElementById('storybook-root');
-  if (root) add(root.getBoundingClientRect());
+
+  /** The elements below `top`, those of open shadow roots included. */
+  const below = (top: Element | ShadowRoot, found: Element[] = []): Element[] => {
+    for (const el of Array.from(top.children)) {
+      if (found.length >= MAX_ELEMENTS) break;
+      found.push(el);
+      if (el.shadowRoot) below(el.shadowRoot, found);
+      below(el, found);
+    }
+    return found;
+  };
+  const parentOf = (el: Element): Element | null => {
+    const top = el.getRootNode();
+    return el.assignedSlot ?? el.parentElement ?? (top instanceof ShadowRoot ? top.host : null);
+  };
+  /** Whether a box reaches out of the root's: a rounded pixel does not. */
+  const sticksOut = (r: Box): boolean =>
+    r.right - r.left >= 1 &&
+    r.bottom - r.top >= 1 &&
+    (r.left <= rootBox.left - 1 || r.top <= rootBox.top - 1 || r.right >= rootBox.right + 1 || r.bottom >= rootBox.bottom + 1);
+  const isClear = (color: string): boolean => color === 'transparent' || /^rgba\(.*, 0\)$|\/ 0\)$/.test(color);
+  /** Whether an element draws its own box; an invisible layer over the page (where toasts go) does not. */
+  const draws = (el: Element, style: CSSStyleDeclaration): boolean =>
+    ['IMG', 'svg', 'CANVAS', 'VIDEO', 'IFRAME', 'INPUT', 'TEXTAREA', 'SELECT', 'PROGRESS', 'METER', 'OBJECT', 'EMBED'].includes(
+      el.tagName,
+    ) ||
+    !isClear(style.backgroundColor) ||
+    style.backgroundImage !== 'none' ||
+    ['Top', 'Right', 'Bottom', 'Left'].some((side) => {
+      const border = (what: string): string => style.getPropertyValue(`border-${side.toLowerCase()}-${what}`);
+      return parseFloat(border('width')) > 0 && !['none', 'hidden'].includes(border('style')) && !isClear(border('color'));
+    });
+  /** What is left of a box in `el` after the elements around it that hide what overflows them; null when nothing is. */
+  const visiblePart = (el: Element, r: Box): Box | null => {
+    if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return null;
+    const left = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    let { position } = getComputedStyle(el);
+    for (let at: Element | null = el; at && at !== root; at = parentOf(at)) {
+      const style = getComputedStyle(at);
+      // Text for screen readers only is clipped to nothing.
+      if (style.clip !== 'auto' || style.clipPath !== 'none') return null;
+      if (at === el) continue;
+      const holdsFixed = style.transform !== 'none' || style.filter !== 'none' || /paint|layout|strict|content/.test(style.contain);
+      const isHolder = position === 'fixed' ? holdsFixed : position !== 'absolute' || style.position !== 'static' || holdsFixed;
+      if (!isHolder) continue;
+      position = style.position;
+      const outer = at.getBoundingClientRect();
+      if (style.overflowX !== 'visible') {
+        left.left = Math.max(left.left, outer.left);
+        left.right = Math.min(left.right, outer.right);
+      }
+      if (style.overflowY !== 'visible') {
+        left.top = Math.max(left.top, outer.top);
+        left.bottom = Math.min(left.bottom, outer.bottom);
+      }
+    }
+    return left;
+  };
+  /** The boxes of the text right in `el`, a line each, no higher than the line. */
+  const lines = (el: Element, style: CSSStyleDeclaration): Box[] => {
+    const text = Array.from(el.childNodes).filter((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim());
+    const height = parseFloat(style.lineHeight); // NaN for "normal", which is never less than the letters
+    return text.flatMap((node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return Array.from(range.getClientRects()).map((r) => {
+        const spare = Math.max(0, (r.height - height) / 2 || 0);
+        return { left: r.left, top: r.top + spare, right: r.right, bottom: r.bottom - spare };
+      });
+    });
+  };
+
+  let isOutside = false;
+  // Without a size of its own the root is not what is captured: the whole page is, as it always was.
+  if (root && ((rootBox.width > 1 && rootBox.height > 1) || portals.length)) {
+    for (const el of below(root)) {
+      const style = getComputedStyle(el);
+      const boxes = lines(el, style);
+      if (sticksOut(el.getBoundingClientRect()) && draws(el, style)) boxes.push(el.getBoundingClientRect());
+      for (const r of boxes.filter(sticksOut)) {
+        const part = visiblePart(el, r);
+        if (!part || !sticksOut(part)) continue;
+        isOutside = true;
+        add(part);
+      }
+    }
+  }
+  if (!portals.length && !isOutside) return { portals, area: null };
+  if (root) add(rootBox);
+  const page = document.documentElement;
   const b = box!;
   const x = Math.max(0, Math.floor(b.left + scrollX));
   const y = Math.max(0, Math.floor(b.top + scrollY));
-  return { portals, area: { x, y, width: Math.ceil(b.right + scrollX) - x, height: Math.ceil(b.bottom + scrollY) - y } };
+  const right = Math.min(Math.ceil(b.right + scrollX), Math.max(page.scrollWidth, page.clientWidth), x + MAX_WIDTH);
+  const bottom = Math.min(Math.ceil(b.bottom + scrollY), Math.max(page.scrollHeight, page.clientHeight));
+  return { portals, area: { x, y, width: right - x, height: bottom - y } };
 }
 
 /** Runs inside the story page: whether Storybook says the story finished rendering (its play function included). */
@@ -262,7 +360,7 @@ async function snapshotStory({ portals, area }: StoryArea): Promise<Snapshot> {
   };
   const rect = source.getBoundingClientRect();
   const fallback = !root;
-  const size = root && extras.length && area ? { w: area.width, h: area.height } : null;
+  const size = root && area ? { w: area.width, h: area.height } : null;
   return {
     html: root ? clones.map((el) => el.outerHTML).join('') : clone.innerHTML,
     css,
@@ -436,7 +534,7 @@ async function worker(): Promise<void> {
       isPageUsed = isBeyondWindow(outside.area ?? box);
       let buf: Buffer;
       if (outside.area && outside.area.width >= 1 && outside.area.height >= 1) {
-        // The root and what the story portalled to the body (a dialog, a popover, a toast).
+        // The root and what the story draws outside it (a dialog, a popover, a toast, a child that sticks out).
         buf = await page.screenshot({ animations: 'disabled', fullPage: true, clip: outside.area });
       } else if (root && box && box.width > 1 && box.height > 1) {
         buf = await root.screenshot({ animations: 'disabled' });

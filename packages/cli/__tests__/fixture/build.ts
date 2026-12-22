@@ -3,12 +3,13 @@
 //
 // Each story is a solid box, so screenshots are identical on every OS and the expected
 // pixel counts in the tests are exact:
-//   { id, title, name, width, height, color, darkColor?, page?, darkPage?, dot?, overflow?, a11y?, broken?, portal?, throws?, polls?, text? }
+//   { id, title, name, width, height, color, darkColor?, page?, darkPage?, dot?, overflow?, a11y?, broken?, portal?, throws?, polls?, text?, child?, around? }
 // `page` (and `darkPage`) is the background of the page itself, behind the box; the report adopts it for the canvas.
 // `dot` adds a dot×dot px mark in the corner (a change too small to report).
 // `a11y` adds an invisible element with a known accessibility violation (it does not move a pixel):
 //   'img' is an <img> without alt text (axe rule image-alt), 'button' a button with no name (button-name).
-// `overflow` adds a child that sticks out below the box by that many px (outside the screenshot).
+// `overflow` adds a child that sticks out below the box by that many px (the screenshot reaches down to its end).
+// `child` (CSS) adds an element with that style to the box, inside another one with the style `around` when that is given.
 // `portal` (a color) adds an 80×40px box of that color to the body, outside the story root and below it, at
 // 300,60 and position:fixed: where a dialog or a popover portalled to the body is.
 // `broken` makes the page forbid inline styles (a CSP), so that taking its screenshot fails at once, as a
@@ -69,6 +70,14 @@ if (story.overflow) {
   const out = document.createElement('div');
   out.style.cssText = 'position:absolute;left:0;top:' + story.height + 'px;width:50px;height:' + story.overflow + 'px;background:#000';
   box.append(out);
+}
+if (story.child) {
+  const child = document.createElement('div');
+  child.style.cssText = story.child;
+  const around = document.createElement('div');
+  around.style.cssText = story.around || '';
+  around.append(child);
+  box.append(around);
 }
 if (story.text) {
   box.style.font = '14px sans-serif';
