@@ -243,7 +243,7 @@ describe('storydiff --review', () => {
           })
           .on('error', reject);
       });
-    assert.deepEqual(await get('/iframe.html?id=x&viewMode=story'), { status: 200, type: 'text/html; charset=utf-8' });
+    assert.deepEqual(await get('/iframe.html?id=x&viewMode=story'), { status: 200, type: 'text/html; charset=UTF-8' });
     assert.deepEqual(await get('/fonts/fixture.woff2?v=1'), { status: 200, type: 'font/woff2' });
     assert.deepEqual(await get('/styles/absolute.css'), { status: 200, type: 'text/css; charset=utf-8' });
     assert.equal((await get('/index.json', undefined, b.port)).status, 200);
@@ -259,7 +259,7 @@ describe('storydiff --review', () => {
       '/stories.json/x',
     ]) {
       const r = await get(bad);
-      assert.ok(r.status === 403 || r.status === 404, `${bad} -> ${r.status}`);
+      assert.ok([400, 403, 404].includes(r.status), `${bad} -> ${r.status}`);
     }
     assert.equal((await fetch(`${root}/iframe.html`, { method: 'POST' })).status, 405);
     assert.ok(

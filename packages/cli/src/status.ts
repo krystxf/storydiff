@@ -9,36 +9,27 @@
 
 import { pathToFileURL } from 'node:url';
 
+import { API, messageOf, send, STATUS_CONTEXT } from './github.ts';
+
 export async function setProgress(state: 'pending' | 'error', description: string): Promise<void> {
   const token = process.env.STATUS_TOKEN;
   const repo = process.env.GITHUB_REPOSITORY;
   const sha = process.env.HEAD_SHA;
   if (!token || !repo || !sha) return;
   const server = process.env.GITHUB_SERVER_URL || 'https://github.com';
-  const api = process.env.GITHUB_API_URL || 'https://api.github.com'; // GitHub Enterprise Server has its own
   const runId = process.env.GITHUB_RUN_ID;
   // Progress is cosmetic: never fail the job because the status could not be set.
   try {
-    const res = await fetch(`${api}/repos/${repo}/statuses/${sha}`, {
-      method: 'POST',
-      headers: {
-        authorization: `Bearer ${token}`,
-        accept: 'application/vnd.github+json',
-        'x-github-api-version': '2022-11-28',
-        'content-type': 'application/json',
-        'user-agent': 'storydiff',
-      },
-      body: JSON.stringify({
-        state,
-        context: 'storydiff',
-        description: description.slice(0, 140),
-        target_url: runId ? `${server}/${repo}/actions/runs/${runId}` : undefined,
-      }),
+    const res = await send(token, 'POST', `${API}/repos/${repo}/statuses/${sha}`, {
+      state,
+      context: STATUS_CONTEXT,
+      description: description.slice(0, 140),
+      target_url: runId ? `${server}/${repo}/actions/runs/${runId}` : undefined,
     });
     if (!res.ok) console.warn(`Cannot set progress status: ${res.status} ${await res.text()}`);
     else console.log(`status=${state} · ${description}`);
   } catch (err) {
-    console.warn(`Cannot set progress status: ${(err as Error).message}`);
+    console.warn(`Cannot set progress status: ${messageOf(err)}`);
   }
 }
 

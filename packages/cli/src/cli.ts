@@ -53,18 +53,18 @@ import {
   checkPort,
   closingLine,
   decideStories,
-  focusTerminal,
   formatResult,
   groupStories,
   printable,
   readApprovals,
   resetRejections,
   startReview,
-  startStatic,
   summary,
   type ReviewItem,
   type ReviewResult,
 } from './review.ts';
+import type { StaticServer } from './review/static.ts';
+import { focusTerminal } from './review/terminal.ts';
 import { SIGNAL_EXIT, onStopSignals, type StopSignal } from './signals.ts';
 import { checkOutSubmodules, emptySubmodules, isEmptySubmodule, missingSubmoduleWarning } from './submodules.ts';
 import { WORK_FOLDER, checkFolder, makeRunFolder, makeWorkFolder, replaceFolder, resetFolder } from './work-folder.ts';
@@ -824,6 +824,11 @@ const reportJson = path.join(outDir, 'report.json');
 const reportHtml = path.join(outDir, 'storydiff-report.html');
 const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']) ?? 'HEAD';
 const reviewToken = crypto.randomBytes(24).toString('hex');
+/** Loaded when it is called: Hono, which serves the files, would slow down the start of every other run. */
+const startStatic = async (dir: string): Promise<StaticServer> => {
+  const server = await import('./review/static.ts').catch((e: Error) => fail(`Cannot load the server of the live stories: ${e.message}`));
+  return server.startStatic(dir);
+};
 // With --review the built Storybooks are served, each at the root of a port of its own (as capture serves
 // them, so that absolute URLs such as /fonts/x.woff2 work), and stories can be used live in the report.
 const baseBuild = path.join(baseDir, 'storybook');
