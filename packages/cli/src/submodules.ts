@@ -1,28 +1,25 @@
 // Submodules in the temporary checkout of the base: `git worktree add` leaves their folders empty.
 
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
-type Result = { ok: boolean; out: string; err: string };
-function git(cwd: string, ...args: string[]): Result {
-  const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
-  return { ok: r.status === 0, out: r.stdout ?? '', err: (r.stderr ?? '').trim() };
-}
+import { git, runGit, type RunGit } from './git.ts';
 
 /** The submodules that commit `sha`, which is checked out in `tree`, has: their paths and commits. */
 function submodulesAt(tree: string, sha: string): { at: string; commit: string }[] {
   if (!fs.existsSync(path.join(tree, '.gitmodules'))) return [];
-  const paths = git(tree, 'config', '--file', '.gitmodules', '--null', '--get-regexp', String.raw`^submodule\..*\.path$`)
-    .out.split('\0')
+  const paths = (git(['config', '--file', '.gitmodules', '--null', '--get-regexp', String.raw`^submodule\..*\.path$`], tree) ?? '')
+    .split('\0')
     .filter(Boolean)
     .map((entry) => entry.slice(entry.indexOf('\n') + 1));
   // Only a path that is a submodule there: `160000 commit <sha>\t<path>`.
   return paths.flatMap((at) => {
-    const commit = /^160000 commit ([0-9a-f]+)\t/.exec(git(tree, 'ls-tree', sha, '--', at).out)?.[1];
+    const commit = /^160000 commit ([0-9a-f]+)\t/.exec(git(['ls-tree', sha, '--', at], tree) ?? '')?.[1];
     return commit ? [{ at, commit }] : [];
   });
 }
+
+type Checkout = { repo: string; tree: string; sha: string; run?: RunGit };
 
 /**
  * Fill the submodules of `tree`, a checkout of `sha`, with the commits it names. They come from the
@@ -32,26 +29,29 @@ function submodulesAt(tree: string, sha: string): { at: string; commit: string }
  * checkout stays empty: that one was built without it too. Returns the paths filled; throws when a
  * submodule cannot be had.
  */
-export function checkOutSubmodules({ repo, tree, sha }: { repo: string; tree: string; sha: string }): string[] {
-  return submodulesAt(tree, sha).flatMap(({ at, commit }) => {
+export async function checkOutSubmodules({ repo, tree, sha, run = runGit }: Checkout): Promise<string[]> {
+  const filled: string[] = [];
+  for (const { at, commit } of submodulesAt(tree, sha)) {
     const [here, there] = [path.join(repo, at), path.join(tree, at)];
     const isHere = fs.existsSync(path.join(here, '.git'));
-    if (!isHere && git(repo, 'ls-files', '--stage', '--', at).out.startsWith('160000 ')) return [];
+    if (!isHere && git(['ls-files', '--stage', '--', at], repo)?.startsWith('160000 ')) continue;
     const isCopied =
       isHere &&
-      git(tree, 'clone', '--quiet', '--shared', '--no-checkout', '--', here, there).ok &&
-      git(there, 'checkout', '--quiet', '--detach', commit).ok;
+      (await run(['clone', '--quiet', '--shared', '--no-checkout', '--', here, there], tree)).ok &&
+      (await run(['checkout', '--quiet', '--detach', commit], there)).ok;
     if (!isCopied) {
       fs.rmSync(there, { recursive: true, force: true }); // in our own checkout
       fs.mkdirSync(there, { recursive: true });
-      const fetched = git(tree, 'submodule', 'update', '--init', '--', at);
+      const fetched = await run(['submodule', 'update', '--init', '--', at], tree);
       if (!fetched.ok) {
         throw new Error(
-          `The submodule ${at} could not be checked out for the base: ${fetched.err}\n` +
+          `The submodule ${at} could not be checked out for the base: ${fetched.said}\n` +
             'Run "git submodule update --init" in your checkout, or pass --base-install with the commands that get it.',
         );
       }
     }
-    return [at, ...checkOutSubmodules({ repo: here, tree: there, sha: commit }).map((inner) => path.posix.join(at, inner))];
-  });
+    const inner = await checkOutSubmodules({ repo: here, tree: there, sha: commit, run });
+    filled.push(at, ...inner.map((one) => path.posix.join(at, one)));
+  }
+  return filled;
 }

@@ -6,7 +6,7 @@
 //
 // Run it from the directory you build Storybook in. `storydiff --help` lists every option.
 
-import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -18,7 +18,7 @@ import { chromium } from 'playwright';
 import { cacheDamage } from './base-cache.ts';
 import { changedLockfiles, dependencyWarning, installedDependencies } from './dependencies.ts';
 import { setAsideEarlierBuild } from './earlier-build.ts';
-import { git } from './git.ts';
+import { git, runGit, type RunGit } from './git.ts';
 import {
   linkDependencies,
   listStories,
@@ -242,7 +242,7 @@ function ownFolder(use: () => void): void {
   }
 }
 
-/** The command that runChild is waiting for: a signal stops it before the cleanups run. */
+/** The command that is waited for: a signal stops it before the cleanups run. */
 let running: ChildProcess | null = null;
 /** Set once a signal is being handled: a child that ends then is not reported as a failure. */
 let isStopping = false;
@@ -279,6 +279,17 @@ function stopOnSignal(signal: StopSignal): void {
   // A terminal's Ctrl+C reaches them already; a signal sent to storydiff alone does not.
   else void stopProcessTree(running.pid, signal).then(done);
 }
+/** Run a git command that can take long; it can be stopped as runChild's can. */
+const runStoppableGit: RunGit = (gitArgs, cwd) =>
+  new Promise((resolve) => {
+    const started = (child: ChildProcess): void => {
+      running = child;
+    };
+    void runGit(gitArgs, cwd, started).then((result) => {
+      running = null;
+      if (!isStopping) resolve(result);
+    });
+  });
 /** Run one of the storydiff scripts; false if it failed. */
 const script = (name: string, scriptArgs: string[], extraEnv: NodeJS.ProcessEnv = {}): Promise<boolean> =>
   runChild(process.execPath, [path.join(scripts, name + ext), ...scriptArgs], { extraEnv });
@@ -420,17 +431,17 @@ async function withBaseTree(use: (treeCwd: string) => void | Promise<void>): Pro
   const remove = (): void => {
     if (isRemoved) return;
     isRemoved = true;
-    git(['worktree', 'remove', '--force', tree]);
+    git(['worktree', 'remove', '--force', '--force', tree]); // twice: a checkout that was stopped is locked
     fs.rmSync(tree, { recursive: true, force: true });
     git(['worktree', 'prune']);
   };
   cleanups.push(remove);
   try {
     step(`Checking out ${baseLabel} (${shortBase}) into a temporary worktree`);
-    const added = spawnSync('git', ['worktree', 'add', '--detach', '--force', tree, baseSha], { encoding: 'utf8' });
-    if (added.status !== 0) fail(`The base could not be checked out: git worktree add failed.\n${added.stderr.trim()}`);
+    const added = await runStoppableGit(['worktree', 'add', '--detach', '--force', tree, baseSha], process.cwd());
+    if (!added.ok) fail(`The base could not be checked out: git worktree add failed.\n${added.said}`);
     try {
-      const filled = checkOutSubmodules({ repo: repoRoot, tree, sha: baseSha });
+      const filled = await checkOutSubmodules({ repo: repoRoot, tree, sha: baseSha, run: runStoppableGit });
       if (filled.length) console.log(`Submodules at ${shortBase}: ${filled.join(', ')}`);
     } catch (e) {
       if (baseInstall === null) fail((e as Error).message);
@@ -578,14 +589,14 @@ if (platform === 'web') {
   const restoreDevice = (): void => prepared?.restore();
   cleanups.push(restoreDevice);
   // Ctrl+C: stop the capture (it stops Metro and Expo Go), then put the simulator back and remove the base checkout.
-  const interrupted = (): void => {
+  const interrupted = (signal: StopSignal): void => {
+    if (child?.exitCode !== null || child.signalCode !== null) return stopOnSignal(signal); // no capture runs
     const done = (): never => {
       for (const undo of cleanups.splice(0).reverse()) undo();
       process.exit(SIGNAL_EXIT.SIGINT);
     };
-    if (!child) done();
-    child!.once('exit', done);
-    child!.kill('SIGTERM');
+    child.once('exit', done);
+    child.kill('SIGTERM');
   };
   const stopInterrupting = onStopSignals(interrupted);
 

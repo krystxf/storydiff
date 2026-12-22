@@ -492,6 +492,8 @@ if (side === process.env.SLOW_SIDE) {
 } else execFileSync(process.execPath, ['build.ts'], { stdio: 'inherit' });
 `,
     );
+    const hook = path.join(repo, '.git', 'hooks', 'post-checkout');
+    fs.writeFileSync(hook, '#!/bin/sh\nif [ "$SLOW_SIDE" = hook ]; then sleep 40; fi\n', { mode: 0o755 });
     // Capturing the slow ones takes some seconds: long enough to be stopped.
     const slow = Array.from({ length: 12 }, (_, n) => ({ ...BASE[0], id: `slow--${n}`, name: `Slow ${n}`, polls: true }));
     fs.writeFileSync(path.join(app, 'stories.json'), JSON.stringify([BASE[0], ...slow]));
@@ -501,11 +503,13 @@ if (side === process.env.SLOW_SIDE) {
   });
 
   // The signal goes to storydiff alone, as `kill` does: it must stop what it started itself.
-  for (const [during, signal, code, slowSide, sign] of [
-    ['the build of the working tree', 'SIGTERM', 143, 'head', 'the slow build runs'],
-    ['the screenshots of the working tree', 'SIGTERM', 143, '', 'Taking screenshots of your working tree'],
-    ['the build of the base', 'SIGINT', 130, 'base', 'the slow build runs'],
-    ['the build of the base', 'SIGTERM', 143, 'base', 'the slow build runs'],
+  // It is sent when `sign` was printed and that many processes run.
+  for (const [during, signal, code, slowSide, sign, processes] of [
+    ['the build of the working tree', 'SIGTERM', 143, 'head', 'the slow build runs', 2],
+    ['the screenshots of the working tree', 'SIGTERM', 143, '', 'Taking screenshots of your working tree', 4],
+    ['the checkout of the base', 'SIGTERM', 143, 'hook', 'into a temporary worktree', 3],
+    ['the build of the base', 'SIGINT', 130, 'base', 'the slow build runs', 2],
+    ['the build of the base', 'SIGTERM', 143, 'base', 'the slow build runs', 2],
   ] as const) {
     it(`leaves nothing behind on ${signal} during ${during}, and exits ${code}`, async () => {
       // `&& true` keeps the shell between storydiff and the build, as a script of package.json does.
@@ -524,7 +528,7 @@ if (side === process.env.SLOW_SIDE) {
       const isThere = (): boolean => {
         if (!output.includes(sign)) return false;
         started = processTree(child.pid!).slice(1);
-        return started.length >= (slowSide ? 2 : 4);
+        return started.length >= processes;
       };
       const deadline = Date.now() + 120_000;
       while (!isThere()) {
@@ -534,10 +538,12 @@ if (side === process.env.SLOW_SIDE) {
         }
         await new Promise((r) => setTimeout(r, 50));
       }
-      assert.equal(baseCheckouts().length, slowSide === 'base' ? 1 : 0);
+      assert.equal(baseCheckouts().length, ['base', 'hook'].includes(slowSide) ? 1 : 0);
 
+      const sent = Date.now();
       child.kill(signal);
       const status = await exited;
+      assert.ok(Date.now() - sent < 15_000, `took ${Date.now() - sent} ms to stop`);
       const isAlive = (pid: number): boolean => {
         try {
           return process.kill(pid, 0);
