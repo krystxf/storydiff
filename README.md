@@ -588,6 +588,10 @@ reports. The commit that first formatted everything is listed in `.git-blame-ign
 `git config blame.ignoreRevsFile .git-blame-ignore-revs` once so that `git blame` skips it (GitHub
 does by itself).
 
+The TypeScript compiler options the packages share are in
+[`packages/typescript-config`](packages/typescript-config): each `tsconfig.json` extends one of its
+files and keeps only what is its own. The website extends Astro's preset instead.
+
 The report viewer is a React app in [`packages/viewer`](packages/viewer). Vite builds it into one
 script and one stylesheet in [`packages/cli/viewer/`](packages/cli/viewer), and
 `packages/cli/src/html-report.ts` inlines them, with the report's data, into one HTML file. The
