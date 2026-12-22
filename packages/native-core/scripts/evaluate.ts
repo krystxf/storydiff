@@ -118,8 +118,15 @@ async function fetchComments(): Promise<GhComment[]> {
 }
 
 /**
+ * The answers that say this token may not read who has access (GitHub's words): they are the same on
+ * every run. A rate limit is a 403 too, but it passes.
+ */
+const MAY_NOT_ASK = /^GET \S+ -> 403 [^]*(?:Must have push access|Resource not accessible by)/;
+
+/**
  * The approvals whose authors may approve now: write access or more to the repository, checked
- * with the API once per person. An author whose access cannot be checked does not approve.
+ * with the API once per person. With a token that may not ask, no one approves. Any other failure
+ * throws: an approval that may be valid is not dropped without a word.
  */
 async function byWriters(approvals: Approval[]): Promise<Approval[]> {
   const logins = [...new Set(approvals.map((a) => a.login))];
@@ -132,16 +139,19 @@ async function byWriters(approvals: Approval[]): Promise<Approval[]> {
         `${api}/repos/${repo}/collaborators/${encodeURIComponent(login)}/permission`,
       ));
     } catch (err) {
-      const status = /-> (\d{3})/.exec((err as Error).message)?.[1];
+      const message = err instanceof Error ? err.message : String(err);
+      const isMissing = /^GET \S+ -> 404 /.test(message);
+      if (!isMissing && !MAY_NOT_ASK.test(message)) throw err;
       console.log(
-        status === '404'
+        isMissing
           ? `Ignoring the approvals of ${login}: not a collaborator of ${repo}.`
-          : `Ignoring the approvals of ${login}: cannot check their access to ${repo} (${(err as Error).message.split('\n')[0]}).`,
+          : `Ignoring the approvals of ${login}: cannot check their access to ${repo} (${message.split('\n')[0]}).`,
       );
       continue;
     }
+    if (permission === undefined) throw new Error("GitHub's answer has no permission");
     if (canApprove(permission)) writers.add(login);
-    else console.log(`Ignoring the approvals of ${login}: ${permission ?? 'no'} access to ${repo}; approving needs write access.`);
+    else console.log(`Ignoring the approvals of ${login}: ${permission} access to ${repo}; approving needs write access.`);
   }
   return approvals.filter((a) => writers.has(a.login));
 }

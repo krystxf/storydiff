@@ -143,7 +143,7 @@ approve changes Components/HintRow › Default
 - **When the check itself fails:** run the workflow again for this commit.
   - The `storydiff-rn` status becomes `error` with the reason, also when it was green before, if the
     report cannot be read (for example because another version of the action made it) or GitHub's API
-    fails while the comments are read or written.
+    fails while the comments are read or written, or while the access of an approver is read.
   - The status stays as it was, also a green one, if an approval comment's run cannot read the pull
     request or fetch and unpack the saved report, if the saved report has expired (that run passes),
     or if GitHub does not accept the new status.
