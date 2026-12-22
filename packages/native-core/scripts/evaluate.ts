@@ -7,8 +7,7 @@
 // Multiple approvals = multiple lines. Added/removed stories are informational
 // and never block. Only people with write access to the repository can approve, and an approval
 // covers the look a story had when it was written (see comment.ts): a later change needs a new one.
-// A story that could not be captured blocks too, and cannot be approved; one that failed only on
-// the base is shown as added, with the reason, and does not block.
+// A story that could not be captured blocks too, and cannot be approved.
 //
 // Env: STORYDIFF_FLAVOR (ios, android or react-native), GITHUB_TOKEN, GITHUB_REPOSITORY,
 //      PR_NUMBER                                               (required)

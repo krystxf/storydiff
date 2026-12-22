@@ -143,30 +143,26 @@ for (const platform of platforms) {
     const slug = storyKey(platform, meta.id, meta.theme);
     const stub = { id: meta.id, title: meta.title, name: meta.name, platform, theme: meta.theme, key: slug };
 
-    // A head that could not be captured says nothing about the story: it is an error of its own,
-    // never "removed", which does not block. A failed base is no error: the pull request cannot
-    // repair it, so the story is handled like one without a base, and says why.
-    const isBaseFailed = b !== undefined && !b.file;
-    if (h && !h.file) {
-      errors.push({ ...stub, side: isBaseFailed ? 'both' : 'head', error: h.error || 'not captured' });
+    // A capture that failed on either side says nothing about the story: it is an error of its own,
+    // never "added" or "removed", which do not block.
+    const failed = { base: b && !b.file, head: h && !h.file };
+    if (failed.base || failed.head) {
+      const oneSide = failed.base ? 'base' : 'head';
+      const side = failed.base && failed.head ? 'both' : oneSide;
+      errors.push({ ...stub, side, error: (failed.head ? h : b)?.error || 'not captured' });
       continue;
     }
-    const baseError = isBaseFailed ? { baseError: b.error || 'not captured' } : {};
 
     if (b && !h) {
-      if (isBaseFailed) {
-        items.push({ ...stub, status: 'removed', ...baseError });
-        continue;
-      }
       const before = `${slug}.before.png`;
       fs.copyFileSync(screenshot(baseDir, b).file, path.join(outDir, before));
       items.push({ ...stub, status: 'removed', images: { before }, ...a11yOf(b, undefined) });
       continue;
     }
-    if (h && (!b || isBaseFailed)) {
+    if (!b && h) {
       const after = `${slug}.after.png`;
       fs.copyFileSync(screenshot(headDir, h).file, path.join(outDir, after));
-      items.push({ ...stub, status: 'added', images: { after }, ...baseError, ...a11yOf(b, h) });
+      items.push({ ...stub, status: 'added', images: { after }, ...a11yOf(undefined, h) });
       continue;
     }
 

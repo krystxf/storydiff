@@ -101,7 +101,7 @@ test('diff.ts: stories whose ids differ only in non-ASCII letters keep their own
   }
 });
 
-test('diff.ts: a failed head is an error, a failed base only leaves nothing to compare with', () => {
+test('diff.ts: a failed capture is an error on whichever side, and a report without one has no errors', () => {
   const dir = tempDir();
   const shot = (id: string, error?: string) => ({
     id,
@@ -116,22 +116,14 @@ test('diff.ts: a failed head is an error, a failed base only leaves nothing to c
     return JSON.parse(fs.readFileSync(path.join(dir, out, 'report.json'), 'utf8'));
   };
   const side = (name: string) => path.join(dir, 'captures/ios', name);
-  writeCapture(side('base'), 'ios', [shot('base', 'crashed'), shot('both', 'crashed'), shot('fine'), shot('gone', 'crashed')]);
+  writeCapture(side('base'), 'ios', [shot('base', 'crashed'), shot('both', 'crashed'), shot('fine')]);
   writeCapture(side('head'), 'ios', [shot('base'), shot('both', ''), shot('fine'), shot('new', 'timed out')]);
   const report = run('out');
-  assert.deepEqual(report.totals, { changed: 0, added: 1, removed: 1, unchanged: 1 });
-  // The pull request cannot repair its base: the story is new, or removed, and says why.
-  assert.deepEqual(
-    report.items.filter((i) => i.baseError).map((i) => [i.id, i.status, i.images, i.baseError]),
-    [
-      ['base', 'added', { after: 'ios__base__light.after.png' }, 'crashed'],
-      ['gone', 'removed', undefined, 'crashed'],
-    ],
-  );
-  assert.ok(fs.existsSync(path.join(dir, 'out', 'ios__base__light.after.png')));
+  assert.deepEqual(report.totals, { changed: 0, added: 0, removed: 0, unchanged: 1 });
   assert.deepEqual(
     report.errors!.map((e) => [e.id, e.side, e.error]),
     [
+      ['base', 'base', 'crashed'],
       ['both', 'both', 'not captured'],
       ['new', 'head', 'timed out'],
     ],

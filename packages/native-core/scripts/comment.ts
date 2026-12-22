@@ -361,16 +361,13 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
   const tableRow = (i: ReportItem): string =>
     `| Before | After | Diff |\n| :--: | :--: | :--: |\n| ${img(i.images!.before!)} | ${img(i.images!.after!)} | ${img(i.images!.diff!)} |\n\n`;
   const isApproved = (i: ReportItem): boolean => opts.isApproved(i);
-  /** The first line of a capture's error: it can be a whole stack trace. */
-  const reasonOf = (error: string): string => plain(String(error).split('\n')[0].slice(0, 300));
-  const noBase = (i: ReportItem): string => (i.baseError ? `: the base could not be captured (${reasonOf(i.baseError)})` : '');
 
   const changed = items.filter((i) => i.status === 'changed');
   const added = items.filter((i) => i.status === 'added');
   const removed = items.filter((i) => i.status === 'removed');
   const needs = changed.filter((i) => !isApproved(i));
   const okChanged = changed.filter(isApproved);
-  // A story whose head could not be captured may have changed: it blocks, and no approval covers it.
+  // A story that could not be captured may have changed: it blocks, and no approval covers it.
   const errors = report.errors ?? [];
   const blocking = needs.length > 0 || errors.length > 0;
   const hasDiffs = changed.length + added.length + removed.length > 0;
@@ -432,13 +429,13 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
       head += `✅ All ${changed.length} visual change${changed.length > 1 ? 's' : ''} approved.\n\n`;
     }
 
-    const where = { head: 'on this PR', both: 'on this PR and its base' };
+    const where = { head: 'on this PR', base: 'on the base', both: 'on this PR and its base' };
     section(
       '### ⚠️ Not captured',
-      errors.map(
-        (e, idx) =>
-          `- <b>${titleOf(e)}</b>, ${where[e.side] ?? where.head}: ${reasonOf(e.error)}\n${idx === errors.length - 1 ? '\n' : ''}`,
-      ),
+      errors.map((e, idx) => {
+        const reason = plain(String(e.error).split('\n')[0].slice(0, 300));
+        return `- <b>${titleOf(e)}</b>, ${where[e.side] ?? where.head}: ${reason}\n${idx === errors.length - 1 ? '\n' : ''}`;
+      }),
     );
     section(
       '### 🔴 Changed — needs approval',
@@ -461,14 +458,14 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
       `### 🟢 Added <sub>(won't block)</sub>`,
       added.map(
         (i) =>
-          `<details>\n<summary><b>${titleOf(i)}</b> — ${i.baseError ? 'shown as new' : 'new story'}${noBase(i)}</summary>\n\n${img(i.images!.after!, flavor.singleImageWidth)}\n\n</details>\n\n`,
+          `<details>\n<summary><b>${titleOf(i)}</b> — new story</summary>\n\n${img(i.images!.after!, flavor.singleImageWidth)}\n\n</details>\n\n`,
       ),
     );
     section(
       `### ⚪ Removed <sub>(won't block)</sub>`,
       removed.map(
         (i) =>
-          `<details>\n<summary><b>${titleOf(i)}</b> — removed${noBase(i)}</summary>\n\n${i.images?.before ? img(i.images.before, flavor.singleImageWidth) : 'No screenshot.'}\n\n</details>\n\n`,
+          `<details>\n<summary><b>${titleOf(i)}</b> — removed</summary>\n\n${img(i.images!.before!, flavor.singleImageWidth)}\n\n</details>\n\n`,
       ),
     );
   }

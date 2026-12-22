@@ -76,11 +76,6 @@ export type ReportItem = {
   sizeChanged?: boolean;
   images?: DiffImages;
   /**
-   * Why the base could not be captured, when only the base failed: an added story (or a removed one,
-   * then without images), as there is nothing to compare with.
-   */
-  baseError?: string;
-  /**
    * What a changed story looks like: a hash of its key and of its head screenshot's bytes (16 hex
    * digits). An approval covers this look only.
    */
@@ -93,13 +88,12 @@ export type ReportItem = {
   };
 } & Story;
 
-/** A story (on a platform, in one theme) whose head could not be captured: nothing is known about it. */
+/** A story (on a platform, in one theme) whose capture failed on one side or both: it cannot be compared. */
 export type CaptureError = {
   platform: Platform;
   key: string;
   theme: string;
-  /** Whether the base failed too. */
-  side: 'head' | 'both';
+  side: 'base' | 'head' | 'both';
   /** Why (the head's reason when both failed). */
   error: string;
 } & Story;
@@ -110,7 +104,7 @@ export type Report = {
   /** Present when any screenshot was checked for accessibility (react-native). */
   a11yTotals?: A11yTotals;
   items: ReportItem[];
-  /** Stories whose head could not be captured, kept out of items and totals (absent when there are none). */
+  /** Stories that could not be captured, kept out of items and totals (absent when there are none). */
   errors?: CaptureError[];
   minPixels: number;
   threshold: number;

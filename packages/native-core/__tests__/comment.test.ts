@@ -251,10 +251,15 @@ test('renderComment: a failed capture blocks, whatever is approved', () => {
   assert.doesNotMatch(r.bodies[0], /No visual changes|No stories to compare/);
 
   // Not even when no story could be captured.
-  r = render({ ...reportOf([]), errors: [error({ side: 'both' }), error({ platform: 'android' })] }, [], FLAVORS['react-native']);
+  r = render(
+    { ...reportOf([]), errors: [error({ side: 'both' }), error({ side: 'base', platform: 'android' })] },
+    [],
+    FLAVORS['react-native'],
+  );
   assert.equal(r.description, '2 screenshot(s) could not be taken');
   assert.match(r.bodies[0], /\*\*iOS:\*\* 1 not captured · \*\*Android:\*\* 1 not captured/);
   assert.match(r.bodies[0], /, on this PR and its base: /);
+  assert.match(r.bodies[0], /, on the base: /);
   assert.doesNotMatch(r.bodies[0], /No stories to compare/);
 
   // An approval covers changes, not a capture that failed.
@@ -269,27 +274,6 @@ test('renderComment: a failed capture blocks, whatever is approved', () => {
   assert.match(r.bodies[0], /&lt;img src=x&gt; › Default/);
   assert.match(r.bodies[0], /: @\u2060org\/team &lt;b&gt;\n/);
   assert.doesNotMatch(r.bodies[0], /second line/);
-});
-
-test('renderComment: a story that failed only on the base does not block, and says why', () => {
-  const r = render(
-    reportOf([
-      item({ status: 'added', images: { after: 'a.png' }, baseError: '@org/team <b>crashed\nsecond line' }),
-      item({ key: 'k2', name: 'Gone', status: 'removed', images: undefined, baseError: 'timed out' }),
-    ]),
-  );
-  assert.equal(r.blocking, false);
-  assert.equal(r.description, 'No changes needing approval');
-  assert.match(r.bodies[0], /🟢 \*\*1\*\* added · ⚪ \*\*1\*\* removed/);
-  assert.match(
-    r.bodies[0],
-    /Primary · <i>iOS · light<\/i><\/b> — shown as new: the base could not be captured \(@\u2060org\/team &lt;b&gt;crashed\)<\/summary>\n\n<img src="https:\/\/x\/a.png"/,
-  );
-  assert.match(
-    r.bodies[0],
-    /Gone · <i>iOS · light<\/i><\/b> — removed: the base could not be captured \(timed out\)<\/summary>\n\nNo screenshot\./,
-  );
-  assert.doesNotMatch(r.bodies[0], /second line|Not captured/);
 });
 
 test('renderComment: the footer names the platforms in the report', () => {
