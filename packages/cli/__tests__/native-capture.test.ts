@@ -71,6 +71,8 @@ type Pass = Result & {
   manifest: { id: string; theme: string; file: string | null }[] | null;
   launches: number;
   screenshots: number;
+  /** The --mask options the screenshots were taken with. */
+  masks: string[];
   /** The stories the channel server answered for, in order. */
   selected: string[];
   /** The screen fake-expo.ts gave a story, as frames/<name>.png. */
@@ -139,6 +141,15 @@ async function capturePass(scenario: Scenario, themes = 'light', env: NodeJS.Pro
     manifest,
     launches: Number(fs.readFileSync(path.join(state, 'launches'), 'utf8')),
     screenshots: lines('screenshots'),
+    masks: [
+      ...new Set(
+        fs
+          .readFileSync(path.join(state, 'screenshots'), 'utf8')
+          .trim()
+          .split('\n')
+          .map((l) => l.split(' ')[1]),
+      ),
+    ],
     selected: fs.existsSync(path.join(state, 'selections'))
       ? fs
           .readFileSync(path.join(state, 'selections'), 'utf8')
@@ -170,6 +181,7 @@ describe('capturing React Native stories', { concurrency: true }, () => {
     capturedAll(r, ['light', 'dark']);
     assert.equal(r.launches, 1);
     assert.equal(r.screenshots, 2 * STORIES.length * 2, 'one to see the story, one to see it settled');
+    assert.deepEqual(r.masks, ['--mask=black'], 'the Dynamic Island in none of them');
     assert.doesNotMatch(log(r), /look the same|did not reach the app/);
   });
 
@@ -296,10 +308,11 @@ describe('capturing React Native stories', { concurrency: true }, () => {
   });
 
   it('captures whatever is on screen when the check is turned off', async () => {
-    const r = await capturePass({ crash: 'always' }, 'light', { STORYDIFF_SAME_SCREEN_CHECK: 'false' });
+    const r = await capturePass({ crash: 'always' }, 'light', { STORYDIFF_SAME_SCREEN_CHECK: 'false', STORYDIFF_SCREENSHOT_MASK: 'alpha' });
     assert.equal(r.status, 0, log(r));
     assert.equal(r.launches, 1);
     assert.ok(r.manifest!.every((m) => r.shot(m.file!).equals(r.frame('crash'))));
+    assert.deepEqual(r.masks, ['--mask=alpha'], 'STORYDIFF_SCREENSHOT_MASK still chooses the mask');
   });
 
   it('warns when the appearance switch changed no screenshot', async () => {

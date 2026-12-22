@@ -10,7 +10,7 @@
 // frames/home.png (before the app opens). These files record what happened:
 //   launches     how often the app was opened
 //   selections   one line per story selected: "<launch> <story id>"
-//   screenshots  one line per screenshot
+//   screenshots  one line per screenshot: "<screen> <its --mask option>"
 //
 // Like React Native Storybook's channel server, this one answers every selected story with "ok"
 // once the app is open, whatever the screen shows.
@@ -68,7 +68,7 @@ function simctl(args: string[]): void {
     else process.stdout.write(`${read('appearance') || 'light'}\n`);
   } else if (command === 'io' && rest[0] === 'screenshot') {
     fs.copyFileSync(path.join(state, 'frames', `${screen()}.png`), rest.at(-1)!);
-    fs.appendFileSync(file('screenshots'), `${screen()}\n`);
+    fs.appendFileSync(file('screenshots'), `${screen()} ${rest.find((a) => a.startsWith('--mask')) ?? ''}\n`);
   }
   // terminate, status_bar …: nothing to do
 }

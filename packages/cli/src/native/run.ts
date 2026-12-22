@@ -153,8 +153,6 @@ export async function captureNative(run: CaptureRun): Promise<boolean> {
         ...run.env,
         STORYDIFF_START_COMMAND: options.startCommand,
         STORYDIFF_APP_URL: 'exp://127.0.0.1:{port}',
-        // The screen's round corners and Dynamic Island in every screenshot: the island otherwise appears in some.
-        STORYDIFF_SCREENSHOT_MASK: 'black',
         STORYDIFF_WS_PORT: String(wsPort),
         STORYDIFF_SCREEN_SCALE: String(run.scale),
         STORYDIFF_A11Y: String(run.a11y),

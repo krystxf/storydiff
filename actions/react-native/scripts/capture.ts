@@ -7,7 +7,7 @@
 //                         (default: npx expo start --<platform> --localhost --no-dev --minify)
 //      STORYDIFF_WS_PORT        Storybook channel server port (default 7007); Metro gets a free port
 //                         through RCT_METRO_PORT
-//      STORYDIFF_SCREENSHOT_MASK  iOS: `simctl io screenshot --mask` (ignored, alpha or black; default: simctl's)
+//      STORYDIFF_SCREENSHOT_MASK  iOS: `simctl io screenshot --mask` (ignored, alpha or black; default: black)
 //      STORYDIFF_A11Y           false: skip the accessibility checks (see storyA11y)
 //      STORYDIFF_SCREEN_SCALE   screenshot pixels per point, for the accessibility checks (default:
 //                         the screenshot's width over the app's root view, as the app reports it)
@@ -131,7 +131,7 @@ function iosDriver(udid: string): Driver {
   const shotFile = path.join(outDir, '.screen.png');
   // "black" paints the screen's mask (round corners, the Dynamic Island) into every screenshot. Without
   // it the island shows up in one now and then, when the system happens to draw it.
-  const screenshotMask = process.env.STORYDIFF_SCREENSHOT_MASK ? [`--mask=${process.env.STORYDIFF_SCREENSHOT_MASK}`] : [];
+  const screenshotMask = [`--mask=${process.env.STORYDIFF_SCREENSHOT_MASK || 'black'}`];
   return {
     async prepare() {},
     async resetApp() {
