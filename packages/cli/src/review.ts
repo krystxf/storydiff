@@ -301,7 +301,8 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
     });
   }
 
-  const server = http.createServer(async (req, res) => {
+  // Answers one request. It catches everything itself, so the server ignores the promise.
+  const handleRequest = async (req: http.IncomingMessage, res: http.ServerResponse): Promise<void> => {
     try {
       // A page on another site can reach 127.0.0.1 too (and DNS can be pointed here): only our own origin is served.
       if (!hostOk(req.headers.host)) return send(res, 403, { error: 'Forbidden host' });
@@ -366,7 +367,8 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
       if (!res.headersSent) send(res, 400, { error: 'Bad request' });
       else res.end();
     }
-  });
+  };
+  const server = http.createServer((req, res) => void handleRequest(req, res));
 
   return new Promise((resolve, reject) => {
     server.once('error', reject);

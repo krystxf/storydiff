@@ -325,7 +325,8 @@ export function storydiffA11y(opts: { React: ReactLike; getChannel: () => Channe
       return; // the channel is not set up yet; try again on the next render
     }
     listening = true;
-    channel.on(REQUEST_EVENT, async (req: { requestId?: string } = {}) => {
+    // Answers one request; it reports any failure on the channel, so the listener ignores the promise.
+    const answer = async (req: { requestId?: string } = {}): Promise<void> => {
       const reply = { requestId: req?.requestId, storyId: mounted?.storyId };
       try {
         if (!mounted) throw new Error('no story is mounted');
@@ -335,7 +336,8 @@ export function storydiffA11y(opts: { React: ReactLike; getChannel: () => Channe
       } catch (e) {
         channel.emit(RESULT_EVENT, { ...reply, error: String((e as Error)?.message ?? e) });
       }
-    });
+    };
+    channel.on(REQUEST_EVENT, (req?: { requestId?: string }) => void answer(req));
   };
 
   class StorydiffA11yProbe extends React.Component {
