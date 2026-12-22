@@ -16,7 +16,7 @@ const skipped = new Set(args.filter((a) => a.startsWith(SKIP)).map((a) => a.slic
 // Two patterns, because `**` alone steps over the folders whose name starts with a dot.
 const files = fs
   .globSync(['__tests__/**/{,.}*.test.ts', '__tests__/**/.*/**/{,.}*.test.ts'], {
-    exclude: ['**/node_modules', ...[...skipped].map((folder) => `__tests__/${folder}`)],
+    exclude: ['**/node_modules', '**/.*/**/node_modules', ...[...skipped].map((folder) => `__tests__/${folder}`)],
     withFileTypes: true,
   })
   .filter((entry) => !entry.isDirectory())
