@@ -53,6 +53,14 @@ describe('the model', () => {
     assert.equal(model.scale, 2);
   });
 
+  it('keeps captures that failed out of the counts, and lists them', () => {
+    const error = { key: 'ui-bad__dark', id: 'ui-bad', title: 'UI/Bad', name: 'Bad', theme: 'dark', side: 'head', error: 'boom' } as const;
+    const model = createModel({ ...DATA, errors: [error] });
+    assert.deepEqual(model.errors, [error]);
+    assert.equal(model.storyCount, 4);
+    assert.deepEqual(createModel(DATA).errors, []);
+  });
+
   it('opens an unchanged story with a screenshot (React Native, with issues to outline)', () => {
     const shot = { src: 'data:,', w: 30, h: 60 };
     const model = createModel({ ...DATA, items: [...DATA.items, capture('Icon', 'dark', 'unchanged', { images: { after: shot } })] });

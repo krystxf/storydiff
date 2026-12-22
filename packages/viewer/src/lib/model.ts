@@ -2,9 +2,9 @@
 // stories (one per theme each), and how stories file into Storybook's folder tree. Pure functions
 // of the report data, with no DOM, so that Node can test them.
 
-import type { DiffStatus, ReportData, ReportDataItem, ReportMeta } from '@storydiff/report-data';
+import type { CaptureError, DiffStatus, ReportData, ReportDataItem, ReportMeta } from '@storydiff/report-data';
 
-export type { DiffStatus, ReportData, SnapshotRef } from '@storydiff/report-data';
+export type { CaptureError, DiffStatus, ReportData, SnapshotRef } from '@storydiff/report-data';
 export type Item = ReportDataItem;
 export type Which = 'before' | 'after';
 
@@ -79,6 +79,8 @@ export type Model = {
   /** The themes, in the order they first appear. */
   themes: readonly string[];
   withIssues: readonly Item[];
+  /** The captures that failed: not compared, and in none of the lists and counts here. */
+  errors: readonly CaptureError[];
   /** One capture per story that needs a decision, in the order of the list. */
   reviewStories: readonly Item[];
   byKey: ReadonlyMap<string, Item>;
@@ -120,6 +122,7 @@ export const createModel = (data: ReportData): Model => {
     textOnly: unchanged.filter((item) => !isBrowsable(item)),
     themes: [...new Set(browsable.map((item) => item.theme))],
     withIssues: browsable.filter((item) => getIssueCount(item) > 0),
+    errors: data.errors ?? [],
     reviewStories: [...new Map(visual.map((item) => [getStoryId(item), item])).values()],
     byKey: new Map(browsable.map((item) => [item.key, item])),
     variants: groupVariants(browsable),

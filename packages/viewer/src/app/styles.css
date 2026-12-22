@@ -630,6 +630,24 @@
     padding: 4px 0;
     overflow-wrap: anywhere;
   }
+  .not-captured .group-title {
+    color: var(--danger);
+  }
+  .not-captured ul {
+    margin: 0;
+    padding: 4px 16px 0;
+    list-style: none;
+    font-size: 13px;
+  }
+  .not-captured li {
+    display: grid;
+    padding: 4px 0;
+    overflow-wrap: anywhere;
+  }
+  .not-captured span {
+    color: var(--on-surface-variant);
+    white-space: pre-line;
+  }
   .list-empty {
     padding: 24px 16px;
     color: var(--on-surface-variant);

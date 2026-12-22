@@ -136,6 +136,7 @@ const data: ReportData = {
       snapshots: i.snapshots && { before: snapshot(i.snapshots.before), after: snapshot(i.snapshots.after) },
     })),
   ),
+  ...(report.errors?.length && { errors: report.errors }),
   styles,
 };
 

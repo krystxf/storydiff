@@ -10,6 +10,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
 
+import { chromium } from 'playwright';
+
 import { cacheDamage } from '../src/base-cache.ts';
 import { readJson, type Report } from '../src/lib.ts';
 import { processTree } from '../src/process-tree.ts';
@@ -278,6 +280,22 @@ describe('a story that cannot be captured', () => {
         ['card--default__light', 'head'],
       ],
     );
+  });
+
+  it('is listed in the HTML report, with the reason', async () => {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      await page.goto(`file://${path.join(app, '.storydiff', 'out', 'storydiff-report.html')}`);
+      const list = page.locator('#not-captured');
+      assert.equal(await list.locator('summary').innerText(), '2 not captured, so not compared');
+      assert.match(
+        await list.locator('li').first().innerText(),
+        /^UI\/Card › Default \(dark\)\s+Failed with your changes: .*Content Security/,
+      );
+    } finally {
+      await browser.close();
+    }
   });
 
   it('does not fail without --fail-on-changes', () => {
