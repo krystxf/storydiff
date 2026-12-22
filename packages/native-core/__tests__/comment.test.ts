@@ -227,15 +227,14 @@ test('renderComment: added and removed never block; empty and unchanged reports'
 
 test('renderComment: a failed capture blocks, whatever is approved', () => {
   const error = (over: Partial<CaptureError> = {}): CaptureError => ({
-    ...{
-      key: 'ios__ui-chart--default__light',
-      id: 'ui-chart--default',
-      title: 'UI/Chart',
-      name: 'Default',
-      platform: 'ios',
-      theme: 'light',
-    },
-    ...{ side: 'head', error: 'story did not render' },
+    key: 'ios__ui-chart--default__light',
+    id: 'ui-chart--default',
+    title: 'UI/Chart',
+    name: 'Default',
+    platform: 'ios',
+    theme: 'light',
+    side: 'head',
+    error: 'story did not render',
     ...over,
   });
   // Nothing else to say: not "no visual changes", which it cannot know.

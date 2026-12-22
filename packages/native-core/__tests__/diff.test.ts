@@ -103,7 +103,10 @@ test('diff.ts: stories whose ids differ only in non-ASCII letters keep their own
 test('diff.ts: a failed capture is an error on whichever side, and a report without one has no errors', () => {
   const dir = tempDir();
   const shot = (id: string, error?: string) => ({
-    ...{ id, title: id, name: 'Story', theme: 'light' },
+    id,
+    title: id,
+    name: 'Story',
+    theme: 'light',
     ...(error === undefined ? { png: png(4, 4, [0, 0, 0, 255]) } : { error }),
   });
   const run = (out: string): Report => {

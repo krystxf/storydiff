@@ -144,8 +144,9 @@ for (const platform of platforms) {
     // never "added" or "removed", which do not block.
     const failed = { base: b && !b.file, head: h && !h.file };
     if (failed.base || failed.head) {
-      const side = failed.base && failed.head ? 'both' : failed.base ? 'base' : 'head';
-      errors.push({ ...stub, side, error: (failed.head ? h : b)!.error || 'not captured' });
+      const oneSide = failed.base ? 'base' : 'head';
+      const side = failed.base && failed.head ? 'both' : oneSide;
+      errors.push({ ...stub, side, error: (failed.head ? h : b)?.error || 'not captured' });
       continue;
     }
 
