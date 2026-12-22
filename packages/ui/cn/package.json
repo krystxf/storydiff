@@ -1,0 +1,8 @@
+{
+  "name": "cn",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The project's cn, under the name that shadcn/ui's components import it by. It is not npm's package cn.",
+  "type": "module",
+  "exports": "./index.ts"
+}

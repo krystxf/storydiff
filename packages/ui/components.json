@@ -14,6 +14,6 @@
     "ui": "#react",
     "lib": "#react",
     "hooks": "#react",
-    "utils": "#react/cn.ts"
+    "utils": "#cn"
   }
 }

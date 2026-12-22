@@ -45,9 +45,10 @@
     },
     "packages/typescript-config": {},
     "packages/ui": {
-      // The entries are the package's exports, and the stories, which apps/storybook loads.
-      "entry": ["react/**/*.stories.tsx"],
-      "project": ["*.ts", "react/**/*.{ts,tsx}"],
+      // The entries are the package's exports, the stories, which apps/storybook loads, and cn/, which the
+      // components import as a package.
+      "entry": ["react/**/*.stories.tsx", "cn/index.ts"],
+      "project": ["*.ts", "{cn,react}/**/*.{ts,tsx}"],
       // The stories' types and logos, which apps/storybook brings: here they would be installed with the viewer.
       "ignoreDependencies": ["@storybook/react-vite", "simple-icons"],
     },

@@ -2,10 +2,10 @@
 // a roving focus (the arrow keys move between them, Tab leaves the group).
 
 import type { VariantProps } from 'class-variance-authority';
+import { cn } from 'cn';
 import { ToggleGroup as ToggleGroupPrimitive } from 'radix-ui';
 import { createContext, use, type ComponentProps } from 'react';
 
-import { cn } from './cn.ts';
 import { toggleVariants } from './Toggle.tsx';
 
 type Variants = VariantProps<typeof toggleVariants>;

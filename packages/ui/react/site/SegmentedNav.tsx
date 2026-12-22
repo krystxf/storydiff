@@ -1,6 +1,6 @@
+import { cn } from 'cn';
 import type { ComponentProps } from 'react';
 
-import { cn } from '../cn.ts';
 import { SEGMENT } from '../segment.ts';
 
 type Link = {

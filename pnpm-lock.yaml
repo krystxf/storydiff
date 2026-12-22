@@ -401,6 +401,9 @@ importers:
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
+      cn:
+        specifier: link:./cn
+        version: link:cn
     devDependencies:
       '@storydiff/typescript-config':
         specifier: workspace:*

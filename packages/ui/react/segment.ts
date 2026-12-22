@@ -1,4 +1,4 @@
-import { cn } from './cn.ts';
+import { cn } from 'cn';
 
 /** One of a connected row: neighbors share small inner corners, and the chosen one is a pill. The items of a segmented
  *  ToggleGroup and the links of site/SegmentedNav.tsx look like this. The row's outer corners are the user's to round:

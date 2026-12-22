@@ -5,6 +5,7 @@
   "description": "The Storydiff design: color tokens, film grain, shapes and React components, shared by the report and the website.",
   "type": "module",
   "imports": {
+    "#cn": "./cn/index.ts",
     "#react/*": "./react/*"
   },
   "exports": {
@@ -23,7 +24,8 @@
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",
-    "clsx": "^2.1.1"
+    "clsx": "^2.1.1",
+    "cn": "link:./cn"
   },
   "devDependencies": {
     "@storydiff/typescript-config": "workspace:*",

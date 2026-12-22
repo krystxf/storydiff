@@ -1,7 +1,7 @@
+import { cn } from 'cn';
 import type { ComponentProps } from 'react';
 
 import type { ShapeName } from '../shapes.ts';
-import { cn } from './cn.ts';
 
 /** The clip-* utility of each shape (../tailwind.css names them). */
 const CLIP_CLASSES = {

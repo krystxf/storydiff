@@ -2,10 +2,9 @@
 // and a large rounded surface near the top of the window that rises in on the spring. Focus is
 // trapped inside while it is open and goes back where it was, at once, when it closes.
 
+import { cn } from 'cn';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { useEffect, useRef, type ComponentProps } from 'react';
-
-import { cn } from './cn.ts';
 
 type ContentProps = Omit<ComponentProps<typeof DialogPrimitive.Content>, 'onCloseAutoFocus'> & {
   /** Where the focus goes when the dialog closes; by default, what had it when the dialog opened. Null leaves it. */

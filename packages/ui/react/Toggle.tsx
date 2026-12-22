@@ -1,11 +1,11 @@
 // shadcn/ui's Toggle (Radix), restyled: an IconButton with aria-pressed, filled while it is on.
 
 import { cva, type VariantProps } from 'class-variance-authority';
+import { cn } from 'cn';
 import { Toggle as TogglePrimitive } from 'radix-ui';
 import type { ComponentProps } from 'react';
 
 import { buttonVariants } from './Button.tsx';
-import { cn } from './cn.ts';
 import { SEGMENT } from './segment.ts';
 
 // NOTE: by aria-pressed and aria-checked (chosen), not by Radix's data-state: a Tooltip's trigger puts its own on the button.

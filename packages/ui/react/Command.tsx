@@ -3,9 +3,9 @@
 // the caller's (shouldFilter is off): cmdk keeps the keyboard, the selection and the scrolling.
 
 import { Command as CommandPrimitive } from 'cmdk';
+import { cn } from 'cn';
 import type { ComponentProps } from 'react';
 
-import { cn } from './cn.ts';
 import { Shape } from './Shape.tsx';
 
 type RootProps = ComponentProps<typeof CommandPrimitive>;

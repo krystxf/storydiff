@@ -1,9 +1,8 @@
 // shadcn/ui's Kbd and KbdGroup, restyled, the keys in two sizes.
 
 import { cva, type VariantProps } from 'class-variance-authority';
+import { cn } from 'cn';
 import type { ComponentProps } from 'react';
-
-import { cn } from './cn.ts';
 
 const kbdVariants = cva('font-medium', {
   variants: {

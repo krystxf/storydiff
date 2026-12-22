@@ -2,10 +2,9 @@
 // other two sizes, each on the element it needs.
 
 import { cva, type VariantProps } from 'class-variance-authority';
+import { cn } from 'cn';
 import { Slot } from 'radix-ui';
 import type { ComponentProps } from 'react';
-
-import { cn } from './cn.ts';
 
 // NOTE: text-button and icon-button have no style: the report's stylesheet restyles the buttons by these names. They go
 // when it is converted to utilities.
