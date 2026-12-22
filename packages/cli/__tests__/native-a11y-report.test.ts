@@ -292,6 +292,22 @@ describe('React Native accessibility results in the report', () => {
       await phone.close();
     });
 
+    it('cuts the boxes at the divider as soon as they show, on a narrow screen too', async () => {
+      // NOTE: there the panel is a sheet over the stage, so opening it does not resize the stage.
+      const context = await browser.newContext({ viewport: { width: 800, height: 900 } });
+      const narrow = await context.newPage();
+      await narrow.goto(`file://${checked.html}#button--primary__light:swipe`);
+      await narrow.locator('#stage .divider').waitFor();
+      await narrow.keyboard.press('a');
+      await narrow.locator('#stage .a11y-boxes').waitFor();
+      const clips = await narrow.evaluate(() =>
+        ['.layer-after', '.a11y-boxes'].map((s) => (document.querySelector(`#stage ${s}`) as HTMLElement).style.clipPath),
+      );
+      assert.match(clips[0], /^inset\(/);
+      assert.equal(clips[1], clips[0]);
+      await context.close();
+    });
+
     it('shows why a story was not checked', async () => {
       const unchecked = path.join(tmp, 'unchecked', 'out', 'storydiff-report.html');
       await open(unchecked, '#button--primary__light');
