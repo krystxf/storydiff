@@ -1,0 +1,2 @@
+# ESLint and Prettier on the staged files (lint-staged.config.mjs).
+pnpm exec lint-staged
