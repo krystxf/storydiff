@@ -1,10 +1,12 @@
 name: Commits
 
-# Every commit of a pull request follows the conventional format (.commitlintrc) and the
-# atomic-commit rules of CLAUDE.md. The same checks run locally in the commit-msg hook.
+# Every commit of a pull request, and its title (which becomes the merge commit), follows the
+# conventional format (.commitlintrc) and the atomic-commit rules of CLAUDE.md. The same checks
+# run locally in the commit-msg hook.
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited] # edited: the title changed
 
 permissions:
   contents: read
@@ -21,6 +23,13 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci --no-audit --no-fund
+      - name: Pull request title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          printf '%s\n' "$TITLE" > "$RUNNER_TEMP/title"
+          npx --no -- commitlint --verbose < "$RUNNER_TEMP/title"
+          node --disable-warning=ExperimentalWarning tools/atomic-commits.ts --title "$RUNNER_TEMP/title"
       - name: commitlint
         run: npx --no -- commitlint --from "${{ github.event.pull_request.base.sha }}" --to "${{ github.event.pull_request.head.sha }}" --verbose
       - name: Atomic commits
