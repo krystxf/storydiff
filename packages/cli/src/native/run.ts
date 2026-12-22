@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { spawn, type ChildProcess, type StdioOptions } from 'node:child_process';
+import { resetFolder } from '../work-folder.ts';
 import { sharedFile } from './shared.ts';
 
 /** Starts Metro without opening the app: storydiff opens it on the simulator it chose. */
@@ -125,7 +126,7 @@ export async function captureNative(run: CaptureRun): Promise<boolean> {
   };
   run.cleanups?.push(restore);
   const wsPort = options.wsPort || (await freePort());
-  fs.rmSync(run.out, { recursive: true, force: true });
+  resetFolder(run.out);
   const child = spawn(
     process.execPath,
     [

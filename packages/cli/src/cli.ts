@@ -50,6 +50,7 @@ import {
   type ReviewItem,
   type ReviewResult,
 } from './review.ts';
+import { checkFolder, removeFolder, resetFolder } from './work-folder.ts';
 
 const HELP = `storydiff — local visual diff of your Storybook against a base commit
 
@@ -260,6 +261,14 @@ function fail(message: string): never {
   process.exit(1);
 }
 const step = (message: string): void => console.log(`\n▸ ${message}`);
+/** Do something to one of storydiff's folders; stops when it holds files of the user's. */
+function ownFolder(use: () => void): void {
+  try {
+    use();
+  } catch (e) {
+    fail((e as Error).message);
+  }
+}
 
 function git(gitArgs: string[], cwd = process.cwd()): string | null {
   const r = spawnSync('git', gitArgs, { cwd, encoding: 'utf8' });
@@ -342,7 +351,7 @@ async function capture(staticPath: string, out: string): Promise<void> {
   if (!fs.existsSync(path.join(staticPath, 'index.json'))) {
     fail(`No Storybook build at ${staticPath}. Check --build-command and --static-dir.`);
   }
-  fs.rmSync(out, { recursive: true, force: true });
+  ownFolder(() => resetFolder(out));
   const ok = await runChild(process.execPath, [
     path.join(scripts, 'capture' + ext),
     '--static',
@@ -392,6 +401,8 @@ const shortBase = baseSha.slice(0, 7);
 
 const headDir = path.join(work, 'head');
 const outDir = path.join(work, 'out');
+// Now, not after the builds: they are checked again just before anything in them is removed.
+for (const dir of [headDir, outDir]) ownFolder(() => checkFolder(dir));
 if (detected.note) console.log(`\n${detected.note}`);
 
 /**
@@ -506,7 +517,7 @@ if (platform === 'web') {
         const partial = `${baseDir}.partial`;
         await capture(path.resolve(treeCwd, staticDir), partial);
         if (args.review) fs.cpSync(path.resolve(treeCwd, staticDir), path.join(partial, 'storybook'), { recursive: true });
-        fs.rmSync(baseDir, { recursive: true, force: true });
+        ownFolder(() => removeFolder(baseDir));
         fs.renameSync(partial, baseDir);
       });
     } finally {
@@ -612,13 +623,13 @@ if (platform === 'web') {
           );
         }
         if (base.complete) {
-          fs.rmSync(baseDir, { recursive: true, force: true });
+          ownFolder(() => removeFolder(baseDir));
           fs.renameSync(tmp, baseDir);
         } else {
           // A later run would show the missing stories as added: compare with this capture once, then drop it.
           console.warn(`! Not all of ${shortBase} was captured: its screenshots are used for this run only, not cached.`);
           baseDir = tmp;
-          process.once('exit', () => fs.rmSync(tmp, { recursive: true, force: true }));
+          process.once('exit', () => removeFolder(tmp));
         }
       });
     }
@@ -634,7 +645,7 @@ if (platform === 'web') {
 
 // ---- diff + report ----
 step('Comparing');
-fs.rmSync(outDir, { recursive: true, force: true });
+ownFolder(() => resetFolder(outDir));
 const captureInfo = {
   platform,
   ...(device && { device: { name: device.name, os: device.os, udid: device.udid, scale: device.scale } }),

@@ -180,6 +180,10 @@ installed `node_modules` through symlinks; if the base commit needs different de
 later runs only rebuild your working tree. Local screenshots can differ slightly from the ones
 CI takes on Linux (fonts, antialiasing), so compare local runs with local runs.
 
+storydiff keeps everything in the `--out` folder: `head/` and `out/` (the report), which every run
+replaces, and `cache/`. It only ever empties folders it made itself. When `--out` names a folder that
+has a `head/` or `out/` of yours (`--out .` in a Next.js app, say), it stops before the build.
+
 ### React Native stories
 
 In an Expo app with [React Native Storybook](https://storybookjs.github.io/react-native/docs/intro/)
