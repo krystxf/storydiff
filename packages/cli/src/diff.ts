@@ -2,7 +2,8 @@
 //
 //   node diff.ts --base <dir> --head <dir> --out <dir>
 //
-// Env: MIN_DIFF_PIXELS (default 20), PIXELMATCH_THRESHOLD (default 0.1)
+// Env: MIN_DIFF_PIXELS (default 20), PIXELMATCH_THRESHOLD (default 0.1); empty means the default
+//      and anything else that is not a number in range stops the diff
 //      STORYDIFF_CAPTURE (JSON, from the CLI: the platform, and the device of a React Native run and
 //                         why its stories have no accessibility results)
 import fs from 'node:fs';
@@ -15,8 +16,11 @@ import {
   readPng,
   writePng,
   pad,
-  safe,
+  storyKey,
   parseArgs,
+  minDiffPixelsOf,
+  thresholdOf,
+  type CaptureError,
   type ManifestEntry,
   type ReportItem,
   type A11yRule,
@@ -30,21 +34,31 @@ const args = parseArgs(process.argv.slice(2));
 const baseDir = args.base as string | undefined;
 const headDir = args.head as string | undefined;
 const outDir = args.out as string | undefined;
-const minPixels = parseInt(process.env.MIN_DIFF_PIXELS ?? '20', 10);
-const threshold = parseFloat(process.env.PIXELMATCH_THRESHOLD ?? '0.1');
-
 if (!baseDir || !headDir || !outDir) {
   console.error('Usage: diff.ts --base <dir> --head <dir> --out <dir>');
   process.exit(1);
 }
+let minPixels: number;
+let threshold: number;
+try {
+  minPixels = minDiffPixelsOf(process.env.MIN_DIFF_PIXELS);
+  threshold = thresholdOf(process.env.PIXELMATCH_THRESHOLD);
+} catch (e) {
+  console.error((e as Error).message);
+  process.exit(1);
+}
 ensureDir(outDir);
 
-const baseM = readJson<ManifestEntry[]>(path.join(baseDir, 'manifest.json')).filter((m) => m.file);
-const headM = readJson<ManifestEntry[]>(path.join(headDir, 'manifest.json')).filter((m) => m.file);
+const baseAll = readJson<ManifestEntry[]>(path.join(baseDir, 'manifest.json'));
+const headAll = readJson<ManifestEntry[]>(path.join(headDir, 'manifest.json'));
 const key = (m: ManifestEntry): string => `${m.id}__${m.theme}`;
-const baseMap = new Map(baseM.map((m) => [key(m), m]));
-const headMap = new Map(headM.map((m) => [key(m), m]));
-const keys = [...new Set([...baseMap.keys(), ...headMap.keys()])].sort();
+const baseMap = new Map(baseAll.filter((m) => m.file).map((m) => [key(m), m]));
+const headMap = new Map(headAll.filter((m) => m.file).map((m) => [key(m), m]));
+// A capture that failed on either side (a timeout, a crash) says nothing about the story: it is an
+// error of its own, never "added" or "removed" (which would pass a check that fails on changes).
+const baseFailed = new Map(baseAll.filter((m) => !m.file).map((m) => [key(m), m]));
+const headFailed = new Map(headAll.filter((m) => !m.file).map((m) => [key(m), m]));
+const keys = [...new Set([...baseMap.keys(), ...headMap.keys(), ...baseFailed.keys(), ...headFailed.keys()])].sort();
 
 /** Copy a capture's snapshot (if it has one) next to the images, as <key>.<side>.snapshot.json. */
 function copySnapshot(dir: string, m: ManifestEntry | undefined, name: string): string | undefined {
@@ -52,9 +66,9 @@ function copySnapshot(dir: string, m: ManifestEntry | undefined, name: string): 
   fs.copyFileSync(path.join(dir, m.snapshot), path.join(outDir!, name));
   return name;
 }
-function snapshotsOf(k: string, b?: ManifestEntry, h?: ManifestEntry): { snapshots?: DiffSnapshots } {
-  const before = copySnapshot(baseDir!, b, `${safe(k)}.before.snapshot.json`);
-  const after = copySnapshot(headDir!, h, `${safe(k)}.after.snapshot.json`);
+function snapshotsOf(name: string, b?: ManifestEntry, h?: ManifestEntry): { snapshots?: DiffSnapshots } {
+  const before = copySnapshot(baseDir!, b, `${name}.before.snapshot.json`);
+  const after = copySnapshot(headDir!, h, `${name}.after.snapshot.json`);
   return before || after ? { snapshots: { ...(before && { before }), ...(after && { after }) } } : {};
 }
 
@@ -85,22 +99,40 @@ function a11yOf(b?: ManifestEntry, h?: ManifestEntry): { a11y?: ReportItem['a11y
 }
 
 const items: ReportItem[] = [];
+const errors: CaptureError[] = [];
 for (const k of keys) {
+  const fb = baseFailed.get(k);
+  const fh = headFailed.get(k);
+  if (fb || fh) {
+    const m = (fh ?? fb)!;
+    errors.push({
+      key: storyKey(m.id, m.theme),
+      id: m.id,
+      title: m.title,
+      name: m.name,
+      theme: m.theme,
+      side: fb && fh ? 'both' : fb ? 'base' : 'head',
+      error: m.error || 'not captured',
+    });
+    continue;
+  }
   const b = baseMap.get(k);
   const h = headMap.get(k);
   const meta = (h ?? b)!;
-  const stub = { id: meta.id, title: meta.title, name: meta.name, theme: meta.theme, key: safe(k) };
+  // The key names the files and the report's link to the story: filename-safe, and still one per story and theme.
+  const slug = storyKey(meta.id, meta.theme);
+  const stub = { id: meta.id, title: meta.title, name: meta.name, theme: meta.theme, key: slug };
 
   if (b && !h) {
-    const before = `${safe(k)}.before.png`;
+    const before = `${slug}.before.png`;
     fs.copyFileSync(path.join(baseDir, b.file!), path.join(outDir, before));
-    items.push({ ...stub, status: 'removed', images: { before }, ...snapshotsOf(k, b, undefined), ...a11yOf(b, undefined) });
+    items.push({ ...stub, status: 'removed', images: { before }, ...snapshotsOf(slug, b, undefined), ...a11yOf(b, undefined) });
     continue;
   }
   if (!b && h) {
-    const after = `${safe(k)}.after.png`;
+    const after = `${slug}.after.png`;
     fs.copyFileSync(path.join(headDir, h.file!), path.join(outDir, after));
-    items.push({ ...stub, status: 'added', images: { after }, ...snapshotsOf(k, undefined, h), ...a11yOf(undefined, h) });
+    items.push({ ...stub, status: 'added', images: { after }, ...snapshotsOf(slug, undefined, h), ...a11yOf(undefined, h) });
     continue;
   }
 
@@ -119,10 +151,11 @@ for (const k of keys) {
   const ratio = diffPixels / (w * ht);
   const sizeChanged = bp.width !== hp.width || bp.height !== hp.height;
 
-  if (diffPixels >= minPixels || sizeChanged) {
-    const before = `${safe(k)}.before.png`;
-    const after = `${safe(k)}.after.png`;
-    const dfile = `${safe(k)}.diff.png`;
+  // Some pixel must differ: with --min-diff-pixels 0, 0 >= 0 would make every story "changed".
+  if ((diffPixels > 0 && diffPixels >= minPixels) || sizeChanged) {
+    const before = `${slug}.before.png`;
+    const after = `${slug}.after.png`;
+    const dfile = `${slug}.diff.png`;
     fs.copyFileSync(path.join(baseDir, b!.file!), path.join(outDir, before));
     fs.copyFileSync(path.join(headDir, h!.file!), path.join(outDir, after));
     writePng(diff, path.join(outDir, dfile));
@@ -133,16 +166,16 @@ for (const k of keys) {
       ratio,
       sizeChanged,
       images: { before, after, diff: dfile },
-      ...snapshotsOf(k, b, h),
+      ...snapshotsOf(slug, b, h),
       ...a11yOf(b, h),
     });
   } else {
     // No images, which is the size saved; the snapshot is small (its CSS is shared) and lets the report show the story.
     // Without a snapshot (React Native), a story with accessibility issues keeps its screenshot, to outline them on.
-    const snapshots = snapshotsOf(k, undefined, h);
+    const snapshots = snapshotsOf(slug, undefined, h);
     let images: { images?: { after: string } } = {};
     if (!snapshots.snapshots && h!.a11y?.violations.length) {
-      images = { images: { after: `${safe(k)}.after.png` } };
+      images = { images: { after: `${slug}.after.png` } };
       fs.copyFileSync(path.join(headDir, h!.file!), path.join(outDir, images.images!.after));
     }
     items.push({ ...stub, status: 'unchanged', diffPixels, ratio, ...images, ...snapshots, ...a11yOf(b, h) });
@@ -172,6 +205,16 @@ try {
 } catch {
   // not worth failing the diff for
 }
-const report: Report = { ...captured, totals, ...(a11yTotals && { a11yTotals }), items, minPixels, threshold };
+// errors only when there are some: a report without them keeps the shape it always had.
+const report: Report = {
+  ...captured,
+  totals,
+  ...(a11yTotals && { a11yTotals }),
+  items,
+  ...(errors.length && { errors }),
+  minPixels,
+  threshold,
+};
 fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(report, null, 2));
 console.log('diff totals:', JSON.stringify(totals));
+if (errors.length) console.log(`not captured: ${errors.length} (listed under "errors" in report.json)`);

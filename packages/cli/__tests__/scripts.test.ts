@@ -7,11 +7,25 @@
 //   (needs Chromium: cd packages/cli && pnpm exec playwright install chromium)
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
 import { PNG } from 'pngjs';
 import sharp from 'sharp';
-import { pad, parseArgs, readPng, safe, type ManifestEntry, type Snapshot, type Report, type ReportItem } from '../src/lib.ts';
+import {
+  pad,
+  parseArgs,
+  readJson,
+  readPng,
+  safe,
+  serveStatic,
+  themesProblem,
+  type ManifestEntry,
+  type Snapshot,
+  type Report,
+  type ReportItem,
+} from '../src/lib.ts';
 import { BASE, PAGE_WIDTH, PR_ENV, SCALE, captureAndDiff, ok, script, tempDir, type Result } from './helpers.ts';
 
 const tmp = tempDir('storydiff-scripts-');
@@ -19,6 +33,13 @@ const tmp = tempDir('storydiff-scripts-');
 describe('lib', () => {
   it('safe() keeps only filename-safe characters', () => {
     assert.equal(safe('ui/button--primary__dark mode'), 'ui-button--primary__dark-mode');
+  });
+  it('themesProblem() accepts letters, digits, - and _ only', () => {
+    assert.equal(themesProblem('light,dark'), null);
+    assert.equal(themesProblem(' light , high-contrast,dark_2 ,'), null);
+    assert.match(themesProblem('light,high contrast') ?? '', /^theme "high contrast" cannot be used/);
+    assert.match(themesProblem('a/b') ?? '', /^theme "a\/b" cannot be used/);
+    assert.equal(themesProblem(' , '), 'themes needs at least one theme name');
   });
   it('parseArgs() reads values and bare flags', () => {
     assert.deepEqual(parseArgs(['--out', 'dir', '--cleanup', '--themes', 'light,dark']), {
@@ -33,6 +54,53 @@ describe('lib', () => {
     const out = pad(src, 2, 2, [1, 2, 3, 4]);
     assert.deepEqual([...out.data.subarray(0, 4)], [10, 20, 30, 255]);
     assert.deepEqual([...out.data.subarray(12, 16)], [1, 2, 3, 4]);
+  });
+});
+
+describe('static server', () => {
+  const get = (port: number, route: string): Promise<{ status: number; body: string }> =>
+    new Promise((resolve, reject) => {
+      // The path is sent as it is: a browser would resolve the dot segments first.
+      http
+        .get({ host: '127.0.0.1', port, path: route }, (res) => {
+          let body = '';
+          res.on('data', (c: Buffer) => (body += c));
+          res.on('end', () => resolve({ status: res.statusCode ?? 0, body }));
+        })
+        .on('error', reject);
+    });
+
+  it('serves the build and nothing next to it or behind a symlink', async () => {
+    const dir = path.join(tmp, 'static-server');
+    const build = path.join(dir, 'storybook-static');
+    fs.mkdirSync(path.join(build, 'sub'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'storybook-static-old'));
+    fs.mkdirSync(path.join(dir, 'outside'));
+    fs.writeFileSync(path.join(build, 'index.html'), 'index');
+    fs.writeFileSync(path.join(build, 'sub', 'ok.txt'), 'ok');
+    fs.writeFileSync(path.join(dir, 'storybook-static-old', 'secret.txt'), 'old secret');
+    fs.writeFileSync(path.join(dir, 'outside', 'secret.txt'), 'outside secret');
+    fs.symlinkSync(path.join(dir, 'outside'), path.join(build, 'link'), 'junction');
+    const server = await serveStatic(build);
+    try {
+      const { port } = server.address() as AddressInfo;
+      assert.deepEqual(await get(port, '/'), { status: 200, body: 'index' });
+      assert.deepEqual(await get(port, '/sub/ok.txt'), { status: 200, body: 'ok' });
+      assert.equal((await get(port, '/sub/../sub/ok.txt')).status, 200);
+      for (const route of [
+        '/../storybook-static-old/secret.txt',
+        '/..%2fstorybook-static-old%2fsecret.txt',
+        '/link/secret.txt',
+        '/../outside/secret.txt',
+      ]) {
+        const r = await get(port, route);
+        assert.equal(r.status, 403, route);
+        assert.doesNotMatch(r.body, /secret/, route);
+      }
+      assert.equal((await get(port, '/missing.txt')).status, 404);
+    } finally {
+      server.close();
+    }
   });
 });
 
@@ -156,6 +224,64 @@ describe('capture → diff → reports', () => {
     const strictReport = JSON.parse(fs.readFileSync(path.join(strict, 'report.json'), 'utf8')) as Report;
     assert.equal(strictReport.items.find((i) => i.id === 'badge--tiny' && i.theme === 'light')!.status, 'changed');
     assert.equal(strictReport.totals.changed, 7);
+  });
+
+  it('reports every differing pixel with MIN_DIFF_PIXELS=0, and no story without one', () => {
+    const zero = path.join(work, 'out-zero');
+    ok(
+      script('diff.ts', ['--base', path.join(work, 'shots-base'), '--head', path.join(work, 'shots-head'), '--out', zero], work, {
+        MIN_DIFF_PIXELS: '0',
+      }),
+    );
+    const zeroReport = readJson<Report>(path.join(zero, 'report.json'));
+    const status = (id: string): string | undefined => zeroReport.items.find((i) => i.id === id && i.theme === 'light')?.status;
+    assert.equal(status('badge--tiny'), 'changed'); // 16 pixels
+    assert.equal(status('button--ghost'), 'unchanged'); // 0 pixels
+    assert.equal(zeroReport.totals.changed, 7);
+  });
+
+  it('takes an empty MIN_DIFF_PIXELS or PIXELMATCH_THRESHOLD (a blank action input) as the default', () => {
+    const blank = path.join(work, 'out-blank');
+    ok(
+      script('diff.ts', ['--base', path.join(work, 'shots-base'), '--head', path.join(work, 'shots-head'), '--out', blank], work, {
+        MIN_DIFF_PIXELS: '',
+        PIXELMATCH_THRESHOLD: ' ',
+      }),
+    );
+    const blankReport = readJson<Report>(path.join(blank, 'report.json'));
+    assert.deepEqual(blankReport.totals, report.totals);
+    assert.deepEqual([blankReport.minPixels, blankReport.threshold], [20, 0.1]);
+  });
+
+  it('stops for a MIN_DIFF_PIXELS or PIXELMATCH_THRESHOLD that is not a number in range', () => {
+    const diff = (env: NodeJS.ProcessEnv): Result =>
+      script(
+        'diff.ts',
+        ['--base', path.join(work, 'shots-base'), '--head', path.join(work, 'shots-head'), '--out', path.join(work, 'out-bad')],
+        work,
+        env,
+      );
+    for (const bad of ['abc', '1.5', '-1', '20px']) {
+      const r = diff({ MIN_DIFF_PIXELS: bad });
+      assert.equal(r.status, 1, bad);
+      assert.ok(r.stderr.includes(`min-diff-pixels must be a whole number of pixels, 0 or more (got "${bad}")`), r.stderr);
+    }
+    for (const bad of ['abc', '2', '-0.1', 'NaN', '0x1']) {
+      const r = diff({ PIXELMATCH_THRESHOLD: bad });
+      assert.equal(r.status, 1, bad);
+      assert.ok(r.stderr.includes(`pixelmatch-threshold must be a number from 0 to 1 (got "${bad}")`), r.stderr);
+    }
+    for (const good of ['0', '1', '.5', '0.25']) ok(diff({ PIXELMATCH_THRESHOLD: good }));
+  });
+
+  it('stops for a theme name that cannot go into a file name', () => {
+    const r = script(
+      'capture.ts',
+      ['--static', path.join(work, 'base', 'storybook-static'), '--out', path.join(work, 'shots-bad-theme'), '--themes', 'high contrast'],
+      work,
+    );
+    assert.equal(r.status, 1);
+    assert.ok(r.stderr.includes('theme "high contrast" cannot be used'), r.stderr);
   });
 
   it('diffs each theme on its own', () => {
