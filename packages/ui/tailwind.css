@@ -57,7 +57,9 @@
   --text-display--line-height: 1.02;
   --text-display--letter-spacing: -0.035em;
 
-  /* The corner radii the pages use; others are written as rounded-[Npx]. */
+  /* The corner radii the pages rest at; the in-between corners a control morphs through under
+     the pointer are written where they are used, as rounded-[Npx]. */
+  --radius-*: initial;
   --radius-xs: 6px;
   --radius-sm: 8px;
   --radius-md: 12px;
