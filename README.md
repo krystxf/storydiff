@@ -16,6 +16,9 @@ and the diffing, and each reports under its own status, so they can run side by 
 | `krystxf/storydiff/actions/android@v3` | Jetpack Compose on an Android emulator (with the Kotlin libraries) | `storydiff-android` | [`actions/android`](actions/android) |
 | `krystxf/storydiff/actions/react-native@v3` | React Native Storybook on iOS and Android | `storydiff-rn` | [`actions/react-native`](actions/react-native) |
 
+> The native actions moved to `actions/` in v3: see [Upgrading](#upgrading) for the new `uses:`
+> lines.
+
 > `krystxf/storydiff-ios` and `krystxf/storydiff-rn` moved here (since v2.5.0). To migrate,
 > replace `krystxf/storydiff-ios@v1` with `krystxf/storydiff/ios@v2` and
 > `krystxf/storydiff-rn@v1` with `krystxf/storydiff/react-native@v2`, and add the Swift package
@@ -352,6 +355,25 @@ It is informational only: accessibility never changes the check's result. Automa
 | `a11y` | `true` | Run accessibility checks on every story (see [Accessibility](#accessibility)). Set `false` to turn off. |
 | `attachment-token` | required | User PAT or OAuth token with repository push access for image uploads. |
 | `github-token` | `${{ github.token }}` | Token with `pull-requests`/`statuses` write, `actions` read. |
+
+## Upgrading
+
+### From v2: the native actions moved to `actions/`
+
+From v3, the iOS, Android and React Native actions live in `actions/` of this repository, so
+their addresses gain `actions/`. Change the `uses:` lines of your workflows:
+
+| Action | v2 | v3 |
+|---|---|---|
+| SwiftUI | `uses: krystxf/storydiff/ios@v2` | `uses: krystxf/storydiff/actions/ios@v3` |
+| Jetpack Compose | `uses: krystxf/storydiff/android@v2` | `uses: krystxf/storydiff/actions/android@v3` |
+| React Native | `uses: krystxf/storydiff/react-native@v2` | `uses: krystxf/storydiff/actions/react-native@v3` |
+
+`@v2` keeps working on the old layout: the `v2` tags stay on the commits where the actions were
+at `ios/`, `android/` and `react-native/`, so existing workflows run as they did, without the
+changes of v3. Inputs, statuses, artifacts and approval comments are the same in v3. The web
+action (`krystxf/storydiff@…`), the Swift package's URL and the JitPack coordinates do not change;
+to get v3 of the Swift package, allow 3.x in its dependency rule.
 
 ## Requirements & notes
 
