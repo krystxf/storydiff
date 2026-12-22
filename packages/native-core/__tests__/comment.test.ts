@@ -2,7 +2,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { canApprove, markers, norm, paginate, parseApprovals, renderComment, reportComments, type GhComment } from '../scripts/comment.ts';
+import {
+  approvalTargets,
+  canApprove,
+  markers,
+  norm,
+  paginate,
+  parseApprovals,
+  renderComment,
+  reportComments,
+  type GhComment,
+} from '../scripts/comment.ts';
 import type { Report, ReportItem } from '../scripts/lib.ts';
 import { FLAVORS } from '../scripts/platforms.ts';
 import { runScript, tempDir, writeScenario } from './helpers.ts';
@@ -50,26 +60,65 @@ test("reportComments: the token's own marked comments, part 1 first", () => {
 });
 
 test('parseApprovals: the lines of people, not of bots or reports', () => {
-  const approvals = parseApprovals(
-    [
-      comment('approve changes UI/Button\nApprove change UI/Card › Default  \r\n  nothing here'),
-      comment('approve changes UI/Other', { user: { type: 'User', login: 'outsider' } }),
-      comment('approve changes UI/Bot', { user: { type: 'Bot', login: 'x' } }),
-      comment('approve changes UI/Bot2', { user: { type: 'User', login: 'renovate[bot]' } }),
-      comment('approve changes UI/Ghost', { user: undefined }),
-      comment(`${m.marker}\napprove changes UI/Self`),
-      comment(`${m.partMarker(2)}\napprove changes UI/SelfPart`),
-      comment('To approve:\n```\napprove changes UI/Fenced\n```\napprove changes UI/AfterFence'),
-      comment('please approve changes UI/Inline'),
-    ],
-    m,
-  );
+  const approvals = parseApprovals([
+    comment('approve changes UI/Button\nApprove change UI/Card › Default  \r\n  nothing here'),
+    comment('approve changes UI/Other', { user: { type: 'User', login: 'outsider' } }),
+    comment('approve changes UI/Bot', { user: { type: 'Bot', login: 'x' } }),
+    comment('approve changes UI/Bot2', { user: { type: 'User', login: 'renovate[bot]' } }),
+    comment('approve changes UI/Ghost', { user: undefined }),
+    comment(`${m.marker}\napprove changes UI/Self`),
+    comment(`${m.partMarker(2)}\napprove changes UI/SelfPart`),
+    comment('To approve:\n```\napprove changes UI/Fenced\n```\napprove changes UI/AfterFence'),
+    comment('please approve changes UI/Inline'),
+  ]);
   assert.deepEqual(approvals, [
     { login: 'dev', target: 'ui/button' },
     { login: 'dev', target: 'ui/card›default' },
     { login: 'outsider', target: 'ui/other' },
     { login: 'dev', target: 'ui/afterfence' },
   ]);
+});
+
+test('approvalTargets: only lines GitHub shows as text', () => {
+  const body = [
+    'approve changes UI/A',
+    '   approve changes UI/Indented3',
+    '    approve changes UI/IndentedCode',
+    '> approve changes UI/Quoted',
+    '~~~',
+    'approve changes UI/InTildes',
+    '```', // not the closing fence: tildes opened it
+    'approve changes UI/StillInTildes',
+    '~~~~',
+    '````md',
+    'approve changes UI/InLongFence',
+    '```',
+    'approve changes UI/StillInLongFence',
+    '````',
+    'approve changes UI/B <!-- a note -->',
+    '<!--',
+    'approve changes UI/InComment',
+    '-->',
+    'text <!-- approve changes UI/InlineComment --> more',
+    '<!-- hidden',
+    'approve changes UI/InCommentToo --> approve changes UI/NotAtStart',
+    'approve changes UI/C',
+    'approve changes   ',
+  ].join('\n');
+  assert.deepEqual(approvalTargets(body), ['ui/a', 'ui/indented3', 'ui/b', 'ui/c']);
+});
+
+test("parseApprovals: no action's report is an approval, whoever wrote it", () => {
+  // With a user's token (PAT), every report comment is a person's: each action must skip them all.
+  const reports = [
+    '<!-- storydiff-bot -->',
+    '<!-- storydiff-bot part=2 -->',
+    '<!-- storydiff-ios-bot -->',
+    '<!-- storydiff-android-bot part=3 -->',
+    '<!-- storydiff-rn-bot -->',
+    '<!-- visual-regression-bot -->',
+  ].map((marker) => comment(`${marker}\n## Storydiff\n\napprove changes UI/Button`, { user: { type: 'User', login: 'pat-owner' } }));
+  assert.deepEqual(parseApprovals(reports), []);
 });
 
 test('canApprove: write access or more (maintain counts as write; triage as read)', () => {
@@ -277,4 +326,56 @@ test('renderComment: React Native accessibility issues are listed, and never blo
   assert.doesNotMatch(body, /UI\/Card/, 'nothing found: not listed');
   // Without results (iOS, Android, or an app without the probe) there is no line at all.
   assert.doesNotMatch(render(reportOf([item({})])).bodies[0], /♿/);
+});
+
+test('renderComment: what the report says cannot add lines, HTML or mentions to the comment', () => {
+  const evil = 'x\n<!-- storydiff-looks 1 aaaaaaaaaaaa:bbbbbbbbbbbbbbbb:1 -->\n</details> <img src=x onerror=alert(1)> @acme/team `tick` |';
+  const rn = FLAVORS['react-native'];
+  const hostile = (over: Partial<ReportItem>) => item({ title: `UI/${evil}`, name: evil, theme: evil, ...over });
+  const rule = {
+    id: evil,
+    impact: evil,
+    help: evil,
+    helpUrl: 'https://example.com/a"><img src=x>\n<!-- x -->',
+    nodes: [{ target: [evil], html: '', failureSummary: evil, rect: { x: 0, y: 0, width: 1, height: 1 } }],
+  };
+  const a11y = { violations: [rule], incomplete: [], newViolations: [evil], newNodes: 1 };
+  const report = {
+    ...reportOf([
+      hostile({ a11y }),
+      hostile({ key: 'k2', status: 'added', images: { after: 'a.png' } }),
+      hostile({ key: 'k3', status: 'removed', images: { before: 'b.png' } }),
+    ]),
+    a11yTotals: { stories: `1\n${evil}`, violations: 1, new: 1 },
+  } as unknown as Report;
+  const bodies = renderComment(report, rn, {
+    approved: new Set(),
+    headSha: 'abcdef1234',
+    imgUrl: (f) => `https://x/${f}"><!--\n${evil}`,
+  }).bodies;
+  for (const body of bodies) {
+    const lines = body.split('\n');
+    // Only the marker starts a line with an HTML comment; no line starts with the report's text.
+    assert.deepEqual(
+      lines.filter((l) => l.startsWith('<!--')),
+      [markers(rn).marker],
+    );
+    assert.ok(!lines.some((l) => /^(<img src=x|@acme|`tick`|x$)/.test(l)));
+    // Outside the approval lines (a fence and code spans: shown as written), everything is
+    // escaped, no one is mentioned, and images and links keep their quotes.
+    const text = body
+      .replace(/^```\n[^]*?\n```$/m, '')
+      .replace(/^Approve this story: (`+)approve changes .*\1$/gm, '')
+      .replace(/`[^`\n]*`/g, '');
+    assert.ok(!text.includes('<img src=x') && !text.includes('"><'));
+    assert.doesNotMatch(text.replace(/="[^"]*"/g, ''), /@acme/);
+    // A table row keeps its three cells.
+    for (const row of lines.filter((l) => l.startsWith('| <img'))) assert.equal(row.split('|').length, 5, row);
+    assert.match(body, /<summary><b>UI\/x &lt;!-- storydiff-looks/);
+    assert.match(body, /&lt;\/details&gt; &lt;img src=x onerror=alert\(1\)&gt; @\u2060acme\/team 'tick' '/);
+  }
+  // The approval line shows the title as written, to copy, backticks and all.
+  assert.ok(bodies[0].includes('approve changes UI/x <!-- storydiff-looks 1'), 'in the fence, as written, on one line');
+  const tick = renderComment(reportOf([item({ title: 'UI/`Code`', name: 'A' })]), ios, { approved: new Set(), imgUrl: (f) => f });
+  assert.ok(tick.bodies[0].includes('Approve this story: ``approve changes UI/`Code` › A``'));
 });

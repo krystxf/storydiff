@@ -174,7 +174,7 @@ const comments = process.env.DRY_RUN ? [] : await fetchComments();
 const approved =
   process.env.DRY_RUN && process.env.APPROVALS
     ? new Set(process.env.APPROVALS.split(/[\n,]/).map(norm).filter(Boolean))
-    : new Set((await byWriters(parseApprovals(comments, m))).map((a) => a.target));
+    : new Set((await byWriters(parseApprovals(comments))).map((a) => a.target));
 
 const { bodies, blocking, description } = renderComment(report, flavor, {
   approved,

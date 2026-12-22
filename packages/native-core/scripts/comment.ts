@@ -67,27 +67,61 @@ export const norm = (s: string): string =>
     .trim();
 
 /**
- * Every approval line in the comments of people: not in a bot's comment, nor in a report comment.
- * Whether its author may approve is for the caller to check (canApprove).
+ * A comment of any Storydiff report: the web action's, each native action's (storydiff-ios,
+ * storydiff-android, storydiff-rn) and the old name's. Their approval lines are instructions, never
+ * approvals, whichever action reads them: with a user token, every report's author is a person.
  */
-export function parseApprovals(comments: GhComment[], m: Markers): Approval[] {
-  const approvals: Approval[] = [];
-  for (const c of comments) {
-    if (!c.body || c.body.includes(m.marker) || m.partRe.test(c.body)) continue; // skip the bot's own comments
-    if (!c.user?.login || c.user.type === 'Bot' || /\[bot\]$/i.test(c.user.login)) continue; // never trust bots
-    // Ignore lines inside ``` fences so our own copy-paste instructions can never self-approve.
-    let inFence = false;
-    for (const line of c.body.split(/\r?\n/)) {
-      if (/^\s*```/.test(line)) {
-        inFence = !inFence;
-        continue;
-      }
-      if (inFence) continue;
-      const match = line.match(/^\s*approve\s+changes?\s+(.+?)\s*$/i);
-      if (match) approvals.push({ login: c.user.login, target: norm(match[1]) });
+const ANY_REPORT_MARKER = /<!-- (?:storydiff(?:-[a-z]+)?|visual-regression)-bot(?: part=\d+)? -->/;
+
+/**
+ * The approval targets in one comment, normalized with norm(): each line that starts with
+ * `approve changes` (or `approve change`), indented by at most three spaces. Lines that GitHub
+ * does not show as text are skipped: inside a ``` or ~~~ fence, or inside an HTML comment.
+ */
+export function approvalTargets(body: string): string[] {
+  const targets: string[] = [];
+  let fence = ''; // the open fence's backticks or tildes
+  let isInComment = false;
+  for (const raw of body.split(/\r?\n/)) {
+    if (fence) {
+      // A fence closes with at least as many of the same character, and nothing else.
+      if (new RegExp(`^ {0,3}${fence[0] === '`' ? '`' : '~'}{${fence.length},}[ \\t]*$`).test(raw)) fence = '';
+      continue;
     }
+    if (isInComment) {
+      // The line that closes a comment is not an approval, even after the -->.
+      if (raw.includes('-->')) isInComment = false;
+      continue;
+    }
+    let line = raw;
+    const opening = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (opening) {
+      fence = opening[1];
+      continue;
+    }
+    line = line.replace(/<!--[\s\S]*?-->/g, '');
+    if (line.includes('<!--')) {
+      isInComment = true;
+      line = line.slice(0, line.indexOf('<!--'));
+    }
+    const match = /^ {0,3}approve\s+changes?\s+(.+?)\s*$/i.exec(line);
+    const target = match && norm(match[1]);
+    if (target) targets.push(target);
   }
-  return approvals;
+  return targets;
+}
+
+/**
+ * Every approval line in the comments of people: not in a bot's comment, nor in any Storydiff
+ * report. Whether its author may approve is for the caller to check (canApprove).
+ */
+export function parseApprovals(comments: GhComment[]): Approval[] {
+  return comments.flatMap((c) => {
+    if (!c.body || ANY_REPORT_MARKER.test(c.body)) return []; // a report's own instructions
+    if (!c.user?.login || c.user.type === 'Bot' || /\[bot\]$/i.test(c.user.login)) return []; // never trust bots
+    const login = c.user.login;
+    return approvalTargets(c.body).map((target) => ({ login, target }));
+  });
 }
 
 // Split the report into comment-sized parts; blocks are never cut in half.
@@ -109,6 +143,39 @@ export function paginate(head: string, blocks: string[], footer: string, m: Mark
     return n === 1 ? p + nav : `${m.partMarker(n)}\n${heading} · part ${n}/${parts.length}\n\n${p}${nav}`;
   });
 }
+
+// What the report says goes into Markdown that GitHub renders, and the report can come from a run
+// of the pull request's own code: every string from it is escaped, kept on one line (so nothing
+// from it starts a line of the comment), and every number is checked.
+
+/** Markdown-safe text: no HTML, no code spans or table cells broken, no line breaks, no @mentions. */
+const plain = (text: unknown): string =>
+  String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/[`|]/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/@(?=\w)/g, '@\u2060'); // a word joiner: @org/team is shown, but no one is notified
+/** Text for a code span, where GitHub shows entities as they are written. */
+const code = (text: unknown): string => `\`${String(text).replace(/`/g, "'").replace(/\s+/g, ' ').trim()}\``;
+/** A code span that shows `text` exactly as written (on one line), backticks included, to copy. */
+const literal = (text: string): string => {
+  const line = text.replace(/\s+/g, ' ').trim();
+  const ticks = '`'.repeat(Math.max(0, ...(line.match(/`+/g) ?? []).map((run) => run.length)) + 1);
+  const pad = line.startsWith('`') || line.endsWith('`') ? ' ' : '';
+  return `${ticks}${pad}${line}${pad}${ticks}`;
+};
+/** One line of a ``` fence: shown as written; it cannot close the fence, which needs a line of its own. */
+const oneLine = (text: unknown): string => String(text).replace(/\s+/g, ' ').trim();
+/** A URL in an HTML attribute, a Markdown link or a table cell: nothing in it ends any of them early. */
+const url = (href: unknown): string =>
+  String(href)
+    .replace(/[\s"'<>()[\]\\`|]/g, (c) => encodeURIComponent(c).replace(/'/g, '%27').replace(/\(/g, '%28').replace(/\)/g, '%29'))
+    .replace(/&/g, '&amp;');
+/** A count from the report, or 0. */
+const num = (n: unknown): number => (Number.isFinite(Number(n)) ? Number(n) : 0);
 
 export type RenderOptions = {
   /** Approved components and stories, already normalized with norm(). */
@@ -135,8 +202,9 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
   const { totals, items } = report;
   const short = opts.headSha ? opts.headSha.slice(0, 7) : '';
   const maxOpen = opts.maxOpen ?? 8;
-  const img = (f: string, w = flavor.rowImageWidth): string => `<img src="${opts.imgUrl(f)}" width="${w}" alt="">`;
-  const titleOf = (i: ReportItem): string => `${i.title} › ${i.name} · <i>${PLATFORM_LABEL[i.platform]} · ${i.theme}</i>`;
+  const img = (f: string, w = flavor.rowImageWidth): string => `<img src="${url(opts.imgUrl(f))}" width="${w}" alt="">`;
+  const titleOf = (i: ReportItem): string =>
+    `${plain(i.title)} › ${plain(i.name)} · <i>${PLATFORM_LABEL[i.platform] ?? plain(i.platform)} · ${plain(i.theme)}</i>`;
   const tableRow = (i: ReportItem): string =>
     `| Before | After | Diff |\n| :--: | :--: | :--: |\n| ${img(i.images!.before!)} | ${img(i.images!.after!)} | ${img(i.images!.diff!)} |\n\n`;
   const isApproved = (i: ReportItem): boolean => opts.approved.has(norm(i.title)) || opts.approved.has(norm(`${i.title} › ${i.name}`));
@@ -171,20 +239,21 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
   // Accessibility (react-native, when the app has storydiff's probe): informational, as for the web.
   // The web's comment points at its HTML report; this one lists the issues itself.
   const t = report.a11yTotals;
+  const [violations, stories] = [num(t?.violations), num(t?.stories)];
   const a11yLine = t
-    ? `♿ **${t.violations}** accessibility issue${t.violations === 1 ? '' : 's'} in **${t.stories}** screenshot${t.stories === 1 ? '' : 's'} (${t.new} new)${t.violations ? ' — listed below' : ''}\n\n`
+    ? `♿ **${violations}** accessibility issue${violations === 1 ? '' : 's'} in **${stories}** screenshot${stories === 1 ? '' : 's'} (${num(t.new)} new)${violations ? ' — listed below' : ''}\n\n`
     : '';
 
   if (!items.length) {
     head += `✅ **No stories to compare:** neither this PR nor its base has Storydiff stories${short ? ` · \`${short}\`` : ''}\n`;
   } else if (!hasDiffs) {
-    head += `✅ **No visual changes** across ${totals.unchanged} screenshots on ${platformNames}${short ? ` · \`${short}\`` : ''}\n${a11yLine && `\n${a11yLine}`}`;
+    head += `✅ **No visual changes** across ${num(totals.unchanged)} screenshots on ${platformNames}${short ? ` · \`${short}\`` : ''}\n${a11yLine && `\n${a11yLine}`}`;
   } else {
     const parts: string[] = [];
     if (changed.length) parts.push(`🔴 **${changed.length}** changed`);
     if (added.length) parts.push(`🟢 **${added.length}** added`);
     if (removed.length) parts.push(`⚪ **${removed.length}** removed`);
-    parts.push(`${totals.unchanged} unchanged`);
+    parts.push(`${num(totals.unchanged)} unchanged`);
     head += `${parts.join(' · ')}${short ? ` · \`${short}\`` : ''}\n\n${perPlatform}\n\n${a11yLine}`;
 
     if (blocking) {
@@ -192,7 +261,7 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
       const noun = needs.length > 1 ? 'changes need' : 'change needs';
       head += `> [!IMPORTANT]\n> ⛔ **${needs.length} visual ${noun} approval** before this PR can merge.\n\n`;
       head += `To approve, comment one line per item (\`approve changes <Component>\` covers all its variants):\n\n`;
-      head += '```\n' + comps.map((c) => `approve changes ${c}`).join('\n') + '\n```\n\n';
+      head += '```\n' + comps.map((c) => `approve changes ${oneLine(c)}`).join('\n') + '\n```\n\n';
     } else if (changed.length) {
       head += `✅ All ${changed.length} visual change${changed.length > 1 ? 's' : ''} approved.\n\n`;
     }
@@ -205,7 +274,7 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
         return (
           `<details${open}>\n<summary><b>${titleOf(i)}</b>${suffix}</summary>\n\n` +
           tableRow(i) +
-          `Approve this story: \`approve changes ${i.title} › ${i.name}\`\n\n</details>\n\n`
+          `Approve this story: ${literal(`approve changes ${i.title} › ${i.name}`)}\n\n</details>\n\n`
         );
       }),
     );
@@ -241,11 +310,6 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
   return { bodies, blocking, description };
 }
 
-/** Markdown-safe text: no HTML, no code spans or table cells broken. */
-const plain = (text: string): string =>
-  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/[`|]/g, "'").replace(/\s+/g, ' ').trim();
-/** Text for a code span, where GitHub shows entities as they are written. */
-const code = (text: string): string => `\`${text.replace(/`/g, "'").replace(/\s+/g, ' ').trim()}\``;
 const NODES_SHOWN = 5;
 
 /** One block per screenshot with accessibility violations: the ones with new issues first, open. */
@@ -262,9 +326,10 @@ function a11yBlocks(items: ReportItem[], titleOf: (i: ReportItem) => string): st
         return `  - ${code(target)}: ${plain(n.failureSummary)}\n`;
       });
       const more = r.nodes.length > NODES_SHOWN ? `  - and ${r.nodes.length - NODES_SHOWN} more\n` : '';
-      return `- ${isNew ? '**New** · ' : ''}${r.impact ?? 'unknown'} · [${plain(r.help)}](${r.helpUrl}) (\`${r.id}\`)\n${nodes.join('')}${more}`;
+      const help = /^https?:\/\//i.test(String(r.helpUrl)) ? `[${plain(r.help)}](${url(r.helpUrl)})` : plain(r.help);
+      return `- ${isNew ? '**New** · ' : ''}${plain(r.impact ?? 'unknown')} · ${help} (${code(r.id)})\n${nodes.join('')}${more}`;
     });
-    const summary = `${count} issue${count === 1 ? '' : 's'}${a11y.newNodes ? `, ${a11y.newNodes} new` : ''}`;
+    const summary = `${count} issue${count === 1 ? '' : 's'}${a11y.newNodes ? `, ${num(a11y.newNodes)} new` : ''}`;
     return `<details${a11y.newNodes ? ' open' : ''}>\n<summary><b>${titleOf(i)}</b> — ${summary}</summary>\n\n${rules.join('')}\n</details>\n\n`;
   });
 }
