@@ -1,7 +1,2 @@
-# Conventional commit format (.commitlintrc), then the atomic-commit rules of CLAUDE.md.
-pnpm exec commitlint --edit "$1" || exit 1
-if node -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit(a>22||(a===22&&b>=18)?0:1)' 2>/dev/null; then
-  node --disable-warning=ExperimentalWarning tools/atomic-commits.ts "$1"
-else
-  echo "atomic: skipped (needs Node 22.18 or newer)" >&2
-fi
+# Conventional commit format (.commitlintrc).
+pnpm exec commitlint --edit "$1"

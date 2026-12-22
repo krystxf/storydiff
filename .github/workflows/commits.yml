@@ -1,8 +1,7 @@
 name: Commits
 
 # Every commit of a pull request, and its title (which becomes the merge commit), follows the
-# conventional format (.commitlintrc) and the atomic-commit rules of CLAUDE.md. The same checks
-# run locally in the commit-msg hook.
+# conventional format (.commitlintrc). The same check runs locally in the commit-msg hook.
 
 on:
   pull_request:
@@ -10,6 +9,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: commits-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   # Its own job so that it can be a required check: the title becomes the merge commit.
@@ -30,7 +33,6 @@ jobs:
         run: |
           printf '%s\n' "$TITLE" > "$RUNNER_TEMP/title"
           pnpm exec commitlint --verbose < "$RUNNER_TEMP/title"
-          node --disable-warning=ExperimentalWarning tools/atomic-commits.ts --title "$RUNNER_TEMP/title"
 
   commits:
     runs-on: ubuntu-latest
@@ -46,7 +48,3 @@ jobs:
       - run: pnpm install --frozen-lockfile --filter storydiff-monorepo # the root's tools only
       - name: commitlint
         run: pnpm exec commitlint --from "${{ github.event.pull_request.base.sha }}" --to "${{ github.event.pull_request.head.sha }}" --verbose
-      - name: Atomic commits
-        run: node --disable-warning=ExperimentalWarning tools/atomic-commits.ts --range "${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
-      - name: Tests of the check itself
-        run: pnpm run test:tools

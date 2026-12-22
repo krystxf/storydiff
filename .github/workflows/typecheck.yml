@@ -5,31 +5,67 @@ on:
     branches: [main]
   pull_request:
 
+concurrency:
+  group: typecheck-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }} # a new push replaces the run
+
 jobs:
+  changes:
+    # Which parts of the repository this change touches (.github/filters.yml).
+    name: changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      cli: ${{ steps.filter.outputs.cli }}
+      native: ${{ steps.filter.outputs.native }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: .github/filters.yml
+
   typecheck:
     # The job names typecheck (web|ios|android|react-native) are required status checks.
+    # A matrix job that is skipped as a whole reports under its unexpanded name, which would
+    # leave those required checks waiting for ever. So the job always starts, and its steps are
+    # skipped when its part of the repository did not change.
+    needs: changes
+    if: ${{ !cancelled() }}
+    env:
+      RUN: ${{ needs.changes.result != 'success' || (matrix.action == 'web' && needs.changes.outputs.cli || needs.changes.outputs.native) == 'true' }}
     name: typecheck (${{ matrix.action }})
     strategy:
       fail-fast: false
       matrix:
         # native-core: the scripts the three native actions share (packages/native-core).
-        # ios, android, react-native: each action's own scripts (actions/<name>), checked with native-core's
+        # ios, android, react-native: each action's own scripts, checked with native-core's
         # TypeScript and types (their tsconfig.json extends native-core's).
         action: [web, native-core, ios, android, react-native]
     runs-on: ubuntu-latest
     steps:
+      - name: Nothing to check
+        if: env.RUN != 'true'
+        run: echo "No change touches what this job checks."
       - uses: actions/checkout@v4
+        if: env.RUN == 'true'
       - uses: pnpm/action-setup@v6 # the pnpm of package.json's packageManager
+        if: env.RUN == 'true'
       - uses: actions/setup-node@v4
+        if: env.RUN == 'true'
         with:
           node-version-file: .nvmrc
           cache: pnpm
       - name: Install deps
+        if: env.RUN == 'true'
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' # tsc doesn't need browsers
         # The native actions have no dependencies of their own: only native-core's.
         run: pnpm install --frozen-lockfile --filter ${{ matrix.action == 'web' && '"storydiff-cli..."' || '@storydiff/native-core' }}
       - name: tsc
+        if: env.RUN == 'true'
         run: |
           case "${{ matrix.action }}" in
             web) pnpm run typecheck ;;
@@ -37,7 +73,7 @@ jobs:
             *) packages/native-core/node_modules/.bin/tsc -p "actions/${{ matrix.action }}" ;;
           esac
       - name: Check shell script syntax
-        if: matrix.action != 'web'
+        if: env.RUN == 'true' && matrix.action != 'web'
         run: |
           case "${{ matrix.action }}" in
             native-core) files=(packages/native-core/scripts/*.sh) ;;

@@ -5,7 +5,7 @@
    CSS and never inlines this file. `inline` makes utilities read var(--primary) themselves
    instead of a copy taken at :root, so a page that sets --hue on a subtree keeps working. */
 @theme inline {
-  /* Only the design's colors: no stock palette to reach for by accident. */
+  /* Only the design's colors the site uses: no stock palette to reach for by accident. */
   --color-*: initial;
   --color-primary: var(--primary);
   --color-on-primary: var(--on-primary);
@@ -16,29 +16,57 @@
   --color-tertiary-container: var(--tertiary-container);
   --color-on-tertiary-container: var(--on-tertiary-container);
   --color-surface: var(--surface);
-  --color-surface-low: var(--surface-low);
-  --color-surface-container: var(--surface-container);
   --color-surface-high: var(--surface-high);
   --color-surface-highest: var(--surface-highest);
   --color-on-surface: var(--on-surface);
   --color-on-surface-variant: var(--on-surface-variant);
-  --color-outline: var(--outline);
   --color-outline-variant: var(--outline-variant);
-  --color-scrim: var(--scrim);
-  --color-changed: var(--changed);
-  --color-changed-container: var(--changed-container);
-  --color-added: var(--added);
-  --color-added-container: var(--added-container);
-  --color-removed: var(--removed);
-  --color-removed-container: var(--removed-container);
-  --color-unchanged: var(--unchanged);
-  --color-unchanged-container: var(--unchanged-container);
+  /* Code in a quote: the quote's color, a step toward the page. */
+  --color-quote-code: color-mix(in oklch, var(--tertiary-container) 70%, var(--surface));
+  /* A terminal: dark in both schemes, tinted by the seed. */
+  --color-terminal: oklch(20% 0.03 var(--hue));
+  --color-on-terminal: oklch(92% 0.02 var(--hue));
+  --color-on-terminal-variant: oklch(68% 0.04 var(--hue));
 
   --font-sans: var(--font);
   --font-mono: var(--mono);
   --font-brand: var(--font-wordmark); /* the name, lowercase: font-brand */
+  --font-heading: var(--font-wordmark); /* the pages' headings, h1 to h3, in the wordmark's serif */
 
-  /* The corner radii the pages use; others are written as rounded-[Npx]. */
+  /* The type scale, by role. A size without a line height keeps the body's. */
+  --text-*: initial;
+  --text-key: 13px; /* key caps */
+  --text-small: 14px; /* code blocks, the nav on a phone */
+  --text-note: 15px; /* nav, footer, captions, the terminal */
+  --text-card: 15.5px; /* the text of cards and tables */
+  --text-body-narrow: 16px; /* body text on a phone */
+  --text-body: 17px; /* body text, buttons */
+  --text-body--line-height: 1.55;
+  --text-badge: 18px; /* the number of a step */
+  --text-summary: 19px; /* the line under a page title */
+  --text-title: 19px; /* steps, Markdown h3 */
+  --text-title--line-height: 1.3;
+  --text-card-title: 20px;
+  --text-card-title--line-height: 1.3;
+  --text-wordmark: 24px;
+  --text-wordmark--letter-spacing: -0.01em;
+  --text-subheading: 25px; /* Markdown h2 */
+  --text-subheading--line-height: 1.2;
+  --text-subheading--letter-spacing: -0.005em;
+  --text-lead: clamp(18px, 1.6vw, 21px); /* the home page's opening paragraph */
+  --text-heading: clamp(27px, 3.1vw, 40px); /* a section of the home page */
+  --text-heading--line-height: 1.15;
+  --text-heading--letter-spacing: -0.01em;
+  --text-page-title: clamp(31px, 4.3vw, 52px); /* a docs page */
+  --text-page-title--line-height: 1.1;
+  --text-page-title--letter-spacing: -0.015em;
+  --text-display: clamp(35px, 5.3vw, 68px); /* the home page's headline */
+  --text-display--line-height: 1.08;
+  --text-display--letter-spacing: -0.02em;
+
+  /* The corner radii the pages rest at; the in-between corners a control morphs through under
+     the pointer are written where they are used, as rounded-[Npx]. */
+  --radius-*: initial;
   --radius-xs: 6px;
   --radius-sm: 8px;
   --radius-md: 12px;
@@ -46,9 +74,27 @@
   --radius-xl: 28px;
   --radius-2xl: 40px;
 
-  --ease-spring: var(--spring);
-  --ease-fade: var(--fade);
+  --container-page: 1180px; /* the width of the page's content */
+  --breakpoint-*: initial;
+  --breakpoint-sm: 640px;
+  --breakpoint-md: 820px;
+
+  /* The shapes of shapes.ts as clip-paths: clip-cookie, hover:clip-clover. The polygons are
+     computed in JavaScript, so the page sets them on <html> as --shape-<name>. */
+  --clip-cookie: var(--shape-cookie);
+  --clip-clover: var(--shape-clover);
+  --clip-burst: var(--shape-burst);
+  --clip-flower: var(--shape-flower);
+  --clip-three-sided: var(--shape-threeSided);
+  --clip-five-sided: var(--shape-fiveSided);
+  --clip-eight-sided: var(--shape-eightSided);
 }
+/* clip-path has no utility of its own; this one takes the shapes above. */
+@utility clip-* {
+  clip-path: --value(--clip-*);
+}
+/* The link to the page you are on: current:bg-primary. */
+@custom-variant current (&[aria-current="page"]);
 /* The spring on a shape's corners and the fade on its colors, as one transition: use it as
    motion-safe:transition-morph so it only runs when the reader has not asked for less motion. */
 @utility transition-morph {
@@ -56,4 +102,11 @@
     border-radius var(--spring-time) var(--spring),
     background-color 0.2s var(--fade),
     color 0.2s var(--fade);
+}
+/* The spring on a clipped shape: one polygon morphing into another, turning and growing. */
+@utility transition-shape {
+  transition:
+    clip-path var(--spring-time) var(--spring),
+    rotate var(--spring-time) var(--spring),
+    scale var(--spring-time) var(--spring);
 }

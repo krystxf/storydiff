@@ -13,8 +13,7 @@
     "report:dev": "pnpm --filter storydiff-cli run report:dev",
     "site:dev": "turbo run dev --filter=@storydiff/github-pages",
     "site:build": "turbo run build --filter=@storydiff/github-pages",
-    "prepare": "husky || true",
-    "test:tools": "node --disable-warning=ExperimentalWarning --test \"tools/*.test.ts\""
+    "prepare": "husky || true"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",

@@ -1,0 +1,29 @@
+---
+// The top of every page: the wordmark, then the nav to each docs page and to the repository.
+import NavLink from './NavLink.astro';
+import Wordmark from './Wordmark.astro';
+import { docs } from '../lib/docs';
+import { BASE_PATH } from '../lib/paths';
+
+const here = Astro.url.pathname;
+---
+
+<header class="flex items-center gap-2 py-4 max-sm:flex-wrap">
+  <Wordmark />
+  <nav aria-label="Documentation">
+    <ul class="flex flex-wrap gap-0.75">
+      {
+        docs.map((doc) => (
+          <li class="group/nav-item flex">
+            <NavLink href={`${BASE_PATH}/docs/${doc.slug}/`} aria-current={here.includes(`/docs/${doc.slug}/`) ? 'page' : undefined}>
+              {doc.name}
+            </NavLink>
+          </li>
+        ))
+      }
+      <li class="group/nav-item flex">
+        <NavLink href="https://github.com/krystxf/storydiff">GitHub</NavLink>
+      </li>
+    </ul>
+  </nav>
+</header>

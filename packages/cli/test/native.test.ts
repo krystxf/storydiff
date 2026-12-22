@@ -1,0 +1,310 @@
+// The React Native flow of the CLI, without a simulator: which platform a project is, which
+// simulator is picked from `xcrun simctl list devices available --json` (fixture/simctl-devices.json
+// is a recording from Xcode 27.3 with the iOS 26.5 and 27.2 runtimes), the cache folder, the
+// options, and what the report and the HTML carry. Runs on Linux.
+//
+//   npm test
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { before, describe, it } from 'node:test';
+import { PNG } from 'pngjs';
+import type { Report } from '../src/lib.ts';
+import { cachedExpoGo, expoSdk } from '../src/native/expo-go.ts';
+import { choosePlatform, detectPlatform } from '../src/native/platform.ts';
+import { DEFAULT_START_COMMAND, nativeOptions } from '../src/native/run.ts';
+import { loadSimulators, sharedFile, type SimulatorsModule } from '../src/native/shared.ts';
+import { DEFAULT_DEVICE, nativeCacheName, resolveDevice, simulatorProblem, type SimctlDevices } from '../src/native/simulator.ts';
+import { fixtureRepo, ok, script, tempDir } from './helpers.ts';
+
+const tmp = tempDir('storydiff-native-');
+const recorded = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'fixture', 'simctl-devices.json'), 'utf8')) as SimctlDevices;
+const IOS_26 = 'com.apple.CoreSimulator.SimRuntime.iOS-26-5';
+const IOS_27 = 'com.apple.CoreSimulator.SimRuntime.iOS-27-2';
+const PRO_MAX_17 = '29B0C565-4251-4E2B-AC29-7354674E3C12';
+
+/** A copy of the recording with other devices on a runtime. */
+function withDevices(runtime: string, devices: { name: string; type?: string; udid?: string; state?: string }[], keep = true): SimctlDevices {
+  const list = structuredClone(recorded);
+  list.devices[runtime] = [
+    ...(keep ? (list.devices[runtime] ?? []) : []),
+    ...devices.map((d, i) => ({
+      udid: d.udid ?? `00000000-0000-4000-8000-00000000000${i}`,
+      name: d.name,
+      state: d.state ?? 'Shutdown',
+      isAvailable: true,
+      deviceTypeIdentifier: `com.apple.CoreSimulator.SimDeviceType.${d.type ?? d.name.replaceAll(' ', '-')}`,
+    })),
+  ];
+  return list;
+}
+const project = (name: string, files: Record<string, string>): string => {
+  const dir = path.join(tmp, name);
+  for (const [file, content] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), content);
+  }
+  return dir;
+};
+const pkg = (deps: Record<string, string>): string => JSON.stringify({ dependencies: deps });
+
+describe('the platform of a project', () => {
+  it('is React Native with a .rnstorybook folder or the @storybook/react-native package', () => {
+    assert.equal(detectPlatform(project('rn-folder', { '.rnstorybook/main.ts': '', 'package.json': pkg({ expo: '58' }) })).platform, 'react-native');
+    const byPackage = detectPlatform(project('rn-package', { 'package.json': pkg({ '@storybook/react-native': '11', storybook: '11' }) }));
+    assert.deepEqual([byPackage.platform, byPackage.note], ['react-native', undefined]);
+    assert.equal(detectPlatform(project('rn-config', { 'sb/main.ts': '', 'package.json': pkg({}) }), 'sb').platform, 'react-native');
+  });
+
+  it('is web otherwise, also when nothing says so', () => {
+    assert.equal(detectPlatform(project('web', { '.storybook/main.ts': '', 'package.json': pkg({ '@storybook/react-vite': '10' }) })).platform, 'web');
+    assert.equal(detectPlatform(project('none', { 'README.md': '' })).platform, 'web');
+  });
+
+  it('is web in a project with both, and says how to get the other', () => {
+    const both = project('both', { '.storybook/main.ts': '', '.rnstorybook/main.ts': '', 'package.json': pkg({ '@storybook/react-native': '11' }) });
+    const d = detectPlatform(both);
+    assert.equal(d.platform, 'web');
+    assert.match(d.note!, /comparing the web one\. Pass --platform react-native/);
+    assert.deepEqual([choosePlatform('react-native', both).platform, choosePlatform('react-native', both).note], ['react-native', undefined]);
+    assert.equal(choosePlatform('web', both).note, undefined);
+  });
+
+  it('takes --platform over what it finds and refuses an unknown one', () => {
+    const web = project('web-forced', { '.storybook/main.ts': '' });
+    assert.equal(choosePlatform('react-native', web).platform, 'react-native');
+    assert.equal(choosePlatform('rn', web).platform, 'react-native');
+    assert.throws(() => choosePlatform('android', web), /--platform must be web or react-native, not "android"/);
+  });
+});
+
+describe('the simulator', () => {
+  let sims: SimulatorsModule;
+  before(async () => {
+    sims = await loadSimulators();
+  });
+  const pick = (list: SimctlDevices, wanted?: string, os?: string) => resolveDevice(list, sims, wanted, os);
+
+  it('is the iPhone 18 Pro Max by default, without a warning', () => {
+    const r = pick(withDevices(IOS_27, [{ name: DEFAULT_DEVICE }]));
+    assert.deepEqual([r.device.name, r.device.os, r.warning], ['iPhone 18 Pro Max', 'iOS 27.2', undefined]);
+  });
+
+  it('falls back to the newest Pro Max with a warning that names it', () => {
+    const r = pick(recorded);
+    assert.deepEqual([r.device.name, r.device.os, r.device.udid, r.device.booted], ['iPhone 17 Pro Max', 'iOS 26.5', PRO_MAX_17, false]);
+    assert.equal(
+      r.warning,
+      'iPhone 18 Pro Max is not installed: using iPhone 17 Pro Max (iOS 26.5). Choose one with --device "<name>", ' +
+        'or create the default: xcrun simctl create "iPhone 18 Pro Max" "iPhone 18 Pro Max"',
+    );
+    // A newer model wins over an older one on a newer runtime.
+    const older = pick(withDevices(IOS_27, [{ name: 'iPhone 16 Pro Max' }]));
+    assert.equal(older.device.name, 'iPhone 17 Pro Max');
+  });
+
+  it('falls back to the newest iPhone when there is no Pro Max', () => {
+    const list = withDevices(IOS_26, [{ name: 'iPhone 16e' }, { name: 'iPhone 17' }, { name: 'iPhone Air' }, { name: 'iPad (A16)', type: 'iPad-A16' }], false);
+    delete list.devices[IOS_27];
+    const r = pick(list);
+    assert.equal(r.device.name, 'iPhone 17');
+    assert.match(r.warning!, /is not installed: using iPhone 17 \(iOS 26\.5\)/);
+  });
+
+  it('takes a device by its exact name and never falls back for it', () => {
+    assert.equal(pick(recorded, 'iPhone 17').device.udid, '51C7ADF9-9DE0-41F4-BC9D-05EF0C12D2E4');
+    assert.equal(pick(recorded, 'iphone air').device.name, 'iPhone Air');
+    assert.equal(pick(recorded, 'Storydiff iPhone 17').device.os, 'iOS 27.2');
+    assert.throws(
+      () => pick(recorded, 'iPhone 18 Pro Max'),
+      (e: Error) => {
+        assert.match(e.message, /^No iPhone simulator is named "iPhone 18 Pro Max"\. The iPhones here:\n/);
+        assert.match(e.message, /\n {2}iPhone 17 Pro Max \(iOS 26\.5\)\n/);
+        assert.match(e.message, /\n {2}Storydiff iPhone 17 \(iOS 27\.2\)\n/);
+        assert.doesNotMatch(e.message, /iPad|Apple TV|Watch/);
+        assert.match(e.message, /Pass one of them with --device, or create it: xcrun simctl create "iPhone 18 Pro Max" "iPhone 18 Pro Max"$/);
+        return true;
+      },
+    );
+    assert.throws(() => pick(recorded, 'iPad (A16)'), /No iPhone simulator is named "iPad \(A16\)"/);
+  });
+
+  it('takes a UDID', () => {
+    assert.equal(pick(recorded, PRO_MAX_17.toLowerCase()).device.name, 'iPhone 17 Pro Max');
+    assert.throws(() => pick(recorded, '11111111-2222-4333-8444-555555555555'), /No available iOS simulator has the UDID 11111111-/);
+  });
+
+  it('uses the newest runtime of a device, or the one --os names', () => {
+    const list = withDevices(IOS_27, [{ name: 'iPhone 17 Pro Max' }]);
+    assert.equal(pick(list, 'iPhone 17 Pro Max').device.os, 'iOS 27.2');
+    assert.equal(pick(list, 'iPhone 17 Pro Max', '26.5').device.udid, PRO_MAX_17);
+    assert.equal(pick(list, 'iPhone 17 Pro Max', 'iOS 26').device.udid, PRO_MAX_17);
+    assert.equal(pick(list, undefined, '26').device.udid, PRO_MAX_17);
+    assert.throws(() => pick(list, 'iPhone 17 Pro Max', '18.2'), /"iPhone 17 Pro Max" is not installed with iOS 18\.2; it has iOS 27\.2, iOS 26\.5\. Change or drop --os\./);
+    assert.throws(() => pick(list, undefined, '18'), /No iPhone simulator runs iOS 18\./);
+  });
+
+  it('knows a booted one, which is then left running', () => {
+    const list = withDevices(IOS_27, [{ name: DEFAULT_DEVICE, state: 'Booted' }]);
+    assert.equal(pick(list).device.booted, true);
+  });
+
+  it('says what to install when there is no iPhone', () => {
+    const list: SimctlDevices = { devices: { [IOS_26]: recorded.devices[IOS_26].filter((d) => d.name.startsWith('iPad')) } };
+    assert.throws(() => pick(list), /No iPhone simulator is installed\. Add one in Xcode .* or run: xcodebuild -downloadPlatform iOS/);
+    assert.throws(() => pick({ devices: {} }, 'iPhone 17'), /No iPhone simulator is installed/);
+  });
+
+  it('cannot be used off macOS, and says what to use', () => {
+    assert.match(simulatorProblem('linux')!, /needs macOS with Xcode\. Run storydiff on a Mac, or use the React Native GitHub Action/);
+    assert.match(simulatorProblem('win32')!, /needs macOS/);
+  });
+
+  it('keys the cached base screenshots by commit, themes, device and OS', () => {
+    const device = { name: 'iPhone 17 Pro Max', os: 'iOS 26.5' };
+    assert.equal(nativeCacheName('001d632', 'light,dark', device), '001d632-light-dark-ios-iPhone-17-Pro-Max-iOS-26.5');
+    const names = new Set([
+      nativeCacheName('001d632', 'light,dark', device),
+      nativeCacheName('001d633', 'light,dark', device),
+      nativeCacheName('001d632', 'light', device),
+      nativeCacheName('001d632', 'light,dark', { ...device, name: 'iPhone 17' }),
+      nativeCacheName('001d632', 'light,dark', { ...device, os: 'iOS 27.2' }),
+    ]);
+    assert.equal(names.size, 5);
+  });
+});
+
+describe('the React Native options', () => {
+  it('have defaults', () => {
+    assert.deepEqual(nativeOptions({}), { device: undefined, os: undefined, configPath: '.rnstorybook', startCommand: DEFAULT_START_COMMAND, wsPort: 0 });
+    assert.doesNotMatch(DEFAULT_START_COMMAND, /--ios/); // storydiff opens the app, on the simulator it chose
+  });
+
+  it('are read from the command line', () => {
+    assert.deepEqual(nativeOptions({ device: ' iPhone 17 ', os: '26.5', 'config-path': 'sb', 'start-command': 'pnpm metro', 'ws-port': '7007' }), {
+      device: 'iPhone 17', os: '26.5', configPath: 'sb', startCommand: 'pnpm metro', wsPort: 7007,
+    });
+  });
+
+  it('refuse what cannot work', () => {
+    assert.throws(() => nativeOptions({ device: true }), /--device needs a value/);
+    assert.throws(() => nativeOptions({ 'ws-port': 'abc' }), /--ws-port needs a port number/);
+    assert.throws(() => nativeOptions({ 'ws-port': '70000' }), /--ws-port needs a port number/);
+    assert.throws(() => nativeOptions({ 'config-path': '../other' }), /--config-path must be a folder inside the app/);
+  });
+});
+
+describe('Expo Go', () => {
+  it('is looked for in the download caches, newest of the SDK first', () => {
+    const cache = path.join(tmp, 'expo-cache');
+    for (const name of ['Expo-Go-58.0.9.tar.app', 'Expo-Go-58.0.10.tar.app', 'Expo-Go-57.0.4.tar.app', 'Expo-Go-59.0.0.tar.app']) {
+      fs.mkdirSync(path.join(cache, name), { recursive: true });
+      if (!name.includes('59')) fs.writeFileSync(path.join(cache, name, 'Info.plist'), ''); // 59: a download that was cut short
+    }
+    assert.equal(cachedExpoGo(58, [path.join(tmp, 'missing'), cache]), path.join(cache, 'Expo-Go-58.0.10.tar.app'));
+    assert.equal(cachedExpoGo(59, [cache]), null);
+    assert.equal(cachedExpoGo(56, [cache]), null);
+  });
+
+  it('is the one for the Expo SDK of the app', () => {
+    const app = project('expo-app', { 'package.json': pkg({ expo: '~58.1.3' }), 'node_modules/expo/package.json': JSON.stringify({ name: 'expo', version: '58.1.3' }) });
+    assert.equal(expoSdk(app), 58);
+    assert.throws(() => expoSdk(project('no-expo', { 'package.json': pkg({}) })), /The expo package is not installed in .*no-expo\. Install the project's dependencies first/);
+  });
+});
+
+describe('the code shared with the React Native action', () => {
+  it('is used where the action has it', () => {
+    assert.equal(sharedFile('react-native/scripts/capture'), path.resolve(import.meta.dirname, '../../../react-native/scripts/capture.ts'));
+    assert.throws(() => sharedFile('react-native/scripts/nothing'), /storydiff is incomplete/);
+  });
+});
+
+describe('storydiff CLI for React Native', () => {
+  const repo = path.join(tmp, 'repo');
+  const app = path.join(repo, 'apps', 'web');
+  const cli = (cwd: string, ...args: string[]) => script('cli.ts', [...args, '--no-open'], cwd);
+  before(() => fixtureRepo(repo, app));
+
+  it('lists the options in --help', () => {
+    const help = ok(cli(app, '--help')).stdout;
+    for (const option of ['--platform <name>', '--device <name|udid>', '--os <version>', '--config-path <dir>', '--start-command <cmd>', '--ws-port <n>']) {
+      assert.ok(help.includes(option), option);
+    }
+    assert.match(help, /Default: iPhone 18 Pro Max/);
+  });
+
+  it('refuses an unknown platform', () => {
+    const r = cli(app, '--platform', 'ios');
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /--platform must be web or react-native, not "ios"/);
+  });
+
+  it('refuses the simulator options for a web Storybook', () => {
+    const r = cli(app, '--device', 'iPhone 17');
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /--device only applies to React Native stories, and no React Native Storybook was found here/);
+  });
+
+  it('says what a React Native run needs before doing anything', () => {
+    const r = cli(app, '--platform', 'react-native');
+    assert.equal(r.status, 1);
+    if (process.platform === 'darwin') assert.match(r.stderr, /Xcode is missing|There is no \.rnstorybook folder in .*Run storydiff in the Expo app's folder, or pass --config-path/);
+    else assert.match(r.stderr, /needs macOS with Xcode/);
+    assert.doesNotMatch(r.stdout, /Building Storybook/);
+  });
+});
+
+describe('a React Native report', () => {
+  const dir = path.join(tmp, 'report');
+  const device = { name: 'iPhone 17 Pro Max', os: 'iOS 26.5', udid: PRO_MAX_17, scale: 3 };
+  /** A capture folder as the capture script leaves it: one screenshot per story, and the manifest. */
+  function captures(side: string, color: number): string {
+    const out = path.join(dir, side);
+    fs.mkdirSync(out, { recursive: true });
+    const png = new PNG({ width: 30, height: 60 });
+    png.data.fill(255);
+    for (let i = 0; i < 30 * 20 * 4; i += 4) png.data[i] = color;
+    fs.writeFileSync(path.join(out, 'button--primary__light.png'), PNG.sync.write(png));
+    fs.writeFileSync(path.join(out, 'manifest.json'), JSON.stringify([{ id: 'button--primary', title: 'Button', name: 'Primary', platform: 'ios', theme: 'light', file: 'button--primary__light.png' }]));
+    return out;
+  }
+  let report: Report;
+  let html: string;
+  before(() => {
+    const out = path.join(dir, 'out');
+    ok(script('diff.ts', ['--base', captures('base', 0), '--head', captures('head', 200), '--out', out], dir, { STORYDIFF_CAPTURE: JSON.stringify({ platform: 'react-native', device }) }));
+    report = JSON.parse(fs.readFileSync(path.join(out, 'report.json'), 'utf8')) as Report;
+    ok(script('html-report.ts', ['--report', path.join(out, 'report.json'), '--out', path.join(out, 'report.html')], dir, {
+      STORYDIFF_LABEL: 'working tree (feature) vs main @ 001d632 · iPhone 17 Pro Max, iOS 26.5', GITHUB_REPOSITORY: '', PR_NUMBER: '',
+    }));
+    html = fs.readFileSync(path.join(out, 'report.html'), 'utf8');
+  });
+
+  it('says what it was captured on', () => {
+    assert.equal(report.platform, 'react-native');
+    assert.deepEqual(report.device, device);
+    assert.deepEqual(report.totals, { changed: 1, added: 0, removed: 0, unchanged: 0 });
+  });
+
+  it('has no accessibility results, rather than none found', () => {
+    assert.equal(report.a11yTotals, undefined);
+    assert.equal(report.items[0].a11y, undefined);
+  });
+
+  it('gives the page the device, its scale and the label', () => {
+    assert.match(html, /"label":"working tree \(feature\) vs main @ 001d632 · iPhone 17 Pro Max, iOS 26\.5"/);
+    assert.match(html, /"scale":3,"platform":"react-native","device":\{"name":"iPhone 17 Pro Max","os":"iOS 26\.5"\},"a11yNote":"Accessibility checks are web-only/);
+    assert.doesNotMatch(html, /"snapshots":\{/); // only screenshots: nothing rendered, nothing live
+    assert.doesNotMatch(html, new RegExp(PRO_MAX_17)); // the UDID stays out of a file that is shared
+  });
+
+  it('leaves a web report as it was', () => {
+    const out = path.join(dir, 'web-out');
+    ok(script('diff.ts', ['--base', path.join(dir, 'base'), '--head', path.join(dir, 'head'), '--out', out], dir));
+    const web = JSON.parse(fs.readFileSync(path.join(out, 'report.json'), 'utf8')) as Report;
+    assert.deepEqual(Object.keys(web), ['totals', 'items', 'minPixels', 'threshold']);
+    ok(script('html-report.ts', ['--report', path.join(out, 'report.json'), '--out', path.join(out, 'report.html')], dir, { GITHUB_REPOSITORY: '', PR_NUMBER: '' }));
+    assert.match(fs.readFileSync(path.join(out, 'report.html'), 'utf8'), /"scale":2[,}]/);
+  });
+});

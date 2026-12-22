@@ -20,6 +20,28 @@ npx storydiff-cli --review --json   # the same, with one JSON result on stdout (
 Installed (`npm i -D storydiff-cli`), the command is `storydiff`. The first run downloads
 Chromium. Add `.storydiff/` to your `.gitignore`. `storydiff --help` lists every option.
 
+## React Native
+
+In an Expo app with React Native Storybook (a `.rnstorybook` folder), the same command captures
+the stories in Expo Go on an iOS simulator, and everything after that is the same: the report,
+`--review`, `--json`.
+
+```sh
+cd ~/code/my-app/apps/native            # the Expo app
+npx storydiff-cli                       # on the iPhone 18 Pro Max simulator
+npx storydiff-cli --device "iPhone 17"  # or another one, by name or UDID (--os 26.5 for its iOS version)
+npx storydiff-cli --platform react-native   # in a project that has a web Storybook too
+```
+
+- **Requirements:** macOS, Xcode with an iPhone simulator, an app that runs in Expo Go with Metro
+  wrapped in `withStorybook`, and its dependencies installed.
+- **Device:** when the iPhone 18 Pro Max is not installed, the newest Pro Max (else the newest
+  iPhone) is used and a warning names it. A device you ask for with `--device` must exist.
+- **Only screenshots:** the report has no rendered or live stories for React Native.
+- **No accessibility checks:** axe-core needs a DOM, so they are web-only, and the output says so.
+- **Time:** about 2 minutes for a first run of 16 stories in two themes, 1 min 15 s once the
+  base is cached.
+
 The full documentation (every option, the review mode, the JSON output, using it as a git hook):
 [the CLI section of the Storydiff README](https://github.com/krystxf/storydiff#local-preview), also
 at <https://krystxf.github.io/storydiff/docs/cli/>.
@@ -32,10 +54,12 @@ runs (`action.yml` at the repository root runs `src/*.ts` directly with Node).
 | Path | What |
 |---|---|
 | `src/` | The CLI (`cli.ts`), the scripts it shares with the action (capture, diff, the HTML report, the PR comment and status) and the report viewer (`src/report/`). |
-| `test/` | End-to-end tests on a fixture Storybook; `test/react` is a real React Storybook. |
+| `src/native/` | The React Native flow: platform detection, the simulator, Expo Go. The capture itself is the React Native action's `react-native/scripts/capture.ts`, used in place from a checkout. |
+| `test/` | End-to-end tests on a fixture Storybook; `test/react` is a real React Storybook. `test/native` runs the React Native flow on an iOS simulator (opt-in: `STORYDIFF_RN_APP=<expo app> pnpm run test:native`). |
 | `dev/report-server.ts` | A live preview of the report viewer: `pnpm report:dev` from the repository root. |
 
 `pnpm run build` compiles `src/` to `dist/` and puts the shared design files of `packages/ui` in
 `dist/ui/` (the CSS copied, `shapes.ts` compiled to `shapes.js`), so the published package is
-self-contained. See
+self-contained. It also compiles the capture script and the simulator helpers it shares with the
+React Native action into `dist/native` (`tsconfig.native.json`), laid out as in the repository. See
 [Development](https://github.com/krystxf/storydiff#development) in the root README.
