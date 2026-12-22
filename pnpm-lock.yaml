@@ -341,8 +341,8 @@ importers:
         specifier: workspace:*
         version: link:../typescript-config
       '@types/node':
-        specifier: ^25.9.3
-        version: 25.9.3
+        specifier: ^25.9.13
+        version: 25.9.13
       '@types/pngjs':
         specifier: ^6.0.5
         version: 6.0.5
@@ -352,7 +352,7 @@ importers:
     optionalDependencies:
       sharp:
         specifier: ^0.35.6
-        version: 0.35.6(@types/node@25.9.3)
+        version: 0.35.6(@types/node@25.9.13)
 
   packages/cli/__tests__/react:
     devDependencies:
@@ -394,8 +394,8 @@ importers:
         specifier: workspace:*
         version: link:../typescript-config
       '@types/node':
-        specifier: ^25.9.3
-        version: 25.9.3
+        specifier: ^25.9.13
+        version: 25.9.13
       '@types/pngjs':
         specifier: ^6.0.5
         version: 6.0.5
@@ -2835,9 +2835,6 @@ packages:
 
   '@types/node@25.9.13':
     resolution: {integrity: sha512-vzPPlEs2Veumo9M6+khDmALe3ToEonwvctSNFye/nwEFS3KhUzyxCKfZkbZLnDi03qF4PfUiB81X7thgjAbntg==}
-
-  '@types/node@25.9.3':
-    resolution: {integrity: sha512-603BddQMv3pUcr4U2dhujk83N2tTDVr/34wII2B6bJy6g+8WD6yUb11jszNs0gdi4PesVWl7ABt8nYMVpnLUcg==}
 
   '@types/node@26.6.12':
     resolution: {integrity: sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg==}
@@ -6887,17 +6884,13 @@ snapshots:
     dependencies:
       undici-types: 7.24.6
 
-  '@types/node@25.9.3':
-    dependencies:
-      undici-types: 7.24.6
-
   '@types/node@26.6.12':
     dependencies:
       undici-types: 8.9.0
 
   '@types/pngjs@6.0.5':
     dependencies:
-      '@types/node': 25.9.3
+      '@types/node': 25.9.13
 
   '@types/react-dom@19.3.0(@types/react@19.3.4)':
     dependencies:
@@ -9099,7 +9092,7 @@ snapshots:
 
   semver@7.8.6: {}
 
-  sharp@0.35.6(@types/node@25.9.3):
+  sharp@0.35.6(@types/node@25.9.13):
     dependencies:
       '@img/colour': 1.1.0
       detect-libc: 2.1.2
@@ -9130,7 +9123,7 @@ snapshots:
       '@img/sharp-win32-arm64': 0.35.6
       '@img/sharp-win32-ia32': 0.35.6
       '@img/sharp-win32-x64': 0.35.6
-      '@types/node': 25.9.3
+      '@types/node': 25.9.13
     optional: true
 
   sharp@0.35.6(@types/node@26.6.12):
