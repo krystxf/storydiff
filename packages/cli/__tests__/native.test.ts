@@ -276,6 +276,14 @@ describe('the React Native options', () => {
     assert.doesNotMatch(DEFAULT_START_COMMAND, /--ios/); // storydiff opens the app, on the simulator it chose
   });
 
+  it('take a folder in any spelling as the same one', () => {
+    for (const given of ['./.rnstorybook', '.rnstorybook/', './/.rnstorybook//']) {
+      assert.equal(nativeOptions({ 'config-path': given }).configPath, nativeOptions({}).configPath, given);
+    }
+    assert.equal(nativeOptions({ 'config-path': './config/storybook/' }).configPath, path.normalize('config/storybook'));
+    assert.equal(nativeOptions({ 'config-path': '.' }).configPath, '.');
+  });
+
   it('are read from the command line', () => {
     assert.deepEqual(
       nativeOptions({ device: ' iPhone 17 ', os: '26.5', 'config-path': 'sb', 'start-command': 'pnpm metro', 'ws-port': '7007' }),
