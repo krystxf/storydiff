@@ -43,6 +43,13 @@ describe('the model', () => {
     assert.equal(model.scale, 2);
   });
 
+  it('opens an unchanged story with a screenshot (React Native, with issues to outline)', () => {
+    const shot = { src: 'data:,', w: 30, h: 60 };
+    const model = createModel({ ...DATA, items: [...DATA.items, capture('Icon', 'dark', 'unchanged', { images: { after: shot } })] });
+    assert.deepEqual(model.textOnly.map((i) => i.key), ['ui-old__dark']);
+    assert.ok(model.browsable.some((i) => i.key === 'ui-icon__dark'));
+  });
+
   it('groups a story\'s themes, and finds the one to show', () => {
     const model = createModel(DATA);
     const ghost = model.byKey.get('ui-ghost__dark')!;

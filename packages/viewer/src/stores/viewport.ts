@@ -95,7 +95,7 @@ const createViewport = () => {
   const applyClip = (): void => {
     if (!stage) return;
     const clip = stage.querySelector('.divider') ? `inset(0 0 0 ${split * canvas.w}px)` : '';
-    stage.querySelectorAll<HTMLElement>('.layer-after, .layer-diff, .layer-alt, .layer-focus').forEach((el) => {
+    stage.querySelectorAll<HTMLElement>('.layer-after, .layer-diff, .layer-alt, .layer-focus, .a11y-boxes').forEach((el) => {
       el.style.clipPath = clip;
     });
   };

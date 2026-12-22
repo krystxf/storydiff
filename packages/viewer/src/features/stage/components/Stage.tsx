@@ -8,6 +8,7 @@ import { getCurrent, getModel, isDiffShown, isLive, type Mode, type ViewerState 
 import { viewport } from '../../../stores/viewport.ts';
 import { listenToGestures } from '../utils/gestures.ts';
 import { getCanvasSize, getLiveUrl, getSrcdoc } from '../utils/snapshot.ts';
+import { A11yBoxes } from '../../a11y/components/A11yBoxes.tsx';
 import { DiffLayers } from './DiffLayers.tsx';
 import { StageEmpty } from './StageEmpty.tsx';
 import { StagePane } from './StagePane.tsx';
@@ -59,7 +60,13 @@ const Layer = ({ view, name, which }: LayerProps) => {
 type PanesProps = { view: StageView; item: Item };
 
 const Panes = ({ view, item }: PanesProps) => {
-  const diff = <DiffLayers item={item} isDiffOn={view.isDiffOn} isFocusOn={view.isFocusOn} isFlashOn={view.isFlashOn} />;
+  // NOTE: the outlines of React Native issues go over the version they were found in (a changed story's new one).
+  const diff = (
+    <>
+      <DiffLayers item={item} isDiffOn={view.isDiffOn} isFocusOn={view.isFocusOn} isFlashOn={view.isFlashOn} />
+      <A11yBoxes item={item} />
+    </>
+  );
   const both = (
     <>
       <Layer view={view} name="before" which="before" />
@@ -90,6 +97,7 @@ const Panes = ({ view, item }: PanesProps) => {
       return (
         <StagePane>
           <Layer view={view} name="only" which={getSingleWhich(item)} />
+          <A11yBoxes item={item} />
         </StagePane>
       );
   }

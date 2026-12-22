@@ -1,5 +1,7 @@
-// axe's results for the open story, in a panel next to the stage (a sheet over it on a small screen).
-// Pointing at an issue outlines its element in the rendered frame that shows the head version.
+// The accessibility results of the open story, in a panel next to the stage (a sheet over it on a
+// small screen): axe's for a web story, storydiff's own checks for a React Native one. Pointing at
+// an issue outlines its element: in the rendered frame that shows the head version (web), or as a
+// box over the screenshot (React Native).
 import { useLayoutEffect, useRef } from 'react';
 import type { A11yRule as Rule } from '@storydiff/report-data';
 import { CrossIcon } from '../../../components/Icons.tsx';
@@ -7,7 +9,7 @@ import { Tip } from '../../../components/Tip.tsx';
 import { formatIssuesText } from '../../../lib/format.ts';
 import { getIssueCount, type Item } from '../../../lib/model.ts';
 import { useViewer } from '../../../hooks/useViewer.ts';
-import { getCurrent, isLive, setA11yOpen, type ViewerState } from '../../../stores/viewer.ts';
+import { getCurrent, getModel, isLive, setA11yOpen, type ViewerState } from '../../../stores/viewer.ts';
 import { useOutlines } from '../hooks/useOutlines.ts';
 import { A11yRule } from './A11yRule.tsx';
 
@@ -19,9 +21,15 @@ const getImpactRank = (rule: Rule): number => {
 const sortByImpact = (rules: readonly Rule[]): Rule[] => [...rules].sort((a, b) => getImpactRank(a) - getImpactRank(b));
 const countNodes = (rules: readonly Rule[]): number => rules.reduce((sum, rule) => sum + rule.nodes.length, 0);
 
+/** Who checked: axe on the web, storydiff's own checks for React Native stories. */
+const getChecker = () =>
+  getModel().meta.platform === 'react-native'
+    ? { found: 'No issues found', none: 'No accessibility issues found', undecided: 'The checks could not decide these automatically.' }
+    : { found: 'axe found no issues', none: 'No accessibility issues found by axe', undecided: 'axe could not decide these automatically.' };
+
 const formatSub = (item: Item): string => {
-  if (!item.a11y) return '';
-  return getIssueCount(item) ? formatIssuesText(item) : 'axe found no issues';
+  if (!item.a11y) return getModel().meta.a11yNote ? 'Not checked' : '';
+  return getIssueCount(item) ? formatIssuesText(item) : getChecker().found;
 };
 
 const selectPanel = (state: ViewerState) => {
@@ -34,13 +42,20 @@ type BodyProps = { item: Item; isLive: boolean };
 
 const A11yBody = ({ item, isLive: isLiveOn }: BodyProps) => {
   const results = item.a11y;
+  const checker = getChecker();
+  const note = getModel().meta.a11yNote;
   return (
     <>
       {isLiveOn ? <p className="a11y-note a11y-live-note">Elements are outlined on the snapshots only. Press L to leave the interactive stories.</p> : null}
-      {!results ? <p className="a11y-empty">Accessibility was not checked for this story</p> : null}
+      {!results ? (
+        <div className="a11y-empty">
+          <p>Accessibility was not checked for this story</p>
+          {note ? <p className="a11y-note">{note}</p> : null}
+        </div>
+      ) : null}
       {results && !results.violations.length ? (
         <div className="a11y-empty">
-          <strong>No accessibility issues found by axe</strong>
+          <strong>{checker.none}</strong>
           <p>Automated checks catch only some issues, so a manual check is still worth it.</p>
         </div>
       ) : null}
@@ -50,7 +65,7 @@ const A11yBody = ({ item, isLive: isLiveOn }: BodyProps) => {
       {results?.incomplete.length ? (
         <details className="a11y-review">
           <summary>{`Needs review (${countNodes(results.incomplete)})`}</summary>
-          <p className="a11y-note">axe could not decide these automatically.</p>
+          <p className="a11y-note">{checker.undecided}</p>
           {results.incomplete.map((rule) => (
             <A11yRule key={rule.id} rule={rule} isNew={false} />
           ))}
