@@ -4,7 +4,7 @@
 // box over the screenshot (React Native).
 import { useLayoutEffect, useRef } from 'react';
 import type { A11yRule as Rule } from '@storydiff/report-data';
-import { CrossIcon } from '../../../components/Icons.tsx';
+import { CrossIcon } from '@storydiff/ui/react';
 import { Tip } from '../../../components/Tip.tsx';
 import { formatIssuesText } from '../../../lib/format.ts';
 import { getIssueCount, type Item } from '../../../lib/model.ts';

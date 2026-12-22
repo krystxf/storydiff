@@ -3,8 +3,7 @@
 // chosen one.
 import * as SelectPrimitive from '@radix-ui/react-select';
 import type { ComponentProps, KeyboardEvent } from 'react';
-import { cn } from '@storydiff/ui/react';
-import { ChevronDownIcon } from '../Icons.tsx';
+import { ChevronDownIcon, cn } from '@storydiff/ui/react';
 
 type TriggerProps = ComponentProps<typeof SelectPrimitive.Trigger>;
 type ContentProps = ComponentProps<typeof SelectPrimitive.Content> & { viewportId?: string };

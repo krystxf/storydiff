@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
-import { DiffIcon, FlashIcon, FocusIcon } from '../../../components/Icons.tsx';
+import { DiffIcon, FlashIcon, FocusIcon, Toggle } from '@storydiff/ui/react';
 import { Tip } from '../../../components/Tip.tsx';
-import { Toggle } from '../../../components/ui/Toggle.tsx';
 import type { ShortcutId } from '../../../lib/shortcuts.ts';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { getCurrent, hasDiff, isDiffShown, setDiff, setFlash, setFocusDiff, type ViewerState } from '../../../stores/viewer.ts';

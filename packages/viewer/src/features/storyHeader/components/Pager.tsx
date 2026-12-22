@@ -1,4 +1,4 @@
-import { ChevronLeftIcon, ChevronRightIcon } from '../../../components/Icons.tsx';
+import { ChevronLeftIcon, ChevronRightIcon } from '@storydiff/ui/react';
 import { Tip } from '../../../components/Tip.tsx';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { getShown, stepStory, type ViewerState } from '../../../stores/viewer.ts';

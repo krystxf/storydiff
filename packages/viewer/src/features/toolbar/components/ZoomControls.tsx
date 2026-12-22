@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { MinusIcon, PlusIcon } from '../../../components/Icons.tsx';
+import { MinusIcon, PlusIcon } from '@storydiff/ui/react';
 import { Tip } from '../../../components/Tip.tsx';
 import { viewport } from '../../../stores/viewport.ts';
 

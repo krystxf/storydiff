@@ -20,7 +20,19 @@
     "clsx": "^2.1.1",
     "tailwind-merge": "^3.7.3"
   },
+  "peerDependencies": {
+    "@radix-ui/react-toggle": "^1.2.5",
+    "@radix-ui/react-toggle-group": "^1.2.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
   "devDependencies": {
+    "@radix-ui/react-toggle": "^1.2.5",
+    "@radix-ui/react-toggle-group": "^1.2.6",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "^6.0.3"
   }
 }

@@ -1,4 +1,4 @@
-import { CheckIcon, CrossIcon } from '../../../components/Icons.tsx';
+import { CheckIcon, CrossIcon } from '@storydiff/ui/react';
 import { Tip } from '../../../components/Tip.tsx';
 import { formatThemeList } from '../../../lib/format.ts';
 import { getToReview } from '../../../lib/model.ts';

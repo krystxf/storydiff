@@ -4,3 +4,69 @@
    page brings its own reset (the report's base rules, or Tailwind's Preflight). */
 @source "./react";
 @source not "./react/**/*.stories.tsx";
+
+/* What changes shape does it on the spring; colors fade. (tailwind.css's transition-shape is for
+   clipped shapes.) */
+@utility transition-pill {
+  transition:
+    border-radius var(--spring-time) var(--spring),
+    flex-grow var(--spring-time) var(--spring),
+    padding var(--spring-time) var(--spring),
+    background-color 0.2s var(--fade),
+    color 0.2s var(--fade),
+    box-shadow 0.2s var(--fade);
+}
+@utility transition-fade {
+  transition:
+    background 0.2s var(--fade),
+    border-radius 0.2s var(--fade),
+    rotate 0.2s var(--fade);
+}
+
+@layer components {
+  /* A connected button group: neighbors share small inner corners, the chosen one is a pill,
+   and a pressed button pushes its neighbors aside. */
+  .segmented {
+    display: inline-flex;
+    gap: 3px;
+  }
+  .segmented button {
+    flex: 1 1 auto;
+    height: 44px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--surface-high);
+    color: var(--on-surface-variant);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .segmented button:first-child {
+    border-start-start-radius: 22px;
+    border-end-start-radius: 22px;
+  }
+  .segmented button:last-child {
+    border-start-end-radius: 22px;
+    border-end-end-radius: 22px;
+  }
+  .segmented button:hover {
+    color: var(--on-surface);
+    background: var(--surface-highest);
+  }
+  .segmented button[aria-checked="true"] {
+    border-radius: 22px;
+    background: var(--primary);
+    color: var(--on-primary);
+    font-weight: 600;
+  }
+  .segmented button:active {
+    flex-grow: 1.6;
+    padding: 0 24px;
+    border-radius: 6px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .segmented button {
+      @apply transition-pill;
+    }
+  }
+}

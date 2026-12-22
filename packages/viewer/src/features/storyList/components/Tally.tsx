@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
+import { ToggleGroup } from '@storydiff/ui/react';
 import { Shape } from '../../../components/Shape.tsx';
 import { Tip } from '../../../components/Tip.tsx';
-import { ToggleGroup } from '../../../components/ui/ToggleGroup.tsx';
 import { formatNumber } from '../../../lib/format.ts';
 import { STATUSES, STATUS_LABEL, type DiffStatus } from '../../../lib/model.ts';
 import { useViewer } from '../../../hooks/useViewer.ts';
