@@ -1,6 +1,6 @@
 // Run the Storydiff XCTest for the checked-out commit and check the screenshots it wrote.
 //
-//   node capture.mts --device-id <udid> --out <dir> --scheme <scheme>
+//   node capture.ts --device-id <udid> --out <dir> --scheme <scheme>
 //                    [--app-dir .] [--project App.xcodeproj | --workspace App.xcworkspace]
 //                    [--test AppTests/StorydiffTests] [--themes light,dark]
 //
@@ -26,10 +26,10 @@ import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { spawn } from 'node:child_process';
-import { ensureDir, parseArgs, splitArgs } from '../../packages/native-core/scripts/lib.mts';
+import { ensureDir, parseArgs, splitArgs } from '../../packages/native-core/scripts/lib.ts';
 import {
   checkManifest, clearOutputs, findStoryImport, parseThemes, progress, shellQuote as quote, stringArg,
-} from '../../packages/native-core/scripts/capture-common.mts';
+} from '../../packages/native-core/scripts/capture-common.ts';
 
 /** Print a "still running" line when the console has been quiet this long. */
 const HEARTBEAT_MS = 120_000;
@@ -57,7 +57,7 @@ function fail(message: string): never {
 }
 
 if (!deviceId || !outArg || !scheme) {
-  fail('Usage: capture.mts --device-id <udid> --out <dir> --scheme <scheme> [--app-dir .] [--project <p> | --workspace <w>] [--test <Target/Class>] [--themes light,dark]');
+  fail('Usage: capture.ts --device-id <udid> --out <dir> --scheme <scheme> [--app-dir .] [--project <p> | --workspace <w>] [--test <Target/Class>] [--themes light,dark]');
 }
 let themes: string[];
 try {

@@ -1,15 +1,15 @@
 // Upload screenshots in batches, retain their hosted URLs in the report, then
 // remove temporary upload comments after the sticky report references the assets. Attachments live independently of Git.
 //
-// CLI:  node publish-attachments.mts [--cleanup]
+// CLI:  node publish-attachments.ts [--cleanup]
 // Env:  STORYDIFF_FLAVOR, GITHUB_REPOSITORY, PR_NUMBER, GH_TOKEN (the attachment token)  (required)
 //       REPORT (default .<flavor id>/out/report.json), STATUS_TOKEN, HEAD_SHA
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import type { Report } from './lib.mts';
-import { currentFlavor } from './platforms.mts';
-import { setProgress } from './status.mts';
+import type { Report } from './lib.ts';
+import { currentFlavor } from './platforms.ts';
+import { setProgress } from './status.ts';
 
 const flavor = currentFlavor();
 

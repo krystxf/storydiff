@@ -1,16 +1,16 @@
 // Pick and boot an iOS simulator for the capture, and print its UDID on stdout.
 //
-//   node device.mts [--device "iPhone 17"]
+//   node device.ts [--device "iPhone 17"]
 //
 // --device is a simulator name (or UDID). Empty picks the first iPhone on the newest iOS runtime.
 // Only runtimes the selected Xcode can build for are considered (version <= its iOS Simulator
 // SDK), so DEVELOPER_DIR / xcode-select also decides the iOS version. Waits until the simulator
 // has fully booted and pins its status bar (9:41, full battery and signal). Logs go to stderr.
 import { execFileSync } from 'node:child_process';
-import { parseArgs } from '../../packages/native-core/scripts/lib.mts';
+import { parseArgs } from '../../packages/native-core/scripts/lib.ts';
 import {
   compareVersions as compare, iosSimulators, runtimeName, version, STATUS_BAR_OVERRIDE, type Simulator as Candidate, type SimDevice,
-} from '../../packages/native-core/scripts/simulators.mts';
+} from '../../packages/native-core/scripts/simulators.ts';
 
 const args = parseArgs(process.argv.slice(2));
 const wanted = typeof args.device === 'string' ? args.device.trim() : '';

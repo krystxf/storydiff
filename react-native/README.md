@@ -108,13 +108,13 @@ An approval covers both platforms and both themes. Deleting the comment, or edit
 
 ## How screenshots are taken
 
-**Where the scripts live:** this folder's [`scripts/`](scripts) holds what is React Native-specific: `device.mts`, `capture.mts` and `capture-pr.sh`. The diff, the PR comment and status, the image uploads and the head/base checkout (`diff.mts`, `evaluate.mts`, `publish-attachments.mts`, `status.mts`, `capture-head-and-base.sh`) are shared with the other native actions in [`packages/native-core`](../packages/native-core). The action runs a copy of both from `$RUNNER_TEMP` and installs only native-core's two runtime packages (pixelmatch and pngjs).
+**Where the scripts live:** this folder's [`scripts/`](scripts) holds what is React Native-specific: `device.ts`, `capture.ts` and `capture-pr.sh`, plus a `package.json` that marks them as ES modules for Node's type stripping. The diff, the PR comment and status, the image uploads and the head/base checkout (`diff.ts`, `evaluate.ts`, `publish-attachments.ts`, `status.ts`, `capture-head-and-base.sh`) are shared with the other native actions in [`packages/native-core`](../packages/native-core). The action runs a copy of both from `$RUNNER_TEMP` and installs only native-core's two runtime packages (pixelmatch and pngjs).
 
-1. `device.mts` prepares the device:
+1. `device.ts` prepares the device:
    - the status bar shows 9:41 with full battery
    - animations are off
    - on Android, Expo Go is pre-installed with its runtime permissions granted
-2. `capture.mts` starts `npx expo start --<platform> --localhost --no-dev --minify` in `working-directory` with:
+2. `capture.ts` starts `npx expo start --<platform> --localhost --no-dev --minify` in `working-directory` with:
    - `STORYBOOK_ENABLED=true`: Metro swaps the app entry for `.rnstorybook/index.ts`
    - `STORYBOOK_DISABLE_UI=true`: the story renders without the on-device sidebar
    - `STORYBOOK_WS_HOST/PORT`: the address of the channel server the app connects to

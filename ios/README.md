@@ -156,10 +156,10 @@ An approval covers both themes. Deleting the comment, or editing the line out, r
 
 ## How screenshots are taken
 
-**Where the scripts live:** this folder's [`scripts/`](scripts) holds what is iOS-specific: `device.mts`, `capture.mts` and `capture-pr.sh`. The diff, the PR comment and status, the image uploads and the head/base checkout (`diff.mts`, `evaluate.mts`, `publish-attachments.mts`, `status.mts`, `capture-head-and-base.sh`) are shared with the other native actions in [`packages/native-core`](../packages/native-core). The action runs a copy of both from `$RUNNER_TEMP` and installs only native-core's two runtime packages (pixelmatch and pngjs).
+**Where the scripts live:** this folder's [`scripts/`](scripts) holds what is iOS-specific: `device.ts`, `capture.ts` and `capture-pr.sh`, plus a `package.json` that marks them as ES modules for Node's type stripping. The diff, the PR comment and status, the image uploads and the head/base checkout (`diff.ts`, `evaluate.ts`, `publish-attachments.ts`, `status.ts`, `capture-head-and-base.sh`) are shared with the other native actions in [`packages/native-core`](../packages/native-core). The action runs a copy of both from `$RUNNER_TEMP` and installs only native-core's two runtime packages (pixelmatch and pngjs).
 
-1. `device.mts` picks the simulator: the `device` input, else the first iPhone on the newest iOS runtime the selected Xcode supports. It boots it, waits for `simctl bootstatus`, and pins the status bar to 9:41 with full battery and signal.
-2. `capture.mts` checks whether the commit has stories, meaning some `*.swift` file under `working-directory` contains `import Storydiff`. If none does, it records no stories and builds nothing.
+1. `device.ts` picks the simulator: the `device` input, else the first iPhone on the newest iOS runtime the selected Xcode supports. It boots it, waits for `simctl bootstatus`, and pins the status bar to 9:41 with full battery and signal.
+2. `capture.ts` checks whether the commit has stories, meaning some `*.swift` file under `working-directory` contains `import Storydiff`. If none does, it records no stories and builds nothing.
 3. Otherwise it runs, in `working-directory`:
 
    ```sh
@@ -191,8 +191,8 @@ Its [`storydiff-ios.yml`](https://github.com/krystxf/storydiff-demo/blob/main/.g
 - **Running a capture locally:** in a clone of this repository, run `npm ci --prefix packages/native-core`, then, from `ios/` and with [storydiff-demo](https://github.com/krystxf/storydiff-demo) cloned next to the repository:
 
   ```sh
-  udid=$(node scripts/device.mts --device "iPhone 17")   # boots it
-  node scripts/capture.mts --device-id "$udid" --out /tmp/storydiff \
+  udid=$(node scripts/device.ts --device "iPhone 17")   # boots it
+  node scripts/capture.ts --device-id "$udid" --out /tmp/storydiff \
     --app-dir ../../storydiff-demo/apps/ios --scheme StorydiffDemo --test StorydiffDemoTests/StorydiffTests
   ```
 

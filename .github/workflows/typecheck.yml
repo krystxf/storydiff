@@ -27,7 +27,7 @@ jobs:
       - name: Install deps
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' # tsc doesn't need browsers
-        # The native actions have no package.json of their own: only native-core's small lockfile.
+        # The native actions have no dependencies of their own: only native-core's small lockfile.
         run: npm ci --no-audit --no-fund ${{ matrix.action != 'web' && '--prefix packages/native-core' || '' }}
       - name: tsc
         run: |
