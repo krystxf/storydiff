@@ -4,6 +4,7 @@ import Button from '../components/Button.astro';
 import Hero from '../components/Hero.astro';
 import Kbd from '../components/Kbd.astro';
 import PlatformLogo from '../components/PlatformLogo.astro';
+import SampleReport from '../components/SampleReport.astro';
 import Section from '../components/Section.astro';
 import StepCard from '../components/StepCard.astro';
 import { LINK_CLASSES } from '../lib/classes';
@@ -44,13 +45,10 @@ const schema = {
     </Fragment>
   </Hero>
 
-  <div class="rounded-2xl bg-surface-highest p-3 max-sm:rounded-xl max-sm:p-1.5">
-    <iframe class="relative z-11 h-[min(760px,82vh)] w-full rounded-xl bg-surface max-sm:h-[78vh] max-sm:rounded-[22px]" src={`${BASE_PATH}/demo/`} title="A sample Storydiff report" loading="lazy"></iframe>
-    <p class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 pt-3.5 pb-1 text-note text-on-surface-variant">
-      <span>This is a real report, made from a small React Storybook. Every run produces one.</span>
-      <span>Press <Kbd>⌘K</Kbd> or <Kbd>Ctrl K</Kbd> inside it for the command menu.</span>
-    </p>
-  </div>
+  <SampleReport src={`${BASE_PATH}/demo/`} title="A sample Storydiff report">
+    <span>This is a real report, made from a small React Storybook. Every run produces one.</span>
+    <span>Press <Kbd>⌘K</Kbd> or <Kbd>Ctrl K</Kbd> inside it for the command menu.</span>
+  </SampleReport>
 
   <Section
     title="One review flow for web, iOS and Android."
