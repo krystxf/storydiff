@@ -16,6 +16,8 @@ function removeOld(reviews: string): void {
     const pid = NAME.exec(name)?.[1];
     return pid !== undefined && !isRunning(Number(pid));
   });
+  // A review that was killed could not remove its copy of the Storybook build.
+  for (const name of ended) fs.rmSync(path.join(reviews, name, 'storybook'), { recursive: true, force: true });
   for (const name of ended.sort().slice(0, -KEPT)) fs.rmSync(path.join(reviews, name), { recursive: true, force: true });
 }
 

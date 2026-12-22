@@ -356,10 +356,13 @@ function ensureBrowser(): void {
   }
 }
 
+function requireBuild(staticPath: string): void {
+  if (fs.existsSync(path.join(staticPath, 'index.json'))) return;
+  fail(`No Storybook build at ${staticPath}. Check --build-command and --static-dir.`);
+}
+
 async function capture(staticPath: string, out: string): Promise<void> {
-  if (!fs.existsSync(path.join(staticPath, 'index.json'))) {
-    fail(`No Storybook build at ${staticPath}. Check --build-command and --static-dir.`);
-  }
+  requireBuild(staticPath);
   fs.rmSync(out, { recursive: true, force: true });
   const ok = await runChild(process.execPath, [
     path.join(scripts, 'capture' + ext),
@@ -408,8 +411,12 @@ const shortBase = baseSha.slice(0, 7);
 const runDir = args.review ? makeReviewFolder(work) : work;
 const headDir = path.join(runDir, 'head');
 const outDir = path.join(runDir, 'out');
+/** The working tree's Storybook that is captured. A review takes a copy: Storybook can be built again while it waits. */
+const headBuild = args.review ? path.join(runDir, 'storybook') : path.resolve(staticDir);
 if (args.review) {
   process.on('exit', () => {
+    // Only served while the review runs, and as big as a Storybook build.
+    fs.rmSync(headBuild, { recursive: true, force: true });
     // Stopped before there was a report: nothing to keep.
     if (!fs.existsSync(path.join(outDir, 'report.json'))) fs.rmSync(runDir, { recursive: true, force: true });
   });
@@ -497,7 +504,13 @@ if (platform === 'web') {
   if (!sh(buildCommand, process.cwd())) fail('The Storybook build failed.');
   ensureBrowser();
   step('Taking screenshots of your working tree');
-  await capture(path.resolve(staticDir), headDir);
+  if (args.review) {
+    requireBuild(path.resolve(staticDir));
+    // A clone where the disk can make one, which takes no time or space. Relative links stay so: the server refuses
+    // those that lead out of the build it serves.
+    fs.cpSync(path.resolve(staticDir), headBuild, { recursive: true, verbatimSymlinks: true, mode: fs.constants.COPYFILE_FICLONE });
+  }
+  await capture(headBuild, headDir);
 
   // ---- base ----
   // --review serves the base build too, so it is kept next to the cached screenshots (a cache made without it is rebuilt).
@@ -671,7 +684,7 @@ const reviewToken = crypto.randomBytes(24).toString('hex');
 // With --review the built Storybooks are served, each at the root of a port of its own (as capture serves
 // them, so that absolute URLs such as /fonts/x.woff2 work), and stories can be used live in the report.
 const baseBuild = path.join(baseDir, 'storybook');
-const liveHead = args.review && platform === 'web' ? await startStatic(path.resolve(staticDir)).catch(() => null) : null;
+const liveHead = args.review && platform === 'web' ? await startStatic(headBuild).catch(() => null) : null;
 const liveBase = liveHead && fs.existsSync(baseBuild) ? await startStatic(baseBuild).catch(() => null) : null;
 const built = script('html-report', ['--report', reportJson, '--out', reportHtml], {
   ...(args.review ? { STORYDIFF_REVIEW_TOKEN: reviewToken } : {}),

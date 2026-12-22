@@ -1,5 +1,5 @@
 // A review waits for minutes, and the repository does not stand still meanwhile: another review can
-// run. It may not change what an open review shows.
+// run, and Storybook can be built again. Neither may change what an open review shows.
 //
 //   npm test
 import assert from 'node:assert/strict';
@@ -7,13 +7,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 
-import { HEAD, ok, reviewSession, tempDir, type FixtureStory } from './helpers.ts';
+import type { Page } from 'playwright';
+
+import { HEAD, ok, reviewSession, run, tempDir, type FixtureStory } from './helpers.ts';
 
 type Json = { report: string; reportJson: string; changes: { key: string; images: Record<string, string | undefined> }[] };
 
 describe('a review next to other work in the repository', () => {
   const session = reviewSession(tempDir('storydiff-review-runs-'));
   const { app, sync, start } = session;
+  let page: Page;
   const reviews = path.join(app, '.storydiff', 'reviews');
   const write = (stories: FixtureStory[]): void => fs.writeFileSync(path.join(app, 'stories.json'), JSON.stringify(stories, null, 2));
   /** Button › Primary in a colour of its own. */
@@ -21,7 +24,7 @@ describe('a review next to other work in the repository', () => {
   const jsonOf = (cli: { out(): string }): Json => JSON.parse(cli.out()) as Json;
 
   before(async () => {
-    await session.setUp();
+    ({ page } = await session.setUp());
   });
   after(session.tearDown);
 
@@ -58,6 +61,8 @@ describe('a review next to other work in the repository', () => {
     ];
     const running = `2025-12-31T00-00-00-${process.pid}`;
     for (const name of [...old, running, 'mine']) fs.mkdirSync(path.join(reviews, name, 'out'), { recursive: true });
+    const killed = path.join(reviews, old[3], 'storybook');
+    fs.mkdirSync(killed);
     const cli = await start('--review');
     cli.child.kill('SIGTERM');
     await cli.exited;
@@ -67,8 +72,25 @@ describe('a review next to other work in the repository', () => {
       ['2026-01-04T00-00-00-4194305'],
       'the newest three stay: this one, and the two reviews of the test before',
     );
+    assert.equal(fs.existsSync(killed), false, 'nor the build that a killed review left');
     assert.ok(left.includes(running));
     assert.ok(left.includes('mine'), 'not a folder of storydiff');
     assert.equal(left.length, 6, 'those three, the review just run, the running one and the other folder');
+  });
+
+  it('shows the live stories of the build it took the pictures of, not of a later one', async () => {
+    write(withButton('rgb(0, 200, 0)'));
+    const cli = await start('--review');
+    write(withButton('rgb(200, 0, 200)'));
+    ok(run(process.execPath, ['build.ts'], app));
+    await session.openAt(cli.url, 'button--primary__dark');
+    if ((await page.locator('iframe.layer-after.live').count()) === 0) await page.keyboard.press('l');
+    const story = page.frameLocator('iframe.layer-after.live').locator('#storybook-root > *').first();
+    assert.equal(await story.evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(0, 200, 0)');
+    const folder = path.dirname(cli.outDir);
+    assert.ok(fs.existsSync(path.join(folder, 'storybook', 'iframe.html')));
+    cli.child.kill('SIGTERM');
+    await cli.exited;
+    assert.equal(fs.existsSync(path.join(folder, 'storybook')), false, 'the copy goes with the review');
   });
 });
