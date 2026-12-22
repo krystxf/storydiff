@@ -20,7 +20,10 @@ export type Story = {
 export type ManifestEntry = {
   platform: Platform;
   theme: string;
+  /** The screenshot. */
   file: string | null;
+  /** react-native: the file that defines the story (storyFiles() in packages/cli/src), when one is known. */
+  storyFile?: string;
   error?: string;
   /** react-native: the story's accessibility results (packages/cli/src/native-a11y), when checked. */
   a11y?: A11yResults;
@@ -73,6 +76,8 @@ export type ReportItem = {
   theme: string;
   key: string;
   status: DiffStatus;
+  /** react-native: the file that defines the story, as in packages/cli/src/lib.ts. */
+  file?: string;
   diffPixels?: number;
   ratio?: number;
   sizeChanged?: boolean;
@@ -117,6 +122,8 @@ type StorybookIndexEntry = {
   id: string;
   title: string;
   name: string;
+  /** The story's file, from the folder Metro ran in. */
+  importPath?: unknown;
 };
 
 export type StorybookIndex = {
@@ -138,11 +145,14 @@ export function ignoredStoryNames(env: NodeJS.ProcessEnv = process.env): string[
  * Return the playable (non-docs) stories from a Storybook index — the `/index.json`
  * the React Native Storybook channel server builds from the story files.
  */
-export function listStories(idx: StorybookIndex, ignore: string[] = ignoredStoryNames()): Story[] {
+export function listStories(
+  idx: StorybookIndex,
+  ignore: string[] = ignoredStoryNames(),
+): (Story & Pick<StorybookIndexEntry, 'importPath'>)[] {
   return Object.values(idx.entries)
     .filter((e) => e.type === 'story')
     .filter((e) => !ignore.some((p) => e.name.toLowerCase().includes(p)))
-    .map((e) => ({ id: e.id, title: e.title, name: e.name }));
+    .map((e) => ({ id: e.id, title: e.title, name: e.name, importPath: e.importPath }));
 }
 
 export function readJson<T = unknown>(file: string): T {

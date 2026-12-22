@@ -49,6 +49,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify, stripVTControlCharacters } from 'node:util';
 
 import { nativeA11yRun } from '../../../packages/cli/src/native-a11y/story.ts';
+import { storyFiles } from '../../../packages/cli/src/story-file.ts';
 import { adbExecutable } from '../../../packages/native-core/scripts/android.ts';
 import { parseThemes, THEMES } from '../../../packages/native-core/scripts/capture-common.ts';
 import {
@@ -481,6 +482,7 @@ try {
     return res?.ok ? ((await res.json()) as StorybookIndex) : null;
   });
   const stories = listStories(index);
+  const files = storyFiles({ stories, ranIn: appDir });
   total = stories.length * themes.length;
   console.log(`${platform}: ${stories.length} stories × ${themes.length} themes`);
 
@@ -574,7 +576,7 @@ try {
       framesByTheme.set(theme, themeFrames);
       for (let i = 0; i < stories.length; i++) {
         const story = stories[i];
-        const entry = { id: story.id, title: story.title, name: story.name, platform: platform, theme };
+        const entry = { id: story.id, title: story.title, name: story.name, platform: platform, theme, storyFile: files.get(story.id) };
         const file = `${safeId(story.id)}__${theme}.png`;
         let frame: string | null = null;
         try {

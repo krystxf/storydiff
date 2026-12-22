@@ -79,7 +79,7 @@ function runNode(r: { args: string[]; cwd: string; env: NodeJS.ProcessEnv; onSpa
 
 type Pass = Result & {
   out: string;
-  manifest: { id: string; theme: string; file: string | null }[] | null;
+  manifest: { id: string; theme: string; file: string | null; storyFile?: string }[] | null;
   launches: number;
   screenshots: number;
   /** The --mask options the screenshots were taken with. */
@@ -91,13 +91,13 @@ type Pass = Result & {
   shot(file: string): Buffer;
 };
 
-type Scenario = Omit<FakeScenario, 'stories'> & { stories?: Story[]; alike?: string[][]; sameInDark?: boolean };
+type Scenario = Omit<FakeScenario, 'stories'> & { stories?: Story[]; alike?: string[][]; sameInDark?: boolean; files?: string[] };
 
 let passes = 0;
 /**
  * A fake app with `stories` on a fake simulator, in a folder of its own, and the environment the
  * capture script needs to use them. `alike` lists groups of story ids that render the same screen;
- * `sameInDark` gives the dark appearance the light one's screens.
+ * `sameInDark` gives the dark appearance the light one's screens. With `files` (of the app) the folder is a repository.
  */
 async function fakeDevice(scenario: Scenario) {
   const dir = path.join(tmp, `pass-${++passes}`);
@@ -108,6 +108,11 @@ async function fakeDevice(scenario: Scenario) {
   fs.mkdirSync(path.join(state, 'frames'), { recursive: true });
   fs.mkdirSync(path.join(app, '.rnstorybook'), { recursive: true });
   fs.writeFileSync(path.join(state, 'scenario.json'), JSON.stringify({ ...scenario, stories }));
+  for (const name of scenario.files ?? []) {
+    fs.mkdirSync(path.dirname(path.join(app, name)), { recursive: true });
+    fs.writeFileSync(path.join(app, name), '');
+  }
+  if (scenario.files) gitIn(dir)('init', '-q');
   const frames = path.join(state, 'frames');
   fs.writeFileSync(path.join(frames, 'home.png'), png([0, 0, 0]));
   fs.writeFileSync(path.join(frames, 'crash.png'), png([30, 60, 200]));
@@ -203,6 +208,24 @@ describe('capturing React Native stories', { concurrency: true }, () => {
     assert.equal(r.screenshots, 2 * (STORIES.length + 1) * 2, 'one to see the story, one to see it settled');
     assert.deepEqual(r.masks, ['--mask=black'], 'the Dynamic Island in none of them');
     assert.doesNotMatch(log(r), /look the same|did not reach the app/);
+  });
+
+  it('records the file of each story, from the root of the repository', async () => {
+    const [known, foreign] = [story('Avatar', 'Small'), story('Avatar', 'Large')];
+    const r = await capturePass({
+      stories: [
+        { ...known, importPath: './components/Avatar.stories.tsx' },
+        { ...foreign, importPath: '../../../etc/passwd' },
+      ],
+      files: ['components/Avatar.stories.tsx'],
+      crash: 'never',
+    });
+    assert.equal(r.status, 0, log(r));
+    assert.deepEqual(
+      r.manifest!.map((m) => m.storyFile),
+      ['app/components/Avatar.stories.tsx', undefined],
+    );
+    assert.match(r.stderr, /no file is recorded for the stories of "\.\.\/\.\.\/\.\.\/etc\/passwd"/);
   });
 
   it('captures stories whose ids differ only in non-ASCII letters into files of their own', async () => {
