@@ -20,7 +20,7 @@ const SelectTrigger = ({ className, children, ...props }: TriggerProps) => (
       'bg-surface-high text-on-surface',
       'not-aria-expanded:hover:bg-surface-highest',
       'aria-expanded:bg-secondary-container aria-expanded:text-on-secondary-container',
-      '[&_svg]:size-3.5 [&_svg]:fill-none [&_svg]:stroke-current [&_svg]:stroke-[1.8] [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round]',
+      '[&_svg]:size-3.5 [&_svg]:line-icon',
       'aria-expanded:[&_svg]:rotate-180',
       'motion-safe:transition-fade motion-safe:[&_svg]:transition-fade',
       className,

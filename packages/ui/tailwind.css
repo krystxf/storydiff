@@ -93,6 +93,14 @@
   --clip-five-sided: var(--shape-fiveSided);
   --clip-eight-sided: var(--shape-eightSided);
 }
+/* How the icons (react/Icons.tsx) are drawn on a control: lines in the text's color. */
+@utility line-icon {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 /* clip-path has no utility of its own; this one takes the shapes above. */
 @utility clip-* {
   clip-path: --value(--clip-*);
