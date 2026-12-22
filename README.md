@@ -179,7 +179,7 @@ npx storydiff-cli --review --json
 The rest is as for web: the same branch argument, base checkout, cache, report, `--review`,
 `--json` and approvals. It needs macOS with Xcode and an iPhone simulator, an app that runs in
 Expo Go with Metro wrapped in `withStorybook`, and the app's dependencies installed (the same
-requirements as the [React Native action](react-native/README.md), whose capture script it runs).
+requirements as the [React Native action](actions/react-native/README.md), whose capture script it runs).
 
 | Option | Default | Description |
 |---|---|---|
@@ -223,7 +223,7 @@ simulator's disk warm, and 1 min 15 s once the base is cached. About 45 s of eac
 bundling and Expo Go starting; a screenshot takes about half a second.
 
 Android emulators are not supported by the CLI yet; the
-[React Native action](react-native/README.md) captures both platforms in CI.
+[React Native action](actions/react-native/README.md) captures both platforms in CI.
 
 ### Review before you open a pull request
 
@@ -474,7 +474,7 @@ pnpm 10 or later switches by itself to the version that `packageManager` in `pac
 | `actions/ios`, `actions/android`, `actions/react-native` | The other actions: `action.yml`, the native libraries, and each platform's own `device.ts`, `capture.ts` and `capture-pr.sh` in `scripts/` (whose `package.json` only marks them as ES modules). |
 | `packages/native-core` | The scripts the three native actions share: diff, the PR comment and status, image uploads, the head/base checkout and capture helpers. The actions install only its two runtime packages at run time: `pnpm --filter @storydiff/native-core test`. |
 | `apps/github-pages` | The website (Astro, Tailwind CSS), published to GitHub Pages. |
-| `packages/cli` | The `storydiff-cli` npm package and the web action's scripts (`src/`; `src/native/` is the CLI's React Native flow, which runs `react-native/scripts/capture.ts` and is built with a compiled copy of it in `dist/native`), its end-to-end tests (`test/`; `test/react` is a real React Storybook used as a fixture) and the report's live preview (`dev/`). |
+| `packages/cli` | The `storydiff-cli` npm package and the web action's scripts (`src/`; `src/native/` is the CLI's React Native flow, which runs `actions/react-native/scripts/capture.ts` and is built with a compiled copy of it in `dist/native`), its end-to-end tests (`test/`; `test/react` is a real React Storybook used as a fixture) and the report's live preview (`dev/`). |
 | `packages/ui` | The design shared by the report and the website: color tokens, film grain, shapes (plain CSS and TypeScript). |
 
 ```sh
