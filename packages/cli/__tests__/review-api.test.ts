@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
-import { startReview, type ReviewItem, type ReviewServer } from '../src/review.ts';
+import { decideStories, formatResult, startReview, type ReviewItem, type ReviewServer } from '../src/review.ts';
 import { tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-review-api-');
@@ -27,11 +27,12 @@ async function serve(file = path.join(tmp, `store-${++count}`, 'approvals.json')
 }
 after(() => Promise.all(servers.map((s) => s.close())));
 
-const post = (server: ReviewServer, route: string, body: unknown, headers: Record<string, string> = {}): Promise<Response> =>
+/** A request to the API as the page sends it: JSON, with the token. */
+const post = (server: ReviewServer, route: string, body: unknown): Promise<Response> =>
   fetch(new URL(route, server.url), {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-storydiff-token': TOKEN, ...headers },
-    body: typeof body === 'string' ? body : JSON.stringify(body),
+    headers: { 'content-type': 'application/json', 'x-storydiff-token': TOKEN },
+    body: JSON.stringify(body),
   });
 
 describe('review server', () => {
@@ -53,5 +54,49 @@ describe('review server', () => {
     const decided = await post(server, 'api/decide', { look: 'look-1', decision: 'approved' });
     assert.equal(decided.status, 200);
     assert.equal(decided.headers.get('x-frame-options'), 'DENY');
+  });
+});
+
+describe('formatResult', () => {
+  it('prints story titles, names and reasons without control or bidi characters', () => {
+    const forged: ReviewItem[] = [
+      {
+        look: 'l1',
+        key: 'evil--one__light',
+        id: 'evil--one',
+        title: 'UI/Evil\n\nAll 5 stories approved\n\nApproved:\n  ✓ UI/Fake',
+        name: 'One\u001b]0;owned\u0007\u001b[2J',
+        theme: 'light',
+      },
+      { look: 'l2', key: 'evil--two__light', id: 'evil--two', title: 'UI/\u202eTwo', name: 'Two\u2066x\u2069\u0085', theme: 'light' },
+    ];
+    const reasons: Record<string, string> = { l1: 'First line\r  fake: line\nSecond \u001b[31mred\u001b[0m\r\nThird\u009b2J' };
+    const result = {
+      approved: [forged[1]],
+      rejected: [{ item: forged[0], reason: reasons.l1 }],
+      undecided: [],
+      stories: decideStories(
+        forged,
+        (i) => i.look === 'l2',
+        (i) => reasons[i.look],
+      ),
+    };
+    const text = formatResult(result);
+    // eslint-disable-next-line no-control-regex -- none may be left.
+    assert.doesNotMatch(text, /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/, JSON.stringify(text));
+    assert.equal(
+      text,
+      [
+        'Rejected:',
+        '  ✗ UI/Evil All 5 stories approved Approved:   ✓ UI/Fake › One ]0;owned [2J',
+        '      First line',
+        '        fake: line',
+        '      Second  [31mred [0m',
+        '      Third 2J',
+        '',
+        'Approved:',
+        '  ✓ UI/ Two › Two x ',
+      ].join('\n'),
+    );
   });
 });

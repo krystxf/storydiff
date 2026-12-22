@@ -126,8 +126,18 @@ export function decideStories(
   return out;
 }
 
+/**
+ * Text from the branch (story titles and names) or the page (reasons) made safe for a terminal: control
+ * characters (C0, C1: a line break, a carriage return, ESC that starts a colour or a title sequence) and
+ * the bidirectional overrides and isolates (U+202A-202E, U+2066-2069), which reorder what is shown, become
+ * one space. Otherwise a story named "x\n\nAll 5 stories approved" would print a block that never happened.
+ */
+// eslint-disable-next-line no-control-regex -- matching control characters is the point.
+const UNSAFE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]+/g;
+const printable = (text: string): string => text.replace(UNSAFE, ' ');
+
 /** "UI/Card › Default", with the story's themes in brackets when the run has several: "UI/Card › Default (dark, light)". */
-const label = (s: StoryReview, themes: boolean): string => `${s.title} › ${s.name}${themes ? ` (${s.themes.join(', ')})` : ''}`;
+const label = (s: StoryReview, themes: boolean): string => printable(`${s.title} › ${s.name}${themes ? ` (${s.themes.join(', ')})` : ''}`);
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
 /** The result as text for a terminal, a git hook and the AI agent that reads its output: the rejected
@@ -140,7 +150,8 @@ export function formatResult(r: ReviewResult, themes?: boolean): string {
   const sections: string[] = [];
   if (s.rejected.length) {
     const lines = s.rejected.map((story) => {
-      const text = (story.reason.trim() || '(no reason given)').split(/\r?\n/).map((l) => `      ${l}`);
+      // The reason's own line breaks stay lines of their own, each indented under the story.
+      const text = (story.reason.trim() || '(no reason given)').split(/\r\n|\r|\n/).map((l) => `      ${printable(l)}`);
       return `  ✗ ${label(story, named)}\n${text.join('\n')}`;
     });
     sections.push(`Rejected:\n${lines.join('\n')}`);
