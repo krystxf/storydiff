@@ -1,22 +1,16 @@
 {
   // Type-check only: Vite builds the bundle, and the unit tests run the plain-TS modules of
   // src/lib with Node's type stripping (hence the explicit .ts/.tsx import extensions).
+  "extends": "@storydiff/typescript-config/base.json",
   "compilerOptions": {
-    "target": "ES2023",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "jsx": "react-jsx",
-    "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
-    "erasableSyntaxOnly": true,
-    "noEmit": true,
-    "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
-    "skipLibCheck": true,
-    "forceConsistentCasingInFileNames": true,
     "isolatedModules": true,
     "types": ["node", "vite/client"],
     "paths": {

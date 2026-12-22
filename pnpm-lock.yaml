@@ -298,6 +298,9 @@ importers:
         specifier: ^7.0.0
         version: 7.0.0
     devDependencies:
+      '@storydiff/typescript-config':
+        specifier: workspace:*
+        version: link:../typescript-config
       '@types/node':
         specifier: ^25.9.3
         version: 25.9.3
@@ -348,6 +351,9 @@ importers:
         specifier: ^7.0.0
         version: 7.0.0
     devDependencies:
+      '@storydiff/typescript-config':
+        specifier: workspace:*
+        version: link:../typescript-config
       '@types/node':
         specifier: ^25.9.3
         version: 25.9.3
@@ -370,8 +376,13 @@ importers:
         specifier: ^0.8.1
         version: 0.8.1(prettier-plugin-astro@1.1.2(prettier@3.10.3))(prettier@3.10.3)
 
+  packages/typescript-config: {}
+
   packages/ui:
     devDependencies:
+      '@storydiff/typescript-config':
+        specifier: workspace:*
+        version: link:../typescript-config
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
@@ -393,6 +404,9 @@ importers:
       '@radix-ui/react-tooltip':
         specifier: ^1.5.1
         version: 1.5.1(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@storydiff/typescript-config':
+        specifier: workspace:*
+        version: link:../typescript-config
       '@storydiff/ui':
         specifier: '*'
         version: link:../ui
