@@ -16,7 +16,7 @@
     "test:react": "npm run test:react -w storydiff-cli",
     "build": "npm run build -w storydiff-cli",
     "check": "turbo run typecheck test build",
-    "report:dev": "npm run report:dev -w storydiff-cli --",
+    "report:dev": "npm run dev -w @storydiff/viewer --",
     "site:dev": "turbo run dev --filter=@storydiff/github-pages",
     "site:build": "turbo run build --filter=@storydiff/github-pages",
     "prepare": "husky || true"
