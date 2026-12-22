@@ -13,7 +13,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { stripVTControlCharacters } from 'node:util';
 
 import { parseArgs, type Report, type Snapshot } from './lib.ts';
 import type { ReportData, ReportDataItem, Shot, SnapshotRef } from './report-data.ts';
@@ -137,8 +136,7 @@ const data: ReportData = {
       snapshots: i.snapshots && { before: snapshot(i.snapshots.before), after: snapshot(i.snapshots.after) },
     })),
   ),
-  // Playwright colours parts of its messages for a terminal.
-  ...(report.errors?.length && { errors: report.errors.map((e) => ({ ...e, error: stripVTControlCharacters(e.error) })) }),
+  ...(report.errors?.length && { errors: report.errors }),
   styles,
 };
 

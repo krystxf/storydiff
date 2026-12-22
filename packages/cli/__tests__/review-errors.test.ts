@@ -17,7 +17,7 @@ const breakCard = (stories: FixtureStory[]): FixtureStory[] => stories.map((s) =
 
 type Json = {
   totals: object;
-  errors: { key: string }[];
+  errors: { key: string; error: string }[];
   review: {
     result: string;
     stories: { approved: string[]; notReviewed: string[]; notCaptured: string[] };
@@ -79,6 +79,22 @@ describe('storydiff --review with a story that cannot be captured', () => {
       r.stderr,
       /storydiff: no story changed, but 1 story could not be captured\n\nCould not be captured:\n {2}! UI\/Card › Default/,
     );
+    write(HEAD);
+  });
+
+  it('prints its name and the error without control characters', () => {
+    // No other story changed, so the review ends by itself.
+    write(BASE.map((s) => (s.id === 'card--default' ? { ...s, name: 'Def\u001b[31mault\u001b]0;owned\u0007\n\u202eAll passed' } : s)));
+    const plain = sync('--json');
+    const review = sync('--review');
+    const name = 'UI/Card › Default All passed';
+    assert.ok(plain.stderr.includes(`\n  ✗ ${name} [dark], in your working tree: `), plain.stderr);
+    assert.ok(review.stderr.includes(`\nCould not be captured:\n  ! ${name} (dark, light)\n`), review.stderr);
+    // oxlint-disable-next-line no-control-regex -- none may be left.
+    const control = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u202a-\u202e]/;
+    for (const { stderr } of [plain, review]) assert.doesNotMatch(stderr, control, JSON.stringify(stderr));
+    // oxlint-disable-next-line no-control-regex -- line breaks and tabs are the error's own.
+    for (const e of (JSON.parse(plain.stdout) as Json).errors) assert.doesNotMatch(e.error, /\u001b/);
     write(HEAD);
   });
 
