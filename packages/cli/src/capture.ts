@@ -54,14 +54,20 @@ function storyArea(): StoryArea {
         }
       : { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
   };
+  /** In a box of 1×1 px that cuts its content off, as live regions are hidden: nobody sees it. */
+  const forScreenReaders = (e: Element, top: Element): boolean => {
+    const { width, height } = e.getBoundingClientRect();
+    if (width > 0 && height > 0 && width <= 1 && height <= 1 && getComputedStyle(e).overflow !== 'visible') return true;
+    return e !== top && !!e.parentElement && forScreenReaders(e.parentElement, top);
+  };
   const portals: number[] = [];
   Array.from(document.body.children).forEach((el, n) => {
     if (own(el)) return;
     // The portal's container often has no size of its own (its content is fixed or absolute).
-    const shown = [el, ...Array.from(el.querySelectorAll('*')).slice(0, 5000)].filter(
-      (e) =>
-        e.checkVisibility({ visibilityProperty: true }) && e.getBoundingClientRect().width >= 1 && e.getBoundingClientRect().height >= 1,
-    );
+    const shown = [el, ...Array.from(el.querySelectorAll('*')).slice(0, 5000)].filter((e) => {
+      const { width, height } = e.getBoundingClientRect();
+      return width >= 1 && height >= 1 && e.checkVisibility({ visibilityProperty: true }) && !forScreenReaders(e, el);
+    });
     if (!shown.length) return;
     portals.push(n);
     for (const e of shown) add(e.getBoundingClientRect());

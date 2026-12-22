@@ -43,6 +43,7 @@ export type FixtureStory = {
   a11y?: 'img' | 'button';
   broken?: boolean;
   portal?: string;
+  liveRegion?: boolean;
 };
 
 // The components on the base branch…
