@@ -39,37 +39,39 @@ type StoryRowProps = LinePlace & {
 };
 
 /** A story: its result's shape where Storybook has the bookmark, then the name and what changed. */
-export const StoryRow = memo(({ lineId, isTabbable, level, position, size, item, depth, isCurrent, isViewed, isRejected, sub }: StoryRowProps) => {
-  const worst = getWorst(getModel(), item);
-  const handleClick = (): void => selectFromList(item.key);
-  return (
-    <div
-      role="treeitem"
-      data-line={lineId}
-      tabIndex={isTabbable ? 0 : -1}
-      aria-level={level}
-      aria-posinset={position}
-      aria-setsize={size}
-      aria-selected={isCurrent}
-      aria-current={isCurrent ? 'true' : 'false'}
-      className="row"
-      data-key={item.key}
-      data-story={getStoryId(item)}
-      data-status={worst.status}
-      data-viewed={isViewed ? '' : undefined}
-      data-rejected={isRejected ? '' : undefined}
-      style={getDepthStyle(depth)}
-      onClick={handleClick}
-    >
-      <Shape status={worst.status} />
-      <span className="title-line">
-        <span className="name">{item.name}</span>
-        <span className="sub">{sub}</span>
-        <A11yBadge item={item} />
-      </span>
-    </div>
-  );
-});
+export const StoryRow = memo(
+  ({ lineId, isTabbable, level, position, size, item, depth, isCurrent, isViewed, isRejected, sub }: StoryRowProps) => {
+    const worst = getWorst(getModel(), item);
+    const handleClick = (): void => selectFromList(item.key);
+    return (
+      <div
+        role="treeitem"
+        data-line={lineId}
+        tabIndex={isTabbable ? 0 : -1}
+        aria-level={level}
+        aria-posinset={position}
+        aria-setsize={size}
+        aria-selected={isCurrent}
+        aria-current={isCurrent ? 'true' : 'false'}
+        className="row"
+        data-key={item.key}
+        data-story={getStoryId(item)}
+        data-status={worst.status}
+        data-viewed={isViewed ? '' : undefined}
+        data-rejected={isRejected ? '' : undefined}
+        style={getDepthStyle(depth)}
+        onClick={handleClick}
+      >
+        <Shape status={worst.status} />
+        <span className="title-line">
+          <span className="name">{item.name}</span>
+          <span className="sub">{sub}</span>
+          <A11yBadge item={item} />
+        </span>
+      </div>
+    );
+  },
+);
 
 type GroupRowProps = LinePlace & {
   path: string;
@@ -81,28 +83,30 @@ type GroupRowProps = LinePlace & {
 };
 
 /** A folder or a component: it opens and closes, and says how many stories are in it. */
-export const GroupRow = memo(({ lineId, isTabbable, level, position, size, path, name, depth, isComponent, count, isExpanded }: GroupRowProps) => {
-  const handleClick = (): void => toggleGroup(path);
-  return (
-    <div
-      role="treeitem"
-      data-line={lineId}
-      tabIndex={isTabbable ? 0 : -1}
-      aria-level={level}
-      aria-posinset={position}
-      aria-setsize={size}
-      aria-expanded={isExpanded}
-      className={`group-title group-toggle ${isComponent ? 'tree-component' : 'tree-folder'}`}
-      data-title={path}
-      style={getDepthStyle(depth)}
-      onClick={handleClick}
-    >
-      <span className="chevron" aria-hidden="true" />
-      <span className="tree-icon" aria-hidden="true">
-        {isComponent ? <ComponentIcon /> : <FolderIcon />}
-      </span>
-      <span className="group-name">{name}</span>
-      <span className="group-count">{formatNumber(count)}</span>
-    </div>
-  );
-});
+export const GroupRow = memo(
+  ({ lineId, isTabbable, level, position, size, path, name, depth, isComponent, count, isExpanded }: GroupRowProps) => {
+    const handleClick = (): void => toggleGroup(path);
+    return (
+      <div
+        role="treeitem"
+        data-line={lineId}
+        tabIndex={isTabbable ? 0 : -1}
+        aria-level={level}
+        aria-posinset={position}
+        aria-setsize={size}
+        aria-expanded={isExpanded}
+        className={`group-title group-toggle ${isComponent ? 'tree-component' : 'tree-folder'}`}
+        data-title={path}
+        style={getDepthStyle(depth)}
+        onClick={handleClick}
+      >
+        <span className="chevron" aria-hidden="true" />
+        <span className="tree-icon" aria-hidden="true">
+          {isComponent ? <ComponentIcon /> : <FolderIcon />}
+        </span>
+        <span className="group-name">{name}</span>
+        <span className="group-count">{formatNumber(count)}</span>
+      </div>
+    );
+  },
+);

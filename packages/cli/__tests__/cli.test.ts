@@ -15,8 +15,7 @@ describe('storydiff CLI', () => {
   const repo = path.join(tmp, 'repo');
   const app = path.join(repo, 'apps', 'web'); // a package inside the repo, like a monorepo
   const git = gitIn(repo);
-  const cli = (...args: string[]): Result =>
-    script('cli.ts', [...args, '--build-command', 'node build.ts', '--no-open'], app);
+  const cli = (...args: string[]): Result => script('cli.ts', [...args, '--build-command', 'node build.ts', '--no-open'], app);
   const SUMMARY = '5 changed · 2 added · 2 removed · 5 unchanged';
 
   before(() => {
@@ -91,10 +90,15 @@ describe('npm package', () => {
       const built = fs.readFileSync(path.join(root, 'dist', 'cli.js'), 'utf8');
       assert.ok(built.startsWith('#!/usr/bin/env node'));
       assert.ok(built.includes('./lib.js') && !built.includes('./lib.ts'));
-      for (const asset of ['report.html', 'viewer.css', 'viewer.js']) assert.ok(fs.existsSync(path.join(root, 'dist', 'viewer', asset)), asset);
+      for (const asset of ['report.html', 'viewer.css', 'viewer.js'])
+        assert.ok(fs.existsSync(path.join(root, 'dist', 'viewer', asset)), asset);
       assert.ok(fs.existsSync(path.join(root, 'dist', 'review.js')), 'review.js');
       // The React Native capture, compiled from the action's sources (tsconfig.native.json).
-      for (const shared of ['actions/react-native/scripts/capture.js', 'packages/native-core/scripts/simulators.js', 'packages/native-core/scripts/lib.js']) {
+      for (const shared of [
+        'actions/react-native/scripts/capture.js',
+        'packages/native-core/scripts/simulators.js',
+        'packages/native-core/scripts/lib.js',
+      ]) {
         assert.ok(fs.existsSync(path.join(root, 'dist', 'native', shared)), shared);
       }
       assert.match(ok(run(process.execPath, [path.join(root, 'dist', 'cli.js'), '--help'], root)).stdout, /Usage: storydiff/);

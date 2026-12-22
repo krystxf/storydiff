@@ -16,7 +16,7 @@ export const ShortcutsSheet = () => {
       <Dialog.Content className="palette shortcuts-sheet" id="shortcuts" aria-describedby={undefined}>
         <Dialog.Title className="px-7 pt-6 pb-1 text-[22px] font-medium">Keyboard shortcuts</Dialog.Title>
         {/* NOTE: a tab stop, so that the keys scroll the sheet when it is taller than the window. */}
-        <div className="min-h-0 flex-1 overflow-y-auto px-7 pb-6 [scrollbar-width:thin]" tabIndex={0}>
+        <div className="min-h-0 flex-1 [scrollbar-width:thin] overflow-y-auto px-7 pb-6" tabIndex={0}>
           {sheet.map(({ group, ids }) => (
             <section key={group}>
               <h3 className="pt-3 pb-1.5 text-[13px] font-semibold text-primary">{group}</h3>

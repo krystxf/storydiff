@@ -26,7 +26,13 @@ import readline from 'node:readline';
 import { spawn, execFileSync } from 'node:child_process';
 import { ensureDir, parseArgs, splitArgs } from '../../../packages/native-core/scripts/lib.ts';
 import {
-  checkManifest, clearOutputs, findStoryImport, parseThemes, progress, shellQuote as quote, stringArg,
+  checkManifest,
+  clearOutputs,
+  findStoryImport,
+  parseThemes,
+  progress,
+  shellQuote as quote,
+  stringArg,
 } from '../../../packages/native-core/scripts/capture-common.ts';
 import { adbExecutable, androidSdk } from '../../../packages/native-core/scripts/android.ts';
 
@@ -87,12 +93,15 @@ const SKIP_DIRS = new Set(['build', 'node_modules', 'Pods']);
 
 const storyFile = findStoryImport(appDir, '.kt', IMPORT_RE, SKIP_DIRS);
 if (!storyFile) {
-  console.log(`No Storydiff stories in this commit (no *.kt under ${path.relative(process.cwd(), appDir) || '.'} imports dev.storydiff); recording none.`);
+  console.log(
+    `No Storydiff stories in this commit (no *.kt under ${path.relative(process.cwd(), appDir) || '.'} imports dev.storydiff); recording none.`,
+  );
   fs.writeFileSync(manifestPath, '[]');
   process.exit(0);
 }
 const gradlew = path.join(appDir, process.platform === 'win32' ? 'gradlew.bat' : 'gradlew');
-if (!fs.existsSync(gradlew)) fail(`No Gradle wrapper (gradlew) in ${appDir} at this commit: set working-directory to the folder that has it.`);
+if (!fs.existsSync(gradlew))
+  fail(`No Gradle wrapper (gradlew) in ${appDir} at this commit: set working-directory to the folder that has it.`);
 
 // ---- Helpers ----
 
@@ -107,7 +116,14 @@ const adbBuffer = (...a: string[]): Buffer => execFileSync(adbPath, a, { maxBuff
  * Run a command with its output in `logFile` and a summary on the console: `onLine` decides
  * which lines to echo. Resolves to the exit code.
  */
-async function run(command: string, argv: string[], cwd: string, logFile: string, onLine: (line: string) => void, what: string): Promise<number> {
+async function run(
+  command: string,
+  argv: string[],
+  cwd: string,
+  logFile: string,
+  onLine: (line: string) => void,
+  what: string,
+): Promise<number> {
   const log = fs.createWriteStream(logFile);
   const child = spawn(command, argv, { cwd, env: process.env, stdio: ['ignore', 'pipe', 'pipe'] });
   let lineCount = 0;
@@ -115,7 +131,12 @@ async function run(command: string, argv: string[], cwd: string, logFile: string
     stream.on('data', (chunk: Buffer) => log.write(chunk));
     readline.createInterface({ input: stream, crlfDelay: Infinity }).on('line', (raw) => {
       lineCount++;
-      onLine(raw.replace(/\x1b\[[0-9;]*m/g, '').replace(/\r$/, '').trimEnd());
+      onLine(
+        raw
+          .replace(/\x1b\[[0-9;]*m/g, '')
+          .replace(/\r$/, '')
+          .trimEnd(),
+      );
     });
   }
   const heartbeat = setInterval(() => {
@@ -159,26 +180,33 @@ console.log(`  full output: ${gradleLog}`);
 
 const gradleErrors = new Set<string>();
 let inWhatWentWrong = false;
-const gradleCode = await run(gradlew, gradleArgs, appDir, gradleLog, (line) => {
-  if (inWhatWentWrong) {
-    if (line.startsWith('* ') || !line) {
-      inWhatWentWrong = false;
-    } else {
-      return say(`  ${line}`);
+const gradleCode = await run(
+  gradlew,
+  gradleArgs,
+  appDir,
+  gradleLog,
+  (line) => {
+    if (inWhatWentWrong) {
+      if (line.startsWith('* ') || !line) {
+        inWhatWentWrong = false;
+      } else {
+        return say(`  ${line}`);
+      }
     }
-  }
-  if (line === '* What went wrong:') {
-    inWhatWentWrong = true;
-    return say(line);
-  }
-  if (/^e: |^error: |FAILED$/.test(line)) {
-    if (!gradleErrors.has(line) && gradleErrors.size < MAX_ERROR_LINES) say(`✗ ${line}`);
-    gradleErrors.add(line);
-    return;
-  }
-  if (/^BUILD (SUCCESSFUL|FAILED)/.test(line)) return say(line);
-  if (/^> Task :.*:compile.*Kotlin/.test(line) && !line.includes('NO-SOURCE')) say(line.replace(/ (UP-TO-DATE|FROM-CACHE)$/, ' ($1)'));
-}, 'building');
+    if (line === '* What went wrong:') {
+      inWhatWentWrong = true;
+      return say(line);
+    }
+    if (/^e: |^error: |FAILED$/.test(line)) {
+      if (!gradleErrors.has(line) && gradleErrors.size < MAX_ERROR_LINES) say(`✗ ${line}`);
+      gradleErrors.add(line);
+      return;
+    }
+    if (/^BUILD (SUCCESSFUL|FAILED)/.test(line)) return say(line);
+    if (/^> Task :.*:compile.*Kotlin/.test(line) && !line.includes('NO-SOURCE')) say(line.replace(/ (UP-TO-DATE|FROM-CACHE)$/, ' ($1)'));
+  },
+  'building',
+);
 if (gradleCode !== 0) failWithLog(`Gradle failed (exit code ${gradleCode}).`, gradleLog);
 
 // ---- Find the APKs ----
@@ -188,7 +216,10 @@ const variantPath = variant.replace(/([A-Z])/g, '/$1').toLowerCase();
 const apkRoot = path.join(appDir, ...module.split(':'), 'build', 'outputs', 'apk');
 const apksIn = (dir: string): string[] => {
   try {
-    return fs.readdirSync(dir).filter((f) => f.endsWith('.apk')).map((f) => path.join(dir, f));
+    return fs
+      .readdirSync(dir)
+      .filter((f) => f.endsWith('.apk'))
+      .map((f) => path.join(dir, f));
   } catch {
     return [];
   }
@@ -196,19 +227,28 @@ const apksIn = (dir: string): string[] => {
 const appApks = apksIn(path.join(apkRoot, variantPath));
 const testApks = apksIn(path.join(apkRoot, 'androidTest', variantPath));
 if (testApks.length !== 1) {
-  fail(`Expected one test APK in ${path.join(apkRoot, 'androidTest', variantPath)}, found ${testApks.length ? testApks.map((f) => path.basename(f)).join(', ') : 'none'}. Check the module and variant inputs.`);
+  fail(
+    `Expected one test APK in ${path.join(apkRoot, 'androidTest', variantPath)}, found ${testApks.length ? testApks.map((f) => path.basename(f)).join(', ') : 'none'}. Check the module and variant inputs.`,
+  );
 }
 // A library module's test APK instruments itself: there's no app APK.
-if (appApks.length > 1) fail(`Found several APKs in ${path.join(apkRoot, variantPath)} (${appApks.map((f) => path.basename(f)).join(', ')}); ABI or density splits aren't supported.`);
+if (appApks.length > 1)
+  fail(
+    `Found several APKs in ${path.join(apkRoot, variantPath)} (${appApks.map((f) => path.basename(f)).join(', ')}); ABI or density splits aren't supported.`,
+  );
 
 /** The package name of an APK, from aapt2 in the newest build-tools. */
 function packageName(apk: string): string {
   const buildTools = sdk ? path.join(sdk, 'build-tools') : '';
-  const versions = buildTools && fs.existsSync(buildTools)
-    ? fs.readdirSync(buildTools).filter((v) => fs.existsSync(path.join(buildTools, v, 'aapt2')))
-      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
-    : [];
-  if (!versions.length) fail(`No aapt2 in ${buildTools || '$ANDROID_HOME/build-tools'}: set ANDROID_HOME to an Android SDK with build-tools.`);
+  const versions =
+    buildTools && fs.existsSync(buildTools)
+      ? fs
+          .readdirSync(buildTools)
+          .filter((v) => fs.existsSync(path.join(buildTools, v, 'aapt2')))
+          .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+      : [];
+  if (!versions.length)
+    fail(`No aapt2 in ${buildTools || '$ANDROID_HOME/build-tools'}: set ANDROID_HOME to an Android SDK with build-tools.`);
   return execFileSync(path.join(buildTools, versions.at(-1)!, 'aapt2'), ['dump', 'packagename', apk], { encoding: 'utf8' }).trim();
 }
 const testPackage = packageName(testApks[0]);
@@ -237,14 +277,21 @@ const instrumentation = adb('shell', 'pm', 'list', 'instrumentation')
   .split('\n')
   .map((l) => l.trim().match(/^instrumentation:([^/\s]+)\/(\S+) \(target=([^)]+)\)$/))
   .find((m) => m?.[1] === testPackage);
-if (!instrumentation) fail(`${testPackage} has no instrumentation after installing it. Set testInstrumentationRunner in the module's defaultConfig.`);
+if (!instrumentation)
+  fail(`${testPackage} has no instrumentation after installing it. Set testInstrumentationRunner in the module's defaultConfig.`);
 const [, , runner, targetPackage] = instrumentation;
 
 const instrumentArgs = [
-  'am', 'instrument', '-w',
+  'am',
+  'instrument',
+  '-w',
   ...(test ? ['-e', 'class', test] : []),
-  '-e', 'storydiffThemes', themes.join(','),
-  '-e', 'storydiffIgnoreStoryNames', ignoreStoryNames,
+  '-e',
+  'storydiffThemes',
+  themes.join(','),
+  '-e',
+  'storydiffIgnoreStoryNames',
+  ignoreStoryNames,
   `${testPackage}/${runner}`,
 ];
 // adb shell joins its arguments and the device's shell splits them again: quote each one.
@@ -258,23 +305,30 @@ say(`Running: adb shell ${instrumentArgs.map(quote).join(' ')}`);
 say(`  full output: ${instrumentLog}`);
 let instrumentOk = false;
 let inFailure = false;
-const instrumentCode = await run(adbPath, ['shell', deviceCommand], appDir, instrumentLog, (line) => {
-  if (/^OK \(\d+ tests?\)/.test(line)) {
-    instrumentOk = true;
-    return say(line);
-  }
-  if (/^(FAILURES!!!|Tests run: |INSTRUMENTATION_(RESULT|FAILED|ABORTED)|Process crashed)/.test(line)) return say(line);
-  if (/^\d+\) /.test(line) || /^Error in /.test(line)) {
-    inFailure = true;
-    return say(line);
-  }
-  if (inFailure) {
-    if (/^\s+at /.test(line) || !line) return;
-    if (/^\S.*(Error|Exception)|^  \S/.test(line)) return say(`  ${line}`);
-    inFailure = false;
-  }
-  if (/^Storydiff: /.test(line)) say(line);
-}, 'running the test');
+const instrumentCode = await run(
+  adbPath,
+  ['shell', deviceCommand],
+  appDir,
+  instrumentLog,
+  (line) => {
+    if (/^OK \(\d+ tests?\)/.test(line)) {
+      instrumentOk = true;
+      return say(line);
+    }
+    if (/^(FAILURES!!!|Tests run: |INSTRUMENTATION_(RESULT|FAILED|ABORTED)|Process crashed)/.test(line)) return say(line);
+    if (/^\d+\) /.test(line) || /^Error in /.test(line)) {
+      inFailure = true;
+      return say(line);
+    }
+    if (inFailure) {
+      if (/^\s+at /.test(line) || !line) return;
+      if (/^\S.*(Error|Exception)|^  \S/.test(line)) return say(`  ${line}`);
+      inFailure = false;
+    }
+    if (/^Storydiff: /.test(line)) say(line);
+  },
+  'running the test',
+);
 try {
   fs.writeFileSync(logcatFile, adbBuffer('logcat', '-d'));
 } catch {
@@ -285,11 +339,16 @@ try {
 
 let files: string[] = [];
 try {
-  files = adb('shell', 'run-as', targetPackage, 'ls', DEVICE_DIR).split('\n').map((l) => l.trim()).filter(Boolean)
+  files = adb('shell', 'run-as', targetPackage, 'ls', DEVICE_DIR)
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
     .filter((f) => f === 'manifest.json' || f.endsWith('.png'));
 } catch (e) {
   const reason = ((e as { stdout?: string; stderr?: string }).stdout || (e as { stderr?: string }).stderr || '').trim();
-  console.error(`Couldn't list ${DEVICE_DIR} of ${targetPackage}${reason ? ` (${reason})` : ''}. run-as needs a debuggable variant, like debug.`);
+  console.error(
+    `Couldn't list ${DEVICE_DIR} of ${targetPackage}${reason ? ` (${reason})` : ''}. run-as needs a debuggable variant, like debug.`,
+  );
 }
 for (const f of files) {
   if (!/^[\w.-]+$/.test(f)) continue;
@@ -300,16 +359,21 @@ for (const f of files) {
 
 const problems: string[] = [];
 if (instrumentCode !== 0 || !instrumentOk) {
-  problems.push(`The instrumented test failed${instrumentCode !== 0 ? ` (adb exit code ${instrumentCode})` : ''}. See ${instrumentLog} and ${logcatFile}.`);
+  problems.push(
+    `The instrumented test failed${instrumentCode !== 0 ? ` (adb exit code ${instrumentCode})` : ''}. See ${instrumentLog} and ${logcatFile}.`,
+  );
 }
 
-checkManifest({
-  outDir,
-  platform,
-  themes,
-  missingHint: `. Check that ${test || `the ${module} module's instrumented tests`} include a test that calls StoryCapture.run().`,
-  noStoriesWarning: `The test found no stories, although ${path.relative(appDir, storyFile)} imports dev.storydiff. Add the collections to the StoryCatalog.`,
-}, problems);
+checkManifest(
+  {
+    outDir,
+    platform,
+    themes,
+    missingHint: `. Check that ${test || `the ${module} module's instrumented tests`} include a test that calls StoryCapture.run().`,
+    noStoriesWarning: `The test found no stories, although ${path.relative(appDir, storyFile)} imports dev.storydiff. Add the collections to the StoryCatalog.`,
+  },
+  problems,
+);
 
 if (problems.length) {
   for (const p of problems) console.error(`✗ ${p}`);

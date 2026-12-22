@@ -48,7 +48,17 @@ export const BASE: FixtureStory[] = [
   { id: 'button--all-variants', title: 'UI/Button', name: 'All Variants', width: 400, height: 40, color: '#ff0000' },
   { id: 'card--default', title: 'UI/Card', name: 'Default', width: 300, height: 100, color: '#00aa00' },
   { id: 'badge--tiny', title: 'UI/Badge', name: 'Tiny', width: 100, height: 20, color: '#ffcc00' },
-  { id: 'switch--on', title: 'UI/Switch', name: 'On', width: 64, height: 32, color: '#2222ff', darkColor: '#111111', page: '#f0f0f0', darkPage: '#202020' },
+  {
+    id: 'switch--on',
+    title: 'UI/Switch',
+    name: 'On',
+    width: 64,
+    height: 32,
+    color: '#2222ff',
+    darkColor: '#111111',
+    page: '#f0f0f0',
+    darkPage: '#202020',
+  },
   { id: 'legacy--old', title: 'UI/Legacy', name: 'Old', width: 80, height: 80, color: '#aa00aa', a11y: 'img' },
 ];
 // …and what the pull request does to them.
@@ -98,14 +108,28 @@ export function buildStorybook(dir: string, stories: FixtureStory[]): void {
  * `work`, capture both in light and dark, and diff them into `out` (report.json and the images).
  */
 export function captureAndDiff(work: string, out: string): void {
-  for (const [side, stories] of [['base', BASE], ['head', HEAD]] as const) {
+  for (const [side, stories] of [
+    ['base', BASE],
+    ['head', HEAD],
+  ] as const) {
     buildStorybook(path.join(work, side), stories);
-    ok(script('capture.ts', ['--static', path.join(work, side, 'storybook-static'), '--out', path.join(work, `shots-${side}`), '--themes', 'light,dark'], work));
+    ok(
+      script(
+        'capture.ts',
+        ['--static', path.join(work, side, 'storybook-static'), '--out', path.join(work, `shots-${side}`), '--themes', 'light,dark'],
+        work,
+      ),
+    );
   }
   ok(script('diff.ts', ['--base', path.join(work, 'shots-base'), '--head', path.join(work, 'shots-head'), '--out', out], work));
 }
 /** The pull request the HTML report is made for, as the action passes it. */
-export const PR_ENV: NodeJS.ProcessEnv = { GITHUB_REPOSITORY: 'acme/app', PR_NUMBER: '7', HEAD_SHA: 'abcdef1234567890', GITHUB_STEP_SUMMARY: '' };
+export const PR_ENV: NodeJS.ProcessEnv = {
+  GITHUB_REPOSITORY: 'acme/app',
+  PR_NUMBER: '7',
+  HEAD_SHA: 'abcdef1234567890',
+  GITHUB_STEP_SUMMARY: '',
+};
 
 /** A git command in `repo`, as a test user that never signs. */
 export const gitIn =
@@ -166,7 +190,14 @@ export function reviewSession(tmp: string) {
   const app = path.join(repo, 'apps', 'web');
   const isolated = path.join(tmp, 'review-tmp'); // the CLI's os.tmpdir(), so the real approvals are never touched
   const git = gitIn(repo);
-  const cliArgs = (...args: string[]): string[] => [path.join(root, 'src', 'cli.ts'), 'HEAD', ...args, '--build-command', 'node build.ts', '--no-open'];
+  const cliArgs = (...args: string[]): string[] => [
+    path.join(root, 'src', 'cli.ts'),
+    'HEAD',
+    ...args,
+    '--build-command',
+    'node build.ts',
+    '--no-open',
+  ];
   const env = (): NodeJS.ProcessEnv => ({ ...process.env, NODE_OPTIONS: '--disable-warning=ExperimentalWarning', TMPDIR: isolated });
   const sync = (...args: string[]): Result => {
     const r = spawnSync(process.execPath, cliArgs(...args), { cwd: app, encoding: 'utf8', env: env() });
@@ -193,7 +224,12 @@ export function reviewSession(tmp: string) {
     }
     return { child, url, exited, out: () => stdout, err: () => stderr, running: () => code === undefined };
   }
-  const post = (url: string, route: string, headers: Record<string, string>, body: unknown = {}): Promise<{ status: number; body: string }> =>
+  const post = (
+    url: string,
+    route: string,
+    headers: Record<string, string>,
+    body: unknown = {},
+  ): Promise<{ status: number; body: string }> =>
     new Promise((resolve, reject) => {
       const u = new URL(route, url);
       const req = http.request(
@@ -221,12 +257,18 @@ export function reviewSession(tmp: string) {
     page.waitForFunction((k) => decodeURIComponent(location.hash.slice(1)).split(':')[0] !== k, key);
   /** The story title as the CLI prints it: "UI/Button › Primary", where the page shows "UI / Button › Primary". */
   const asPrinted = (title: string): string => title.replace(/ \/ /g, '/');
-  const progress = (t: string): Promise<unknown> => page.waitForFunction((want) => document.querySelector('#progress-text')?.textContent === want, t);
+  const progress = (t: string): Promise<unknown> =>
+    page.waitForFunction((want) => document.querySelector('#progress-text')?.textContent === want, t);
   /** Open the review page on a capture. (The page reads the link once, when it loads.) */
   const openAt = async (url: string, key: string): Promise<void> => {
     await page.goto('about:blank');
     await page.goto(`${url}#${key}`);
-    await page.waitForFunction((k) => decodeURIComponent(location.hash.slice(1)).split(':')[0] === k && document.querySelector('#progress-text')?.textContent?.includes('decided'), key);
+    await page.waitForFunction(
+      (k) =>
+        decodeURIComponent(location.hash.slice(1)).split(':')[0] === k &&
+        document.querySelector('#progress-text')?.textContent?.includes('decided'),
+      key,
+    );
   };
 
   /** The repository, and a browser with one page. */

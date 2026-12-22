@@ -18,7 +18,9 @@ const handleEscape = (target: EventTarget | null): void => {
 
 /** Space held over a rendered story lets the pointer drag it (the frames take the pointer otherwise). */
 const isSpaceForStage = (event: KeyboardEvent): boolean =>
-  event.key === ' ' && viewport.isRendered() && !(event.target instanceof Element && event.target.closest('button, a, [role="slider"], [role="treeitem"]'));
+  event.key === ' ' &&
+  viewport.isRendered() &&
+  !(event.target instanceof Element && event.target.closest('button, a, [role="slider"], [role="treeitem"]'));
 
 export const useShortcuts = (): void => {
   useEffect(() => {
@@ -38,7 +40,16 @@ export const useShortcuts = (): void => {
         if (state.isPaletteOpen || !isOverlayOpen(state)) SHORTCUT_ACTIONS.palette();
         return;
       }
-      if (isReviewOver(state) || wasOverlayOpen || isOverlayOpen(state) || event.metaKey || event.ctrlKey || event.altKey || isKeyConsumed(event)) return;
+      if (
+        isReviewOver(state) ||
+        wasOverlayOpen ||
+        isOverlayOpen(state) ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        isKeyConsumed(event)
+      )
+        return;
       if (event.key === 'Escape') {
         handleEscape(event.target);
         return;

@@ -24,12 +24,28 @@ describe('storydiff --review', () => {
 
   it('prints one JSON object on stdout with --json, for a plain run and a review with a rejection', async () => {
     interface Json {
-      version: number; base: string; report: string; reportJson: string; totals: Record<string, number>;
+      version: number;
+      base: string;
+      report: string;
+      reportJson: string;
+      totals: Record<string, number>;
       changes: { key: string; title: string; name: string; theme: string; status: string; images: Record<string, string | undefined> }[];
-      a11y?: { stories: number; violations: number; new: number; issues: { key: string; rule: string; isNew: boolean; targets: string[]; helpUrl: string }[] };
+      a11y?: {
+        stories: number;
+        violations: number;
+        new: number;
+        issues: { key: string; rule: string; isNew: boolean; targets: string[]; helpUrl: string }[];
+      };
       review: {
-        result: string; approved: string[]; rejected: { key: string; title: string; name: string; theme: string; reason: string }[]; notReviewed: string[];
-        stories: { approved: string[]; rejected: { id: string; title: string; name: string; themes: string[]; reason: string }[]; notReviewed: string[] };
+        result: string;
+        approved: string[];
+        rejected: { key: string; title: string; name: string; theme: string; reason: string }[];
+        notReviewed: string[];
+        stories: {
+          approved: string[];
+          rejected: { id: string; title: string; name: string; themes: string[]; reason: string }[];
+          notReviewed: string[];
+        };
         storyCounts: { total: number; approved: number; rejected: number; notReviewed: number };
       };
     }
@@ -47,10 +63,19 @@ describe('storydiff --review', () => {
       assert.ok(c.key && c.title && c.name && c.theme && c.status);
       for (const f of Object.values(c.images)) if (f) assert.ok(path.isAbsolute(f) && fs.existsSync(f), f);
     }
-    assert.ok(j.a11y && j.a11y.issues.length > 0 && j.a11y.issues.some((i) => i.isNew) && j.a11y.issues.every((i) => i.rule && i.helpUrl && i.targets.length));
+    assert.ok(
+      j.a11y &&
+        j.a11y.issues.length > 0 &&
+        j.a11y.issues.some((i) => i.isNew) &&
+        j.a11y.issues.every((i) => i.rule && i.helpUrl && i.targets.length),
+    );
     assert.deepEqual(j.review, {
-      result: 'not-run', approved: [], rejected: [], notReviewed: [],
-      stories: { approved: [], rejected: [], notReviewed: [] }, storyCounts: { total: 0, approved: 0, rejected: 0, notReviewed: 0 },
+      result: 'not-run',
+      approved: [],
+      rejected: [],
+      notReviewed: [],
+      stories: { approved: [], rejected: [], notReviewed: [] },
+      storyCounts: { total: 0, approved: 0, rejected: 0, notReviewed: 0 },
     });
     assert.equal(JSON.parse(ok(sync('--json', '--no-a11y')).stdout).a11y, undefined);
 
@@ -76,7 +101,9 @@ describe('storydiff --review', () => {
     assert.deepEqual(r.review.notReviewed, []);
     assert.ok(r.review.rejected.every((x) => r.changes.some((c) => c.key === x.key)));
     // Per story: what the reviewer decided.
-    assert.deepEqual(r.review.stories.rejected, [{ id: 'button--primary', title: 'UI/Button', name: 'Primary', themes: ['dark', 'light'], reason: 'Wrong color.' }]);
+    assert.deepEqual(r.review.stories.rejected, [
+      { id: 'button--primary', title: 'UI/Button', name: 'Primary', themes: ['dark', 'light'], reason: 'Wrong color.' },
+    ]);
     assert.deepEqual([...r.review.stories.approved].sort(), ['card--default', 'legacy--old', 'switch--on', 'tooltip--new']);
     assert.deepEqual(r.review.stories.notReviewed, []);
     assert.deepEqual(r.review.storyCounts, { total: 5, approved: 4, rejected: 1, notReviewed: 0 });
@@ -128,9 +155,18 @@ describe('storydiff --review', () => {
           const faces = [...document.fonts].filter((f) => f.family.replace(/"/g, '') === family);
           return faces.map((f) => f.status).join(',') + (document.fonts.check(`16px "${family}"`) ? ' usable' : '');
         };
-        return { absoluteSheet: css('--fixture-absolute-sheet'), relativeSheet: css('--fixture-relative-sheet'), absoluteFont: await font('Fixture Absolute'), relativeFont: await font('Fixture Relative') };
+        return {
+          absoluteSheet: css('--fixture-absolute-sheet'),
+          relativeSheet: css('--fixture-relative-sheet'),
+          absoluteFont: await font('Fixture Absolute'),
+          relativeFont: await font('Fixture Relative'),
+        };
       });
-      assert.deepEqual(loaded, { absoluteSheet: 'loaded', relativeSheet: 'loaded', absoluteFont: 'loaded usable', relativeFont: 'loaded usable' }, which);
+      assert.deepEqual(
+        loaded,
+        { absoluteSheet: 'loaded', relativeSheet: 'loaded', absoluteFont: 'loaded usable', relativeFont: 'loaded usable' },
+        which,
+      );
     }
 
     // In the stage as a snapshot is: at the recorded size, on the page background of the story's snapshot (a
@@ -141,14 +177,24 @@ describe('storydiff --review', () => {
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
     await openAt(cli.url, 'switch--on__dark');
     await page.waitForSelector('.pane iframe.layer-after.live');
-    const bg = (n: number): Promise<string> => page.evaluate((i) => (document.querySelectorAll('.pane')[i] as HTMLElement).style.getPropertyValue('--story-bg'), n);
-    await page.waitForFunction(() => [...document.querySelectorAll('.pane')].every((p) => (p as HTMLElement).style.getPropertyValue('--story-bg') === 'rgb(32, 32, 32)'));
+    const bg = (n: number): Promise<string> =>
+      page.evaluate((i) => (document.querySelectorAll('.pane')[i] as HTMLElement).style.getPropertyValue('--story-bg'), n);
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll('.pane')].every((p) => (p as HTMLElement).style.getPropertyValue('--story-bg') === 'rgb(32, 32, 32)'),
+    );
     assert.deepEqual([await bg(0), await bg(1)], ['rgb(32, 32, 32)', 'rgb(32, 32, 32)']);
-    assert.deepEqual(await page.locator('iframe.layer-after.live').evaluate((f) => [(f as HTMLElement).style.width, (f as HTMLElement).style.height]), [`${PAGE_WIDTH / SCALE}px`, '32px']); // the root spans the page
+    assert.deepEqual(
+      await page.locator('iframe.layer-after.live').evaluate((f) => [(f as HTMLElement).style.width, (f as HTMLElement).style.height]),
+      [`${PAGE_WIDTH / SCALE}px`, '32px'],
+    ); // the root spans the page
     assert.equal(await text('#zoom-value'), 'Fit', 'wider than its pane: it opens at Fit');
     await page.waitForFunction(() => !document.querySelector('iframe.snapshot-probe'));
     assert.equal(await page.locator('iframe.snapshot-probe').count(), 0, 'the hidden copy is gone once read');
-    assert.equal(await page.locator('#stage canvas.layer-diff, #stage canvas.layer-focus, #stage canvas.layer-alt').count(), 0, 'no highlight over a live story');
+    assert.equal(
+      await page.locator('#stage canvas.layer-diff, #stage canvas.layer-focus, #stage canvas.layer-alt').count(),
+      0,
+      'no highlight over a live story',
+    );
     for (const id of ['diff-toggle', 'diff-focus', 'diff-flash']) {
       assert.equal(await page.locator(`#${id}`).getAttribute('aria-disabled'), 'true', id);
       assert.equal(await page.locator(`#${id}`).getAttribute('aria-pressed'), 'false', id);
@@ -157,7 +203,11 @@ describe('storydiff --review', () => {
     await page.keyboard.press('x');
     assert.equal(await page.locator('#stage canvas.layer-diff, #stage canvas.layer-focus').count(), 0);
     await page.locator('#diff-toggle').hover();
-    await page.waitForFunction(() => /off for live stories.*would not line up\. Press L for the snapshots\./.test(document.querySelector('[role="tooltip"]')?.textContent ?? ''));
+    await page.waitForFunction(() =>
+      /off for live stories.*would not line up\. Press L for the snapshots\./.test(
+        document.querySelector('[role="tooltip"]')?.textContent ?? '',
+      ),
+    );
     await page.keyboard.press('3'); // swipe: the new version, and its highlight, from the divider on
     await page.waitForSelector('.divider');
     assert.match(await page.locator('iframe.layer-after.live').evaluate((f) => (f as HTMLElement).style.clipPath), /^inset\(/);
@@ -182,22 +232,38 @@ describe('storydiff --review', () => {
     const root = `http://127.0.0.1:${a.port}`;
     const get = (route: string, host?: string, port = a.port): Promise<{ status: number; type: string }> =>
       new Promise((resolve, reject) => {
-        http.get({ host: '127.0.0.1', port, path: route, headers: host ? { host } : {} }, (res) => {
-          res.resume();
-          resolve({ status: res.statusCode ?? 0, type: String(res.headers['content-type']) });
-        }).on('error', reject);
+        http
+          .get({ host: '127.0.0.1', port, path: route, headers: host ? { host } : {} }, (res) => {
+            res.resume();
+            resolve({ status: res.statusCode ?? 0, type: String(res.headers['content-type']) });
+          })
+          .on('error', reject);
       });
     assert.deepEqual(await get('/iframe.html?id=x&viewMode=story'), { status: 200, type: 'text/html; charset=utf-8' });
     assert.deepEqual(await get('/fonts/fixture.woff2?v=1'), { status: 200, type: 'font/woff2' });
     assert.deepEqual(await get('/styles/absolute.css'), { status: 200, type: 'text/css; charset=utf-8' });
     assert.equal((await get('/index.json', undefined, b.port)).status, 200);
     assert.equal((await get('/iframe.html', 'evil.example')).status, 403);
-    for (const bad of ['/../../package.json', '/%2e%2e/%2e%2e/package.json', '/..%2f..%2fpackage.json', '/fonts/', '/fonts', '/', '/head/iframe.html', '/stories.json/x']) {
+    for (const bad of [
+      '/../../package.json',
+      '/%2e%2e/%2e%2e/package.json',
+      '/..%2f..%2fpackage.json',
+      '/fonts/',
+      '/fonts',
+      '/',
+      '/head/iframe.html',
+      '/stories.json/x',
+    ]) {
       const r = await get(bad);
       assert.ok(r.status === 403 || r.status === 404, `${bad} -> ${r.status}`);
     }
     assert.equal((await fetch(`${root}/iframe.html`, { method: 'POST' })).status, 405);
-    assert.ok(fs.readdirSync(path.join(app, '.storydiff', 'cache')).some((d) => fs.existsSync(path.join(app, '.storydiff', 'cache', d, 'storybook', 'iframe.html'))), 'the base build is kept');
+    assert.ok(
+      fs
+        .readdirSync(path.join(app, '.storydiff', 'cache'))
+        .some((d) => fs.existsSync(path.join(app, '.storydiff', 'cache', d, 'storybook', 'iframe.html'))),
+      'the base build is kept',
+    );
 
     // Live off: the static snapshots again, remembered.
     await page.locator('#live-toggle').click(); // (the key L works too, but the keyboard focus is in the story now)
@@ -238,8 +304,14 @@ describe('storydiff --review', () => {
     await page.locator('#submit-yes').click();
     assert.equal(await cli.exited, 1);
     const err = cli.err();
-    assert.match(err, /storydiff: review submitted: 4 of 5 stories decided \(3 approved, 1 rejected, 1 not reviewed\)\n\nRejected:\n  ✗ UI\/Button › Primary \(dark, light\)\n      The icon is cut off on the right\.\n\nNot reviewed:\n  \? UI\/Card › Default \(dark, light\)\n\nApproved:\n(  ✓ .+\n){2}  ✓ .+\n\n/);
-    assert.match(err, /\n\nFix the rejected stories, then run again to finish the review: 1 story was not reviewed\. Approved stories stay approved; rejected and unreviewed ones are asked again\.\n$/);
+    assert.match(
+      err,
+      /storydiff: review submitted: 4 of 5 stories decided \(3 approved, 1 rejected, 1 not reviewed\)\n\nRejected:\n  ✗ UI\/Button › Primary \(dark, light\)\n      The icon is cut off on the right\.\n\nNot reviewed:\n  \? UI\/Card › Default \(dark, light\)\n\nApproved:\n(  ✓ .+\n){2}  ✓ .+\n\n/,
+    );
+    assert.match(
+      err,
+      /\n\nFix the rejected stories, then run again to finish the review: 1 story was not reviewed\. Approved stories stay approved; rejected and unreviewed ones are asked again\.\n$/,
+    );
     await page.waitForSelector('#review-end');
     assert.equal(await text('#review-end-result'), 'Review submitted: 3 approved, 1 rejected, 1 not reviewed');
     console.log(`--- submitted review (stderr) ---\n${err}`);
@@ -259,7 +331,9 @@ describe('storydiff --review', () => {
     assert.match(err, /storydiff: review submitted: 1 of 5 stories decided \(1 approved, 0 rejected, 4 not reviewed\)\n/);
     assert.ok(!err.includes('Fix the rejected'), err);
     assert.match(err, /\n\n4 stories were not reviewed\. Run again to finish: approved stories stay approved\.\n$/);
-    const r = JSON.parse(cli.out()) as { review: { result: string; notReviewed: string[]; stories: { approved: string[]; notReviewed: string[] }; storyCounts: object } };
+    const r = JSON.parse(cli.out()) as {
+      review: { result: string; notReviewed: string[]; stories: { approved: string[]; notReviewed: string[] }; storyCounts: object };
+    };
     assert.equal(r.review.result, 'incomplete');
     assert.equal(r.review.notReviewed.length, 7, 'per capture');
     assert.deepEqual(r.review.stories.approved, ['button--primary']);
@@ -274,7 +348,9 @@ describe('storydiff --review', () => {
     const url = cli.url;
     const html = await (await fetch(url)).text();
     const token = html.match(/"review":\{"api":"\/api","token":"([0-9a-f]+)"\}/)![1];
-    const looks = (JSON.parse(html.match(/<script type="application\/json" id="report-data">(.*?)<\/script>/s)![1]) as { items: { look?: string }[] }).items
+    const looks = (
+      JSON.parse(html.match(/<script type="application\/json" id="report-data">(.*?)<\/script>/s)![1]) as { items: { look?: string }[] }
+    ).items
       .map((i) => i.look)
       .filter((l): l is string => !!l);
     const decide = { look: looks[0], decision: 'approved' };
@@ -287,20 +363,38 @@ describe('storydiff --review', () => {
     assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token, origin: 'http://evil.example' }, decide)).status, 403);
     assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token }, { look: 'nope', decision: 'approved' })).status, 400);
     assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token }, { look: looks[0], decision: 'maybe' })).status, 400);
-    assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token }, { looks: [looks[0], 'nope'], decision: 'approved' })).status, 400, 'all or nothing');
+    assert.equal(
+      (await post(url, '/api/decide', { 'x-storydiff-token': token }, { looks: [looks[0], 'nope'], decision: 'approved' })).status,
+      400,
+      'all or nothing',
+    );
     assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token }, { looks: [], decision: 'approved' })).status, 400);
     assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token }, { looks: looks[0], decision: 'approved' })).status, 400);
     assert.equal((await post(url, '/api/reject', { 'x-storydiff-token': token })).status, 404);
     const foreign = await new Promise<number>((resolve, reject) => {
-      http.get({ host: '127.0.0.1', port: new URL(url).port, path: '/api/state', headers: { host: 'evil.example' } }, (res) => resolve(res.statusCode ?? 0)).on('error', reject);
+      http
+        .get({ host: '127.0.0.1', port: new URL(url).port, path: '/api/state', headers: { host: 'evil.example' } }, (res) =>
+          resolve(res.statusCode ?? 0),
+        )
+        .on('error', reject);
     });
     assert.equal(foreign, 403);
-    const state = (await (await fetch(`${url}api/state`)).json()) as { approved: string[]; rejected: object; total: number; remaining: number };
+    const state = (await (await fetch(`${url}api/state`)).json()) as {
+      approved: string[];
+      rejected: object;
+      total: number;
+      remaining: number;
+    };
     assert.deepEqual([state.approved.length, state.rejected, state.total, state.remaining], [0, {}, 9, 9]);
     assert.equal(cli.running(), true);
 
     // With the token a decision goes through, and a reason is capped at 2000 characters.
-    const good = await post(url, '/api/decide', { 'x-storydiff-token': token }, { look: looks[0], decision: 'rejected', reason: 'x'.repeat(5000) });
+    const good = await post(
+      url,
+      '/api/decide',
+      { 'x-storydiff-token': token },
+      { look: looks[0], decision: 'rejected', reason: 'x'.repeat(5000) },
+    );
     assert.equal(good.status, 200);
     assert.equal(Object.values((JSON.parse(good.body) as { rejected: Record<string, string> }).rejected)[0].length, 2000);
     cli.child.kill('SIGTERM');

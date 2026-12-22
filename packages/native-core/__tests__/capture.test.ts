@@ -54,7 +54,10 @@ function check(dir: string, problems: string[] = []): { problems: string[]; out:
   const orig = { log: console.log, error: console.error, warn: console.warn };
   console.log = console.error = console.warn = (msg: string) => lines.push(msg);
   try {
-    checkManifest({ outDir: dir, platform: 'android', themes: ['light'], missingHint: ' (hint)', noStoriesWarning: 'no stories!' }, problems);
+    checkManifest(
+      { outDir: dir, platform: 'android', themes: ['light'], missingHint: ' (hint)', noStoriesWarning: 'no stories!' },
+      problems,
+    );
   } finally {
     Object.assign(console, orig);
   }
@@ -77,19 +80,25 @@ test('checkManifest: every kind of problem', () => {
   assert.deepEqual(check(dir).problems, ['manifest.json is not a valid manifest: not a JSON array']);
 
   fs.writeFileSync(path.join(dir, 'manifest.json'), '[]');
-  assert.deepEqual(check(dir), { problems: [], out: 'Captured 0/0 Android screenshots (themes: light), 0 failed -> ' + dir + '\nno stories!' });
+  assert.deepEqual(check(dir), {
+    problems: [],
+    out: 'Captured 0/0 Android screenshots (themes: light), 0 failed -> ' + dir + '\nno stories!',
+  });
   // An earlier problem (e.g. a failed test run) silences the "no stories" warning.
   assert.doesNotMatch(check(dir, ['build failed']).out, /no stories!/);
 
   fs.writeFileSync(path.join(dir, 'ok.png'), '');
-  fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify([
-    { id: 'a', title: 'A', name: 'A', platform: 'android', theme: 'light', file: 'ok.png' },
-    { id: 'a', title: 'A', name: 'A', platform: 'android', theme: 'light', file: 'ok.png' },
-    { id: 'b', title: 'B', name: 'B', platform: 'ios', theme: 'light', file: 'ok.png' },
-    { id: 'c', title: 'C', name: 'C', platform: 'android', theme: 'light', file: '../ok.png' },
-    { id: 'd', title: 'D', name: 'D', platform: 'android', theme: 'light', file: null, error: 'boom' },
-    { id: '', title: 'E', name: 'E', platform: 'android', file: 'ok.png' },
-  ]));
+  fs.writeFileSync(
+    path.join(dir, 'manifest.json'),
+    JSON.stringify([
+      { id: 'a', title: 'A', name: 'A', platform: 'android', theme: 'light', file: 'ok.png' },
+      { id: 'a', title: 'A', name: 'A', platform: 'android', theme: 'light', file: 'ok.png' },
+      { id: 'b', title: 'B', name: 'B', platform: 'ios', theme: 'light', file: 'ok.png' },
+      { id: 'c', title: 'C', name: 'C', platform: 'android', theme: 'light', file: '../ok.png' },
+      { id: 'd', title: 'D', name: 'D', platform: 'android', theme: 'light', file: null, error: 'boom' },
+      { id: '', title: 'E', name: 'E', platform: 'android', file: 'ok.png' },
+    ]),
+  );
   const r = check(dir);
   assert.deepEqual(r.problems, [
     'manifest.json[1]: story id a appears twice for light. Story names must be unique within a title.',
@@ -118,10 +127,16 @@ test('capture-head-and-base.sh: head, then base, then the checkout is restored',
 
   // A fake capture command: records which commit it saw, in --out.
   const fake = path.join(tempDir(), 'capture.sh');
-  fs.writeFileSync(fake, '#!/usr/bin/env bash\nset -eu\nmkdir -p "$3"\necho "$1:$(cat version.txt)" > "$3/seen"\n[ "$(cat version.txt)" != "${FAIL_ON:-}" ]\n');
-  const run = (env: Record<string, string> = {}) => spawnSync('bash', [path.join(SCRIPTS, 'capture-head-and-base.sh'), 'caps', 'bash', fake, 'arg'], {
-    cwd: repo, encoding: 'utf8', env: { PATH: process.env.PATH ?? '', STORYDIFF_BASE_SHA: base, ...env },
-  });
+  fs.writeFileSync(
+    fake,
+    '#!/usr/bin/env bash\nset -eu\nmkdir -p "$3"\necho "$1:$(cat version.txt)" > "$3/seen"\n[ "$(cat version.txt)" != "${FAIL_ON:-}" ]\n',
+  );
+  const run = (env: Record<string, string> = {}) =>
+    spawnSync('bash', [path.join(SCRIPTS, 'capture-head-and-base.sh'), 'caps', 'bash', fake, 'arg'], {
+      cwd: repo,
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH ?? '', STORYDIFF_BASE_SHA: base, ...env },
+    });
 
   let res = run();
   assert.equal(res.status, 0, res.stderr);

@@ -21,8 +21,19 @@ const W = 300;
 const H = 240;
 const device = { name: 'iPhone 17e', os: 'iOS 26.5', udid: '00000000-0000-4000-8000-000000000017', scale: SCALE };
 
-const node = (target: string, rect: NativeA11yNode['rect']): NativeA11yNode => ({ target: [target], html: `<RCTView />`, failureSummary: `${target} fails`, rect });
-const rule = (id: keyof typeof RULES, nodes: NativeA11yNode[]) => ({ id, impact: RULES[id].impact, help: RULES[id].help, helpUrl: RULES[id].helpUrl, nodes });
+const node = (target: string, rect: NativeA11yNode['rect']): NativeA11yNode => ({
+  target: [target],
+  html: `<RCTView />`,
+  failureSummary: `${target} fails`,
+  rect,
+});
+const rule = (id: keyof typeof RULES, nodes: NativeA11yNode[]) => ({
+  id,
+  impact: RULES[id].impact,
+  help: RULES[id].help,
+  helpUrl: RULES[id].helpUrl,
+  nodes,
+});
 const results = (...violations: ReturnType<typeof rule>[]): NativeA11yResults => ({ violations, incomplete: [] });
 
 const CLOSE = node('Story > RCTView > RCTView#close', { x: 30, y: 60, width: 60, height: 60 });
@@ -56,9 +67,22 @@ function report(name: string, base: Shot[], head: Shot[], a11yNote?: string): { 
   const dir = path.join(tmp, name);
   const out = path.join(dir, 'out');
   const capture = JSON.stringify({ platform: 'react-native', device, ...(a11yNote && { a11yNote }) });
-  ok(script('diff.ts', ['--base', captures(path.join(dir, 'base'), base), '--head', captures(path.join(dir, 'head'), head), '--out', out], dir, { STORYDIFF_CAPTURE: capture }));
+  ok(
+    script(
+      'diff.ts',
+      ['--base', captures(path.join(dir, 'base'), base), '--head', captures(path.join(dir, 'head'), head), '--out', out],
+      dir,
+      { STORYDIFF_CAPTURE: capture },
+    ),
+  );
   const html = path.join(out, 'storydiff-report.html');
-  ok(script('html-report.ts', ['--report', path.join(out, 'report.json'), '--out', html], dir, { STORYDIFF_LABEL: 'native', GITHUB_REPOSITORY: '', PR_NUMBER: '' }));
+  ok(
+    script('html-report.ts', ['--report', path.join(out, 'report.json'), '--out', html], dir, {
+      STORYDIFF_LABEL: 'native',
+      GITHUB_REPOSITORY: '',
+      PR_NUMBER: '',
+    }),
+  );
   return { report: JSON.parse(fs.readFileSync(path.join(out, 'report.json'), 'utf8')) as Report, html };
 }
 
@@ -97,14 +121,14 @@ describe('React Native accessibility results in the report', () => {
     assert.equal(item('card--default__light').images, undefined);
   });
 
-  it('keeps each element\'s rectangle for the page, and no note', () => {
+  it("keeps each element's rectangle for the page, and no note", () => {
     const html = fs.readFileSync(checked.html, 'utf8');
     assert.match(html, /"rect":\{"x":120,"y":150,"width":150,"height":45\}/);
     assert.doesNotMatch(html, /"a11yNote"/);
   });
 
   it('says why a run that checked nothing has no results', () => {
-    const note = 'The app did not answer storydiff\'s accessibility probe.';
+    const note = "The app did not answer storydiff's accessibility probe.";
     const unchecked = report('unchecked', [{ id: 'button--primary', color: 0 }], [{ id: 'button--primary', color: 200 }], note);
     assert.equal(unchecked.report.a11yTotals, undefined);
     assert.equal(unchecked.report.a11yNote, note);
@@ -127,7 +151,13 @@ describe('React Native accessibility results in the report', () => {
         return [...document.querySelectorAll('#stage .a11y-box')].map((el) => {
           const r = el.getBoundingClientRect();
           const round = (n: number) => Math.round(n);
-          return { x: round((r.left - img.left) / perPixel), y: round((r.top - img.top) / perPixel), width: round(r.width / perPixel), height: round(r.height / perPixel), active: el.hasAttribute('data-active') };
+          return {
+            x: round((r.left - img.left) / perPixel),
+            y: round((r.top - img.top) / perPixel),
+            width: round(r.width / perPixel),
+            height: round(r.height / perPixel),
+            active: el.hasAttribute('data-active'),
+          };
         });
       }, shot);
 
@@ -156,42 +186,76 @@ describe('React Native accessibility results in the report', () => {
       assert.equal(await page.locator('#stage .a11y-boxes').getAttribute('aria-hidden'), 'true');
     });
 
-    it('lists the issues as for the web, the new one marked, with storydiff\'s rule ids', async () => {
+    it("lists the issues as for the web, the new one marked, with storydiff's rule ids", async () => {
       const rules = page.locator('#a11y-panel .a11y-rule');
-      assert.deepEqual(await rules.evaluateAll((els) => els.map((el) => el.getAttribute('data-rule'))), ['native-touchable-name', 'native-text-contrast']);
+      assert.deepEqual(await rules.evaluateAll((els) => els.map((el) => el.getAttribute('data-rule'))), [
+        'native-touchable-name',
+        'native-text-contrast',
+      ]);
       assert.equal(await page.locator('#a11y-panel .a11y-rule[data-rule="native-text-contrast"] .a11y-new').count(), 1);
       assert.equal(await page.locator('#a11y-panel .a11y-rule[data-rule="native-touchable-name"] .a11y-new').count(), 0);
-      assert.match((await page.locator('#a11y-panel .a11y-rule[data-rule="native-text-contrast"] a').getAttribute('href'))!, /w3\.org\/WAI\/WCAG22\/Understanding\/contrast-minimum/);
-      assert.equal(await page.locator('#a11y-panel .a11y-rule[data-rule="native-text-contrast"] .a11y-target').innerText(), 'Story > RCTView > RCTText "Saved"');
+      assert.match(
+        (await page.locator('#a11y-panel .a11y-rule[data-rule="native-text-contrast"] a').getAttribute('href'))!,
+        /w3\.org\/WAI\/WCAG22\/Understanding\/contrast-minimum/,
+      );
+      assert.equal(
+        await page.locator('#a11y-panel .a11y-rule[data-rule="native-text-contrast"] .a11y-target').innerText(),
+        'Story > RCTView > RCTText "Saved"',
+      );
     });
 
     it('makes the box of the issue pointed at strong, and keeps a clicked one', async () => {
       const caption = page.locator('#a11y-panel .a11y-rule[data-rule="native-text-contrast"] .a11y-node');
       await caption.hover();
-      assert.deepEqual((await boxesOnShot('#stage .layer-after')).filter((b) => b.active), [{ x: 120, y: 150, width: 150, height: 45, active: true }]);
+      assert.deepEqual(
+        (await boxesOnShot('#stage .layer-after')).filter((b) => b.active),
+        [{ x: 120, y: 150, width: 150, height: 45, active: true }],
+      );
       await page.mouse.move(5, 5);
       assert.equal(await page.locator('#stage .a11y-box[data-active]').count(), 0);
       // The keyboard: focusing an issue does what pointing at it does.
       await page.locator('#a11y-panel .a11y-rule[data-rule="native-touchable-name"] .a11y-node summary').focus();
-      assert.deepEqual((await boxesOnShot('#stage .layer-after')).filter((b) => b.active).map((b) => b.x), [30]);
+      assert.deepEqual(
+        (await boxesOnShot('#stage .layer-after')).filter((b) => b.active).map((b) => b.x),
+        [30],
+      );
       await page.locator('#a11y-close').focus();
       await caption.locator('summary').click();
       await page.mouse.move(5, 5);
-      assert.deepEqual((await boxesOnShot('#stage .layer-after')).filter((b) => b.active).map((b) => b.x), [120], 'pinned');
+      assert.deepEqual(
+        (await boxesOnShot('#stage .layer-after')).filter((b) => b.active).map((b) => b.x),
+        [120],
+        'pinned',
+      );
       await caption.locator('summary').click();
     });
 
     it('keeps the boxes on their elements when zoomed and in every compare mode', async () => {
       await page.keyboard.press('+');
       await page.keyboard.press('+');
-      assert.deepEqual((await boxesOnShot('#stage .layer-after')).map((b) => [b.x, b.y, b.width, b.height]), [[30, 60, 60, 60], [120, 150, 150, 45]]);
+      assert.deepEqual(
+        (await boxesOnShot('#stage .layer-after')).map((b) => [b.x, b.y, b.width, b.height]),
+        [
+          [30, 60, 60, 60],
+          [120, 150, 150, 45],
+        ],
+      );
       for (const key of ['2', '3', '4']) {
         await page.keyboard.press(key);
-        assert.deepEqual((await boxesOnShot('#stage .layer-after')).map((b) => [b.x, b.y, b.width, b.height]), [[30, 60, 60, 60], [120, 150, 150, 45]], `mode ${key}`);
+        assert.deepEqual(
+          (await boxesOnShot('#stage .layer-after')).map((b) => [b.x, b.y, b.width, b.height]),
+          [
+            [30, 60, 60, 60],
+            [120, 150, 150, 45],
+          ],
+          `mode ${key}`,
+        );
       }
       // Swipe: the boxes go with the new version, cut at the divider like it.
       await page.keyboard.press('3');
-      const clips = await page.evaluate(() => ['.layer-after', '.a11y-boxes'].map((s) => (document.querySelector(`#stage ${s}`) as HTMLElement).style.clipPath));
+      const clips = await page.evaluate(() =>
+        ['.layer-after', '.a11y-boxes'].map((s) => (document.querySelector(`#stage ${s}`) as HTMLElement).style.clipPath),
+      );
       assert.match(clips[0], /^inset\(/);
       assert.equal(clips[1], clips[0]);
       // Holding B shows the old version, without the new one's boxes.
@@ -204,10 +268,16 @@ describe('React Native accessibility results in the report', () => {
 
     it('outlines a new story, and none for a story without issues', async () => {
       await open(checked.html, '#icon--close__light');
-      assert.deepEqual((await boxesOnShot('#stage .layer-only')).map((b) => [b.x, b.y, b.width, b.height]), [[30, 60, 60, 60]]);
+      assert.deepEqual(
+        (await boxesOnShot('#stage .layer-only')).map((b) => [b.x, b.y, b.width, b.height]),
+        [[30, 60, 60, 60]],
+      );
       // Unchanged, with the issue the base had too: on its screenshot.
       await open(checked.html, '#link--primary__light');
-      assert.deepEqual((await boxesOnShot('#stage .layer-only')).map((b) => [b.x, b.y, b.width, b.height]), [[120, 150, 150, 45]]);
+      assert.deepEqual(
+        (await boxesOnShot('#stage .layer-only')).map((b) => [b.x, b.y, b.width, b.height]),
+        [[120, 150, 150, 45]],
+      );
       assert.equal(await page.locator('#a11y-panel .a11y-new').count(), 0);
       // Unchanged and nothing found: listed as text, nothing to open.
       assert.equal(await page.locator('.unchanged-list').getByText('default').count(), 1);

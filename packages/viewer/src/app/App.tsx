@@ -58,7 +58,11 @@ export const App = () => {
     <TooltipProvider>
       <div className={cn('app', app.isSidebarHidden && 'focused', app.isListOpen && 'list-open')} id="app">
         <Sidebar />
-        <main className={cn('detail', (!app.hasStory || !app.hasFoot) && 'no-foot', app.isA11yOpen && 'with-a11y')} id="detail" onClick={handleDetailClick}>
+        <main
+          className={cn('detail', (!app.hasStory || !app.hasFoot) && 'no-foot', app.isA11yOpen && 'with-a11y')}
+          id="detail"
+          onClick={handleDetailClick}
+        >
           <StoryHeader />
           <Toolbar />
           <Stage />

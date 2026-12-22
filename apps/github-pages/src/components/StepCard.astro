@@ -19,8 +19,12 @@ const isTriangle = badgeShape === 'threeSided';
     class:list={[
       'mb-5 grid size-15 place-items-center bg-tertiary-container text-badge font-bold text-on-tertiary-container',
       isTriangle && 'pt-2',
-    ]}>{number}</Shape
+    ]}
   >
+    {number}
+  </Shape>
   <h3 class="text-title font-bold">{title}</h3>
-  <p class="mt-1.5 text-card text-on-surface-variant"><slot /></p>
+  <p class="mt-1.5 text-card text-on-surface-variant">
+    <slot />
+  </p>
 </li>

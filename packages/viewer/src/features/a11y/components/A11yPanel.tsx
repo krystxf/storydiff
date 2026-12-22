@@ -25,7 +25,11 @@ const countNodes = (rules: readonly Rule[]): number => rules.reduce((sum, rule) 
 const getChecker = () =>
   getModel().meta.platform === 'react-native'
     ? { found: 'No issues found', none: 'No accessibility issues found', undecided: 'The checks could not decide these automatically.' }
-    : { found: 'axe found no issues', none: 'No accessibility issues found by axe', undecided: 'axe could not decide these automatically.' };
+    : {
+        found: 'axe found no issues',
+        none: 'No accessibility issues found by axe',
+        undecided: 'axe could not decide these automatically.',
+      };
 
 const formatSub = (item: Item): string => {
   if (!item.a11y) return getModel().meta.a11yNote ? 'Not checked' : '';
@@ -46,7 +50,9 @@ const A11yBody = ({ item, isLive: isLiveOn }: BodyProps) => {
   const note = getModel().meta.a11yNote;
   return (
     <>
-      {isLiveOn ? <p className="a11y-note a11y-live-note">Elements are outlined on the snapshots only. Press L to leave the interactive stories.</p> : null}
+      {isLiveOn ? (
+        <p className="a11y-note a11y-live-note">Elements are outlined on the snapshots only. Press L to leave the interactive stories.</p>
+      ) : null}
       {!results ? (
         <div className="a11y-empty">
           <p>Accessibility was not checked for this story</p>
@@ -60,7 +66,9 @@ const A11yBody = ({ item, isLive: isLiveOn }: BodyProps) => {
         </div>
       ) : null}
       {results
-        ? sortByImpact(results.violations).map((rule) => <A11yRule key={rule.id} rule={rule} isNew={results.newViolations.includes(rule.id)} />)
+        ? sortByImpact(results.violations).map((rule) => (
+            <A11yRule key={rule.id} rule={rule} isNew={results.newViolations.includes(rule.id)} />
+          ))
         : null}
       {results?.incomplete.length ? (
         <details className="a11y-review">

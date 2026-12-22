@@ -24,7 +24,11 @@ const IOS_27 = 'com.apple.CoreSimulator.SimRuntime.iOS-27-2';
 const PRO_MAX_17 = '29B0C565-4251-4E2B-AC29-7354674E3C12';
 
 /** A copy of the recording with other devices on a runtime. */
-function withDevices(runtime: string, devices: { name: string; type?: string; udid?: string; state?: string }[], keep = true): SimctlDevices {
+function withDevices(
+  runtime: string,
+  devices: { name: string; type?: string; udid?: string; state?: string }[],
+  keep = true,
+): SimctlDevices {
   const list = structuredClone(recorded);
   list.devices[runtime] = [
     ...(keep ? (list.devices[runtime] ?? []) : []),
@@ -50,23 +54,36 @@ const pkg = (deps: Record<string, string>): string => JSON.stringify({ dependenc
 
 describe('the platform of a project', () => {
   it('is React Native with a .rnstorybook folder or the @storybook/react-native package', () => {
-    assert.equal(detectPlatform(project('rn-folder', { '.rnstorybook/main.ts': '', 'package.json': pkg({ expo: '58' }) })).platform, 'react-native');
+    assert.equal(
+      detectPlatform(project('rn-folder', { '.rnstorybook/main.ts': '', 'package.json': pkg({ expo: '58' }) })).platform,
+      'react-native',
+    );
     const byPackage = detectPlatform(project('rn-package', { 'package.json': pkg({ '@storybook/react-native': '11', storybook: '11' }) }));
     assert.deepEqual([byPackage.platform, byPackage.note], ['react-native', undefined]);
     assert.equal(detectPlatform(project('rn-config', { 'sb/main.ts': '', 'package.json': pkg({}) }), 'sb').platform, 'react-native');
   });
 
   it('is web otherwise, also when nothing says so', () => {
-    assert.equal(detectPlatform(project('web', { '.storybook/main.ts': '', 'package.json': pkg({ '@storybook/react-vite': '10' }) })).platform, 'web');
+    assert.equal(
+      detectPlatform(project('web', { '.storybook/main.ts': '', 'package.json': pkg({ '@storybook/react-vite': '10' }) })).platform,
+      'web',
+    );
     assert.equal(detectPlatform(project('none', { 'README.md': '' })).platform, 'web');
   });
 
   it('is web in a project with both, and says how to get the other', () => {
-    const both = project('both', { '.storybook/main.ts': '', '.rnstorybook/main.ts': '', 'package.json': pkg({ '@storybook/react-native': '11' }) });
+    const both = project('both', {
+      '.storybook/main.ts': '',
+      '.rnstorybook/main.ts': '',
+      'package.json': pkg({ '@storybook/react-native': '11' }),
+    });
     const d = detectPlatform(both);
     assert.equal(d.platform, 'web');
     assert.match(d.note!, /comparing the web one\. Pass --platform react-native/);
-    assert.deepEqual([choosePlatform('react-native', both).platform, choosePlatform('react-native', both).note], ['react-native', undefined]);
+    assert.deepEqual(
+      [choosePlatform('react-native', both).platform, choosePlatform('react-native', both).note],
+      ['react-native', undefined],
+    );
     assert.equal(choosePlatform('web', both).note, undefined);
   });
 
@@ -104,7 +121,11 @@ describe('the simulator', () => {
   });
 
   it('falls back to the newest iPhone when there is no Pro Max', () => {
-    const list = withDevices(IOS_26, [{ name: 'iPhone 16e' }, { name: 'iPhone 17' }, { name: 'iPhone Air' }, { name: 'iPad (A16)', type: 'iPad-A16' }], false);
+    const list = withDevices(
+      IOS_26,
+      [{ name: 'iPhone 16e' }, { name: 'iPhone 17' }, { name: 'iPhone Air' }, { name: 'iPad (A16)', type: 'iPad-A16' }],
+      false,
+    );
     delete list.devices[IOS_27];
     const r = pick(list);
     assert.equal(r.device.name, 'iPhone 17');
@@ -122,7 +143,10 @@ describe('the simulator', () => {
         assert.match(e.message, /\n {2}iPhone 17 Pro Max \(iOS 26\.5\)\n/);
         assert.match(e.message, /\n {2}Storydiff iPhone 17 \(iOS 27\.2\)\n/);
         assert.doesNotMatch(e.message, /iPad|Apple TV|Watch/);
-        assert.match(e.message, /Pass one of them with --device, or create it: xcrun simctl create "iPhone 18 Pro Max" "iPhone 18 Pro Max"$/);
+        assert.match(
+          e.message,
+          /Pass one of them with --device, or create it: xcrun simctl create "iPhone 18 Pro Max" "iPhone 18 Pro Max"$/,
+        );
         return true;
       },
     );
@@ -140,7 +164,10 @@ describe('the simulator', () => {
     assert.equal(pick(list, 'iPhone 17 Pro Max', '26.5').device.udid, PRO_MAX_17);
     assert.equal(pick(list, 'iPhone 17 Pro Max', 'iOS 26').device.udid, PRO_MAX_17);
     assert.equal(pick(list, undefined, '26').device.udid, PRO_MAX_17);
-    assert.throws(() => pick(list, 'iPhone 17 Pro Max', '18.2'), /"iPhone 17 Pro Max" is not installed with iOS 18\.2; it has iOS 27\.2, iOS 26\.5\. Change or drop --os\./);
+    assert.throws(
+      () => pick(list, 'iPhone 17 Pro Max', '18.2'),
+      /"iPhone 17 Pro Max" is not installed with iOS 18\.2; it has iOS 27\.2, iOS 26\.5\. Change or drop --os\./,
+    );
     assert.throws(() => pick(list, undefined, '18'), /No iPhone simulator runs iOS 18\./);
   });
 
@@ -176,14 +203,27 @@ describe('the simulator', () => {
 
 describe('the React Native options', () => {
   it('have defaults', () => {
-    assert.deepEqual(nativeOptions({}), { device: undefined, os: undefined, configPath: '.rnstorybook', startCommand: DEFAULT_START_COMMAND, wsPort: 0 });
+    assert.deepEqual(nativeOptions({}), {
+      device: undefined,
+      os: undefined,
+      configPath: '.rnstorybook',
+      startCommand: DEFAULT_START_COMMAND,
+      wsPort: 0,
+    });
     assert.doesNotMatch(DEFAULT_START_COMMAND, /--ios/); // storydiff opens the app, on the simulator it chose
   });
 
   it('are read from the command line', () => {
-    assert.deepEqual(nativeOptions({ device: ' iPhone 17 ', os: '26.5', 'config-path': 'sb', 'start-command': 'pnpm metro', 'ws-port': '7007' }), {
-      device: 'iPhone 17', os: '26.5', configPath: 'sb', startCommand: 'pnpm metro', wsPort: 7007,
-    });
+    assert.deepEqual(
+      nativeOptions({ device: ' iPhone 17 ', os: '26.5', 'config-path': 'sb', 'start-command': 'pnpm metro', 'ws-port': '7007' }),
+      {
+        device: 'iPhone 17',
+        os: '26.5',
+        configPath: 'sb',
+        startCommand: 'pnpm metro',
+        wsPort: 7007,
+      },
+    );
   });
 
   it('refuse what cannot work', () => {
@@ -207,15 +247,24 @@ describe('Expo Go', () => {
   });
 
   it('is the one for the Expo SDK of the app', () => {
-    const app = project('expo-app', { 'package.json': pkg({ expo: '~58.1.3' }), 'node_modules/expo/package.json': JSON.stringify({ name: 'expo', version: '58.1.3' }) });
+    const app = project('expo-app', {
+      'package.json': pkg({ expo: '~58.1.3' }),
+      'node_modules/expo/package.json': JSON.stringify({ name: 'expo', version: '58.1.3' }),
+    });
     assert.equal(expoSdk(app), 58);
-    assert.throws(() => expoSdk(project('no-expo', { 'package.json': pkg({}) })), /The expo package is not installed in .*no-expo\. Install the project's dependencies first/);
+    assert.throws(
+      () => expoSdk(project('no-expo', { 'package.json': pkg({}) })),
+      /The expo package is not installed in .*no-expo\. Install the project's dependencies first/,
+    );
   });
 });
 
 describe('the code shared with the React Native action', () => {
   it('is used where the action has it', () => {
-    assert.equal(sharedFile('actions/react-native/scripts/capture'), path.resolve(import.meta.dirname, '../../../actions/react-native/scripts/capture.ts'));
+    assert.equal(
+      sharedFile('actions/react-native/scripts/capture'),
+      path.resolve(import.meta.dirname, '../../../actions/react-native/scripts/capture.ts'),
+    );
     assert.throws(() => sharedFile('actions/react-native/scripts/nothing'), /storydiff is incomplete/);
   });
 });
@@ -228,7 +277,14 @@ describe('storydiff CLI for React Native', () => {
 
   it('lists the options in --help', () => {
     const help = ok(cli(app, '--help')).stdout;
-    for (const option of ['--platform <name>', '--device <name|udid>', '--os <version>', '--config-path <dir>', '--start-command <cmd>', '--ws-port <n>']) {
+    for (const option of [
+      '--platform <name>',
+      '--device <name|udid>',
+      '--os <version>',
+      '--config-path <dir>',
+      '--start-command <cmd>',
+      '--ws-port <n>',
+    ]) {
       assert.ok(help.includes(option), option);
     }
     assert.match(help, /Default: iPhone 18 Pro Max/);
@@ -249,7 +305,11 @@ describe('storydiff CLI for React Native', () => {
   it('says what a React Native run needs before doing anything', () => {
     const r = cli(app, '--platform', 'react-native');
     assert.equal(r.status, 1);
-    if (process.platform === 'darwin') assert.match(r.stderr, /Xcode is missing|There is no \.rnstorybook folder in .*Run storydiff in the Expo app's folder, or pass --config-path/);
+    if (process.platform === 'darwin')
+      assert.match(
+        r.stderr,
+        /Xcode is missing|There is no \.rnstorybook folder in .*Run storydiff in the Expo app's folder, or pass --config-path/,
+      );
     else assert.match(r.stderr, /needs macOS with Xcode/);
     assert.doesNotMatch(r.stdout, /Building Storybook/);
   });
@@ -266,18 +326,31 @@ describe('a React Native report', () => {
     png.data.fill(255);
     for (let i = 0; i < 30 * 20 * 4; i += 4) png.data[i] = color;
     fs.writeFileSync(path.join(out, 'button--primary__light.png'), PNG.sync.write(png));
-    fs.writeFileSync(path.join(out, 'manifest.json'), JSON.stringify([{ id: 'button--primary', title: 'Button', name: 'Primary', platform: 'ios', theme: 'light', file: 'button--primary__light.png' }]));
+    fs.writeFileSync(
+      path.join(out, 'manifest.json'),
+      JSON.stringify([
+        { id: 'button--primary', title: 'Button', name: 'Primary', platform: 'ios', theme: 'light', file: 'button--primary__light.png' },
+      ]),
+    );
     return out;
   }
   let report: Report;
   let html: string;
   before(() => {
     const out = path.join(dir, 'out');
-    ok(script('diff.ts', ['--base', captures('base', 0), '--head', captures('head', 200), '--out', out], dir, { STORYDIFF_CAPTURE: JSON.stringify({ platform: 'react-native', device }) }));
+    ok(
+      script('diff.ts', ['--base', captures('base', 0), '--head', captures('head', 200), '--out', out], dir, {
+        STORYDIFF_CAPTURE: JSON.stringify({ platform: 'react-native', device }),
+      }),
+    );
     report = JSON.parse(fs.readFileSync(path.join(out, 'report.json'), 'utf8')) as Report;
-    ok(script('html-report.ts', ['--report', path.join(out, 'report.json'), '--out', path.join(out, 'report.html')], dir, {
-      STORYDIFF_LABEL: 'working tree (feature) vs main @ 001d632 · iPhone 17 Pro Max, iOS 26.5', GITHUB_REPOSITORY: '', PR_NUMBER: '',
-    }));
+    ok(
+      script('html-report.ts', ['--report', path.join(out, 'report.json'), '--out', path.join(out, 'report.html')], dir, {
+        STORYDIFF_LABEL: 'working tree (feature) vs main @ 001d632 · iPhone 17 Pro Max, iOS 26.5',
+        GITHUB_REPOSITORY: '',
+        PR_NUMBER: '',
+      }),
+    );
     html = fs.readFileSync(path.join(out, 'report.html'), 'utf8');
   });
 
@@ -294,7 +367,10 @@ describe('a React Native report', () => {
 
   it('gives the page the device, its scale and the label', () => {
     assert.match(html, /"label":"working tree \(feature\) vs main @ 001d632 · iPhone 17 Pro Max, iOS 26\.5"/);
-    assert.match(html, /"scale":3,"platform":"react-native","device":\{"name":"iPhone 17 Pro Max","os":"iOS 26\.5"\},"a11yNote":"Accessibility was not checked for these React Native stories\."/);
+    assert.match(
+      html,
+      /"scale":3,"platform":"react-native","device":\{"name":"iPhone 17 Pro Max","os":"iOS 26\.5"\},"a11yNote":"Accessibility was not checked for these React Native stories\."/,
+    );
     assert.doesNotMatch(html, /"snapshots":\{/); // only screenshots: nothing rendered, nothing live
     assert.doesNotMatch(html, new RegExp(PRO_MAX_17)); // the UDID stays out of a file that is shared
   });
@@ -304,7 +380,12 @@ describe('a React Native report', () => {
     ok(script('diff.ts', ['--base', path.join(dir, 'base'), '--head', path.join(dir, 'head'), '--out', out], dir));
     const web = JSON.parse(fs.readFileSync(path.join(out, 'report.json'), 'utf8')) as Report;
     assert.deepEqual(Object.keys(web), ['totals', 'items', 'minPixels', 'threshold']);
-    ok(script('html-report.ts', ['--report', path.join(out, 'report.json'), '--out', path.join(out, 'report.html')], dir, { GITHUB_REPOSITORY: '', PR_NUMBER: '' }));
+    ok(
+      script('html-report.ts', ['--report', path.join(out, 'report.json'), '--out', path.join(out, 'report.html')], dir, {
+        GITHUB_REPOSITORY: '',
+        PR_NUMBER: '',
+      }),
+    );
     assert.match(fs.readFileSync(path.join(out, 'report.html'), 'utf8'), /"scale":2[,}]/);
   });
 });

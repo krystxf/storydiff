@@ -33,7 +33,8 @@ describe('terminal focus', () => {
 });
 
 describe('storydiff --review', () => {
-  const { app, git, sync, start, approvalsFile, text, openKey, movedFrom, asPrinted, progress, openAt, setUp, tearDown } = reviewSession(tmp);
+  const { app, git, sync, start, approvalsFile, text, openKey, movedFrom, asPrinted, progress, openAt, setUp, tearDown } =
+    reviewSession(tmp);
   let browser: Browser;
   let page: Page;
 
@@ -83,14 +84,20 @@ describe('storydiff --review', () => {
     assert.equal(await text('#reject-story span'), 'Reject');
     assert.equal(await page.locator('#reject').count(), 0, 'no global Reject button');
     assert.equal(await text('#progress-text'), '0 of 5 decided: 0 approved, 0 rejected');
-    assert.match(await text('#progress-note'), /Decisions are saved on this computer\. A decision is for the whole story, in every theme\. When every story is approved the command that opened this report continues\. Otherwise press Submit review to send your decisions\./);
+    assert.match(
+      await text('#progress-note'),
+      /Decisions are saved on this computer\. A decision is for the whole story, in every theme\. When every story is approved the command that opened this report continues\. Otherwise press Submit review to send your decisions\./,
+    );
     assert.equal(await page.locator('#approve').isHidden(), true); // the CI comment footer
     assert.equal(await page.locator('#approve-all').isVisible(), true);
     await page.locator('#viewed').hover();
     await page.waitForFunction(() => document.querySelector('[role="tooltip"]')?.textContent?.includes('Approve this story'));
 
     const count = (n: number): Promise<unknown> =>
-      page.waitForFunction((t) => document.querySelector('#progress-text')?.textContent === t, `${n} of 5 decided: ${n} approved, 0 rejected`);
+      page.waitForFunction(
+        (t) => document.querySelector('#progress-text')?.textContent === t,
+        `${n} of 5 decided: ${n} approved, 0 rejected`,
+      );
     const storyOf = (key: string): string => key.replace(/__(dark|light)$/, '');
     const seen: string[] = [storyOf(await openKey())];
     for (let n = 1; n <= 4; n++) {
@@ -102,7 +109,9 @@ describe('storydiff --review', () => {
         // One approval approves the story in all its themes: its row is approved at once.
         assert.equal(await page.locator('.row[data-viewed]').count(), 1);
         assert.match(await text('.row[data-viewed] .sub'), /^Approved · dark \+ light · /);
-        await other.waitForFunction(() => document.querySelector('#progress-text')?.textContent === '1 of 5 decided: 1 approved, 0 rejected'); // the other tab follows
+        await other.waitForFunction(
+          () => document.querySelector('#progress-text')?.textContent === '1 of 5 decided: 1 approved, 0 rejected',
+        ); // the other tab follows
       }
     }
     assert.equal(new Set(seen).size, 5, `every approval moved to another, undecided story: ${seen.join(', ')}`);
@@ -115,7 +124,11 @@ describe('storydiff --review', () => {
     assert.match(cli.out(), /All 5 stories approved\n\nApproved:\n  ✓ UI\/Button › Primary \(dark, light\)\n/);
     assert.match(cli.out(), /  ✓ UI\/Switch › On \(dark\)\n/);
     assert.equal((cli.out().match(/^  ✓ /gm) ?? []).length, 5, 'each story once');
-    const saved = JSON.parse(fs.readFileSync(approvalsFile(), 'utf8')) as { version: number; approved: Record<string, { key: string; at: string }>; lastRejected: unknown[] };
+    const saved = JSON.parse(fs.readFileSync(approvalsFile(), 'utf8')) as {
+      version: number;
+      approved: Record<string, { key: string; at: string }>;
+      lastRejected: unknown[];
+    };
     assert.equal(saved.version, 1);
     assert.equal(Object.keys(saved.approved).length, 9);
     assert.deepEqual(saved.lastRejected, []);
@@ -125,7 +138,8 @@ describe('storydiff --review', () => {
     await page.waitForSelector('#review-end');
     assert.equal(await text('#review-end-result'), 'All 5 stories approved');
     assert.match(await text('#review-end'), /You can close this tab and go back to your terminal\./);
-    for (const gone of ['#approve-all', '#viewed', '#reject-story', '#submit-review', '#list']) assert.equal(await page.locator(gone).isVisible(), false, gone);
+    for (const gone of ['#approve-all', '#viewed', '#reject-story', '#submit-review', '#list'])
+      assert.equal(await page.locator(gone).isVisible(), false, gone);
     assert.equal(await page.locator('#review-end button, #review-end a, #review-end input').count(), 0, 'nothing to press');
     await other.close();
   });
@@ -202,9 +216,25 @@ describe('storydiff --review', () => {
     assert.match(err, /Review not finished: 2 of 5 stories decided \(1 approved, 1 rejected, 3 not reviewed\)/);
     assert.match(err, /Rejected:\n  ✗ UI\/Card › Default \(dark, light\)\n      Too tall\.\n/);
     assert.match(err, /Not reviewed:\n(  \? .+\n)*  \? UI\/Switch › On \(dark\)\n/, 'a story that changed in one theme names that theme');
-    const saved = JSON.parse(fs.readFileSync(approvalsFile(), 'utf8')) as { approved: Record<string, { key: string }>; lastRejected: { key: string; reason: string }[] };
-    assert.deepEqual(Object.values(saved.approved).map((a) => a.key).sort(), ['button--primary__dark', 'button--primary__light'], 'stored per capture');
-    assert.deepEqual(saved.lastRejected.map((r) => [r.key, r.reason]).sort(), [['card--default__dark', 'Too tall.'], ['card--default__light', 'Too tall.']], 'the reason on each capture');
+    const saved = JSON.parse(fs.readFileSync(approvalsFile(), 'utf8')) as {
+      approved: Record<string, { key: string }>;
+      lastRejected: { key: string; reason: string }[];
+    };
+    assert.deepEqual(
+      Object.values(saved.approved)
+        .map((a) => a.key)
+        .sort(),
+      ['button--primary__dark', 'button--primary__light'],
+      'stored per capture',
+    );
+    assert.deepEqual(
+      saved.lastRejected.map((r) => [r.key, r.reason]).sort(),
+      [
+        ['card--default__dark', 'Too tall.'],
+        ['card--default__light', 'Too tall.'],
+      ],
+      'the reason on each capture',
+    );
     ok(sync('--clear-approvals'));
   });
 
@@ -218,14 +248,18 @@ describe('storydiff --review', () => {
     assert.equal(await cli.exited, 1);
     const stories = path.join(app, 'stories.json');
     const head = fs.readFileSync(stories, 'utf8');
-    const changed = (JSON.parse(head) as { id: string; darkColor?: string }[]).map((s) => (s.id === 'button--primary' ? { ...s, darkColor: '#00aa00' } : s));
+    const changed = (JSON.parse(head) as { id: string; darkColor?: string }[]).map((s) =>
+      s.id === 'button--primary' ? { ...s, darkColor: '#00aa00' } : s,
+    );
     fs.writeFileSync(stories, JSON.stringify(changed, null, 2));
     try {
       cli = await start('--review');
       await page.goto(cli.url);
       await progress('0 of 5 decided: 0 approved, 0 rejected');
       const row = page.locator('.row[data-story="button--primary"]');
-      await page.waitForFunction(() => document.querySelector('.row[data-story="button--primary"] .sub')?.textContent?.startsWith('dark changed since you approved · '));
+      await page.waitForFunction(() =>
+        document.querySelector('.row[data-story="button--primary"] .sub')?.textContent?.startsWith('dark changed since you approved · '),
+      );
       assert.equal(await row.getAttribute('data-viewed'), null, 'not approved: its dark theme changed');
       cli.child.kill('SIGTERM');
       assert.equal(await cli.exited, 1);
@@ -237,23 +271,30 @@ describe('storydiff --review', () => {
     // An approvals file written by 0.3.0, which decided each theme on its own: a story with one theme
     // approved there is undecided, and one approval approves the rest.
     ok(sync('--clear-approvals'));
-    const items = (JSON.parse(fs.readFileSync(path.join(app, '.storydiff', 'out', 'review.json'), 'utf8')) as { items: { look: string; key: string }[] }).items;
+    const items = (
+      JSON.parse(fs.readFileSync(path.join(app, '.storydiff', 'out', 'review.json'), 'utf8')) as { items: { look: string; key: string }[] }
+    ).items;
     const look = (key: string): string => items.find((i) => i.key === key)!.look;
     fs.mkdirSync(path.dirname(approvalsFile()), { recursive: true });
-    fs.writeFileSync(approvalsFile(), JSON.stringify({
-      version: 1,
-      approved: {
-        [look('card--default__dark')]: { key: 'card--default__dark', at: '2026-12-01T10:00:00.000Z' },
-        [look('switch--on__dark')]: { key: 'switch--on__dark', at: '2026-12-01T10:00:01.000Z' },
-      },
-      lastRejected: [],
-    }));
+    fs.writeFileSync(
+      approvalsFile(),
+      JSON.stringify({
+        version: 1,
+        approved: {
+          [look('card--default__dark')]: { key: 'card--default__dark', at: '2026-12-01T10:00:00.000Z' },
+          [look('switch--on__dark')]: { key: 'switch--on__dark', at: '2026-12-01T10:00:01.000Z' },
+        },
+        lastRejected: [],
+      }),
+    );
     cli = await start('--review');
     assert.match(cli.out(), /Review 5 stories \(1 approved already\)/);
     await openAt(cli.url, 'card--default__light');
     await progress('1 of 5 decided: 1 approved, 0 rejected'); // Switch/On: its one changed theme
     const card = page.locator('.row[data-story="card--default"]');
-    await page.waitForFunction(() => document.querySelector('.row[data-story="card--default"] .sub')?.textContent?.startsWith('light not approved yet · '));
+    await page.waitForFunction(() =>
+      document.querySelector('.row[data-story="card--default"] .sub')?.textContent?.startsWith('light not approved yet · '),
+    );
     assert.equal(await card.getAttribute('data-viewed'), null);
     assert.equal(await text('#viewed span'), 'Approve');
     await page.keyboard.press('v');
@@ -336,7 +377,10 @@ describe('storydiff --review', () => {
     assert.ok(!err.includes('Not reviewed:'), 'an empty section is left out');
     assert.equal((err.match(/^  ✗ /gm) ?? []).length, 2, 'each story once');
     assert.equal((err.match(/^  ✓ /gm) ?? []).length, 3);
-    assert.match(err, /Fix the rejected changes and run again\. Approved changes stay approved; rejected and unreviewed ones are asked again\./);
+    assert.match(
+      err,
+      /Fix the rejected changes and run again\. Approved changes stay approved; rejected and unreviewed ones are asked again\./,
+    );
     await page.waitForSelector('#review-end');
     assert.equal(await text('#review-end-result'), 'Review submitted: 3 approved, 2 rejected');
     assert.equal(await page.locator('#submit-review').isVisible(), false);
@@ -348,13 +392,18 @@ describe('storydiff --review', () => {
     assert.equal(Object.keys(saved.approved).length, 5); // captures: 9, less the 2 themes of each rejected story
     assert.equal(saved.lastRejected.length, 4);
     assert.ok(saved.lastRejected.every((r) => r.key && r.title && r.name && r.theme && Date.parse(r.at)));
-    assert.deepEqual(saved.lastRejected.map((r) => r.reason).sort(), ['', '', 'The padding is too tight.\nCheck the left edge.', 'The padding is too tight.\nCheck the left edge.']);
+    assert.deepEqual(saved.lastRejected.map((r) => r.reason).sort(), [
+      '',
+      '',
+      'The padding is too tight.\nCheck the left edge.',
+      'The padding is too tight.\nCheck the left edge.',
+    ]);
   });
 
   it('asks again only for the rejected stories, and exits 0 when they are approved', async () => {
     const cli = await start('--review');
     const file = JSON.parse(fs.readFileSync(approvalsFile(), 'utf8')) as { approved: Record<string, unknown>; lastRejected: unknown[] };
-    assert.deepEqual(file.lastRejected, [], 'the last run\'s rejections are cleared when a run starts');
+    assert.deepEqual(file.lastRejected, [], "the last run's rejections are cleared when a run starts");
     assert.equal(Object.keys(file.approved).length, 5);
     await page.goto(cli.url);
     await progress('3 of 5 decided: 3 approved, 0 rejected');

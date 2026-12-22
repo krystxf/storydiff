@@ -22,16 +22,14 @@ const isCutout = cutoutIcons.has(slug);
   style={`background-color: #${icon.hex}`}
   aria-hidden="true"
 >
-  {
-    isCutout ? (
-      <svg viewBox="0 0 24 24">
-        <rect x="1.5" y="1.5" width="21" height="21" rx="4" fill="#fff" />
-        <path d={icon.path} fill={`#${icon.hex}`} />
-      </svg>
-    ) : (
-      <svg viewBox="0 0 24 24" fill="#fff">
-        <path d={icon.path} />
-      </svg>
-    )
-  }
+  {isCutout ? (
+    <svg viewBox="0 0 24 24">
+      <rect x="1.5" y="1.5" width="21" height="21" rx="4" fill="#fff" />
+      <path d={icon.path} fill={`#${icon.hex}`} />
+    </svg>
+  ) : (
+    <svg viewBox="0 0 24 24" fill="#fff">
+      <path d={icon.path} />
+    </svg>
+  )}
 </Shape>

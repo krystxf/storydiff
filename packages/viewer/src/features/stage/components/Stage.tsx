@@ -161,7 +161,14 @@ export const Stage = () => {
   }, []);
 
   return (
-    <div className="stage" id="stage" ref={stageRef} tabIndex={0} role="region" aria-label="Screenshot. Drag to move, pinch or Ctrl-scroll to zoom, arrow keys to scroll when zoomed in.">
+    <div
+      className="stage"
+      id="stage"
+      ref={stageRef}
+      tabIndex={0}
+      role="region"
+      aria-label="Screenshot. Drag to move, pinch or Ctrl-scroll to zoom, arrow keys to scroll when zoomed in."
+    >
       {item ? <Panes key={panesKey} view={view} item={item} /> : <StageEmpty />}
     </div>
   );

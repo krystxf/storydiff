@@ -25,7 +25,11 @@ export const compareVersions = (va: number[], vb: number[]): number => {
 };
 
 /** "com.apple.CoreSimulator.SimRuntime.iOS-18-2" -> "iOS 18.2". */
-export const runtimeName = (runtime: string): string => runtime.split('.').pop()!.replace(/^iOS-(\d+)-/, 'iOS $1.');
+export const runtimeName = (runtime: string): string =>
+  runtime
+    .split('.')
+    .pop()!
+    .replace(/^iOS-(\d+)-/, 'iOS $1.');
 
 /**
  * The available iOS simulators from `xcrun simctl list devices available -j`'s `devices`,
@@ -41,8 +45,20 @@ export function iosSimulators(devices: Record<string, SimDevice[]>): Simulator[]
 
 /** `xcrun simctl status_bar <udid> override …` arguments: 9:41, full battery and signal. */
 export const STATUS_BAR_OVERRIDE = [
-  '--time', '9:41',
-  '--dataNetwork', 'wifi', '--wifiMode', 'active', '--wifiBars', '3',
-  '--cellularMode', 'active', '--cellularBars', '4',
-  '--batteryState', 'charged', '--batteryLevel', '100',
+  '--time',
+  '9:41',
+  '--dataNetwork',
+  'wifi',
+  '--wifiMode',
+  'active',
+  '--wifiBars',
+  '3',
+  '--cellularMode',
+  'active',
+  '--cellularBars',
+  '4',
+  '--batteryState',
+  'charged',
+  '--batteryLevel',
+  '100',
 ] as const;

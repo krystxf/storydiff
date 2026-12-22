@@ -12,11 +12,23 @@ import { AxeBuilder } from '@axe-core/playwright';
 import { listStories, ensureDir, safe, parseArgs, type ManifestEntry, type Snapshot, type A11yRule, type A11yResults } from './lib.ts';
 
 const MIME: Record<string, string> = {
-  '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript',
-  '.css': 'text/css', '.json': 'application/json', '.map': 'application/json',
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
-  '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webp': 'image/webp',
-  '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf',
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.mjs': 'text/javascript',
+  '.css': 'text/css',
+  '.json': 'application/json',
+  '.map': 'application/json',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
   '.txt': 'text/plain',
 };
 
@@ -29,15 +41,20 @@ function serve(root: string): Promise<http.Server> {
         if (p === '/' || p === '') p = '/index.html';
         const file = path.join(resolvedRoot, p);
         if (!file.startsWith(resolvedRoot)) {
-          res.writeHead(403); res.end(); return;
+          res.writeHead(403);
+          res.end();
+          return;
         }
         if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
-          res.writeHead(404); res.end('not found'); return;
+          res.writeHead(404);
+          res.end('not found');
+          return;
         }
         res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream' });
         fs.createReadStream(file).pipe(res);
       } catch (e) {
-        res.writeHead(500); res.end(String(e));
+        res.writeHead(500);
+        res.end(String(e));
       }
     });
     server.listen(0, '127.0.0.1', () => resolve(server));
@@ -97,7 +114,11 @@ async function snapshotStory(): Promise<Snapshot> {
   // Font files are most of a snapshot's weight, and Storybook ships its own for its interface.
   // Keep only the @font-face rules for families the story's elements actually ask for.
   const storyRoot = document.getElementById('storybook-root') ?? document.body;
-  const familyName = (f: string): string => f.trim().replace(/^["']|["']$/g, '').toLowerCase();
+  const familyName = (f: string): string =>
+    f
+      .trim()
+      .replace(/^["']|["']$/g, '')
+      .toLowerCase();
   const usedFamilies = new Set<string>();
   for (const el of [storyRoot, ...Array.from(storyRoot.querySelectorAll('*'))]) {
     for (const pseudo of [null, '::before', '::after']) {
@@ -244,7 +265,10 @@ async function checkA11y(page: import('playwright').Page): Promise<A11yResults> 
 const args = parseArgs(process.argv.slice(2));
 const staticDir = args.static as string | undefined;
 const outDir = args.out as string | undefined;
-const themes = String(args.themes ?? 'light').split(',').map((s) => s.trim()).filter(Boolean);
+const themes = String(args.themes ?? 'light')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
 const a11yOn = !args['no-a11y'] && String(process.env.STORYDIFF_A11Y ?? 'true').toLowerCase() !== 'false';
 const concurrency = parseInt(String(args.concurrency ?? '4'), 10);
 
@@ -259,7 +283,7 @@ const server = await serve(staticDir);
 const { port } = server.address() as AddressInfo;
 const browser = await chromium.launch();
 
-const tasks: { story: typeof stories[number]; theme: string }[] = [];
+const tasks: { story: (typeof stories)[number]; theme: string }[] = [];
 for (const story of stories) for (const theme of themes) tasks.push({ story, theme });
 
 const manifest: ManifestEntry[] = [];
@@ -282,7 +306,8 @@ async function worker(): Promise<void> {
       await page.goto(url, { waitUntil: 'networkidle', timeout: 30000 });
       // Kill animations/transitions and the blinking caret for stable pixels.
       await page.addStyleTag({
-        content: '*,*::before,*::after{animation:none!important;transition:none!important;animation-duration:0s!important;caret-color:transparent!important}',
+        content:
+          '*,*::before,*::after{animation:none!important;transition:none!important;animation-duration:0s!important;caret-color:transparent!important}',
       });
       await page.waitForSelector('#storybook-root', { state: 'attached', timeout: 15000 });
       await page.evaluate(() => document.fonts && document.fonts.ready).catch(() => {});
@@ -302,7 +327,9 @@ async function worker(): Promise<void> {
       try {
         const json = JSON.stringify(await page.evaluate(snapshotStory));
         if (Buffer.byteLength(json) > MAX_SNAPSHOT_BYTES) {
-          console.warn(`  ! ${story.id} [${theme}]: snapshot is ${(Buffer.byteLength(json) / 1024 / 1024).toFixed(1)} MB (over 3 MB), skipped`);
+          console.warn(
+            `  ! ${story.id} [${theme}]: snapshot is ${(Buffer.byteLength(json) / 1024 / 1024).toFixed(1)} MB (over 3 MB), skipped`,
+          );
         } else {
           entry.snapshot = file.replace(/\.png$/, '.snapshot.json');
           fs.writeFileSync(path.join(outDir!, entry.snapshot), json);

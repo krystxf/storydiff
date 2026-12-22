@@ -12,12 +12,25 @@ export const ZoomControls = () => {
   return (
     <div className="zoom" role="group" aria-label="Zoom">
       <Tip tip="Zoom out" shortcut="zoomOut">
-        <button type="button" className="icon-button" id="zoom-out" aria-label="Zoom out" disabled={!zoom.canZoomOut} onClick={handleZoomOut}>
+        <button
+          type="button"
+          className="icon-button"
+          id="zoom-out"
+          aria-label="Zoom out"
+          disabled={!zoom.canZoomOut}
+          onClick={handleZoomOut}
+        >
           <MinusIcon />
         </button>
       </Tip>
       <Tip tip="Actual size" shortcut="actualSize">
-        <button type="button" className="zoom-value" id="zoom-value" aria-label={`Zoom ${zoom.label}. Actual size`} onClick={viewport.showActualSize}>
+        <button
+          type="button"
+          className="zoom-value"
+          id="zoom-value"
+          aria-label={`Zoom ${zoom.label}. Actual size`}
+          onClick={viewport.showActualSize}
+        >
           {zoom.label}
         </button>
       </Tip>

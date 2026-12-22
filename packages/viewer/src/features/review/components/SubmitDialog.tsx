@@ -32,7 +32,14 @@ export const SubmitDialog = () => {
 
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
-      <Dialog.Content className="palette reject-dialog" id="submit-dialog" aria-labelledby="submit-title" aria-describedby="submit-text" onOpenAutoFocus={handleOpen} getReturnFocus={getReturnFocus}>
+      <Dialog.Content
+        className="palette reject-dialog"
+        id="submit-dialog"
+        aria-labelledby="submit-title"
+        aria-describedby="submit-text"
+        onOpenAutoFocus={handleOpen}
+        getReturnFocus={getReturnFocus}
+      >
         <form id="submit-form" onSubmit={(event) => event.preventDefault()}>
           <Dialog.Title asChild>
             <h3 id="submit-title">Submit review?</h3>

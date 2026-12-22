@@ -111,7 +111,11 @@ export function groupStories(items: ReviewItem[]): StoryReview[] {
 }
 
 /** Each story's decision from its captures': rejected when one is rejected, approved when all are approved. */
-export function decideStories(items: ReviewItem[], approved: (i: ReviewItem) => boolean, reason: (i: ReviewItem) => string | undefined): StoryResults {
+export function decideStories(
+  items: ReviewItem[],
+  approved: (i: ReviewItem) => boolean,
+  reason: (i: ReviewItem) => string | undefined,
+): StoryResults {
   const out: StoryResults = { approved: [], rejected: [], undecided: [] };
   for (const story of groupStories(items)) {
     const reasons = story.items.map(reason).filter((r): r is string => r !== undefined);
@@ -161,8 +165,10 @@ export function closingLine(r: ReviewResult): string {
   if (rejected && open) {
     return `Fix the rejected stories, then run again to finish the review: ${open === 1 ? '1 story was' : `${open} stories were`} not reviewed. Approved stories stay approved; rejected and unreviewed ones are asked again.`;
   }
-  if (open) return `${open === 1 ? '1 story was' : `${open} stories were`} not reviewed. Run again to finish: approved stories stay approved.`;
-  if (rejected) return 'Fix the rejected changes and run again. Approved changes stay approved; rejected and unreviewed ones are asked again.';
+  if (open)
+    return `${open === 1 ? '1 story was' : `${open} stories were`} not reviewed. Run again to finish: approved stories stay approved.`;
+  if (rejected)
+    return 'Fix the rejected changes and run again. Approved changes stay approved; rejected and unreviewed ones are asked again.';
   return '';
 }
 
@@ -207,7 +213,14 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
   const snapshot = (): ReviewState => {
     const approved = approvedLooks();
     const reasons = Object.fromEntries(Object.entries(rejected).map(([look, r]) => [look, r.reason]));
-    return { approved, rejected: reasons, changedSince: changedSince(), total, remaining: total - approved.length - Object.keys(rejected).length, ended: endedWith };
+    return {
+      approved,
+      rejected: reasons,
+      changedSince: changedSince(),
+      total,
+      remaining: total - approved.length - Object.keys(rejected).length,
+      ended: endedWith,
+    };
   };
   function broadcast(): void {
     const data = `event: state\ndata: ${JSON.stringify(snapshot())}\n\n`;
@@ -225,11 +238,20 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
     approved: opts.items.filter((i) => i.look in saved),
     rejected: rejections(),
     undecided: opts.items.filter((i) => !(i.look in saved) && !(i.look in rejected)),
-    stories: decideStories(opts.items, (i) => i.look in saved, (i) => rejected[i.look]?.reason),
+    stories: decideStories(
+      opts.items,
+      (i) => i.look in saved,
+      (i) => rejected[i.look]?.reason,
+    ),
   });
   function save(): void {
     const lastRejected = rejections().map(({ item, reason }) => ({
-      key: item.key, title: item.title, name: item.name, theme: item.theme, reason, at: rejected[item.look].at,
+      key: item.key,
+      title: item.title,
+      name: item.name,
+      theme: item.theme,
+      reason,
+      at: rejected[item.look].at,
     }));
     writeApprovals(opts.file, saved, lastRejected);
     broadcast();
@@ -286,7 +308,8 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
       const url = new URL(req.url ?? '/', `http://127.0.0.1:${port}`);
       const post = req.method === 'POST';
       if (post) {
-        if (req.headers.origin && !hostOk(req.headers.origin.replace(/^https?:\/\//, ''))) return send(res, 403, { error: 'Forbidden origin' });
+        if (req.headers.origin && !hostOk(req.headers.origin.replace(/^https?:\/\//, '')))
+          return send(res, 403, { error: 'Forbidden origin' });
         if (!tokenOk(req.headers['x-storydiff-token'])) return send(res, 403, { error: 'Missing or wrong token' });
         if (!String(req.headers['content-type'] ?? '').startsWith('application/json')) return send(res, 415, { error: 'Send JSON' });
       } else if (req.method !== 'GET') {
@@ -294,7 +317,11 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
       }
 
       if (!post && url.pathname === '/') {
-        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+        res.writeHead(200, {
+          'content-type': 'text/html; charset=utf-8',
+          'cache-control': 'no-store',
+          'x-content-type-options': 'nosniff',
+        });
         return void res.end(opts.html);
       }
       if (!post && url.pathname === '/api/state') return send(res, 200, snapshot());
@@ -312,7 +339,8 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
           // One capture (`look`), or several at once (`looks`: a story's themes), saved together.
           const { look, looks, decision, reason } = body;
           const which = looks !== undefined ? looks : [look];
-          if (!Array.isArray(which) || !which.length || !which.every((l) => typeof l === 'string' && known.has(l))) return send(res, 400, { error: 'Unknown change' });
+          if (!Array.isArray(which) || !which.length || !which.every((l) => typeof l === 'string' && known.has(l)))
+            return send(res, 400, { error: 'Unknown change' });
           if (decision !== 'approved' && decision !== 'rejected' && decision !== null) return send(res, 400, { error: 'Unknown decision' });
           if (reason !== undefined && typeof reason !== 'string') return send(res, 400, { error: 'The reason must be text' });
           for (const l of which as string[]) set(l, decision, (reason ?? '').slice(0, MAX_REASON));
@@ -400,13 +428,34 @@ export function focusTerminal(opts: { json: boolean; disabled: boolean }): void 
 // ---- the built Storybooks, each on a port of its own -------------------------------------------
 
 const MIME: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8', '.cjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json', '.map': 'application/json', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml',
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.svg': 'image/svg+xml',
-  '.ico': 'image/x-icon', '.webp': 'image/webp', '.avif': 'image/avif', '.woff2': 'font/woff2', '.woff': 'font/woff',
-  '.ttf': 'font/ttf', '.otf': 'font/otf', '.eot': 'application/vnd.ms-fontobject', '.wasm': 'application/wasm',
-  '.mp3': 'audio/mpeg', '.mp4': 'video/mp4', '.webm': 'video/webm', '.webmanifest': 'application/manifest+json',
+  '.html': 'text/html; charset=utf-8',
+  '.htm': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.cjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json',
+  '.map': 'application/json',
+  '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.webp': 'image/webp',
+  '.avif': 'image/avif',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
+  '.eot': 'application/vnd.ms-fontobject',
+  '.wasm': 'application/wasm',
+  '.mp3': 'audio/mpeg',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.webmanifest': 'application/manifest+json',
 };
 
 /** Put into a build's iframe.html as it is served: the story's root at the page's top left, as in its snapshot. */
@@ -450,12 +499,23 @@ export function startStatic(dir: string): Promise<StaticServer> {
         const head = html.search(/<\/head>/i);
         const at = head >= 0 ? head : (/^\s*<!doctype[^>]*>/i.exec(html)?.[0].length ?? 0); // after the doctype: no quirks mode
         const page = html.slice(0, at) + LIVE_STYLE + html.slice(at);
-        res.writeHead(200, { 'content-type': MIME['.html'], 'content-length': Buffer.byteLength(page), 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' });
+        res.writeHead(200, {
+          'content-type': MIME['.html'],
+          'content-length': Buffer.byteLength(page),
+          'x-content-type-options': 'nosniff',
+          'cache-control': 'no-store',
+        });
         return void res.end(req.method === 'HEAD' ? undefined : page);
       }
-      res.writeHead(200, { 'content-type': MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream', 'content-length': stat.size, 'x-content-type-options': 'nosniff' });
+      res.writeHead(200, {
+        'content-type': MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream',
+        'content-length': stat.size,
+        'x-content-type-options': 'nosniff',
+      });
       if (req.method === 'HEAD') return void res.end();
-      fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
+      fs.createReadStream(file)
+        .on('error', () => res.destroy())
+        .pipe(res);
     } catch {
       fail(400);
     }

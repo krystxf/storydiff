@@ -10,7 +10,13 @@ const COMMANDS: Command[] = [
   { id: 'sidebar', group: 'View', label: 'Hide the story list', run, hint: 'F' },
   { id: 'viewed', group: 'Review', label: 'Mark as viewed', run, hint: 'V' },
   { id: 'live', group: 'View', label: 'Make stories interactive', run, hint: 'L' },
-  ...Array.from({ length: 60 }, (_, n): Command => ({ id: `story:${n}`, group: 'Stories', label: `UI / Story ${n}`, run, hint: n % 2 ? 'light, changed' : 'dark, added' })),
+  ...Array.from({ length: 60 }, (_, n): Command => ({
+    id: `story:${n}`,
+    group: 'Stories',
+    label: `UI / Story ${n}`,
+    run,
+    hint: n % 2 ? 'light, changed' : 'dark, added',
+  })),
 ];
 
 describe('the command menu search', () => {
@@ -20,9 +26,20 @@ describe('the command menu search', () => {
   });
 
   it('finds every word anywhere: label, group, keywords or hint', () => {
-    assert.deepEqual(filterCommands(COMMANDS, 'DIFF').map((c) => c.id), ['diff']);
-    assert.deepEqual(filterCommands(COMMANDS, 'pixels compare').map((c) => c.id), ['diff']);
-    assert.deepEqual(filterCommands(COMMANDS, 'story 1 light').map((c) => c.id).slice(0, 3), ['story:1', 'story:11', 'story:13']);
+    assert.deepEqual(
+      filterCommands(COMMANDS, 'DIFF').map((c) => c.id),
+      ['diff'],
+    );
+    assert.deepEqual(
+      filterCommands(COMMANDS, 'pixels compare').map((c) => c.id),
+      ['diff'],
+    );
+    assert.deepEqual(
+      filterCommands(COMMANDS, 'story 1 light')
+        .map((c) => c.id)
+        .slice(0, 3),
+      ['story:1', 'story:11', 'story:13'],
+    );
     assert.deepEqual(filterCommands(COMMANDS, 'nothing like this'), []);
   });
 

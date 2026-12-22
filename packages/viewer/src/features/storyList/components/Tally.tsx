@@ -21,10 +21,22 @@ export const Tally = () => {
   const handleChange = (next: string): void => setFilterByName(next || 'all');
 
   return (
-    <ToggleGroup type="single" orientation="horizontal" className={filter === 'all' ? 'tally' : 'tally filtered'} id="tally" aria-label="Show stories by result" value={value} onValueChange={handleChange}>
+    <ToggleGroup
+      type="single"
+      orientation="horizontal"
+      className={filter === 'all' ? 'tally' : 'tally filtered'}
+      id="tally"
+      aria-label="Show stories by result"
+      value={value}
+      onValueChange={handleChange}
+    >
       {statuses.map((status) => (
         <Tip key={status} tip={formatTip(status, filter === status)}>
-          <ToggleGroup.Item value={status} data-status={status} style={{ '--share': String(Math.max(count[status] / items.length, 0.12)) } as CSSProperties}>
+          <ToggleGroup.Item
+            value={status}
+            data-status={status}
+            style={{ '--share': String(Math.max(count[status] / items.length, 0.12)) } as CSSProperties}
+          >
             <Shape status={status} />
             <span className="count">{formatNumber(count[status])}</span>
             <span className="name">{STATUS_LABEL[status]}</span>

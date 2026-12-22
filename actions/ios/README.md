@@ -119,22 +119,22 @@ It is the SwiftUI member of the storydiff family. The [web action](../../README.
 
 ## Inputs
 
-| Input | Default | Description |
-| --- | --- | --- |
-| `mode` | required | `capture` or `report`. |
-| `working-directory` | `.` | `capture`: folder of the Xcode project or workspace, relative to the repository root. xcodebuild runs here. |
-| `project` | | `capture`: `.xcodeproj` to test, relative to `working-directory`. |
-| `workspace` | | `capture`: `.xcworkspace` to test, relative to `working-directory`. Set `project` or `workspace`, not both. With neither, the action uses the only `.xcworkspace` in `working-directory`, else the only `.xcodeproj`. |
-| `scheme` | | `capture`, required: the scheme to test. |
-| `test` | all tests of the scheme | `capture`: `-only-testing` identifier of the capture test, e.g. `MyAppTests/StorydiffTests`. |
-| `device` | first iPhone on the newest runtime | `capture`: simulator name, e.g. `iPhone 17`. Only runtimes the selected Xcode supports count. |
-| `themes` | `light,dark` | `capture`: appearances to capture. |
-| `ignore-story-names` | `All Variants` | `capture`: comma-separated, case-insensitive story-name substrings to skip. |
-| `xcodebuild-args` | | `capture`: extra xcodebuild arguments on one line, split like a shell would, e.g. `-skipMacroValidation CODE_SIGNING_ALLOWED=NO`. |
-| `min-diff-pixels` | `20` | `report`: ignore smaller diffs. |
-| `pixelmatch-threshold` | `0.03` | `report`: per-pixel color tolerance (0–1, lower is stricter). Base and head come from the same simulator, so unchanged stories match exactly; storydiff's 0.1 would miss subtle color changes. |
-| `attachment-token` | | `report`: user PAT or OAuth token with push access, for image uploads. |
-| `github-token` | `${{ github.token }}` | Comments, statuses, artifacts. |
+| Input                  | Default                            | Description                                                                                                                                                                                                           |
+| ---------------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mode`                 | required                           | `capture` or `report`.                                                                                                                                                                                                |
+| `working-directory`    | `.`                                | `capture`: folder of the Xcode project or workspace, relative to the repository root. xcodebuild runs here.                                                                                                           |
+| `project`              |                                    | `capture`: `.xcodeproj` to test, relative to `working-directory`.                                                                                                                                                     |
+| `workspace`            |                                    | `capture`: `.xcworkspace` to test, relative to `working-directory`. Set `project` or `workspace`, not both. With neither, the action uses the only `.xcworkspace` in `working-directory`, else the only `.xcodeproj`. |
+| `scheme`               |                                    | `capture`, required: the scheme to test.                                                                                                                                                                              |
+| `test`                 | all tests of the scheme            | `capture`: `-only-testing` identifier of the capture test, e.g. `MyAppTests/StorydiffTests`.                                                                                                                          |
+| `device`               | first iPhone on the newest runtime | `capture`: simulator name, e.g. `iPhone 17`. Only runtimes the selected Xcode supports count.                                                                                                                         |
+| `themes`               | `light,dark`                       | `capture`: appearances to capture.                                                                                                                                                                                    |
+| `ignore-story-names`   | `All Variants`                     | `capture`: comma-separated, case-insensitive story-name substrings to skip.                                                                                                                                           |
+| `xcodebuild-args`      |                                    | `capture`: extra xcodebuild arguments on one line, split like a shell would, e.g. `-skipMacroValidation CODE_SIGNING_ALLOWED=NO`.                                                                                     |
+| `min-diff-pixels`      | `20`                               | `report`: ignore smaller diffs.                                                                                                                                                                                       |
+| `pixelmatch-threshold` | `0.03`                             | `report`: per-pixel color tolerance (0–1, lower is stricter). Base and head come from the same simulator, so unchanged stories match exactly; storydiff's 0.1 would miss subtle color changes.                        |
+| `attachment-token`     |                                    | `report`: user PAT or OAuth token with push access, for image uploads.                                                                                                                                                |
+| `github-token`         | `${{ github.token }}`              | Comments, statuses, artifacts.                                                                                                                                                                                        |
 
 ## Approving changes
 
@@ -149,10 +149,10 @@ An approval covers both themes. Deleting the comment, or editing the line out, r
 
 ## Modes
 
-| Mode | Runs on | What it does |
-| --- | --- | --- |
-| `capture` | macOS runner with Xcode | Boots an iOS simulator and runs the capture test for the PR head and its base. Uploads the screenshots as an artifact. |
-| `report` | any | Diffs head against base, posts the comment and sets the `storydiff-ios` status. On `approve changes …` comments it only re-checks approvals. |
+| Mode      | Runs on                 | What it does                                                                                                                                 |
+| --------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `capture` | macOS runner with Xcode | Boots an iOS simulator and runs the capture test for the PR head and its base. Uploads the screenshots as an artifact.                       |
+| `report`  | any                     | Diffs head against base, posts the comment and sets the `storydiff-ios` status. On `approve changes …` comments it only re-checks approvals. |
 
 ## How screenshots are taken
 
@@ -172,6 +172,7 @@ An approval covers both themes. Deleting the comment, or editing the line out, r
    ```
 
    xcodebuild strips the `TEST_RUNNER_` prefix, so the test sees `STORYDIFF_OUTPUT_DIR` and the rest. The full output goes to `<out>/xcodebuild.log`; the job log only shows a short summary.
+
 4. `StoryCapture.run()` finds every `StoryCollection` and renders each story in its own window, with the appearance forced to light or dark and a fixed Dynamic Type size and locale. It writes `<id>__<theme>.png` per story and theme, plus `manifest.json`.
 5. `capture-pr.sh` does this for the PR head, then (through native-core's `capture-head-and-base.sh`) runs `git checkout --force` to the base commit and does it again on the same simulator in the same job. Both builds share one DerivedData folder, so the base build only recompiles what the PR changed.
 6. The report job compares every head screenshot with its base screenshot using [pixelmatch](https://github.com/mapbox/pixelmatch).

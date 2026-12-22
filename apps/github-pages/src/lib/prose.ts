@@ -22,8 +22,7 @@ const elementClasses: Readonly<Record<string, string>> = {
 /** Code in a code block is the block's text. */
 const CODE_IN_PRE_CLASSES = '';
 /** Code in a quote sits on the quote's color. */
-const CODE_IN_QUOTE_CLASSES =
-  'rounded-xs bg-quote-code px-1.5 py-0.5 text-[0.86em]';
+const CODE_IN_QUOTE_CLASSES = 'rounded-xs bg-quote-code px-1.5 py-0.5 text-[0.86em]';
 
 /** Blocks with room above and below them, the way a browser spaces them by default. */
 const spacedTags: ReadonlySet<string> = new Set(['ul', 'ol', 'pre', 'blockquote']);

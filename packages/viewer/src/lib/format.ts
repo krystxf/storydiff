@@ -30,7 +30,10 @@ export const formatFact = (item: Item): string => {
 
 export type ReviewEnding = 'approved' | 'submitted' | 'stopped';
 /** How the review ended, as the progress note and the end screen say it. */
-export const formatReviewEnd = (ending: ReviewEnding, { approved, rejected, total }: { approved: number; rejected: number; total: number }): string => {
+export const formatReviewEnd = (
+  ending: ReviewEnding,
+  { approved, rejected, total }: { approved: number; rejected: number; total: number },
+): string => {
   if (ending === 'stopped') return 'The review has ended';
   const open = total - approved - rejected;
   if (ending === 'approved') return `All ${formatStoryCount(total)} approved`;

@@ -20,13 +20,18 @@ export function polygon(radius: Radius): string {
 }
 
 /** A circle with `lobes` bumps of the given depth. */
-export const scallop = (lobes: number, depth: number): Radius => (a) => 1 - depth + depth * Math.cos(lobes * (a + Math.PI / 2));
+export const scallop =
+  (lobes: number, depth: number): Radius =>
+  (a) =>
+    1 - depth + depth * Math.cos(lobes * (a + Math.PI / 2));
 
 /** A rounded square (p = 4) or anything between a diamond and a square. */
-export const superellipse = (p: number): Radius => (a) => {
-  const r = 1 / (Math.abs(Math.cos(a)) ** p + Math.abs(Math.sin(a)) ** p) ** (1 / p);
-  return r / 2 ** (0.5 - 1 / p); // so that the corners touch the edge of the box
-};
+export const superellipse =
+  (p: number): Radius =>
+  (a) => {
+    const r = 1 / (Math.abs(Math.cos(a)) ** p + Math.abs(Math.sin(a)) ** p) ** (1 / p);
+    return r / 2 ** (0.5 - 1 / p); // so that the corners touch the edge of the box
+  };
 
 /** The named shapes, as clip-path values. */
 export const shapes = {

@@ -42,7 +42,10 @@ describe('packages/ui', () => {
       await page.route(/^https?:/, (route) => route.abort());
       await page.setContent(html);
       const names = Object.keys(shapes);
-      return await page.evaluate((list) => Object.fromEntries(list.map((name) => [name, document.documentElement.style.getPropertyValue(`--shape-${name}`)])), names);
+      return await page.evaluate(
+        (list) => Object.fromEntries(list.map((name) => [name, document.documentElement.style.getPropertyValue(`--shape-${name}`)])),
+        names,
+      );
     } finally {
       await page.close();
     }
@@ -76,7 +79,9 @@ describe('packages/ui', () => {
     for (const f of ['report.html', 'viewer.css', 'viewer.js']) assert.ok(files.includes(`dist/viewer/${f}`), `dist/viewer/${f}`);
     assert.ok(files.includes('dist/report-page.js'));
     // The viewer is built in: the package needs no React, and no workspace package, of its own.
-    const { dependencies = {} } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')) as { dependencies?: Record<string, string> };
+    const { dependencies = {} } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')) as {
+      dependencies?: Record<string, string>;
+    };
     for (const name of ['react', 'react-dom', '@storydiff/viewer', '@storydiff/ui']) assert.equal(dependencies[name], undefined, name);
     // The package's report makes the same shapes as the source.
     assert.deepEqual(await pageShapes(html), shapes);

@@ -16,7 +16,15 @@
 import { composite, contrastRatio, distance, hex, parseColor, type Rgb } from './color.ts';
 import { measureTextColors, offBlend, type Image } from './measure.ts';
 import type {
-  NativeA11yNode, NativeA11yResults, NativeA11yRule, NativeElement, NativeFrame, NativeTextElement, NativeTouchableElement, NativeTree, PixelRect,
+  NativeA11yNode,
+  NativeA11yResults,
+  NativeA11yRule,
+  NativeElement,
+  NativeFrame,
+  NativeTextElement,
+  NativeTouchableElement,
+  NativeTree,
+  PixelRect,
 } from './types.ts';
 
 export type { NativeA11yNode, NativeA11yResults, NativeA11yRule };
@@ -159,7 +167,15 @@ function checkContrast(e: NativeTextElement, img: Image, o: CheckOptions, out: C
     const expected = composite(declaredColor, m.bg, e.opacity ?? 1);
     if (distance(expected, m.bg) <= 10) {
       const ratio = contrastRatio(expected, m.bg);
-      out.add('violations', 'native-text-contrast', node(e, o, `Contrast ${fmt(ratio)}:1: the text (declared ${e.color}) is drawn in the background color ${hex(m.bg)} and cannot be seen.`));
+      out.add(
+        'violations',
+        'native-text-contrast',
+        node(
+          e,
+          o,
+          `Contrast ${fmt(ratio)}:1: the text (declared ${e.color}) is drawn in the background color ${hex(m.bg)} and cannot be seen.`,
+        ),
+      );
       return;
     }
   }
@@ -187,7 +203,9 @@ function checkContrast(e: NativeTextElement, img: Image, o: CheckOptions, out: C
   const known = e.fontSize !== undefined;
   const large = known && isLargeText(e.fontSize!, e.fontWeight);
   const need = large ? 3 : 4.5;
-  const what = known ? `${large ? 'large' : 'normal'} text, ${e.fontSize}pt${e.fontWeight ? ` weight ${e.fontWeight}` : ''}` : 'font size unknown';
+  const what = known
+    ? `${large ? 'large' : 'normal'} text, ${e.fontSize}pt${e.fontWeight ? ` weight ${e.fontWeight}` : ''}`
+    : 'font size unknown';
   const summary = `Contrast ${fmt(ratio)}:1 (text ${hex(fg)} on ${hex(m.bg)}), needs ${need}:1 for ${what}${notes.length ? `; ${notes.join('; ')}` : ''}.`;
   if (ratio >= need) return;
   if (!known && ratio >= 3) {
@@ -245,11 +263,23 @@ function checkTargets(targets: NativeTouchableElement[], o: CheckOptions, platfo
         out.add('violations', 'native-target-size', node(e, o, `Touch area ${size}: under 24×24 and too close to another target.`));
         return;
       }
-      out.add('violations', 'native-target-size-hig', node(e, o, `Touch area ${size}: under 24×24 but far enough from other targets for WCAG 2.5.8; under the ${hig}×${hig} ${unit} platform minimum.`));
+      out.add(
+        'violations',
+        'native-target-size-hig',
+        node(
+          e,
+          o,
+          `Touch area ${size}: under 24×24 but far enough from other targets for WCAG 2.5.8; under the ${hig}×${hig} ${unit} platform minimum.`,
+        ),
+      );
       return;
     }
     if (a.width < hig || a.height < hig) {
-      out.add('violations', 'native-target-size-hig', node(e, o, `Touch area ${size}, under the ${hig}×${hig} ${unit} platform minimum. Grow it or add hitSlop.`));
+      out.add(
+        'violations',
+        'native-target-size-hig',
+        node(e, o, `Touch area ${size}, under the ${hig}×${hig} ${unit} platform minimum. Grow it or add hitSlop.`),
+      );
     }
   });
 }
@@ -269,16 +299,30 @@ export function checkNativeA11y(tree: NativeTree, img: Image, options: CheckOpti
     if (e.kind === 'touchable' && reachable(e) && !e.name.trim()) {
       if (e.nativeChildren?.length) {
         // An SF Symbol (iOS) or another native view may supply a label that JS cannot see.
-        out.add('incomplete', 'native-touchable-name', node(e, options, `No accessibilityLabel and no text inside, but it contains ${e.nativeChildren.join(', ')}, which may supply a name natively (SF Symbols do on iOS). Check with VoiceOver, or set accessibilityLabel.`));
+        out.add(
+          'incomplete',
+          'native-touchable-name',
+          node(
+            e,
+            options,
+            `No accessibilityLabel and no text inside, but it contains ${e.nativeChildren.join(', ')}, which may supply a name natively (SF Symbols do on iOS). Check with VoiceOver, or set accessibilityLabel.`,
+          ),
+        );
       } else {
-        out.add('violations', 'native-touchable-name', node(e, options, 'No accessibilityLabel and no text inside: assistive technology announces it without a name.'));
+        out.add(
+          'violations',
+          'native-touchable-name',
+          node(e, options, 'No accessibilityLabel and no text inside: assistive technology announces it without a name.'),
+        );
       }
     }
     if (e.kind === 'image' && reachable(e) && (e.accessible === true || e.role === 'image' || e.role === 'img') && !e.name.trim()) {
       out.add('violations', 'native-image-name', node(e, options, 'Marked accessible but has no accessibilityLabel.'));
     }
   }
-  const targets = tree.elements.filter((e): e is NativeTouchableElement => e.kind === 'touchable' && !e.hidden && !e.disabled && onScreen(e.frame));
+  const targets = tree.elements.filter(
+    (e): e is NativeTouchableElement => e.kind === 'touchable' && !e.hidden && !e.disabled && onScreen(e.frame),
+  );
   checkTargets(targets, options, platform, out);
   return out.results();
 }

@@ -1,7 +1,18 @@
 // The stage's zoom stops and the limits on moving a story.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { clampAxis, formatZoom, getFitZoom, getNextStop, getPad, getScrollGeometry, getStops, getThumb, isFitOffered, zoomAround } from '../src/lib/zoom.ts';
+import {
+  clampAxis,
+  formatZoom,
+  getFitZoom,
+  getNextStop,
+  getPad,
+  getScrollGeometry,
+  getStops,
+  getThumb,
+  isFitOffered,
+  zoomAround,
+} from '../src/lib/zoom.ts';
 
 const PANE = { w: 1000, h: 600 };
 const SMALL = { pane: PANE, canvas: { w: 400, h: 300 } };
@@ -51,6 +62,10 @@ describe('zoom', () => {
     assert.deepEqual(getThumb(geometry, { track: 500, at: 40 }), { length: (500 * 1000) / 2080, offset: 0 });
     const end = getThumb(geometry, { track: 500, at: -1040 });
     assert.equal(end.offset, 500 - end.length);
-    assert.equal(getThumb(getScrollGeometry({ room: 100, canvasSize: 10000, zoom: 4, pad: 6 }), { track: 100, at: 0 }).length, 28, 'never shorter than 28 px');
+    assert.equal(
+      getThumb(getScrollGeometry({ room: 100, canvasSize: 10000, zoom: 4, pad: 6 }), { track: 100, at: 0 }).length,
+      28,
+      'never shorter than 28 px',
+    );
   });
 });

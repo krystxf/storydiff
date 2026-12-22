@@ -35,8 +35,14 @@ describe('the model', () => {
 
   it('orders what to look at first, and keeps unchanged stories without a snapshot as text', () => {
     const model = createModel(DATA);
-    assert.deepEqual(model.visual.map((i) => i.key), ['ui-primary__dark', 'ui-ghost__light', 'ui-new__dark']);
-    assert.deepEqual(model.textOnly.map((i) => i.key), ['ui-old__dark']);
+    assert.deepEqual(
+      model.visual.map((i) => i.key),
+      ['ui-primary__dark', 'ui-ghost__light', 'ui-new__dark'],
+    );
+    assert.deepEqual(
+      model.textOnly.map((i) => i.key),
+      ['ui-old__dark'],
+    );
     assert.deepEqual(model.themes, ['dark', 'light']);
     assert.deepEqual(model.reviewStories.map(getStoryId), ['ui-primary', 'ui-ghost', 'ui-new']);
     assert.equal(model.count.unchanged, 3);
@@ -46,15 +52,24 @@ describe('the model', () => {
   it('opens an unchanged story with a screenshot (React Native, with issues to outline)', () => {
     const shot = { src: 'data:,', w: 30, h: 60 };
     const model = createModel({ ...DATA, items: [...DATA.items, capture('Icon', 'dark', 'unchanged', { images: { after: shot } })] });
-    assert.deepEqual(model.textOnly.map((i) => i.key), ['ui-old__dark']);
+    assert.deepEqual(
+      model.textOnly.map((i) => i.key),
+      ['ui-old__dark'],
+    );
     assert.ok(model.browsable.some((i) => i.key === 'ui-icon__dark'));
   });
 
-  it('groups a story\'s themes, and finds the one to show', () => {
+  it("groups a story's themes, and finds the one to show", () => {
     const model = createModel(DATA);
     const ghost = model.byKey.get('ui-ghost__dark')!;
-    assert.deepEqual(getVariants(model, ghost).map((i) => i.theme), ['light', 'dark']);
+    assert.deepEqual(
+      getVariants(model, ghost).map((i) => i.theme),
+      ['light', 'dark'],
+    );
     assert.equal(getWorst(model, ghost).key, 'ui-ghost__light');
-    assert.deepEqual(getToReview(model, ghost).map((i) => i.theme), ['light']);
+    assert.deepEqual(
+      getToReview(model, ghost).map((i) => i.theme),
+      ['light'],
+    );
   });
 });

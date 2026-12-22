@@ -10,8 +10,20 @@ import path from 'node:path';
 import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
 import {
-  readJson, ensureDir, readPng, writePng, pad, safe, parseArgs,
-  type ManifestEntry, type ReportItem, type A11yRule, type A11yTotals, type DiffSnapshots, type Report, type DiffStatus,
+  readJson,
+  ensureDir,
+  readPng,
+  writePng,
+  pad,
+  safe,
+  parseArgs,
+  type ManifestEntry,
+  type ReportItem,
+  type A11yRule,
+  type A11yTotals,
+  type DiffSnapshots,
+  type Report,
+  type DiffStatus,
 } from './lib.ts';
 
 const args = parseArgs(process.argv.slice(2));
@@ -56,7 +68,11 @@ function a11yOf(b?: ManifestEntry, h?: ManifestEntry): { a11y?: ReportItem['a11y
   let newNodes = 0;
   if (h) {
     // Without base results there is nothing to compare with, unless the story is new.
-    const known = b ? (b.a11y ? new Set(b.a11y.violations.flatMap((r) => r.nodes.map((n) => nodeKey(r, n.target)))) : null) : new Set<string>();
+    const known = b
+      ? b.a11y
+        ? new Set(b.a11y.violations.flatMap((r) => r.nodes.map((n) => nodeKey(r, n.target))))
+        : null
+      : new Set<string>();
     if (known) {
       for (const r of own.violations) {
         const fresh = r.nodes.filter((n) => !known.has(nodeKey(r, n.target))).length;
@@ -110,7 +126,16 @@ for (const k of keys) {
     fs.copyFileSync(path.join(baseDir, b!.file!), path.join(outDir, before));
     fs.copyFileSync(path.join(headDir, h!.file!), path.join(outDir, after));
     writePng(diff, path.join(outDir, dfile));
-    items.push({ ...stub, status: 'changed', diffPixels, ratio, sizeChanged, images: { before, after, diff: dfile }, ...snapshotsOf(k, b, h), ...a11yOf(b, h) });
+    items.push({
+      ...stub,
+      status: 'changed',
+      diffPixels,
+      ratio,
+      sizeChanged,
+      images: { before, after, diff: dfile },
+      ...snapshotsOf(k, b, h),
+      ...a11yOf(b, h),
+    });
   } else {
     // No images, which is the size saved; the snapshot is small (its CSS is shared) and lets the report show the story.
     // Without a snapshot (React Native), a story with accessibility issues keeps its screenshot, to outline them on.
@@ -139,7 +164,10 @@ for (const it of items) {
 }
 let captured: Pick<Report, 'platform' | 'device' | 'a11yNote'> = {};
 try {
-  const { platform, device, a11yNote } = JSON.parse(process.env.STORYDIFF_CAPTURE || '{}') as Pick<Report, 'platform' | 'device' | 'a11yNote'>;
+  const { platform, device, a11yNote } = JSON.parse(process.env.STORYDIFF_CAPTURE || '{}') as Pick<
+    Report,
+    'platform' | 'device' | 'a11yNote'
+  >;
   captured = { ...(platform && { platform }), ...(device && { device }), ...(!a11yTotals && a11yNote && { a11yNote }) };
 } catch {
   // not worth failing the diff for

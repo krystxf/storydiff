@@ -53,7 +53,9 @@ describe('capture → diff → reports', () => {
   it('captures every story in every theme, except docs and ignored names', () => {
     const manifest = JSON.parse(fs.readFileSync(path.join(work, 'shots-base', 'manifest.json'), 'utf8')) as ManifestEntry[];
     const captured = manifest.map((m) => `${m.id}__${m.theme}`).sort();
-    const expected = BASE.filter((s) => s.name !== 'All Variants').flatMap((s) => [`${s.id}__dark`, `${s.id}__light`]).sort();
+    const expected = BASE.filter((s) => s.name !== 'All Variants')
+      .flatMap((s) => [`${s.id}__dark`, `${s.id}__light`])
+      .sort();
     assert.deepEqual(captured, expected);
     assert.ok(manifest.every((m) => m.file && !m.error));
   });
@@ -81,7 +83,10 @@ describe('capture → diff → reports', () => {
 
   it('carries snapshots through the diff, next to the images', () => {
     const i = item('button--primary', 'light');
-    assert.deepEqual(i.snapshots, { before: 'button--primary__light.before.snapshot.json', after: 'button--primary__light.after.snapshot.json' });
+    assert.deepEqual(i.snapshots, {
+      before: 'button--primary__light.before.snapshot.json',
+      after: 'button--primary__light.after.snapshot.json',
+    });
     for (const file of Object.values(i.snapshots!)) assert.ok(fs.existsSync(path.join(out, file)), file);
     assert.deepEqual(item('tooltip--new', 'light').snapshots?.before, undefined);
     assert.ok(item('tooltip--new', 'light').snapshots?.after);
@@ -142,7 +147,11 @@ describe('capture → diff → reports', () => {
 
   it('reports that small change once the threshold is lowered', () => {
     const strict = path.join(work, 'out-strict');
-    ok(script('diff.ts', ['--base', path.join(work, 'shots-base'), '--head', path.join(work, 'shots-head'), '--out', strict], work, { MIN_DIFF_PIXELS: '10' }));
+    ok(
+      script('diff.ts', ['--base', path.join(work, 'shots-base'), '--head', path.join(work, 'shots-head'), '--out', strict], work, {
+        MIN_DIFF_PIXELS: '10',
+      }),
+    );
     const strictReport = JSON.parse(fs.readFileSync(path.join(strict, 'report.json'), 'utf8')) as Report;
     assert.equal(strictReport.items.find((i) => i.id === 'badge--tiny' && i.theme === 'light')!.status, 'changed');
     assert.equal(strictReport.totals.changed, 7);
@@ -168,7 +177,10 @@ describe('capture → diff → reports', () => {
     it('records axe results on the manifest, trimmed to what the report shows', () => {
       const manifest = JSON.parse(fs.readFileSync(path.join(work, 'shots-head', 'manifest.json'), 'utf8')) as ManifestEntry[];
       const card = manifest.find((m) => m.id === 'card--default' && m.theme === 'light')!;
-      assert.deepEqual(card.a11y!.violations.map((r) => r.id), ['image-alt']);
+      assert.deepEqual(
+        card.a11y!.violations.map((r) => r.id),
+        ['image-alt'],
+      );
       const [rule] = card.a11y!.violations;
       assert.equal(rule.impact, 'critical');
       assert.match(rule.helpUrl, /^https:\/\/dequeuniversity\.com\/rules\/axe\//);
@@ -202,9 +214,19 @@ describe('capture → diff → reports', () => {
     });
 
     it('leaves it out with --no-a11y or STORYDIFF_A11Y=false', () => {
-      for (const [name, args, env] of [['flag', ['--no-a11y'], {}], ['env', [], { STORYDIFF_A11Y: 'false' }]] as const) {
+      for (const [name, args, env] of [
+        ['flag', ['--no-a11y'], {}],
+        ['env', [], { STORYDIFF_A11Y: 'false' }],
+      ] as const) {
         const dir = path.join(work, `shots-${name}`);
-        ok(script('capture.ts', ['--static', path.join(work, 'head', 'storybook-static'), '--out', dir, '--themes', 'light', ...args], work, env));
+        ok(
+          script(
+            'capture.ts',
+            ['--static', path.join(work, 'head', 'storybook-static'), '--out', dir, '--themes', 'light', ...args],
+            work,
+            env,
+          ),
+        );
         const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8')) as ManifestEntry[];
         assert.ok(manifest.length > 0 && manifest.every((m) => m.a11y === undefined), name);
       }
@@ -225,7 +247,11 @@ describe('capture → diff → reports', () => {
       meta: { prUrl: string; prLabel: string; sha: string; label: string; approvals: boolean };
       styles: Record<string, string>;
       items: {
-        key: string; look?: string; title: string; name: string; status: string;
+        key: string;
+        look?: string;
+        title: string;
+        name: string;
+        status: string;
         images?: Record<string, { src: string; w: number; h: number } | undefined>;
         snapshots?: Record<string, { css: string[]; html: string; w: number; h: number } | undefined>;
         a11y?: { violations: { id: string }[]; newViolations: string[] };
@@ -291,7 +317,10 @@ describe('capture → diff → reports', () => {
     it('embeds the accessibility results as they are', () => {
       assert.deepEqual(data.a11yTotals, { stories: 6, violations: 6, new: 4 });
       const card = data.items.find((i) => i.key === 'card--default__dark')!;
-      assert.deepEqual(card.a11y!.violations.map((r) => r.id), ['image-alt']);
+      assert.deepEqual(
+        card.a11y!.violations.map((r) => r.id),
+        ['image-alt'],
+      );
       assert.deepEqual(card.a11y!.newViolations, ['image-alt']);
     });
 
@@ -311,15 +340,28 @@ describe('capture → diff → reports', () => {
     it('knows the pull request, and that it can be approved there', () => {
       assert.deepEqual(
         { ...data.meta, generated: undefined, scale: undefined },
-        { label: '', prLabel: 'acme/app #7', prUrl: 'https://github.com/acme/app/pull/7', sha: 'abcdef1', approvals: true, generated: undefined, scale: undefined },
+        {
+          label: '',
+          prLabel: 'acme/app #7',
+          prUrl: 'https://github.com/acme/app/pull/7',
+          sha: 'abcdef1',
+          approvals: true,
+          generated: undefined,
+          scale: undefined,
+        },
       );
     });
 
     it('offers no approval outside a pull request', () => {
       const local = path.join(work, 'local.html');
-      ok(script('html-report.ts', ['--report', path.join(out, 'report.json'), '--out', local], work, {
-        GITHUB_REPOSITORY: '', PR_NUMBER: '', HEAD_SHA: '', STORYDIFF_LABEL: 'working tree vs main',
-      }));
+      ok(
+        script('html-report.ts', ['--report', path.join(out, 'report.json'), '--out', local], work, {
+          GITHUB_REPOSITORY: '',
+          PR_NUMBER: '',
+          HEAD_SHA: '',
+          STORYDIFF_LABEL: 'working tree vs main',
+        }),
+      );
       const { meta } = dataOf(fs.readFileSync(local, 'utf8'));
       assert.equal(meta.approvals, false);
       assert.equal(meta.label, 'working tree vs main');
@@ -328,10 +370,17 @@ describe('capture → diff → reports', () => {
 
   describe('PR comment and status (dry run)', () => {
     const evaluate = (approvals?: string): string =>
-      ok(script('evaluate.ts', [], work, {
-        REPORT: path.join(out, 'report.json'), DRY_RUN: '1', GITHUB_TOKEN: 'x', GITHUB_REPOSITORY: 'acme/app', PR_NUMBER: '7',
-        HEAD_SHA: 'abcdef1234567890', ...(approvals ? { APPROVALS: approvals } : {}),
-      })).stdout;
+      ok(
+        script('evaluate.ts', [], work, {
+          REPORT: path.join(out, 'report.json'),
+          DRY_RUN: '1',
+          GITHUB_TOKEN: 'x',
+          GITHUB_REPOSITORY: 'acme/app',
+          PR_NUMBER: '7',
+          HEAD_SHA: 'abcdef1234567890',
+          ...(approvals ? { APPROVALS: approvals } : {}),
+        }),
+      ).stdout;
 
     it('blocks until the changes are approved', () => {
       const body = evaluate();
@@ -349,7 +398,9 @@ describe('capture → diff → reports', () => {
       assert.ok(!evaluate('ui/button,UI/Card > Default,UI/Switch › On').includes('failure'));
       const quiet = path.join(work, 'no-a11y.json');
       fs.writeFileSync(quiet, JSON.stringify({ ...report, a11yTotals: undefined }));
-      const plain = ok(script('evaluate.ts', [], work, { REPORT: quiet, DRY_RUN: '1', GITHUB_TOKEN: 'x', GITHUB_REPOSITORY: 'acme/app', PR_NUMBER: '7' })).stdout;
+      const plain = ok(
+        script('evaluate.ts', [], work, { REPORT: quiet, DRY_RUN: '1', GITHUB_TOKEN: 'x', GITHUB_REPOSITORY: 'acme/app', PR_NUMBER: '7' }),
+      ).stdout;
       assert.ok(!plain.includes('♿'));
     });
 
@@ -370,9 +421,15 @@ describe('capture → diff → reports', () => {
       const only = path.join(work, 'added-removed.json');
       const items = report.items.filter((i) => i.status !== 'changed');
       fs.writeFileSync(only, JSON.stringify({ ...report, items, totals: { ...report.totals, changed: 0 } }));
-      const body = ok(script('evaluate.ts', [], work, {
-        REPORT: only, DRY_RUN: '1', GITHUB_TOKEN: 'x', GITHUB_REPOSITORY: 'acme/app', PR_NUMBER: '7',
-      })).stdout;
+      const body = ok(
+        script('evaluate.ts', [], work, {
+          REPORT: only,
+          DRY_RUN: '1',
+          GITHUB_TOKEN: 'x',
+          GITHUB_REPOSITORY: 'acme/app',
+          PR_NUMBER: '7',
+        }),
+      ).stdout;
       assert.match(body, /status=success · No changes needing approval/);
     });
   });
@@ -384,7 +441,10 @@ describe('upload cleanup', () => {
   const calls = path.join(tmp, 'gh-calls.log');
   const cleanup = (cwd: string): Result =>
     script('publish-attachments.ts', ['--cleanup'], cwd, {
-      PATH: `${bin}${path.delimiter}${process.env.PATH}`, GH_CALLS: calls, GITHUB_REPOSITORY: 'acme/app', PR_NUMBER: '7',
+      PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+      GH_CALLS: calls,
+      GITHUB_REPOSITORY: 'acme/app',
+      PR_NUMBER: '7',
     });
 
   before(() => {

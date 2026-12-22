@@ -52,20 +52,28 @@ describe('a real React Storybook', () => {
       run('npx', ['storybook', 'build', '--output-dir', out], { STORYBOOK_VARIANT: side });
       run(process.execPath, [path.join(scripts, 'capture.ts'), '--static', out, '--out', shots(side), '--themes', 'light,dark']);
     }
-    run(process.execPath, [path.join(scripts, 'diff.ts'), '--base', shots('base'), '--head', shots('head'), '--out', path.join(tmp, 'out')]);
+    run(process.execPath, [
+      path.join(scripts, 'diff.ts'),
+      '--base',
+      shots('base'),
+      '--head',
+      shots('head'),
+      '--out',
+      path.join(tmp, 'out'),
+    ]);
     report = JSON.parse(fs.readFileSync(path.join(tmp, 'out', 'report.json'), 'utf8')) as Report;
   });
 
   it('finds the stories in index.json and skips "All Variants"', () => {
     const manifest = JSON.parse(fs.readFileSync(path.join(shots('base'), 'manifest.json'), 'utf8')) as ManifestEntry[];
-    assert.deepEqual(
-      manifest.map((m) => `${m.title} › ${m.name} [${m.theme}]`).sort(),
-      [
-        'UI/Button › Primary [dark]', 'UI/Button › Primary [light]',
-        'UI/Button › Secondary [dark]', 'UI/Button › Secondary [light]',
-        'UI/Card › Default [dark]', 'UI/Card › Default [light]',
-      ],
-    );
+    assert.deepEqual(manifest.map((m) => `${m.title} › ${m.name} [${m.theme}]`).sort(), [
+      'UI/Button › Primary [dark]',
+      'UI/Button › Primary [light]',
+      'UI/Button › Secondary [dark]',
+      'UI/Button › Secondary [light]',
+      'UI/Card › Default [dark]',
+      'UI/Card › Default [light]',
+    ]);
     assert.ok(manifest.every((m) => m.file && !m.error));
   });
 
@@ -88,7 +96,10 @@ describe('a real React Storybook', () => {
       const primary = item('ui-button--primary', theme);
       assert.equal(primary.status, 'changed');
       assert.equal(primary.sizeChanged, true); // the padding grew
-      assert.ok(hasColor(path.join(tmp, 'out', primary.images!.after!), [0x16, 0xa3, 0x4a]), 'the green button is not in the "after" image');
+      assert.ok(
+        hasColor(path.join(tmp, 'out', primary.images!.after!), [0x16, 0xa3, 0x4a]),
+        'the green button is not in the "after" image',
+      );
     }
   });
 

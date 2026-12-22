@@ -23,14 +23,18 @@ export type Command = {
 /** Without a query the stories would bury the commands, so only the first few show. */
 const STORY_LIMIT = { idle: 6, searching: 50 } as const;
 
-const getSearchText = (command: Command): string => `${command.label} ${command.group} ${command.keywords ?? ''} ${command.hint ?? ''}`.toLowerCase();
+const getSearchText = (command: Command): string =>
+  `${command.label} ${command.group} ${command.keywords ?? ''} ${command.hint ?? ''}`.toLowerCase();
 
 /** The commands that have every word of the query, the stories after the rest. */
 export const filterCommands = (commands: readonly Command[], query: string): Command[] => {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const found = commands.filter((command) => words.every((word) => getSearchText(command).includes(word)));
   const stories = found.filter((command) => command.group === 'Stories');
-  return [...found.filter((command) => command.group !== 'Stories'), ...stories.slice(0, words.length ? STORY_LIMIT.searching : STORY_LIMIT.idle)];
+  return [
+    ...found.filter((command) => command.group !== 'Stories'),
+    ...stories.slice(0, words.length ? STORY_LIMIT.searching : STORY_LIMIT.idle),
+  ];
 };
 
 /** Consecutive commands of one group, for the menu's headings. */

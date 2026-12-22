@@ -9,12 +9,12 @@ Website, with a sample report to try: **<https://krystxf.github.io/storydiff/>**
 This repository holds the whole storydiff family. They share the comment, the approval syntax
 and the diffing, and each reports under its own status, so they can run side by side:
 
-| Action | For | Status | Docs |
-|---|---|---|---|
-| `krystxf/storydiff@v2` | Web Storybook, screenshotted in Chromium | `storydiff` | this README |
-| `krystxf/storydiff/actions/ios@v3` | SwiftUI on an iOS simulator (with the `Storydiff` Swift package) | `storydiff-ios` | [`actions/ios`](actions/ios) |
-| `krystxf/storydiff/actions/android@v3` | Jetpack Compose on an Android emulator (with the Kotlin libraries) | `storydiff-android` | [`actions/android`](actions/android) |
-| `krystxf/storydiff/actions/react-native@v3` | React Native Storybook on iOS and Android | `storydiff-rn` | [`actions/react-native`](actions/react-native) |
+| Action                                      | For                                                                | Status              | Docs                                           |
+| ------------------------------------------- | ------------------------------------------------------------------ | ------------------- | ---------------------------------------------- |
+| `krystxf/storydiff@v2`                      | Web Storybook, screenshotted in Chromium                           | `storydiff`         | this README                                    |
+| `krystxf/storydiff/actions/ios@v3`          | SwiftUI on an iOS simulator (with the `Storydiff` Swift package)   | `storydiff-ios`     | [`actions/ios`](actions/ios)                   |
+| `krystxf/storydiff/actions/android@v3`      | Jetpack Compose on an Android emulator (with the Kotlin libraries) | `storydiff-android` | [`actions/android`](actions/android)           |
+| `krystxf/storydiff/actions/react-native@v3` | React Native Storybook on iOS and Android                          | `storydiff-rn`      | [`actions/react-native`](actions/react-native) |
 
 > The native actions moved to `actions/` in v3: see [Upgrading](#upgrading) for the new `uses:`
 > lines.
@@ -136,27 +136,27 @@ The first run downloads Chromium. Add `.storydiff/` to your `.gitignore`.
 The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on npm; installed
 (`npm i -D storydiff-cli`), the command is `storydiff`.
 
-| Option | Default | Description |
-|---|---|---|
-| `[branch]` or `--base <ref>` | the default branch | Branch, tag or commit to compare against. |
-| `--build-command <cmd>` | `npx storybook build` | Builds Storybook into the static dir. |
-| `--static-dir <dir>` | `storybook-static` | Build output directory. |
-| `--themes <list>` | `light,dark` | Themes to capture. |
-| `--ignore-story-names <list>` | `All Variants` | Story-name substrings to skip. |
-| `--min-diff-pixels <n>` | `20` | Ignore diffs smaller than this. |
-| `--threshold <0-1>` | `0.1` | Per-pixel color sensitivity. |
-| `--out <dir>` | `.storydiff` | Work and output directory. |
-| `--base-install <cmd>` | — | Install dependencies in the base checkout instead of reusing your `node_modules`. |
-| `--no-cache` | | Rebuild the base screenshots even if that commit was captured before. |
-| `--no-open` | | Do not open the report in the browser. |
-| `--fail-on-changes` | | Exit with code 1 when stories changed. |
-| `--review` | | Wait until every change is approved or rejected in the report; exit 0 if all are approved, 1 otherwise. See [Review before you open a pull request](#review-before-you-open-a-pull-request). |
-| `--port <n>` | a free port | Port of the `--review` server (127.0.0.1 only). |
-| `--timeout <minutes>` | none | With `--review`: exit 1 when this long has passed. |
-| `--clear-approvals` | | Forget the saved approvals of this repository and exit. |
-| `--json` | | Print one JSON object with the result as the last line of stdout; everything else goes to stderr. See [For coding agents](#for-coding-agents). |
-| `--no-focus` | | With `--review` on macOS, do not bring the terminal back to the front at the end. |
-| `--platform <name>` | detected | `web` or `react-native`. See [React Native stories](#react-native-stories). |
+| Option                        | Default               | Description                                                                                                                                                                                  |
+| ----------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `[branch]` or `--base <ref>`  | the default branch    | Branch, tag or commit to compare against.                                                                                                                                                    |
+| `--build-command <cmd>`       | `npx storybook build` | Builds Storybook into the static dir.                                                                                                                                                        |
+| `--static-dir <dir>`          | `storybook-static`    | Build output directory.                                                                                                                                                                      |
+| `--themes <list>`             | `light,dark`          | Themes to capture.                                                                                                                                                                           |
+| `--ignore-story-names <list>` | `All Variants`        | Story-name substrings to skip.                                                                                                                                                               |
+| `--min-diff-pixels <n>`       | `20`                  | Ignore diffs smaller than this.                                                                                                                                                              |
+| `--threshold <0-1>`           | `0.1`                 | Per-pixel color sensitivity.                                                                                                                                                                 |
+| `--out <dir>`                 | `.storydiff`          | Work and output directory.                                                                                                                                                                   |
+| `--base-install <cmd>`        | —                     | Install dependencies in the base checkout instead of reusing your `node_modules`.                                                                                                            |
+| `--no-cache`                  |                       | Rebuild the base screenshots even if that commit was captured before.                                                                                                                        |
+| `--no-open`                   |                       | Do not open the report in the browser.                                                                                                                                                       |
+| `--fail-on-changes`           |                       | Exit with code 1 when stories changed.                                                                                                                                                       |
+| `--review`                    |                       | Wait until every change is approved or rejected in the report; exit 0 if all are approved, 1 otherwise. See [Review before you open a pull request](#review-before-you-open-a-pull-request). |
+| `--port <n>`                  | a free port           | Port of the `--review` server (127.0.0.1 only).                                                                                                                                              |
+| `--timeout <minutes>`         | none                  | With `--review`: exit 1 when this long has passed.                                                                                                                                           |
+| `--clear-approvals`           |                       | Forget the saved approvals of this repository and exit.                                                                                                                                      |
+| `--json`                      |                       | Print one JSON object with the result as the last line of stdout; everything else goes to stderr. See [For coding agents](#for-coding-agents).                                               |
+| `--no-focus`                  |                       | With `--review` on macOS, do not bring the terminal back to the front at the end.                                                                                                            |
+| `--platform <name>`           | detected              | `web` or `react-native`. See [React Native stories](#react-native-stories).                                                                                                                  |
 
 The base is built in a temporary git worktree, so your files are never touched. It reuses your
 installed `node_modules` through symlinks; if the base commit needs different dependencies, pass
@@ -181,14 +181,14 @@ The rest is as for web: the same branch argument, base checkout, cache, report, 
 Expo Go with Metro wrapped in `withStorybook`, and the app's dependencies installed (the same
 requirements as the [React Native action](actions/react-native/README.md), whose capture script it runs).
 
-| Option | Default | Description |
-|---|---|---|
-| `--platform <name>` | detected | `web` or `react-native`. A `.rnstorybook` folder or the `@storybook/react-native` package means React Native. A project that also has a web Storybook (`.storybook`) runs web, and says so: pass `--platform react-native`. |
-| `--device <name\|udid>` | `iPhone 18 Pro Max` | The iPhone simulator, by its exact name or UDID. A device you name must exist: the error lists the iPhones you have. When the default is not installed, the newest Pro Max is used, else the newest iPhone, and a warning says which. |
-| `--os <version>` | the newest | The iOS version, when the device exists with several (`26.5`, or `26`). |
-| `--config-path <dir>` | `.rnstorybook` | The Storybook config folder, relative to the app. |
-| `--start-command <cmd>` | `npx expo start --localhost --no-dev --minify` | Starts Metro. It must not open the app (no `--ios`): storydiff opens it on the simulator it chose. |
-| `--ws-port <n>` | a free port | Port of the Storybook channel server. Metro always gets a free port. |
+| Option                  | Default                                        | Description                                                                                                                                                                                                                           |
+| ----------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--platform <name>`     | detected                                       | `web` or `react-native`. A `.rnstorybook` folder or the `@storybook/react-native` package means React Native. A project that also has a web Storybook (`.storybook`) runs web, and says so: pass `--platform react-native`.           |
+| `--device <name\|udid>` | `iPhone 18 Pro Max`                            | The iPhone simulator, by its exact name or UDID. A device you name must exist: the error lists the iPhones you have. When the default is not installed, the newest Pro Max is used, else the newest iPhone, and a warning says which. |
+| `--os <version>`        | the newest                                     | The iOS version, when the device exists with several (`26.5`, or `26`).                                                                                                                                                               |
+| `--config-path <dir>`   | `.rnstorybook`                                 | The Storybook config folder, relative to the app.                                                                                                                                                                                     |
+| `--start-command <cmd>` | `npx expo start --localhost --no-dev --minify` | Starts Metro. It must not open the app (no `--ios`): storydiff opens it on the simulator it chose.                                                                                                                                    |
+| `--ws-port <n>`         | a free port                                    | Port of the Storybook channel server. Metro always gets a free port.                                                                                                                                                                  |
 
 How a run goes:
 
@@ -250,7 +250,7 @@ covers all the themes it changed in: the theme menu is there to look at each of 
 - After each decision the report moves on to the next undecided story. `N` goes to the next
   undecided story at any time.
 - In the list a story reads **Approved** or **Rejected**. The counts (`3 of 7 decided: 2 approved, 1
-  rejected`) are of stories.
+rejected`) are of stories.
 
 The command ends when every story is approved (exit code **0**, it prints `All N stories
 approved` and the list of approvals), or when you press **Submit review**. Submit works at any
@@ -437,13 +437,13 @@ The decorator does nothing until storydiff asks; it imports nothing itself, so i
 whatever React and Storybook versions the app has. The rules, with ids of their own so they are
 never mistaken for axe's:
 
-| Rule | Impact | What it checks |
-|---|---|---|
-| `native-text-contrast` | serious | [WCAG 1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html): 4.5:1, or 3:1 for large text (24 pt, or 18.66 pt bold). Text and background colors are measured in the screenshot inside each text element's frame, and checked against the declared `color`. Text over a gradient or an image, or in more than one color, goes to "needs review" with the reason, never to a guess. |
-| `native-touchable-name` | critical | [WCAG 4.1.2](https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html): a pressable element with no `accessibilityLabel` and no text inside. One with a native child that may name it (an SF Symbol) needs review instead. |
-| `native-image-name` | serious | [WCAG 1.1.1](https://www.w3.org/WAI/WCAG22/Understanding/non-text-content.html): an image marked `accessible` (or role `image`) without a label. Decorative images, not marked, are left alone. |
-| `native-target-size` | serious | [WCAG 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html): a touch area under 24 × 24 (`hitSlop` counts) that is too close to another target. |
-| `native-target-size-hig` | minor | Apple's 44 × 44 pt ([HIG](https://developer.apple.com/design/human-interface-guidelines/accessibility#Mobile-considerations)) and Material's 48 × 48 dp. |
+| Rule                     | Impact   | What it checks                                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------ | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `native-text-contrast`   | serious  | [WCAG 1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html): 4.5:1, or 3:1 for large text (24 pt, or 18.66 pt bold). Text and background colors are measured in the screenshot inside each text element's frame, and checked against the declared `color`. Text over a gradient or an image, or in more than one color, goes to "needs review" with the reason, never to a guess. |
+| `native-touchable-name`  | critical | [WCAG 4.1.2](https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html): a pressable element with no `accessibilityLabel` and no text inside. One with a native child that may name it (an SF Symbol) needs review instead.                                                                                                                                                                    |
+| `native-image-name`      | serious  | [WCAG 1.1.1](https://www.w3.org/WAI/WCAG22/Understanding/non-text-content.html): an image marked `accessible` (or role `image`) without a label. Decorative images, not marked, are left alone.                                                                                                                                                                                                       |
+| `native-target-size`     | serious  | [WCAG 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html): a touch area under 24 × 24 (`hitSlop` counts) that is too close to another target.                                                                                                                                                                                                                                |
+| `native-target-size-hig` | minor    | Apple's 44 × 44 pt ([HIG](https://developer.apple.com/design/human-interface-guidelines/accessibility#Mobile-considerations)) and Material's 48 × 48 dp.                                                                                                                                                                                                                                              |
 
 The report lists them in the same panel as axe's and outlines each element on the screenshot;
 issues the base did not have are marked **New** (by rule and element: its path from the story root
@@ -457,17 +457,17 @@ WebSocket).
 
 ## Inputs
 
-| Input | Default | Description |
-|---|---|---|
-| `build-command` | `npx storybook build` | Builds Storybook into `static-dir` (run for head and base). |
-| `static-dir` | `storybook-static` | Build output directory. |
-| `themes` | `light,dark` | Comma-separated Storybook themes (`globals=theme:<name>`). |
-| `min-diff-pixels` | `20` | Ignore diffs smaller than this many pixels. |
-| `pixelmatch-threshold` | `0.1` | Per-pixel color sensitivity (0–1). |
-| `ignore-story-names` | `All Variants` | Comma-separated, case-insensitive story-name substrings to skip. |
-| `a11y` | `true` | Run accessibility checks on every story (see [Accessibility](#accessibility)). Set `false` to turn off. |
-| `attachment-token` | required | User PAT or OAuth token with repository push access for image uploads. |
-| `github-token` | `${{ github.token }}` | Token with `pull-requests`/`statuses` write, `actions` read. |
+| Input                  | Default               | Description                                                                                             |
+| ---------------------- | --------------------- | ------------------------------------------------------------------------------------------------------- |
+| `build-command`        | `npx storybook build` | Builds Storybook into `static-dir` (run for head and base).                                             |
+| `static-dir`           | `storybook-static`    | Build output directory.                                                                                 |
+| `themes`               | `light,dark`          | Comma-separated Storybook themes (`globals=theme:<name>`).                                              |
+| `min-diff-pixels`      | `20`                  | Ignore diffs smaller than this many pixels.                                                             |
+| `pixelmatch-threshold` | `0.1`                 | Per-pixel color sensitivity (0–1).                                                                      |
+| `ignore-story-names`   | `All Variants`        | Comma-separated, case-insensitive story-name substrings to skip.                                        |
+| `a11y`                 | `true`                | Run accessibility checks on every story (see [Accessibility](#accessibility)). Set `false` to turn off. |
+| `attachment-token`     | required              | User PAT or OAuth token with repository push access for image uploads.                                  |
+| `github-token`         | `${{ github.token }}` | Token with `pull-requests`/`statuses` write, `actions` read.                                            |
 
 ## Upgrading
 
@@ -476,11 +476,11 @@ WebSocket).
 From v3, the iOS, Android and React Native actions live in `actions/` of this repository, so
 their addresses gain `actions/`. Change the `uses:` lines of your workflows:
 
-| Action | v2 | v3 |
-|---|---|---|
-| SwiftUI | `uses: krystxf/storydiff/ios@v2` | `uses: krystxf/storydiff/actions/ios@v3` |
-| Jetpack Compose | `uses: krystxf/storydiff/android@v2` | `uses: krystxf/storydiff/actions/android@v3` |
-| React Native | `uses: krystxf/storydiff/react-native@v2` | `uses: krystxf/storydiff/actions/react-native@v3` |
+| Action          | v2                                        | v3                                                |
+| --------------- | ----------------------------------------- | ------------------------------------------------- |
+| SwiftUI         | `uses: krystxf/storydiff/ios@v2`          | `uses: krystxf/storydiff/actions/ios@v3`          |
+| Jetpack Compose | `uses: krystxf/storydiff/android@v2`      | `uses: krystxf/storydiff/actions/android@v3`      |
+| React Native    | `uses: krystxf/storydiff/react-native@v2` | `uses: krystxf/storydiff/actions/react-native@v3` |
 
 `@v2` keeps working on the old layout: the `v2` tags stay on the commits where the actions were
 at `ios/`, `android/` and `react-native/`, so existing workflows run as they did, without the
@@ -495,7 +495,7 @@ to get v3 of the Swift package, allow 3.x in its dependency rule.
 - **`fetch-depth: 0`** in `actions/checkout` so the base commit can be built.
 - The `issue_comment` trigger runs from your repo's **default branch**, so this workflow must be
   on `main` before approvals take effect.
-- To make the gate *hard-block* merges, add the **`storydiff`** status as a required check
+- To make the gate _hard-block_ merges, add the **`storydiff`** status as a required check
   in branch protection (needs GitHub Pro or a public repo for private repositories).
 - While the job runs, the `storydiff` status is pending and shows progress, such as
   `Uploading images: batch 2/6`. If the job fails or is cancelled, the status becomes `error`.
@@ -514,15 +514,15 @@ to get v3 of the Swift package, allow 3.x in its dependency rule.
 The repository is a [pnpm](https://pnpm.io) workspace run with [Turborepo](https://turborepo.com).
 pnpm 10 or later switches by itself to the version that `packageManager` in `package.json` pins:
 
-| Path | What |
-|---|---|
-| `/` (`action.yml`) | The web action. It runs the scripts of `packages/cli` from the checkout and installs only that package's dependencies. |
-| `actions/ios`, `actions/android`, `actions/react-native` | The other actions: `action.yml`, the native libraries, and each platform's own `device.ts`, `capture.ts` and `capture-pr.sh` in `scripts/` (whose `package.json` only marks them as ES modules). |
-| `packages/native-core` | The scripts the three native actions share: diff, the PR comment and status, image uploads, the head/base checkout and capture helpers. The actions install only its two runtime packages at run time: `pnpm --filter @storydiff/native-core test`. |
-| `apps/github-pages` | The website (Astro, Tailwind CSS), published to GitHub Pages. |
-| `packages/cli` | The `storydiff-cli` npm package and the web action's scripts (`src/`; `src/native/` is the CLI's React Native flow, which runs `actions/react-native/scripts/capture.ts` and is built with a compiled copy of it in `dist/native`), its end-to-end tests (`__tests__/`; `__tests__/react` is a real React Storybook used as a fixture) and the built report viewer (`viewer/`, generated: see below). |
-| `packages/viewer` | The report viewer: a React and TypeScript app, built into one script and one stylesheet that every HTML report inlines. |
-| `packages/ui` | The design shared by the report and the website: color tokens, film grain, shapes (plain CSS and TypeScript). |
+| Path                                                     | What                                                                                                                                                                                                                                                                                                                                                                                                  |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/` (`action.yml`)                                       | The web action. It runs the scripts of `packages/cli` from the checkout and installs only that package's dependencies.                                                                                                                                                                                                                                                                                |
+| `actions/ios`, `actions/android`, `actions/react-native` | The other actions: `action.yml`, the native libraries, and each platform's own `device.ts`, `capture.ts` and `capture-pr.sh` in `scripts/` (whose `package.json` only marks them as ES modules).                                                                                                                                                                                                      |
+| `packages/native-core`                                   | The scripts the three native actions share: diff, the PR comment and status, image uploads, the head/base checkout and capture helpers. The actions install only its two runtime packages at run time: `pnpm --filter @storydiff/native-core test`.                                                                                                                                                   |
+| `apps/github-pages`                                      | The website (Astro, Tailwind CSS), published to GitHub Pages.                                                                                                                                                                                                                                                                                                                                         |
+| `packages/cli`                                           | The `storydiff-cli` npm package and the web action's scripts (`src/`; `src/native/` is the CLI's React Native flow, which runs `actions/react-native/scripts/capture.ts` and is built with a compiled copy of it in `dist/native`), its end-to-end tests (`__tests__/`; `__tests__/react` is a real React Storybook used as a fixture) and the built report viewer (`viewer/`, generated: see below). |
+| `packages/viewer`                                        | The report viewer: a React and TypeScript app, built into one script and one stylesheet that every HTML report inlines.                                                                                                                                                                                                                                                                               |
+| `packages/ui`                                            | The design shared by the report and the website: color tokens, film grain, shapes (plain CSS and TypeScript).                                                                                                                                                                                                                                                                                         |
 
 ```sh
 pnpm install && (cd packages/cli && pnpm exec playwright install chromium)

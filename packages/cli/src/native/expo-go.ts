@@ -8,7 +8,8 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 
 const BUNDLE_ID = 'host.exp.Exponent';
-const simctl = (...args: string[]): string => execFileSync('xcrun', ['simctl', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+const simctl = (...args: string[]): string =>
+  execFileSync('xcrun', ['simctl', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
 /** The Expo SDK of the app in `appDir` (58 for expo 58.1.3); throws when expo is not installed. */
 export function expoSdk(appDir: string): number {
@@ -16,7 +17,9 @@ export function expoSdk(appDir: string): number {
   try {
     file = createRequire(path.join(path.resolve(appDir), 'package.json')).resolve('expo/package.json');
   } catch {
-    throw new Error(`The expo package is not installed in ${path.resolve(appDir)}. Install the project's dependencies first (storydiff runs the stories in Expo Go).`);
+    throw new Error(
+      `The expo package is not installed in ${path.resolve(appDir)}. Install the project's dependencies first (storydiff runs the stories in Expo Go).`,
+    );
   }
   return Number((JSON.parse(fs.readFileSync(file, 'utf8')) as { version: string }).version.split('.')[0]);
 }
@@ -25,7 +28,9 @@ export function expoSdk(appDir: string): number {
 function installedVersion(udid: string): string | null {
   try {
     const app = simctl('get_app_container', udid, BUNDLE_ID).trim();
-    return execFileSync('plutil', ['-extract', 'CFBundleShortVersionString', 'raw', path.join(app, 'Info.plist')], { encoding: 'utf8' }).trim();
+    return execFileSync('plutil', ['-extract', 'CFBundleShortVersionString', 'raw', path.join(app, 'Info.plist')], {
+      encoding: 'utf8',
+    }).trim();
   } catch {
     return null;
   }
@@ -68,7 +73,10 @@ async function download(sdk: number, log: (message: string) => void): Promise<st
   } catch (e) {
     throw offline((e as Error).message);
   }
-  if (!url) throw new Error(`There is no Expo Go for Expo SDK ${sdk}. Expo Go only runs current SDKs: upgrade expo, or capture with a development build in CI.`);
+  if (!url)
+    throw new Error(
+      `There is no Expo Go for Expo SDK ${sdk}. Expo Go only runs current SDKs: upgrade expo, or capture with a development build in CI.`,
+    );
 
   const name = path.basename(new URL(url).pathname).replace(/\.gz$/, ''); // Expo-Go-58.0.9.tar
   const app = path.join(ownCache(), `${name}.app`);
@@ -99,10 +107,17 @@ export async function ensureExpoGo(udid: string, appDir: string, log: (message: 
   const have = installedVersion(udid);
   if (have && Number(have.split('.')[0]) === sdk) return;
   const app = cachedExpoGo(sdk) ?? (await download(sdk, log));
-  log(have ? `Replacing Expo Go ${have} on the simulator with the one for SDK ${sdk}` : `Installing Expo Go for SDK ${sdk} on the simulator`);
+  log(
+    have ? `Replacing Expo Go ${have} on the simulator with the one for SDK ${sdk}` : `Installing Expo Go for SDK ${sdk} on the simulator`,
+  );
   try {
     simctl('install', udid, app);
   } catch (e) {
-    throw new Error(`Installing Expo Go on the simulator failed: ${String((e as { stderr?: string }).stderr ?? e).trim().split('\n').at(-1)}`);
+    throw new Error(
+      `Installing Expo Go on the simulator failed: ${String((e as { stderr?: string }).stderr ?? e)
+        .trim()
+        .split('\n')
+        .at(-1)}`,
+    );
   }
 }

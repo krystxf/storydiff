@@ -20,9 +20,7 @@ const stories = JSON.parse(fs.readFileSync('stories.json', 'utf8')) as FixtureSt
 const out = process.argv[2] ?? 'storybook-static';
 fs.mkdirSync(out, { recursive: true });
 
-const entries = Object.fromEntries(
-  stories.map((s) => [s.id, { type: 'story', id: s.id, title: s.title, name: s.name }]),
-);
+const entries = Object.fromEntries(stories.map((s) => [s.id, { type: 'story', id: s.id, title: s.title, name: s.name }]));
 entries['docs--page'] = { type: 'docs', id: 'docs--page', title: 'Docs', name: 'Page' }; // never captured
 fs.writeFileSync(`${out}/index.json`, JSON.stringify({ v: 5, entries }));
 fs.mkdirSync(`${out}/fonts`, { recursive: true });

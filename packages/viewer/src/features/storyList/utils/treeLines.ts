@@ -26,7 +26,16 @@ export const getTreeLines = (rows: readonly Item[], isCollapsed: (path: string) 
     [...node.kids.values()].forEach((kid) => {
       const isExpanded = !isCollapsed(kid.path);
       const at = lines.length;
-      lines.push({ type: 'group', path: kid.path, name: kid.name, depth, isComponent: kid.items.length > 0, count: countStories(kid), isExpanded, parent });
+      lines.push({
+        type: 'group',
+        path: kid.path,
+        name: kid.name,
+        depth,
+        isComponent: kid.items.length > 0,
+        count: countStories(kid),
+        isExpanded,
+        parent,
+      });
       if (!isExpanded) return;
       kid.items.forEach((item) => lines.push({ type: 'story', item, depth: depth + 1, parent: at }));
       addLines(kid, depth + 1, at);

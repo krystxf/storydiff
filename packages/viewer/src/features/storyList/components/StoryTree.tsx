@@ -117,9 +117,14 @@ export const StoryTree = () => {
     const list = listRef.current;
     const ask = tree.revealFolder;
     if (!list || !ask) return;
-    const heading = [...list.querySelectorAll<HTMLElement>('.group-title[data-title]')].find((el) => isInsideFolder(el.dataset.title ?? '', ask.path));
+    const heading = [...list.querySelectorAll<HTMLElement>('.group-title[data-title]')].find((el) =>
+      isInsideFolder(el.dataset.title ?? '', ask.path),
+    );
     if (!heading) return;
-    list.scrollTo({ top: list.scrollTop + heading.getBoundingClientRect().top - list.getBoundingClientRect().top, behavior: isReducedMotion() ? 'auto' : 'smooth' });
+    list.scrollTo({
+      top: list.scrollTop + heading.getBoundingClientRect().top - list.getBoundingClientRect().top,
+      behavior: isReducedMotion() ? 'auto' : 'smooth',
+    });
     const next = heading.nextElementSibling;
     if (next instanceof HTMLElement) {
       setFocusedId(next.dataset.line ?? null);
@@ -159,7 +164,14 @@ export const StoryTree = () => {
           })}
         </div>
       ) : null}
-      {textOnly.length > 0 ? <TextOnlyList key={String(isTextOnlyOpen)} items={textOnly} isOpen={isTextOnlyOpen} hasHidden={rows.some((item) => item.status === 'unchanged')} /> : null}
+      {textOnly.length > 0 ? (
+        <TextOnlyList
+          key={String(isTextOnlyOpen)}
+          items={textOnly}
+          isOpen={isTextOnlyOpen}
+          hasHidden={rows.some((item) => item.status === 'unchanged')}
+        />
+      ) : null}
       {!lines.length && !textOnly.length ? (
         <p className="list-empty">
           No story matches.{' '}

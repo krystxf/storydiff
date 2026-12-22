@@ -26,7 +26,14 @@ export const Pager = () => {
         </button>
       </Tip>
       <Tip tip="Next story" shortcut="next">
-        <button type="button" className="icon-button" id="next" aria-label="Next story" disabled={at < 0 || at >= total - 1} onClick={handleNext}>
+        <button
+          type="button"
+          className="icon-button"
+          id="next"
+          aria-label="Next story"
+          disabled={at < 0 || at >= total - 1}
+          onClick={handleNext}
+        >
           <ChevronRightIcon />
         </button>
       </Tip>

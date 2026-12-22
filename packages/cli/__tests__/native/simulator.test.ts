@@ -53,11 +53,16 @@ interface Run {
 }
 
 const booted = (): string[] =>
-  Object.values(listDevices().devices).flat().filter((d) => d.state === 'Booted').map((d) => d.udid).sort();
+  Object.values(listDevices().devices)
+    .flat()
+    .filter((d) => d.state === 'Booted')
+    .map((d) => d.udid)
+    .sort();
 
 describe('storydiff on an iOS simulator', { skip: skip ?? false }, () => {
   const out = tempDir('storydiff-rn-e2e-');
-  const cli = (...args: string[]) => script('cli.ts', ['HEAD', '--json', '--no-open', '--out', out, ...(wanted ? ['--device', wanted] : []), ...args], appDir);
+  const cli = (...args: string[]) =>
+    script('cli.ts', ['HEAD', '--json', '--no-open', '--out', out, ...(wanted ? ['--device', wanted] : []), ...args], appDir);
   let before: string[] = [];
 
   it('captures every story for the working tree and for the base', () => {
@@ -78,7 +83,9 @@ describe('storydiff on an iOS simulator', { skip: skip ?? false }, () => {
       assert.ok(json.a11y, 'no accessibility results');
       assert.equal(json.a11y.new, 0, 'base and head are the same commit: nothing is new');
       for (const issue of json.a11y.issues) assert.match(issue.rule, /^native-/);
-      const report = JSON.parse(fs.readFileSync(json.reportJson, 'utf8')) as { items: { a11y?: { violations: { nodes: { rect?: { x: number; y: number; width: number; height: number } }[] }[] } }[] };
+      const report = JSON.parse(fs.readFileSync(json.reportJson, 'utf8')) as {
+        items: { a11y?: { violations: { nodes: { rect?: { x: number; y: number; width: number; height: number } }[] }[] } }[];
+      };
       const rects = report.items.flatMap((i) => i.a11y?.violations.flatMap((v) => v.nodes.map((n) => n.rect)) ?? []);
       assert.ok(rects.every((rect) => rect && rect.width > 0 && rect.height > 0 && rect.x >= 0 && rect.y >= 0));
     } else {

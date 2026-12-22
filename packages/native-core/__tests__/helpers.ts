@@ -71,24 +71,42 @@ export function writeScenario(captures: string, platforms: readonly Platform[]):
   for (const platform of platforms) {
     const base = path.join(captures, platform, 'base');
     const head = path.join(captures, platform, 'head');
-    const common = (theme: string): Shot[] => [
-      { id: 'button--ghost', title: 'UI/Button', name: 'Ghost', theme, png: png(40, 30, WHITE) },
-    ];
-    writeCapture(base, platform, ['light', 'dark'].flatMap((theme) => [
-      ...common(theme),
-      { id: 'button--primary', title: 'UI/Button', name: 'Primary', theme, png: png(40, 30, BLUE) },
-      { id: 'card--default', title: 'UI/Card', name: 'Default', theme, png: png(40, 30, WHITE) },
-      { id: 'badge--old', title: 'UI/Badge', name: 'Old', theme, png: png(20, 20, RED) },
-      { id: 'chip--tiny', title: 'UI/Chip', name: 'Tiny', theme, png: png(20, 20, WHITE) },
-      { id: 'broken--story', title: 'UI/Broken', name: 'Story', theme, png: png(20, 20, WHITE) },
-    ]));
-    writeCapture(head, platform, ['light', 'dark'].flatMap((theme) => [
-      ...common(theme),
-      { id: 'button--primary', title: 'UI/Button', name: 'Primary', theme, png: png(40, 30, BLUE, { x: 5, y: 5, w: 10, h: 10, color: RED }) },
-      { id: 'card--default', title: 'UI/Card', name: 'Default', theme, png: png(40, 36, WHITE) },
-      { id: 'badge--new', title: 'UI/Badge', name: 'New', theme, png: png(20, 20, BLUE) },
-      { id: 'chip--tiny', title: 'UI/Chip', name: 'Tiny', theme, png: png(20, 20, WHITE, { x: 0, y: 0, w: 2, h: 2, color: [0, 0, 0, 255] }) },
-      { id: 'broken--story', title: 'UI/Broken', name: 'Story', theme, error: 'story did not render' },
-    ]));
+    const common = (theme: string): Shot[] => [{ id: 'button--ghost', title: 'UI/Button', name: 'Ghost', theme, png: png(40, 30, WHITE) }];
+    writeCapture(
+      base,
+      platform,
+      ['light', 'dark'].flatMap((theme) => [
+        ...common(theme),
+        { id: 'button--primary', title: 'UI/Button', name: 'Primary', theme, png: png(40, 30, BLUE) },
+        { id: 'card--default', title: 'UI/Card', name: 'Default', theme, png: png(40, 30, WHITE) },
+        { id: 'badge--old', title: 'UI/Badge', name: 'Old', theme, png: png(20, 20, RED) },
+        { id: 'chip--tiny', title: 'UI/Chip', name: 'Tiny', theme, png: png(20, 20, WHITE) },
+        { id: 'broken--story', title: 'UI/Broken', name: 'Story', theme, png: png(20, 20, WHITE) },
+      ]),
+    );
+    writeCapture(
+      head,
+      platform,
+      ['light', 'dark'].flatMap((theme) => [
+        ...common(theme),
+        {
+          id: 'button--primary',
+          title: 'UI/Button',
+          name: 'Primary',
+          theme,
+          png: png(40, 30, BLUE, { x: 5, y: 5, w: 10, h: 10, color: RED }),
+        },
+        { id: 'card--default', title: 'UI/Card', name: 'Default', theme, png: png(40, 36, WHITE) },
+        { id: 'badge--new', title: 'UI/Badge', name: 'New', theme, png: png(20, 20, BLUE) },
+        {
+          id: 'chip--tiny',
+          title: 'UI/Chip',
+          name: 'Tiny',
+          theme,
+          png: png(20, 20, WHITE, { x: 0, y: 0, w: 2, h: 2, color: [0, 0, 0, 255] }),
+        },
+        { id: 'broken--story', title: 'UI/Broken', name: 'Story', theme, error: 'story did not render' },
+      ]),
+    );
   }
 }

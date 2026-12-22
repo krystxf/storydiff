@@ -40,9 +40,11 @@ export function nativeOptions(args: Record<string, string | boolean>): NativeOpt
     return value.trim();
   };
   const port = text('ws-port');
-  if (port !== undefined && (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535)) throw new Error('--ws-port needs a port number.');
+  if (port !== undefined && (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535))
+    throw new Error('--ws-port needs a port number.');
   const configPath = text('config-path') ?? '.rnstorybook';
-  if (path.isAbsolute(configPath) || configPath.split(/[\\/]/).includes('..')) throw new Error('--config-path must be a folder inside the app.');
+  if (path.isAbsolute(configPath) || configPath.split(/[\\/]/).includes('..'))
+    throw new Error('--config-path must be a folder inside the app.');
   return {
     device: text('device'),
     os: text('os'),
@@ -106,7 +108,21 @@ export async function captureNative(run: CaptureRun): Promise<boolean> {
   fs.rmSync(run.out, { recursive: true, force: true });
   const child = spawn(
     process.execPath,
-    [sharedFile('actions/react-native/scripts/capture'), '--platform', 'ios', '--device-id', run.udid, '--out', run.out, '--themes', run.themes, '--app-dir', '.', '--config-path', options.configPath],
+    [
+      sharedFile('actions/react-native/scripts/capture'),
+      '--platform',
+      'ios',
+      '--device-id',
+      run.udid,
+      '--out',
+      run.out,
+      '--themes',
+      run.themes,
+      '--app-dir',
+      '.',
+      '--config-path',
+      options.configPath,
+    ],
     {
       cwd: run.appDir,
       stdio: run.stdio,

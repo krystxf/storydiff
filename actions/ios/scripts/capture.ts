@@ -28,7 +28,13 @@ import readline from 'node:readline';
 import { spawn } from 'node:child_process';
 import { ensureDir, parseArgs, splitArgs } from '../../../packages/native-core/scripts/lib.ts';
 import {
-  checkManifest, clearOutputs, findStoryImport, parseThemes, progress, shellQuote as quote, stringArg,
+  checkManifest,
+  clearOutputs,
+  findStoryImport,
+  parseThemes,
+  progress,
+  shellQuote as quote,
+  stringArg,
 } from '../../../packages/native-core/scripts/capture-common.ts';
 
 /** Print a "still running" line when the console has been quiet this long. */
@@ -57,7 +63,9 @@ function fail(message: string): never {
 }
 
 if (!deviceId || !outArg || !scheme) {
-  fail('Usage: capture.ts --device-id <udid> --out <dir> --scheme <scheme> [--app-dir .] [--project <p> | --workspace <w>] [--test <Target/Class>] [--themes light,dark]');
+  fail(
+    'Usage: capture.ts --device-id <udid> --out <dir> --scheme <scheme> [--app-dir .] [--project <p> | --workspace <w>] [--test <Target/Class>] [--themes light,dark]',
+  );
 }
 let themes: string[];
 try {
@@ -91,7 +99,9 @@ const SKIP_DIRS = new Set(['DerivedData', 'node_modules', 'Pods', 'Carthage']);
 
 const storyFile = findStoryImport(appDir, '.swift', IMPORT_RE, SKIP_DIRS);
 if (!storyFile) {
-  console.log(`No Storydiff stories in this commit (no *.swift under ${path.relative(process.cwd(), appDir) || '.'} imports Storydiff); recording none.`);
+  console.log(
+    `No Storydiff stories in this commit (no *.swift under ${path.relative(process.cwd(), appDir) || '.'} imports Storydiff); recording none.`,
+  );
   fs.writeFileSync(manifestPath, '[]');
   process.exit(0);
 }
@@ -106,7 +116,10 @@ function containerArgs(): string[] {
     return [workspace ? '-workspace' : '-project', given];
   }
   const entries = fs.readdirSync(appDir);
-  for (const [ext, flag, input] of [['.xcworkspace', '-workspace', 'workspace'], ['.xcodeproj', '-project', 'project']]) {
+  for (const [ext, flag, input] of [
+    ['.xcworkspace', '-workspace', 'workspace'],
+    ['.xcodeproj', '-project', 'project'],
+  ]) {
     const found = entries.filter((e) => e.endsWith(ext));
     if (found.length === 1) return [flag, found[0]];
     if (found.length > 1) fail(`Found several ${ext} in ${appDir} (${found.join(', ')}): set the ${input} input.`);
@@ -117,13 +130,18 @@ function containerArgs(): string[] {
 const xcodebuildArgs = [
   'test',
   ...containerArgs(),
-  '-scheme', scheme,
-  '-destination', `platform=iOS Simulator,id=${deviceId}`,
+  '-scheme',
+  scheme,
+  '-destination',
+  `platform=iOS Simulator,id=${deviceId}`,
   ...(test ? [`-only-testing:${test}`] : []),
-  '-derivedDataPath', derivedData,
-  '-resultBundlePath', resultBundle,
+  '-derivedDataPath',
+  derivedData,
+  '-resultBundlePath',
+  resultBundle,
   // Parallel testing would run the test on clones of the simulator instead of the prepared one.
-  '-parallel-testing-enabled', 'NO',
+  '-parallel-testing-enabled',
+  'NO',
   ...extraArgs,
 ];
 const testEnv = {
@@ -135,7 +153,11 @@ const testEnv = {
 // ---- Run xcodebuild, with the full output in the log and a summary on the console ----
 
 console.log(`Stories found (e.g. ${path.relative(appDir, storyFile)}). Running, in ${path.relative(process.cwd(), appDir) || '.'}:`);
-console.log(`  ${Object.entries(testEnv).map(([k, v]) => `${k}=${quote(v)}`).join(' ')} \\`);
+console.log(
+  `  ${Object.entries(testEnv)
+    .map(([k, v]) => `${k}=${quote(v)}`)
+    .join(' ')} \\`,
+);
 console.log(`  xcodebuild ${xcodebuildArgs.map(quote).join(' ')}`);
 console.log(`  full output: ${logFile}`);
 
@@ -174,7 +196,8 @@ function onLine(raw: string): void {
   if (/^\*\* .+ \*\*$/.test(line)) return say(line); // ** TEST SUCCEEDED ** and friends
   if (/^Test [Cc]ase '.+' (passed|failed|skipped)/.test(line)) return say(line);
   if (/^\[?storydiff\b/i.test(line)) return say(line); // the test's own progress, if it prints any
-  if (/Resolve Package Graph|^Fetching from |^Resolved source packages/.test(line)) return enter('resolving packages', 'Resolving Swift packages…');
+  if (/Resolve Package Graph|^Fetching from |^Resolved source packages/.test(line))
+    return enter('resolving packages', 'Resolving Swift packages…');
   if (/^(SwiftCompile|CompileSwift|SwiftDriver|SwiftEmitModule|CompileC|CompileAssetCatalog|Ld|ProcessInfoPlistFile)\s/.test(line)) {
     return enter('building', 'Building…');
   }
@@ -209,18 +232,23 @@ say(`xcodebuild exited with code ${exitCode}`);
 
 const problems: string[] = [];
 if (exitCode !== 0) problems.push(`xcodebuild test failed (exit code ${exitCode}).`);
-checkManifest({
-  outDir,
-  platform,
-  themes,
-  missingHint: ` to ${outDir}. Check that ${test ? `-only-testing:${test}` : `the ${scheme} scheme`} runs a test that calls StoryCapture.run().`,
-  noStoriesWarning: `The test found no stories, although ${path.relative(appDir, storyFile)} imports Storydiff.`,
-}, problems);
+checkManifest(
+  {
+    outDir,
+    platform,
+    themes,
+    missingHint: ` to ${outDir}. Check that ${test ? `-only-testing:${test}` : `the ${scheme} scheme`} runs a test that calls StoryCapture.run().`,
+    noStoriesWarning: `The test found no stories, although ${path.relative(appDir, storyFile)} imports Storydiff.`,
+  },
+  problems,
+);
 
 if (problems.length) {
   for (const p of problems) console.error(`✗ ${p}`);
   const tail = fs.readFileSync(logFile, 'utf8').split('\n').slice(-30).join('\n');
   console.error(`--- last lines of ${logFile} ---\n${tail}\n---`);
-  console.error(`Full xcodebuild output: ${logFile}${process.env.GITHUB_ACTIONS ? ' (uploaded with the result bundle as the storydiff-ios-logs-… artifact)' : ''}`);
+  console.error(
+    `Full xcodebuild output: ${logFile}${process.env.GITHUB_ACTIONS ? ' (uploaded with the result bundle as the storydiff-ios-logs-… artifact)' : ''}`,
+  );
   process.exit(1);
 }

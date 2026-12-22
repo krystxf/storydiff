@@ -81,11 +81,7 @@ function isTransparent(c: string | undefined): boolean {
 }
 
 function isHiddenFromA11y(p: any): boolean {
-  return (
-    p?.accessibilityElementsHidden === true ||
-    p?.['aria-hidden'] === true ||
-    p?.importantForAccessibility === 'no-hide-descendants'
-  );
+  return p?.accessibilityElementsHidden === true || p?.['aria-hidden'] === true || p?.importantForAccessibility === 'no-hide-descendants';
 }
 
 function isTouchable(p: any): boolean {
@@ -113,7 +109,8 @@ function textBelow(fiber: Fiber | null, out: string[] = []): string[] {
  * views, which take it only from props. Any other host component (an SF Symbol, an SVG, a vector
  * icon font view, a third-party native view) may carry a label set natively that JS cannot see.
  */
-const LABEL_NEUTRAL = /^(RCTView|RCTText|RCTVirtualText|RCTImageView|RCTScrollView|RCTScrollContentView|RCTSafeAreaView|RNCSafeAreaView|AndroidTextView)$/;
+const LABEL_NEUTRAL =
+  /^(RCTView|RCTText|RCTVirtualText|RCTImageView|RCTScrollView|RCTScrollContentView|RCTSafeAreaView|RNCSafeAreaView|AndroidTextView)$/;
 
 /**
  * The name VoiceOver reads for an accessible element: its own label, else (what React Native's iOS
@@ -146,13 +143,19 @@ function measure(fiber: Fiber): Promise<NativeFrame | null> {
     const done = (x: number, y: number, width: number, height: number) =>
       resolve(Number.isFinite(x) && Number.isFinite(width) ? { x, y, width, height } : null);
     const timer = setTimeout(() => resolve(null), 1000);
-    const finish = (x: number, y: number, w: number, h: number) => { clearTimeout(timer); done(x, y, w, h); };
+    const finish = (x: number, y: number, w: number, h: number) => {
+      clearTimeout(timer);
+      done(x, y, w, h);
+    };
     try {
       const fabric = (globalThis as any).nativeFabricUIManager;
       const node = fiber.stateNode?.node;
       if (fabric && node) fabric.measureInWindow(node, finish);
       else if (typeof fiber.stateNode?.measureInWindow === 'function') fiber.stateNode.measureInWindow(finish);
-      else { clearTimeout(timer); resolve(null); }
+      else {
+        clearTimeout(timer);
+        resolve(null);
+      }
     } catch {
       clearTimeout(timer);
       resolve(null);
@@ -180,7 +183,10 @@ function currentFiberOf(instance: any): Fiber | null {
 }
 
 type Unmeasured<T> = T extends unknown ? Omit<T, 'frame'> : never;
-interface Pending { fiber: Fiber; element: Unmeasured<NativeElement> }
+interface Pending {
+  fiber: Fiber;
+  element: Unmeasured<NativeElement>;
+}
 
 /** Walk the story's tree and measure the elements the checks need. */
 export async function collect(instance: any, storyId: string, platform: string): Promise<NativeTree> {
@@ -235,9 +241,10 @@ export async function collect(instance: any, storyId: string, platform: string):
         role: props.accessibilityRole ?? props.role,
         hint: props.accessibilityHint,
         state: props.accessibilityState ?? undefined,
-        hitSlop: typeof props.hitSlop === 'number'
-          ? { top: props.hitSlop, left: props.hitSlop, bottom: props.hitSlop, right: props.hitSlop }
-          : props.hitSlop ?? undefined,
+        hitSlop:
+          typeof props.hitSlop === 'number'
+            ? { top: props.hitSlop, left: props.hitSlop, bottom: props.hitSlop, right: props.hitSlop }
+            : (props.hitSlop ?? undefined),
       };
       if (TEXT_TYPES.has(type) && !ctx.inText) {
         pending.push({
@@ -272,7 +279,13 @@ export async function collect(instance: any, storyId: string, platform: string):
     const frame = frames[i];
     if (frame) elements.push({ ...p.element, frame } as NativeElement);
   });
-  return { source: 'rn-fiber-probe', platform, storyId, ...(window && { window: { width: window.width, height: window.height } }), elements };
+  return {
+    source: 'rn-fiber-probe',
+    platform,
+    storyId,
+    ...(window && { window: { width: window.width, height: window.height } }),
+    elements,
+  };
 }
 
 /** The app's outermost native view, which fills the window: its size gives the screenshot's scale. */
@@ -327,10 +340,18 @@ export function storydiffA11y(opts: { React: ReactLike; getChannel: () => Channe
 
   class StorydiffA11yProbe extends React.Component {
     // No `declare props`: Metro's Babel preset rejects declare fields.
-    componentDidMount() { mounted = { instance: this, storyId: (this as any).props.storyId }; }
-    componentDidUpdate() { mounted = { instance: this, storyId: (this as any).props.storyId }; }
-    componentWillUnmount() { if (mounted?.instance === this) mounted = null; }
-    render() { return (this as any).props.children; }
+    componentDidMount() {
+      mounted = { instance: this, storyId: (this as any).props.storyId };
+    }
+    componentDidUpdate() {
+      mounted = { instance: this, storyId: (this as any).props.storyId };
+    }
+    componentWillUnmount() {
+      if (mounted?.instance === this) mounted = null;
+    }
+    render() {
+      return (this as any).props.children;
+    }
   }
 
   return (Story: any, context: { id: string }) => {

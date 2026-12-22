@@ -55,7 +55,13 @@ export const Scrollbar = ({ axis }: Props) => {
 
   return (
     <div className={`scrollbar ${axis}`} aria-hidden="true" hidden onPointerDown={handleTrackDown}>
-      <span className="thumb" onPointerDown={handleThumbDown} onPointerMove={handleThumbMove} onPointerUp={handleThumbEnd} onPointerCancel={handleThumbEnd} />
+      <span
+        className="thumb"
+        onPointerDown={handleThumbDown}
+        onPointerMove={handleThumbMove}
+        onPointerUp={handleThumbEnd}
+        onPointerCancel={handleThumbEnd}
+      />
     </div>
   );
 };

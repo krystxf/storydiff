@@ -11,13 +11,11 @@ const { src, title } = Astro.props;
 
 <div class="rounded-2xl bg-surface-highest p-3 max-sm:rounded-xl max-sm:p-1.5">
   <iframe
-    class:list={[
-      'relative z-11 h-[min(760px,82vh)] w-full rounded-xl bg-surface',
-      'max-sm:h-[78vh] max-sm:rounded-[22px]',
-    ]}
+    class:list={['relative z-11 h-[min(760px,82vh)] w-full rounded-xl bg-surface', 'max-sm:h-[78vh] max-sm:rounded-[22px]']}
     src={src}
     title={title}
-    loading="lazy"></iframe>
+    loading="lazy"
+  ></iframe>
   <p class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 pt-3.5 pb-1 text-note text-on-surface-variant">
     <slot />
   </p>

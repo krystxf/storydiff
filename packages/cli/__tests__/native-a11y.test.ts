@@ -57,7 +57,16 @@ function drawText(img: Image, frame: { x: number; y: number; width: number; heig
 }
 
 function text(overrides: Partial<NativeTextElement> & { frame: NativeTextElement['frame'] }): NativeTextElement {
-  return { id: 't', kind: 'text', hostType: 'RCTText', path: 'Story > RCTView > RCTText', text: 'Hello', fontSize: 16, fontWeight: '400', ...overrides };
+  return {
+    id: 't',
+    kind: 'text',
+    hostType: 'RCTText',
+    path: 'Story > RCTView > RCTText',
+    text: 'Hello',
+    fontSize: 16,
+    fontWeight: '400',
+    ...overrides,
+  };
 }
 
 function tree(elements: NativeElement[], platform = 'ios'): NativeTree {
@@ -102,7 +111,11 @@ describe('native-a11y: colors', () => {
 
 describe('native-a11y: text contrast from the screenshot', () => {
   it('passes black on white and white on black (light and dark themes)', () => {
-    for (const [fg, bg] of [['#000000', '#ffffff'], ['#ffffff', '#000000'], ['#B0B4BA', '#2E3135']]) {
+    for (const [fg, bg] of [
+      ['#000000', '#ffffff'],
+      ['#ffffff', '#000000'],
+      ['#B0B4BA', '#2E3135'],
+    ]) {
       const r = checkText(fg, bg);
       assert.deepEqual(r.violations, [], `${fg} on ${bg}`);
       assert.deepEqual(r.incomplete, [], `${fg} on ${bg}`);
@@ -162,7 +175,11 @@ describe('native-a11y: text contrast from the screenshot', () => {
     assert.deepEqual(r.violations, []);
     const thin = checkNativeA11y(
       tree([text({ frame: { x: 20, y: 20, width: 200, height: 24 }, color: undefined })]),
-      (() => { const img = canvas(240, 64, [255, 255, 255]); drawText(img, { x: 20, y: 20, width: 200, height: 24 }, [0x59, 0x59, 0x59], [255, 255, 255], 0.6); return img; })(),
+      (() => {
+        const img = canvas(240, 64, [255, 255, 255]);
+        drawText(img, { x: 20, y: 20, width: 200, height: 24 }, [0x59, 0x59, 0x59], [255, 255, 255], 0.6);
+        return img;
+      })(),
       { scale: SCALE },
     );
     // Without a declared color the measured (lighter) color is all there is: reported, honestly.
@@ -183,7 +200,10 @@ describe('native-a11y: text contrast from the screenshot', () => {
     const img = canvas(240, 64, [0, 0, 0]);
     const r = checkNativeA11y(tree([text({ frame, color: '#000000' })]), img, { scale: SCALE });
     assert.deepEqual(ids(r.violations), ['native-text-contrast:1']);
-    assert.match(r.violations[0].nodes[0].failureSummary, /^Contrast 1\.00:1: the text \(declared #000000\) is drawn in the background color/);
+    assert.match(
+      r.violations[0].nodes[0].failureSummary,
+      /^Contrast 1\.00:1: the text \(declared #000000\) is drawn in the background color/,
+    );
     // Without a declared color an empty frame proves nothing.
     const unknown = checkNativeA11y(tree([text({ frame, color: undefined })]), img, { scale: SCALE });
     assert.deepEqual(unknown.violations, []);
@@ -199,7 +219,17 @@ describe('native-a11y: text contrast from the screenshot', () => {
 
   it('measures exact colors on a real anti-aliased capture: #3c87f7 on white', () => {
     // A recorded probe element from the demo app (ThemedText "linkPrimary", light theme).
-    const recorded = { id: 'e2', hostType: 'RCTText', path: 'Story > RCTView > RCTView > RCTText', kind: 'text', text: 'Primary link', color: '#3c87f7', fontSize: 14, backgroundColor: '#ffffff', frame: { x: 24, y: 71, width: 342, height: 30.33 } } as const;
+    const recorded = {
+      id: 'e2',
+      hostType: 'RCTText',
+      path: 'Story > RCTView > RCTView > RCTText',
+      kind: 'text',
+      text: 'Primary link',
+      color: '#3c87f7',
+      fontSize: 14,
+      backgroundColor: '#ffffff',
+      frame: { x: 24, y: 71, width: 342, height: 30.33 },
+    } as const;
     const img = canvas(390, 120, [255, 255, 255]);
     drawText(img, recorded.frame, [0x3c, 0x87, 0xf7], [255, 255, 255]);
     const r = checkNativeA11y(tree([recorded as NativeTextElement]), img, { scale: SCALE });
@@ -210,60 +240,170 @@ describe('native-a11y: text contrast from the screenshot', () => {
 describe('native-a11y: names and touch targets', () => {
   // Recorded from the demo app's spike story on an iPhone 17e simulator (probe output, trimmed).
   const recorded: NativeElement[] = [
-    { id: 'e3', hostType: 'RCTView', path: 'Story > RCTView > RCTView > RCTView > RCTView', accessible: true, state: {}, kind: 'touchable', name: '', nativeChildren: ['ViewManagerAdapter_SymbolModule'], frame: { x: 40, y: 87, width: 20, height: 20 } },
-    { id: 'e5', hostType: 'RCTView', path: 'Story > RCTView > RCTView > RCTView > RCTView', accessible: true, label: 'Close', state: {}, kind: 'touchable', name: 'Close', frame: { x: 64, y: 87, width: 20, height: 20 } },
-    { id: 'e7', hostType: 'RCTView', path: 'Story > RCTView > RCTView > RCTView', accessible: true, label: 'Settings', state: {}, hitSlop: { top: 12, left: 12, bottom: 12, right: 12 }, kind: 'touchable', name: 'Settings', frame: { x: 40, y: 119, width: 20, height: 20 } },
-    { id: 'e9', hostType: 'RCTView', path: 'Story > RCTView > RCTView > RCTView', accessible: true, role: 'button', state: {}, kind: 'touchable', name: 'Big enough button', frame: { x: 40, y: 151, width: 310, height: 45 } },
-    { id: 'e11', hostType: 'RCTView', path: 'Story > RCTView > RCTView > RCTView', accessible: true, state: {}, kind: 'touchable', name: '', frame: { x: 40, y: 208, width: 48, height: 48 } },
-    { id: 'e12', hostType: 'RCTView', path: 'Story > RCTView > RCTView > RCTView', hidden: true, accessible: true, state: {}, kind: 'touchable', name: '', frame: { x: 40, y: 268, width: 48, height: 48 } },
-    { id: 'e13', hostType: 'RCTImageView', path: 'Story > RCTView > RCTView > RCTImageView', kind: 'image', name: '', frame: { x: 40, y: 328, width: 40, height: 40 } },
-    { id: 'e14', hostType: 'RCTImageView', path: 'Story > RCTView > RCTView > RCTImageView', accessible: true, kind: 'image', name: '', frame: { x: 40, y: 380, width: 40, height: 40 } },
-    { id: 'e15', hostType: 'RCTImageView', path: 'Story > RCTView > RCTView > RCTImageView', accessible: true, label: 'React logo', kind: 'image', name: 'React logo', frame: { x: 40, y: 432, width: 40, height: 40 } },
+    {
+      id: 'e3',
+      hostType: 'RCTView',
+      path: 'Story > RCTView > RCTView > RCTView > RCTView',
+      accessible: true,
+      state: {},
+      kind: 'touchable',
+      name: '',
+      nativeChildren: ['ViewManagerAdapter_SymbolModule'],
+      frame: { x: 40, y: 87, width: 20, height: 20 },
+    },
+    {
+      id: 'e5',
+      hostType: 'RCTView',
+      path: 'Story > RCTView > RCTView > RCTView > RCTView',
+      accessible: true,
+      label: 'Close',
+      state: {},
+      kind: 'touchable',
+      name: 'Close',
+      frame: { x: 64, y: 87, width: 20, height: 20 },
+    },
+    {
+      id: 'e7',
+      hostType: 'RCTView',
+      path: 'Story > RCTView > RCTView > RCTView',
+      accessible: true,
+      label: 'Settings',
+      state: {},
+      hitSlop: { top: 12, left: 12, bottom: 12, right: 12 },
+      kind: 'touchable',
+      name: 'Settings',
+      frame: { x: 40, y: 119, width: 20, height: 20 },
+    },
+    {
+      id: 'e9',
+      hostType: 'RCTView',
+      path: 'Story > RCTView > RCTView > RCTView',
+      accessible: true,
+      role: 'button',
+      state: {},
+      kind: 'touchable',
+      name: 'Big enough button',
+      frame: { x: 40, y: 151, width: 310, height: 45 },
+    },
+    {
+      id: 'e11',
+      hostType: 'RCTView',
+      path: 'Story > RCTView > RCTView > RCTView',
+      accessible: true,
+      state: {},
+      kind: 'touchable',
+      name: '',
+      frame: { x: 40, y: 208, width: 48, height: 48 },
+    },
+    {
+      id: 'e12',
+      hostType: 'RCTView',
+      path: 'Story > RCTView > RCTView > RCTView',
+      hidden: true,
+      accessible: true,
+      state: {},
+      kind: 'touchable',
+      name: '',
+      frame: { x: 40, y: 268, width: 48, height: 48 },
+    },
+    {
+      id: 'e13',
+      hostType: 'RCTImageView',
+      path: 'Story > RCTView > RCTView > RCTImageView',
+      kind: 'image',
+      name: '',
+      frame: { x: 40, y: 328, width: 40, height: 40 },
+    },
+    {
+      id: 'e14',
+      hostType: 'RCTImageView',
+      path: 'Story > RCTView > RCTView > RCTImageView',
+      accessible: true,
+      kind: 'image',
+      name: '',
+      frame: { x: 40, y: 380, width: 40, height: 40 },
+    },
+    {
+      id: 'e15',
+      hostType: 'RCTImageView',
+      path: 'Story > RCTView > RCTView > RCTImageView',
+      accessible: true,
+      label: 'React logo',
+      kind: 'image',
+      name: 'React logo',
+      frame: { x: 40, y: 432, width: 40, height: 40 },
+    },
   ];
   const blank = canvas(390, 500, [255, 255, 255]);
   const results = checkNativeA11y(tree(recorded), blank, { scale: SCALE });
   const nodesOf = (list: NativeA11yResults['violations'], id: string) => list.find((r) => r.id === id)?.nodes ?? [];
 
   it('flags a touchable with no name, and only asks for review when a native child may name it', () => {
-    assert.deepEqual(nodesOf(results.violations, 'native-touchable-name').map((n) => n.html), [
-      '<RCTView accessible={true} frame="40,208 48×48" />',
-    ]);
+    assert.deepEqual(
+      nodesOf(results.violations, 'native-touchable-name').map((n) => n.html),
+      ['<RCTView accessible={true} frame="40,208 48×48" />'],
+    );
     const review = nodesOf(results.incomplete, 'native-touchable-name');
     assert.equal(review.length, 1);
     assert.match(review[0].failureSummary, /ViewManagerAdapter_SymbolModule, which may supply a name natively/);
   });
 
   it('names each element in its own target, so the report can tell which ones are new', () => {
-    const unnamed = (x: number): NativeElement => ({ id: `u${x}`, hostType: 'RCTView', path: 'Story > RCTView > RCTView#toolbar > RCTView', accessible: true, kind: 'touchable', name: '', frame: { x, y: 0, width: 48, height: 48 } });
+    const unnamed = (x: number): NativeElement => ({
+      id: `u${x}`,
+      hostType: 'RCTView',
+      path: 'Story > RCTView > RCTView#toolbar > RCTView',
+      accessible: true,
+      kind: 'touchable',
+      name: '',
+      frame: { x, y: 0, width: 48, height: 48 },
+    });
     const r = checkNativeA11y(tree([unnamed(0), unnamed(100), unnamed(200)]), canvas(300, 60, [255, 255, 255]), { scale: SCALE });
-    assert.deepEqual(nodesOf(r.violations, 'native-touchable-name').map((n) => n.target[0]), [
-      'Story > RCTView > RCTView#toolbar > RCTView',
-      'Story > RCTView > RCTView#toolbar > RCTView (2)',
-      'Story > RCTView > RCTView#toolbar > RCTView (3)',
-    ]);
-    assert.deepEqual(nodesOf(results.violations, 'native-target-size').map((n) => n.target[0]), [
-      'Story > RCTView > RCTView > RCTView > RCTView',
-      'Story > RCTView > RCTView > RCTView > RCTView "Close"',
-    ]);
+    assert.deepEqual(
+      nodesOf(r.violations, 'native-touchable-name').map((n) => n.target[0]),
+      [
+        'Story > RCTView > RCTView#toolbar > RCTView',
+        'Story > RCTView > RCTView#toolbar > RCTView (2)',
+        'Story > RCTView > RCTView#toolbar > RCTView (3)',
+      ],
+    );
+    assert.deepEqual(
+      nodesOf(results.violations, 'native-target-size').map((n) => n.target[0]),
+      ['Story > RCTView > RCTView > RCTView > RCTView', 'Story > RCTView > RCTView > RCTView > RCTView "Close"'],
+    );
   });
 
   it('flags an image marked accessible without a name, not a decorative one', () => {
     const nodes = nodesOf(results.violations, 'native-image-name');
-    assert.deepEqual(nodes.map((n) => n.rect), [{ x: 120, y: 1140, width: 120, height: 120 }]);
+    assert.deepEqual(
+      nodes.map((n) => n.rect),
+      [{ x: 120, y: 1140, width: 120, height: 120 }],
+    );
   });
 
   it('flags tiny targets next to each other (WCAG 2.5.8) and counts hitSlop', () => {
-    assert.deepEqual(nodesOf(results.violations, 'native-target-size').map((n) => n.failureSummary), [
-      'Touch area 20×20 pt: under 24×24 and too close to another target.',
-      'Touch area 20×20 pt: under 24×24 and too close to another target.',
-    ]);
+    assert.deepEqual(
+      nodesOf(results.violations, 'native-target-size').map((n) => n.failureSummary),
+      [
+        'Touch area 20×20 pt: under 24×24 and too close to another target.',
+        'Touch area 20×20 pt: under 24×24 and too close to another target.',
+      ],
+    );
     // Settings: 20×20 with hitSlop 12 is 44×44, which passes both.
     const all = [...results.violations, ...results.incomplete].flatMap((r) => r.nodes.map((n) => n.html));
     assert.ok(!all.some((h) => h.includes('Settings')));
   });
 
   it('reports the platform minimum (44 pt iOS, 48 dp Android) as minor', () => {
-    const el = (w: number, h: number, x = 0): NativeElement => ({ id: `b${x}`, hostType: 'RCTView', path: 'Story > RCTView', accessible: true, kind: 'touchable', name: 'Go', frame: { x, y: 0, width: w, height: h } });
+    const el = (w: number, h: number, x = 0): NativeElement => ({
+      id: `b${x}`,
+      hostType: 'RCTView',
+      path: 'Story > RCTView',
+      accessible: true,
+      kind: 'touchable',
+      name: 'Go',
+      frame: { x, y: 0, width: w, height: h },
+    });
     const img = canvas(400, 60, [255, 255, 255]);
     const ios = checkNativeA11y(tree([el(342, 24)]), img, { scale: SCALE });
     assert.deepEqual(ids(ios.violations), ['native-target-size-hig:1']);
@@ -272,15 +412,25 @@ describe('native-a11y: names and touch targets', () => {
     assert.deepEqual(checkNativeA11y(tree([el(46, 46)]), img, { scale: SCALE }).violations, []);
     assert.deepEqual(ids(checkNativeA11y(tree([el(46, 46)], 'android'), img, { scale: SCALE }).violations), ['native-target-size-hig:1']);
     // A lone 20×20 target meets WCAG's spacing exception: only the platform minimum is reported.
-    assert.deepEqual(ids(checkNativeA11y(tree([el(20, 20), el(100, 100, 200)]), img, { scale: SCALE }).violations), ['native-target-size-hig:1']);
+    assert.deepEqual(ids(checkNativeA11y(tree([el(20, 20), el(100, 100, 200)]), img, { scale: SCALE }).violations), [
+      'native-target-size-hig:1',
+    ]);
   });
 
   it('skips hidden touchables and ones inside another accessible element for names', () => {
-    const inner: NativeElement = { id: 'x', hostType: 'RCTView', path: 'Story > RCTView > RCTView', kind: 'touchable', name: '', insideAccessible: true, frame: { x: 0, y: 0, width: 50, height: 50 } };
+    const inner: NativeElement = {
+      id: 'x',
+      hostType: 'RCTView',
+      path: 'Story > RCTView > RCTView',
+      kind: 'touchable',
+      name: '',
+      insideAccessible: true,
+      frame: { x: 0, y: 0, width: 50, height: 50 },
+    };
     assert.deepEqual(checkNativeA11y(tree([inner]), canvas(60, 60, [255, 255, 255]), { scale: SCALE }), { violations: [], incomplete: [] });
   });
 
-  it('returns the report\'s A11yResults shape', () => {
+  it("returns the report's A11yResults shape", () => {
     for (const rule of [...results.violations, ...results.incomplete]) {
       assert.deepEqual(Object.keys(rule).sort(), ['help', 'helpUrl', 'id', 'impact', 'nodes']);
       assert.match(rule.id, /^native-/);
@@ -296,7 +446,11 @@ describe('native-a11y: names and touch targets', () => {
     drawText(img, { x: 20, y: 20, width: 200, height: 24 }, [0x99, 0x99, 0x99], [255, 255, 255]);
     const png = new PNG({ width: img.width, height: img.height });
     png.data = Buffer.from(img.data);
-    const r = checkNativeA11y(tree([text({ frame: { x: 20, y: 20, width: 200, height: 24 }, color: '#999999' })]), PNG.sync.read(PNG.sync.write(png)), { scale: SCALE });
+    const r = checkNativeA11y(
+      tree([text({ frame: { x: 20, y: 20, width: 200, height: 24 }, color: '#999999' })]),
+      PNG.sync.read(PNG.sync.write(png)),
+      { scale: SCALE },
+    );
     // The report's type: the panel, the diff and the JSON take native results as they are.
     const shaped: A11yResults = r;
     assert.equal(shaped.violations[0].id, 'native-text-contrast');
@@ -318,7 +472,15 @@ describe('native-a11y: measureTextColors', () => {
 
 describe('native-a11y: a capture pass', () => {
   const screenshot = canvas(100, 100, [255, 255, 255]);
-  const unnamed: NativeElement = { id: 'u', hostType: 'RCTView', path: 'Story > RCTView', accessible: true, kind: 'touchable', name: '', frame: { x: 10, y: 10, width: 50, height: 50 } };
+  const unnamed: NativeElement = {
+    id: 'u',
+    hostType: 'RCTView',
+    path: 'Story > RCTView',
+    accessible: true,
+    kind: 'touchable',
+    name: '',
+    frame: { x: 10, y: 10, width: 50, height: 50 },
+  };
   /** A fake app: answers with the tree `answer` gives for each request. */
   const app = (answer: (n: number) => NativeTree | Error) => {
     let n = 0;
@@ -333,8 +495,11 @@ describe('native-a11y: a capture pass', () => {
   };
   const quiet = { channel: 'http://127.0.0.1:1', platform: 'ios' as const, enabled: true, log: () => {} };
 
-  it('checks each story, at the scale the app\'s root view gives the screenshot', async () => {
-    const run = nativeA11yRun({ ...quiet, connect: app(() => ({ ...tree([unnamed]), storyId: 's', window: { width: 100, height: 100 } })) });
+  it("checks each story, at the scale the app's root view gives the screenshot", async () => {
+    const run = nativeA11yRun({
+      ...quiet,
+      connect: app(() => ({ ...tree([unnamed]), storyId: 's', window: { width: 100, height: 100 } })),
+    });
     const r = await run.check({ storyId: 's', screenshot });
     assert.deepEqual(r!.violations[0].nodes[0].rect, { x: 30, y: 30, width: 150, height: 150 });
     assert.deepEqual({ ...run.status(), ms: undefined }, { checked: true, stories: 1, ms: undefined });
@@ -356,7 +521,13 @@ describe('native-a11y: a capture pass', () => {
   });
 
   it('does nothing when turned off', async () => {
-    const run = nativeA11yRun({ ...quiet, enabled: false, connect: app(() => { throw new Error('asked'); }) });
+    const run = nativeA11yRun({
+      ...quiet,
+      enabled: false,
+      connect: app(() => {
+        throw new Error('asked');
+      }),
+    });
     assert.equal(await run.check({ storyId: 'a', screenshot }), undefined);
     assert.deepEqual(run.status(), { checked: false, reason: A11Y_OFF_REASON, stories: 0 });
   });

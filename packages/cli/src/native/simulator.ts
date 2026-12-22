@@ -28,7 +28,8 @@ const UDID = /^[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}$/i;
 const INSTALL = 'Add one in Xcode (Settings > Components for an iOS runtime, Window > Devices and Simulators for a device)';
 const createCommand = (name: string): string => `xcrun simctl create "${name}" "${name}"`;
 
-const isIphone = (d: Simulator): boolean => (d.deviceTypeIdentifier ? /SimDeviceType\.iPhone/.test(d.deviceTypeIdentifier) : d.name.startsWith('iPhone'));
+const isIphone = (d: Simulator): boolean =>
+  d.deviceTypeIdentifier ? /SimDeviceType\.iPhone/.test(d.deviceTypeIdentifier) : d.name.startsWith('iPhone');
 const isProMax = (d: Simulator): boolean => /Pro[- ]Max/i.test(`${d.deviceTypeIdentifier ?? ''} ${d.name}`);
 /** 17 for an iPhone 17 Pro Max; 0 for a model without a number (iPhone Air). */
 const model = (d: Simulator): number => Number(/iPhone[- ](\d+)/.exec(`${d.deviceTypeIdentifier ?? ''} ${d.name}`)?.[1] ?? 0);
@@ -44,7 +45,13 @@ const model = (d: Simulator): number => Number(/iPhone[- ](\d+)/.exec(`${d.devic
 export function resolveDevice(list: SimctlDevices, sims: SimulatorsModule, wanted?: string, os?: string): ResolvedDevice {
   const all = sims.iosSimulators(list.devices); // newest runtime first
   const iphones = all.filter(isIphone);
-  const describe = (d: Simulator): Device => ({ name: d.name, udid: d.udid, os: sims.runtimeName(d.runtime), runtime: d.runtime, booted: d.state === 'Booted' });
+  const describe = (d: Simulator): Device => ({
+    name: d.name,
+    udid: d.udid,
+    os: sims.runtimeName(d.runtime),
+    runtime: d.runtime,
+    booted: d.state === 'Booted',
+  });
   const available = (): string => [...new Set(iphones.map((d) => `  ${d.name} (${sims.runtimeName(d.runtime)})`))].join('\n');
   if (!iphones.length) {
     throw new Error(`No iPhone simulator is installed. ${INSTALL}, or run: xcodebuild -downloadPlatform iOS`);
@@ -54,7 +61,10 @@ export function resolveDevice(list: SimctlDevices, sims: SimulatorsModule, wante
   const onOs = (d: Simulator): boolean => {
     if (!osVersion) return true;
     const have = sims.version(d.runtime);
-    return osVersion.split('.').map(Number).every((n, i) => have[i] === n);
+    return osVersion
+      .split('.')
+      .map(Number)
+      .every((n, i) => have[i] === n);
   };
   const name = wanted?.trim();
 
@@ -72,7 +82,9 @@ export function resolveDevice(list: SimctlDevices, sims: SimulatorsModule, wante
     if (found) return { device: describe(found) };
     const elsewhere = iphones.filter((d) => d.name.toLowerCase() === name.toLowerCase());
     if (elsewhere.length) {
-      throw new Error(`"${name}" is not installed with iOS ${osVersion}; it has ${elsewhere.map((d) => sims.runtimeName(d.runtime)).join(', ')}. Change or drop --os.`);
+      throw new Error(
+        `"${name}" is not installed with iOS ${osVersion}; it has ${elsewhere.map((d) => sims.runtimeName(d.runtime)).join(', ')}. Change or drop --os.`,
+      );
     }
     throw new Error(
       `No iPhone simulator is named "${name}"${osVersion ? ` on iOS ${osVersion}` : ''}. The iPhones here:\n${available()}\n` +
@@ -104,7 +116,8 @@ export function nativeCacheName(shortSha: string, themes: string, device: Pick<D
 
 // ---- the simulator itself (macOS only) ----
 
-const simctl = (...args: string[]): string => execFileSync('xcrun', ['simctl', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+const simctl = (...args: string[]): string =>
+  execFileSync('xcrun', ['simctl', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
 /** Why simulators cannot be used on this machine, with what to do about it; null when they can. */
 export function simulatorProblem(platform: NodeJS.Platform = process.platform): string | null {
@@ -127,14 +140,22 @@ export function listDevices(): SimctlDevices {
 export function deviceScale(udid: string): number {
   try {
     const { devices } = JSON.parse(simctl('list', 'devices', '--json')) as SimctlDevices;
-    const type = Object.values(devices).flat().find((d) => d.udid === udid)?.deviceTypeIdentifier;
-    const { devicetypes } = JSON.parse(simctl('list', 'devicetypes', '--json')) as { devicetypes: { identifier: string; bundlePath: string }[] };
+    const type = Object.values(devices)
+      .flat()
+      .find((d) => d.udid === udid)?.deviceTypeIdentifier;
+    const { devicetypes } = JSON.parse(simctl('list', 'devicetypes', '--json')) as {
+      devicetypes: { identifier: string; bundlePath: string }[];
+    };
     const bundle = devicetypes.find((t) => t.identifier === type)?.bundlePath;
     const scale = Number(
-      execFileSync('plutil', ['-extract', 'capabilities.ScreenDimensionsCapability.main-screen-scale', 'raw', `${bundle}/Contents/Resources/capabilities.plist`], {
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'ignore'],
-      }).trim(),
+      execFileSync(
+        'plutil',
+        ['-extract', 'capabilities.ScreenDimensionsCapability.main-screen-scale', 'raw', `${bundle}/Contents/Resources/capabilities.plist`],
+        {
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'ignore'],
+        },
+      ).trim(),
     );
     return scale >= 1 && scale <= 4 ? scale : 3;
   } catch {

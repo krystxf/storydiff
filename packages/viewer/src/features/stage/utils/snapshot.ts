@@ -33,7 +33,9 @@ export const getSnapshotSize = (snapshot: SnapshotRef): Size => measuredSizes.ge
 
 /** The size of the canvas: the largest layer of the view, screenshots included. */
 export const getCanvasSize = (item: Item, { scale, isRendered }: { scale: number; isRendered: boolean }): Size => {
-  const shots = [item.images?.before, item.images?.after, item.images?.diff].filter((shot) => !!shot).map((shot) => ({ w: shot.w / scale, h: shot.h / scale }));
+  const shots = [item.images?.before, item.images?.after, item.images?.diff]
+    .filter((shot) => !!shot)
+    .map((shot) => ({ w: shot.w / scale, h: shot.h / scale }));
   const snapshots = isRendered ? [item.snapshots?.before, item.snapshots?.after].filter((snapshot) => !!snapshot).map(getSnapshotSize) : [];
   const sizes = [...shots, ...snapshots];
   return { w: Math.max(1, ...sizes.map((size) => size.w)), h: Math.max(1, ...sizes.map((size) => size.h)) };
@@ -72,7 +74,10 @@ const snapshotBackgrounds = new WeakMap<SnapshotRef, string>();
 /** What a live frame takes from the story's snapshot, read once from a hidden copy of it: the page background
  *  for its pane (white when there is none), and the snapshot's size, grown to the whole story. Returns a
  *  function that cancels the callback. */
-export const readSnapshot = (snapshot: SnapshotRef, { styles, onRead }: { styles: Model['styles']; onRead: (background: string) => void }): (() => void) => {
+export const readSnapshot = (
+  snapshot: SnapshotRef,
+  { styles, onRead }: { styles: Model['styles']; onRead: (background: string) => void },
+): (() => void) => {
   const known = snapshotBackgrounds.get(snapshot);
   if (known) {
     onRead(known);

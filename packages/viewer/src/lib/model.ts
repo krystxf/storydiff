@@ -8,7 +8,10 @@ export type Item = ReportDataItem;
 export type Which = 'before' | 'after';
 
 export const STATUSES = ['changed', 'added', 'removed', 'unchanged'] as const satisfies readonly DiffStatus[];
-export const STATUS_LABEL = { changed: 'Changed', added: 'Added', removed: 'Removed', unchanged: 'Unchanged' } as const satisfies Record<DiffStatus, string>;
+export const STATUS_LABEL = { changed: 'Changed', added: 'Added', removed: 'Removed', unchanged: 'Unchanged' } as const satisfies Record<
+  DiffStatus,
+  string
+>;
 const getStatusRank = (status: DiffStatus): number => STATUSES.indexOf(status);
 
 /** The folders of a title: "UI/Forms/Input" is the Input component in the Forms folder inside UI. */
@@ -56,7 +59,8 @@ export const createTree = (list: readonly Item[]): TreeRoot => {
 /** The stories of a tree in its order: a node's own stories, then its sub-folders'. */
 export const flattenTree = (node: TreeRoot): Item[] => [...node.kids.values()].flatMap((kid) => [...kid.items, ...flattenTree(kid)]);
 
-export const countStories = (node: TreeNode): number => node.items.length + [...node.kids.values()].reduce((n, kid) => n + countStories(kid), 0);
+export const countStories = (node: TreeNode): number =>
+  node.items.length + [...node.kids.values()].reduce((n, kid) => n + countStories(kid), 0);
 
 export type Model = {
   meta: ReportMeta;
@@ -103,7 +107,10 @@ export const createModel = (data: ReportData): Model => {
     reviewStories: [...new Map(visual.map((item) => [getStoryId(item), item])).values()],
     byKey: new Map(browsable.map((item) => [item.key, item])),
     variants: groupVariants(browsable),
-    count: Object.fromEntries(STATUSES.map((status) => [status, items.filter((item) => item.status === status).length])) as Record<DiffStatus, number>,
+    count: Object.fromEntries(STATUSES.map((status) => [status, items.filter((item) => item.status === status).length])) as Record<
+      DiffStatus,
+      number
+    >,
   };
 };
 
@@ -125,4 +132,5 @@ export const getSingleWhich = (item: Item): Which => (item.images && !item.image
 /** Which snapshots a mode's layers need. */
 export const getNeededSnapshots = (item: Item, mode: string): Which[] => (mode === 'single' ? [getSingleWhich(item)] : ['before', 'after']);
 /** Every layer the mode needs has a snapshot: the story shows rendered (else on its screenshots). */
-export const hasSnapshots = (item: Item, mode: string): boolean => getNeededSnapshots(item, mode).every((which) => !!item.snapshots?.[which]);
+export const hasSnapshots = (item: Item, mode: string): boolean =>
+  getNeededSnapshots(item, mode).every((which) => !!item.snapshots?.[which]);

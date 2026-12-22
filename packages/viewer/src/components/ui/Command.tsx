@@ -12,13 +12,22 @@ type EmptyProps = ComponentProps<typeof CommandPrimitive.Empty>;
 type ItemProps = ComponentProps<typeof CommandPrimitive.Item>;
 
 const CommandRoot = ({ className, ...props }: RootProps) => (
-  <CommandPrimitive data-slot="command" shouldFilter={false} loop className={cn('flex min-h-0 flex-1 flex-col outline-none', className)} {...props} />
+  <CommandPrimitive
+    data-slot="command"
+    shouldFilter={false}
+    loop
+    className={cn('flex min-h-0 flex-1 flex-col outline-none', className)}
+    {...props}
+  />
 );
 
 const CommandInput = ({ className, ...props }: InputProps) => (
   <CommandPrimitive.Input
     data-slot="command-input"
-    className={cn('h-[68px] flex-none border-0 bg-transparent px-7 text-[18px] outline-none placeholder:text-on-surface-variant', className)}
+    className={cn(
+      'h-[68px] flex-none border-0 bg-transparent px-7 text-[18px] outline-none placeholder:text-on-surface-variant',
+      className,
+    )}
     {...props}
   />
 );
@@ -26,13 +35,21 @@ const CommandInput = ({ className, ...props }: InputProps) => (
 const CommandList = ({ className, ...props }: ListProps) => (
   <CommandPrimitive.List
     data-slot="command-list"
-    className={cn('min-h-0 flex-1 overflow-y-auto px-2.5 pb-1.5', '[scrollbar-color:var(--outline-variant)_transparent] [scrollbar-width:thin]', className)}
+    className={cn(
+      'min-h-0 flex-1 overflow-y-auto px-2.5 pb-1.5',
+      '[scrollbar-width:thin] [scrollbar-color:var(--outline-variant)_transparent]',
+      className,
+    )}
     {...props}
   />
 );
 
 const CommandEmpty = ({ className, ...props }: EmptyProps) => (
-  <CommandPrimitive.Empty data-slot="command-empty" className={cn('px-2.5 py-7 text-center text-on-surface-variant', className)} {...props} />
+  <CommandPrimitive.Empty
+    data-slot="command-empty"
+    className={cn('px-2.5 py-7 text-center text-on-surface-variant', className)}
+    {...props}
+  />
 );
 
 const CommandItem = ({ className, ...props }: ItemProps) => (

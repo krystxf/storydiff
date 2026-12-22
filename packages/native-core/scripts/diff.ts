@@ -13,8 +13,20 @@ import path from 'node:path';
 import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
 import {
-  readJson, ensureDir, readPng, writePng, pad, safe, parseArgs, currentFlavor,
-  type A11yRule, type A11yTotals, type ManifestEntry, type ReportItem, type Report, type DiffStatus,
+  readJson,
+  ensureDir,
+  readPng,
+  writePng,
+  pad,
+  safe,
+  parseArgs,
+  currentFlavor,
+  type A11yRule,
+  type A11yTotals,
+  type ManifestEntry,
+  type ReportItem,
+  type Report,
+  type DiffStatus,
 } from './lib.ts';
 
 const args = parseArgs(process.argv.slice(2));
@@ -48,7 +60,11 @@ function a11yOf(b?: ManifestEntry, h?: ManifestEntry): { a11y?: ReportItem['a11y
   let newNodes = 0;
   if (h) {
     // Without base results there is nothing to compare with, unless the story is new.
-    const known = b ? (b.a11y ? new Set(b.a11y.violations.flatMap((r) => r.nodes.map((n) => nodeKey(r, n.target)))) : null) : new Set<string>();
+    const known = b
+      ? b.a11y
+        ? new Set(b.a11y.violations.flatMap((r) => r.nodes.map((n) => nodeKey(r, n.target))))
+        : null
+      : new Set<string>();
     if (known) {
       for (const r of own.violations) {
         const fresh = r.nodes.filter((n) => !known.has(nodeKey(r, n.target))).length;
@@ -134,7 +150,8 @@ for (const it of items) {
 const report: Report = { totals, ...(a11yTotals && { a11yTotals }), items, minPixels, threshold };
 fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(report, null, 2));
 for (const platform of platforms) {
-  const counts = items.filter((i) => i.platform === platform).reduce<Record<string, number>>(
-    (acc, i) => ({ ...acc, [i.status]: (acc[i.status] ?? 0) + 1 }), {});
+  const counts = items
+    .filter((i) => i.platform === platform)
+    .reduce<Record<string, number>>((acc, i) => ({ ...acc, [i.status]: (acc[i.status] ?? 0) + 1 }), {});
   console.log(`${platform} diff totals:`, JSON.stringify(counts));
 }

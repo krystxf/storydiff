@@ -26,9 +26,7 @@ const LEGACY_MARKER = '<!-- visual-regression-bot -->';
 const LEGACY_PART_RE = /^<!-- visual-regression-bot part=(\d+) -->/;
 /** Which part of the report a comment is (1 = the main comment), or 0 if it is not one. */
 const reportPart = (body = ''): number =>
-  body.startsWith(MARKER) || body.startsWith(LEGACY_MARKER)
-    ? 1
-    : Number((body.match(PART_RE) ?? body.match(LEGACY_PART_RE))?.[1] ?? 0);
+  body.startsWith(MARKER) || body.startsWith(LEGACY_MARKER) ? 1 : Number((body.match(PART_RE) ?? body.match(LEGACY_PART_RE))?.[1] ?? 0);
 const COMMENT_LIMIT = 65536 - 1000; // headroom for the part header and footer
 const HEADING = '## 🖼️ Storydiff';
 const STATUS_CONTEXT = 'storydiff';
@@ -63,7 +61,12 @@ async function gh<T = unknown>(method: string, url: string, bodyObj?: unknown): 
 }
 
 // Normalize an approval target / story key so "UI/Button › Default", "ui/button > default" all match.
-const norm = (s: string): string => String(s).toLowerCase().replace(/\s*[›>]\s*/g, '›').replace(/\s+/g, ' ').trim();
+const norm = (s: string): string =>
+  String(s)
+    .toLowerCase()
+    .replace(/\s*[›>]\s*/g, '›')
+    .replace(/\s+/g, ' ')
+    .trim();
 
 async function fetchComments(): Promise<GhComment[]> {
   let page = 1;
@@ -176,8 +179,7 @@ const approved =
   process.env.DRY_RUN && process.env.APPROVALS
     ? new Set(process.env.APPROVALS.split(/[\n,]/).map(norm).filter(Boolean))
     : parseApprovals(comments);
-const isApproved = (i: ReportItem): boolean =>
-  approved.has(norm(i.title)) || approved.has(norm(`${i.title} › ${i.name}`));
+const isApproved = (i: ReportItem): boolean => approved.has(norm(i.title)) || approved.has(norm(`${i.title} › ${i.name}`));
 
 const changed = items.filter((i) => i.status === 'changed');
 const added = items.filter((i) => i.status === 'added');
@@ -222,18 +224,30 @@ if (!hasDiffs) {
     head += `✅ All ${changed.length} visual change${changed.length > 1 ? 's' : ''} approved.\n\n`;
   }
 
-  section('### 🔴 Changed — needs approval', needs.map((i, idx) => {
-    const suffix = i.sizeChanged ? ' — size changed' : '';
-    const open = idx < MAX_OPEN ? ' open' : '';
-    return `<details${open}>\n<summary><b>${titleOf(i)}</b>${suffix}</summary>\n\n` + tableRow(i)
-      + `Approve this story: \`approve changes ${i.title} › ${i.name}\`\n\n</details>\n\n`;
-  }));
-  section('### ✅ Changed — approved', okChanged.map((i) =>
-    `<details>\n<summary>✅ <b>${titleOf(i)}</b></summary>\n\n` + tableRow(i) + `</details>\n\n`));
-  section(`### 🟢 Added <sub>(won't block)</sub>`, added.map((i) =>
-    `<details>\n<summary><b>${titleOf(i)}</b> — new story</summary>\n\n${img(i.images!.after!, 320)}\n\n</details>\n\n`));
-  section(`### ⚪ Removed <sub>(won't block)</sub>`, removed.map((i) =>
-    `<details>\n<summary><b>${titleOf(i)}</b> — removed</summary>\n\n${img(i.images!.before!, 320)}\n\n</details>\n\n`));
+  section(
+    '### 🔴 Changed — needs approval',
+    needs.map((i, idx) => {
+      const suffix = i.sizeChanged ? ' — size changed' : '';
+      const open = idx < MAX_OPEN ? ' open' : '';
+      return (
+        `<details${open}>\n<summary><b>${titleOf(i)}</b>${suffix}</summary>\n\n` +
+        tableRow(i) +
+        `Approve this story: \`approve changes ${i.title} › ${i.name}\`\n\n</details>\n\n`
+      );
+    }),
+  );
+  section(
+    '### ✅ Changed — approved',
+    okChanged.map((i) => `<details>\n<summary>✅ <b>${titleOf(i)}</b></summary>\n\n` + tableRow(i) + `</details>\n\n`),
+  );
+  section(
+    `### 🟢 Added <sub>(won't block)</sub>`,
+    added.map((i) => `<details>\n<summary><b>${titleOf(i)}</b> — new story</summary>\n\n${img(i.images!.after!, 320)}\n\n</details>\n\n`),
+  );
+  section(
+    `### ⚪ Removed <sub>(won't block)</sub>`,
+    removed.map((i) => `<details>\n<summary><b>${titleOf(i)}</b> — removed</summary>\n\n${img(i.images!.before!, 320)}\n\n</details>\n\n`),
+  );
 }
 const htmlReport = report.htmlReportUrl ? ` · <a href="${report.htmlReportUrl}">Open the HTML report</a>` : '';
 const footer = `\n<sub>🤖 Storydiff · compares against the base branch · updates on every push. Approve with <code>approve changes &lt;Component&gt;</code>.${htmlReport}</sub>`;

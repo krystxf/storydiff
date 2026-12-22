@@ -127,9 +127,19 @@ export function measureTextColors(img: Image, frame: PixelRect): ColorMeasuremen
     }
   }
   if (text.length < Math.max(8, area * 0.002)) {
-    return { status: 'undetermined', code: 'no-text', reason: 'no text pixels in the frame (empty, clipped, covered, or the same color as the background)', bg };
+    return {
+      status: 'undetermined',
+      code: 'no-text',
+      reason: 'no text pixels in the frame (empty, clipped, covered, or the same color as the background)',
+      bg,
+    };
   }
-  const far = median(text.map((t) => t.d).sort((a, b) => b - a).slice(0, Math.max(4, Math.ceil(text.length * 0.1))));
+  const far = median(
+    text
+      .map((t) => t.d)
+      .sort((a, b) => b - a)
+      .slice(0, Math.max(4, Math.ceil(text.length * 0.1))),
+  );
   const core = text.filter((t) => t.d >= far * 0.85);
   const fg: Rgb = { r: median(core.map((t) => t.c.r)), g: median(core.map((t) => t.c.g)), b: median(core.map((t) => t.c.b)) };
 

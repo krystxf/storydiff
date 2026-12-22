@@ -14,5 +14,12 @@
     "forceConsistentCasingInFileNames": true,
     "types": ["node"]
   },
-  "include": ["src/**/*.ts", "__tests__/*.ts", "__tests__/action/*.ts", "__tests__/fixture/*.ts", "__tests__/react/*.ts", "__tests__/native/*.ts"]
+  "include": [
+    "src/**/*.ts",
+    "__tests__/*.ts",
+    "__tests__/action/*.ts",
+    "__tests__/fixture/*.ts",
+    "__tests__/react/*.ts",
+    "__tests__/native/*.ts"
+  ]
 }

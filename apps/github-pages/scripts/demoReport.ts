@@ -15,17 +15,26 @@ const out = path.join(site, 'public', 'demo');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'storydiff-demo-'));
 
 const run = (command: string, args: string[], options: SpawnSyncOptions = {}): void => {
-  const r = spawnSync(command, args, { stdio: 'inherit', ...options, env: { ...process.env, NODE_OPTIONS: '--disable-warning=ExperimentalWarning', ...options.env } });
+  const r = spawnSync(command, args, {
+    stdio: 'inherit',
+    ...options,
+    env: { ...process.env, NODE_OPTIONS: '--disable-warning=ExperimentalWarning', ...options.env },
+  });
   if (r.status !== 0) {
     console.error(`\nThe sample report could not be built: ${command} ${args.join(' ')} failed.`);
     process.exit(1);
   }
 };
-const script = (name: string, args: string[], env?: NodeJS.ProcessEnv): void => run(process.execPath, [path.join(cli, 'src', name), ...args], { env });
+const script = (name: string, args: string[], env?: NodeJS.ProcessEnv): void =>
+  run(process.execPath, [path.join(cli, 'src', name), ...args], { env });
 
 try {
-  if (!fs.existsSync(path.join(fixture, 'node_modules'))) run('pnpm', ['install', '--frozen-lockfile', '--filter', 'storydiff-react-fixture'], { cwd: fixture });
-  for (const [side, variant] of [['base', 'base'], ['head', 'demo']]) {
+  if (!fs.existsSync(path.join(fixture, 'node_modules')))
+    run('pnpm', ['install', '--frozen-lockfile', '--filter', 'storydiff-react-fixture'], { cwd: fixture });
+  for (const [side, variant] of [
+    ['base', 'base'],
+    ['head', 'demo'],
+  ]) {
     const built = path.join(tmp, `static-${side}`);
     run('npx', ['storybook', 'build', '--output-dir', built], { cwd: fixture, env: { STORYBOOK_VARIANT: variant } });
     script('capture.ts', ['--static', built, '--out', path.join(tmp, side), '--themes', 'light,dark']);
