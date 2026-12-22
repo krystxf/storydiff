@@ -1,0 +1,107 @@
+// One version of the story on the stage: its screenshot, its rendered snapshot (a sandboxed frame that
+// runs nothing), or the live story from the review server's Storybook (another origin).
+import { useEffect, useRef, type CSSProperties, type SyntheticEvent } from 'react';
+import type { Shot } from '@storydiff/report-data';
+import type { Item, SnapshotRef } from '../../../lib/model.ts';
+import { getModel } from '../../../stores/viewer.ts';
+import { viewport } from '../../../stores/viewport.ts';
+import { getBackground, getCanvasSize, getSnapshotSize, growToStory, readSnapshot } from '../utils/snapshot.ts';
+
+export type LayerName = 'before' | 'after' | 'only';
+
+type Props = {
+  item: Item;
+  name: LayerName;
+  shot?: Shot;
+  snapshot?: SnapshotRef;
+  liveUrl?: string | null;
+  /** Overlay: how much of the new version shows. */
+  opacity?: number;
+};
+
+const getSizeStyle = (size: { w: number; h: number }, opacity?: number): CSSProperties => ({ width: `${size.w}px`, height: `${size.h}px`, opacity });
+
+/** The canvas grows to the largest layer of the view, a frame that turned out bigger included. */
+const resizeCanvas = (item: Item): void => viewport.setCanvas(getCanvasSize(item, { scale: getModel().scale, isRendered: true }));
+const setPaneBackground = (frame: HTMLElement, background: string): void => {
+  frame.closest<HTMLElement>('.pane')?.style.setProperty('--story-bg', background);
+};
+const setFrameSize = (frame: HTMLIFrameElement, snapshot: SnapshotRef): void => {
+  const size = getSnapshotSize(snapshot);
+  frame.style.width = `${size.w}px`;
+  frame.style.height = `${size.h}px`;
+};
+
+/** The story runs in its own origin (another port), so it cannot reach this page or the review API. Nor can
+ *  this page reach into it: the frame is sized and lends the pane its background from the story's snapshot. */
+const LiveFrame = ({ item, name, snapshot, liveUrl, opacity }: Props & { snapshot: SnapshotRef; liveUrl: string }) => {
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    return readSnapshot(snapshot, {
+      styles: getModel().styles,
+      onRead: (background) => {
+        if (!frame.isConnected) return;
+        setPaneBackground(frame, background);
+        setFrameSize(frame, snapshot);
+        resizeCanvas(item);
+      },
+    });
+  }, [item, snapshot]);
+  return (
+    <iframe
+      ref={frameRef}
+      className={`layer-${name} live`}
+      sandbox="allow-scripts allow-same-origin allow-forms"
+      scrolling="no"
+      src={liveUrl}
+      loading="lazy"
+      title={name === 'before' ? 'Interactive story, before' : 'Interactive story'}
+      style={getSizeStyle(getSnapshotSize(snapshot), opacity)}
+    />
+  );
+};
+
+/** sandbox="allow-same-origin" and no allow-scripts: nothing in the frame can run (no script, no event handler),
+ *  and it has no forms or navigation. The same-origin permission only lets the page read the frame's document,
+ *  to measure how big the story is; without scripts the frame cannot use it to escape its sandbox. */
+const SnapshotFrame = ({ item, name, snapshot, srcDoc, opacity }: Props & { snapshot: SnapshotRef; srcDoc: string }) => {
+  const handleLoad = async (event: SyntheticEvent<HTMLIFrameElement>): Promise<void> => {
+    const frame = event.currentTarget;
+    const grow = (): void => {
+      if (!growToStory(frame, snapshot) || !frame.isConnected) return;
+      setFrameSize(frame, snapshot);
+      resizeCanvas(item);
+    };
+    const background = getBackground(frame);
+    if (background) setPaneBackground(frame, background);
+    grow();
+    viewport.notifyFrameLoad();
+    // NOTE: web fonts (data URIs) can change the layout a moment after the load event.
+    await frame.contentDocument?.fonts?.ready;
+    grow();
+  };
+  return (
+    <iframe
+      className={`layer-${name}`}
+      sandbox="allow-same-origin"
+      scrolling="no"
+      srcDoc={srcDoc}
+      loading="lazy"
+      tabIndex={-1}
+      aria-hidden="true"
+      style={getSizeStyle(getSnapshotSize(snapshot), opacity)}
+      onLoad={(event) => void handleLoad(event)}
+    />
+  );
+};
+
+export const StoryLayer = (props: Props & { srcDoc?: string }) => {
+  const { name, shot, snapshot, liveUrl, srcDoc, opacity } = props;
+  const scale = getModel().scale;
+  if (snapshot && liveUrl) return <LiveFrame {...props} snapshot={snapshot} liveUrl={liveUrl} />;
+  if (snapshot && srcDoc != null) return <SnapshotFrame {...props} snapshot={snapshot} srcDoc={srcDoc} />;
+  if (!shot) return null;
+  return <img className={`layer-${name}`} src={shot.src} alt="" draggable={false} style={getSizeStyle({ w: shot.w / scale, h: shot.h / scale }, opacity)} />;
+};
