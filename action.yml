@@ -51,12 +51,19 @@ runs:
       shell: bash
       env:
         PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' # postinstall skips; we install just chromium next
-      # Only the CLI package's runtime dependencies (packages/cli): not the website's or the
-      # repository's tooling. They are hoisted to the action's node_modules, where the scripts find them.
+      # Only the CLI package's runtime dependencies (packages/cli), from the lockfile: not the
+      # website's or the repository's tooling. They go to packages/cli/node_modules, where the scripts
+      # find them. With the pnpm that package.json pins, run through npx, so the runner's own pnpm (or
+      # none), PATH, store and settings stay as they were; its store and cache are in $RUNNER_TEMP.
+      # A frozen lockfile was checked against pnpm's minimum release age when it was written: no
+      # need to ask the registry again.
       run: |
         cd "${{ github.action_path }}"
-        npm ci --omit=dev --no-audit --no-fund --workspace storydiff-cli
-        bash packages/cli/src/install-chromium.sh
+        pnpm="$(node -p 'require("./package.json").packageManager.split("+")[0]')"
+        npx --yes "$pnpm" install --frozen-lockfile --prod --filter storydiff-cli \
+          --store-dir "$RUNNER_TEMP/storydiff-pnpm/store" --cache-dir "$RUNNER_TEMP/storydiff-pnpm/cache" \
+          --config.minimum-release-age=0
+        cd packages/cli && bash src/install-chromium.sh
 
     - name: Screenshot & diff
       if: github.event_name == 'pull_request'
@@ -84,7 +91,7 @@ runs:
         SCRIPTS="$RUNNER_TEMP/storydiff-action"
         rm -rf "$SCRIPTS" && mkdir -p "$SCRIPTS"
         cp -R "$ACTION_PATH/packages/cli/src" "$ACTION_PATH/packages/cli/package.json" "$SCRIPTS/"
-        ln -s "$ACTION_PATH/node_modules" "$SCRIPTS/node_modules"
+        ln -s "$ACTION_PATH/packages/cli/node_modules" "$SCRIPTS/node_modules"
         ORIG="$(git rev-parse HEAD)"
         git checkout -q --detach "$BASE_SHA"
         eval "$BUILD_COMMAND"
