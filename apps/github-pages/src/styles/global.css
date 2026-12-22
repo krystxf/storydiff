@@ -2,13 +2,10 @@
    utility classes in the markup. What is here is what utilities say badly. */
 @import "tailwindcss";
 @import "@storydiff/ui/tokens.css";
-@import "@storydiff/ui/grain.css";
+/* NOTE: in the base layer, so that a utility on <body> (bg-fixed) wins over its background. */
+@import "@storydiff/ui/grain.css" layer(base);
 @import "@storydiff/ui/wordmark.css";
 @import "@storydiff/ui/tailwind.css";
-
-:root { --grain-layer: 10; /* over the page, under the sample report iframe (z-index 11) */ }
-/* grain.css paints the page background; this keeps it still while the page scrolls. */
-body { background-attachment: fixed; }
 
 /* Preflight strips links, lists and headings to nothing; the pages want these back. */
 @layer base {

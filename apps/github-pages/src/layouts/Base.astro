@@ -56,7 +56,9 @@ const sitemap = new URL(`${BASE_PATH}/sitemap-index.xml`, Astro.site).href;
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@700&text=storydiff&display=swap">
   </head>
-  <body class="px-4 text-body text-on-surface antialiased max-sm:text-body-narrow">
+  <!-- bg-fixed keeps the glow of grain.css still while the page scrolls; --grain-layer puts the
+       grain over the page and under the sample report (z-11). -->
+  <body class="bg-fixed px-4 text-body text-on-surface antialiased max-sm:text-body-narrow [--grain-layer:10]">
     <div class="mx-auto max-w-page">
       <header class="flex items-center gap-2 py-4 max-sm:flex-wrap">
         <a class="group mr-auto inline-flex items-center gap-2.5 font-brand text-wordmark font-bold text-inherit no-underline" href={`${BASE_PATH}/`}><Shape shape="cookie" isMorphing class="inline-block size-6.5 flex-none bg-primary group-hover:rotate-90 group-hover:clip-clover" aria-hidden="true" />storydiff</a>
