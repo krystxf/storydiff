@@ -8,7 +8,7 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import type { ReviewState } from './report-data.ts';
+import type { CaptureError, ReviewState } from './report-data.ts';
 
 export type Approval = {
   key: string;
@@ -272,7 +272,7 @@ const printable = (text: string): string => text.replace(UNSAFE, ' ');
 
 /** "UI/Card › Default", with the story's themes in brackets when the run has several: "UI/Card › Default (dark, light)". */
 const label = (s: StoryReview, themes: boolean): string => printable(`${s.title} › ${s.name}${themes ? ` (${s.themes.join(', ')})` : ''}`);
-const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+export const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
 /** The result as text for a terminal, a git hook and the AI agent that reads its output: the rejected
  *  stories with their reasons, what was not reviewed, and what was approved, each story once. Empty sections
@@ -293,6 +293,28 @@ export function formatResult(r: ReviewResult, themes?: boolean): string {
   if (s.undecided.length) sections.push(`Not reviewed:\n${s.undecided.map((x) => `  ? ${label(x, named)}`).join('\n')}`);
   if (s.approved.length) sections.push(`Approved:\n${s.approved.map((x) => `  ✓ ${label(x, named)}`).join('\n')}`);
   return sections.join('\n\n');
+}
+
+/** The stories that could not be captured, each once: a capture failed in each of `themes`. */
+export function groupErrors(
+  errors: readonly CaptureError[],
+): (Pick<CaptureError, 'id' | 'title' | 'name' | 'error'> & { themes: string[] })[] {
+  const stories = new Map<string, ReturnType<typeof groupErrors>[number]>();
+  for (const { id, title, name, theme, error } of errors) {
+    const story = stories.get(id);
+    if (story) story.themes.push(theme);
+    else stories.set(id, { id, title, name, error, themes: [theme] });
+  }
+  return [...stories.values()];
+}
+
+/** The section of the printed result that names the stories that could not be captured, with the first line of why. */
+export function formatErrors(errors: readonly CaptureError[], themes: boolean): string {
+  const lines = groupErrors(errors).map(
+    (s) =>
+      `  ! ${printable(`${s.title} › ${s.name}${themes ? ` (${s.themes.join(', ')})` : ''}`)}\n      ${printable(s.error.split('\n')[0])}`,
+  );
+  return lines.length ? `Could not be captured:\n${lines.join('\n')}` : '';
 }
 
 /** "3 of 7 stories decided (2 approved, 1 rejected, 4 not reviewed)": the last part only when something is not reviewed. */

@@ -33,12 +33,14 @@ Stdout holds exactly one JSON object as its last output; progress goes to stderr
 
 - `review.stories.rejected[]`: `id` (the Storybook story id), `title`, `name`, `themes` (the themes it changed in), `reason`.
 - `review.stories.approved[]` and `review.stories.notReviewed[]`: story ids.
-- `review.storyCounts`: `total`, `approved`, `rejected`, `notReviewed`.
+- `review.stories.notCaptured[]`: story ids that could not be captured, so nobody could review them. The reasons are in the top-level `errors[]` (`key`, `title`, `name`, `theme`, `side`: `base`, `head` or `both`, `error`).
+- `review.storyCounts`: `total`, `approved`, `rejected`, `notReviewed`, `notCaptured` (not part of `total`).
 
 Work from these story-level lists: the user decides stories, not themes. The `changes` of a story are the entries whose `key` is `<id>__<theme>`. (`review.approved`, `review.rejected` and `review.notReviewed` repeat the same decisions per story and theme, for older tools; do not report a story twice because it has two themes.)
 
 - `approved` (exit 0): report the totals in one line, then continue with what the user asked (for example mark the pull request ready).
 - `rejected`: for each entry in `review.stories.rejected`, state the story and the user's reason. Open `images.after` and `images.diff` of its `changes` entries (one per theme in `themes`) if looking helps. Fix the component, then run the command again. Repeat until approved. An empty `reason` means the user gave none: look at the diff images, and ask the user what is wrong if it is not evident.
+- `errors` (exit 1): everything the user could review is approved, but the stories in `review.stories.notCaptured` could not be captured. Not done: tell the user which stories and the `error` of each, fix the story when the working tree broke it (`side` is `head` or `both`), and run again. The approvals are kept. If only the `base` side failed, the branch did not cause it: tell the user. The other results can come with entries in `notCaptured` too: treat them the same way.
 - `incomplete`, or any entry in `review.stories.notReviewed`: not done. Tell the user which stories still need their review and run again when they are ready.
 
 Approvals are remembered on the machine per exact pixels, so a rerun only asks again about rejected, unreviewed and newly changed stories (a story whose pixels changed in any theme since it was approved is asked about again).
@@ -61,7 +63,7 @@ For React Native stories (`platform` is `react-native`), `a11y` has the same sha
 
 ## Failure cases
 
-- Nothing changed (`changed`, `added` and `removed` are all 0): say so and continue.
+- Nothing changed (`changed`, `added` and `removed` are all 0) and `errors` is empty: say so and continue.
 - The build fails: show the build error, fix it, rerun.
 - No browser can open: rerun with `--no-open` and give the user the URL.
 - React Native: the error names the fix (not macOS, Xcode missing, the simulator named with `--device` does not exist and which ones do, no `.rnstorybook` folder, Expo Go could not be downloaded). Do not install simulators or runtimes yourself: tell the user. If the capture itself failed, read the Metro log whose path the error gives.

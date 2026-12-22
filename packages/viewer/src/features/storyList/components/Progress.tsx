@@ -23,7 +23,7 @@ const formatNote = (state: ViewerState): string => {
   if (review.error) return review.error;
   if (!review.ended) return REVIEW_NOTE;
   const { done, rejected, total } = getProgress(state);
-  return formatReviewEnd(review.ended, { approved: done, rejected, total });
+  return formatReviewEnd(review.ended, { approved: done, rejected, total, failed: getModel().failedCount });
 };
 
 const selectProgress = (state: ViewerState) => ({

@@ -40,8 +40,11 @@ import {
   closingLine,
   decideStories,
   focusTerminal,
+  formatErrors,
   formatResult,
+  groupErrors,
   groupStories,
+  plural,
   readApprovals,
   resetRejections,
   startReview,
@@ -665,9 +668,11 @@ const reportData = JSON.parse(fs.readFileSync(reportJson, 'utf8')) as Report;
 const { totals } = reportData;
 /** Stories that could not be captured on a side: neither changed nor unchanged, and never passed over. */
 const errors = reportData.errors ?? [];
+const notCaptured = groupErrors(errors);
 
 type ReviewOutcome = {
-  result: 'approved' | 'rejected' | 'incomplete' | 'not-run';
+  // `errors`: nothing is rejected or left open, but a story could not be captured, so the review did not pass.
+  result: 'approved' | 'rejected' | 'incomplete' | 'errors' | 'not-run';
   // Per capture (story and theme), as in 0.3.0.
   approved: string[];
   rejected: { key: string; title: string; name: string; theme: string; reason: string }[];
@@ -677,8 +682,10 @@ type ReviewOutcome = {
     approved: string[];
     rejected: { id: string; title: string; name: string; themes: string[]; reason: string }[];
     notReviewed: string[];
+    /** Nobody could decide these (they are not in the total). Why is in the top-level `errors`. */
+    notCaptured: string[];
   };
-  storyCounts: { total: number; approved: number; rejected: number; notReviewed: number };
+  storyCounts: { total: number; approved: number; rejected: number; notReviewed: number; notCaptured: number };
 };
 /** The JSON's review part for a review result. */
 function outcome(result: ReviewOutcome['result'], r: ReviewResult): ReviewOutcome {
@@ -692,12 +699,14 @@ function outcome(result: ReviewOutcome['result'], r: ReviewResult): ReviewOutcom
       approved: s.approved.map((x) => x.id),
       rejected: s.rejected.map((x) => ({ id: x.id, title: x.title, name: x.name, themes: x.themes, reason: x.reason })),
       notReviewed: s.undecided.map((x) => x.id),
+      notCaptured: notCaptured.map((x) => x.id),
     },
     storyCounts: {
       total: s.approved.length + s.rejected.length + s.undecided.length,
       approved: s.approved.length,
       rejected: s.rejected.length,
       notReviewed: s.undecided.length,
+      notCaptured: notCaptured.length,
     },
   };
 }
@@ -786,14 +795,25 @@ if (args.review) {
   const plain = reviewPage.replace(`,"review":${JSON.stringify({ api: '/api', token: reviewToken })}`, '');
   fs.writeFileSync(reportHtml, plain.replaceAll(reviewToken, ''));
   const items = (JSON.parse(fs.readFileSync(path.join(outDir, 'review.json'), 'utf8')) as { items: ReviewItem[] }).items;
-  if (!items.length) {
-    console.log('Nothing to review');
-    finish(0, outcome('approved', NOTHING));
-  }
   // The reviewer decides stories (each in all its themes); approvals are kept per capture, by its pixels.
   const stories = groupStories(items).length;
   const storiesText = `${stories} ${stories === 1 ? 'story' : 'stories'}`;
   const manyThemes = themes.split(',').filter((t) => t.trim()).length > 1;
+  /** Ends a review that has nothing left to decide: it passes, unless a story could not be captured. */
+  const printEnd = (said: string, result: ReviewResult): number => {
+    const details = formatResult(result, manyThemes);
+    if (!errors.length) {
+      console.log(`${said}${details ? `\n\n${details}` : ''}`);
+      return 0;
+    }
+    const failed = `${plural(notCaptured.length, 'story', 'stories')} could not be captured`;
+    const fix = `Fix the ${notCaptured.length === 1 ? 'story' : 'stories'} that could not be captured and run again. Approved stories stay approved.`;
+    const text = [`${said[0].toLowerCase()}${said.slice(1)}, but ${failed}`, details, formatErrors(errors, manyThemes), fix];
+    console.error(`\nstorydiff: ${text.filter(Boolean).join('\n\n')}`);
+    return 1;
+  };
+  const passed = errors.length ? 'errors' : 'approved';
+  if (!items.length) finish(printEnd(errors.length ? 'No story changed' : 'Nothing to review', NOTHING), outcome(passed, NOTHING));
   let file: string;
   try {
     file = approvalsPath(repoRoot);
@@ -817,8 +837,8 @@ if (args.review) {
   };
   if (savedNow().undecided.length === 0) {
     resetRejections(file);
-    console.log(`All ${storiesText} were already approved`);
-    finish(0, outcome('approved', savedNow()));
+    const code = printEnd(`All ${storiesText} were already approved`, errors.length ? savedNow() : NOTHING);
+    finish(code, outcome(passed, savedNow()));
   }
   const wantedPort = typeof args.port === 'string' ? Number(args.port) : 0;
   /** The server, once it runs: a signal can come before. */
@@ -830,8 +850,8 @@ if (args.review) {
     if (isEnding) return forever; // a second Ctrl+C, or a signal while the result is printed and the server closes
     isEnding = true;
     const result = started.review?.result() ?? savedNow();
-    const details = formatResult(result, manyThemes);
-    console.error(`\nstorydiff: ${message}${details ? `\n\n${details}` : ''}${footer ? `\n\n${footer}` : ''}`);
+    const text = [message, formatResult(result, manyThemes), formatErrors(errors, manyThemes), footer];
+    console.error(`\nstorydiff: ${text.filter(Boolean).join('\n\n')}`);
     await started.review?.close();
     // Signals and timeouts leave the review incomplete; a submission is rejected when anything was rejected.
     finish(1, outcome(submitted && result.rejected.length ? 'rejected' : 'incomplete', result));
@@ -865,9 +885,10 @@ if (args.review) {
   }
   if (isEnding) await forever; // a signal came first: it prints the result and exits
   isEnding = true;
-  console.log(`\nAll ${storiesText} approved\n\n${formatResult(result, manyThemes)}`);
+  if (!errors.length) console.log();
+  const code = printEnd(`All ${storiesText} approved`, result);
   await review.close();
-  finish(0, outcome('approved', result));
+  finish(code, outcome(passed, result));
 }
 
 console.log(`Report: ${reportHtml}`);

@@ -46,8 +46,9 @@ describe('storydiff --review', () => {
           approved: string[];
           rejected: { id: string; title: string; name: string; themes: string[]; reason: string }[];
           notReviewed: string[];
+          notCaptured: string[];
         };
-        storyCounts: { total: number; approved: number; rejected: number; notReviewed: number };
+        storyCounts: { total: number; approved: number; rejected: number; notReviewed: number; notCaptured: number };
       };
     };
     const plain = ok(sync('--json'));
@@ -75,8 +76,8 @@ describe('storydiff --review', () => {
       approved: [],
       rejected: [],
       notReviewed: [],
-      stories: { approved: [], rejected: [], notReviewed: [] },
-      storyCounts: { total: 0, approved: 0, rejected: 0, notReviewed: 0 },
+      stories: { approved: [], rejected: [], notReviewed: [], notCaptured: [] },
+      storyCounts: { total: 0, approved: 0, rejected: 0, notReviewed: 0, notCaptured: 0 },
     });
     assert.equal(JSON.parse(ok(sync('--json', '--no-a11y')).stdout).a11y, undefined);
 
@@ -107,7 +108,7 @@ describe('storydiff --review', () => {
     ]);
     assert.deepEqual([...r.review.stories.approved].sort(), ['card--default', 'legacy--old', 'switch--on', 'tooltip--new']);
     assert.deepEqual(r.review.stories.notReviewed, []);
-    assert.deepEqual(r.review.storyCounts, { total: 5, approved: 4, rejected: 1, notReviewed: 0 });
+    assert.deepEqual(r.review.storyCounts, { total: 5, approved: 4, rejected: 1, notReviewed: 0, notCaptured: 0 });
     assert.match(cli.err(), /review submitted: 5 of 5 stories decided \(4 approved, 1 rejected\)/);
     assert.match(cli.err(), /Rejected:\n {2}✗ UI\/Button › Primary \(dark, light\)\n {6}Wrong color\.\n/);
     assert.match(cli.err(), /Fix the rejected changes and run again\./);
@@ -339,7 +340,7 @@ describe('storydiff --review', () => {
     assert.equal(r.review.notReviewed.length, 7, 'per capture');
     assert.deepEqual(r.review.stories.approved, ['button--primary']);
     assert.deepEqual([...r.review.stories.notReviewed].sort(), ['card--default', 'legacy--old', 'switch--on', 'tooltip--new']);
-    assert.deepEqual(r.review.storyCounts, { total: 5, approved: 1, rejected: 0, notReviewed: 4 });
+    assert.deepEqual(r.review.storyCounts, { total: 5, approved: 1, rejected: 0, notReviewed: 4, notCaptured: 0 });
     ok(sync('--clear-approvals'));
   });
 

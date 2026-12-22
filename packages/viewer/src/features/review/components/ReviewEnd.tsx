@@ -2,16 +2,20 @@ import { useEffect } from 'react';
 import { Shape } from '../../../components/Shape.tsx';
 import { formatReviewEnd } from '../../../lib/format.ts';
 import { useViewer } from '../../../hooks/useViewer.ts';
-import { getProgress, type ViewerState } from '../../../stores/viewer.ts';
+import { getModel, getProgress, type ViewerState } from '../../../stores/viewer.ts';
 
 const selectEnd = (state: ViewerState): string => {
   const { done, rejected, total } = getProgress(state);
-  return state.review?.ended ? formatReviewEnd(state.review.ended, { approved: done, rejected, total }) : '';
+  return state.review?.ended
+    ? formatReviewEnd(state.review.ended, { approved: done, rejected, total, failed: getModel().failedCount })
+    : '';
 };
 
 /** The review is over: the page gives way to a plain end screen with nothing to press. */
 export const ReviewEnd = () => {
   const result = useViewer(selectEnd);
+  // A story once, whatever failed in it: the reasons were in the page, and are in the terminal.
+  const failed = [...new Map(getModel().failures.map((failure) => [failure.id, `${failure.title} › ${failure.name}`]))];
   useEffect(() => {
     document.title = 'Storydiff review finished';
     try {
@@ -29,6 +33,13 @@ export const ReviewEnd = () => {
         <p className="review-end-result" id="review-end-result">
           {result}
         </p>
+        {failed.length ? (
+          <ul className="review-end-errors" id="review-end-errors" aria-label="Could not be captured">
+            {failed.map(([id, name]) => (
+              <li key={id}>{name}</li>
+            ))}
+          </ul>
+        ) : null}
         <p>You can close this tab and go back to your terminal.</p>
       </div>
     </main>

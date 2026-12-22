@@ -304,6 +304,11 @@ terminal is brought back to the front (`--no-focus` or `STORYDIFF_NO_FOCUS=1` tu
 Ctrl+C, SIGTERM or `--timeout <minutes>` while stories are undecided also exit 1, with the same
 sections. With nothing to review it prints `Nothing to review` and exits 0. It needs no terminal.
 
+A story that could not be captured cannot be reviewed, so the review does not pass without it: the
+page names it above the story list, and even with every other story approved (or none changed) the
+command exits 1 and lists it under `Could not be captured:` with the reason. Your approvals are
+kept: fix the story and run again.
+
 Approvals are saved in `<temp folder>/storydiff/<id of the repository>/approvals.json` (the path is
 printed), one entry per theme of a story. An approval covers exactly the pixels that were approved:
 run again with the same result and it passes without opening the browser (`All N stories were
@@ -345,11 +350,13 @@ Run `npx storydiff-cli --review --json` and wait for it (it blocks until a perso
                  "images": { "before", "after", "diff" } } ],   // absolute paths; changed, added, removed only
   "a11y": { "stories": n, "violations": n, "new": n,
             "issues": [ { "key", "title", "name", "theme", "rule", "impact", "help", "helpUrl", "isNew", "targets": [] } ] },
-  "review": { "result": "approved" | "rejected" | "incomplete" | "not-run",
+  "errors": [ { "key", "title", "name", "theme", "side": "base" | "head" | "both", "error" } ],   // captures that failed
+  "review": { "result": "approved" | "rejected" | "incomplete" | "errors" | "not-run",
               "stories": { "approved": [story ids],
                            "rejected": [ { "id", "title", "name", "themes": ["dark", "light"], "reason" } ],
-                           "notReviewed": [story ids] },
-              "storyCounts": { "total", "approved", "rejected", "notReviewed" },
+                           "notReviewed": [story ids],
+                           "notCaptured": [story ids] },   // nobody could decide these; not in "total"
+              "storyCounts": { "total", "approved", "rejected", "notReviewed", "notCaptured" },
               // the same per capture (story and theme), as before:
               "approved": [keys], "rejected": [ { "key", "title", "name", "theme", "reason" } ], "notReviewed": [keys] }
 }
@@ -364,9 +371,11 @@ and `review.notReviewed` are the same decisions per capture, kept for tools writ
 storydiff's probe (its rules are `native-*`, see
 [Accessibility of React Native stories](#accessibility-of-react-native-stories)); when nothing was
 checked, `"accessibility": { "checked": false, "reason" }` says why, also with `--no-a11y`. `review.result` is `not-run` without `--review`, `approved` when
-everything is approved, `rejected` when a submitted review has rejections, and `incomplete` when it
-ended by a signal or timeout, or was submitted with stories not reviewed and none rejected. Exit
-codes: **0** all approved (or nothing to review); **1** rejected, incomplete, or `--fail-on-changes`
+everything is approved, `rejected` when a submitted review has rejections, `incomplete` when it
+ended by a signal or timeout, or was submitted with stories not reviewed and none rejected, and
+`errors` when nothing was left to decide but a story could not be captured (`errors` at the top level
+says why; the other results can have such stories too, in `review.stories.notCaptured`). Exit
+codes: **0** all approved (or nothing to review); **1** rejected, incomplete, errors, or `--fail-on-changes`
 with changes; other failures (a broken build, no git repository) exit 1 with a message on stderr and
 no JSON.
 

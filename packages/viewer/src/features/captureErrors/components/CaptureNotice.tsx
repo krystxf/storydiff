@@ -15,12 +15,14 @@ const handleShow = (): void => {
 
 /** Over the open story: some stories could not be captured, so the report is not the whole picture. */
 export const CaptureNotice = () => {
-  const { failedCount } = getModel();
+  const { failedCount, meta } = getModel();
   if (!failedCount) return null;
+  const isOne = failedCount === 1;
+  const text = `${formatStoryCount(failedCount)} could not be captured, so ${isOne ? 'it was' : 'they were'} not compared.`;
   return (
     <section className="notice" id="capture-notice" aria-label="Stories that could not be captured">
       <WarningIcon />
-      <p>{`${formatStoryCount(failedCount)} could not be captured, so ${failedCount === 1 ? 'it was' : 'they were'} not compared.`}</p>
+      <p>{meta.review ? `${text} The review cannot pass until ${isOne ? 'it is' : 'they are'}.` : text}</p>
       <button type="button" className="text-button" id="show-capture-errors" onClick={handleShow}>
         Show
       </button>
