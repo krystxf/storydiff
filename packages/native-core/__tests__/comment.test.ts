@@ -510,7 +510,7 @@ test('looks: the record round-trips, keeps the time of a look it knows, and star
   const a = item({ look: 'aaaaaaaaaaaaaaaa' });
   const card = item({ title: 'UI/Card', name: 'Default', key: 'k2', look: 'cccccccccccccccc' });
   // The first report: no record, so nothing is known yet.
-  let looks = nextLooks(readLooks([]), reportOf([a, card, item({ key: 'k3', status: 'added' }), item({ key: 'k4', look: 'not a look' })]));
+  let looks = nextLooks(readLooks([]), [a, card, item({ key: 'k3', status: 'added' }), item({ key: 'k4', look: 'not a look' })]);
   assert.deepEqual(
     [...looks.values()],
     [
@@ -526,7 +526,7 @@ test('looks: the record round-trips, keeps the time of a look it knows, and star
     [at('2026-06-01T12:00:00Z'), at('2026-06-01T12:00:00Z')],
   );
   // Written again later: the times stay, whatever the comment's own time.
-  const again = own(looksBlocks(nextLooks(looks, reportOf([a, card]))).join(''), '2026-06-02T08:00:00Z');
+  const again = own(looksBlocks(nextLooks(looks, [a, card])).join(''), '2026-06-02T08:00:00Z');
   looks = readLooks([again]);
   assert.deepEqual(
     [...looks.values()].map((l) => l.since),
@@ -534,7 +534,7 @@ test('looks: the record round-trips, keeps the time of a look it knows, and star
   );
   // The button changes: its time starts over; the card keeps its own.
   const b = { ...a, look: 'bbbbbbbbbbbbbbbb' };
-  const next = nextLooks(looks, reportOf([b, card]));
+  const next = nextLooks(looks, [b, card]);
   assert.deepEqual(
     [...next.values()].map((l) => l.since),
     [undefined, at('2026-06-01T12:00:00Z')],
@@ -552,40 +552,21 @@ test('looks: the record round-trips, keeps the time of a look it knows, and star
   assert.equal(approvalCheck([approval('UI/Button', '2026-06-01T12:00:01Z')], next).isApproved(b), false, 'a new look');
 });
 
-test('looks: a failed capture keeps the record of the story, and so its approval', () => {
-  const since = Date.parse('2026-06-01T12:00:00Z');
-  const button = item({ look: 'aaaaaaaaaaaaaaaa' });
-  const written = looksBlocks(nextLooks(new Map(), reportOf([button])));
-  const looks = readLooks([comment(written.join(''), { updated_at: '2026-06-01T12:00:00Z' })]);
-  const approvals = [{ login: 'dev', target: norm('UI/Button'), at: since + 1000 }];
-  const isApproved = (prev: typeof looks, i: ReportItem) => approvalCheck(approvals, nextLooks(prev, reportOf([i]))).isApproved(i);
-
-  // The head fails: the same pixels are still approved after it, other pixels are not.
-  const { status: _, images: _images, look: _look, ...story } = button;
-  const failed = nextLooks(looks, { ...reportOf([]), errors: [{ ...story, side: 'head', error: 'crashed' }] });
-  assert.deepEqual(failed, looks);
-  assert.equal(isApproved(failed, button), true);
-  assert.equal(isApproved(failed, { ...button, look: 'bbbbbbbbbbbbbbbb' }), false);
-
-  // The base fails: the head's look is known, so the record stays only while it is the same.
-  const noBase = item({ status: 'added', images: { after: 'a.png' }, baseError: 'crashed', look: button.look });
-  assert.deepEqual(nextLooks(looks, reportOf([noBase])), looks);
-  assert.equal(nextLooks(looks, reportOf([{ ...noBase, look: 'bbbbbbbbbbbbbbbb' }])).size, 0);
-
-  // Nothing on record: a failure adds nothing.
-  assert.equal(nextLooks(new Map(), { ...reportOf([noBase]), errors: [{ ...story, key: 'k2', side: 'both', error: 'x' }] }).size, 0);
-});
-
 test('looks: only whole record lines count; a story recorded twice is dropped; lines stay short', () => {
   const story = (n: number) => item({ key: `k${n}`, look: 'aaaaaaaaaaaaaaaa' });
-  const lines = looksBlocks(nextLooks(new Map(), reportOf([story(1)])));
+  const lines = looksBlocks(nextLooks(new Map(), [story(1)]));
   const entry = lines[0].match(/ ([0-9a-f]{12}:[0-9a-f]{16}):- /)![1];
   const read = (body: string) => readLooks([comment(body, { updated_at: '2026-06-01T12:00:00Z' })]);
   assert.equal(read(`x <!-- storydiff-looks 1 ${entry}:1 -->`).size, 0, 'not at the start of a line');
   assert.equal(read(`<!-- storydiff-looks 1 ${entry}:1 --> x`).size, 0, 'not the whole line');
   assert.equal(read(`<!-- storydiff-looks 1 ${entry}:1 zz:1 -->`).size, 1, 'a malformed entry is skipped');
   assert.equal(read(`<!-- storydiff-looks 1 ${entry}:1 -->\n<!-- storydiff-looks 1 ${entry}:2 -->`).size, 0, 'twice: dropped');
-  const many = looksBlocks(nextLooks(new Map(), reportOf(Array.from({ length: 2000 }, (_, n) => story(n)))));
+  const many = looksBlocks(
+    nextLooks(
+      new Map(),
+      Array.from({ length: 2000 }, (_, n) => story(n)),
+    ),
+  );
   assert.ok(many.length > 1 && many.every((l) => l.length <= 16000 + 40));
   assert.equal(readLooks([comment(many.join(''), { updated_at: '2026-06-01T12:00:00Z' })]).size, 2000);
 });

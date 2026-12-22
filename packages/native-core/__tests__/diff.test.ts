@@ -55,7 +55,7 @@ for (const name of Object.keys(FLAVORS) as FlavorName[]) {
       const head = fs.readFileSync(path.join(dir, 'out', primary.images.after));
       assert.equal(primary.look, createHash('sha256').update(primary.key).update('\0').update(head).digest('hex').slice(0, 16));
       assert.notEqual(item('button--primary', 'dark').look, primary.look, 'another theme, another look');
-      assert.equal(item('chip--tiny').look, undefined, 'an unchanged story has none');
+      assert.equal(item('chip--tiny').look, undefined, 'only changed stories have one');
 
       const card = item('card--default', 'dark');
       assert.equal(card.status, 'changed');
@@ -129,8 +129,6 @@ test('diff.ts: a failed head is an error, a failed base only leaves nothing to c
     ],
   );
   assert.ok(fs.existsSync(path.join(dir, 'out', 'ios__base__light.after.png')));
-  // Its look is known, so that an approval of it can outlive the failure.
-  assert.match(report.items.find((i) => i.id === 'base')!.look!, /^[0-9a-f]{16}$/);
   assert.deepEqual(
     report.errors!.map((e) => [e.id, e.side, e.error]),
     [

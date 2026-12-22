@@ -197,7 +197,7 @@ const isDryRun = Boolean(process.env.DRY_RUN);
 const comments = isDryRun ? [] : await fetchComments();
 const me = isDryRun ? '' : await whoAmI();
 const own = reportComments(comments, m, me);
-const looks = nextLooks(readLooks(own), report);
+const looks = nextLooks(readLooks(own), report.items);
 const unknown = report.items.filter((i) => i.status === 'changed' && !hasLook(i)).length;
 if (unknown) {
   console.log(

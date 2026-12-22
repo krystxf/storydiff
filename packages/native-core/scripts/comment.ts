@@ -189,24 +189,15 @@ export function readLooks(own: GhComment[]): Looks {
 
 /**
  * The record for this report: each changed story with its look, which keeps the time it was
- * first shown when it is the look on record, and has none yet when it is new. A story that could
- * not be captured keeps its entry, so that an approval still counts when the same look is back; if
- * only its base failed, the head shows whether it is still that look.
+ * first shown when it is the look on record, and has none yet when it is new.
  */
-export function nextLooks(prev: Looks, { items, errors = [] }: Pick<Report, 'items' | 'errors'>): Looks {
+export function nextLooks(prev: Looks, items: ReportItem[]): Looks {
   const next: Looks = new Map();
   for (const i of items) {
-    if (!hasLook(i)) continue;
+    if (i.status !== 'changed' || !hasLook(i)) continue;
     const story = storyHash(i.key);
     const seen = prev.get(story);
-    const isSame = seen?.look === i.look;
-    if (i.status === 'changed') next.set(story, { look: i.look!, since: isSame ? seen?.since : undefined });
-    else if (i.baseError && seen && isSame) next.set(story, seen);
-  }
-  for (const e of errors) {
-    const story = storyHash(e.key);
-    const seen = prev.get(story);
-    if (seen) next.set(story, seen);
+    next.set(story, { look: i.look!, since: seen && seen.look === i.look ? seen.since : undefined });
   }
   return next;
 }
