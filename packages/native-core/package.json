@@ -10,7 +10,7 @@
     "test": "node ../../scripts/test.mjs"
   },
   "dependencies": {
-    "pixelmatch": "^7.2.0",
+    "pixelmatch": "^8.0.0",
     "pngjs": "^7.0.0"
   },
   "devDependencies": {
