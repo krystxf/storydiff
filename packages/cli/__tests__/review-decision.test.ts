@@ -274,9 +274,14 @@ describe('a review that cannot be read', () => {
   });
 
   it('is settled by a new verdict', () => {
-    const { status, stories } = on([refused, { ...approval, editedAt: 3 }]);
-    assert.equal(status, 'success');
-    assert.deepEqual(stories[0].awaited, []);
+    for (const login of ['ann', 'Ann']) {
+      const { status, stories } = on([
+        { ...refused, login },
+        { ...approval, editedAt: 3 },
+      ]);
+      assert.equal(status, 'success', login);
+      assert.deepEqual(stories[0].awaited, []);
+    }
   });
 
   it('changes nothing when its author does not count', () => {

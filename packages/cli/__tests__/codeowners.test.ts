@@ -180,6 +180,13 @@ it('nobody owns a file that no pattern matches', () => {
   assert.equal(ownersIn('b @me', 'a'), '');
 });
 
+it('an email address has something on both sides of a dot after the @', () => {
+  assert.equal(ownersIn('* me@a.b me@a.b.c', 'a'), 'mail:me@a.b mail:me@a.b.c');
+  for (const word of ['me@a', 'me@.b', 'me@a.', '@a.b', 'me@a@b.c']) {
+    assert.equal(parseCodeowners(`* ${word}`).unreadable.length, 1, word);
+  }
+});
+
 describe('stays fast', () => {
   // Each took seconds to hours as a regular expression; now all are below a few milliseconds.
   const table: [pattern: string, path: string][] = [

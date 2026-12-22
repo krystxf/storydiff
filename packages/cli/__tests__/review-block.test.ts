@@ -226,6 +226,7 @@ describe('read', () => {
     ['a block after a closed fence in a list', `- a\n\n   ~~~js\n   x\n   ~~~\n\n${text}`, /an earlier fence/],
     ['a block after a list with an open fence', `* x\n  ~~~md\n\n${text}`, /an earlier fence/],
     ['a block in an open fence after an indented one', `* x\n  ~~~\n  ~~~\n~~~md\n${text}`, /an earlier fence/],
+    ['a block after a list with a fence and another fence', `* x\n  ~~~\n  ~~~\n~~~\n~~~\n${text}`, /an earlier fence/],
     ['a block in an open fence', `~~~\n${text}`, /an earlier fence/],
     ['a fence without a language', text.replace('```yaml', '```'), /does not start/],
     ['a yml fence', text.replace('```yaml', '```yml'), /does not start/],
