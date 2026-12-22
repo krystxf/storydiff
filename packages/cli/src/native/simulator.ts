@@ -35,7 +35,7 @@ const INSTALL = 'Add one in Xcode (Settings > Components for an iOS runtime, Win
 const createCommand = (name: string): string => `xcrun simctl create "${name}" "${name}"`;
 
 const isIphone = (d: Simulator): boolean =>
-  d.deviceTypeIdentifier ? d.deviceTypeIdentifier.includes('SimDeviceType.iPhone') : d.name.startsWith('iPhone');
+  d.deviceTypeIdentifier ? /SimDeviceType\.iPhone/.test(d.deviceTypeIdentifier) : d.name.startsWith('iPhone');
 const isProMax = (d: Simulator): boolean => /Pro[- ]Max/i.test(`${d.deviceTypeIdentifier ?? ''} ${d.name}`);
 /** 17 for an iPhone 17 Pro Max; 0 for a model without a number (iPhone Air). */
 const model = (d: Simulator): number => Number(/iPhone[- ](\d+)/.exec(`${d.deviceTypeIdentifier ?? ''} ${d.name}`)?.[1] ?? 0);
@@ -318,7 +318,7 @@ export function devicePreparer(deps: DeviceDeps = {}) {
         } catch (e) {
           // Booted meanwhile by someone else: theirs. Any other failure (Ctrl+C among them) may have
           // left a boot under way, which is ours to stop.
-          if (!String((e as { stderr?: string }).stderr).includes('current state: Booted')) {
+          if (!/current state: Booted/.test(String((e as { stderr?: string }).stderr))) {
             bootedHere = true;
             throw e;
           }
