@@ -19,6 +19,8 @@ export type ManifestEntry = {
   /** What axe-core found in the story (absent when it was not checked or axe failed). */
   a11y?: A11yResults;
   error?: string;
+  /** Set when the story was captured before it had loaded: what it waited for. */
+  unsettled?: string;
 } & Story;
 
 export type A11yNode = {
@@ -177,17 +179,18 @@ type StorybookIndexEntry = {
 
 // Story names to skip (case-insensitive substring match). Composite stories like
 // "All Variants" duplicate coverage already in the individual variant stories.
-const IGNORE_STORY_NAMES = (process.env.STORYDIFF_IGNORE_STORY_NAMES ?? 'All Variants')
-  .split(',')
-  .map((s) => s.trim().toLowerCase())
-  .filter(Boolean);
+const IGNORE_STORY_NAMES = process.env.STORYDIFF_IGNORE_STORY_NAMES ?? 'All Variants';
 
-/** Read Storybook's built index.json and return the playable (non-docs) stories. */
-export function listStories(staticDir: string): Story[] {
+/** Read Storybook's built index.json and return the playable (non-docs) stories, without those whose name is in `ignored`. */
+export function listStories(staticDir: string, ignored = IGNORE_STORY_NAMES): Story[] {
+  const names = ignored
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
   const idx = readJson<{ entries: Record<string, StorybookIndexEntry> }>(path.join(staticDir, 'index.json'));
   return Object.values(idx.entries)
     .filter((e) => e.type === 'story')
-    .filter((e) => !IGNORE_STORY_NAMES.some((p) => e.name.toLowerCase().includes(p)))
+    .filter((e) => !names.some((p) => e.name.toLowerCase().includes(p)))
     .map((e) => ({ id: e.id, title: e.title, name: e.name }));
 }
 
@@ -257,7 +260,11 @@ export function themesProblem(list: string): string | null {
   if (!themes.length) return 'themes needs at least one theme name';
   const bad = themes.find((t) => !/^[A-Za-z0-9_-]+$/.test(t));
   if (bad === undefined) return null;
-  return `theme ${JSON.stringify(bad)} cannot be used: a theme name has letters, digits, - and _ only (for example ${bad.replace(/[^A-Za-z0-9_-]+/g, '-')})`;
+  const close = bad.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
+  return (
+    `theme ${JSON.stringify(bad)} cannot be used: a theme name has letters, digits, - and _ only${close && ` (for example ${close})`}, ` +
+    'and is one that the `theme` global of your .storybook/preview knows'
+  );
 }
 
 /** Directories named node_modules in the repo, outside other node_modules, relative to `root`. */
@@ -393,11 +400,14 @@ export function safe(s: string): string {
  * A story id as file names and report keys carry it. safe() alone maps every other character to
  * `-`, so `ボタン--primary` and `カード--primary` would both be `-----primary` and overwrite each
  * other: an id that safe() changes gets a short hash of itself. Ids that are safe already (what
- * Storybook makes of ASCII titles) stay as they are, so their caches and approvals stay valid.
+ * Storybook makes of ASCII titles) stay as they are, so their caches and approvals stay valid. A long
+ * one is cut, with the same hash: a file name has 255 bytes at most, and the theme and
+ * `.snapshot.json` come after it.
  */
 export function safeId(id: string): string {
   const slug = safe(id);
-  return slug === id ? slug : `${slug}_${crypto.createHash('sha256').update(id).digest('hex').slice(0, 8)}`;
+  const short = slug.length > 200 ? slug.slice(0, 180) : slug;
+  return short === id ? id : `${short}_${crypto.createHash('sha256').update(id).digest('hex').slice(0, 8)}`;
 }
 
 /** The report key of a story in one theme: `<safeId>__<theme>` (the report groups themes by that suffix). */
