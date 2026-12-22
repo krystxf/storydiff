@@ -43,6 +43,8 @@ export class FakeGitHub {
    * (admin, write, read, none), or an HTTP status for an error. A missing login is a 404.
    */
   permissions: Record<string, string | number> = {};
+  /** What deleting a comment answers instead of doing it: an HTTP status, or 0 to delete. */
+  deleteError = 0;
   /** GitHub's clock, in milliseconds: every comment written moves it on by a second. */
   now = Date.parse('2026-06-01T12:00:00Z');
   private nextId = 1;
@@ -122,6 +124,7 @@ export class FakeGitHub {
       const c = this.comments.find((x) => x.id === Number(m![2]));
       if (!c) return { status: 404, body: { message: 'Not Found' } };
       if (m[1] === 'DELETE') {
+        if (this.deleteError) return { status: this.deleteError, body: { message: `HTTP ${this.deleteError}` } };
         this.comments = this.comments.filter((x) => x !== c);
         return { status: 204 };
       }

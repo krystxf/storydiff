@@ -478,7 +478,7 @@ test('looks: the record round-trips, keeps the time of a look it knows, and star
   assert.equal(approvalCheck([approval('UI/Button', '2026-06-01T12:00:01Z')], next).isApproved(b), false, 'a new look');
 });
 
-test('looks: only whole record lines count; a story recorded twice is dropped; lines stay short', () => {
+test('looks: only whole record lines count; a story recorded twice keeps its later time; lines stay short', () => {
   const story = (n: number) => item({ key: `k${n}`, look: 'aaaaaaaaaaaaaaaa' });
   const lines = looksBlocks(nextLooks(new Map(), [story(1)]));
   const entry = lines[0].match(/ ([0-9a-f]{12}:[0-9a-f]{16}):- /)![1];
@@ -486,7 +486,13 @@ test('looks: only whole record lines count; a story recorded twice is dropped; l
   assert.equal(read(`x <!-- storydiff-looks 1 ${entry}:1 -->`).size, 0, 'not at the start of a line');
   assert.equal(read(`<!-- storydiff-looks 1 ${entry}:1 --> x`).size, 0, 'not the whole line');
   assert.equal(read(`<!-- storydiff-looks 1 ${entry}:1 zz:1 -->`).size, 1, 'a malformed entry is skipped');
-  assert.equal(read(`<!-- storydiff-looks 1 ${entry}:1 -->\n<!-- storydiff-looks 1 ${entry}:2 -->`).size, 0, 'twice: dropped');
+  const twice = (a: string, b: string) => [...read(`<!-- storydiff-looks 1 ${a} -->\n<!-- storydiff-looks 1 ${b} -->`).values()];
+  const look = 'aaaaaaaaaaaaaaaa';
+  assert.deepEqual(twice(`${entry}:1`, `${entry}:2`), [{ look, since: 2000 }], 'twice: the later time');
+  assert.deepEqual(twice(`${entry}:2`, `${entry}:1`), [{ look, since: 2000 }], 'in either order');
+  const other = entry.replace(look, 'bbbbbbbbbbbbbbbb');
+  assert.deepEqual(twice(`${entry}:1`, `${other}:2`), [], 'twice with two looks: dropped');
+  assert.deepEqual(twice(`${entry}:1 ${other}:2`, `${entry}:3`), [], 'also when the first look comes back');
   const many = looksBlocks(
     nextLooks(
       new Map(),

@@ -332,7 +332,7 @@ describe('evaluate.ts: the pure half', () => {
     assert.equal(approvalCheck([approval('UI/Button', '2026-06-01T12:00:01Z')], next).isApproved(b), false, 'a new look');
   });
 
-  it('looks: only whole record lines count; a story recorded twice is dropped; lines stay short', () => {
+  it('looks: only whole record lines count; a story recorded twice keeps its later time; lines stay short', () => {
     const story = (n: number) => item({ key: `k${n}`, look: 'aaaaaaaaaaaaaaaa' });
     const lines = looksBlocks(nextLooks(new Map(), [story(1)]));
     const entry = lines[0].match(/ ([0-9a-f]{12}:[0-9a-f]{16}):- /)![1];
@@ -340,7 +340,13 @@ describe('evaluate.ts: the pure half', () => {
     assert.equal(read(`x <!-- storydiff-looks 1 ${entry}:1 -->`).size, 0, 'not at the start of a line');
     assert.equal(read(`<!-- storydiff-looks 1 ${entry}:1 --> x`).size, 0, 'not the whole line');
     assert.equal(read(`<!-- storydiff-looks 1 ${entry}:1 zz:1 -->`).size, 1, 'a malformed entry is skipped');
-    assert.equal(read(`<!-- storydiff-looks 1 ${entry}:1 -->\n<!-- storydiff-looks 1 ${entry}:2 -->`).size, 0, 'twice: dropped');
+    const twice = (a: string, b: string) => [...read(`<!-- storydiff-looks 1 ${a} -->\n<!-- storydiff-looks 1 ${b} -->`).values()];
+    const look = 'aaaaaaaaaaaaaaaa';
+    assert.deepEqual(twice(`${entry}:1`, `${entry}:2`), [{ look, since: 2000 }], 'twice: the later time');
+    assert.deepEqual(twice(`${entry}:2`, `${entry}:1`), [{ look, since: 2000 }], 'in either order');
+    const other = entry.replace(look, 'bbbbbbbbbbbbbbbb');
+    assert.deepEqual(twice(`${entry}:1`, `${other}:2`), [], 'twice with two looks: dropped');
+    assert.deepEqual(twice(`${entry}:1 ${other}:2`, `${entry}:3`), [], 'also when the first look comes back');
     const many = looksBlocks(
       nextLooks(
         new Map(),
@@ -378,6 +384,7 @@ describe('evaluate.ts against the API', () => {
     gh.me = { login: 'github-actions[bot]', type: 'Bot' };
     gh.graphql = true;
     gh.permissions = { maintainer: 'write' };
+    gh.deleteError = 0;
   });
 
   it('writes one sticky comment, updates it in place, and sets the status', async () => {
@@ -522,6 +529,88 @@ describe('evaluate.ts against the API', () => {
     await evaluate(report, { STORYDIFF_FORK: '1' });
     assert.ok(gh.bodiesBy()[0].includes(FORK_NOTE));
     assert.match(gh.bodiesBy()[0], /^> \[!WARNING\]\n> This pull request comes from a fork\./m);
+  });
+
+  describe('two first runs overlapped and both posted the report', () => {
+    /** The comments of two runs that both saw no report comment. */
+    const postTwice = async (first: Report, second = first) => {
+      await evaluate(second);
+      const later = gh.comments.pop()!;
+      await evaluate(first);
+      const earlier = gh.comments.at(-1)!;
+      return [earlier, gh.comment(gh.me, later.body)];
+    };
+
+    it('an approval after both counts, and the later copy of each part is deleted', async () => {
+      const report = reportOf([item({})]);
+      const [first, second] = await postTwice(report);
+      gh.comment('maintainer', 'approve changes UI/Button');
+      await evaluate(report);
+      assert.equal(gh.statuses.at(-1)!.state, 'success');
+      assert.ok(gh.comments.includes(first), 'the first one is updated');
+      assert.ok(!gh.comments.includes(second), 'the other is gone');
+      await evaluate(report);
+      assert.equal(gh.statuses.at(-1)!.state, 'success', 'and it stays approved');
+    });
+
+    it('an approval between the two copies does not count: the look was shown again after it', async () => {
+      const report = reportOf([item({})]);
+      const [first, second] = await postTwice(report);
+      const approval = gh.comment('maintainer', 'approve changes UI/Button');
+      approval.updated_at = second.updated_at;
+      assert.ok(Date.parse(first.updated_at) < Date.parse(approval.updated_at));
+      await evaluate(report);
+      await evaluate(report);
+      assert.equal(gh.statuses.at(-1)!.state, 'failure');
+    });
+
+    it('copies that show different looks start the look over, then a new approval counts', async () => {
+      const [old, head] = [reportOf([item({ look: LOOK_A })]), reportOf([item({ look: LOOK_B })])];
+      await postTwice(old, head);
+      gh.comment('maintainer', 'approve changes UI/Button');
+      await evaluate(head);
+      assert.equal(gh.statuses.at(-1)!.state, 'failure', 'which look it was for is not known');
+      assert.equal(gh.bodiesBy().length, 1);
+      gh.comment('maintainer', 'approve changes UI/Button');
+      await evaluate(head);
+      assert.equal(gh.statuses.at(-1)!.state, 'success');
+    });
+
+    it('deletes the copies of every part of a long report', async () => {
+      const long = reportOf(Array.from({ length: 400 }, (_, i) => item({ id: `s${i}`, name: `Story ${i}`, key: `k${i}` })));
+      await evaluate(long);
+      const parts = gh.bodiesBy();
+      assert.ok(parts.length > 1);
+      for (const body of parts) gh.comment(gh.me, body);
+      gh.comment('maintainer', 'approve changes UI/Button');
+      await evaluate(long);
+      assert.equal(gh.statuses.at(-1)!.state, 'success');
+      const markers = gh.bodiesBy().map((b) => b.split('\n')[0]);
+      assert.equal(new Set(markers).size, markers.length, 'one comment per part');
+    });
+
+    it('a copy that another run deleted first is no error; any other failure stops before the status', async () => {
+      const report = reportOf([item({})]);
+      await postTwice(report);
+      gh.comment('maintainer', 'approve changes UI/Button');
+      gh.statuses = [];
+      gh.deleteError = 500;
+      const res = await evaluate(report, {}, { ok: false });
+      assert.notEqual(res.code, 0);
+      assert.equal(gh.statuses.length, 0);
+      gh.deleteError = 404;
+      await evaluate(report);
+      assert.equal(gh.statuses.at(-1)!.state, 'success');
+    });
+
+    it("leaves other people's comments with the marker alone", async () => {
+      const report = reportOf([item({})]);
+      const theirs = gh.comment('mallory', '<!-- storydiff-bot -->\nmine');
+      await postTwice(report);
+      await evaluate(report);
+      assert.ok(gh.comments.includes(theirs));
+      assert.equal(gh.bodiesBy().length, 1);
+    });
   });
 
   describe('an approval covers the look it was written for', () => {

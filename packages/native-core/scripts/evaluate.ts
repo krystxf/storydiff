@@ -139,12 +139,15 @@ async function byWriters(approvals: Approval[]): Promise<Approval[]> {
   return approvals.filter((a) => writers.has(a.login));
 }
 
-// Update the report's own comments in place, create missing parts, delete parts no longer needed.
+// Update the report's own comments in place, create missing parts, and delete the rest: parts no
+// longer needed, and the later copies of a part, which two overlapping first runs leave.
 async function upsert(parts: string[], own: GhComment[], login: string): Promise<string | undefined> {
   let firstUrl: string | undefined;
+  const kept = new Set<number>();
   for (let n = 1; n <= parts.length; n++) {
     const body = parts[n - 1];
-    const existing = own.find((c) => reportPart(c.body, m) === n);
+    const existing = own.find((c) => reportPart(c.body, m) === n); // the oldest, for every run
+    if (existing) kept.add(existing.id);
     if (existing?.body === body) {
       // Unchanged: leave it, so that GitHub keeps its time and no edit event starts another run.
       console.log(`comment ${existing.id} (part ${n}/${parts.length}) is up to date`);
@@ -161,11 +164,14 @@ async function upsert(parts: string[], own: GhComment[], login: string): Promise
     if (n === 1) firstUrl = c.html_url;
   }
   for (const c of own) {
-    const n = reportPart(c.body, m);
-    if (n > parts.length) {
+    if (kept.has(c.id)) continue;
+    try {
       await gh('DELETE', `${api}/repos/${repo}/issues/comments/${c.id}`);
-      console.log(`deleted stale comment ${c.id} (part ${n})`);
+    } catch (err) {
+      if (!/^DELETE \S+ -> 404 /.test((err as Error).message)) throw err; // 404: another run deleted it
     }
+    const n = reportPart(c.body, m);
+    console.log(`deleted ${n > parts.length ? 'stale' : 'duplicate'} comment ${c.id} (part ${n})`);
   }
   return firstUrl;
 }
