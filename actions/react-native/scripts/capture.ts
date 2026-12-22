@@ -29,9 +29,9 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import {
   listStories, ensureDir, safe, parseArgs, isPlatform,
   type ManifestEntry, type Platform, type StorybookIndex,
-} from '../../packages/native-core/scripts/lib.ts';
-import { parseThemes, THEMES } from '../../packages/native-core/scripts/capture-common.ts';
-import { adbExecutable } from '../../packages/native-core/scripts/android.ts';
+} from '../../../packages/native-core/scripts/lib.ts';
+import { parseThemes, THEMES } from '../../../packages/native-core/scripts/capture-common.ts';
+import { adbExecutable } from '../../../packages/native-core/scripts/android.ts';
 
 const run = promisify(execFile);
 /** Reopen the app when no story rendered this long after the start command opened it. */

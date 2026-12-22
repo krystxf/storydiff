@@ -7,10 +7,10 @@
 // SDK), so DEVELOPER_DIR / xcode-select also decides the iOS version. Waits until the simulator
 // has fully booted and pins its status bar (9:41, full battery and signal). Logs go to stderr.
 import { execFileSync } from 'node:child_process';
-import { parseArgs } from '../../packages/native-core/scripts/lib.ts';
+import { parseArgs } from '../../../packages/native-core/scripts/lib.ts';
 import {
   compareVersions as compare, iosSimulators, runtimeName, version, STATUS_BAR_OVERRIDE, type Simulator as Candidate, type SimDevice,
-} from '../../packages/native-core/scripts/simulators.ts';
+} from '../../../packages/native-core/scripts/simulators.ts';
 
 const args = parseArgs(process.argv.slice(2));
 const wanted = typeof args.device === 'string' ? args.device.trim() : '';

@@ -1,7 +1,7 @@
-# JitPack builds the Android libraries in android/ from a tag (or commit) of this repository:
+# JitPack builds the Android libraries in actions/android/ from a tag (or commit) of this repository:
 #   com.github.krystxf.storydiff:storydiff:<tag>        stories, the catalog and StoryBrowser
 #   com.github.krystxf.storydiff:storydiff-test:<tag>   StoryCapture, for the app's androidTest
 jdk:
   - openjdk17
 install:
-  - cd android && ./gradlew :storydiff:publishToMavenLocal :storydiff-test:publishToMavenLocal --console=plain
+  - cd actions/android && ./gradlew :storydiff:publishToMavenLocal :storydiff-test:publishToMavenLocal --console=plain

@@ -89,23 +89,24 @@ runs:
           *) echo "::notice::storydiff-ios only acts on pull_request and issue_comment events; nothing to do for $GITHUB_EVENT_NAME." ;;
         esac
 
-    # The action may live in the workspace (uses: ./ios), which the base capture checks out to
+    # The action may live in the workspace (uses: ./actions/ios), which the base capture checks out to
     # another commit (where these scripts may differ or not exist yet). Run a copy from outside it,
-    # laid out like the repository: ios/scripts next to packages/native-core, the scripts every
-    # native action shares (and the only package to install).
+    # laid out like the repository: actions/ios/scripts next to packages/native-core, the scripts
+    # every native action shares (and the only package to install).
     # scripts/package.json and native-core's package.json both say "type": "module", so Node loads
     # every copied .ts file as an ES module (no syntax detection), installed or not. The workspace's
-    # package.json, pnpm-workspace.yaml and pnpm-lock.yaml come along, to install native-core as locked.
+    # package.json, pnpm-workspace.yaml and pnpm-lock.yaml come along, to install native-core as
+    # locked.
     - name: Copy action scripts
       id: action
       shell: bash
       run: |
         dir="$RUNNER_TEMP/storydiff-ios-action"
-        root="$GITHUB_ACTION_PATH/.."
+        root="$GITHUB_ACTION_PATH/../.."
         core="$root/packages/native-core"
         rm -rf "$dir"
-        mkdir -p "$dir/ios" "$dir/packages/native-core"
-        cp -R "$GITHUB_ACTION_PATH/scripts" "$dir/ios/"
+        mkdir -p "$dir/actions/ios" "$dir/packages/native-core"
+        cp -R "$GITHUB_ACTION_PATH/scripts" "$dir/actions/ios/"
         cp -R "$core/scripts" "$core/package.json" "$dir/packages/native-core/"
         cp "$root/package.json" "$root/pnpm-workspace.yaml" "$root/pnpm-lock.yaml" "$dir/"
         echo "dir=$dir" >> "$GITHUB_OUTPUT"
@@ -164,7 +165,7 @@ runs:
     - name: Capture iOS screenshots
       if: inputs.mode == 'capture' && github.event_name == 'pull_request'
       shell: bash
-      run: bash "$STORYDIFF_ACTION_DIR/ios/scripts/capture-pr.sh"
+      run: bash "$STORYDIFF_ACTION_DIR/actions/ios/scripts/capture-pr.sh"
 
     # Only the screenshots and manifests; the xcodebuild log and result bundle stay behind.
     - name: Upload captures

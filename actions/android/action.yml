@@ -96,23 +96,24 @@ runs:
           *) echo "::notice::storydiff-android only acts on pull_request and issue_comment events; nothing to do for $GITHUB_EVENT_NAME." ;;
         esac
 
-    # The action may live in the workspace (uses: ./android), which the base capture checks out to
-    # another commit (where these scripts may differ or not exist yet). Run a copy from outside it,
-    # laid out like the repository: android/scripts next to packages/native-core, the scripts every
-    # native action shares (and the only package to install).
+    # The action may live in the workspace (uses: ./actions/android), which the base capture checks
+    # out to another commit (where these scripts may differ or not exist yet). Run a copy from outside
+    # it, laid out like the repository: actions/android/scripts next to packages/native-core, the
+    # scripts every native action shares (and the only package to install).
     # scripts/package.json and native-core's package.json both say "type": "module", so Node loads
     # every copied .ts file as an ES module (no syntax detection), installed or not. The workspace's
-    # package.json, pnpm-workspace.yaml and pnpm-lock.yaml come along, to install native-core as locked.
+    # package.json, pnpm-workspace.yaml and pnpm-lock.yaml come along, to install native-core as
+    # locked.
     - name: Copy action scripts
       id: action
       shell: bash
       run: |
         dir="$RUNNER_TEMP/storydiff-android-action"
-        root="$GITHUB_ACTION_PATH/.."
+        root="$GITHUB_ACTION_PATH/../.."
         core="$root/packages/native-core"
         rm -rf "$dir"
-        mkdir -p "$dir/android" "$dir/packages/native-core"
-        cp -R "$GITHUB_ACTION_PATH/scripts" "$dir/android/"
+        mkdir -p "$dir/actions/android" "$dir/packages/native-core"
+        cp -R "$GITHUB_ACTION_PATH/scripts" "$dir/actions/android/"
         cp -R "$core/scripts" "$core/package.json" "$dir/packages/native-core/"
         cp "$root/package.json" "$root/pnpm-workspace.yaml" "$root/pnpm-lock.yaml" "$dir/"
         echo "dir=$dir" >> "$GITHUB_OUTPUT"
@@ -186,7 +187,7 @@ runs:
         profile: ${{ inputs.profile }}
         emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
         disable-animations: true
-        script: bash "$STORYDIFF_ACTION_DIR/android/scripts/capture-pr.sh"
+        script: bash "$STORYDIFF_ACTION_DIR/actions/android/scripts/capture-pr.sh"
 
     # Only the screenshots and manifests; the Gradle, test and device logs stay behind.
     - name: Upload captures
