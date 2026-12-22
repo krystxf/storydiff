@@ -8,7 +8,7 @@ export const Textarea = ({ className, ...props }: ComponentProps<'textarea'>) =>
   <textarea
     data-slot="textarea"
     className={cn(
-      'm-0 box-border field-sizing-content max-h-48 min-h-20 w-full resize-y rounded-md border border-input bg-surface px-3.5 py-3',
+      'field-sizing-content max-h-48 min-h-20 w-full resize-y rounded-md border border-input bg-surface px-3.5 py-3',
       'text-base text-on-surface outline-none placeholder:text-on-surface-variant md:text-sm',
       'focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring',
       'disabled:cursor-not-allowed disabled:opacity-50',

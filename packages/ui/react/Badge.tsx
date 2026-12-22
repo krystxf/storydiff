@@ -9,7 +9,7 @@ import { CheckIcon, ClockIcon, CommentIcon, CrossIcon, MinusIcon } from './Icons
 
 // NOTE: one string, not a call to cn: a call would keep this in the report's script when nothing uses the badge.
 const badgeVariants = cva(
-  'box-border inline-flex h-6 w-fit shrink-0 items-center gap-1 rounded-4xl px-2 text-xs font-medium whitespace-nowrap [&>svg]:size-3 [&>svg]:line-icon',
+  'inline-flex h-6 w-fit shrink-0 items-center gap-1 rounded-4xl px-2 text-xs font-medium whitespace-nowrap [&>svg]:size-3 [&>svg]:line-icon',
   {
     variants: {
       /** uncounted: a verdict that does not count toward the review. */
