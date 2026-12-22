@@ -1,4 +1,5 @@
-// The React Native capture script (actions/react-native/scripts/capture.ts) for one pass, against
+// The React Native capture script (actions/react-native/scripts/capture.ts) for one pass, and the
+// CLI around it (on macOS: elsewhere it stops, saying that it needs a Mac), against
 // a fake Expo app on a fake simulator (fixture/fake-expo.ts): stories that look alike, and an app
 // that stops rendering stories while the channel server still answers for each. No Xcode needed:
 // a shim named xcrun, first on PATH, plays the simulator.
@@ -11,7 +12,7 @@ import { describe, it } from 'node:test';
 import { PNG } from 'pngjs';
 import type { FakeScenario } from './fixture/fake-expo.ts';
 import { captureNative, nativeCaptureFailure } from '../src/native/run.ts';
-import { tempDir, type Result } from './helpers.ts';
+import { gitIn, root, tempDir, type Result } from './helpers.ts';
 
 const tmp = tempDir('storydiff-native-capture-');
 const capture = path.resolve(import.meta.dirname, '../../../actions/react-native/scripts/capture.ts');
@@ -329,5 +330,91 @@ describe('capturing React Native stories', { concurrency: true }, () => {
     const r = await capturePass({ crash: 'never', sameInDark: true }, 'light,dark');
     assert.equal(r.status, 0, log(r));
     assert.match(r.stderr, /every dark screenshot is identical to its light one: the appearance switch did not reach the app/);
+  });
+});
+
+// A Mac without Xcode is enough: xcrun is the shim, and plutil comes with macOS.
+describe('storydiff on a fake simulator', { concurrency: true, skip: process.platform !== 'darwin' }, () => {
+  const UDID = '29B0C565-4251-4E2B-AC29-7354674E3C12';
+  const stories = STORIES.slice(1, 3);
+
+  /** A fake device whose app is a git repository with everything committed, ready for the CLI. */
+  async function project(): Promise<FakeDevice> {
+    const dev = await fakeDevice({ crash: 'never', stories });
+    fs.writeFileSync(
+      path.join(dev.state, 'devices.json'),
+      JSON.stringify({
+        devices: {
+          'com.apple.CoreSimulator.SimRuntime.iOS-26-5': [{ udid: UDID, name: 'iPhone 18 Pro Max', state: 'Booted', isAvailable: true }],
+        },
+      }),
+    );
+    fs.mkdirSync(path.join(dev.state, 'ExpoGo.app'));
+    fs.writeFileSync(
+      path.join(dev.state, 'ExpoGo.app', 'Info.plist'),
+      '<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>58.0.9</string></dict></plist>',
+    );
+    fs.mkdirSync(path.join(dev.app, 'node_modules', 'expo'), { recursive: true });
+    fs.writeFileSync(path.join(dev.app, 'node_modules', 'expo', 'package.json'), '{ "name": "expo", "version": "58.1.3" }');
+    fs.writeFileSync(path.join(dev.app, '.gitignore'), 'node_modules\n.storydiff\n');
+    for (const folder of ['.rnstorybook', 'other-storybook']) {
+      fs.mkdirSync(path.join(dev.app, folder), { recursive: true });
+      fs.writeFileSync(path.join(dev.app, folder, 'main.ts'), '');
+    }
+    const git = gitIn(dev.app);
+    git('init', '-q', '-b', 'main');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'base');
+    return dev;
+  }
+
+  function storydiff(dev: FakeDevice, args: string[], extra: { env?: NodeJS.ProcessEnv; onSpawn?(child: ChildProcess): void } = {}) {
+    const temp = path.join(dev.dir, 'tmp'); // of its own: the base checkout goes there, and the simulator's lock
+    fs.mkdirSync(temp, { recursive: true });
+    return runNode({
+      args: [
+        path.join(root, 'src', 'cli.ts'),
+        'HEAD',
+        '--no-open',
+        '--themes',
+        'light',
+        '--start-command',
+        dev.env.STORYDIFF_START_COMMAND,
+        ...args,
+      ],
+      cwd: dev.app,
+      env: { ...dev.env, STORYDIFF_A11Y: undefined, TMPDIR: temp, ...extra.env },
+      onSpawn: extra.onSpawn,
+    });
+  }
+  const REUSED = /Reusing the cached screenshots/;
+
+  it('takes the base screenshots again when a setting that changes them did', async () => {
+    const first = await project();
+    const r = await storydiff(first, []);
+    assert.equal(r.status, 0, log(r));
+    assert.match(r.stdout, /0 changed · 0 added · 0 removed · 2 unchanged/);
+    assert.doesNotMatch(r.stdout, REUSED);
+
+    /** Another run with that cache at hand, on a device of its own. */
+    const again = async (args: string[], env: NodeJS.ProcessEnv = {}): Promise<Result> => {
+      const dev = await project();
+      fs.rmSync(dev.app, { recursive: true });
+      fs.cpSync(first.app, dev.app, { recursive: true });
+      const next = await storydiff(dev, ['--start-command', first.env.STORYDIFF_START_COMMAND, ...args], { env });
+      assert.equal(next.status, 0, log(next));
+      return next;
+    };
+    const runs: [string, string[], NodeJS.ProcessEnv?][] = [
+      ['--no-a11y', ['--no-a11y']],
+      ['--config-path', ['--config-path', 'other-storybook']],
+      ['--start-command', ['--start-command', `${first.env.STORYDIFF_START_COMMAND} --clear`]],
+      ['--ignore-story-names', ['--ignore-story-names', 'Nothing']],
+      ['--base-install', ['--base-install', 'true']],
+      ['STORYDIFF_SCREENSHOT_MASK', [], { STORYDIFF_SCREENSHOT_MASK: 'alpha' }],
+    ];
+    const [same, ...others] = await Promise.all([again([]), ...runs.map(([, args, env]) => again(args, env))]);
+    assert.match(same.stdout, REUSED);
+    others.forEach((other, i) => assert.doesNotMatch(other.stdout, REUSED, runs[i][0]));
   });
 });

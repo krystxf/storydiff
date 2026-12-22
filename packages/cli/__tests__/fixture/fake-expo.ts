@@ -12,6 +12,9 @@
 //   selections   one line per story selected: "<launch> <story id>"
 //   screenshots  one line per screenshot: "<screen> <its --mask option>"
 //
+// For a run of the whole CLI, the test also writes devices.json (what `simctl list devices` prints)
+// and ExpoGo.app/Info.plist (the Expo Go that is installed).
+//
 // Like React Native Storybook's channel server, this one answers every selected story with "ok"
 // once the app is open, whatever the screen shows.
 import fs from 'node:fs';
@@ -59,6 +62,8 @@ function screen(): string {
 }
 
 function simctl(args: string[]): void {
+  if (args[0] === 'list' && args[1] === 'devices') return void process.stdout.write(read('devices.json'));
+  if (args[0] === 'get_app_container') return void process.stdout.write(`${file('ExpoGo.app')}\n`);
   const [command, , ...rest] = args; // the second argument is the UDID
   if (command === 'launch' || command === 'openurl') {
     fs.writeFileSync(file('launches'), String(launches() + 1));
