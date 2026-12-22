@@ -5,6 +5,7 @@
   "type": "module",
   "description": "The Storydiff report viewer: a React app built into one script and one stylesheet, which packages/cli inlines into every HTML report.",
   "scripts": {
+    "build": "vite build",
     "typecheck": "tsc"
   },
   "devDependencies": {

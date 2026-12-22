@@ -10,6 +10,10 @@
     "@storydiff/viewer#typecheck": {
       "inputs": ["src/**", "test/**", "scripts/**", "vite.config.ts", "tsconfig.json", "package.json", "$TURBO_ROOT$/packages/cli/src/report-data.ts", "$TURBO_ROOT$/packages/cli/src/lib.ts", "$TURBO_ROOT$/packages/cli/src/review.ts", "$TURBO_ROOT$/packages/ui/**"]
     },
+    "@storydiff/viewer#build": {
+      "inputs": ["src/**", "report.html", "vite.config.ts", "package.json", "$TURBO_ROOT$/packages/ui/**"],
+      "outputs": ["$TURBO_ROOT$/packages/cli/viewer/**"]
+    },
     "storydiff-cli#typecheck": {
       "inputs": ["src/**", "dev/**", "test/**/*.ts", "tsconfig*.json", "package.json", "$TURBO_ROOT$/packages/ui/**"]
     },
