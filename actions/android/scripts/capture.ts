@@ -27,7 +27,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { stripVTControlCharacters } from 'node:util';
 
-import { adbExecutable, androidSdk } from '../../../packages/native-core/scripts/android.ts';
+import { adbExecutable, androidSdk, variantApks } from '../../../packages/native-core/scripts/android.ts';
 import {
   checkManifest,
   clearOutputs,
@@ -209,30 +209,18 @@ if (gradleCode !== 0) failWithLog(`Gradle failed (exit code ${gradleCode}).`, gr
 
 // ---- Find the APKs ----
 
-/** freeDebug -> free/debug: the folder AGP puts a variant's APKs in. */
-const variantPath = variant.replace(/([A-Z])/g, '/$1').toLowerCase();
 const apkRoot = path.join(appDir, ...module.split(':'), 'build', 'outputs', 'apk');
-const apksIn = (dir: string): string[] => {
-  try {
-    return fs
-      .readdirSync(dir)
-      .filter((f) => f.endsWith('.apk'))
-      .map((f) => path.join(dir, f));
-  } catch {
-    return [];
-  }
-};
-const appApks = apksIn(path.join(apkRoot, variantPath));
-const testApks = apksIn(path.join(apkRoot, 'androidTest', variantPath));
+const appApks = variantApks(apkRoot, variant);
+const testApks = variantApks(apkRoot, `${variant}AndroidTest`);
 if (testApks.length !== 1) {
   fail(
-    `Expected one test APK in ${path.join(apkRoot, 'androidTest', variantPath)}, found ${testApks.length ? testApks.map((f) => path.basename(f)).join(', ') : 'none'}. Check the module and variant inputs.`,
+    `Expected one test APK of ${variant} in ${apkRoot}, found ${testApks.length ? testApks.map((f) => path.basename(f)).join(', ') : 'none'}. Check the module and variant inputs.`,
   );
 }
 // A library module's test APK instruments itself: there's no app APK.
 if (appApks.length > 1)
   fail(
-    `Found several APKs in ${path.join(apkRoot, variantPath)} (${appApks.map((f) => path.basename(f)).join(', ')}); ABI or density splits aren't supported.`,
+    `Found several APKs of ${variant} in ${apkRoot} (${appApks.map((f) => path.basename(f)).join(', ')}); ABI or density splits aren't supported.`,
   );
 
 /** The package name of an APK, from aapt2 in the newest build-tools. */

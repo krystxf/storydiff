@@ -29,9 +29,10 @@
 //
 // The app stopped rendering: the channel server answers for a story once Storybook's preview took
 // it, also when the screen shows Expo Go's error page instead. So when several stories in a row get
-// the same screenshot, the app is asked for another story (see native-core's same-screen.ts); if
-// the screen does not move for it either, the app is reopened and those stories are captured
-// again, and the second time the capture fails, with the screen in <out>/stuck-screen.png.
+// the same screenshot, or the pass ends, the app is asked for another story (see native-core's
+// same-screen.ts); if the screen does not move for it either, the app is reopened and those stories
+// are captured again, and the second time the capture fails, with the screen in
+// <out>/stuck-screen.png.
 //
 // Writes <out>/<safeId(storyId)>__<theme>.png, <out>/manifest.json (with each story's accessibility
 // results), <out>/a11y.json (whether the checks ran, and why not), <out>/metro.log (plus
@@ -240,7 +241,7 @@ function androidDriver(serial: string): Driver {
     },
     async getAppearance() {
       const { stdout } = await adb('shell', 'cmd', 'uimode', 'night');
-      return /yes/.test(stdout) ? 'dark' : 'light';
+      return stdout.includes('yes') ? 'dark' : 'light';
     },
     async setAppearance(theme) {
       await adb('shell', 'cmd', 'uimode', 'night', theme === 'dark' ? 'yes' : 'no');
@@ -618,11 +619,17 @@ try {
           alike.add(check.start);
           continue;
         }
-        const probe = stories[check.probe];
-        console.warn(`  ! ${check.count} stories in a row look the same (${storyList(run)}); does the screen change for ${probe.id}?`);
-        const moved = await screenMoves(probe, previous);
+        const isAlike = check.count > 1; // one story: the last of the pass, which every pass checks
+        let moved: Buffer | null = null;
+        for (const probe of check.probes.map((p) => stories[p])) {
+          if (isAlike) {
+            console.warn(`  ! ${check.count} stories in a row look the same (${storyList(run)}); does the screen change for ${probe.id}?`);
+          }
+          moved = await screenMoves(probe, previous);
+          if (moved) break;
+        }
         if (moved) {
-          console.warn('    it does: they look alike');
+          if (isAlike) console.warn('    it does: they look alike');
           previous = moved;
           alike.add(check.start);
           continue;

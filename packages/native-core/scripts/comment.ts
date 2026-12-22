@@ -124,7 +124,8 @@ export function approvalTargets(body: string): string[] {
     // A note after the name, as the README shows: `approve changes UI/Button    # every variant`.
     // It takes two spaces or a tab before the #, so a title such as "Pages/Issue #12" stays whole.
     line = line.replace(/(?:[ \t]{2,}|\t)#.*$/, '');
-    const match = /^ {0,3}approve\s+changes?\s+(.+?)\s*$/i.exec(line);
+    // One space only: the workflows in the READMEs look for `approve change` in the comment.
+    const match = /^ {0,3}approve changes?\s+(.+?)\s*$/i.exec(line);
     const target = match && norm(match[1]);
     if (target) targets.push(target);
   }
@@ -165,12 +166,13 @@ const LOOKS_ENTRY = /^([0-9a-f]{12}):([0-9a-f]{16}):([0-9a-z]{1,9}|-)$/;
 const LOOKS_CHUNK = 16000;
 
 /**
- * The record that the report's own comments (reportComments()) carry. A story recorded twice was
- * not recorded by this code, which writes each once: it is left out, so its look starts over.
+ * The record that the report's own comments (reportComments()) carry. Two first runs that overlap
+ * each post the report, so a story can be recorded twice: with the same look it keeps the later
+ * time, so an approval in between does not count; with two looks it is left out, and starts over.
  */
 export function readLooks(own: GhComment[]): Looks {
   const looks: Looks = new Map();
-  const twice = new Set<string>();
+  const unclear = new Set<string>();
   for (const c of own) {
     const written = Date.parse(c.updated_at);
     for (const [, entries] of (c.body ?? '').matchAll(LOOKS_LINE)) {
@@ -178,14 +180,22 @@ export function readLooks(own: GhComment[]): Looks {
         const e = LOOKS_ENTRY.exec(entry);
         const since = e && (e[3] === '-' ? written : parseInt(e[3], 36) * 1000);
         if (!e || !Number.isFinite(since)) continue;
-        if (looks.has(e[1])) twice.add(e[1]);
-        looks.set(e[1], { look: e[2], since: since! });
+        const seen = looks.get(e[1]);
+        if (seen && seen.look !== e[2]) unclear.add(e[1]);
+        looks.set(e[1], { look: e[2], since: Math.max(since!, seen?.since ?? 0) });
       }
     }
   }
-  for (const story of twice) looks.delete(story);
+  for (const story of unclear) looks.delete(story);
   return looks;
 }
+
+/**
+ * Whether a comment records a look as shown since the comment was written (`-`). A report has that
+ * for a look to start over: a comment that says so already must be posted again, for a new time.
+ */
+export const startsLooks = (body: string): boolean =>
+  [...body.matchAll(LOOKS_LINE)].some(([, entries]) => entries.split(' ').some((entry) => entry.endsWith(':-')));
 
 /**
  * The record for this report: each changed story with its look, which keeps the time it was
