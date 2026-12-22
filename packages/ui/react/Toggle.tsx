@@ -33,6 +33,6 @@ export const toggleVariants = cva('', {
 
 type Props = ComponentProps<typeof TogglePrimitive.Root> & VariantProps<typeof toggleVariants>;
 
-export const Toggle = ({ variant, className, ...props }: Props) => (
-  <TogglePrimitive.Root data-slot="toggle" className={cn(toggleVariants({ variant }), className)} {...props} />
+export const Toggle = ({ variant = 'default', className, ...props }: Props) => (
+  <TogglePrimitive.Root data-slot="toggle" data-variant={variant} className={cn(toggleVariants({ variant }), className)} {...props} />
 );

@@ -18,7 +18,7 @@ type Props = Omit<ComponentProps<'nav'>, 'children'> & {
 /** Links to a few pages, with the look of a segmented ToggleGroup (../segment.ts) but not its
  *  behavior: they are links, not radios, and need no JavaScript. On a phone they are smaller, and wrap. */
 export const SegmentedNav = ({ links, ...props }: Props) => (
-  <nav {...props}>
+  <nav data-slot="segmented-nav" {...props}>
     <ul className="flex flex-wrap gap-0.75">
       {links.map(({ href, label, isCurrent = false }) => (
         <li key={href} className="group/item flex">

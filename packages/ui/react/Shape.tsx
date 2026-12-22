@@ -34,6 +34,7 @@ type Props = ComponentProps<'span'> & {
 /** A shape from Material's shape library (../shapes.ts), empty or around something. Empty, it is decoration. */
 export const Shape = ({ shape, isMorphing = false, className, ...props }: Props) => (
   <span
+    data-slot="shape"
     className={cn(shape ? CLIP_CLASSES[shape] : FROM_CONTEXT, isMorphing && 'motion-safe:transition-shape', className)}
     {...props}
     aria-hidden={props['aria-hidden'] ?? (props.children ? undefined : 'true')}

@@ -56,11 +56,13 @@ type ButtonProps = ComponentProps<'button'> &
   };
 
 /** A button with a label. `data-held` draws it pressed by something else than the pointer: a key held down. */
-export const Button = ({ variant, size, asChild = false, className, ...props }: ButtonProps) => {
+export const Button = ({ variant = 'secondary', size = 'default', asChild = false, className, ...props }: ButtonProps) => {
   const Comp = asChild ? Slot.Root : 'button';
   return (
     <Comp
       data-slot="button"
+      data-variant={variant}
+      data-size={size}
       type={asChild ? undefined : 'button'}
       className={cn(buttonVariants({ variant, size }), className)}
       {...props}
@@ -73,7 +75,14 @@ type IconButtonProps = ComponentProps<'button'> & { 'aria-label': string };
 
 /** A button with only an icon: a rounded square that rounds off under the pointer and tightens when pressed. */
 export const IconButton = ({ className, ...props }: IconButtonProps) => (
-  <button data-slot="button" type="button" className={cn(buttonVariants({ variant: 'surface', size: 'icon' }), className)} {...props} />
+  <button
+    data-slot="button"
+    data-variant="surface"
+    data-size="icon"
+    type="button"
+    className={cn(buttonVariants({ variant: 'surface', size: 'icon' }), className)}
+    {...props}
+  />
 );
 
 type ButtonLinkProps = ComponentProps<'a'> & Pick<ButtonProps, 'variant'> & { href: string };
