@@ -1,5 +1,6 @@
 // What the command menu offers, given the page's state: filters, compare modes and layers, the view,
 // the review, the seed colors, and the stories. The order is the menu's.
+
 import { capitalize, formatNumber, formatStoryName } from '../../../lib/format.ts';
 import { STATUSES, STATUS_LABEL, countStoriesOf, getToReview, getVariants } from '../../../lib/model.ts';
 import { getShortcutHint, type ShortcutId } from '../../../lib/shortcuts.ts';

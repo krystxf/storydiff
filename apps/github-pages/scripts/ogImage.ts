@@ -1,8 +1,11 @@
 // Draws public/og.png, the picture shown when a link to the site is shared (1200 × 630).
 //   node scripts/ogImage.ts       (needs Chromium: npx playwright install chromium)
 // Run it again after changing the headline; the result is committed.
-import { chromium } from 'playwright';
+
 import path from 'node:path';
+
+import { chromium } from 'playwright';
+
 import { shapes } from '../src/lib/shapes.ts';
 
 const out = path.join(import.meta.dirname, '..', 'public', 'og.png');

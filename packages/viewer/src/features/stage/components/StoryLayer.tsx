@@ -1,7 +1,9 @@
 // One version of the story on the stage: its screenshot, its rendered snapshot (a sandboxed frame that
 // runs nothing), or the live story from the review server's Storybook (another origin).
-import { useEffect, useRef, type CSSProperties, type SyntheticEvent } from 'react';
+
 import type { Shot } from '@storydiff/report-data';
+import { useEffect, useRef, type CSSProperties, type SyntheticEvent } from 'react';
+
 import type { Item, SnapshotRef } from '../../../lib/model.ts';
 import { getModel } from '../../../stores/viewer.ts';
 import { viewport } from '../../../stores/viewport.ts';
@@ -62,6 +64,7 @@ const LiveFrame = ({ item, name, snapshot, liveUrl, opacity }: Props & { snapsho
     <iframe
       ref={frameRef}
       className={`layer-${name} live`}
+      // oxlint-disable-next-line react/iframe-missing-sandbox -- a live story needs both, and it is on another origin than this page.
       sandbox="allow-scripts allow-same-origin allow-forms"
       scrolling="no"
       src={liveUrl}

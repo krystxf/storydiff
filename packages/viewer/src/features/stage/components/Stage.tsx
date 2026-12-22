@@ -1,14 +1,16 @@
 // Where the stories are compared: one pane (1 up, Swipe, Overlay, a single story) or two (2 up), each
 // with the story's layers on a canvas. The view (zoom, position, the swipe's split) is the viewport's
 // (stores/viewport.ts); the classes it and this component set on the stage drive app/styles.css.
+
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { getSingleWhich, hasSnapshots, type Item, type Which } from '../../../lib/model.ts';
+
 import { useViewer } from '../../../hooks/useViewer.ts';
+import { getSingleWhich, hasSnapshots, type Item, type Which } from '../../../lib/model.ts';
 import { getCurrent, getModel, isDiffShown, isLive, type Mode, type ViewerState } from '../../../stores/viewer.ts';
 import { viewport } from '../../../stores/viewport.ts';
+import { A11yBoxes } from '../../a11y/components/A11yBoxes.tsx';
 import { listenToGestures } from '../utils/gestures.ts';
 import { getCanvasSize, getLiveUrl, getSrcdoc } from '../utils/snapshot.ts';
-import { A11yBoxes } from '../../a11y/components/A11yBoxes.tsx';
 import { DiffLayers } from './DiffLayers.tsx';
 import { StageEmpty } from './StageEmpty.tsx';
 import { StagePane } from './StagePane.tsx';

@@ -9,11 +9,14 @@
 // Env: STORYDIFF_FLAVOR (ios, android or react-native; required)
 //      MIN_DIFF_PIXELS (a whole number, default 20), PIXELMATCH_THRESHOLD (0 to 1, default 0.03);
 //      empty means the default
+
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+
 import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
+
 import {
   readJson,
   ensureDir,
@@ -227,9 +230,8 @@ const report: Report = {
 };
 fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(report, null, 2));
 for (const platform of platforms) {
-  const counts = items
-    .filter((i) => i.platform === platform)
-    .reduce<Record<string, number>>((acc, i) => ({ ...acc, [i.status]: (acc[i.status] ?? 0) + 1 }), {});
+  const counts: Record<string, number> = {};
+  for (const i of items) if (i.platform === platform) counts[i.status] = (counts[i.status] ?? 0) + 1;
   console.log(`${platform} diff totals:`, JSON.stringify(counts));
 }
 if (errors.length) console.log(`not captured: ${errors.length} (listed under "errors" in report.json)`);

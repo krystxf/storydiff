@@ -6,7 +6,9 @@
 // Only runtimes the selected Xcode can build for are considered (version <= its iOS Simulator
 // SDK), so DEVELOPER_DIR / xcode-select also decides the iOS version. Waits until the simulator
 // has fully booted and pins its status bar (9:41, full battery and signal). Logs go to stderr.
+
 import { execFileSync } from 'node:child_process';
+
 import { parseArgs } from '../../../packages/native-core/scripts/lib.ts';
 import {
   compareVersions as compare,

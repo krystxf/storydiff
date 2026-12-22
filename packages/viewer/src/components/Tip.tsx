@@ -1,12 +1,12 @@
 // A control's tooltip: what it does, its key chips from the shortcut registry, and a note under it.
 // It shows after a moment under the pointer, or at once when the control gets the keyboard focus
 // (not on a click, and never for a text field, which would be covered while typing).
+
+import { cn, Kbd, Tooltip } from '@storydiff/ui/react';
 import type { FocusEvent, ReactElement, ReactNode } from 'react';
+
 import { IS_MAC } from '../lib/keyEvents.ts';
 import { getShortcutKeys, type ShortcutId } from '../lib/shortcuts.ts';
-import { cn } from '../lib/utils.ts';
-import { Kbd } from './ui/Kbd.tsx';
-import { Tooltip } from './ui/Tooltip.tsx';
 
 type Props = {
   tip: ReactNode;

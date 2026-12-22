@@ -7,7 +7,9 @@
 // report comment first showed that look: the time GitHub gives the comment that first carried it.
 // An approval counts for a story when it names the story and was written (or last edited) after
 // that time. A story that looks different starts over, and so does one that changes back.
+
 import { createHash } from 'node:crypto';
+
 import type { CaptureError, Report, ReportItem } from './lib.ts';
 import { PLATFORM_LABEL, type Flavor } from './platforms.ts';
 

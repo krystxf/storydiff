@@ -1,9 +1,11 @@
-import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
 import { PNG } from 'pngjs';
+
+import { ANIMATION_SCALES, adbExecutable, readyDevices } from '../scripts/android.ts';
 import { ignoredStoryNames, listStories, pad, parseArgs, safe, safeId, splitArgs, storyKey } from '../scripts/lib.ts';
 import { currentFlavor, FLAVORS, isPlatform } from '../scripts/platforms.ts';
-import { ANIMATION_SCALES, adbExecutable, readyDevices } from '../scripts/android.ts';
 import { iosSimulators, runtimeName, version } from '../scripts/simulators.ts';
 
 test('parseArgs: values, flags and empty values', () => {

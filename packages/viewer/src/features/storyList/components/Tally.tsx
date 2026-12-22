@@ -1,10 +1,10 @@
+import { Shape, ToggleGroup } from '@storydiff/ui/react';
 import type { CSSProperties } from 'react';
-import { Shape } from '../../../components/Shape.tsx';
+
 import { Tip } from '../../../components/Tip.tsx';
-import { ToggleGroup } from '../../../components/ui/ToggleGroup.tsx';
+import { useViewer } from '../../../hooks/useViewer.ts';
 import { formatNumber } from '../../../lib/format.ts';
 import { STATUSES, STATUS_LABEL, type DiffStatus } from '../../../lib/model.ts';
-import { useViewer } from '../../../hooks/useViewer.ts';
 import { getModel, setFilterByName } from '../../../stores/viewer.ts';
 
 const formatTip = (status: DiffStatus, isChosen: boolean): string =>
@@ -38,7 +38,7 @@ export const Tally = () => {
             data-status={status}
             style={{ '--share': String(Math.max(count[status] / storyCount, 0.12)) } as CSSProperties}
           >
-            <Shape status={status} />
+            <Shape data-status={status} />
             <span className="count">{formatNumber(count[status])}</span>
             <span className="name">{STATUS_LABEL[status]}</span>
           </ToggleGroup.Item>

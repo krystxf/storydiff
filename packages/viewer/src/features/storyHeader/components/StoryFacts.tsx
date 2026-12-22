@@ -1,8 +1,9 @@
-import { Shape } from '../../../components/Shape.tsx';
+import { Shape } from '@storydiff/ui/react';
+
 import { Tip } from '../../../components/Tip.tsx';
+import { useViewer } from '../../../hooks/useViewer.ts';
 import { formatIssuesText, formatNumber } from '../../../lib/format.ts';
 import { STATUS_LABEL, getIssueCount, getNewIssueCount } from '../../../lib/model.ts';
-import { useViewer } from '../../../hooks/useViewer.ts';
 import { getCurrent, getModel, setA11yOpen } from '../../../stores/viewer.ts';
 
 const handleShowIssues = (): void => setA11yOpen(true);
@@ -17,7 +18,7 @@ export const StoryFacts = () => {
   return (
     <p className="facts" id="story-facts">
       <span className="status" data-status={item.status}>
-        <Shape status={item.status} />
+        <Shape data-status={item.status} />
         {STATUS_LABEL[item.status]}
       </span>
       {hasOneTheme ? <span>{`${item.theme} theme`}</span> : null}

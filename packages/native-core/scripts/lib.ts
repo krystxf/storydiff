@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+
 import { PNG } from 'pngjs';
 
 import type { Platform } from './platforms.ts';

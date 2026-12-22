@@ -1,10 +1,13 @@
 // Fixtures for the tests: solid-color PNGs, capture folders and running the scripts.
+
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+
 import { PNG } from 'pngjs';
+
 import type { ManifestEntry, Platform } from '../scripts/lib.ts';
 
 export const SCRIPTS = fileURLToPath(new URL('../scripts/', import.meta.url));
