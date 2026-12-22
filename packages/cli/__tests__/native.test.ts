@@ -187,17 +187,42 @@ describe('the simulator', () => {
     assert.match(simulatorProblem('win32')!, /needs macOS/);
   });
 
-  it('keys the cached base screenshots by commit, themes, device and OS', () => {
+  it('keys the cached base screenshots by commit, themes, device, OS, settings and version', () => {
     const device = { name: 'iPhone 17 Pro Max', os: 'iOS 26.5' };
-    assert.equal(nativeCacheName('001d632', 'light,dark', device), '001d632-light-dark-ios-iPhone-17-Pro-Max-iOS-26.5');
+    const settings = {
+      a11y: true,
+      configPath: '.rnstorybook',
+      startCommand: 'npx expo start',
+      ignoreStoryNames: 'All Variants',
+      mask: 'black',
+    };
+    assert.match(nativeCacheName('001d632', 'light,dark', device), /^001d632-light-dark-ios-iPhone-17-Pro-Max-iOS-26\.5-[0-9a-f]{8}$/);
     const names = new Set([
       nativeCacheName('001d632', 'light,dark', device),
       nativeCacheName('001d633', 'light,dark', device),
       nativeCacheName('001d632', 'light', device),
       nativeCacheName('001d632', 'light,dark', { ...device, name: 'iPhone 17' }),
       nativeCacheName('001d632', 'light,dark', { ...device, os: 'iOS 27.2' }),
+      nativeCacheName('001d632', 'light,dark', { ...device, settings }),
+      nativeCacheName('001d632', 'light,dark', { ...device, settings: { ...settings, a11y: false } }),
+      nativeCacheName('001d632', 'light,dark', { ...device, settings: { ...settings, configPath: 'storybook' } }),
+      nativeCacheName('001d632', 'light,dark', { ...device, settings: { ...settings, startCommand: 'yarn start' } }),
+      nativeCacheName('001d632', 'light,dark', { ...device, settings: { ...settings, ignoreStoryNames: '' } }),
+      nativeCacheName('001d632', 'light,dark', { ...device, settings: { ...settings, mask: 'alpha' } }),
     ]);
-    assert.equal(names.size, 5);
+    assert.equal(names.size, 11);
+    // The same settings in another order are the same cache; the hash also covers storydiff's version.
+    const reordered = {
+      mask: 'black',
+      ignoreStoryNames: 'All Variants',
+      startCommand: 'npx expo start',
+      configPath: '.rnstorybook',
+      a11y: true,
+    };
+    assert.equal(
+      nativeCacheName('001d632', 'light,dark', { ...device, settings: reordered }),
+      nativeCacheName('001d632', 'light,dark', { ...device, settings }),
+    );
   });
 });
 

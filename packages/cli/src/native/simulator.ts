@@ -1,5 +1,6 @@
 // Choosing and preparing the iPhone simulator that React Native stories are captured on.
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -111,10 +112,41 @@ export function resolveDevice(list: SimctlDevices, sims: SimulatorsModule, wante
   };
 }
 
-/** The folder name of the cached base screenshots: they are only good for the same commit, themes, device and OS. */
-export function nativeCacheName(shortSha: string, themes: string, device: Pick<Device, 'name' | 'os'>): string {
+/** The settings other than commit, themes and device that change what a capture of the base holds. */
+export type CaptureSettings = {
+  /** Accessibility checks on (a base captured with --no-a11y has no results to compare with). */
+  a11y: boolean;
+  configPath: string;
+  startCommand: string;
+  ignoreStoryNames: string;
+  /** The screenshot mask (`simctl io screenshot --mask`). */
+  mask: string;
+};
+
+/** storydiff's own version: a base captured by another one may hold other results. */
+function storydiffVersion(): string {
+  try {
+    const pkg: unknown = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+    return typeof pkg === 'object' && pkg !== null && 'version' in pkg && typeof pkg.version === 'string' ? pkg.version : 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
+/**
+ * The folder name of the cached base screenshots, `<sha>-<themes>-ios-<device>-<os>-<hash8>`: they
+ * are only good for the same commit, themes, device and OS, and the hash covers what else changes
+ * them: the settings and storydiff's version.
+ */
+export function nativeCacheName(
+  shortSha: string,
+  themes: string,
+  device: Pick<Device, 'name' | 'os'> & { settings?: Partial<CaptureSettings> },
+): string {
   const slug = (s: string): string => s.replace(/[^a-zA-Z0-9._-]+/g, '-');
-  return `${shortSha}-${slug(themes)}-ios-${slug(device.name)}-${slug(device.os)}`;
+  const settings = Object.entries({ ...device.settings, storydiff: storydiffVersion() }).sort(([a], [b]) => a.localeCompare(b));
+  const hash = createHash('sha256').update(JSON.stringify(settings)).digest('hex').slice(0, 8);
+  return `${shortSha}-${slug(themes)}-ios-${slug(device.name)}-${slug(device.os)}-${hash}`;
 }
 
 // ---- the simulator itself (macOS only) ----
