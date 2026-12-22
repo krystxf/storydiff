@@ -6,8 +6,8 @@
 // stories where they count, as every writer always could.
 //
 // A comment that someone else edited may have said anything before, about any story, a rejection too.
-// So what its author said earlier no longer counts, and every story they count for is blocked until
-// they post a new review block (unless another person rejects it). It never makes the result greener.
+// So what its author said earlier no longer counts, and every story they count for is blocked until they
+// approve or reject that story anew (unless another person rejects it). It never makes the result greener.
 
 import { parseCodeowners, type Codeowners, type Owners, type UnreadableLine } from './codeowners.ts';
 import { read, type ReviewEntry } from './review-block.ts';
@@ -93,7 +93,7 @@ type StoryDecision<C extends ReviewComment> = {
   state: 'approved' | 'rejected' | 'pending' | 'blocked';
   rule: Rule;
   owners: Owners;
-  /** The people who count and have to post a new review, because someone else edited their last one. */
+  /** The people who count and have to approve or reject this story anew, because someone else edited a comment of theirs. */
   awaited: string[];
   /** Oldest first. */
   feedback: Feedback<C>[];
@@ -153,21 +153,19 @@ export function decide<C extends ReviewComment>({ stories, comments, codeowners,
   };
   /** Everything said, by story, with its place among the comments. */
   const said = new Map<string, { comment: C; entry: ReviewEntry; place: number }[]>();
-  /** The last comment of each author that someone else edited: its place, and whether a readable review came after it. */
-  const edited = new Map<string, { login: string; place: number; isReplaced: boolean }>();
+  /** The last comment of each author that someone else edited. */
+  const edited = new Map<string, { login: string; place: number }>();
   const refused: { comment: C; reason: string; isReview: boolean }[] = [];
   // The sort is stable: of two comments from the same second, the later in the list is the later one.
   for (const [place, comment] of comments.toSorted((a, b) => a.editedAt - b.editedAt).entries()) {
     const result = read(comment.body);
     const author = loginKey(comment.login);
     if (isEditedByOther(comment)) {
-      edited.set(author, { login: comment.login, place, isReplaced: false });
+      edited.set(author, { login: comment.login, place });
       const reason = 'the comment was last edited by someone other than its author';
       refused.push({ comment, reason, isReview: result.kind !== 'none' });
     } else if (result.kind === 'unreadable') refused.push({ comment, reason: result.reason, isReview: true });
     else if (result.kind === 'block') {
-      const before = edited.get(author);
-      if (before) before.isReplaced = true;
       for (const entry of result.block.stories) {
         const about = said.get(entry.story);
         if (about) about.push({ comment, entry, place });
@@ -198,7 +196,9 @@ export function decide<C extends ReviewComment>({ stories, comments, codeowners,
     );
     const deciding = new Set(latest.values());
     const verdicts = new Set(Array.from(deciding, ({ verdict }) => verdict));
-    const awaited = [...edited.values()].filter(({ login, isReplaced }) => !isReplaced && isCountingLogin(login)).map(({ login }) => login);
+    const awaited = [...edited.values()]
+      .filter(({ login }) => isCountingLogin(login) && !latest.has(loginKey(login)))
+      .map(({ login }) => login);
     return {
       key,
       state: BLOCKING.includes(rule) ? 'blocked' : stateOf(verdicts, awaited.length > 0),
