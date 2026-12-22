@@ -137,6 +137,7 @@ describe('read', () => {
     ['an example in a fence with a line separator in its first line', `~~~md\u2028\n${text}\n~~~`],
     ['an example in a fence that ends with a lone CR', `~~~md\r${text}\n~~~`],
     ['a fence of a language that starts like yaml', '```yamlish\nstorydiff-review: 1\n```'],
+    ['a formula after a byte-order mark', `\ufeff\`\`\`\`math\n\\phantom{\n${text}\n}\n\`\`\`\``],
     ['the words in a sentence', 'The line `storydiff-review: 1` starts a block'],
   ];
   for (const [what, body] of none) it(`finds no block in ${what}`, () => assert.deepEqual(read(body), { kind: 'none' }));
@@ -149,6 +150,7 @@ describe('read', () => {
     ['after an inline ```x```', `\`\`\`x\`\`\`\n${text}`],
     ['after a fence indented by four spaces, which is none', `    ~~~md\n${text}`],
     ['after a closing fence with spaces and tabs', `~~~\n~~~ \t\n${text}`],
+    ['after a byte-order mark', `\ufeff${text}`],
     ['with lone CR line ends', text.replaceAll('\n', '\r')],
   ];
   for (const [what, body] of around) it(`reads a block ${what}`, () => assert.deepEqual(read(body), { kind: 'block', block }));
@@ -215,6 +217,7 @@ describe('read', () => {
     ['a block and a loose one', `${text}\n${first}`, /more than one/],
     ['no fence', text.replaceAll('```yaml', '').replaceAll('```', ''), /not in a/],
     ['a block after a list with a fence', `- ~~~md\n  x\n  ~~~\n\n${text}`, /an earlier fence.* is still open/],
+    ['a block in a fence after a byte-order mark', `\ufeff~~~\n${text}\n~~~`, /an earlier fence/],
     ['a block in an open fence', `~~~\n${text}`, /an earlier fence.* is still open/],
     ['a fence without a language', text.replace('```yaml', '```'), /does not start/],
     ['a yml fence', text.replace('```yaml', '```yml'), /does not start/],

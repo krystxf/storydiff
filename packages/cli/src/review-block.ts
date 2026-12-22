@@ -103,7 +103,7 @@ type Fence = { open: string; lines: string[]; close: string | undefined; isAfter
 
 /**
  * The fenced code blocks of a comment and the lines outside them, by CommonMark's rules, which GitHub
- * follows. One difference is left: fences inside a list or a quote are not looked for. A block in a
+ * follows; it drops a byte-order mark at the start. One difference is left: fences inside a list or a quote are not looked for. A block in a
  * quote is somebody else's, and one that is indented in a list is refused.
  */
 function fencesOf(body: string): { fences: Fence[]; outside: string[] } {
@@ -113,7 +113,7 @@ function fencesOf(body: string): { fences: Fence[]; outside: string[] } {
   let marker = '';
   // Also HTML that seems to be in a fence: one in a list can end earlier than it looks.
   let isAfterHtml = false;
-  for (const line of body.split(/\r\n|\r|\n/)) {
+  for (const line of body.replace(/^\ufeff/, '').split(/\r\n|\r|\n/)) {
     const [, run = '', rest = ''] = /^ {0,3}(`{3,}|~{3,})(.*)$/s.exec(line) ?? [];
     if (current) {
       if (run.startsWith(marker) && /^[ \t]*$/.test(rest)) {
