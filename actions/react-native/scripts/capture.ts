@@ -34,7 +34,7 @@
 // are captured again, and the second time the capture fails, with the screen in
 // <out>/stuck-screen.png.
 //
-// Writes <out>/<storyId>__<theme>.png, <out>/manifest.json (with each story's accessibility
+// Writes <out>/<safeId(storyId)>__<theme>.png, <out>/manifest.json (with each story's accessibility
 // results), <out>/a11y.json (whether the checks ran, and why not), <out>/metro.log (plus
 // <out>/failure.png, the device screen, and any Expo Go crash logs as <out>/crash-*, when the
 // capture fails). A failed capture writes no manifest.json.
@@ -54,7 +54,7 @@ import { parseThemes, THEMES } from '../../../packages/native-core/scripts/captu
 import {
   listStories,
   ensureDir,
-  safe,
+  safeId,
   parseArgs,
   isPlatform,
   readPng,
@@ -575,7 +575,7 @@ try {
       for (let i = 0; i < stories.length; i++) {
         const story = stories[i];
         const entry = { id: story.id, title: story.title, name: story.name, platform: platform, theme };
-        const file = `${safe(story.id)}__${theme}.png`;
+        const file = `${safeId(story.id)}__${theme}.png`;
         let frame: string | null = null;
         try {
           let rendered = await selectStory(story.id, 15);
