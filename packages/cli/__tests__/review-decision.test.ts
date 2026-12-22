@@ -194,6 +194,7 @@ describe('who counts', () => {
       'ann',
       'ben',
       'eve',
+      'zed',
     ]);
   });
 
@@ -251,6 +252,46 @@ describe('a path in another form', () => {
   it('dots inside a name are fine', () => {
     const file = '.storybook/..a/b...tsx';
     assert.equal(decide({ stories: [{ ...button, file }], comments: [], codeowners: undefined, canWrite }).stories[0].state, 'pending');
+  });
+});
+
+describe('a review that cannot be read', () => {
+  const [approval, rejection] = commentsOf([
+    ['ann', 'approved', { at: 1 }],
+    ['ann', 'rejected', { at: 2 }],
+  ]);
+  const refused = { ...rejection, body: `<details></details>\n\n${rejection.body}` };
+  const on = (comments: ReviewComment[], codeowners?: string) => decide({ stories: [button], comments, codeowners, canWrite });
+
+  it('leaves no older approval in force, and the story waits for its author', () => {
+    const { status, stories, unreadable } = on([approval, refused]);
+    assert.equal(status, 'pending');
+    assert.equal(stories[0].state, 'blocked');
+    assert.deepEqual(stories[0].awaited, ['ann']);
+    assert.equal(stories[0].feedback[0].isDeciding, false);
+    assert.equal(unreadable[0].comment, refused);
+    assert.match(unreadable[0].reason, /there is HTML/);
+  });
+
+  it('is settled by a new verdict', () => {
+    const { status, stories } = on([refused, { ...approval, editedAt: 3 }]);
+    assert.equal(status, 'success');
+    assert.deepEqual(stories[0].awaited, []);
+  });
+
+  it('changes nothing when its author does not count', () => {
+    for (const login of ['eve', 'cat', 'ci[bot]']) {
+      const { status, stories, unreadable } = on([approval, { ...refused, login }], '* @ann');
+      assert.equal(status, 'success', login);
+      assert.deepEqual(stories[0].awaited, []);
+      assert.equal(unreadable.length, 1);
+    }
+  });
+
+  it('an example or a quoted review is no attempt', () => {
+    for (const body of [rejection.body.replaceAll(/^/gm, '> '), `\`\`\`\`md\n${rejection.body}\n\`\`\`\``]) {
+      assert.equal(on([approval, { ...rejection, body }]).status, 'success');
+    }
   });
 });
 
@@ -477,11 +518,11 @@ describe('a comment that someone else edited', () => {
     const all = bodyOf(approval, cardApproval);
     const bodies = [all, bodyOf(cardApproval), bodyOf({ ...approval, verdict: 'rejected' }), bodyOf({ ...approval, verdict: 'comment' })];
     const steps = ['ann', 'cat'].flatMap((login) => bodies.map((body) => ({ login, body })));
-    /** What can happen to a comment: someone else takes the review out of it, or makes it an approval. */
-    const changes = [
-      { body: 'nice', editor: by },
-      { body: all, editor: by },
-    ];
+    /**
+     * What can happen to a comment: someone else takes the review out of it or makes it an approval, or its
+     * author posts it in a form that cannot be read.
+     */
+    const changes = [{ body: 'nice', editor: by }, { body: all, editor: by }, { body: 'storydiff-review: 1' }];
     let checked = 0;
     for (const codeowners of [undefined, '* @ann', '* @ann @cat']) {
       const statusOf = (history: Omit<ReviewComment, 'editedAt'>[]) =>
