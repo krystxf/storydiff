@@ -1,4 +1,4 @@
 #!/usr/bin/env sh
-# ESLint and Prettier on the staged files (lint-staged.config.mjs).
+# oxlint and oxfmt on the staged files (lint-staged.config.mjs).
 . "$(dirname "$0")/common.sh"
 pnpm exec lint-staged
