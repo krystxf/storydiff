@@ -100,6 +100,13 @@ export function parseReport(json: string): CheckedReport {
   const errors =
     report.errors === undefined ? {} : { errors: list('errors', report.errors).map((error, i) => checkError(`errors[${i}]`, error)) };
 
+  // Approvals are kept by key: with one key, a story would share the approval of another.
+  const keys = new Set<string>();
+  for (const [i, { key }] of items.entries()) {
+    if (keys.has(key)) wrong(`items[${i}].key`, key, 'a key that no other item has');
+    keys.add(key);
+  }
+
   const counts: CheckedReport['totals'] = { changed: 0, added: 0, removed: 0, unchanged: 0 };
   for (const item of items) counts[item.status]++;
   for (const status of STATUSES) {

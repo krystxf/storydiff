@@ -12,7 +12,7 @@ const item = {
   images: { before: 'b.png', after: 'a.png', diff: 'd.png' },
   look: 'aaaaaaaaaaaaaaaa',
 };
-const unchanged = { ...item, status: 'unchanged', images: undefined };
+const unchanged = { ...item, key: 'ui-card--default__light', title: 'UI/Card', name: 'Default', status: 'unchanged', images: undefined };
 const error = { ...unchanged, status: undefined, side: 'head', error: 'story did not render' };
 const NONE = { changed: 0, added: 0, removed: 0, unchanged: 0 };
 const report = { totals: { ...NONE, unchanged: 1 }, items: [unchanged], minPixels: 20, threshold: 0.1 };
@@ -75,6 +75,11 @@ export const BROKEN_REPORTS: { name: string; json: string; message: string }[] =
   { name: 'an item with a number for a name', json: withItem({ name: 1 }), message: 'items[1].name is 1, expected a string' },
   { name: 'an item without a theme', json: withItem({ theme: undefined }), message: 'items[1].theme is missing, expected a string' },
   {
+    name: 'two items with one key',
+    json: withItem({ key: unchanged.key }),
+    message: `items[1].key is "${unchanged.key}", expected a key that no other item has`,
+  },
+  {
     name: 'a changed item without images',
     json: withItem({ images: undefined }),
     message: 'items[1].images is missing, expected an object',
@@ -96,5 +101,7 @@ export const BROKEN_REPORTS: { name: string; json: string; message: string }[] =
     message: 'errors[0] is 1, expected an object',
   },
   { name: 'an error without a title', json: withError({ title: undefined }), message: 'errors[0].title is missing, expected a string' },
+  { name: 'an error without a name', json: withError({ name: undefined }), message: 'errors[0].name is missing, expected a string' },
+  { name: 'an error without a reason', json: withError({ error: undefined }), message: 'errors[0].error is missing, expected a string' },
   { name: 'an error on no side', json: withError({ side: 'left' }), message: 'errors[0].side is "left", expected one of base, head, both' },
 ];

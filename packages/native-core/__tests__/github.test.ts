@@ -134,6 +134,19 @@ describe('evaluate.ts against the API', () => {
     assert.match(gh.bodiesBy()[0], /UI\/Button › Primary .*its approval is older than these screenshots/);
   });
 
+  it('never lets two stories with one key share an approval', async () => {
+    const twins = (look: string) => reportOf([item({ look }), item({ name: 'Secondary', look: LOOK_B })]);
+    await evaluate(reportOf([item({ look: LOOK_B })]));
+    gh.comment('maintainer', 'approve changes UI/Button');
+    await evaluate(reportOf([item({ look: LOOK_B })]));
+    assert.equal(gh.statuses.at(-1)!.state, 'success');
+    // Primary has a look that nobody approved, under the key of the look that is approved.
+    const res = await evaluate(twins(LOOK_A), {}, { ok: false });
+    assert.equal(res.code, 1);
+    assert.equal(gh.statuses.at(-1)!.state, 'error');
+    assert.match(gh.statuses.at(-1)!.description, /^report\.json: items\[1\]\.key is /);
+  });
+
   describe('a report it cannot read: the status is an error, whatever is approved', () => {
     for (const { name, json, message } of BROKEN_REPORTS) {
       it(name, async () => {
