@@ -68,7 +68,7 @@ export const App = () => {
     <TooltipProvider>
       <div className={cn('app', app.isSidebarHidden && 'focused', app.isListOpen && 'list-open')} id="app">
         <Sidebar />
-        {/* eslint-disable-next-line jsx-a11y-x/click-events-have-key-events, jsx-a11y-x/no-noninteractive-element-interactions -- a click beside the open story list closes it, as Escape does from the keyboard. */}
+        {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- a click beside the open story list closes it, as Escape does from the keyboard. */}
         <main
           className={cn('detail', (!app.hasStory || !app.hasFoot) && 'no-foot', app.isA11yOpen && 'with-a11y')}
           id="detail"

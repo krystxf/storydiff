@@ -16,7 +16,7 @@ export const ShortcutsSheet = () => {
       <Dialog.Content className="palette shortcuts-sheet" id="shortcuts" aria-describedby={undefined} getFallbackFocus={getTreeFallback}>
         <Dialog.Title className="px-7 pt-6 pb-1 text-[22px] font-medium">Keyboard shortcuts</Dialog.Title>
         {/* NOTE: a tab stop, so that the keys scroll the sheet when it is taller than the window. */}
-        {/* eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex -- see the NOTE above. */}
+        {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- see the NOTE above. */}
         <div className="min-h-0 flex-1 [scrollbar-width:thin] overflow-y-auto px-7 pb-6" tabIndex={0}>
           {sheet.map(({ group, ids }) => (
             <section key={group}>
