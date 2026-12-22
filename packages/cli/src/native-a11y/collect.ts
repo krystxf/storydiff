@@ -15,8 +15,11 @@ export type ProbeClient = {
   close(): void;
 };
 
-export async function connectProbe(wsUrl: string): Promise<ProbeClient> {
-  const ws = new WebSocket(wsUrl);
+/** The part of a WebSocket the client uses (tests pass a fake channel). */
+type Socket = Pick<WebSocket, 'addEventListener' | 'send' | 'close'>;
+
+export async function connectProbe(wsUrl: string, open: (url: string) => Socket = (url) => new WebSocket(url)): Promise<ProbeClient> {
+  const ws = open(wsUrl);
   await new Promise<void>((resolve, reject) => {
     ws.addEventListener('open', () => resolve(), { once: true });
     ws.addEventListener('error', () => reject(new Error(`cannot connect to the Storybook channel server at ${wsUrl}`)), { once: true });
