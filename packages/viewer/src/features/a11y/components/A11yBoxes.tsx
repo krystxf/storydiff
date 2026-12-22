@@ -3,20 +3,20 @@
 // panel. The panel is how a keyboard or screen reader reaches the issues; the boxes only show where
 // they are, so they are hidden from assistive technology like the outlines in a rendered story.
 
-import { useLayoutEffect, useSyncExternalStore } from 'react';
+import { useLayoutEffect } from 'react';
 
 import { useViewer } from '../../../hooks/useViewer.ts';
 import type { Item } from '../../../lib/model.ts';
-import { a11yFocusStore } from '../../../stores/a11yFocus.ts';
 import { getModel } from '../../../stores/viewer.ts';
 import { viewport } from '../../../stores/viewport.ts';
+import { useA11yFocus } from '../hooks/useA11yFocus.ts';
 import { getItemBoxes } from '../utils/boxes.ts';
 
 type Props = { item: Item };
 
 export const A11yBoxes = ({ item }: Props) => {
   const isOn = useViewer((state) => state.isA11yOpen);
-  const focus = useSyncExternalStore(a11yFocusStore.subscribe, a11yFocusStore.get);
+  const focus = useA11yFocus();
   const boxes = isOn ? getItemBoxes(item, getModel().scale) : [];
   const hasBoxes = boxes.length > 0;
   // NOTE: the swipe clips the boxes from the divider on, as the new version: boxes that just came need their clip.
