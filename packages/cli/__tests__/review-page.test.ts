@@ -173,4 +173,25 @@ describe('the page of storydiff --review', () => {
     await page.waitForFunction(() => document.querySelector('#hint')?.textContent);
     assert.equal(await hint(), 'Every story is decided. Press Submit review to send your decisions.');
   });
+
+  it('keeps a reason typed in the reject dialog until the story is decided', async () => {
+    const reason = page.locator('#reject-reason');
+    await page.keyboard.press('r');
+    await page.keyboard.type('Half a thought');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('n');
+    await page.keyboard.press('r');
+    assert.equal(await reason.inputValue(), '', 'each story has its own');
+    await page.keyboard.press('Escape');
+    await openAt(cli.url, 'button--primary__dark');
+    await page.keyboard.press('r');
+    assert.equal(await reason.inputValue(), 'Half a thought');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('v');
+    await progress('1 of 5 decided: 1 approved, 0 rejected');
+    await openAt(cli.url, 'button--primary__dark');
+    await page.keyboard.press('r');
+    assert.equal(await reason.inputValue(), '', 'decided: the draft is gone');
+    await page.keyboard.press('Escape');
+  });
 });

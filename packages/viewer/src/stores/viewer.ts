@@ -532,6 +532,7 @@ const moveOnWhenSaved = (): void => {
   if (!deciding || getStoryState(get(), deciding.item) !== deciding.wanted) return;
   const { item } = deciding;
   deciding = null;
+  rejectDrafts.delete(getStoryId(item));
   if (isOpenStory(item)) goToNextUndecided();
 };
 
@@ -667,6 +668,10 @@ export const askReject = (item: Item | null = getCurrent()): void => {
 };
 export const getRejecting = (state: ViewerState): Item | null =>
   state.rejectingKey ? (model.byKey.get(state.rejectingKey) ?? null) : null;
+/** Reasons typed and not sent, by story: closing the dialog (Esc, by habit) keeps them until the story is decided. */
+const rejectDrafts = new Map<string, string>();
+export const getRejectDraft = (item: Item): string | undefined => rejectDrafts.get(getStoryId(item));
+export const keepRejectDraft = (item: Item, reason: string): void => void rejectDrafts.set(getStoryId(item), reason);
 export const closeReject = (): void => set({ rejectingKey: null });
 export const submitReject = (reason: string): void => {
   const item = getRejecting(get());
@@ -684,6 +689,7 @@ export const withdrawReject = (): void => {
   const item = getRejecting(get());
   closeReject();
   if (!item) return;
+  rejectDrafts.delete(getStoryId(item));
   void requestReview({
     endpoint: '/decide',
     body: { looks: getStoryLooks(model, item), decision: null },
