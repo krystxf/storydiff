@@ -13,17 +13,15 @@ const SKIP = '--skip=';
 const args = process.argv.slice(2);
 const skipped = new Set(args.filter((a) => a.startsWith(SKIP)).map((a) => a.slice(SKIP.length)));
 
-/** The test files of a folder in __tests__, as paths from the package. */
-const testFiles = (dir) =>
-  fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const file = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      return entry.name === 'node_modules' || skipped.has(path.relative('__tests__', file)) ? [] : testFiles(file);
-    }
-    return entry.name.endsWith('.test.ts') ? [file] : [];
-  });
-
-const files = fs.existsSync('__tests__') ? testFiles('__tests__').toSorted() : [];
+// Two patterns, because `**` alone steps over the folders whose name starts with a dot.
+const files = fs
+  .globSync(['__tests__/**/{,.}*.test.ts', '__tests__/**/.*/**/{,.}*.test.ts'], {
+    exclude: ['**/node_modules', ...[...skipped].map((folder) => `__tests__/${folder}`)],
+    withFileTypes: true,
+  })
+  .filter((entry) => !entry.isDirectory())
+  .map((entry) => path.join(entry.parentPath, entry.name))
+  .toSorted();
 if (!files.length) {
   console.error(`No *.test.ts files in ${path.resolve('__tests__')}: nothing was tested.`);
   process.exit(1);
