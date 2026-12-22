@@ -416,6 +416,30 @@ describe('storydiff --review', () => {
     assert.match(cli.err(), /Review not finished after 0\.02 minutes: 0 of 5 stories decided \(0 approved, 0 rejected, 5 not reviewed\)/);
   });
 
+  it('waits as long as it takes with --timeout 0, and with one longer than a timer can be', async () => {
+    for (const minutes of ['0', '99999999']) {
+      const cli = await start('--review', '--timeout', minutes);
+      await new Promise((r) => setTimeout(r, 300));
+      assert.equal(cli.running(), true, minutes);
+      cli.child.kill('SIGTERM');
+      assert.equal(await cli.exited, 1);
+      assert.match(cli.err(), /Review not finished: 0 of 5/, minutes);
+    }
+  });
+
+  it('says what --timeout takes, and refuses --fail-on-changes, before it builds anything', () => {
+    for (const minutes of ['-5', 'soon']) {
+      const r = sync('--review', '--timeout', minutes);
+      assert.equal(r.status, 1);
+      assert.equal(r.stdout, '');
+      assert.equal(r.stderr, 'storydiff: --timeout needs a number of minutes, 0 or more (0: no limit). See storydiff --help.\n');
+    }
+    const r = sync('--review', '--fail-on-changes');
+    assert.equal(r.status, 1);
+    assert.equal(r.stdout, '');
+    assert.match(r.stderr, /^storydiff: --review and --fail-on-changes cannot be used together: with --review the exit code says/);
+  });
+
   it('exits 1 on SIGTERM', async () => {
     const cli = await start('--review');
     cli.child.kill('SIGTERM');

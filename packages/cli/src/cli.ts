@@ -78,7 +78,7 @@ Usage: storydiff [branch] [options]      (run where you build Storybook; for Rea
                           checks of the storydiffA11y decorator, which the app must include).
   --no-cache              Rebuild the base screenshots even if this commit was captured before.
   --no-open               Do not open the report in the browser.
-  --fail-on-changes       Exit with code 1 when stories changed.
+  --fail-on-changes       Exit with code 1 when stories changed. Not with --review.
   --review                Review the changes before you open a pull request (or in a git hook):
                           serve the report on 127.0.0.1 and wait until every changed story is
                           approved, or the review is submitted. A story is decided once for all its
@@ -86,7 +86,7 @@ Usage: storydiff [branch] [options]      (run where you build Storybook; for Rea
                           reasons are printed), not reviewed, or on Ctrl+C or --timeout. Approvals
                           are saved in the temp folder, per repository, for those exact pixels.
   --port <n>              Port for --review. Default: a free one.
-  --timeout <minutes>     With --review: give up (exit 1) after this long. Default: wait for ever.
+  --timeout <minutes>     With --review: give up (exit 1) after this long. Default: 0, no limit.
   --json                  Print one JSON object with the result as the last thing on stdout; all other
                           output goes to stderr. For scripts and coding agents.
   --no-focus              With --review on macOS, do not bring the terminal back to the front when the
@@ -173,6 +173,17 @@ if (args.help) {
 }
 if (positional.length > 1) {
   console.error(`storydiff: expected one branch, got: ${positional.join(' ')}`);
+  process.exit(1);
+}
+if (args.timeout !== undefined && !/^\d+(\.\d+)?$/.test(String(args.timeout))) {
+  console.error('storydiff: --timeout needs a number of minutes, 0 or more (0: no limit). See storydiff --help.');
+  process.exit(1);
+}
+// Both say what the exit code means: a review whose changes are all approved is a success, and --fail-on-changes would fail it.
+if (args.review && args['fail-on-changes']) {
+  console.error(
+    'storydiff: --review and --fail-on-changes cannot be used together: with --review the exit code says whether the changes were approved (0) or not (1). Leave one out.',
+  );
   process.exit(1);
 }
 for (const name of ['port', 'timeout']) {
@@ -867,7 +878,9 @@ if (args.review) {
   started.review = review;
   const timeout = typeof args.timeout === 'string' ? Number(args.timeout) : 0;
   if (timeout > 0) {
-    setTimeout(() => void stop(notFinished(`Review not finished after ${args.timeout} minutes`)), timeout * 60_000).unref();
+    // A timer longer than 2^31 - 1 ms (24.8 days) would go off at once.
+    const ms = Math.min(timeout * 60_000, 2 ** 31 - 1);
+    setTimeout(() => void stop(notFinished(`Review not finished after ${args.timeout} minutes`)), ms).unref();
   }
 
   console.log(`\nReview ${storiesText} (${savedNow().stories.approved.length} approved already): ${review.url}`);
