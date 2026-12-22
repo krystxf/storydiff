@@ -31,3 +31,4 @@ it becomes the merge commit, and the `Commits` workflow checks it. Write the bod
 ## Releases
 
 The npm package `storydiff-cli` stays on `0.x.x` until the owner says otherwise.
+
