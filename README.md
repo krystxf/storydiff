@@ -685,6 +685,8 @@ To release `storydiff-cli`, merge the pull request titled `chore(main): release 
 and the changelog, from the `feat`, `fix`, `perf` and breaking commits on `main`; merging it publishes to npm
 and tags the commit `storydiff-cli-v0.x.y`. Before merging, press "Approve workflows to run" on it so
 that its checks run. The GitHub Actions are not part of it: their `v2` tags and releases are made by hand.
+If publishing fails after the merge, the tag and the GitHub release exist but npm lacks the version: run
+the `Publish to npm` workflow by hand on `main`.
 
 The tests in [`packages/cli/__tests__/`](packages/cli/__tests__) build a small fixture Storybook of
 solid-color components, so the expected screenshots and pixel counts are exact on every OS.
