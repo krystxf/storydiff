@@ -210,25 +210,3 @@ test('diff.ts (react-native): accessibility results, and which issues are new', 
   assert.equal(without.a11yTotals, undefined);
   assert.ok(without.items.every((i) => !i.a11y));
 });
-
-test('diff.ts (react-native): every element counts, not only the 20 a rule lists', () => {
-  const targets = Array.from({ length: 25 }, (_, i) => `button ${i + 1}`);
-  const fixedThird = targets.toSpliced(2, 1);
-  const dir = tempDir();
-  writeScenario(path.join(dir, 'captures'), ['ios']);
-  for (const [side, all] of Object.entries({ base: targets, head: fixedThird })) {
-    const file = path.join(dir, 'captures/ios', side, 'manifest.json');
-    const manifest: ManifestEntry[] = JSON.parse(fs.readFileSync(file, 'utf8'));
-    const nodes = all.slice(0, 20).map((t) => ({ target: [t], html: '', failureSummary: '' }));
-    const rule = { id: 'native-touchable-name', impact: 'critical', help: 'h', helpUrl: 'u', nodes, allTargets: all };
-    const button = manifest.find((m) => m.id === 'button--primary' && m.theme === 'light')!;
-    button.a11y = { violations: [rule], incomplete: [] };
-    fs.writeFileSync(file, JSON.stringify(manifest));
-  }
-  const res = runScript('diff.ts', ['--captures', 'captures', '--out', 'out'], { STORYDIFF_FLAVOR: 'react-native' }, dir);
-  assert.equal(res.code, 0, res.stderr);
-  const report: Report = JSON.parse(fs.readFileSync(path.join(dir, 'out', 'report.json'), 'utf8'));
-  const { a11y } = report.items.find((i) => i.a11y)!;
-  assert.deepEqual(a11y!.newViolations, [], 'the 21st is listed now, but the base had it');
-  assert.deepEqual(report.a11yTotals, { stories: 1, violations: 24, new: 0 });
-});

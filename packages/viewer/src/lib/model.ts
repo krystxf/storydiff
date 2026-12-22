@@ -1,7 +1,7 @@
 // The report's stories as the viewer reads them: which ones are browsable, how captures group into
 // stories (one per theme each), and how stories file into Storybook's folder tree. Pure functions
 // of the report data, with no DOM, so that Node can test them.
-import type { A11yRule, DiffStatus, ReportData, ReportDataItem, ReportMeta } from '@storydiff/report-data';
+import type { DiffStatus, ReportData, ReportDataItem, ReportMeta } from '@storydiff/report-data';
 
 export type { DiffStatus, ReportData, SnapshotRef } from '@storydiff/report-data';
 export type Item = ReportDataItem;
@@ -30,10 +30,8 @@ const hasSnapshot = (item: Item): boolean => !!(item.snapshots?.after || item.sn
 /** An unchanged story there is something to show of: rendered (web), or its screenshot, which a
  *  React Native report keeps for a story with accessibility issues to outline on it. */
 const isBrowsable = (item: Item): boolean => hasSnapshot(item) || !!item.images?.after;
-/** How many elements violate the rules: a rule lists 20, and has every target when it found more (React Native). */
-export const countElements = (rules: readonly A11yRule[]): number =>
-  rules.reduce((sum, rule) => sum + (rule.allTargets?.length ?? rule.nodes.length), 0);
-export const getIssueCount = (item: Item): number => countElements(item.a11y?.violations ?? []);
+/** Violating elements axe found in a story (the list is cut at 20 per rule). */
+export const getIssueCount = (item: Item): number => item.a11y?.violations.reduce((n, rule) => n + rule.nodes.length, 0) ?? 0;
 export const getNewIssueCount = (item: Item): number => item.a11y?.newNodes ?? 0;
 
 export type TreeNode = {

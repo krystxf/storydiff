@@ -767,7 +767,7 @@ function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING
           help: r.help,
           helpUrl: r.helpUrl,
           isNew: i.a11y!.newViolations.includes(r.id),
-          targets: r.allTargets ?? r.nodes.map((n) => target(n.target)),
+          targets: r.nodes.map((n) => target(n.target)),
         })),
       ),
     };

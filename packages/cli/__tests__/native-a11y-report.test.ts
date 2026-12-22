@@ -28,14 +28,12 @@ const node = (target: string, rect: NativeA11yNode['rect']): NativeA11yNode => (
   failureSummary: `${target} fails`,
   rect,
 });
-/** As check.ts reports a rule: the first 20 elements, and every target when there are more. */
 const rule = (id: keyof typeof RULES, nodes: NativeA11yNode[]) => ({
   id,
   impact: RULES[id].impact,
   help: RULES[id].help,
   helpUrl: RULES[id].helpUrl,
-  nodes: nodes.slice(0, 20),
-  ...(nodes.length > 20 && { allTargets: nodes.map((n) => n.target[0]) }),
+  nodes,
 });
 const results = (...violations: ReturnType<typeof rule>[]): NativeA11yResults => ({ violations, incomplete: [] });
 
@@ -116,26 +114,6 @@ describe('React Native accessibility results in the report', () => {
     assert.deepEqual(item('link--primary__light').a11y!.newViolations, [], 'the same issue as in the base');
     assert.deepEqual(checked.report.a11yTotals, { stories: 3, violations: 4, new: 2 });
     assert.equal(checked.report.a11yNote, undefined, 'checked: no note');
-  });
-
-  it('compares every element of a rule that found more than the 20 it lists', () => {
-    const buttons = Array.from({ length: 25 }, (_, i) => node(`Story > RCTView#button${i + 1}`, { x: i, y: 0, width: 9, height: 9 }));
-    const crowded = (name: string, inBase: NativeA11yNode[], inHead: NativeA11yNode[]) => {
-      const shot = (nodes: NativeA11yNode[]) => [{ id: 'list--long', color: 0, a11y: results(rule('native-touchable-name', nodes)) }];
-      const { items, a11yTotals } = report(name, shot(inBase), shot(inHead)).report;
-      return { newViolations: items[0].a11y!.newViolations, a11yTotals };
-    };
-    // The third one fixed: the 21st, listed now, was there before.
-    assert.deepEqual(crowded('fixed-one', buttons, buttons.toSpliced(2, 1)), {
-      newViolations: [],
-      a11yTotals: { stories: 1, violations: 24, new: 0 },
-    });
-    // Down to a list that holds them all, and one more than before beyond the list.
-    assert.deepEqual(crowded('fixed-many', buttons, buttons.slice(10)).a11yTotals, { stories: 1, violations: 15, new: 0 });
-    assert.deepEqual(crowded('one-more', buttons.slice(0, 24), buttons), {
-      newViolations: ['native-touchable-name'],
-      a11yTotals: { stories: 1, violations: 25, new: 1 },
-    });
   });
 
   it('keeps the screenshot of an unchanged story with issues, to outline them on, and of no other', () => {

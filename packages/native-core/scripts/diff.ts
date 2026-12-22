@@ -90,9 +90,7 @@ function screenshot(dir: string, m: ManifestEntry): { file: string; png: PNG } {
   }
 }
 
-/** Every element of a rule, as rule and target: `nodes` holds the first 20 only, and says so with allTargets. */
-const elementKeys = (rule: A11yRule): string[] =>
-  (rule.allTargets?.map((t) => [t]) ?? rule.nodes.map((n) => n.target)).map((target) => `${rule.id}\0${JSON.stringify(target)}`);
+const nodeKey = (rule: A11yRule, target: unknown): string => `${rule.id}\0${JSON.stringify(target)}`;
 
 /**
  * The head's accessibility results (the base's for a removed story), and which violating elements
@@ -105,10 +103,14 @@ function a11yOf(b?: ManifestEntry, h?: ManifestEntry): { a11y?: ReportItem['a11y
   let newNodes = 0;
   if (h) {
     // Without base results there is nothing to compare with, unless the story is new.
-    const known = b ? (b.a11y ? new Set(b.a11y.violations.flatMap(elementKeys)) : null) : new Set<string>();
+    const known = b
+      ? b.a11y
+        ? new Set(b.a11y.violations.flatMap((r) => r.nodes.map((n) => nodeKey(r, n.target))))
+        : null
+      : new Set<string>();
     if (known) {
       for (const r of own.violations) {
-        const fresh = elementKeys(r).filter((k) => !known.has(k)).length;
+        const fresh = r.nodes.filter((n) => !known.has(nodeKey(r, n.target))).length;
         if (fresh) newViolations.push(r.id);
         newNodes += fresh;
       }
@@ -196,7 +198,7 @@ let a11yTotals: A11yTotals | undefined;
 for (const it of items) {
   if (!it.a11y || it.status === 'removed') continue;
   a11yTotals ??= { stories: 0, violations: 0, new: 0 };
-  const nodes = it.a11y.violations.reduce((n, r) => n + (r.allTargets?.length ?? r.nodes.length), 0);
+  const nodes = it.a11y.violations.reduce((n, r) => n + r.nodes.length, 0);
   if (nodes) a11yTotals.stories++;
   a11yTotals.violations += nodes;
   a11yTotals.new += it.a11y.newNodes;
