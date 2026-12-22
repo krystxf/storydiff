@@ -162,7 +162,7 @@ Your working tree is compared with the commit it forked from that branch, like a
 The first run downloads Chromium. Add `.storydiff/` to your `.gitignore`.
 
 The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on npm; installed
-(`npm i -D storydiff-cli`), the command is `storydiff`.
+(`npm i -D storydiff-cli`), the command is `storydiff`. It needs Node 22.12 or newer.
 
 | Option                        | Default               | Description                                                                                                                                                                                  |
 | ----------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
