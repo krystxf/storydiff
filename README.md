@@ -285,9 +285,10 @@ What differs from web:
 - **Unchanged stories keep one screenshot**, so that you can look at them too. With a snapshot a
   web story needs none. It makes the report larger: with 32 unchanged screenshots of an iPhone 18
   Pro Max (copies of 6 screens of a small Expo app) it was 1.49 MB instead of 0.50 MB, about 31 KB
-  a screenshot. `--no-unchanged-screenshots` leaves them out, and such a story is then only named,
-  unless it has accessibility issues. The GitHub actions, which store a report per run, leave them
-  out.
+  and about 0.1 s of CPU a screenshot; with 500 stories in two themes (generated app-like screens)
+  the report was 28 MB and took 96 s of CPU to write. `--no-unchanged-screenshots` leaves them out,
+  and such a story is then only named, unless it has accessibility issues. The GitHub actions, which
+  store a report per run, leave them out.
 - **Its own accessibility checks**, when the app includes storydiff's probe (one decorator, see
   [Accessibility of React Native stories](#accessibility-of-react-native-stories)): text
   contrast, accessible names and touch target size, with the issues outlined on the screenshot.
