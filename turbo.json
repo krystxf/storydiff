@@ -19,14 +19,16 @@
     },
     "storydiff-cli#test": {
       "dependsOn": ["build"],
-      "inputs": ["src/**", "test/*.ts", "test/fixture/**", "tsconfig*.json", "package.json", "$TURBO_ROOT$/packages/ui/**"]
+      "inputs": ["src/**", "viewer/**", "test/*.ts", "test/fixture/**", "tsconfig*.json", "package.json", "$TURBO_ROOT$/packages/ui/**"]
     },
     "storydiff-cli#build": {
-      "inputs": ["src/**", "tsconfig*.json", "package.json", "$TURBO_ROOT$/packages/ui/**"],
+      "dependsOn": ["@storydiff/viewer#build"],
+      "inputs": ["src/**", "viewer/**", "tsconfig*.json", "package.json", "$TURBO_ROOT$/packages/ui/**"],
       "outputs": ["dist/**"]
     },
     "demo": {
-      "inputs": ["scripts/**", "$TURBO_ROOT$/packages/cli/src/**", "$TURBO_ROOT$/packages/ui/**", "$TURBO_ROOT$/packages/cli/test/react/**"],
+      "dependsOn": ["@storydiff/viewer#build"],
+      "inputs": ["scripts/**", "$TURBO_ROOT$/packages/cli/src/**", "$TURBO_ROOT$/packages/cli/viewer/**", "$TURBO_ROOT$/packages/cli/test/react/**"],
       "outputs": ["public/demo/**"]
     },
     "dev": {

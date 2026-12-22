@@ -1,5 +1,5 @@
 // Build a self-contained HTML report (images, styles and script inlined) from report.json: a
-// workflow artifact in CI, a local file for the CLI. The page itself lives in ./report/.
+// workflow artifact in CI, a local file for the CLI. The page is the built viewer (packages/viewer).
 //
 //   node html-report.ts [--report <report.json>] [--out <file.html>]
 //   node html-report.ts --record-url <artifact-url>   -> remember the uploaded report's URL
@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, type Report, type Snapshot } from './lib.ts';
 import type { ReportData, ReportDataItem, Shot, SnapshotRef } from './report-data.ts';
-import { reportCss, reportJs } from './ui.ts';
+import { reportPage } from './report-page.ts';
 
 const args = parseArgs(process.argv.slice(2));
 const reportPath = (args.report as string) || process.env.REPORT || '.storydiff/out/report.json';
@@ -96,7 +96,7 @@ function look(key: string, images?: { before?: string; after?: string }): string
   return hash.digest('hex').slice(0, 16);
 }
 
-// What the page (report/report.js) reads.
+// What the page (packages/viewer) reads.
 const data: ReportData = {
   meta: {
     label: process.env.STORYDIFF_LABEL || '',
@@ -132,15 +132,7 @@ const data: ReportData = {
   styles,
 };
 
-const asset = (name: string): string => fs.readFileSync(path.join(import.meta.dirname, 'report', name), 'utf8');
-const escapeHtml = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-// Replacement functions, so that `$` in the assets or the data is never read as a pattern.
-const html = asset('report.html')
-  .replace('__TITLE__', () => escapeHtml(`Storydiff report${pr ? ` #${pr}` : ''}`))
-  .replace('/*__CSS__*/', () => reportCss(asset('report.css')))
-  .replace('/*__JS__*/', () => reportJs(asset('report.js')))
-  // "<" is escaped so that no story name can close the script element.
-  .replace('"__DATA__"', () => JSON.stringify(data).replace(/</g, '\\u003c'));
+const html = reportPage({ title: `Storydiff report${pr ? ` #${pr}` : ''}`, json: JSON.stringify(data) });
 
 fs.writeFileSync(outPath, html);
 if (reviewToken) {

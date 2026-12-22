@@ -1,11 +1,12 @@
-// The report and the website share packages/ui: the report inlines it, the npm package ships it.
+// The report and the website share packages/ui: the report gets it through the viewer's bundle
+// (packages/viewer, committed in packages/cli/viewer), and the npm package ships that bundle.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, it } from 'node:test';
-import vm from 'node:vm';
+import { after, before, describe, it } from 'node:test';
+import { chromium, type Browser } from 'playwright';
 import { shapes } from '../../ui/shapes.ts';
 import { root, withBuildLock } from './helpers.ts';
 
@@ -26,31 +27,43 @@ function emptyReport(script: string): string {
   }
 }
 
-/** The SHAPES the report's script sees: its inlined block of packages/ui/shapes.ts, run on its own. */
-function inlinedShapes(html: string): unknown {
-  const start = html.indexOf('const { shapes: SHAPES } = (() => {');
-  const end = html.indexOf('})();', start);
-  assert.ok(start >= 0 && end > start, 'the shapes block is in the report');
-  // As JSON: an object made in another realm never deep-equals one of ours.
-  return JSON.parse(vm.runInNewContext(`${html.slice(start, end + '})();'.length)}\nJSON.stringify(SHAPES);`) as string);
-}
-
 describe('packages/ui', () => {
-  it('is inlined into the report once: tokens, grain and shapes', () => {
+  let browser: Browser;
+  before(async () => {
+    browser = await chromium.launch();
+  });
+  after(() => browser.close());
+
+  /** The shapes the report's page uses: the `--shape-*` properties its script sets. */
+  async function pageShapes(html: string): Promise<Record<string, string>> {
+    const page = await browser.newPage();
+    try {
+      // Offline: the wordmark font is the only thing a report loads.
+      await page.route(/^https?:/, (route) => route.abort());
+      await page.setContent(html);
+      const names = Object.keys(shapes);
+      return await page.evaluate((list) => Object.fromEntries(list.map((name) => [name, document.documentElement.style.getPropertyValue(`--shape-${name}`)])), names);
+    } finally {
+      await page.close();
+    }
+  }
+
+  it('is inlined into the report once: tokens, grain and shapes', async () => {
     const html = emptyReport(path.join(root, 'src', 'html-report.ts'));
     const css = html.slice(html.indexOf('<style>'), html.indexOf('</style>'));
     const count = (s: string, needle: string) => s.split(needle).length - 1;
-    assert.equal(count(css, '--primary: oklch(48%'), 1, 'light --primary defined once');
-    assert.equal(count(css, '--primary: oklch(82%'), 1, 'dark --primary defined once');
-    assert.equal(count(css, '--grain-strength: 0.22'), 1);
-    assert.equal(count(html, 'function polygon('), 1, 'shapes.ts inlined once');
-    assert.ok(!/^export /m.test(html), 'no export left in the inlined script');
-    // From a checkout the types of shapes.ts are stripped at run time: the script must still make the same shapes.
-    assert.deepEqual(inlinedShapes(html), shapes);
+    // The stylesheet is minified by the viewer's build.
+    assert.equal(count(css, '--primary:oklch(48%'), 1, 'light --primary defined once');
+    assert.equal(count(css, '--primary:oklch(82%'), 1, 'dark --primary defined once');
+    assert.equal(count(css, '--grain-strength:.22'), 1);
+    assert.equal(count(html, '<script type="application/json" id="report-data">'), 1, 'the data');
+    assert.ok(!/^export /m.test(html), 'no module syntax in the inlined script');
+    // The page makes the same shapes as packages/ui/shapes.ts.
+    assert.deepEqual(await pageShapes(html), shapes);
   });
 
-  it('is in the npm package under dist/ui', () =>
-    withBuildLock(() => {
+  it('is in the npm package under dist/viewer', async () => {
+    const { files, html } = withBuildLock(() => {
       const built = spawnSync('npm', ['run', 'build'], { cwd: root, encoding: 'utf8' });
       assert.equal(built.status, 0, built.stderr);
       const packed = spawnSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: root, encoding: 'utf8' });
@@ -58,10 +71,14 @@ describe('packages/ui', () => {
       // npm 10 prints an array of packages, npm 12 an object keyed by package name.
       const listing = JSON.parse(packed.stdout) as unknown;
       const entry = (Array.isArray(listing) ? listing[0] : Object.values(listing as object)[0]) as { files: { path: string }[] };
-      const files = entry.files.map((f) => f.path);
-      for (const f of ['tokens.css', 'grain.css', 'wordmark.css', 'shapes.js']) assert.ok(files.includes(`dist/ui/${f}`), `dist/ui/${f}`);
-      assert.ok(files.includes('dist/ui.js'));
-      // The package inlines the compiled dist/ui/shapes.js: the same shapes as the source.
-      assert.deepEqual(inlinedShapes(emptyReport(path.join(root, 'dist', 'html-report.js'))), shapes);
-    }));
+      return { files: entry.files.map((f) => f.path), html: emptyReport(path.join(root, 'dist', 'html-report.js')) };
+    });
+    for (const f of ['report.html', 'viewer.css', 'viewer.js']) assert.ok(files.includes(`dist/viewer/${f}`), `dist/viewer/${f}`);
+    assert.ok(files.includes('dist/report-page.js'));
+    // The viewer is built in: the package needs no React, and no workspace package, of its own.
+    const { dependencies = {} } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')) as { dependencies?: Record<string, string> };
+    for (const name of ['react', 'react-dom', '@storydiff/viewer', '@storydiff/ui']) assert.equal(dependencies[name], undefined, name);
+    // The package's report makes the same shapes as the source.
+    assert.deepEqual(await pageShapes(html), shapes);
+  });
 });

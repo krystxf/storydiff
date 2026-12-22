@@ -91,7 +91,7 @@ describe('npm package', () => {
       const built = fs.readFileSync(path.join(root, 'dist', 'cli.js'), 'utf8');
       assert.ok(built.startsWith('#!/usr/bin/env node'));
       assert.ok(built.includes('./lib.js') && !built.includes('./lib.ts'));
-      for (const asset of ['report.html', 'report.css', 'report.js']) assert.ok(fs.existsSync(path.join(root, 'dist', 'report', asset)), asset);
+      for (const asset of ['report.html', 'viewer.css', 'viewer.js']) assert.ok(fs.existsSync(path.join(root, 'dist', 'viewer', asset)), asset);
       assert.ok(fs.existsSync(path.join(root, 'dist', 'review.js')), 'review.js');
       assert.match(ok(run(process.execPath, [path.join(root, 'dist', 'cli.js'), '--help'], root)).stdout, /Usage: storydiff/);
     }));

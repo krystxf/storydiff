@@ -272,12 +272,12 @@ describe('storydiff --review', () => {
     // First story: Esc leaves it undecided, and focus returns to where it was.
     await page.locator('#reject-story').focus();
     await page.keyboard.press('Enter');
-    assert.equal(await dialog.evaluate((d) => (d as HTMLDialogElement).open), true);
+    assert.equal(await dialog.isVisible(), true);
     assert.match(await text('#reject-title'), /^Reject /);
     assert.equal(await page.evaluate(() => document.activeElement?.id), 'reject-reason');
     assert.equal(await page.locator('#reject-withdraw').isHidden(), true);
     await page.keyboard.press('Escape');
-    assert.equal(await dialog.evaluate((d) => (d as HTMLDialogElement).open), false);
+    assert.equal(await dialog.isHidden(), true);
     assert.equal(await page.evaluate(() => document.activeElement?.id), 'reject-story');
     assert.equal(await text('#progress-text'), '0 of 5 decided: 0 approved, 0 rejected');
 
@@ -312,12 +312,12 @@ describe('storydiff --review', () => {
 
     // Something is undecided: Submit asks first, and "Keep reviewing" goes back.
     await page.locator('#submit-review').click();
-    assert.equal(await page.locator('#submit-dialog').evaluate((d) => (d as HTMLDialogElement).open), true);
+    assert.equal(await page.locator('#submit-dialog').isVisible(), true);
     assert.equal(await text('#submit-title'), 'Submit review?');
     assert.equal(await text('#submit-text'), '3 stories are not reviewed yet. They will be reported as not reviewed.');
     assert.equal(await page.evaluate(() => document.activeElement?.id), 'submit-keep');
     await page.keyboard.press('Escape');
-    assert.equal(await page.locator('#submit-dialog').evaluate((d) => (d as HTMLDialogElement).open), false);
+    assert.equal(await page.locator('#submit-dialog').isHidden(), true);
     assert.equal(await page.evaluate(() => document.activeElement?.id), 'submit-review', 'focus returns to the button');
 
     // Deciding the last undecided story, with rejections among them, does not end the review.
@@ -326,7 +326,7 @@ describe('storydiff --review', () => {
     await page.waitForTimeout(500);
     assert.equal(cli.running(), true, 'waits for Submit');
     await page.locator('#submit-review').click(); // nothing undecided: no question
-    assert.equal(await page.locator('#submit-dialog').evaluate((d) => (d as HTMLDialogElement).open), false);
+    assert.equal(await page.locator('#submit-dialog').isHidden(), true);
     assert.equal(await cli.exited, 1, `${cli.out()}\n${cli.err()}`);
     const err = cli.err();
     assert.match(err, /storydiff: review submitted: 5 of 5 stories decided \(3 approved, 2 rejected\)\n/);
