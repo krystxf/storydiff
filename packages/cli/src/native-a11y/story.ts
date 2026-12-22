@@ -67,7 +67,7 @@ export function nativeA11yRun(opts: RunOptions): NativeA11yRun {
   if (!reason && !opts.connect && typeof WebSocket !== 'function')
     reason = `Accessibility checks need Node 22 or newer (this is ${process.version}).`;
   let client: Promise<ProbeClient> | null = null;
-  let answered = false;
+  let hasAnswered = false;
   let unanswered = 0;
   let stories = 0;
   const probeMs: number[] = [];
@@ -108,11 +108,11 @@ export function nativeA11yRun(opts: RunOptions): NativeA11yRun {
           log(`  ! ${storyId}: accessibility not checked: ${(e as Error).message}`);
           return undefined;
         }
-        if (!answered && ++unanswered >= UNANSWERED_LIMIT) return stop(PROBE_MISSING_REASON);
+        if (!hasAnswered && ++unanswered >= UNANSWERED_LIMIT) return stop(PROBE_MISSING_REASON);
         log(`  ! ${storyId}: accessibility not checked: ${e.message}`);
         return undefined;
       }
-      answered = true;
+      hasAnswered = true;
       unanswered = 0;
       if (!tree) {
         log(`  ! ${storyId}: accessibility not checked: the app answered for another story`);

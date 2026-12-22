@@ -98,14 +98,14 @@ export type ManifestCheck = {
 export function checkManifest(c: ManifestCheck, problems: string[] = []): string[] {
   const manifestPath = path.join(c.outDir, 'manifest.json');
   let manifest: ManifestEntry[] = [];
-  let manifestRead = false;
+  let isManifestRead = false;
   if (!fs.existsSync(manifestPath)) {
     problems.push(`The test wrote no manifest.json${c.missingHint}`);
   } else {
     try {
       manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as ManifestEntry[];
       if (!Array.isArray(manifest)) throw new TypeError('not a JSON array');
-      manifestRead = true;
+      isManifestRead = true;
     } catch (e) {
       problems.push(`manifest.json is not a valid manifest: ${(e as Error).message}`);
       manifest = [];
@@ -139,7 +139,7 @@ export function checkManifest(c: ManifestCheck, problems: string[] = []): string
     }
   }
 
-  if (manifestRead) {
+  if (isManifestRead) {
     const captured = manifest.length - failed.length;
     console.log(
       `Captured ${captured}/${manifest.length} ${PLATFORM_LABEL[c.platform]} screenshots (themes: ${c.themes.join(', ')}), ${failed.length} failed -> ${c.outDir}`,

@@ -178,10 +178,10 @@ for (const platform of platforms) {
       alpha: 0.4,
     });
     const ratio = diffPixels / (w * ht);
-    const sizeChanged = bp.width !== hp.width || bp.height !== hp.height;
+    const didSizeChange = bp.width !== hp.width || bp.height !== hp.height;
 
     // With a minimum of 0, any differing pixel counts; identical captures never do.
-    if ((diffPixels > 0 && diffPixels >= minPixels) || sizeChanged) {
+    if ((diffPixels > 0 && diffPixels >= minPixels) || didSizeChange) {
       const before = `${slug}.before.png`;
       const after = `${slug}.after.png`;
       const dfile = `${slug}.diff.png`;
@@ -195,7 +195,7 @@ for (const platform of platforms) {
         status: 'changed',
         diffPixels,
         ratio,
-        sizeChanged,
+        sizeChanged: didSizeChange,
         images: { before, after, diff: dfile },
         look,
         ...a11yOf(b, h),
