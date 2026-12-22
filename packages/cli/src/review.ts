@@ -434,10 +434,12 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
     const keys = new Set(Object.values(saved).map((a) => a.key));
     return [...known.values()].filter((i) => !(i.look in saved) && keys.has(i.key)).map((i) => i.look);
   };
+  let revision = 0;
   const snapshot = (): ReviewState => {
     const approved = approvedLooks();
     const reasons = Object.fromEntries(Object.entries(rejected).map(([look, r]) => [look, r.reason]));
     return {
+      revision,
       approved,
       rejected: reasons,
       changedSince: changedSince(),
@@ -446,7 +448,9 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
       ended: endedWith,
     };
   };
+  /** Send the state after a change to every open page. */
   function broadcast(): void {
+    revision += 1;
     const data = `event: state\ndata: ${JSON.stringify(snapshot())}\n\n`;
     for (const c of clients) c.write(data);
   }

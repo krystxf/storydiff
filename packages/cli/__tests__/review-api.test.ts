@@ -117,6 +117,20 @@ describe('review server', () => {
     assert.equal((await post(server, 'api/decide', { looks: BUTTON, decision: 'approved' })).status, 200, 'still answers');
   });
 
+  it('numbers its states, so that the page can tell an older one', async () => {
+    const server = await serve();
+    const revision = async (response: Promise<Response>): Promise<number> =>
+      ((await (await response).json()) as { revision: number }).revision;
+    const now = (): Promise<number> => revision(fetch(new URL('api/state', server.url)));
+    const first = await now();
+    assert.equal(await now(), first, 'nothing changed');
+    const approved = await revision(post(server, 'api/decide', { looks: BUTTON, decision: 'approved' }));
+    const withdrawn = await revision(post(server, 'api/decide', { looks: BUTTON, decision: null }));
+    assert.ok(first < approved && approved < withdrawn, `${first}, ${approved}, ${withdrawn}`);
+    assert.equal(await now(), withdrawn);
+    assert.ok((await revision(post(server, 'api/submit', {}))) > withdrawn, 'the end is a change too');
+  });
+
   it('takes a decision on a whole story only, not on some of its themes', async () => {
     const server = await serve();
     for (const decision of ['approved', 'rejected', null]) {

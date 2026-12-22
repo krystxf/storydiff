@@ -1722,7 +1722,7 @@ describe('HTML report viewer', () => {
         variant('review', (data) => (data.meta.review = { api: '/api', token: 'token' })),
         'utf8',
       );
-      const state = { approved: [], rejected: {}, changedSince: [], total: 5, remaining: 5, ended: null };
+      const state = { revision: 0, approved: [], rejected: {}, changedSince: [], total: 5, remaining: 5, ended: null };
       let followed = 0;
       let stateError = '';
       const sockets = new Set<Socket>();

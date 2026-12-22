@@ -8,7 +8,8 @@ import { approveAll, initViewer, viewerStore } from '../src/stores/viewer.ts';
 
 const { fetch, EventSource } = globalThis;
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 5));
-const state = (approved: string[]): object => ({ approved, rejected: {}, changedSince: [], ended: null });
+/** A state of the server: each story approved is a change. */
+const state = (approved: string[]): object => ({ revision: approved.length, approved, rejected: {}, changedSince: [], ended: null });
 
 describe('following a review', () => {
   let answer: (status: number, body: object) => void;
@@ -79,5 +80,18 @@ describe('following a review', () => {
     answerLoad(200, state([]));
     await flush();
     assert.deepEqual([...viewerStore.get().viewed], ['decided']);
+  });
+
+  it('keeps a newer state when the answer to an earlier decision comes after it', async () => {
+    approveAll();
+    const answerFirst = answer;
+    approveAll();
+    sendState(state(['one', 'two']));
+    answerFirst(200, state(['one']));
+    await flush();
+    assert.deepEqual([...viewerStore.get().viewed], ['one', 'two']);
+    answer(200, state(['one', 'two', 'three']));
+    await flush();
+    assert.deepEqual([...viewerStore.get().viewed], ['one', 'two', 'three'], 'the answer to the last one is news');
   });
 });

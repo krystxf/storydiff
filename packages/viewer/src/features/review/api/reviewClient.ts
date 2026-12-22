@@ -7,11 +7,13 @@ import type { ReviewState } from '@storydiff/report-data';
 
 import { applyReview, getModel, setReviewSender, viewerStore } from '../../../stores/viewer.ts';
 
-/** How many states were applied: from the events, from a decision's answer or from a request for the state. */
-let statesApplied = 0;
+/** The revision of the state on the page; -1 before there is one. */
+let revision = -1;
 
+/** Take a state from the server, unless the page has a newer one: an answer can arrive after what came later. */
 const applyState = (state: ReviewState): void => {
-  statesApplied += 1;
+  if (state.revision < revision) return;
+  revision = state.revision;
   const ended = state.ended ?? viewerStore.get().review?.ended ?? null;
   applyReview(
     { rejected: { ...state.rejected }, changedSince: new Set(state.changedSince ?? []), ended, error: '' },
@@ -46,22 +48,22 @@ const sendDecision = async (endpoint: string, body: object = {}): Promise<string
 /** How a request for the state went: applied, answered with an error, or no answer (the CLI is gone). */
 type LoadResult = 'loaded' | 'refused' | 'unreachable';
 
-/** Ask for the state and apply it; a server that answers with an error says so in the progress line. An answer is
- *  dropped when another state was applied since the request: it can be older, and the events bring what is newer. */
+/** Ask for the state and apply it; a server that answers with an error says so in the progress line,
+ *  unless the state came another way meanwhile. */
 const loadState = async (api: string): Promise<LoadResult> => {
-  const appliedBefore = statesApplied;
-  const isOutdated = (): boolean => statesApplied !== appliedBefore;
+  const revisionBefore = revision;
+  const isLoaded = (): boolean => revision !== revisionBefore;
   let response: Response;
   try {
     response = await fetch(`${api}/state`, { cache: 'no-store' });
   } catch {
-    if (isOutdated()) return 'loaded';
+    if (isLoaded()) return 'loaded';
     applyReview({ error: 'Could not reach the command that opened this report.' });
     return 'unreachable';
   }
   const reply = (await response.json().catch(() => null)) as (ReviewState & { error?: string }) | null;
-  if (isOutdated()) return 'loaded';
   if (!response.ok || !reply || !Array.isArray(reply.approved)) {
+    if (isLoaded()) return 'loaded';
     applyReview({ error: `Could not load the review: ${reply?.error || `the server answered ${response.status}`}` });
     return 'refused';
   }
@@ -76,6 +78,7 @@ const RETRY_MS = [500, 1000, 2000, 5000] as const;
 export const startReview = (): (() => void) => {
   const { review } = getModel().meta;
   if (!review) return () => {};
+  revision = -1;
   setReviewSender(sendDecision);
   void loadState(review.api);
   let events: EventSource | null = null;
