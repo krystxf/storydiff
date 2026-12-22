@@ -227,17 +227,25 @@ runs:
         PR_NUMBER: ${{ github.event.issue.number }}
         # Who wrote, edited or deleted the comment.
         SENDER: ${{ github.event.sender.login }}
+        AUTHOR_ASSOCIATION: ${{ github.event.comment.author_association }}
         NODE_OPTIONS: --disable-warning=ExperimentalWarning
       run: |
         set -euo pipefail
-        # Anyone can comment, and this job holds a write token: only someone who may approve
-        # (write access or more) gets the status re-evaluated.
-        permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$SENDER/permission" --jq .permission 2>/dev/null) || permission="no known"
-        case "$permission" in
-          admin | write) ;;
+        # The comments of these people share a concurrency group with the commits (see the workflow in
+        # the README), so this run may have replaced a waiting one: it always evaluates, which counts
+        # only the approvals of people with write access. Anyone else can comment too, and this job
+        # holds a write token: then only someone who may approve gets the status re-evaluated.
+        case "$AUTHOR_ASSOCIATION" in
+          OWNER | MEMBER | COLLABORATOR) ;;
           *)
-            echo "$SENDER has $permission access to $GITHUB_REPOSITORY; only people with write access can approve. Nothing to re-evaluate."
-            exit 0
+            permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$SENDER/permission" --jq .permission 2>/dev/null) || permission="no known"
+            case "$permission" in
+              admin | write) ;;
+              *)
+                echo "$SENDER has $permission access to $GITHUB_REPOSITORY; only people with write access can approve. Nothing to re-evaluate."
+                exit 0
+                ;;
+            esac
             ;;
         esac
         pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '[.head.sha, (.head.repo.id // 0), .base.repo.id] | @tsv')

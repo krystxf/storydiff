@@ -7,6 +7,7 @@
 //   (needs Chromium: cd packages/cli && pnpm exec playwright install chromium)
 
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -101,6 +102,59 @@ describe('the GitHub Actions', () => {
         `${name}-own`,
         `${file}: the report itself`,
       );
+    }
+  });
+
+  /**
+   * Runs the "Re-evaluate approvals" step of an action with stand-ins for gh, unzip and node, and
+   * returns the scripts it called with node.
+   */
+  const reEvaluate = (file: string, env: { AUTHOR_ASSOCIATION: string; PERMISSION: string }): string[] => {
+    const dir = fs.mkdtempSync(path.join(tmp, 're-evaluate-'));
+    const bin = path.join(dir, 'bin');
+    fs.mkdirSync(bin);
+    const stub = (name: string, body: string): void => fs.writeFileSync(path.join(bin, name), `#!/bin/bash\n${body}\n`, { mode: 0o755 });
+    stub(
+      'gh',
+      `case "$2" in
+        */permission) echo "$PERMISSION" ;;
+        */pulls/7) printf 'abc\\t1\\t1\\n' ;;
+        */artifacts\\?*) echo '5 6' ;;
+        */runs/6) echo true ;;
+        */zip) echo zip ;;
+        *) echo "unexpected: $2" >&2; exit 1 ;;
+      esac`,
+    );
+    stub('unzip', "echo '{}'");
+    stub('node', 'script="$1"; shift; echo "node ${script##*/} $*"');
+    const source = fs.readFileSync(path.resolve(import.meta.dirname, '../../..', file), 'utf8');
+    const step = /- name: Re-evaluate approvals\n.*?\n {6}run: \|\n((?: {8}.*\n|\n)+)/s.exec(source)?.[1];
+    assert.ok(step, `${file} has the step`);
+    // As GitHub starts bash, but for -c.
+    const res = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', step.replaceAll(/\$\{\{.+?\}\}/g, '/action')], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: {
+        PATH: `${bin}:${process.env.PATH}`,
+        GITHUB_REPOSITORY: 'o/r',
+        GITHUB_WORKFLOW_REF: 'o/r/.github/workflows/storydiff.yml@refs/heads/main',
+        GITHUB_TOKEN: 'token',
+        PR_NUMBER: '7',
+        SENDER: 'someone',
+        ...env,
+      },
+    });
+    assert.equal(res.status, 0, `${file}: ${res.stderr}`);
+    return res.stdout.split('\n').filter((line) => line.startsWith('node '));
+  };
+
+  it('re-evaluate for everyone whose comment can cancel a waiting run, and for who may approve', () => {
+    for (const file of ['action.yml', ...['ios', 'android', 'react-native'].map((name) => `actions/${name}/action.yml`)]) {
+      const evaluated = ['node evaluate.ts '];
+      for (const AUTHOR_ASSOCIATION of ['OWNER', 'MEMBER', 'COLLABORATOR'])
+        assert.deepEqual(reEvaluate(file, { AUTHOR_ASSOCIATION, PERMISSION: 'read' }), evaluated, `${file}: ${AUTHOR_ASSOCIATION}`);
+      assert.deepEqual(reEvaluate(file, { AUTHOR_ASSOCIATION: 'NONE', PERMISSION: 'write' }), evaluated, file);
+      assert.deepEqual(reEvaluate(file, { AUTHOR_ASSOCIATION: 'NONE', PERMISSION: 'read' }), [], file);
     }
   });
 });
