@@ -48,8 +48,8 @@ those the new one uses. Its imports of `cn` (`packages/cn`, not npm's package of
 1. On Linux, delete the files it wrote for components we have (`button.tsx`).
 2. Import the icons from `./Icons.tsx` instead of `lucide-react`, add the missing ones there, and put
    `line-icon` on them: `[&>svg]:line-icon`. shadcn's CLI knows no icons of a project's own.
-3. Use our variants of `Button` (`primary`, `secondary`) for `default` and `outline`, and `IconButton` for
-   the sizes of an icon. The type check finds these.
+3. Use our variants of `Button`: `primary` for `default`, `secondary` for `outline`, `surface` for `ghost`,
+   and `IconButton` for the sizes of an icon. The type check finds these.
 4. Add `border-border` where a border has no color: it would take the text's.
 5. Use our tokens for the variables a class reads without the theme, which are not defined here and fail
    without a word: `--radius` (`input-group`, `sonner`), `--muted`, `--secondary` and `--foreground`
