@@ -1465,6 +1465,20 @@ describe('HTML report viewer', () => {
       });
     });
 
+    it('opens the first story from a link cut short, and says so when it cannot read the report', async () => {
+      const other = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      const thrown: string[] = [];
+      other.on('pageerror', (e) => thrown.push(String(e)));
+      await other.goto(`file://${file}#button--primary__dark%`);
+      assert.equal(await other.locator('#story-title').innerText(), 'UI / Button › Primary');
+      assert.ok((await other.locator('.row').count()) > 0);
+      const unreadable = variant('unreadable', (data) => Object.assign(data, { items: null }));
+      await other.goto(`file://${unreadable}`);
+      assert.match(await other.getByRole('alert').innerText(), /^This report could not be shown\.\n+\S/);
+      assert.deepEqual(thrown, []);
+      await other.close();
+    });
+
     it('shows the report while the wordmark font is still on its way', async () => {
       const slow = await browser.newPage({ viewport: { width: 1440, height: 900 } });
       await slow.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, () => {}); // never answers

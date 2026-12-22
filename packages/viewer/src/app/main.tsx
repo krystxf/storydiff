@@ -6,6 +6,7 @@ import type { ReportData } from '@storydiff/report-data';
 import { getStored } from '../lib/storage.ts';
 import { applySeed, initViewer } from '../stores/viewer.ts';
 import { App } from './App.tsx';
+import { ErrorBoundary } from './ErrorBoundary.tsx';
 import './styles.css';
 
 const readData = (): ReportData => JSON.parse(document.getElementById('report-data')?.textContent ?? 'null') as ReportData;
@@ -16,7 +17,13 @@ Object.entries(shapes).forEach(([name, value]) => document.documentElement.style
 if (window.top !== window.self) document.documentElement.classList.add('embedded');
 const hue = getStored('hue');
 if (hue) applySeed(hue);
-initViewer(readData(), location.hash);
+// NOTE: a report that cannot be read says so (ErrorBoundary.tsx), rather than leaving the page blank.
+let startError: unknown = null;
+try {
+  initViewer(readData(), location.hash);
+} catch (error) {
+  startError = error;
+}
 
 const root = document.getElementById('root');
 // NOTE: rendered at once, as the page loads, so that the report is whole (and its keys work) by the load event.
@@ -26,7 +33,9 @@ if (root) {
   flushSync(() =>
     reactRoot.render(
       <StrictMode>
-        <App />
+        <ErrorBoundary error={startError}>
+          <App />
+        </ErrorBoundary>
       </StrictMode>,
     ),
   );

@@ -140,6 +140,16 @@ let model: Model = createModel({
 });
 export const getModel = (): Model => model;
 
+/** The link's story and mode, as written in it. A link cut short (#story%) is read as it is. */
+const decodeHash = (hash: string): string => {
+  const text = hash.replace(/^#/, '');
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+};
+
 /** Read the report and the reader's saved settings, and open the story in the link (or the first). */
 export const initViewer = (data: ReportData, hash: string): void => {
   model = createModel(data);
@@ -154,7 +164,7 @@ export const initViewer = (data: ReportData, hash: string): void => {
     viewed: isReview ? new Set() : getStoredSet('viewed'),
     review: isReview ? { rejected: {}, changedSince: new Set(), ended: null, error: '' } : null,
   });
-  const [hashKey = '', hashAsked = ''] = decodeURIComponent(hash.replace(/^#/, '')).split(':');
+  const [hashKey = '', hashAsked = ''] = decodeHash(hash).split(':');
   const hashMode = OLD_MODES[hashAsked] ?? hashAsked;
   const start = model.byKey.get(hashKey) ?? model.browsable[0];
   if (start?.status === 'changed' && isCompareMode(hashMode)) set({ mode: hashMode });
