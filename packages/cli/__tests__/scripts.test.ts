@@ -60,6 +60,18 @@ describe('lib', () => {
   });
 });
 
+describe('the GitHub Actions', () => {
+  it('call the actions of others by commit, which nobody can move, not by tag', () => {
+    const repo = path.resolve(import.meta.dirname, '../../..');
+    const files = ['action.yml', ...['ios', 'android', 'react-native'].map((name) => `actions/${name}/action.yml`)];
+    for (const file of files) {
+      const uses = [...fs.readFileSync(path.join(repo, file), 'utf8').matchAll(/^\s*(?:- )?uses: (.+)$/gm)].map((m) => m[1]);
+      assert.ok(uses.length > 0, file);
+      for (const action of uses) assert.match(action, /^[\w-]+\/[\w./-]+@[0-9a-f]{40} # v\d+$/, file);
+    }
+  });
+});
+
 describe('static server', () => {
   const get = (port: number, route: string): Promise<{ status: number; body: string }> =>
     new Promise((resolve, reject) => {

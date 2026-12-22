@@ -180,7 +180,7 @@ runs:
 
     - name: Capture Android screenshots
       if: inputs.mode == 'capture' && github.event_name == 'pull_request'
-      uses: reactivecircus/android-emulator-runner@v2
+      uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
       with:
         api-level: ${{ inputs.api-level }}
         target: ${{ inputs.target }}
@@ -193,7 +193,7 @@ runs:
     # Only the screenshots and manifests; the Gradle, test and device logs stay behind.
     - name: Upload captures
       if: inputs.mode == 'capture' && github.event_name == 'pull_request'
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: storydiff-android-captures-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-android
         path: |
@@ -204,7 +204,7 @@ runs:
 
     - name: Upload capture logs
       if: failure() && inputs.mode == 'capture' && github.event_name == 'pull_request'
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: storydiff-android-logs-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-android
         path: |
@@ -233,7 +233,7 @@ runs:
 
     - name: Download captures
       if: inputs.mode == 'report' && github.event_name == 'pull_request'
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
       with:
         pattern: storydiff-android-captures-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-*
         path: .storydiff-android/downloads
@@ -270,7 +270,7 @@ runs:
 
     - name: Save report for approval checks
       if: inputs.mode == 'report' && github.event_name == 'pull_request'
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: storydiff-android-report-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
         path: .storydiff-android/out/report.json
