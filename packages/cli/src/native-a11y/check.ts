@@ -240,10 +240,10 @@ function checkContrast(e: NativeTextElement, img: Image, o: CheckOptions, out: C
   }
   const ratio = contrastRatio(fg, m.bg);
   const isSizeKnown = e.fontSize !== undefined;
-  const large = isSizeKnown && isLargeText(e.fontSize!, e.fontWeight);
-  const need = large ? 3 : 4.5;
+  const isLarge = isSizeKnown && isLargeText(e.fontSize!, e.fontWeight);
+  const need = isLarge ? 3 : 4.5;
   const what = isSizeKnown
-    ? `${large ? 'large' : 'normal'} text, ${e.fontSize}pt${e.fontWeight ? ` weight ${e.fontWeight}` : ''}`
+    ? `${isLarge ? 'large' : 'normal'} text, ${e.fontSize}pt${e.fontWeight ? ` weight ${e.fontWeight}` : ''}`
     : 'font size unknown';
   const summary = `Contrast ${fmt(ratio)}:1 (text ${hex(fg)} on ${hex(m.bg)}), needs ${need}:1 for ${what}${notes.length ? `; ${notes.join('; ')}` : ''}.`;
   if (ratio >= need) return;
@@ -330,12 +330,12 @@ function checkTargets(targets: Target[], o: CheckOptions, platform: 'ios' | 'and
       // intersect another target, nor the circle of another undersized target.
       const cx = a.x + a.width / 2;
       const cy = a.y + a.height / 2;
-      const crowded = areas.some((b, j) => {
+      const isCrowded = areas.some((b, j) => {
         if (j === i) return false;
         if (circleHitsRect(cx, cy, 12, b)) return true;
         return undersized[j] && Math.hypot(cx - (b.x + b.width / 2), cy - (b.y + b.height / 2)) < 24;
       });
-      if (crowded) {
+      if (isCrowded) {
         out.add('violations', 'native-target-size', node(e, o, `Touch area ${size}: under 24×24 and too close to another target.`));
         return;
       }

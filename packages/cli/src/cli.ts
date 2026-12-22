@@ -346,7 +346,7 @@ async function capture(staticPath: string, out: string): Promise<void> {
     fail(`No Storybook build at ${staticPath}. Check --build-command and --static-dir.`);
   }
   fs.rmSync(out, { recursive: true, force: true });
-  const ok = await runChild(process.execPath, [
+  const didSucceed = await runChild(process.execPath, [
     path.join(scripts, 'capture' + ext),
     '--static',
     staticPath,
@@ -359,16 +359,16 @@ async function capture(staticPath: string, out: string): Promise<void> {
   if (!fs.existsSync(path.join(out, 'manifest.json'))) {
     fail('Taking screenshots failed (see above).');
   }
-  if (!ok) console.warn('Some stories could not be captured (see above): the report lists them as errors, not as changes.');
+  if (!didSucceed) console.warn('Some stories could not be captured (see above): the report lists them as errors, not as changes.');
 }
 
 // ---- resolve what to compare ----
 const repoRoot = git(['rev-parse', '--show-toplevel']) ?? fail('Run storydiff inside a git repository.');
 if (args['clear-approvals']) {
   const file = approvalsPath(repoRoot);
-  const had = fs.existsSync(file);
+  const didExist = fs.existsSync(file);
   fs.rmSync(file, { force: true });
-  console.log(had ? `Cleared the approvals (${file})` : `No saved approvals (${file})`);
+  console.log(didExist ? `Cleared the approvals (${file})` : `No saved approvals (${file})`);
   process.exit(0);
 }
 const prefix = git(['rev-parse', '--show-prefix']) ?? ''; // cwd relative to the repo root
@@ -486,8 +486,8 @@ if (platform === 'web') {
       return false; // none (a cache from before cache.json, or one that was never finished), or unreadable
     }
   };
-  const cached = sameInputs() && fs.existsSync(path.join(baseDir, 'manifest.json')) && (!args.review || fs.existsSync(baseBuild));
-  if (!args['no-cache'] && cached) {
+  const isCached = sameInputs() && fs.existsSync(path.join(baseDir, 'manifest.json')) && (!args.review || fs.existsSync(baseBuild));
+  if (!args['no-cache'] && isCached) {
     step(`Reusing the cached screenshots of ${shortBase} (--no-cache rebuilds them)`);
   } else {
     // Ctrl+C from here on must not leave the base checkout behind (a full checkout, and an entry in `git worktree list`).
@@ -558,7 +558,7 @@ if (platform === 'web') {
 
   /** The stories captured into `out`, and whether every one of them was (only then may a base be cached). */
   const captureSide = async (dir: string, out: string, what: string): Promise<{ entries: ManifestEntry[]; complete: boolean }> => {
-    const ok = await captureNative({
+    const didSucceed = await captureNative({
       appDir: dir,
       out,
       udid: picked.udid,
@@ -576,9 +576,9 @@ if (platform === 'web') {
     });
     const manifest = path.join(out, 'manifest.json');
     if (!fs.existsSync(manifest)) fail(nativeCaptureFailure(out, what));
-    if (!ok) console.warn('Some stories could not be captured (see above); they are left out of the diff.');
+    if (!didSucceed) console.warn('Some stories could not be captured (see above); they are left out of the diff.');
     const entries = JSON.parse(fs.readFileSync(manifest, 'utf8')) as ManifestEntry[];
-    return { entries, complete: completeCapture({ exitedOk: ok, manifest: entries }) };
+    return { entries, complete: completeCapture({ exitedOk: didSucceed, manifest: entries }) };
   };
 
   try {
@@ -650,7 +650,7 @@ const reviewToken = crypto.randomBytes(24).toString('hex');
 const baseBuild = path.join(baseDir, 'storybook');
 const liveHead = args.review && platform === 'web' ? await startStatic(path.resolve(staticDir)).catch(() => null) : null;
 const liveBase = liveHead && fs.existsSync(baseBuild) ? await startStatic(baseBuild).catch(() => null) : null;
-const built = script('html-report', ['--report', reportJson, '--out', reportHtml], {
+const isReportWritten = script('html-report', ['--report', reportJson, '--out', reportHtml], {
   ...(args.review ? { STORYDIFF_REVIEW_TOKEN: reviewToken } : {}),
   ...(liveHead
     ? { STORYDIFF_LIVE_HEAD: `http://127.0.0.1:${liveHead.port}`, STORYDIFF_LIVE_BASE: liveBase ? `http://127.0.0.1:${liveBase.port}` : '' }
@@ -660,7 +660,7 @@ const built = script('html-report', ['--report', reportJson, '--out', reportHtml
   PR_NUMBER: '',
   HEAD_SHA: '',
 });
-if (!built) fail('Writing the HTML report failed.');
+if (!isReportWritten) fail('Writing the HTML report failed.');
 
 const reportData = JSON.parse(fs.readFileSync(reportJson, 'utf8')) as Report;
 const { totals } = reportData;

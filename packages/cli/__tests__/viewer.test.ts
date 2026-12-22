@@ -1646,11 +1646,11 @@ describe('HTML report viewer', () => {
         assert.equal(await page.locator('.row').count(), 3); // Primary, Card and Switch
         await page.click('#tally button[data-status="removed"]');
         await page.click('#tally button[data-status="removed"]');
-        const same = await page.evaluate(() => {
+        const areSame = await page.evaluate(() => {
           const old = (window as unknown as { __tally: Element[] }).__tally;
           return [...document.querySelectorAll('#tally button')].every((el, n) => el === old[n]) && old.every((el) => el.isConnected);
         });
-        assert.equal(same, true);
+        assert.equal(areSame, true);
         await page.click('#tally button[data-status="changed"]');
         assert.equal(await checked('#tally button[data-status="changed"]'), 'true');
         const during = await widths();

@@ -282,19 +282,19 @@ const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n =
  *  are left out. `shouldNameThemes`: name the themes (the run captured more than one); by default when the captures have several. */
 export function formatResult(r: ReviewResult, shouldNameThemes?: boolean): string {
   const all = [...r.approved, ...r.rejected.map((x) => x.item), ...r.undecided];
-  const named = shouldNameThemes ?? new Set(all.map((i) => i.theme)).size > 1;
+  const areThemesNamed = shouldNameThemes ?? new Set(all.map((i) => i.theme)).size > 1;
   const s = r.stories;
   const sections: string[] = [];
   if (s.rejected.length) {
     const lines = s.rejected.map((story) => {
       // The reason's own line breaks stay lines of their own, each indented under the story.
       const text = (story.reason.trim() || '(no reason given)').split(/\r\n|\r|\n/).map((l) => `      ${printable(l)}`);
-      return `  ✗ ${label(story, named)}\n${text.join('\n')}`;
+      return `  ✗ ${label(story, areThemesNamed)}\n${text.join('\n')}`;
     });
     sections.push(`Rejected:\n${lines.join('\n')}`);
   }
-  if (s.undecided.length) sections.push(`Not reviewed:\n${s.undecided.map((x) => `  ? ${label(x, named)}`).join('\n')}`);
-  if (s.approved.length) sections.push(`Approved:\n${s.approved.map((x) => `  ✓ ${label(x, named)}`).join('\n')}`);
+  if (s.undecided.length) sections.push(`Not reviewed:\n${s.undecided.map((x) => `  ? ${label(x, areThemesNamed)}`).join('\n')}`);
+  if (s.approved.length) sections.push(`Approved:\n${s.approved.map((x) => `  ✓ ${label(x, areThemesNamed)}`).join('\n')}`);
   return sections.join('\n\n');
 }
 
