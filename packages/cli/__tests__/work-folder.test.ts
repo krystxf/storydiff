@@ -115,6 +115,28 @@ describe('two runs at once in one repository', () => {
   });
 });
 
+describe('a place that storydiff cannot use', () => {
+  it('stops the run with one line, before the build', () => {
+    const repo = path.join(tmp, 'unusable');
+    fixtureRepo(repo, repo);
+    fs.writeFileSync(path.join(repo, 'taken'), 'mine');
+    fs.mkdirSync(path.join(repo, 'locked'), { mode: 0o555 });
+    for (const [args, env, message] of [
+      [['--out', 'taken'], {}, /taken is a file, and storydiff needs a folder there/],
+      [['--out', 'taken/deeper'], {}, /storydiff cannot write to .*taken.*Pass another --out folder/],
+      [['--out', 'locked'], {}, /storydiff cannot write to .*EACCES.*Pass another --out folder/],
+      [[], { TMPDIR: path.join(tmp, 'no-such-temp') }, /The temp folder .*no-such-temp does not exist/],
+    ] as const) {
+      const r = script('cli.ts', ['HEAD', '--build-command', 'node build.ts', '--no-open', ...args], repo, env);
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, message);
+      assert.doesNotMatch(r.stderr, /^ {4}at /m);
+      assert.doesNotMatch(r.stdout, /Building Storybook/);
+    }
+    assert.equal(fs.readFileSync(path.join(repo, 'taken'), 'utf8'), 'mine');
+  });
+});
+
 describe('storydiff --out .', () => {
   const repo = path.join(tmp, 'repo');
   before(() => fixtureRepo(repo, repo));

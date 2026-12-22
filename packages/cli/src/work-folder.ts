@@ -55,8 +55,12 @@ export function removeFolder(dir: string): void {
 /** An empty folder at `dir`, marked as storydiff's, in place of the one an earlier run left there. */
 export function resetFolder(dir: string): void {
   removeFolder(dir);
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, MARKER), MARKER_TEXT);
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, MARKER), MARKER_TEXT);
+  } catch (e) {
+    throw new Error(`storydiff cannot write to ${dir}: ${(e as Error).message}. Pass another --out folder.`, { cause: e });
+  }
 }
 
 /**
@@ -97,6 +101,8 @@ function isRunning(pid: number): boolean {
  * removed when the process exits; those of runs that were killed before that are removed here.
  */
 export function makeRunFolder(work: string): string {
+  if (fs.statSync(work, { throwIfNoEntry: false })?.isDirectory() === false)
+    throw new Error(`${work} is a file, and storydiff needs a folder there. Move it away, or pass another --out folder.`);
   const dir = path.join(work, `run-${process.pid}-${crypto.randomBytes(4).toString('hex')}`);
   resetFolder(dir);
   process.once('exit', () => fs.rmSync(dir, { recursive: true, force: true }));

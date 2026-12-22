@@ -387,11 +387,19 @@ const shortBase = baseSha.slice(0, 7);
 
 const lastHead = path.join(work, 'head');
 const outDir = path.join(work, 'out');
+try {
+  fs.accessSync(os.tmpdir(), fs.constants.W_OK);
+} catch {
+  fail(`The temp folder ${os.tmpdir()} does not exist, or cannot be written to. Set TMPDIR to one that can.`);
+}
 // Now, not after the builds: they are checked again just before anything in them is removed.
 for (const dir of [lastHead, outDir]) ownFolder(() => checkFolder(dir));
 // What this run makes goes to a folder of its own, and takes the place of the last run's when it is
 // complete. (A simulator has one run at a time, whose errors name files in head/: that stays in place.)
-const runDir = makeRunFolder(work);
+let runDir = '';
+ownFolder(() => {
+  runDir = makeRunFolder(work);
+});
 const headDir = platform === 'web' ? path.join(runDir, 'head') : lastHead;
 if (detected.note) console.log(`\n${detected.note}`);
 const baseInstall = opt('base-install', '') || null;
