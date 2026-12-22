@@ -1354,6 +1354,45 @@ describe('HTML report viewer', () => {
         assert.equal(kept.at(-1), 'UI/Card');
       });
 
+      it('moves through the tree with the keyboard, with one Tab stop that follows the open story', async () => {
+        await open('#button--primary__dark');
+        const focused = (): Promise<string | null> =>
+          page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.line ?? null);
+        const tabStops = (): Promise<(string | undefined)[]> =>
+          page.locator('[role="tree"] [tabindex="0"]').evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.line));
+        assert.deepEqual(await tabStops(), ['s:button--primary']); // the open story's line
+        await page.locator('[role="tree"] [tabindex="0"]').focus();
+        await page.keyboard.press('ArrowDown'); // the next line, whose story opens
+        assert.equal(await focused(), 's:button--ghost');
+        assert.equal(await text('#story-title'), 'UI / Button › Ghost');
+        assert.deepEqual(await tabStops(), ['s:button--ghost']);
+        await page.keyboard.press('ArrowLeft'); // a story: to its component
+        assert.equal(await focused(), 'g:UI/Button');
+        await page.keyboard.press('ArrowLeft'); // an open component: it closes
+        assert.equal(await heading('UI/Button').getAttribute('aria-expanded'), 'false');
+        await page.keyboard.press('ArrowRight'); // a closed one: it opens
+        assert.equal(await heading('UI/Button').getAttribute('aria-expanded'), 'true');
+        await page.keyboard.press('ArrowRight'); // an open one: to its first line
+        assert.equal(await focused(), 's:button--primary');
+        await page.keyboard.press('Home');
+        assert.equal(await focused(), 'g:UI');
+        await page.keyboard.press('End');
+        assert.equal(await focused(), await page.locator('[role="tree"] [role="treeitem"]').last().getAttribute('data-line'));
+        // K, from the tree (End opened the last story): the focus goes on with the open story.
+        await page.keyboard.press('Home');
+        await page.keyboard.press('k');
+        const current = await page.locator('.row[aria-current="true"]').getAttribute('data-line');
+        assert.equal(await focused(), current);
+        assert.deepEqual(await tabStops(), [current]);
+        // A command that filters out the line with the focus: the focus stays in the tree, on the open story.
+        await page.keyboard.press('ControlOrMeta+k');
+        await page.keyboard.type('added stories');
+        await page.keyboard.press('Enter');
+        assert.equal(await text('#story-title'), 'UI / Tooltip › New <b>&');
+        assert.equal(await focused(), 's:tooltip--new');
+        await page.click('#tally button[data-status="added"]');
+      });
+
       it('opens a collapsed section when stepping into it', async () => {
         await open('#button--primary__dark');
         await heading('UI/Card').click();
