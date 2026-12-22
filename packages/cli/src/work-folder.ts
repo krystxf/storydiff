@@ -55,8 +55,9 @@ export function removeFolder(dir: string): void {
 
 /** An empty folder at `dir`, marked as storydiff's, in place of the one an earlier run left there. */
 export function resetFolder(dir: string): void {
-  removeFolder(dir);
+  checkFolder(dir);
   try {
+    fs.rmSync(dir, { recursive: true, force: true });
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, MARKER), MARKER_TEXT);
   } catch (e) {
