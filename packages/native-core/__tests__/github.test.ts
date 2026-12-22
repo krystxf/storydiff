@@ -108,6 +108,30 @@ describe('evaluate.ts against the API', () => {
     assert.equal(gh.statuses.at(-1)!.state, 'success');
   });
 
+  it('fails on a story that could not be captured, and an approval written meanwhile does not cover it', async () => {
+    const primary = item({});
+    const secondary = item({ name: 'Secondary', key: 'ios__ui-button--secondary__light', look: LOOK_B });
+    const { id, title, name, platform, theme, key } = primary;
+    const last = () => [gh.statuses.at(-1)!.state, gh.statuses.at(-1)!.description];
+    await evaluate(reportOf([primary]));
+
+    // Primary fails: whoever approves the component now sees only Secondary.
+    for (const side of ['head', 'base', 'both'] as const) {
+      const failing = { ...reportOf([secondary]), errors: [{ id, title, name, platform, theme, key, side, error: 'crashed' }] };
+      await evaluate(failing);
+      assert.deepEqual(last(), ['failure', '1 screenshot(s) could not be taken, 1 visual change(s) need approval'], side);
+      const approval = gh.comment('maintainer', 'approve changes UI/Button');
+      await evaluate(failing);
+      assert.deepEqual(last(), ['failure', '1 screenshot(s) could not be taken'], side);
+      if (side !== 'both') gh.comments = gh.comments.filter((c) => c !== approval);
+    }
+
+    // Primary is back with the look of the first report, which that approval did not see.
+    await evaluate(reportOf([primary, secondary]));
+    assert.deepEqual(last(), ['failure', '1 visual change(s) need approval']);
+    assert.match(gh.bodiesBy()[0], /UI\/Button › Primary .*its approval is older than these screenshots/);
+  });
+
   it('leaves a report comment that has not changed as it is', async () => {
     const report = reportOf([item({})]);
     await evaluate(report); // writes the comment, with the new look's time still to come

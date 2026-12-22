@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 
+import { safeId as nativeSafeId, storyKey as nativeStoryKey } from '../../native-core/scripts/story-key.ts';
 import { readJson, readPng, safeId, storyKey, type ManifestEntry, type Report } from '../src/lib.ts';
 import { buildStorybook, ok, script, tempDir, type FixtureStory } from './helpers.ts';
 
@@ -27,6 +28,34 @@ describe('story ids that are not filename-safe', () => {
     assert.notEqual(safeId('ボタン--primary'), safeId('カード--primary'));
     assert.equal(safeId('ボタン--primary'), safeId('ボタン--primary'));
     assert.match(safeId('ボタン--primary'), /^-----primary_[0-9a-f]{8}$/);
+  });
+
+  it('names them the same in native-core, which has its own copy of safeId()', () => {
+    // The React Native capture and the native diff name files with the copy, the CLI's diff with this one.
+    const ids = [
+      'button--primary',
+      'Button--Primary',
+      'BUTTON--primary',
+      'v1.0_beta--a-b',
+      'ボタン--primary',
+      'カード--primary',
+      '按钮--默认',
+      '🙂--primary',
+      '👩‍👩‍👧--family',
+      'é--composed',
+      'e\u0301--decomposed',
+      'ui/button--primary',
+      '../up--one',
+      'with space--a b',
+      `${'long-'.repeat(60)}--name`,
+      `${'ボ'.repeat(300)}--name`,
+      '',
+    ];
+    for (const id of ids) {
+      assert.equal(nativeSafeId(id), safeId(id), id);
+      for (const theme of ['light', 'dark']) assert.equal(nativeStoryKey('ios', id, theme), `ios__${storyKey(id, theme)}`, id);
+    }
+    assert.equal(new Set(ids.map(nativeSafeId)).size, ids.length, 'and no two share a name');
   });
 
   it('captures each into a file of its own, and reports each under a key of its own', () => {
