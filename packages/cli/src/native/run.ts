@@ -22,6 +22,26 @@ export function nativeA11yNote(out: string, turnedOff: boolean): string | undefi
   }
 }
 
+/** Where the capture script saves the screen when the app did not render the stories (STUCK_SCREEN_FILE in native-core's same-screen.ts). */
+const STUCK_SCREEN_FILE = 'stuck-screen.png';
+
+/** Why a capture into `out` left no manifest.json, in words for the CLI's error. */
+export function nativeCaptureFailure(out: string, what: string): string {
+  const log = path.join(out, 'metro.log');
+  const stuck = path.join(out, STUCK_SCREEN_FILE);
+  if (!fs.existsSync(stuck)) return `Capturing ${what} on the simulator failed (see above). Metro's output is in ${log}`;
+  return (
+    `The app did not render the stories of ${what}: the simulator showed the same screen from story to story (see above; ` +
+    `the screen is saved as ${stuck}). This is not a visual change, so there is no report. Run storydiff again; if it ` +
+    `happens again, look for the app's error in ${log}`
+  );
+}
+
+/** Whether a capture may be kept as the cached base: the capture process succeeded and no story failed. */
+export function completeCapture(capture: { exitedOk: boolean; manifest: readonly { file: string | null }[] }): boolean {
+  return capture.exitedOk && capture.manifest.every((m) => m.file);
+}
+
 export type NativeOptions = {
   device?: string;
   os?: string;
@@ -126,12 +146,13 @@ export async function captureNative(run: CaptureRun): Promise<boolean> {
     {
       cwd: run.appDir,
       stdio: run.stdio,
+      // A process group of its own: the terminal's Ctrl+C reaches only storydiff, which stops the
+      // capture (onChild), once, and the capture then stops Metro and the app.
+      detached: true,
       env: {
         ...run.env,
         STORYDIFF_START_COMMAND: options.startCommand,
         STORYDIFF_APP_URL: 'exp://127.0.0.1:{port}',
-        // The screen's round corners and Dynamic Island in every screenshot: the island otherwise appears in some.
-        STORYDIFF_SCREENSHOT_MASK: 'black',
         STORYDIFF_WS_PORT: String(wsPort),
         STORYDIFF_SCREEN_SCALE: String(run.scale),
         STORYDIFF_A11Y: String(run.a11y),

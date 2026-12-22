@@ -14,7 +14,15 @@ import { chromium } from 'playwright';
 import crypto from 'node:crypto';
 import { linkDependencies, minDiffPixelsOf, readJson, safe, themesProblem, thresholdOf, type ManifestEntry, type Report } from './lib.ts';
 import { choosePlatform, type Detected } from './native/platform.ts';
-import { captureNative, nativeA11yNote, nativeOptions, NATIVE_THRESHOLD, type NativeOptions } from './native/run.ts';
+import {
+  captureNative,
+  completeCapture,
+  nativeA11yNote,
+  nativeCaptureFailure,
+  nativeOptions,
+  NATIVE_THRESHOLD,
+  type NativeOptions,
+} from './native/run.ts';
 import { loadSimulators } from './native/shared.ts';
 import {
   deviceScale,
@@ -547,7 +555,8 @@ if (platform === 'web') {
   const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
   for (const sig of signals) process.on(sig, interrupted);
 
-  const captureSide = async (dir: string, out: string, what: string): Promise<ManifestEntry[]> => {
+  /** The stories captured into `out`, and whether every one of them was (only then may a base be cached). */
+  const captureSide = async (dir: string, out: string, what: string): Promise<{ entries: ManifestEntry[]; complete: boolean }> => {
     const ok = await captureNative({
       appDir: dir,
       out,
@@ -557,7 +566,7 @@ if (platform === 'web') {
       options: native,
       env,
       a11y: !args['no-a11y'],
-      // The capture process must not get the terminal's Ctrl+C itself: it is stopped from here.
+      // The capture process does not get the terminal's Ctrl+C (it runs detached): it is stopped from here.
       stdio: ['ignore', args.json ? 2 : 'inherit', args.json ? 2 : 'inherit'],
       onChild: (c) => {
         child = c;
@@ -565,11 +574,10 @@ if (platform === 'web') {
       cleanups,
     });
     const manifest = path.join(out, 'manifest.json');
-    if (!fs.existsSync(manifest)) {
-      fail(`Capturing ${what} on the simulator failed (see above). Metro's output is in ${path.join(out, 'metro.log')}`);
-    }
+    if (!fs.existsSync(manifest)) fail(nativeCaptureFailure(out, what));
     if (!ok) console.warn('Some stories could not be captured (see above); they are left out of the diff.');
-    return JSON.parse(fs.readFileSync(manifest, 'utf8')) as ManifestEntry[];
+    const entries = JSON.parse(fs.readFileSync(manifest, 'utf8')) as ManifestEntry[];
+    return { entries, complete: completeCapture({ exitedOk: ok, manifest: entries }) };
   };
 
   try {
@@ -583,7 +591,7 @@ if (platform === 'web') {
 
     // ---- head: the working tree as it is, uncommitted changes included ----
     step(`Taking screenshots of your working tree on ${picked.name} (Metro bundles the stories first: about a minute)`);
-    const head = await captureSide(appDir, headDir, 'your working tree');
+    const head = (await captureSide(appDir, headDir, 'your working tree')).entries;
     if (!head.length) {
       fail(`Storybook listed no stories. Check the stories globs in ${native.configPath}/main.ts and --ignore-story-names.`);
     }
@@ -596,13 +604,20 @@ if (platform === 'web') {
         step(`Taking screenshots of ${shortBase} on ${picked.name}`);
         const tmp = `${baseDir}.partial`; // a capture that was interrupted must not look like a cache
         const base = await captureSide(treeCwd, tmp, shortBase);
-        if (!base.length && fs.existsSync(path.join(treeCwd, native.configPath))) {
+        if (!base.entries.length && fs.existsSync(path.join(treeCwd, native.configPath))) {
           console.warn(
             `! ${shortBase} listed no stories: every story will show as added. If its dependencies differ, pass --base-install "<install command>".`,
           );
         }
-        fs.rmSync(baseDir, { recursive: true, force: true });
-        fs.renameSync(tmp, baseDir);
+        if (base.complete) {
+          fs.rmSync(baseDir, { recursive: true, force: true });
+          fs.renameSync(tmp, baseDir);
+        } else {
+          // A later run would show the missing stories as added: compare with this capture once, then drop it.
+          console.warn(`! Not all of ${shortBase} was captured: its screenshots are used for this run only, not cached.`);
+          baseDir = tmp;
+          process.once('exit', () => fs.rmSync(tmp, { recursive: true, force: true }));
+        }
       });
     }
   } finally {

@@ -7,7 +7,7 @@
 //                         (default: npx expo start --<platform> --localhost --no-dev --minify)
 //      STORYDIFF_WS_PORT        Storybook channel server port (default 7007); Metro gets a free port
 //                         through RCT_METRO_PORT
-//      STORYDIFF_SCREENSHOT_MASK  iOS: `simctl io screenshot --mask` (ignored, alpha or black; default: simctl's)
+//      STORYDIFF_SCREENSHOT_MASK  iOS: `simctl io screenshot --mask` (ignored, alpha or black; default: black)
 //      STORYDIFF_A11Y           false: skip the accessibility checks (see storyA11y)
 //      STORYDIFF_SCREEN_SCALE   screenshot pixels per point, for the accessibility checks (default:
 //                         the screenshot's width over the app's root view, as the app reports it)
@@ -16,6 +16,10 @@
 //                         for a start command that does not open it (the storydiff CLI: Expo CLI
 //                         would pick the simulator itself)
 //      STORYDIFF_IGNORE_STORY_NAMES
+//      STORYDIFF_SAME_SCREEN_CHECK  false: never stop a capture whose stories all look the same
+//                         (see "The app stopped rendering" below)
+//      STORYDIFF_CHANGE_TIMEOUT_MS  how long to wait for the screen to move off the previous story
+//                         (default 6000; the tests shorten it)
 //
 // The start command runs with STORYBOOK_ENABLED=true (Metro swaps the app entry for Storybook),
 // STORYBOOK_DISABLE_UI=true (the story renders alone, without the on-device sidebar) and the
@@ -23,10 +27,17 @@
 // lists stories (GET /index.json) and switches them (POST /select-story-sync/:id, answered once
 // the story rendered). Each "theme" is the device appearance (light/dark).
 //
+// The app stopped rendering: the channel server answers for a story once Storybook's preview took
+// it, also when the screen shows Expo Go's error page instead. So when several stories in a row get
+// the same screenshot, the app is asked for another story (see native-core's same-screen.ts); if
+// the screen does not move for it either, the app is reopened and those stories are captured
+// again, and the second time the capture fails, with the screen in <out>/stuck-screen.png.
+//
 // Writes <out>/<storyId>__<theme>.png, <out>/manifest.json (with each story's accessibility
 // results), <out>/a11y.json (whether the checks ran, and why not), <out>/metro.log (plus
 // <out>/failure.png, the device screen, and any Expo Go crash logs as <out>/crash-*, when the
-// capture fails).
+// capture fails). A failed capture writes no manifest.json.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -49,6 +60,13 @@ import {
 import { nativeA11yRun } from '../../../packages/cli/src/native-a11y/story.ts';
 import { parseThemes, THEMES } from '../../../packages/native-core/scripts/capture-common.ts';
 import { adbExecutable } from '../../../packages/native-core/scripts/android.ts';
+import {
+  appearanceUnchanged,
+  sameScreenCheck,
+  storyList,
+  stuckScreenMessage,
+  STUCK_SCREEN_FILE,
+} from '../../../packages/native-core/scripts/same-screen.ts';
 
 const run = promisify(execFile);
 /** Reopen the app when no story rendered this long after the start command opened it. */
@@ -56,11 +74,16 @@ const RELAUNCH_AFTER_MS = 180_000;
 const MAX_RELAUNCHES = 3;
 /** Reopens per pass after the app stopped answering mid-capture (e.g. Expo Go crashed). */
 const MAX_RECOVERIES = 3;
+/**
+ * Stop the pass after this many stories in a row did not render with no reopen left: each would
+ * still take about 19 s of retries, and the app is gone.
+ */
+const MAX_LOST_IN_A_ROW = 2;
 /** A slow simulator can time out opening the app; then try again this soon. */
 const REOPEN_RETRY_MS = 30_000;
 const startedAt = Date.now();
 /** How long to wait for the screen to move off the previous story (two stories may look alike). */
-const CHANGE_TIMEOUT_MS = 6000;
+const CHANGE_TIMEOUT_MS = Number(process.env.STORYDIFF_CHANGE_TIMEOUT_MS) || 6000;
 
 const args = parseArgs(process.argv.slice(2));
 const platform = args.platform;
@@ -70,12 +93,18 @@ const outDir = typeof args.out === 'string' ? args.out : '';
 const appDir = String(args['app-dir'] ?? '.');
 const configPath = String(args['config-path'] ?? '.rnstorybook');
 const wsPort = parseInt(process.env.STORYDIFF_WS_PORT || '7007', 10);
-const readyTimeoutMs = parseInt(process.env.STORYDIFF_READY_TIMEOUT || '600', 10) * 1000;
+const readyTimeout = process.env.STORYDIFF_READY_TIMEOUT?.trim() || '600';
+const readyTimeoutMs = Number(readyTimeout) * 1000;
 
 if (!isPlatform(platform) || !deviceId || !outDir) {
   console.error(
     'Usage: capture.ts --platform ios|android --device-id <udid|serial> --out <dir> [--themes light,dark] [--app-dir .] [--config-path .rnstorybook]',
   );
+  process.exit(1);
+}
+// parseInt read "10m" as 10 s, and a word as NaN: no timeout at all.
+if (!/^\d+$/.test(readyTimeout) || !readyTimeoutMs) {
+  console.error(`STORYDIFF_READY_TIMEOUT (the ready-timeout input) must be a number of seconds, like 600, not "${readyTimeout}".`);
   process.exit(1);
 }
 let themes: string[];
@@ -108,7 +137,7 @@ function iosDriver(udid: string): Driver {
   const shotFile = path.join(outDir, '.screen.png');
   // "black" paints the screen's mask (round corners, the Dynamic Island) into every screenshot. Without
   // it the island shows up in one now and then, when the system happens to draw it.
-  const screenshotMask = process.env.STORYDIFF_SCREENSHOT_MASK ? [`--mask=${process.env.STORYDIFF_SCREENSHOT_MASK}`] : [];
+  const screenshotMask = [`--mask=${process.env.STORYDIFF_SCREENSHOT_MASK || 'black'}`];
   return {
     async prepare() {},
     async resetApp() {
@@ -219,6 +248,9 @@ function androidDriver(serial: string): Driver {
 
 ensureDir(outDir);
 const manifestPath = path.join(outDir, 'manifest.json');
+const stuckScreenFile = path.join(outDir, STUCK_SCREEN_FILE);
+// Nothing from an earlier run into this folder may pass for this run's result.
+for (const file of [manifestPath, stuckScreenFile]) fs.rmSync(file, { force: true });
 
 // The base commit may predate Storybook: every head story then reports as added.
 if (!fs.existsSync(path.join(appDir, configPath))) {
@@ -380,6 +412,19 @@ async function storyScreenshot(previous: Buffer | null): Promise<Buffer> {
   return frame;
 }
 
+/**
+ * Whether the app still renders: select `story` and wait for the screen to move off `frame`.
+ * Resolves to the new screen, or null when it stayed on `frame` (or the story did not render).
+ */
+async function screenMoves(story: Story, frame: Buffer): Promise<Buffer | null> {
+  if (!(await selectStory(story.id, 15))) return null;
+  const png = await storyScreenshot(frame);
+  return png.equals(frame) ? null : png;
+}
+
+/** A short key of a screenshot: equal for byte-identical ones. */
+const frameKey = (png: Buffer): string => crypto.createHash('sha1').update(png).digest('hex');
+
 /** What an accessibility check of the story on screen has to work with. */
 type StoryOnScreen = {
   story: Story;
@@ -415,9 +460,16 @@ async function cleanUp(): Promise<void> {
   await device.stopApp();
   if (THEMES.has(initialAppearance)) await device.setAppearance(initialAppearance).catch(() => {});
 }
-// Metro runs in a process group of its own: a Ctrl+C in the terminal would leave it running.
+// Metro runs in a process group of its own: a Ctrl+C in the terminal would leave it running. A
+// second signal while cleaning up (an impatient Ctrl+C, or the terminal's and the CLI's at once)
+// must not cut the cleanup short.
+let isStopping = false;
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
-  process.once(signal, () => void cleanUp().finally(() => process.exit(130)));
+  process.on(signal, () => {
+    if (isStopping) return;
+    isStopping = true;
+    void cleanUp().finally(() => process.exit(130));
+  });
 }
 
 try {
@@ -494,6 +546,15 @@ try {
       return true;
     };
 
+    const shouldCheckSameScreen = process.env.STORYDIFF_SAME_SCREEN_CHECK !== 'false';
+    /** Whether the app was reopened because it stopped rendering: the second time, the capture fails. */
+    let wasReopenedWhenStuck = false;
+    /** Each theme's screenshots (frameKey) by story id, to tell whether switching the appearance changed anything. */
+    const framesByTheme = new Map<string, Map<string, string>>();
+
+    /** Stories in a row that did not render once the app could not be reopened any more. */
+    let lostInARow = 0;
+
     for (const theme of themes) {
       await device.setAppearance(theme);
       // Some apps restart their activity on a dark-mode switch; wait until stories render again.
@@ -502,25 +563,93 @@ try {
         if (!(await recover(`no story rendered after switching to ${theme}`, theme))) throw e;
       });
       let previous: Buffer | null = null; // the first story is already on screen (appReady)
-      for (const story of stories) {
+      /** One frameKey per story of this pass so far (null: the story failed), for sameScreenCheck. */
+      const frames: (string | null)[] = [];
+      /** Runs of alike stories (by their first story) that were found not to be a stuck app. */
+      const alike = new Set<number>();
+      const themeFrames = new Map<string, string>();
+      framesByTheme.set(theme, themeFrames);
+      for (let i = 0; i < stories.length; i++) {
+        const story = stories[i];
         const entry = { id: story.id, title: story.title, name: story.name, platform: platform, theme };
         const file = `${safe(story.id)}__${theme}.png`;
+        let frame: string | null = null;
         try {
           let rendered = await selectStory(story.id, 15);
-          if (!rendered && (await recover(`${story.id} did not render`, theme))) {
-            previous = null; // the screen now shows the first story, not the previous capture
-            rendered = await selectStory(story.id, 15);
+          if (!rendered) {
+            if (await recover(`${story.id} did not render`, theme)) {
+              previous = null; // the screen now shows the first story, not the previous capture
+              rendered = await selectStory(story.id, 15);
+            } else {
+              lostInARow++;
+            }
           }
           if (!rendered) throw new Error('story did not render');
+          lostInARow = 0;
           const png = await storyScreenshot(previous);
           fs.writeFileSync(path.join(outDir, file), png);
           previous = png;
+          frame = frameKey(png);
+          themeFrames.set(story.id, frame);
           const results = await storyA11y({ story, theme, file });
           manifest.push({ ...entry, file, ...(results && { a11y: results }) });
         } catch (e) {
           console.error(`  ✗ ${story.id} [${platform}, ${theme}]: ${(e as Error).message}`);
           manifest.push({ ...entry, file: null, error: (e as Error).message });
         }
+        if (lostInARow >= MAX_LOST_IN_A_ROW) {
+          throw new Error(
+            `${lostInARow} stories in a row did not render, and the app was reopened ${MAX_RECOVERIES} times already: ` +
+              `stopping instead of trying each of the stories left. Look for the app's error in ${logFile}.`,
+          );
+        }
+        frames[i] = frame;
+
+        if (!shouldCheckSameScreen || !previous) continue;
+        const check = sameScreenCheck(frames, stories, alike);
+        if (check.kind === 'ok') continue;
+        const run = stories.slice(check.start, check.start + check.count);
+        if (check.kind === 'alike') {
+          console.warn(
+            `  ! all ${check.count} stories look the same in ${theme}: too few to tell whether the app rendered them. Look at ${path.join(outDir, file)}.`,
+          );
+          alike.add(check.start);
+          continue;
+        }
+        const probe = stories[check.probe];
+        console.warn(`  ! ${check.count} stories in a row look the same (${storyList(run)}); does the screen change for ${probe.id}?`);
+        const moved = await screenMoves(probe, previous);
+        if (moved) {
+          console.warn('    it does: they look alike');
+          previous = moved;
+          alike.add(check.start);
+          continue;
+        }
+        if (!wasReopenedWhenStuck && (await recover('it does not: the app stopped rendering stories', theme))) {
+          wasReopenedWhenStuck = true;
+          // Those stories were not rendered: take them again.
+          console.warn(`  ! capturing ${storyList(run)} again`);
+          manifest.splice(manifest.length - check.count);
+          for (const s of run) themeFrames.delete(s.id);
+          frames.length = check.start;
+          previous = null; // the screen now shows the first story
+          i = check.start - 1;
+          continue;
+        }
+        fs.writeFileSync(stuckScreenFile, previous);
+        throw new Error(
+          stuckScreenMessage({ stories: run, platform, theme, reopened: wasReopenedWhenStuck, screenFile: stuckScreenFile, logFile }),
+        );
+      }
+    }
+
+    // An appearance switch that did not apply looks like a theme-independent app: warn, never fail.
+    for (const theme of themes.slice(1)) {
+      if (appearanceUnchanged(framesByTheme.get(themes[0])!, framesByTheme.get(theme)!)) {
+        console.warn(
+          `  ! every ${theme} screenshot is identical to its ${themes[0]} one: the appearance switch did not reach the app, ` +
+            `or the app ignores the device appearance (e.g. "userInterfaceStyle": "${themes[0]}" in app.json).`,
+        );
       }
     }
   }

@@ -192,8 +192,18 @@ the comment has no accessibility line, and the capture log says why.
 
 - **iOS runner:** `macos-15-intel` is used because hosted arm64 macOS runners often go unassigned for lack of capacity. Expo Go's simulator build is universal. Booting the simulator there can take about 10 minutes, so keep `timeout-minutes` generous.
 - **Expo Go on Android** relaunches its cached production bundle. Each pass clears Expo Go's data, so the base pass really runs the base code.
-- **Recovery:** Expo Go can fail to load the bundle or crash mid-capture. If no story renders within 180 s of opening, the app is reopened (at most 3 times). If a story stops rendering mid-capture, the app is reopened and that story retried (at most 3 times per pass). Every launch, including a reopen, happens in the first theme, so screenshots don't depend on whether a reopen happened. A failed capture uploads Metro logs, a screenshot of the device and Expo Go's crash logs.
+- **Recovery:** Expo Go can fail to load the bundle or crash mid-capture. If no story renders within 180 s of opening, the app is reopened (at most 3 times). If a story stops rendering mid-capture, the app is reopened and that story retried (at most 3 times per pass). Once those reopens are used up, the pass stops when 2 stories in a row don't render, instead of retrying each remaining story for about 20 s. Every launch, including a reopen, happens in the first theme, so screenshots don't depend on whether a reopen happened. A failed capture uploads Metro logs, a screenshot of the device and Expo Go's crash logs.
 - **Fork PRs** normally lack the secret and write permissions that publishing needs.
+
+### If the app crashes during capture
+
+The channel server answers "rendered" for a story as soon as Storybook in the app takes it, also when the screen shows Expo Go's "Something went wrong" page instead. So the capture also watches the screenshots. When 3 stories in a row get identical screenshots, it selects a story that looked different before them (or, at the start of a pass, a later story of another component) and checks that the screen changes. If it does, the stories just look alike. If it doesn't, the app has stopped rendering: it is reopened once and the stories since the last good one are captured again. If the screen is stuck a second time, the capture fails instead of reporting every story as changed:
+
+- the job fails, and the `storydiff-rn` status says that the app did not render the stories, which is not a visual change
+- the screen it was stuck on is saved as `stuck-screen.png`, in the `storydiff-rn-logs-…` artifact next to `metro.log`
+- no screenshots are uploaded, so no report or comment is made from them
+
+Re-run the job: a crash on a cold emulator is usually a one-off. If it happens again, the app's error is in `metro.log`. A Storybook of at most 3 stories that all look the same only gets a warning, since there's nothing else to compare. To turn the check off, set `STORYDIFF_SAME_SCREEN_CHECK: 'false'` in the capture job's `env`. The capture also warns when switching to dark mode changed no screenshot at all: either the switch didn't reach the app, or the app ignores the device appearance.
 
 ## Demo
 
