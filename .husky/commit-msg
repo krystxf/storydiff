@@ -1,2 +1,4 @@
+#!/usr/bin/env sh
 # Conventional commit format (.commitlintrc).
+. "$(dirname "$0")/common.sh"
 pnpm exec commitlint --edit "$1"

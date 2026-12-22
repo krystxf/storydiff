@@ -12,8 +12,10 @@ type Props = {
   type?: 'website' | 'article';
   /** Structured data (schema.org) describing the page, for search engines. */
   schema?: Record<string, unknown>;
+  /** Whether search engines should list the page: not the 404 page. */
+  isIndexed?: boolean;
 };
-const { title, description, type = 'website', schema } = Astro.props;
+const { title, description, type = 'website', schema, isIndexed = true } = Astro.props;
 // NOTE: on <body>, bg-fixed keeps the glow of grain.css still while the page scrolls, and
 // --grain-layer puts the grain over the page and under the sample report (z-11).
 ---
@@ -21,7 +23,7 @@ const { title, description, type = 'website', schema } = Astro.props;
 <!doctype html>
 <html lang="en" style={shapeVariables} class="motion-safe:scroll-smooth">
   <head>
-    <SeoHead title={title} description={description} type={type} schema={schema} />
+    <SeoHead title={title} description={description} type={type} schema={schema} isIndexed={isIndexed} />
   </head>
   <body class="bg-fixed px-4 text-body text-on-surface antialiased max-sm:text-body-narrow [--grain-layer:10]">
     <div class="mx-auto max-w-page">

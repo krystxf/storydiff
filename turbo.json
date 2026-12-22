@@ -57,6 +57,11 @@
       ],
       "outputs": ["dist/**"]
     },
+    "@storydiff/github-pages#build": {
+      "dependsOn": ["demo"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/README.md", "$TURBO_ROOT$/actions/*/README.md", "$TURBO_ROOT$/packages/ui/**"],
+      "outputs": ["dist/**", ".astro/**"]
+    },
     "demo": {
       "dependsOn": ["@storydiff/viewer#build"],
       "inputs": [

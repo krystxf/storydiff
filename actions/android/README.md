@@ -2,7 +2,7 @@
 
 Visual regression for **Jetpack Compose** on an Android emulator. You describe your composables as stories in Kotlin. An instrumented test renders every story in light and dark mode, for the PR and for its base commit, on the same emulator. The result is a **single, auto-updating PR comment** with before/after/diff images, and changed stories block the `storydiff-android` status until someone approves them. No external services; works in private repos.
 
-This folder holds both halves: the Kotlin libraries (stories, the capture and an in-app story browser), built by [JitPack](https://jitpack.io) from this repository's tags, and the GitHub Action that runs them, `krystxf/storydiff/actions/android`.
+This folder holds both halves: the Kotlin libraries (stories, the capture and an in-app story browser), built by [JitPack](https://jitpack.io) from this repository's tags, and the GitHub Action that runs them, `krystxf/storydiff/android@v2`.
 
 It is the Compose member of the storydiff family. The [web action](../../README.md) does the same for web Storybook, [`actions/ios`](../ios) for SwiftUI and [`actions/react-native`](../react-native) for React Native Storybook. They all use the same comment, approval syntax and diffing, and can run in one repo because each reports under its own name (`storydiff`, `storydiff-ios`, `storydiff-android`, `storydiff-rn`).
 
@@ -93,11 +93,7 @@ It is the Compose member of the storydiff family. The [web action](../../README.
      issue_comment:
        types: [created, edited, deleted]
 
-   permissions:
-     contents: read        # check out the PR and its base commit
-     actions: read         # read reports back for approval checks
-     pull-requests: write  # upsert the sticky comment
-     statuses: write       # set the storydiff-android status
+   permissions: {} # none by default: each job lists what it needs
 
    concurrency:
      group: storydiff-android-${{ github.event.pull_request.number || github.event.issue.number }}
@@ -109,10 +105,14 @@ It is the Compose member of the storydiff family. The [web action](../../README.
        if: github.event_name == 'pull_request'
        runs-on: ubuntu-latest
        timeout-minutes: 60
+       permissions:
+         contents: read  # check out the PR and its base commit
+         statuses: write # show progress in the storydiff-android status
        steps:
          - uses: actions/checkout@v4
            with:
              fetch-depth: 0 # needed to capture the base commit
+             persist-credentials: false # nothing pushes: keep the token out of .git/config
          - uses: actions/setup-java@v4
            with:
              distribution: temurin
@@ -121,31 +121,39 @@ It is the Compose member of the storydiff family. The [web action](../../README.
          - uses: actions/setup-node@v4
            with:
              node-version: 24
-         - uses: krystxf/storydiff/actions/android@v3
+         - uses: krystxf/storydiff/android@v2
            with:
              mode: capture
              module: app
              test: com.example.StorydiffTest
 
-     # The comment and status. Approval comments only re-run this job.
+     # The comment and status. Approval comments, and edits that take one out, only re-run this job.
      report:
        needs: capture
        if: >
          !cancelled() && (
            (github.event_name == 'pull_request' && needs.capture.result == 'success') ||
            (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
-            github.event.comment.user.type != 'Bot' && contains(github.event.comment.body, 'approve changes'))
+            github.event.comment.user.type != 'Bot' &&
+            (contains(github.event.comment.body, 'approve changes') ||
+             contains(github.event.changes.body.from, 'approve changes')))
          )
        runs-on: ubuntu-latest
+       permissions:
+         actions: read        # read reports back for approval checks
+         pull-requests: write # upsert the sticky comment
+         statuses: write      # set the storydiff-android status
        steps:
          - uses: actions/setup-node@v4
            with:
              node-version: 24
-         - uses: krystxf/storydiff/actions/android@v3
+         - uses: krystxf/storydiff/android@v2
            with:
              mode: report
              attachment-token: ${{ secrets.STORYDIFF_ATTACHMENT_TOKEN }}
    ```
+
+   > **On main, coming in v3.** The action moves to `krystxf/storydiff/actions/android`. To try `main`, use `krystxf/storydiff/actions/android@main` in both jobs, pinned to a commit SHA rather than `@main` in a workflow you rely on: `main` changes with every merge. See [Upgrading](../../README.md#upgrading).
 
 7. Keep the workflow on the default branch, because GitHub runs `issue_comment` workflows from there.
 8. Optionally, require the **`storydiff-android`** status in branch protection.
@@ -175,11 +183,16 @@ It is the Compose member of the storydiff family. The [web action](../../README.
 
 ## Approving changes
 
-Repository owners, members and collaborators can comment, one line per item:
+Repository owners, members and collaborators can comment, one line per item. To approve every story of a component, give its title:
 
 ```text
-approve changes Components/HintRow            # every story of the component
-approve changes Components/HintRow › Default  # a single story
+approve changes Components/HintRow
+```
+
+To approve one story, give its title and name, with `›` (or `>`) between them:
+
+```text
+approve changes Components/HintRow › Default
 ```
 
 An approval covers both themes. Deleting the comment, or editing the line out, revokes the approval. Added and removed stories never block.

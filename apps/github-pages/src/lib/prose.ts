@@ -15,12 +15,16 @@ const elementClasses: Readonly<Record<string, string>> = {
   blockquote: 'rounded-lg bg-tertiary-container px-5 py-4 text-on-tertiary-container',
   table: 'block max-w-full overflow-x-auto border-separate border-spacing-0 text-card',
   th: 'bg-surface-high px-4 py-2.5 text-left align-top font-semibold whitespace-nowrap first:rounded-s-[14px] last:rounded-e-[14px]',
-  td: 'border-b border-outline-variant px-4 py-2.5 text-left align-top',
+  // NOTE: wrap-normal undoes the article's wrap-anywhere: a narrow table scrolls instead of breaking
+  // words. The last column, a description in every README table, keeps a readable width.
+  td: 'border-b border-outline-variant px-4 py-2.5 text-left align-top wrap-normal last:min-w-[min(20rem,80vw)]',
   kbd: 'rounded-xs bg-surface-highest px-1.75 py-0.5 text-[0.82em] font-medium',
   img: 'rounded-md',
 };
 /** Code in a code block is the block's text. */
 const CODE_IN_PRE_CLASSES = '';
+/** Code in a table is a flag, an input or a value: it stays on one line, and the table scrolls. */
+const CODE_IN_TABLE_CLASSES = `${elementClasses.code} whitespace-nowrap`;
 /** Code in a quote sits on the quote's color. */
 const CODE_IN_QUOTE_CLASSES = 'rounded-xs bg-quote-code px-1.5 py-0.5 text-[0.86em]';
 
@@ -46,6 +50,7 @@ const getElementClasses = (tag: string, ancestors: readonly string[]): string | 
   if (tag !== 'code') return elementClasses[tag];
   if (ancestors.includes('pre')) return CODE_IN_PRE_CLASSES;
   if (ancestors.includes('blockquote')) return CODE_IN_QUOTE_CLASSES;
+  if (ancestors.includes('td') || ancestors.includes('th')) return CODE_IN_TABLE_CLASSES;
   return elementClasses.code;
 };
 

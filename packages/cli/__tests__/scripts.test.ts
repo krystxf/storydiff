@@ -3,7 +3,8 @@
 // comment and status (dry run) and the cleanup of upload comments. The results are compared
 // with exact expected values. The report in a browser is viewer.test.ts.
 //
-//   npm test        (needs Chromium: npx playwright install chromium)
+//   pnpm --filter storydiff-cli test
+//   (needs Chromium: cd packages/cli && pnpm exec playwright install chromium)
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
