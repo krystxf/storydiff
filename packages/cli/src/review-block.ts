@@ -90,6 +90,20 @@ export function write({ commit, stories }: ReviewBlock): string {
   return [...lines, FENCE].join('\n');
 }
 
+/**
+ * Where HTML starts in a line without ending there, and what ends it: Markdown sees no fence in between, and in a comment
+ * nobody sees one. Wider than CommonMark, so that a block is rather refused than hidden: a comment can
+ * start anywhere in a line, and any tag at the start of one runs to the next empty line.
+ */
+const HTML: [start: RegExp, end: RegExp][] = [
+  [/<!--(?!.*-->)/s, /-->/],
+  [/^ {0,3}<(?:pre|script|style|textarea)(?=[\s>]|$)(?!.*<\/(?:pre|script|style|textarea)>)/is, /<\/(?:pre|script|style|textarea)>/i],
+  [/^ {0,3}<\?(?!.*\?>)/s, /\?>/],
+  [/^ {0,3}<!\[CDATA\[(?!.*\]\]>)/s, /\]\]>/],
+  [/^ {0,3}<![a-z](?!.*>)/is, />/],
+  [/^ {0,3}<\/?[a-z][a-z0-9-]*(?=[\s/>]|$)/i, /^[ \t]*$/],
+];
+
 type Fence = { open: string; lines: string[]; close: string | undefined };
 
 /**
@@ -102,6 +116,7 @@ function fencesOf(body: string): { fences: Fence[]; outside: string[] } {
   const outside: string[] = [];
   let current: Fence | undefined;
   let marker = '';
+  let htmlEnd: RegExp | undefined;
   for (const line of body.split(/\r\n|\r|\n/)) {
     const [, run = '', rest = ''] = /^ {0,3}(`{3,}|~{3,})(.*)$/s.exec(line) ?? [];
     if (current) {
@@ -109,11 +124,17 @@ function fencesOf(body: string): { fences: Fence[]; outside: string[] } {
         current.close = line;
         current = undefined;
       } else current.lines.push(line);
+    } else if (htmlEnd) {
+      outside.push(line);
+      if (htmlEnd.test(line)) htmlEnd = undefined;
     } else if (run && !(run.startsWith('`') && rest.includes('`'))) {
       marker = run;
       current = { open: line, lines: [], close: undefined };
       fences.push(current);
-    } else outside.push(line);
+    } else {
+      outside.push(line);
+      htmlEnd = HTML.find(([start]) => start.test(line))?.[1];
+    }
   }
   return { fences, outside };
 }
@@ -128,7 +149,7 @@ export function read(body: string): ReadResult {
   const [fence, ...others] = fences.filter(({ open, lines }) => isYaml(open) && lines.some(isMarked));
   const isLoose = outside.some(isMarked);
   if (!fence && !isLoose) return { kind: 'none' };
-  if (!fence) return unreadable('it is not in a ```yaml fence');
+  if (!fence) return unreadable('it is not in a ```yaml fence of its own (after HTML, leave an empty line first)');
   if (others.length || isLoose) return unreadable('the comment has more than one review block');
   if (fence.open !== `${FENCE}yaml`) return unreadable('its fence does not start with ```yaml');
   if (fence.close !== FENCE) return unreadable('its fence is not closed with ```');

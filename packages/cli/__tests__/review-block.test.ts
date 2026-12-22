@@ -153,6 +153,47 @@ describe('read', () => {
   ];
   for (const [what, body] of around) it(`reads a block ${what}`, () => assert.deepEqual(read(body), { kind: 'block', block }));
 
+  const html: [what: string, before: string, after: string][] = [
+    ['a comment', '<!--', '-->'],
+    ['a comment that starts after text', 'Hi <!-- there', '-->'],
+    ['a comment in a list', '- <!--', '-->'],
+    ['a comment after a whole one', '<!-- a --> <!--', '-->'],
+    ['a comment with an empty line', '<!--\n', '-->'],
+    ['a comment that never ends', '<!--', ''],
+    ['pre', '<pre>\n', '</pre>'],
+    ['a processing instruction', '<?x\n', '?>'],
+    ['CDATA', '<![CDATA[ >\n', ']]>'],
+    ['a declaration', '<!X\n', '>'],
+    ['the attribute of a tag', '<p title="', '">'],
+    ['a closing tag without an empty line after it', '</details>', ''],
+  ];
+  for (const [what, before, after] of html) {
+    it(`does not count a block inside ${what}`, () => {
+      const result = read(`${before}\n${text}\n${after}`);
+      assert.ok(result.kind === 'unreadable', result.kind);
+      assert.match(result.reason, /after HTML, leave an empty line/);
+    });
+  }
+
+  const afterHtml = [
+    '<!-- a -->',
+    '<!--\na\n-->',
+    '<details>\n',
+    '<pre>\n\n</pre>',
+    '<?x\n?>',
+    '<!X\n>',
+    '<![CDATA[\n]]>',
+    '<https://a.b>',
+    '<!X>',
+    '<?x?>',
+    '<![CDATA[]]>',
+    '<pre></pre>\n',
+    '1 < 2',
+  ];
+  for (const before of afterHtml) {
+    it(`reads a block after ${JSON.stringify(before)}`, () => assert.deepEqual(read(`${before}\n${text}`), { kind: 'block', block }));
+  }
+
   const line = (at: number): RegExp => new RegExp(`^line ${at} of the block`);
   const [, first, sha, stories, story, hash, verdict] = text.split('\n');
   const unreadable: [what: string, body: string, reason: RegExp][] = [
