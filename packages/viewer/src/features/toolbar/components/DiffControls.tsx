@@ -29,7 +29,7 @@ type DiffToggleProps = {
   isAvailable: boolean;
   isOffForLive: boolean;
   onChange: (isOn: boolean) => void;
-  className: string;
+  className?: string;
   label?: string;
   children: ReactNode;
 };
@@ -60,7 +60,7 @@ export const DiffControls = () => {
     <div className="diff-controls" role="group" aria-label="Show the changes" hidden={!isAvailable}>
       <DiffToggle
         id="diff-toggle"
-        className="icon-button diff-pill"
+        className="diff-pill"
         tip="Show the changed pixels"
         shortcut="diff"
         isOn={isDiffOn}
@@ -72,7 +72,6 @@ export const DiffControls = () => {
       </DiffToggle>
       <DiffToggle
         id="diff-focus"
-        className="icon-button"
         label="Focus on the changes"
         tip="Focus on the changes"
         shortcut="focusDiff"
@@ -84,7 +83,6 @@ export const DiffControls = () => {
       </DiffToggle>
       <DiffToggle
         id="diff-flash"
-        className="icon-button"
         label="Flash the changes"
         tip="Flash the changes"
         shortcut="flash"

@@ -343,7 +343,8 @@ describe('HTML report viewer', () => {
       };
       // The menu counts the stories as the tally does.
       await page.keyboard.press('ControlOrMeta+k');
-      const hint = (id: string): Promise<string> => page.locator(`[cmdk-item][data-value="${id}"] .hint`).innerText();
+      const hint = (id: string): Promise<string> =>
+        page.locator(`[cmdk-item][data-value="${id}"] [data-slot="command-shortcut"]`).innerText();
       assert.deepEqual(await Promise.all(['show:all', 'show:changed', 'show:added', 'show:removed', 'show:unchanged'].map(hint)), [
         '7',
         '3',
@@ -466,7 +467,7 @@ describe('HTML report viewer', () => {
       await page.locator('#modes [data-mode="overlay"]').hover();
       await tip.waitFor({ state: 'visible' });
       assert.ok((await tip.innerText()).includes('Overlay'));
-      assert.equal(await tip.locator('kbd').innerText(), '4');
+      assert.equal(await tip.locator('[data-slot="kbd"]').innerText(), '4');
       await page.locator('#viewed').hover();
       await page.waitForFunction(() => document.querySelector('[role="tooltip"]')?.textContent?.includes('Mark as viewed'));
       await tip.waitFor({ state: 'visible' });
@@ -1006,7 +1007,7 @@ describe('HTML report viewer', () => {
       it('lists the three in the command menu and shows their keys in tooltips', async () => {
         await page.keyboard.press('ControlOrMeta+k');
         await page.keyboard.type('diff');
-        assert.equal(await page.locator('.palette-item .label').count(), 3);
+        assert.equal(await page.locator('[data-slot="command-item-label"]').count(), 3);
         await page.keyboard.press('Escape');
         await page.locator('#palette').waitFor({ state: 'hidden' });
         const tip = page.locator('[role="tooltip"]');
@@ -1016,7 +1017,10 @@ describe('HTML report viewer', () => {
           ['#diff-flash', 'S'],
         ]) {
           await page.locator(id).hover();
-          await page.waitForFunction((k) => document.querySelector('[role="tooltip"]')?.querySelector('kbd')?.textContent === k, key);
+          await page.waitForFunction(
+            (k) => document.querySelector('[role="tooltip"]')?.querySelector('[data-slot="kbd"]')?.textContent === k,
+            key,
+          );
           await tip.waitFor({ state: 'visible' });
         }
         await page.mouse.move(0, 0);
@@ -1260,7 +1264,7 @@ describe('HTML report viewer', () => {
         assert.equal(await page.locator('.row').count(), 7);
         await page.keyboard.press('ControlOrMeta+k');
         await page.keyboard.type('hide accessibility');
-        assert.equal(await page.locator('.palette-item .label').first().innerText(), 'Hide accessibility issues');
+        assert.equal(await page.locator('[data-slot="command-item-label"]').first().innerText(), 'Hide accessibility issues');
         await page.keyboard.press('Escape');
       });
 
@@ -1506,7 +1510,7 @@ describe('HTML report viewer', () => {
         // And the command menu offers the other one.
         await page.keyboard.press('ControlOrMeta+k');
         await page.keyboard.type('light theme');
-        assert.equal(await page.locator('.palette-item .label').first().innerText(), 'Light theme');
+        assert.equal(await page.locator('[data-slot="command-item-label"]').first().innerText(), 'Light theme');
         await page.keyboard.press('Enter');
         assert.match(page.url(), /#switch--on__light/);
       });

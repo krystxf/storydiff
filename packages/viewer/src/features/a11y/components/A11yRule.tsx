@@ -64,7 +64,7 @@ export const A11yRule = ({ rule, isNew }: Props) => {
         </a>
       </div>
       {rule.nodes.map((node, n) => (
-        // oxlint-disable-next-line react/no-array-index-key -- the elements of a report never change.
+        // Keyed by place: the elements of a report never change.
         <A11yNodeDetails key={n} node={node} />
       ))}
       {rest > 0 ? <p className="a11y-more">{`and ${rest} more`}</p> : null}

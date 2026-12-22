@@ -3,12 +3,14 @@
 //
 // Each story is a solid box, so screenshots are identical on every OS and the expected
 // pixel counts in the tests are exact:
-//   { id, title, name, width, height, color, darkColor?, page?, darkPage?, dot?, overflow?, a11y?, broken?, portal?, portalClips?, liveRegion? }
+//   { id, title, name, width, height, color, darkColor?, page?, darkPage?, dot?, overflow?, a11y?, broken?, portal?, portalClips?, liveRegion?, throws?, noPreview?, polls?, events?, loads?, image?, text?, child?, around?, after? }
 // `page` (and `darkPage`) is the background of the page itself, behind the box; the report adopts it for the canvas.
 // `dot` adds a dot×dot px mark in the corner (a change too small to report).
 // `a11y` adds an invisible element with a known accessibility violation (it does not move a pixel):
 //   'img' is an <img> without alt text (axe rule image-alt), 'button' a button with no name (button-name).
-// `overflow` adds a child that sticks out below the box by that many px (outside the screenshot).
+// `overflow` adds a child that sticks out below the box by that many px (the screenshot reaches down to its end).
+// `child` (CSS) adds an element with that style to the box, inside another one with the style `around` when that is given.
+// `after` (CSS) is the style of an ::after of that child, or of the portal's box.
 // `portal` (a color) adds an 80×40px box of that color to the body, outside the story root and below it, at
 // 300,60 and position:fixed: where a dialog or a popover portalled to the body is.
 // `portalClips` makes the container of that box 1×1px and overflow:hidden, and the box itself 'fixed', or 'absolute'
@@ -16,6 +18,13 @@
 // `liveRegion` adds a 1×1px screen-reader live region to the body, below the root, with a message in it.
 // `broken` makes the page forbid inline styles (a CSP), so that taking its screenshot fails at once, as a
 // story that never settles would after its timeout.
+// `throws` (a message) shows Storybook's error screen instead of the box: the message, and a stack with the URL.
+// `noPreview` shows Storybook's screen for a story that it cannot find.
+// `polls` fetches a file every 200 ms, so that the network is never quiet.
+// `loads` (addresses) fetches them one after the other, and turns the box green when it has them all.
+// `image` (an address) shows that image, 20×20px, in the corner of the box.
+// `events` (an address) listens to a stream of events, which never ends.
+// `text` is written in the box, in the system's font: the one thing here that no two systems draw the same.
 //
 // Like a real build, the page also loads files of its own, each by an absolute URL (/...) and by a relative
 // one: a stylesheet that sets a custom property, and a font (./font.woff2, next to this file). None of them
@@ -52,6 +61,7 @@ fs.writeFileSync(
 </head>
 <body style="margin:0">
 <div id="storybook-root"></div>
+<div class="sb-errordisplay sb-wrapper" hidden><h1 id="error-message"></h1><pre id="error-stack"></pre></div>
 <script>
 const stories = ${JSON.stringify(stories)};
 const query = new URLSearchParams(location.search);
@@ -70,6 +80,19 @@ if (story.overflow) {
   const out = document.createElement('div');
   out.style.cssText = 'position:absolute;left:0;top:' + story.height + 'px;width:50px;height:' + story.overflow + 'px;background:#000';
   box.append(out);
+}
+if (story.child) {
+  const child = document.createElement('div');
+  child.style.cssText = story.child;
+  const around = document.createElement('div');
+  around.style.cssText = story.around || '';
+  around.append(child);
+  if (story.after) child.className = 'with-after';
+  box.append(around);
+}
+if (story.text) {
+  box.style.font = '14px sans-serif';
+  box.append(story.text);
 }
 if (story.dot) {
   const dot = document.createElement('div');
@@ -91,6 +114,7 @@ if (story.portal) {
   const layer = document.createElement('div'); // a portal's container: no size of its own
   const dialog = document.createElement('div');
   dialog.style.cssText = 'position:fixed;left:300px;top:60px;width:80px;height:40px;background:' + story.portal;
+  if (story.after) dialog.className = 'with-after';
   if (story.portalClips) layer.style.cssText = 'top:0;width:1px;height:1px;overflow:hidden';
   if (story.portalClips === 'fixed') layer.style.position = 'absolute';
   if (story.portalClips === 'absolute') dialog.style.position = 'absolute';
@@ -104,8 +128,33 @@ if (story.liveRegion) {
   region.innerHTML = '<p style="margin:0">Saved to your drafts</p>';
   document.body.append(region);
 }
+if (story.after) {
+  const sheet = document.createElement('style');
+  sheet.textContent = '.with-after::after{' + story.after + '}';
+  document.head.append(sheet);
+}
 if (story.page) document.body.style.background = dark ? story.darkPage || story.page : story.page;
-document.getElementById('storybook-root').append(box);
+if (story.polls) setInterval(() => fetch('/index.json'), 200);
+if (story.events) new EventSource(story.events);
+if (story.image) {
+  const image = new Image(20, 20);
+  image.src = story.image;
+  box.append(image);
+}
+if (story.loads) {
+  // One after the other, as data that asks for more data.
+  (async () => {
+    for (const url of story.loads) await fetch(url);
+    box.style.background = '#00ff00';
+  })();
+}
+if (story.noPreview) document.body.classList.add('sb-show-nopreview');
+if (story.throws) {
+  document.body.classList.add('sb-show-errordisplay');
+  document.getElementById('error-message').textContent = story.throws;
+  document.getElementById('error-stack').textContent = 'at render (' + location.href + ')';
+  document.querySelector('.sb-errordisplay').hidden = false;
+} else document.getElementById('storybook-root').append(box);
 </script>
 </body>
 `,
