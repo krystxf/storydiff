@@ -95,7 +95,7 @@ export async function captureNative(run: CaptureRun): Promise<boolean> {
   fs.rmSync(run.out, { recursive: true, force: true });
   const child = spawn(
     process.execPath,
-    [sharedFile('react-native/scripts/capture'), '--platform', 'ios', '--device-id', run.udid, '--out', run.out, '--themes', run.themes, '--app-dir', '.', '--config-path', options.configPath],
+    [sharedFile('actions/react-native/scripts/capture'), '--platform', 'ios', '--device-id', run.udid, '--out', run.out, '--themes', run.themes, '--app-dir', '.', '--config-path', options.configPath],
     {
       cwd: run.appDir,
       stdio: run.stdio,
