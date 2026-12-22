@@ -2,9 +2,9 @@
 
 Visual regression for **Jetpack Compose** on an Android emulator. You describe your composables as stories in Kotlin. An instrumented test renders every story in light and dark mode, for the PR and for its base commit, on the same emulator. The result is a **single, auto-updating PR comment** with before/after/diff images, and changed stories block the `storydiff-android` status until someone approves them. No external services; works in private repos.
 
-This folder holds both halves: the Kotlin libraries (stories, the capture and an in-app story browser), built by [JitPack](https://jitpack.io) from this repository's tags, and the GitHub Action that runs them, `krystxf/storydiff/android`.
+This folder holds both halves: the Kotlin libraries (stories, the capture and an in-app story browser), built by [JitPack](https://jitpack.io) from this repository's tags, and the GitHub Action that runs them, `krystxf/storydiff/actions/android`.
 
-It is the Compose member of the storydiff family. The [web action](../README.md) does the same for web Storybook, [`ios/`](../ios) for SwiftUI and [`react-native/`](../react-native) for React Native Storybook. They all use the same comment, approval syntax and diffing, and can run in one repo because each reports under its own name (`storydiff`, `storydiff-ios`, `storydiff-android`, `storydiff-rn`).
+It is the Compose member of the storydiff family. The [web action](../../README.md) does the same for web Storybook, [`actions/ios`](../ios) for SwiftUI and [`actions/react-native`](../react-native) for React Native Storybook. They all use the same comment, approval syntax and diffing, and can run in one repo because each reports under its own name (`storydiff`, `storydiff-ios`, `storydiff-android`, `storydiff-rn`).
 
 ## Requirements
 
@@ -121,7 +121,7 @@ It is the Compose member of the storydiff family. The [web action](../README.md)
          - uses: actions/setup-node@v4
            with:
              node-version: 24
-         - uses: krystxf/storydiff/android@v2
+         - uses: krystxf/storydiff/actions/android@v3
            with:
              mode: capture
              module: app
@@ -141,7 +141,7 @@ It is the Compose member of the storydiff family. The [web action](../README.md)
          - uses: actions/setup-node@v4
            with:
              node-version: 24
-         - uses: krystxf/storydiff/android@v2
+         - uses: krystxf/storydiff/actions/android@v3
            with:
              mode: report
              attachment-token: ${{ secrets.STORYDIFF_ATTACHMENT_TOKEN }}
@@ -193,7 +193,7 @@ An approval covers both themes. Deleting the comment, or editing the line out, r
 
 ## How screenshots are taken
 
-**Where the scripts live:** this folder's [`scripts/`](scripts) holds what is Android-specific: `device.ts`, `capture.ts` and `capture-pr.sh`, plus a `package.json` that marks them as ES modules for Node's type stripping. The diff, the PR comment and status, the image uploads and the head/base checkout (`diff.ts`, `evaluate.ts`, `publish-attachments.ts`, `status.ts`, `capture-head-and-base.sh`) are shared with the other native actions in [`packages/native-core`](../packages/native-core). The action runs a copy of both from `$RUNNER_TEMP` and installs only native-core's two runtime packages (pixelmatch and pngjs).
+**Where the scripts live:** this folder's [`scripts/`](scripts) holds what is Android-specific: `device.ts`, `capture.ts` and `capture-pr.sh`, plus a `package.json` that marks them as ES modules for Node's type stripping. The diff, the PR comment and status, the image uploads and the head/base checkout (`diff.ts`, `evaluate.ts`, `publish-attachments.ts`, `status.ts`, `capture-head-and-base.sh`) are shared with the other native actions in [`packages/native-core`](../../packages/native-core). The action runs a copy of both from `$RUNNER_TEMP` and installs only native-core's two runtime packages (pixelmatch and pngjs).
 
 1. `device.ts` waits for the emulator to boot and turns off animations.
 2. `capture.ts` checks whether the commit has stories, meaning some `*.kt` file under `working-directory` imports from `dev.storydiff`. If none does, it records no stories and builds nothing.
@@ -214,14 +214,14 @@ An approval covers both themes. Deleting the comment, or editing the line out, r
 
 [storydiff-demo](https://github.com/krystxf/storydiff-demo) has a Compose app in `apps/android` that mirrors the components of its Expo app (`apps/native`) and SwiftUI app (`apps/ios`), each with stories. Its [`storydiff-android.yml`](https://github.com/krystxf/storydiff-demo/blob/main/.github/workflows/storydiff-android.yml) workflow runs this action on it for every PR that touches `apps/android`.
 
-To try an unreleased change to the libraries in an app, build it against a checkout of this repository: `./gradlew --include-build path/to/storydiff/android …` replaces the JitPack artifacts with the local modules.
+To try an unreleased change to the libraries in an app, build it against a checkout of this repository: `./gradlew --include-build path/to/storydiff/actions/android …` replaces the JitPack artifacts with the local modules.
 
 ## Notes
 
 - **Emulator:** the capture uses software rendering (`-gpu swiftshader_indirect`), so the same commit always renders the same pixels. Screenshots don't include the status or navigation bar.
 - **Variant:** `run-as` only works for debuggable builds; the default `debug` variant is.
 - **Failures:** a build error, a failing test, a missing `manifest.json` or a story that fails to render fails the capture job. Then the `storydiff-android-logs-<pr>-<sha>-android` artifact holds `gradle.log`, `instrument.log` and `logcat.txt`, for head and base.
-- **Running a capture locally:** with an emulator running (and `ANDROID_SERIAL` set if several devices are connected), run `pnpm install --filter @storydiff/native-core` in a clone of this repository, then, from `android/`:
+- **Running a capture locally:** with an emulator running (and `ANDROID_SERIAL` set if several devices are connected), run `pnpm install --filter @storydiff/native-core` in a clone of this repository, then, from `actions/android`:
 
   ```sh
   node scripts/capture.ts --out /tmp/storydiff --app-dir path/to/app --module app --test com.example.StorydiffTest

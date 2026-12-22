@@ -2,9 +2,9 @@
 
 Visual regression for **SwiftUI** on an iOS simulator. You describe your views as stories in Swift. An XCTest renders every story in light and dark mode, for the PR and for its base commit, on the same simulator. The result is a **single, auto-updating PR comment** with before/after/diff images, and changed stories block the `storydiff-ios` status until someone approves them. No external services; works in private repos.
 
-This folder holds both halves: the `Storydiff` Swift package (stories, the capture test and an in-app story browser) and the GitHub Action that runs it, `krystxf/storydiff/ios`. The package's manifest is the repository's root [`Package.swift`](../Package.swift), because Swift Package Manager only reads one there.
+This folder holds both halves: the `Storydiff` Swift package (stories, the capture test and an in-app story browser) and the GitHub Action that runs it, `krystxf/storydiff/actions/ios`. The package's manifest is the repository's root [`Package.swift`](../../Package.swift), because Swift Package Manager only reads one there.
 
-It is the SwiftUI member of the storydiff family. The [web action](../README.md) does the same for web Storybook, [`android/`](../android) for Jetpack Compose and [`react-native/`](../react-native) for React Native Storybook. They all use the same comment, approval syntax and diffing, and can run in one repo because each reports under its own name (`storydiff`, `storydiff-ios`, `storydiff-android`, `storydiff-rn`).
+It is the SwiftUI member of the storydiff family. The [web action](../../README.md) does the same for web Storybook, [`actions/android`](../android) for Jetpack Compose and [`actions/react-native`](../react-native) for React Native Storybook. They all use the same comment, approval syntax and diffing, and can run in one repo because each reports under its own name (`storydiff`, `storydiff-ios`, `storydiff-android`, `storydiff-rn`).
 
 ## Requirements
 
@@ -84,7 +84,7 @@ It is the SwiftUI member of the storydiff family. The [web action](../README.md)
          - uses: actions/setup-node@v4
            with:
              node-version: 24
-         - uses: krystxf/storydiff/ios@v2
+         - uses: krystxf/storydiff/actions/ios@v3
            with:
              mode: capture
              project: MyApp.xcodeproj
@@ -106,7 +106,7 @@ It is the SwiftUI member of the storydiff family. The [web action](../README.md)
          - uses: actions/setup-node@v4
            with:
              node-version: 24
-         - uses: krystxf/storydiff/ios@v2
+         - uses: krystxf/storydiff/actions/ios@v3
            with:
              mode: report
              attachment-token: ${{ secrets.STORYDIFF_ATTACHMENT_TOKEN }}
@@ -156,7 +156,7 @@ An approval covers both themes. Deleting the comment, or editing the line out, r
 
 ## How screenshots are taken
 
-**Where the scripts live:** this folder's [`scripts/`](scripts) holds what is iOS-specific: `device.ts`, `capture.ts` and `capture-pr.sh`, plus a `package.json` that marks them as ES modules for Node's type stripping. The diff, the PR comment and status, the image uploads and the head/base checkout (`diff.ts`, `evaluate.ts`, `publish-attachments.ts`, `status.ts`, `capture-head-and-base.sh`) are shared with the other native actions in [`packages/native-core`](../packages/native-core). The action runs a copy of both from `$RUNNER_TEMP` and installs only native-core's two runtime packages (pixelmatch and pngjs).
+**Where the scripts live:** this folder's [`scripts/`](scripts) holds what is iOS-specific: `device.ts`, `capture.ts` and `capture-pr.sh`, plus a `package.json` that marks them as ES modules for Node's type stripping. The diff, the PR comment and status, the image uploads and the head/base checkout (`diff.ts`, `evaluate.ts`, `publish-attachments.ts`, `status.ts`, `capture-head-and-base.sh`) are shared with the other native actions in [`packages/native-core`](../../packages/native-core). The action runs a copy of both from `$RUNNER_TEMP` and installs only native-core's two runtime packages (pixelmatch and pngjs).
 
 1. `device.ts` picks the simulator: the `device` input, else the first iPhone on the newest iOS runtime the selected Xcode supports. It boots it, waits for `simctl bootstatus`, and pins the status bar to 9:41 with full battery and signal.
 2. `capture.ts` checks whether the commit has stories, meaning some `*.swift` file under `working-directory` contains `import Storydiff`. If none does, it records no stories and builds nothing.
@@ -180,7 +180,7 @@ An approval covers both themes. Deleting the comment, or editing the line out, r
 
 [storydiff-demo](https://github.com/krystxf/storydiff-demo) has a SwiftUI app in `apps/ios` (`StorydiffDemo.xcodeproj`) that mirrors the components of its Expo app (`apps/native`), each with stories. Run the app to browse them in `StoryBrowser`.
 
-Its [`storydiff-ios.yml`](https://github.com/krystxf/storydiff-demo/blob/main/.github/workflows/storydiff-ios.yml) workflow runs this action on the demo for every PR that touches `apps/ios`. [This PR](https://github.com/krystxf/storydiff-demo/pull/29) changes some components and shows the resulting comment. To check an unreleased change to the action, point that workflow's `uses:` at your branch, e.g. `krystxf/storydiff/ios@my-branch`.
+Its [`storydiff-ios.yml`](https://github.com/krystxf/storydiff-demo/blob/main/.github/workflows/storydiff-ios.yml) workflow runs this action on the demo for every PR that touches `apps/ios`. [This PR](https://github.com/krystxf/storydiff-demo/pull/29) changes some components and shows the resulting comment. To check an unreleased change to the action, point that workflow's `uses:` at your branch, e.g. `krystxf/storydiff/actions/ios@my-branch`.
 
 ## Notes
 
@@ -188,12 +188,12 @@ Its [`storydiff-ios.yml`](https://github.com/krystxf/storydiff-demo/blob/main/.g
 - **Signing:** simulator builds normally need no signing. If your project insists, add `CODE_SIGNING_ALLOWED=NO` to `xcodebuild-args`. Packages with Swift macros or build plugins need `-skipMacroValidation` or `-skipPackagePluginValidation` on CI.
 - **Parallel testing** is turned off, so the test runs on the prepared simulator instead of on clones of it.
 - **Failures:** a build error, a failing test, a missing `manifest.json` or a story that fails to render fails the capture job. Then the `storydiff-ios-logs-<pr>-<sha>-ios` artifact holds `xcodebuild.log` and the zipped result bundle, for head and base. Open `result.xcresult` in Xcode for test failures and attachments.
-- **Running a capture locally:** in a clone of this repository, run `pnpm install --filter @storydiff/native-core`, then, from `ios/` and with [storydiff-demo](https://github.com/krystxf/storydiff-demo) cloned next to the repository:
+- **Running a capture locally:** in a clone of this repository, run `pnpm install --filter @storydiff/native-core`, then, from `actions/ios` and with [storydiff-demo](https://github.com/krystxf/storydiff-demo) cloned next to the repository:
 
   ```sh
   udid=$(node scripts/device.ts --device "iPhone 17")   # boots it
   node scripts/capture.ts --device-id "$udid" --out /tmp/storydiff \
-    --app-dir ../../storydiff-demo/apps/ios --scheme StorydiffDemo --test StorydiffDemoTests/StorydiffTests
+    --app-dir ../../../storydiff-demo/apps/ios --scheme StorydiffDemo --test StorydiffDemoTests/StorydiffTests
   ```
 
 - **Fork PRs** normally lack the secret and write permissions that publishing needs.

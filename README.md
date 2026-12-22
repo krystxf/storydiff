@@ -12,9 +12,9 @@ and the diffing, and each reports under its own status, so they can run side by 
 | Action | For | Status | Docs |
 |---|---|---|---|
 | `krystxf/storydiff@v2` | Web Storybook, screenshotted in Chromium | `storydiff` | this README |
-| `krystxf/storydiff/ios@v2` | SwiftUI on an iOS simulator (with the `Storydiff` Swift package) | `storydiff-ios` | [`ios/`](ios) |
-| `krystxf/storydiff/android@v2` | Jetpack Compose on an Android emulator (with the Kotlin libraries) | `storydiff-android` | [`android/`](android) |
-| `krystxf/storydiff/react-native@v2` | React Native Storybook on iOS and Android | `storydiff-rn` | [`react-native/`](react-native) |
+| `krystxf/storydiff/actions/ios@v3` | SwiftUI on an iOS simulator (with the `Storydiff` Swift package) | `storydiff-ios` | [`actions/ios`](actions/ios) |
+| `krystxf/storydiff/actions/android@v3` | Jetpack Compose on an Android emulator (with the Kotlin libraries) | `storydiff-android` | [`actions/android`](actions/android) |
+| `krystxf/storydiff/actions/react-native@v3` | React Native Storybook on iOS and Android | `storydiff-rn` | [`actions/react-native`](actions/react-native) |
 
 > `krystxf/storydiff-ios` and `krystxf/storydiff-rn` moved here (since v2.5.0). To migrate,
 > replace `krystxf/storydiff-ios@v1` with `krystxf/storydiff/ios@v2` and
@@ -382,7 +382,7 @@ pnpm 10 or later switches by itself to the version that `packageManager` in `pac
 | Path | What |
 |---|---|
 | `/` (`action.yml`) | The web action. It runs the scripts of `packages/cli` from the checkout and installs only that package's dependencies. |
-| `ios/`, `android/`, `react-native/` | The other actions: `action.yml`, the native libraries, and each platform's own `device.ts`, `capture.ts` and `capture-pr.sh` in `scripts/` (whose `package.json` only marks them as ES modules). |
+| `actions/ios`, `actions/android`, `actions/react-native` | The other actions: `action.yml`, the native libraries, and each platform's own `device.ts`, `capture.ts` and `capture-pr.sh` in `scripts/` (whose `package.json` only marks them as ES modules). |
 | `packages/native-core` | The scripts the three native actions share: diff, the PR comment and status, image uploads, the head/base checkout and capture helpers. The actions install only its two runtime packages at run time: `pnpm --filter @storydiff/native-core test`. |
 | `apps/github-pages` | The website (Astro, Tailwind CSS), published to GitHub Pages. |
 | `packages/cli` | The `storydiff-cli` npm package and the web action's scripts (`src/`), its end-to-end tests (`test/`; `test/react` is a real React Storybook used as a fixture) and the report's live preview (`dev/`). |
