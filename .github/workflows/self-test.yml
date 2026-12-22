@@ -1,13 +1,18 @@
 name: Action self-test
 
 # Runs the web action from this pull request (`uses: ./`) on a real React Storybook and checks
-# what it did on GitHub: the uploaded images, the HTML report, the sticky comment, the status.
+# what it did on GitHub: the images, the HTML report, the sticky comment, the status.
 #
-# The fixture (packages/cli/__tests__/react) is built with STORYBOOK_VARIANT=base for the base commit and =head
-# for the pull request, so the action always finds the same change: a restyled primary button.
+# The fixture (packages/cli/__tests__/react) is built with STORYBOOK_VARIANT=base for the base
+# commit and =head for the pull request, so the action always finds the same change: a restyled
+# primary button.
 #
-# Needs the STORYDIFF_ATTACHMENT_TOKEN secret (a user PAT, see the README). Without it, as in
-# pull requests from forks, the job is skipped with a warning.
+# Uploading the images as pull request attachments needs a user token, the
+# STORYDIFF_ATTACHMENT_TOKEN secret (see the README). Without it, the job still runs the whole
+# action, with packages/cli/__tests__/action/gh-stub.sh standing in for that one upload: the
+# images get placeholder addresses, and everything else (the install, both captures, the diff, the
+# HTML report artifact, the comment and the status) is real and checked. Pull requests from
+# forks get neither the secret nor a token that can comment, so the job is skipped for them.
 on:
   pull_request:
     types: [opened, synchronize, reopened]
@@ -43,42 +48,49 @@ jobs:
   web:
     name: action (web)
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.cli == 'true') }}
+    if: >-
+      ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository &&
+      (needs.changes.result != 'success' || needs.changes.outputs.cli == 'true') }}
     runs-on: ubuntu-latest
     env:
       PR_NUMBER: ${{ github.event.pull_request.number }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      # github: real uploads with the secret; stub: gh-stub.sh stands in for them.
+      STORYDIFF_SELF_TEST_UPLOADS: ${{ secrets.STORYDIFF_ATTACHMENT_TOKEN != '' && 'github' || 'stub' }}
     steps:
-      - name: Check for the attachment token
-        id: token
-        env:
-          TOKEN: ${{ secrets.STORYDIFF_ATTACHMENT_TOKEN }}
-        run: |
-          if [ -n "$TOKEN" ]; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning title=Action self-test skipped::The STORYDIFF_ATTACHMENT_TOKEN secret is not available."
-          fi
       - uses: actions/checkout@v4
-        if: steps.token.outputs.present == 'true'
         with:
           fetch-depth: 0 # the action checks out the base commit
+          persist-credentials: false
       - uses: pnpm/action-setup@v6 # the pnpm of package.json's packageManager
-        if: steps.token.outputs.present == 'true'
       - uses: actions/setup-node@v4
-        if: steps.token.outputs.present == 'true'
         with:
           node-version-file: .nvmrc
           cache: pnpm
       # A copy of the fixture outside the workspace, with its own node_modules (pnpm deploy), so it
       # is the same Storybook for both commits whatever the action checks out.
       - name: Install the React fixture
-        if: steps.token.outputs.present == 'true'
         run: pnpm --filter storydiff-react-fixture deploy "$RUNNER_TEMP/fixture"
+      - name: Stand in for the image uploads
+        if: env.STORYDIFF_SELF_TEST_UPLOADS == 'stub'
+        env:
+          TOKEN: ${{ github.token }}
+        # Outside the workspace, which the action checks out to the base commit. The steps after
+        # this one find it first on PATH, the action's included.
+        run: |
+          echo "::notice title=Action self-test::No STORYDIFF_ATTACHMENT_TOKEN secret: the image uploads are a stand-in (gh-stub.sh), everything else is real."
+          mkdir -p "$RUNNER_TEMP/gh-stub"
+          cp packages/cli/__tests__/action/gh-stub.sh "$RUNNER_TEMP/gh-stub/gh"
+          chmod +x "$RUNNER_TEMP/gh-stub/gh"
+          {
+            echo "STORYDIFF_REAL_GH=$(command -v gh)"
+            echo "STORYDIFF_STUB_GH_TOKEN=$TOKEN"
+          } >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/gh-stub" >> "$GITHUB_PATH"
       - uses: ./
-        if: steps.token.outputs.present == 'true'
         with:
-          attachment-token: ${{ secrets.STORYDIFF_ATTACHMENT_TOKEN }}
+          # Any value but a GITHUB_TOKEN passes the action's check; gh-stub.sh does not use it.
+          attachment-token: ${{ secrets.STORYDIFF_ATTACHMENT_TOKEN || 'storydiff-self-test-stub' }}
           # A subshell, so the action's working directory stays put.
           build-command: >-
             (cd "$RUNNER_TEMP/fixture" &&
@@ -86,14 +98,13 @@ jobs:
             npx storybook build --output-dir "$GITHUB_WORKSPACE/storybook-static")
       - name: Verify what the action did
         id: verify
-        if: steps.token.outputs.present == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           NODE_OPTIONS: --disable-warning=ExperimentalWarning
         run: node packages/cli/__tests__/action/verify.ts
       # The action's comment and failing status are test output: take them off the pull request.
       - name: Clean up
-        if: always() && steps.token.outputs.present == 'true'
+        if: always()
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ github.token }}

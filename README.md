@@ -600,8 +600,11 @@ The tests in [`packages/cli/__tests__/`](packages/cli/__tests__) build a small f
 solid-color components, so the expected screenshots and pixel counts are exact on every OS.
 
 On pull requests, the `Action self-test` workflow also runs the web action itself (`uses: ./`)
-on that React Storybook and checks the comment, the status and the uploads it produced. It
-needs a `STORYDIFF_ATTACHMENT_TOKEN` secret in this repository and is skipped without one.
+on that React Storybook and checks the comment, the status, the HTML report and the uploads it
+produced. Uploading images as attachments needs a `STORYDIFF_ATTACHMENT_TOKEN` secret in this
+repository; without one, a stand-in for `gh` (`packages/cli/__tests__/action/gh-stub.sh`) posts
+the upload comment without the images, which get placeholder addresses, and the rest of the
+action runs for real. It is skipped on pull requests from forks.
 
 The website's home page embeds a sample report. `pnpm site:build` makes it by running the
 real scripts on `packages/cli/__tests__/react`, so it needs Chromium too.
