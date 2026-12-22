@@ -56,6 +56,19 @@ describe('the test script of the packages', () => {
     assert.equal(runTests('passing', { 'a.test.ts': PASSES, 'sub/b.test.ts': PASSES }).status, 0);
   });
 
+  it('runs hidden tests too, but nothing in their node_modules', () => {
+    const r = runTests('hidden', {
+      '.file.test.ts': PASSES,
+      '.dot/x.test.ts': PASSES,
+      '.dot/.y.test.ts': PASSES,
+      '.dot/node_modules/dep.test.ts': FAILS,
+      // A folder named like a test is searched, not run.
+      'folder.test.ts/inner.test.ts': PASSES,
+    });
+    assert.equal(r.status, 0, r.output);
+    assert.match(r.output, /# pass 4\n/);
+  });
+
   it('skips the folders with a script of their own', () => {
     const files = { 'a.test.ts': PASSES, 'native/b.test.ts': FAILS, 'react/c.test.ts': FAILS };
     const r = runTests('skipped', files, ['--skip=native', '--skip=react']);
