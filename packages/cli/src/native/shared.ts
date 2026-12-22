@@ -1,0 +1,46 @@
+// The code the React Native flow shares with the React Native GitHub Action: the capture script
+// (react-native/scripts/capture) and the simulator helpers (packages/native-core/scripts/simulators).
+// They are not copied here. From a checkout they are used where they are; the npm package's build
+// compiles them into dist/native (tsconfig.native.json), laid out as in the repository.
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+export interface SimDevice {
+  udid: string;
+  name: string;
+  state: string;
+  isAvailable?: boolean;
+  deviceTypeIdentifier?: string;
+}
+
+export interface Simulator extends SimDevice {
+  /** e.g. com.apple.CoreSimulator.SimRuntime.iOS-18-2 */
+  runtime: string;
+}
+
+/** What packages/native-core/scripts/simulators exports (its types cannot be imported: it is outside this package). */
+export interface SimulatorsModule {
+  version(s: string): number[];
+  compareVersions(a: number[], b: number[]): number;
+  runtimeName(runtime: string): string;
+  iosSimulators(devices: Record<string, SimDevice[]>): Simulator[];
+  STATUS_BAR_OVERRIDE: readonly string[];
+}
+
+/** The repository root from a checkout (src/native), dist/native in the npm package. */
+function sharedRoot(): string {
+  const here = import.meta.dirname;
+  return path.extname(import.meta.filename) === '.ts' ? path.resolve(here, '../../../..') : here;
+}
+
+/** The file of a shared module, e.g. `react-native/scripts/capture`: TypeScript from a checkout, compiled in the npm package. */
+export function sharedFile(module: string): string {
+  const file = path.join(sharedRoot(), module) + path.extname(import.meta.filename);
+  if (!fs.existsSync(file)) throw new Error(`storydiff is incomplete: ${file} is missing. Reinstall storydiff-cli.`);
+  return file;
+}
+
+export async function loadSimulators(): Promise<SimulatorsModule> {
+  return (await import(pathToFileURL(sharedFile('packages/native-core/scripts/simulators')).href)) as SimulatorsModule;
+}
