@@ -14,7 +14,7 @@ import { after, before, describe, it } from 'node:test';
 import { chromium, type Browser, type Page } from 'playwright';
 import { PNG } from 'pngjs';
 
-import type { ManifestEntry, Report } from '../src/lib.ts';
+import { a11yIssues, type ManifestEntry, type Report } from '../src/lib.ts';
 import { RULES, type NativeA11yNode, type NativeA11yResults } from '../src/native-a11y/check.ts';
 import { ok, script, tempDir } from './helpers.ts';
 
@@ -139,6 +139,18 @@ describe('React Native accessibility results in the report', () => {
       newViolations: ['native-touchable-name'],
       a11yTotals: { stories: 1, violations: 25, new: 1 },
     });
+  });
+
+  it('gives --json every element of a rule', () => {
+    const buttons = Array.from({ length: 25 }, (_, i) => node(`Story > RCTView#button${i + 1}`, { x: i, y: 0, width: 9, height: 9 }));
+    const long = [{ id: 'list--long', color: 0, a11y: results(rule('native-touchable-name', buttons)) }];
+    const [issue, ...others] = a11yIssues(report('json', long, long).report.items);
+    assert.deepEqual(others, []);
+    assert.equal(issue.isNew, false);
+    assert.deepEqual(
+      issue.targets,
+      buttons.map((b) => b.target[0]),
+    );
   });
 
   it('keeps the screenshot of an unchanged story with issues, to outline them on, and of no other', () => {

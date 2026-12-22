@@ -94,6 +94,23 @@ export type ReportItem = {
   };
 } & Story;
 
+/** The accessibility issues of a report as `--json` lists them: one per rule of a story and theme, with every element. */
+export const a11yIssues = (items: readonly ReportItem[]) =>
+  items.flatMap((i) =>
+    (i.a11y?.violations ?? []).map((r) => ({
+      key: i.key,
+      title: i.title,
+      name: i.name,
+      theme: i.theme,
+      rule: r.id,
+      impact: r.impact,
+      help: r.help,
+      helpUrl: r.helpUrl,
+      isNew: i.a11y!.newViolations.includes(r.id),
+      targets: elementTargets(r).map((target) => target.map((t) => (Array.isArray(t) ? t.join(' ') : t)).join(' >> ')),
+    })),
+  );
+
 export type A11yTotals = {
   /** Stories (a story and theme each) with at least one violation. */
   stories: number;

@@ -16,7 +16,7 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 
 import {
-  elementTargets,
+  a11yIssues,
   linkDependencies,
   minDiffPixelsOf,
   readJson,
@@ -730,24 +730,7 @@ function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING
         ratio: i.ratio,
         images: { before: abs(i.images?.before), after: abs(i.images?.after), diff: abs(i.images?.diff) },
       }));
-    const target = (t: (string | string[])[]): string => t.map((x) => (Array.isArray(x) ? x.join(' ') : x)).join(' >> ');
-    const a11y = reportData.a11yTotals && {
-      ...reportData.a11yTotals,
-      issues: reportData.items.flatMap((i) =>
-        (i.a11y?.violations ?? []).map((r) => ({
-          key: i.key,
-          title: i.title,
-          name: i.name,
-          theme: i.theme,
-          rule: r.id,
-          impact: r.impact,
-          help: r.help,
-          helpUrl: r.helpUrl,
-          isNew: i.a11y!.newViolations.includes(r.id),
-          targets: elementTargets(r).map(target),
-        })),
-      ),
-    };
+    const a11y = reportData.a11yTotals && { ...reportData.a11yTotals, issues: a11yIssues(reportData.items) };
     const json = {
       version: 1,
       platform,
