@@ -42,17 +42,17 @@ type Fiber = {
   type: unknown;
   memoizedProps: unknown;
   stateNode: unknown;
-  child: Fiber | null;
-  sibling: Fiber | null;
-  return: Fiber | null;
+  child: unknown;
+  sibling: unknown;
+  return: unknown;
 };
 type Fields = Record<string, unknown>;
 
 const isObject = (value: unknown): value is Fields => typeof value === 'object' && value !== null;
 /** A field of a value that may be anything. */
 const read = (value: unknown, field: string): unknown => (isObject(value) ? value[field] : undefined);
-/** NOTE: checks the tag only. The other fields are React's to keep, on this fiber and on those it links to. */
 const isFiber = (value: unknown): value is Fiber => typeof read(value, 'tag') === 'number';
+const asFiber = (value: unknown): Fiber | null => (isFiber(value) ? value : null);
 const propsOf = (fiber: Fiber): Fields => (isObject(fiber.memoizedProps) ? fiber.memoizedProps : {});
 const textOf = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
 const numberOf = (value: unknown): number | undefined => (typeof value === 'number' ? value : undefined);
@@ -122,8 +122,8 @@ function hitSlopOf(value: unknown): NativeTouchableElement['hitSlop'] {
 }
 
 /** All strings rendered below a fiber (its HostText descendants), in order. */
-function textBelow(fiber: Fiber | null, out: string[] = []): string[] {
-  for (let f = fiber; f; f = f.sibling) {
+function textBelow(fiber: unknown, out: string[] = []): string[] {
+  for (let f = asFiber(fiber); f; f = asFiber(f.sibling)) {
     if (f.tag === HOST_TEXT && typeof f.memoizedProps === 'string') out.push(f.memoizedProps);
     else if (!(f.tag === HOST_COMPONENT && isHiddenFromA11y(propsOf(f)))) textBelow(f.child, out);
   }
@@ -148,8 +148,8 @@ function accessibleName(fiber: Fiber): { name: string; nativeChildren?: string[]
   if (own !== undefined) return { name: own.trim() };
   const parts: string[] = [];
   const natives = new Set<string>();
-  const walk = (f: Fiber | null) => {
-    for (; f; f = f.sibling) {
+  const walk = (first: unknown) => {
+    for (let f = asFiber(first); f; f = asFiber(f.sibling)) {
       if (f.tag === HOST_TEXT && typeof f.memoizedProps === 'string') parts.push(f.memoizedProps);
       else if (f.tag === HOST_COMPONENT && isHiddenFromA11y(propsOf(f))) continue;
       else {
@@ -201,15 +201,14 @@ function currentFiberOf(instance: unknown): Fiber | null {
   const fiber = read(instance, '_reactInternals') ?? read(instance, '_reactInternalFiber');
   if (!isFiber(fiber)) return null;
   let root = fiber;
-  while (root.return) root = root.return;
+  for (let up = asFiber(root.return); up; up = asFiber(up.return)) root = up;
   const current = root.tag === HOST_ROOT ? read(root.stateNode, 'current') : undefined;
   if (!isFiber(current)) return fiber;
   // The instance is shared by a fiber and its alternate; find the one in the committed tree.
   const stack = [current];
   for (let f = stack.pop(); f; f = stack.pop()) {
     if (f.stateNode === instance) return f;
-    if (f.sibling) stack.push(f.sibling);
-    if (f.child) stack.push(f.child);
+    stack.push(...[f.sibling, f.child].filter(isFiber));
   }
   return fiber;
 }
@@ -236,8 +235,8 @@ export async function collect(instance: unknown, storyId: string, platform: stri
     inAccessible: boolean;
     disabled: boolean;
   };
-  const visit = (fiber: Fiber | null, ctx: Ctx) => {
-    for (let f = fiber; f; f = f.sibling) {
+  const visit = (fiber: unknown, ctx: Ctx) => {
+    for (let f = asFiber(fiber); f; f = asFiber(f.sibling)) {
       if (f.tag !== HOST_COMPONENT) {
         visit(f.child, ctx);
         continue;
@@ -316,7 +315,7 @@ export async function collect(instance: unknown, storyId: string, platform: stri
       visit(f.child, next);
     }
   };
-  visit(probe?.child ?? null, { path: 'Story', opacity: 1, hidden: false, inText: false, inAccessible: false, disabled: false });
+  visit(probe?.child, { path: 'Story', opacity: 1, hidden: false, inText: false, inAccessible: false, disabled: false });
   pending.splice(MAX_ELEMENTS);
 
   const appRoot = rootHostOf(probe);
@@ -339,9 +338,9 @@ export async function collect(instance: unknown, storyId: string, platform: stri
 function rootHostOf(fiber: Fiber | null): Fiber | null {
   if (!fiber) return null;
   let root: Fiber = fiber;
-  while (root.return) root = root.return;
+  for (let up = asFiber(root.return); up; up = asFiber(up.return)) root = up;
   const current = read(root.stateNode, 'current');
-  for (let f: Fiber | null = isFiber(current) ? current : root; f; f = f.child) {
+  for (let f: Fiber | null = isFiber(current) ? current : root; f; f = asFiber(f.child)) {
     if (f.tag === HOST_COMPONENT) return f;
   }
   return null;
@@ -355,10 +354,10 @@ const DEFAULT_FONT_SIZE = 14;
  * inherit from a View), or a nested span's when that is smaller (spans inherit the parent's size
  * unless they set one), since the smallest text sets the contrast threshold.
  */
-function fontSizeOf(style: Fields, children: Fiber | null): number {
+function fontSizeOf(style: Fields, children: unknown): number {
   let size = typeof style.fontSize === 'number' ? style.fontSize : DEFAULT_FONT_SIZE;
-  const walk = (fiber: Fiber | null) => {
-    for (let f = fiber; f; f = f.sibling) {
+  const walk = (fiber: unknown) => {
+    for (let f = asFiber(fiber); f; f = asFiber(f.sibling)) {
       if (f.tag !== HOST_COMPONENT) {
         walk(f.child);
         continue;
@@ -372,8 +371,8 @@ function fontSizeOf(style: Fields, children: Fiber | null): number {
   return size;
 }
 
-function hasNestedColor(fiber: Fiber | null): boolean {
-  for (let f = fiber; f; f = f.sibling) {
+function hasNestedColor(fiber: unknown): boolean {
+  for (let f = asFiber(fiber); f; f = asFiber(f.sibling)) {
     if (f.tag === HOST_COMPONENT && flatten(propsOf(f).style).color != null) return true;
     if (hasNestedColor(f.child)) return true;
   }
