@@ -58,7 +58,6 @@ import {
   focusTerminal,
   formatErrors,
   formatResult,
-  groupErrors,
   groupStories,
   plural,
   printable,
@@ -722,7 +721,7 @@ const reportData = JSON.parse(fs.readFileSync(reportJson, 'utf8')) as Report;
 const { totals } = reportData;
 /** Stories that could not be captured on a side: neither changed nor unchanged, and never passed over. */
 const errors = reportData.errors ?? [];
-const notCaptured = groupErrors(errors);
+const notCaptured = [...new Set(errors.map((e) => e.id))];
 
 type ReviewOutcome = {
   // `errors`: nothing is rejected or left open, but a story could not be captured, so the review did not pass.
@@ -753,7 +752,7 @@ function outcome(result: ReviewOutcome['result'], r: ReviewResult): ReviewOutcom
       approved: s.approved.map((x) => x.id),
       rejected: s.rejected.map((x) => ({ id: x.id, title: x.title, name: x.name, themes: x.themes, reason: x.reason })),
       notReviewed: s.undecided.map((x) => x.id),
-      notCaptured: notCaptured.map((x) => x.id),
+      notCaptured,
     },
     storyCounts: {
       total: s.approved.length + s.rejected.length + s.undecided.length,

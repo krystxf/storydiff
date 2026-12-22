@@ -271,7 +271,8 @@ const UNSAFE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u206
 export const printable = (text: string): string => stripVTControlCharacters(text).replace(UNSAFE, ' ');
 
 /** "UI/Card › Default", with the story's themes in brackets when the run has several: "UI/Card › Default (dark, light)". */
-const label = (s: StoryReview, themes: boolean): string => printable(`${s.title} › ${s.name}${themes ? ` (${s.themes.join(', ')})` : ''}`);
+const label = (s: Pick<StoryReview, 'title' | 'name' | 'themes'>, themes: boolean): string =>
+  printable(`${s.title} › ${s.name}${themes ? ` (${s.themes.join(', ')})` : ''}`);
 export const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
 /** The result as text for a terminal, a git hook and the AI agent that reads its output: the rejected
@@ -295,25 +296,21 @@ export function formatResult(r: ReviewResult, themes?: boolean): string {
   return sections.join('\n\n');
 }
 
-/** The stories that could not be captured, each once: a capture failed in each of `themes`. */
-export function groupErrors(
-  errors: readonly CaptureError[],
-): (Pick<CaptureError, 'id' | 'title' | 'name' | 'error'> & { themes: string[] })[] {
-  const stories = new Map<string, ReturnType<typeof groupErrors>[number]>();
-  for (const { id, title, name, theme, error } of errors) {
-    const story = stories.get(id);
-    if (story) story.themes.push(theme);
-    else stories.set(id, { id, title, name, error, themes: [theme] });
+/** The failures, as the page lists them: a story once for each reason, with the themes it failed in for that reason. */
+function groupErrors(errors: readonly CaptureError[]): (Pick<CaptureError, 'title' | 'name' | 'error'> & { themes: string[] })[] {
+  const failures = new Map<string, ReturnType<typeof groupErrors>[number]>();
+  for (const { id, title, name, theme, side, error } of errors) {
+    const key = [id, side, error].join('\0');
+    const known = failures.get(key);
+    if (known) known.themes.push(theme);
+    else failures.set(key, { title, name, error, themes: [theme] });
   }
-  return [...stories.values()];
+  return [...failures.values()];
 }
 
 /** The section of the printed result that names the stories that could not be captured, with the first line of why. */
 export function formatErrors(errors: readonly CaptureError[], themes: boolean): string {
-  const lines = groupErrors(errors).map(
-    (s) =>
-      `  ! ${printable(`${s.title} › ${s.name}${themes ? ` (${s.themes.join(', ')})` : ''}`)}\n      ${printable(s.error.split('\n')[0])}`,
-  );
+  const lines = groupErrors(errors).map((s) => `  ! ${label(s, themes)}\n      ${printable(s.error.split('\n')[0])}`);
   return lines.length ? `Could not be captured:\n${lines.join('\n')}` : '';
 }
 

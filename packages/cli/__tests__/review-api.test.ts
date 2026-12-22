@@ -11,10 +11,12 @@ import http from 'node:http';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
 
+import type { CaptureError } from '../src/report-data.ts';
 import {
   approvalsPath,
   checkPort,
   decideStories,
+  formatErrors,
   formatResult,
   readApprovals,
   startReview,
@@ -242,6 +244,38 @@ describe('formatResult', () => {
         '',
         'Approved:',
         '  ✓ UI/ Two › Two x ',
+      ].join('\n'),
+    );
+  });
+});
+
+describe('formatErrors', () => {
+  it('names a story once for each reason, with the themes that failed for it', () => {
+    const failed = (id: string, theme: string, error: string): CaptureError => ({
+      key: `${id}__${theme}`,
+      id,
+      title: 'UI',
+      name: id,
+      theme,
+      side: 'head',
+      error,
+    });
+    const errors = [
+      failed('card', 'dark', 'Timeout\n  at line 1'),
+      failed('card', 'light', 'No such file'),
+      failed('menu', 'dark', 'Timeout'),
+      failed('menu', 'light', 'Timeout'),
+    ];
+    assert.equal(
+      formatErrors(errors, true),
+      [
+        'Could not be captured:',
+        '  ! UI › card (dark)',
+        '      Timeout',
+        '  ! UI › card (light)',
+        '      No such file',
+        '  ! UI › menu (dark, light)',
+        '      Timeout',
       ].join('\n'),
     );
   });
