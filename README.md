@@ -554,8 +554,7 @@ they can be shown. Asking the app and checking take about 100 ms per screenshot.
 
 Without the decorator the app does not answer: after two stories storydiff stops asking, and the
 output, `--json` and the report (a story's panel reads "Accessibility was not checked", with the
-reason) say so rather than showing zero issues. The checks need Node 22 or newer (for its
-WebSocket).
+reason) say so rather than showing zero issues.
 
 ## Inputs
 
