@@ -157,6 +157,20 @@ describe('capture → diff → reports', () => {
     assert.equal(strictReport.totals.changed, 7);
   });
 
+  it('reports every differing pixel with MIN_DIFF_PIXELS=0, and no story without one', () => {
+    const zero = path.join(work, 'out-zero');
+    ok(
+      script('diff.ts', ['--base', path.join(work, 'shots-base'), '--head', path.join(work, 'shots-head'), '--out', zero], work, {
+        MIN_DIFF_PIXELS: '0',
+      }),
+    );
+    const zeroReport = JSON.parse(fs.readFileSync(path.join(zero, 'report.json'), 'utf8')) as Report;
+    const status = (id: string): string | undefined => zeroReport.items.find((i) => i.id === id && i.theme === 'light')?.status;
+    assert.equal(status('badge--tiny'), 'changed'); // 16 pixels
+    assert.equal(status('button--ghost'), 'unchanged'); // 0 pixels
+    assert.equal(zeroReport.totals.changed, 7);
+  });
+
   it('takes an empty MIN_DIFF_PIXELS or PIXELMATCH_THRESHOLD (a blank action input) as the default', () => {
     const blank = path.join(work, 'out-blank');
     ok(

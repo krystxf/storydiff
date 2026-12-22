@@ -128,7 +128,8 @@ for (const k of keys) {
   const ratio = diffPixels / (w * ht);
   const sizeChanged = bp.width !== hp.width || bp.height !== hp.height;
 
-  if (diffPixels >= minPixels || sizeChanged) {
+  // Some pixel must differ: with --min-diff-pixels 0, 0 >= 0 would make every story "changed".
+  if ((diffPixels > 0 && diffPixels >= minPixels) || sizeChanged) {
     const before = `${safe(k)}.before.png`;
     const after = `${safe(k)}.after.png`;
     const dfile = `${safe(k)}.diff.png`;
