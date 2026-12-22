@@ -17,8 +17,8 @@ npx storydiff-cli --review       # approve or reject each changed story; exit 0 
 npx storydiff-cli --review --json   # the same, with one JSON result on stdout (for coding agents)
 ```
 
-Installed (`npm i -D storydiff-cli`), the command is `storydiff`. The first run downloads
-Chromium. Add `.storydiff/` to your `.gitignore`. `storydiff --help` lists every option.
+It needs Node 22.12 or newer. Installed (`npm i -D storydiff-cli`), the command is `storydiff`. The
+first run downloads Chromium. Add `.storydiff/` to your `.gitignore`. `storydiff --help` lists every option.
 
 ## React Native
 

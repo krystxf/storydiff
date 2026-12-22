@@ -162,7 +162,7 @@ Your working tree is compared with the commit it forked from that branch, like a
 The first run downloads Chromium. Add `.storydiff/` to your `.gitignore`.
 
 The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on npm; installed
-(`npm i -D storydiff-cli`), the command is `storydiff`.
+(`npm i -D storydiff-cli`), the command is `storydiff`. It needs Node 22.12 or newer.
 
 | Option                        | Default               | Description                                                                                                                                                                                  |
 | ----------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -588,8 +588,7 @@ they can be shown. Asking the app and checking take about 100 ms per screenshot.
 
 Without the decorator the app does not answer: after two stories storydiff stops asking, and the
 output, `--json` and the report (a story's panel reads "Accessibility was not checked", with the
-reason) say so rather than showing zero issues. The checks need Node 22 or newer (for its
-WebSocket).
+reason) say so rather than showing zero issues.
 
 ## Inputs
 

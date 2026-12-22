@@ -64,8 +64,6 @@ export function nativeA11yRun(opts: RunOptions): NativeA11yRun {
   const log = opts.log ?? ((line: string) => console.warn(line));
   const timeoutMs = opts.timeoutMs ?? 4000;
   let reason: string | undefined = opts.enabled ? undefined : A11Y_OFF_REASON;
-  if (!reason && !opts.connect && typeof WebSocket !== 'function')
-    reason = `Accessibility checks need Node 22 or newer (this is ${process.version}).`;
   let client: Promise<ProbeClient> | null = null;
   let hasAnswered = false;
   let unanswered = 0;
