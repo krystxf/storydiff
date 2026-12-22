@@ -196,4 +196,11 @@ describe('stays fast', () => {
       assert.ok(took < 1000, `${took} ms`);
     });
   }
+
+  it('an owner that is almost an email address', () => {
+    const start = performance.now();
+    assert.equal(parseCodeowners(`* a@${'.'.repeat(32_000)}@`).unreadable.length, 1);
+    const took = performance.now() - start;
+    assert.ok(took < 1000, `${took} ms`);
+  });
 });

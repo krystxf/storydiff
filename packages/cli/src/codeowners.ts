@@ -102,7 +102,7 @@ function ownersOf(words: string[]): Owners | undefined {
   for (const word of words) {
     if (/^@[\w-]+$/.test(word)) owners.users.push(word.slice(1));
     else if (/^@[\w-]+\/[\w.-]+$/.test(word)) owners.teams.push(word.slice(1));
-    else if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(word)) owners.emails.push(word);
+    else if (/^[^@\s]+@[^@\s][^@\s.]*\.[^@\s]+$/.test(word)) owners.emails.push(word);
     else return undefined;
   }
   return owners;
