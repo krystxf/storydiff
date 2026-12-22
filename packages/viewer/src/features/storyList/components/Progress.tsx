@@ -67,7 +67,7 @@ export const Progress = () => {
         <Button id="approve-all" disabled={!progress.hasUndecided || progress.isOver} onClick={approveAll}>
           Approve all
         </Button>
-        <Button tone="primary" className="submit-button" id="submit-review" disabled={progress.isOver} onClick={askSubmit}>
+        <Button variant="primary" className="submit-button" id="submit-review" disabled={progress.isOver} onClick={askSubmit}>
           Submit review
         </Button>
       </div>
