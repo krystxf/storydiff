@@ -7,6 +7,7 @@
 //                         (default: npx expo start --<platform> --localhost --no-dev --minify)
 //      STORYDIFF_WS_PORT        Storybook channel server port (default 7007); Metro gets a free port
 //                         through RCT_METRO_PORT
+//      STORYDIFF_SCREENSHOT_MASK  iOS: `simctl io screenshot --mask` (ignored, alpha or black; default: simctl's)
 //      STORYDIFF_READY_TIMEOUT  seconds to wait for Metro + the app to come up (default 600)
 //      STORYDIFF_APP_URL        open the app on this URL once Metro listens ("{port}" is Metro's port),
 //                         for a start command that does not open it (the storydiff CLI: Expo CLI
@@ -90,6 +91,9 @@ interface Driver {
 function iosDriver(udid: string): Driver {
   const simctl = (...a: string[]) => run('xcrun', ['simctl', ...a], { encoding: 'utf8' });
   const shotFile = path.join(outDir, '.screen.png');
+  // "black" paints the screen's mask (round corners, the Dynamic Island) into every screenshot. Without
+  // it the island shows up in one now and then, when the system happens to draw it.
+  const screenshotMask = process.env.STORYDIFF_SCREENSHOT_MASK ? [`--mask=${process.env.STORYDIFF_SCREENSHOT_MASK}`] : [];
   return {
     async prepare() {},
     async resetApp() { await this.stopApp(); },
@@ -110,7 +114,7 @@ function iosDriver(udid: string): Driver {
       }
     },
     async screenshot() {
-      await simctl('io', udid, 'screenshot', '--type=png', shotFile);
+      await simctl('io', udid, 'screenshot', '--type=png', ...screenshotMask, shotFile);
       const buf = fs.readFileSync(shotFile);
       fs.rmSync(shotFile, { force: true });
       return buf;
