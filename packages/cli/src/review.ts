@@ -191,6 +191,28 @@ export type ReviewServer = {
 const MAX_BODY = 16 * 1024;
 const MAX_REASON = 2000;
 
+/**
+ * The review page. No other page may frame it: a live story or a website that knows the port could
+ * lay it, invisible, over something to click and have "Approve all" pressed. The rest of the policy
+ * only takes what the page never uses (plugins, <base>, form posts, requests to other servers); a
+ * snapshot's srcdoc frame inherits it, so images, fonts and styles stay open for the stories' own.
+ */
+const PAGE_HEADERS = {
+  'content-type': 'text/html; charset=utf-8',
+  'cache-control': 'no-store',
+  'x-content-type-options': 'nosniff',
+  'x-frame-options': 'DENY',
+  'content-security-policy': "frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; connect-src 'self'",
+};
+/** The API's answers: data for the page on this origin only, never a document. */
+const API_HEADERS = {
+  'cache-control': 'no-store',
+  'x-content-type-options': 'nosniff',
+  'x-frame-options': 'DENY',
+  'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
+  'cross-origin-resource-policy': 'same-origin',
+};
+
 export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
   // Decisions are stored per capture (by look), so that a later change in one theme asks about its story again.
   const known = new Map(opts.items.map((i) => [i.look, i]));
@@ -269,7 +291,7 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
   }
 
   const send = (res: http.ServerResponse, status: number, body: unknown): void => {
-    res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+    res.writeHead(status, { ...API_HEADERS, 'content-type': 'application/json' });
     res.end(JSON.stringify(body));
   };
   const hostOk = (host: string | undefined): boolean => host === `127.0.0.1:${port}` || host === `localhost:${port}`;
@@ -318,16 +340,12 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
       }
 
       if (!post && url.pathname === '/') {
-        res.writeHead(200, {
-          'content-type': 'text/html; charset=utf-8',
-          'cache-control': 'no-store',
-          'x-content-type-options': 'nosniff',
-        });
+        res.writeHead(200, PAGE_HEADERS);
         return void res.end(opts.html);
       }
       if (!post && url.pathname === '/api/state') return send(res, 200, snapshot());
       if (!post && url.pathname === '/api/events') {
-        res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+        res.writeHead(200, { ...API_HEADERS, 'content-type': 'text/event-stream', connection: 'keep-alive' });
         res.write(`event: state\ndata: ${JSON.stringify(snapshot())}\n\n`);
         clients.add(res);
         req.on('close', () => clients.delete(res));
