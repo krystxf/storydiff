@@ -35,6 +35,7 @@ import {
   type Prepared,
 } from './native/simulator.ts';
 import { ensureExpoGo } from './native/expo-go.ts';
+import { makeReviewFolder } from './review-folder.ts';
 import {
   approvalsPath,
   closingLine,
@@ -402,8 +403,16 @@ if (wanted) {
 const baseSha = git(['merge-base', 'HEAD', baseLabel]) ?? fail(`No common ancestor with ${baseLabel}.`);
 const shortBase = baseSha.slice(0, 7);
 
-const headDir = path.join(work, 'head');
-const outDir = path.join(work, 'out');
+// A review keeps its pictures and report in a folder of its own: another run must not change what it shows.
+const runDir = args.review ? makeReviewFolder(work) : work;
+const headDir = path.join(runDir, 'head');
+const outDir = path.join(runDir, 'out');
+if (args.review) {
+  process.on('exit', () => {
+    // Stopped before there was a report: nothing to keep.
+    if (!fs.existsSync(path.join(outDir, 'report.json'))) fs.rmSync(runDir, { recursive: true, force: true });
+  });
+}
 if (detected.note) console.log(`\n${detected.note}`);
 
 /**
@@ -805,6 +814,7 @@ if (args.review) {
   const reviewPage = fs.readFileSync(reportHtml, 'utf8');
   const plain = reviewPage.replace(`,"review":${JSON.stringify({ api: '/api', token: reviewToken })}`, '');
   fs.writeFileSync(reportHtml, plain.replaceAll(reviewToken, ''));
+  console.log(`The report is in ${reportHtml}`);
   const items = (JSON.parse(fs.readFileSync(path.join(outDir, 'review.json'), 'utf8')) as { items: ReviewItem[] }).items;
   // The reviewer decides stories (each in all its themes); approvals are kept per capture, by its pixels.
   const stories = groupStories(items).length;

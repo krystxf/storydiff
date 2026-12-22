@@ -76,7 +76,7 @@ Stdout (trimmed) after the user rejected one story:
 ```json
 { "version": 1, "totals": { "changed": 4, "added": 0, "removed": 0, "unchanged": 40 },
   "changes": [ { "key": "ui-button--primary__dark", "title": "UI/Button", "name": "Primary", "theme": "dark",
-                 "images": { "after": "/repo/.storydiff/out/ui-button--primary__dark.after.png", "diff": "/repo/.storydiff/out/ui-button--primary__dark.diff.png" } },
+                 "images": { "after": "/repo/.storydiff/reviews/2026-12-22T14-01-22-4711/out/ui-button--primary__dark.after.png", "diff": "/repo/.storydiff/reviews/2026-12-22T14-01-22-4711/out/ui-button--primary__dark.diff.png" } },
                { "key": "ui-button--primary__light", "title": "UI/Button", "name": "Primary", "theme": "light", "images": { } } ],
   "review": { "result": "rejected",
               "stories": { "approved": ["ui-card--default"],

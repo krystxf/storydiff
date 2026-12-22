@@ -230,7 +230,9 @@ export function reviewSession(tmp: string) {
       if (!url && (code !== undefined || Date.now() > deadline)) assert.fail(`no review URL\n${stdout}\n${stderr}`);
       if (!url) await new Promise((r) => setTimeout(r, 50));
     }
-    return { child, url, exited, out: () => stdout, err: () => stderr, running: () => code === undefined };
+    /** The folder this run keeps its report in. */
+    const outDir = path.dirname((stdout + stderr).match(/^The report is in (.*)$/m)![1]);
+    return { child, url, exited, outDir, out: () => stdout, err: () => stderr, running: () => code === undefined };
   }
   const post = (
     url: string,

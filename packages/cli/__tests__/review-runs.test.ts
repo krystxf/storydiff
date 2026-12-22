@@ -1,0 +1,73 @@
+// A review waits for minutes, and the repository does not stand still meanwhile: another review can
+// run. It may not change what an open review shows.
+//
+//   npm test
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { after, before, describe, it } from 'node:test';
+import { HEAD, ok, reviewSession, tempDir, type FixtureStory } from './helpers.ts';
+
+type Json = { report: string; reportJson: string; changes: { key: string; images: Record<string, string | undefined> }[] };
+
+describe('a review next to other work in the repository', () => {
+  const session = reviewSession(tempDir('storydiff-review-runs-'));
+  const { app, sync, start } = session;
+  const reviews = path.join(app, '.storydiff', 'reviews');
+  const write = (stories: FixtureStory[]): void => fs.writeFileSync(path.join(app, 'stories.json'), JSON.stringify(stories, null, 2));
+  /** Button › Primary in a colour of its own. */
+  const withButton = (color: string): FixtureStory[] => HEAD.map((s) => (s.id === 'button--primary' ? { ...s, color } : s));
+  const jsonOf = (cli: { out(): string }): Json => JSON.parse(cli.out()) as Json;
+
+  before(async () => {
+    await session.setUp();
+  });
+  after(session.tearDown);
+
+  it('keeps its pictures and report apart from another review, and from a plain run', async () => {
+    ok(sync());
+    const plain = path.join(app, '.storydiff', 'out', 'report.json');
+    const before = fs.readFileSync(plain, 'utf8');
+    write(withButton('rgb(0, 200, 0)'));
+    const a = await start('--review', '--json');
+    write(withButton('rgb(200, 0, 200)').filter((s) => s.id !== 'card--default'));
+    const b = await start('--review', '--json');
+    for (const cli of [a, b]) {
+      cli.child.kill('SIGTERM');
+      await cli.exited;
+    }
+    const [ofA, ofB] = [jsonOf(a), jsonOf(b)];
+    assert.notEqual(ofA.report, ofB.report);
+    assert.ok(ofA.report.startsWith(fs.realpathSync(reviews) + path.sep), ofA.report);
+    assert.ok(a.err().includes(ofA.report), 'the terminal says where the report is');
+    assert.equal(fs.existsSync(ofA.report) && fs.existsSync(ofA.reportJson), true);
+    const files = ofA.changes.flatMap(({ images }) => Object.values(images).filter((f) => f !== undefined));
+    assert.ok(files.length > 0 && files.every((f) => fs.existsSync(f)), 'every picture it names is there');
+    const button = (json: Json): Buffer => fs.readFileSync(json.changes.find((c) => c.key === 'button--primary__dark')!.images.after!);
+    assert.equal(button(ofA).equals(button(ofB)), false, 'each kept its own');
+    assert.equal(fs.readFileSync(plain, 'utf8'), before, 'the report of the plain run is untouched');
+  });
+
+  it('removes the folders of old reviews, but none of a review still running', async () => {
+    const old = [
+      '2026-01-01T00-00-00-4194305',
+      '2026-01-02T00-00-00-4194305',
+      '2026-01-03T00-00-00-4194305',
+      '2026-01-04T00-00-00-4194305',
+    ];
+    const running = `2025-12-31T00-00-00-${process.pid}`;
+    for (const name of [...old, running, 'mine']) fs.mkdirSync(path.join(reviews, name, 'out'), { recursive: true });
+    const cli = await start('--review');
+    cli.child.kill('SIGTERM');
+    await cli.exited;
+    const left = fs.readdirSync(reviews);
+    assert.deepEqual(
+      old.filter((name) => left.includes(name)),
+      ['2026-01-04T00-00-00-4194305'],
+      'the newest three stay: this one, and the two reviews of the test before',
+    );
+    assert.ok(left.includes(running));
+    assert.ok(left.includes('mine'), 'not a folder of storydiff');
+    assert.equal(left.length, 6, 'those three, the review just run, the running one and the other folder');
+  });
+});

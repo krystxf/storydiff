@@ -318,6 +318,11 @@ last run's are written to `lastRejected` in that file (`key`, `title`, `name`, `
 `at`; a rejected story has an entry per theme, with the same reason) for tools to read. `npx
 storydiff-cli --clear-approvals` forgets everything.
 
+A review keeps its pictures and report in a folder of its own, `.storydiff/reviews/<start>-<process
+id>/out` (the path is printed, and is in the `--json` result), so a second review in the same
+repository, or a run without `--review`, does not change what an open one shows. The folders of the
+last three reviews are kept.
+
 The server only answers requests for its own address and only changes decisions for requests that
 carry a random token of that run, so other websites open in your browser cannot approve anything.
 

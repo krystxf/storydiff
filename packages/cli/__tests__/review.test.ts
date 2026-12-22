@@ -276,9 +276,8 @@ describe('storydiff --review', () => {
     // An approvals file written by 0.3.0, which decided each theme on its own: a story with one theme
     // approved there is undecided, and one approval approves the rest.
     ok(sync('--clear-approvals'));
-    const items = (
-      JSON.parse(fs.readFileSync(path.join(app, '.storydiff', 'out', 'review.json'), 'utf8')) as { items: { look: string; key: string }[] }
-    ).items;
+    const items = (JSON.parse(fs.readFileSync(path.join(cli.outDir, 'review.json'), 'utf8')) as { items: { look: string; key: string }[] })
+      .items;
     const look = (key: string): string => items.find((i) => i.key === key)!.look;
     fs.mkdirSync(path.dirname(approvalsFile()), { recursive: true });
     fs.writeFileSync(
