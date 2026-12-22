@@ -13,6 +13,7 @@ import { stripVTControlCharacters } from 'node:util';
 import type { AddressInfo } from 'node:net';
 import { chromium, errors, type Page } from 'playwright';
 import { AxeBuilder } from '@axe-core/playwright';
+import { startProgress } from './progress.ts';
 import {
   listStories,
   ensureDir,
@@ -513,6 +514,12 @@ for (const story of stories) for (const theme of themes) tasks.push({ story, the
 
 const manifest: ManifestEntry[] = [];
 let cursor = 0;
+const progress = startProgress(tasks.length);
+/** Print a line about one story, in place of the progress. */
+const say = (line: string): void => {
+  progress.clear();
+  console.error(line);
+};
 
 const VIEWPORT = { width: 1280, height: 900 };
 /** Whether a screenshot of `area` (null: the whole page) reaches beyond the window. */
@@ -564,32 +571,31 @@ async function worker(): Promise<void> {
       try {
         const json = JSON.stringify(await page.evaluate(snapshotStory, outside));
         if (Buffer.byteLength(json) > MAX_SNAPSHOT_BYTES) {
-          console.warn(
-            `  ! ${story.id} [${theme}]: snapshot is ${(Buffer.byteLength(json) / 1024 / 1024).toFixed(1)} MB (over 3 MB), skipped`,
-          );
+          say(`  ! ${story.id} [${theme}]: snapshot is ${(Buffer.byteLength(json) / 1024 / 1024).toFixed(1)} MB (over 3 MB), skipped`);
         } else {
           entry.snapshot = file.replace(/\.png$/, '.snapshot.json');
           fs.writeFileSync(path.join(outDir!, entry.snapshot), json);
         }
       } catch (e) {
         if (isStopping) return;
-        console.warn(`  ! ${story.id} [${theme}]: no snapshot: ${(e as Error).message}`);
+        say(`  ! ${story.id} [${theme}]: no snapshot: ${(e as Error).message}`);
       }
       if (a11yOn) {
         try {
           entry.a11y = await checkA11y(page);
         } catch (e) {
           if (isStopping) return;
-          console.warn(`  ! ${story.id} [${theme}]: accessibility not checked: ${(e as Error).message}`);
+          say(`  ! ${story.id} [${theme}]: accessibility not checked: ${(e as Error).message}`);
         }
       }
       manifest.push(entry);
     } catch (e) {
       if (isStopping) return;
       const error = stripVTControlCharacters((e as Error).message); // Playwright colors its call log
-      console.error(`  ✗ ${story.id} [${theme}]: ${error}`);
+      say(`  ✗ ${story.id} [${theme}]: ${error}`);
       manifest.push({ id: story.id, title: story.title, name: story.name, theme, file: null, error });
     }
+    progress.step();
   }
   await ctx.close();
 }
@@ -599,10 +605,11 @@ await Promise.all(workers).catch((e: unknown) => {
   if (!isStopping) throw e;
 });
 if (isStopping) await new Promise(() => {}); // until the browser is closed: the signal's handler exits
+progress.clear();
 fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
 await browser.close();
 server.close();
 
 const ok = manifest.filter((m) => m.file).length;
-console.log(`captured ${ok}/${tasks.length} screenshots (themes: ${themes.join(', ')}) -> ${outDir}`);
+console.log(`captured ${ok}/${tasks.length} screenshots (themes: ${themes.join(', ')})`);
 if (ok < tasks.length) process.exitCode = 1;
