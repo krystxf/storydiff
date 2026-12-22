@@ -1,0 +1,91 @@
+// axe's results for the open story, in a panel next to the stage (a sheet over it on a small screen).
+// Pointing at an issue outlines its element in the rendered frame that shows the head version.
+import { useLayoutEffect, useRef } from 'react';
+import type { A11yRule as Rule } from '@storydiff/report-data';
+import { CrossIcon } from '../../../components/Icons.tsx';
+import { Tip } from '../../../components/Tip.tsx';
+import { formatIssuesText } from '../../../lib/format.ts';
+import { getIssueCount, type Item } from '../../../lib/model.ts';
+import { useViewer } from '../../../hooks/useViewer.ts';
+import { getCurrent, isLive, setA11yOpen, type ViewerState } from '../../../stores/viewer.ts';
+import { useOutlines } from '../hooks/useOutlines.ts';
+import { A11yRule } from './A11yRule.tsx';
+
+const IMPACTS = ['critical', 'serious', 'moderate', 'minor'] as const;
+const getImpactRank = (rule: Rule): number => {
+  const rank = (IMPACTS as readonly (string | null)[]).indexOf(rule.impact);
+  return rank < 0 ? IMPACTS.length : rank;
+};
+const sortByImpact = (rules: readonly Rule[]): Rule[] => [...rules].sort((a, b) => getImpactRank(a) - getImpactRank(b));
+const countNodes = (rules: readonly Rule[]): number => rules.reduce((sum, rule) => sum + rule.nodes.length, 0);
+
+const formatSub = (item: Item): string => {
+  if (!item.a11y) return '';
+  return getIssueCount(item) ? formatIssuesText(item) : 'axe found no issues';
+};
+
+const selectPanel = (state: ViewerState) => {
+  const item = getCurrent(state);
+  return { item, isOpen: state.isA11yOpen && !!item, isLive: isLive(state, item) };
+};
+const handleClose = (): void => setA11yOpen(false);
+
+type BodyProps = { item: Item; isLive: boolean };
+
+const A11yBody = ({ item, isLive: isLiveOn }: BodyProps) => {
+  const results = item.a11y;
+  return (
+    <>
+      {isLiveOn ? <p className="a11y-note a11y-live-note">Elements are outlined on the snapshots only. Press L to leave the interactive stories.</p> : null}
+      {!results ? <p className="a11y-empty">Accessibility was not checked for this story</p> : null}
+      {results && !results.violations.length ? (
+        <div className="a11y-empty">
+          <strong>No accessibility issues found by axe</strong>
+          <p>Automated checks catch only some issues, so a manual check is still worth it.</p>
+        </div>
+      ) : null}
+      {results
+        ? sortByImpact(results.violations).map((rule) => <A11yRule key={rule.id} rule={rule} isNew={results.newViolations.includes(rule.id)} />)
+        : null}
+      {results?.incomplete.length ? (
+        <details className="a11y-review">
+          <summary>{`Needs review (${countNodes(results.incomplete)})`}</summary>
+          <p className="a11y-note">axe could not decide these automatically.</p>
+          {results.incomplete.map((rule) => (
+            <A11yRule key={rule.id} rule={rule} isNew={false} />
+          ))}
+        </details>
+      ) : null}
+    </>
+  );
+};
+
+export const A11yPanel = () => {
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const { item, isOpen, isLive: isLiveOn } = useViewer(selectPanel);
+  useOutlines();
+  // NOTE: another story, or the panel just opened: its list starts at the top.
+  useLayoutEffect(() => {
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+  }, [item, isOpen, isLiveOn]);
+  return (
+    <aside className="a11y-panel" id="a11y-panel" aria-label="Accessibility" hidden={!isOpen}>
+      <header className="a11y-head">
+        <div>
+          <h3>Accessibility</h3>
+          <p className="a11y-sub" id="a11y-sub">
+            {item ? formatSub(item) : ''}
+          </p>
+        </div>
+        <Tip tip="Close" shortcut="a11y">
+          <button type="button" className="icon-button" id="a11y-close" aria-label="Close the accessibility panel" onClick={handleClose}>
+            <CrossIcon />
+          </button>
+        </Tip>
+      </header>
+      <div className="a11y-body" id="a11y-body" ref={bodyRef}>
+        {isOpen && item ? <A11yBody key={`${item.key}|${isLiveOn}`} item={item} isLive={isLiveOn} /> : null}
+      </div>
+    </aside>
+  );
+};
