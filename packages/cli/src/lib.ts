@@ -235,7 +235,11 @@ export function themesProblem(list: string): string | null {
   if (!themes.length) return 'themes needs at least one theme name';
   const bad = themes.find((t) => !/^[A-Za-z0-9_-]+$/.test(t));
   if (bad === undefined) return null;
-  return `theme ${JSON.stringify(bad)} cannot be used: a theme name has letters, digits, - and _ only (for example ${bad.replace(/[^A-Za-z0-9_-]+/g, '-')})`;
+  const close = bad.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
+  return (
+    `theme ${JSON.stringify(bad)} cannot be used: a theme name has letters, digits, - and _ only${close && ` (for example ${close})`}, ` +
+    'and is one that the `theme` global of your .storybook/preview knows'
+  );
 }
 
 /** Directories named node_modules in the repo, outside other node_modules, relative to `root`. */

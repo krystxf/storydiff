@@ -39,6 +39,8 @@ describe('lib', () => {
     assert.equal(themesProblem(' light , high-contrast,dark_2 ,'), null);
     assert.match(themesProblem('light,high contrast') ?? '', /^theme "high contrast" cannot be used/);
     assert.match(themesProblem('a/b') ?? '', /^theme "a\/b" cannot be used/);
+    assert.match(themesProblem('../dark mode/') ?? '', /\(for example dark-mode\)/);
+    assert.doesNotMatch(themesProblem('ダーク') ?? '', /for example/);
     assert.equal(themesProblem(' , '), 'themes needs at least one theme name');
   });
   it('parseArgs() reads values and bare flags', () => {
