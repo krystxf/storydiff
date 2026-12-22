@@ -343,16 +343,29 @@ const showCapture = (key: string | null): void => {
   set({ key, mode, theme, isListOpen: false, openCount: state.openCount + 1 });
 };
 
-/** Open a capture chosen in the list: its row is already in view. */
-export const selectFromList = (key: string): void => showCapture(key);
+/** While a search is on: the story open when it began, and the last one it opened itself (as the open one left
+ *  the matches). Cleared, the search goes back to the first, unless the reader chose another one meanwhile. */
+let searchFrom: { key: string | null; opened: string | null } | null = null;
+
+/** Open a capture chosen in the list: its row is already in view. Chosen in a search, it stays open after it. */
+export const selectFromList = (key: string): void => {
+  if (searchFrom) searchFrom.opened = null;
+  showCapture(key);
+};
+
+/** Scroll a capture's row into view, opening its sections first. (A search shows every section: they stay as
+ *  they are until it is cleared.) */
+const revealCapture = (key: string | null): void => {
+  const item = key ? model.byKey.get(key) : undefined;
+  const closed = item && !get().query ? getFolderPaths(getFolders(item.title)).filter((path) => get().collapsed.has(path)) : [];
+  if (closed.length) setCollapsedPaths(closed, false);
+  set({ revealCount: get().revealCount + 1 });
+};
 
 /** Open a capture from elsewhere (J and K, the command menu, a link): its section opens and its row scrolls into view. */
 const openCapture = (key: string | null): void => {
-  const item = key ? model.byKey.get(key) : undefined;
-  const closed = item ? getFolderPaths(getFolders(item.title)).filter((path) => get().collapsed.has(path)) : [];
-  if (closed.length) setCollapsedPaths(closed, false);
   showCapture(key);
-  set({ revealCount: get().revealCount + 1 });
+  revealCapture(key);
 };
 
 export const stepStory = (by: number): void => {
@@ -368,10 +381,23 @@ export const setFilter = (filter: Filter): void => {
 };
 export const setFilterByName = (name: string): void => setFilter(isFilter(name) ? name : 'all');
 export const setSearch = (text: string): void => {
-  set({ search: text, query: text.trim().toLowerCase() });
-  setFilter(get().filter);
+  const query = text.trim().toLowerCase();
+  const { key: keyBefore, query: queryBefore } = get();
+  if (query && !queryBefore) searchFrom = { key: keyBefore, opened: keyBefore };
+  set({ search: text, query });
+  if (query) {
+    setFilter(get().filter);
+    if (searchFrom && get().key !== keyBefore) searchFrom.opened = get().key;
+    return;
+  }
+  const back = searchFrom && (!keyBefore || keyBefore === searchFrom.opened) ? searchFrom.key : keyBefore;
+  searchFrom = null;
+  if (!back || !getShown().some((item) => item.key === back)) setFilter(get().filter);
+  else if (back === keyBefore) revealCapture(back);
+  else openCapture(back);
 };
 export const resetFilters = (): void => {
+  searchFrom = null;
   set({ search: '', query: '' });
   setFilter('all');
 };
@@ -403,9 +429,16 @@ export const showNextTheme = (): void => {
 };
 
 export const isCollapsed = (state: ViewerState, path: string): boolean => !state.query && state.collapsed.has(path);
-export const toggleGroup = (path: string): void => setCollapsedPaths([path], !get().collapsed.has(path));
-export const expandGroup = (path: string): void => setCollapsedPaths([path], false);
-export const collapseGroup = (path: string): void => setCollapsedPaths([path], true);
+// NOTE: a search shows every section open: a section toggled then would change nothing to see, and be kept.
+export const toggleGroup = (path: string): void => {
+  if (!get().query) setCollapsedPaths([path], !get().collapsed.has(path));
+};
+export const expandGroup = (path: string): void => {
+  if (!get().query) setCollapsedPaths([path], false);
+};
+export const collapseGroup = (path: string): void => {
+  if (!get().query) setCollapsedPaths([path], true);
+};
 
 /** Scroll the list to the first story filed under a folder path (the crumbs of the title). */
 export const revealFolder = (path: readonly string[]): void => {

@@ -1270,13 +1270,34 @@ describe('HTML report viewer', () => {
         assert.deepEqual((await collapsedStored()).sort(), ['UI', 'UI/Card']);
         await heading('UI').click();
         assert.equal(await page.locator('.row').count(), 6);
-        // A search shows every match, collapsed or not.
+        // A search shows every match, collapsed or not, and leaves the sections as they were.
         await page.fill('#search', 'card');
         assert.equal(await page.locator('.row[data-story="card--default"]').count(), 1);
-        await page.fill('#search', ''); // it opened the story it found, and so its section
+        await heading('UI/Card').click(); // nothing to see: it is not kept either
+        await page.fill('#search', ''); // back to Primary, where the search began
+        assert.equal(await text('#story-title'), 'UI / Button › Primary');
+        assert.equal(await heading('UI/Card').getAttribute('aria-expanded'), 'false');
+        assert.equal(await page.locator('.row').count(), 6);
+        assert.deepEqual(await collapsedStored(), ['UI/Card']);
+        // A story chosen in the search stays open, and its section opens.
+        await page.fill('#search', 'card');
+        await page.locator('.row[data-story="card--default"]').click();
+        await page.fill('#search', '');
+        assert.equal(await text('#story-title'), 'UI / Card › Default');
         assert.equal(await heading('UI/Card').getAttribute('aria-expanded'), 'true');
-        assert.equal(await page.locator('.row').count(), 7);
         assert.deepEqual(await collapsedStored(), []);
+      });
+
+      it('goes back to where the search began when it is cleared, even after a search with no match', async () => {
+        await open('#switch--on__dark');
+        await page.fill('#search', 'b');
+        await page.fill('#search', 'ba'); // opens Badge, as Switch does not match
+        assert.equal(await text('#story-title'), 'UI / Badge › Tiny');
+        await page.fill('#search', 'bazooka'); // no match: nothing open
+        assert.equal(await page.locator('.row').count(), 0);
+        await page.fill('#search', '');
+        assert.equal(await text('#story-title'), 'UI / Switch › On');
+        assert.equal(await page.evaluate(() => location.hash), '#switch--on__dark');
       });
 
       it("keeps each Storybook's collapsed sections apart, and only so many", async () => {
