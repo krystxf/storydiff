@@ -1,0 +1,78 @@
+import { before, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { checkOutSubmodules } from '../src/submodules.ts';
+import { gitIn, tempDir } from './helpers.ts';
+
+const tmp = tempDir('submodules');
+const repo = path.join(tmp, 'app');
+let base: string;
+
+function commitFile(dir: string, name: string, text: string): string {
+  fs.mkdirSync(dir, { recursive: true });
+  const git = gitIn(dir);
+  if (!fs.existsSync(path.join(dir, '.git'))) git('init', '-q', '-b', 'main');
+  fs.writeFileSync(path.join(dir, name), text);
+  git('add', name);
+  git('commit', '-q', '-m', text);
+  return git('rev-parse', 'HEAD').stdout.trim();
+}
+const addSubmodule = (to: string, from: string, at: string): void => {
+  gitIn(to)('-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', from, at);
+  gitIn(to)('commit', '-q', '-m', `add ${at}`);
+};
+/** A checkout of the base, as storydiff makes it. */
+function checkOut(name: string): string {
+  const tree = path.join(tmp, name);
+  gitIn(repo)('worktree', 'add', '--quiet', '--detach', tree, base);
+  return tree;
+}
+
+// app has the submodule "libs/the ui", which has the submodule "icons"; the branch moves the first on.
+before(() => {
+  commitFile(path.join(tmp, 'icons'), 'icon.txt', 'icon');
+  commitFile(path.join(tmp, 'ui'), 'button.txt', 'old');
+  addSubmodule(path.join(tmp, 'ui'), path.join(tmp, 'icons'), 'icons');
+  commitFile(repo, 'app.txt', 'app');
+  addSubmodule(repo, path.join(tmp, 'ui'), 'libs/the ui');
+  base = gitIn(repo)('rev-parse', 'HEAD').stdout.trim();
+  const ui = path.join(repo, 'libs', 'the ui');
+  gitIn(ui)('-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'update', '--init');
+  commitFile(ui, 'button.txt', 'new');
+  gitIn(repo)('commit', '-q', '-am', 'move the ui on');
+});
+
+describe('the submodules of the base', () => {
+  it('are at the commits the base names, and those of the working tree stay as they are', () => {
+    const tree = checkOut('tree');
+    assert.deepEqual(checkOutSubmodules({ repo, tree, sha: base }), ['libs/the ui', 'libs/the ui/icons']);
+    const read = (...at: string[]): string => fs.readFileSync(path.join(...at), 'utf8');
+    assert.equal(read(tree, 'libs/the ui/button.txt'), 'old');
+    assert.equal(read(tree, 'libs/the ui/icons/icon.txt'), 'icon');
+    // --base-install "git submodule update --init", which was the way around this, still works.
+    gitIn(tree)('submodule', 'update', '--init');
+    assert.equal(read(tree, 'libs/the ui/button.txt'), 'old');
+
+    fs.rmSync(tree, { recursive: true });
+    gitIn(repo)('worktree', 'prune');
+    assert.equal(read(repo, 'libs/the ui/button.txt'), 'new');
+    assert.equal(gitIn(repo)('status', '--porcelain').stdout, '');
+    assert.equal(gitIn(path.join(repo, 'libs', 'the ui'))('status', '--porcelain').stdout, '');
+  });
+
+  it('stay empty when they are empty in the working tree, and are an error when they cannot be had', () => {
+    const ui = path.join(repo, 'libs', 'the ui');
+    gitIn(repo)('submodule', '--quiet', 'deinit', '--force', 'libs/the ui');
+    assert.deepEqual(fs.readdirSync(ui), []);
+    assert.deepEqual(checkOutSubmodules({ repo, tree: checkOut('empty'), sha: base }), []);
+    // The branch removed the submodule, and where it came from is gone.
+    gitIn(repo)('rm', '-q', '--cached', 'libs/the ui');
+    fs.rmSync(path.join(repo, '.git', 'modules'), { recursive: true });
+    fs.renameSync(path.join(tmp, 'ui'), path.join(tmp, 'gone'));
+    assert.throws(
+      () => checkOutSubmodules({ repo, tree: checkOut('missing'), sha: base }),
+      /The submodule libs\/the ui could not be checked out[^]*--base-install/,
+    );
+  });
+});

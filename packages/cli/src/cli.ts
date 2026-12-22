@@ -55,6 +55,7 @@ import {
   type ReviewItem,
   type ReviewResult,
 } from './review.ts';
+import { checkOutSubmodules } from './submodules.ts';
 import { checkFolder, makeRunFolder, removeFolder, replaceFolder, resetFolder } from './work-folder.ts';
 
 const HELP = `storydiff — local visual diff of your Storybook against a base commit
@@ -415,6 +416,13 @@ async function withBaseTree(use: (treeCwd: string) => void | Promise<void>): Pro
   try {
     step(`Checking out ${baseLabel} (${shortBase}) into a temporary worktree`);
     if (git(['worktree', 'add', '--detach', '--force', tree, baseSha]) === null) fail('git worktree add failed.');
+    try {
+      const filled = checkOutSubmodules({ repo: repoRoot, tree, sha: baseSha });
+      if (filled.length) console.log(`Submodules at ${shortBase}: ${filled.join(', ')}`);
+    } catch (e) {
+      if (baseInstall === null) fail((e as Error).message);
+      console.warn(`! ${(e as Error).message}`); // the command may get it
+    }
     const treeCwd = path.join(tree, prefix);
     if (!fs.existsSync(treeCwd)) fail(`${prefix} does not exist at ${shortBase}.`);
     if (baseInstall !== null) {
