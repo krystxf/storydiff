@@ -23,7 +23,7 @@ export const StepCard = ({ number, title, badgeShape, children }: Props) => (
     >
       {number}
     </Shape>
-    <h3 className="text-title font-bold">{title}</h3>
+    <h3 className="font-heading text-title font-bold">{title}</h3>
     <p className="mt-1.5 text-card text-on-surface-variant">{children}</p>
   </li>
 );
