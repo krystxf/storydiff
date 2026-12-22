@@ -3,7 +3,7 @@
   "private": true,
   "description": "The Storydiff repository: the GitHub Actions, the storydiff-cli npm package (packages/cli) and the website (apps/github-pages).",
   "license": "MIT",
-  "packageManager": "npm@10.9.9",
+  "packageManager": "pnpm@12.30.1",
   "workspaces": [
     "apps/*",
     "packages/ui",
