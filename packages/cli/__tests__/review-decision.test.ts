@@ -196,6 +196,26 @@ describe('who counts', () => {
   });
 });
 
+describe('a line of CODEOWNERS that cannot be read', () => {
+  const table: [what: string, codeowners: string, rule: string][] = [
+    ['may have named an owner: nobody can approve', '* @first.last', 'unreadable-owners'],
+    ['names one owner who could be read', '* @ann @bad.name', 'unreadable-owners'],
+    ['after a line that names only a team', '* @org/team\n/src/[ab]/ @ben', 'unreadable-owners'],
+    ['after a line that names an owner: that owner', '* @ann\n/src/[ab]/ @ben', 'owners'],
+    ['for other files: no matter', '/app/[id]/ @ben', 'no-owners'],
+    ['before a line that names nobody: no matter', '* @first.last\n/src/', 'no-owners'],
+  ];
+  for (const [what, codeowners, rule] of table) {
+    it(what, () => {
+      const { stories, unreadableLines } = decideOn([['ann', 'approved']], codeowners);
+      const isBlocked = rule === 'unreadable-owners';
+      assert.deepEqual([stories[0].rule, stories[0].state], [rule, isBlocked ? 'blocked' : 'approved']);
+      if (isBlocked) assert.equal(stories[0].feedback[0].standing, 'story-blocked');
+      assert.equal(unreadableLines.length, 1);
+    });
+  }
+});
+
 describe('a path in another form', () => {
   const paths = ['', './src/a.tsx', '/src/a.tsx', '../src/a.tsx', 'src/./a.tsx', 'docs/../src/a.tsx', 'src//a.tsx', 'src/', 'src\\a.tsx'];
   for (const file of paths) {

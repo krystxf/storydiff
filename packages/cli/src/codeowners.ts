@@ -5,18 +5,37 @@
 // (https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners).
 // Where it is silent, they are what GitHub was recorded to do
 // (https://github.com/chdsbd/codeowners-comparison): which characters can be escaped, that a line with
-// `[ ]` or `***` is skipped, what an owner looks like. That recording also settles `\#`, which the
-// documentation says does not work: it does.
+// `[ ]` or `***` is skipped, what an owner looks like, what `!` does. That recording also settles `\#`,
+// which the documentation says does not work: it does. Known difference: on GitHub an escaped bracket
+// also matches a path that has the backslash in it; here no path has one.
+//
+// GitHub skips a line it cannot read without a word. Here such a line is remembered: a file that it may
+// have been meant for is not the same as a file nobody owns.
 
 /** Logins without the `@`, teams as `org/team`. All empty: nobody owns the file. */
 export type Owners = { users: string[]; teams: string[]; emails: string[] };
 
-type Rule = { pattern: Pattern; owners: Owners };
+/** A line that names nobody because it cannot be read; the first line of the file is 1. */
+export type UnreadableLine = { line: number; text: string };
+
+export type Codeowners = {
+  /** The owners of a file, by its path from the repository's root (`src/a.ts`). */
+  ownersOf: (path: string) => {
+    owners: Owners;
+    /** The lines that could have named others, had they been readable. */
+    unreadable: UnreadableLine[];
+  };
+  unreadable: UnreadableLine[];
+};
+
+type Rule = { pattern: Pattern } & ({ kind: 'rule'; owners: Owners } | { kind: 'unreadable'; at: UnreadableLine });
 
 const nobody = (): Owners => ({ users: [], teams: [], emails: [] });
 
-/** The pattern, up to a space or a comment. A backslash escapes a space, a tab, `#`, `[`, `]` or itself. */
-const PATTERN = /^((?:\\[ \t#[\]\\]|[^ \t#[\]\\])+)(?=[ \t#]|$)(.*)$/s;
+/** The pattern, up to a space or a comment, and the rest of the line. A backslash can keep both in the pattern. */
+const LINE = /^[ \t]*((?:\\.?|[^ \t#\\])+)(.*)$/s;
+/** The characters a pattern can have: a backslash escapes a space, a tab, `#`, `[`, `]` or itself, and nothing else. */
+const READABLE = /^(?:\\[ \t#[\]\\]|[^[\]\\\r])*$/;
 
 const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text);
 
@@ -89,25 +108,53 @@ function ownersOf(words: string[]): Owners | undefined {
   return owners;
 }
 
-/** The rule of a line; none for an empty line, a comment, and a line GitHub skips for its syntax. */
-function ruleOf(line: string): Rule[] {
-  const [, pattern, rest = ''] = PATTERN.exec(line.replace(/^[ \t]+/, '')) ?? [];
-  if (!pattern || pattern === '/' || pattern === '!' || pattern.includes('***')) return [];
-  const owners = ownersOf(
-    rest
-      .replace(/#.*$/s, '')
-      .split(/[ \t]+/)
-      .filter(Boolean),
-  );
-  return owners ? [{ pattern: patternOf(pattern), owners }] : [];
+/** Whether GitHub can use the pattern: it skips a line with one it cannot read, or the pattern matches nothing. */
+function isReadable(pattern: string): boolean {
+  if (!READABLE.test(pattern) || pattern.includes('***') || pattern === '/' || pattern === '!') return false;
+  const brackets = Array.from(pattern.matchAll(/\\(.)/gs), ([, escaped]) => escaped).filter((char) => char === '[' || char === ']');
+  // Escaped brackets match nothing unless as many open as close, nor at the start of a pattern without a slash.
+  if (brackets.filter((char) => char === '[').length * 2 !== brackets.length) return false;
+  return pattern.includes('/') || !/^\\[[\]]/.test(pattern);
 }
 
-/** Parses the text of a CODEOWNERS file; the result gives the owners of a file, by its path from the repository's root (`src/a.ts`). */
-export function parseCodeowners(text: string): (path: string) => Owners {
-  const rules = text.split(/\r?\n/).flatMap(ruleOf);
-  // The last match wins, also when it names nobody.
-  return (path) => {
-    const names = path.split('/').map(bytesOf);
-    return rules.findLast(({ pattern }) => fits(pattern, names, fitsName))?.owners ?? nobody();
+/** What an unreadable pattern may have been meant for, rather too much: a segment that cannot be read is any number of them. */
+const widened = (pattern: string): string =>
+  pattern
+    .split('/')
+    .map((segment) => (!READABLE.test(segment) || /[[\]]|\*\*\*|^!$/.test(segment) ? '**' : segment))
+    .join('/');
+
+/** The rule of a line; none for an empty line and a comment. */
+function ruleOf(text: string, index: number): Rule[] {
+  const at = { line: index + 1, text };
+  // Not a line end to GitHub as far as is known, and in no pattern or name: whatever it is, it is no readable line.
+  if (text.includes('\r')) return [{ kind: 'unreadable', pattern: patternOf('**'), at }];
+  const [, pattern, rest = ''] = LINE.exec(text) ?? [];
+  if (!pattern) return [];
+  const words = rest.replace(/#.*$/s, '').split(/[ \t]+/);
+  if (!isReadable(pattern)) return [{ kind: 'unreadable', pattern: patternOf(widened(pattern)), at }];
+  const owners = ownersOf(words.filter(Boolean));
+  return [owners ? { kind: 'rule', pattern: patternOf(pattern), owners } : { kind: 'unreadable', pattern: patternOf(pattern), at }];
+}
+
+/** Parses the text of a CODEOWNERS file. */
+export function parseCodeowners(text: string): Codeowners {
+  const rules = text
+    .replace(/^\ufeff/, '')
+    .split(/\r?\n/)
+    .flatMap(ruleOf);
+  return {
+    ownersOf(path) {
+      const names = path.split('/').map(bytesOf);
+      const unreadable: UnreadableLine[] = [];
+      // The last match wins, also when it names nobody.
+      for (const rule of rules.toReversed()) {
+        if (!fits(rule.pattern, names, fitsName)) continue;
+        if (rule.kind === 'rule') return { owners: rule.owners, unreadable };
+        unreadable.unshift(rule.at);
+      }
+      return { owners: nobody(), unreadable };
+    },
+    unreadable: rules.flatMap((rule) => (rule.kind === 'unreadable' ? [rule.at] : [])),
   };
 }

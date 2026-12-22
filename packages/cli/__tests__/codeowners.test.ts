@@ -10,7 +10,7 @@ import { parseCodeowners } from '../src/codeowners.ts';
 
 /** The owners as one line: users, then teams, then emails. */
 function ownersIn(text: string, path: string): string {
-  const { users, teams, emails } = parseCodeowners(text)(path);
+  const { users, teams, emails } = parseCodeowners(text).ownersOf(path).owners;
   return [...users.map((user) => `@${user}`), ...teams.map((team) => `team:${team}`), ...emails.map((email) => `mail:${email}`)].join(' ');
 }
 
@@ -82,6 +82,7 @@ describe('patterns', () => {
     ['My\\ Docs/', ['My Docs/a'], ['My', 'Docs/a']],
     ['a\\#b', ['a#b'], ['a', 'a\\#b']],
     ['\\#a', ['#a'], ['a']],
+    ['\\[id\\]/', ['[id]/a', 'x/[id]/a'], ['i/a']],
     ['app/\\[id\\]/', ['app/[id]/page.tsx'], ['app/i/page.tsx']],
     ['a#b', ['a'], ['a#b']],
     // No negation: without a slash the `!` is dropped and directories do not match, with one it is a character.
@@ -104,27 +105,49 @@ describe('patterns', () => {
   });
 });
 
-describe('lines GitHub skips', () => {
-  const table: [line: string, path: string][] = [
-    ['# a @me', 'a'],
-    ['! @me', '!'],
-    ['/[ab] @me', 'a'],
-    ['app/[id]/ @me', 'app/[id]/a'],
-    ['a*** @me', 'a'],
-    ['\\a @me', 'a'],
-    ['a\\ @me', 'a'],
-    ['/ @me', 'a'],
-    ['a me', 'a'],
-    ['a @me nobody', 'a'],
-    ['a @first.last', 'a'],
-    ['a @org/team/sub', 'a'],
-    ['a admin@localhost', 'a'],
-    ['a @me\u00a0', 'a'],
+describe('lines that cannot be read', () => {
+  // GitHub skips them, so the line before still names the owners; they are reported for what they may have covered.
+  const table: [line: string, covered: string[], other: string[]][] = [
+    ['/[ab] @me', ['a', 'x/a'], []],
+    ['app/[id]/ @me', ['app/[id]/a', 'app/a/b'], ['src/app/a', 'src/a']],
+    ['app/*/[id]/a.ts @me', ['app/x/[id]/a.ts'], ['app/x/[id]/b.ts', 'src/a.ts']],
+    ['lib/a*** @me', ['lib/a', 'lib/b/c'], ['a']],
+    ['src/\\a @me', ['src/a'], ['a']],
+    ['src/a\\', ['src/a'], ['a']],
+    ['/ @me', ['a', 'a/b'], []],
+    ['! @me', ['!'], []],
+    ['\\[draft\\]* @me', ['[draft]a'], []],
+    ['\\]a\\[ @me', [']a['], []],
+    ['src/a\\[1 @me', ['src/a[1'], ['a[1']],
+    ['src/a\\]1 @me', ['src/a]1'], ['a]1']],
+    ['a me', ['a', 'b/a'], ['b']],
+    ['a @me nobody', ['a'], ['b']],
+    ['a @first.last', ['a'], ['b']],
+    ['a @org/team/sub', ['a'], ['b']],
+    ['a admin@localhost', ['a'], ['b']],
+    ['a @me\u00a0', ['a'], ['b']],
+    ['# a\rb @me', ['a', 'b'], []],
   ];
-  for (const [line, path] of table) {
-    it(JSON.stringify(line), () => assert.equal(ownersIn(`* @before\n${line}`, path), '@before'));
+  for (const [line, covered, other] of table) {
+    it(JSON.stringify(line), () => {
+      const { ownersOf, unreadable } = parseCodeowners(`* @before\n${line}`);
+      assert.deepEqual(unreadable, [{ line: 2, text: line }]);
+      for (const path of [...covered, ...other]) {
+        const found = ownersOf(path);
+        assert.deepEqual(found.owners.users, ['before'], path);
+        assert.deepEqual(found.unreadable, covered.includes(path) ? unreadable : [], path);
+      }
+    });
   }
+
+  it('a readable line after them settles who owns the file', () => {
+    assert.deepEqual(parseCodeowners('a me\na').ownersOf('a'), { owners: { users: [], teams: [], emails: [] }, unreadable: [] });
+  });
+
+  it('comments and empty lines are none', () => assert.deepEqual(parseCodeowners('# a @me\n\n \t\n  # [b]\n').unreadable, []));
 });
+
+it('ignores a byte-order mark', () => assert.equal(ownersIn('\ufeff* @me', 'a'), '@me'));
 
 it('reads CRLF line ends, tabs and indented lines', () => {
   assert.equal(ownersIn('* @a\r\n\t b\t@me\t@org/team.x\r\n', 'b'), '@me team:org/team.x');
