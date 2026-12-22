@@ -42,6 +42,9 @@ export type A11yRule = {
   allTargets?: string[];
 };
 
+/** The target of every element that a rule found: `nodes` holds the first 20 only, and allTargets all of them when there are more. */
+export const elementTargets = (rule: A11yRule): A11yNode['target'][] => rule.allTargets?.map((t) => [t]) ?? rule.nodes.map((n) => n.target);
+
 export type A11yResults = {
   violations: A11yRule[];
   /** "Needs review": axe could not decide. */

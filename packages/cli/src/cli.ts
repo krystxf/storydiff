@@ -15,7 +15,17 @@ import path from 'node:path';
 
 import { chromium } from 'playwright';
 
-import { linkDependencies, minDiffPixelsOf, readJson, safe, themesProblem, thresholdOf, type ManifestEntry, type Report } from './lib.ts';
+import {
+  elementTargets,
+  linkDependencies,
+  minDiffPixelsOf,
+  readJson,
+  safe,
+  themesProblem,
+  thresholdOf,
+  type ManifestEntry,
+  type Report,
+} from './lib.ts';
 import { ensureExpoGo } from './native/expo-go.ts';
 import { choosePlatform, type Detected } from './native/platform.ts';
 import {
@@ -734,7 +744,7 @@ function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING
           help: r.help,
           helpUrl: r.helpUrl,
           isNew: i.a11y!.newViolations.includes(r.id),
-          targets: r.allTargets ?? r.nodes.map((n) => target(n.target)),
+          targets: elementTargets(r).map(target),
         })),
       ),
     };
