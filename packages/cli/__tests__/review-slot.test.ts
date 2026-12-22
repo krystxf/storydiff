@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
+import { isDeepStrictEqual } from 'node:util';
 
 import { ok, script, tempDir, type Result } from './helpers.ts';
 
@@ -133,7 +134,8 @@ describe('review-slot.ts', () => {
         const review = reviewOf(messages);
         const { result, html } = fill(built, JSON.stringify(review));
         ok(result);
-        assert.deepEqual(shown(html), isShort ? short : review);
+        // Not deepEqual(): the difference between texts this long takes it minutes to print.
+        assert.ok(isDeepStrictEqual(shown(html), isShort ? short : review));
         assert.equal(/^::warning .*more than 2 MB/m.test(result.stdout), isShort);
         assert.ok(html.length < built.length + 2_000_100);
       });
