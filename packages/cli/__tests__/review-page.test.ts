@@ -184,13 +184,13 @@ describe('the page of storydiff --review', () => {
     await page.mouse.move(0, 0);
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme });
-      await page.waitForTimeout(400); // the color fades
-      const [button, danger] = await page.locator('#reject-story').evaluate((el) => {
+      const [button, danger] = await page.locator('#reject-story').evaluate(async (el) => {
         const probe = document.body.appendChild(document.createElement('i'));
         probe.style.background = 'var(--danger-container)';
-        const colors = [getComputedStyle(el).backgroundColor, getComputedStyle(probe).backgroundColor];
+        const color = getComputedStyle(probe).backgroundColor; // starts the fade of the button too
+        await Promise.all(el.getAnimations().map((fade) => fade.finished));
         probe.remove();
-        return colors;
+        return [getComputedStyle(el).backgroundColor, color];
       });
       assert.equal(button, danger, colorScheme);
     }
@@ -222,6 +222,15 @@ describe('the page of storydiff --review', () => {
     const frame = 'iframe.layer-after.live';
     const active = (): Promise<string | undefined> => page.evaluate(() => document.activeElement?.tagName);
     const isInStory = (): Promise<boolean> => page.locator('#keyboard-notice').isVisible();
+    /** The live story is loaded, and has the size that its snapshot was measured to have. */
+    const settled = async (): Promise<void> => {
+      await page.waitForFunction((selector) => {
+        const pane = document.querySelector(selector)?.closest<HTMLElement>('.pane');
+        return pane?.style.getPropertyValue('--story-bg') && !document.querySelector('.snapshot-probe');
+      }, frame);
+      const story = await (await page.waitForSelector(frame)).contentFrame();
+      await story!.waitForFunction(() => document.readyState === 'complete' && document.querySelector('#extra'));
+    };
     /** Open the story with `html` in it, as the built Storybook would serve it. */
     const openWith = async (html: string): Promise<void> => {
       await page.route('**/iframe.html?id=button--primary&**', async (route) => {
@@ -230,19 +239,27 @@ describe('the page of storydiff --review', () => {
       });
       await page.reload();
       await progress('0 of 5 decided: 0 approved, 0 rejected');
-      await page.frameLocator(frame).locator('#extra').waitFor();
-      await page.waitForTimeout(400);
+      await settled();
     };
     const clickExtra = async (): Promise<void> => {
       await page.frameLocator(frame).locator('#extra').click();
       await page.locator('#keyboard-notice').waitFor();
       assert.equal(await active(), 'IFRAME');
     };
+    /** The page has handled what the story told it so far: a message sent now has come, and they come in order. */
+    const heard = async (): Promise<void> => {
+      const came = page.evaluate(
+        () => new Promise<void>((resolve) => addEventListener('message', (e) => e.data === 'last' && setTimeout(resolve))),
+      );
+      const story = await (await page.waitForSelector(frame)).contentFrame();
+      await story!.evaluate(() => parent.postMessage('last', '*'));
+      await came;
+    };
     const AT = 'position:absolute;left:0;top:0;width:60px;height:30px';
     const returned = (): Promise<unknown> => page.locator('#keyboard-notice').waitFor({ state: 'detached' });
     afterEach(() => page.unrouteAll({ behavior: 'ignoreErrors' }));
 
-    it('says that a story has the keyboard, and gets it back with Esc, a click, or when the pointer leaves', async () => {
+    it('says that a story has the keyboard, and gets it back with Esc or when the pointer leaves', async () => {
       await openWith(`<button id="extra" style="${AT}">More</button>`);
       assert.equal(await isInStory(), false);
       await clickExtra();
@@ -255,10 +272,8 @@ describe('the page of storydiff --review', () => {
       assert.equal(await page.locator('#modes [data-mode="overlay"]').getAttribute('aria-checked'), 'true');
       await page.keyboard.press('1');
 
-      await page.waitForTimeout(400); // the frames load again
-      await clickExtra();
-      await page.locator('#keyboard-notice').click();
-      await returned();
+      assert.equal(await page.locator('#modes [data-mode="overlay"]').getAttribute('aria-checked'), 'false');
+      await settled(); // the frames load again
       await clickExtra();
       await page.mouse.move(700, 20); // off the stage
       await returned();
@@ -266,7 +281,7 @@ describe('the page of storydiff --review', () => {
       await progress('1 of 5 decided: 1 approved, 0 rejected');
     });
 
-    it('leaves the keyboard in a text field and in an open menu when the pointer leaves', async () => {
+    it('leaves the keyboard in a text field and in an open menu when the pointer leaves, until a click on the notice', async () => {
       await openWith(
         `<input id="extra" style="${AT}"><div role="menu" id="menu" style="${AT};left:80px"><button id="item">Item</button></div>`,
       );
@@ -281,8 +296,9 @@ describe('the page of storydiff --review', () => {
       await page.waitForTimeout(200);
       assert.equal(await isInStory(), true);
       assert.equal(await text('#progress-text'), '0 of 5 decided: 0 approved, 0 rejected');
-      await page.keyboard.press('Escape');
+      await page.locator('#keyboard-notice').click();
       await returned();
+      assert.notEqual(await active(), 'IFRAME');
     });
 
     it('leaves an Esc that the story uses to the story', async () => {
@@ -299,8 +315,10 @@ describe('the page of storydiff --review', () => {
 
     it('does not let a story take the keyboard as it loads, but lets the reader Tab into it', async () => {
       await openWith(
-        `<input id="extra" autofocus style="${AT}"><script>const f = () => document.getElementById('extra').focus(); f(); setTimeout(f, 200);</script>`,
+        `<input id="extra" autofocus style="${AT}"><script>const f = () => document.getElementById('extra').focus(); f(); setTimeout(() => { f(); document.body.dataset.tried = 'twice'; }, 200);</script>`,
       );
+      await page.frameLocator(frame).locator('body[data-tried]').waitFor();
+      await heard();
       assert.equal(await active(), 'BODY');
       await page.locator('#search').focus();
       await page
