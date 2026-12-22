@@ -1,6 +1,6 @@
 // shadcn/ui's Toggle (Radix): a button with aria-pressed. Its look comes from the caller.
 
-import * as TogglePrimitive from '@radix-ui/react-toggle';
+import { Toggle as TogglePrimitive } from 'radix-ui';
 import type { ComponentProps } from 'react';
 
 type Props = ComponentProps<typeof TogglePrimitive.Root>;

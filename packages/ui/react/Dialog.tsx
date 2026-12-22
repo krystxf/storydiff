@@ -2,7 +2,7 @@
 // and a large rounded surface near the top of the window that rises in on the spring. Focus is
 // trapped inside while it is open and goes back where it was, at once, when it closes.
 
-import * as DialogPrimitive from '@radix-ui/react-dialog';
+import { Dialog as DialogPrimitive } from 'radix-ui';
 import { useEffect, useRef, type ComponentProps } from 'react';
 
 import { cn } from './cn.ts';
