@@ -8,11 +8,12 @@ website (`apps/github-pages`).
   surfaces, outline, status tones, fonts, motion (`--spring`, `--fade`).
 - `tailwind.css`: the same tokens as a Tailwind v4 theme, for the website and the report viewer's
   components. Colors, fonts, the type scale, radii, breakpoints, the shapes as `clip-*` utilities
-  (the page sets the polygons as `--shape-*`), the `current` variant (`aria-current="page"`) and
-  the springs `transition-morph` and `transition-shape`.
+  (the page sets the polygons as `--shape-*`) and the springs `transition-morph`,
+  `transition-pill` and `transition-shape`.
 - `grain.css`: the film grain, the corner glow and the page background (`--grain-layer` sets its z-index).
 - `shapes.ts`: `polygon`, `scallop`, `superellipse`, `POINTS` and the named
   `shapes` (circle, burst, clover, square, cookie, flower, threeSided, fiveSided, eightSided).
+- `segmented.css`: the connected row of a toggle group's buttons and of `SegmentedNav`'s links. `react.css` brings it along.
 - `react.css`: what the React components need besides Tailwind: their classes for Tailwind to find
   (`@source`) and the rules that are not utilities. Import it after `tailwind.css`.
 - `react/`: the React components, imported from `@storydiff/ui/react`.

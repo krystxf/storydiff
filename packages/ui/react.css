@@ -5,6 +5,8 @@
 @import "./segmented.css";
 @source "./react";
 @source not "./react/**/*.stories.tsx";
+/* Only the website uses it, and the report would get its classes. */
+@source not "./react/SegmentedNav.tsx";
 
 @utility transition-fade {
   transition:
