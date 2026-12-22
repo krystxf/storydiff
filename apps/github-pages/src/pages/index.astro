@@ -4,17 +4,11 @@ import Button from '../components/Button.astro';
 import Kbd from '../components/Kbd.astro';
 import PlatformLogo from '../components/PlatformLogo.astro';
 import Section from '../components/Section.astro';
-import Shape from '../components/Shape.astro';
+import StepCard from '../components/StepCard.astro';
 import { docs } from '../lib/docs';
 import type { ShapeName } from '../lib/shapes';
 import { BASE_PATH } from '../lib/paths';
 
-const code = 'rounded-xs bg-surface-high px-1.5 py-0.5 text-[0.88em]';
-const stepTitle = 'text-title font-bold';
-const stepText = 'mt-1.5 text-card text-on-surface-variant';
-const card = 'rounded-xl bg-surface p-6';
-// A step's number, on a blob of three, five or eight edges; pt-2 centers it in the triangle.
-const badge = 'mb-5 grid size-15 place-items-center bg-tertiary-container text-badge font-bold text-on-tertiary-container';
 // The shape behind each platform's logo, tile by tile.
 const platformShapes = ['burst', 'clover', 'flower', 'cookie'] as const satisfies readonly ShapeName[];
 const description =
@@ -76,21 +70,17 @@ const schema = {
 
   <Section title="How a review goes.">
     <ol class="mt-8 grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-2">
-      <li class={card}>
-        <Shape shape="threeSided" class={`${badge} pt-2`}>1</Shape>
-        <h3 class={stepTitle}>You push</h3>
-        <p class={stepText}>The action builds Storybook for your branch and for the base branch, and screenshots every story in each theme.</p>
-      </li>
-      <li class={card}>
-        <Shape shape="fiveSided" class={badge}>2</Shape>
-        <h3 class={stepTitle}>One comment shows the changes</h3>
-        <p class={stepText}>Before, after and the difference for each changed story. The comment updates on every push, and the full report is attached to the run.</p>
-      </li>
-      <li class={card}>
-        <Shape shape="eightSided" class={badge}>3</Shape>
-        <h3 class={stepTitle}>Someone approves</h3>
-        <p class={stepText}>A maintainer comments <code class={code}>approve changes UI/Button</code>. The check turns green. Deleting the comment takes the approval back.</p>
-      </li>
+      <StepCard number={1} title="You push" badgeShape="threeSided">
+        The action builds Storybook for your branch and for the base branch, and screenshots every story in each theme.
+      </StepCard>
+      <StepCard number={2} title="One comment shows the changes" badgeShape="fiveSided">
+        Before, after and the difference for each changed story. The comment updates on every push, and the full report is
+        attached to the run.
+      </StepCard>
+      <StepCard number={3} title="Someone approves" badgeShape="eightSided">
+        A maintainer comments <code class="rounded-xs bg-surface-high px-1.5 py-0.5 text-[0.88em]">approve changes UI/Button</code>.
+        The check turns green. Deleting the comment takes the approval back.
+      </StepCard>
     </ol>
   </Section>
 
