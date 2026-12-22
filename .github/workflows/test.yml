@@ -5,8 +5,31 @@ on:
     branches: [main]
   pull_request:
 
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }} # a new push replaces the run
+
 jobs:
+  changes:
+    # Which parts of the repository this change touches (.github/filters.yml).
+    name: changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      cli: ${{ steps.filter.outputs.cli }}
+      native: ${{ steps.filter.outputs.native }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: .github/filters.yml
+
   e2e:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.cli == 'true') }}
     # Runs the web scripts and the CLI against a fixture Storybook in real Chromium and
     # compares the results with known values (packages/cli/test/*.test.ts).
     name: e2e (web)
@@ -27,6 +50,8 @@ jobs:
         run: npm test
 
   e2e-macos:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.cli == 'true') }}
     # The same suite on macOS, where most people run the CLI: fonts render differently, the
     # browser and the terminal are opened and focused through macOS, and paths are
     # case-insensitive. Its own job, so the required check above keeps its name.
@@ -48,6 +73,8 @@ jobs:
         run: npm test
 
   native-core:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.native == 'true') }}
     # The logic the iOS, Android and React Native actions share, without a device: argument
     # parsing, the PNG diff, approvals and the PR comment (packages/native-core/test).
     name: test (native-core)
@@ -65,6 +92,8 @@ jobs:
         run: npm test --prefix packages/native-core
 
   react:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.cli == 'true') }}
     # One check against a real Storybook, to catch Storybook changing what storydiff reads
     # (packages/cli/test/react/storybook.test.ts).
     name: e2e (react storybook)
