@@ -300,6 +300,27 @@ describe('HTML report viewer', () => {
       assert.equal(await clip(), 'inset(0px 0px 0px 614.4px)');
     });
 
+    it('moves the divider with the pointer', async () => {
+      await page.goto(`file://${file}#button--primary__dark:swipe`);
+      await page.reload();
+      const clipLeft = async (): Promise<number> =>
+        Number(
+          /^inset\(0px 0px 0px ([\d.]+)px\)$/.exec(
+            await page.locator('#stage .layer-after').evaluate((el) => (el as HTMLElement).style.clipPath),
+          )?.[1],
+        );
+      await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running')); // the story has settled
+      const handle = (await page.locator('#stage .divider').boundingBox())!;
+      const story = (await page.locator('#stage .layer-after').boundingBox())!;
+      const y = handle.y + handle.height / 2;
+      await page.mouse.move(handle.x + handle.width / 2, y);
+      await page.mouse.down();
+      await page.mouse.move(story.x + story.width / 4, y, { steps: 5 }); // a quarter into the story
+      await page.mouse.up();
+      const left = await clipLeft();
+      assert.ok(Math.abs(left - 320) < 2, `a quarter of the 1280px screenshot: ${left}`);
+    });
+
     it('zooms in, and back to actual size', async () => {
       assert.equal(await text('#zoom-value'), 'Fit'); // the 1280px story is wider than its pane
       await page.keyboard.press('+');
@@ -948,6 +969,19 @@ describe('HTML report viewer', () => {
         assert.equal(await page.locator('#stage.flashing').count(), 0);
         assert.equal(await page.locator('#stage .layer-alt').count(), 0);
         await page.keyboard.press('d');
+      });
+
+      it('flashes slowly with reduced motion, still in turns', async () => {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await open('#button--primary__dark');
+        await page.keyboard.press('s');
+        await page.locator('#stage .layer-alt[data-ready]').waitFor();
+        const timing = (selector: string): Promise<string[]> =>
+          page.locator(selector).evaluate((el) => [getComputedStyle(el).animationName, getComputedStyle(el).animationDuration]);
+        assert.deepEqual(await timing('#stage .layer-diff'), ['flash-a', '2s']);
+        assert.deepEqual(await timing('#stage .layer-alt'), ['flash-b', '2s']);
+        await page.keyboard.press('s');
+        await page.emulateMedia({ reducedMotion: null });
       });
 
       it('lists the three in the command menu and shows their keys in tooltips', async () => {
@@ -1703,6 +1737,26 @@ describe('HTML report viewer', () => {
       await slow.locator('.row').first().waitFor({ timeout: 1000 });
       assert.equal(await slow.locator('#story-title').innerText(), 'UI / Button › Primary');
       await slow.close();
+    });
+
+    it('shows the keyboard shortcuts with ?, and holds the page keys while it is open', async () => {
+      await page.goto(`file://${file}#button--primary__dark`);
+      await page.reload();
+      await page.keyboard.press('?');
+      const sheet = page.locator('#shortcuts');
+      await sheet.waitFor();
+      assert.equal(await sheet.getByRole('heading', { name: 'Keyboard shortcuts' }).count(), 1);
+      const labels = await sheet.locator('dt').allInnerTexts();
+      for (const label of ['Show the keyboard shortcuts', 'Next story', 'Previous story', 'Find a story']) {
+        assert.ok(labels.includes(label), label);
+      }
+      assert.ok(!labels.includes('Reject the story'), 'a review key, not in a file');
+      await page.keyboard.press('j'); // the sheet has the keyboard
+      assert.equal(await text('#position'), '1 of 7');
+      await page.keyboard.press('Escape');
+      await sheet.waitFor({ state: 'hidden' });
+      await page.keyboard.press('j');
+      assert.equal(await text('#position'), '2 of 7');
     });
 
     it('logs no errors', () => {
