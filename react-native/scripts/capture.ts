@@ -7,7 +7,12 @@
 //                         (default: npx expo start --<platform> --localhost --no-dev --minify)
 //      STORYDIFF_WS_PORT        Storybook channel server port (default 7007); Metro gets a free port
 //                         through RCT_METRO_PORT
+//      STORYDIFF_SCREENSHOT_MASK  iOS: `simctl io screenshot --mask` (ignored, alpha or black; default: simctl's)
+//      STORYDIFF_SCREEN_SCALE   screenshot pixels per point, for an accessibility check (see storyA11y)
 //      STORYDIFF_READY_TIMEOUT  seconds to wait for Metro + the app to come up (default 600)
+//      STORYDIFF_APP_URL        open the app on this URL once Metro listens ("{port}" is Metro's port),
+//                         for a start command that does not open it (the storydiff CLI: Expo CLI
+//                         would pick the simulator itself)
 //      STORYDIFF_IGNORE_STORY_NAMES
 //
 // The start command runs with STORYBOOK_ENABLED=true (Metro swaps the app entry for Storybook),
@@ -28,7 +33,7 @@ import { promisify } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
 import {
   listStories, ensureDir, safe, parseArgs, isPlatform,
-  type ManifestEntry, type Platform, type StorybookIndex,
+  type ManifestEntry, type Platform, type Story, type StorybookIndex,
 } from '../../packages/native-core/scripts/lib.ts';
 import { parseThemes, THEMES } from '../../packages/native-core/scripts/capture-common.ts';
 import { adbExecutable } from '../../packages/native-core/scripts/android.ts';
@@ -87,13 +92,30 @@ interface Driver {
 function iosDriver(udid: string): Driver {
   const simctl = (...a: string[]) => run('xcrun', ['simctl', ...a], { encoding: 'utf8' });
   const shotFile = path.join(outDir, '.screen.png');
+  // "black" paints the screen's mask (round corners, the Dynamic Island) into every screenshot. Without
+  // it the island shows up in one now and then, when the system happens to draw it.
+  const screenshotMask = process.env.STORYDIFF_SCREENSHOT_MASK ? [`--mask=${process.env.STORYDIFF_SCREENSHOT_MASK}`] : [];
   return {
     async prepare() {},
     async resetApp() { await this.stopApp(); },
     async stopApp() { await simctl('terminate', udid, 'host.exp.Exponent').catch(() => {}); },
-    async openUrl(url) { await simctl('openurl', udid, url); },
+    // `simctl openurl` asks "Open in Expo Go?" on a simulator where nothing approved the exp scheme
+    // (Expo CLI approves it when it opens the app). Expo Go's launch argument needs no approval; the
+    // other arguments set its preferences for this launch only: no introduction to the developer
+    // menu (a newly installed Expo Go shows it over the story) and no floating tools button.
+    async openUrl(url) {
+      if (appUrl) {
+        await simctl(
+          'launch', '--terminate-running-process', udid, 'host.exp.Exponent',
+          '-EXDevMenuIsOnboardingFinished', 'YES', '-EXDevMenuShowFloatingActionButton', 'NO', '-EXDevMenuShowsAtLaunch', 'NO',
+          '--initialUrl', url,
+        );
+      } else {
+        await simctl('openurl', udid, url);
+      }
+    },
     async screenshot() {
-      await simctl('io', udid, 'screenshot', '--type=png', shotFile);
+      await simctl('io', udid, 'screenshot', '--type=png', ...screenshotMask, shotFile);
       const buf = fs.readFileSync(shotFile);
       fs.rmSync(shotFile, { force: true });
       return buf;
@@ -214,6 +236,8 @@ await device.setAppearance(themes[0]);
 
 // A fresh Metro port per pass, so it never clashes with the previous pass's server shutting down.
 const metroPort = await freePort();
+const appUrl = process.env.STORYDIFF_APP_URL?.replaceAll('{port}', String(metroPort)) || null;
+let appOpened = !appUrl; // otherwise the start command opens the app
 
 const logFile = path.join(outDir, 'metro.log');
 const logFd = fs.openSync(logFile, 'w');
@@ -269,6 +293,7 @@ function lastLine(e: unknown): string {
 
 /** The URL the start command opened the app with (Expo CLI logs "› Opening <url> on <device>"). */
 function openedUrl(): string | null {
+  if (appUrl) return appOpened ? appUrl : null;
   const log = fs.readFileSync(logFile, 'utf8').replace(/\x1b\[[0-9;]*m/g, '');
   return log.match(/\u203A Opening (\S+) on /)?.[1] ?? null;
 }
@@ -307,8 +332,41 @@ async function storyScreenshot(previous: Buffer | null): Promise<Buffer> {
   return frame;
 }
 
-const manifest: ManifestEntry[] = [];
+/** What an accessibility check of the story on screen has to work with. */
+interface StoryOnScreen {
+  story: Story;
+  theme: string;
+  /** The PNG that was just saved for the story. */
+  screenshot: Buffer;
+  /** Screenshot pixels per point, when the caller knows it (STORYDIFF_SCREEN_SCALE). */
+  scale: number | undefined;
+  /** The Storybook channel server the app is connected to (http://127.0.0.1:<port>), to ask the app about the story. */
+  channel: string;
+}
+
+/**
+ * Accessibility results for the story on screen, in the shape the web capture saves
+ * (`{ violations, incomplete }`, see A11yResults in packages/cli/src/lib.ts); they go into the
+ * story's manifest entry as `a11y` and from there into the report. Nothing checks native stories
+ * yet: this is where a check plugs in.
+ */
+async function storyA11y(_on: StoryOnScreen): Promise<object | undefined> {
+  return undefined;
+}
+
+const manifest: (ManifestEntry & { a11y?: object })[] = [];
 let total = 0;
+
+/** Stop Metro and the app, and put the appearance back. */
+async function cleanUp(): Promise<void> {
+  await stopMetro();
+  await device.stopApp();
+  if (THEMES.has(initialAppearance)) await device.setAppearance(initialAppearance).catch(() => {});
+}
+// Metro runs in a process group of its own: a Ctrl+C in the terminal would leave it running.
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
+  process.once(signal, () => void cleanUp().finally(() => process.exit(130)));
+}
 
 try {
   const index = await waitFor('the Storybook channel server', async () => {
@@ -331,6 +389,9 @@ try {
     let relaunches = 0;
     await waitFor('the app to connect and render a story', async () => {
       if (await selectStory(stories[0].id, 1)) return true;
+      if (appUrl && !appOpened && (await portInUse(metroPort))) {
+        await device.openUrl(appUrl).then(() => { appOpened = true; }, (e) => console.warn(`  ! opening the app failed (${lastLine(e)}); trying again`));
+      }
       const url = openedUrl();
       if (url && !reopenAt) reopenAt = Date.now() + RELAUNCH_AFTER_MS;
       if (url && relaunches < MAX_RELAUNCHES && Date.now() > reopenAt) {
@@ -397,7 +458,8 @@ try {
           const png = await storyScreenshot(previous);
           fs.writeFileSync(path.join(outDir, file), png);
           previous = png;
-          manifest.push({ ...entry, file });
+          const a11y = await storyA11y({ story, theme, screenshot: png, scale: Number(process.env.STORYDIFF_SCREEN_SCALE) || undefined, channel: server });
+          manifest.push({ ...entry, file, ...(a11y && { a11y }) });
         } catch (e) {
           console.error(`  ✗ ${story.id} [${platform}, ${theme}]: ${(e as Error).message}`);
           manifest.push({ ...entry, file: null, error: (e as Error).message });
@@ -414,10 +476,8 @@ try {
   console.error(`--- last lines of ${logFile} ---\n${tail}`);
   process.exitCode = 1;
 } finally {
-  await stopMetro();
+  await cleanUp();
   fs.closeSync(logFd);
-  await device.stopApp();
-  if (THEMES.has(initialAppearance)) await device.setAppearance(initialAppearance).catch(() => {});
 }
 
 if (process.exitCode) process.exit();

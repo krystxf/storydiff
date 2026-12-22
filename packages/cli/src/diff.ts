@@ -3,6 +3,7 @@
 //   node diff.ts --base <dir> --head <dir> --out <dir>
 //
 // Env: MIN_DIFF_PIXELS (default 20), PIXELMATCH_THRESHOLD (default 0.1)
+//      STORYDIFF_CAPTURE (JSON, from the CLI: the platform, and the device of a React Native run)
 import fs from 'node:fs';
 import path from 'node:path';
 import pixelmatch from 'pixelmatch';
@@ -128,6 +129,13 @@ for (const it of items) {
   a11yTotals.violations += nodes;
   a11yTotals.new += it.a11y.newNodes;
 }
-const report: Report = { totals, ...(a11yTotals && { a11yTotals }), items, minPixels, threshold };
+let captured: Pick<Report, 'platform' | 'device'> = {};
+try {
+  const { platform, device } = JSON.parse(process.env.STORYDIFF_CAPTURE || '{}') as Pick<Report, 'platform' | 'device'>;
+  captured = { ...(platform && { platform }), ...(device && { device }) };
+} catch {
+  // not worth failing the diff for
+}
+const report: Report = { ...captured, totals, ...(a11yTotals && { a11yTotals }), items, minPixels, threshold };
 fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(report, null, 2));
 console.log('diff totals:', JSON.stringify(totals));

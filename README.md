@@ -153,12 +153,74 @@ The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on
 | `--clear-approvals` | | Forget the saved approvals of this repository and exit. |
 | `--json` | | Print one JSON object with the result as the last line of stdout; everything else goes to stderr. See [For coding agents](#for-coding-agents). |
 | `--no-focus` | | With `--review` on macOS, do not bring the terminal back to the front at the end. |
+| `--platform <name>` | detected | `web` or `react-native`. See [React Native stories](#react-native-stories). |
 
 The base is built in a temporary git worktree, so your files are never touched. It reuses your
 installed `node_modules` through symlinks; if the base commit needs different dependencies, pass
 `--base-install "pnpm install --frozen-lockfile"`. Base screenshots are cached per commit, so
 later runs only rebuild your working tree. Local screenshots can differ slightly from the ones
 CI takes on Linux (fonts, antialiasing), so compare local runs with local runs.
+
+### React Native stories
+
+In an Expo app with [React Native Storybook](https://storybookjs.github.io/react-native/docs/intro/)
+the same command captures the stories on an iOS simulator instead of in Chromium:
+
+```sh
+cd ~/code/my-app/apps/native     # the Expo app: the folder with .rnstorybook
+npx storydiff-cli                # on the iPhone 18 Pro Max simulator
+npx storydiff-cli --device "iPhone 17"
+npx storydiff-cli --review --json
+```
+
+The rest is as for web: the same branch argument, base checkout, cache, report, `--review`,
+`--json` and approvals. It needs macOS with Xcode and an iPhone simulator, an app that runs in
+Expo Go with Metro wrapped in `withStorybook`, and the app's dependencies installed (the same
+requirements as the [React Native action](react-native/README.md), whose capture script it runs).
+
+| Option | Default | Description |
+|---|---|---|
+| `--platform <name>` | detected | `web` or `react-native`. A `.rnstorybook` folder or the `@storybook/react-native` package means React Native. A project that also has a web Storybook (`.storybook`) runs web, and says so: pass `--platform react-native`. |
+| `--device <name\|udid>` | `iPhone 18 Pro Max` | The iPhone simulator, by its exact name or UDID. A device you name must exist: the error lists the iPhones you have. When the default is not installed, the newest Pro Max is used, else the newest iPhone, and a warning says which. |
+| `--os <version>` | the newest | The iOS version, when the device exists with several (`26.5`, or `26`). |
+| `--config-path <dir>` | `.rnstorybook` | The Storybook config folder, relative to the app. |
+| `--start-command <cmd>` | `npx expo start --localhost --no-dev --minify` | Starts Metro. It must not open the app (no `--ios`): storydiff opens it on the simulator it chose. |
+| `--ws-port <n>` | a free port | Port of the Storybook channel server. Metro always gets a free port. |
+
+How a run goes:
+
+1. The simulator is booted if it is not running, and its status bar is pinned (9:41, full battery
+   and signal). Expo Go for the app's Expo SDK is installed on it if it is missing, from Expo CLI's
+   download cache when it is there (otherwise about 160 MB are downloaded once).
+2. Metro starts in your working tree with `STORYBOOK_ENABLED=true`, Expo Go opens the bundle, and
+   every story is selected through Storybook's channel server and screenshotted once two frames
+   match, in each appearance (`--themes`, `light` and `dark` only).
+3. The same happens for the base commit in a temporary git worktree, with your `node_modules`
+   symlinked in (`--base-install` when the base needs other dependencies). The base screenshots
+   are cached per commit, themes, device and iOS version.
+4. Metro and Expo Go are stopped, the status bar and the appearance are put back, and a simulator
+   that storydiff booted is shut down. One that was running already keeps running.
+
+What differs from web:
+
+- **Only screenshots.** There is no rendered story and no live story in the report, so the compare
+  view shows the images (2 up, 1 up, swipe, overlay, the diff highlight and zoom all work). The
+  report's first line names the device and iOS version, and images are sized by the device's
+  scale (3 on current iPhones). Every screenshot has the screen's round corners and Dynamic Island.
+- **No accessibility checks.** axe-core needs a DOM. The CLI says that the checks are web-only
+  instead of reporting zero issues, and the JSON has `"accessibility": { "checked": false }` in
+  place of `a11y`.
+- **`--threshold` defaults to `0.03`.** Both sides come from the same simulator, so unchanged
+  stories match exactly and a lower tolerance shows subtle color changes.
+- **A screenshot is the whole screen**, 1320 × 2868 pixels on a Pro Max.
+
+Measured on a MacBook Pro (M4 Pro) with a 16-story app in two themes (32 screenshots per side): 2 min
+10 s for a first run that boots the simulator and captures both sides, 1 min 45 s with the
+simulator's disk warm, and 1 min 15 s once the base is cached. About 45 s of each side is Metro
+bundling and Expo Go starting; a screenshot takes about half a second.
+
+Android emulators are not supported by the CLI yet; the
+[React Native action](react-native/README.md) captures both platforms in CI.
 
 ### Review before you open a pull request
 
@@ -252,6 +314,8 @@ Run `npx storydiff-cli --review --json` and wait for it (it blocks until a perso
 ```
 {
   "version": 1,
+  "platform": "web" | "react-native",
+  "device": { "name": "iPhone 18 Pro Max", "os": "iOS 27.2", "udid", "scale": 3 },   // React Native only
   "base": "<ref>@<sha>", "report": "<abs path>/storydiff-report.html", "reportJson": "<abs path>/report.json",
   "totals": { "changed": 5, "added": 2, "removed": 2, "unchanged": 5 },
   "changes": [ { "key", "title", "name", "theme", "status", "diffPixels", "ratio",
@@ -273,7 +337,8 @@ story id is the Storybook id (`ui-card--default`), and a capture's key is that i
 (`ui-card--default__dark`), which is how `changes` are listed. `review.approved`, `review.rejected`
 and `review.notReviewed` are the same decisions per capture, kept for tools written for 0.3.0.
 
-`a11y` is left out with `--no-a11y`. `review.result` is `not-run` without `--review`, `approved` when
+`a11y` is left out with `--no-a11y`, and for React Native stories, where
+`"accessibility": { "checked": false, "reason" }` says that nothing was checked. `review.result` is `not-run` without `--review`, `approved` when
 everything is approved, `rejected` when a submitted review has rejections, and `incomplete` when it
 ended by a signal or timeout, or was submitted with stories not reviewed and none rejected. Exit
 codes: **0** all approved (or nothing to review); **1** rejected, incomplete, or `--fail-on-changes`
@@ -339,6 +404,8 @@ The HTML report shows the issues: a count on each story's row, an Accessibility 
 
 It is informational only: accessibility never changes the check's result. Automated checks catch only some issues. To skip it, set the `a11y` input to `false` (action) or pass `--no-a11y` (CLI).
 
+These checks are for web stories. A React Native story is a screenshot of a simulator, with no DOM for axe to read, so the CLI runs none for it and says so, in its output, in `--json` and in the report (a story's panel reads "Accessibility was not checked"), rather than showing zero issues.
+
 ## Inputs
 
 | Input | Default | Description |
@@ -384,7 +451,7 @@ The repository is an npm workspace run with [Turborepo](https://turborepo.com):
 | `ios/`, `android/`, `react-native/` | The other actions: `action.yml`, the native libraries, and each platform's own `device.ts`, `capture.ts` and `capture-pr.sh` in `scripts/` (whose `package.json` only marks them as ES modules). |
 | `packages/native-core` | The scripts the three native actions share: diff, the PR comment and status, image uploads, the head/base checkout and capture helpers. The actions install it from its own small lockfile at run time, so it is not a workspace member: `npm ci --prefix packages/native-core && npm test --prefix packages/native-core`. |
 | `apps/github-pages` | The website (Astro, Tailwind CSS), published to GitHub Pages. |
-| `packages/cli` | The `storydiff-cli` npm package and the web action's scripts (`src/`), its end-to-end tests (`test/`; `test/react` is a real React Storybook used as a fixture) and the report's live preview (`dev/`). |
+| `packages/cli` | The `storydiff-cli` npm package and the web action's scripts (`src/`; `src/native/` is the CLI's React Native flow, which runs `react-native/scripts/capture.ts` and is built with a compiled copy of it in `dist/native`), its end-to-end tests (`test/`; `test/react` is a real React Storybook used as a fixture) and the report's live preview (`dev/`). |
 | `packages/ui` | The design shared by the report and the website: color tokens, film grain, shapes (plain CSS and TypeScript). |
 
 ```sh
@@ -392,6 +459,7 @@ npm ci && npx playwright install chromium
 npm run check       # type check, test and build everything, cached by Turborepo
 npm test            # end-to-end: a fixture Storybook through capture, diff, the reports and the CLI
 (cd packages/cli/test/react && npm ci) && npm run test:react   # the same scripts on a real React Storybook
+STORYDIFF_RN_APP=<expo app> npm run test:native -w storydiff-cli   # opt-in: the React Native flow on an iOS simulator (macOS)
 npm run report:dev  # the report viewer with live reload, on the sample report (npm run demo -w @storydiff/github-pages)
 npm run site:dev    # the website at http://localhost:4321/storydiff/
 ```
