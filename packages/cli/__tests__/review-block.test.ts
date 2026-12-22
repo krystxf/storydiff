@@ -45,9 +45,25 @@ describe('write', () => {
     assert.equal(written.match(/```/g)?.length, 2);
   });
 
-  it('escapes what YAML does not allow or breaks lines at', () => {
-    const written = write(withMessage('\u007f\u0085\u2028\u2029\ufeff\uffff'));
-    assert.ok(written.includes('"\\u007f\\u0085\\u2028\\u2029\\ufeff\\uffff"'), written);
+  // Each range by its first, a middle and its last character.
+  const escaped: [what: string, codes: string[]][] = [
+    ['what YAML does not allow or breaks lines at', ['007f', '0085', '009f', '2028', '2029', 'feff', 'fffe', 'ffff']],
+    ['what turns the direction of text', ['061c', '200e', '200f', '202a', '202c', '202e', '2066', '2067', '2069']],
+  ];
+  for (const [what, codes] of escaped) {
+    it(`escapes ${what}, and only the escaped form is read`, () => {
+      for (const code of codes) {
+        const char = String.fromCharCode(parseInt(code, 16));
+        const written = write(withMessage(`a${char}b`));
+        assert.ok(written.includes(`"a\\u${code}b"`), written);
+        assert.deepEqual(read(written), { kind: 'block', block: withMessage(`a${char}b`) });
+        assert.equal(read(written.replace(`\\u${code}`, char)).kind, 'unreadable', code);
+      }
+    });
+  }
+
+  it('leaves the joiners of emoji and other special spaces bare', () => {
+    assert.ok(write(withMessage('👩‍👧~\u00a0\u202f')).includes('"👩‍👧~\u00a0\u202f"'));
   });
 
   const refused: [why: string, block: ReviewBlock][] = [

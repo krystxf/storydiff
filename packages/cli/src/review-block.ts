@@ -51,11 +51,12 @@ const verdictOf = (value: string): Verdict | undefined => VERDICTS.find((verdict
 
 /**
  * A JSON string that is a YAML string too: JSON leaves a few characters bare that YAML does not
- * allow or breaks lines at. Runs of three or more backticks are escaped as well, so that no text
+ * allow or breaks lines at. Characters that turn the direction of text are escaped, so that a comment
+ * reads as what it says. Runs of three or more backticks are escaped as well, so that no text
  * can look like the fence that ends the block, whatever finds the block; `code` stays readable.
  */
 const quote = (value: string): string =>
-  JSON.stringify(value).replace(/`{3,}|[\u007f-\u009f\u2028\u2029\ufeff\ufffe\uffff]/g, (found) =>
+  JSON.stringify(value).replace(/`{3,}|[\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff\ufffe\uffff]/g, (found) =>
     Array.from(found, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`).join(''),
   );
 
