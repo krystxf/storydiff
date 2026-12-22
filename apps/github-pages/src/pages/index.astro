@@ -12,7 +12,7 @@ const stepTitle = 'text-title font-bold';
 const stepText = 'mt-1.5 text-card text-on-surface-variant';
 const card = 'rounded-xl bg-surface p-6';
 // The shape behind each platform's logo, tile by tile.
-const platformShapes = ['burst', 'clover', 'flower', 'cookie'];
+const platformShapes = ['clip-burst', 'clip-clover', 'clip-flower', 'clip-cookie'];
 const description =
   'Storydiff screenshots every story on your branch and on the base, and posts the differences as one comment on the pull request. Runs in GitHub Actions, with no outside service.';
 const schema = {
@@ -62,7 +62,7 @@ const schema = {
     <div class="mt-8 grid grid-cols-[repeat(auto-fit,minmax(250px,1fr))] gap-2">
       {docs.filter((d) => d.platform).map((d, n) => (
         <a class="group flex flex-col gap-1.5 rounded-xl bg-surface p-6 text-inherit no-underline hover:rounded-[48px] hover:bg-primary-container hover:text-on-primary-container active:rounded-[16px] motion-safe:transition-morph" href={`${BASE_PATH}/docs/${d.slug}/`}>
-          <span class="shape mb-8 [--size:84px] group-hover:scale-110" style={`--shape: var(--shape-${platformShapes[n]}); --tone: #${platformIcons[d.slug].hex}`} aria-hidden="true">
+          <span class={`mb-8 inline-grid size-21 flex-none place-items-center group-hover:scale-110 motion-safe:transition-shape *:size-[46%] ${platformShapes[n]}`} style={`background-color: #${platformIcons[d.slug].hex}`} aria-hidden="true">
             {cutoutIcons.has(d.slug) ? (
               <svg viewBox="0 0 24 24"><rect x="1.5" y="1.5" width="21" height="21" rx="4" fill="#fff" /><path d={platformIcons[d.slug].path} fill={`#${platformIcons[d.slug].hex}`} /></svg>
             ) : (

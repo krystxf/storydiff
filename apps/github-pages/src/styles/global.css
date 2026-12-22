@@ -17,16 +17,6 @@ body { background-attachment: fixed; }
 }
 
 @layer components {
-  /* A shape: a blob cut out with clip-path. A page sets --size, --shape (a --shape-* polygon,
-     set on <html>) and --tone; a utility cannot morph clip-path between them, so this is CSS. */
-  .shape { display: inline-block; flex: none; width: var(--size, 16px); height: var(--size, 16px); background: var(--tone, var(--primary)); clip-path: var(--shape, circle(50%)); }
-  /* A logo on a shape: the platform's own mark. */
-  .shape:has(svg) { display: inline-grid; place-items: center; }
-  .shape svg { width: 46%; height: 46%; }
-  @media (prefers-reduced-motion: no-preference) {
-    .shape { transition: clip-path var(--spring-time) var(--spring), rotate var(--spring-time) var(--spring), scale var(--spring-time) var(--spring); }
-  }
-
   /* The numbered badge of a step: a counter in a shape of three, five or eight edges
      (--badge-shape on the item; --badge-nudge centers the triangle's number). */
   .step { counter-increment: step; }

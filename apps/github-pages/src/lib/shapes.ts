@@ -4,7 +4,7 @@ import { shapes } from '@storydiff/ui/shapes.ts';
 
 export { shapes };
 
-/** The shapes as CSS custom properties, for a style attribute on <html>. */
+/** The shapes as CSS custom properties, for a style attribute on <html>: the clip-* utilities read them. */
 export const shapeVariables = Object.entries(shapes)
   .map(([name, value]) => `--shape-${name}:${value}`)
   .join(';');

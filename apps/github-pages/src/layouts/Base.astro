@@ -58,7 +58,7 @@ const sitemap = new URL(`${BASE_PATH}/sitemap-index.xml`, Astro.site).href;
   <body class="px-4 text-body text-on-surface antialiased max-sm:text-body-narrow">
     <div class="mx-auto max-w-page">
       <header class="flex items-center gap-2 py-4 max-sm:flex-wrap">
-        <a class="group mr-auto inline-flex items-center gap-2.5 font-brand text-wordmark font-bold text-inherit no-underline" href={`${BASE_PATH}/`}><span class="shape [--size:26px] [--shape:var(--shape-cookie)] group-hover:[--shape:var(--shape-clover)] group-hover:rotate-90" aria-hidden="true"></span>storydiff</a>
+        <a class="group mr-auto inline-flex items-center gap-2.5 font-brand text-wordmark font-bold text-inherit no-underline" href={`${BASE_PATH}/`}><span class="inline-block size-6.5 flex-none bg-primary clip-cookie group-hover:rotate-90 group-hover:clip-clover motion-safe:transition-shape" aria-hidden="true"></span>storydiff</a>
         <nav aria-label="Documentation" class="flex flex-wrap gap-0.75">
           {docs.map((d) => (
             <NavLink href={`${BASE_PATH}/docs/${d.slug}/`} aria-current={here.includes(`/docs/${d.slug}/`) ? 'page' : undefined}>{d.name}</NavLink>

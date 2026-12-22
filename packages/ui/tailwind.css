@@ -75,6 +75,20 @@
   --breakpoint-*: initial;
   --breakpoint-sm: 640px;
   --breakpoint-md: 820px;
+
+  /* The shapes of shapes.ts as clip-paths: clip-cookie, hover:clip-clover. The polygons are
+     computed in JavaScript, so the page sets them on <html> as --shape-<name>. */
+  --clip-cookie: var(--shape-cookie);
+  --clip-clover: var(--shape-clover);
+  --clip-burst: var(--shape-burst);
+  --clip-flower: var(--shape-flower);
+  --clip-three-sided: var(--shape-threeSided);
+  --clip-five-sided: var(--shape-fiveSided);
+  --clip-eight-sided: var(--shape-eightSided);
+}
+/* clip-path has no utility of its own; this one takes the shapes above. */
+@utility clip-* {
+  clip-path: --value(--clip-*);
 }
 /* The link to the page you are on: current:bg-primary. */
 @custom-variant current (&[aria-current="page"]);
@@ -85,4 +99,11 @@
     border-radius var(--spring-time) var(--spring),
     background-color 0.2s var(--fade),
     color 0.2s var(--fade);
+}
+/* The spring on a clipped shape: one polygon morphing into another, turning and growing. */
+@utility transition-shape {
+  transition:
+    clip-path var(--spring-time) var(--spring),
+    rotate var(--spring-time) var(--spring),
+    scale var(--spring-time) var(--spring);
 }
