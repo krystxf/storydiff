@@ -40,9 +40,9 @@ of_both() {
   with_files "$differ" "${repo[@]}" "$@" --
 }
 
-# warn_dropped <list> <why>
+# warn_dropped <list> <why>: says nothing when the list is empty.
 warn_dropped() {
-  echo "::warning title=Storydiff dropped local changes::$2 From here on the job runs without the changes to: $(tr '\0\n\r' ' ' < "$1")"
+  [ ! -s "$1" ] || echo "::warning title=Storydiff dropped local changes::$2 From here on the job runs without the changes to: $(tr '\0\n\r' ' ' < "$1")"
 }
 
 # checkout <commit>: git carries local changes to tracked files over, so what an earlier step patched
@@ -50,21 +50,24 @@ warn_dropped() {
 # refuses the checkout: drop the changes to those files alone, and say so. An untracked file that the
 # other commit has is in the way in the same manner (unless it is ignored: git overwrites it).
 checkout() {
-  local changed="$SCRIPTS/changed" added="$SCRIPTS/added" dropped="$SCRIPTS/dropped"
+  local changed="$SCRIPTS/changed" added="$SCRIPTS/added" dropped="$SCRIPTS/dropped" untracked="$SCRIPTS/untracked" file
   of_both "${changes[@]}" --diff-filter=a HEAD > "$changed"
   of_both "${changes[@]}" --diff-filter=A HEAD > "$added"
   of_both ls-files --others --exclude-standard -z >> "$added"
   cat "$changed" "$added" > "$dropped"
-  if [ -s "$dropped" ]; then
-    warn_dropped "$dropped" "Git cannot keep changes to files that differ between the pull request and its base."
-    with_files "$changed" "${repo[@]}" checkout -q HEAD --
-    with_files "$added" "${repo[@]}" rm -q --cached --ignore-unmatch --
-    (cd "$top" && with_files "$added" rm -f --)
-  fi
+  warn_dropped "$dropped" "Git cannot keep changes to files that differ between the pull request and its base."
+  with_files "$changed" "${repo[@]}" checkout -q HEAD --
+  with_files "$added" "${repo[@]}" rm -q --cached --ignore-unmatch --
+  (cd "$top" && with_files "$added" rm -f --)
   if ! git checkout -q --detach "$1"; then
     "${repo[@]}" "${changes[@]}" HEAD > "$dropped"
-    warn_dropped "$dropped" "Git refused to check out $1, for the reason above."
+    "${repo[@]}" ls-files --others --exclude-standard -z > "$untracked"
     git checkout -q --force --detach "$1"
+    # Git also removes untracked files in the way. (A name that ends in / is a repository: it stays.)
+    while IFS= read -r -d '' file; do
+      [[ -f $top/$file || -L $top/$file || $file == */ ]] || printf '%s\0' "$file"
+    done < "$untracked" >> "$dropped"
+    warn_dropped "$dropped" "Git refused to check out $1, for the reason above."
   fi
   verify_checkout "$1"
 }

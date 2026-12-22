@@ -190,23 +190,40 @@ describe('the Screenshot & diff step of action.yml', { concurrency: true }, () =
     assert.deepEqual(dropped(r.output), []);
   });
 
-  it('forces the checkout when git refuses it for another reason, and names what that drops', async () => {
-    const ws = workspace('forced');
-    // The base has a folder where the workspace has an untracked file.
-    ws.git('checkout', '-q', 'HEAD~1');
-    fs.mkdirSync(path.join(ws.app, 'in-the-way'));
-    ws.write('in-the-way/file.txt', 'base\n');
-    ws.git('add', '-A');
-    ws.git('commit', '-q', '-m', 'base');
-    ws.git('rm', '-q', '-r', 'in-the-way');
-    ws.write('story.txt', 'head\n');
-    ws.git('commit', '-q', '-a', '-m', 'head');
-    ws.write('in-the-way', 'a file\n');
+  // What the two commits have under the name `clash`, and the untracked file that is in the way.
+  for (const { base, head, untracked } of [
+    { base: 'clash/file.txt', head: undefined, untracked: 'clash' },
+    { base: 'clash', head: 'clash/file.txt', untracked: 'clash/own.txt' },
+  ]) {
+    it(`forces the checkout when git refuses it for the untracked file ${untracked}, and names what that drops`, async () => {
+      const ws = workspace(`forced-${path.basename(untracked)}`);
+      ws.git('checkout', '-q', 'HEAD~1');
+      for (const [commit, file] of Object.entries({ base, head })) {
+        fs.rmSync(path.join(ws.app, 'clash'), { recursive: true, force: true });
+        if (file) {
+          fs.mkdirSync(path.dirname(path.join(ws.app, file)), { recursive: true });
+          ws.write(file, 'committed\n');
+        }
+        ws.write('story.txt', `${commit}\n`);
+        ws.git('add', '-A');
+        ws.git('commit', '-q', '-m', commit);
+      }
+      for (const file of [untracked, 'own.txt', 'config.txt']) ws.write(file, 'changed\n');
+      const r = await ws.run(BUILD);
+      assert.equal(r.status, 0, r.output);
+      assert.deepEqual(ws.state(), { commit: 'head', changed: '?? own.txt' });
+      assert.deepEqual(dropped(r.output), [`config.txt ${untracked}`]);
+    });
+  }
+
+  it('does not say that changes were dropped when git cannot check out the base', async () => {
+    const ws = workspace('locked');
     ws.write('config.txt', 'patched\n');
+    ws.write('.git/index.lock', '');
     const r = await ws.run(BUILD);
-    assert.equal(r.status, 0, r.output);
-    assert.deepEqual(ws.state(), { commit: 'head', changed: '' });
-    assert.deepEqual(dropped(r.output), ['config.txt']);
+    assert.notEqual(r.status, 0, r.output);
+    assert.deepEqual(ws.state(), { commit: 'head', changed: 'M config.txt' });
+    assert.deepEqual(dropped(r.output), []);
   });
 
   it('goes back to the head when the build of the base fails', async () => {
