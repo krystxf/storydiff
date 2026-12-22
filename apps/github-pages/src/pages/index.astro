@@ -2,10 +2,9 @@
 import Base from '../layouts/Base.astro';
 import Button from '../components/Button.astro';
 import Kbd from '../components/Kbd.astro';
+import PlatformLogo from '../components/PlatformLogo.astro';
 import Section from '../components/Section.astro';
-import Shape from '../components/Shape.astro';
 import { docs } from '../lib/docs';
-import { cutoutIcons, platformIcons } from '../lib/icons';
 import type { ShapeName } from '../lib/shapes';
 import { BASE_PATH } from '../lib/paths';
 
@@ -64,13 +63,7 @@ const schema = {
     <div class="mt-8 grid grid-cols-[repeat(auto-fit,minmax(250px,1fr))] gap-2">
       {docs.filter((d) => d.platform).map((d, n) => (
         <a class="group flex flex-col gap-1.5 rounded-xl bg-surface p-6 text-inherit no-underline hover:rounded-[48px] hover:bg-primary-container hover:text-on-primary-container active:rounded-[16px] motion-safe:transition-morph" href={`${BASE_PATH}/docs/${d.slug}/`}>
-          <Shape shape={platformShapes[n]} isMorphing class="mb-8 inline-grid size-21 flex-none place-items-center group-hover:scale-110 *:size-[46%]" style={`background-color: #${platformIcons[d.slug].hex}`} aria-hidden="true">
-            {cutoutIcons.has(d.slug) ? (
-              <svg viewBox="0 0 24 24"><rect x="1.5" y="1.5" width="21" height="21" rx="4" fill="#fff" /><path d={platformIcons[d.slug].path} fill={`#${platformIcons[d.slug].hex}`} /></svg>
-            ) : (
-              <svg viewBox="0 0 24 24" fill="#fff"><path d={platformIcons[d.slug].path} /></svg>
-            )}
-          </Shape>
+          <PlatformLogo slug={d.slug} shape={platformShapes[n]} class="mb-8 size-21 group-hover:scale-110" />
           <h3 class="text-card-title font-bold">{d.title}</h3>
           <p class="text-card text-on-surface-variant group-hover:text-inherit">{d.summary}</p>
         </a>

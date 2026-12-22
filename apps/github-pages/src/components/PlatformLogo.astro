@@ -1,0 +1,36 @@
+---
+// A platform's logo in white on a blob of its brand color. The caller gives the size and spacing.
+import Shape from './Shape.astro';
+import { cutoutIcons, platformIcons } from '../lib/icons';
+import type { ShapeName } from '../lib/shapes';
+
+type Props = {
+  slug: string;
+  shape: ShapeName;
+  class?: string;
+};
+
+const { slug, shape, class: className } = Astro.props;
+const icon = platformIcons[slug];
+---
+
+<Shape
+  shape={shape}
+  isMorphing
+  class:list={['inline-grid flex-none place-items-center *:size-[46%]', className]}
+  style={`background-color: #${icon.hex}`}
+  aria-hidden="true"
+>
+  {
+    cutoutIcons.has(slug) ? (
+      <svg viewBox="0 0 24 24">
+        <rect x="1.5" y="1.5" width="21" height="21" rx="4" fill="#fff" />
+        <path d={icon.path} fill={`#${icon.hex}`} />
+      </svg>
+    ) : (
+      <svg viewBox="0 0 24 24" fill="#fff">
+        <path d={icon.path} />
+      </svg>
+    )
+  }
+</Shape>

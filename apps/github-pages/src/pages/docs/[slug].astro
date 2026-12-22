@@ -1,8 +1,7 @@
 ---
 import Base from '../../layouts/Base.astro';
-import Shape from '../../components/Shape.astro';
+import PlatformLogo from '../../components/PlatformLogo.astro';
 import { docs, renderDoc, type Doc } from '../../lib/docs';
-import { cutoutIcons, platformIcons } from '../../lib/icons';
 import { BASE_PATH } from '../../lib/paths';
 
 export function getStaticPaths() {
@@ -13,7 +12,6 @@ interface Props {
 }
 const { doc } = Astro.props;
 const html = await renderDoc(doc, BASE_PATH);
-const icon = platformIcons[doc.slug];
 const source = `https://github.com/krystxf/storydiff/blob/main/${doc.dir ? `${doc.dir}/` : ''}README.md`;
 const home = new URL(`${BASE_PATH}/`, Astro.site).href;
 const schema = {
@@ -39,13 +37,7 @@ const schema = {
 
 <Base title={`${doc.title} | Storydiff`} description={doc.summary} type="article" schema={schema}>
   <header class="pt-8 pb-6">
-    <Shape shape="cookie" isMorphing class="mb-5 inline-grid size-18 flex-none place-items-center *:size-[46%]" style={`background-color: #${icon.hex}`} aria-hidden="true">
-      {cutoutIcons.has(doc.slug) ? (
-        <svg viewBox="0 0 24 24"><rect x="1.5" y="1.5" width="21" height="21" rx="4" fill="#fff" /><path d={icon.path} fill={`#${icon.hex}`} /></svg>
-      ) : (
-        <svg viewBox="0 0 24 24" fill="#fff"><path d={icon.path} /></svg>
-      )}
-    </Shape>
+    <PlatformLogo slug={doc.slug} shape="cookie" class="mb-5 size-18" />
     <h1 class="text-page-title font-bold">{doc.title}</h1>
     <p class="mt-3 max-w-[60ch] text-summary text-on-surface-variant">{doc.summary}</p>
     <a class="mt-3.5 inline-block text-note" href={source}>Edit this page on GitHub</a>
