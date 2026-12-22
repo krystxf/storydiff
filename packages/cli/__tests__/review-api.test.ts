@@ -190,7 +190,7 @@ describe('formatResult', () => {
       ),
     };
     const text = formatResult(result);
-    // eslint-disable-next-line no-control-regex -- none may be left.
+    // oxlint-disable-next-line no-control-regex -- none may be left.
     assert.doesNotMatch(text, /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/, JSON.stringify(text));
     assert.equal(
       text,

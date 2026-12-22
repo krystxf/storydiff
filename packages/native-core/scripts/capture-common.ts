@@ -61,7 +61,7 @@ export function findStoryImport(dir: string, ext: string, re: RegExp, skipDirs: 
 export const shellQuote = (a: string): string => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replaceAll("'", `'\\''`)}'`);
 
 /** Console progress: `say` prefixes the time since start; `quietFor` is how long nothing was said. */
-export function progress(): { say(msg: string): void; quietFor(): number } {
+export function progress(): { say: (msg: string) => void; quietFor: () => number } {
   const startedAt = Date.now();
   let lastSaid = Date.now();
   const elapsed = (): string => {
@@ -102,7 +102,7 @@ export function checkManifest(c: ManifestCheck, problems: string[] = []): string
   } else {
     try {
       manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as ManifestEntry[];
-      if (!Array.isArray(manifest)) throw new Error('not a JSON array');
+      if (!Array.isArray(manifest)) throw new TypeError('not a JSON array');
       manifestRead = true;
     } catch (e) {
       problems.push(`manifest.json is not a valid manifest: ${(e as Error).message}`);
