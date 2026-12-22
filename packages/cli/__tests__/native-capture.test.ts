@@ -417,4 +417,41 @@ describe('storydiff on a fake simulator', { concurrency: true, skip: process.pla
     assert.match(same.stdout, REUSED);
     others.forEach((other, i) => assert.doesNotMatch(other.stdout, REUSED, runs[i][0]));
   });
+
+  it('stops --base-install and what it started on a signal, and removes the base checkout', async () => {
+    const dev = await project();
+    const pidFile = path.join(dev.dir, 'install.pid');
+    const install = path.join(dev.dir, 'install.mjs');
+    fs.writeFileSync(
+      install,
+      `import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setInterval(() => {}, 1000);`,
+    );
+    const isRunning = (pid: number): boolean => {
+      try {
+        return process.kill(pid, 0);
+      } catch {
+        return false;
+      }
+    };
+    let isLeft = true;
+    const r = await storydiff(dev, ['--base-install', `"${process.execPath}" "${install}" && true`], {
+      onSpawn(child) {
+        const poll = setInterval(() => {
+          if (!fs.existsSync(pidFile) || !fs.readFileSync(pidFile, 'utf8')) return; // not installing yet
+          clearInterval(poll);
+          const pid = Number(fs.readFileSync(pidFile, 'utf8'));
+          child.once('exit', () => {
+            isLeft = isRunning(pid);
+            if (isLeft) process.kill(pid, 'SIGKILL'); // it holds the output open: the test would not end
+          });
+          child.kill('SIGTERM');
+        }, 50);
+        child.once('exit', () => clearInterval(poll));
+      },
+    });
+    assert.ok(fs.existsSync(pidFile), log(r));
+    assert.equal(isLeft, false, 'the install is still running');
+    assert.equal(r.status, 143, log(r));
+    assert.equal(gitIn(dev.app)('worktree', 'list').stdout.trim().split('\n').length, 1);
+  });
 });
