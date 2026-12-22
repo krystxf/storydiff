@@ -415,12 +415,7 @@ describe('storydiff CLI for React Native', () => {
   it('says what a React Native run needs before doing anything', () => {
     const r = cli(app, '--platform', 'react-native');
     assert.equal(r.status, 1);
-    if (process.platform === 'darwin')
-      assert.match(
-        r.stderr,
-        /Xcode is missing|There is no \.rnstorybook folder in .*Run storydiff in the Expo app's folder, or pass --config-path/,
-      );
-    else assert.match(r.stderr, /needs macOS with Xcode/);
+    assert.match(r.stderr, /There is no \.rnstorybook folder in .*Run storydiff in the Expo app's folder, or pass --config-path/);
     assert.doesNotMatch(r.stdout, /Building Storybook/);
   });
 });
