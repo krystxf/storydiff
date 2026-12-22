@@ -17,8 +17,23 @@ for (const name of Object.keys(FLAVORS) as FlavorName[]) {
     const report = JSON.parse(fs.readFileSync(path.join(dir, 'out', 'report.json'), 'utf8')) as Report;
     const n = flavor.platforms.length;
     // Per platform and theme: Primary and Card changed; Ghost and Tiny unchanged; New added;
-    // Old and Broken (failed in head, so not in the head manifest's files) removed.
-    assert.deepEqual(report.totals, { changed: 4 * n, added: 2 * n, removed: 4 * n, unchanged: 4 * n });
+    // Old removed; Broken (failed in head) is an error, never "removed", which would not block.
+    assert.deepEqual(report.totals, { changed: 4 * n, added: 2 * n, removed: 2 * n, unchanged: 4 * n });
+    assert.deepEqual(
+      report.errors,
+      flavor.platforms.flatMap((platform) =>
+        ['dark', 'light'].map((theme) => ({
+          key: `${platform}__broken--story__${theme}`,
+          id: 'broken--story',
+          title: 'UI/Broken',
+          name: 'Story',
+          platform,
+          theme,
+          side: 'head',
+          error: 'story did not render',
+        })),
+      ),
+    );
     assert.equal(report.minPixels, 20);
     assert.equal(report.threshold, 0.03);
 
@@ -52,7 +67,7 @@ for (const name of Object.keys(FLAVORS) as FlavorName[]) {
       assert.equal(item('badge--new').status, 'added');
       assert.deepEqual(item('badge--new').images, { after: `${platform}__badge--new__light.after.png` });
       assert.equal(item('badge--old').status, 'removed');
-      assert.equal(item('broken--story').status, 'removed');
+      assert.equal(item('broken--story'), undefined);
     }
     assert.match(res.stdout, new RegExp(`${flavor.platforms[0]} diff totals: `));
   });
@@ -85,6 +100,36 @@ test('diff.ts: stories whose ids differ only in non-ASCII letters keep their own
   }
 });
 
+test('diff.ts: a failed capture is an error on whichever side, and a report without one has no errors', () => {
+  const dir = tempDir();
+  const shot = (id: string, error?: string) => ({
+    ...{ id, title: id, name: 'Story', theme: 'light' },
+    ...(error === undefined ? { png: png(4, 4, [0, 0, 0, 255]) } : { error }),
+  });
+  const run = (out: string): Report => {
+    const res = runScript('diff.ts', ['--captures', 'captures', '--out', out], { STORYDIFF_FLAVOR: 'ios' }, dir);
+    assert.equal(res.code, 0, res.stderr);
+    return JSON.parse(fs.readFileSync(path.join(dir, out, 'report.json'), 'utf8'));
+  };
+  const side = (name: string) => path.join(dir, 'captures/ios', name);
+  writeCapture(side('base'), 'ios', [shot('base', 'crashed'), shot('both', 'crashed'), shot('fine')]);
+  writeCapture(side('head'), 'ios', [shot('base'), shot('both', ''), shot('fine'), shot('new', 'timed out')]);
+  const report = run('out');
+  assert.deepEqual(report.totals, { changed: 0, added: 0, removed: 0, unchanged: 1 });
+  assert.deepEqual(
+    report.errors!.map((e) => [e.id, e.side, e.error]),
+    [
+      ['base', 'base', 'crashed'],
+      ['both', 'both', 'not captured'],
+      ['new', 'head', 'timed out'],
+    ],
+  );
+
+  writeCapture(side('base'), 'ios', [shot('fine')]);
+  writeCapture(side('head'), 'ios', [shot('fine')]);
+  assert.ok(!('errors' in run('clean')));
+});
+
 test('diff.ts: MIN_DIFF_PIXELS decides what counts as changed', () => {
   const dir = tempDir();
   writeScenario(path.join(dir, 'captures'), ['ios']);
@@ -106,7 +151,7 @@ test('diff.ts: empty settings mean the defaults; 0 counts any differing pixel, n
   const defaults = run({ MIN_DIFF_PIXELS: '', PIXELMATCH_THRESHOLD: ' ' });
   assert.equal(defaults.minPixels, 20);
   assert.equal(defaults.threshold, 0.03);
-  assert.deepEqual(defaults.totals, { changed: 4, added: 2, removed: 4, unchanged: 4 });
+  assert.deepEqual(defaults.totals, { changed: 4, added: 2, removed: 2, unchanged: 4 });
 
   const zero = run({ MIN_DIFF_PIXELS: '0', PIXELMATCH_THRESHOLD: '0' });
   assert.equal(zero.items.find((i) => i.id === 'chip--tiny')!.status, 'changed');

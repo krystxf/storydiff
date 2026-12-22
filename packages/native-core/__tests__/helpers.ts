@@ -65,7 +65,7 @@ const RED: Rgba = [255, 0, 0, 255];
  * A captures folder with every outcome, per platform: Button/Primary changed (a 10×10 patch =
  * 100 pixels), Button/Ghost unchanged, Card/Default changed in size, Badge/New added,
  * Badge/Old removed, Chip/Tiny below the 20-pixel minimum (4 pixels), and Broken/Story failed
- * to render in head (so it counts as removed).
+ * to render in head (an error: it was not compared).
  */
 export function writeScenario(captures: string, platforms: readonly Platform[]): void {
   for (const platform of platforms) {
