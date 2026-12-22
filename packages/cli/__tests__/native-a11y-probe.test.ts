@@ -3,8 +3,9 @@
 // type, memoizedProps, stateNode, child, sibling, return), as React 19 lays them out.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { checkNativeA11y } from '../src/native-a11y/check.ts';
 import { collect } from '../src/native-a11y/probe.ts';
-import type { NativeElement, NativeFrame } from '../src/native-a11y/types.ts';
+import type { NativeElement, NativeFrame, NativeTree } from '../src/native-a11y/types.ts';
 
 type Fiber = {
   tag: number;
@@ -215,5 +216,62 @@ describe('native-a11y probe: the fiber walk', () => {
     assert.ok(t.kind === 'touchable');
     assert.equal(t.disabled, true);
     assert.deepEqual(t.hitSlop, { top: 10, left: 10, bottom: 10, right: 10 });
+  });
+});
+
+/** What ScrollView puts on its host view: the responder handlers that track a drag. */
+const scrolling = { onResponderGrant: press, onResponderRelease: press, onResponderReject: press, onStartShouldSetResponder: press };
+/** A blank 3x screenshot of the app's window, for the checks that do not look at pixels. */
+const blank = { width: 390 * 3, height: 844 * 3, data: new Uint8Array(390 * 3 * 844 * 3 * 4).fill(255) };
+const check = async (story: Node | Node[]) => {
+  const tree: NativeTree = await collect(mount(story), 'test--story', 'ios');
+  return checkNativeA11y(tree, blank, { scale: 3 });
+};
+const ruleIds = (r: { violations: { id: string }[]; incomplete: { id: string }[] }) => ({
+  violations: r.violations.map((v) => v.id),
+  incomplete: r.incomplete.map((v) => v.id),
+});
+
+describe('native-a11y probe: what counts as a touchable', () => {
+  const list = (...children: Node[]) =>
+    h(
+      'RCTScrollView',
+      { ...scrolling, frame: { x: 0, y: 0, width: 390, height: 844 } },
+      h('RCTScrollContentView', { frame: { x: 0, y: 0, width: 390, height: 2000 } }, ...children),
+    );
+
+  it('is not a scroll view, which only tracks drags', async () => {
+    for (const type of ['RCTScrollView', 'AndroidHorizontalScrollView', 'AndroidScrollView']) {
+      const els = await elementsOf(h(type, scrolling, h('RCTText', {}, 'Row')));
+      assert.deepEqual(
+        els.map((e) => e.kind),
+        ['text'],
+        type,
+      );
+    }
+    // A list without text was a critical "touchable without a name".
+    assert.deepEqual(ruleIds(await check(list(h('RCTView', { style: { height: 40 } })))), { violations: [], incomplete: [] });
+  });
+
+  it('leaves a small button in a scroll view to the platform minimum, not "too close to another target"', async () => {
+    const button = h('RCTView', { ...pressable, accessibilityLabel: 'Close', frame: { x: 40, y: 80, width: 20, height: 20 } });
+    const r = await check(list(button));
+    assert.deepEqual(ruleIds(r), { violations: ['native-target-size-hig'], incomplete: [] });
+    assert.match(r.violations[0].nodes[0].failureSummary, /far enough from other targets for WCAG 2\.5\.8/);
+  });
+
+  it('is not a text input, which TextInput makes pressable to focus it', async () => {
+    for (const type of ['RCTSinglelineTextInputView', 'RCTMultilineTextInputView', 'AndroidTextInput']) {
+      const els = await elementsOf(h(type, { ...pressable, placeholder: 'Email' }));
+      assert.ok(!els.some((e) => e.kind === 'touchable'), type);
+    }
+  });
+
+  it('is a Pressable, a Touchable or a Text with onPress inside a scroll view', async () => {
+    const els = await elementsOf(list(h('RCTView', pressable, h('RCTText', {}, 'Row')), h('RCTText', { onClick: press }, 'Link')));
+    assert.deepEqual(
+      els.filter((e) => e.kind === 'touchable').map((e) => e.kind === 'touchable' && e.name),
+      ['Row', 'Link'],
+    );
   });
 });

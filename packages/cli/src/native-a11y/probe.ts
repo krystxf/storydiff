@@ -84,7 +84,20 @@ function isHiddenFromA11y(p: any): boolean {
   return p?.accessibilityElementsHidden === true || p?.['aria-hidden'] === true || p?.importantForAccessibility === 'no-hide-descendants';
 }
 
-function isTouchable(p: any): boolean {
+/**
+ * Scroll views and their content views: ScrollView hands its host view the responder handlers
+ * (onResponderGrant, onResponderRelease) to track drags, which makes it look pressable. Names from
+ * React Native 0.88's view configs, both architectures: RCTScrollView (iOS and Android vertical),
+ * AndroidHorizontalScrollView, RCTScrollContentView and AndroidHorizontalScrollContentView;
+ * AndroidScrollView is the older Android name.
+ */
+const SCROLL_TYPES =
+  /^(RCTScrollView|RCTScrollContentView|AndroidScrollView|AndroidHorizontalScrollView|AndroidHorizontalScrollContentView)$/;
+/** Text input host views (TextInput spreads Pressability's handlers on them, for focus on press). */
+const INPUT_TYPES = /^(RCTSinglelineTextInputView|RCTMultilineTextInputView|AndroidTextInput)$/;
+
+function isTouchable(type: string, p: any): boolean {
+  if (SCROLL_TYPES.test(type) || INPUT_TYPES.test(type)) return false;
   // Pressability (Pressable, Touchable*, Text onPress) gives its host view onClick and the responder
   // handlers; Storybook's own wrapper only has onStartShouldSetResponder, so it does not count.
   return typeof p?.onClick === 'function' || typeof p?.onResponderRelease === 'function' || typeof p?.onPress === 'function';
@@ -109,8 +122,8 @@ function textBelow(fiber: Fiber | null, out: string[] = []): string[] {
  * views, which take it only from props. Any other host component (an SF Symbol, an SVG, a vector
  * icon font view, a third-party native view) may carry a label set natively that JS cannot see.
  */
-const LABEL_NEUTRAL =
-  /^(RCTView|RCTText|RCTVirtualText|RCTImageView|RCTScrollView|RCTScrollContentView|RCTSafeAreaView|RNCSafeAreaView|AndroidTextView)$/;
+const LABEL_NEUTRAL = /^(RCTView|RCTText|RCTVirtualText|RCTImageView|RCTSafeAreaView|RNCSafeAreaView|AndroidTextView)$/;
+const isLabelNeutral = (type: string): boolean => LABEL_NEUTRAL.test(type) || SCROLL_TYPES.test(type);
 
 /**
  * The name VoiceOver reads for an accessible element: its own label, else (what React Native's iOS
@@ -128,7 +141,7 @@ function accessibleName(fiber: Fiber): { name: string; nativeChildren?: string[]
       else if (f.tag === HOST_COMPONENT && isHiddenFromA11y(f.memoizedProps)) continue;
       else if (f.tag === HOST_COMPONENT && labelOf(f.memoizedProps)) parts.push(labelOf(f.memoizedProps)!);
       else {
-        if (f.tag === HOST_COMPONENT && !LABEL_NEUTRAL.test(String(f.type))) natives.add(String(f.type));
+        if (f.tag === HOST_COMPONENT && !isLabelNeutral(String(f.type))) natives.add(String(f.type));
         walk(f.child);
       }
     }
@@ -261,7 +274,7 @@ export async function collect(instance: any, storyId: string, platform: string):
           },
         });
       }
-      if (isTouchable(props) && props.accessible !== false && !VIRTUAL_TEXT_TYPES.has(type)) {
+      if (isTouchable(type, props) && props.accessible !== false && !VIRTUAL_TEXT_TYPES.has(type)) {
         pending.push({ fiber: f, element: { ...base, ...a11y, kind: 'touchable', ...accessibleName(f) } });
       } else if (IMAGE_TYPE.test(type)) {
         pending.push({ fiber: f, element: { ...base, ...a11y, kind: 'image', ...accessibleName(f) } });

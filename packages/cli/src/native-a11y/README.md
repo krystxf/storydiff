@@ -9,6 +9,15 @@ research is kept below the first sections, because it is why the checks are buil
    `storydiff-cli/react-native`. When storydiff asks over the Storybook channel, it walks the
    rendered story's React tree and answers with each text, touchable and image element: its frame,
    text, declared colors and font, and accessibility props.
+
+   A touchable is a host view with a press handler (`onClick`, which Pressability gives Pressable,
+   the Touchables and a `Text` with `onPress`; `onPress`; or `onResponderRelease`). Scroll views
+   (`RCTScrollView`, `RCTScrollContentView`, `AndroidHorizontalScrollView`,
+   `AndroidHorizontalScrollContentView`, `AndroidScrollView`) are not: ScrollView gives its host
+   view the responder handlers only to track drags. Text inputs (`RCTSinglelineTextInputView`,
+   `RCTMultilineTextInputView`, `AndroidTextInput`) are not either: TextInput adds Pressability
+   to focus on press.
+
 2. **In capture** (`actions/react-native/scripts/capture.ts`, used by the CLI and by the React
    Native action), `story.ts` asks right after each screenshot has settled (`collect.ts` is the
    WebSocket client), and `check.ts` checks the tree against the screenshot. The results go on the
