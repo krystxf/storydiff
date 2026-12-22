@@ -41,6 +41,7 @@ import {
 import { makeReviewFolder } from './review-folder.ts';
 import {
   approvalsPath,
+  checkPort,
   closingLine,
   decideStories,
   focusTerminal,
@@ -195,6 +196,13 @@ for (const name of ['port', 'timeout']) {
     console.error(`storydiff: --${name} needs a number. See storydiff --help.`);
     process.exit(1);
   }
+}
+if (args.review && args.port !== undefined) {
+  // Before the build and the screenshots, which take minutes.
+  await checkPort(Number(args.port)).catch((e: Error) => {
+    console.error(`storydiff: ${e.message} See storydiff --help.`);
+    process.exit(1);
+  });
 }
 // With --json stdout holds only the result: progress and messages move to stderr.
 if (args.json) console.log = console.error;

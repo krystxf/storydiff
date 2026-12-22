@@ -454,7 +454,7 @@ describe('storydiff --review', () => {
     assert.match(cli.err(), /Review not finished: 0 of 5 stories decided \(0 approved, 0 rejected, 5 not reviewed\)/);
   });
 
-  it('exits 1 when the --port asked for is taken', async () => {
+  it('exits 1 before it builds anything when the --port asked for is taken or not a port', async () => {
     const taken = http.createServer();
     await new Promise<void>((resolve) => taken.listen(0, '127.0.0.1', resolve));
     const port = (taken.address() as { port: number }).port;
@@ -462,7 +462,13 @@ describe('storydiff --review', () => {
       const r = sync('--review', '--port', String(port));
       assert.equal(r.status, 1);
       assert.match(r.stderr, new RegExp(`port ${port} is in use: pass another --port, or leave it out to take a free one\\.`));
-      assert.doesNotMatch(r.stdout, /127\.0\.0\.1/, 'no review URL');
+      assert.equal(r.stdout, '', 'no build, and no review URL');
+      for (const wrong of ['70000', '80.5']) {
+        const refused = sync('--review', '--port', wrong);
+        assert.equal(refused.status, 1);
+        assert.equal(refused.stdout, '');
+        assert.match(refused.stderr, new RegExp(`--port ${wrong} is not a port: pass a whole number from 1 to 65535\\.`));
+      }
     } finally {
       await new Promise((resolve) => taken.close(resolve));
     }
