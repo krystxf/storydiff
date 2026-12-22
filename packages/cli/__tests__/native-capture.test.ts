@@ -297,6 +297,8 @@ describe('capturing React Native stories', { concurrency: true }, () => {
     const dev = await fakeDevice({ crash: 'never', stories: STORIES.slice(0, 2) });
     let group = 0;
     let pid = 0;
+    const logFile = path.join(dev.dir, 'capture.log');
+    const output = fs.openSync(logFile, 'w');
     const hasCaptured = await captureNative({
       appDir: dev.app,
       out: dev.out,
@@ -305,7 +307,7 @@ describe('capturing React Native stories', { concurrency: true }, () => {
       themes: 'light',
       options: { configPath: '.rnstorybook', startCommand: dev.env.STORYDIFF_START_COMMAND, wsPort: Number(dev.env.STORYDIFF_WS_PORT) },
       env: { ...process.env, ...dev.env },
-      stdio: 'ignore',
+      stdio: ['ignore', output, output],
       a11y: false,
       onChild(child) {
         if (!child) return;
@@ -313,7 +315,8 @@ describe('capturing React Native stories', { concurrency: true }, () => {
         group = Number(execFileSync('ps', ['-o', 'pgid=', '-p', String(pid)], { encoding: 'utf8' }));
       },
     });
-    assert.equal(hasCaptured, true);
+    fs.closeSync(output);
+    assert.equal(hasCaptured, true, fs.readFileSync(logFile, 'utf8'));
     assert.equal(group, pid, 'the leader of a group of its own');
   });
 
