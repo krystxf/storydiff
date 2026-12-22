@@ -5,7 +5,7 @@
 // gains them nothing: they must themselves count for the claimed path. They may approve their own
 // stories where they count, as every writer always could.
 
-import { parseCodeowners, type Owners } from './codeowners.ts';
+import { parseCodeowners, type Codeowners, type Owners, type UnreadableLine } from './codeowners.ts';
 import { read, type ReviewEntry } from './review-block.ts';
 
 type ChangedStory = {
@@ -56,9 +56,11 @@ type ReviewInput<C extends ReviewComment> = {
  *   they are, so everyone with write access as well;
  * - `owners-cannot-write`: nobody, because none of the users named for its file has write access.
  *   Nobody takes their place: that is for CODEOWNERS on the base branch to say;
+ * - `unreadable-owners`: nobody, because no line names a user for its file but one that cannot be read
+ *   may have been meant to;
  * - `unusable-path`: nobody, because the path of its file is not in the form ChangedStory asks for.
  */
-type Rule = 'owners' | 'no-owners' | 'unresolved-owners' | 'owners-cannot-write' | 'unusable-path';
+type Rule = 'owners' | 'no-owners' | 'unresolved-owners' | 'owners-cannot-write' | 'unreadable-owners' | 'unusable-path';
 
 /** Why an author's word counts for a story (`owner`, `writer`) or does not (the others). */
 type Standing = 'owner' | 'writer' | 'not-owner' | 'no-write-access' | 'bot' | 'story-blocked';
@@ -90,6 +92,8 @@ export type Decision<C extends ReviewComment> = {
   stories: StoryDecision<C>[];
   /** Comments whose review block counts for nothing: it cannot be read, or someone else edited it. */
   unreadable: { comment: C; reason: string }[];
+  /** The lines of CODEOWNERS that cannot be read, whether they concern a changed story or not. */
+  unreadableLines: UnreadableLine[];
 };
 
 /** Logins are case-insensitive. */
@@ -98,53 +102,62 @@ const loginKey = (login: string): string => login.toLowerCase();
 /** Whether a path is in the one form CODEOWNERS patterns are matched against. */
 const isRepositoryPath = (path: string): boolean => !path.includes('\\') && !path.split('/').some((name) => ['', '.', '..'].includes(name));
 
-function ruleFor({ users, teams, emails }: Owners, canWrite: Set<string>): Rule {
-  if (users.length) return users.some((user) => canWrite.has(loginKey(user))) ? 'owners' : 'owners-cannot-write';
-  return teams.length || emails.length ? 'unresolved-owners' : 'no-owners';
+/** Who owns the story's file, and the rule that follows from it. */
+function ownershipOf(file: string, { ownersOf }: Codeowners, canWrite: Set<string>): { rule: Rule; owners: Owners } {
+  if (!isRepositoryPath(file)) return { rule: 'unusable-path', owners: { users: [], teams: [], emails: [] } };
+  const { owners, unreadable } = ownersOf(file);
+  if (owners.users.length)
+    return { rule: owners.users.some((user) => canWrite.has(loginKey(user))) ? 'owners' : 'owners-cannot-write', owners };
+  if (unreadable.length) return { rule: 'unreadable-owners', owners };
+  return { rule: owners.teams.length || owners.emails.length ? 'unresolved-owners' : 'no-owners', owners };
 }
+
+const BLOCKING: Rule[] = ['owners-cannot-write', 'unreadable-owners', 'unusable-path'];
 
 /** Whose write access decide() has to know: the authors of the review blocks and the owners of the stories. */
 export function loginsToCheck({ stories, comments, codeowners }: Omit<ReviewInput<ReviewComment>, 'writers'>): string[] {
-  const ownersOf = parseCodeowners(codeowners ?? '');
+  const { ownersOf } = parseCodeowners(codeowners ?? '');
   const authors = comments.filter(({ body }) => read(body).kind === 'block').map(({ login }) => login);
-  const owners = stories.filter(({ file }) => isRepositoryPath(file)).flatMap(({ file }) => ownersOf(file).users);
+  const owners = stories.filter(({ file }) => isRepositoryPath(file)).flatMap(({ file }) => ownersOf(file).owners.users);
   return [...new Map([...authors, ...owners].map((login) => [loginKey(login), login])).values()];
 }
 
 export function decide<C extends ReviewComment>({ stories, comments, codeowners, writers }: ReviewInput<C>): Decision<C> {
-  const ownersOf = parseCodeowners(codeowners ?? '');
+  const parsed = parseCodeowners(codeowners ?? '');
   const canWrite = new Set(Array.from(writers, loginKey));
-  const said: { comment: C; entry: ReviewEntry }[] = [];
+  /** Everything said, by story. */
+  const said = new Map<string, { comment: C; entry: ReviewEntry }[]>();
   const unreadable: Decision<C>['unreadable'] = [];
   // The sort is stable: of two comments from the same second, the later in the list is the later one.
   for (const comment of comments.toSorted((a, b) => a.editedAt - b.editedAt)) {
     const result = read(comment.body);
     if (result.kind === 'none') continue;
-    if (loginKey(comment.editor ?? comment.login) !== loginKey(comment.login)) {
+    if (result.kind === 'unreadable') unreadable.push({ comment, reason: result.reason });
+    else if (loginKey(comment.editor ?? comment.login) !== loginKey(comment.login)) {
       unreadable.push({ comment, reason: 'the comment was last edited by someone other than its author' });
-    } else if (result.kind === 'block') said.push(...result.block.stories.map((entry) => ({ comment, entry })));
-    else unreadable.push({ comment, reason: result.reason });
+    } else {
+      for (const entry of result.block.stories) {
+        const about = said.get(entry.story);
+        if (about) about.push({ comment, entry });
+        else said.set(entry.story, [{ comment, entry }]);
+      }
+    }
   }
 
   const decided = stories.map(({ key, look, file }): StoryDecision<C> => {
-    const isUsable = isRepositoryPath(file);
-    const owners = ownersOf(isUsable ? file : '');
-    const rule = isUsable ? ruleFor(owners, canWrite) : 'unusable-path';
-    const isBlocked = rule === 'unusable-path' || rule === 'owners-cannot-write';
+    const { rule, owners } = ownershipOf(file, parsed, canWrite);
     const ownerKeys = new Set(owners.users.map(loginKey));
     const standingOf = (login: string): Standing => {
       if (/\[bot\]$/i.test(login)) return 'bot';
-      if (rule === 'unusable-path') return 'story-blocked';
+      if (rule === 'unusable-path' || rule === 'unreadable-owners') return 'story-blocked';
       if (owners.users.length && !ownerKeys.has(loginKey(login))) return 'not-owner';
       if (!canWrite.has(loginKey(login))) return 'no-write-access';
       return rule === 'owners' ? 'owner' : 'writer';
     };
-    const about = said
-      .filter(({ entry }) => entry.story === key)
-      .map(({ comment, entry }) => {
-        const standing = standingOf(comment.login);
-        return { comment, entry, standing, isCounting: standing === 'owner' || standing === 'writer', isCurrent: entry.look === look };
-      });
+    const about = (said.get(key) ?? []).map(({ comment, entry }) => {
+      const standing = standingOf(comment.login);
+      return { comment, entry, standing, isCounting: standing === 'owner' || standing === 'writer', isCurrent: entry.look === look };
+    });
     const latest = new Map(
       about
         .filter(({ entry, isCounting, isCurrent }) => isCounting && isCurrent && entry.verdict !== 'comment')
@@ -154,13 +167,13 @@ export function decide<C extends ReviewComment>({ stories, comments, codeowners,
     const verdicts = new Set(Array.from(deciding, ({ entry }) => entry.verdict));
     return {
       key,
-      state: isBlocked ? 'blocked' : stateOf(verdicts),
+      state: BLOCKING.includes(rule) ? 'blocked' : stateOf(verdicts),
       rule,
       owners,
       feedback: about.map((one) => ({ ...one, isDeciding: deciding.has(one) })),
     };
   });
-  return { status: statusOf(decided.map(({ state }) => state)), stories: decided, unreadable };
+  return { status: statusOf(decided.map(({ state }) => state)), stories: decided, unreadable, unreadableLines: parsed.unreadable };
 }
 
 function stateOf(verdicts: Set<string>): 'approved' | 'rejected' | 'pending' {

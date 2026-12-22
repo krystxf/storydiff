@@ -51,11 +51,12 @@ const verdictOf = (value: string): Verdict | undefined => VERDICTS.find((verdict
 
 /**
  * A JSON string that is a YAML string too: JSON leaves a few characters bare that YAML does not
- * allow or breaks lines at. Runs of three or more backticks are escaped as well, so that no text
+ * allow or breaks lines at. Characters that turn the direction of text are escaped, so that a comment
+ * reads as what it says. Runs of three or more backticks are escaped as well, so that no text
  * can look like the fence that ends the block, whatever finds the block; `code` stays readable.
  */
 const quote = (value: string): string =>
-  JSON.stringify(value).replace(/`{3,}|[\u007f-\u009f\u2028\u2029\ufeff\ufffe\uffff]/g, (found) =>
+  JSON.stringify(value).replace(/`{3,}|[\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff\ufffe\uffff]/g, (found) =>
     Array.from(found, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`).join(''),
   );
 
@@ -82,32 +83,58 @@ export function write({ commit, stories }: ReviewBlock): string {
   for (const { story, look, verdict, message } of stories) {
     if (!story) throw new RangeError('an entry of a review block needs a story');
     if (!isLook(look)) throw new RangeError('an entry of a review block needs a look of 16 hex digits');
+    if (!verdictOf(verdict)) throw new RangeError('an entry of a review block needs a verdict');
     lines.push(FIELDS.story + quote(story), FIELDS.look + quote(look), FIELDS.verdict + quote(verdict));
     if (message !== undefined) lines.push(FIELDS.message + quote(message));
   }
   return [...lines, FENCE].join('\n');
 }
 
+/**
+ * Where HTML starts in a line without ending there, and what ends it: Markdown sees no fence in between, and in a comment
+ * nobody sees one. Wider than CommonMark, so that a block is rather refused than hidden: a comment can
+ * start anywhere in a line, and any tag at the start of one runs to the next empty line.
+ */
+const HTML: [start: RegExp, end: RegExp][] = [
+  [/<!--(?!.*-->)/s, /-->/],
+  [/^ {0,3}<(?:pre|script|style|textarea)(?=[\s>]|$)(?!.*<\/(?:pre|script|style|textarea)>)/is, /<\/(?:pre|script|style|textarea)>/i],
+  [/^ {0,3}<\?(?!.*\?>)/s, /\?>/],
+  [/^ {0,3}<!\[CDATA\[(?!.*\]\]>)/s, /\]\]>/],
+  [/^ {0,3}<![a-z](?!.*>)/is, />/],
+  [/^ {0,3}<\/?[a-z][a-z0-9-]*(?=[\s/>]|$)/i, /^[ \t]*$/],
+];
+
 type Fence = { open: string; lines: string[]; close: string | undefined };
 
-/** The fenced code blocks of a comment, by Markdown's rules, and the lines outside them. */
+/**
+ * The fenced code blocks of a comment and the lines outside them, by CommonMark's rules, which GitHub
+ * follows. One difference is left: fences inside a list or a quote are not looked for. A block in a
+ * quote is somebody else's, and one that is indented in a list is refused.
+ */
 function fencesOf(body: string): { fences: Fence[]; outside: string[] } {
   const fences: Fence[] = [];
   const outside: string[] = [];
   let current: Fence | undefined;
   let marker = '';
-  for (const line of body.split(/\r?\n/)) {
-    const [, run = '', rest = ''] = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line) ?? [];
+  let htmlEnd: RegExp | undefined;
+  for (const line of body.split(/\r\n|\r|\n/)) {
+    const [, run = '', rest = ''] = /^ {0,3}(`{3,}|~{3,})(.*)$/s.exec(line) ?? [];
     if (current) {
-      if (run.startsWith(marker) && !rest.trim()) {
+      if (run.startsWith(marker) && /^[ \t]*$/.test(rest)) {
         current.close = line;
         current = undefined;
       } else current.lines.push(line);
+    } else if (htmlEnd) {
+      outside.push(line);
+      if (htmlEnd.test(line)) htmlEnd = undefined;
     } else if (run && !(run.startsWith('`') && rest.includes('`'))) {
       marker = run;
       current = { open: line, lines: [], close: undefined };
       fences.push(current);
-    } else outside.push(line);
+    } else {
+      outside.push(line);
+      htmlEnd = HTML.find(([start]) => start.test(line))?.[1];
+    }
   }
   return { fences, outside };
 }
@@ -116,13 +143,13 @@ const isMarked = (line: string): boolean => /^\s*storydiff-review\s*:/.test(line
 /** Not a fence of another language: a ```markdown fence can show a review block as an example. */
 const isYaml = (open: string): boolean => /^ {0,3}[`~]+\s*(?:ya?ml\b.*)?$/i.test(open);
 
-/** The review block in a comment's body. Text around it is allowed, and so are CRLF line ends. */
+/** The review block in a comment's body. Text around it is allowed, and every line end of Markdown. */
 export function read(body: string): ReadResult {
   const { fences, outside } = fencesOf(body);
   const [fence, ...others] = fences.filter(({ open, lines }) => isYaml(open) && lines.some(isMarked));
   const isLoose = outside.some(isMarked);
   if (!fence && !isLoose) return { kind: 'none' };
-  if (!fence) return unreadable('it is not in a ```yaml fence');
+  if (!fence) return unreadable('it is not in a ```yaml fence of its own (after HTML, leave an empty line first)');
   if (others.length || isLoose) return unreadable('the comment has more than one review block');
   if (fence.open !== `${FENCE}yaml`) return unreadable('its fence does not start with ```yaml');
   if (fence.close !== FENCE) return unreadable('its fence is not closed with ```');

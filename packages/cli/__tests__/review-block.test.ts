@@ -45,9 +45,25 @@ describe('write', () => {
     assert.equal(written.match(/```/g)?.length, 2);
   });
 
-  it('escapes what YAML does not allow or breaks lines at', () => {
-    const written = write(withMessage('\u007f\u0085\u2028\u2029\ufeff\uffff'));
-    assert.ok(written.includes('"\\u007f\\u0085\\u2028\\u2029\\ufeff\\uffff"'), written);
+  // Each range by its first, a middle and its last character.
+  const escaped: [what: string, codes: string[]][] = [
+    ['what YAML does not allow or breaks lines at', ['007f', '0085', '009f', '2028', '2029', 'feff', 'fffe', 'ffff']],
+    ['what turns the direction of text', ['061c', '200e', '200f', '202a', '202c', '202e', '2066', '2067', '2069']],
+  ];
+  for (const [what, codes] of escaped) {
+    it(`escapes ${what}, and only the escaped form is read`, () => {
+      for (const code of codes) {
+        const char = String.fromCharCode(parseInt(code, 16));
+        const written = write(withMessage(`a${char}b`));
+        assert.ok(written.includes(`"a\\u${code}b"`), written);
+        assert.deepEqual(read(written), { kind: 'block', block: withMessage(`a${char}b`) });
+        assert.equal(read(written.replace(`\\u${code}`, char)).kind, 'unreadable', code);
+      }
+    });
+  }
+
+  it('leaves the joiners of emoji and other special spaces bare', () => {
+    assert.ok(write(withMessage('👩‍👧~\u00a0\u202f')).includes('"👩‍👧~\u00a0\u202f"'));
   });
 
   const refused: [why: string, block: ReviewBlock][] = [
@@ -56,6 +72,9 @@ describe('write', () => {
     ['an empty story', { ...block, stories: [{ ...entry, story: '' }] }],
     ['a look that is no hash', { ...block, stories: [{ ...entry, look: 'blue' }] }],
   ];
+  // Data from outside can be wrong about its type.
+  const untyped: ReviewEntry = Object.assign({ ...entry }, JSON.parse('{ "verdict": "bogus" }'));
+  refused.push(['an unknown verdict', { ...block, stories: [untyped] }]);
   for (const [why, bad] of refused) it(`refuses ${why}`, () => assert.throws(() => write(bad), RangeError));
 });
 
@@ -113,6 +132,11 @@ describe('read', () => {
     ['an example in a longer fence', `\`\`\`\`markdown\n${text}\n\`\`\`\``],
     ['an example in a tilde fence', `~~~md\n${text}\n~~~`],
     ['an example after a shorter fence inside a longer one', '````md\n```\n```\nstorydiff-review: 1\n````'],
+    ['an example whose fence a line with text does not close', '```md\n``` x\n```yaml\nstorydiff-review: 1\n```'],
+    ['an example whose fence a no-break space does not close', `\`\`\`\`md\n\`\`\`\`\u00a0\n${text}\n\`\`\`\``],
+    ['an example in a fence with a line separator in its first line', `~~~md\u2028\n${text}\n~~~`],
+    ['an example in a fence that ends with a lone CR', `~~~md\r${text}\n~~~`],
+    ['a fence of a language that starts like yaml', '```yamlish\nstorydiff-review: 1\n```'],
     ['the words in a sentence', 'The line `storydiff-review: 1` starts a block'],
   ];
   for (const [what, body] of none) it(`finds no block in ${what}`, () => assert.deepEqual(read(body), { kind: 'none' }));
@@ -120,6 +144,55 @@ describe('read', () => {
   it('reads a block next to another fence', () => {
     assert.deepEqual(read(`\`\`\`yaml\non: push\n\`\`\`\n${text}\n~~~js\n1\n~~~`), { kind: 'block', block });
   });
+
+  const around: [what: string, body: string][] = [
+    ['after an inline ```x```', `\`\`\`x\`\`\`\n${text}`],
+    ['after a fence indented by four spaces, which is none', `    ~~~md\n${text}`],
+    ['after a closing fence with spaces and tabs', `~~~\n~~~ \t\n${text}`],
+    ['with lone CR line ends', text.replaceAll('\n', '\r')],
+  ];
+  for (const [what, body] of around) it(`reads a block ${what}`, () => assert.deepEqual(read(body), { kind: 'block', block }));
+
+  const html: [what: string, before: string, after: string][] = [
+    ['a comment', '<!--', '-->'],
+    ['a comment that starts after text', 'Hi <!-- there', '-->'],
+    ['a comment in a list', '- <!--', '-->'],
+    ['a comment after a whole one', '<!-- a --> <!--', '-->'],
+    ['a comment with an empty line', '<!--\n', '-->'],
+    ['a comment that never ends', '<!--', ''],
+    ['pre', '<pre>\n', '</pre>'],
+    ['a processing instruction', '<?x\n', '?>'],
+    ['CDATA', '<![CDATA[ >\n', ']]>'],
+    ['a declaration', '<!X\n', '>'],
+    ['the attribute of a tag', '<p title="', '">'],
+    ['a closing tag without an empty line after it', '</details>', ''],
+  ];
+  for (const [what, before, after] of html) {
+    it(`does not count a block inside ${what}`, () => {
+      const result = read(`${before}\n${text}\n${after}`);
+      assert.ok(result.kind === 'unreadable', result.kind);
+      assert.match(result.reason, /after HTML, leave an empty line/);
+    });
+  }
+
+  const afterHtml = [
+    '<!-- a -->',
+    '<!--\na\n-->',
+    '<details>\n',
+    '<pre>\n\n</pre>',
+    '<?x\n?>',
+    '<!X\n>',
+    '<![CDATA[\n]]>',
+    '<https://a.b>',
+    '<!X>',
+    '<?x?>',
+    '<![CDATA[]]>',
+    '<pre></pre>\n',
+    '1 < 2',
+  ];
+  for (const before of afterHtml) {
+    it(`reads a block after ${JSON.stringify(before)}`, () => assert.deepEqual(read(`${before}\n${text}`), { kind: 'block', block }));
+  }
 
   const line = (at: number): RegExp => new RegExp(`^line ${at} of the block`);
   const [, first, sha, stories, story, hash, verdict] = text.split('\n');
@@ -129,6 +202,9 @@ describe('read', () => {
     ['no fence', text.replaceAll('```yaml', '').replaceAll('```', ''), /not in a/],
     ['a fence without a language', text.replace('```yaml', '```'), /does not start/],
     ['a yml fence', text.replace('```yaml', '```yml'), /does not start/],
+    ['a YAML fence', text.replace('```yaml', '```YAML'), /does not start/],
+    ['spaces around the first words', text.replace(first, ' storydiff-review : 1'), line(1)],
+    ['an indented fence', text.replace('```yaml', ' ```yaml'), /does not start/],
     ['a longer fence', text.replace('```yaml', '````yaml').replace(/```$/, '````'), /does not start/],
     ['an open fence', text.slice(0, -4), /not closed/],
     ['another version', text.replace(first, 'storydiff-review: 2'), line(1)],

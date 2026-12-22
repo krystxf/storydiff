@@ -10,7 +10,7 @@ import { parseCodeowners } from '../src/codeowners.ts';
 
 /** The owners as one line: users, then teams, then emails. */
 function ownersIn(text: string, path: string): string {
-  const { users, teams, emails } = parseCodeowners(text)(path);
+  const { users, teams, emails } = parseCodeowners(text).ownersOf(path).owners;
   return [...users.map((user) => `@${user}`), ...teams.map((team) => `team:${team}`), ...emails.map((email) => `mail:${email}`)].join(' ');
 }
 
@@ -64,6 +64,11 @@ describe('patterns', () => {
     ['*.ts', ['a.ts', 'a/b.ts', 'a.ts/b'], ['a.tsx', 'ats']],
     ['src/*.ts', ['src/a.ts'], ['src/b/a.ts', 'x/src/a.ts']],
     ['a?c', ['abc', 'x/abc/d'], ['ac', 'a/c', 'abbc']],
+    ['?.md', ['a.md'], ['é.md', '.md']],
+    ['??.md', ['é.md', 'ab.md'], ['a.md']],
+    ['é*', ['é', 'x/éa/b'], ['e']],
+    ['*a*b*', ['ab', 'xaxbx', 'aab/c'], ['ba', 'a/b']],
+    ['a/**/b/**/c', ['a/b/c', 'a/x/b/b/y/c/d'], ['a/c/b']],
     ['/build/logs/', ['build/logs/a', 'build/logs/a/b'], ['build/logs', 'x/build/logs/a']],
     ['apps/', ['apps/a', 'x/apps/a/b'], ['apps', 'myapps/a']],
     ['apps', ['apps', 'x/apps/a'], ['apps2']],
@@ -77,8 +82,15 @@ describe('patterns', () => {
     ['My\\ Docs/', ['My Docs/a'], ['My', 'Docs/a']],
     ['a\\#b', ['a#b'], ['a', 'a\\#b']],
     ['\\#a', ['#a'], ['a']],
+    ['\\[id\\]/', ['[id]/a', 'x/[id]/a'], ['i/a']],
     ['app/\\[id\\]/', ['app/[id]/page.tsx'], ['app/i/page.tsx']],
     ['a#b', ['a'], ['a#b']],
+    // No negation: without a slash the `!` is dropped and directories do not match, with one it is a character.
+    ['!a', ['a', 'x/a'], ['!a', 'a/b']],
+    ['!*.md', ['a.md', 'x/a.md'], ['a.md/b']],
+    ['!a/', ['!a/b', 'x/!a/b'], ['a/b']],
+    ['!a/b', ['!a/b'], ['a/b', 'x/!a/b']],
+    ['/!a', ['!a', '!a/b'], ['a']],
   ];
   for (const [pattern, owned, other] of table) {
     it(pattern, () => {
@@ -93,27 +105,49 @@ describe('patterns', () => {
   });
 });
 
-describe('lines GitHub skips', () => {
-  const table: [line: string, path: string][] = [
-    ['# a @me', 'a'],
-    ['!a @me', '!a'],
-    ['/[ab] @me', 'a'],
-    ['app/[id]/ @me', 'app/[id]/a'],
-    ['a*** @me', 'a'],
-    ['\\a @me', 'a'],
-    ['a\\ @me', 'a'],
-    ['/ @me', 'a'],
-    ['a me', 'a'],
-    ['a @me nobody', 'a'],
-    ['a @first.last', 'a'],
-    ['a @org/team/sub', 'a'],
-    ['a admin@localhost', 'a'],
-    ['a @me\u00a0', 'a'],
+describe('lines that cannot be read', () => {
+  // GitHub skips them, so the line before still names the owners; they are reported for what they may have covered.
+  const table: [line: string, covered: string[], other: string[]][] = [
+    ['/[ab] @me', ['a', 'x/a'], []],
+    ['app/[id]/ @me', ['app/[id]/a', 'app/a/b'], ['src/app/a', 'src/a']],
+    ['app/*/[id]/a.ts @me', ['app/x/[id]/a.ts'], ['app/x/[id]/b.ts', 'src/a.ts']],
+    ['lib/a*** @me', ['lib/a', 'lib/b/c'], ['a']],
+    ['src/\\a @me', ['src/a', 'src/b/c'], ['a']],
+    ['src/a\\', ['src/a'], ['a']],
+    ['/ @me', ['a', 'a/b'], []],
+    ['! @me', ['!'], []],
+    ['\\[draft\\]* @me', ['[draft]a'], []],
+    ['\\]a\\[ @me', [']a['], []],
+    ['src/a\\[1 @me', ['src/a[1'], ['a[1']],
+    ['src/a\\]1 @me', ['src/a]1'], ['a]1']],
+    ['a me', ['a', 'b/a'], ['b']],
+    ['a @me nobody', ['a'], ['b']],
+    ['a @first.last', ['a'], ['b']],
+    ['a @org/team/sub', ['a'], ['b']],
+    ['a admin@localhost', ['a'], ['b']],
+    ['a @me\u00a0', ['a'], ['b']],
+    ['# a\rb @me', ['a', 'b'], []],
   ];
-  for (const [line, path] of table) {
-    it(JSON.stringify(line), () => assert.equal(ownersIn(`* @before\n${line}`, path), '@before'));
+  for (const [line, covered, other] of table) {
+    it(JSON.stringify(line), () => {
+      const { ownersOf, unreadable } = parseCodeowners(`* @before\n${line}`);
+      assert.deepEqual(unreadable, [{ line: 2, text: line }]);
+      for (const path of [...covered, ...other]) {
+        const found = ownersOf(path);
+        assert.deepEqual(found.owners.users, ['before'], path);
+        assert.deepEqual(found.unreadable, covered.includes(path) ? unreadable : [], path);
+      }
+    });
   }
+
+  it('a readable line after them settles who owns the file', () => {
+    assert.deepEqual(parseCodeowners('a me\na').ownersOf('a'), { owners: { users: [], teams: [], emails: [] }, unreadable: [] });
+  });
+
+  it('comments and empty lines are none', () => assert.deepEqual(parseCodeowners('# a @me\n\n \t\n  # [b]\n').unreadable, []));
 });
+
+it('ignores a byte-order mark', () => assert.equal(ownersIn('\ufeff* @me', 'a'), '@me'));
 
 it('reads CRLF line ends, tabs and indented lines', () => {
   assert.equal(ownersIn('* @a\r\n\t b\t@me\t@org/team.x\r\n', 'b'), '@me team:org/team.x');
@@ -122,4 +156,22 @@ it('reads CRLF line ends, tabs and indented lines', () => {
 it('nobody owns a file that no pattern matches', () => {
   assert.equal(ownersIn('', 'a'), '');
   assert.equal(ownersIn('b @me', 'a'), '');
+});
+
+describe('stays fast', () => {
+  // Each took seconds to hours as a regular expression; now all are below a few milliseconds.
+  const table: [pattern: string, path: string][] = [
+    [`${'**/a/'.repeat(12)}b`, `${'a/'.repeat(2000)}c`],
+    ['**/src/**/test/**/*.snap', `${'src/test/'.repeat(1000)}a.ts`],
+    [`${'*a'.repeat(12)}*b`, 'a'.repeat(4000)],
+    [`**/${'*a'.repeat(12)}*b`, `${'a'.repeat(200)}/`.repeat(20) + 'c'],
+  ];
+  for (const [pattern, path] of table) {
+    it(pattern, () => {
+      const start = performance.now();
+      assert.equal(ownersIn(`${pattern} @me`, path), '');
+      const took = performance.now() - start;
+      assert.ok(took < 1000, `${took} ms`);
+    });
+  }
 });

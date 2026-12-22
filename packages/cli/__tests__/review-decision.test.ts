@@ -12,7 +12,7 @@ const NOW = 'aaaaaaaaaaaaaaaa';
 const OLD = 'bbbbbbbbbbbbbbbb';
 const button = { key: 'button__light', look: NOW, file: 'src/ui/Button.stories.tsx' };
 const card = { key: 'card__light', look: NOW, file: 'src/Card.stories.tsx' };
-const writers = ['ann', 'Ben', 'cat', 'ci[bot]'];
+const writers = ['ann', 'Ben', 'cat', 'ci[bot]', 'Other[BOT]'];
 
 /** `ann approved`, `ann rejected card__light bbbb…`: the story is the button's and the look the current one unless said. */
 type Said = [login: string, verdict: ReviewEntry['verdict'], more?: { at?: number; look?: string; story?: string }];
@@ -132,6 +132,7 @@ describe('who counts', () => {
     [undefined, 'ann', 'no-owners', 'writer'],
     [undefined, 'eve', 'no-owners', 'no-write-access'],
     [undefined, 'ci[bot]', 'no-owners', 'bot'],
+    [undefined, 'Other[BOT]', 'no-owners', 'bot'],
     ['/docs/ @ann', 'ben', 'no-owners', 'writer'],
     ['* @ann\n/src/ui/', 'ben', 'no-owners', 'writer'],
     ['* @ann', 'ann', 'owners', 'owner'],
@@ -184,7 +185,11 @@ describe('who counts', () => {
       { login: 'mal', body: 'nice', editedAt: 0 },
     ];
     const stories = [button, { ...card, file: './docs/a' }];
-    assert.deepEqual(loginsToCheck({ stories, comments, codeowners: '* @ben @eve @org/team\n/docs/ @zoe' }).sort(), ['ann', 'ben', 'eve']);
+    assert.deepEqual(loginsToCheck({ stories, comments, codeowners: '* @ben @eve @org/team\n**/docs/ @zoe' }).sort(), [
+      'ann',
+      'ben',
+      'eve',
+    ]);
   });
 
   it('names the owners it could not resolve', () => {
@@ -194,6 +199,26 @@ describe('who counts', () => {
       emails: ['me@example.com'],
     });
   });
+});
+
+describe('a line of CODEOWNERS that cannot be read', () => {
+  const table: [what: string, codeowners: string, rule: string][] = [
+    ['may have named an owner: nobody can approve', '* @first.last', 'unreadable-owners'],
+    ['names one owner who could be read', '* @ann @bad.name', 'unreadable-owners'],
+    ['after a line that names only a team', '* @org/team\n/src/[ab]/ @ben', 'unreadable-owners'],
+    ['after a line that names an owner: that owner', '* @ann\n/src/[ab]/ @ben', 'owners'],
+    ['for other files: no matter', '/app/[id]/ @ben', 'no-owners'],
+    ['before a line that names nobody: no matter', '* @first.last\n/src/', 'no-owners'],
+  ];
+  for (const [what, codeowners, rule] of table) {
+    it(what, () => {
+      const { stories, unreadableLines } = decideOn([['ann', 'approved']], codeowners);
+      const isBlocked = rule === 'unreadable-owners';
+      assert.deepEqual([stories[0].rule, stories[0].state], [rule, isBlocked ? 'blocked' : 'approved']);
+      if (isBlocked) assert.equal(stories[0].feedback[0].standing, 'story-blocked');
+      assert.equal(unreadableLines.length, 1);
+    });
+  }
 });
 
 describe('a path in another form', () => {
@@ -304,4 +329,16 @@ describe('the discussion', () => {
     const comments = [{ login: 'ann', body, editedAt: 0 }];
     assert.equal(decide({ stories: [button], comments, codeowners: undefined, writers }).status, 'failure');
   });
+});
+
+it('stays fast with many large comments and many stories', () => {
+  const stories = Array.from({ length: 3000 }, (_, i) => ({ ...button, key: `s${i}` }));
+  const entries = Array.from({ length: 400 }, (): ReviewEntry => ({ story: 'gone', look: NOW, verdict: 'approved' }));
+  const body = write({ commit: 'c'.repeat(40), stories: entries });
+  const comments = Array.from({ length: 300 }, () => ({ login: 'eve', body, editedAt: 0 }));
+  const start = performance.now();
+  decide({ stories, comments, codeowners: '* @ann', writers });
+  // Below a second; looking through every entry for every story takes about 15 s.
+  const took = performance.now() - start;
+  assert.ok(took < 6000, `${took} ms`);
 });

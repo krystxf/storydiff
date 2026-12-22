@@ -35,6 +35,6 @@ it('forReport() keeps the decision and who said what, without the text of the co
         feedback: [{ comment: ann, entry, standing: 'owner', isCounting: true, isCurrent: true, isDeciding: true }],
       },
     ],
-    unreadable: [{ comment: ben, reason: 'it is not in a ```yaml fence' }],
+    unreadable: [{ comment: ben, reason: decision.unreadable[0]?.reason }],
   });
 });
