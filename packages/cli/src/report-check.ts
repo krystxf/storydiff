@@ -16,7 +16,7 @@ export type CheckedItem = Names & { key: string; status: DiffStatus; images?: Im
 /** A story that could not be captured. */
 export type CheckedError = Names & { side: CaptureError['side']; error: string };
 export type CheckedReport = {
-  totals: Record<string, unknown>;
+  totals: Record<DiffStatus, number>;
   items: CheckedItem[];
   errors?: CheckedError[];
   [field: string]: unknown;
@@ -100,5 +100,11 @@ export function parseReport(json: string): CheckedReport {
   const errors =
     report.errors === undefined ? {} : { errors: list('errors', report.errors).map((error, i) => checkError(`errors[${i}]`, error)) };
 
-  return { ...report, totals, items, ...errors };
+  const counts: CheckedReport['totals'] = { changed: 0, added: 0, removed: 0, unchanged: 0 };
+  for (const item of items) counts[item.status]++;
+  for (const status of STATUSES) {
+    if (totals[status] !== counts[status]) wrong(`totals.${status}`, totals[status], `${counts[status]}, the number of such items`);
+  }
+
+  return { ...report, totals: { ...totals, ...counts }, items, ...errors };
 }

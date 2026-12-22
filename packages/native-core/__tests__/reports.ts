@@ -14,16 +14,20 @@ const item = {
 };
 const unchanged = { ...item, status: 'unchanged', images: undefined };
 const error = { ...unchanged, status: undefined, side: 'head', error: 'story did not render' };
-const report = { totals: { changed: 0, added: 0, removed: 0, unchanged: 1 }, items: [unchanged], minPixels: 20, threshold: 0.1 };
-const withItem = (over: object): string => JSON.stringify({ ...report, items: [unchanged, { ...item, ...over }] });
+const NONE = { changed: 0, added: 0, removed: 0, unchanged: 0 };
+const report = { totals: { ...NONE, unchanged: 1 }, items: [unchanged], minPixels: 20, threshold: 0.1 };
+/** A report of the unchanged story and one more, a changed one unless `over` and `totals` say otherwise. */
+const withItem = (over: object, totals: object = { changed: 1 }): string =>
+  JSON.stringify({ ...report, totals: { ...report.totals, ...totals }, items: [unchanged, { ...item, ...over }] });
+const withTotals = (totals: object): string => JSON.stringify({ ...report, totals });
 const withError = (over: object): string => JSON.stringify({ ...report, errors: [{ ...error, ...over }] });
 
 export const GOOD_REPORTS: { name: string; json: string }[] = [
   { name: 'nothing changed', json: JSON.stringify(report) },
-  { name: 'no stories', json: JSON.stringify({ ...report, items: [] }) },
+  { name: 'no stories', json: JSON.stringify({ ...report, totals: NONE, items: [] }) },
   { name: 'changed', json: withItem({}) },
-  { name: 'added', json: withItem({ status: 'added', images: { after: 'a.png' } }) },
-  { name: 'removed', json: withItem({ status: 'removed', images: { before: 'b.png' } }) },
+  { name: 'added', json: withItem({ status: 'added', images: { after: 'a.png' } }, { added: 1 }) },
+  { name: 'removed', json: withItem({ status: 'removed', images: { before: 'b.png' } }, { removed: 1 }) },
   { name: 'a failed capture', json: withError({}) },
   { name: 'fields of a newer version', json: JSON.stringify({ ...report, items: [{ ...unchanged, new: 1 }], new: { a: [1] } }) },
 ];
@@ -34,6 +38,22 @@ export const BROKEN_REPORTS: { name: string; json: string; message: string }[] =
   { name: 'a list', json: '[]', message: 'the report is [], expected an object' },
   { name: 'null', json: 'null', message: 'the report is null, expected an object' },
   { name: 'no totals', json: JSON.stringify({ ...report, totals: undefined }), message: 'totals is missing, expected an object' },
+  { name: 'empty totals', json: withTotals({}), message: 'totals.changed is missing, expected 0, the number of such items' },
+  {
+    name: 'more changes in the totals than in the items',
+    json: withTotals({ ...NONE, unchanged: 1, changed: 3 }),
+    message: 'totals.changed is 3, expected 0, the number of such items',
+  },
+  {
+    name: 'fewer changes in the totals than in the items',
+    json: withItem({}, { changed: 0 }),
+    message: 'totals.changed is 0, expected 1, the number of such items',
+  },
+  {
+    name: 'a total that is a string',
+    json: withTotals({ ...NONE, unchanged: '1' }),
+    message: 'totals.unchanged is "1", expected 1, the number of such items',
+  },
   { name: 'no items', json: JSON.stringify({ ...report, items: undefined }), message: 'items is missing, expected a list' },
   { name: 'items not a list', json: JSON.stringify({ ...report, items: {} }), message: 'items is {}, expected a list' },
   {
