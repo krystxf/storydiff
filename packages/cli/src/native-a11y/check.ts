@@ -123,10 +123,23 @@ function distinctTargets(nodes: NativeA11yNode[]): NativeA11yNode[] {
   });
 }
 
-/** What names the element in a target: its text, or the name assistive technology reads. */
+/**
+ * What names the element in a target, the most stable first, so that a wrapper View added above
+ * it does not make its issues look new:
+ *   1. its testID or nativeID: `RCTText#price`;
+ *   2. its text, or the name assistive technology reads, with its role or host type:
+ *      `button "Save"`, `RCTText "Total"`;
+ *   3. its host path, from the nearest ancestor with an id when there is one:
+ *      `RCTView#toolbar > RCTView > RCTView`, else from the story root.
+ */
 function targetOf(e: NativeElement): string {
+  const id = e.testID ?? e.nativeID;
+  if (id) return `${e.hostType}#${id}`;
   const words = e.kind === 'text' ? e.text : e.kind === 'input' ? e.name || (e.placeholder ?? '') : e.name;
-  return words.trim() ? `${e.path} ${quote(words, 40)}` : e.path;
+  if (words.trim()) return `${(e.kind !== 'text' && e.role) || e.hostType} ${quote(words, 40)}`;
+  const steps = e.path.split(' > ');
+  const anchor = steps.findLastIndex((step) => step.includes('#'));
+  return anchor > 0 ? steps.slice(anchor).join(' > ') : e.path;
 }
 
 function quote(s: string, max = 80): string {

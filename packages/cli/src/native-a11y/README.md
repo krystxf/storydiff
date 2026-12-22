@@ -59,9 +59,20 @@ packages/native-core installed. `probe.ts` runs in the app and imports nothing a
 | `native-target-size`     | serious  | WCAG 2.5.8          | a touch area (with `hitSlop`) is under 24 × 24 and too close to another target                                                                        |
 | `native-target-size-hig` | minor    | Apple HIG, Material | a touch area is under 44 × 44 pt (iOS) or 48 × 48 dp (Android)                                                                                        |
 
-A node's `target` names one element: its host path from the story root (with `#testID` where it
-has one), its text or accessible name, and ` (2)`, ` (3)` for elements that would otherwise share
-a target. That is what tells a new issue from an existing one, as axe's selectors do on the web.
+A node's `target` names one element, by the most stable thing it has:
+
+1. its `testID`, else its `nativeID`: `RCTText#price`;
+2. else its text (a text element), or the name assistive technology reads (others), after its
+   role or host type: `RCTText "Total"`, `button "Save"`, `RCTSinglelineTextInputView "Email"`
+   (an input's placeholder when it has no label);
+3. else its host path, from the nearest ancestor with a `testID` or `nativeID`
+   (`RCTView#toolbar > RCTView > RCTView`), or from the story root when none has one.
+
+Elements that would share a target get ` (2)`, ` (3)` in tree order. The target is what tells a new
+issue from an existing one (same rule, same target), as axe's selectors do on the web. So a wrapper
+`View` added above an element changes only the targets of the third kind without an anchor, and a
+`testID` on an element, or on a container, keeps its issues matched across such changes. A changed
+text changes a target of the second kind: the issue is then reported as new.
 
 Measured on the demo app (16 stories, 2 themes, iPhone 17e simulator, iOS 26.5, Expo Go 58,
 RN 0.88): asking the app takes 1 to 2 ms (median) and checking 25 to 29 ms per screenshot; a head
@@ -184,7 +195,7 @@ Sample tree (`ui-collapsible--default`, light):
 `checkNativeA11y(tree, screenshot, { scale })` returns `A11yResults`, the type capture stores for
 web stories. Each node adds `rect`, the frame in screenshot pixels:
 
-- `target`: the host path with the element's text or name.
+- `target`: what names the element (above).
 - `html`: an HTML-like description such as `<RCTText color="#3c87f7" fontSize=14>Primary link</RCTText>`.
 - `failureSummary`: the measured facts.
 
@@ -259,7 +270,7 @@ Sample (`themedtext--link-primary`, light):
 { "id": "native-text-contrast", "impact": "serious",
   "help": "Text must have a contrast ratio of at least 4.5:1 (3:1 for large text) against its background (WCAG 1.4.3). Colors measured in the screenshot.",
   "helpUrl": "https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html",
-  "nodes": [{ "target": ["Story > RCTView > RCTText \"Primary link\""],
+  "nodes": [{ "target": ["RCTText \"Primary link\""],
     "html": "<RCTText color=\"#3c87f7\" fontSize=14>Primary link</RCTText>",
     "failureSummary": "Contrast 3.49:1 (text #3c87f7 on #ffffff), needs 4.5:1 for normal text, 14pt; matches the declared color #3c87f7.",
     "rect": { "x": 72, "y": 213, "width": 1026, "height": 91 } }] }

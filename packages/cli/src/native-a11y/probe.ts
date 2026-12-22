@@ -227,7 +227,9 @@ export async function collect(instance: any, storyId: string, platform: string):
       const props = f.memoizedProps ?? {};
       const style = flatten(props.style);
       if (style.display === 'none') continue;
-      const path = `${ctx.path} > ${type}${typeof props.testID === 'string' && props.testID ? `#${props.testID}` : ''}`;
+      const testID = typeof props.testID === 'string' && props.testID ? props.testID : undefined;
+      const nativeID = typeof props.nativeID === 'string' && props.nativeID ? props.nativeID : undefined;
+      const path = `${ctx.path} > ${type}${testID || nativeID ? `#${testID ?? nativeID}` : ''}`;
       const opacity = ctx.opacity * (typeof style.opacity === 'number' ? style.opacity : 1);
       const bg = colorValue(style.backgroundColor);
       const next: Ctx = {
@@ -247,7 +249,8 @@ export async function collect(instance: any, storyId: string, platform: string):
         insideAccessible: ctx.inAccessible || undefined,
         disabled: next.disabled || undefined,
         opacity: opacity !== 1 ? opacity : undefined,
-        nativeID: typeof props.nativeID === 'string' && props.nativeID ? props.nativeID : undefined,
+        testID,
+        nativeID,
       };
       const a11y = {
         accessible: typeof props.accessible === 'boolean' ? props.accessible : undefined,

@@ -142,7 +142,7 @@ describe('native-a11y: text contrast from the screenshot', () => {
     assert.match(n.failureSummary, /^Contrast 2\.84:1 \(text #999999 on #ffffff\), needs 4\.5:1 for normal text, 16pt/);
     assert.match(n.failureSummary, /matches the declared color #999999/);
     assert.deepEqual(n.rect, { x: 60, y: 60, width: 600, height: 72 });
-    assert.deepEqual(n.target, ['Story > RCTView > RCTText "Hello"'], 'the path and the text: what tells a new issue from an old one');
+    assert.deepEqual(n.target, ['RCTText "Hello"'], 'the text: what tells a new issue from an old one');
     assert.equal(r.violations[0].impact, 'serious');
     assert.match(r.violations[0].helpUrl, /^https:\/\/www\.w3\.org\/WAI\/WCAG22\/Understanding\/contrast-minimum/);
   });
@@ -431,15 +431,94 @@ describe('native-a11y: names and touch targets', () => {
     const r = checkNativeA11y(tree([unnamed(0), unnamed(100), unnamed(200)]), canvas(300, 60, [255, 255, 255]), { scale: SCALE });
     assert.deepEqual(
       nodesOf(r.violations, 'native-touchable-name').map((n) => n.target[0]),
-      [
-        'Story > RCTView > RCTView#toolbar > RCTView',
-        'Story > RCTView > RCTView#toolbar > RCTView (2)',
-        'Story > RCTView > RCTView#toolbar > RCTView (3)',
-      ],
+      ['RCTView#toolbar > RCTView', 'RCTView#toolbar > RCTView (2)', 'RCTView#toolbar > RCTView (3)'],
     );
     assert.deepEqual(
       nodesOf(results.violations, 'native-target-size').map((n) => n.target[0]),
-      ['Story > RCTView > RCTView > RCTView > RCTView', 'Story > RCTView > RCTView > RCTView > RCTView "Close"'],
+      ['Story > RCTView > RCTView > RCTView > RCTView', 'RCTView "Close"'],
+    );
+  });
+
+  it('names targets by id, then by text and role, then by path, so a wrapper View changes few', () => {
+    const els = (wrapper: string): NativeElement[] => [
+      {
+        id: 'a',
+        hostType: 'RCTView',
+        path: `Story${wrapper} > RCTView#save`,
+        testID: 'save',
+        kind: 'touchable',
+        name: '',
+        frame: { x: 0, y: 0, width: 48, height: 48 },
+      },
+      {
+        id: 'b',
+        hostType: 'RCTView',
+        path: `Story${wrapper} > RCTView#native`,
+        nativeID: 'native',
+        kind: 'touchable',
+        name: '',
+        frame: { x: 0, y: 60, width: 48, height: 48 },
+      },
+      {
+        id: 'c',
+        hostType: 'RCTView',
+        path: `Story${wrapper} > RCTView`,
+        role: 'button',
+        kind: 'touchable',
+        name: '',
+        label: '',
+        frame: { x: 0, y: 120, width: 48, height: 48 },
+      },
+      {
+        id: 'd',
+        hostType: 'RCTView',
+        path: `Story${wrapper} > RCTView#bar > RCTView`,
+        kind: 'touchable',
+        name: '',
+        frame: { x: 0, y: 180, width: 48, height: 48 },
+      },
+      {
+        id: 'e',
+        hostType: 'RCTView',
+        path: `Story${wrapper} > RCTView`,
+        role: 'button',
+        kind: 'touchable',
+        name: '',
+        frame: { x: 0, y: 240, width: 20, height: 20 },
+      },
+      {
+        id: 'f',
+        hostType: 'RCTView',
+        path: `Story${wrapper} > RCTView`,
+        role: 'button',
+        kind: 'touchable',
+        name: 'Save',
+        frame: { x: 0, y: 300, width: 20, height: 20 },
+      },
+    ];
+    const targets = (wrapper: string) =>
+      checkNativeA11y(tree(els(wrapper)), canvas(60, 340, [255, 255, 255]), { scale: SCALE }).violations.flatMap((r) =>
+        r.nodes.map((n) => `${r.id} ${n.target[0]}`),
+      );
+    const plain = targets('');
+    assert.deepEqual(
+      plain.filter((t) => t.startsWith('native-touchable-name')),
+      [
+        'native-touchable-name RCTView#save',
+        'native-touchable-name RCTView#native',
+        'native-touchable-name Story > RCTView',
+        'native-touchable-name RCTView#bar > RCTView',
+        'native-touchable-name Story > RCTView (2)',
+      ],
+    );
+    assert.ok(plain.includes('native-target-size-hig button "Save"'));
+    // With a wrapper View only the targets that fell back to the story root's path change.
+    const wrapped = targets(' > RCTView');
+    const changed = plain.filter((t) => !wrapped.includes(t));
+    assert.equal(changed.length, 3);
+    assert.ok(
+      changed.every((t) => / Story > RCTView( \(2\))?$/.test(t)),
+      changed.join('\n'),
     );
   });
 
@@ -533,7 +612,7 @@ describe('native-a11y: names and touch targets', () => {
     const shownOnly = new Set(base.nodes.map((n) => n.target[0]));
     assert.deepEqual(
       head.nodes.map((n) => n.target[0]).filter((t) => !shownOnly.has(t)),
-      ['Story > RCTView > RCTView#b21'],
+      ['RCTView#b21'],
     );
     // A rule with 20 elements or fewer has none: its nodes are all of them.
     assert.equal(rule(buttons().slice(0, 20)).allTargets, undefined);
