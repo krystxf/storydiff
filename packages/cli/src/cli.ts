@@ -67,7 +67,7 @@ import {
 } from './review.ts';
 import { SIGNAL_EXIT, onStopSignals, type StopSignal } from './signals.ts';
 import { checkOutSubmodules } from './submodules.ts';
-import { checkFolder, makeRunFolder, removeFolder, replaceFolder, resetFolder } from './work-folder.ts';
+import { WORK_FOLDER, checkFolder, makeRunFolder, removeFolder, replaceFolder, resetFolder } from './work-folder.ts';
 
 const HELP = `storydiff — local visual diff of your Storybook against a base commit
 
@@ -184,7 +184,7 @@ if (themesProblem(themes)) {
   console.error(`storydiff: --themes: ${themesProblem(themes)}. See storydiff --help.`);
   process.exit(1);
 }
-const work = path.resolve(opt('out', '.storydiff'));
+const work = path.resolve(opt('out', WORK_FOLDER));
 /** A number option from its flag, else its environment variable, else the default; exits for a value out of range. */
 function numberOption(
   flag: string,

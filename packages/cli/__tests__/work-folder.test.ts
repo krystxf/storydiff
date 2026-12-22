@@ -5,8 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
 
-import { checkFolder, makeRunFolder, removeFolder, replaceFolder, resetFolder } from '../src/work-folder.ts';
-import { HEAD, fixtureRepo, gitIn, root, script, tempDir } from './helpers.ts';
+import { checkFolder, makeRunFolder, makeWorkFolder, removeFolder, replaceFolder, resetFolder } from '../src/work-folder.ts';
+import { HEAD, fixtureRepo, gitIn, ok, root, script, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-work-folder-');
 /** A folder with these files in it (each with its own name as the content). */
@@ -152,6 +152,42 @@ describe('the folder of one run', () => {
   });
 });
 
+describe('the .gitignore of a work folder', () => {
+  const ignoreIn = (dir: string): string => path.join(dir, '.gitignore');
+
+  it('is written into a folder that storydiff makes, and into any .storydiff', () => {
+    for (const dir of [path.join(tmp, 'made', 'report'), folder('older/.storydiff', ['kept'])]) {
+      makeWorkFolder(dir);
+      assert.equal(fs.readFileSync(ignoreIn(dir), 'utf8'), '*\n', dir);
+    }
+    assert.ok(!fs.existsSync(ignoreIn(path.join(tmp, 'made'))));
+  });
+
+  it('is not written into a folder of the user, nor over one that is there', () => {
+    const project = folder('project', ['package.json']);
+    makeWorkFolder(project);
+    assert.deepEqual(fs.readdirSync(project), ['package.json']);
+    const changed = folder('changed/.storydiff', ['.gitignore']);
+    makeWorkFolder(changed);
+    assert.equal(fs.readFileSync(ignoreIn(changed), 'utf8'), '.gitignore');
+  });
+
+  it('keeps git status clean after a run in a fresh clone that ignores nothing', () => {
+    const origin = path.join(tmp, 'origin');
+    fixtureRepo(origin, path.join(origin, 'apps', 'web'));
+    gitIn(origin)('rm', '-q', '.gitignore');
+    gitIn(origin)('commit', '-q', '-m', 'ignore nothing');
+    const clone = path.join(tmp, 'clone');
+    gitIn(tmp)('clone', '-q', origin, clone);
+    // The build of Storybook is the project's own: here it goes elsewhere.
+    const build = path.join(tmp, 'clone-build');
+    const args = ['HEAD', '--build-command', `node build.ts "${build}"`, '--static-dir', build, '--no-open', '--no-a11y'];
+    ok(script('cli.ts', args, path.join(clone, 'apps', 'web')));
+    assert.ok(fs.existsSync(path.join(clone, 'apps', 'web', '.storydiff', 'out', 'report.json')));
+    assert.equal(gitIn(clone)('status', '--porcelain').stdout, '');
+  });
+});
+
 describe('runs at once in one repository', () => {
   const RUNS = 3;
 
@@ -199,7 +235,7 @@ await import('./build.ts');
       assert.ok(output.includes('5 changed · 2 added · 2 removed · 5 unchanged'), output);
     }
     const work = path.join(repo, '.storydiff');
-    assert.deepEqual(fs.readdirSync(work).toSorted(), ['cache', 'head', 'out']);
+    assert.deepEqual(fs.readdirSync(work).toSorted(), ['.gitignore', 'cache', 'head', 'out']);
     assert.equal(fs.readdirSync(path.join(work, 'cache')).length, 1);
   });
 });

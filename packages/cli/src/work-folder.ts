@@ -9,6 +9,8 @@ import path from 'node:path';
 
 import { isRunning } from './signals.ts';
 
+/** Storydiff's own folder: in the project for the output of a run, and in the repository for the cache. */
+export const WORK_FOLDER = '.storydiff';
 const MARKER = '.storydiff-folder';
 const MARKER_TEXT = 'storydiff made this folder, and empties it on its next run.\n';
 
@@ -79,6 +81,24 @@ export function removeFolder(dir: string): void {
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
+/** The error for a folder that nothing can be written to. */
+const cannotWrite = (dir: string, e: unknown): Error =>
+  new Error(`storydiff cannot write to ${dir}: ${(e as Error).message}. Pass another --out folder.`, { cause: e });
+
+/**
+ * Make `dir` when it is not there, and have git ignore all of it, so that no project has to: with a
+ * .gitignore inside it, as pytest and ruff do. A folder of the user's (`--out .`) gets none.
+ */
+export function makeWorkFolder(dir: string): void {
+  try {
+    const isNew = fs.mkdirSync(dir, { recursive: true }) !== undefined;
+    const ignore = path.join(dir, '.gitignore');
+    if ((isNew || path.basename(dir) === WORK_FOLDER) && !fs.existsSync(ignore)) fs.writeFileSync(ignore, '*\n');
+  } catch (e) {
+    throw cannotWrite(dir, e);
+  }
+}
+
 /** An empty folder at `dir`, marked as storydiff's, in place of the one an earlier run left there. */
 export function resetFolder(dir: string): void {
   checkFolder(dir);
@@ -87,7 +107,7 @@ export function resetFolder(dir: string): void {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, MARKER), MARKER_TEXT);
   } catch (e) {
-    throw new Error(`storydiff cannot write to ${dir}: ${(e as Error).message}. Pass another --out folder.`, { cause: e });
+    throw cannotWrite(dir, e);
   }
 }
 
@@ -130,6 +150,7 @@ const RUN_FOLDER = /^run-(\d+)-[0-9a-f]{8}$/;
 export function makeRunFolder(work: string): string {
   if (fs.statSync(work, { throwIfNoEntry: false })?.isDirectory() === false)
     throw new Error(`${work} is a file, and storydiff needs a folder there. Move it away, or pass another --out folder.`);
+  makeWorkFolder(work);
   const dir = path.join(work, `run-${process.pid}-${crypto.randomBytes(4).toString('hex')}`);
   resetFolder(dir);
   process.once('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
