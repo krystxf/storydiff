@@ -84,27 +84,45 @@ describe('the simulator, prepared and put back', () => {
 
   it('is used by one storydiff run at a time, and a lock left by a run that is gone is taken over', () => {
     const dir = fs.mkdtempSync(path.join(lockDir, 'one-'));
-    const file = path.join(dir, `storydiff-simulator-${UDID}.lock`);
     const running = new Set([111, 222]);
     const run = (pid: number) => devicePreparer({ simctl: fakeSimctl().simctl, lockDir: dir, pid, isRunning: (p) => running.has(p) });
     const first = run(111)(device('Booted'), sims, () => {});
-    assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).pid, 111);
     assert.throws(
       () => run(222)(device('Booted'), sims, () => {}),
       /^Error: The simulator iPhone 17 \(iOS 26\.5\) is in use by another storydiff run \(pid 111, since .+\); pass --device to use another one\.$/,
     );
+    assert.deepEqual(fs.readdirSync(dir), [`storydiff-simulator-${UDID}.111.lock`], 'the one refused leaves nothing');
     first.restore();
-    assert.ok(!fs.existsSync(file), 'restore lets go');
-    // A run that was killed leaves its lock: the next run takes it over.
+    assert.deepEqual(fs.readdirSync(dir), [], 'restore lets go');
+    // A run that was killed, at any moment, leaves its file: the next run takes over at once.
     run(111)(device('Booted'), sims, () => {});
     running.delete(111);
     const next = run(222)(device('Booted'), sims, () => {});
-    assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).pid, 222);
+    assert.deepEqual(fs.readdirSync(dir), [`storydiff-simulator-${UDID}.222.lock`]);
     next.restore();
-    // So is a lock nobody can read.
-    fs.writeFileSync(file, '{"pi');
-    run(222)(device('Booted'), sims, () => {}).restore();
-    assert.ok(!fs.existsSync(file));
+  });
+
+  it('goes to one of two runs that find the same stale lock', () => {
+    const dir = fs.mkdtempSync(path.join(lockDir, 'race-'));
+    fs.writeFileSync(path.join(dir, `storydiff-simulator-${UDID}.111.lock`), '{}'); // its run is gone
+    const held: number[] = [];
+    let raced = false;
+    const take = (pid: number): void => {
+      const isRunning = (p: number): boolean => {
+        // While 222 looks at the stale lock, 333 finds it too and tries to take the simulator.
+        if (p === 111 && !raced) {
+          raced = true;
+          assert.throws(() => take(333), /in use by another storydiff run \(pid 222/);
+        }
+        return p !== 111;
+      };
+      devicePreparer({ simctl: fakeSimctl().simctl, lockDir: dir, pid, isRunning })(device('Booted'), sims, () => {});
+      held.push(pid);
+    };
+    take(222);
+    assert.ok(raced);
+    assert.deepEqual(held, [222]);
+    assert.deepEqual(fs.readdirSync(dir), [`storydiff-simulator-${UDID}.222.lock`]);
   });
 
   it('lets go of the simulator when preparing it fails', () => {

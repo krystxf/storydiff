@@ -96,7 +96,16 @@ It is the Compose member of the storydiff family. The [web action](../../README.
    permissions: {} # none by default: each job lists what it needs
 
    concurrency:
-     group: storydiff-android-${{ github.event.pull_request.number || github.event.issue.number }}
+     # One run at a time per pull request. A run that joins the group cancels the one waiting in it, so
+     # only commits and the approval comments of people who belong to the repository join it. Any other
+     # comment gets a group of its own.
+     group: >-
+       storydiff-android-${{ (github.event_name == 'pull_request' ||
+       (github.event.comment.user.type != 'Bot' &&
+       contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association) &&
+       (contains(github.event.comment.body, 'approve change') ||
+       contains(github.event.changes.body.from, 'approve change')))) &&
+       (github.event.pull_request.number || github.event.issue.number) || github.run_id }}
      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
    jobs:
@@ -135,8 +144,8 @@ It is the Compose member of the storydiff family. The [web action](../../README.
            (github.event_name == 'pull_request' && needs.capture.result == 'success') ||
            (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
             github.event.comment.user.type != 'Bot' &&
-            (contains(github.event.comment.body, 'approve changes') ||
-             contains(github.event.changes.body.from, 'approve changes')))
+            (contains(github.event.comment.body, 'approve change') ||
+             contains(github.event.changes.body.from, 'approve change')))
          )
        runs-on: ubuntu-latest
        permissions:
@@ -216,6 +225,16 @@ approve changes Components/HintRow › Default
 - **The report must come from the same workflow file:** an approval comment is checked against the
   report that a `pull_request` run of that file made for the pull request's latest commit. Keep both
   triggers in one file. When there is no such report, run the workflow again.
+- **What the workflow's `concurrency` group cannot prevent:** GitHub keeps one waiting run per group,
+  and a new one replaces it. None of these cases approves a change by itself:
+  - An approval comment of an owner, member or collaborator, written just after a push while the run
+    before it is still being cancelled, replaces the run of the new commit. The commit then gets the
+    `storydiff-android` status `error`, not a comparison: re-run the cancelled run, or push again.
+  - When GitHub does not report someone with write access as an owner, member or collaborator, their
+    comment runs outside the group, at the same time as other runs. The one that ends last sets the
+    status, so it can be out of date, also green after an approval was withdrawn, until the next run.
+  - A fork's pull request runs its own workflow file, which can name any group and so cancel or
+    replace the runs of another pull request. Check that the latest commit has a finished run.
 - **Pull requests from forks:** a fork's run uses the fork's own code and workflow, so its
   screenshots show what its author chose to show. The comment warns about it: read the code before
   you approve, and do not rely on the `storydiff-android` status alone.
@@ -259,6 +278,7 @@ To try an unreleased change to the libraries in an app, build it against a check
 ## Notes
 
 - **Emulator:** the capture uses software rendering (`-gpu swiftshader_indirect`), so the same commit always renders the same pixels. Screenshots don't include the status or navigation bar.
+- **Dialogs, popups and menus:** a story that shows a Compose `Dialog`, `Popup`, `DropdownMenu` or bottom sheet is captured with the whole window behind it, at least one screen tall. The system's dimming behind a dialog is not in the screenshot, and over a story taller than the screen the dialog shows once per screen. Dialogs need API level 28 or higher. A window that Compose did not open, such as the platform's own `AlertDialog`, is not captured.
 - **Variant:** `run-as` only works for debuggable builds; the default `debug` variant is.
 - **Failures:** a build error, a failing test, a missing `manifest.json` or a story that fails to render fails the capture job. Then the `storydiff-android-logs-<pr>-<sha>-android` artifact holds `gradle.log`, `instrument.log` and `logcat.txt`, for head and base.
 - **Running a capture locally:** with an emulator running (and `ANDROID_SERIAL` set if several devices are connected), run `pnpm install --filter @storydiff/native-core` in a clone of this repository, then, from `actions/android`:

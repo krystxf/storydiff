@@ -189,11 +189,11 @@ function capturedAll(r: Pass, themes: string[], stories = STORIES): void {
 
 // Each pass takes 5-20 s, mostly waiting: run them side by side.
 describe('capturing React Native stories', { concurrency: true }, () => {
-  it('takes two screenshots per story and checks nothing more when every story looks different', async () => {
+  it('takes two screenshots per story, and checks only the last one when every story looks different', async () => {
     const r = await capturePass({ crash: 'never' }, 'light,dark');
     capturedAll(r, ['light', 'dark']);
     assert.equal(r.launches, 1);
-    assert.equal(r.screenshots, 2 * STORIES.length * 2, 'one to see the story, one to see it settled');
+    assert.equal(r.screenshots, 2 * (STORIES.length + 1) * 2, 'one to see the story, one to see it settled');
     assert.deepEqual(r.masks, ['--mask=black'], 'the Dynamic Island in none of them');
     assert.doesNotMatch(log(r), /look the same|did not reach the app/);
   });
@@ -238,6 +238,33 @@ describe('capturing React Native stories', { concurrency: true }, () => {
     assert.match(r.stderr, /does the screen change for avatar--large\?/);
     assert.match(r.stderr, /it does not: the app stopped rendering stories; reopening the app \(1\/3\)/);
     assert.match(r.stderr, /capturing Button › Primary, Button › Secondary and Button › Ghost again/);
+  });
+
+  it('reopens an app that crashed at the last story of the pass, or the one before it', async () => {
+    const [ghost, card] = STORIES.slice(-2);
+    // `after`: what is selected once the app is reopened, down to the story that checks the last one.
+    for (const [at, again, after] of [
+      [card, /capturing Card › Default again/, [card, ghost]],
+      [ghost, /capturing Button › Ghost and Card › Default again/, [ghost, card, ghost]],
+    ] as const) {
+      const r = await capturePass({ crash: 'mid-first-launch', crashAt: at.id });
+      capturedAll(r, ['light']);
+      assert.equal(r.launches, 2);
+      assert.match(r.stderr, again);
+      assert.deepEqual(
+        r.selected.slice(-after.length),
+        after.map((s) => s.id),
+      );
+    }
+  });
+
+  it('tells an app whose first stories all look alike from one that stopped rendering, by asking for several', async () => {
+    const stories = 'ABCDEF'.split('').map((c) => story(`Modal${c}`, 'Closed'));
+    // The first four look the same, so the first story asked proves nothing.
+    const r = await capturePass({ crash: 'never', stories, alike: [stories.slice(0, 4).map((s) => s.id)] });
+    capturedAll(r, ['light'], stories);
+    assert.equal(r.launches, 1, 'not reopened');
+    assert.match(r.stderr, /it does: they look alike/);
   });
 
   it('reopens an app that showed its error page from the start (a cold device)', async () => {

@@ -141,7 +141,7 @@ runs:
       id: html-artifact
       if: github.event_name == 'pull_request' && steps.html.outcome == 'success'
       continue-on-error: true
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       with:
         path: .storydiff/out/storydiff-report.html
         archive: false # a single unzipped file, named after the file
@@ -177,7 +177,7 @@ runs:
 
     - name: Save report for approval checks
       if: github.event_name == 'pull_request'
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: storydiff-report-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
         path: .storydiff/out/report.json
@@ -227,17 +227,25 @@ runs:
         PR_NUMBER: ${{ github.event.issue.number }}
         # Who wrote, edited or deleted the comment.
         SENDER: ${{ github.event.sender.login }}
+        AUTHOR_ASSOCIATION: ${{ github.event.comment.author_association }}
         NODE_OPTIONS: --disable-warning=ExperimentalWarning
       run: |
         set -euo pipefail
-        # Anyone can comment, and this job holds a write token: only someone who may approve
-        # (write access or more) gets the status re-evaluated.
-        permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$SENDER/permission" --jq .permission 2>/dev/null) || permission="no known"
-        case "$permission" in
-          admin | write) ;;
+        # The comments of these people share a concurrency group with the commits (see the workflow in
+        # the README), so this run may have replaced a waiting one: it always evaluates, which counts
+        # only the approvals of people with write access. Anyone else can comment too, and this job
+        # holds a write token: then only someone who may approve gets the status re-evaluated.
+        case "$AUTHOR_ASSOCIATION" in
+          OWNER | MEMBER | COLLABORATOR) ;;
           *)
-            echo "$SENDER has $permission access to $GITHUB_REPOSITORY; only people with write access can approve. Nothing to re-evaluate."
-            exit 0
+            permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$SENDER/permission" --jq .permission 2>/dev/null) || permission="no known"
+            case "$permission" in
+              admin | write) ;;
+              *)
+                echo "$SENDER has $permission access to $GITHUB_REPOSITORY; only people with write access can approve. Nothing to re-evaluate."
+                exit 0
+                ;;
+            esac
             ;;
         esac
         pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '[.head.sha, (.head.repo.id // 0), .base.repo.id] | @tsv')
@@ -265,6 +273,12 @@ runs:
         done <<< "$candidates"
         if [ -z "$ARTIFACT_ID" ]; then
           echo "No retained report for PR ${PR_NUMBER} at ${HEAD_SHA} from this workflow; rerun storydiff to evaluate approvals."
+          # An approval comment replaces the run of a new commit that still waits for the one before it.
+          # That commit then has no status at all: say what to do. A status that is there stays.
+          has_status=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/status?per_page=100" --jq 'any(.statuses[]; .context == "storydiff")')
+          if [ "$has_status" = false ]; then
+            STATUS_TOKEN="$GITHUB_TOKEN" node "${{ github.action_path }}/packages/cli/src/status.ts" error "No report for this commit: its run was cancelled or has not finished. Re-run it."
+          fi
           exit 0
         fi
         if [ "$HEAD_REPO_ID" != "$BASE_REPO_ID" ]; then
