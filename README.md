@@ -312,6 +312,7 @@ bundling and Expo Go starting; a screenshot takes about half a second.
 
 #### On an Android emulator
 
+- **The virtual device** needs Android 12 or newer.
 - **The emulator** is started without a window, with software rendering and without a snapshot, and is
   stopped at the end. One that runs already is used as it is, and keeps running.
 - **For stable screenshots** the status bar goes into Android's demo mode (9:41, full battery and

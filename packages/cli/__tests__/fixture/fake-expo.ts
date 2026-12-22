@@ -16,8 +16,8 @@
 // For a run of the whole CLI, the test also writes devices.json (what `simctl list devices` prints)
 // and ExpoGo.app/Info.plist (the Expo Go that is installed). For Android it writes avds (the names of
 // the virtual devices), settings.json (the emulator's global settings), expo-go (the version that is
-// installed), and running/<serial> (the name of a virtual device that runs already). The file adb
-// records every adb command.
+// installed), running/<serial> (the name of a virtual device that runs already), and api (the API
+// level of an old Android). The file adb records every adb command.
 //
 // Like React Native Storybook's channel server, this one answers every selected story with "ok"
 // once the app is open, whatever the screen shows.
@@ -116,7 +116,8 @@ function shell(command: string): void {
   }
   if (command.startsWith('pm clear ')) return fs.rmSync(file('launches'), { force: true }); // stops the app too
   if (command === 'wm density') return say(`Physical density: 420${read('density') && `\nOverride density: ${read('density')}`}`);
-  if (command === 'getprop ro.build.version.release') return say('16');
+  if (command === 'getprop ro.build.version.release') return say(read('api') ? '11' : '16');
+  if (command === 'getprop ro.build.version.sdk') return say(read('api') || '36');
   if (command === 'dumpsys package host.exp.exponent' && read('expo-go')) return say(`    versionName=${read('expo-go')}`);
 }
 

@@ -33,7 +33,9 @@ const DEMO_MODE = 'dumpsys activity service com.android.systemui/.SystemUIServic
  * Android may restart it.
  */
 const ENTER_DEMO_MODE = `settings put global sysui_demo_allowed 1; until ${DEMO_MODE}; do am broadcast -a com.android.systemui.demo -e command enter; sleep 1; done`;
-const DEMO_MODE_TIMEOUT_MS = 3 * 60_000;
+const DEMO_MODE_TIMEOUT_MS = 5 * 60_000;
+/** Android 12, the oldest whose status bar says whether it is in demo mode. */
+const OLDEST_API = 31;
 
 export type AndroidSdk = { home: string; adb: string; emulator: string };
 
@@ -119,21 +121,25 @@ export async function prepareEmulator(name: string, { log, undo, lockDir }: Emul
 
   const shell = (command: string): string =>
     execFileSync(sdk.adb, ['-s', serial, 'shell', command], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const version = shell('getprop ro.build.version.release');
+  if (Number(shell('getprop ro.build.version.sdk')) < OLDEST_API)
+    throw new Error(`${name} has Android ${version}. storydiff needs a virtual device with Android 12 or newer.`);
   undo.push(saveScreen(shell));
 
   const density = shell('wm density');
   const renderer = /^GLES: .*$/m.exec(shell('dumpsys SurfaceFlinger'))?.[0] ?? '';
   return {
     udid: serial,
-    os: `Android ${shell('getprop ro.build.version.release')}`,
+    os: `Android ${version}`,
     // "Physical density: 420", then "Override density: 320" when someone changed it.
     scale: Number(density.match(/\d+/g)?.at(-1) ?? 160) / 160,
     screen: [shell('getprop ro.build.fingerprint'), shell('wm size'), density, renderer].join('\n'),
     async pin() {
       await run(sdk.adb, ['-s', serial, 'shell', ENTER_DEMO_MODE], { timeout: DEMO_MODE_TIMEOUT_MS }).catch((e: unknown) => {
-        throw new Error(`The status bar of ${name} did not go into demo mode, which storydiff needs Android 12 or newer for.`, {
-          cause: e,
-        });
+        throw new Error(
+          `The status bar of ${name} did not start within ${DEMO_MODE_TIMEOUT_MS / 60_000} minutes. Android stops it when the machine is too busy for the emulator: close other programs and run storydiff again.`,
+          { cause: e },
+        );
       });
       pinScreen(shell, log);
     },

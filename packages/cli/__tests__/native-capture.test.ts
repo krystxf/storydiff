@@ -667,6 +667,15 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
     assertPutBack(dev, []);
   });
 
+  it('refuses an Android that is too old to say whether its status bar is pinned', async () => {
+    const dev = await androidProject({ running: true });
+    fs.writeFileSync(path.join(dev.state, 'api'), '30');
+    const r = await storydiff(dev, ['--device', AVD]);
+    assert.equal(r.status, 1, log(r));
+    assert.match(r.stderr, /Pixel_9_API_36 has Android 11\. storydiff needs a virtual device with Android 12 or newer/);
+    assert.deepEqual([JSON.parse(dev.read('settings.json')), dev.locks()], [SETTINGS, []]);
+  });
+
   it("says why the emulator did not start, in the emulator's words", async () => {
     const dev = await androidProject({ boot: 'fails' });
     const r = await storydiff(dev, ['--device', AVD]);
