@@ -263,8 +263,8 @@ covers all the themes it changed in: the theme menu is there to look at each of 
   still undecided, also those a filter or a search hides: it asks first and says how many.
 - **Reject** (key `R`) opens a dialog for what is wrong, once for the story. The reason is optional.
   Pressing the button again on a rejected story lets you edit the reason or withdraw the rejection,
-  and pressing Approve again on an approved one withdraws the approval.
-- After each decision the report moves on to the next undecided story. `N` goes to the next
+  and **Withdraw** next to an approved one takes the approval back (pressing `V` again does not).
+- The report opens on the first story that needs a decision. After each decision the report moves on to the next undecided story. `N` goes to the next
   undecided story at any time.
 - In the list a story reads **Approved** or **Rejected**. The counts (`3 of 7 decided: 2 approved, 1
 rejected`) are of stories.

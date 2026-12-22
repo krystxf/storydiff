@@ -122,4 +122,35 @@ describe('the page of storydiff --review', () => {
     await progress('1 of 5 decided: 1 approved, 0 rejected');
     assert.equal(await openKey(), 'button--primary__dark', 'the story in the link');
   });
+
+  it('keeps an approval when V or Approve is pressed again, and takes it back only with Withdraw', async () => {
+    const hint = page.locator('#hint');
+    const withdraw = page.locator('#withdraw-approval');
+    assert.equal(await withdraw.isVisible(), false);
+    await page.keyboard.press('v');
+    await progress('1 of 5 decided: 1 approved, 0 rejected');
+    await openAt(cli.url, 'button--primary__dark');
+    assert.equal(await text('#viewed span'), 'Approved');
+    for (const press of [() => page.keyboard.press('v'), () => page.locator('#viewed').click()]) {
+      await press();
+      await page.waitForFunction(() => document.querySelector('#hint')?.textContent);
+      assert.match(await hint.innerText(), /^This story is approved already\. Press N for the next undecided story/);
+      assert.equal(await text('#progress-text'), '1 of 5 decided: 1 approved, 0 rejected');
+      assert.equal(await openKey(), 'button--primary__dark');
+    }
+    await withdraw.click();
+    await progress('0 of 5 decided: 0 approved, 0 rejected');
+    assert.equal(await openKey(), 'button--primary__dark', 'stays on the story');
+    assert.equal(await withdraw.isVisible(), false);
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'viewed', 'the focus is not lost with the button');
+
+    // The command menu offers it too.
+    await page.keyboard.press('v');
+    await progress('1 of 5 decided: 1 approved, 0 rejected');
+    await openAt(cli.url, 'button--primary__dark');
+    await page.keyboard.press('Control+k');
+    await page.keyboard.type('withdraw approval');
+    await page.keyboard.press('Enter');
+    await progress('0 of 5 decided: 0 approved, 0 rejected');
+  });
 });

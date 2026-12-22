@@ -3,7 +3,16 @@ import { Tip } from '../../../components/Tip.tsx';
 import { formatThemeList } from '../../../lib/format.ts';
 import { getToReview } from '../../../lib/model.ts';
 import { useViewer } from '../../../hooks/useViewer.ts';
-import { askReject, getCurrent, getModel, getStoryState, isViewed, toggleViewed, type ViewerState } from '../../../stores/viewer.ts';
+import {
+  askReject,
+  getCurrent,
+  getModel,
+  getStoryState,
+  isViewed,
+  markViewed,
+  withdrawApproval,
+  type ViewerState,
+} from '../../../stores/viewer.ts';
 
 const selectDecision = (state: ViewerState) => {
   const item = getCurrent(state);
@@ -24,12 +33,17 @@ const selectDecision = (state: ViewerState) => {
 };
 
 const formatViewedTip = ({ isReview, isOn }: { isReview: boolean; isOn: boolean }): string => {
-  if (isReview) return isOn ? 'Withdraw approval' : 'Approve this story';
+  if (isReview) return isOn ? 'Approved: Withdraw takes it back' : 'Approve this story';
   return isOn ? 'Mark as not viewed' : 'Mark as viewed';
 };
 const formatViewedLabel = ({ isReview, isOn }: { isReview: boolean; isOn: boolean }): string => {
   if (!isReview) return 'Viewed';
   return isOn ? 'Approved' : 'Approve';
+};
+// NOTE: the button goes with the approval: Approve, in its place, takes the focus.
+const handleWithdraw = (): void => {
+  withdrawApproval();
+  document.getElementById('viewed')?.focus();
 };
 const handleReject = (): void => askReject();
 
@@ -46,13 +60,25 @@ export const DecisionButtons = () => {
           aria-pressed={decision.isOn}
           hidden={decision.isHidden}
           disabled={decision.isReview && decision.isOver}
-          onClick={toggleViewed}
+          onClick={markViewed}
         >
           <CheckIcon />
           <span>{formatViewedLabel(decision)}</span>
           <kbd aria-hidden="true">V</kbd>
         </button>
       </Tip>
+      {decision.isReview && decision.isOn && !decision.isHidden ? (
+        <button
+          type="button"
+          className="text-button viewed-button withdraw-button"
+          id="withdraw-approval"
+          aria-label="Withdraw approval"
+          disabled={decision.isOver}
+          onClick={handleWithdraw}
+        >
+          Withdraw
+        </button>
+      ) : null}
       <Tip
         tip={decision.isRejected ? 'Edit the reason or withdraw the rejection' : 'Reject this story'}
         shortcut="reject"

@@ -102,6 +102,8 @@ export type ViewerState = {
   isShortcutsOpen: boolean;
   isThemeMenuOpen: boolean;
   isCopied: boolean;
+  /** Why the last key or button did nothing; empty most of the time. */
+  hint: string;
   /** Bumped when a story opens: the stage plays its settle animation. */
   openCount: number;
   /** Bumped when the list should scroll to the current row. */
@@ -138,6 +140,7 @@ const createInitialState = (): ViewerState => ({
   isShortcutsOpen: false,
   isThemeMenuOpen: false,
   isCopied: false,
+  hint: '',
   openCount: 0,
   revealCount: 0,
   revealFolder: null,
@@ -367,6 +370,7 @@ const setCollapsedPaths = (paths: readonly string[], isCollapsedNow: boolean): v
 /** Show a capture. The view goes back to its base (Fit or 100%) and the accessibility outlines start over. */
 const showCapture = (key: string | null): void => {
   isStarting = false;
+  set({ hint: '' });
   const state = get();
   const item = key ? (model.byKey.get(key) ?? null) : null;
   const mode: Mode = item && item.status !== 'changed' ? 'single' : state.compareMode;
@@ -556,6 +560,14 @@ const requestReview = async (request: ReviewRequest): Promise<void> => {
   applyReview({ failure: { what: request.what, error, retry: () => void requestReview(request) } });
 };
 
+const HINT_MS = 5000;
+let hintTimer: ReturnType<typeof setTimeout> | undefined;
+const showHint = (hint: string): void => {
+  clearTimeout(hintTimer);
+  set({ hint });
+  hintTimer = setTimeout(() => set({ hint: '' }), HINT_MS);
+};
+
 const isOpenStory = (item: Item): boolean => {
   const open = getCurrent();
   return !!open && getStoryId(item) === getStoryId(open);
@@ -582,11 +594,17 @@ const setViewed = (item: Item | null, isOn: boolean): void => {
     if (isOn) viewed.add(look);
   });
 };
-/** V: approve the open story or withdraw its approval (in a review); mark the capture on screen (in a file). */
-export const toggleViewed = (): void => {
+/** V: approve the open story (in a review); mark the capture on screen, or take the mark off (in a file).
+ *  NOTE: an approval is a decision: pressed once too often, or on a story approved in an earlier run, V leaves it. */
+export const markViewed = (): void => {
   const state = get();
   const item = getCurrent();
-  setViewed(item, state.review ? getStoryState(state, item) !== 'approved' : !(item && isViewed(state, item)));
+  if (!state.review) setViewed(item, !(item && isViewed(state, item)));
+  else if (getStoryState(state, item) !== 'approved') setViewed(item, true);
+  else showHint('This story is approved already. Press N for the next undecided story, or Withdraw to take the approval back.');
+};
+export const withdrawApproval = (): void => {
+  if (getStoryState(get(), getCurrent()) === 'approved') setViewed(getCurrent(), false);
 };
 export const clearViewed = (): void => {
   updateViewed((viewed) => model.visual.forEach((item) => item.look && viewed.delete(item.look)));

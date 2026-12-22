@@ -802,6 +802,24 @@
   .notice .text-button:hover {
     background: color-mix(in oklch, var(--on-danger-container) 24%, transparent);
   }
+  .hint {
+    position: fixed;
+    inset: auto 16px 28px;
+    z-index: 30;
+    justify-self: center;
+    width: fit-content;
+    max-width: min(560px, calc(100% - 32px));
+    margin: 0 auto;
+    padding: 12px 20px;
+    border-radius: 16px;
+    background: var(--on-surface);
+    color: var(--surface);
+    font-size: 13.5px;
+    pointer-events: none;
+  }
+  .hint:empty {
+    display: none;
+  }
   .detail-head {
     grid-row: 2;
     display: flex;
@@ -944,6 +962,9 @@
     padding: 0 16px 0 12px;
     background: var(--surface-high);
     color: var(--on-surface);
+  }
+  .viewed-button.withdraw-button {
+    padding: 0 16px;
   }
   .viewed-button svg {
     width: 18px;
@@ -1529,6 +1550,8 @@
       display: none;
     }
     .pager {
+      flex-wrap: wrap;
+      justify-content: flex-end;
       margin-left: auto;
     }
     .toolbar > * {

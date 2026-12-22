@@ -29,8 +29,9 @@ import {
   setTheme,
   stepStory,
   toggleSidebar,
-  toggleViewed,
   goToNextUnviewed,
+  markViewed,
+  withdrawApproval,
   type ViewerState,
 } from '../../../stores/viewer.ts';
 import { viewport } from '../../../stores/viewport.ts';
@@ -163,8 +164,8 @@ const getStoryCommands = (state: ViewerState): Command[] => {
             id: 'viewed',
             group: 'Review',
             label: viewedLabel,
-            run: toggleViewed,
-            hint: getShortcutHint('viewed'),
+            run: isReview && isOn ? withdrawApproval : markViewed,
+            ...(!(isReview && isOn) && { hint: getShortcutHint('viewed') }),
             keywords: 'seen done check local approve',
           } as const,
         ]

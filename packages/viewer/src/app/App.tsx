@@ -2,6 +2,7 @@
 // panel and the foot), with the command menu, the dialogs and the shortcuts sheet over them. When a
 // review ends, all of it gives way to the end screen.
 import { useEffect, type MouseEvent } from 'react';
+import { Hint } from '../components/Hint.tsx';
 import { TooltipProvider } from '../components/ui/Tooltip.tsx';
 import { A11yPanel } from '../features/a11y/components/A11yPanel.tsx';
 import { CaptureNotice } from '../features/captureErrors/components/CaptureNotice.tsx';
@@ -94,6 +95,7 @@ export const App = () => {
       <SubmitDialog />
       <ApproveAllDialog />
       <ShortcutsSheet />
+      <Hint />
     </TooltipProvider>
   );
 };
