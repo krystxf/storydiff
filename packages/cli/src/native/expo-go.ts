@@ -58,6 +58,9 @@ export function cachedExpoGo(sdk: number, dirs: string[] = cacheDirs()): string 
 const ownCache = (): string => path.join(os.homedir(), 'Library/Caches/storydiff/expo-go');
 const cacheDirs = (): string[] => [path.join(os.homedir(), '.expo/ios-simulator-app-cache'), ownCache()];
 
+/** Expo Go's simulator build is about 100 MB: a download that takes longer than this is stuck. */
+const DOWNLOAD_TIMEOUT_MS = 10 * 60_000;
+
 async function download(sdk: number, log: (message: string) => void): Promise<string> {
   const offline = (why: string): Error =>
     new Error(
@@ -83,7 +86,7 @@ async function download(sdk: number, log: (message: string) => void): Promise<st
   log(`Downloading Expo Go for SDK ${sdk} (once): ${url}`);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'storydiff-expo-go-'));
   try {
-    const res = await fetch(url);
+    const res = await fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
     if (!res.ok) throw new Error(`the download answered ${res.status}`);
     const archive = path.join(tmp, 'expo-go.tar.gz');
     fs.writeFileSync(archive, Buffer.from(await res.arrayBuffer()));
@@ -94,7 +97,7 @@ async function download(sdk: number, log: (message: string) => void): Promise<st
     fs.rmSync(app, { recursive: true, force: true });
     fs.renameSync(unpacked, app);
   } catch (e) {
-    throw offline((e as Error).message);
+    throw offline((e as Error).name === 'TimeoutError' ? `it took over ${DOWNLOAD_TIMEOUT_MS / 60_000} minutes` : (e as Error).message);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
