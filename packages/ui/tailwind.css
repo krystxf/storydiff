@@ -26,6 +26,37 @@
   --font-mono: var(--mono);
   --font-brand: var(--font-wordmark); /* the name, lowercase: font-brand */
 
+  /* The type scale, by role. A size without a line height keeps the body's. */
+  --text-*: initial;
+  --text-key: 13px; /* key caps */
+  --text-small: 14px; /* code blocks, the nav on a phone */
+  --text-note: 15px; /* nav, footer, captions, the terminal */
+  --text-card: 15.5px; /* the text of cards and tables */
+  --text-body-narrow: 16px; /* body text on a phone */
+  --text-body: 17px; /* body text, buttons */
+  --text-body--line-height: 1.55;
+  --text-badge: 18px; /* the number of a step */
+  --text-summary: 19px; /* the line under a page title */
+  --text-title: 20px; /* steps, Markdown h3 */
+  --text-title--letter-spacing: -0.01em;
+  --text-card-title: 22px;
+  --text-card-title--letter-spacing: -0.015em;
+  --text-wordmark: 24px;
+  --text-wordmark--letter-spacing: -0.01em;
+  --text-subheading: 28px; /* Markdown h2 */
+  --text-subheading--line-height: 1.15;
+  --text-subheading--letter-spacing: -0.02em;
+  --text-lead: clamp(18px, 1.6vw, 21px); /* the home page's opening paragraph */
+  --text-heading: clamp(30px, 3.6vw, 46px); /* a section of the home page */
+  --text-heading--line-height: 1.08;
+  --text-heading--letter-spacing: -0.025em;
+  --text-page-title: clamp(34px, 5vw, 60px); /* a docs page */
+  --text-page-title--line-height: 1.05;
+  --text-page-title--letter-spacing: -0.03em;
+  --text-display: clamp(40px, 6.4vw, 84px); /* the home page's headline */
+  --text-display--line-height: 1.02;
+  --text-display--letter-spacing: -0.035em;
+
   /* The corner radii the pages use; others are written as rounded-[Npx]. */
   --radius-xs: 6px;
   --radius-sm: 8px;

@@ -6,13 +6,13 @@ import { cutoutIcons, platformIcons } from '../lib/icons';
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 // The shape behind each platform's logo, tile by tile.
 // Shared by sections: the heading and its intro.
-const h2 = 'max-w-[22ch] text-[clamp(30px,3.6vw,46px)] leading-[1.08] font-bold tracking-[-0.025em] text-balance';
+const h2 = 'max-w-[22ch] text-heading font-bold text-balance';
 const intro = 'mt-3.5 max-w-[60ch] text-on-surface-variant';
 const section = 'pt-[72px] max-[640px]:pt-14';
-const button = 'inline-flex h-14 items-center rounded-[28px] px-7 text-[17px] font-semibold no-underline hover:rounded-[18px] active:rounded-[10px] motion-safe:transition-morph';
+const button = 'inline-flex h-14 items-center rounded-[28px] px-7 text-body font-semibold no-underline hover:rounded-[18px] active:rounded-[10px] motion-safe:transition-morph';
 const code = 'rounded-xs bg-surface-high px-1.5 py-0.5 text-[0.88em]';
-const stepTitle = 'text-[20px] font-bold tracking-[-0.01em]';
-const stepText = 'mt-1.5 text-[15.5px] text-on-surface-variant';
+const stepTitle = 'text-title font-bold';
+const stepText = 'mt-1.5 text-card text-on-surface-variant';
 const card = 'rounded-xl bg-surface p-6';
 const platformShapes = ['burst', 'clover', 'flower', 'cookie'];
 const description =
@@ -37,8 +37,8 @@ const schema = {
   schema={schema}
 >
   <section class="pt-10 pb-7">
-    <h1 class="max-w-[17ch] text-[clamp(40px,6.4vw,84px)] leading-[1.02] font-bold tracking-[-0.035em] text-balance">See what your pull request does to every component.</h1>
-    <p class="mt-6 max-w-[58ch] text-[clamp(18px,1.6vw,21px)] text-on-surface-variant">
+    <h1 class="max-w-[17ch] text-display font-bold text-balance">See what your pull request does to every component.</h1>
+    <p class="mt-6 max-w-[58ch] text-lead text-on-surface-variant">
       Storydiff screenshots each Storybook story on your branch and on the base branch, then posts the
       differences as one comment on the pull request. A change blocks the merge until someone approves it.
       It runs in GitHub Actions, with no outside service, and works in private repositories.
@@ -51,9 +51,9 @@ const schema = {
 
   <div class="rounded-2xl bg-surface-highest p-3 max-[640px]:rounded-[28px] max-[640px]:p-1.5">
     <iframe class="relative z-11 h-[min(760px,82vh)] w-full rounded-xl bg-surface max-[640px]:h-[78vh] max-[640px]:rounded-[22px]" src={`${base}/demo/`} title="A sample Storydiff report" loading="lazy"></iframe>
-    <p class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 pt-3.5 pb-1 text-[15px] text-on-surface-variant">
+    <p class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 pt-3.5 pb-1 text-note text-on-surface-variant">
       <span>This is a real report, made from a small React Storybook. Every run produces one.</span>
-      <span>Press <kbd class="rounded-sm bg-surface px-2 py-[3px] text-[13px] font-medium text-on-surface">⌘K</kbd> or <kbd class="rounded-sm bg-surface px-2 py-[3px] text-[13px] font-medium text-on-surface">Ctrl K</kbd> inside it for the command menu.</span>
+      <span>Press <kbd class="rounded-sm bg-surface px-2 py-[3px] text-key font-medium text-on-surface">⌘K</kbd> or <kbd class="rounded-sm bg-surface px-2 py-[3px] text-key font-medium text-on-surface">Ctrl K</kbd> inside it for the command menu.</span>
     </p>
   </div>
 
@@ -73,8 +73,8 @@ const schema = {
               <svg viewBox="0 0 24 24" fill="#fff"><path d={platformIcons[d.slug].path} /></svg>
             )}
           </span>
-          <h3 class="text-[22px] font-bold tracking-[-0.015em]">{d.title}</h3>
-          <p class="text-[15.5px] text-on-surface-variant group-hover:text-inherit">{d.summary}</p>
+          <h3 class="text-card-title font-bold">{d.title}</h3>
+          <p class="text-card text-on-surface-variant group-hover:text-inherit">{d.summary}</p>
         </a>
       ))}
     </div>
@@ -102,7 +102,7 @@ const schema = {
     <h2 class={h2}>Check before you push.</h2>
     <p class={intro}>The same comparison runs on your machine, against the branch you started from.</p>
     <div class="mt-8 grid grid-cols-2 gap-2 max-[820px]:grid-cols-1">
-      <pre class="overflow-x-auto rounded-xl bg-[oklch(20%_0.03_var(--hue))] p-7 text-[15px] leading-[1.7] text-[oklch(92%_0.02_var(--hue))]"><code><span class="text-[oklch(68%_0.04_var(--hue))]"># in the folder where you build Storybook</span>
+      <pre class="overflow-x-auto rounded-xl bg-[oklch(20%_0.03_var(--hue))] p-7 text-note leading-[1.7] text-[oklch(92%_0.02_var(--hue))]"><code><span class="text-[oklch(68%_0.04_var(--hue))]"># in the folder where you build Storybook</span>
 npx storydiff-cli
 
 <span class="text-[oklch(68%_0.04_var(--hue))]"># or compare with another branch</span>

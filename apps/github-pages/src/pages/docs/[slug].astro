@@ -45,9 +45,9 @@ const schema = {
         <svg viewBox="0 0 24 24" fill="#fff"><path d={icon.path} /></svg>
       )}
     </span>
-    <h1 class="text-[clamp(34px,5vw,60px)] leading-[1.05] font-bold tracking-[-0.03em]">{doc.title}</h1>
-    <p class="mt-3 max-w-[60ch] text-[19px] text-on-surface-variant">{doc.summary}</p>
-    <a class="mt-3.5 inline-block text-[15px]" href={source}>Edit this page on GitHub</a>
+    <h1 class="text-page-title font-bold">{doc.title}</h1>
+    <p class="mt-3 max-w-[60ch] text-summary text-on-surface-variant">{doc.summary}</p>
+    <a class="mt-3.5 inline-block text-note" href={source}>Edit this page on GitHub</a>
   </header>
   <article class="prose rounded-xl bg-surface p-[clamp(20px,4vw,48px)] wrap-anywhere" set:html={html} />
 </Base>
