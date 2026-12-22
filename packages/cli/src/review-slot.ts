@@ -46,7 +46,7 @@ function dataFor(data: unknown): string {
     const json = inlineJson(data);
     if (Buffer.byteLength(json) <= MAX_BYTES) return json;
   }
-  console.warn(
+  console.log(
     `::warning title=Storydiff::The review comments are more than ${MAX_BYTES / 1e6} MB, so the report shows only what was decided.`,
   );
   return withoutComments(data);
