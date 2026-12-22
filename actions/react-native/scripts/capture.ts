@@ -312,7 +312,7 @@ await device.setAppearance(themes[0]);
 // A fresh Metro port per pass, so it never clashes with the previous pass's server shutting down.
 const metroPort = await freePort();
 const appUrl = process.env.STORYDIFF_APP_URL?.replaceAll('{port}', String(metroPort)) || null;
-let appOpened = !appUrl; // otherwise the start command opens the app
+let isAppOpened = !appUrl; // otherwise the start command opens the app
 
 const logFile = path.join(outDir, 'metro.log');
 const logFd = fs.openSync(logFile, 'w');
@@ -376,7 +376,7 @@ function lastLine(e: unknown): string {
 
 /** The URL the start command opened the app with (Expo CLI logs "› Opening <url> on <device>"). */
 function openedUrl(): string | null {
-  if (appUrl) return appOpened ? appUrl : null;
+  if (appUrl) return isAppOpened ? appUrl : null;
   const log = stripVTControlCharacters(fs.readFileSync(logFile, 'utf8'));
   return log.match(/\u203A Opening (\S+) on /)?.[1] ?? null;
 }
@@ -496,10 +496,10 @@ try {
     let relaunches = 0;
     await waitFor('the app to connect and render a story', async () => {
       if (await selectStory(stories[0].id, 1)) return true;
-      if (appUrl && !appOpened && (await portInUse(metroPort))) {
+      if (appUrl && !isAppOpened && (await portInUse(metroPort))) {
         await device.openUrl(appUrl).then(
           () => {
-            appOpened = true;
+            isAppOpened = true;
           },
           (e) => console.warn(`  ! opening the app failed (${lastLine(e)}); trying again`),
         );
@@ -578,16 +578,16 @@ try {
         const file = `${safeId(story.id)}__${theme}.png`;
         let frame: string | null = null;
         try {
-          let rendered = await selectStory(story.id, 15);
-          if (!rendered) {
+          let isRendered = await selectStory(story.id, 15);
+          if (!isRendered) {
             if (await recover(`${story.id} did not render`, theme)) {
               previous = null; // the screen now shows the first story, not the previous capture
-              rendered = await selectStory(story.id, 15);
+              isRendered = await selectStory(story.id, 15);
             } else {
               lostInARow++;
             }
           }
-          if (!rendered) throw new Error('story did not render');
+          if (!isRendered) throw new Error('story did not render');
           lostInARow = 0;
           const png = await storyScreenshot(previous);
           fs.writeFileSync(path.join(outDir, file), png);

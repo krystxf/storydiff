@@ -41,6 +41,8 @@ export type A11yRule = {
   help: string;
   helpUrl: string;
   nodes: A11yNode[];
+  /** A rule with more elements than `nodes` lists (20): the target of every one (`target[0]`). */
+  allTargets?: string[];
 };
 
 export type A11yResults = {
@@ -208,7 +210,7 @@ export function parseArgs(argv: string[]): Record<string, string | boolean> {
 export function splitArgs(line: string): string[] {
   const out: string[] = [];
   let cur = '';
-  let inWord = false;
+  let isInWord = false;
   let quote: "'" | '"' | null = null;
   for (let i = 0; i < line.length; i++) {
     const c = line[i];
@@ -221,20 +223,20 @@ export function splitArgs(line: string): string[] {
       else cur += c;
     } else if (c === "'" || c === '"') {
       quote = c;
-      inWord = true;
+      isInWord = true;
     } else if (c === '\\' && i + 1 < line.length) {
       cur += line[++i];
-      inWord = true;
+      isInWord = true;
     } else if (/\s/.test(c)) {
-      if (inWord) out.push(cur);
+      if (isInWord) out.push(cur);
       cur = '';
-      inWord = false;
+      isInWord = false;
     } else {
       cur += c;
-      inWord = true;
+      isInWord = true;
     }
   }
   if (quote) throw new Error(`Unterminated ${quote} quote in: ${line}`);
-  if (inWord) out.push(cur);
+  if (isInWord) out.push(cur);
   return out;
 }

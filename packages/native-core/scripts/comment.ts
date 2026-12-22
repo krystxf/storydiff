@@ -10,6 +10,7 @@
 
 import { createHash } from 'node:crypto';
 
+import { elementTargets } from './a11y.ts';
 import type { CaptureError, Report, ReportItem } from './lib.ts';
 import { PLATFORM_LABEL, type Flavor } from './platforms.ts';
 
@@ -379,7 +380,7 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
   const okChanged = changed.filter(isApproved);
   // A story that could not be captured may have changed: it blocks, and no approval covers it.
   const errors = report.errors ?? [];
-  const blocking = needs.length > 0 || errors.length > 0;
+  const isBlocking = needs.length > 0 || errors.length > 0;
   const hasDiffs = changed.length + added.length + removed.length > 0;
 
   // The head always stays in the first comment; story blocks fill it and any continuation comments.
@@ -488,11 +489,11 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
   const toApprove = `${needs.length} visual change(s) need approval`;
   if (errors.length) description = `${errors.length} screenshot(s) could not be taken${needs.length ? `, ${toApprove}` : ''}`;
   else if (!hasDiffs) description = 'No visual changes';
-  else if (blocking) description = toApprove;
+  else if (isBlocking) description = toApprove;
   else if (changed.length) description = `All ${changed.length} visual change(s) approved`;
   else description = 'No changes needing approval';
 
-  return { bodies, blocking, description };
+  return { bodies, blocking: isBlocking, description };
 }
 
 const NODES_SHOWN = 5;
@@ -503,14 +504,15 @@ function a11yBlocks(items: ReportItem[], titleOf: (i: ReportItem) => string): st
   const ordered = [...withIssues.filter((i) => i.a11y!.newNodes), ...withIssues.filter((i) => !i.a11y!.newNodes)];
   return ordered.map((i) => {
     const a11y = i.a11y!;
-    const count = a11y.violations.reduce((n, r) => n + r.nodes.length, 0);
+    const count = a11y.violations.reduce((n, r) => n + elementTargets(r).length, 0);
     const rules = a11y.violations.map((r) => {
       const isNew = a11y.newViolations.includes(r.id);
       const nodes = r.nodes.slice(0, NODES_SHOWN).map((n) => {
         const target = n.target.map((t) => (Array.isArray(t) ? t.join(' ') : t)).join(' ');
         return `  - ${code(target)}: ${plain(n.failureSummary)}\n`;
       });
-      const more = r.nodes.length > NODES_SHOWN ? `  - and ${r.nodes.length - NODES_SHOWN} more\n` : '';
+      const rest = elementTargets(r).length - nodes.length;
+      const more = rest > 0 ? `  - and ${rest} more\n` : '';
       const help = /^https?:\/\//i.test(String(r.helpUrl)) ? `[${plain(r.help)}](${url(r.helpUrl)})` : plain(r.help);
       return `- ${isNew ? '**New** · ' : ''}${plain(r.impact ?? 'unknown')} · ${help} (${code(r.id)})\n${nodes.join('')}${more}`;
     });

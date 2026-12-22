@@ -370,17 +370,17 @@ function hasNestedColor(fiber: Fiber | null): boolean {
 export function storydiffA11y(opts: { React: ReactLike; getChannel: () => ChannelLike; platform?: string }) {
   const { React } = opts;
   let mounted: { instance: any; storyId: string } | null = null;
-  let listening = false;
+  let isListening = false;
 
   const listen = () => {
-    if (listening) return;
+    if (isListening) return;
     let channel: ChannelLike;
     try {
       channel = opts.getChannel();
     } catch {
       return; // the channel is not set up yet; try again on the next render
     }
-    listening = true;
+    isListening = true;
     // Answers one request; it reports any failure on the channel, so the listener ignores the promise.
     const answer = async (req: { requestId?: string } = {}): Promise<void> => {
       const reply = { requestId: req?.requestId, storyId: mounted?.storyId };

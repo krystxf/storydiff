@@ -33,21 +33,21 @@ const isDir = (dir: string): boolean => fs.existsSync(dir) && fs.statSync(dir).i
  */
 export function detectPlatform(dir: string, configPath = '.rnstorybook'): Detected {
   const deps = dependencies(dir);
-  const reactNative = isDir(path.join(dir, configPath)) || '@storybook/react-native' in deps;
-  const web =
+  const hasReactNative = isDir(path.join(dir, configPath)) || '@storybook/react-native' in deps;
+  const hasWeb =
     isDir(path.join(dir, '.storybook')) ||
     Object.keys(deps).some(
       (name) => name.startsWith('@storybook/') && !name.includes('react-native') && !name.startsWith('@storybook/addon-'),
     );
-  if (reactNative && web) {
+  if (hasReactNative && hasWeb) {
     return {
       platform: 'web',
-      web,
-      reactNative,
+      web: hasWeb,
+      reactNative: hasReactNative,
       note: 'This project has a web Storybook and a React Native one: comparing the web one. Pass --platform react-native for the iOS simulator.',
     };
   }
-  return { platform: reactNative ? 'react-native' : 'web', web, reactNative };
+  return { platform: hasReactNative ? 'react-native' : 'web', web: hasWeb, reactNative: hasReactNative };
 }
 
 /** The platform to run: the one asked for, else the detected one. Throws for an unknown name. */
