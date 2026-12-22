@@ -29,6 +29,8 @@ function captures(side: string, extra: { name: string; shade: number }[] = []): 
   const png = new PNG({ width: 8, height: 8 });
   const entry = (name: string, extra: Partial<ManifestEntry> = {}, shade = 255): ManifestEntry => {
     png.data.fill(shade);
+    // One pixel apart, under the limit: the story is unchanged, but the two sides' files differ.
+    if (name === 'plain' && side.endsWith('head')) png.data[0] = 0;
     fs.writeFileSync(path.join(dir, `${name}.png`), PNG.sync.write(png));
     return { id: `ui--${name}`, title: 'UI', name, theme: 'light', file: `${name}.png`, ...extra };
   };
@@ -61,7 +63,9 @@ describe('screenshots of unchanged stories', () => {
 
   it('keeps one image, the head screenshot, of a story without a snapshot', () => {
     assert.deepEqual(kept.items.get('plain')!.images, { after: 'ui--plain__light.after.png' });
-    assert.ok(fs.existsSync(path.join(kept.out, 'ui--plain__light.after.png')));
+    const file = (dir: string, name: string): Buffer => fs.readFileSync(path.join(tmp, dir, name));
+    assert.deepEqual(file('kept', 'ui--plain__light.after.png'), file('head', 'plain.png'));
+    assert.notDeepEqual(file('head', 'plain.png'), file('base', 'plain.png'));
   });
 
   it('keeps no image of a story that has its snapshot (web)', () => {
