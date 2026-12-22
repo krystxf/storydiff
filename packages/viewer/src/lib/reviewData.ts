@@ -56,9 +56,12 @@ const reviewDataSchema = z.object({
   }),
 });
 
-/** Compiles only while the schema takes everything the action's type allows. readReviewData() checks the
- *  other direction: what the schema gives is that type. */
-type Readable<Written extends z.infer<typeof reviewDataSchema>> = Written;
+type ParsedReviewData = z.infer<typeof reviewDataSchema>;
+/** T with every optional field required, at any depth. */
+type Full<T> = T extends object ? { [K in keyof T]-?: Full<T[K]> } : T;
+/** Compiles only while the schema takes everything the action's type allows. `never`, which readReviewData()
+ *  cannot return, when the schema lacks a field of that type, an optional one too. */
+type Readable<Written extends ParsedReviewData> = Full<ParsedReviewData> extends Full<Written> ? Written : never;
 type ReviewData = Readable<WrittenReviewData>;
 
 export type ReviewDataResult =
