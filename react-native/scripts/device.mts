@@ -14,7 +14,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { parseArgs, isPlatform } from './lib.mts';
+import { parseArgs, isPlatform } from '../../packages/native-core/scripts/lib.mts';
+import { adbExecutable, readyDevices, ANIMATION_SCALES } from '../../packages/native-core/scripts/android.mts';
+import { iosSimulators, STATUS_BAR_OVERRIDE, type SimDevice } from '../../packages/native-core/scripts/simulators.mts';
 
 const args = parseArgs(process.argv.slice(2));
 const platform = args.platform;
@@ -32,28 +34,13 @@ const id = platform === 'ios' ? bootSimulator() : await prepareEmulator();
 process.stdout.write(`${id}\n`);
 
 function bootSimulator(): string {
-  interface SimDevice { udid: string; name: string; state: string; isAvailable?: boolean }
   const simctl = (...a: string[]): string => execFileSync('xcrun', ['simctl', ...a], { encoding: 'utf8' });
   const { devices } = JSON.parse(simctl('list', 'devices', 'available', '-j')) as {
     devices: Record<string, SimDevice[]>;
   };
 
-  // "com.apple.CoreSimulator.SimRuntime.iOS-18-2" -> [18, 2]; newest runtime first.
-  const version = (runtime: string): number[] =>
-    (runtime.match(/iOS-([\d-]+)$/)?.[1] ?? '0').split('-').map(Number);
-  const byNewest = (a: string, b: string): number => {
-    const [va, vb] = [version(a), version(b)];
-    for (let i = 0; i < Math.max(va.length, vb.length); i++) {
-      const d = (vb[i] ?? 0) - (va[i] ?? 0);
-      if (d) return d;
-    }
-    return 0;
-  };
-  const candidates = Object.keys(devices)
-    .filter((runtime) => /SimRuntime\.iOS-/.test(runtime))
-    .sort(byNewest)
-    .flatMap((runtime) => devices[runtime].map((d) => ({ ...d, runtime })))
-    .filter((d) => d.isAvailable !== false);
+  // Newest runtime first. Unlike ios/, any runtime will do: Expo Go needs no build for the SDK.
+  const candidates = iosSimulators(devices);
   const iphones = candidates.filter((d) => d.name.startsWith('iPhone'));
   const device = wanted
     ? candidates.find((d) => d.name === wanted)
@@ -82,25 +69,15 @@ function bootSimulator(): string {
   });
   if (!opened) log('Could not open Simulator.app or DeviceHub; Expo CLI will try again.');
 
-  simctl(
-    'status_bar', device.udid, 'override',
-    '--time', '9:41',
-    '--dataNetwork', 'wifi', '--wifiMode', 'active', '--wifiBars', '3',
-    '--cellularMode', 'active', '--cellularBars', '4',
-    '--batteryState', 'charged', '--batteryLevel', '100',
-  );
+  simctl('status_bar', device.udid, 'override', ...STATUS_BAR_OVERRIDE);
   log(`Using ${device.name} (${device.udid})`);
   return device.udid;
 }
 
 async function prepareEmulator(): Promise<string> {
-  const adb = (...a: string[]): string => execFileSync('adb', a, { encoding: 'utf8' }).trim();
-  const serials = adb('devices')
-    .split('\n')
-    .slice(1)
-    .map((line) => line.split('\t'))
-    .filter(([, state]) => state === 'device')
-    .map(([serial]) => serial);
+  const adbPath = adbExecutable();
+  const adb = (...a: string[]): string => execFileSync(adbPath, a, { encoding: 'utf8' }).trim();
+  const serials = readyDevices(adb('devices'));
   const serial = wanted || serials[0];
   if (!serial || !serials.includes(serial)) {
     log(wanted ? `No running Android device "${wanted}". Running: ${serials.join(', ') || 'none'}` : 'No running Android emulator.');
@@ -115,7 +92,7 @@ async function prepareEmulator(): Promise<string> {
   shell('svc power stayon true');
   shell('input keyevent KEYCODE_WAKEUP');
   shell('wm dismiss-keyguard');
-  for (const key of ['window_animation_scale', 'transition_animation_scale', 'animator_duration_scale']) {
+  for (const key of ANIMATION_SCALES) {
     shell(`settings put global ${key} 0`);
   }
 

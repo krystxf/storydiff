@@ -24,9 +24,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 import { spawn, execFileSync } from 'node:child_process';
-import { ensureDir, parseArgs, splitArgs, isPlatform, PLATFORM_LABEL, type ManifestEntry } from './lib.mts';
+import { ensureDir, parseArgs, splitArgs } from '../../packages/native-core/scripts/lib.mts';
+import {
+  checkManifest, clearOutputs, findStoryImport, parseThemes, progress, shellQuote as quote, stringArg,
+} from '../../packages/native-core/scripts/capture-common.mts';
+import { adbExecutable, androidSdk } from '../../packages/native-core/scripts/android.mts';
 
-const THEMES = new Set(['light', 'dark']);
 /** Print a "still running" line when the console has been quiet this long. */
 const HEARTBEAT_MS = 120_000;
 /** At most this many distinct error lines are echoed to the console (all are in the log). */
@@ -35,13 +38,12 @@ const MAX_ERROR_LINES = 25;
 const DEVICE_DIR = 'files/storydiff';
 
 const args = parseArgs(process.argv.slice(2));
-const str = (key: string): string => (typeof args[key] === 'string' ? (args[key] as string).trim() : '');
+const str = (key: string): string => stringArg(args, key);
 const outArg = str('out');
 const appDir = path.resolve(str('app-dir') || '.');
 const module = (str('module') || 'app').replace(/^:/, '');
 const variant = str('variant') || 'debug';
 const test = str('test');
-const themes = (str('themes') || 'light,dark').split(',').map((s) => s.trim()).filter(Boolean);
 const ignoreStoryNames = process.env.STORYDIFF_IGNORE_STORY_NAMES ?? 'All Variants';
 const platform = 'android';
 
@@ -53,8 +55,12 @@ function fail(message: string): never {
 if (!outArg) {
   fail('Usage: capture.mts --out <dir> [--app-dir .] [--module app] [--variant debug] [--test <class>] [--themes light,dark]');
 }
-const badTheme = themes.find((t) => !THEMES.has(t));
-if (badTheme || !themes.length) fail(`Unsupported themes "${themes.join(',')}": use light, dark or both.`);
+let themes: string[];
+try {
+  themes = parseThemes(str('themes'));
+} catch (e) {
+  fail((e as Error).message);
+}
 if (!/^[A-Za-z][\w-]*(:[A-Za-z][\w-]*)*$/.test(module)) fail(`module "${module}" isn't a Gradle project path like app or feature:catalog.`);
 if (!/^[a-z][A-Za-z0-9]*$/.test(variant)) fail(`variant "${variant}" isn't a build variant name like debug or freeDebug.`);
 let extraArgs: string[];
@@ -71,11 +77,7 @@ const gradleLog = path.join(outDir, 'gradle.log');
 const instrumentLog = path.join(outDir, 'instrument.log');
 const logcatFile = path.join(outDir, 'logcat.txt');
 // Drop the outputs of an earlier run into the same folder, so nothing stale gets validated or uploaded.
-for (const name of fs.readdirSync(outDir)) {
-  if (['manifest.json', 'gradle.log', 'instrument.log', 'logcat.txt'].includes(name) || name.endsWith('.png')) {
-    fs.rmSync(path.join(outDir, name), { recursive: true, force: true });
-  }
-}
+clearOutputs(outDir, ['manifest.json', 'gradle.log', 'instrument.log', 'logcat.txt']);
 
 // ---- Does this commit have stories? ----
 
@@ -83,27 +85,7 @@ const IMPORT_RE = /^[ \t]*import[ \t]+dev\.storydiff\b/m;
 /** Build output, caches and dependencies, never the app's own sources. */
 const SKIP_DIRS = new Set(['build', 'node_modules', 'Pods']);
 
-/** The first *.kt file under `dir` that imports from dev.storydiff, if any. */
-function findStoryImport(dir: string): string | null {
-  let entries: fs.Dirent[];
-  try {
-    entries = fs.readdirSync(dir, { withFileTypes: true });
-  } catch {
-    return null; // e.g. the app folder doesn't exist in this commit
-  }
-  for (const e of entries) {
-    const file = path.join(dir, e.name);
-    if (e.isFile() && e.name.endsWith('.kt') && IMPORT_RE.test(fs.readFileSync(file, 'utf8'))) return file;
-  }
-  for (const e of entries) {
-    if (!e.isDirectory() || e.name.startsWith('.') || SKIP_DIRS.has(e.name)) continue;
-    const found = findStoryImport(path.join(dir, e.name));
-    if (found) return found;
-  }
-  return null;
-}
-
-const storyFile = findStoryImport(appDir);
+const storyFile = findStoryImport(appDir, '.kt', IMPORT_RE, SKIP_DIRS);
 if (!storyFile) {
   console.log(`No Storydiff stories in this commit (no *.kt under ${path.relative(process.cwd(), appDir) || '.'} imports dev.storydiff); recording none.`);
   fs.writeFileSync(manifestPath, '[]');
@@ -114,20 +96,10 @@ if (!fs.existsSync(gradlew)) fail(`No Gradle wrapper (gradlew) in ${appDir} at t
 
 // ---- Helpers ----
 
-const startedAt = Date.now();
-const elapsed = (): string => {
-  const s = Math.round((Date.now() - startedAt) / 1000);
-  return `${Math.floor(s / 60)}m${String(s % 60).padStart(2, '0')}s`;
-};
-let lastSaid = Date.now();
-const say = (msg: string): void => {
-  console.log(`  [${elapsed()}] ${msg}`);
-  lastSaid = Date.now();
-};
-const quote = (a: string): string => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replaceAll("'", `'\\''`)}'`);
+const { say, quietFor } = progress();
 
-const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || '';
-const adbPath = sdk && fs.existsSync(path.join(sdk, 'platform-tools', 'adb')) ? path.join(sdk, 'platform-tools', 'adb') : 'adb';
+const sdk = androidSdk();
+const adbPath = adbExecutable();
 const adb = (...a: string[]): string => execFileSync(adbPath, a, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 const adbBuffer = (...a: string[]): Buffer => execFileSync(adbPath, a, { maxBuffer: 256 * 1024 * 1024 });
 
@@ -147,7 +119,7 @@ async function run(command: string, argv: string[], cwd: string, logFile: string
     });
   }
   const heartbeat = setInterval(() => {
-    if (Date.now() - lastSaid >= HEARTBEAT_MS) say(`still ${what}… (${lineCount} lines of output so far)`);
+    if (quietFor() >= HEARTBEAT_MS) say(`still ${what}… (${lineCount} lines of output so far)`);
   }, 10_000);
   const code = await new Promise<number>((resolve) => {
     child.once('error', (e) => {
@@ -331,50 +303,13 @@ if (instrumentCode !== 0 || !instrumentOk) {
   problems.push(`The instrumented test failed${instrumentCode !== 0 ? ` (adb exit code ${instrumentCode})` : ''}. See ${instrumentLog} and ${logcatFile}.`);
 }
 
-let manifest: ManifestEntry[] = [];
-let manifestRead = false;
-if (!fs.existsSync(manifestPath)) {
-  problems.push(`The test wrote no manifest.json. Check that ${test || `the ${module} module's instrumented tests`} include a test that calls StoryCapture.run().`);
-} else {
-  try {
-    manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as ManifestEntry[];
-    if (!Array.isArray(manifest)) throw new Error('not a JSON array');
-    manifestRead = true;
-  } catch (e) {
-    problems.push(`manifest.json is not a valid manifest: ${(e as Error).message}`);
-    manifest = [];
-  }
-}
-
-const keys = new Set<string>();
-const failed: ManifestEntry[] = [];
-for (const [i, m] of manifest.entries()) {
-  const where = `manifest.json[${i}]`;
-  const strings = (['id', 'title', 'name', 'theme'] as const).filter((k) => typeof m?.[k] !== 'string' || !m[k]);
-  if (strings.length) {
-    problems.push(`${where} has no ${strings.join(', ')}: ${JSON.stringify(m)}`);
-    continue;
-  }
-  if (!isPlatform(m.platform)) problems.push(`${where} (${m.id}) has platform ${JSON.stringify(m.platform)}, expected "${platform}".`);
-  const key = `${m.id}__${m.theme}`;
-  if (keys.has(key)) problems.push(`${where}: story id ${m.id} appears twice for ${m.theme}. Story names must be unique within a title.`);
-  keys.add(key);
-  if (m.file === null || m.file === undefined) {
-    failed.push(m);
-  } else if (typeof m.file !== 'string' || path.basename(m.file) !== m.file || !fs.existsSync(path.join(outDir, m.file))) {
-    problems.push(`${where} (${m.id}, ${m.theme}) points at a missing file: ${JSON.stringify(m.file)}`);
-  }
-}
-
-if (manifestRead) {
-  const captured = manifest.length - failed.length;
-  console.log(`Captured ${captured}/${manifest.length} ${PLATFORM_LABEL[platform]} screenshots (themes: ${themes.join(', ')}), ${failed.length} failed -> ${outDir}`);
-}
-for (const m of failed) console.error(`  ✗ ${m.title} › ${m.name} [${m.theme}]: ${m.error || 'no error message'}`);
-if (failed.length) problems.push(`${failed.length} stor${failed.length === 1 ? 'y' : 'ies'} failed to render.`);
-if (!manifest.length && !problems.length) {
-  console.warn(`The test found no stories, although ${path.relative(appDir, storyFile)} imports dev.storydiff. Add the collections to the StoryCatalog.`);
-}
+checkManifest({
+  outDir,
+  platform,
+  themes,
+  missingHint: `. Check that ${test || `the ${module} module's instrumented tests`} include a test that calls StoryCapture.run().`,
+  noStoriesWarning: `The test found no stories, although ${path.relative(appDir, storyFile)} imports dev.storydiff. Add the collections to the StoryCatalog.`,
+}, problems);
 
 if (problems.length) {
   for (const p of problems) console.error(`✗ ${p}`);

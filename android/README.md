@@ -193,6 +193,8 @@ An approval covers both themes. Deleting the comment, or editing the line out, r
 
 ## How screenshots are taken
 
+**Where the scripts live:** this folder's [`scripts/`](scripts) holds what is Android-specific: `device.mts`, `capture.mts` and `capture-pr.sh`. The diff, the PR comment and status, the image uploads and the head/base checkout (`diff.mts`, `evaluate.mts`, `publish-attachments.mts`, `status.mts`, `capture-head-and-base.sh`) are shared with the other native actions in [`packages/native-core`](../packages/native-core). The action runs a copy of both from `$RUNNER_TEMP` and installs only native-core's two runtime packages (pixelmatch and pngjs).
+
 1. `device.mts` waits for the emulator to boot and turns off animations.
 2. `capture.mts` checks whether the commit has stories, meaning some `*.kt` file under `working-directory` imports from `dev.storydiff`. If none does, it records no stories and builds nothing.
 3. Otherwise it runs, in `working-directory`, `./gradlew :app:assembleDebug :app:assembleDebugAndroidTest <gradle-args>`, installs both APKs, and starts the test:
@@ -205,7 +207,7 @@ An approval covers both themes. Deleting the comment, or editing the line out, r
 
    The Gradle and test output go to `gradle.log` and `instrument.log`, the device log to `logcat.txt`; the job log only shows a short summary.
 4. `StoryCapture.run()` renders each story in the test's activity with night mode forced on or off (so `isSystemInDarkTheme()` and `-night` resources follow it), font scale 1 and locale en-US, and the Compose clock paused, so animations sit at a fixed point in time. A padded or centered story is as tall as its content, captured in screen-sized tiles when it's taller than the screen. It writes `<id>__<theme>.png` per story and theme, plus `manifest.json`, to the app's internal storage, which `capture.mts` copies out with `adb exec-out run-as`.
-5. `capture-pr.sh` does this for the PR head, then runs `git checkout --force` to the base commit and does it again on the same emulator in the same job.
+5. `capture-pr.sh` does this for the PR head, then (through native-core's `capture-head-and-base.sh`) runs `git checkout --force` to the base commit and does it again on the same emulator in the same job.
 6. The report job compares every head screenshot with its base screenshot using [pixelmatch](https://github.com/mapbox/pixelmatch).
 
 ## Demo
@@ -219,7 +221,7 @@ To try an unreleased change to the libraries in an app, build it against a check
 - **Emulator:** the capture uses software rendering (`-gpu swiftshader_indirect`), so the same commit always renders the same pixels. Screenshots don't include the status or navigation bar.
 - **Variant:** `run-as` only works for debuggable builds; the default `debug` variant is.
 - **Failures:** a build error, a failing test, a missing `manifest.json` or a story that fails to render fails the capture job. Then the `storydiff-android-logs-<pr>-<sha>-android` artifact holds `gradle.log`, `instrument.log` and `logcat.txt`, for head and base.
-- **Running a capture locally:** with an emulator running (and `ANDROID_SERIAL` set if several devices are connected), run `npm ci` in `android/` of a clone of this repository, then:
+- **Running a capture locally:** with an emulator running (and `ANDROID_SERIAL` set if several devices are connected), run `npm ci --prefix packages/native-core` in a clone of this repository, then, from `android/`:
 
   ```sh
   node scripts/capture.mts --out /tmp/storydiff --app-dir path/to/app --module app --test com.example.StorydiffTest

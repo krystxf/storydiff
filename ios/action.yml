@@ -89,23 +89,31 @@ runs:
           *) echo "::notice::storydiff-ios only acts on pull_request and issue_comment events; nothing to do for $GITHUB_EVENT_NAME." ;;
         esac
 
-    # The action may live in the workspace (uses: ./), which the base capture checks out to another
-    # commit (where these scripts may differ or not exist yet). Run a copy from outside it.
+    # The action may live in the workspace (uses: ./ios), which the base capture checks out to
+    # another commit (where these scripts may differ or not exist yet). Run a copy from outside it,
+    # laid out like the repository: ios/scripts next to packages/native-core, the scripts every
+    # native action shares (and the only package to install).
     - name: Copy action scripts
       id: action
       shell: bash
       run: |
         dir="$RUNNER_TEMP/storydiff-ios-action"
+        core="$GITHUB_ACTION_PATH/../packages/native-core"
         rm -rf "$dir"
-        mkdir -p "$dir"
-        cp -R "$GITHUB_ACTION_PATH/scripts" "$GITHUB_ACTION_PATH/package.json" "$GITHUB_ACTION_PATH/package-lock.json" "$dir/"
+        mkdir -p "$dir/ios" "$dir/packages/native-core"
+        cp -R "$GITHUB_ACTION_PATH/scripts" "$dir/ios/"
+        cp -R "$core/scripts" "$core/package.json" "$core/package-lock.json" "$dir/packages/native-core/"
         echo "dir=$dir" >> "$GITHUB_OUTPUT"
+        echo "core=$dir/packages/native-core/scripts" >> "$GITHUB_OUTPUT"
+        # Which action the shared scripts work for: its status context, comment marker and folder.
+        echo "STORYDIFF_FLAVOR=ios" >> "$GITHUB_ENV"
 
+    # pixelmatch and pngjs only: the same two packages each action installed from its own lockfile before.
     - name: Install screenshot deps
       if: github.event_name == 'pull_request'
       shell: bash
       run: |
-        cd "${{ steps.action.outputs.dir }}"
+        cd "${{ steps.action.outputs.dir }}/packages/native-core"
         npm ci --omit=dev --no-audit --no-fund
 
     # ---- capture: head + base on one simulator ----
@@ -115,7 +123,7 @@ runs:
       env:
         STATUS_TOKEN: ${{ inputs.github-token }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      run: node "${{ steps.action.outputs.dir }}/scripts/status.mts" pending "Taking iOS screenshots…"
+      run: node "${{ steps.action.outputs.core }}/status.mts" pending "Taking iOS screenshots…"
 
     - name: Configure capture
       if: inputs.mode == 'capture' && github.event_name == 'pull_request'
@@ -145,7 +153,7 @@ runs:
     - name: Capture iOS screenshots
       if: inputs.mode == 'capture' && github.event_name == 'pull_request'
       shell: bash
-      run: bash "$STORYDIFF_ACTION_DIR/scripts/capture-pr.sh"
+      run: bash "$STORYDIFF_ACTION_DIR/ios/scripts/capture-pr.sh"
 
     # Only the screenshots and manifests; the xcodebuild log and result bundle stay behind.
     - name: Upload captures
@@ -187,9 +195,15 @@ runs:
       env:
         STATUS_TOKEN: ${{ inputs.github-token }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      run: node "${{ steps.action.outputs.dir }}/scripts/status.mts" error "iOS screenshots did not finish. Open the run for details."
+      run: node "${{ steps.action.outputs.core }}/status.mts" error "iOS screenshots did not finish. Open the run for details."
 
     # ---- report: diff head against base, comment, status ----
+    # A self-hosted runner keeps the workspace between runs; never mix in an earlier run's captures.
+    - name: Clear earlier captures
+      if: inputs.mode == 'report' && github.event_name == 'pull_request'
+      shell: bash
+      run: rm -rf .storydiff-ios/downloads .storydiff-ios/captures
+
     - name: Download captures
       if: inputs.mode == 'report' && github.event_name == 'pull_request'
       uses: actions/download-artifact@v4
@@ -206,10 +220,16 @@ runs:
         NODE_OPTIONS: --disable-warning=ExperimentalWarning
       run: |
         set -euo pipefail
+        shopt -s nullglob
+        dirs=(.storydiff-ios/downloads/storydiff-ios-captures-*)
+        if [ "${#dirs[@]}" -eq 0 ]; then
+          echo "::error::No storydiff-ios-captures-* artifact for this PR head; run the capture job (mode: capture) first, in the same workflow run."
+          exit 1
+        fi
         mkdir -p .storydiff-ios/captures
         # storydiff-ios-captures-<pr>-<sha>-<platform> -> .storydiff-ios/captures/<platform>
-        for dir in .storydiff-ios/downloads/storydiff-ios-captures-*; do mv "$dir" ".storydiff-ios/captures/${dir##*-}"; done
-        node "${{ steps.action.outputs.dir }}/scripts/diff.mts" --captures .storydiff-ios/captures --out .storydiff-ios/out
+        for dir in "${dirs[@]}"; do mv "$dir" ".storydiff-ios/captures/${dir##*-}"; done
+        node "${{ steps.action.outputs.core }}/diff.mts" --captures .storydiff-ios/captures --out .storydiff-ios/out
 
     - name: Upload screenshot attachments
       if: inputs.mode == 'report' && github.event_name == 'pull_request'
@@ -219,7 +239,7 @@ runs:
         STATUS_TOKEN: ${{ inputs.github-token }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
-      run: node "${{ steps.action.outputs.dir }}/scripts/publish-attachments.mts"
+      run: node "${{ steps.action.outputs.core }}/publish-attachments.mts"
 
     - name: Save report for approval checks
       if: inputs.mode == 'report' && github.event_name == 'pull_request'
@@ -238,7 +258,7 @@ runs:
         PR_NUMBER: ${{ github.event.pull_request.number }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         NODE_OPTIONS: --disable-warning=ExperimentalWarning
-      run: node "${{ steps.action.outputs.dir }}/scripts/evaluate.mts"
+      run: node "${{ steps.action.outputs.core }}/evaluate.mts"
 
     - name: Remove temporary upload comments
       if: always() && inputs.mode == 'report' && github.event_name == 'pull_request' # also after a failed or cancelled upload
@@ -246,7 +266,7 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.attachment-token }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
-      run: node "${{ steps.action.outputs.dir }}/scripts/publish-attachments.mts" --cleanup
+      run: node "${{ steps.action.outputs.core }}/publish-attachments.mts" --cleanup
 
     # Skipped once the report step has set the final status, so a cleanup error cannot overwrite it.
     - name: Mark check as failed
@@ -255,7 +275,7 @@ runs:
       env:
         STATUS_TOKEN: ${{ inputs.github-token }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      run: node "${{ steps.action.outputs.dir }}/scripts/status.mts" error "Storydiff did not finish. Open the run for details."
+      run: node "${{ steps.action.outputs.core }}/status.mts" error "Storydiff did not finish. Open the run for details."
 
     # ---- issue_comment: re-evaluate the approval gate (no new screenshots) ----
     - name: Re-evaluate approvals
@@ -275,7 +295,7 @@ runs:
           mkdir -p .storydiff-ios/out
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > .storydiff-ios/report.zip
           unzip -oq .storydiff-ios/report.zip -d .storydiff-ios/out
-          HEAD_SHA="$HEAD_SHA" node "${{ steps.action.outputs.dir }}/scripts/evaluate.mts"
+          HEAD_SHA="$HEAD_SHA" node "${{ steps.action.outputs.core }}/evaluate.mts"
         else
           echo "No retained report for PR ${PR_NUMBER} at ${HEAD_SHA}; rerun storydiff-ios to evaluate approvals."
         fi

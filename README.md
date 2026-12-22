@@ -84,7 +84,8 @@ base branch, diffs them, and posts/updates one comment. Visual **changes block**
 approved.
 
 Each run also uploads `storydiff-report.html` as a workflow artifact, linked from the report
-comment and the run summary. It is one self-contained file: a story list next to a compare
+comment and the run summary. It is one self-contained file (it loads only the font of its
+title, from Google Fonts, and works without it): a story list next to a compare
 view. The list is a tree like Storybook's (folder, component, story); click a heading to collapse
 or expand it (the choice is kept in your browser), and the folders in a story's title are buttons that
 scroll the list to them. Each story has one row, however many themes it was captured in; pick the
@@ -380,7 +381,8 @@ The repository is an npm workspace run with [Turborepo](https://turborepo.com):
 | Path | What |
 |---|---|
 | `/` (`action.yml`) | The web action. It runs the scripts of `packages/cli` from the checkout and installs only that package's dependencies. |
-| `ios/`, `android/`, `react-native/` | The other actions. Each installs from its own lockfile at run time, so they are not workspace members. |
+| `ios/`, `android/`, `react-native/` | The other actions: `action.yml`, the native libraries, and each platform's own `device.mts`, `capture.mts` and `capture-pr.sh` in `scripts/`. |
+| `packages/native-core` | The scripts the three native actions share: diff, the PR comment and status, image uploads, the head/base checkout and capture helpers. The actions install it from its own small lockfile at run time, so it is not a workspace member: `npm ci --prefix packages/native-core && npm test --prefix packages/native-core`. |
 | `apps/github-pages` | The website (Astro, Tailwind CSS), published to GitHub Pages. |
 | `packages/cli` | The `storydiff-cli` npm package and the web action's scripts (`src/`), its end-to-end tests (`test/`; `test/react` is a real React Storybook used as a fixture) and the report's live preview (`dev/`). |
 | `packages/ui` | The design shared by the report and the website: color tokens, film grain, shapes (plain CSS and JS). |
