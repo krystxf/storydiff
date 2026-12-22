@@ -519,6 +519,16 @@ describe('evaluate.ts against the API', () => {
     assert.equal(gh.statuses.length, 4);
   });
 
+  it('cuts a long reason to the 140 characters that GitHub accepts', async () => {
+    const before = `${'b'.repeat(200)}.png`;
+    const report = { ...reportOf([item({ images: { before, after: 'a.png', diff: 'd.png' } })]), imageUrls: {} };
+    await evaluate(report, {}, { ok: false });
+    assert.deepEqual(
+      gh.statuses.map((s) => s.description),
+      [`Missing attachment URL: ${before}`.slice(0, 140)],
+    );
+  });
+
   describe('a failure after the report is read does not leave a green status', () => {
     const approve = async () => {
       await evaluate(reportOf([item({})]));
