@@ -18,6 +18,9 @@
 // A review comment is the block, optionally with plain Markdown text before it; a block with HTML
 // anywhere before it is not read, because GitHub might not show it to the person who posts it.
 // Paste the review first: screenshots and other HTML go after it.
+//
+// An example of a block pasted unquoted in a yaml fence counts as its author's review: one that cannot be
+// read makes their stories wait until they review them anew, or edit or delete the comment.
 
 const VERDICTS = ['approved', 'rejected', 'comment'] as const;
 type Verdict = (typeof VERDICTS)[number];
@@ -134,7 +137,8 @@ function fencesOf(body: string): { fences: Fence[]; outside: string[] } {
   return { fences, outside };
 }
 
-const isMarked = (line: string): boolean => /^\s*storydiff-review\s*:/.test(line);
+/** With a version, as write() has it: a workflow can have a job named `storydiff-review:`. */
+const isMarked = (line: string): boolean => /^\s*storydiff-review\s*:\s*\d/.test(line);
 /** Not a fence of another language: a ```markdown fence can show a review block as an example. */
 const isYaml = (open: string): boolean => /^ {0,3}[`~]+\s*(?:ya?ml\b.*)?$/i.test(open);
 
