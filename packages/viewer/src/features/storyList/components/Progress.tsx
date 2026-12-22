@@ -1,5 +1,7 @@
-import { formatNumber, formatReviewEnd } from '../../../lib/format.ts';
+import { Button } from '@storydiff/ui/react';
+
 import { useViewer } from '../../../hooks/useViewer.ts';
+import { formatNumber, formatReviewEnd } from '../../../lib/format.ts';
 import {
   askApproveAll,
   askSubmit,
@@ -63,18 +65,12 @@ export const Progress = () => {
         {progress.note}
       </p>
       <div className="review-actions" id="review-actions" hidden={!isReview}>
-        <button
-          type="button"
-          className="text-button"
-          id="approve-all"
-          disabled={!progress.hasUndecided || progress.isOver}
-          onClick={askApproveAll}
-        >
+        <Button id="approve-all" disabled={!progress.hasUndecided || progress.isOver} onClick={askApproveAll}>
           Approve all
-        </button>
-        <button type="button" className="text-button submit-button" id="submit-review" disabled={progress.isOver} onClick={askSubmit}>
+        </Button>
+        <Button tone="primary" className="submit-button" id="submit-review" disabled={progress.isOver} onClick={askSubmit}>
           Submit review
-        </button>
+        </Button>
       </div>
     </div>
   );

@@ -267,7 +267,7 @@ covers all the themes it changed in: the theme menu is there to look at each of 
 - The report opens on the first story that needs a decision. After each decision the report moves on to the next undecided story. `N` goes to the next
   undecided story at any time.
 - In the list a story reads **Approved** or **Rejected**. The counts (`3 of 7 decided: 2 approved, 1
-rejected`) are of stories.
+  rejected`) are of stories.
 
 The command ends when every story is approved (exit code **0**, it prints `All N stories
 approved` and the list of approvals), or when you press **Submit review**. Submit works at any
@@ -588,9 +588,10 @@ pnpm 10 or later switches by itself to the version that `packageManager` in `pac
 | `actions/ios`, `actions/android`, `actions/react-native` | The other actions: `action.yml`, the native libraries, and each platform's own `device.ts`, `capture.ts` and `capture-pr.sh` in `scripts/` (whose `package.json` only marks them as ES modules).                                                                                                                                                                                                      |
 | `packages/native-core`                                   | The scripts the three native actions share: diff, the PR comment and status, image uploads, the head/base checkout and capture helpers. The actions install only its two runtime packages at run time: `pnpm --filter @storydiff/native-core test`.                                                                                                                                                   |
 | `apps/github-pages`                                      | The website (Astro, Tailwind CSS), published to GitHub Pages.                                                                                                                                                                                                                                                                                                                                         |
-| `packages/cli`                                           | The `storydiff-cli` npm package and the web action's scripts (`src/`; `src/native/` is the CLI's React Native flow, which runs `actions/react-native/scripts/capture.ts` and is built with a compiled copy of it in `dist/native`), its end-to-end tests (`__tests__/`; `__tests__/react` is a real React Storybook used as a fixture) and the built report viewer (`viewer/`, generated: see below). |
+| `packages/cli`                                           | The `storydiff-cli` npm package and the web action's scripts (`src/`; `src/native/` is the CLI's React Native flow, which runs `actions/react-native/scripts/capture.ts` and is built with a compiled copy of it in `dist/native`), its end-to-end tests (`__tests__/`; `__tests__/react` is a real React Storybook used as a fixture) and the built report viewer (`viewer-dist/`, kept out of git). |
 | `packages/viewer`                                        | The report viewer: a React and TypeScript app, built into one script and one stylesheet that every HTML report inlines.                                                                                                                                                                                                                                                                               |
-| `packages/ui`                                            | The design shared by the report and the website: color tokens, film grain, shapes (plain CSS and TypeScript).                                                                                                                                                                                                                                                                                         |
+| `packages/ui`                                            | The design shared by the report and the website: color tokens, film grain, shapes, and the React components (`@storydiff/ui/react`).                                                                                                                                                                                                                                                                  |
+| `apps/storybook`                                         | A Storybook of those components.                                                                                                                                                                                                                                                                                                                                                                      |
 
 ```sh
 pnpm install && (cd packages/cli && pnpm exec playwright install chromium)
@@ -598,27 +599,31 @@ pnpm check          # type check, test and build everything, cached by Turborepo
 pnpm test           # the viewer's unit tests, then end-to-end: a fixture Storybook through capture, diff, the reports and the CLI
 pnpm test:react     # the same scripts on a real React Storybook (packages/cli/__tests__/react)
 STORYDIFF_RN_APP=<expo app> pnpm --filter storydiff-cli run test:native   # opt-in: the React Native flow on an iOS simulator (macOS)
-pnpm report:dev     # the report viewer with hot reload, on the sample report (pnpm --filter @storydiff/github-pages run demo)
+pnpm report:dev     # the report viewer with hot reload, on the sample report (pnpm exec turbo run demo)
 pnpm site:dev       # the website at http://localhost:4321/storydiff/
+pnpm storybook      # the shared components (packages/ui/react) in a Storybook, at http://localhost:6006
 ```
 
-Prettier formats the repository with one configuration, in
-[`packages/prettier-config`](packages/prettier-config): `pnpm format` writes, `pnpm format:check`
-reports. The commit that first formatted everything is listed in `.git-blame-ignore-revs`; run
-`git config blame.ignoreRevsFile .git-blame-ignore-revs` once so that `git blame` skips it (GitHub
-does by itself).
+oxfmt formats the repository and sorts the imports, with the options in
+[`.oxfmtrc.json`](.oxfmtrc.json): `pnpm format` writes, `pnpm format:check` reports.
+oxlint checks it (`pnpm lint`, and `pnpm lint:fix`), with the rules in
+[`.oxlintrc.json`](.oxlintrc.json): every finding fails the CI. The
+pre-commit hook runs both on the staged files. The commits that only formatted are listed in
+`.git-blame-ignore-revs`; run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once so that
+`git blame` skips them (GitHub does by itself).
 
 The TypeScript compiler options the packages share are in
 [`packages/typescript-config`](packages/typescript-config): each `tsconfig.json` extends one of its
 files and keeps only what is its own. The website extends Astro's preset instead.
 
 The report viewer is a React app in [`packages/viewer`](packages/viewer). Vite builds it into one
-script and one stylesheet in [`packages/cli/viewer/`](packages/cli/viewer), and
+script and one stylesheet in [`packages/cli/viewer-dist/`](packages/cli/viewer-dist), and
 `packages/cli/src/html-report.ts` inlines them, with the report's data, into one HTML file. The
-built viewer is committed, because the web action runs the CLI from source without a build step:
-after changing `packages/viewer`, run `pnpm --filter @storydiff/viewer run build` and commit
-`packages/cli/viewer` too (the `viewer bundle` check fails otherwise). See
-[`packages/viewer/README.md`](packages/viewer/README.md) for the dev loop, also on a review.
+built viewer is not in git: `pnpm test`, `pnpm check` and the site's build make it first, and
+`pnpm --filter @storydiff/viewer run build` makes it alone, for running the scripts by hand. The npm
+package is published with a fresh build of it. The web action runs the CLI from source, so it builds
+the viewer on the runner. See [`packages/viewer/README.md`](packages/viewer/README.md) for the dev
+loop, also on a review.
 
 The tests in [`packages/cli/__tests__/`](packages/cli/__tests__) build a small fixture Storybook of
 solid-color components, so the expected screenshots and pixel counts are exact on every OS.

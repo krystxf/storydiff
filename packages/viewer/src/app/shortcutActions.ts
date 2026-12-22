@@ -1,5 +1,6 @@
 // What each shortcut of the registry (lib/shortcuts.ts) does. The local ones are handled where they
 // apply (the tree, the stage, the divider) and are not here.
+
 import { NARROW_QUERY } from '../hooks/useMediaQuery.ts';
 import type { ShortcutId } from '../lib/shortcuts.ts';
 import {

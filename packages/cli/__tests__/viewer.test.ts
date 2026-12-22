@@ -3,13 +3,16 @@
 //
 //   pnpm --filter storydiff-cli test
 //   (needs Chromium: cd packages/cli && pnpm exec playwright install chromium)
+
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
+
 import { chromium, type Browser, type Page } from 'playwright';
+
 import type { ReportData } from '../src/report-data.ts';
 import { PAGE_WIDTH, PR_ENV, SCALE, captureAndDiff, ok, script, tempDir } from './helpers.ts';
 

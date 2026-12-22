@@ -1,15 +1,17 @@
 // Where the stories are compared: one pane (1 up, Swipe, Overlay, a single story) or two (2 up), each
 // with the story's layers on a canvas. The view (zoom, position, the swipe's split) is the viewport's
 // (stores/viewport.ts); the classes it and this component set on the stage drive app/styles.css.
+
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { getSingleWhich, hasSnapshots, type Item, type Which } from '../../../lib/model.ts';
+
 import { useViewer } from '../../../hooks/useViewer.ts';
+import { getSingleWhich, hasSnapshots, type Item, type Which } from '../../../lib/model.ts';
 import { getCurrent, getModel, isDiffShown, isLive, type Mode, type ViewerState } from '../../../stores/viewer.ts';
 import { viewport } from '../../../stores/viewport.ts';
+import { A11yBoxes } from '../../a11y/components/A11yBoxes.tsx';
 import { listenToGestures } from '../utils/gestures.ts';
 import { listenToLiveKeyboard, syncLiveKeyboard } from '../utils/liveKeyboard.ts';
 import { getCanvasSize, getLiveUrl, getSrcdoc } from '../utils/snapshot.ts';
-import { A11yBoxes } from '../../a11y/components/A11yBoxes.tsx';
 import { DiffLayers } from './DiffLayers.tsx';
 import { StageEmpty } from './StageEmpty.tsx';
 import { StagePane } from './StagePane.tsx';
@@ -129,7 +131,7 @@ export const Stage = () => {
     stage.classList.remove('stacked');
     viewport.setStage(stage, { isSide: mode === '2up' });
     viewport.setCanvas(getCanvasSize(item, { scale: getModel().scale, isRendered }));
-  }, [panesKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [panesKey]); // oxlint-disable-line react/exhaustive-deps
 
   // NOTE: a frame that goes takes its focus along, and no event says so.
   useEffect(syncLiveKeyboard, [panesKey]);
@@ -143,7 +145,7 @@ export const Stage = () => {
     const handleEnd = (): void => stage.classList.remove('swap');
     stage.addEventListener('animationend', handleEnd, { once: true });
     return () => stage.removeEventListener('animationend', handleEnd);
-  }, [view.openCount]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [view.openCount]); // oxlint-disable-line react/exhaustive-deps
 
   useLayoutEffect(() => {
     stageRef.current?.classList.toggle('flashing', view.isFlashOn);
@@ -170,7 +172,7 @@ export const Stage = () => {
       className="stage"
       id="stage"
       ref={stageRef}
-      // eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex -- a tab stop, so that the arrow keys scroll the zoomed screenshot.
+      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a tab stop, so that the arrow keys scroll the zoomed screenshot.
       tabIndex={0}
       role="region"
       aria-label="Screenshot. Drag to move, pinch or Ctrl-scroll to zoom, arrow keys to scroll when zoomed in."

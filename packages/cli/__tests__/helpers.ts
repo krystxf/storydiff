@@ -5,6 +5,7 @@
 // writes where another one does: each makes its own temporary directory (tempDir), builds its own
 // fixture there, and lets the CLI pick free ports. The one shared output, dist/, is rebuilt under
 // a lock (withBuildLock).
+
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -13,6 +14,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { after } from 'node:test';
+
 import { chromium, type Browser, type Page } from 'playwright';
 
 /** packages/cli */

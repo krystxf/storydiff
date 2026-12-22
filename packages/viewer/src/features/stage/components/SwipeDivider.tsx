@@ -1,5 +1,6 @@
+import { Shape } from '@storydiff/ui/react';
 import type { KeyboardEvent } from 'react';
-import { Shape } from '../../../components/Shape.tsx';
+
 import { consumeKey } from '../../../lib/keyEvents.ts';
 import { viewport } from '../../../stores/viewport.ts';
 
@@ -17,7 +18,7 @@ const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
 export const SwipeDivider = () => (
   <div
     className="divider"
-    // eslint-disable-next-line jsx-a11y-x/role-has-required-aria-props -- aria-valuenow is set by the viewport (stores/viewport.ts).
+    // oxlint-disable-next-line jsx-a11y/role-has-required-aria-props -- aria-valuenow is set by the viewport (stores/viewport.ts).
     role="slider"
     tabIndex={0}
     aria-label="Where before ends and after begins"

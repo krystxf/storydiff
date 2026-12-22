@@ -2,7 +2,9 @@
 // the screenshot in its pixels, and no DOM to find them in. The boxes sit on the canvas over the
 // screenshot, in the canvas's CSS pixels (screenshot pixels over the report's scale), so they move
 // and zoom with it.
+
 import type { A11yNode } from '@storydiff/report-data';
+
 import type { Item } from '../../../lib/model.ts';
 
 export type Box = { node: A11yNode; left: number; top: number; width: number; height: number };

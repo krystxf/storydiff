@@ -3,12 +3,14 @@
 // The review in a browser is review.test.ts and review-server.test.ts.
 //
 //   npm test
+
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
+
 import {
   approvalsPath,
   checkPort,
@@ -212,7 +214,7 @@ describe('formatResult', () => {
       ),
     };
     const text = formatResult(result);
-    // eslint-disable-next-line no-control-regex -- none may be left.
+    // oxlint-disable-next-line no-control-regex -- none may be left.
     assert.doesNotMatch(text, /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/, JSON.stringify(text));
     assert.equal(
       text,

@@ -1,7 +1,8 @@
+import { Shape, Wordmark } from '@storydiff/ui/react';
 import { useEffect } from 'react';
-import { Shape } from '../../../components/Shape.tsx';
-import { formatReviewEnd } from '../../../lib/format.ts';
+
 import { useViewer } from '../../../hooks/useViewer.ts';
+import { formatReviewEnd } from '../../../lib/format.ts';
 import { getModel, getProgress, type ViewerState } from '../../../stores/viewer.ts';
 
 const selectEnd = (state: ViewerState): string => {
@@ -29,7 +30,7 @@ export const ReviewEnd = () => {
     <main className="review-end" id="review-end">
       <div className="review-end-card">
         <Shape />
-        <h1>storydiff</h1>
+        <Wordmark />
         <p className="review-end-result" id="review-end-result">
           {result}
         </p>

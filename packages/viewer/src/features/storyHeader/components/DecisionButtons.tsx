@@ -1,8 +1,9 @@
-import { CheckIcon, CrossIcon } from '../../../components/Icons.tsx';
+import { Button, CheckIcon, CrossIcon, Kbd } from '@storydiff/ui/react';
+
 import { Tip } from '../../../components/Tip.tsx';
+import { useViewer } from '../../../hooks/useViewer.ts';
 import { formatThemeList } from '../../../lib/format.ts';
 import { getToReview } from '../../../lib/model.ts';
-import { useViewer } from '../../../hooks/useViewer.ts';
 import {
   askReject,
   getCurrent,
@@ -53,9 +54,8 @@ export const DecisionButtons = () => {
   return (
     <>
       <Tip tip={formatViewedTip(decision)} shortcut="viewed" note={decision.isReview ? decision.themesNote : 'Saved in this browser only'}>
-        <button
-          type="button"
-          className="text-button viewed-button"
+        <Button
+          className="viewed-button"
           id="viewed"
           aria-pressed={decision.isOn}
           hidden={decision.isHidden}
@@ -64,29 +64,27 @@ export const DecisionButtons = () => {
         >
           <CheckIcon />
           <span>{formatViewedLabel(decision)}</span>
-          <kbd aria-hidden="true">V</kbd>
-        </button>
+          <Kbd aria-hidden="true">V</Kbd>
+        </Button>
       </Tip>
       {decision.isReview && decision.isOn && !decision.isHidden ? (
-        <button
-          type="button"
-          className="text-button viewed-button withdraw-button"
+        <Button
+          className="viewed-button withdraw-button"
           id="withdraw-approval"
           aria-label="Withdraw approval"
           disabled={decision.isOver}
           onClick={handleWithdraw}
         >
           Withdraw
-        </button>
+        </Button>
       ) : null}
       <Tip
         tip={decision.isRejected ? 'Edit the reason or withdraw the rejection' : 'Reject this story'}
         shortcut="reject"
         note={decision.themesNote}
       >
-        <button
-          type="button"
-          className="text-button viewed-button reject-button"
+        <Button
+          className="viewed-button reject-button"
           id="reject-story"
           aria-pressed={decision.isRejected}
           hidden={!decision.isReview || decision.isHidden}
@@ -95,8 +93,8 @@ export const DecisionButtons = () => {
         >
           <CrossIcon />
           <span>{decision.isRejected ? 'Rejected' : 'Reject'}</span>
-          <kbd aria-hidden="true">R</kbd>
-        </button>
+          <Kbd aria-hidden="true">R</Kbd>
+        </Button>
       </Tip>
     </>
   );

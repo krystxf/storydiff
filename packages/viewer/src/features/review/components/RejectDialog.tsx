@@ -1,11 +1,14 @@
 // The reject dialog: a reason (optional), then the story is rejected in all its themes and the next one
 // opens. A rejected story opens it again, to edit the reason or withdraw the rejection.
+
+import { Button, Dialog, Kbd } from '@storydiff/ui/react';
 import { useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react';
-import { Dialog } from '../../../components/ui/Dialog.tsx';
+
+import { useViewer } from '../../../hooks/useViewer.ts';
 import { capitalize, formatThemeList, formatTitle } from '../../../lib/format.ts';
 import { IS_MAC } from '../../../lib/keyEvents.ts';
 import { getToReview, type Item } from '../../../lib/model.ts';
-import { useViewer } from '../../../hooks/useViewer.ts';
+import { getTreeFallback } from '../../../lib/treeFocus.ts';
 import {
   closeReject,
   getModel,
@@ -84,18 +87,18 @@ const RejectForm = ({ item, reason }: FormProps) => {
         onKeyDown={handleReasonKeyDown}
       />
       <div className="reject-buttons">
-        <button type="button" className="text-button" id="reject-withdraw" hidden={reason == null} onClick={withdrawReject}>
+        <Button id="reject-withdraw" hidden={reason == null} onClick={withdrawReject}>
           Withdraw rejection
-        </button>
+        </Button>
         <span className="reject-spacer" />
         <Dialog.Close asChild>
-          <button type="button" className="text-button" id="reject-cancel">
-            Cancel <kbd>esc</kbd>
-          </button>
+          <Button id="reject-cancel">
+            Cancel <Kbd>esc</Kbd>
+          </Button>
         </Dialog.Close>
-        <button type="submit" className="text-button reject-submit" id="reject-submit">
-          Reject <kbd>{IS_MAC ? '⌘↵' : 'Ctrl↵'}</kbd>
-        </button>
+        <Button type="submit" tone="primary" className="reject-submit" id="reject-submit">
+          Reject <Kbd>{IS_MAC ? '⌘↵' : 'Ctrl↵'}</Kbd>
+        </Button>
       </div>
     </form>
   );
@@ -104,7 +107,7 @@ const RejectForm = ({ item, reason }: FormProps) => {
 export const RejectDialog = () => {
   const { item, reason } = useViewer(selectRejecting);
 
-  // NOTE: the reason takes the focus; closing goes back to what opened the dialog (components/ui/Dialog.tsx).
+  // NOTE: the reason takes the focus; closing goes back to what opened the dialog (packages/ui/react/Dialog.tsx).
   const handleOpen = (event: Event): void => {
     event.preventDefault();
     document.getElementById('reject-reason')?.focus();
@@ -118,6 +121,7 @@ export const RejectDialog = () => {
         aria-labelledby="reject-title"
         aria-describedby="reject-story-name"
         onOpenAutoFocus={handleOpen}
+        getFallbackFocus={getTreeFallback}
       >
         {item ? <RejectForm key={item.key} item={item} reason={reason} /> : null}
       </Dialog.Content>

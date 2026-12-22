@@ -1,4 +1,5 @@
-import { WarningIcon } from '../../../components/Icons.tsx';
+import { Button, WarningIcon } from '@storydiff/ui/react';
+
 import { useViewer } from '../../../hooks/useViewer.ts';
 import type { ViewerState } from '../../../stores/viewer.ts';
 
@@ -12,9 +13,7 @@ export const SaveFailure = () => {
     <div className="notice" id="save-failure" role="alert">
       <WarningIcon />
       <p>{`${failure.what}. ${failure.error}`}</p>
-      <button type="button" className="text-button" onClick={failure.retry}>
-        Try again
-      </button>
+      <Button onClick={failure.retry}>Try again</Button>
     </div>
   );
 };

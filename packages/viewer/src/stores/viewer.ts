@@ -7,8 +7,9 @@
 // story changes again. When the CLI opened the report (`storydiff --review`), "viewed" is
 // "approved": the CLI's server keeps the decisions (features/review/api/reviewClient.ts), a story
 // is decided as a whole in all its themes, and `review` holds the state of that conversation.
+
 import { createStore } from '../lib/createStore.ts';
-import { getStored, getStoredKey, getStoredSet, setStored, updateStoredSet } from '../lib/storage.ts';
+import { formatFact, formatStoryName } from '../lib/format.ts';
 import {
   STATUSES,
   createModel,
@@ -26,7 +27,7 @@ import {
   type Model,
   type ReportData,
 } from '../lib/model.ts';
-import { formatFact, formatStoryName } from '../lib/format.ts';
+import { getStored, getStoredKey, getStoredSet, setStored, updateStoredSet } from '../lib/storage.ts';
 import { clearA11yFocus } from './a11yFocus.ts';
 import { viewport } from './viewport.ts';
 
@@ -47,7 +48,7 @@ const isCompareMode = (value: string): value is CompareMode => MODES.some((m) =>
 const isFilter = (value: string): value is Filter => value === 'all' || value === 'a11y' || (STATUSES as readonly string[]).includes(value);
 
 /** A decision that could not be saved: what did not happen, why, and how to try it again. */
-export type SaveFailure = { what: string; error: string; retry: () => void };
+type SaveFailure = { what: string; error: string; retry: () => void };
 
 export type ReviewView = {
   /** The reasons of the rejected captures, by look. */

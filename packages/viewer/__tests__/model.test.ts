@@ -1,6 +1,8 @@
 // The report's data as the viewer reads it.
+
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+
 import { createModel, getFolders, getStoryId, getToReview, getVariants, getWorst, type Item, type ReportData } from '../src/lib/model.ts';
 
 const capture = (name: string, theme: string, status: Item['status'], extra: Partial<Item> = {}): Item => ({

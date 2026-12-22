@@ -1,13 +1,15 @@
 // Local review for `storydiff --review`: where approvals are saved, and the small HTTP server that
 // shows the report and takes the approvals. The servers listen on 127.0.0.1 only and nothing is sent
 // anywhere; the page itself loads one stylesheet and font from Google Fonts (the wordmark).
+
+import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+
 import { isRunning } from './lib.ts';
 import { LIVE_HEAD } from './live-frame.ts';
 import type { CaptureError, ReviewState } from './report-data.ts';
@@ -258,7 +260,7 @@ export function decideStories(
  * the bidirectional overrides and isolates (U+202A-202E, U+2066-2069), which reorder what is shown, become
  * one space. Otherwise a story named "x\n\nAll 5 stories approved" would print a block that never happened.
  */
-// eslint-disable-next-line no-control-regex -- matching control characters is the point.
+// oxlint-disable-next-line no-control-regex -- matching control characters is the point.
 const UNSAFE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]+/g;
 const printable = (text: string): string => text.replace(UNSAFE, ' ');
 

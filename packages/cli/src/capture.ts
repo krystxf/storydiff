@@ -3,11 +3,14 @@
 //   node capture.ts --static <storybook-static> --out <dir> [--themes light,dark] [--concurrency 4] [--no-a11y]
 //
 // Writes <out>/<storyId>__<theme>.png and <out>/manifest.json.
+
 import fs from 'node:fs';
-import path from 'node:path';
 import type { AddressInfo } from 'node:net';
-import { chromium } from 'playwright';
+import path from 'node:path';
+
 import { AxeBuilder } from '@axe-core/playwright';
+import { chromium } from 'playwright';
+
 import {
   listStories,
   ensureDir,
@@ -232,7 +235,7 @@ async function snapshotStory({ portals, area }: StoryArea): Promise<Snapshot> {
     }
     const style = to.getAttribute('style');
     if (style && /url\(/i.test(style)) {
-      jobs.push(inlineUrls(style, document.baseURI).then((s) => void to.setAttribute('style', s)));
+      jobs.push(inlineUrls(style, document.baseURI).then((s) => to.setAttribute('style', s)));
     }
   });
   for (const el of drop) el.remove();

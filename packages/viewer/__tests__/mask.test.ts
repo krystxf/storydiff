@@ -1,7 +1,9 @@
 // The diff mask: the changed pixels read from pixelmatch's diff image, in chunks with the same result
 // as in one go, and kept for the latest stories only (a mask is as large as the screenshot).
+
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it, mock } from 'node:test';
+
 import { getMask, paintChangedRows } from '../src/features/stage/utils/mask.ts';
 import type { Item } from '../src/lib/model.ts';
 

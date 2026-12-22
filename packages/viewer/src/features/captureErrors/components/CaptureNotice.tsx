@@ -1,4 +1,5 @@
-import { WarningIcon } from '../../../components/Icons.tsx';
+import { Button, WarningIcon } from '@storydiff/ui/react';
+
 import { formatStoryCount } from '../../../lib/format.ts';
 import { getModel, showList } from '../../../stores/viewer.ts';
 
@@ -25,9 +26,9 @@ export const CaptureNotice = () => {
     <section className="notice" id="capture-notice" aria-label="Stories that could not be captured">
       <WarningIcon />
       <p>{meta.review ? `${text} The review cannot pass until ${isOne ? 'it is' : 'they are'}.` : text}</p>
-      <button type="button" className="text-button" id="show-capture-errors" onClick={handleShow}>
+      <Button id="show-capture-errors" onClick={handleShow}>
         Show
-      </button>
+      </Button>
     </section>
   );
 };

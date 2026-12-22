@@ -1,9 +1,11 @@
 // Preparing and putting back the iPhone simulator (src/native/simulator.ts), with a fake
 // `xcrun simctl`: no simulator needed.
+
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
+
 import { devicePreparer, type Device } from '../src/native/simulator.ts';
 import { tempDir } from './helpers.ts';
 

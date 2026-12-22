@@ -8,9 +8,11 @@
 //       GITHUB_SERVER_URL, GITHUB_RUN_ID            (link the status to the running job)
 //       GITHUB_API_URL                              (GitHub Enterprise Server; set by Actions)
 // No dependencies, so it can run before the action's npm install.
+
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+
 import { currentFlavor } from './platforms.ts';
 import { STUCK_SCREEN_FILE } from './same-screen.ts';
 

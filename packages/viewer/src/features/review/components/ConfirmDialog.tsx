@@ -1,6 +1,9 @@
 // A question before something that cannot be taken back in one press. "No" has the focus, and Esc is no.
+
+import { Button, Dialog, Kbd } from '@storydiff/ui/react';
 import { useRef } from 'react';
-import { Dialog } from '../../../components/ui/Dialog.tsx';
+
+import { getTreeFallback } from '../../../lib/treeFocus.ts';
 
 type Props = {
   /** The ids in it start with this: <id>-dialog, -title, -text, -keep and -yes. */
@@ -38,6 +41,7 @@ export const ConfirmDialog = ({ id, isOpen, title, text, yes, no, onYes, onNo, r
         aria-describedby={`${id}-text`}
         onOpenAutoFocus={handleOpen}
         getReturnFocus={getReturnFocus}
+        getFallbackFocus={getTreeFallback}
       >
         <form id={`${id}-form`} onSubmit={(event) => event.preventDefault()}>
           <Dialog.Title asChild>
@@ -51,13 +55,13 @@ export const ConfirmDialog = ({ id, isOpen, title, text, yes, no, onYes, onNo, r
           <div className="reject-buttons">
             <span className="reject-spacer" />
             <Dialog.Close asChild>
-              <button type="button" className="text-button" id={`${id}-keep`} ref={keepRef}>
-                {no} <kbd>esc</kbd>
-              </button>
+              <Button id={`${id}-keep`} ref={keepRef}>
+                {no} <Kbd>esc</Kbd>
+              </Button>
             </Dialog.Close>
-            <button type="button" className="text-button reject-submit" id={`${id}-yes`} onClick={onYes}>
+            <Button tone="primary" className="reject-submit" id={`${id}-yes`} onClick={onYes}>
               {yes}
-            </button>
+            </Button>
           </div>
         </form>
       </Dialog.Content>

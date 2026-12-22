@@ -2,11 +2,13 @@
 // themes are a switch in the toolbar). It is a WAI-ARIA tree: one line takes the Tab stop, the arrow
 // keys move between lines and open or close sections, Home and End go to the ends, and moving onto a
 // story opens it (as J and K do anywhere on the page).
+
 import { useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
-import { consumeKey } from '../../../lib/keyEvents.ts';
-import { formatNumber, formatStoryName } from '../../../lib/format.ts';
-import { getFolders, getStoryId, type Item } from '../../../lib/model.ts';
+
 import { useViewer } from '../../../hooks/useViewer.ts';
+import { formatNumber, formatStoryName } from '../../../lib/format.ts';
+import { consumeKey } from '../../../lib/keyEvents.ts';
+import { getFolders, getStoryId, type Item } from '../../../lib/model.ts';
 import {
   collapseGroup,
   expandGroup,
@@ -61,8 +63,8 @@ export const StoryTree = () => {
   const tree = useViewer(selectTree);
 
   const state = tree as unknown as ViewerState;
-  const rows = useMemo(() => getShown(state), [tree.filter, tree.query, tree.key, tree.theme]); // eslint-disable-line react-hooks/exhaustive-deps
-  const lines = useMemo(() => getTreeLines(rows, (path) => isCollapsed(state, path)), [rows, tree.collapsed, tree.query]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = useMemo(() => getShown(state), [tree.filter, tree.query, tree.key, tree.theme]); // oxlint-disable-line react/exhaustive-deps
+  const lines = useMemo(() => getTreeLines(rows, (path) => isCollapsed(state, path)), [rows, tree.collapsed, tree.query]); // oxlint-disable-line react/exhaustive-deps
   const positions = useMemo(() => getSiblingPositions(lines), [lines]);
   const ids = lines.map(getLineId);
   const open = tree.key ? getModel().byKey.get(tree.key) : undefined;
@@ -142,7 +144,7 @@ export const StoryTree = () => {
     <nav className="list" id="list" aria-label="Story tree" ref={listRef}>
       <CaptureErrorList />
       {lines.length > 0 ? (
-        // eslint-disable-next-line jsx-a11y-x/interactive-supports-focus -- a tree takes focus through its items (roving tabindex), not itself.
+        // oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- a tree takes focus through its items (roving tabindex), not itself.
         <div role="tree" aria-label="Stories" onKeyDown={handleKeyDown} onFocus={handleFocus}>
           {lines.map((line, n) => {
             const place = { lineId: ids[n], isTabbable: ids[n] === tabbableId, level: line.depth + 1, ...positions[n] };

@@ -9,10 +9,12 @@
 //      STORYDIFF_LIVE_HEAD, STORYDIFF_LIVE_BASE (URLs of the served Storybook builds; base may be empty)
 //      STORYDIFF_REVIEW_TOKEN (set by `storydiff --review`: the page then approves through the
 //      CLI's local server, and the looks to approve are listed in review.json next to the report)
+
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
+
 import { parseArgs, type Report, type Snapshot } from './lib.ts';
 import type { ReportData, ReportDataItem, Shot, SnapshotRef } from './report-data.ts';
 import { reportPage } from './report-page.ts';

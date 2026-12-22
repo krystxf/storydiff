@@ -1,6 +1,8 @@
 // The shortcut registry drives the key handler, the tooltips, the command menu's hints and the sheet.
+
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+
 import { SHORTCUTS, getShortcutHint, getShortcutKeys, getShortcutSheet, matchShortcut, type ShortcutId } from '../src/lib/shortcuts.ts';
 
 const press = (key: string, mods: { metaKey?: boolean; ctrlKey?: boolean; altKey?: boolean } = {}) => ({

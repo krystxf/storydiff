@@ -2,8 +2,8 @@
   "name": "@storydiff/viewer",
   "version": "0.0.0",
   "private": true,
-  "type": "module",
   "description": "The Storydiff report viewer: a React app built into one script and one stylesheet, which packages/cli inlines into every HTML report.",
+  "type": "module",
   "scripts": {
     "build": "vite build",
     "dev": "node --disable-warning=ExperimentalWarning scripts/dev.ts",
@@ -23,11 +23,9 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
-    "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "tailwind-merge": "^3.7.3",
     "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",
     "vite": "^8.4.5"

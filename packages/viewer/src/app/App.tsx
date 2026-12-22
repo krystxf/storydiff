@@ -1,9 +1,11 @@
 // The viewer: the story list, and the open story (its head, the toolbar, the stage, the accessibility
 // panel and the foot), with the command menu, the dialogs and the shortcuts sheet over them. When a
 // review ends, all of it gives way to the end screen.
+
+import { cn, TooltipProvider } from '@storydiff/ui/react';
 import { useEffect, type MouseEvent } from 'react';
+
 import { Hint } from '../components/Hint.tsx';
-import { TooltipProvider } from '../components/ui/Tooltip.tsx';
 import { A11yPanel } from '../features/a11y/components/A11yPanel.tsx';
 import { CaptureNotice } from '../features/captureErrors/components/CaptureNotice.tsx';
 import { CommandMenu } from '../features/commandMenu/components/CommandMenu.tsx';
@@ -21,7 +23,6 @@ import { StoryHeader } from '../features/storyHeader/components/StoryHeader.tsx'
 import { Sidebar } from '../features/storyList/components/Sidebar.tsx';
 import { Toolbar } from '../features/toolbar/components/Toolbar.tsx';
 import { useViewer } from '../hooks/useViewer.ts';
-import { cn } from '../lib/utils.ts';
 import { followLink, getCurrent, setListOpen, syncFromStorage, type ViewerState } from '../stores/viewer.ts';
 import { useShortcuts } from './useShortcuts.ts';
 
@@ -74,7 +75,7 @@ export const App = () => {
     <TooltipProvider>
       <div className={cn('app', app.isSidebarHidden && 'focused', app.isListOpen && 'list-open')} id="app">
         <Sidebar />
-        {/* eslint-disable-next-line jsx-a11y-x/click-events-have-key-events, jsx-a11y-x/no-noninteractive-element-interactions -- a click beside the open story list closes it, as Escape does from the keyboard. */}
+        {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- a click beside the open story list closes it, as Escape does from the keyboard. */}
         <main
           className={cn('detail', (!app.hasStory || !app.hasFoot) && 'no-foot', app.isA11yOpen && 'with-a11y')}
           id="detail"

@@ -5,6 +5,7 @@
 // next touches through to the stage. And a snapshot is a picture of a story: its links and forms go
 // nowhere (the sandbox lets a frame navigate itself, to any page).
 // NOTE: imperative DOM listeners on another document, added once its frame has loaded.
+
 import { viewport } from '../../../stores/viewport.ts';
 
 /** Whether an element of the story matches a selector. (Its elements are of another window, so instanceof

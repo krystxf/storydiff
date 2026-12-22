@@ -8,11 +8,14 @@
 //
 //   pnpm --filter storydiff-cli test
 //   (needs Chromium: cd packages/cli && pnpm exec playwright install chromium)
+
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
+
 import type { Browser, Page } from 'playwright';
+
 import { terminalApp } from '../src/review.ts';
 import { ok, reviewSession, tempDir } from './helpers.ts';
 

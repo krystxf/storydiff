@@ -1,3 +1,5 @@
+import { Kbd } from '@storydiff/ui/react';
+
 import { useViewer } from '../../../hooks/useViewer.ts';
 import type { ViewerState } from '../../../stores/viewer.ts';
 import { takeKeyboardBack } from '../utils/liveKeyboard.ts';
@@ -11,7 +13,7 @@ export const KeyboardNotice = () => {
   if (!isInStory) return null;
   return (
     <button type="button" className="keyboard-notice" id="keyboard-notice" onClick={handleClick}>
-      The story has the keyboard. Click here for the shortcuts <kbd>esc</kbd>
+      The story has the keyboard. Click here for the shortcuts <Kbd>esc</Kbd>
     </button>
   );
 };

@@ -1,5 +1,6 @@
-import { useSyncExternalStore, type MouseEvent } from 'react';
 import type { A11yNode, A11yRule as Rule } from '@storydiff/report-data';
+import { useSyncExternalStore, type MouseEvent } from 'react';
+
 import { a11yFocusStore, setA11yHovered, togglePinned } from '../../../stores/a11yFocus.ts';
 import { formatTarget } from '../utils/outlines.ts';
 
@@ -60,6 +61,7 @@ export const A11yRule = ({ rule, isNew }: Props) => {
         </a>
       </div>
       {rule.nodes.map((node, n) => (
+        // oxlint-disable-next-line react/no-array-index-key -- the elements of a report never change.
         <A11yNodeDetails key={n} node={node} />
       ))}
     </section>
