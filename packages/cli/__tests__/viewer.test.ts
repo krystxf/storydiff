@@ -1348,6 +1348,18 @@ describe('HTML report viewer', () => {
         assert.equal(await page.locator('.row[data-story="card--default"]').getAttribute('aria-current'), 'true');
       });
 
+      it('opens a report with no link in the theme last looked at', async () => {
+        await open('');
+        assert.equal(await page.locator('#themes').getAttribute('data-value'), 'dark'); // the first theme
+        await page.keyboard.press('t');
+        assert.equal(await page.locator('#themes').getAttribute('data-value'), 'light');
+        await page.goto('about:blank');
+        await page.goto(`file://${file}`);
+        assert.equal(await text('#story-title'), 'UI / Button › Primary');
+        assert.equal(await page.locator('#themes').getAttribute('data-value'), 'light');
+        assert.equal(await page.evaluate(() => localStorage.getItem('storydiff-theme')), 'light');
+      });
+
       it('switches the theme from the select and with T, keeping the story and its row', async () => {
         await open('#switch--on__dark');
         assert.equal(await page.locator('#theme-field').isVisible(), true);

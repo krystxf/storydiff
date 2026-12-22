@@ -192,7 +192,9 @@ export const initViewer = (data: ReportData, hash: string): void => {
     review: isReview ? { rejected: {}, changedSince: new Set(), ended: null, error: '' } : null,
   });
   const link = readLink(hash);
-  const start = link.item ?? model.browsable[0];
+  // NOTE: with no link, the first story, in the theme the reader last looked at when it has one.
+  const first = model.browsable[0];
+  const start = link.item ?? (first && getVariants(model, first).find((v) => v.theme === get().theme)) ?? first;
   if (start?.status === 'changed' && link.mode) set({ mode: link.mode });
   // NOTE: the old Differences view.
   if (link.isOldDiff) set({ isDiffOn: true });
