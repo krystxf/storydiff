@@ -1,4 +1,4 @@
-// Dependency-free, so evaluate.mts and status.mts can use it on the approval path without
+// Dependency-free, so evaluate.ts and status.ts can use it on the approval path without
 // installing packages.
 //
 // A *platform* is the device family a screenshot comes from (ios, android). A *flavor* is one of

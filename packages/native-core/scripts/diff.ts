@@ -1,9 +1,9 @@
 // Compare base vs head captures per platform and emit before/after/diff images + report.json.
 //
-//   node diff.mts --captures <dir> --out <dir>
+//   node diff.ts --captures <dir> --out <dir>
 //
 // <captures> holds one folder per platform of the flavor (ios, android or both), each with head/
-// and base/ from the platform's capture.mts (screenshots and manifest.json). Every platform is
+// and base/ from the platform's capture.ts (screenshots and manifest.json). Every platform is
 // compared only with its own base.
 //
 // Env: STORYDIFF_FLAVOR (ios, android or react-native; required)
@@ -15,7 +15,7 @@ import { PNG } from 'pngjs';
 import {
   readJson, ensureDir, readPng, writePng, pad, safe, parseArgs, currentFlavor,
   type ManifestEntry, type ReportItem, type Report, type DiffStatus,
-} from './lib.mts';
+} from './lib.ts';
 
 const args = parseArgs(process.argv.slice(2));
 const capturesDir = args.captures as string | undefined;
@@ -24,7 +24,7 @@ const minPixels = parseInt(process.env.MIN_DIFF_PIXELS ?? '20', 10);
 const threshold = parseFloat(process.env.PIXELMATCH_THRESHOLD ?? '0.03');
 
 if (!capturesDir || !outDir) {
-  console.error('Usage: diff.mts --captures <dir> --out <dir>');
+  console.error('Usage: diff.ts --captures <dir> --out <dir>');
   process.exit(1);
 }
 ensureDir(outDir);

@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import { PNG } from 'pngjs';
 
-import type { Platform } from './platforms.mts';
+import type { Platform } from './platforms.ts';
 
-export * from './platforms.mts';
+export * from './platforms.ts';
 
 export interface Story {
   id: string;
@@ -13,7 +13,7 @@ export interface Story {
 
 /**
  * One line of the manifest.json next to the screenshots: written by the XCTest (ios), by
- * StoryCapture's instrumented test (android) or by react-native's capture.mts.
+ * StoryCapture's instrumented test (android) or by react-native's capture.ts.
  */
 export interface ManifestEntry extends Story {
   platform: Platform;

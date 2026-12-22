@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
-import type { ManifestEntry, Platform } from '../scripts/lib.mts';
+import type { ManifestEntry, Platform } from '../scripts/lib.ts';
 
 export const SCRIPTS = fileURLToPath(new URL('../scripts/', import.meta.url));
 

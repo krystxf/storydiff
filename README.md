@@ -381,7 +381,7 @@ The repository is an npm workspace run with [Turborepo](https://turborepo.com):
 | Path | What |
 |---|---|
 | `/` (`action.yml`) | The web action. It runs the scripts of `packages/cli` from the checkout and installs only that package's dependencies. |
-| `ios/`, `android/`, `react-native/` | The other actions: `action.yml`, the native libraries, and each platform's own `device.mts`, `capture.mts` and `capture-pr.sh` in `scripts/`. |
+| `ios/`, `android/`, `react-native/` | The other actions: `action.yml`, the native libraries, and each platform's own `device.ts`, `capture.ts` and `capture-pr.sh` in `scripts/` (whose `package.json` only marks them as ES modules). |
 | `packages/native-core` | The scripts the three native actions share: diff, the PR comment and status, image uploads, the head/base checkout and capture helpers. The actions install it from its own small lockfile at run time, so it is not a workspace member: `npm ci --prefix packages/native-core && npm test --prefix packages/native-core`. |
 | `apps/github-pages` | The website (Astro, Tailwind CSS), published to GitHub Pages. |
 | `packages/cli` | The `storydiff-cli` npm package and the web action's scripts (`src/`), its end-to-end tests (`test/`; `test/react` is a real React Storybook used as a fixture) and the report's live preview (`dev/`). |

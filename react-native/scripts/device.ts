@@ -1,7 +1,7 @@
 // Prepare a device for stable screenshots and print its id (simulator UDID / adb serial) on stdout.
 //
-//   node device.mts --platform ios [--device "iPhone 16"]
-//   node device.mts --platform android [--device emulator-5554] [--app-dir apps/native]
+//   node device.ts --platform ios [--device "iPhone 16"]
+//   node device.ts --platform android [--device emulator-5554] [--app-dir apps/native]
 //
 // iOS: boots the named simulator (default: a booted iPhone, else the first iPhone on the newest
 //      runtime) and opens Simulator.app so Expo CLI does not wait for it.
@@ -14,9 +14,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { parseArgs, isPlatform } from '../../packages/native-core/scripts/lib.mts';
-import { adbExecutable, readyDevices, ANIMATION_SCALES } from '../../packages/native-core/scripts/android.mts';
-import { iosSimulators, STATUS_BAR_OVERRIDE, type SimDevice } from '../../packages/native-core/scripts/simulators.mts';
+import { parseArgs, isPlatform } from '../../packages/native-core/scripts/lib.ts';
+import { adbExecutable, readyDevices, ANIMATION_SCALES } from '../../packages/native-core/scripts/android.ts';
+import { iosSimulators, STATUS_BAR_OVERRIDE, type SimDevice } from '../../packages/native-core/scripts/simulators.ts';
 
 const args = parseArgs(process.argv.slice(2));
 const platform = args.platform;
@@ -26,7 +26,7 @@ const appDir = String(args['app-dir'] ?? '.');
 const log = (msg: string): void => console.error(msg);
 
 if (!isPlatform(platform)) {
-  log('Usage: device.mts --platform ios|android [--device <name|serial>]');
+  log('Usage: device.ts --platform ios|android [--device <name|serial>]');
   process.exit(1);
 }
 

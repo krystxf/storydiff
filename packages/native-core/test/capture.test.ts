@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { checkManifest, clearOutputs, findStoryImport, parseThemes, shellQuote, stringArg } from '../scripts/capture-common.mts';
-import { SCRIPTS, png, tempDir, writeCapture } from './helpers.mts';
+import { checkManifest, clearOutputs, findStoryImport, parseThemes, shellQuote, stringArg } from '../scripts/capture-common.ts';
+import { SCRIPTS, png, tempDir, writeCapture } from './helpers.ts';
 
 test('parseThemes: light and dark only, default both', () => {
   assert.deepEqual(parseThemes(undefined), ['light', 'dark']);

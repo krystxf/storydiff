@@ -87,6 +87,8 @@ runs:
     # another commit (where these scripts may differ or not exist yet). Run a copy from outside it,
     # laid out like the repository: react-native/scripts next to packages/native-core, the scripts every
     # native action shares (and the only package to install).
+    # scripts/package.json and native-core's package.json both say "type": "module", so Node loads
+    # every copied .ts file as an ES module (no syntax detection), npm ci or not.
     - name: Copy action scripts
       id: action
       shell: bash
@@ -118,7 +120,7 @@ runs:
       env:
         STATUS_TOKEN: ${{ inputs.github-token }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      run: node "${{ steps.action.outputs.core }}/status.mts" pending "Taking ${{ steps.action.outputs.label }} screenshots…"
+      run: node "${{ steps.action.outputs.core }}/status.ts" pending "Taking ${{ steps.action.outputs.label }} screenshots…"
 
     # Exported for capture-pr.sh, which the Android step runs inside the emulator action.
     - name: Configure capture
@@ -197,7 +199,7 @@ runs:
       env:
         STATUS_TOKEN: ${{ inputs.github-token }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      run: node "${{ steps.action.outputs.core }}/status.mts" error "${{ steps.action.outputs.label }} screenshots did not finish. Open the run for details."
+      run: node "${{ steps.action.outputs.core }}/status.ts" error "${{ steps.action.outputs.label }} screenshots did not finish. Open the run for details."
 
     # ---- report: diff every platform against its own base, comment, status ----
     # A self-hosted runner keeps the workspace between runs; never mix in an earlier run's captures.
@@ -231,7 +233,7 @@ runs:
         mkdir -p .storydiff-rn/captures
         # storydiff-rn-captures-<pr>-<sha>-<platform> -> .storydiff-rn/captures/<platform>
         for dir in "${dirs[@]}"; do mv "$dir" ".storydiff-rn/captures/${dir##*-}"; done
-        node "${{ steps.action.outputs.core }}/diff.mts" --captures .storydiff-rn/captures --out .storydiff-rn/out
+        node "${{ steps.action.outputs.core }}/diff.ts" --captures .storydiff-rn/captures --out .storydiff-rn/out
 
     - name: Upload screenshot attachments
       if: inputs.mode == 'report' && github.event_name == 'pull_request'
@@ -241,7 +243,7 @@ runs:
         STATUS_TOKEN: ${{ inputs.github-token }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
-      run: node "${{ steps.action.outputs.core }}/publish-attachments.mts"
+      run: node "${{ steps.action.outputs.core }}/publish-attachments.ts"
 
     - name: Save report for approval checks
       if: inputs.mode == 'report' && github.event_name == 'pull_request'
@@ -260,7 +262,7 @@ runs:
         PR_NUMBER: ${{ github.event.pull_request.number }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         NODE_OPTIONS: --disable-warning=ExperimentalWarning
-      run: node "${{ steps.action.outputs.core }}/evaluate.mts"
+      run: node "${{ steps.action.outputs.core }}/evaluate.ts"
 
     - name: Remove temporary upload comments
       if: always() && inputs.mode == 'report' && github.event_name == 'pull_request' # also after a failed or cancelled upload
@@ -268,7 +270,7 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.attachment-token }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
-      run: node "${{ steps.action.outputs.core }}/publish-attachments.mts" --cleanup
+      run: node "${{ steps.action.outputs.core }}/publish-attachments.ts" --cleanup
 
     # Skipped once the report step has set the final status, so a cleanup error cannot overwrite it.
     - name: Mark check as failed
@@ -277,7 +279,7 @@ runs:
       env:
         STATUS_TOKEN: ${{ inputs.github-token }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      run: node "${{ steps.action.outputs.core }}/status.mts" error "Storydiff did not finish. Open the run for details."
+      run: node "${{ steps.action.outputs.core }}/status.ts" error "Storydiff did not finish. Open the run for details."
 
     # ---- issue_comment: re-evaluate the approval gate (no re-screenshot) ----
     - name: Re-evaluate approvals
@@ -297,7 +299,7 @@ runs:
           mkdir -p .storydiff-rn/out
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > .storydiff-rn/report.zip
           unzip -oq .storydiff-rn/report.zip -d .storydiff-rn/out
-          HEAD_SHA="$HEAD_SHA" node "${{ steps.action.outputs.core }}/evaluate.mts"
+          HEAD_SHA="$HEAD_SHA" node "${{ steps.action.outputs.core }}/evaluate.ts"
         else
           echo "No retained report for PR ${PR_NUMBER} at ${HEAD_SHA}; rerun storydiff-rn to evaluate approvals."
         fi
