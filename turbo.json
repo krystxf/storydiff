@@ -61,6 +61,7 @@
         "__tests__/fixture/**",
         "tsconfig*.json",
         "package.json",
+        "$TURBO_ROOT$/.release-please-manifest.json",
         "$TURBO_ROOT$/scripts/test.mjs",
         "$TURBO_ROOT$/packages/typescript-config/*.json",
         "$TURBO_ROOT$/packages/ui/shapes.ts",
