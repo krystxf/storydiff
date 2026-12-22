@@ -54,6 +54,9 @@ export const Icon: StoryObj<typeof IconButton> = {
 };
 export const IconDisabled: StoryObj<typeof IconButton> = { ...Icon, args: { 'aria-label': 'Next story', disabled: true } };
 
+/** At its limit: off, but it keeps the focus. */
+export const IconAriaDisabled: StoryObj<typeof IconButton> = { ...Icon, args: { 'aria-label': 'Next story', 'aria-disabled': true } };
+
 /** The website's size, on a link. */
 export const PrimaryLink: StoryObj<typeof ButtonLink> = {
   args: { tone: 'primary', href: '#set-it-up', children: 'Set it up' },

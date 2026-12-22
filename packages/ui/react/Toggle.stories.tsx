@@ -16,6 +16,9 @@ type Story = StoryObj<typeof meta>;
 export const Off: Story = {};
 export const On: Story = { args: { defaultPressed: true } };
 export const Disabled: Story = { args: { disabled: true } };
+export const OnDisabled: Story = { args: { defaultPressed: true, disabled: true } };
+/** Off, but it still gets the pointer, for a tooltip that says why. */
+export const AriaDisabled: Story = { args: { 'aria-disabled': true } };
 export const OnWithAnotherIcon: Story = {
   args: { defaultPressed: true, 'aria-label': 'Show the changed pixels', children: <DiffIcon /> },
 };
