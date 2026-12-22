@@ -7,8 +7,8 @@
 @import "@storydiff/ui/wordmark.css";
 @import "@storydiff/ui/tailwind.css";
 /* NOTE: Tailwind does not look for classes outside this app by itself. List here the files of every
-   component the site imports from @storydiff/ui/react: without its file the build passes, and its
-   styles are silently missing. (All of the folder would add the dialogs' and menus' CSS, 6 KB.) */
+   component the site imports from @storydiff/ui/react: the build fails when one is missing
+   (scripts/checkSources.ts). (All of the folder would add the dialogs' and menus' CSS, 6 KB.) */
 @source "../../../../packages/ui/react/{Button,Kbd,Shape,Wordmark}.tsx";
 
 @layer base {

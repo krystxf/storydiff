@@ -7,6 +7,7 @@ import type { AstroIntegration } from 'astro';
 import { defineConfig } from 'astro/config';
 import { findBrokenLinks } from './scripts/checkLinks.ts';
 import { findLoadedScripts, listScriptFiles } from './scripts/checkScripts.ts';
+import { findMissingSources } from './scripts/checkSources.ts';
 
 /** Fails the build when a page links to a page, file or #hash of the site that does not exist. */
 const linkCheck = (): AstroIntegration => {
@@ -46,6 +47,21 @@ const demoCheck = (): AstroIntegration => ({
   },
 });
 
+/** Fails the build when the site uses a shared component whose file no @source of global.css names. */
+const sourceCheck = (): AstroIntegration => ({
+  name: 'storydiff:source-check',
+  hooks: {
+    'astro:build:start': () => {
+      const missing = findMissingSources(
+        fileURLToPath(new URL('src', import.meta.url)),
+        fileURLToPath(new URL('src/styles/global.css', import.meta.url)),
+      );
+      if (missing.length > 0)
+        throw new Error(`Add to the @source list of src/styles/global.css, or the site has no styles for them: ${missing.join(', ')}`);
+    },
+  },
+});
+
 /**
  * Keeps JavaScript out of the site. React only renders HTML here, at build time, but its integration
  * still writes the 220 KB script that would run it in the browser, which no page loads: it is removed.
@@ -74,7 +90,7 @@ export default defineConfig({
   trailingSlash: 'always',
   // sitemap-index.xml and sitemap-0.xml, listing every page. The sample report under /demo/ is a
   // static file, not a page, so it is not listed.
-  integrations: [demoCheck(), react(), sitemap(), noScripts(), linkCheck()],
+  integrations: [demoCheck(), sourceCheck(), react(), sitemap(), noScripts(), linkCheck()],
   // Tailwind v4 runs as a Vite plugin; its theme is the shared design, in src/styles/global.css.
   vite: { plugins: [tailwindcss()] },
 });
