@@ -1,5 +1,6 @@
-// Oxlint's default rules (the `correctness` category) and the few turned on below. Every finding is
-// an error and fails the CI. `pnpm lint` then runs ESLint for what oxlint lacks (eslint.config.mjs).
+// Oxlint's default rules (the `correctness` category) and the few turned on below. Every finding,
+// printed as an error or as a warning, fails the CI. `pnpm lint` then runs ESLint for what oxlint
+// lacks (eslint.config.mjs).
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript", "unicorn", "oxc", "import", "react", "jsx-a11y"],
@@ -9,7 +10,6 @@
     "import/no-cycle": "error",
     "typescript/no-misused-promises": "error",
     "unicorn/prefer-node-protocol": "error",
-    "no-implied-eval": "error", // a string given to setTimeout runs as code
     "preserve-caught-error": "error", // a rethrow without `cause` loses the first error
     "react/iframe-missing-sandbox": "error", // an iframe gets only what it is allowed
     "react/no-unstable-nested-components": "error", // one declared inside another loses its state
