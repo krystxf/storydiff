@@ -13,12 +13,14 @@
 // written (or last edited) after that time. A story that looks different starts over, and so does
 // one that changes back.
 //
+// A report that report-check.ts cannot read sets the status to error, whatever it was before.
+//
 //   node evaluate.ts                  comment and set the status
 //   node evaluate.ts --record-looks   add each changed story's look to the report (no token needed)
 //
 // Env: GITHUB_TOKEN, GITHUB_REPOSITORY, PR_NUMBER            (required)
 //      HEAD_SHA (commit the status attaches to; falls back to COMMIT_SHA)
-//      GITHUB_SERVER_URL, GITHUB_API_URL, GITHUB_GRAPHQL_URL, REPORT, DRY_RUN=1
+//      GITHUB_SERVER_URL, GITHUB_API_URL, GITHUB_GRAPHQL_URL, GITHUB_RUN_ID, REPORT, DRY_RUN=1
 //      STORYDIFF_DEFAULT_TOKEN=true: GITHUB_TOKEN is the workflow's own token (github-actions[bot])
 //      STORYDIFF_FORK=1: the pull request comes from a fork (the comment warns about it)
 
@@ -28,6 +30,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import type { Report, ReportItem } from './lib.ts';
+import { parseReport } from './report-check.ts';
 
 /**
  * A story of the report, with what a changed one looks like (--record-looks): a hash of its key
@@ -488,14 +491,13 @@ function addLooks(report: Report, dir: string): number {
 
 async function main(): Promise<void> {
   const reportPath = process.env.REPORT || '.storydiff/out/report.json';
-  const report: Report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
   if (process.argv.includes('--record-looks')) {
+    const report = parseReport(fs.readFileSync(reportPath, 'utf8'));
     const added = addLooks(report, path.dirname(reportPath));
     fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
     console.log(`recorded the look of ${added} changed stor${added === 1 ? 'y' : 'ies'} in ${reportPath}`);
     return;
   }
-  addLooks(report, path.dirname(reportPath)); // a report from before --record-looks, with its screenshots
 
   const token = process.env.GITHUB_TOKEN;
   const repo = process.env.GITHUB_REPOSITORY;
@@ -635,7 +637,7 @@ async function main(): Promise<void> {
     return firstUrl;
   }
 
-  async function setStatus(state: 'success' | 'failure', description: string, target_url?: string): Promise<void> {
+  async function setStatus(state: 'success' | 'failure' | 'error', description: string, target_url?: string): Promise<void> {
     if (!headSha) {
       console.log('no HEAD_SHA; skipping commit status');
       return;
@@ -652,6 +654,20 @@ async function main(): Promise<void> {
   // DRY_RUN avoids the network; APPROVALS lets a local dry-run simulate approval comments, which
   // then approve whatever the stories look like.
   const isDryRun = Boolean(process.env.DRY_RUN);
+
+  /** The report. One that cannot be read sets the status to error, with the reason, and stops the run. */
+  async function readReport(): Promise<Report> {
+    try {
+      return parseReport(fs.readFileSync(reportPath, 'utf8'));
+    } catch (err) {
+      const runId = process.env.GITHUB_RUN_ID;
+      if (!isDryRun) await setStatus('error', (err as Error).message, runId && `${server}/${repo}/actions/runs/${runId}`);
+      throw err;
+    }
+  }
+
+  const report = await readReport();
+  addLooks(report, path.dirname(reportPath)); // a report from before --record-looks, with its screenshots
   const comments = isDryRun ? [] : await fetchComments();
   const me = isDryRun ? '' : await whoAmI();
   const own = reportComments(comments, me);

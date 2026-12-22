@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, beforeEach, describe, it } from 'node:test';
 
+import { BROKEN_REPORTS } from '../../native-core/__tests__/reports.ts';
 import {
   approvalCheck,
   approvalTargets,
@@ -364,8 +365,8 @@ describe('evaluate.ts: the pure half', () => {
 
 describe('evaluate.ts against the API', () => {
   const reportFile = path.join(tmp, 'report.json');
-  const evaluate = async (report: Report, env: Record<string, string> = {}, opts = { ok: true }) => {
-    fs.writeFileSync(reportFile, JSON.stringify(report));
+  const evaluate = async (report: Report | string, env: Record<string, string> = {}, opts = { ok: true }) => {
+    fs.writeFileSync(reportFile, typeof report === 'string' ? report : JSON.stringify(report));
     const res = await run(
       'evaluate.ts',
       {
@@ -405,6 +406,27 @@ describe('evaluate.ts against the API', () => {
     assert.equal(gh.bodiesBy().length, 1, 'the same comment, updated');
     assert.match(gh.bodiesBy()[0], /✅ All 1 visual change approved\./);
     assert.equal(gh.statuses.at(-1)!.state, 'success');
+  });
+
+  describe('a report it cannot read: the status is an error, whatever is approved', () => {
+    for (const { name, json, message } of BROKEN_REPORTS) {
+      it(name, async () => {
+        gh.comment('maintainer', 'approve changes UI/Button');
+        const res = await evaluate(json, { GITHUB_RUN_ID: '9', GITHUB_SERVER_URL: 'https://ghe.example' }, { ok: false });
+        assert.equal(res.code, 1);
+        assert.ok(res.stderr.includes(`Error: report.json: ${message}`), res.stderr);
+        assert.deepEqual(gh.statuses, [
+          {
+            sha: 'abcdef1234',
+            state: 'error',
+            context: 'storydiff',
+            description: `report.json: ${message}`,
+            target_url: 'https://ghe.example/o/r/actions/runs/9',
+          },
+        ]);
+        assert.deepEqual(gh.bodiesBy(), [], 'no report comment');
+      });
+    }
   });
 
   it('leaves a report comment that has not changed as it is', async () => {

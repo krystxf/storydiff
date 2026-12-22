@@ -475,6 +475,8 @@ approve changes UI/Button › Default
 - **The report must come from the same workflow file:** an approval comment is checked against the
   report that a `pull_request` run of that file made for the pull request's latest commit. Keep both
   triggers in one file. When there is no such report, run the workflow again.
+- **When the report cannot be read,** for example because another version of the action made it, the
+  `storydiff` status is `error` and names the field. Run the workflow again for this commit.
 - **What the workflow's `concurrency` group cannot prevent:** GitHub keeps one waiting run per group,
   and a new one replaces it. None of these cases approves a change by itself:
   - An approval comment of an owner, member or collaborator, written just after a push while the run
