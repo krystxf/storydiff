@@ -11,11 +11,21 @@ const formatAttributes = (attributes: Readonly<Record<string, string>> | undefin
     .map(([name, value]) => ` ${name}="${escapeAttribute(value)}"`)
     .join('');
 
-const srcdocs = new WeakMap<SnapshotRef, string>();
+/** The pages of the snapshots on the stage, made once rather than on every render (each is a copy of all the
+ *  story's CSS and HTML). Only the latest few are kept: the open story's two, and a live story's copies. */
+const KEPT_SRCDOCS = 4;
+const srcdocs = new Map<SnapshotRef, string>();
+const keepSrcdoc = (snapshot: SnapshotRef, page: string): string => {
+  srcdocs.delete(snapshot);
+  srcdocs.set(snapshot, page);
+  [...srcdocs.keys()].slice(0, -KEPT_SRCDOCS).forEach((key) => srcdocs.delete(key));
+  return page;
+};
+
 /** The page a snapshot is shown as: its HTML and the CSS blocks it uses, with no script in it. */
 export const getSrcdoc = (snapshot: SnapshotRef, styles: Model['styles']): string => {
   const known = srcdocs.get(snapshot);
-  if (known != null) return known;
+  if (known != null) return keepSrcdoc(snapshot, known);
   const css = snapshot.css.map((id) => (styles[id] ?? '').replace(/<\/style/gi, '<\\/style')).join('\n');
   // NOTE: the screenshot is of the story's root alone, so the body's own margin and padding (Storybook's
   // "padded" layout) stay out. No scrollbars: the frame is sized to the whole story. Only the root element
@@ -23,8 +33,7 @@ export const getSrcdoc = (snapshot: SnapshotRef, styles: Model['styles']): strin
   const page =
     `<!doctype html><html${formatAttributes(snapshot.htmlAttrs)}><head><meta charset="utf-8"><style>${css}</style>` +
     `<style>html,body{margin:0!important;padding:0!important}html{overflow:hidden!important}body{overflow:visible!important}</style></head><body${formatAttributes(snapshot.bodyAttrs)}>${snapshot.html}</body></html>`;
-  srcdocs.set(snapshot, page);
-  return page;
+  return keepSrcdoc(snapshot, page);
 };
 
 const measuredSizes = new WeakMap<SnapshotRef, Size>();
