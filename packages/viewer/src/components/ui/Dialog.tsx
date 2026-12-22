@@ -3,7 +3,7 @@
 // trapped inside while it is open and goes back where it was, at once, when it closes.
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { useEffect, useRef, type ComponentProps } from 'react';
-import { cn } from '../../lib/utils.ts';
+import { cn } from '@storydiff/ui/react';
 
 type ContentProps = Omit<ComponentProps<typeof DialogPrimitive.Content>, 'onCloseAutoFocus'> & {
   /** Where the focus goes when the dialog closes; by default, what had it when the dialog opened. Null leaves it. */

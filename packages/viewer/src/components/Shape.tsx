@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
+import { cn } from '@storydiff/ui/react';
 import type { DiffStatus } from '../lib/model.ts';
-import { cn } from '../lib/utils.ts';
 
 type Props = {
   /** The result whose shape and tone it takes; without one, the shape its context sets. */

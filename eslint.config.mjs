@@ -208,15 +208,15 @@ export default defineConfig(
     },
   },
 
-  // ---- browser code: the report viewer and the fixture Storybook ----
+  // ---- browser code: the report viewer, the shared components and the fixture Storybook ----
   {
-    files: ['packages/viewer/src/**', 'packages/cli/__tests__/react/src/**'],
+    files: ['packages/viewer/src/**', 'packages/ui/react/**', 'packages/cli/__tests__/react/src/**'],
     languageOptions: { globals: globals.browser },
   },
 
-  // ---- React: the report viewer (packages/viewer) and the fixture Storybook ----
+  // ---- React: the report viewer (packages/viewer), the shared components (packages/ui/react) and the fixture Storybook ----
   {
-    files: ['packages/viewer/**/*.{ts,tsx}', 'packages/cli/__tests__/react/**/*.{ts,tsx}'],
+    files: ['packages/viewer/**/*.{ts,tsx}', 'packages/ui/react/**/*.{ts,tsx}', 'packages/cli/__tests__/react/**/*.{ts,tsx}'],
     extends: [eslintReact.configs['recommended-typescript'], reactHooks.configs.flat.recommended],
     rules: {
       // Each hooks rule once: from eslint-plugin-react-hooks (the React team's), not again here.
@@ -229,14 +229,14 @@ export default defineConfig(
   {
     // playbook: html-accessibility/accessibility and html-accessibility/semantic-html — alt text,
     // labels, keyboard access, native elements, real links.
-    files: ['packages/viewer/**/*.tsx', 'packages/cli/__tests__/react/**/*.tsx'],
+    files: ['packages/viewer/**/*.tsx', 'packages/ui/react/**/*.tsx', 'packages/cli/__tests__/react/**/*.tsx'],
     extends: [jsxA11y.configs.recommended],
   },
   {
-    files: ['packages/viewer/src/**/*.{ts,tsx}'],
+    files: ['packages/viewer/src/**/*.{ts,tsx}', 'packages/ui/react/**/*.{ts,tsx}'],
     plugins: { 'check-file': checkFile },
     rules: {
-      // The viewer's app is new code, written to the playbook from the start: its conventions are
+      // The viewer's app and the shared components are new code, written to the playbook from the start: its conventions are
       // errors. Its Node scripts (scripts/, vite.config.ts) are held to the same rules as the others.
       'func-style': ['error', 'expression'],
       'no-restricted-exports': ['error', { restrictDefaultExports: { direct: true, named: true, defaultFrom: true, namedFrom: true } }],
@@ -247,8 +247,8 @@ export default defineConfig(
         'error',
         {
           'packages/viewer/src/**/use*.{ts,tsx}': 'CAMEL_CASE',
-          'packages/viewer/src/**/*.tsx': 'PASCAL_CASE',
-          'packages/viewer/src/**/*.ts': 'CAMEL_CASE',
+          'packages/{viewer/src,ui/react}/**/*.tsx': 'PASCAL_CASE',
+          'packages/{viewer/src,ui/react}/**/*.ts': 'CAMEL_CASE',
         },
         { ignoreMiddleExtensions: true },
       ],

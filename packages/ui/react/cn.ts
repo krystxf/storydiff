@@ -1,7 +1,7 @@
 import { clsx, type ClassValue } from 'clsx';
 import { extendTailwindMerge } from 'tailwind-merge';
 
-// NOTE: the theme (packages/ui/tailwind.css) replaces Tailwind's colors and radii, so tailwind-merge is
+// NOTE: the theme (../tailwind.css) replaces Tailwind's colors and radii, so tailwind-merge is
 // told which classes are colors and radii; otherwise it would not know that `bg-surface` and
 // `bg-primary` conflict.
 const COLORS = [

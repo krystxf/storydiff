@@ -1,18 +1,24 @@
 {
-  // Type-check only. shapes.ts runs as it is in Node (type stripping) and in Vite (the website
-  // and the report viewer), so its syntax must be erasable.
+  // Type-check only. What uses the package compiles it from source: Vite (the viewer, the website, the
+  // Storybook), and Node, which runs shapes.ts by stripping its types, so the syntax must be erasable.
   "compilerOptions": {
     "target": "ES2023",
-    "lib": ["ES2023"],
-    "module": "NodeNext",
-    "moduleResolution": "NodeNext",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "allowImportingTsExtensions": true,
     "noEmit": true,
     "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
     "skipLibCheck": true,
     "types": []
   },
-  "include": ["shapes.ts"]
+  "include": ["shapes.ts", "react"],
+  // The stories are checked with the Storybook that shows them (apps/storybook).
+  "exclude": ["**/*.stories.tsx"]
 }

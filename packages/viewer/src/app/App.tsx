@@ -2,6 +2,7 @@
 // panel and the foot), with the command menu, the dialogs and the shortcuts sheet over them. When a
 // review ends, all of it gives way to the end screen.
 import { useEffect, type MouseEvent } from 'react';
+import { cn } from '@storydiff/ui/react';
 import { TooltipProvider } from '../components/ui/Tooltip.tsx';
 import { A11yPanel } from '../features/a11y/components/A11yPanel.tsx';
 import { CommandMenu } from '../features/commandMenu/components/CommandMenu.tsx';
@@ -16,7 +17,6 @@ import { StoryHeader } from '../features/storyHeader/components/StoryHeader.tsx'
 import { Sidebar } from '../features/storyList/components/Sidebar.tsx';
 import { Toolbar } from '../features/toolbar/components/Toolbar.tsx';
 import { useViewer } from '../hooks/useViewer.ts';
-import { cn } from '../lib/utils.ts';
 import { followLink, getCurrent, setListOpen, syncFromStorage, type ViewerState } from '../stores/viewer.ts';
 import { useShortcuts } from './useShortcuts.ts';
 

@@ -1,0 +1,6 @@
+/* What the components of ./react need besides Tailwind and tailwind.css: import it after both.
+   It is one file for all of them, because their utilities need one @source and their rules one place in
+   the components layer, before the page's own rules, which adjust them where they are used. The
+   page brings its own reset (the report's base rules, or Tailwind's Preflight). */
+@source "./react";
+@source not "./react/**/*.stories.tsx";

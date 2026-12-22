@@ -2,7 +2,7 @@
 // its control, which flips above when there is no room.
 import * as TooltipPrimitive from '@radix-ui/react-tooltip';
 import type { ComponentProps } from 'react';
-import { cn } from '../../lib/utils.ts';
+import { cn } from '@storydiff/ui/react';
 
 type ProviderProps = ComponentProps<typeof TooltipPrimitive.Provider>;
 type ContentProps = ComponentProps<typeof TooltipPrimitive.Content>;

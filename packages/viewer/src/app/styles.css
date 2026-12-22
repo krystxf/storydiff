@@ -13,6 +13,7 @@
 @import "@storydiff/ui/grain.css";
 @import "@storydiff/ui/wordmark.css";
 @import "@storydiff/ui/tailwind.css";
+@import "@storydiff/ui/react.css";
 
 /* A narrow or short screen (a phone upright or on its side): edge to edge, the list a drawer. */
 @custom-variant narrow {
