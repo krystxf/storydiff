@@ -525,7 +525,7 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const { api, gh, whoAmI, fetchComments, setStatus } = github({ token, repo, pr, headSha });
+  const gh = github({ token, repo, pr, headSha });
 
   /**
    * The approvals whose authors may approve now: write access or more to the repository, checked
@@ -537,21 +537,14 @@ async function main(): Promise<void> {
     for (const login of logins) {
       let permission: string | undefined;
       try {
-        ({ permission } = await gh<{ permission?: string }>(
-          'GET',
-          `${api}/repos/${repo}/collaborators/${encodeURIComponent(login)}/permission`,
-        ));
+        permission = await gh.permissionOf(login);
       } catch (err) {
-        const status = /-> (\d{3})/.exec((err as Error).message)?.[1];
-        console.log(
-          status === '404'
-            ? `Ignoring the approvals of ${login}: not a collaborator of ${repo}.`
-            : `Ignoring the approvals of ${login}: cannot check their access to ${repo} (${(err as Error).message.split('\n')[0]}).`,
-        );
+        console.log(`Ignoring the approvals of ${login}: cannot check their access to ${repo} (${(err as Error).message.split('\n')[0]}).`);
         continue;
       }
       if (canApprove(permission)) writers.add(login);
-      else console.log(`Ignoring the approvals of ${login}: ${permission ?? 'no'} access to ${repo}; approving needs write access.`);
+      else if (permission === undefined) console.log(`Ignoring the approvals of ${login}: not a collaborator of ${repo}.`);
+      else console.log(`Ignoring the approvals of ${login}: ${permission} access to ${repo}; approving needs write access.`);
     }
     return approvals.filter((a) => writers.has(a.login));
   }
@@ -573,9 +566,7 @@ async function main(): Promise<void> {
         if (n === 1) firstUrl = existing.html_url;
         continue;
       }
-      const c = existing
-        ? await gh<GhComment>('PATCH', `${api}/repos/${repo}/issues/comments/${existing.id}`, { body })
-        : await gh<GhComment>('POST', `${api}/repos/${repo}/issues/${pr}/comments`, { body });
+      const c = existing ? await gh.editComment(existing.id, body) : await gh.createComment(body);
       console.log(`${existing ? 'updated' : 'created'} comment ${c.id} (part ${n}/${parts.length})`);
       if (c.user?.login && !sameLogin(c.user.login, login)) {
         console.log(`::warning::The comment was written as ${c.user.login}, not ${login}: the next run will not find it.`);
@@ -584,11 +575,7 @@ async function main(): Promise<void> {
     }
     for (const c of own) {
       if (kept.has(c.id)) continue;
-      try {
-        await gh('DELETE', `${api}/repos/${repo}/issues/comments/${c.id}`);
-      } catch (err) {
-        if (!/^DELETE \S+ -> 404 /.test((err as Error).message)) throw err; // 404: another run deleted it
-      }
+      await gh.deleteComment(c.id); // another run may have deleted it already
       const n = reportPart(c.body);
       console.log(`deleted ${n > parts.length ? 'stale' : 'duplicate'} comment ${c.id} (part ${n})`);
     }
@@ -603,8 +590,8 @@ async function main(): Promise<void> {
   async function decide(): Promise<void> {
     const report = parseReport(fs.readFileSync(reportPath, 'utf8'));
     addLooks(report, path.dirname(reportPath)); // a report from before --record-looks, with its screenshots
-    const comments = isDryRun ? [] : await fetchComments();
-    const me = isDryRun ? '' : await whoAmI();
+    const comments = isDryRun ? [] : await gh.fetchComments();
+    const me = isDryRun ? '' : await gh.whoAmI();
     const own = reportComments(comments, me);
     const looks = nextLooks(readLooks(own), report.items);
     const unknown = report.items.filter((i) => i.status === 'changed' && !hasLook(i)).length;
@@ -642,7 +629,7 @@ async function main(): Promise<void> {
     }
 
     const htmlUrl = await upsert(bodies, own, me);
-    await setStatus(blocking ? 'failure' : 'success', description, htmlUrl || `${server}/${repo}/pull/${pr}`);
+    await gh.setStatus(blocking ? 'failure' : 'success', description, htmlUrl || `${server}/${repo}/pull/${pr}`);
   }
 
   try {
@@ -652,7 +639,7 @@ async function main(): Promise<void> {
     const [reason] = (err instanceof Error ? err.message : String(err)).split('\n');
     const runId = process.env.GITHUB_RUN_ID;
     if (!isDryRun) {
-      await setStatus('error', reason, runId && `${server}/${repo}/actions/runs/${runId}`).catch((e) => console.error(e));
+      await gh.setStatus('error', reason, runId && `${server}/${repo}/actions/runs/${runId}`).catch((e) => console.error(e));
     }
     throw err;
   }

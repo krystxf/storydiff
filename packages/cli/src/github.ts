@@ -29,8 +29,13 @@ export function github({ token, repo, pr, headSha }: Target) {
     'content-type': 'application/json',
     'user-agent': 'storydiff',
   };
-  async function gh<T = unknown>(method: string, url: string, bodyObj?: unknown): Promise<T> {
+  /** Send a request. An error status throws, but for a 404 with `isMissingOk`: then the answer is undefined. */
+  async function gh<T = unknown>(method: string, url: string, bodyObj?: unknown, isMissingOk = false): Promise<T> {
     const res = await fetch(url, { method, headers, body: bodyObj ? JSON.stringify(bodyObj) : undefined });
+    if (isMissingOk && res.status === 404) {
+      await res.text();
+      return undefined as T;
+    }
     if (!res.ok) throw new Error(`${method} ${url} -> ${res.status} ${await res.text()}`);
     if (res.status === 204) return undefined as T;
     const data: T = await res.json();
@@ -81,6 +86,20 @@ export function github({ token, repo, pr, headSha }: Target) {
     }
   }
 
+  const createComment = (body: string): Promise<GhComment> => gh('POST', `${api}/repos/${repo}/issues/${pr}/comments`, { body });
+
+  const editComment = (id: number, body: string): Promise<GhComment> => gh('PATCH', `${api}/repos/${repo}/issues/comments/${id}`, { body });
+
+  /** Delete a comment; one that is gone already is no error. */
+  const deleteComment = (id: number): Promise<void> => gh('DELETE', `${api}/repos/${repo}/issues/comments/${id}`, undefined, true);
+
+  /** The access a person has to the repository (see canApprove()), or undefined when they are no collaborator. */
+  async function permissionOf(login: string): Promise<string | undefined> {
+    const url = `${api}/repos/${repo}/collaborators/${encodeURIComponent(login)}/permission`;
+    const answer = await gh<{ permission: string } | undefined>('GET', url, undefined, true);
+    return answer?.permission;
+  }
+
   async function setStatus(state: 'success' | 'failure' | 'error', description: string, target_url?: string): Promise<void> {
     if (!headSha) {
       console.log('no HEAD_SHA; skipping commit status');
@@ -99,5 +118,5 @@ export function github({ token, repo, pr, headSha }: Target) {
     if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, 'status-set=true\n');
   }
 
-  return { api, gh, whoAmI, fetchComments, setStatus };
+  return { whoAmI, fetchComments, createComment, editComment, deleteComment, permissionOf, setStatus };
 }
