@@ -16,6 +16,7 @@ import {
   getIssueCount,
   getStoryId,
   getStoryLooks,
+  getStoryStatus,
   getToReview,
   getVariants,
   getWorst,
@@ -225,8 +226,13 @@ export const followLink = (hash: string): void => {
 export const getCurrent = (state: ViewerState = get()): Item | null => (state.key ? (model.byKey.get(state.key) ?? null) : null);
 const isMatch = (state: ViewerState, item: Item): boolean =>
   !state.query || `${formatStoryName(item)} ${item.theme}`.toLowerCase().includes(state.query);
+/** A result's filter shows the stories of that result (their worst theme's), each in a theme with that result. */
 const isInFilter = (state: ViewerState, item: Item): boolean =>
-  state.filter === 'all' ? true : state.filter === 'a11y' ? getIssueCount(item) > 0 : item.status === state.filter;
+  state.filter === 'all'
+    ? true
+    : state.filter === 'a11y'
+      ? getIssueCount(item) > 0
+      : item.status === state.filter && getStoryStatus(model, item) === state.filter;
 const isPassing = (state: ViewerState, item: Item): boolean => isInFilter(state, item) && isMatch(state, item);
 
 /** One capture per story that passes the filter and the search: the open one, else the one in the current theme, else the first. */
@@ -241,7 +247,9 @@ export const getShown = (state: ViewerState = get()): Item[] => {
 };
 /** The text-only unchanged stories the list shows under the tree. */
 export const getTextOnlyShown = (state: ViewerState): Item[] =>
-  state.filter === 'all' || state.filter === 'unchanged' ? model.textOnly.filter((item) => isMatch(state, item)) : [];
+  state.filter === 'all' || state.filter === 'unchanged'
+    ? model.textOnly.filter((item) => isMatch(state, item) && isInFilter(state, item))
+    : [];
 
 export const isViewed = (state: ViewerState, item: Item): boolean => !!item.look && state.viewed.has(item.look);
 export const isRejected = (state: ViewerState, item: Item): boolean =>

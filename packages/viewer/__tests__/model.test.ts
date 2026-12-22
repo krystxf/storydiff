@@ -45,7 +45,9 @@ describe('the model', () => {
     );
     assert.deepEqual(model.themes, ['dark', 'light']);
     assert.deepEqual(model.reviewStories.map(getStoryId), ['ui-primary', 'ui-ghost', 'ui-new']);
-    assert.equal(model.count.unchanged, 3);
+    // Stories, by their worst theme: Primary and Ghost changed in one theme each, New added, Old unchanged.
+    assert.deepEqual(model.count, { changed: 2, added: 1, removed: 0, unchanged: 1 });
+    assert.equal(model.storyCount, 4);
     assert.equal(model.scale, 2);
   });
 

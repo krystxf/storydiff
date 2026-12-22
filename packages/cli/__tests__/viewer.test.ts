@@ -215,7 +215,12 @@ describe('HTML report viewer', () => {
     });
 
     it('filters by result from the tally', async () => {
-      assert.deepEqual(await page.locator('#tally .count').allInnerTexts(), ['5', '2', '2', '5']);
+      // Stories by their worst theme, as their rows show: Primary, Card and Switch changed (Switch in dark only),
+      // Tooltip added, Legacy removed, Ghost and Badge unchanged. 7 in all, as the pager counts them.
+      assert.deepEqual(await page.locator('#tally .count').allInnerTexts(), ['3', '1', '1', '2']);
+      await page.click('#tally button[data-status="changed"]');
+      assert.equal(await page.locator('.row').count(), 3);
+      await page.click('#tally button[data-status="changed"]');
       await page.click('#tally button[data-status="added"]');
       assert.equal(await page.locator('.row').count(), 1);
       assert.equal(await text('#story-title'), 'UI / Tooltip › New <b>&');
@@ -309,6 +314,17 @@ describe('HTML report viewer', () => {
         await page.keyboard.type(query);
         await page.keyboard.press('Enter');
       };
+      // The menu counts the stories as the tally does.
+      await page.keyboard.press('ControlOrMeta+k');
+      const hint = (id: string): Promise<string> => page.locator(`[cmdk-item][data-value="${id}"] .hint`).innerText();
+      assert.deepEqual(await Promise.all(['show:all', 'show:changed', 'show:added', 'show:removed', 'show:unchanged'].map(hint)), [
+        '7',
+        '3',
+        '1',
+        '1',
+        '2',
+      ]);
+      await page.keyboard.press('Escape');
       await run('removed');
       assert.equal(await checked('#tally button[data-status="removed"]'), 'true');
       assert.equal(await text('#story-title'), 'UI / Legacy › Old');
@@ -323,7 +339,7 @@ describe('HTML report viewer', () => {
       await run('changed pixels');
       assert.equal(await pressed('#diff-toggle'), 'true');
       await run('unchanged');
-      assert.equal(await page.locator('.row').count(), 3); // Ghost, Badge and Switch (light)
+      assert.equal(await page.locator('.row').count(), 2); // Ghost and Badge (Switch changed in dark)
       assert.equal(await page.locator('.unchanged-list li').count(), 0); // all have a snapshot
       await run('switch on'); // the Stories group lists unchanged stories too
       assert.match(await text('#story-title'), /UI \/ Switch › On/);
@@ -384,7 +400,7 @@ describe('HTML report viewer', () => {
     });
 
     it('marks stories as viewed, for this browser only', async () => {
-      await page.goto(`file://${file}`);
+      await page.goto(`file://${file}#button--primary__dark`);
       await page.reload();
       assert.equal(await text('#progress-text'), '0 of 9 viewed'); // captures: story x theme
       assert.match(await text('#progress-note'), /saved in this browser only.*do not approve/i);
@@ -597,10 +613,10 @@ describe('HTML report viewer', () => {
       await page.goto(`file://${file}`);
       await page.reload();
       await page.click('#tally button[data-status="unchanged"]');
-      assert.equal(await page.locator('.row').count(), 3); // Ghost, Badge and Switch (light)
+      assert.equal(await page.locator('.row').count(), 2); // Ghost and Badge (Switch changed in dark)
       // Rows have no preview: no thumbnail and no frame in the list.
       assert.equal(await page.locator('#list img, #list iframe, #list .thumb').count(), 0);
-      assert.equal(await text('#position'), '1 of 3');
+      assert.equal(await text('#position'), '1 of 2');
       assert.match(await text('#story-facts'), /Unchanged/);
       assert.equal(await page.locator('#stage iframe').count(), 1);
       assert.equal(await page.locator('#stage img').count(), 0);
@@ -608,7 +624,7 @@ describe('HTML report viewer', () => {
       assert.equal(await page.locator('#modes').isHidden(), true);
       const first = page.url();
       await page.keyboard.press('j');
-      assert.equal(await text('#position'), '2 of 3');
+      assert.equal(await text('#position'), '2 of 2');
       assert.notEqual(page.url(), first);
       assert.equal(await page.locator('#stage iframe').count(), 1);
       assert.equal(await text('#progress-text'), '0 of 9 viewed'); // progress is for what changed
