@@ -584,7 +584,7 @@ pnpm site:dev       # the website at http://localhost:4321/storydiff/
 
 oxfmt formats the repository with one set of options, in
 [`packages/oxfmt-config`](packages/oxfmt-config): `pnpm format` writes, `pnpm format:check` reports.
-oxlint checks it (`pnpm lint`), with the rules in [`oxlint.config.mts`](oxlint.config.mts). The
+oxlint checks it (`pnpm lint`), with the rules in [`oxlint.config.ts`](oxlint.config.ts). The
 pre-commit hook runs both on the staged files. The commits that only formatted are listed in
 `.git-blame-ignore-revs`; run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once so that
 `git blame` skips them (GitHub does by itself).

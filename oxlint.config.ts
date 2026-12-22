@@ -35,8 +35,8 @@ const defaultExportFiles = [
   '**/*.config.{js,mjs,cjs,ts,mts}',
   '**/.storybook/*.{ts,tsx}',
   '**/*.stories.{ts,tsx}',
-  'packages/oxfmt-config/index.js',
-  'oxlint.plugin.mts',
+  'packages/oxfmt-config/index.ts',
+  'oxlint.plugin.ts',
 ];
 
 const unusedVars = { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_' };
@@ -51,7 +51,7 @@ const declaredType =
 
 export default defineConfig({
   plugins: ['eslint', 'typescript', 'unicorn', 'oxc', 'import', 'promise', 'node', 'react', 'react-perf', 'jsx-a11y'],
-  jsPlugins: ['./oxlint.plugin.mts'],
+  jsPlugins: ['./oxlint.plugin.ts'],
   categories: { correctness: 'error', suspicious: 'error', perf: 'error' },
   options: { typeAware: true, reportUnusedDisableDirectives: 'error' },
   env: { node: true },

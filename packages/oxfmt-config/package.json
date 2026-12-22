@@ -6,7 +6,7 @@
   "description": "The oxfmt options every package of the repository uses.",
   "license": "MIT",
   "exports": {
-    ".": "./index.js"
+    ".": "./index.ts"
   },
   "devDependencies": {
     "oxfmt": "^0.83.0"

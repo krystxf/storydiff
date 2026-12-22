@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-// The few rules of oxlint.config.mts that oxlint does not have. It loads them as `local/…`, through
+// The few rules of oxlint.config.ts that oxlint does not have. It loads them as `local/…`, through
 // its JavaScript plugin API, which is ESLint's: https://oxc.rs/docs/guide/usage/linter/js-plugins.html
 
 type Node = { type: string };

@@ -1,8 +1,8 @@
 # @storydiff/oxfmt-config
 
 The [oxfmt](https://oxc.rs/docs/guide/usage/formatter.html) options of the whole repository, in one
-place (`index.js`). oxfmt has no `extends`, but its configuration can be a module, so the root
-`oxfmt.config.mts` imports them:
+place (`index.ts`). oxfmt has no `extends`, but its configuration can be a module, so the root
+`oxfmt.config.ts` imports them:
 
 ```ts
 import options from '@storydiff/oxfmt-config';

@@ -1,9 +1,10 @@
+import type { OxfmtConfig } from 'oxfmt';
+
 // The formatting options of the whole repository. The root oxfmt.config.ts imports them; see
 // README.md for why each option is what it is. Paths and globs here count from the repository root,
 // because oxfmt reads them relative to the configuration file it found (oxfmt.config.ts).
 
-/** @type {import('oxfmt').OxfmtConfig} */
-const config = {
+export default {
   printWidth: 140,
   singleQuote: true,
   trailingComma: 'all',
@@ -24,6 +25,4 @@ const config = {
       },
     },
   ],
-};
-
-export default config;
+} satisfies OxfmtConfig;
