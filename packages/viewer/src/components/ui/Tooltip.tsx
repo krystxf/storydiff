@@ -24,6 +24,9 @@ const TooltipContent = ({ className, sideOffset = 8, ...props }: ContentProps) =
         'pointer-events-none z-30 max-w-[min(320px,calc(100vw-16px))] rounded-md px-2.5 py-1.5',
         'bg-on-surface font-sans text-[12.5px]/[1.4] font-medium text-surface',
         'motion-safe:animate-[tip-in_0.12s_var(--fade)]',
+        // NOTE: no exit animation, so it goes at once: Radix keeps closing content (and its Escape key) until the
+        // running animation ends, and a dialog opened from the tip's control would lose its first Escape to it.
+        'data-[state=closed]:animate-none',
         className,
       )}
       {...props}

@@ -39,6 +39,8 @@ const DialogContent = ({ className, children, onOpenAutoFocus, onCloseAutoFocus,
         'rounded-xl bg-surface-high text-on-surface',
         'shadow-[0_8px_12px_6px_oklch(0%_0_0/12%),0_4px_4px_oklch(0%_0_0/20%)]',
         'motion-safe:animate-[rise_0.45s_var(--spring)]',
+        // NOTE: closes at once, even during its entrance (Radix would wait for the animation to end).
+        'data-[state=closed]:animate-none',
         className,
       )}
       onOpenAutoFocus={handleOpenAutoFocus}
