@@ -41,6 +41,7 @@ describe('storydiff --review with a story that cannot be captured', () => {
     assert.match(await text('#capture-notice'), /1 story could not be captured.* The review cannot pass until it is\./);
     assert.match(await text('#capture-errors'), /UI\/Card › Default\ndark and light, .*\n[^]*Content Security Policy/);
     await page.locator('#approve-all').click();
+    await page.locator('#approve-all-yes').click();
     await page.waitForSelector('#review-end');
     assert.equal(await text('#review-end-result'), 'All 4 stories approved, but 1 story could not be captured');
     assert.match(await text('#review-end-errors'), /^UI\/Card › Default/);

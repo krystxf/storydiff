@@ -366,6 +366,8 @@ describe('storydiff --review', () => {
 
     // Deciding the last undecided story, with rejections among them, does not end the review.
     await page.locator('#approve-all').click();
+    assert.equal(await text('#approve-all-title'), 'Approve all 3 undecided stories?');
+    await page.locator('#approve-all-yes').click();
     await page.waitForFunction(() => document.querySelector('#progress-text')?.textContent === '5 of 5 decided: 3 approved, 2 rejected');
     await page.waitForTimeout(500);
     assert.equal(cli.running(), true, 'waits for Submit');
@@ -411,6 +413,7 @@ describe('storydiff --review', () => {
     await page.goto(cli.url);
     await progress('3 of 5 decided: 3 approved, 0 rejected');
     await page.locator('#approve-all').click();
+    await page.locator('#approve-all-yes').click();
     assert.equal(await cli.exited, 0, `${cli.out()}\n${cli.err()}`);
     assert.match(cli.out(), /All 5 stories approved\n\nApproved:\n {2}✓ /);
     assert.equal((cli.out().match(/^ {2}✓ /gm) ?? []).length, 5, 'lists the approvals on stdout, each story once');

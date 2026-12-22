@@ -6,7 +6,7 @@ import { getShortcutHint, type ShortcutId } from '../../../lib/shortcuts.ts';
 import {
   MODES,
   SEEDS,
-  approveAll,
+  askApproveAll,
   askReject,
   askSubmit,
   clearViewed,
@@ -203,7 +203,7 @@ const getReviewCommands = (state: ViewerState): Command[] => {
         id: 'approve-all',
         group: 'Review',
         label: 'Approve all undecided stories',
-        run: approveAll,
+        run: askApproveAll,
         keywords: 'everything',
       });
     commands.push({ id: 'submit', group: 'Review', label: 'Submit review', run: askSubmit, keywords: 'send finish done decisions' });

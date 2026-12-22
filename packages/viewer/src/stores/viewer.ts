@@ -91,6 +91,7 @@ export type ViewerState = {
   /** The key of the story being rejected: the reject dialog is open. */
   rejectingKey: string | null;
   isSubmitAskOpen: boolean;
+  isApproveAllAskOpen: boolean;
   isShortcutsOpen: boolean;
   isThemeMenuOpen: boolean;
   isCopied: boolean;
@@ -126,6 +127,7 @@ const createInitialState = (): ViewerState => ({
   isPaletteOpen: false,
   rejectingKey: null,
   isSubmitAskOpen: false,
+  isApproveAllAskOpen: false,
   isShortcutsOpen: false,
   isThemeMenuOpen: false,
   isCopied: false,
@@ -312,6 +314,12 @@ export const getProgress = (state: ViewerState): Progress => {
     rejected: states.filter((s) => s === 'rejected').length,
     total: states.length,
   };
+};
+/** Review mode: how many stories are undecided, and how many of those the filter or the search hides. */
+export const countUndecided = (state: ViewerState): { open: number; hidden: number } => {
+  const shown = new Set(getShown(state).map(getStoryId));
+  const open = model.reviewStories.filter((item) => getStoryState(state, item) === 'open');
+  return { open: open.length, hidden: open.filter((item) => !shown.has(getStoryId(item))).length };
 };
 export const isReviewOver = (state: ViewerState): boolean => !!state.review?.ended;
 export const hasUndecided = (state: ViewerState): boolean =>
@@ -594,7 +602,16 @@ export const submitReview = (): void => {
   closeSubmitAsk();
   sendReview('/submit');
 };
-export const approveAll = (): void => sendReview('/approve-all');
+/** Approve what is undecided, the stories that the filter or the search hides too: the reviewer is asked first. */
+export const askApproveAll = (): void => {
+  const state = get();
+  if (state.review && !state.review.ended && hasUndecided(state)) set({ isApproveAllAskOpen: true, isPaletteOpen: false });
+};
+export const closeApproveAllAsk = (): void => set({ isApproveAllAskOpen: false });
+export const approveAll = (): void => {
+  closeApproveAllAsk();
+  sendReview('/approve-all');
+};
 
 // ---- compare and view -------------------------------------------------------------------------------
 
@@ -647,7 +664,12 @@ export const setShortcutsOpen = (isOpen: boolean): void => set({ isShortcutsOpen
 export const setThemeMenuOpen = (isOpen: boolean): void => set({ isThemeMenuOpen: isOpen });
 /** A dialog or menu has the keyboard: the page's own shortcuts wait. */
 export const isOverlayOpen = (state: ViewerState = get()): boolean =>
-  state.isPaletteOpen || !!state.rejectingKey || state.isSubmitAskOpen || state.isShortcutsOpen || state.isThemeMenuOpen;
+  state.isPaletteOpen ||
+  !!state.rejectingKey ||
+  state.isSubmitAskOpen ||
+  state.isApproveAllAskOpen ||
+  state.isShortcutsOpen ||
+  state.isThemeMenuOpen;
 
 // ---- the seed color ----------------------------------------------------------------------------------
 

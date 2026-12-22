@@ -89,6 +89,7 @@ describe('storydiff --review', () => {
     await page.keyboard.press('Control+Enter');
     await progress('1 of 5 decided: 0 approved, 1 rejected');
     await page.locator('#approve-all').click();
+    await page.locator('#approve-all-yes').click();
     await progress('5 of 5 decided: 4 approved, 1 rejected');
     await page.locator('#submit-review').click();
     assert.equal(await cli.exited, 1);
@@ -298,6 +299,7 @@ describe('storydiff --review', () => {
     await page.keyboard.press('Control+Enter');
     await progress('1 of 5 decided: 0 approved, 1 rejected');
     await page.locator('#approve-all').click();
+    await page.locator('#approve-all-yes').click();
     await progress('5 of 5 decided: 4 approved, 1 rejected');
     await page.keyboard.press('v'); // the open story was approved: take it back
     await progress('4 of 5 decided: 3 approved, 1 rejected');

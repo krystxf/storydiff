@@ -260,7 +260,7 @@ Decide each changed, added and removed story. A story is captured once per theme
 covers all the themes it changed in: the theme menu is there to look at each of them.
 
 - **Approve** (key `V`) accepts the story in every theme. "Approve all" approves every story that is
-  still undecided.
+  still undecided, also those a filter or a search hides: it asks first and says how many.
 - **Reject** (key `R`) opens a dialog for what is wrong, once for the story. The reason is optional.
   Pressing the button again on a rejected story lets you edit the reason or withdraw the rejection,
   and pressing Approve again on an approved one withdraws the approval.

@@ -7,6 +7,7 @@ import { A11yPanel } from '../features/a11y/components/A11yPanel.tsx';
 import { CaptureNotice } from '../features/captureErrors/components/CaptureNotice.tsx';
 import { CommandMenu } from '../features/commandMenu/components/CommandMenu.tsx';
 import { startReview } from '../features/review/api/reviewClient.ts';
+import { ApproveAllDialog } from '../features/review/components/ApproveAllDialog.tsx';
 import { RejectDialog } from '../features/review/components/RejectDialog.tsx';
 import { ReviewEnd } from '../features/review/components/ReviewEnd.tsx';
 import { SubmitDialog } from '../features/review/components/SubmitDialog.tsx';
@@ -89,6 +90,7 @@ export const App = () => {
       <CommandMenu />
       <RejectDialog />
       <SubmitDialog />
+      <ApproveAllDialog />
       <ShortcutsSheet />
     </TooltipProvider>
   );
