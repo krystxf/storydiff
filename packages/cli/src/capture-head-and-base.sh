@@ -51,9 +51,12 @@ trap back_to_head EXIT
 trap 'exit 130' INT # without a trap of its own, SIGINT does not end the wait below
 trap 'exit 143' TERM
 
+# Not in the group: stopping git halfway would leave files of the base in the head's checkout. Bash
+# runs a trap only once the command it waits for has ended, so a cancel lets git finish.
+checkout "$BASE_SHA"
+
 set -m
 (
-  checkout "$BASE_SHA"
   eval "$BUILD_COMMAND"
   node "$SCRIPTS/capture.ts" --static "$STATIC_DIR" --out .storydiff/base --themes "$THEMES"
 ) &

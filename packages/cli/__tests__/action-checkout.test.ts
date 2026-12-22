@@ -71,6 +71,7 @@ fs.appendFileSync(${JSON.stringify(path.join(dir, 'calls'))}, \`${script} \${out
     });
   return {
     app,
+    git,
     write,
     calls: (): string[] => fs.readFileSync(path.join(dir, 'calls'), 'utf8').trim().split('\n'),
     /** The commit the workspace is on, and its changed files. */
@@ -133,6 +134,28 @@ describe('the Screenshot & diff step of action.yml', { concurrency: true }, () =
     const ws = workspace('failing');
     const r = await ws.run(`${BUILD}; grep -q head story.txt`);
     assert.equal(r.status, 1, r.output);
+    assert.deepEqual(ws.calls(), ['capture .storydiff/head on head: head']);
+    assert.deepEqual(ws.state(), { commit: 'head', changed: '' });
+  });
+
+  it('goes back to the head when the run is cancelled during the checkout of the base', async () => {
+    const ws = workspace('cancelled-checkout');
+    const started = path.join(ws.app, '..', 'started');
+    const cancelled = path.join(ws.app, '..', 'cancelled');
+    // Git writes story.txt through this filter, after generated.txt: it holds the checkout halfway
+    // until the signal is sent.
+    ws.write('.git/info/attributes', 'story.txt filter=hold\n');
+    ws.git('config', 'filter.hold.smudge', `touch "${started}"; until [ -e "${cancelled}" ]; do sleep 0.05; done; cat`);
+    const r = await ws.run(BUILD, (step) => {
+      const poll = setInterval(() => {
+        if (!fs.existsSync(started)) return;
+        clearInterval(poll);
+        step.kill('SIGTERM');
+        fs.writeFileSync(cancelled, '');
+      }, 20);
+      step.once('exit', () => clearInterval(poll));
+    });
+    assert.notEqual(r.status, 0, r.output);
     assert.deepEqual(ws.calls(), ['capture .storydiff/head on head: head']);
     assert.deepEqual(ws.state(), { commit: 'head', changed: '' });
   });
