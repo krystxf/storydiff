@@ -10,7 +10,7 @@
 
 import { createHash } from 'node:crypto';
 
-import type { Report, ReportItem } from './lib.ts';
+import type { CaptureError, Report, ReportItem } from './lib.ts';
 import { PLATFORM_LABEL, type Flavor } from './platforms.ts';
 
 /** GitHub's comment limit, with headroom for the part header and footer. */
@@ -356,7 +356,7 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
   const short = opts.headSha ? opts.headSha.slice(0, 7) : '';
   const maxOpen = opts.maxOpen ?? 8;
   const img = (f: string, w = flavor.rowImageWidth): string => `<img src="${url(opts.imgUrl(f))}" width="${w}" alt="">`;
-  const titleOf = (i: ReportItem): string =>
+  const titleOf = (i: ReportItem | CaptureError): string =>
     `${plain(i.title)} › ${plain(i.name)} · <i>${PLATFORM_LABEL[i.platform] ?? plain(i.platform)} · ${plain(i.theme)}</i>`;
   const tableRow = (i: ReportItem): string =>
     `| Before | After | Diff |\n| :--: | :--: | :--: |\n| ${img(i.images!.before!)} | ${img(i.images!.after!)} | ${img(i.images!.diff!)} |\n\n`;
@@ -367,7 +367,9 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
   const removed = items.filter((i) => i.status === 'removed');
   const needs = changed.filter((i) => !isApproved(i));
   const okChanged = changed.filter(isApproved);
-  const blocking = needs.length > 0;
+  // A story that could not be captured may have changed: it blocks, and no approval covers it.
+  const errors = report.errors ?? [];
+  const blocking = needs.length > 0 || errors.length > 0;
   const hasDiffs = changed.length + added.length + removed.length > 0;
 
   // The head always stays in the first comment; story blocks fill it and any continuation comments.
@@ -379,12 +381,14 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
   };
 
   // Each platform is compared with its own base; summarize them separately.
-  const reportPlatforms = flavor.platforms.filter((p) => items.some((i) => i.platform === p));
+  const reportPlatforms = flavor.platforms.filter((p) => [...items, ...errors].some((i) => i.platform === p));
   const platformNames = reportPlatforms.map((p) => PLATFORM_LABEL[p]).join(' and ');
   const perPlatform = reportPlatforms
     .map((p) => {
       const count = (status: ReportItem['status']): number => items.filter((i) => i.platform === p && i.status === status).length;
       const bits = (['changed', 'added', 'removed'] as const).filter((s) => count(s)).map((s) => `${count(s)} ${s}`);
+      const notCaptured = errors.filter((e) => e.platform === p).length;
+      if (notCaptured) bits.push(`${notCaptured} not captured`);
       return `**${PLATFORM_LABEL[p]}:** ${bits.length ? bits.join(', ') : 'no changes'}`;
     })
     .join(' · ');
@@ -397,19 +401,24 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
     ? `♿ **${violations}** accessibility issue${violations === 1 ? '' : 's'} in **${stories}** screenshot${stories === 1 ? '' : 's'} (${num(t.new)} new)${violations ? ' — listed below' : ''}\n\n`
     : '';
 
-  if (!items.length) {
+  if (!items.length && !errors.length) {
     head += `✅ **No stories to compare:** neither this PR nor its base has Storydiff stories${short ? ` · \`${short}\`` : ''}\n`;
-  } else if (!hasDiffs) {
+  } else if (!hasDiffs && !errors.length) {
     head += `✅ **No visual changes** across ${num(totals.unchanged)} screenshots on ${platformNames}${short ? ` · \`${short}\`` : ''}\n${a11yLine && `\n${a11yLine}`}`;
   } else {
     const parts: string[] = [];
+    if (errors.length) parts.push(`⚠️ **${errors.length}** not captured`);
     if (changed.length) parts.push(`🔴 **${changed.length}** changed`);
     if (added.length) parts.push(`🟢 **${added.length}** added`);
     if (removed.length) parts.push(`⚪ **${removed.length}** removed`);
     parts.push(`${num(totals.unchanged)} unchanged`);
     head += `${parts.join(' · ')}${short ? ` · \`${short}\`` : ''}\n\n${perPlatform}\n\n${a11yLine}`;
 
-    if (blocking) {
+    if (errors.length) {
+      const noun = errors.length > 1 ? 'screenshots' : 'screenshot';
+      head += `> [!CAUTION]\n> ⛔ **${errors.length} ${noun} could not be taken**, so nothing says whether ${errors.length > 1 ? 'those stories' : 'that story'} changed. This cannot be approved: fix the cause below, or re-run the job.\n\n`;
+    }
+    if (needs.length) {
       const comps = [...new Set(needs.map((i) => i.title))].sort();
       const noun = needs.length > 1 ? 'changes need' : 'change needs';
       head += `> [!IMPORTANT]\n> ⛔ **${needs.length} visual ${noun} approval** before this PR can merge.\n\n`;
@@ -420,6 +429,14 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
       head += `✅ All ${changed.length} visual change${changed.length > 1 ? 's' : ''} approved.\n\n`;
     }
 
+    const where = { head: 'on this PR', base: 'on the base', both: 'on this PR and its base' };
+    section(
+      '### ⚠️ Not captured',
+      errors.map((e, idx) => {
+        const reason = plain(String(e.error).split('\n')[0].slice(0, 300));
+        return `- <b>${titleOf(e)}</b>, ${where[e.side]}: ${reason}\n${idx === errors.length - 1 ? '\n' : ''}`;
+      }),
+    );
     section(
       '### 🔴 Changed — needs approval',
       needs.map((i, idx) => {
@@ -458,8 +475,10 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
   const bodies = paginate({ head, blocks, footer }, { m, heading: flavor.heading, limit: opts.limit });
 
   let description: string;
-  if (!hasDiffs) description = 'No visual changes';
-  else if (blocking) description = `${needs.length} visual change(s) need approval`;
+  const toApprove = `${needs.length} visual change(s) need approval`;
+  if (errors.length) description = `${errors.length} screenshot(s) could not be taken${needs.length ? `, ${toApprove}` : ''}`;
+  else if (!hasDiffs) description = 'No visual changes';
+  else if (blocking) description = toApprove;
   else if (changed.length) description = `All ${changed.length} visual change(s) approved`;
   else description = 'No changes needing approval';
 

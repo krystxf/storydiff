@@ -112,7 +112,7 @@ export function checkManifest(c: ManifestCheck, problems: string[] = []): string
     }
   }
 
-  const keys = new Set<string>();
+  const seen = new Map<string, ManifestEntry>();
   const failed: ManifestEntry[] = [];
   for (const [i, m] of manifest.entries()) {
     const where = `manifest.json[${i}]`;
@@ -124,8 +124,14 @@ export function checkManifest(c: ManifestCheck, problems: string[] = []): string
     if (m.platform !== c.platform)
       problems.push(`${where} (${m.id}) has platform ${JSON.stringify(m.platform)}, expected "${c.platform}".`);
     const key = `${m.id}__${m.theme}`;
-    if (keys.has(key)) problems.push(`${where}: story id ${m.id} appears twice for ${m.theme}. Story names must be unique within a title.`);
-    keys.add(key);
+    const same = seen.get(key);
+    if (same) {
+      problems.push(
+        `${where}: "${same.title} › ${same.name}" and "${m.title} › ${m.name}" have the same story id, ${m.id} (${m.theme}). ` +
+          'An id keeps only the letters a-z and the digits of the title and the name: rename one of them so that these differ.',
+      );
+    }
+    seen.set(key, m);
     if (m.file === null || m.file === undefined) {
       failed.push(m);
     } else if (typeof m.file !== 'string' || path.basename(m.file) !== m.file || !fs.existsSync(path.join(c.outDir, m.file))) {

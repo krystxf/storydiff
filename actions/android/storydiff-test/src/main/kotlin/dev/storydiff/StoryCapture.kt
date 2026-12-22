@@ -82,7 +82,10 @@ object StoryCapture {
             val lines = duplicates.keys.sorted().joinToString("\n") { id ->
                 "  $id: " + duplicates.getValue(id).joinToString(", ") { "\"${it.title}\" / \"${it.name}\"" }
             }
-            throw IllegalStateException("Duplicate story ids. Rename the stories so that each id is unique:\n$lines")
+            throw IllegalStateException(
+                "Duplicate story ids. An id keeps only the letters a-z and the digits of the title and the name. " +
+                    "Rename the stories so that each id is unique:\n$lines",
+            )
         }
 
         val entries = all.filterNot { configuration.isIgnored(it.name) }.sortedBy { it.id }

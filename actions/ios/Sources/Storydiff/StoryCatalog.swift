@@ -14,7 +14,7 @@ struct StoryEntry {
 }
 
 enum StoryID {
-    /// Storybook's id rule for one part: lowercase, runs of anything but `[a-z0-9]` become `-`,
+    /// The id of one part: lowercase, runs of anything but `[a-z0-9]` become `-`,
     /// and `-` is trimmed from both ends.
     static func slug(_ string: String) -> String {
         var result = ""
