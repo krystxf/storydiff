@@ -60,8 +60,8 @@ export const StoryTree = () => {
   const tree = useViewer(selectTree);
 
   const state = tree as unknown as ViewerState;
-  const rows = useMemo(() => getShown(state), [tree.filter, tree.query, tree.key, tree.theme]); // eslint-disable-line react-hooks/exhaustive-deps
-  const lines = useMemo(() => getTreeLines(rows, (path) => isCollapsed(state, path)), [rows, tree.collapsed, tree.query]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = useMemo(() => getShown(state), [tree.filter, tree.query, tree.key, tree.theme]); // oxlint-disable-line react/exhaustive-deps
+  const lines = useMemo(() => getTreeLines(rows, (path) => isCollapsed(state, path)), [rows, tree.collapsed, tree.query]); // oxlint-disable-line react/exhaustive-deps
   const positions = useMemo(() => getSiblingPositions(lines), [lines]);
   const ids = lines.map(getLineId);
   const open = tree.key ? getModel().byKey.get(tree.key) : undefined;
@@ -140,7 +140,7 @@ export const StoryTree = () => {
   return (
     <nav className="list" id="list" aria-label="Story tree" ref={listRef}>
       {lines.length > 0 ? (
-        // eslint-disable-next-line jsx-a11y-x/interactive-supports-focus -- a tree takes focus through its items (roving tabindex), not itself.
+        // oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- a tree takes focus through its items (roving tabindex), not itself.
         <div role="tree" aria-label="Stories" onKeyDown={handleKeyDown} onFocus={handleFocus}>
           {lines.map((line, n) => {
             const place = { lineId: ids[n], isTabbable: ids[n] === tabbableId, level: line.depth + 1, ...positions[n] };
