@@ -1714,6 +1714,8 @@ describe('HTML report viewer', () => {
           return void res.writeHead(stateError ? 500 : 200, { 'content-type': 'application/json' }).end(JSON.stringify(body));
         }
         if (req.url !== '/api/events') return void res.writeHead(404).end();
+        // A state it cannot give comes from neither: the events would clear the message.
+        if (stateError) return void res.writeHead(500).end();
         followed += 1;
         res.writeHead(200, { 'content-type': 'text/event-stream' }).write(`event: state\ndata: ${JSON.stringify(state)}\n\n`);
         if (followed === 1) setTimeout(() => res.destroy(), 200); // the first connection drops
@@ -1737,7 +1739,9 @@ describe('HTML report viewer', () => {
         await tab.reload();
         await tab.waitForFunction(() => document.querySelector('#progress-note')?.textContent?.startsWith('Could not load the review'));
         assert.equal(await tab.locator('#progress-note').innerText(), 'Could not load the review: The decisions file is not readable');
+        // It keeps trying, and shows the state once the server can give it.
         stateError = '';
+        await tab.waitForFunction(() => !document.querySelector('#progress-note')?.textContent?.startsWith('Could not load the review'));
         // The CLI is gone: the review has ended.
         server.close();
         sockets.forEach((socket) => socket.destroy());
