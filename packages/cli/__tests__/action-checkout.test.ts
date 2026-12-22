@@ -73,8 +73,8 @@ fs.appendFileSync(${JSON.stringify(path.join(dir, 'calls'))}, \`${script} \${out
     async run(buildCommand: string, onStart?: (step: ReturnType<typeof child>) => void) {
       const step = child(buildCommand);
       let output = '';
-      step.stdout.on('data', (c: Buffer) => (output += c));
-      step.stderr.on('data', (c: Buffer) => (output += c));
+      step.stdout.on('data', (c: Buffer) => (output += c.toString()));
+      step.stderr.on('data', (c: Buffer) => (output += c.toString()));
       onStart?.(step);
       const status = await new Promise<number | null>((resolve) => step.on('close', resolve));
       return { status, output };
