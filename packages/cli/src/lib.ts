@@ -371,11 +371,14 @@ export function safe(s: string): string {
  * A story id as file names and report keys carry it. safe() alone maps every other character to
  * `-`, so `ボタン--primary` and `カード--primary` would both be `-----primary` and overwrite each
  * other: an id that safe() changes gets a short hash of itself. Ids that are safe already (what
- * Storybook makes of ASCII titles) stay as they are, so their caches and approvals stay valid.
+ * Storybook makes of ASCII titles) stay as they are, so their caches and approvals stay valid. A long
+ * one is cut, with the same hash: a file name has 255 bytes at most, and the theme and
+ * `.snapshot.json` come after it.
  */
 export function safeId(id: string): string {
   const slug = safe(id);
-  return slug === id ? slug : `${slug}_${crypto.createHash('sha256').update(id).digest('hex').slice(0, 8)}`;
+  const short = slug.length > 200 ? slug.slice(0, 180) : slug;
+  return short === id ? id : `${short}_${crypto.createHash('sha256').update(id).digest('hex').slice(0, 8)}`;
 }
 
 /** The report key of a story in one theme: `<safeId>__<theme>` (the report groups themes by that suffix). */
