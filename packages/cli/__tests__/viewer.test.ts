@@ -845,15 +845,21 @@ describe('HTML report viewer', () => {
     });
 
     it('reopens on the story and mode in the link, and follows a link pasted into the open report', async () => {
+      // A hash-only navigation loads nothing, so goto returns before the viewer has rendered the new story: wait for it.
+      const follow = async (hash: string, title: string, mode: string): Promise<void> => {
+        await page.goto(`file://${file}#${hash}`);
+        await page.waitForFunction(
+          ([t, m]) =>
+            document.querySelector('#story-title')?.textContent === t &&
+            document.querySelector(`#modes [data-mode="${m}"]`)?.getAttribute('aria-checked') === 'true',
+          [title, mode],
+        );
+      };
       await page.goto(`file://${file}`);
-      await page.goto(`file://${file}#card--default__light:swipe`); // the same page: only the hash changes
-      assert.equal(await text('#story-title'), 'UI / Card › Default');
-      assert.equal(await checked('#modes [data-mode="swipe"]'), 'true');
-      await page.goto(`file://${file}#card--default__light`); // the same story, in 2 up
-      assert.equal(await checked('#modes [data-mode="2up"]'), 'true');
+      await follow('card--default__light:swipe', 'UI / Card › Default', 'swipe');
+      await follow('card--default__light', 'UI / Card › Default', '2up'); // the same story, in 2 up
       await page.locator('#search').fill('badge');
-      await page.goto(`file://${file}#button--primary__dark`); // a story the search hides
-      assert.equal(await text('#story-title'), 'UI / Button › Primary');
+      await follow('button--primary__dark', 'UI / Button › Primary', '2up'); // a story the search hides
       assert.equal(await page.locator('#search').inputValue(), '');
     });
 
