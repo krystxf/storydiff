@@ -102,10 +102,10 @@ const schema = {
     <h2 class={h2}>Check before you push.</h2>
     <p class={intro}>The same comparison runs on your machine, against the branch you started from.</p>
     <div class="mt-8 grid grid-cols-2 gap-2 max-md:grid-cols-1">
-      <pre class="overflow-x-auto rounded-xl bg-[oklch(20%_0.03_var(--hue))] p-7 text-note leading-[1.7] text-[oklch(92%_0.02_var(--hue))]"><code><span class="text-[oklch(68%_0.04_var(--hue))]"># in the folder where you build Storybook</span>
+      <pre class="overflow-x-auto rounded-xl bg-terminal p-7 text-note leading-[1.7] text-on-terminal"><code><span class="text-on-terminal-variant"># in the folder where you build Storybook</span>
 npx storydiff-cli
 
-<span class="text-[oklch(68%_0.04_var(--hue))]"># or compare with another branch</span>
+<span class="text-on-terminal-variant"># or compare with another branch</span>
 npx storydiff-cli develop</code></pre>
       <div class="space-y-3 rounded-xl bg-surface p-7 text-on-surface-variant">
         <p><strong class="text-on-surface">Your files stay as they are.</strong> The base is built in a temporary git worktree, and uncommitted changes are part of the comparison.</p>

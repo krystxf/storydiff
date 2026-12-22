@@ -21,6 +21,10 @@
   --color-on-surface: var(--on-surface);
   --color-on-surface-variant: var(--on-surface-variant);
   --color-outline-variant: var(--outline-variant);
+  /* A terminal: dark in both schemes, tinted by the seed. */
+  --color-terminal: oklch(20% 0.03 var(--hue));
+  --color-on-terminal: oklch(92% 0.02 var(--hue));
+  --color-on-terminal-variant: oklch(68% 0.04 var(--hue));
 
   --font-sans: var(--font);
   --font-mono: var(--mono);
