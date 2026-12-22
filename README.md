@@ -384,7 +384,8 @@ The repository is an npm workspace run with [Turborepo](https://turborepo.com):
 | `ios/`, `android/`, `react-native/` | The other actions: `action.yml`, the native libraries, and each platform's own `device.ts`, `capture.ts` and `capture-pr.sh` in `scripts/` (whose `package.json` only marks them as ES modules). |
 | `packages/native-core` | The scripts the three native actions share: diff, the PR comment and status, image uploads, the head/base checkout and capture helpers. The actions install it from its own small lockfile at run time, so it is not a workspace member: `npm ci --prefix packages/native-core && npm test --prefix packages/native-core`. |
 | `apps/github-pages` | The website (Astro, Tailwind CSS), published to GitHub Pages. |
-| `packages/cli` | The `storydiff-cli` npm package and the web action's scripts (`src/`), its end-to-end tests (`test/`; `test/react` is a real React Storybook used as a fixture) and the report's live preview (`dev/`). |
+| `packages/cli` | The `storydiff-cli` npm package and the web action's scripts (`src/`), its end-to-end tests (`test/`; `test/react` is a real React Storybook used as a fixture) and the built report viewer (`viewer/`, generated: see below). |
+| `packages/viewer` | The report viewer: a React and TypeScript app, built into one script and one stylesheet that every HTML report inlines. |
 | `packages/ui` | The design shared by the report and the website: color tokens, film grain, shapes (plain CSS and TypeScript). |
 
 ```sh
@@ -392,12 +393,17 @@ npm ci && npx playwright install chromium
 npm run check       # type check, test and build everything, cached by Turborepo
 npm test            # end-to-end: a fixture Storybook through capture, diff, the reports and the CLI
 (cd packages/cli/test/react && npm ci) && npm run test:react   # the same scripts on a real React Storybook
-npm run report:dev  # the report viewer with live reload, on the sample report (npm run demo -w @storydiff/github-pages)
+npm run report:dev  # the report viewer with hot reload, on the sample report (npm run demo -w @storydiff/github-pages)
 npm run site:dev    # the website at http://localhost:4321/storydiff/
 ```
 
-The report page is plain HTML, CSS and JavaScript in [`packages/cli/src/report/`](packages/cli/src/report),
-inlined into one file by `packages/cli/src/html-report.ts`; there is no build step.
+The report viewer is a React app in [`packages/viewer`](packages/viewer). Vite builds it into one
+script and one stylesheet in [`packages/cli/viewer/`](packages/cli/viewer), and
+`packages/cli/src/html-report.ts` inlines them, with the report's data, into one HTML file. The
+built viewer is committed, because the web action runs the CLI from source without a build step:
+after changing `packages/viewer`, run `npm run build -w @storydiff/viewer` and commit
+`packages/cli/viewer` too (the `viewer bundle` check fails otherwise). See
+[`packages/viewer/README.md`](packages/viewer/README.md) for the dev loop, also on a review.
 
 The tests in [`packages/cli/test/`](packages/cli/test) build a small fixture Storybook of
 solid-color components, so the expected screenshots and pixel counts are exact on every OS.
