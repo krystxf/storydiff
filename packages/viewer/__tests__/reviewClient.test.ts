@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 
 import { startReview } from '../src/features/review/api/reviewClient.ts';
-import { initViewer, viewerStore } from '../src/stores/viewer.ts';
+import { approveAll, initViewer, viewerStore } from '../src/stores/viewer.ts';
 
 const { fetch, EventSource } = globalThis;
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 5));
@@ -69,5 +69,15 @@ describe('following a review', () => {
     answer(200, state([]));
     await flush();
     assert.deepEqual([...viewerStore.get().viewed], ['newer']);
+  });
+
+  it('keeps the state that a decision brought when an older answer comes after it', async () => {
+    const answerLoad = answer; // of the request made as the page opened
+    approveAll();
+    answer(200, state(['decided']));
+    await flush();
+    answerLoad(200, state([]));
+    await flush();
+    assert.deepEqual([...viewerStore.get().viewed], ['decided']);
   });
 });

@@ -7,7 +7,11 @@ import type { ReviewState } from '@storydiff/report-data';
 
 import { applyReview, getModel, setReviewSender, viewerStore } from '../../../stores/viewer.ts';
 
+/** How many states were applied: from the events, from a decision's answer or from a request for the state. */
+let statesApplied = 0;
+
 const applyState = (state: ReviewState): void => {
+  statesApplied += 1;
   const ended = state.ended ?? viewerStore.get().review?.ended ?? null;
   applyReview(
     { rejected: { ...state.rejected }, changedSince: new Set(state.changedSince ?? []), ended, error: '' },
@@ -39,17 +43,14 @@ const sendDecision = async (endpoint: string, body: object = {}): Promise<string
   }
 };
 
-/** How many states the events brought. Each change is sent there too, so a state from the events is never older
- *  than the answer to a request made before it came. */
-let statesFollowed = 0;
-
 /** How a request for the state went: applied, answered with an error, or no answer (the CLI is gone). */
 type LoadResult = 'loaded' | 'refused' | 'unreachable';
 
-/** Ask for the state and apply it; a server that answers with an error says so in the progress line. */
+/** Ask for the state and apply it; a server that answers with an error says so in the progress line. An answer is
+ *  dropped when another state was applied since the request: it can be older, and the events bring what is newer. */
 const loadState = async (api: string): Promise<LoadResult> => {
-  const followedBefore = statesFollowed;
-  const isOutdated = (): boolean => statesFollowed !== followedBefore;
+  const appliedBefore = statesApplied;
+  const isOutdated = (): boolean => statesApplied !== appliedBefore;
   let response: Response;
   try {
     response = await fetch(`${api}/state`, { cache: 'no-store' });
@@ -90,7 +91,6 @@ export const startReview = (): (() => void) => {
     });
     source.addEventListener('state', (event) => {
       const state = JSON.parse((event as MessageEvent<string>).data) as ReviewState;
-      statesFollowed += 1;
       applyState(state);
       if (state.ended) source.close();
     });
