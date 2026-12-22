@@ -6,7 +6,7 @@
   "description": "The Storydiff website, published to GitHub Pages.",
   "scripts": {
     "dev": "astro dev",
-    "demo": "node --disable-warning=ExperimentalWarning scripts/demo-report.ts",
+    "demo": "node --disable-warning=ExperimentalWarning scripts/demoReport.ts",
     "build": "astro build",
     "preview": "astro preview",
     "typecheck": "astro check"
