@@ -12,13 +12,16 @@
 // running (the URL it opened): its token, its live Storybooks, its decisions; the API is proxied, so
 // the decisions reach that CLI. Nothing here is built: the report's HTML shell is filled with the
 // data and the viewer's source, as the built report is filled with the bundle.
+
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+
 import { createServer, type ProxyOptions } from 'vite';
-import { startReview, type ReviewItem } from '../../cli/src/review.ts';
+
 import type { ReportData } from '../../cli/src/report-data.ts';
+import { startReview, type ReviewItem } from '../../cli/src/review.ts';
 
 const viewer = path.resolve(import.meta.dirname, '..');
 const repo = path.resolve(viewer, '..', '..');
@@ -52,9 +55,7 @@ const readReport = async (): Promise<{ json: string; proxy?: Record<string, Prox
   }
   const from = path.resolve(cwd, values.from ?? path.join(repo, 'apps', 'github-pages', 'public', 'demo', 'index.html'));
   if (!fs.existsSync(from)) {
-    console.error(
-      `No report at ${from}. Pass --from <storydiff-report.html>, or build the sample: pnpm --filter @storydiff/github-pages run demo`,
-    );
+    console.error(`No report at ${from}. Pass --from <storydiff-report.html>, or build the sample: pnpm exec turbo run demo`);
     process.exit(1);
   }
   const json = getReportJson(fs.readFileSync(from, 'utf8'), from);

@@ -1,12 +1,13 @@
 // The ⌘K command menu: type to find a command or a story, the arrows to move, Enter to run.
+
+import { Command, Dialog, Kbd, Shape } from '@storydiff/ui/react';
 import { useMemo, useState, type CSSProperties } from 'react';
-import { Command } from '../../../components/ui/Command.tsx';
-import { Dialog } from '../../../components/ui/Dialog.tsx';
-import { Kbd } from '../../../components/ui/Kbd.tsx';
+
 import { useViewer } from '../../../hooks/useViewer.ts';
+import { getTreeFallback } from '../../../lib/treeFocus.ts';
 import { isOverlayOpen, setPaletteOpen, viewerStore, type ViewerState } from '../../../stores/viewer.ts';
-import { filterCommands, groupCommands, type Command as MenuCommand } from '../utils/commandSearch.ts';
 import { getCommands } from '../utils/commands.ts';
+import { filterCommands, groupCommands, type Command as MenuCommand } from '../utils/commandSearch.ts';
 
 const getToneStyle = (command: MenuCommand): CSSProperties | undefined => {
   const tone = command.tone ?? (command.status ? `var(--${command.status})` : undefined);
@@ -35,7 +36,7 @@ const CommandList = ({ query, onRun }: ListProps) => {
               style={getToneStyle(command)}
               onSelect={() => onRun(command)}
             >
-              <span className="shape" aria-hidden="true" />
+              <Shape />
               <span className="label">{command.label}</span>
               {command.hint ? <span className="hint">{command.hint}</span> : null}
             </Command.Item>
@@ -69,6 +70,7 @@ export const CommandMenu = () => {
         aria-label="Command menu"
         aria-describedby={undefined}
         getReturnFocus={getReturnFocus}
+        getFallbackFocus={getTreeFallback}
       >
         <Dialog.Title className="sr-only">Command menu</Dialog.Title>
         <Command label="Command menu">

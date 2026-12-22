@@ -36,6 +36,16 @@ native:
   - 'pnpm-lock.yaml'
   - 'pnpm-workspace.yaml'
 
+# The Storybook of the shared components (packages/ui). Only its build is checked.
+storybook:
+  - *shared
+  - 'apps/storybook/**'
+  - 'packages/ui/**'
+  - 'packages/typescript-config/**' # its tsconfig.json extends it
+  - 'package.json'
+  - 'pnpm-lock.yaml'
+  - 'pnpm-workspace.yaml'
+
 # What oxfmt, oxlint and knip read: the code, the docs, the configuration, and the
 # dependencies that decide what knip counts as used.
 lint:

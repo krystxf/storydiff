@@ -1,8 +1,10 @@
 // The viewer: the story list, and the open story (its head, the toolbar, the stage, the accessibility
 // panel and the foot), with the command menu, the dialogs and the shortcuts sheet over them. When a
 // review ends, all of it gives way to the end screen.
+
+import { cn, TooltipProvider } from '@storydiff/ui/react';
 import { useEffect, type MouseEvent } from 'react';
-import { TooltipProvider } from '../components/ui/Tooltip.tsx';
+
 import { A11yPanel } from '../features/a11y/components/A11yPanel.tsx';
 import { CommandMenu } from '../features/commandMenu/components/CommandMenu.tsx';
 import { startReview } from '../features/review/api/reviewClient.ts';
@@ -16,7 +18,6 @@ import { StoryHeader } from '../features/storyHeader/components/StoryHeader.tsx'
 import { Sidebar } from '../features/storyList/components/Sidebar.tsx';
 import { Toolbar } from '../features/toolbar/components/Toolbar.tsx';
 import { useViewer } from '../hooks/useViewer.ts';
-import { cn } from '../lib/utils.ts';
 import { followLink, getCurrent, setListOpen, syncFromStorage, type ViewerState } from '../stores/viewer.ts';
 import { useShortcuts } from './useShortcuts.ts';
 

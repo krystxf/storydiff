@@ -1,0 +1,26 @@
+/* The page the stories sit on: the shared design, and the report's text. The components bring no reset,
+   so Tailwind's Preflight is theirs here, as on the website. */
+@import "tailwindcss";
+@import "@storydiff/ui/tokens.css";
+@import "@storydiff/ui/grain.css" layer(base);
+@import "@storydiff/ui/wordmark.css";
+@import "@storydiff/ui/tailwind.css";
+@import "@storydiff/ui/react.css";
+@source "../../../packages/ui/react/**/*.stories.tsx";
+
+@layer base {
+  body {
+    min-height: 100vh;
+    color: var(--on-surface);
+    font: 14px/1.45 var(--font);
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+  }
+  button {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
