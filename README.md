@@ -248,8 +248,9 @@ is, with a warning that names it. A story that only polls is not waited for that
 storydiff keeps the output of a run in the `--out` folder, `.storydiff` in the folder you run it in, so
 each worktree has a report of its own: `head/` and `out/` (the report), and `base/` when a React Native
 capture of the base failed. Every run replaces them. A `.gitignore` in the folder has git ignore it,
-unless `--out` names a folder that was there before. storydiff only ever empties folders it made itself. When `--out` names a folder that
-has a `head/` or `out/` of yours (`--out .` in a Next.js app, say), it stops before the build.
+unless `--out` names a folder that was there before. storydiff only ever empties folders it made
+itself. When `--out` names a folder that has a `head/` or `out/` of yours (`--out .` in a Next.js app,
+say), or one inside the cache, it stops before the build.
 
 ### React Native stories
 

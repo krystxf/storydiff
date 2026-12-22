@@ -232,6 +232,17 @@ describe('what storydiff did not make in the cache', () => {
 });
 
 describe('a cache that cannot be used', () => {
+  it('for the output of a run, which it would remove, stops the run', () => {
+    const own = emptyRepo('out in the cache');
+    for (const out of ['.storydiff/cache', '.storydiff/cache/..report']) {
+      const r = script('cli.ts', [...ARGS, '--out', out], own);
+      assert.equal(r.status, 1, r.stdout);
+      assert.match(r.stderr, /--out .* is in the cache of base screenshots .*Pass another folder\./);
+      assert.doesNotMatch(r.stdout, /Building Storybook/);
+    }
+    assert.ok(!fs.existsSync(path.join(own, '.storydiff')));
+  });
+
   it('because a folder in it cannot be read fails --clear-cache, which names the folder', () => {
     const own = emptyRepo('unreadable');
     const files = path.join(own, '.storydiff', 'cache', 'entry', 'storybook');
