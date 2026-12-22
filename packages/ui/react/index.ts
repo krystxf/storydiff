@@ -23,3 +23,5 @@ export {
 } from './Icons.tsx';
 export { Toggle } from './Toggle.tsx';
 export { ToggleGroup } from './ToggleGroup.tsx';
+export { TooltipProvider, Tooltip } from './Tooltip.tsx';
+export { Dialog } from './Dialog.tsx';

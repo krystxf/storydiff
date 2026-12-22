@@ -1,7 +1,7 @@
 // The reject dialog: a reason (optional), then the story is rejected in all its themes and the next one
 // opens. A rejected story opens it again, to edit the reason or withdraw the rejection.
 import { useState, type FormEvent, type KeyboardEvent } from 'react';
-import { Dialog } from '../../../components/ui/Dialog.tsx';
+import { Dialog } from '@storydiff/ui/react';
 import { capitalize, formatThemeList, formatTitle } from '../../../lib/format.ts';
 import { getToReview, type Item } from '../../../lib/model.ts';
 import { getTreeFallback } from '../../../lib/treeFocus.ts';
@@ -88,7 +88,7 @@ const RejectForm = ({ item, reason }: FormProps) => {
 export const RejectDialog = () => {
   const { item, reason } = useViewer(selectRejecting);
 
-  // NOTE: the reason takes the focus; closing goes back to what opened the dialog (components/ui/Dialog.tsx).
+  // NOTE: the reason takes the focus; closing goes back to what opened the dialog (packages/ui/react/Dialog.tsx).
   const handleOpen = (event: Event): void => {
     event.preventDefault();
     document.getElementById('reject-reason')?.focus();

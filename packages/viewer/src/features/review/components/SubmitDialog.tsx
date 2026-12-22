@@ -1,6 +1,6 @@
 // Submit with stories still undecided: the reviewer is asked first.
 import { useRef } from 'react';
-import { Dialog } from '../../../components/ui/Dialog.tsx';
+import { Dialog } from '@storydiff/ui/react';
 import { formatStoryCount } from '../../../lib/format.ts';
 import { getTreeFallback } from '../../../lib/treeFocus.ts';
 import { useViewer } from '../../../hooks/useViewer.ts';

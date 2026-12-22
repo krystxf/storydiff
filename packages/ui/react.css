@@ -70,3 +70,18 @@
     }
   }
 }
+
+/* The entrances of a dialog and of a tooltip. (Both close at once, without one.) */
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 16px;
+    scale: 0.96;
+  }
+}
+@keyframes tip-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}

@@ -2,11 +2,10 @@
 // It shows after a moment under the pointer, or at once when the control gets the keyboard focus
 // (not on a click, and never for a text field, which would be covered while typing).
 import type { FocusEvent, ReactElement, ReactNode } from 'react';
-import { cn } from '@storydiff/ui/react';
+import { cn, Tooltip } from '@storydiff/ui/react';
 import { IS_MAC } from '../lib/keyEvents.ts';
 import { getShortcutKeys, type ShortcutId } from '../lib/shortcuts.ts';
 import { Kbd } from './ui/Kbd.tsx';
-import { Tooltip } from './ui/Tooltip.tsx';
 
 type Props = {
   tip: ReactNode;
