@@ -324,17 +324,17 @@ measured here). Like XCUITest, it is only worth adding later to confirm names.
 
 ## Tests
 
-- `packages/cli/test/native-a11y.test.ts`: the checks on recorded probe JSON and small synthetic
+- `packages/cli/__tests__/native-a11y.test.ts`: the checks on recorded probe JSON and small synthetic
   PNGs drawn in the test (pass, fail, large text, unknown font size, a gradient background, a
   third color, thin strokes, opacity, invisible text, names, tiny targets, `hitSlop`, iOS and
   Android minimums, distinct targets, the result shape), and a capture pass against a fake app
   (scale from the root view, no answer, an answer for another story, turned off). Linux, no
   simulator.
-- `packages/cli/test/native-a11y-report.test.ts`: native results through the CLI's diff and HTML
+- `packages/cli/__tests__/native-a11y-report.test.ts`: native results through the CLI's diff and HTML
   report, and in Chromium the panel and the boxes, at any zoom and in every compare mode.
-- `packages/viewer/test/boxes.test.ts`: the boxes' geometry.
-- `packages/native-core/test/{diff,comment}.test.ts`: the action's diff and PR comment.
-- `packages/cli/test/native/simulator.test.ts` (opt-in, `pnpm test:native` with
+- `packages/viewer/__tests__/boxes.test.ts`: the boxes' geometry.
+- `packages/native-core/__tests__/{diff,comment}.test.ts`: the action's diff and PR comment.
+- `packages/cli/__tests__/native/simulator.test.ts` (opt-in, `pnpm test:native` with
   `STORYDIFF_RN_APP`): end to end on a simulator, checking the results when the app has the probe.
 
 ## What is not verified
