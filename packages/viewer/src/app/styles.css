@@ -513,17 +513,6 @@
     padding: 0 14px;
     font-size: 13px;
   }
-  .text-button:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
-  .text-button.submit-button {
-    background: var(--primary);
-    color: var(--on-primary);
-  }
-  .text-button.submit-button:hover:not(:disabled) {
-    background: color-mix(in oklch, var(--primary) 88%, var(--on-primary));
-  }
   /* The end of a review: the page gives way to one card, as an empty stage looks. */
   .review-end {
     display: grid;
@@ -632,13 +621,6 @@
     font-size: 11px;
     opacity: 0.8;
   } /* 0.8: 4.5:1 at least */
-  .text-button.reject-submit {
-    background: var(--primary);
-    color: var(--on-primary);
-  }
-  .text-button.reject-submit:hover {
-    background: color-mix(in oklch, var(--primary) 88%, var(--on-primary));
-  }
   .row[aria-current="true"] .shape {
     rotate: 90deg;
     scale: 1.3;
@@ -744,68 +726,6 @@
     white-space: nowrap;
   }
 
-  /* Icon buttons rest as rounded squares, round off under the pointer and tighten when pressed. */
-  .icon-button {
-    display: inline-grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    padding: 0;
-    border: 0;
-    border-radius: 14px;
-    background: var(--surface-high);
-  }
-  .icon-button svg {
-    width: 20px;
-    height: 20px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.8;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-  .icon-button:hover:not(:disabled, [aria-disabled="true"]) {
-    border-radius: 22px;
-    background: var(--surface-highest);
-  }
-  .icon-button:active:not(:disabled, [aria-disabled="true"]) {
-    border-radius: 8px;
-  }
-  /* aria-disabled: off, but it keeps the focus (a zoom button at its limit). */
-  .icon-button:disabled,
-  .icon-button[aria-disabled="true"] {
-    opacity: 0.38;
-    cursor: default;
-  }
-  .icon-button[aria-pressed="true"] {
-    border-radius: 22px;
-    background: var(--primary);
-    color: var(--on-primary);
-  }
-  /* A pressed button stays filled under the pointer: the plain hover above would swap its fill. */
-  .icon-button[aria-pressed="true"]:hover:not(:disabled) {
-    background: color-mix(in oklch, var(--primary) 88%, var(--on-primary));
-  }
-  .icon-button[aria-pressed="true"]:active:not(:disabled) {
-    border-radius: 8px;
-  }
-  .text-button {
-    height: 40px;
-    padding: 0 18px;
-    border: 0;
-    border-radius: 20px;
-    background: var(--secondary-container);
-    color: var(--on-secondary-container);
-    font-weight: 600;
-    white-space: nowrap;
-  }
-  .text-button:hover {
-    background: color-mix(in oklch, var(--secondary-container) 86%, var(--on-secondary-container));
-  }
-  .text-button:active,
-  .text-button.held {
-    border-radius: 10px;
-  }
   .viewed-button {
     display: inline-flex;
     align-items: center;
@@ -1511,8 +1431,6 @@
     .tally button,
     .row,
     .row .thumb,
-    .icon-button,
-    .text-button,
     .zoom-value {
       transition:
         border-radius var(--spring-time) var(--spring),

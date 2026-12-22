@@ -1,7 +1,7 @@
 // The reject dialog: a reason (optional), then the story is rejected in all its themes and the next one
 // opens. A rejected story opens it again, to edit the reason or withdraw the rejection.
 import { useState, type FormEvent, type KeyboardEvent } from 'react';
-import { Dialog, Kbd } from '@storydiff/ui/react';
+import { Button, Dialog, Kbd } from '@storydiff/ui/react';
 import { capitalize, formatThemeList, formatTitle } from '../../../lib/format.ts';
 import { getToReview, type Item } from '../../../lib/model.ts';
 import { getTreeFallback } from '../../../lib/treeFocus.ts';
@@ -68,18 +68,18 @@ const RejectForm = ({ item, reason }: FormProps) => {
         onKeyDown={handleReasonKeyDown}
       />
       <div className="reject-buttons">
-        <button type="button" className="text-button" id="reject-withdraw" hidden={reason == null} onClick={withdrawReject}>
+        <Button id="reject-withdraw" hidden={reason == null} onClick={withdrawReject}>
           Withdraw rejection
-        </button>
+        </Button>
         <span className="reject-spacer" />
         <Dialog.Close asChild>
-          <button type="button" className="text-button" id="reject-cancel">
+          <Button id="reject-cancel">
             Cancel <Kbd>esc</Kbd>
-          </button>
+          </Button>
         </Dialog.Close>
-        <button type="submit" className="text-button reject-submit" id="reject-submit">
+        <Button type="submit" tone="primary" className="reject-submit" id="reject-submit">
           Reject <Kbd>⌘↵</Kbd>
-        </button>
+        </Button>
       </div>
     </form>
   );
