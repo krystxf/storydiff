@@ -1,12 +1,12 @@
 ---
 // The foot of every page: the license, then links to the code, the package and the sample report.
 import { siGithub as githubIcon, siNpm as npmIcon } from 'simple-icons';
+import { BASE_PATH } from '../lib/paths';
 
-const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const links = [
   { href: 'https://github.com/krystxf/storydiff', label: 'GitHub', icon: githubIcon },
   { href: 'https://www.npmjs.com/package/storydiff-cli', label: 'npm', icon: npmIcon },
-  { href: `${base}/demo/`, label: 'Sample report' },
+  { href: `${BASE_PATH}/demo/`, label: 'Sample report' },
 ] as const;
 ---
 
