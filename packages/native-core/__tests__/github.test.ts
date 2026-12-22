@@ -106,6 +106,23 @@ describe('evaluate.ts against the API', () => {
     assert.equal(gh.statuses.at(-1)!.state, 'success');
   });
 
+  it('leaves a report comment that has not changed as it is', async () => {
+    const report = reportOf([item({})]);
+    await evaluate(report); // writes the comment, with the new look's time still to come
+    await evaluate(report); // writes the time down
+    const [own] = gh.comments.filter((c) => c.user.login === gh.me.login);
+    const written = own.updated_at;
+    gh.sent = [];
+    await evaluate(report);
+    await evaluate(report);
+    assert.deepEqual(
+      gh.sent.filter((r) => r.method !== 'GET' && r.path !== '/graphql').map((r) => r.method),
+      ['POST', 'POST'],
+      'two statuses, and no edit',
+    );
+    assert.equal(own.updated_at, written);
+  });
+
   it('continues a long report in more comments, and deletes the parts it no longer needs', async () => {
     const many = Array.from({ length: 400 }, (_, i) => item({ id: `s${i}`, name: `Story ${i}`, key: `k${i}` }));
     await evaluate(reportOf(many));

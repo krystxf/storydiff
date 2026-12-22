@@ -590,6 +590,12 @@ async function main(): Promise<void> {
     for (let n = 1; n <= parts.length; n++) {
       const body = parts[n - 1];
       const existing = own.find((c) => reportPart(c.body) === n);
+      if (existing?.body === body) {
+        // Unchanged: leave it, so that GitHub keeps its time and no edit event starts another run.
+        console.log(`comment ${existing.id} (part ${n}/${parts.length}) is up to date`);
+        if (n === 1) firstUrl = existing.html_url;
+        continue;
+      }
       const c = existing
         ? await gh<GhComment>('PATCH', `${api}/repos/${repo}/issues/comments/${existing.id}`, { body })
         : await gh<GhComment>('POST', `${api}/repos/${repo}/issues/${pr}/comments`, { body });
