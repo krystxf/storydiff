@@ -8,6 +8,7 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { LIVE_HEAD } from './live-frame.ts';
 import type { CaptureError, ReviewState } from './report-data.ts';
 
 export type Approval = {
@@ -728,9 +729,6 @@ const MIME: Record<string, string> = {
   '.webmanifest': 'application/manifest+json',
 };
 
-/** Put into a build's iframe.html as it is served: the story's root at the page's top left, as in its snapshot. */
-const LIVE_STYLE = '<style id="storydiff-live">html,body{margin:0!important;padding:0!important}</style>';
-
 export type StaticServer = {
   port: number;
   close(): void;
@@ -778,7 +776,7 @@ export function startStatic(dir: string): Promise<StaticServer> {
         const html = fs.readFileSync(file, 'utf8');
         const head = html.search(/<\/head>/i);
         const at = head >= 0 ? head : (/^\s*<!doctype[^>]*>/i.exec(html)?.[0].length ?? 0); // after the doctype: no quirks mode
-        const page = html.slice(0, at) + LIVE_STYLE + html.slice(at);
+        const page = html.slice(0, at) + LIVE_HEAD + html.slice(at);
         res.writeHead(200, {
           'content-type': MIME['.html'],
           'content-length': Buffer.byteLength(page),

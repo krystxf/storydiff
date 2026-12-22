@@ -101,6 +101,8 @@ export type ViewerState = {
   isApproveAllAskOpen: boolean;
   isShortcutsOpen: boolean;
   isThemeMenuOpen: boolean;
+  /** A live story has the focus: the page's shortcuts do not reach the page. */
+  isKeyboardInStory: boolean;
   isCopied: boolean;
   /** Why the last key or button did nothing; empty most of the time. */
   hint: string;
@@ -139,6 +141,7 @@ const createInitialState = (): ViewerState => ({
   isApproveAllAskOpen: false,
   isShortcutsOpen: false,
   isThemeMenuOpen: false,
+  isKeyboardInStory: false,
   isCopied: false,
   hint: '',
   openCount: 0,
@@ -768,6 +771,7 @@ export const togglePalette = (): void => {
 export const setPaletteOpen = (isOpen: boolean): void => set({ isPaletteOpen: isOpen });
 export const setShortcutsOpen = (isOpen: boolean): void => set({ isShortcutsOpen: isOpen, ...(isOpen ? { isPaletteOpen: false } : {}) });
 export const setThemeMenuOpen = (isOpen: boolean): void => set({ isThemeMenuOpen: isOpen });
+export const setKeyboardInStory = (isInStory: boolean): void => set({ isKeyboardInStory: isInStory });
 /** A dialog or menu has the keyboard: the page's own shortcuts wait. */
 export const isOverlayOpen = (state: ViewerState = get()): boolean =>
   state.isPaletteOpen ||

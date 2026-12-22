@@ -334,6 +334,11 @@ other origins than the report, so story code cannot reach the review. The base b
 to the cached screenshots (`.storydiff/cache/<commit>-<themes>/storybook`), which adds the size of
 one Storybook build per cached commit. In CI the report is a file and its stories stay static.
 
+While a live story has the keyboard (you clicked in it), the stage says so and the report's shortcuts
+wait. `Esc`, a click on that note, or moving the pointer out of the story gives the keyboard back; in a
+text field, a menu or a dialog of the story only the first two do, so that you can type in it. A story
+that focuses a field as it loads does not get the keyboard.
+
 ### For coding agents
 
 Run `npx storydiff-cli --review --json` and wait for it (it blocks until a person has decided). With

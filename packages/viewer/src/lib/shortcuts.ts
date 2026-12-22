@@ -28,7 +28,7 @@ export const SHORTCUTS = {
   escape: {
     keys: ['Escape'],
     display: ['esc'],
-    label: 'Leave a field, close the list or show the list again',
+    label: 'Leave a field or an interactive story, close the list or show the list again',
     group: 'General',
     isLocal: true,
   },

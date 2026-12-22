@@ -14,6 +14,7 @@ import { ReviewEnd } from '../features/review/components/ReviewEnd.tsx';
 import { SaveFailure } from '../features/review/components/SaveFailure.tsx';
 import { SubmitDialog } from '../features/review/components/SubmitDialog.tsx';
 import { ShortcutsSheet } from '../features/shortcuts/components/ShortcutsSheet.tsx';
+import { KeyboardNotice } from '../features/stage/components/KeyboardNotice.tsx';
 import { Stage } from '../features/stage/components/Stage.tsx';
 import { StageFoot, selectHasFoot } from '../features/stage/components/StageFoot.tsx';
 import { StoryHeader } from '../features/storyHeader/components/StoryHeader.tsx';
@@ -86,6 +87,7 @@ export const App = () => {
           <StoryHeader />
           <Toolbar />
           <Stage />
+          <KeyboardNotice />
           <A11yPanel />
           <StageFoot />
         </main>

@@ -7,6 +7,7 @@ import { useViewer } from '../../../hooks/useViewer.ts';
 import { getCurrent, getModel, isDiffShown, isLive, type Mode, type ViewerState } from '../../../stores/viewer.ts';
 import { viewport } from '../../../stores/viewport.ts';
 import { listenToGestures } from '../utils/gestures.ts';
+import { listenToLiveKeyboard, syncLiveKeyboard } from '../utils/liveKeyboard.ts';
 import { getCanvasSize, getLiveUrl, getSrcdoc } from '../utils/snapshot.ts';
 import { A11yBoxes } from '../../a11y/components/A11yBoxes.tsx';
 import { DiffLayers } from './DiffLayers.tsx';
@@ -129,6 +130,10 @@ export const Stage = () => {
     viewport.setStage(stage, { isSide: mode === '2up' });
     viewport.setCanvas(getCanvasSize(item, { scale: getModel().scale, isRendered }));
   }, [panesKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // NOTE: a frame that goes takes its focus along, and no event says so.
+  useEffect(syncLiveKeyboard, [panesKey]);
+  useEffect(() => listenToLiveKeyboard(), []);
 
   // NOTE: a story that opens settles in.
   useLayoutEffect(() => {

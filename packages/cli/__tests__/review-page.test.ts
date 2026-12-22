@@ -194,4 +194,103 @@ describe('the page of storydiff --review', () => {
     assert.equal(await reason.inputValue(), '', 'decided: the draft is gone');
     await page.keyboard.press('Escape');
   });
+
+  describe('with an interactive story', () => {
+    const frame = 'iframe.layer-after.live';
+    const active = (): Promise<string | undefined> => page.evaluate(() => document.activeElement?.tagName);
+    const isInStory = (): Promise<boolean> => page.locator('#keyboard-notice').isVisible();
+    /** Open the story with `html` in it, as the built Storybook would serve it. */
+    const openWith = async (html: string): Promise<void> => {
+      await page.route('**/iframe.html?id=button--primary&**', async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({ response, body: (await response.text()).replace('</body>', `${html}</body>`) });
+      });
+      await page.reload();
+      await progress('0 of 5 decided: 0 approved, 0 rejected');
+      await page.frameLocator(frame).locator('#extra').waitFor();
+      await page.waitForTimeout(400);
+    };
+    const clickExtra = async (): Promise<void> => {
+      await page.frameLocator(frame).locator('#extra').click();
+      await page.locator('#keyboard-notice').waitFor();
+      assert.equal(await active(), 'IFRAME');
+    };
+    const AT = 'position:absolute;left:0;top:0;width:60px;height:30px';
+    const returned = (): Promise<unknown> => page.locator('#keyboard-notice').waitFor({ state: 'detached' });
+    afterEach(() => page.unrouteAll({ behavior: 'ignoreErrors' }));
+
+    it('says that a story has the keyboard, and gets it back with Esc, a click, or when the pointer leaves', async () => {
+      await openWith(`<button id="extra" style="${AT}">More</button>`);
+      assert.equal(await isInStory(), false);
+      await clickExtra();
+      await page.keyboard.press('v'); // the story's
+      await page.waitForTimeout(200);
+      assert.equal(await text('#progress-text'), '0 of 5 decided: 0 approved, 0 rejected');
+      await page.keyboard.press('Escape');
+      await returned();
+      await page.keyboard.press('4');
+      assert.equal(await page.locator('#modes [data-mode="overlay"]').getAttribute('aria-checked'), 'true');
+      await page.keyboard.press('1');
+
+      await page.waitForTimeout(400); // the frames load again
+      await clickExtra();
+      await page.locator('#keyboard-notice').click();
+      await returned();
+      await clickExtra();
+      await page.mouse.move(700, 20); // off the stage
+      await returned();
+      await page.keyboard.press('v');
+      await progress('1 of 5 decided: 1 approved, 0 rejected');
+    });
+
+    it('leaves the keyboard in a text field and in an open menu when the pointer leaves', async () => {
+      await openWith(
+        `<input id="extra" style="${AT}"><div role="menu" id="menu" style="${AT};left:80px"><button id="item">Item</button></div>`,
+      );
+      await clickExtra();
+      await page.mouse.move(700, 20);
+      await page.waitForTimeout(200);
+      await page.keyboard.type('v r');
+      assert.equal(await page.frameLocator(frame).locator('#extra').inputValue(), 'v r');
+      assert.equal(await isInStory(), true);
+      await page.frameLocator(frame).locator('#item').click();
+      await page.mouse.move(700, 20);
+      await page.waitForTimeout(200);
+      assert.equal(await isInStory(), true);
+      assert.equal(await text('#progress-text'), '0 of 5 decided: 0 approved, 0 rejected');
+      await page.keyboard.press('Escape');
+      await returned();
+    });
+
+    it('leaves an Esc that the story uses to the story', async () => {
+      await openWith(
+        `<button id="extra" style="${AT}">Open</button><script>let n = 0; document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !n++) e.preventDefault(); });</script>`,
+      );
+      await clickExtra();
+      await page.keyboard.press('Escape'); // closes the story's own dialog, say
+      await page.waitForTimeout(200);
+      assert.equal(await isInStory(), true);
+      await page.keyboard.press('Escape');
+      await returned();
+    });
+
+    it('does not let a story take the keyboard as it loads, but lets the reader Tab into it', async () => {
+      await openWith(
+        `<input id="extra" autofocus style="${AT}"><script>const f = () => document.getElementById('extra').focus(); f(); setTimeout(f, 200);</script>`,
+      );
+      assert.equal(await active(), 'BODY');
+      await page.locator('#search').focus();
+      await page
+        .frames()
+        .find((f) => f.url().includes('button--primary') && f.parentFrame())!
+        .evaluate('f()');
+      await page.waitForTimeout(200);
+      assert.equal(await page.evaluate(() => document.activeElement?.id), 'search', 'back to the field it was in');
+      await page.locator('#stage').focus();
+      await page.keyboard.press('Tab');
+      await page.waitForTimeout(200);
+      assert.equal(await active(), 'IFRAME');
+      assert.equal(await isInStory(), true);
+    });
+  });
 });
