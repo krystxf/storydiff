@@ -2,6 +2,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createMarkdownProcessor } from '@astrojs/markdown-remark';
+import rehypeRaw from 'rehype-raw';
+import { addProseClasses } from './prose';
 
 const repo = path.resolve(process.cwd(), '..', '..');
 const GITHUB = 'https://github.com/krystxf/storydiff';
@@ -41,7 +43,8 @@ function sections(markdown: string): { intro: string; parts: { heading: string; 
   };
 }
 
-const processor = await createMarkdownProcessor({ gfm: true });
+// NOTE: rehype-raw parses the HTML written in the READMEs (<kbd>) so that it gets classes too.
+const processor = await createMarkdownProcessor({ gfm: true, rehypePlugins: [rehypeRaw, () => addProseClasses] });
 
 /** Where a relative link in a README should lead on the site. */
 function resolveLink(href: string, doc: Doc, base: string): string {
