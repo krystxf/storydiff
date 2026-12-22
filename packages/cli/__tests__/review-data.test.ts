@@ -26,9 +26,13 @@ it('forReport() keeps the decision and who said what, without the text of the co
       ['ben', true],
     ]),
   });
+  // @ts-expect-error: a decision with the comments' text is not one for a report.
+  const uncut: ReviewData['decision'] = decision;
+  assert.ok('body' in (uncut.unreadable[0]?.comment ?? {}));
   const carried: ReviewData['decision'] = forReport(decision);
   assert.deepEqual(carried, {
     status: 'success',
+    hasComments: true,
     stories: [
       {
         key: entry.story,

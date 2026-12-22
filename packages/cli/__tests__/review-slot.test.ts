@@ -90,6 +90,43 @@ describe('review-slot.ts', () => {
     assert.ok(html.equals(Buffer.concat([Buffer.from(head), more, slot, more, Buffer.from(tail)])));
   });
 
+  describe('with more comments than a report takes', () => {
+    const decided = { key: 'a__light', state: 'approved', awaited: ['ann'] };
+    const about = { status: 'success', unreadableLines: [{ line: 1, text: 'a b' }] };
+    const reviewOf = (messages: string[]) => ({
+      build: { run: 1 },
+      decision: {
+        ...about,
+        hasComments: true,
+        stories: [{ ...decided, feedback: messages.map((message) => ({ entry: { message } })) }],
+        unreadable: messages.map((reason) => ({ reason })),
+      },
+    });
+    const short = {
+      build: { run: 1 },
+      decision: { ...about, hasComments: false, stories: [{ ...decided, feedback: [] }], unreadable: [] },
+    };
+    const shown = (html: Buffer): unknown => JSON.parse(html.toString().split(OPEN)[1]?.split('</script>')[0] ?? '');
+
+    const table: [what: string, messages: string[], isShort: boolean][] = [
+      ['keeps them just below the limit', ['x'.repeat(990_000)], false],
+      ['leaves them out above it', ['x'.repeat(1_000_000)], true],
+      ['counts what escaping adds', ['<'.repeat(200_000)], true],
+      ['counts bytes, not characters', ['\u017e'.repeat(600_000)], true],
+      ['takes more than a string can hold once it is escaped', ['<'.repeat(45_000_000)], true],
+    ];
+    for (const [what, messages, isShort] of table) {
+      it(what, () => {
+        const review = reviewOf(messages);
+        const { result, html } = fill(built, JSON.stringify(review));
+        ok(result);
+        assert.deepEqual(shown(html), isShort ? short : review);
+        assert.equal(/^::warning .*more than 2 MB/m.test(result.stdout), isShort);
+        assert.ok(html.length < built.length + 2_000_100);
+      });
+    }
+  });
+
   it('refuses a report of an older version, also one whose stories name the element', () => {
     refused(built.replace(EMPTY, ''), '{}', /no place for review data: an older version of storydiff built it/);
   });

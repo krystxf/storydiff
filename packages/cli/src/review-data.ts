@@ -21,8 +21,13 @@ type Story = Decided['stories'][number];
 type Feedback = Story['feedback'][number];
 type Unreadable = Decided['unreadable'][number];
 
-/** A Decision whose comments are ReportComments. */
+/**
+ * A Decision whose comments are ReportComments. Only forReport() makes one: what decide() returns is
+ * none, since `hasComments` is missing, so the comments' text cannot get into a report by mistake.
+ */
 type ReportDecision = Omit<Decided, 'stories' | 'unreadable'> & {
+  /** False when the comments were too much for a report (review-slot.ts): every `feedback` is empty, and `unreadable` too. */
+  hasComments: boolean;
   stories: (Omit<Story, 'feedback'> & { feedback: (Omit<Feedback, 'comment'> & { comment: ReportComment })[] })[];
   unreadable: (Omit<Unreadable, 'comment'> & { comment: ReportComment })[];
 };
@@ -55,6 +60,7 @@ export function forReport(decision: Decision<ReviewComment & ReportComment>): Re
   };
   return {
     ...decision,
+    hasComments: true,
     stories: decision.stories.map((story) => ({ ...story, feedback: story.feedback.map(slim) })),
     unreadable: decision.unreadable.map(slim),
   };

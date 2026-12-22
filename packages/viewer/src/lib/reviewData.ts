@@ -50,6 +50,7 @@ const reviewDataSchema = z.object({
   commentId: z.number(),
   decision: z.object({
     status: z.enum(['success', 'failure', 'pending']),
+    hasComments: z.boolean(),
     stories: z.array(storySchema),
     unreadable: z.array(z.object({ comment: commentSchema, reason: z.string() })),
     unreadableLines: z.array(z.object({ line: z.number(), text: z.string() })),

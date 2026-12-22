@@ -27,10 +27,32 @@ function fill(report: Buffer, json: string): Buffer {
 }
 
 /** JSON that is safe inside a <script>: no text in it can end the element or open a comment. */
-const inlineJson = (value: unknown): string =>
-  JSON.stringify(value).replace(/[<>\u2028\u2029]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
+const inlineJson = (value: unknown, replacer?: (key: string, value: unknown) => unknown): string =>
+  JSON.stringify(value, replacer).replace(/[<>\u2028\u2029]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
+
+/**
+ * The most the review data may add to a report. Anyone can comment on a public repository, and every
+ * review stores another copy of the report. 50 comments about 20 stories each are 0.4 MB.
+ */
+const MAX_BYTES = 2_000_000;
+
+/** The data without what comments add to it (ReportDecision): what was decided about each story stays. */
+const withoutComments = (data: unknown): string =>
+  inlineJson(data, (key, value) => (key === 'feedback' || key === 'unreadable' ? [] : key === 'hasComments' ? false : value));
+
+function dataFor(data: unknown): string {
+  // The length before anything is escaped, which only makes it longer: the escaped text can be too long for a string.
+  if (JSON.stringify(data).length <= MAX_BYTES) {
+    const json = inlineJson(data);
+    if (Buffer.byteLength(json) <= MAX_BYTES) return json;
+  }
+  console.warn(
+    `::warning title=Storydiff::The review comments are more than ${MAX_BYTES / 1e6} MB, so the report shows only what was decided.`,
+  );
+  return withoutComments(data);
+}
 
 const { values } = parseArgs({ options: { report: { type: 'string' }, data: { type: 'string' } } });
 if (!values.report || !values.data) throw new Error('usage: review-slot.ts --report <file.html> --data <review-data.json>');
 const data: unknown = JSON.parse(fs.readFileSync(values.data, 'utf8'));
-fs.writeFileSync(values.report, fill(fs.readFileSync(values.report), inlineJson(data)));
+fs.writeFileSync(values.report, fill(fs.readFileSync(values.report), dataFor(data)));

@@ -1769,7 +1769,13 @@ describe('HTML report viewer', () => {
         pullRequest: 7,
         commit: 'c'.repeat(40),
         commentId: 1,
-        decision: { status: 'pending', stories: [], unreadable: [{ comment, reason: '</script><!--' }], unreadableLines: [] },
+        decision: {
+          status: 'pending',
+          hasComments: true,
+          stories: [],
+          unreadable: [{ comment, reason: '</script><!--' }],
+          unreadableLines: [],
+        },
       };
       const open = async (name: string, value?: unknown): Promise<{ shown: string; warnings: string[] }> => {
         const copy = path.join(out, `${name}.html`);
