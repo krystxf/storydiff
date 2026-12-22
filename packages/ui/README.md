@@ -8,12 +8,18 @@ the website (`apps/github-pages`).
   surfaces, outline, status tones, fonts, motion (`--spring`, `--fade`).
 - `tailwind.css`: the same tokens as a Tailwind v4 theme (colors, fonts, easing, radii), for the website only; the report never inlines it.
 - `grain.css`: the film grain, the corner glow and the page background (`--grain-layer` sets its z-index).
-- `shapes.js` (+ `shapes.d.ts`): `polygon`, `scallop`, `superellipse`, `POINTS` and the named
+- `shapes.ts`: `polygon`, `scallop`, `superellipse`, `POINTS` and the named
   `shapes` (circle, burst, clover, square, cookie, flower, threeSided, fiveSided, eightSided).
 
-Rule: this package stays plain CSS and plain ESM JavaScript, with no framework and no build step.
-The report is one HTML file that works offline, so these files are inlined into it as they are
-(`packages/cli/src/ui.ts` strips the `export` keywords from `shapes.js`). For the npm package,
-`npm run build` copies them to `packages/cli/dist/ui/`.
+Rule: this package stays plain CSS and dependency-free TypeScript, with no framework and no build
+step of its own. The report is one HTML file that works offline, so these files are inlined into it
+(`packages/cli/src/ui.ts`). The CSS goes in as it is. `shapes.ts` goes in as a plain script: from a
+checkout, Node's own type stripper (`module.stripTypeScriptTypes`, Node 22.18 or later) removes its
+types when the report is made, then `ui.ts` drops the `export` keywords. So `shapes.ts` must stay
+erasable (no enums, namespaces or parameter properties; `tsconfig.json` sets `erasableSyntaxOnly`)
+and made of `export const`/`export function` declarations whose top-level names are all exported.
+For the npm package, `npm run build` (in `packages/cli`) copies the CSS to `packages/cli/dist/ui/`
+and compiles `shapes.ts` there to `shapes.js` with `tsc`, so the published CLI (Node 20) never
+strips types. `npm run typecheck` checks `shapes.ts`.
 
 Not here yet: the shared component classes (buttons, segmented control, menu, dialog).

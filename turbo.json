@@ -8,7 +8,7 @@
       "outputs": ["dist/**", ".astro/**"]
     },
     "storydiff-cli#typecheck": {
-      "inputs": ["src/**", "test/**/*.ts", "tsconfig*.json", "package.json"]
+      "inputs": ["src/**", "dev/**", "test/**/*.ts", "tsconfig*.json", "package.json", "$TURBO_ROOT$/packages/ui/**"]
     },
     "storydiff-cli#test": {
       "dependsOn": ["build"],

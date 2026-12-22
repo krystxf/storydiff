@@ -17,7 +17,7 @@ import { chromium, type Browser, type Page } from 'playwright';
 
 /** packages/cli */
 export const root = path.resolve(import.meta.dirname, '..');
-export const fixtureBuild = path.join(import.meta.dirname, 'fixture', 'build.mjs');
+export const fixtureBuild = path.join(import.meta.dirname, 'fixture', 'build.ts');
 
 /** A new temporary directory for one test file, removed when the file is done. */
 export function tempDir(prefix: string): string {
@@ -120,7 +120,7 @@ export const gitIn =
 export function fixtureRepo(repo: string, app: string): void {
   const git = gitIn(repo);
   fs.mkdirSync(app, { recursive: true });
-  fs.copyFileSync(fixtureBuild, path.join(app, 'build.mjs'));
+  fs.copyFileSync(fixtureBuild, path.join(app, 'build.ts'));
   fs.copyFileSync(path.join(path.dirname(fixtureBuild), 'font.woff2'), path.join(app, 'font.woff2'));
   fs.writeFileSync(path.join(app, 'stories.json'), JSON.stringify(BASE, null, 2));
   fs.writeFileSync(path.join(repo, '.gitignore'), '.storydiff/\nstorybook-static/\n');
@@ -166,7 +166,7 @@ export function reviewSession(tmp: string) {
   const app = path.join(repo, 'apps', 'web');
   const isolated = path.join(tmp, 'review-tmp'); // the CLI's os.tmpdir(), so the real approvals are never touched
   const git = gitIn(repo);
-  const cliArgs = (...args: string[]): string[] => [path.join(root, 'src', 'cli.ts'), 'HEAD', ...args, '--build-command', 'node build.mjs', '--no-open'];
+  const cliArgs = (...args: string[]): string[] => [path.join(root, 'src', 'cli.ts'), 'HEAD', ...args, '--build-command', 'node build.ts', '--no-open'];
   const env = (): NodeJS.ProcessEnv => ({ ...process.env, NODE_OPTIONS: '--disable-warning=ExperimentalWarning', TMPDIR: isolated });
   const sync = (...args: string[]): Result => {
     const r = spawnSync(process.execPath, cliArgs(...args), { cwd: app, encoding: 'utf8', env: env() });
