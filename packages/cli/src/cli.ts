@@ -255,6 +255,54 @@ function git(gitArgs: string[], cwd = process.cwd()): string | null {
 function sh(command: string, cwd: string): boolean {
   return spawnSync(command, { cwd, env, stdio: childStdio, shell: true }).status === 0;
 }
+
+const SIGNAL_EXIT = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 } as const;
+type StopSignal = keyof typeof SIGNAL_EXIT;
+/** Handle Ctrl+C (SIGINT), SIGTERM and SIGHUP with `handler`, until the returned function is called. */
+function onStopSignals(handler: (signal: StopSignal) => void): () => void {
+  const signals = Object.keys(SIGNAL_EXIT) as StopSignal[];
+  for (const sig of signals) process.on(sig, handler);
+  return () => {
+    for (const sig of signals) process.removeListener(sig, handler);
+  };
+}
+/** The command that runChild is waiting for: a signal stops it before the cleanups run. */
+let running: ChildProcess | null = null;
+/** Set once a signal is being handled: a child that ends then is not reported as a failure. */
+let stopping = false;
+/**
+ * Run a command without blocking the event loop (unlike spawnSync, during which no signal handler
+ * can run), streaming its output; resolves false if it failed, and never once a signal stops it.
+ */
+function runChild(command: string, commandArgs: string[], options: { cwd?: string; shell?: boolean } = {}): Promise<boolean> {
+  return new Promise((resolve) => {
+    const child = spawn(command, commandArgs, { ...options, env, stdio: childStdio });
+    running = child;
+    const ended = (ok: boolean): void => {
+      if (running === child) running = null;
+      if (!stopping) resolve(ok);
+    };
+    child.once('error', () => ended(false));
+    child.once('exit', (code) => ended(code === 0));
+  });
+}
+/** Stop whatever runs, undo what was set up (the base checkout), and exit as a signal does. */
+function stopOnSignal(signal: StopSignal): void {
+  if (stopping) return;
+  stopping = true;
+  console.error(`\nstorydiff: stopped (${signal})`);
+  const done = (): never => {
+    for (const undo of cleanups.splice(0).reverse()) undo();
+    process.exit(SIGNAL_EXIT[signal]);
+  };
+  const child = running;
+  if (!child || child.exitCode !== null || child.signalCode !== null) done();
+  child!.once('exit', done);
+  // A terminal's Ctrl+C reaches the child already; a signal sent to storydiff alone does not.
+  const kill = (sig: NodeJS.Signals): void => void (child!.exitCode === null && child!.signalCode === null && child!.kill(sig));
+  kill(signal);
+  setTimeout(() => kill('SIGKILL'), 5000).unref();
+}
 /** Run one of the storydiff scripts; false if it failed. */
 function script(name: string, scriptArgs: string[], extraEnv: NodeJS.ProcessEnv = {}): boolean {
   const r = spawnSync(process.execPath, [path.join(scripts, name + ext), ...scriptArgs], {
@@ -274,12 +322,21 @@ function ensureBrowser(): void {
   }
 }
 
-function capture(staticPath: string, out: string): void {
+async function capture(staticPath: string, out: string): Promise<void> {
   if (!fs.existsSync(path.join(staticPath, 'index.json'))) {
     fail(`No Storybook build at ${staticPath}. Check --build-command and --static-dir.`);
   }
   fs.rmSync(out, { recursive: true, force: true });
-  const ok = script('capture', ['--static', staticPath, '--out', out, '--themes', themes, ...(args['no-a11y'] ? ['--no-a11y'] : [])]);
+  const ok = await runChild(process.execPath, [
+    path.join(scripts, 'capture' + ext),
+    '--static',
+    staticPath,
+    '--out',
+    out,
+    '--themes',
+    themes,
+    ...(args['no-a11y'] ? ['--no-a11y'] : []),
+  ]);
   if (!fs.existsSync(path.join(out, 'manifest.json'))) {
     fail('Taking screenshots failed (see above).');
   }
@@ -339,7 +396,10 @@ if (detected.note) console.log(`\n${detected.note}`);
  */
 async function withBaseTree(use: (treeCwd: string) => void | Promise<void>): Promise<void> {
   const tree = fs.mkdtempSync(path.join(os.tmpdir(), 'storydiff-base-'));
+  let removed = false;
   const remove = (): void => {
+    if (removed) return;
+    removed = true;
     git(['worktree', 'remove', '--force', tree]);
     fs.rmSync(tree, { recursive: true, force: true });
     git(['worktree', 'prune']);
@@ -352,7 +412,7 @@ async function withBaseTree(use: (treeCwd: string) => void | Promise<void>): Pro
     if (!fs.existsSync(treeCwd)) fail(`${prefix} does not exist at ${shortBase}.`);
     if (typeof args['base-install'] === 'string') {
       step(`Installing base dependencies: ${args['base-install']}`);
-      if (!sh(args['base-install'], treeCwd)) fail('Installing base dependencies failed.');
+      if (!(await runChild(args['base-install'], [], { cwd: treeCwd, shell: true }))) fail('Installing base dependencies failed.');
     } else {
       for (const nm of findNodeModules(repoRoot)) {
         const target = path.join(tree, nm);
@@ -409,7 +469,7 @@ if (platform === 'web') {
   if (!sh(buildCommand, process.cwd())) fail('The Storybook build failed.');
   ensureBrowser();
   step('Taking screenshots of your working tree');
-  capture(path.resolve(staticDir), headDir);
+  await capture(path.resolve(staticDir), headDir);
 
   // ---- base ----
   // --review serves the base build too, so it is kept next to the cached screenshots (a cache made without it is rebuilt).
@@ -425,19 +485,25 @@ if (platform === 'web') {
   if (!args['no-cache'] && cached) {
     step(`Reusing the cached screenshots of ${shortBase} (--no-cache rebuilds them)`);
   } else {
-    await withBaseTree((treeCwd) => {
-      step(`Building Storybook for ${shortBase}`);
-      if (!sh(buildCommand, treeCwd)) {
-        fail('The base Storybook build failed. If the base has different dependencies, pass --base-install "<install command>".');
-      }
-      step(`Taking screenshots of ${shortBase}`);
-      // Into a folder of its own, renamed when complete: an interrupted capture or copy must not look like a cache.
-      const partial = `${baseDir}.partial`;
-      capture(path.resolve(treeCwd, staticDir), partial);
-      if (args.review) fs.cpSync(path.resolve(treeCwd, staticDir), path.join(partial, 'storybook'), { recursive: true });
-      fs.rmSync(baseDir, { recursive: true, force: true });
-      fs.renameSync(partial, baseDir);
-    });
+    // Ctrl+C from here on must not leave the base checkout behind (a full checkout, and an entry in `git worktree list`).
+    const stopHandling = onStopSignals(stopOnSignal);
+    try {
+      await withBaseTree(async (treeCwd) => {
+        step(`Building Storybook for ${shortBase}`);
+        if (!(await runChild(buildCommand, [], { cwd: treeCwd, shell: true }))) {
+          fail('The base Storybook build failed. If the base has different dependencies, pass --base-install "<install command>".');
+        }
+        step(`Taking screenshots of ${shortBase}`);
+        // Into a folder of its own, renamed when complete: an interrupted capture or copy must not look like a cache.
+        const partial = `${baseDir}.partial`;
+        await capture(path.resolve(treeCwd, staticDir), partial);
+        if (args.review) fs.cpSync(path.resolve(treeCwd, staticDir), path.join(partial, 'storybook'), { recursive: true });
+        fs.rmSync(baseDir, { recursive: true, force: true });
+        fs.renameSync(partial, baseDir);
+      });
+    } finally {
+      stopHandling();
+    }
     // cache.json comes last and marks the cache as usable; one with a failed capture is used this time only.
     const manifest = JSON.parse(fs.readFileSync(path.join(baseDir, 'manifest.json'), 'utf8')) as ManifestEntry[];
     if (manifest.every((m) => m.file)) fs.writeFileSync(cacheFile, `${JSON.stringify(cacheKey, null, 2)}\n`);
