@@ -6,7 +6,9 @@
 @import "@storydiff/ui/wordmark.css";
 @import "@storydiff/ui/tailwind.css";
 @import "@storydiff/ui/react.css";
-@source "../../../packages/ui/react/**/*.stories.tsx";
+/* All of the files: react.css leaves out the stories and what only the website uses. NOTE: it leaves them
+   out by file, so only a glob of files brings them back; the folder's name alone does not. */
+@source "../../../packages/ui/react/**/*.tsx";
 
 @layer base {
   body {

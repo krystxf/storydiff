@@ -1,0 +1,54 @@
+/* A connected row: neighbors share small inner corners, and the chosen one is a pill. The items are
+   a toggle group's buttons, or the links of react/site/SegmentedNav.tsx, each in an <li>. Import it after
+   tailwind.css; react.css brings it along. */
+@layer components {
+  .segmented {
+    display: inline-flex;
+    gap: 3px;
+  }
+  .segmented :is(button, a) {
+    flex: 1 1 auto;
+    height: 44px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--surface-high);
+    color: var(--on-surface-variant);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .segmented button:first-child,
+  .segmented > :first-child > a {
+    border-start-start-radius: 22px;
+    border-end-start-radius: 22px;
+  }
+  .segmented button:last-child,
+  .segmented > :last-child > a {
+    border-start-end-radius: 22px;
+    border-end-end-radius: 22px;
+  }
+  .segmented :is(button, a):hover {
+    color: var(--on-surface);
+    background: var(--surface-highest);
+  }
+  .segmented button[aria-checked="true"],
+  .segmented a[aria-current="page"] {
+    border-radius: 22px;
+    background: var(--primary);
+    color: var(--on-primary);
+    font-weight: 600;
+  }
+  .segmented :is(button, a):active {
+    border-radius: 6px;
+  }
+  /* A pressed button pushes its neighbors aside. Not a link: its row wraps on a phone. */
+  .segmented button:active {
+    flex-grow: 1.6;
+    padding: 0 24px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .segmented :is(button, a) {
+      @apply transition-pill;
+    }
+  }
+}
