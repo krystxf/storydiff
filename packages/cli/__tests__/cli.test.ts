@@ -515,6 +515,8 @@ describe('stopped by a signal', () => {
   const app = path.join(repo, 'apps', 'web');
   const isolated = path.join(tmp, 'signal-tmp'); // the CLI's os.tmpdir(), where the base checkout goes
   const slowDiff = path.join(tmp, 'slow-diff.mjs');
+  const template = path.join(tmp, 'signal-template'); // what git copies into a new clone, that of a submodule
+  const hooks = path.join(template, 'hooks');
   const git = gitIn(repo);
   const baseCheckouts = (): string[] => fs.readdirSync(isolated).filter((d) => d.startsWith('storydiff-base-'));
   const runFolders = (): string[] => {
@@ -549,15 +551,18 @@ if (side === process.env.SLOW_SIDE) {
 `,
     );
     fs.writeFileSync(path.join(app, 'stories.json'), JSON.stringify(committed));
+    const library = path.join(tmp, 'signal-library');
+    fixtureRepo(library, library);
+    git('-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', library, 'library');
     git('add', '-A');
     git('commit', '-q', '-m', 'a slow build');
     // The same for a checkout of the base, as of a large repository. The hook is a child of git's,
     // and has started another process.
-    const hooks = path.join(tmp, 'signal-hooks');
-    fs.mkdirSync(hooks);
+    fs.mkdirSync(hooks, { recursive: true });
     fs.writeFileSync(
       path.join(hooks, 'post-checkout'),
-      '#!/bin/sh\nif [ "$SLOW_SIDE" = checkout ]; then sleep 61 & echo $$ > "$SLOW_BUILD_PID"; exec sleep 60; fi\n',
+      // In the clone of a submodule .git is a folder, in the checkout of the base a file.
+      '#!/bin/sh\nif [ -d .git ]; then here=submodule; else here=checkout; fi\nif [ "$SLOW_SIDE" = $here ]; then sleep 61 & echo $$ > "$SLOW_BUILD_PID"; exec sleep 60; fi\n',
       { mode: 0o755 },
     );
     git('config', 'core.hooksPath', hooks);
@@ -581,12 +586,12 @@ if (process.env.SLOW_SIDE === 'comparison' && /[\\\\/]diff\\.ts$/.test(process.a
 
   type Stop = {
     /** Where the run is stopped: SLOW_SIDE, whose slow part writes its pid. */
-    side?: 'base' | 'head' | 'checkout' | 'comparison';
+    side?: 'base' | 'head' | 'checkout' | 'submodule' | 'comparison';
     /** Without a side: as soon as the run has a folder of its own. */
     isAtStart?: boolean;
     /** Or once this was printed, and that many processes run (with a browser open, for screenshots). */
     when?: { printed: RegExp; processes: number };
-    signal: 'SIGINT' | 'SIGTERM' | 'SIGQUIT';
+    signal: 'SIGINT' | 'SIGTERM' | 'SIGHUP' | 'SIGQUIT';
     code: number;
     /** Whether the base is checked out then. */
     isInBase?: boolean;
@@ -608,6 +613,7 @@ if (process.env.SLOW_SIDE === 'comparison' && /[\\\\/]diff\\.ts$/.test(process.a
     'the build of the working tree': { side: 'head', signal: 'SIGTERM', code: 143 },
     'the checkout of the base, on Ctrl+C': { side: 'checkout', signal: 'SIGINT', code: 130, isInBase: true, isFromTerminal: true },
     'the checkout of the base, on SIGTERM': { side: 'checkout', signal: 'SIGTERM', code: 143, isInBase: true },
+    'the checkout of a submodule of the base, on SIGHUP': { side: 'submodule', signal: 'SIGHUP', code: 129, isInBase: true },
     'the download of Chromium': {
       when: { printed: /Downloading Chromium/, processes: 2 },
       signal: 'SIGTERM',
@@ -647,6 +653,7 @@ if (process.env.SLOW_SIDE === 'comparison' && /[\\\\/]diff\\.ts$/.test(process.a
           TMPDIR: isolated,
           SLOW_BUILD_PID: pidFile,
           SLOW_SIDE: side ?? '',
+          GIT_TEMPLATE_DIR: template,
           STUBBORN: isStubborn ? '1' : '',
           ...(isDownload && {
             PLAYWRIGHT_BROWSERS_PATH: path.join(tmp, 'no-browsers'),
