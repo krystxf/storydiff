@@ -8,7 +8,9 @@
 //      STORYDIFF_WS_PORT        Storybook channel server port (default 7007); Metro gets a free port
 //                         through RCT_METRO_PORT
 //      STORYDIFF_SCREENSHOT_MASK  iOS: `simctl io screenshot --mask` (ignored, alpha or black; default: simctl's)
-//      STORYDIFF_SCREEN_SCALE   screenshot pixels per point, for an accessibility check (see storyA11y)
+//      STORYDIFF_A11Y           false: skip the accessibility checks (see storyA11y)
+//      STORYDIFF_SCREEN_SCALE   screenshot pixels per point, for the accessibility checks (default:
+//                         the screenshot's width over the app's root view, as the app reports it)
 //      STORYDIFF_READY_TIMEOUT  seconds to wait for Metro + the app to come up (default 600)
 //      STORYDIFF_APP_URL        open the app on this URL once Metro listens ("{port}" is Metro's port),
 //                         for a start command that does not open it (the storydiff CLI: Expo CLI
@@ -21,7 +23,8 @@
 // lists stories (GET /index.json) and switches them (POST /select-story-sync/:id, answered once
 // the story rendered). Each "theme" is the device appearance (light/dark).
 //
-// Writes <out>/<storyId>__<theme>.png, <out>/manifest.json and <out>/metro.log (plus
+// Writes <out>/<storyId>__<theme>.png, <out>/manifest.json (with each story's accessibility
+// results), <out>/a11y.json (whether the checks ran, and why not), <out>/metro.log (plus
 // <out>/failure.png, the device screen, and any Expo Go crash logs as <out>/crash-*, when the
 // capture fails).
 import fs from 'node:fs';
@@ -32,9 +35,10 @@ import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
 import {
-  listStories, ensureDir, safe, parseArgs, isPlatform,
+  listStories, ensureDir, safe, parseArgs, isPlatform, readPng,
   type ManifestEntry, type Platform, type Story, type StorybookIndex,
 } from '../../../packages/native-core/scripts/lib.ts';
+import { nativeA11yRun } from '../../../packages/cli/src/native-a11y/story.ts';
 import { parseThemes, THEMES } from '../../../packages/native-core/scripts/capture-common.ts';
 import { adbExecutable } from '../../../packages/native-core/scripts/android.ts';
 
@@ -336,22 +340,26 @@ async function storyScreenshot(previous: Buffer | null): Promise<Buffer> {
 interface StoryOnScreen {
   story: Story;
   theme: string;
-  /** The PNG that was just saved for the story. */
-  screenshot: Buffer;
-  /** Screenshot pixels per point, when the caller knows it (STORYDIFF_SCREEN_SCALE). */
-  scale: number | undefined;
-  /** The Storybook channel server the app is connected to (http://127.0.0.1:<port>), to ask the app about the story. */
-  channel: string;
+  /** The PNG that was just saved for the story, in outDir. */
+  file: string;
 }
+
+// The app answers over the Storybook channel when it has storydiff's decorator
+// (packages/cli/src/native-a11y/probe.ts); without it no story gets results, and a11y.json says why.
+const a11y = nativeA11yRun({
+  channel: server,
+  platform,
+  enabled: process.env.STORYDIFF_A11Y !== 'false',
+  scale: Number(process.env.STORYDIFF_SCREEN_SCALE) || undefined,
+});
 
 /**
  * Accessibility results for the story on screen, in the shape the web capture saves
  * (`{ violations, incomplete }`, see A11yResults in packages/cli/src/lib.ts); they go into the
- * story's manifest entry as `a11y` and from there into the report. Nothing checks native stories
- * yet: this is where a check plugs in.
+ * story's manifest entry as `a11y` and from there into the report.
  */
-async function storyA11y(_on: StoryOnScreen): Promise<object | undefined> {
-  return undefined;
+async function storyA11y(on: StoryOnScreen): Promise<object | undefined> {
+  return a11y.check({ storyId: on.story.id, screenshot: readPng(path.join(outDir, on.file)) });
 }
 
 const manifest: (ManifestEntry & { a11y?: object })[] = [];
@@ -458,8 +466,8 @@ try {
           const png = await storyScreenshot(previous);
           fs.writeFileSync(path.join(outDir, file), png);
           previous = png;
-          const a11y = await storyA11y({ story, theme, screenshot: png, scale: Number(process.env.STORYDIFF_SCREEN_SCALE) || undefined, channel: server });
-          manifest.push({ ...entry, file, ...(a11y && { a11y }) });
+          const results = await storyA11y({ story, theme, file });
+          manifest.push({ ...entry, file, ...(results && { a11y: results }) });
         } catch (e) {
           console.error(`  ✗ ${story.id} [${platform}, ${theme}]: ${(e as Error).message}`);
           manifest.push({ ...entry, file: null, error: (e as Error).message });
@@ -476,12 +484,18 @@ try {
   console.error(`--- last lines of ${logFile} ---\n${tail}`);
   process.exitCode = 1;
 } finally {
+  a11y.close();
   await cleanUp();
   fs.closeSync(logFd);
 }
 
 if (process.exitCode) process.exit();
 fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
+const a11yStatus = a11y.status();
+fs.writeFileSync(path.join(outDir, 'a11y.json'), JSON.stringify(a11yStatus, null, 2));
+if (a11yStatus.checked) {
+  console.log(`accessibility: checked ${a11yStatus.stories} screenshots (median ${a11yStatus.ms!.probe} ms asking the app, ${a11yStatus.ms!.check} ms checking)`);
+}
 const ok = manifest.filter((m) => m.file).length;
 console.log(`captured ${ok}/${total} ${platform} screenshots (themes: ${themes.join(', ')}) -> ${outDir}`);
 if (ok < total) process.exitCode = 1;

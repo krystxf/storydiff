@@ -8,6 +8,8 @@ import { checkNativeA11y, isLargeText, type NativeA11yResults } from '../src/nat
 import { contrastRatio, parseColor } from '../src/native-a11y/color.ts';
 import { measureTextColors, type Image } from '../src/native-a11y/measure.ts';
 import type { NativeElement, NativeTextElement, NativeTree } from '../src/native-a11y/types.ts';
+import { ProbeTimeout, type ProbeClient } from '../src/native-a11y/collect.ts';
+import { A11Y_OFF_REASON, nativeA11yRun, PROBE_MISSING_REASON } from '../src/native-a11y/story.ts';
 
 type Rgb = [number, number, number];
 const SCALE = 3;
@@ -314,3 +316,48 @@ describe('native-a11y: measureTextColors', () => {
   });
 });
 
+describe('native-a11y: a capture pass', () => {
+  const screenshot = canvas(100, 100, [255, 255, 255]);
+  const unnamed: NativeElement = { id: 'u', hostType: 'RCTView', path: 'Story > RCTView', accessible: true, kind: 'touchable', name: '', frame: { x: 10, y: 10, width: 50, height: 50 } };
+  /** A fake app: answers with the tree `answer` gives for each request. */
+  const app = (answer: (n: number) => NativeTree | Error) => {
+    let n = 0;
+    return async (): Promise<ProbeClient> => ({
+      tree: async () => {
+        const a = answer(n++);
+        if (a instanceof Error) throw a;
+        return a;
+      },
+      close() {},
+    });
+  };
+  const quiet = { channel: 'http://127.0.0.1:1', platform: 'ios' as const, enabled: true, log: () => {} };
+
+  it('checks each story, at the scale the app\'s root view gives the screenshot', async () => {
+    const run = nativeA11yRun({ ...quiet, connect: app(() => ({ ...tree([unnamed]), storyId: 's', window: { width: 100, height: 100 } })) });
+    const r = await run.check({ storyId: 's', screenshot });
+    assert.deepEqual(r!.violations[0].nodes[0].rect, { x: 30, y: 30, width: 150, height: 150 });
+    assert.deepEqual({ ...run.status(), ms: undefined }, { checked: true, stories: 1, ms: undefined });
+  });
+
+  it('stops after two stories the app did not answer, and says how to add the probe', async () => {
+    const asked: number[] = [];
+    const run = nativeA11yRun({ ...quiet, connect: app((n) => (asked.push(n), new ProbeTimeout('the app did not answer in 4 s'))) });
+    for (const storyId of ['a', 'b', 'c']) assert.equal(await run.check({ storyId, screenshot }), undefined);
+    assert.equal(asked.length, 2, 'no third wait');
+    assert.deepEqual(run.status(), { checked: false, reason: PROBE_MISSING_REASON, stories: 0 });
+  });
+
+  it('skips a story the app answered for with another one, and goes on', async () => {
+    const run = nativeA11yRun({ ...quiet, scale: SCALE, connect: app((n) => ({ ...tree([unnamed]), storyId: n < 2 ? 'old' : 'b' })) });
+    assert.equal(await run.check({ storyId: 'a', screenshot }), undefined);
+    assert.ok(await run.check({ storyId: 'b', screenshot }));
+    assert.equal(run.status().stories, 1);
+  });
+
+  it('does nothing when turned off', async () => {
+    const run = nativeA11yRun({ ...quiet, enabled: false, connect: app(() => { throw new Error('asked'); }) });
+    assert.equal(await run.check({ storyId: 'a', screenshot }), undefined);
+    assert.deepEqual(run.status(), { checked: false, reason: A11Y_OFF_REASON, stories: 0 });
+  });
+});

@@ -86,7 +86,8 @@ runs:
     # The action may live in the workspace (uses: ./actions/react-native), which the base capture
     # checks out to another commit (where these scripts may differ or not exist yet). Run a copy from
     # outside it, laid out like the repository: actions/react-native/scripts next to packages/native-
-    # core, the scripts every native action shares (and the only package to install).
+    # core, the scripts every native action shares (and the only package to install), and
+    # packages/cli/src/native-a11y, the accessibility checks.
     # scripts/package.json and native-core's package.json both say "type": "module", so Node loads
     # every copied .ts file as an ES module (no syntax detection), installed or not. The workspace's
     # package.json, pnpm-workspace.yaml and pnpm-lock.yaml come along, to install native-core as
@@ -99,9 +100,13 @@ runs:
         root="$GITHUB_ACTION_PATH/../.."
         core="$root/packages/native-core"
         rm -rf "$dir"
-        mkdir -p "$dir/actions/react-native" "$dir/packages/native-core"
+        mkdir -p "$dir/actions/react-native" "$dir/packages/native-core" "$dir/packages/cli/src"
         cp -R "$GITHUB_ACTION_PATH/scripts" "$dir/actions/react-native/"
         cp -R "$core/scripts" "$core/package.json" "$dir/packages/native-core/"
+        # The accessibility checks capture runs (no dependencies), as ES modules like the rest. Without
+        # packages/cli/package.json, pnpm does not take packages/cli for a workspace package.
+        cp -R "$root/packages/cli/src/native-a11y" "$dir/packages/cli/src/"
+        echo '{ "private": true, "type": "module" }' > "$dir/packages/cli/src/native-a11y/package.json"
         cp "$root/package.json" "$root/pnpm-workspace.yaml" "$root/pnpm-lock.yaml" "$dir/"
         echo "dir=$dir" >> "$GITHUB_OUTPUT"
         echo "core=$dir/packages/native-core/scripts" >> "$GITHUB_OUTPUT"
