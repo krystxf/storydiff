@@ -43,8 +43,8 @@ function startedAfter(pid: number, time: string): boolean {
  * Try to take the lock `name` (a path): what releases it (the end of the process does too), or
  * another run that has it. Each run writes a file of its own, `<name>.<pid>.lock`, and only then
  * looks for others: of two that start together at least one sees the other and steps back. Both may,
- * so the caller tries again, after a time that is not the same for both. The file of a run that is
- * gone (killed, crashed) belongs to nobody, so any run may remove it at any time, also when another
+ * so the caller tries again, after a time that is not the same for both. Throws when the file cannot be written. The file of a run that is
+ * gone (killed, crashed) belongs to nobody, so any run removes it when it can, also when another
  * program has its pid by now.
  */
 export function takeLock(name: string, { pid = process.pid, isRunning = pidRuns }: LockDeps = {}): (() => void) | Holder {
@@ -56,7 +56,12 @@ export function takeLock(name: string, { pid = process.pid, isRunning = pidRuns 
     fs.rmSync(file, { force: true });
   };
   process.on('exit', release);
-  fs.writeFileSync(file, JSON.stringify({ pid, started: new Date().toISOString() }));
+  try {
+    fs.writeFileSync(file, JSON.stringify({ pid, started: new Date().toISOString() }));
+  } catch (e) {
+    release();
+    throw new Error(`The lock file ${file} cannot be written: ${(e as Error).message}`, { cause: e });
+  }
   for (const entry of fs.readdirSync(folder)) {
     const other = entry.startsWith(prefix) ? Number(/^(\d+)\.lock$/.exec(entry.slice(prefix.length))?.[1]) : NaN;
     if (Number.isNaN(other) || other === pid) continue;
@@ -67,7 +72,11 @@ export function takeLock(name: string, { pid = process.pid, isRunning = pidRuns 
       release();
       return { pid: other, started, file: theirs };
     }
-    fs.rmSync(theirs, { force: true });
+    try {
+      fs.rmSync(theirs, { force: true });
+    } catch {
+      // Another user's, in a folder where only they may remove it: it is stale all the same.
+    }
   }
   return release;
 }

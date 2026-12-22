@@ -52,6 +52,36 @@ describe('a lock', () => {
     );
   });
 
+  it('is had also when the file of a run that is gone cannot be removed', (t) => {
+    // As in a /tmp that only lets the owner of a file remove it.
+    const name = path.join(tmp, 'sticky');
+    const file = leave(name, YESTERDAY);
+    fs.writeFileSync(`${name}.999999999.lock`, '{}');
+    const { rmSync } = fs;
+    t.mock.method(fs, 'rmSync', (target: string, options?: fs.RmOptions) => {
+      if (target === file || target.includes('.999999999.')) throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
+      rmSync(target, options);
+    });
+    const release = takeLock(name);
+    assert.ok(typeof release === 'function');
+    release();
+  });
+
+  it('that cannot be written is an error that names the file, and leaves nothing', (t) => {
+    const name = path.join(tmp, 'full');
+    const listeners = process.listenerCount('exit');
+    t.mock.method(fs, 'writeFileSync', (file: string) => {
+      fs.closeSync(fs.openSync(file, 'w'));
+      throw new Error('ENOSPC: no space left on device, write');
+    });
+    assert.throws(() => takeLock(name), /The lock file .*full\.\d+\.lock cannot be written: ENOSPC/);
+    assert.equal(process.listenerCount('exit'), listeners);
+    assert.deepEqual(
+      fs.readdirSync(tmp).filter((f) => f.startsWith('full')),
+      [],
+    );
+  });
+
   it('is waited for only so long, and the error names its file', async (t) => {
     t.mock.method(os, 'tmpdir', () => tmp);
     const release = await lockBuild(path.join(tmp, 'static'), { onWait: () => assert.fail('nobody has it') });
