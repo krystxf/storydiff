@@ -577,16 +577,16 @@ try {
         const file = `${safeId(story.id)}__${theme}.png`;
         let frame: string | null = null;
         try {
-          let rendered = await selectStory(story.id, 15);
-          if (!rendered) {
+          let isRendered = await selectStory(story.id, 15);
+          if (!isRendered) {
             if (await recover(`${story.id} did not render`, theme)) {
               previous = null; // the screen now shows the first story, not the previous capture
-              rendered = await selectStory(story.id, 15);
+              isRendered = await selectStory(story.id, 15);
             } else {
               lostInARow++;
             }
           }
-          if (!rendered) throw new Error('story did not render');
+          if (!isRendered) throw new Error('story did not render');
           lostInARow = 0;
           const png = await storyScreenshot(previous);
           fs.writeFileSync(path.join(outDir, file), png);
