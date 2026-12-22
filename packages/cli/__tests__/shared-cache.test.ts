@@ -34,6 +34,24 @@ describe('the main checkout', () => {
     assert.equal(mainCheckout(worktreeOf(repo, 'a worktree')), repo);
   });
 
+  it('is found by its whole name, not that of a repository next to it', { skip: process.platform === 'win32' }, () => {
+    for (const [name, other] of [
+      ['ends with a space ', 'ends with a space'],
+      ['has a\nnewline', 'has a'],
+    ]) {
+      emptyRepo(other);
+      const repo = emptyRepo(name);
+      assert.equal(mainCheckout(repo), repo);
+      assert.equal(mainCheckout(worktreeOf(repo, `${other}, a worktree`)), repo);
+    }
+  });
+
+  it('is not the one that GIT_COMMON_DIR names', () => {
+    const [repo, other] = [emptyRepo('here'), emptyRepo('there')];
+    const env = { GIT_DIR: path.join(repo, '.git'), GIT_COMMON_DIR: path.join(other, '.git') };
+    assert.ok(ok(script('cli.ts', ['--clear-cache'], repo, env)).stdout.includes(path.join(repo, '.storydiff', 'cache')));
+  });
+
   it('is the checkout of the submodule for a worktree of a submodule', () => {
     const outer = emptyRepo('outer');
     gitIn(outer)('-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', emptyRepo('library'), 'libs/ui');

@@ -150,7 +150,7 @@ const opt = (name: string, fallback: string): string => (typeof args[name] === '
 
 // A git hook runs with GIT_INDEX_FILE (and sometimes GIT_DIR) pointing at the commit being made:
 // the temporary base worktree must not touch that index, so git finds the repository from cwd again.
-for (const name of ['GIT_INDEX_FILE', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_PREFIX']) delete process.env[name];
+for (const name of ['GIT_INDEX_FILE', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_PREFIX']) delete process.env[name];
 
 // ---- web or React Native ----
 let detected: Detected;
