@@ -81,8 +81,8 @@ export type ReportItem = {
    */
   baseError?: string;
   /**
-   * What a changed story looks like: a hash of its key and of its head screenshot's bytes (16 hex
-   * digits). An approval covers this look only.
+   * What a changed story, or one whose base failed, looks like: a hash of its key and of its head
+   * screenshot's bytes (16 hex digits). An approval covers this look only.
    */
   look?: string;
   a11y?: A11yResults & {

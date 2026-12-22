@@ -123,6 +123,10 @@ function a11yOf(b?: ManifestEntry, h?: ManifestEntry): { a11y?: ReportItem['a11y
   return { a11y: { violations: own.violations, incomplete: own.incomplete, newViolations, newNodes } };
 }
 
+/** What a story looks like, for approvals: its key and its head screenshot, byte for byte. */
+const lookOf = (key: string, file: string): string =>
+  createHash('sha256').update(key).update('\0').update(fs.readFileSync(file)).digest('hex').slice(0, 16);
+
 const items: ReportItem[] = [];
 const errors: CaptureError[] = [];
 for (const platform of platforms) {
@@ -165,8 +169,10 @@ for (const platform of platforms) {
     }
     if (h && (!b || isBaseFailed)) {
       const after = `${slug}.after.png`;
-      fs.copyFileSync(screenshot(headDir, h).file, path.join(outDir, after));
-      items.push({ ...stub, status: 'added', images: { after }, ...baseError, ...a11yOf(b, h) });
+      const { file } = screenshot(headDir, h);
+      fs.copyFileSync(file, path.join(outDir, after));
+      const look = isBaseFailed ? { look: lookOf(slug, file) } : {};
+      items.push({ ...stub, status: 'added', images: { after }, ...baseError, ...look, ...a11yOf(b, h) });
       continue;
     }
 
@@ -194,8 +200,6 @@ for (const platform of platforms) {
       fs.copyFileSync(base.file, path.join(outDir, before));
       fs.copyFileSync(head.file, path.join(outDir, after));
       writePng(diff, path.join(outDir, dfile));
-      // What the change looks like, for approvals: the story and its head screenshot, byte for byte.
-      const look = createHash('sha256').update(stub.key).update('\0').update(fs.readFileSync(head.file)).digest('hex').slice(0, 16);
       items.push({
         ...stub,
         status: 'changed',
@@ -203,7 +207,7 @@ for (const platform of platforms) {
         ratio,
         sizeChanged,
         images: { before, after, diff: dfile },
-        look,
+        look: lookOf(slug, head.file),
         ...a11yOf(b, h),
       });
     } else {
