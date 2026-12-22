@@ -6,11 +6,13 @@
 //
 // The rule, per pass over the stories (one theme): when SAME_SCREEN_LIMIT stories in a row have
 // byte-identical screenshots, ask the app for a story that is not one of them and see whether the
-// screen changes. The story just before the run looked different, so it is asked first: if the
-// screen does not move for it either, the app is not rendering. A run at the start of the pass has
-// no such story, so the next one with another title is asked instead. Two stories alike never
-// trigger a check, and a pass of at most SAME_SCREEN_LIMIT stories that all look alike only gets
-// a warning: there is nothing else to ask.
+// screen changes. The story just before the run looked different, so it is asked: if the screen does
+// not move for it either, the app is not rendering. A run at the start of the pass has no such
+// story, so up to MAX_PROBES later ones are asked instead, of other titles first: any of them may
+// look the same too. Two stories alike trigger no check, except at the end of the pass: no more
+// follow that could show a crash at the last story or the one before, so whatever is there then is
+// checked. A pass of at most SAME_SCREEN_LIMIT stories that all look alike only gets a warning:
+// there is nothing else to ask.
 //
 // Dependency-free and pure: capture.ts keeps the screenshots and does the asking.
 
@@ -20,6 +22,8 @@
  * story selection, so three.
  */
 const SAME_SCREEN_LIMIT = 3;
+/** How many stories that may look the same as well are asked before the app counts as stuck. */
+const MAX_PROBES = 3;
 
 /** Where capture.ts saves the screen it was stuck on, in its output folder. */
 export const STUCK_SCREEN_FILE = 'stuck-screen.png';
@@ -31,10 +35,11 @@ export type SameScreenCheck =
   /** Nothing to check. */
   | { kind: 'ok' }
   /**
-   * The `count` stories from `start` on look the same: select story `probe` (which is not one of
-   * them) and see whether the screen moves off their screenshot. If it does not, the app is stuck.
+   * The `count` stories from `start` on look the same: select the stories `probes` (none of them in
+   * the run) one after another, until the screen moves off their screenshot. If it does for none, the
+   * app is stuck.
    */
-  | { kind: 'probe'; start: number; count: number; probe: number }
+  | { kind: 'probe'; start: number; count: number; probes: number[] }
   /** Every story of the pass looks the same, and there is no other story to ask: warn, do not fail. */
   | { kind: 'alike'; start: number; count: number };
 
@@ -60,19 +65,25 @@ export function sameScreenCheck(
   checked: ReadonlySet<number>,
 ): SameScreenCheck {
   const { start, count } = trailingRun(frames);
-  if (count < SAME_SCREEN_LIMIT || checked.has(start)) return { kind: 'ok' };
+  const isLast = frames.length === stories.length;
+  if (count < (isLast ? 1 : SAME_SCREEN_LIMIT) || checked.has(start)) return { kind: 'ok' };
   const frame = frames[start];
   // The last story before the run that was captured and looked different.
   for (let i = start - 1; i >= 0; i--) {
-    if (frames[i] !== null && frames[i] !== frame) return { kind: 'probe', start, count, probe: i };
+    if (frames[i] !== null && frames[i] !== frame) return { kind: 'probe', start, count, probes: [i] };
   }
-  // None: the run started the pass. Ask a later story, preferably of another component.
+  // None: the run started the pass. Ask later stories, first one of each other component.
   const end = start + count;
   const titles = new Set(stories.slice(start, end).map((s) => s.title));
-  let probe = stories.findIndex((s, i) => i >= end && !titles.has(s.title));
-  if (probe < 0 && end < stories.length) probe = end;
-  if (probe < 0) return { kind: 'alike', start, count };
-  return { kind: 'probe', start, count, probe };
+  const others: number[] = [];
+  const rest: number[] = [];
+  for (let i = end; i < stories.length; i++) {
+    (titles.has(stories[i].title) ? rest : others).push(i);
+    titles.add(stories[i].title);
+  }
+  const probes = [...others, ...rest].slice(0, MAX_PROBES);
+  if (probes.length) return { kind: 'probe', start, count, probes };
+  return count < SAME_SCREEN_LIMIT ? { kind: 'ok' } : { kind: 'alike', start, count };
 }
 
 /** "Button › Primary, Button › Secondary and 3 more" */
@@ -96,9 +107,12 @@ export type StuckScreen = {
 
 /** The error of a capture that stopped because the app did not render the stories. */
 export function stuckScreenMessage(s: StuckScreen): string {
+  const reopened = s.reopened ? ', also after reopening the app' : '';
   return [
-    `The app did not render the stories: the ${s.platform} screen stayed the same for ${s.stories.length} stories in a row ` +
-      `(${storyList(s.stories)}; ${s.theme}) and did not change for another story either${s.reopened ? ', also after reopening the app' : ''}.`,
+    s.stories.length === 1
+      ? `The app did not render the last story: the ${s.platform} screen of ${storyList(s.stories)} (${s.theme}) did not change for another story${reopened}.`
+      : `The app did not render the stories: the ${s.platform} screen stayed the same for ${s.stories.length} stories in a row ` +
+        `(${storyList(s.stories)}; ${s.theme}) and did not change for another story either${reopened}.`,
     `It probably shows an error page (e.g. Expo Go's "Something went wrong"): see ${s.screenFile}.`,
     'This is not a visual change: the capture stopped without a result. Run it again; if it happens again, ' +
       `look for the app's error in ${s.logFile}.`,
