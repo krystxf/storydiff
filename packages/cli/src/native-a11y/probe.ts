@@ -247,6 +247,7 @@ export async function collect(instance: any, storyId: string, platform: string):
         insideAccessible: ctx.inAccessible || undefined,
         disabled: next.disabled || undefined,
         opacity: opacity !== 1 ? opacity : undefined,
+        nativeID: typeof props.nativeID === 'string' && props.nativeID ? props.nativeID : undefined,
       };
       const a11y = {
         accessible: typeof props.accessible === 'boolean' ? props.accessible : undefined,
@@ -274,7 +275,20 @@ export async function collect(instance: any, storyId: string, platform: string):
           },
         });
       }
-      if (isTouchable(type, props) && props.accessible !== false && !VIRTUAL_TEXT_TYPES.has(type)) {
+      if (INPUT_TYPES.test(type)) {
+        const by = props.accessibilityLabelledBy ?? props['aria-labelledby'];
+        pending.push({
+          fiber: f,
+          element: {
+            ...base,
+            ...a11y,
+            kind: 'input',
+            name: (a11y.label ?? '').trim(),
+            placeholder: typeof props.placeholder === 'string' && props.placeholder.trim() ? props.placeholder : undefined,
+            labelledBy: typeof by === 'string' ? [by] : Array.isArray(by) ? by.filter((x: unknown) => typeof x === 'string') : undefined,
+          },
+        });
+      } else if (isTouchable(type, props) && props.accessible !== false && !VIRTUAL_TEXT_TYPES.has(type)) {
         pending.push({ fiber: f, element: { ...base, ...a11y, kind: 'touchable', ...accessibleName(f) } });
       } else if (IMAGE_TYPE.test(type)) {
         pending.push({ fiber: f, element: { ...base, ...a11y, kind: 'image', ...accessibleName(f) } });

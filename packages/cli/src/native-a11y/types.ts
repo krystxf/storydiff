@@ -33,6 +33,8 @@ type ElementBase = {
   disabled?: boolean;
   /** The product of its own and its ancestors' style opacity, when not 1. */
   opacity?: number;
+  /** Its nativeID (or id), which accessibilityLabelledBy refers to. */
+  nativeID?: string;
 };
 
 export type NativeTextElement = {
@@ -70,12 +72,21 @@ export type NativeTouchableElement = {
 } & ElementBase &
   NativeA11yProps;
 
+/** A TextInput. Its `name` is its own label only: what it holds is its value, not its name. */
+export type NativeInputElement = {
+  kind: 'input';
+  placeholder?: string;
+  /** accessibilityLabelledBy / aria-labelledby: nativeIDs of the elements that label it (Android). */
+  labelledBy?: string[];
+} & ElementBase &
+  NativeA11yProps;
+
 type NativeImageElement = {
   kind: 'image';
 } & ElementBase &
   NativeA11yProps;
 
-export type NativeElement = NativeTextElement | NativeTouchableElement | NativeImageElement;
+export type NativeElement = NativeTextElement | NativeTouchableElement | NativeInputElement | NativeImageElement;
 
 export type NativeTree = {
   source: 'rn-fiber-probe';

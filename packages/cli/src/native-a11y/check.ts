@@ -7,6 +7,7 @@
 // The checks, and nothing that is guessed from pixels alone:
 //   native-text-contrast     WCAG 1.4.3: colors measured in the screenshot inside each text frame
 //   native-touchable-name    WCAG 4.1.2: a touchable VoiceOver/TalkBack would read no name for
+//   native-input-name        WCAG 4.1.2: a text input without a label (a placeholder only: review)
 //   native-image-name        WCAG 1.1.1: an image marked accessible without a name
 //   native-target-size       WCAG 2.5.8: a touch area under 24×24 (with the spacing exception)
 //   native-target-size-hig   Apple HIG 44×44 pt / Material 48×48 dp, as a minor issue
@@ -21,6 +22,7 @@ import type {
   NativeA11yRule,
   NativeElement,
   NativeFrame,
+  NativeInputElement,
   NativeTextElement,
   NativeTouchableElement,
   NativeTree,
@@ -50,6 +52,11 @@ export const RULES = {
   'native-touchable-name': {
     impact: 'critical',
     help: 'Touchable elements must have an accessible name: VoiceOver and TalkBack read nothing useful for this one (WCAG 4.1.2). Add accessibilityLabel.',
+    helpUrl: 'https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html',
+  },
+  'native-input-name': {
+    impact: 'critical',
+    help: 'Text inputs must have an accessible name (WCAG 4.1.2): a placeholder is not a label, it is gone once something is typed. Add accessibilityLabel, or on Android accessibilityLabelledBy pointing at a Text.',
     helpUrl: 'https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html',
   },
   'native-image-name': {
@@ -109,7 +116,7 @@ function distinctTargets(nodes: NativeA11yNode[]): NativeA11yNode[] {
 
 /** What names the element in a target: its text, or the name assistive technology reads. */
 function targetOf(e: NativeElement): string {
-  const words = e.kind === 'text' ? e.text : e.name;
+  const words = e.kind === 'text' ? e.text : e.kind === 'input' ? e.name || (e.placeholder ?? '') : e.name;
   return words.trim() ? `${e.path} ${quote(words, 40)}` : e.path;
 }
 
@@ -129,6 +136,8 @@ function describe(e: NativeElement): string {
   }
   if (e.role) attrs.push(`role="${e.role}"`);
   if (e.label !== undefined) attrs.push(`accessibilityLabel=${quote(e.label)}`);
+  if (e.kind === 'input' && e.placeholder) attrs.push(`placeholder=${quote(e.placeholder)}`);
+  if (e.kind === 'input' && e.labelledBy) attrs.push(`accessibilityLabelledBy=${quote(e.labelledBy.join(' '))}`);
   if (e.accessible !== undefined) attrs.push(`accessible={${e.accessible}}`);
   if (e.name) attrs.push(`name=${quote(e.name)}`);
   const f = e.frame;
@@ -224,8 +233,45 @@ function blendPoints(bg: Rgb, fg: Rgb): Rgb[] {
   return out;
 }
 
+/** One story being checked. */
+type StoryCheck = { tree: NativeTree; platform: 'ios' | 'android'; o: CheckOptions; out: Collector };
+
+/** What is touched: a touchable, or a text input (touching it focuses it). */
+type Target = NativeTouchableElement | NativeInputElement;
+
+/**
+ * A text input's name. Its own label names it; on Android, so does a Text that
+ * accessibilityLabelledBy points at (labelFor; React Native passes it on Android only). A
+ * placeholder is read while the field is empty, but it is not a label (WAI forms tutorial: "not a
+ * replacement for labels"; Apple HIG: it "disappears when people start typing"), though Android
+ * recommends it as a hint: so it asks for review, not a violation.
+ */
+function checkInputName(e: NativeInputElement, { tree, platform, o, out }: StoryCheck) {
+  if (e.name.trim()) return;
+  const labels = (e.labelledBy ?? []).flatMap((id) =>
+    tree.elements.filter((l): l is NativeTextElement => l.kind === 'text' && l.nativeID === id && !!l.text.trim()),
+  );
+  if (labels.length && platform === 'android') return;
+  const reasons: string[] = [];
+  if (labels.length) {
+    reasons.push(`accessibilityLabelledBy points at ${quote(labels.map((l) => l.text).join(' '))}, but it names a field on Android only`);
+  }
+  if (e.placeholder) {
+    reasons.push(`only its placeholder ${quote(e.placeholder)} names it: read while the field is empty, but gone once something is typed`);
+  }
+  if (reasons.length) {
+    out.add('incomplete', 'native-input-name', node(e, o, `No accessibilityLabel: ${reasons.join('; ')}. Set accessibilityLabel.`));
+    return;
+  }
+  out.add(
+    'violations',
+    'native-input-name',
+    node(e, o, 'No accessibilityLabel, label or placeholder: assistive technology announces a text field without a name.'),
+  );
+}
+
 /** The touch area: the frame grown by hitSlop. */
-function touchArea(e: NativeTouchableElement): NativeFrame {
+function touchArea(e: Target): NativeFrame {
   const s = e.hitSlop ?? {};
   return {
     x: e.frame.x - (s.left ?? 0),
@@ -241,7 +287,7 @@ function circleHitsRect(cx: number, cy: number, radius: number, r: NativeFrame):
   return Math.hypot(cx - nx, cy - ny) < radius;
 }
 
-function checkTargets(targets: NativeTouchableElement[], o: CheckOptions, platform: 'ios' | 'android', out: Collector) {
+function checkTargets(targets: Target[], o: CheckOptions, platform: 'ios' | 'android', out: Collector) {
   const areas = targets.map(touchArea);
   const undersized = areas.map((a) => a.width < 24 || a.height < 24);
   const hig = platform === 'android' ? 48 : 44;
@@ -320,8 +366,11 @@ export function checkNativeA11y(tree: NativeTree, img: Image, options: CheckOpti
       out.add('violations', 'native-image-name', node(e, options, 'Marked accessible but has no accessibilityLabel.'));
     }
   }
+  for (const e of tree.elements) {
+    if (e.kind === 'input' && reachable(e)) checkInputName(e, { tree, platform, o: options, out });
+  }
   const targets = tree.elements.filter(
-    (e): e is NativeTouchableElement => e.kind === 'touchable' && !e.hidden && !e.disabled && onScreen(e.frame),
+    (e): e is Target => (e.kind === 'touchable' || e.kind === 'input') && !e.hidden && !e.disabled && onScreen(e.frame),
   );
   checkTargets(targets, options, platform, out);
   return out.results();

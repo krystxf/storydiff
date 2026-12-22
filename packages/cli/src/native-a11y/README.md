@@ -50,13 +50,14 @@ packages/native-core installed. `probe.ts` runs in the app and imports nothing a
 
 ## The rules
 
-| Rule                     | Impact   | Basis               | Reported when                                                                                                                  |
-| ------------------------ | -------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `native-text-contrast`   | serious  | WCAG 1.4.3          | the colors measured in the screenshot, inside the text's frame, are under 4.5:1 (3:1 for 24 pt, or 18.66 pt bold)              |
-| `native-touchable-name`  | critical | WCAG 4.1.2          | a pressable element has no label and no text inside (with a non-core native child, e.g. an SF Symbol, it needs review instead) |
-| `native-image-name`      | serious  | WCAG 1.1.1          | an image marked `accessible` or role `image` has no label                                                                      |
-| `native-target-size`     | serious  | WCAG 2.5.8          | a touch area (with `hitSlop`) is under 24 × 24 and too close to another target                                                 |
-| `native-target-size-hig` | minor    | Apple HIG, Material | a touch area is under 44 × 44 pt (iOS) or 48 × 48 dp (Android)                                                                 |
+| Rule                     | Impact   | Basis               | Reported when                                                                                                                                         |
+| ------------------------ | -------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `native-text-contrast`   | serious  | WCAG 1.4.3          | the colors measured in the screenshot, inside the text's frame, are under 4.5:1 (3:1 for 24 pt, or 18.66 pt bold)                                     |
+| `native-touchable-name`  | critical | WCAG 4.1.2          | a pressable element has no label and no text inside (with a non-core native child, e.g. an SF Symbol, it needs review instead)                        |
+| `native-input-name`      | critical | WCAG 4.1.2          | a text input has no `accessibilityLabel` (on Android, nor a `Text` that `accessibilityLabelledBy` points at); with only a placeholder it needs review |
+| `native-image-name`      | serious  | WCAG 1.1.1          | an image marked `accessible` or role `image` has no label                                                                                             |
+| `native-target-size`     | serious  | WCAG 2.5.8          | a touch area (with `hitSlop`) is under 24 × 24 and too close to another target                                                                        |
+| `native-target-size-hig` | minor    | Apple HIG, Material | a touch area is under 44 × 44 pt (iOS) or 48 × 48 dp (Android)                                                                                        |
 
 A node's `target` names one element: its host path from the story root (with `#testID` where it
 has one), its text or accessible name, and ` (2)`, ` (3)` for elements that would otherwise share
@@ -195,6 +196,7 @@ Understanding page, or the Apple HIG for the platform minimum. Impacts follow ax
 
 - `native-text-contrast` is `serious`, like axe `color-contrast`.
 - `native-touchable-name` is `critical`, like `button-name`.
+- `native-input-name` is `critical`, like axe `label`.
 - `native-image-name` is `serious`.
 - `native-target-size` is `serious`, like axe `target-size`. That is the normative WCAG AA
   criterion (2.5.8), including its spacing exception.
@@ -219,6 +221,23 @@ How the contrast check works:
 6. **Invisible text:** a frame with no text pixels is a violation only when the declared color
    _is_ the background (contrast 1:1, a dark-mode bug). Otherwise it is "needs review".
 7. **Skipped:** disabled text and text that is mostly off-screen.
+
+How a text input is named (`native-input-name`):
+
+- `accessibilityLabel` or `aria-label` names it everywhere.
+- `accessibilityLabelledBy` / `aria-labelledby` names it on Android, when it points at the
+  `nativeID` of a `Text` in the story (Android's `labelFor`). React Native passes it on Android
+  only, so on iOS the field needs review.
+- A `placeholder` alone needs review, never a violation. VoiceOver and TalkBack read it while the
+  field is empty, and Android recommends it as the hint of an editable field
+  ([Principles for improving app accessibility, "Editable elements"](https://developer.android.com/guide/topics/ui/accessibility/views/principles-views#editable-elements)).
+  But it is not a label: the W3C's forms tutorial says "placeholder text is not a replacement for
+  labels" ([Instructions, "Placeholder text"](https://www.w3.org/WAI/tutorials/forms/instructions/)),
+  and Apple's HIG notes that it "disappears when people start typing", so a separate label is
+  useful ([Text fields](https://developer.apple.com/design/human-interface-guidelines/text-fields)).
+- With none of these it is a violation: the field is announced without a name.
+
+Text inputs also count as touch targets for the two target-size rules.
 
 Sample (`themedtext--link-primary`, light):
 

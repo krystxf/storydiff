@@ -223,14 +223,15 @@ describe('native-a11y probe: the fiber walk', () => {
 const scrolling = { onResponderGrant: press, onResponderRelease: press, onResponderReject: press, onStartShouldSetResponder: press };
 /** A blank 3x screenshot of the app's window, for the checks that do not look at pixels. */
 const blank = { width: 390 * 3, height: 844 * 3, data: new Uint8Array(390 * 3 * 844 * 3 * 4).fill(255) };
-const check = async (story: Node | Node[]) => {
-  const tree: NativeTree = await collect(mount(story), 'test--story', 'ios');
+const check = async (story: Node | Node[], platform = 'ios') => {
+  const tree: NativeTree = await collect(mount(story), 'test--story', platform);
   return checkNativeA11y(tree, blank, { scale: 3 });
 };
-const ruleIds = (r: { violations: { id: string }[]; incomplete: { id: string }[] }) => ({
-  violations: r.violations.map((v) => v.id),
-  incomplete: r.incomplete.map((v) => v.id),
-});
+/** The rules each result list has; contrast left out (the blank screenshot has no text drawn on it). */
+const ruleIds = (r: { violations: { id: string }[]; incomplete: { id: string }[] }) => {
+  const ids = (rules: { id: string }[]) => rules.map((v) => v.id).filter((id) => id !== 'native-text-contrast');
+  return { violations: ids(r.violations), incomplete: ids(r.incomplete) };
+};
 
 describe('native-a11y probe: what counts as a touchable', () => {
   const list = (...children: Node[]) =>
@@ -273,5 +274,66 @@ describe('native-a11y probe: what counts as a touchable', () => {
       els.filter((e) => e.kind === 'touchable').map((e) => e.kind === 'touchable' && e.name),
       ['Row', 'Link'],
     );
+  });
+});
+
+describe('native-a11y probe: text inputs', () => {
+  const input = (props: Record<string, unknown>) =>
+    h('RCTSinglelineTextInputView', { ...pressable, frame: { x: 20, y: 100, width: 300, height: 48 }, ...props });
+  const label = h('RCTText', { nativeID: 'email-label', frame: { x: 20, y: 60, width: 300, height: 30 } }, 'Email');
+
+  it('are named by accessibilityLabel or aria-label', async () => {
+    for (const props of [{ accessibilityLabel: 'Email' }, { 'aria-label': 'Email' }]) {
+      assert.deepEqual(ruleIds(await check(input({ ...props, placeholder: 'you@example.com' }))), { violations: [], incomplete: [] });
+    }
+    const [e] = await elementsOf(input({ accessibilityLabel: 'Email', placeholder: 'you@example.com' }));
+    assert.ok(e.kind === 'input');
+    assert.deepEqual([e.name, e.placeholder], ['Email', 'you@example.com']);
+  });
+
+  it('need review when only a placeholder names them', async () => {
+    const r = await check(input({ placeholder: 'Email' }));
+    assert.deepEqual(ruleIds(r), { violations: [], incomplete: ['native-input-name'] });
+    assert.match(r.incomplete[0].nodes[0].failureSummary, /only its placeholder "Email" names it: read while the field is empty/);
+    assert.match(r.incomplete[0].nodes[0].html, /placeholder="Email"/);
+  });
+
+  it('are a critical violation with no label and no placeholder', async () => {
+    const r = await check(input({}));
+    assert.deepEqual(ruleIds(r), { violations: ['native-input-name'], incomplete: [] });
+    assert.equal(r.violations[0].impact, 'critical');
+    // Multiline and Android inputs too; a hidden one is left alone.
+    assert.deepEqual(ruleIds(await check(h('RCTMultilineTextInputView', { frame: { x: 0, y: 0, width: 300, height: 90 } }))).violations, [
+      'native-input-name',
+    ]);
+    assert.deepEqual(ruleIds(await check(h('AndroidTextInput', { frame: { x: 0, y: 0, width: 300, height: 56 } }), 'android')).violations, [
+      'native-input-name',
+    ]);
+    assert.deepEqual(ruleIds(await check(h('RCTView', { 'aria-hidden': true }, input({})))), { violations: [], incomplete: [] });
+  });
+
+  it('are named by a Text that accessibilityLabelledBy points at, on Android only', async () => {
+    for (const by of [{ accessibilityLabelledBy: 'email-label' }, { 'aria-labelledby': 'email-label' }]) {
+      const story = [label, h('AndroidTextInput', { ...by, frame: { x: 20, y: 100, width: 300, height: 56 } })];
+      assert.deepEqual(ruleIds(await check(story, 'android')), { violations: [], incomplete: [] });
+    }
+    const ios = await check([label, input({ accessibilityLabelledBy: 'email-label' })]);
+    assert.deepEqual(ruleIds(ios), { violations: [], incomplete: ['native-input-name'] });
+    assert.match(
+      ios.incomplete.find((rule) => rule.id === 'native-input-name')!.nodes[0].failureSummary,
+      /points at "Email", but it names a field on Android only/,
+    );
+    // A nativeID that labels nothing names nothing.
+    assert.deepEqual(
+      ruleIds(
+        await check(h('AndroidTextInput', { accessibilityLabelledBy: 'nope', frame: { x: 0, y: 0, width: 300, height: 56 } }), 'android'),
+      ).violations,
+      ['native-input-name'],
+    );
+  });
+
+  it('are touch targets', async () => {
+    const r = await check(input({ accessibilityLabel: 'Code', frame: { x: 20, y: 100, width: 80, height: 30 } }));
+    assert.deepEqual(ruleIds(r), { violations: ['native-target-size-hig'], incomplete: [] });
   });
 });
