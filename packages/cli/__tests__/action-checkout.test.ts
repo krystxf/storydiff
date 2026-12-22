@@ -55,9 +55,9 @@ fs.appendFileSync(${JSON.stringify(path.join(dir, 'calls'))}, \`${script} \${out
     git('commit', '-q', '-m', side);
   }
   const line = (...args: string[]): string => git(...args).stdout.trim();
-  const child = (buildCommand: string) =>
+  const child = (buildCommand: string, cwd: string) =>
     spawn('bash', ['-c', stepScript('Screenshot & diff')], {
-      cwd: app,
+      cwd,
       stdio: ['ignore', 'pipe', 'pipe'],
       env: {
         ...process.env,
@@ -79,8 +79,8 @@ fs.appendFileSync(${JSON.stringify(path.join(dir, 'calls'))}, \`${script} \${out
     /** The commit the workspace is on, and its changed files. */
     state: () => ({ commit: line('log', '-1', '--format=%s'), changed: line('status', '--porcelain') }),
     /** Run the step; `onStart` gets the process. */
-    async run(buildCommand: string, onStart?: (step: ReturnType<typeof child>) => void) {
-      const step = child(buildCommand);
+    async run(buildCommand: string, onStart?: (step: ReturnType<typeof child>) => void, cwd = app) {
+      const step = child(buildCommand, cwd);
       let output = '';
       step.stdout.on('data', (c: Buffer) => (output += c.toString()));
       step.stderr.on('data', (c: Buffer) => (output += c.toString()));
@@ -164,6 +164,47 @@ describe('the Screenshot & diff step of action.yml', { concurrency: true }, () =
     assert.equal(r.status, 0, r.output);
     assert.deepEqual(ws.state(), { commit: 'head', changed: 'M config.txt\n?? own.txt' });
     assert.deepEqual(dropped(r.output), ['generated.txt']);
+  });
+
+  it('drops only what is in the way: file names, renames, staged files, and from a subfolder', async () => {
+    const ws = workspace('names');
+    const sub = path.join(ws.app, 'sub');
+    fs.mkdirSync(sub);
+    ws.git('checkout', '-q', 'HEAD~1');
+    for (const file of ['q*', 'qkeep', 'staged.txt', 'untracked.txt', 'old.txt', 'sub/file.txt']) ws.write(file, 'base\n');
+    ws.git('add', '-A');
+    ws.git('commit', '-q', '-m', 'base');
+    ws.git('rm', '-q', 'staged.txt', 'untracked.txt');
+    ws.git('mv', 'old.txt', 'new.txt');
+    for (const file of ['q*', 'story.txt', 'generated.txt']) ws.write(file, 'head\n');
+    ws.git('commit', '-q', '-a', '-m', 'head');
+    for (const file of ['q*', 'qkeep', 'staged.txt', 'untracked.txt', 'new.txt']) ws.write(file, 'patched\n');
+    ws.git('add', 'staged.txt');
+    ws.git('mv', 'generated.txt', 'moved.txt');
+    const r = await ws.run('cp ../story.txt static.txt', undefined, sub);
+    assert.equal(r.status, 0, r.output);
+    assert.deepEqual(ws.state(), { commit: 'head', changed: 'A  moved.txt\n M qkeep' });
+    assert.deepEqual(dropped(r.output), ['generated.txt new.txt q* staged.txt untracked.txt']);
+  });
+
+  it('works with line endings that git lists as changed right after a checkout', async () => {
+    const ws = workspace('line-endings');
+    ws.git('checkout', '-q', 'HEAD~1');
+    // Committed without the conversion that .gitattributes asks for. A checkout writes CRLF only.
+    for (const commit of ['base', 'head']) {
+      fs.rmSync(path.join(ws.app, '.gitattributes'), { force: true });
+      ws.write('story.txt', `${commit}\r\n`);
+      ws.write('generated.txt', `${commit}\r\nmixed\n`);
+      ws.git('add', '-A');
+      ws.write('.gitattributes', '*.txt text eol=crlf\n');
+      ws.git('add', '.gitattributes');
+      ws.git('commit', '-q', '-m', commit);
+    }
+    const r = await ws.run(BUILD);
+    assert.equal(r.status, 0, r.output);
+    assert.equal(ws.calls().length, 3);
+    assert.equal(ws.state().commit, 'head');
+    assert.equal(fs.readFileSync(path.join(ws.app, 'generated.txt'), 'utf8'), 'head\r\nmixed\r\n');
   });
 
   it('leaves a submodule alone, and does not name it', async () => {
