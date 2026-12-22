@@ -1,7 +1,7 @@
 ---
 // The top of every page: the wordmark, then the nav to each docs page and to the repository.
+import { WordmarkLink } from '@storydiff/ui/react';
 import NavLink from './NavLink.astro';
-import Wordmark from './Wordmark.astro';
 import { docs } from '../lib/docs';
 import { BASE_PATH } from '../lib/paths';
 
@@ -9,7 +9,7 @@ const here = Astro.url.pathname;
 ---
 
 <header class="flex items-center gap-2 py-4 max-sm:flex-wrap">
-  <Wordmark />
+  <WordmarkLink className="mr-auto" href={`${BASE_PATH}/`} />
   <nav aria-label="Documentation">
     <ul class="flex flex-wrap gap-0.75">
       {docs.map((doc) => (
