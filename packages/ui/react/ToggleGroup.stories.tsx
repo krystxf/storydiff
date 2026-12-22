@@ -7,7 +7,7 @@ const MODES = ['2 up', '1 up', 'Swipe', 'Overlay'] as const;
 type ModesProps = { chosen?: string };
 
 const Modes = ({ chosen }: ModesProps) => (
-  <ToggleGroup type="single" className="segmented" aria-label="How to compare" defaultValue={chosen}>
+  <ToggleGroup type="single" variant="segmented" aria-label="How to compare" defaultValue={chosen}>
     {MODES.map((mode) => (
       <ToggleGroup.Item key={mode} value={mode}>
         {mode}

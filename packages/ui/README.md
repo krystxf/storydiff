@@ -13,12 +13,11 @@ website (`apps/github-pages`).
 - `grain.css`: the film grain, the corner glow and the page background (`--grain-layer` sets its z-index).
 - `shapes.ts`: `polygon`, `scallop`, `superellipse`, `POINTS` and the named
   `shapes` (circle, burst, clover, square, cookie, flower, threeSided, fiveSided, eightSided).
-- `segmented.css`: the connected row of a toggle group's buttons and of `SegmentedNav`'s links. `react.css` brings it along.
 - `react.css`: what the React components need besides Tailwind: their classes for Tailwind to find
   (`@source`) and the rules that are not utilities. Import it after `tailwind.css`.
 - `react/`: the React components, imported from `@storydiff/ui/react`. Those only the website
   renders are in `react/site/`, imported from `@storydiff/ui/react/site`: the report gets neither their code nor
-  their classes, only the rules of the nav's links in the shared `segmented.css`.
+  their classes.
 
 Rules:
 

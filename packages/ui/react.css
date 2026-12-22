@@ -2,7 +2,6 @@
    It is one file for all of them, because their utilities need one @source and their rules one place in
    the components layer, before the page's own rules, which adjust them where they are used. The
    page brings its own reset (the report's base rules, or Tailwind's Preflight). */
-@import "./segmented.css";
 @source "./react";
 @source not "./react/**/*.stories.tsx";
 /* Only the website uses these, and the report would get their classes. */

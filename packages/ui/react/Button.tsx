@@ -41,8 +41,7 @@ export const buttonVariants = cva('', {
   },
   compoundVariants: [
     { variant: 'primary', size: 'default', class: 'hover-enabled:bg-primary-hover' },
-    // NOTE: not Tailwind's hover, which a touch screen never gets: a tapped button keeps this color there.
-    { variant: 'secondary', size: 'default', class: '[&:hover]:bg-secondary-container-hover' },
+    { variant: 'secondary', size: 'default', class: 'hover-any:bg-secondary-container-hover' },
   ],
   defaultVariants: { variant: 'secondary', size: 'default' },
 });

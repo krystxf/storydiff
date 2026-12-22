@@ -95,9 +95,14 @@
   --clip-five-sided: var(--shape-fiveSided);
   --clip-eight-sided: var(--shape-eightSided);
 }
+/* Under the pointer, and after a tap on a touch screen, where Tailwind's hover: never applies. */
+@custom-variant hover-any (&:hover);
 /* A control that is on: neither disabled nor aria-disabled (off, but it keeps the focus). */
 @custom-variant hover-enabled (&:hover:not(:disabled, [aria-disabled="true"]));
 @custom-variant active-enabled (&:active:not(:disabled, [aria-disabled="true"]));
+
+/* One of several, and the one that is on: a radio or a link to the page you are on. */
+@custom-variant chosen (&:is([aria-checked="true"], [aria-current="page"]));
 
 /* How the icons (react/Icons.tsx) are drawn on a control: lines in the text's color. */
 @utility line-icon {
