@@ -1,0 +1,14 @@
+{
+  "name": "@storydiff/oxfmt-config",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The oxfmt options every package of the repository uses.",
+  "license": "MIT",
+  "exports": {
+    ".": "./index.js"
+  },
+  "devDependencies": {
+    "oxfmt": "^0.83.0"
+  }
+}

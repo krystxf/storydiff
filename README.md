@@ -266,7 +266,7 @@ covers all the themes it changed in: the theme menu is there to look at each of 
 - After each decision the report moves on to the next undecided story. `N` goes to the next
   undecided story at any time.
 - In the list a story reads **Approved** or **Rejected**. The counts (`3 of 7 decided: 2 approved, 1
-rejected`) are of stories.
+  rejected`) are of stories.
 
 The command ends when every story is approved (exit code **0**, it prints `All N stories
 approved` and the list of approvals), or when you press **Submit review**. Submit works at any
@@ -582,11 +582,16 @@ pnpm report:dev     # the report viewer with hot reload, on the sample report (p
 pnpm site:dev       # the website at http://localhost:4321/storydiff/
 ```
 
-Prettier formats the repository with one configuration, in
-[`packages/prettier-config`](packages/prettier-config): `pnpm format` writes, `pnpm format:check`
-reports. The commit that first formatted everything is listed in `.git-blame-ignore-revs`; run
-`git config blame.ignoreRevsFile .git-blame-ignore-revs` once so that `git blame` skips it (GitHub
-does by itself).
+oxfmt formats the repository with one set of options, in
+[`packages/oxfmt-config`](packages/oxfmt-config): `pnpm format` writes, `pnpm format:check` reports.
+oxlint checks it (`pnpm lint`), with the rules in [`oxlint.config.mts`](oxlint.config.mts). The
+pre-commit hook runs both on the staged files. The commits that only formatted are listed in
+`.git-blame-ignore-revs`; run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once so that
+`git blame` skips them (GitHub does by itself).
+
+The TypeScript compiler options the packages share are in
+[`packages/typescript-config`](packages/typescript-config): each `tsconfig.json` extends one of its
+files and keeps only what is its own. The website extends Astro's preset instead.
 
 The report viewer is a React app in [`packages/viewer`](packages/viewer). Vite builds it into one
 script and one stylesheet in [`packages/cli/viewer-dist/`](packages/cli/viewer-dist), and
