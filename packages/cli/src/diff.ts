@@ -99,6 +99,23 @@ function a11yOf(b?: ManifestEntry, h?: ManifestEntry): { a11y?: ReportItem['a11y
   return { a11y: { violations: own.violations, incomplete: own.incomplete, newViolations, newNodes } };
 }
 
+/** The pixels that differ between two screenshots, padded to the larger size, and the diff image. */
+function compare(bFile: string, hFile: string): { diff: PNG; diffPixels: number; ratio: number; didSizeChange: boolean } {
+  const bp = readPng(bFile);
+  const hp = readPng(hFile);
+  const w = Math.max(bp.width, hp.width);
+  const ht = Math.max(bp.height, hp.height);
+  const bb = bp.width === w && bp.height === ht ? bp : pad(bp, w, ht);
+  const hh = hp.width === w && hp.height === ht ? hp : pad(hp, w, ht);
+  const diff = new PNG({ width: w, height: ht });
+  const diffPixels = pixelmatch(bb.data, hh.data, diff.data, w, ht, {
+    threshold,
+    includeAA: false,
+    alpha: 0.4,
+  });
+  return { diff, diffPixels, ratio: diffPixels / (w * ht), didSizeChange: bp.width !== hp.width || bp.height !== hp.height };
+}
+
 const items: ReportItem[] = [];
 const errors: CaptureError[] = [];
 for (const k of keys) {
@@ -137,20 +154,7 @@ for (const k of keys) {
     continue;
   }
 
-  const bp = readPng(path.join(baseDir, b!.file!));
-  const hp = readPng(path.join(headDir, h!.file!));
-  const w = Math.max(bp.width, hp.width);
-  const ht = Math.max(bp.height, hp.height);
-  const bb = bp.width === w && bp.height === ht ? bp : pad(bp, w, ht);
-  const hh = hp.width === w && hp.height === ht ? hp : pad(hp, w, ht);
-  const diff = new PNG({ width: w, height: ht });
-  const diffPixels = pixelmatch(bb.data, hh.data, diff.data, w, ht, {
-    threshold,
-    includeAA: false,
-    alpha: 0.4,
-  });
-  const ratio = diffPixels / (w * ht);
-  const didSizeChange = bp.width !== hp.width || bp.height !== hp.height;
+  const { diff, diffPixels, ratio, didSizeChange } = compare(path.join(baseDir, b!.file!), path.join(headDir, h!.file!));
 
   // Some pixel must differ: with --min-diff-pixels 0, 0 >= 0 would make every story "changed".
   if ((diffPixels > 0 && diffPixels >= minPixels) || didSizeChange) {
