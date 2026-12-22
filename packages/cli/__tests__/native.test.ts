@@ -4,11 +4,14 @@
 // options, and what the report and the HTML carry. Runs on Linux.
 //
 //   pnpm --filter storydiff-cli test
+
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
+
 import { PNG } from 'pngjs';
+
 import type { Report } from '../src/lib.ts';
 import { cachedExpoGo, expoSdk } from '../src/native/expo-go.ts';
 import { choosePlatform, detectPlatform } from '../src/native/platform.ts';

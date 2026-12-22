@@ -2,6 +2,7 @@
 // (actions/react-native/scripts/capture) and the simulator helpers (packages/native-core/scripts/simulators).
 // They are not copied here. From a checkout they are used where they are; the npm package's build
 // compiles them into dist/native (tsconfig.native.json), laid out as in the repository.
+
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';

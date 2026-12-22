@@ -1,10 +1,13 @@
 // The outlines of React Native issues: each element's rectangle on the screenshot (in its pixels)
 // becomes a box on the canvas (in CSS pixels, which the viewport moves and zooms).
+
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+
 import type { A11yNode } from '@storydiff/report-data';
-import type { Item } from '../src/lib/model.ts';
+
 import { getBoxes, getItemBoxes } from '../src/features/a11y/utils/boxes.ts';
+import type { Item } from '../src/lib/model.ts';
 
 const node = (rect?: A11yNode['rect']): A11yNode => ({
   target: ['Story > RCTView'],

@@ -2,36 +2,33 @@
   "name": "storydiff-cli",
   "version": "0.7.0",
   "description": "Visual regression for Storybook: a local preview CLI and the scripts behind the Storydiff GitHub Action.",
+  "keywords": [
+    "cli",
+    "diff",
+    "screenshot",
+    "storybook",
+    "visual-regression"
+  ],
+  "homepage": "https://github.com/krystxf/storydiff#readme",
   "license": "MIT",
-  "type": "module",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/krystxf/storydiff.git",
     "directory": "packages/cli"
   },
-  "homepage": "https://github.com/krystxf/storydiff#readme",
-  "keywords": [
-    "storybook",
-    "visual-regression",
-    "screenshot",
-    "diff",
-    "cli"
-  ],
   "bin": {
     "storydiff": "dist/cli.js"
   },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
   "exports": {
     "./react-native": {
       "types": "./dist/native-a11y/probe.d.ts",
       "default": "./dist/native-a11y/probe.js"
     },
     "./package.json": "./package.json"
-  },
-  "files": [
-    "dist"
-  ],
-  "engines": {
-    "node": ">=20.11"
   },
   "scripts": {
     "typecheck": "tsc",
@@ -55,5 +52,8 @@
   },
   "optionalDependencies": {
     "sharp": "^0.35.6"
+  },
+  "engines": {
+    "node": ">=20.11"
   }
 }

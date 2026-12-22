@@ -1,8 +1,10 @@
 // shadcn/ui's Select (Radix), as a compound component and restyled: a pill that turns tonal while
 // open, over a rounded menu whose options round off under the pointer and show a check by the
 // chosen one.
+
 import * as SelectPrimitive from '@radix-ui/react-select';
 import type { ComponentProps, KeyboardEvent } from 'react';
+
 import { cn } from './cn.ts';
 import { ChevronDownIcon } from './Icons.tsx';
 

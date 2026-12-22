@@ -584,9 +584,10 @@ pnpm site:dev       # the website at http://localhost:4321/storydiff/
 pnpm storybook      # the shared components (packages/ui/react) in a Storybook, at http://localhost:6006
 ```
 
-oxfmt formats the repository with one set of options, in
-[`packages/oxfmt-config`](packages/oxfmt-config): `pnpm format` writes, `pnpm format:check` reports.
-oxlint checks it (`pnpm lint`), with the rules in [`oxlint.config.mts`](oxlint.config.mts). The
+oxfmt formats the repository and sorts the imports, with the options in
+[`.oxfmtrc.json`](.oxfmtrc.json): `pnpm format` writes, `pnpm format:check` reports.
+oxlint checks it (`pnpm lint`, and `pnpm lint:fix`), with the rules in
+[`.oxlintrc.json`](.oxlintrc.json): every finding fails the CI. The
 pre-commit hook runs both on the staged files. The commits that only formatted are listed in
 `.git-blame-ignore-revs`; run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once so that
 `git blame` skips them (GitHub does by itself).

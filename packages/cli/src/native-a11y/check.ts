@@ -14,6 +14,7 @@
 //
 // No imports outside this folder and no dependencies: the React Native GitHub Action runs it from a
 // copy of the repository with only packages/native-core installed.
+
 import { composite, contrastRatio, distance, hex, parseColor, type Rgb } from './color.ts';
 import { measureTextColors, offBlend, type Image } from './measure.ts';
 import type {

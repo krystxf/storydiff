@@ -2,6 +2,7 @@
 // fills its page. From a checkout (packages/cli/src/*.ts, the GitHub Action) it is what that build
 // left in packages/cli/viewer-dist, which is not in git; in the npm package (dist/*.js) the package's
 // build (prepack) copied it to dist/viewer.
+
 import fs from 'node:fs';
 import path from 'node:path';
 

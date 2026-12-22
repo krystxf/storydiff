@@ -7,8 +7,10 @@
 //      attachment token): the images then have its placeholder addresses, not GitHub's.
 //   node verify.ts            -> verify
 //   node verify.ts --cleanup  -> remove the test's comment, so real PRs are not asked to approve it
+
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+
 import type { Report } from '../../src/lib.ts';
 
 const { GITHUB_TOKEN: token, GITHUB_REPOSITORY: repo, PR_NUMBER: pr, HEAD_SHA: sha, GITHUB_RUN_ID: runId } = process.env;

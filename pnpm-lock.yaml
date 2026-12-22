@@ -191,9 +191,6 @@ importers:
       '@commitlint/config-conventional':
         specifier: ^21.3.0
         version: 21.3.0
-      '@storydiff/oxfmt-config':
-        specifier: workspace:*
-        version: link:packages/oxfmt-config
       knip:
         specifier: ^6.57.0
         version: 6.57.0(@clack/prompts@1.9.0)
@@ -390,12 +387,6 @@ importers:
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
-
-  packages/oxfmt-config:
-    devDependencies:
-      oxfmt:
-        specifier: ^0.83.0
-        version: 0.83.0(@astrojs/compiler-rs@0.6.0)
 
   packages/typescript-config: {}
 

@@ -11,6 +11,7 @@
 // One pointer pans (or drags the divider); two pinch, zooming around their midpoint and panning with
 // it; lifting one finger goes on as a pan with the other, from where it is, so nothing jumps.
 // NOTE: imperative DOM listeners: a gesture is a little state machine over pointer events.
+
 import { consumeKey } from '../../../lib/keyEvents.ts';
 import { viewport } from '../../../stores/viewport.ts';
 

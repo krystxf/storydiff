@@ -41,7 +41,6 @@
       "entry": ["scripts/{status,diff,publish-attachments,evaluate}.ts", "__tests__/*.test.ts"],
       "project": ["scripts/**/*.ts", "__tests__/**/*.ts"],
     },
-    "packages/oxfmt-config": {},
     "packages/typescript-config": {},
     "packages/ui": {
       // The entries are the package's exports, and the stories, which apps/storybook loads.
