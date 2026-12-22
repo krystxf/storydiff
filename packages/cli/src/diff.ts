@@ -2,7 +2,8 @@
 //
 //   node diff.ts --base <dir> --head <dir> --out <dir>
 //
-// Env: MIN_DIFF_PIXELS (default 20), PIXELMATCH_THRESHOLD (default 0.1)
+// Env: MIN_DIFF_PIXELS (default 20), PIXELMATCH_THRESHOLD (default 0.1); empty means the default
+//      and anything else that is not a number in range stops the diff
 //      STORYDIFF_CAPTURE (JSON, from the CLI: the platform, and the device of a React Native run and
 //                         why its stories have no accessibility results)
 import fs from 'node:fs';
@@ -17,6 +18,8 @@ import {
   pad,
   safe,
   parseArgs,
+  minDiffPixelsOf,
+  thresholdOf,
   type ManifestEntry,
   type ReportItem,
   type A11yRule,
@@ -30,11 +33,17 @@ const args = parseArgs(process.argv.slice(2));
 const baseDir = args.base as string | undefined;
 const headDir = args.head as string | undefined;
 const outDir = args.out as string | undefined;
-const minPixels = parseInt(process.env.MIN_DIFF_PIXELS ?? '20', 10);
-const threshold = parseFloat(process.env.PIXELMATCH_THRESHOLD ?? '0.1');
-
 if (!baseDir || !headDir || !outDir) {
   console.error('Usage: diff.ts --base <dir> --head <dir> --out <dir>');
+  process.exit(1);
+}
+let minPixels: number;
+let threshold: number;
+try {
+  minPixels = minDiffPixelsOf(process.env.MIN_DIFF_PIXELS);
+  threshold = thresholdOf(process.env.PIXELMATCH_THRESHOLD);
+} catch (e) {
+  console.error((e as Error).message);
   process.exit(1);
 }
 ensureDir(outDir);

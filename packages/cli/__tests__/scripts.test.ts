@@ -157,6 +157,40 @@ describe('capture → diff → reports', () => {
     assert.equal(strictReport.totals.changed, 7);
   });
 
+  it('takes an empty MIN_DIFF_PIXELS or PIXELMATCH_THRESHOLD (a blank action input) as the default', () => {
+    const blank = path.join(work, 'out-blank');
+    ok(
+      script('diff.ts', ['--base', path.join(work, 'shots-base'), '--head', path.join(work, 'shots-head'), '--out', blank], work, {
+        MIN_DIFF_PIXELS: '',
+        PIXELMATCH_THRESHOLD: ' ',
+      }),
+    );
+    const blankReport = JSON.parse(fs.readFileSync(path.join(blank, 'report.json'), 'utf8')) as Report;
+    assert.deepEqual(blankReport.totals, report.totals);
+    assert.deepEqual([blankReport.minPixels, blankReport.threshold], [20, 0.1]);
+  });
+
+  it('stops for a MIN_DIFF_PIXELS or PIXELMATCH_THRESHOLD that is not a number in range', () => {
+    const diff = (env: NodeJS.ProcessEnv): Result =>
+      script(
+        'diff.ts',
+        ['--base', path.join(work, 'shots-base'), '--head', path.join(work, 'shots-head'), '--out', path.join(work, 'out-bad')],
+        work,
+        env,
+      );
+    for (const bad of ['abc', '1.5', '-1', '20px']) {
+      const r = diff({ MIN_DIFF_PIXELS: bad });
+      assert.equal(r.status, 1, bad);
+      assert.ok(r.stderr.includes(`min-diff-pixels must be a whole number of pixels, 0 or more (got "${bad}")`), r.stderr);
+    }
+    for (const bad of ['abc', '2', '-0.1', 'NaN', '0x1']) {
+      const r = diff({ PIXELMATCH_THRESHOLD: bad });
+      assert.equal(r.status, 1, bad);
+      assert.ok(r.stderr.includes(`pixelmatch-threshold must be a number from 0 to 1 (got "${bad}")`), r.stderr);
+    }
+    for (const good of ['0', '1', '.5', '0.25']) ok(diff({ PIXELMATCH_THRESHOLD: good }));
+  });
+
   it('diffs each theme on its own', () => {
     assert.equal(item('switch--on', 'light').status, 'unchanged');
     const dark = item('switch--on', 'dark');

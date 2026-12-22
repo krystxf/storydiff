@@ -184,6 +184,27 @@ export function pad(src: PNG, w: number, h: number, fill: [number, number, numbe
   return out;
 }
 
+/**
+ * The smallest number of differing pixels that counts as a change. Empty or unset (an action input
+ * left blank) is the default; anything else must be a whole number, 0 or more. Throws otherwise:
+ * NaN would make every story "unchanged".
+ */
+export function minDiffPixelsOf(raw: string | undefined, name = 'min-diff-pixels', fallback = 20): number {
+  const value = (raw ?? '').trim();
+  if (!value) return fallback;
+  if (!/^\d+$/.test(value)) throw new Error(`${name} must be a whole number of pixels, 0 or more (got ${JSON.stringify(raw)})`);
+  return Number(value);
+}
+
+/** pixelmatch's per-pixel color threshold, from 0 to 1. Empty or unset is the default; throws for anything else. */
+export function thresholdOf(raw: string | undefined, name = 'pixelmatch-threshold', fallback = 0.1): number {
+  const value = (raw ?? '').trim();
+  if (!value) return fallback;
+  const n = /^(\d+(\.\d*)?|\.\d+)$/.test(value) ? Number(value) : NaN;
+  if (!(n >= 0 && n <= 1)) throw new Error(`${name} must be a number from 0 to 1 (got ${JSON.stringify(raw)})`);
+  return n;
+}
+
 /** Filesystem/URL-safe slug. */
 export function safe(s: string): string {
   return String(s).replace(/[^a-zA-Z0-9._-]/g, '-');

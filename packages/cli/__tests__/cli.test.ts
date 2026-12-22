@@ -92,6 +92,20 @@ describe('storydiff CLI', () => {
     assert.match(ok(cli('--help', ...options)).stdout, /Usage: storydiff/);
   });
 
+  it('rejects a --min-diff-pixels or --threshold that is not a number in range, before building anything', () => {
+    for (const [flag, value, message] of [
+      ['--min-diff-pixels', '1.5', '--min-diff-pixels must be a whole number of pixels, 0 or more (got "1.5")'],
+      ['--min-diff-pixels', 'many', '--min-diff-pixels must be a whole number of pixels, 0 or more (got "many")'],
+      ['--threshold', '2', '--threshold must be a number from 0 to 1 (got "2")'],
+      ['--threshold', 'x', '--threshold must be a number from 0 to 1 (got "x")'],
+    ] as const) {
+      const r = cli(flag, value);
+      assert.equal(r.status, 1, `${flag} ${value}`);
+      assert.ok(r.stderr.includes(message), r.stderr);
+      assert.doesNotMatch(r.stdout, /Building Storybook/);
+    }
+  });
+
   it('rejects an unknown option instead of taking the next argument as its value', () => {
     for (const [given, near] of [
       [['--treshold', '0.2'], '--threshold'],

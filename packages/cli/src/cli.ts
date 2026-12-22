@@ -12,7 +12,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { chromium } from 'playwright';
 import crypto from 'node:crypto';
-import { safe, type ManifestEntry, type Report } from './lib.ts';
+import { minDiffPixelsOf, safe, thresholdOf, type ManifestEntry, type Report } from './lib.ts';
 import { choosePlatform, type Detected } from './native/platform.ts';
 import { captureNative, nativeA11yNote, nativeOptions, NATIVE_THRESHOLD, type NativeOptions } from './native/run.ts';
 import { loadSimulators } from './native/shared.ts';
@@ -211,11 +211,26 @@ const buildCommand = opt('build-command', 'npx storybook build');
 const staticDir = opt('static-dir', 'storybook-static');
 const themes = opt('themes', 'light,dark');
 const work = path.resolve(opt('out', '.storydiff'));
+/** A number option from its flag, else its environment variable, else the default; exits for a value out of range. */
+function numberOption(
+  flag: string,
+  envName: string,
+  parse: (raw: string | undefined, name: string, fallback: number) => number,
+  fallback: number,
+): string {
+  const fromFlag = typeof args[flag] === 'string';
+  try {
+    return String(parse(fromFlag ? (args[flag] as string) : process.env[envName], fromFlag ? `--${flag}` : envName, fallback));
+  } catch (e) {
+    console.error(`storydiff: ${(e as Error).message}. See storydiff --help.`);
+    process.exit(1);
+  }
+}
 const env: NodeJS.ProcessEnv = {
   ...process.env,
   NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --disable-warning=ExperimentalWarning`.trim(),
-  MIN_DIFF_PIXELS: opt('min-diff-pixels', process.env.MIN_DIFF_PIXELS ?? '20'),
-  PIXELMATCH_THRESHOLD: opt('threshold', process.env.PIXELMATCH_THRESHOLD ?? (platform === 'web' ? '0.1' : NATIVE_THRESHOLD)),
+  MIN_DIFF_PIXELS: numberOption('min-diff-pixels', 'MIN_DIFF_PIXELS', minDiffPixelsOf, 20),
+  PIXELMATCH_THRESHOLD: numberOption('threshold', 'PIXELMATCH_THRESHOLD', thresholdOf, platform === 'web' ? 0.1 : Number(NATIVE_THRESHOLD)),
   STORYDIFF_IGNORE_STORY_NAMES: opt('ignore-story-names', process.env.STORYDIFF_IGNORE_STORY_NAMES ?? 'All Variants'),
 };
 
