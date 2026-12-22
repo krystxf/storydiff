@@ -1,0 +1,64 @@
+name: Lint
+
+# Prettier (format:check), ESLint (lint) and knip over the whole repository. Each check runs even
+# when an earlier one fails, so one run reports all three. Not a required check.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: lint-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }} # a new push replaces the run
+
+jobs:
+  changes:
+    # Which parts of the repository this change touches (.github/filters.yml).
+    name: changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      lint: ${{ steps.filter.outputs.lint }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: .github/filters.yml
+
+  lint:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.lint == 'true') }}
+    name: lint
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v6 # the pnpm of package.json's packageManager
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install deps
+        id: deps
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' # no browser is run
+        # Every workspace: the type-aware rules read each package's types, and knip each
+        # package's dependencies.
+        run: pnpm install --frozen-lockfile
+      - name: Astro types
+        # .astro/types.d.ts, which the site's tsconfig.json includes.
+        run: pnpm --filter @storydiff/github-pages exec astro sync
+      - name: Prettier
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: pnpm format:check
+      - name: ESLint
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: pnpm lint
+      - name: knip
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: pnpm knip
