@@ -56,7 +56,8 @@ export class FakeGitHub {
   private nextId = 1;
   private server = http.createServer((req, res) => {
     let raw = '';
-    req.on('data', (chunk: Buffer) => (raw += chunk.toString()));
+    req.setEncoding('utf8'); // a character can be split between two chunks
+    req.on('data', (chunk: string) => (raw += chunk));
     req.on('end', () => {
       const url = new URL(req.url ?? '/', this.url);
       const body: unknown = raw ? JSON.parse(raw) : undefined;
