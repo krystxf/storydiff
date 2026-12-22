@@ -1,4 +1,5 @@
 // `pnpm lint` checks, `pnpm lint:fix` fixes what it can. Every finding is an error and fails the CI.
+// Both then run ESLint for what oxlint has no rule for (eslint.config.mjs).
 //
 // The rules are oxlint's own categories, so this file only says what differs from them. A rule that
 // is wrong for this code goes to the "off" list with its reason.
@@ -6,7 +7,12 @@
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript", "unicorn", "oxc", "import", "react", "jsx-a11y"],
   "categories": { "correctness": "error", "suspicious": "error", "perf": "error" },
-  "options": { "typeAware": true, "denyWarnings": true, "reportUnusedDisableDirectives": "error" },
+  "options": {
+    "typeAware": true,
+    "denyWarnings": true,
+    "reportUnusedDisableDirectives": "error",
+    "respectEslintDisableDirectives": false // they are for ESLint's rules, which oxlint would call unused
+  },
 
   "rules": {
     // ---- on, from outside the categories ----
@@ -63,8 +69,8 @@
       // Security: what decides if a pull request is approved runs with a token that can write, some
       // of it before anything is installed. No code from npm, and none from lib.ts (it imports pngjs).
       "files": [
-        "packages/cli/src/{evaluate,status,publish-attachments}.ts",
-        "packages/native-core/scripts/{evaluate,status,publish-attachments,comment,platforms,same-screen,a11y}.ts"
+        "packages/cli/src/{evaluate,status,publish-attachments,report-check}.ts",
+        "packages/native-core/scripts/{evaluate,status,publish-attachments,comment,platforms,same-screen,a11y,report-check}.ts"
       ],
       "rules": {
         "no-restricted-imports": [

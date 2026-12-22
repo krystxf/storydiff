@@ -47,7 +47,7 @@ storybook:
   - 'pnpm-lock.yaml'
   - 'pnpm-workspace.yaml'
 
-# What oxfmt, oxlint and knip read: the code, the docs, the configuration, and the
+# What oxfmt, oxlint, ESLint and knip read: the code, the docs, the configuration, and the
 # dependencies that decide what knip counts as used.
 lint:
   - *shared

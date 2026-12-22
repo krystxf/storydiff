@@ -13,12 +13,17 @@
 // written (or last edited) after that time. A story that looks different starts over, and so does
 // one that changes back.
 //
+// A story that could not be captured, on the PR or on its base, blocks too, and no approval covers
+// it. The capture already stops the job then, so no report is made: this is the second guard.
+// A report that report-check.ts cannot read, or an error of GitHub's API, sets the status to error,
+// whatever it was before. Only when that call fails too does the old status stay.
+//
 //   node evaluate.ts                  comment and set the status
 //   node evaluate.ts --record-looks   add each changed story's look to the report (no token needed)
 //
 // Env: GITHUB_TOKEN, GITHUB_REPOSITORY, PR_NUMBER            (required)
 //      HEAD_SHA (commit the status attaches to; falls back to COMMIT_SHA)
-//      GITHUB_SERVER_URL, GITHUB_API_URL, GITHUB_GRAPHQL_URL, REPORT, DRY_RUN=1
+//      GITHUB_SERVER_URL, GITHUB_API_URL, GITHUB_GRAPHQL_URL, GITHUB_RUN_ID, GITHUB_OUTPUT, REPORT, DRY_RUN=1
 //      STORYDIFF_DEFAULT_TOKEN=true: GITHUB_TOKEN is the workflow's own token (github-actions[bot])
 //      STORYDIFF_FORK=1: the pull request comes from a fork (the comment warns about it)
 
@@ -27,13 +32,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import type { Report, ReportItem } from './lib.ts';
-
-/**
- * A story of the report, with what a changed one looks like (--record-looks): a hash of its key
- * and of its head screenshot's bytes (16 hex digits). An approval covers this look only.
- */
-type Item = ReportItem & { look?: string };
+import { isRecord, parseReport, type CheckedError, type CheckedItem, type CheckedReport } from './report-check.ts';
 
 const MARKER = '<!-- storydiff-bot -->';
 // Reports over GitHub's comment limit continue in extra comments, each tagged with its part number.
@@ -173,8 +172,12 @@ export type Looks = Map<string, Seen>;
 
 const storyHash = (key: string): string => createHash('sha256').update(String(key)).digest('hex').slice(0, 12);
 const LOOK = /^[0-9a-f]{16}$/;
-/** Whether the report says what a changed story looks like (reports of older versions do not). */
-export const hasLook = (i: Item): boolean => typeof i.look === 'string' && LOOK.test(i.look);
+/**
+ * Whether the report says what a changed story looks like (--record-looks): a hash of its key and of
+ * its head screenshot's bytes (16 hex digits). An approval covers this look only. Reports of older
+ * versions do not have it.
+ */
+export const hasLook = (i: CheckedItem): i is CheckedItem & { look: string } => typeof i.look === 'string' && LOOK.test(i.look);
 // Lines of the record: `<!-- storydiff-looks 1 <story>:<look>:<since> … -->`, where since is in
 // seconds, base 36, or `-` for "when this comment was last written". Only a whole line counts:
 // nothing from the report can start a line of the comment.
@@ -219,13 +222,13 @@ export const startsLooks = (body: string): boolean =>
  * The record for this report: each changed story with its look, which keeps the time it was
  * first shown when it is the look on record, and has none yet when it is new.
  */
-export function nextLooks(prev: Looks, items: Item[]): Looks {
+export function nextLooks(prev: Looks, items: CheckedItem[]): Looks {
   const next: Looks = new Map();
   for (const i of items) {
     if (i.status !== 'changed' || !hasLook(i)) continue;
     const story = storyHash(i.key);
     const seen = prev.get(story);
-    next.set(story, { look: i.look!, since: seen && seen.look === i.look ? seen.since : undefined });
+    next.set(story, { look: i.look, since: seen && seen.look === i.look ? seen.since : undefined });
   }
   return next;
 }
@@ -247,7 +250,7 @@ export function looksBlocks(looks: Looks, chunk = LOOKS_CHUNK): string[] {
 }
 
 /** The approval lines that name a story: its component, or the story itself. */
-function naming(approvals: Approval[], i: ReportItem): Approval[] {
+function naming(approvals: Approval[], i: CheckedItem): Approval[] {
   const targets = [norm(i.title), norm(`${i.title} › ${i.name}`)];
   return approvals.filter((a) => targets.includes(a.target));
 }
@@ -348,9 +351,9 @@ export const FORK_NOTE =
 
 export type RenderOptions = {
   /** Whether a changed story is approved for the look it has now (approvalCheck()). */
-  isApproved(i: ReportItem): boolean;
+  isApproved(i: CheckedItem): boolean;
   /** Whether an approval names a story that still needs one: it was for an earlier look. */
-  wasApproved?(i: ReportItem): boolean;
+  wasApproved?(i: CheckedItem): boolean;
   /** The hidden record of looks to carry for the next run (looksBlocks()). */
   looks?: string[];
   /** The head commit, shown shortened in the summary line. */
@@ -372,22 +375,24 @@ export type Rendered = {
   description: string;
 };
 
-export function renderComment(report: Report, opts: RenderOptions): Rendered {
+export function renderComment(report: CheckedReport, opts: RenderOptions): Rendered {
   const { totals, items } = report;
   const short = opts.headSha ? opts.headSha.slice(0, 7) : '';
   const maxOpen = opts.maxOpen ?? 8;
   const img = (f: string, w = 260): string => `<img src="${url(opts.imgUrl(f))}" width="${w}" alt="">`;
-  const titleOf = (i: ReportItem): string => `${plain(i.title)} › ${plain(i.name)} · <i>${plain(i.theme)}</i>`;
-  const tableRow = (i: ReportItem): string =>
+  const titleOf = (i: CheckedItem | CheckedError): string => `${plain(i.title)} › ${plain(i.name)} · <i>${plain(i.theme)}</i>`;
+  const tableRow = (i: CheckedItem): string =>
     `| Before | After | Diff |\n| :--: | :--: | :--: |\n| ${img(i.images!.before!)} | ${img(i.images!.after!)} | ${img(i.images!.diff!)} |\n\n`;
-  const isApproved = (i: ReportItem): boolean => opts.isApproved(i);
+  const isApproved = (i: CheckedItem): boolean => opts.isApproved(i);
 
   const changed = items.filter((i) => i.status === 'changed');
   const added = items.filter((i) => i.status === 'added');
   const removed = items.filter((i) => i.status === 'removed');
   const needs = changed.filter((i) => !isApproved(i));
   const okChanged = changed.filter(isApproved);
-  const blocking = needs.length > 0;
+  // A story that could not be captured may have changed: it blocks, and no approval covers it.
+  const errors = report.errors ?? [];
+  const isBlocking = needs.length > 0 || errors.length > 0;
   const hasDiffs = changed.length + added.length + removed.length > 0;
 
   // The head always stays in the first comment; story blocks fill it and any continuation comments.
@@ -401,22 +406,31 @@ export function renderComment(report: Report, opts: RenderOptions): Rendered {
   // Informational, like Storybook's default "todo" mode: it never changes the status.
   const a11yLine = ((): string => {
     const t = report.a11yTotals;
-    const [violations, stories] = [num(t?.violations), num(t?.stories)];
-    if (!t || violations <= 0) return '';
+    if (!isRecord(t)) return '';
+    const [violations, stories] = [num(t.violations), num(t.stories)];
+    if (violations <= 0) return '';
     return `♿ **${violations}** accessibility issue${violations === 1 ? '' : 's'} in **${stories}** ${stories === 1 ? 'story' : 'stories'} (${num(t.new)} new) — see the HTML report\n\n`;
   })();
 
-  if (!hasDiffs) {
+  if (!hasDiffs && !errors.length) {
     head += `✅ **No visual changes** across ${num(totals.unchanged)} stories${short ? ` · \`${short}\`` : ''}\n${a11yLine && `\n${a11yLine}`}`;
   } else {
     const parts: string[] = [];
+    if (errors.length) parts.push(`⚠️ **${errors.length}** not captured`);
     if (changed.length) parts.push(`🔴 **${changed.length}** changed`);
     if (added.length) parts.push(`🟢 **${added.length}** added`);
     if (removed.length) parts.push(`⚪ **${removed.length}** removed`);
     parts.push(`${num(totals.unchanged)} unchanged`);
     head += `${parts.join(' · ')}${short ? ` · \`${short}\`` : ''}\n\n${a11yLine}`;
 
-    if (blocking) {
+    if (errors.length) {
+      const noun = errors.length > 1 ? 'screenshots' : 'screenshot';
+      const onBase = errors.some((e) => e.side !== 'head')
+        ? ' If a story always fails on the base, fix it there first, or skip it with `ignore-story-names`.'
+        : '';
+      head += `> [!CAUTION]\n> ⛔ **${errors.length} ${noun} could not be taken**, so nothing says whether ${errors.length > 1 ? 'those stories' : 'that story'} changed. This cannot be approved: fix the cause below, or re-run the job.${onBase}\n\n`;
+    }
+    if (needs.length) {
       const comps = [...new Set(needs.map((i) => i.title))].sort();
       const noun = needs.length > 1 ? 'changes need' : 'change needs';
       head += `> [!IMPORTANT]\n> ⛔ **${needs.length} visual ${noun} approval** before this PR can merge.\n\n`;
@@ -427,6 +441,14 @@ export function renderComment(report: Report, opts: RenderOptions): Rendered {
       head += `✅ All ${changed.length} visual change${changed.length > 1 ? 's' : ''} approved.\n\n`;
     }
 
+    const where = { head: 'on this PR', base: 'on the base', both: 'on this PR and its base' };
+    section(
+      '### ⚠️ Not captured',
+      errors.map((e, idx) => {
+        const reason = plain(String(e.error).split('\n')[0].slice(0, 300));
+        return `- <b>${titleOf(e)}</b>, ${where[e.side]}: ${reason}\n${idx === errors.length - 1 ? '\n' : ''}`;
+      }),
+    );
     section(
       '### 🔴 Changed — needs approval',
       needs.map((i, idx) => {
@@ -461,21 +483,23 @@ export function renderComment(report: Report, opts: RenderOptions): Rendered {
   const bodies = paginate({ head, blocks, footer }, opts.limit);
 
   let description: string;
-  if (!hasDiffs) description = 'No visual changes';
-  else if (blocking) description = `${needs.length} visual change(s) need approval`;
+  const toApprove = `${needs.length} visual change(s) need approval`;
+  if (errors.length) description = `${errors.length} screenshot(s) could not be taken${needs.length ? `, ${toApprove}` : ''}`;
+  else if (!hasDiffs) description = 'No visual changes';
+  else if (isBlocking) description = toApprove;
   else if (changed.length) description = `All ${changed.length} visual change(s) approved`;
   else description = 'No changes needing approval';
 
-  return { bodies, blocking, description };
+  return { bodies, blocking: isBlocking, description };
 }
 
 /**
  * Add its look to each changed story whose head screenshot is next to the report: the approval
  * job gets report.json alone, so the look must travel in it. Returns how many it added.
  */
-function addLooks(report: Report, dir: string): number {
+function addLooks(report: CheckedReport, dir: string): number {
   let added = 0;
-  for (const i of report.items as Item[]) {
+  for (const i of report.items) {
     const file = i.images?.after;
     if (i.status !== 'changed' || hasLook(i) || !file || path.basename(file) !== file) continue;
     const screenshot = path.join(dir, file);
@@ -488,14 +512,20 @@ function addLooks(report: Report, dir: string): number {
 
 async function main(): Promise<void> {
   const reportPath = process.env.REPORT || '.storydiff/out/report.json';
-  const report: Report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
   if (process.argv.includes('--record-looks')) {
+    let report: CheckedReport;
+    try {
+      report = parseReport(fs.readFileSync(reportPath, 'utf8'));
+    } catch (err) {
+      // The next step runs evaluate.ts on this same file: it stops there, and can set the status.
+      console.log(`left ${reportPath} as it is: ${String(err)}`);
+      return;
+    }
     const added = addLooks(report, path.dirname(reportPath));
     fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
     console.log(`recorded the look of ${added} changed stor${added === 1 ? 'y' : 'ies'} in ${reportPath}`);
     return;
   }
-  addLooks(report, path.dirname(reportPath)); // a report from before --record-looks, with its screenshots
 
   const token = process.env.GITHUB_TOKEN;
   const repo = process.env.GITHUB_REPOSITORY;
@@ -635,62 +665,85 @@ async function main(): Promise<void> {
     return firstUrl;
   }
 
-  async function setStatus(state: 'success' | 'failure', description: string, target_url?: string): Promise<void> {
+  async function setStatus(state: 'success' | 'failure' | 'error', description: string, target_url?: string): Promise<void> {
     if (!headSha) {
       console.log('no HEAD_SHA; skipping commit status');
       return;
     }
+    // GitHub refuses a status with a 4-byte character, such as an emoji, or with more than 140 characters.
+    const text = description.replace(/[\u{10000}-\u{10FFFF}]/gu, '?').slice(0, 140);
     await gh('POST', `${api}/repos/${repo}/statuses/${headSha}`, {
       state,
       context: STATUS_CONTEXT,
-      description: description.slice(0, 140),
+      description: text,
       target_url,
     });
-    console.log(`status=${state} · ${description}`);
+    console.log(`status=${state} · ${text}`);
+    // The action's last step leaves a status that is set here as it is.
+    if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, 'status-set=true\n');
   }
 
   // DRY_RUN avoids the network; APPROVALS lets a local dry-run simulate approval comments, which
   // then approve whatever the stories look like.
   const isDryRun = Boolean(process.env.DRY_RUN);
-  const comments = isDryRun ? [] : await fetchComments();
-  const me = isDryRun ? '' : await whoAmI();
-  const own = reportComments(comments, me);
-  const looks = nextLooks(readLooks(own), report.items);
-  const unknown = (report.items as Item[]).filter((i) => i.status === 'changed' && !hasLook(i)).length;
-  if (unknown) {
-    console.log(
-      `::warning::${unknown} changed ${unknown === 1 ? 'story has' : 'stories have'} no look in the report (made by an older version?) and cannot be approved: run the workflow again for this commit.`,
-    );
-  }
-  let check: Pick<RenderOptions, 'isApproved' | 'wasApproved'>;
-  if (isDryRun && process.env.APPROVALS) {
-    const named = new Set(process.env.APPROVALS.split(/[\n,]/).map(norm).filter(Boolean));
-    check = { isApproved: (i) => named.has(norm(i.title)) || named.has(norm(`${i.title} › ${i.name}`)) };
-  } else {
-    check = approvalCheck(await byWriters(parseApprovals(comments)), looks);
+
+  /** Read the report and the approvals, write the comment and set the status. */
+  async function decide(): Promise<void> {
+    const report = parseReport(fs.readFileSync(reportPath, 'utf8'));
+    addLooks(report, path.dirname(reportPath)); // a report from before --record-looks, with its screenshots
+    const comments = isDryRun ? [] : await fetchComments();
+    const me = isDryRun ? '' : await whoAmI();
+    const own = reportComments(comments, me);
+    const looks = nextLooks(readLooks(own), report.items);
+    const unknown = report.items.filter((i) => i.status === 'changed' && !hasLook(i)).length;
+    if (unknown) {
+      console.log(
+        `::warning::${unknown} changed ${unknown === 1 ? 'story has' : 'stories have'} no look in the report (made by an older version?) and cannot be approved: run the workflow again for this commit.`,
+      );
+    }
+    let check: Pick<RenderOptions, 'isApproved' | 'wasApproved'>;
+    if (isDryRun && process.env.APPROVALS) {
+      const named = new Set(process.env.APPROVALS.split(/[\n,]/).map(norm).filter(Boolean));
+      check = { isApproved: (i) => named.has(norm(i.title)) || named.has(norm(`${i.title} › ${i.name}`)) };
+    } else {
+      check = approvalCheck(await byWriters(parseApprovals(comments)), looks);
+    }
+
+    const { bodies, blocking, description } = renderComment(report, {
+      ...check,
+      looks: looksBlocks(looks),
+      headSha,
+      maxOpen: parseInt(process.env.MAX_OPEN || '8', 10),
+      isFork: Boolean(process.env.STORYDIFF_FORK),
+      imgUrl: (f) => {
+        const url = isRecord(report.imageUrls) ? report.imageUrls[f] : undefined;
+        if (typeof url === 'string' && url) return url;
+        if (!isDryRun) throw new Error(`Missing attachment URL: ${f}`);
+        return f;
+      },
+    });
+
+    if (isDryRun) {
+      console.log(bodies.join('\n\n===== next comment =====\n\n'));
+      console.log(`\n---\nstatus=${blocking ? 'failure' : 'success'} · ${description}`);
+      process.exit(0);
+    }
+
+    const htmlUrl = await upsert(bodies, own, me);
+    await setStatus(blocking ? 'failure' : 'success', description, htmlUrl || `${server}/${repo}/pull/${pr}`);
   }
 
-  const { bodies, blocking, description } = renderComment(report, {
-    ...check,
-    looks: looksBlocks(looks),
-    headSha,
-    maxOpen: parseInt(process.env.MAX_OPEN || '8', 10),
-    isFork: Boolean(process.env.STORYDIFF_FORK),
-    imgUrl: (f) => {
-      const url = report.imageUrls?.[f];
-      if (!url && !isDryRun) throw new Error(`Missing attachment URL: ${f}`);
-      return url || f;
-    },
-  });
-
-  if (isDryRun) {
-    console.log(bodies.join('\n\n===== next comment =====\n\n'));
-    console.log(`\n---\nstatus=${blocking ? 'failure' : 'success'} · ${description}`);
-    process.exit(0);
+  try {
+    await decide();
+  } catch (err) {
+    // Whatever went wrong, a status from an earlier run must not stay: it may be a green one.
+    const [reason] = (err instanceof Error ? err.message : String(err)).split('\n');
+    const runId = process.env.GITHUB_RUN_ID;
+    if (!isDryRun) {
+      await setStatus('error', reason, runId && `${server}/${repo}/actions/runs/${runId}`).catch((e) => console.error(e));
+    }
+    throw err;
   }
-
-  const htmlUrl = await upsert(bodies, own, me);
-  await setStatus(blocking ? 'failure' : 'success', description, htmlUrl || `${server}/${repo}/pull/${pr}`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

@@ -309,7 +309,7 @@ runs:
 
     # Skipped once the report step has set the final status, so a cleanup error cannot overwrite it.
     - name: Mark check as failed
-      if: (failure() || cancelled()) && inputs.mode == 'report' && github.event_name == 'pull_request' && steps.evaluate.outcome != 'success'
+      if: (failure() || cancelled()) && inputs.mode == 'report' && github.event_name == 'pull_request' && steps.evaluate.outputs.status-set != 'true'
       shell: bash
       env:
         STATUS_TOKEN: ${{ inputs.github-token }}
