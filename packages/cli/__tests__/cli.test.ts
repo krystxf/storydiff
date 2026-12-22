@@ -387,6 +387,34 @@ if (process.env.SLOW_SIDE === 'comparison' && /[\\\\/]diff\\.ts$/.test(process.a
   }
 });
 
+describe('keyboard input', () => {
+  it('is not there for a build: reading it ends at once', async () => {
+    const repo = path.join(tmp, 'input-repo');
+    fixtureRepo(repo, repo);
+    // Asks a question, then fails: the rest of the run does not matter here.
+    fs.writeFileSync(
+      path.join(repo, 'ask.ts'),
+      `setTimeout(() => { console.log('waits for an answer'); process.exit(1); }, 5000);
+let answer = '';
+for await (const chunk of process.stdin) answer += chunk;
+console.log('answer: ' + JSON.stringify(answer));
+process.exit(1);
+`,
+    );
+    const child = spawn(process.execPath, [path.join(root, 'src', 'cli.ts'), 'HEAD', '--build-command', 'node ask.ts', '--no-open'], {
+      cwd: repo,
+      env: { ...process.env, NODE_OPTIONS: '--disable-warning=ExperimentalWarning' },
+    });
+    child.stdin.write('yes\n'); // and left open, as a terminal is
+    let output = '';
+    child.stdout.on('data', (c: Buffer) => (output += c));
+    child.stderr.on('data', (c: Buffer) => (output += c));
+    const status = await new Promise((resolve) => child.on('close', resolve));
+    assert.match(output, /answer: ""/);
+    assert.equal(status, 1, output);
+  });
+});
+
 describe('npm package', () => {
   it('builds a runnable dist/cli.js', () =>
     withBuildLock(() => {
