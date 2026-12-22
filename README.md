@@ -225,7 +225,9 @@ How a run goes:
    match, in each appearance (`--themes`, `light` and `dark` only).
 3. The same happens for the base commit in a temporary git worktree, with your `node_modules`
    symlinked in (`--base-install` when the base needs other dependencies). The base screenshots
-   are cached per commit, themes, device and iOS version.
+   are cached per commit, themes, device and iOS version, and used again only while the settings
+   that change them are the same: `--no-a11y`, `--config-path`, `--start-command`,
+   `--ignore-story-names`, `--base-install`, the screenshot mask and the version of storydiff.
 4. Metro and Expo Go are stopped, the status bar and the appearance are put back, and a simulator
    that storydiff booted is shut down. One that was running already keeps running.
 
