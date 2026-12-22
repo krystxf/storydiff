@@ -20,6 +20,10 @@ type Rejection = {
   theme: string;
   reason: string;
   at: string;
+  /** The review run that rejected it (its process, and an id of the run): while that run goes on, a run
+   *  that starts next to it on the same repository leaves its rejections be. */
+  pid?: number;
+  run?: string;
 };
 type ApprovalsFile = {
   version: 1;
@@ -75,9 +79,15 @@ function readStored(file: string): Stored {
     entries.flatMap(([look, a]) => (isApproval(a) ? [[look, { key: a.key, at: a.at }]] : [])),
   );
   const rejected = Array.isArray(parsed.lastRejected) ? parsed.lastRejected : [];
-  const lastRejected = rejected
-    .filter(isRejection)
-    .map(({ key, title, name, theme, reason, at }) => ({ key, title, name, theme, reason, at }));
+  const lastRejected = rejected.filter(isRejection).map(({ key, title, name, theme, reason, at, pid, run }) => ({
+    key,
+    title,
+    name,
+    theme,
+    reason,
+    at,
+    ...(typeof pid === 'number' && typeof run === 'string' && { pid, run }),
+  }));
   const dropped = entries.length - Object.keys(approved).length + rejected.length - lastRejected.length;
   if (dropped) warnOnce(`ignored ${dropped} malformed ${dropped === 1 ? 'entry' : 'entries'} in ${file}.`);
   return { approved, lastRejected };
@@ -107,9 +117,27 @@ export type ReviewItem = {
 };
 type Ended = 'approved' | 'submitted';
 
-/** A review run starts with no rejections on record. */
-export function resetRejections(file: string): void {
-  if (fs.existsSync(file)) writeApprovals(file, readApprovals(file), []);
+/** Whether a process is running (EPERM: it is, as another user's). */
+const isRunning = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM';
+  }
+};
+
+/**
+ * A review run starts with no rejections on record: the last run's are dropped. Only those of another
+ * review still running on the repository stay, unless they are of a capture this run asks about
+ * (`keys`): this run's decision is the newer one.
+ */
+export function resetRejections(file: string, keys: string[] = [], run = ''): void {
+  if (!fs.existsSync(file)) return;
+  const stored = readStored(file);
+  const asked = new Set(keys);
+  const running = stored.lastRejected.filter((r) => r.run && r.run !== run && r.pid && isRunning(r.pid) && !asked.has(r.key));
+  writeApprovals(file, stored.approved, running);
 }
 
 /** A story to decide: every capture of it that changed (one per theme). It is decided as a whole. */
@@ -283,7 +311,12 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
   const total = known.size;
   let saved = readApprovals(opts.file);
   let rejected: Record<string, { reason: string; at: string }> = {};
-  resetRejections(opts.file);
+  const run = crypto.randomBytes(6).toString('hex');
+  resetRejections(
+    opts.file,
+    opts.items.map((i) => i.key),
+    run,
+  );
   let endedWith: Ended | null = null;
   let finish!: (e: Ended) => void;
   const ended = new Promise<Ended>((resolve) => (finish = resolve));
@@ -342,19 +375,32 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
     else if (decision) next.rejected[look] = { reason: decision.reason, at };
   }
   /**
-   * Write the decisions, then take them: when the file cannot be written (no permission, a full disk,
-   * the folder removed) this throws and nothing changed, here or in the open tabs.
+   * Write the decisions on the captures a request changed (`touched`), then take them: when the file
+   * cannot be written (no permission, a full disk, the folder removed) this throws and nothing changed,
+   * here or in the open tabs. The file is read again first and only those captures change in it: another
+   * review on the same repository (a second terminal, a hook) keeps the decisions it saved meanwhile.
    */
-  function save(next: Draft): void {
-    const lastRejected = rejections(next.rejected).map(({ item, reason }) => ({
-      key: item.key,
-      title: item.title,
-      name: item.name,
-      theme: item.theme,
-      reason,
-      at: next.rejected[item.look].at,
-    }));
-    writeApprovals(opts.file, next.saved, lastRejected);
+  function save(next: Draft, touched: string[]): void {
+    const stored = readStored(opts.file);
+    const approved = { ...stored.approved };
+    for (const look of touched) {
+      delete approved[look];
+      if (look in next.saved) approved[look] = next.saved[look];
+    }
+    const keys = new Set(touched.map((look) => known.get(look)!.key));
+    const ours = rejections(next.rejected)
+      .filter(({ item }) => touched.includes(item.look))
+      .map(({ item, reason }) => ({
+        key: item.key,
+        title: item.title,
+        name: item.name,
+        theme: item.theme,
+        reason,
+        at: next.rejected[item.look].at,
+        pid: process.pid,
+        run,
+      }));
+    writeApprovals(opts.file, approved, [...stored.lastRejected.filter((r) => !keys.has(r.key)), ...ours]);
     ({ saved, rejected } = next);
     broadcast();
     // Everything approved: nothing left to say. Anything else waits for "Submit review".
@@ -365,9 +411,9 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
     res.end(JSON.stringify(body));
   };
   /** Save a request's decisions, and answer with the new state, or 500 with why they were not saved. */
-  const saveOr500 = (res: http.ServerResponse, next: Draft): void => {
+  const saveOr500 = (res: http.ServerResponse, next: Draft, touched: string[]): void => {
     try {
-      save(next);
+      save(next, touched);
     } catch (e) {
       return send(res, 500, { error: `The decision could not be saved: ${(e as Error).message}` });
     }
@@ -450,7 +496,7 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
           const next = draft();
           const taken = decision === 'rejected' ? { reason: (reason ?? '').slice(0, MAX_REASON) } : decision;
           for (const l of which as string[]) set(next, l, taken);
-          return saveOr500(res, next);
+          return saveOr500(res, next, which as string[]);
         }
         if (url.pathname === '/api/submit') {
           end('submitted');
@@ -459,11 +505,16 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
         if (url.pathname === '/api/approve-all') {
           // Only the stories still undecided: a rejected story stays rejected, in all its themes.
           const next = draft();
+          const touched: string[] = [];
           for (const story of groupStories(opts.items)) {
             if (story.items.some((i) => i.look in rejected)) continue;
-            for (const i of story.items) if (!(i.look in saved)) set(next, i.look, 'approved');
+            for (const i of story.items) {
+              if (i.look in saved) continue;
+              set(next, i.look, 'approved');
+              touched.push(i.look);
+            }
           }
-          return saveOr500(res, next);
+          return saveOr500(res, next, touched);
         }
       }
       send(res, 404, { error: 'Not found' });

@@ -22,8 +22,8 @@ const items: ReviewItem[] = [
 let count = 0;
 /** A review server on `items`, its decisions in a file of its own (or the one given). */
 const servers: ReviewServer[] = [];
-async function serve(file = path.join(tmp, `store-${++count}`, 'approvals.json')): Promise<ReviewServer & { file: string }> {
-  const server = await startReview({ html: '<!doctype html><title>review</title>', items, token: TOKEN, file });
+async function serve(file = path.join(tmp, `store-${++count}`, 'approvals.json'), only = items): Promise<ReviewServer & { file: string }> {
+  const server = await startReview({ html: '<!doctype html><title>review</title>', items: only, token: TOKEN, file });
   servers.push(server);
   return { ...server, file };
 }
@@ -243,5 +243,77 @@ describe('approvals file', () => {
       assert.match(said[0], /is not an approvals file storydiff can read/);
     }
     assert.deepEqual(await warnings(() => readApprovals(path.join(tmp, 'missing', 'approvals.json'))), [], 'a missing file is no news');
+  });
+});
+
+describe('two reviews of one repository', () => {
+  type Stored = { approved: Record<string, unknown>; lastRejected: { key: string; reason: string }[] };
+  const stored = (file: string): Stored => {
+    const data: Stored = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return data;
+  };
+
+  it('each saves the captures it decided, and keeps what the other saved', async () => {
+    const file = path.join(tmp, `shared-${++count}`, 'approvals.json');
+    // A rejection of a run that has ended, and one of a run still going: only the second stays.
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const rejection = { title: 'UI/Old', name: 'Gone', theme: 'light', reason: 'old', at: '2026-12-01T10:00:00.000Z' };
+    fs.writeFileSync(
+      file,
+      JSON.stringify({
+        version: 1,
+        approved: {},
+        lastRejected: [
+          { ...rejection, key: 'ended__light', pid: 2 ** 22 + 1, run: 'ended' },
+          { ...rejection, key: 'running__light', pid: process.pid, run: 'running' },
+          { ...rejection, key: 'card--default__light', pid: process.pid, run: 'running' }, // asked again by this run
+        ],
+      }),
+    );
+    const a = await serve(file);
+    assert.deepEqual(
+      stored(file).lastRejected.map((r) => r.key),
+      ['running__light'],
+    );
+    const b = await serve(file);
+    assert.equal((await post(a, 'api/decide', { look: 'look-1', decision: 'approved' })).status, 200);
+    assert.equal((await post(b, 'api/decide', { look: 'look-3', decision: 'approved' })).status, 200);
+    assert.deepEqual(Object.keys(stored(file).approved).sort(), ['look-1', 'look-3'], 'neither overwrote the other');
+    assert.equal((await post(a, 'api/decide', { look: 'look-2', decision: 'rejected', reason: 'From A.' })).status, 200);
+    assert.deepEqual(Object.keys(stored(file).approved).sort(), ['look-1', 'look-3']);
+
+    // A third run on the card only: it starts with no rejections of its own, and leaves A's.
+    const c = await serve(file, [items[2]]);
+    assert.deepEqual(
+      stored(file)
+        .lastRejected.map((r) => [r.key, r.reason])
+        .sort(),
+      [
+        ['button--primary__dark', 'From A.'],
+        ['running__light', 'old'],
+      ],
+    );
+    assert.equal((await post(c, 'api/decide', { look: 'look-3', decision: null })).status, 200);
+    assert.deepEqual(Object.keys(stored(file).approved), ['look-1'], 'C took its approval back, A kept its own');
+
+    // B rejects what A rejected: the newer decision on that capture stands.
+    assert.equal((await post(b, 'api/decide', { look: 'look-2', decision: 'rejected', reason: 'From B.' })).status, 200);
+    assert.deepEqual(
+      stored(file)
+        .lastRejected.map((r) => [r.key, r.reason])
+        .sort(),
+      [
+        ['button--primary__dark', 'From B.'],
+        ['running__light', 'old'],
+      ],
+    );
+    // Approving everything in A saves the captures A had not decided, and nothing else.
+    assert.equal((await post(a, 'api/approve-all', {})).status, 200);
+    assert.deepEqual(Object.keys(stored(file).approved).sort(), ['look-1', 'look-3']);
+    assert.deepEqual(
+      a.result().rejected.map((r) => r.item.look),
+      ['look-2'],
+      "A's own view is A's",
+    );
   });
 });
