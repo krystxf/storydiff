@@ -30,11 +30,11 @@ const PRO_MAX_17 = '29B0C565-4251-4E2B-AC29-7354674E3C12';
 function withDevices(
   runtime: string,
   devices: { name: string; type?: string; udid?: string; state?: string }[],
-  keep = true,
+  shouldKeep = true,
 ): SimctlDevices {
   const list = structuredClone(recorded);
   list.devices[runtime] = [
-    ...(keep ? (list.devices[runtime] ?? []) : []),
+    ...(shouldKeep ? (list.devices[runtime] ?? []) : []),
     ...devices.map((d, i) => ({
       udid: d.udid ?? `00000000-0000-4000-8000-00000000000${i}`,
       name: d.name,

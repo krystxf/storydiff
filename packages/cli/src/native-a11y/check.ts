@@ -239,15 +239,15 @@ function checkContrast(e: NativeTextElement, img: Image, o: CheckOptions, out: C
     }
   }
   const ratio = contrastRatio(fg, m.bg);
-  const known = e.fontSize !== undefined;
-  const large = known && isLargeText(e.fontSize!, e.fontWeight);
+  const isSizeKnown = e.fontSize !== undefined;
+  const large = isSizeKnown && isLargeText(e.fontSize!, e.fontWeight);
   const need = large ? 3 : 4.5;
-  const what = known
+  const what = isSizeKnown
     ? `${large ? 'large' : 'normal'} text, ${e.fontSize}pt${e.fontWeight ? ` weight ${e.fontWeight}` : ''}`
     : 'font size unknown';
   const summary = `Contrast ${fmt(ratio)}:1 (text ${hex(fg)} on ${hex(m.bg)}), needs ${need}:1 for ${what}${notes.length ? `; ${notes.join('; ')}` : ''}.`;
   if (ratio >= need) return;
-  if (!known && ratio >= 3) {
+  if (!isSizeKnown && ratio >= 3) {
     out.add('incomplete', 'native-text-contrast', node(e, o, `${summary} Passes if the text is large.`));
     return;
   }

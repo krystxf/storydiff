@@ -152,10 +152,10 @@ for (const k of keys) {
     alpha: 0.4,
   });
   const ratio = diffPixels / (w * ht);
-  const sizeChanged = bp.width !== hp.width || bp.height !== hp.height;
+  const didSizeChange = bp.width !== hp.width || bp.height !== hp.height;
 
   // Some pixel must differ: with --min-diff-pixels 0, 0 >= 0 would make every story "changed".
-  if ((diffPixels > 0 && diffPixels >= minPixels) || sizeChanged) {
+  if ((diffPixels > 0 && diffPixels >= minPixels) || didSizeChange) {
     const before = `${slug}.before.png`;
     const after = `${slug}.after.png`;
     const dfile = `${slug}.diff.png`;
@@ -167,7 +167,7 @@ for (const k of keys) {
       status: 'changed',
       diffPixels,
       ratio,
-      sizeChanged,
+      sizeChanged: didSizeChange,
       images: { before, after, diff: dfile },
       ...snapshotsOf(slug, b, h),
       ...a11yOf(b, h),

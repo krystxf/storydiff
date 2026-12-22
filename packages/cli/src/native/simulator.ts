@@ -308,18 +308,18 @@ export function devicePreparer(deps: DeviceDeps = {}) {
   return function prepare(device: Device, sims: Pick<SimulatorsModule, 'STATUS_BAR_OVERRIDE'>, log: (message: string) => void): Prepared {
     const unlock = lockDevice(device, deps);
     /** This run booted it, so it shuts it down: never one that was running already. */
-    let bootedHere = false;
+    let wasBootedHere = false;
     try {
       if (!device.booted) {
         log(`Booting ${device.name} (${device.os})`);
         try {
           run('boot', device.udid);
-          bootedHere = true;
+          wasBootedHere = true;
         } catch (e) {
           // Booted meanwhile by someone else: theirs. Any other failure (Ctrl+C among them) may have
           // left a boot under way, which is ours to stop.
           if (!/current state: Booted/.test(String((e as { stderr?: string }).stderr))) {
-            bootedHere = true;
+            wasBootedHere = true;
             throw e;
           }
         }
@@ -328,21 +328,21 @@ export function devicePreparer(deps: DeviceDeps = {}) {
       run('status_bar', device.udid, 'override', ...sims.STATUS_BAR_OVERRIDE);
     } catch (e) {
       // Nothing is returned to restore: a simulator this run booted must not stay booted, headless.
-      if (bootedHere) shutDown(run, device.udid);
+      if (wasBootedHere) shutDown(run, device.udid);
       unlock();
       throw e;
     }
-    let restored = false;
+    let isRestored = false;
     return {
       restore() {
-        if (restored) return;
-        restored = true;
+        if (isRestored) return;
+        isRestored = true;
         try {
           run('status_bar', device.udid, 'clear');
         } catch {
           // the simulator is gone already
         }
-        if (bootedHere) shutDown(run, device.udid);
+        if (wasBootedHere) shutDown(run, device.udid);
         unlock();
       },
     };

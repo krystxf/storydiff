@@ -1515,12 +1515,12 @@ describe('HTML report viewer', () => {
         await open('#button--primary__light');
         await page.click('#tally button[data-status="changed"]'); // Switch then shows its dark capture: the light one did not change
         assert.equal(await page.locator('#themes').getAttribute('data-value'), 'light');
-        let reached = false;
-        for (let n = 0; n < 6 && !reached; n++) {
+        let isReached = false;
+        for (let n = 0; n < 6 && !isReached; n++) {
           await page.keyboard.press('n');
-          reached = (await text('#story-title')) === 'UI / Switch › On';
+          isReached = (await text('#story-title')) === 'UI / Switch › On';
         }
-        assert.equal(reached, true);
+        assert.equal(isReached, true);
         assert.equal(await page.locator('#themes').getAttribute('data-value'), 'dark');
         assert.match(await text('#story-facts'), /^Changed/);
         assert.equal(await page.locator('.row[aria-current="true"]').getAttribute('data-story'), 'switch--on');

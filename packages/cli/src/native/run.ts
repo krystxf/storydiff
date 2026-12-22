@@ -14,8 +14,8 @@ export const DEFAULT_START_COMMAND = 'npx expo start --localhost --no-dev --mini
 /** Base and head come from the same simulator, so unchanged stories match exactly: a low tolerance shows subtle color changes. */
 export const NATIVE_THRESHOLD = '0.03';
 /** Why the stories of a React Native run have no accessibility results, from the head capture's a11y.json. */
-export function nativeA11yNote(out: string, turnedOff: boolean): string | undefined {
-  if (turnedOff) return 'Accessibility checks were turned off (--no-a11y).';
+export function nativeA11yNote(out: string, isTurnedOff: boolean): string | undefined {
+  if (isTurnedOff) return 'Accessibility checks were turned off (--no-a11y).';
   try {
     const status = JSON.parse(fs.readFileSync(path.join(out, 'a11y.json'), 'utf8')) as { checked?: boolean; reason?: string };
     return status.checked ? undefined : status.reason || 'No story could be checked.';
@@ -115,10 +115,10 @@ export async function captureNative(run: CaptureRun): Promise<boolean> {
   // Metro (withStorybook) rewrites this file with the channel port and options of the run: put it back.
   const requires = ['ts', 'js'].map((ext) => path.join(run.appDir, options.configPath, `storybook.requires.${ext}`));
   const before = requires.map((file) => (fs.existsSync(file) ? fs.readFileSync(file) : null));
-  let restored = false;
+  let isRestored = false;
   const restore = (): void => {
-    if (restored) return;
-    restored = true;
+    if (isRestored) return;
+    isRestored = true;
     requires.forEach((file, i) => {
       const was = before[i];
       if (was && (!fs.existsSync(file) || !fs.readFileSync(file).equals(was))) fs.writeFileSync(file, was);

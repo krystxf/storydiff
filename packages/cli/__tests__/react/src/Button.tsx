@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 
-import { buttonRestyled } from './variant';
+import { isButtonRestyled } from './variant';
 
-const head = buttonRestyled;
+const head = isButtonRestyled;
 
 export function Button({ variant = 'primary', children }: { variant?: 'primary' | 'secondary'; children: ReactNode }) {
   const primary = head ? '#16a34a' : '#7c3aed';

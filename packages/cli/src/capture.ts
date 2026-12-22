@@ -247,15 +247,15 @@ async function snapshotStory({ portals, area }: StoryArea): Promise<Snapshot> {
     return out;
   };
   const rect = source.getBoundingClientRect();
-  const fallback = !root;
+  const isFallback = !root;
   const size = root && extras.length && area ? { w: area.width, h: area.height } : null;
   return {
     html: root ? clones.map((el) => el.outerHTML).join('') : clone.innerHTML,
     css,
     htmlAttrs: attrs(document.documentElement),
     bodyAttrs: attrs(document.body),
-    w: size ? size.w : Math.ceil(fallback ? document.documentElement.scrollWidth : rect.width),
-    h: size ? size.h : Math.ceil(fallback ? document.documentElement.scrollHeight : rect.height),
+    w: size ? size.w : Math.ceil(isFallback ? document.documentElement.scrollWidth : rect.width),
+    h: size ? size.h : Math.ceil(isFallback ? document.documentElement.scrollHeight : rect.height),
   };
 }
 
@@ -294,7 +294,7 @@ const themes = String(args.themes ?? 'light')
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean);
-const a11yOn = !args['no-a11y'] && String(process.env.STORYDIFF_A11Y ?? 'true').toLowerCase() !== 'false';
+const isA11yOn = !args['no-a11y'] && String(process.env.STORYDIFF_A11Y ?? 'true').toLowerCase() !== 'false';
 const concurrency = parseInt(String(args.concurrency ?? '4'), 10);
 
 if (!staticDir || !outDir) {
@@ -373,7 +373,7 @@ async function worker(): Promise<void> {
       } catch (e) {
         console.warn(`  ! ${story.id} [${theme}]: no snapshot: ${(e as Error).message}`);
       }
-      if (a11yOn) {
+      if (isA11yOn) {
         try {
           entry.a11y = await checkA11y(page);
         } catch (e) {

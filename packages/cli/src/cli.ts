@@ -704,7 +704,7 @@ function outcome(result: ReviewOutcome['result'], r: ReviewResult): ReviewOutcom
 }
 const NOTHING: ReviewResult = { approved: [], rejected: [], undecided: [], stories: { approved: [], rejected: [], undecided: [] } };
 /** With --json: the result as the last line of stdout. Then exit. */
-let reviewOpened = false;
+let wasReviewOpened = false;
 function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING)): never {
   if (args.json) {
     const abs = (f?: string): string | undefined => (f ? path.join(outDir, f) : undefined);
@@ -755,7 +755,7 @@ function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING
     };
     fs.writeSync(1, `${JSON.stringify(json)}\n`);
   }
-  if (reviewOpened) focusTerminal({ json: Boolean(args.json), disabled: Boolean(args['no-focus']) });
+  if (wasReviewOpened) focusTerminal({ json: Boolean(args.json), disabled: Boolean(args['no-focus']) });
   process.exit(code);
 }
 console.log(
@@ -794,7 +794,7 @@ if (args.review) {
   // The reviewer decides stories (each in all its themes); approvals are kept per capture, by its pixels.
   const stories = groupStories(items).length;
   const storiesText = `${stories} ${stories === 1 ? 'story' : 'stories'}`;
-  const manyThemes = themes.split(',').filter((t) => t.trim()).length > 1;
+  const hasManyThemes = themes.split(',').filter((t) => t.trim()).length > 1;
   let file: string;
   try {
     file = approvalsPath(repoRoot);
@@ -827,15 +827,15 @@ if (args.review) {
   /** Set by the first way the review ends (all approved, submitted, a signal, --timeout): the others do nothing. */
   let isEnding = false;
   const forever = new Promise<never>(() => {});
-  const stop = async (message: string, footer = '', submitted = false): Promise<never> => {
+  const stop = async (message: string, footer = '', isSubmitted = false): Promise<never> => {
     if (isEnding) return forever; // a second Ctrl+C, or a signal while the result is printed and the server closes
     isEnding = true;
     const result = started.review?.result() ?? savedNow();
-    const details = formatResult(result, manyThemes);
+    const details = formatResult(result, hasManyThemes);
     console.error(`\nstorydiff: ${message}${details ? `\n\n${details}` : ''}${footer ? `\n\n${footer}` : ''}`);
     await started.review?.close();
     // Signals and timeouts leave the review incomplete; a submission is rejected when anything was rejected.
-    finish(1, outcome(submitted && result.rejected.length ? 'rejected' : 'incomplete', result));
+    finish(1, outcome(isSubmitted && result.rejected.length ? 'rejected' : 'incomplete', result));
   };
   const notFinished = (why: string): string => `${why}: ${summary(started.review?.result() ?? savedNow())}`;
   // Before the server starts, and so before the URL is printed: whoever reads it (a person, a hook, a
@@ -855,7 +855,7 @@ if (args.review) {
   console.log('Waiting until every story is approved, or you press Submit review. Ctrl+C stops without approving.');
   if (!args['no-open']) {
     openInBrowser(review.url);
-    reviewOpened = true; // the browser took the focus: take it back at the end
+    wasReviewOpened = true; // the browser took the focus: take it back at the end
   }
 
   const how = await review.ended;
@@ -866,7 +866,7 @@ if (args.review) {
   }
   if (isEnding) await forever; // a signal came first: it prints the result and exits
   isEnding = true;
-  console.log(`\nAll ${storiesText} approved\n\n${formatResult(result, manyThemes)}`);
+  console.log(`\nAll ${storiesText} approved\n\n${formatResult(result, hasManyThemes)}`);
   await review.close();
   finish(0, outcome('approved', result));
 }
