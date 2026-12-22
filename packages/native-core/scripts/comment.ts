@@ -33,6 +33,23 @@ export function markers(flavor: Flavor): Markers {
   };
 }
 
+/** Which part of the report a comment is (1 = the main comment), or 0 if it is not one. */
+export const reportPart = (body: string | undefined, m: Markers): number =>
+  body?.startsWith(m.marker) ? 1 : Number(body?.match(m.partRe)?.[1] ?? 0);
+
+/** Logins are case-insensitive. */
+const sameLogin = (a = '', b = ''): boolean => a.toLowerCase() === b.toLowerCase();
+
+/**
+ * The report's own comments: tagged with a marker AND written by `login`, the account of the token
+ * (anyone can post a comment that starts with the marker). Part 1 first.
+ */
+export function reportComments(comments: GhComment[], m: Markers, login: string): GhComment[] {
+  return comments
+    .filter((c) => reportPart(c.body, m) > 0 && sameLogin(c.user?.login, login))
+    .sort((a, b) => reportPart(a.body, m) - reportPart(b.body, m));
+}
+
 // Normalize an approval target / story key so "UI/Button › Default", "ui/button > default" all match.
 export const norm = (s: string): string =>
   String(s)

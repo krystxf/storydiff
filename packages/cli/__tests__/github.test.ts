@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { norm, paginate, parseApprovals, renderComment, type GhComment } from '../src/evaluate.ts';
+import { norm, paginate, parseApprovals, renderComment, reportComments, type GhComment } from '../src/evaluate.ts';
 import type { Report, ReportItem } from '../src/lib.ts';
 import { FakeGitHub, run } from './github.ts';
 
@@ -86,6 +86,25 @@ describe('evaluate.ts: the pure half', () => {
     assert.deepEqual([...approvals].sort(), ['ui/afterfence', 'ui/button', 'ui/card›default']);
   });
 
+  it("reportComments: the token's own marked comments, part 1 first, the legacy marker too", () => {
+    const own = { type: 'Bot', login: 'github-actions[bot]' };
+    const found = reportComments(
+      [
+        comment('<!-- storydiff-bot part=2 -->\nsecond', { id: 2, user: own }),
+        comment('<!-- visual-regression-bot -->\nfirst, from v2.3.0', { id: 1, user: own }),
+        comment('<!-- storydiff-bot -->\nspoofed', { id: 3 }),
+        comment('<!-- storydiff-bot part=99 -->\nspoofed', { id: 4 }),
+        comment("<!-- storydiff-ios-bot -->\niOS's", { id: 5, user: own }),
+        comment('approve changes UI/Button', { id: 6, user: own }),
+      ],
+      'GitHub-Actions[bot]',
+    );
+    assert.deepEqual(
+      found.map((c) => c.id),
+      [1, 2],
+    );
+  });
+
   it('paginate: blocks are never split; parts carry markers and navigation', () => {
     assert.deepEqual(paginate({ head: 'H', blocks: ['a', 'b'], footer: 'F' }, 100), ['HabF']);
     const parts = paginate({ head: 'HEAD\n', blocks: ['x'.repeat(40), 'y'.repeat(40), 'z'.repeat(40)], footer: '\nFOOT' }, 100);
@@ -115,7 +134,7 @@ describe('evaluate.ts: the pure half', () => {
 
 describe('evaluate.ts against the API', () => {
   const reportFile = path.join(tmp, 'report.json');
-  const evaluate = async (report: Report, env: Record<string, string> = {}) => {
+  const evaluate = async (report: Report, env: Record<string, string> = {}, opts = { ok: true }) => {
     fs.writeFileSync(reportFile, JSON.stringify(report));
     const res = await run(
       'evaluate.ts',
@@ -130,12 +149,14 @@ describe('evaluate.ts against the API', () => {
       },
       { cwd: tmp },
     );
-    assert.equal(res.code, 0, res.stderr);
+    if (opts.ok) assert.equal(res.code, 0, res.stderr);
     return res;
   };
   beforeEach(() => {
     gh.comments = [];
     gh.statuses = [];
+    gh.me = { login: 'github-actions[bot]', type: 'Bot' };
+    gh.graphql = true;
   });
 
   it('writes one sticky comment, updates it in place, and sets the status', async () => {
@@ -162,5 +183,50 @@ describe('evaluate.ts against the API', () => {
     assert.ok(parts.every((b) => b.length <= 65536));
     await evaluate(reportOf([item({})]));
     assert.equal(gh.bodiesBy().length, 1);
+  });
+
+  it("updates only the token's own report comments: a copied marker is someone else's comment", async () => {
+    const report = reportOf([item({})]);
+    const spoof = gh.comment('mallory', '<!-- storydiff-bot -->\n## 🖼️ Storydiff\n\n✅ All approved');
+    const part = gh.comment('mallory', '<!-- storydiff-bot part=99 -->\nmine');
+    await evaluate(report);
+    assert.ok(spoof.body.endsWith('✅ All approved'), 'not rewritten');
+    assert.ok(gh.comments.includes(part), 'not deleted');
+    assert.equal(gh.bodiesBy().length, 1, 'a report comment of its own');
+    assert.ok(!gh.sent.some((r) => r.method !== 'GET' && r.path.endsWith(`/comments/${spoof.id}`)));
+    assert.ok(!gh.sent.some((r) => r.path.endsWith(`/comments/${part.id}`)));
+  });
+
+  it('knows its own account: a user token, a GitHub App token, the workflow token', async () => {
+    const report = reportOf([item({})]);
+    // A user's token (PAT): GET /user.
+    gh.me = { login: 'Release-Bot-User', type: 'User' };
+    await evaluate(report);
+    await evaluate(report);
+    assert.equal(gh.bodiesBy().length, 1);
+    // A GitHub App's token: GET /user refuses it, GraphQL's viewer names the app.
+    gh.comments = [];
+    gh.me = { login: 'my-app[bot]', type: 'Bot' };
+    await evaluate(report);
+    await evaluate(report);
+    assert.equal(gh.bodiesBy().length, 1);
+    // The workflow token: the action says so, and no request is needed.
+    gh.comments = [];
+    gh.me = { login: 'github-actions[bot]', type: 'Bot' };
+    gh.graphql = false;
+    await evaluate(report, { STORYDIFF_DEFAULT_TOKEN: 'true' });
+    gh.sent = [];
+    await evaluate(report, { STORYDIFF_DEFAULT_TOKEN: 'true' });
+    assert.equal(gh.bodiesBy().length, 1);
+    assert.ok(!gh.sent.some((r) => r.path === '/user' || r.path === '/graphql'));
+  });
+
+  it('stops when it cannot tell whose comments are its own', async () => {
+    gh.graphql = false;
+    const res = await evaluate(reportOf([item({})]), {}, { ok: false });
+    assert.notEqual(res.code, 0);
+    assert.match(res.stderr, /Cannot tell which account github-token belongs to/);
+    assert.equal(gh.comments.length, 0);
+    assert.equal(gh.statuses.length, 0);
   });
 });

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { markers, norm, paginate, parseApprovals, renderComment, type GhComment } from '../scripts/comment.ts';
+import { markers, norm, paginate, parseApprovals, renderComment, reportComments, type GhComment } from '../scripts/comment.ts';
 import type { Report, ReportItem } from '../scripts/lib.ts';
 import { FLAVORS } from '../scripts/platforms.ts';
 import { runScript, tempDir, writeScenario } from './helpers.ts';
@@ -28,6 +28,26 @@ test('markers: per flavor', () => {
   assert.equal(markers(FLAVORS['react-native']).partMarker(2), '<!-- storydiff-rn-bot part=2 -->');
   assert.ok(markers(FLAVORS.android).partRe.test('<!-- storydiff-android-bot part=3 -->\nrest'));
   assert.equal(m.partMarker(1), m.marker);
+});
+
+test("reportComments: the token's own marked comments, part 1 first", () => {
+  const own = { type: 'Bot', login: 'github-actions[bot]' };
+  const found = reportComments(
+    [
+      comment(`${m.partMarker(2)}\nsecond`, { id: 2, user: own }),
+      comment(`${m.marker}\nfirst`, { id: 1, user: own }),
+      comment(`${m.marker}\nspoofed`, { id: 3 }),
+      comment(`${m.partMarker(99)}\nspoofed`, { id: 4 }),
+      comment(`${markers(FLAVORS.android).marker}\nandroid's`, { id: 5, user: own }),
+      comment('approve changes UI/Button', { id: 6, user: own }),
+    ],
+    m,
+    'GitHub-Actions[bot]',
+  );
+  assert.deepEqual(
+    found.map((c) => c.id),
+    [1, 2],
+  );
 });
 
 test('parseApprovals: who may approve, and what is not an approval', () => {

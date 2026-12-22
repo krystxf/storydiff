@@ -31,8 +31,13 @@ export class FakeGitHub {
   statuses: { sha: string; state: string; context: string; description: string; target_url?: string }[] = [];
   /** The pull request's comments, oldest first. */
   comments: FakeComment[] = [];
-  /** Who the token belongs to: the author of the comments the scripts write. */
+  /**
+   * Who the token belongs to: the author of the comments the scripts write. GET /user answers for
+   * a user's token and refuses a bot's, as for a GitHub App installation token; GraphQL's viewer
+   * answers for both, unless `graphql` is off.
+   */
   me: FakeUser = { login: 'github-actions[bot]', type: 'Bot' };
+  graphql = true;
   /** GitHub's clock, in milliseconds: every comment written moves it on by a second. */
   now = Date.parse('2026-06-01T12:00:00Z');
   private nextId = 1;
@@ -85,6 +90,15 @@ export class FakeGitHub {
   private answer(method: string, url: URL, body: unknown): Answer {
     const route = `${method} ${url.pathname}`;
     let m: RegExpMatchArray | null;
+    if (route === 'GET /user') {
+      return this.me.type === 'User'
+        ? { status: 200, body: { login: this.me.login, type: 'User' } }
+        : { status: 403, body: { message: 'Resource not accessible by integration' } };
+    }
+    if (route === 'POST /graphql') {
+      if (!this.graphql) return { status: 502, body: { message: 'Bad Gateway' } };
+      return { status: 200, body: { data: { viewer: { login: this.me.login.replace(/\[bot\]$/, ''), __typename: this.me.type } } } };
+    }
     if (/^GET \/repos\/[^/]+\/[^/]+\/issues\/\d+\/comments$/.test(route)) {
       const perPage = Number(url.searchParams.get('per_page') ?? 30);
       const page = Number(url.searchParams.get('page') ?? 1);

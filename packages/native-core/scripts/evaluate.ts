@@ -10,16 +10,18 @@
 // Env: STORYDIFF_FLAVOR (ios, android or react-native), GITHUB_TOKEN, GITHUB_REPOSITORY,
 //      PR_NUMBER                                               (required)
 //      HEAD_SHA (commit the status attaches to; falls back to COMMIT_SHA)
-//      GITHUB_SERVER_URL, GITHUB_API_URL, REPORT, MAX_OPEN, DRY_RUN=1, APPROVALS (dry runs only)
+//      GITHUB_SERVER_URL, GITHUB_API_URL, GITHUB_GRAPHQL_URL, REPORT, MAX_OPEN,
+//      DRY_RUN=1, APPROVALS (dry runs only)
+//      STORYDIFF_DEFAULT_TOKEN=true: GITHUB_TOKEN is the workflow's own token (github-actions[bot])
 //
 // Only type imports from lib.ts: this runs on the approval path, before any npm install.
 import fs from 'node:fs';
 import type { Report } from './lib.ts';
 import { currentFlavor } from './platforms.ts';
-import { markers, norm, parseApprovals, renderComment, type GhComment } from './comment.ts';
+import { markers, norm, parseApprovals, renderComment, reportComments, reportPart, type GhComment } from './comment.ts';
 
 const flavor = currentFlavor();
-const { marker, partMarker, partRe } = markers(flavor);
+const m = markers(flavor);
 const token = process.env.GITHUB_TOKEN;
 const repo = process.env.GITHUB_REPOSITORY;
 const pr = process.env.PR_NUMBER;
@@ -46,6 +48,34 @@ async function gh<T = unknown>(method: string, url: string, bodyObj?: unknown): 
   return res.json() as Promise<T>;
 }
 
+/**
+ * Who the token belongs to: the only author whose report comments this run updates or deletes.
+ * The workflow's own token is github-actions[bot] (the action says so in STORYDIFF_DEFAULT_TOKEN); a
+ * user token is that user (GET /user); a GitHub App's token is its bot, which GET /user refuses and
+ * GraphQL's viewer names.
+ */
+async function whoAmI(): Promise<string> {
+  if (process.env.STORYDIFF_DEFAULT_TOKEN === 'true') return 'github-actions[bot]';
+  const errors: string[] = [];
+  try {
+    return (await gh<{ login: string }>('GET', `${api}/user`)).login;
+  } catch (err) {
+    errors.push((err as Error).message);
+  }
+  try {
+    const graphql = process.env.GITHUB_GRAPHQL_URL || `${api}/graphql`;
+    const { data } = await gh<{ data?: { viewer?: { login: string; __typename: string } } }>('POST', graphql, {
+      query: '{ viewer { login __typename } }',
+    });
+    const viewer = data?.viewer;
+    if (viewer?.login) return viewer.__typename === 'Bot' && !viewer.login.endsWith('[bot]') ? `${viewer.login}[bot]` : viewer.login;
+    errors.push('GraphQL viewer: no login');
+  } catch (err) {
+    errors.push((err as Error).message);
+  }
+  throw new Error(`Cannot tell which account github-token belongs to, so the report comment cannot be found safely:\n${errors.join('\n')}`);
+}
+
 async function fetchComments(): Promise<GhComment[]> {
   let page = 1;
   let all: GhComment[] = [];
@@ -58,20 +88,23 @@ async function fetchComments(): Promise<GhComment[]> {
   return all;
 }
 
-// Update the existing report comments in place, create missing parts, delete parts no longer needed.
-async function upsert(parts: string[], comments: GhComment[]): Promise<string | undefined> {
+// Update the report's own comments in place, create missing parts, delete parts no longer needed.
+async function upsert(parts: string[], own: GhComment[], login: string): Promise<string | undefined> {
   let firstUrl: string | undefined;
   for (let n = 1; n <= parts.length; n++) {
     const body = parts[n - 1];
-    const existing = comments.find((c) => c.body?.startsWith(partMarker(n)));
+    const existing = own.find((c) => reportPart(c.body, m) === n);
     const c = existing
       ? await gh<GhComment>('PATCH', `${api}/repos/${repo}/issues/comments/${existing.id}`, { body })
       : await gh<GhComment>('POST', `${api}/repos/${repo}/issues/${pr}/comments`, { body });
     console.log(`${existing ? 'updated' : 'created'} comment ${c.id} (part ${n}/${parts.length})`);
+    if (c.user?.login && c.user.login.toLowerCase() !== login.toLowerCase()) {
+      console.log(`::warning::The comment was written as ${c.user.login}, not ${login}: the next run will not find it.`);
+    }
     if (n === 1) firstUrl = c.html_url;
   }
-  for (const c of comments) {
-    const n = Number(c.body?.match(partRe)?.[1]);
+  for (const c of own) {
+    const n = reportPart(c.body, m);
     if (n > parts.length) {
       await gh('DELETE', `${api}/repos/${repo}/issues/comments/${c.id}`);
       console.log(`deleted stale comment ${c.id} (part ${n})`);
@@ -102,7 +135,7 @@ const comments = process.env.DRY_RUN ? [] : await fetchComments();
 const approved =
   process.env.DRY_RUN && process.env.APPROVALS
     ? new Set(process.env.APPROVALS.split(/[\n,]/).map(norm).filter(Boolean))
-    : parseApprovals(comments, { marker, partMarker, partRe });
+    : parseApprovals(comments, m);
 
 const { bodies, blocking, description } = renderComment(report, flavor, {
   approved,
@@ -121,5 +154,6 @@ if (process.env.DRY_RUN) {
   process.exit(0);
 }
 
-const htmlUrl = await upsert(bodies, comments);
+const me = await whoAmI();
+const htmlUrl = await upsert(bodies, reportComments(comments, m, me), me);
 await setStatus(blocking ? 'failure' : 'success', description, htmlUrl || `${server}/${repo}/pull/${pr}`);

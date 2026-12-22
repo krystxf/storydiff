@@ -283,6 +283,8 @@ runs:
       shell: bash
       env:
         GITHUB_TOKEN: ${{ inputs.github-token }}
+        # The report comment is found by its author: github-actions[bot] for the workflow's token.
+        STORYDIFF_DEFAULT_TOKEN: ${{ inputs.github-token == github.token }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         NODE_OPTIONS: --disable-warning=ExperimentalWarning
@@ -312,6 +314,7 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.github-token }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
+        STORYDIFF_DEFAULT_TOKEN: ${{ inputs.github-token == github.token }}
         PR_NUMBER: ${{ github.event.issue.number }}
         NODE_OPTIONS: --disable-warning=ExperimentalWarning
       run: |
