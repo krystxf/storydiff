@@ -1,0 +1,45 @@
+import type { ChangeEvent } from 'react';
+import { Tip } from '../../../components/Tip.tsx';
+import { IS_MAC } from '../../../lib/keyEvents.ts';
+import { useViewer } from '../../../hooks/useViewer.ts';
+import { setPaletteOpen, setSearch } from '../../../stores/viewer.ts';
+
+// NOTE: the button's name says the keys it shows, so that voice control can find it by them.
+const PALETTE_KEY = IS_MAC ? '⌘K' : 'Ctrl K';
+
+const handleChange = (event: ChangeEvent<HTMLInputElement>): void => setSearch(event.target.value);
+const handleOpenPalette = (): void => setPaletteOpen(true);
+
+/** The search field, and the button that opens the command menu. */
+export const Search = () => {
+  const search = useViewer((state) => state.search);
+  return (
+    <div className="search">
+      <Tip tip="Find a story" shortcut="search">
+        <input
+          type="search"
+          id="search"
+          name="storydiff-story-search"
+          placeholder="Find a story"
+          aria-label="Find a story"
+          autoComplete="off"
+          spellCheck={false}
+          value={search}
+          onChange={handleChange}
+        />
+      </Tip>
+      <Tip tip="Command menu" shortcut="palette">
+        <button
+          type="button"
+          className="kbd-button"
+          id="open-palette"
+          aria-label={`Open the command menu, ${PALETTE_KEY}`}
+          aria-keyshortcuts={IS_MAC ? 'Meta+K' : 'Control+K'}
+          onClick={handleOpenPalette}
+        >
+          <kbd id="palette-key">{PALETTE_KEY}</kbd>
+        </button>
+      </Tip>
+    </div>
+  );
+};
