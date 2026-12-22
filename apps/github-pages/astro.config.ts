@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import sitemap from '@astrojs/sitemap';
 import tailwindcss from '@tailwindcss/vite';
@@ -24,6 +25,25 @@ const linkCheck = (): AstroIntegration => {
   };
 };
 
+/**
+ * Stops a build without the sample report, which the home page embeds and which `astro build` does
+ * not make: the `demo` task does (turbo runs it before the build: pnpm site:build).
+ */
+const demoCheck = (): AstroIntegration => ({
+  name: 'storydiff:demo-check',
+  hooks: {
+    'astro:config:setup': ({ command, config }) => {
+      if (command !== 'build') return;
+      const report = new URL('demo/index.html', config.publicDir);
+      if (!fs.existsSync(report))
+        throw new Error(
+          `The sample report ${fileURLToPath(report)} is missing, so the home page would embed nothing. Build the site with ` +
+            '`pnpm site:build`, or make the report first: `pnpm --filter @storydiff/github-pages run demo`.',
+        );
+    },
+  },
+});
+
 // Published to GitHub Pages as a project site: https://krystxf.github.io/storydiff/
 export default defineConfig({
   site: 'https://krystxf.github.io',
@@ -31,7 +51,7 @@ export default defineConfig({
   trailingSlash: 'always',
   // sitemap-index.xml and sitemap-0.xml, listing every page. The sample report under /demo/ is a
   // static file, not a page, so it is not listed.
-  integrations: [sitemap(), linkCheck()],
+  integrations: [demoCheck(), sitemap(), linkCheck()],
   // Tailwind v4 runs as a Vite plugin; its theme is the shared design, in src/styles/global.css.
   vite: { plugins: [tailwindcss()] },
 });
