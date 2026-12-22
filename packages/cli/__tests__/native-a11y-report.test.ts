@@ -230,6 +230,21 @@ describe('React Native accessibility results in the report', () => {
       await caption.locator('summary').click();
     });
 
+    it('opens the details of the pinned element, and only of it', async () => {
+      const summary = (rule: string) => page.locator(`#a11y-panel .a11y-rule[data-rule="${rule}"] .a11y-node summary`);
+      const open = (): Promise<boolean[]> =>
+        page.locator('#a11y-panel .a11y-node').evaluateAll((els) => els.map((el) => (el as HTMLDetailsElement).open));
+      assert.deepEqual(await open(), [false, false]);
+      await summary('native-touchable-name').click();
+      assert.deepEqual(await open(), [true, false]);
+      await summary('native-text-contrast').click(); // pins the other one
+      assert.deepEqual(await open(), [false, true]);
+      await summary('native-text-contrast').click(); // and lets it go
+      assert.deepEqual(await open(), [false, false]);
+      await page.mouse.move(5, 5);
+      assert.equal(await page.locator('#stage .a11y-box[data-active]').count(), 0);
+    });
+
     it('keeps the boxes on their elements when zoomed and in every compare mode', async () => {
       await page.keyboard.press('+');
       await page.keyboard.press('+');
