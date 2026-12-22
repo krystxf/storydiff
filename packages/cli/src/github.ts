@@ -63,7 +63,11 @@ type Target = { token: string; repo: string; pr: string; headSha: string };
 /** GitHub's API, for one pull request. */
 export function github({ token, repo, pr, headSha }: Target) {
   /** The answer to a request. An error status throws, but for a 404 with `isMissingOk`: then the answer is undefined. */
-  async function gh(method: string, url: string, body?: unknown, isMissingOk = false): Promise<unknown> {
+  async function gh(
+    method: string,
+    url: string,
+    { body, isMissingOk = false }: { body?: unknown; isMissingOk?: boolean } = {},
+  ): Promise<unknown> {
     const res = await send(token, method, url, body);
     const text = await res.text();
     if (res.status === 204 || (isMissingOk && res.status === 404)) return undefined;
@@ -89,7 +93,7 @@ export function github({ token, repo, pr, headSha }: Target) {
     }
     try {
       const graphql = process.env.GITHUB_GRAPHQL_URL || `${API}/graphql`;
-      const answer = await gh('POST', graphql, { query: '{ viewer { login __typename } }' });
+      const answer = await gh('POST', graphql, { body: { query: '{ viewer { login __typename } }' } });
       const viewer = isRecord(answer) && isRecord(answer.data) ? answer.data.viewer : undefined;
       if (isRecord(viewer) && typeof viewer.login === 'string' && viewer.login) {
         return viewer.__typename === 'Bot' && !viewer.login.endsWith('[bot]') ? `${viewer.login}[bot]` : viewer.login;
@@ -119,19 +123,19 @@ export function github({ token, repo, pr, headSha }: Target) {
   }
 
   const createComment = async (body: string): Promise<GhComment> =>
-    checkComment(await gh('POST', `${API}/repos/${repo}/issues/${pr}/comments`, { body }));
+    checkComment(await gh('POST', `${API}/repos/${repo}/issues/${pr}/comments`, { body: { body } }));
 
   const editComment = async (id: number, body: string): Promise<GhComment> =>
-    checkComment(await gh('PATCH', `${API}/repos/${repo}/issues/comments/${id}`, { body }));
+    checkComment(await gh('PATCH', `${API}/repos/${repo}/issues/comments/${id}`, { body: { body } }));
 
   /** Delete a comment; one that is gone already is no error. */
   async function deleteComment(id: number): Promise<void> {
-    await gh('DELETE', `${API}/repos/${repo}/issues/comments/${id}`, undefined, true);
+    await gh('DELETE', `${API}/repos/${repo}/issues/comments/${id}`, { isMissingOk: true });
   }
 
   /** The access a person has to the repository (see canApprove()), or undefined when they are no collaborator. */
   async function permissionOf(login: string): Promise<string | undefined> {
-    const answer = await gh('GET', `${API}/repos/${repo}/collaborators/${encodeURIComponent(login)}/permission`, undefined, true);
+    const answer = await gh('GET', `${API}/repos/${repo}/collaborators/${encodeURIComponent(login)}/permission`, { isMissingOk: true });
     if (answer === undefined) return undefined;
     if (isRecord(answer) && typeof answer.permission === 'string') return answer.permission;
     throw new Error("GitHub's answer has no permission");
@@ -145,10 +149,7 @@ export function github({ token, repo, pr, headSha }: Target) {
     // GitHub refuses a status with a 4-byte character, such as an emoji, or with more than 140 characters.
     const text = description.replace(/[\u{10000}-\u{10FFFF}]/gu, '?').slice(0, 140);
     await gh('POST', `${API}/repos/${repo}/statuses/${headSha}`, {
-      state,
-      context: STATUS_CONTEXT,
-      description: text,
-      target_url,
+      body: { state, context: STATUS_CONTEXT, description: text, target_url },
     });
     console.log(`status=${state} · ${text}`);
     // The action's last step leaves a status that is set here as it is.
