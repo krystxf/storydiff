@@ -132,7 +132,12 @@ const createInitialState = (): ViewerState => ({
 export const viewerStore = createStore<ViewerState>(createInitialState());
 const { get, set } = viewerStore;
 
-let model: Model = createModel({ meta: { label: '', prLabel: '', prUrl: '', sha: '', generated: '', approvals: false, scale: 2 }, totals: { changed: 0, added: 0, removed: 0, unchanged: 0 }, items: [], styles: {} });
+let model: Model = createModel({
+  meta: { label: '', prLabel: '', prUrl: '', sha: '', generated: '', approvals: false, scale: 2 },
+  totals: { changed: 0, added: 0, removed: 0, unchanged: 0 },
+  items: [],
+  styles: {},
+});
 export const getModel = (): Model => model;
 
 /** Read the report and the reader's saved settings, and open the story in the link (or the first). */
@@ -161,7 +166,8 @@ export const initViewer = (data: ReportData, hash: string): void => {
 // ---- what is on screen -----------------------------------------------------------------------
 
 export const getCurrent = (state: ViewerState = get()): Item | null => (state.key ? (model.byKey.get(state.key) ?? null) : null);
-const isMatch = (state: ViewerState, item: Item): boolean => !state.query || `${formatStoryName(item)} ${item.theme}`.toLowerCase().includes(state.query);
+const isMatch = (state: ViewerState, item: Item): boolean =>
+  !state.query || `${formatStoryName(item)} ${item.theme}`.toLowerCase().includes(state.query);
 const isInFilter = (state: ViewerState, item: Item): boolean =>
   state.filter === 'all' ? true : state.filter === 'a11y' ? getIssueCount(item) > 0 : item.status === state.filter;
 export const isPassing = (state: ViewerState, item: Item): boolean => isInFilter(state, item) && isMatch(state, item);
@@ -181,7 +187,8 @@ export const getTextOnlyShown = (state: ViewerState): Item[] =>
   state.filter === 'all' || state.filter === 'unchanged' ? model.textOnly.filter((item) => isMatch(state, item)) : [];
 
 export const isViewed = (state: ViewerState, item: Item): boolean => !!item.look && state.viewed.has(item.look);
-export const isRejected = (state: ViewerState, item: Item): boolean => !!state.review && !!item.look && Object.hasOwn(state.review.rejected, item.look);
+export const isRejected = (state: ViewerState, item: Item): boolean =>
+  !!state.review && !!item.look && Object.hasOwn(state.review.rejected, item.look);
 const isDecided = (state: ViewerState, item: Item): boolean => isViewed(state, item) || isRejected(state, item);
 /** A story's row is viewed (in review: approved) when every capture of it that needs a look is, and rejected when any is. */
 export const isStoryViewed = (state: ViewerState, item: Item): boolean => {
@@ -216,7 +223,13 @@ export const formatRowSub = (state: ViewerState, item: Item): string => {
   const reopened = state.review && getStoryState(state, item) === 'open' ? formatReopened(state, item) : '';
   if (reopened) return `${reopened} · ${formatFact(worst)}`;
   const themes = model.themes.length > 1 && toReview.length ? `${toReview.map((v) => v.theme).join(' + ')} · ` : '';
-  const mark = isStoryViewed(state, item) ? (state.review ? 'Approved · ' : 'Viewed · ') : isStoryRejected(state, item) ? 'Rejected · ' : '';
+  const mark = isStoryViewed(state, item)
+    ? state.review
+      ? 'Approved · '
+      : 'Viewed · '
+    : isStoryRejected(state, item)
+      ? 'Rejected · '
+      : '';
   return `${mark}${themes}${formatFact(item.status === 'unchanged' ? worst : item)}`;
 };
 
@@ -225,11 +238,17 @@ export type Progress = { done: number; rejected: number; total: number };
 export const getProgress = (state: ViewerState): Progress => {
   if (!state.review) return { done: model.visual.filter((item) => isViewed(state, item)).length, rejected: 0, total: model.visual.length };
   const states = model.reviewStories.map((item) => getStoryState(state, item));
-  return { done: states.filter((s) => s === 'approved').length, rejected: states.filter((s) => s === 'rejected').length, total: states.length };
+  return {
+    done: states.filter((s) => s === 'approved').length,
+    rejected: states.filter((s) => s === 'rejected').length,
+    total: states.length,
+  };
 };
 export const isReviewOver = (state: ViewerState): boolean => !!state.review?.ended;
 export const hasUndecided = (state: ViewerState): boolean =>
-  state.review ? model.reviewStories.some((item) => getStoryState(state, item) === 'open') : model.visual.some((item) => !isDecided(state, item));
+  state.review
+    ? model.reviewStories.some((item) => getStoryState(state, item) === 'open')
+    : model.visual.some((item) => !isDecided(state, item));
 
 /** Stories show rendered wherever there is a snapshot; one whose snapshot failed stays on the screenshots. */
 export const isRendered = (state: ViewerState, item: Item | null): boolean => !!item && hasSnapshots(item, state.mode);
@@ -393,9 +412,10 @@ export const clearViewed = (): void => {
   saveViewed(new Set([...get().viewed].filter((look) => !looks.has(look))));
 };
 
-const sortByTheme = (items: readonly Item[]): Item[] => [...items].sort((a, b) => model.themes.indexOf(a.theme) - model.themes.indexOf(b.theme));
+const sortByTheme = (items: readonly Item[]): Item[] =>
+  [...items].sort((a, b) => model.themes.indexOf(a.theme) - model.themes.indexOf(b.theme));
 /** The items after `at`, wrapping around to the ones before it. */
-const rotateAfter = <T,>(items: readonly T[], at: number): T[] => [...items.slice(at + 1), ...items.slice(0, Math.max(at, 0))];
+const rotateAfter = <T>(items: readonly T[], at: number): T[] => [...items.slice(at + 1), ...items.slice(0, Math.max(at, 0))];
 
 /** Go to the next capture not viewed yet (in a file) or story not decided yet (in a review), wrapping around. */
 export const goToNextUnviewed = (): void => (get().review ? goToNextUndecided() : goToNextUnviewedCapture());
@@ -431,7 +451,8 @@ export const askReject = (item: Item | null = getCurrent()): void => {
   if (!state.review || state.review.ended || !item || !getStoryLooks(model, item).length) return;
   set({ rejectingKey: item.key, isPaletteOpen: false });
 };
-export const getRejecting = (state: ViewerState): Item | null => (state.rejectingKey ? (model.byKey.get(state.rejectingKey) ?? null) : null);
+export const getRejecting = (state: ViewerState): Item | null =>
+  state.rejectingKey ? (model.byKey.get(state.rejectingKey) ?? null) : null;
 export const closeReject = (): void => set({ rejectingKey: null });
 export const submitReject = (reason: string): void => {
   const item = getRejecting(get());

@@ -9,7 +9,13 @@
 import { execFileSync } from 'node:child_process';
 import { parseArgs } from '../../../packages/native-core/scripts/lib.ts';
 import {
-  compareVersions as compare, iosSimulators, runtimeName, version, STATUS_BAR_OVERRIDE, type Simulator as Candidate, type SimDevice,
+  compareVersions as compare,
+  iosSimulators,
+  runtimeName,
+  version,
+  STATUS_BAR_OVERRIDE,
+  type Simulator as Candidate,
+  type SimDevice,
 } from '../../../packages/native-core/scripts/simulators.ts';
 
 const args = parseArgs(process.argv.slice(2));
@@ -34,16 +40,22 @@ if (!device) {
   const unsupported = wanted ? all.find(matches) : undefined;
   const names = [...new Set(supported.map((d) => d.name))].join(', ') || 'none';
   if (unsupported) {
-    log(`"${wanted}" is only available on runtimes newer than the selected Xcode's iOS ${sdk} SDK (e.g. ${runtimeName(unsupported.runtime)}). Select a newer Xcode (DEVELOPER_DIR) or another device. Available: ${names}`);
+    log(
+      `"${wanted}" is only available on runtimes newer than the selected Xcode's iOS ${sdk} SDK (e.g. ${runtimeName(unsupported.runtime)}). Select a newer Xcode (DEVELOPER_DIR) or another device. Available: ${names}`,
+    );
   } else {
-    log(wanted
-      ? `No available simulator named "${wanted}" for the iOS ${sdk} SDK. Available: ${names}`
-      : `No available iPhone simulator for the iOS ${sdk} SDK. Install an iOS simulator runtime in Xcode.`);
+    log(
+      wanted
+        ? `No available simulator named "${wanted}" for the iOS ${sdk} SDK. Available: ${names}`
+        : `No available iPhone simulator for the iOS ${sdk} SDK. Install an iOS simulator runtime in Xcode.`,
+    );
   }
   process.exit(1);
 }
 
-log(`${device.state === 'Booted' ? 'Using booted' : 'Booting'} ${device.name} (${runtimeName(device.runtime)}, ${device.udid}), Xcode iOS SDK ${sdk}…`);
+log(
+  `${device.state === 'Booted' ? 'Using booted' : 'Booting'} ${device.name} (${runtimeName(device.runtime)}, ${device.udid}), Xcode iOS SDK ${sdk}…`,
+);
 // -b boots the device if needed, then waits until it has finished booting.
 simctl('bootstatus', device.udid, '-b');
 simctl('status_bar', device.udid, 'override', ...STATUS_BAR_OVERRIDE);

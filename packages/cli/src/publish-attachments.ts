@@ -31,10 +31,12 @@ if (process.argv.includes('--cleanup')) {
   process.exit(failed ? 1 : 0);
 }
 const report = JSON.parse(fs.readFileSync(reportPath, 'utf8')) as Report;
-const files = [...new Set(report.items.flatMap(i => Object.values(i.images || {})))];
+const files = [...new Set(report.items.flatMap((i) => Object.values(i.images || {})))];
 const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN || '';
 if (!token || /^(ghs_|ghr_)/.test(token)) {
-  throw new Error('Set attachment-token to a user PAT or OAuth token with repository push access; Actions GITHUB_TOKEN cannot upload attachments.');
+  throw new Error(
+    'Set attachment-token to a user PAT or OAuth token with repository push access; Actions GITHUB_TOKEN cannot upload attachments.',
+  );
 }
 const commentIds: string[] = [];
 fs.writeFileSync(commentsPath, '[]');
@@ -44,18 +46,21 @@ for (let start = 0; start < files.length; start += 50) {
   const batch = files.slice(start, start + 50);
   const progress = `batch ${start / 50 + 1}/${batchCount} (images ${start + 1}–${start + batch.length} of ${files.length})`;
   await setProgress('pending', `Uploading images: ${progress}`);
-  const localFiles = batch.map(file => path.resolve(path.dirname(reportPath), file));
+  const localFiles = batch.map((file) => path.resolve(path.dirname(reportPath), file));
   for (const file of localFiles) {
     if (fs.statSync(file).size > 10 * 1024 * 1024) throw new Error(`Image exceeds GitHub attachment limit: ${file}`);
   }
   const bodyFile = path.join(path.dirname(reportPath), 'attachments.md');
   // Collapse the images so the temporary upload comment stays compact in the PR timeline.
-  fs.writeFileSync(bodyFile, `<details><summary>Uploading storydiff images · ${progress}…</summary>\n\n`
-    + localFiles.map((file, i) => `![storydiff-${i}](${file})`).join('\n') + '\n\n</details>');
+  fs.writeFileSync(
+    bodyFile,
+    `<details><summary>Uploading storydiff images · ${progress}…</summary>\n\n` +
+      localFiles.map((file, i) => `![storydiff-${i}](${file})`).join('\n') +
+      '\n\n</details>',
+  );
   let url: string;
   try {
-    url = cli(['pr', 'comment', pr, '--repo', repo, '--body-file', bodyFile,
-      ...localFiles.flatMap(file => ['--attach', file])]).trim();
+    url = cli(['pr', 'comment', pr, '--repo', repo, '--body-file', bodyFile, ...localFiles.flatMap((file) => ['--attach', file])]).trim();
   } catch (err) {
     // gh can create the comment and still exit non-zero when one attachment fails.
     // Record that comment so cleanup can remove it.

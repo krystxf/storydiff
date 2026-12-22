@@ -34,7 +34,12 @@ export function markers(flavor: Flavor): Markers {
 }
 
 // Normalize an approval target / story key so "UI/Button › Default", "ui/button > default" all match.
-export const norm = (s: string): string => String(s).toLowerCase().replace(/\s*[›>]\s*/g, '›').replace(/\s+/g, ' ').trim();
+export const norm = (s: string): string =>
+  String(s)
+    .toLowerCase()
+    .replace(/\s*[›>]\s*/g, '›')
+    .replace(/\s+/g, ' ')
+    .trim();
 
 export function parseApprovals(comments: GhComment[], m: Markers): Set<string> {
   const set = new Set<string>();
@@ -106,8 +111,7 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
   const titleOf = (i: ReportItem): string => `${i.title} › ${i.name} · <i>${PLATFORM_LABEL[i.platform]} · ${i.theme}</i>`;
   const tableRow = (i: ReportItem): string =>
     `| Before | After | Diff |\n| :--: | :--: | :--: |\n| ${img(i.images!.before!)} | ${img(i.images!.after!)} | ${img(i.images!.diff!)} |\n\n`;
-  const isApproved = (i: ReportItem): boolean =>
-    opts.approved.has(norm(i.title)) || opts.approved.has(norm(`${i.title} › ${i.name}`));
+  const isApproved = (i: ReportItem): boolean => opts.approved.has(norm(i.title)) || opts.approved.has(norm(`${i.title} › ${i.name}`));
 
   const changed = items.filter((i) => i.status === 'changed');
   const added = items.filter((i) => i.status === 'added');
@@ -128,12 +132,13 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
   // Each platform is compared with its own base; summarize them separately.
   const reportPlatforms = flavor.platforms.filter((p) => items.some((i) => i.platform === p));
   const platformNames = reportPlatforms.map((p) => PLATFORM_LABEL[p]).join(' and ');
-  const perPlatform = reportPlatforms.map((p) => {
-    const count = (status: ReportItem['status']): number =>
-      items.filter((i) => i.platform === p && i.status === status).length;
-    const bits = (['changed', 'added', 'removed'] as const).filter((s) => count(s)).map((s) => `${count(s)} ${s}`);
-    return `**${PLATFORM_LABEL[p]}:** ${bits.length ? bits.join(', ') : 'no changes'}`;
-  }).join(' · ');
+  const perPlatform = reportPlatforms
+    .map((p) => {
+      const count = (status: ReportItem['status']): number => items.filter((i) => i.platform === p && i.status === status).length;
+      const bits = (['changed', 'added', 'removed'] as const).filter((s) => count(s)).map((s) => `${count(s)} ${s}`);
+      return `**${PLATFORM_LABEL[p]}:** ${bits.length ? bits.join(', ') : 'no changes'}`;
+    })
+    .join(' · ');
 
   // Accessibility (react-native, when the app has storydiff's probe): informational, as for the web.
   // The web's comment points at its HTML report; this one lists the issues itself.
@@ -164,18 +169,36 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
       head += `✅ All ${changed.length} visual change${changed.length > 1 ? 's' : ''} approved.\n\n`;
     }
 
-    section('### 🔴 Changed — needs approval', needs.map((i, idx) => {
-      const suffix = i.sizeChanged ? ' — size changed' : '';
-      const open = idx < maxOpen ? ' open' : '';
-      return `<details${open}>\n<summary><b>${titleOf(i)}</b>${suffix}</summary>\n\n` + tableRow(i)
-        + `Approve this story: \`approve changes ${i.title} › ${i.name}\`\n\n</details>\n\n`;
-    }));
-    section('### ✅ Changed — approved', okChanged.map((i) =>
-      `<details>\n<summary>✅ <b>${titleOf(i)}</b></summary>\n\n` + tableRow(i) + `</details>\n\n`));
-    section(`### 🟢 Added <sub>(won't block)</sub>`, added.map((i) =>
-      `<details>\n<summary><b>${titleOf(i)}</b> — new story</summary>\n\n${img(i.images!.after!, flavor.singleImageWidth)}\n\n</details>\n\n`));
-    section(`### ⚪ Removed <sub>(won't block)</sub>`, removed.map((i) =>
-      `<details>\n<summary><b>${titleOf(i)}</b> — removed</summary>\n\n${img(i.images!.before!, flavor.singleImageWidth)}\n\n</details>\n\n`));
+    section(
+      '### 🔴 Changed — needs approval',
+      needs.map((i, idx) => {
+        const suffix = i.sizeChanged ? ' — size changed' : '';
+        const open = idx < maxOpen ? ' open' : '';
+        return (
+          `<details${open}>\n<summary><b>${titleOf(i)}</b>${suffix}</summary>\n\n` +
+          tableRow(i) +
+          `Approve this story: \`approve changes ${i.title} › ${i.name}\`\n\n</details>\n\n`
+        );
+      }),
+    );
+    section(
+      '### ✅ Changed — approved',
+      okChanged.map((i) => `<details>\n<summary>✅ <b>${titleOf(i)}</b></summary>\n\n` + tableRow(i) + `</details>\n\n`),
+    );
+    section(
+      `### 🟢 Added <sub>(won't block)</sub>`,
+      added.map(
+        (i) =>
+          `<details>\n<summary><b>${titleOf(i)}</b> — new story</summary>\n\n${img(i.images!.after!, flavor.singleImageWidth)}\n\n</details>\n\n`,
+      ),
+    );
+    section(
+      `### ⚪ Removed <sub>(won't block)</sub>`,
+      removed.map(
+        (i) =>
+          `<details>\n<summary><b>${titleOf(i)}</b> — removed</summary>\n\n${img(i.images!.before!, flavor.singleImageWidth)}\n\n</details>\n\n`,
+      ),
+    );
   }
   section(`### ♿ Accessibility <sub>(won't block)</sub>`, a11yBlocks(items, titleOf));
   const footer = `\n<sub>🤖 Storydiff · ${flavor.footer(platformNames)} · updates on every push. Approve with <code>approve changes &lt;Component&gt;</code>.</sub>`;
@@ -191,7 +214,8 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
 }
 
 /** Markdown-safe text: no HTML, no code spans or table cells broken. */
-const plain = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/[`|]/g, "'").replace(/\s+/g, ' ').trim();
+const plain = (text: string): string =>
+  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/[`|]/g, "'").replace(/\s+/g, ' ').trim();
 /** Text for a code span, where GitHub shows entities as they are written. */
 const code = (text: string): string => `\`${text.replace(/`/g, "'").replace(/\s+/g, ' ').trim()}\``;
 const NODES_SHOWN = 5;

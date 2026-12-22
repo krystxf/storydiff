@@ -13,7 +13,8 @@ export const useOutlines = (): void => {
   const focus = useSyncExternalStore(a11yFocusStore.subscribe, a11yFocusStore.get);
 
   useEffect(() => {
-    const paint = (): void => paintOutlines(viewport.getStage(), { item, isOn, active: [...focus.hovered, ...(focus.pinned ? [focus.pinned] : [])] });
+    const paint = (): void =>
+      paintOutlines(viewport.getStage(), { item, isOn, active: [...focus.hovered, ...(focus.pinned ? [focus.pinned] : [])] });
     paint();
     return viewport.onFrameLoad(paint);
   }, [item, isOn, focus]);

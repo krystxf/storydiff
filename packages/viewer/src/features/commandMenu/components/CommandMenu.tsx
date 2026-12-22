@@ -28,7 +28,13 @@ const CommandList = ({ query, onRun }: ListProps) => {
       {groups.map(({ group, commands: inGroup }) => (
         <Command.Group key={`${group}:${inGroup[0].id}`} heading={group}>
           {inGroup.map((command) => (
-            <Command.Item key={command.id} value={command.id} data-status={command.status} style={getToneStyle(command)} onSelect={() => onRun(command)}>
+            <Command.Item
+              key={command.id}
+              value={command.id}
+              data-status={command.status}
+              style={getToneStyle(command)}
+              onSelect={() => onRun(command)}
+            >
               <span className="shape" aria-hidden="true" />
               <span className="label">{command.label}</span>
               {command.hint ? <span className="hint">{command.hint}</span> : null}
@@ -57,10 +63,24 @@ export const CommandMenu = () => {
 
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
-      <Dialog.Content className="palette" id="palette" aria-label="Command menu" aria-describedby={undefined} getReturnFocus={getReturnFocus}>
+      <Dialog.Content
+        className="palette"
+        id="palette"
+        aria-label="Command menu"
+        aria-describedby={undefined}
+        getReturnFocus={getReturnFocus}
+      >
         <Dialog.Title className="sr-only">Command menu</Dialog.Title>
         <Command label="Command menu">
-          <Command.Input id="palette-input" name="storydiff-command-search" placeholder="Type a command or find a story" value={query} onValueChange={setQuery} spellCheck={false} autoComplete="off" />
+          <Command.Input
+            id="palette-input"
+            name="storydiff-command-search"
+            placeholder="Type a command or find a story"
+            value={query}
+            onValueChange={setQuery}
+            spellCheck={false}
+            autoComplete="off"
+          />
           <CommandList query={query} onRun={handleRun} />
         </Command>
         <p className="palette-hint">

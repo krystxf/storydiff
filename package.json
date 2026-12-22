@@ -13,12 +13,17 @@
     "report:dev": "pnpm --filter @storydiff/viewer run dev",
     "site:dev": "turbo run dev --filter=@storydiff/github-pages",
     "site:build": "turbo run build --filter=@storydiff/github-pages",
-    "prepare": "husky || true"
+    "prepare": "husky || true",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
+  "prettier": "@storydiff/prettier-config",
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
+    "@storydiff/prettier-config": "workspace:*",
     "husky": "^9.1.7",
+    "prettier": "^3.10.3",
     "turbo": "^2.11.17"
   }
 }

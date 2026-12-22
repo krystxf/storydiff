@@ -10,7 +10,8 @@ type ContentProps = Omit<ComponentProps<typeof DialogPrimitive.Content>, 'onClos
   getReturnFocus?: (opener: Element | null) => Element | null;
 };
 
-const canTakeFocus = (el: Element | null): el is HTMLElement => el instanceof HTMLElement && el.isConnected && !el.matches(':disabled') && el !== document.body;
+const canTakeFocus = (el: Element | null): el is HTMLElement =>
+  el instanceof HTMLElement && el.isConnected && !el.matches(':disabled') && el !== document.body;
 
 /** Runs `onClose` when the dialog's content goes. As a child of Radix's focus trap, its cleanup runs after the trap
  *  has let go, so the focus can go back at once (Radix's own return waits for a timer). */

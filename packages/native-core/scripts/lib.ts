@@ -141,12 +141,7 @@ export function writePng(png: PNG, file: string): void {
 }
 
 /** Copy `src` into a fresh w×h canvas (top-left aligned), filling the rest with `fill` rgba. */
-export function pad(
-  src: PNG,
-  w: number,
-  h: number,
-  fill: [number, number, number, number] = [255, 255, 255, 0],
-): PNG {
+export function pad(src: PNG, w: number, h: number, fill: [number, number, number, number] = [255, 255, 255, 0]): PNG {
   const out = new PNG({ width: w, height: h });
   for (let i = 0; i < out.data.length; i += 4) {
     out.data[i] = fill[0];

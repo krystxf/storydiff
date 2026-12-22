@@ -6,7 +6,10 @@ import { applyReview, getModel, setReviewSender, viewerStore } from '../../../st
 
 const applyState = (state: ReviewState): void => {
   const ended = state.ended ?? viewerStore.get().review?.ended ?? null;
-  applyReview({ rejected: { ...state.rejected }, changedSince: new Set(state.changedSince ?? []), ended, error: '' }, new Set(state.approved));
+  applyReview(
+    { rejected: { ...state.rejected }, changedSince: new Set(state.changedSince ?? []), ended, error: '' },
+    new Set(state.approved),
+  );
 };
 
 const formatError = (error: unknown): string => (error instanceof Error ? error.message : String(error));

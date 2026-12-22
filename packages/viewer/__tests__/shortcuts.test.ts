@@ -3,7 +3,13 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { SHORTCUTS, getShortcutHint, getShortcutKeys, getShortcutSheet, matchShortcut, type ShortcutId } from '../src/lib/shortcuts.ts';
 
-const press = (key: string, mods: { metaKey?: boolean; ctrlKey?: boolean; altKey?: boolean } = {}) => ({ key, metaKey: false, ctrlKey: false, altKey: false, ...mods });
+const press = (key: string, mods: { metaKey?: boolean; ctrlKey?: boolean; altKey?: boolean } = {}) => ({
+  key,
+  metaKey: false,
+  ctrlKey: false,
+  altKey: false,
+  ...mods,
+});
 const ALL = { isReview: true, isLive: true };
 const NONE = { isReview: false, isLive: false };
 const IDS = Object.keys(SHORTCUTS) as ShortcutId[];

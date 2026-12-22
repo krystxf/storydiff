@@ -45,6 +45,6 @@ const sitemap = new URL(`${BASE_PATH}/sitemap-index.xml`, Astro.site).href;
 <meta name="twitter:image" content={image} />
 {!!schema && <script type="application/ld+json" set:html={JSON.stringify(schema).replace(/</g, '\\u003c')} />}
 <link rel="icon" type="image/svg+xml" href={`${BASE_PATH}/favicon.svg`} />
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@700&display=swap">
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@700&display=swap" />

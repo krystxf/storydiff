@@ -29,7 +29,12 @@ describe('HTML report viewer', () => {
     after(() => browser.close());
 
     it('uses the whole screen, and pinch and double tap zoom the stage, also over a rendered story', async () => {
-      const context = await browser.newContext({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+      const context = await browser.newContext({
+        viewport: { width: 390, height: 800 },
+        hasTouch: true,
+        isMobile: true,
+        deviceScaleFactor: 2,
+      });
       const page = await context.newPage();
       await page.goto(`file://${file}#card--default__light:overlay`);
       assert.equal(await page.locator('#stage iframe').count(), 2); // rendered
@@ -37,19 +42,37 @@ describe('HTML report viewer', () => {
       const stage = (await page.locator('#stage').boundingBox())!;
       assert.ok(stage.x <= 1 && stage.width >= 388, JSON.stringify(stage));
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-      assert.equal(await page.locator('#stage iframe').first().evaluate((el) => getComputedStyle(el).pointerEvents), 'none');
+      assert.equal(
+        await page
+          .locator('#stage iframe')
+          .first()
+          .evaluate((el) => getComputedStyle(el).pointerEvents),
+        'none',
+      );
 
       // The zoom as a number (the label says "Fit" at the Fit stop).
-      const zoom = (): Promise<number> => page.locator('#stage .canvas').first().evaluate((el) => Number((el as HTMLElement).style.getPropertyValue('--zoom')));
+      const zoom = (): Promise<number> =>
+        page
+          .locator('#stage .canvas')
+          .first()
+          .evaluate((el) => Number((el as HTMLElement).style.getPropertyValue('--zoom')));
       const cdp = await context.newCDPSession(page);
-      const touch = (type: string, points: { x: number; y: number }[]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((p, id) => ({ ...p, id })) } as never);
+      const touch = (type: string, points: { x: number; y: number }[]) =>
+        cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((p, id) => ({ ...p, id })) } as never);
       const cy = stage.y + stage.height / 2;
       assert.equal(await page.locator('#zoom-value').innerText(), 'Fit'); // a 1280px story on a phone opens whole
       const before = await zoom();
       for (let n = 0; n < 2; n++) {
         await page.waitForTimeout(400); // not a double tap
-        await touch('touchStart', [{ x: 170, y: cy }, { x: 220, y: cy }]);
-        for (let k = 1; k <= 8; k++) await touch('touchMove', [{ x: 170 - k * 8, y: cy }, { x: 220 + k * 8, y: cy }]);
+        await touch('touchStart', [
+          { x: 170, y: cy },
+          { x: 220, y: cy },
+        ]);
+        for (let k = 1; k <= 8; k++)
+          await touch('touchMove', [
+            { x: 170 - k * 8, y: cy },
+            { x: 220 + k * 8, y: cy },
+          ]);
         await touch('touchEnd', []);
       }
       const pinched = await zoom();
@@ -63,14 +86,24 @@ describe('HTML report viewer', () => {
       await page.waitForTimeout(400);
       await tap();
       await tap();
-      await page.waitForFunction((z) => Number((document.querySelector('#stage .canvas') as HTMLElement).style.getPropertyValue('--zoom')) !== z, pinched);
+      await page.waitForFunction(
+        (z) => Number((document.querySelector('#stage .canvas') as HTMLElement).style.getPropertyValue('--zoom')) !== z,
+        pinched,
+      );
       assert.equal(await page.locator('#zoom-value').innerText(), '100%'); // and it scrolls
 
       // Pinch in: down to Fit, and no further.
       for (let n = 0; n < 2; n++) {
         await page.waitForTimeout(400); // not a double tap
-        await touch('touchStart', [{ x: 100, y: cy }, { x: 290, y: cy }]);
-        for (let k = 1; k <= 8; k++) await touch('touchMove', [{ x: 100 + k * 11, y: cy }, { x: 290 - k * 11, y: cy }]);
+        await touch('touchStart', [
+          { x: 100, y: cy },
+          { x: 290, y: cy },
+        ]);
+        for (let k = 1; k <= 8; k++)
+          await touch('touchMove', [
+            { x: 100 + k * 11, y: cy },
+            { x: 290 - k * 11, y: cy },
+          ]);
         await touch('touchEnd', []);
       }
       assert.equal(await page.locator('#zoom-value').innerText(), 'Fit');
@@ -264,7 +297,7 @@ describe('HTML report viewer', () => {
       assert.equal(await page.locator('#clear-viewed').isHidden(), true);
     });
 
-    it('shows each control\'s shortcut in a tooltip', async () => {
+    it("shows each control's shortcut in a tooltip", async () => {
       await page.goto(`file://${file}`);
       const tip = page.locator('[role="tooltip"]');
       await page.locator('#modes [data-mode="overlay"]').hover();
@@ -322,7 +355,12 @@ describe('HTML report viewer', () => {
       const frame = page.locator('#stage iframe');
       assert.equal(await frame.count(), 1);
       await page.waitForFunction(() => (document.querySelector('#stage iframe') as HTMLElement).offsetHeight >= 100);
-      for (const which of ['#button--ghost__light', '#card--default__light:swipe', '#card--default__light:overlay', '#card--default__light']) {
+      for (const which of [
+        '#button--ghost__light',
+        '#card--default__light:swipe',
+        '#card--default__light:overlay',
+        '#card--default__light',
+      ]) {
         await page.goto(`file://${file}${which}`);
         await page.reload();
         for (const el of await page.locator('#stage iframe').elementHandles()) {
@@ -330,11 +368,21 @@ describe('HTML report viewer', () => {
           await inner.waitForLoadState('load');
           const m = await inner.evaluate(() => {
             const d = document.documentElement;
-            return { sw: d.scrollWidth, cw: d.clientWidth, sh: d.scrollHeight, ch: d.clientHeight, bh: document.body.scrollHeight, bw: document.body.scrollWidth };
+            return {
+              sw: d.scrollWidth,
+              cw: d.clientWidth,
+              sh: d.scrollHeight,
+              ch: d.clientHeight,
+              bh: document.body.scrollHeight,
+              bw: document.body.scrollWidth,
+            };
           });
           const box = await el.evaluate((f) => ({ w: (f as HTMLElement).offsetWidth, h: (f as HTMLElement).offsetHeight }));
           assert.ok(m.sh <= m.ch && m.sw <= m.cw, `${which} scrolls: ${JSON.stringify(m)}`);
-          assert.ok(box.w >= Math.max(m.sw, m.bw) && box.h >= Math.max(m.sh, m.bh), `${which} frame ${JSON.stringify(box)} < content ${JSON.stringify(m)}`);
+          assert.ok(
+            box.w >= Math.max(m.sw, m.bw) && box.h >= Math.max(m.sh, m.bh),
+            `${which} frame ${JSON.stringify(box)} < content ${JSON.stringify(m)}`,
+          );
         }
       }
       // The canvas grew with the frame, and the swipe still clips at half of it.
@@ -343,7 +391,9 @@ describe('HTML report viewer', () => {
       await page.waitForFunction(() => (document.querySelector('#stage .canvas') as HTMLElement).offsetHeight >= 100);
       await page.goto(`file://${file}#card--default__light:swipe`);
       await page.reload();
-      const swipe = await page.locator('#stage .layer-after').evaluate((el) => ({ clip: (el as HTMLElement).style.clipPath, canvas: (el.parentElement as HTMLElement).offsetWidth }));
+      const swipe = await page
+        .locator('#stage .layer-after')
+        .evaluate((el) => ({ clip: (el as HTMLElement).style.clipPath, canvas: (el.parentElement as HTMLElement).offsetWidth }));
       assert.equal(swipe.clip, `inset(0px 0px 0px ${swipe.canvas / 2}px)`);
     });
 
@@ -389,7 +439,12 @@ describe('HTML report viewer', () => {
       };
       // Sent directly: Playwright's mouse.wheel waits for a scroll that the stage cancels.
       const wheel = (dx: number, dy: number) =>
-        page.locator('#stage').evaluate((el, [x, y]) => el.dispatchEvent(new WheelEvent('wheel', { deltaX: x, deltaY: y, bubbles: true, cancelable: true })), [dx, dy]);
+        page
+          .locator('#stage')
+          .evaluate(
+            (el, [x, y]) => el.dispatchEvent(new WheelEvent('wheel', { deltaX: x, deltaY: y, bubbles: true, cancelable: true })),
+            [dx, dy],
+          );
 
       // At 100% the story is centred at its actual size (1280 × 40), and cannot be moved.
       const actual = (await canvas.boundingBox())!;
@@ -413,7 +468,10 @@ describe('HTML report viewer', () => {
       await drag(-5000, 0);
       const left = (await canvas.boundingBox())!;
       assert.notEqual(left.x, zoomed.x, 'a zoomed-in story can be moved');
-      assert.ok(left.x + left.width > box.x + box.width - 60 && left.x + left.width <= box.x + box.width, `right edge ${left.x + left.width} stops at the pane's ${box.x + box.width}`);
+      assert.ok(
+        left.x + left.width > box.x + box.width - 60 && left.x + left.width <= box.x + box.width,
+        `right edge ${left.x + left.width} stops at the pane's ${box.x + box.width}`,
+      );
       await wheel(-9000, 0);
       const right = (await canvas.boundingBox())!;
       assert.ok(right.x >= box.x && right.x < box.x + 60, `left edge ${right.x} stops at the pane's ${box.x}`);
@@ -447,7 +505,13 @@ describe('HTML report viewer', () => {
       await page.keyboard.press('0'); // actual size
       assert.equal(await text('#zoom-value'), '100%');
       // Ctrl-wheel stays within [Fit, 400%].
-      const ctrlWheel = (dy: number) => page.locator('#stage').evaluate((el, d) => el.dispatchEvent(new WheelEvent('wheel', { deltaY: d, ctrlKey: true, bubbles: true, cancelable: true })), dy);
+      const ctrlWheel = (dy: number) =>
+        page
+          .locator('#stage')
+          .evaluate(
+            (el, d) => el.dispatchEvent(new WheelEvent('wheel', { deltaY: d, ctrlKey: true, bubbles: true, cancelable: true })),
+            dy,
+          );
       await ctrlWheel(-5000);
       assert.equal(await text('#zoom-value'), '400%');
       await ctrlWheel(5000);
@@ -483,7 +547,16 @@ describe('HTML report viewer', () => {
           let opaque = 0;
           for (let n = 3; n < d.length; n += 4) if (d[n] === 255) opaque++;
           const s = getComputedStyle(c);
-          return { opaque, w: c.width, h: c.height, cssW: s.width, cssH: s.height, events: s.pointerEvents, opacity: s.opacity, rgb: [d[0], d[1], d[2]] };
+          return {
+            opaque,
+            w: c.width,
+            h: c.height,
+            cssW: s.width,
+            cssH: s.height,
+            events: s.pointerEvents,
+            opacity: s.opacity,
+            rgb: [d[0], d[1], d[2]],
+          };
         });
         assert.equal(info.opaque, 32000);
         assert.deepEqual([info.w, info.h, info.cssW, info.cssH], [PAGE_WIDTH, 40 * SCALE, '1280px', '40px']);
@@ -510,7 +583,9 @@ describe('HTML report viewer', () => {
           assert.equal(await page.locator('#stage .layer-diff').count(), 1, key);
         }
         await page.keyboard.press('3');
-        const clips = await page.evaluate(() => ['.layer-after', '.layer-diff'].map((s) => (document.querySelector(`#stage ${s}`) as HTMLElement).style.clipPath));
+        const clips = await page.evaluate(() =>
+          ['.layer-after', '.layer-diff'].map((s) => (document.querySelector(`#stage ${s}`) as HTMLElement).style.clipPath),
+        );
         assert.equal(clips[0], clips[1]);
         assert.notEqual(clips[1], '');
         await page.keyboard.press('1');
@@ -544,10 +619,14 @@ describe('HTML report viewer', () => {
         await page.locator('#stage .layer-alt[data-ready]').waitFor();
         const colors = new Set<string>();
         for (let n = 0; n < 40; n++) {
-          colors.add(await page.evaluate(() => {
-            const [a, b] = ['.layer-diff', '.layer-alt'].map((s) => Number(getComputedStyle(document.querySelector(`#stage ${s}`)!).opacity));
-            return a > 0 && b === 0 ? 'green' : b > 0 && a === 0 ? 'purple' : `mixed ${a} ${b}`;
-          }));
+          colors.add(
+            await page.evaluate(() => {
+              const [a, b] = ['.layer-diff', '.layer-alt'].map((s) =>
+                Number(getComputedStyle(document.querySelector(`#stage ${s}`)!).opacity),
+              );
+              return a > 0 && b === 0 ? 'green' : b > 0 && a === 0 ? 'purple' : `mixed ${a} ${b}`;
+            }),
+          );
           await page.waitForTimeout(37);
         }
         assert.deepEqual([...colors].sort(), ['green', 'purple']);
@@ -572,7 +651,11 @@ describe('HTML report viewer', () => {
         await page.keyboard.press('Escape');
         await page.locator('#palette').waitFor({ state: 'hidden' });
         const tip = page.locator('[role="tooltip"]');
-        for (const [id, key] of [['#diff-toggle', 'D'], ['#diff-focus', 'X'], ['#diff-flash', 'S']]) {
+        for (const [id, key] of [
+          ['#diff-toggle', 'D'],
+          ['#diff-focus', 'X'],
+          ['#diff-flash', 'S'],
+        ]) {
           await page.locator(id).hover();
           await page.waitForFunction((k) => document.querySelector('[role="tooltip"]')?.querySelector('kbd')?.textContent === k, key);
           await tip.waitFor({ state: 'visible' });
@@ -584,7 +667,8 @@ describe('HTML report viewer', () => {
         const group = page.locator('.diff-controls');
         await open('#button--primary__dark');
         assert.equal(await group.isVisible(), true);
-        for (const hash of ['#button--ghost__light', '#tooltip--new__light', '#legacy--old__light']) { // unchanged, added, removed
+        for (const hash of ['#button--ghost__light', '#tooltip--new__light', '#legacy--old__light']) {
+          // unchanged, added, removed
           await open(hash);
           assert.equal(await group.isHidden(), true, hash);
           await page.keyboard.press('d');
@@ -629,7 +713,9 @@ describe('HTML report viewer', () => {
         const t0 = (await thumb.boundingBox())!;
         const c0 = (await canvas.boundingBox())!;
         // The wheel pans, and the thumb follows.
-        await page.locator('#stage').evaluate((el) => el.dispatchEvent(new WheelEvent('wheel', { deltaX: 200, deltaY: 0, bubbles: true, cancelable: true })));
+        await page
+          .locator('#stage')
+          .evaluate((el) => el.dispatchEvent(new WheelEvent('wheel', { deltaX: 200, deltaY: 0, bubbles: true, cancelable: true })));
         const t1 = (await thumb.boundingBox())!;
         assert.notEqual(t1.x, t0.x);
         // Dragging the thumb to its end brings the story's far edge to the pane's, within the margin.
@@ -709,7 +795,11 @@ describe('HTML report viewer', () => {
         const target = frame.locator('#a11y-img');
         await target.waitFor({ state: 'attached' });
         // While the panel is open every violating element is outlined faintly.
-        await page.waitForFunction(() => (document.querySelector('#stage .layer-after') as HTMLIFrameElement).contentDocument?.querySelector('#a11y-img')?.hasAttribute('data-storydiff-a11y'));
+        await page.waitForFunction(() =>
+          (document.querySelector('#stage .layer-after') as HTMLIFrameElement).contentDocument
+            ?.querySelector('#a11y-img')
+            ?.hasAttribute('data-storydiff-a11y'),
+        );
         assert.equal(await target.getAttribute('data-storydiff-a11y'), 'all');
         const node = panel.locator('.a11y-node').first();
         await node.hover();
@@ -738,7 +828,9 @@ describe('HTML report viewer', () => {
         assert.match(await text('#a11y-panel'), /No accessibility issues found by axe/);
         assert.match(await text('#a11y-panel'), /only some issues/);
         const missing = path.join(work, 'missing-a11y.html');
-        const stripped = fs.readFileSync(file, 'utf8').replace(/"a11y":\{"violations":\[\],"incomplete":\[\],"newViolations":\[\],"newNodes":0\}/g, '"a11y":null');
+        const stripped = fs
+          .readFileSync(file, 'utf8')
+          .replace(/"a11y":\{"violations":\[\],"incomplete":\[\],"newViolations":\[\],"newNodes":0\}/g, '"a11y":null');
         fs.writeFileSync(missing, stripped);
         await page.goto(`file://${missing}#badge--tiny__light`);
         await page.reload();
@@ -767,7 +859,10 @@ describe('HTML report viewer', () => {
         await narrow.locator('#a11y').click();
         const [panel, stage] = await Promise.all([narrow.locator('#a11y-panel').boundingBox(), narrow.locator('#stage').boundingBox()]);
         assert.ok(panel && stage);
-        assert.ok(panel.width >= 388 && panel.y > stage.y && panel.y + panel.height <= stage.y + stage.height + 1, JSON.stringify({ panel, stage }));
+        assert.ok(
+          panel.width >= 388 && panel.y > stage.y && panel.y + panel.height <= stage.y + stage.height + 1,
+          JSON.stringify({ panel, stage }),
+        );
         assert.equal(await narrow.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         await narrow.close();
       });
@@ -780,12 +875,15 @@ describe('HTML report viewer', () => {
         await page.reload();
       };
       const heading = (title: string): ReturnType<Page['locator']> => page.locator(`.group-toggle[data-title="${title}"]`);
-      const collapsedStored = (): Promise<string[]> => page.evaluate(() => JSON.parse(localStorage.getItem('storydiff-collapsed') || '[]') as string[]);
+      const collapsedStored = (): Promise<string[]> =>
+        page.evaluate(() => JSON.parse(localStorage.getItem('storydiff-collapsed') || '[]') as string[]);
 
       it('files the stories as folder, component and story, with counts', async () => {
         await open('');
-        assert.deepEqual(await page.locator('.group-toggle').evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.title).sort()),
-          ['UI', 'UI/Badge', 'UI/Button', 'UI/Card', 'UI/Legacy', 'UI/Switch', 'UI/Tooltip']);
+        assert.deepEqual(
+          await page.locator('.group-toggle').evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.title).sort()),
+          ['UI', 'UI/Badge', 'UI/Button', 'UI/Card', 'UI/Legacy', 'UI/Switch', 'UI/Tooltip'],
+        );
         await assert.doesNotReject(heading('UI').and(page.locator('.tree-folder')).waitFor());
         for (const c of ['Badge', 'Button', 'Card', 'Legacy', 'Switch', 'Tooltip']) {
           assert.equal(await heading(`UI/${c}`).evaluate((el) => el.classList.contains('tree-component')), true, c);
@@ -869,7 +967,10 @@ describe('HTML report viewer', () => {
         assert.equal(await page.locator('.row[aria-current="true"]').getAttribute('data-story'), 'switch--on');
         assert.equal(await page.locator('.row[aria-current="true"]').count(), 1);
         assert.equal(await page.locator('.row').count(), 7);
-        assert.equal(await text('#position'), `${(await page.locator('.row[aria-current="true"]').evaluate((el) => [...document.querySelectorAll('.row')].indexOf(el))) + 1} of 7`);
+        assert.equal(
+          await text('#position'),
+          `${(await page.locator('.row[aria-current="true"]').evaluate((el) => [...document.querySelectorAll('.row')].indexOf(el))) + 1} of 7`,
+        );
         await page.keyboard.press('t');
         assert.match(page.url(), /#switch--on__dark/);
         assert.match(await text('#story-facts'), /^Changed/);
@@ -921,13 +1022,23 @@ describe('HTML report viewer', () => {
       it('has no pane labels, size note, story outline or background switcher', async () => {
         await open('#card--default__light');
         assert.equal(await page.locator('.pane-label, .pane-tag, .size-note, .pill, #background, .backgrounds').count(), 0);
-        assert.equal(await page.locator('#stage').getByText(/^(Before|After|New story|Unchanged)$/).count(), 0);
+        assert.equal(
+          await page
+            .locator('#stage')
+            .getByText(/^(Before|After|New story|Unchanged)$/)
+            .count(),
+          0,
+        );
         assert.doesNotMatch(await text('#stage'), /×/);
       });
 
       it('takes the pane background from the story page', async () => {
         await open('#switch--on__dark');
-        const bg = (n: number): Promise<string> => page.locator('#stage .pane').nth(n).evaluate((el) => getComputedStyle(el).backgroundColor);
+        const bg = (n: number): Promise<string> =>
+          page
+            .locator('#stage .pane')
+            .nth(n)
+            .evaluate((el) => getComputedStyle(el).backgroundColor);
         await page.waitForFunction(() => document.querySelectorAll('#stage .pane[style*="--story-bg"]').length === 2);
         assert.deepEqual([await bg(0), await bg(1)], ['rgb(32, 32, 32)', 'rgb(32, 32, 32)']); // the dark theme's page
         await page.keyboard.press('t');
@@ -936,7 +1047,13 @@ describe('HTML report viewer', () => {
         // A story without a page color of its own gets white.
         await open('#card--default__light');
         await page.waitForFunction(() => document.querySelectorAll('#stage .pane[style*="--story-bg"]').length === 2);
-        assert.equal(await page.locator('#stage .pane').first().evaluate((el) => (el as HTMLElement).style.getPropertyValue('--story-bg')), '#fff');
+        assert.equal(
+          await page
+            .locator('#stage .pane')
+            .first()
+            .evaluate((el) => (el as HTMLElement).style.getPropertyValue('--story-bg')),
+          '#fff',
+        );
       });
 
       it('makes each folder of the title a button that scrolls the list to its heading', async () => {
@@ -968,7 +1085,8 @@ describe('HTML report viewer', () => {
         await page.evaluate(() => {
           (window as unknown as { __tally: Element[] }).__tally = [...document.querySelectorAll('#tally button')];
         });
-        const widths = async (): Promise<number[]> => page.locator('#tally button').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width));
+        const widths = async (): Promise<number[]> =>
+          page.locator('#tally button').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width));
         const before = await widths();
         await page.click('#tally button[data-status="changed"]');
         assert.equal(await page.locator('.row').count(), 3); // Primary, Card and Switch

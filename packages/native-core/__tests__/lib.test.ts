@@ -16,10 +16,13 @@ test('parseArgs: values, flags and empty values', () => {
 test('splitArgs: splits like a POSIX shell without expanding', () => {
   assert.deepEqual(splitArgs(''), []);
   assert.deepEqual(splitArgs("  -skipMacroValidation 'OTHER_SWIFT_FLAGS=$(inherited) -D CI'  "), [
-    '-skipMacroValidation', 'OTHER_SWIFT_FLAGS=$(inherited) -D CI',
+    '-skipMacroValidation',
+    'OTHER_SWIFT_FLAGS=$(inherited) -D CI',
   ]);
   assert.deepEqual(splitArgs('--stacktrace -Dorg.gradle.jvmargs="-Xmx4g -Dx=\\"y\\"" a\\ b'), [
-    '--stacktrace', '-Dorg.gradle.jvmargs=-Xmx4g -Dx="y"', 'a b',
+    '--stacktrace',
+    '-Dorg.gradle.jvmargs=-Xmx4g -Dx="y"',
+    'a b',
   ]);
   assert.deepEqual(splitArgs(`"" ''`), ['', '']);
   assert.throws(() => splitArgs("CODE_SIGNING_ALLOWED='NO"), /Unterminated ' quote/);
@@ -45,10 +48,14 @@ test('listStories: stories only, without ignored names', () => {
       c: { type: 'story', id: 'ui-button--all-variants', title: 'UI/Button', name: 'All Variants' },
     },
   };
-  assert.deepEqual(listStories(index, ignoredStoryNames({})).map((s) => s.id), ['ui-button--primary']);
-  assert.deepEqual(listStories(index, ignoredStoryNames({ STORYDIFF_IGNORE_STORY_NAMES: ' primary ,' })).map((s) => s.id), [
-    'ui-button--all-variants',
-  ]);
+  assert.deepEqual(
+    listStories(index, ignoredStoryNames({})).map((s) => s.id),
+    ['ui-button--primary'],
+  );
+  assert.deepEqual(
+    listStories(index, ignoredStoryNames({ STORYDIFF_IGNORE_STORY_NAMES: ' primary ,' })).map((s) => s.id),
+    ['ui-button--all-variants'],
+  );
   assert.deepEqual(ignoredStoryNames({ STORYDIFF_IGNORE_STORY_NAMES: '' }), []);
 });
 
@@ -72,14 +79,18 @@ test('simulators: iOS runtimes newest first, unavailable devices dropped', () =>
     'com.apple.CoreSimulator.SimRuntime.iOS-18-10': [{ udid: 'd', name: 'iPad', state: 'Booted' }],
     'com.apple.CoreSimulator.SimRuntime.watchOS-11-0': [{ udid: 'e', name: 'Watch', state: 'Shutdown' }],
   };
-  assert.deepEqual(iosSimulators(devices).map((d) => d.udid), ['b', 'd', 'a']);
+  assert.deepEqual(
+    iosSimulators(devices).map((d) => d.udid),
+    ['b', 'd', 'a'],
+  );
   assert.deepEqual(version('com.apple.CoreSimulator.SimRuntime.iOS-18-2'), [18, 2]);
   assert.deepEqual(version('27.2'), [27, 2]);
   assert.equal(runtimeName('com.apple.CoreSimulator.SimRuntime.iOS-18-2'), 'iOS 18.2');
 });
 
 test('android: ready devices from adb devices, adb from the SDK or PATH', () => {
-  const out = 'List of devices attached\nemulator-5554\tdevice\nemulator-5556\toffline\nR58M\tunauthorized\n10.0.0.2:5555   device product:x\n\n';
+  const out =
+    'List of devices attached\nemulator-5554\tdevice\nemulator-5556\toffline\nR58M\tunauthorized\n10.0.0.2:5555   device product:x\n\n';
   assert.deepEqual(readyDevices(out), ['emulator-5554', '10.0.0.2:5555']);
   assert.deepEqual(readyDevices('List of devices attached\n'), []);
   assert.equal(adbExecutable({ ANDROID_HOME: '/nonexistent' }), 'adb');

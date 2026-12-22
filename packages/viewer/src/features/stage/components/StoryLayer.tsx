@@ -19,7 +19,11 @@ type Props = {
   opacity?: number;
 };
 
-const getSizeStyle = (size: { w: number; h: number }, opacity?: number): CSSProperties => ({ width: `${size.w}px`, height: `${size.h}px`, opacity });
+const getSizeStyle = (size: { w: number; h: number }, opacity?: number): CSSProperties => ({
+  width: `${size.w}px`,
+  height: `${size.h}px`,
+  opacity,
+});
 
 /** The canvas grows to the largest layer of the view, a frame that turned out bigger included. */
 const resizeCanvas = (item: Item): void => viewport.setCanvas(getCanvasSize(item, { scale: getModel().scale, isRendered: true }));
@@ -103,5 +107,13 @@ export const StoryLayer = (props: Props & { srcDoc?: string }) => {
   if (snapshot && liveUrl) return <LiveFrame {...props} snapshot={snapshot} liveUrl={liveUrl} />;
   if (snapshot && srcDoc != null) return <SnapshotFrame {...props} snapshot={snapshot} srcDoc={srcDoc} />;
   if (!shot) return null;
-  return <img className={`layer-${name}`} src={shot.src} alt="" draggable={false} style={getSizeStyle({ w: shot.w / scale, h: shot.h / scale }, opacity)} />;
+  return (
+    <img
+      className={`layer-${name}`}
+      src={shot.src}
+      alt=""
+      draggable={false}
+      style={getSizeStyle({ w: shot.w / scale, h: shot.h / scale }, opacity)}
+    />
+  );
 };

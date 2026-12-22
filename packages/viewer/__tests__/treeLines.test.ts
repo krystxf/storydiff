@@ -6,7 +6,10 @@ import { getSiblingPositions, getTreeLines, getTreeMove, type TreeLine } from '.
 
 const story = (title: string, name: string): Item => ({ key: `${title}/${name}__light`, title, name, theme: 'light', status: 'changed' });
 const ROWS = [story('UI/Button', 'Primary'), story('UI/Button', 'Ghost'), story('UI/Forms/Input', 'Empty'), story('Pages/Home', 'Default')];
-const describeLine = (line: TreeLine): string => (line.type === 'group' ? `${'  '.repeat(line.depth)}${line.path}${line.isExpanded ? '' : ' +'}` : `${'  '.repeat(line.depth)}- ${line.item.name}`);
+const describeLine = (line: TreeLine): string =>
+  line.type === 'group'
+    ? `${'  '.repeat(line.depth)}${line.path}${line.isExpanded ? '' : ' +'}`
+    : `${'  '.repeat(line.depth)}- ${line.item.name}`;
 
 describe('the story tree', () => {
   it('files stories as Storybook does, in the order they come', () => {

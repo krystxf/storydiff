@@ -22,9 +22,15 @@ const KEY_STEP = 40;
 const PAGE_SHARE = 0.9;
 const DOUBLE_TAP_MS = 300;
 const DOUBLE_TAP_PX = 24;
-const PAN_KEYS: Readonly<Record<string, Point>> = { ArrowLeft: { x: 1, y: 0 }, ArrowRight: { x: -1, y: 0 }, ArrowUp: { x: 0, y: 1 }, ArrowDown: { x: 0, y: -1 } };
+const PAN_KEYS: Readonly<Record<string, Point>> = {
+  ArrowLeft: { x: 1, y: 0 },
+  ArrowRight: { x: -1, y: 0 },
+  ArrowUp: { x: 0, y: 1 },
+  ArrowDown: { x: 0, y: -1 },
+};
 
-const getPaneBoxes = (stage: HTMLElement): DOMRect[] => [...stage.querySelectorAll(':scope > .pane')].map((el) => el.getBoundingClientRect());
+const getPaneBoxes = (stage: HTMLElement): DOMRect[] =>
+  [...stage.querySelectorAll(':scope > .pane')].map((el) => el.getBoundingClientRect());
 /** The pane under a point (a captured pointer's target is always the stage), else the first. */
 const getPaneAt = (stage: HTMLElement, point: Point): DOMRect | undefined => {
   const boxes = getPaneBoxes(stage);
@@ -152,7 +158,10 @@ export const listenToGestures = (stage: HTMLElement, hasStory: () => boolean): (
     // NOTE: only along an axis the story can move on; the other arrows go on to the page.
     if (!pane || viewport.getGeometry(pane, direction.x ? 'x' : 'y').range <= 0.5) return;
     const box = pane.getBoundingClientRect();
-    const step = { x: event.shiftKey ? (box?.width ?? 0) * PAGE_SHARE : KEY_STEP, y: event.shiftKey ? (box?.height ?? 0) * PAGE_SHARE : KEY_STEP };
+    const step = {
+      x: event.shiftKey ? (box?.width ?? 0) * PAGE_SHARE : KEY_STEP,
+      y: event.shiftKey ? (box?.height ?? 0) * PAGE_SHARE : KEY_STEP,
+    };
     event.preventDefault();
     consumeKey(event);
     viewport.panBy({ x: direction.x * step.x, y: direction.y * step.y });

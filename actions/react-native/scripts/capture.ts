@@ -35,8 +35,17 @@ import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
 import {
-  listStories, ensureDir, safe, parseArgs, isPlatform, readPng,
-  type A11yResults, type ManifestEntry, type Platform, type Story, type StorybookIndex,
+  listStories,
+  ensureDir,
+  safe,
+  parseArgs,
+  isPlatform,
+  readPng,
+  type A11yResults,
+  type ManifestEntry,
+  type Platform,
+  type Story,
+  type StorybookIndex,
 } from '../../../packages/native-core/scripts/lib.ts';
 import { nativeA11yRun } from '../../../packages/cli/src/native-a11y/story.ts';
 import { parseThemes, THEMES } from '../../../packages/native-core/scripts/capture-common.ts';
@@ -65,7 +74,9 @@ const wsPort = parseInt(process.env.STORYDIFF_WS_PORT || '7007', 10);
 const readyTimeoutMs = parseInt(process.env.STORYDIFF_READY_TIMEOUT || '600', 10) * 1000;
 
 if (!isPlatform(platform) || !deviceId || !outDir) {
-  console.error('Usage: capture.ts --platform ios|android --device-id <udid|serial> --out <dir> [--themes light,dark] [--app-dir .] [--config-path .rnstorybook]');
+  console.error(
+    'Usage: capture.ts --platform ios|android --device-id <udid|serial> --out <dir> [--themes light,dark] [--app-dir .] [--config-path .rnstorybook]',
+  );
   process.exit(1);
 }
 let themes: string[];
@@ -101,8 +112,12 @@ function iosDriver(udid: string): Driver {
   const screenshotMask = process.env.STORYDIFF_SCREENSHOT_MASK ? [`--mask=${process.env.STORYDIFF_SCREENSHOT_MASK}`] : [];
   return {
     async prepare() {},
-    async resetApp() { await this.stopApp(); },
-    async stopApp() { await simctl('terminate', udid, 'host.exp.Exponent').catch(() => {}); },
+    async resetApp() {
+      await this.stopApp();
+    },
+    async stopApp() {
+      await simctl('terminate', udid, 'host.exp.Exponent').catch(() => {});
+    },
     // `simctl openurl` asks "Open in Expo Go?" on a simulator where nothing approved the exp scheme
     // (Expo CLI approves it when it opens the app). Expo Go's launch argument needs no approval; the
     // other arguments set its preferences for this launch only: no introduction to the developer
@@ -110,9 +125,18 @@ function iosDriver(udid: string): Driver {
     async openUrl(url) {
       if (appUrl) {
         await simctl(
-          'launch', '--terminate-running-process', udid, 'host.exp.Exponent',
-          '-EXDevMenuIsOnboardingFinished', 'YES', '-EXDevMenuShowFloatingActionButton', 'NO', '-EXDevMenuShowsAtLaunch', 'NO',
-          '--initialUrl', url,
+          'launch',
+          '--terminate-running-process',
+          udid,
+          'host.exp.Exponent',
+          '-EXDevMenuIsOnboardingFinished',
+          'YES',
+          '-EXDevMenuShowFloatingActionButton',
+          'NO',
+          '-EXDevMenuShowsAtLaunch',
+          'NO',
+          '--initialUrl',
+          url,
         );
       } else {
         await simctl('openurl', udid, url);
@@ -138,8 +162,12 @@ function iosDriver(udid: string): Driver {
       }
       return saved;
     },
-    async getAppearance() { return (await simctl('ui', udid, 'appearance')).stdout.trim(); },
-    async setAppearance(theme) { await simctl('ui', udid, 'appearance', theme); },
+    async getAppearance() {
+      return (await simctl('ui', udid, 'appearance')).stdout.trim();
+    },
+    async setAppearance(theme) {
+      await simctl('ui', udid, 'appearance', theme);
+    },
   };
 }
 
@@ -148,7 +176,9 @@ function androidDriver(serial: string): Driver {
   const adb = (...a: string[]) => run(adbPath, ['-s', serial, ...a], { encoding: 'utf8' });
   return {
     // The app reaches the channel server through the emulator's loopback.
-    async prepare() { await adb('reverse', `tcp:${wsPort}`, `tcp:${wsPort}`); },
+    async prepare() {
+      await adb('reverse', `tcp:${wsPort}`, `tcp:${wsPort}`);
+    },
     // Expo Go on Android relaunches its cached production bundle instead of fetching the new one,
     // so a base pass would silently re-run the head bundle. Clearing its data forces a download;
     // it also revokes runtime permissions, so grant notifications again to keep dialogs away.
@@ -156,7 +186,9 @@ function androidDriver(serial: string): Driver {
       await adb('shell', 'pm', 'clear', 'host.exp.exponent').catch(() => {});
       await adb('shell', 'pm', 'grant', 'host.exp.exponent', 'android.permission.POST_NOTIFICATIONS').catch(() => {});
     },
-    async stopApp() { await adb('shell', 'am', 'force-stop', 'host.exp.exponent').catch(() => {}); },
+    async stopApp() {
+      await adb('shell', 'am', 'force-stop', 'host.exp.exponent').catch(() => {});
+    },
     // adb shell joins its arguments into one device shell command line: quote the URL's "&"s.
     async openUrl(url) {
       await adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', `'${url.replaceAll("'", '')}'`, 'host.exp.exponent');
@@ -180,7 +212,9 @@ function androidDriver(serial: string): Driver {
       const { stdout } = await adb('shell', 'cmd', 'uimode', 'night');
       return /yes/.test(stdout) ? 'dark' : 'light';
     },
-    async setAppearance(theme) { await adb('shell', 'cmd', 'uimode', 'night', theme === 'dark' ? 'yes' : 'no'); },
+    async setAppearance(theme) {
+      await adb('shell', 'cmd', 'uimode', 'night', theme === 'dark' ? 'yes' : 'no');
+    },
   };
 }
 
@@ -208,7 +242,10 @@ async function request(method: 'GET' | 'POST', pathname: string, timeoutMs = 500
 function portInUse(port: number): Promise<boolean> {
   return new Promise((resolve) => {
     const socket = net.connect(port, '127.0.0.1');
-    socket.once('connect', () => { socket.destroy(); resolve(true); });
+    socket.once('connect', () => {
+      socket.destroy();
+      resolve(true);
+    });
     socket.once('error', () => resolve(false));
   });
 }
@@ -262,10 +299,18 @@ const metro = spawn('bash', ['-c', startCommand], {
   },
 });
 let metroExit: string | null = null;
-metro.on('exit', (code, signal) => { metroExit = `exited (${signal ?? code})`; });
+metro.on('exit', (code, signal) => {
+  metroExit = `exited (${signal ?? code})`;
+});
 
 async function stopMetro(): Promise<void> {
-  const kill = (signal: NodeJS.Signals) => { try { process.kill(-metro.pid!, signal); } catch { /* already gone */ } };
+  const kill = (signal: NodeJS.Signals) => {
+    try {
+      process.kill(-metro.pid!, signal);
+    } catch {
+      /* already gone */
+    }
+  };
   kill('SIGTERM');
   for (let i = 0; i < 50 && !metroExit; i++) await sleep(200);
   kill('SIGKILL');
@@ -398,7 +443,12 @@ try {
     await waitFor('the app to connect and render a story', async () => {
       if (await selectStory(stories[0].id, 1)) return true;
       if (appUrl && !appOpened && (await portInUse(metroPort))) {
-        await device.openUrl(appUrl).then(() => { appOpened = true; }, (e) => console.warn(`  ! opening the app failed (${lastLine(e)}); trying again`));
+        await device.openUrl(appUrl).then(
+          () => {
+            appOpened = true;
+          },
+          (e) => console.warn(`  ! opening the app failed (${lastLine(e)}); trying again`),
+        );
       }
       const url = openedUrl();
       if (url && !reopenAt) reopenAt = Date.now() + RELAUNCH_AFTER_MS;
@@ -477,7 +527,10 @@ try {
   }
 } catch (e) {
   console.error((e as Error).message);
-  await device.screenshot().then((png) => fs.writeFileSync(path.join(outDir, 'failure.png'), png), () => {});
+  await device.screenshot().then(
+    (png) => fs.writeFileSync(path.join(outDir, 'failure.png'), png),
+    () => {},
+  );
   const crashes = await device.saveCrashLogs(outDir, startedAt).catch((): string[] => []);
   console.error(crashes.length ? `Expo Go crash logs: ${crashes.map((f) => path.basename(f)).join(', ')}` : 'No Expo Go crash logs.');
   const tail = fs.readFileSync(logFile, 'utf8').split('\n').slice(-40).join('\n');
@@ -494,7 +547,9 @@ fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
 const a11yStatus = a11y.status();
 fs.writeFileSync(path.join(outDir, 'a11y.json'), JSON.stringify(a11yStatus, null, 2));
 if (a11yStatus.checked) {
-  console.log(`accessibility: checked ${a11yStatus.stories} screenshots (median ${a11yStatus.ms!.probe} ms asking the app, ${a11yStatus.ms!.check} ms checking)`);
+  console.log(
+    `accessibility: checked ${a11yStatus.stories} screenshots (median ${a11yStatus.ms!.probe} ms asking the app, ${a11yStatus.ms!.check} ms checking)`,
+  );
 }
 const ok = manifest.filter((m) => m.file).length;
 console.log(`captured ${ok}/${total} ${platform} screenshots (themes: ${themes.join(', ')}) -> ${outDir}`);

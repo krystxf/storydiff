@@ -109,7 +109,8 @@ const data: ReportData = {
     // A React Native run: where it was captured, and why its stories have no accessibility results.
     ...(report.platform && { platform: report.platform }),
     ...(report.device && { device: { name: report.device.name, os: report.device.os } }),
-    ...(report.platform === 'react-native' && !report.a11yTotals && { a11yNote: report.a11yNote || 'Accessibility was not checked for these React Native stories.' }),
+    ...(report.platform === 'react-native' &&
+      !report.a11yTotals && { a11yNote: report.a11yNote || 'Accessibility was not checked for these React Native stories.' }),
     ...(reviewToken && { review: { api: '/api', token: reviewToken } }),
     // Where the built Storybooks are served (storydiff --review): the compare view can show them live.
     ...(liveHead && { live: { head: liveHead, base: liveBase || null } }),
@@ -118,19 +119,19 @@ const data: ReportData = {
   a11yTotals: report.a11yTotals,
   items: await Promise.all(
     report.items.map(async (i): Promise<ReportDataItem> => ({
-    key: i.key,
-    id: i.id,
-    look: i.images && i.status !== 'unchanged' ? look(i.key, i.images) : undefined,
-    title: i.title,
-    name: i.name,
-    theme: i.theme,
-    status: i.status,
-    diffPixels: i.diffPixels,
-    ratio: i.ratio,
-    sizeChanged: i.sizeChanged,
-    images: i.images && { before: await shot(i.images.before), after: await shot(i.images.after), diff: await shot(i.images.diff) },
-    a11y: i.a11y,
-    snapshots: i.snapshots && { before: snapshot(i.snapshots.before), after: snapshot(i.snapshots.after) },
+      key: i.key,
+      id: i.id,
+      look: i.images && i.status !== 'unchanged' ? look(i.key, i.images) : undefined,
+      title: i.title,
+      name: i.name,
+      theme: i.theme,
+      status: i.status,
+      diffPixels: i.diffPixels,
+      ratio: i.ratio,
+      sizeChanged: i.sizeChanged,
+      images: i.images && { before: await shot(i.images.before), after: await shot(i.images.after), diff: await shot(i.images.diff) },
+      a11y: i.a11y,
+      snapshots: i.snapshots && { before: snapshot(i.snapshots.before), after: snapshot(i.snapshots.after) },
     })),
   ),
   styles,
@@ -141,7 +142,9 @@ const html = reportPage({ title: `Storydiff report${pr ? ` #${pr}` : ''}`, json:
 fs.writeFileSync(outPath, html);
 if (reviewToken) {
   // What there is to approve: every changed, added or removed capture, by look, and the story (id) it belongs to.
-  const toReview = data.items.filter((i) => i.status !== 'unchanged' && i.look).map((i) => ({ look: i.look, key: i.key, id: i.id, title: i.title, name: i.name, theme: i.theme }));
+  const toReview = data.items
+    .filter((i) => i.status !== 'unchanged' && i.look)
+    .map((i) => ({ look: i.look, key: i.key, id: i.id, title: i.title, name: i.name, theme: i.theme }));
   fs.writeFileSync(path.join(path.dirname(outPath), 'review.json'), JSON.stringify({ items: toReview }));
 }
 const withImages = data.items.filter((i) => i.images).length;

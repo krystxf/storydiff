@@ -53,7 +53,11 @@ export const DecisionButtons = () => {
           <kbd aria-hidden="true">V</kbd>
         </button>
       </Tip>
-      <Tip tip={decision.isRejected ? 'Edit the reason or withdraw the rejection' : 'Reject this story'} shortcut="reject" note={decision.themesNote}>
+      <Tip
+        tip={decision.isRejected ? 'Edit the reason or withdraw the rejection' : 'Reject this story'}
+        shortcut="reject"
+        note={decision.themesNote}
+      >
         <button
           type="button"
           className="text-button viewed-button reject-button"

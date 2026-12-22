@@ -154,24 +154,24 @@ It is the Compose member of the storydiff family. The [web action](../../README.
 
 ## Inputs
 
-| Input | Default | Description |
-| --- | --- | --- |
-| `mode` | required | `capture` or `report`. |
-| `working-directory` | `.` | `capture`: folder with the Gradle wrapper, relative to the repository root. Gradle runs here. |
-| `module` | `app` | `capture`: Gradle project with the capture test, e.g. `app` or `feature:catalog`. |
-| `variant` | `debug` | `capture`: build variant to build and test, e.g. `freeDebug`. It must be debuggable. |
-| `test` | all instrumented tests of the module | `capture`: fully qualified class of the capture test, e.g. `com.example.StorydiffTest`. |
-| `api-level` | `35` | `capture`: emulator API level. |
-| `target` | `google_apis` | `capture`: system image target. |
-| `arch` | `x86_64` | `capture`: system image ABI (`arm64-v8a` on Apple silicon runners). |
-| `profile` | `pixel_7` | `capture`: emulator hardware profile. |
-| `themes` | `light,dark` | `capture`: appearances to capture. |
-| `ignore-story-names` | `All Variants` | `capture`: comma-separated, case-insensitive story-name substrings to skip. |
-| `gradle-args` | | `capture`: extra Gradle arguments on one line, split like a shell would. |
-| `min-diff-pixels` | `20` | `report`: ignore smaller diffs. |
-| `pixelmatch-threshold` | `0.03` | `report`: per-pixel color tolerance (0–1, lower is stricter). Base and head come from the same emulator, so unchanged stories match exactly. |
-| `attachment-token` | | `report`: user PAT or OAuth token with push access, for image uploads. |
-| `github-token` | `${{ github.token }}` | Comments, statuses, artifacts. |
+| Input                  | Default                              | Description                                                                                                                                  |
+| ---------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mode`                 | required                             | `capture` or `report`.                                                                                                                       |
+| `working-directory`    | `.`                                  | `capture`: folder with the Gradle wrapper, relative to the repository root. Gradle runs here.                                                |
+| `module`               | `app`                                | `capture`: Gradle project with the capture test, e.g. `app` or `feature:catalog`.                                                            |
+| `variant`              | `debug`                              | `capture`: build variant to build and test, e.g. `freeDebug`. It must be debuggable.                                                         |
+| `test`                 | all instrumented tests of the module | `capture`: fully qualified class of the capture test, e.g. `com.example.StorydiffTest`.                                                      |
+| `api-level`            | `35`                                 | `capture`: emulator API level.                                                                                                               |
+| `target`               | `google_apis`                        | `capture`: system image target.                                                                                                              |
+| `arch`                 | `x86_64`                             | `capture`: system image ABI (`arm64-v8a` on Apple silicon runners).                                                                          |
+| `profile`              | `pixel_7`                            | `capture`: emulator hardware profile.                                                                                                        |
+| `themes`               | `light,dark`                         | `capture`: appearances to capture.                                                                                                           |
+| `ignore-story-names`   | `All Variants`                       | `capture`: comma-separated, case-insensitive story-name substrings to skip.                                                                  |
+| `gradle-args`          |                                      | `capture`: extra Gradle arguments on one line, split like a shell would.                                                                     |
+| `min-diff-pixels`      | `20`                                 | `report`: ignore smaller diffs.                                                                                                              |
+| `pixelmatch-threshold` | `0.03`                               | `report`: per-pixel color tolerance (0–1, lower is stricter). Base and head come from the same emulator, so unchanged stories match exactly. |
+| `attachment-token`     |                                      | `report`: user PAT or OAuth token with push access, for image uploads.                                                                       |
+| `github-token`         | `${{ github.token }}`                | Comments, statuses, artifacts.                                                                                                               |
 
 ## Approving changes
 
@@ -186,10 +186,10 @@ An approval covers both themes. Deleting the comment, or editing the line out, r
 
 ## Modes
 
-| Mode | Runs on | What it does |
-| --- | --- | --- |
+| Mode      | Runs on               | What it does                                                                                                                                                                                              |
+| --------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `capture` | Linux runner with KVM | Starts an emulator ([android-emulator-runner](https://github.com/ReactiveCircus/android-emulator-runner)) and runs the capture test for the PR head and its base. Uploads the screenshots as an artifact. |
-| `report` | any | Diffs head against base, posts the comment and sets the `storydiff-android` status. On `approve changes …` comments it only re-checks approvals. |
+| `report`  | any                   | Diffs head against base, posts the comment and sets the `storydiff-android` status. On `approve changes …` comments it only re-checks approvals.                                                          |
 
 ## How screenshots are taken
 
@@ -206,6 +206,7 @@ An approval covers both themes. Deleting the comment, or editing the line out, r
    ```
 
    The Gradle and test output go to `gradle.log` and `instrument.log`, the device log to `logcat.txt`; the job log only shows a short summary.
+
 4. `StoryCapture.run()` renders each story in the test's activity with night mode forced on or off (so `isSystemInDarkTheme()` and `-night` resources follow it), font scale 1 and locale en-US, and the Compose clock paused, so animations sit at a fixed point in time. A padded or centered story is as tall as its content, captured in screen-sized tiles when it's taller than the screen. It writes `<id>__<theme>.png` per story and theme, plus `manifest.json`, to the app's internal storage, which `capture.ts` copies out with `adb exec-out run-as`.
 5. `capture-pr.sh` does this for the PR head, then (through native-core's `capture-head-and-base.sh`) runs `git checkout --force` to the base commit and does it again on the same emulator in the same job.
 6. The report job compares every head screenshot with its base screenshot using [pixelmatch](https://github.com/mapbox/pixelmatch).

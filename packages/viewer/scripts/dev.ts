@@ -52,7 +52,9 @@ const readReport = async (): Promise<{ json: string; proxy?: Record<string, Prox
   }
   const from = path.resolve(cwd, values.from ?? path.join(repo, 'apps', 'github-pages', 'public', 'demo', 'index.html'));
   if (!fs.existsSync(from)) {
-    console.error(`No report at ${from}. Pass --from <storydiff-report.html>, or build the sample: pnpm --filter @storydiff/github-pages run demo`);
+    console.error(
+      `No report at ${from}. Pass --from <storydiff-report.html>, or build the sample: pnpm --filter @storydiff/github-pages run demo`,
+    );
     process.exit(1);
   }
   const json = getReportJson(fs.readFileSync(from, 'utf8'), from);
@@ -73,7 +75,10 @@ const startMockReview = async (json: string): Promise<{ json: string; proxy: Rec
   console.log(`review server ${server.url} (decisions in ${file})`);
   void server.ended.then((how) => console.log(`review ${how}`));
   const review = { ...data, meta: { ...data.meta, review: { api: '/api', token } } };
-  return { json: JSON.stringify(review).replace(/</g, '\\u003c'), proxy: { '/api': { target: origin, changeOrigin: true, headers: { origin } } } };
+  return {
+    json: JSON.stringify(review).replace(/</g, '\\u003c'),
+    proxy: { '/api': { target: origin, changeOrigin: true, headers: { origin } } },
+  };
 };
 
 const { json, proxy } = await readReport();

@@ -25,12 +25,24 @@ export const SHORTCUTS = {
   palette: { keys: ['k'], display: ['K'], hasMod: true, label: 'Open or close the command menu', group: 'General' },
   shortcuts: { keys: ['?'], display: ['?'], label: 'Show the keyboard shortcuts', group: 'General' },
   search: { keys: ['/'], display: ['/'], label: 'Find a story', group: 'General' },
-  escape: { keys: ['Escape'], display: ['esc'], label: 'Leave a field, close the list or show the list again', group: 'General', isLocal: true },
+  escape: {
+    keys: ['Escape'],
+    display: ['esc'],
+    label: 'Leave a field, close the list or show the list again',
+    group: 'General',
+    isLocal: true,
+  },
   next: { keys: ['j', 'ArrowDown'], display: ['J', '↓'], label: 'Next story', group: 'Stories' },
   prev: { keys: ['k', 'ArrowUp'], display: ['K', '↑'], label: 'Previous story', group: 'Stories' },
   nextOpen: { keys: ['n'], display: ['N'], label: 'Next story not viewed (in a review: not decided)', group: 'Stories' },
   theme: { keys: ['t'], display: ['T'], label: 'The story in its next theme', group: 'Stories' },
-  tree: { keys: ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'], display: ['↑', '↓', '←', '→'], label: 'Move in the story list, open or close a folder (with the list focused)', group: 'Stories', isLocal: true },
+  tree: {
+    keys: ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'],
+    display: ['↑', '↓', '←', '→'],
+    label: 'Move in the story list, open or close a folder (with the list focused)',
+    group: 'Stories',
+    isLocal: true,
+  },
   mode2up: { keys: ['1'], display: ['1'], label: '2 up: before and after side by side', group: 'Compare' },
   mode1up: { keys: ['2'], display: ['2'], label: '1 up: only the new version', group: 'Compare' },
   modeSwipe: { keys: ['3'], display: ['3'], label: 'Swipe between before and after', group: 'Compare' },
@@ -42,7 +54,13 @@ export const SHORTCUTS = {
   zoomIn: { keys: ['+', '='], display: ['+'], label: 'Zoom in', group: 'View' },
   zoomOut: { keys: ['-'], display: ['−'], label: 'Zoom out', group: 'View' },
   actualSize: { keys: ['0'], display: ['0'], label: 'Actual size', group: 'View' },
-  pan: { keys: ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'], display: ['←', '→', '↑', '↓'], label: 'Scroll a zoomed story (with the story focused; Shift for a page)', group: 'View', isLocal: true },
+  pan: {
+    keys: ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'],
+    display: ['←', '→', '↑', '↓'],
+    label: 'Scroll a zoomed story (with the story focused; Shift for a page)',
+    group: 'View',
+    isLocal: true,
+  },
   space: { keys: [' '], display: ['Space'], label: 'Hold to drag an interactive story', group: 'View', isLocal: true },
   a11y: { keys: ['a'], display: ['A'], label: 'Show or hide the accessibility issues', group: 'View' },
   live: { keys: ['l'], display: ['L'], label: 'Interactive stories or static snapshots', group: 'View', only: 'isLive' },
@@ -83,6 +101,7 @@ const GROUP_ORDER = ['General', 'Stories', 'Compare', 'View', 'Review'] as const
 
 /** The sheet's sections, in order, with the shortcuts the report offers. */
 export const getShortcutSheet = (offers: Offers): { group: ShortcutGroup; ids: ShortcutId[] }[] =>
-  GROUP_ORDER.map((group) => ({ group, ids: SHORTCUT_IDS.filter((id) => getShortcut(id).group === group && isOffered(getShortcut(id), offers)) })).filter(
-    ({ ids }) => ids.length > 0,
-  );
+  GROUP_ORDER.map((group) => ({
+    group,
+    ids: SHORTCUT_IDS.filter((id) => getShortcut(id).group === group && isOffered(getShortcut(id), offers)),
+  })).filter(({ ids }) => ids.length > 0);

@@ -10,7 +10,8 @@ import fs from 'node:fs';
 import type { Report } from '../../src/lib.ts';
 
 const { GITHUB_TOKEN: token, GITHUB_REPOSITORY: repo, PR_NUMBER: pr, HEAD_SHA: sha, GITHUB_RUN_ID: runId } = process.env;
-if (!token || !repo || !pr || !sha || !runId) throw new Error('Missing GITHUB_TOKEN / GITHUB_REPOSITORY / PR_NUMBER / HEAD_SHA / GITHUB_RUN_ID');
+if (!token || !repo || !pr || !sha || !runId)
+  throw new Error('Missing GITHUB_TOKEN / GITHUB_REPOSITORY / PR_NUMBER / HEAD_SHA / GITHUB_RUN_ID');
 
 async function gh<T>(method: string, url: string): Promise<T> {
   const res = await fetch(`https://api.github.com/repos/${repo}/${url}`, {
@@ -49,7 +50,10 @@ const report = JSON.parse(fs.readFileSync('.storydiff/out/report.json', 'utf8'))
 
 await check('the report has the restyled button and nothing else', () => {
   assert.deepEqual(report.totals, { changed: 2, added: 0, removed: 0, unchanged: 4 });
-  const changed = report.items.filter((i) => i.status === 'changed').map((i) => `${i.title} › ${i.name} [${i.theme}]`).sort();
+  const changed = report.items
+    .filter((i) => i.status === 'changed')
+    .map((i) => `${i.title} › ${i.name} [${i.theme}]`)
+    .sort();
   assert.deepEqual(changed, ['UI/Button › Primary [dark]', 'UI/Button › Primary [light]']);
 });
 
@@ -82,11 +86,17 @@ await check('one sticky comment asks for approval and links the HTML report', ()
 });
 
 await check('the temporary upload comments were removed', () => {
-  assert.deepEqual(comments.filter((c) => c.body.includes('Uploading storydiff images')).map((c) => c.id), []);
+  assert.deepEqual(
+    comments.filter((c) => c.body.includes('Uploading storydiff images')).map((c) => c.id),
+    [],
+  );
 });
 
 await check('the storydiff status blocks the commit', async () => {
-  const statuses = await gh<{ context: string; state: string; description: string; target_url: string }[]>('GET', `commits/${sha}/statuses?per_page=100`);
+  const statuses = await gh<{ context: string; state: string; description: string; target_url: string }[]>(
+    'GET',
+    `commits/${sha}/statuses?per_page=100`,
+  );
   const latest = statuses.find((s) => s.context === 'storydiff'); // newest first
   assert.ok(latest, 'no storydiff status');
   assert.equal(latest.state, 'failure');

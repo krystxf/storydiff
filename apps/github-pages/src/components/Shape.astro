@@ -12,4 +12,6 @@ type Props = HTMLAttributes<'span'> & {
 const { shape, isMorphing = false, class: className, ...attributes } = Astro.props;
 ---
 
-<span class:list={[clipClasses[shape], isMorphing && 'motion-safe:transition-shape', className]} {...attributes}><slot /></span>
+<span class:list={[clipClasses[shape], isMorphing && 'motion-safe:transition-shape', className]} {...attributes}>
+  <slot />
+</span>

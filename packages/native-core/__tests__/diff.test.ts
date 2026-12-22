@@ -61,7 +61,7 @@ test('diff.ts: MIN_DIFF_PIXELS decides what counts as changed', () => {
   assert.equal(report.items.find((i) => i.id === 'chip--tiny')!.status, 'changed');
 });
 
-test('diff.ts: only the flavor\'s platforms are compared', () => {
+test("diff.ts: only the flavor's platforms are compared", () => {
   const dir = tempDir();
   writeScenario(path.join(dir, 'captures'), ['android']);
   const res = runScript('diff.ts', ['--captures', 'captures', '--out', 'out'], { STORYDIFF_FLAVOR: 'ios' }, dir);
@@ -82,7 +82,13 @@ test('diff.ts (react-native): accessibility results, and which issues are new', 
   const dir = tempDir();
   const captures = path.join(dir, 'captures');
   writeScenario(captures, ['ios']);
-  const rule = (id: string, targets: string[]) => ({ id, impact: 'serious', help: 'h', helpUrl: 'u', nodes: targets.map((t) => ({ target: [t], html: '', failureSummary: '' })) });
+  const rule = (id: string, targets: string[]) => ({
+    id,
+    impact: 'serious',
+    help: 'h',
+    helpUrl: 'u',
+    nodes: targets.map((t) => ({ target: [t], html: '', failureSummary: '' })),
+  });
   // Primary had the close button's issue in the base; the head adds the caption's.
   const withA11y = (side: string, results: Record<string, ReturnType<typeof rule>[]>) => {
     const file = path.join(captures, 'ios', side, 'manifest.json');
@@ -91,7 +97,10 @@ test('diff.ts (react-native): accessibility results, and which issues are new', 
     fs.writeFileSync(file, JSON.stringify(manifest));
   };
   withA11y('base', { 'button--primary__light': [rule('native-touchable-name', ['close'])] });
-  withA11y('head', { 'button--primary__light': [rule('native-touchable-name', ['close']), rule('native-text-contrast', ['caption'])], 'badge--new__light': [rule('native-target-size', ['x'])] });
+  withA11y('head', {
+    'button--primary__light': [rule('native-touchable-name', ['close']), rule('native-text-contrast', ['caption'])],
+    'badge--new__light': [rule('native-target-size', ['x'])],
+  });
   const res = runScript('diff.ts', ['--captures', 'captures', '--out', 'out'], { STORYDIFF_FLAVOR: 'react-native' }, dir);
   assert.equal(res.code, 0, res.stderr);
   const report = JSON.parse(fs.readFileSync(path.join(dir, 'out', 'report.json'), 'utf8')) as Report;
@@ -99,7 +108,7 @@ test('diff.ts (react-native): accessibility results, and which issues are new', 
   assert.deepEqual(item('button--primary').a11y!.newViolations, ['native-text-contrast']);
   assert.equal(item('button--primary').a11y!.newNodes, 1);
   assert.deepEqual(item('badge--new').a11y!.newViolations, ['native-target-size'], 'a new story: all new');
-  assert.equal(item('badge--old').a11y!.violations.length, 0, 'removed: the base\'s results');
+  assert.equal(item('badge--old').a11y!.violations.length, 0, "removed: the base's results");
   assert.deepEqual(report.a11yTotals, { stories: 2, violations: 3, new: 2 });
   // Without results in the manifests, the report has none either.
   const plain = tempDir();

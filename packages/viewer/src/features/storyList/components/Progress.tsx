@@ -1,9 +1,19 @@
 import { formatNumber, formatReviewEnd } from '../../../lib/format.ts';
 import { useViewer } from '../../../hooks/useViewer.ts';
-import { approveAll, askSubmit, clearViewed, getModel, getProgress, hasUndecided, isReviewOver, type ViewerState } from '../../../stores/viewer.ts';
+import {
+  approveAll,
+  askSubmit,
+  clearViewed,
+  getModel,
+  getProgress,
+  hasUndecided,
+  isReviewOver,
+  type ViewerState,
+} from '../../../stores/viewer.ts';
 
 const FILE_NOTE = 'Your marks are saved in this browser only. Nobody else sees them, and they do not approve anything.';
-const FILE_NOTE_UNSAVED = 'This browser does not let the page save your marks, so they last until you close it. They do not approve anything.';
+const FILE_NOTE_UNSAVED =
+  'This browser does not let the page save your marks, so they last until you close it. They do not approve anything.';
 const REVIEW_NOTE =
   'Decisions are saved on this computer. A decision is for the whole story, in every theme. When every story is approved the command that opened this report continues. Otherwise press Submit review to send your decisions.';
 
@@ -52,7 +62,13 @@ export const Progress = () => {
         {progress.note}
       </p>
       <div className="review-actions" id="review-actions" hidden={!isReview}>
-        <button type="button" className="text-button" id="approve-all" disabled={!progress.hasUndecided || progress.isOver} onClick={approveAll}>
+        <button
+          type="button"
+          className="text-button"
+          id="approve-all"
+          disabled={!progress.hasUndecided || progress.isOver}
+          onClick={approveAll}
+        >
           Approve all
         </button>
         <button type="button" className="text-button submit-button" id="submit-review" disabled={progress.isOver} onClick={askSubmit}>

@@ -42,9 +42,7 @@ function bootSimulator(): string {
   // Newest runtime first. Unlike ios/, any runtime will do: Expo Go needs no build for the SDK.
   const candidates = iosSimulators(devices);
   const iphones = candidates.filter((d) => d.name.startsWith('iPhone'));
-  const device = wanted
-    ? candidates.find((d) => d.name === wanted)
-    : (iphones.find((d) => d.state === 'Booted') ?? iphones[0]);
+  const device = wanted ? candidates.find((d) => d.name === wanted) : (iphones.find((d) => d.state === 'Booted') ?? iphones[0]);
 
   if (!device) {
     const names = [...new Set(candidates.map((d) => d.name))].join(', ');
@@ -134,8 +132,7 @@ async function installExpoGo(serial: string, adb: (...a: string[]) => string): P
   const entry = data.sdkVersions[sdk];
   if (!entry?.androidClientUrl) throw new Error(`No Expo Go build for SDK ${sdk}`);
 
-  const installed = adb('-s', serial, 'shell', 'dumpsys package host.exp.exponent')
-    .match(/versionName=(\S+)/)?.[1];
+  const installed = adb('-s', serial, 'shell', 'dumpsys package host.exp.exponent').match(/versionName=(\S+)/)?.[1];
   if (installed === entry.androidClientVersion) {
     log(`Expo Go ${installed} already installed`);
     return;

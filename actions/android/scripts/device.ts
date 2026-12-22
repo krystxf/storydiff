@@ -20,9 +20,11 @@ let serial = process.env.ANDROID_SERIAL?.trim() || '';
 if (!serial) {
   const devices = readyDevices(adb('devices'));
   if (devices.length !== 1) {
-    log(devices.length
-      ? `Several Android devices are connected (${devices.join(', ')}): set ANDROID_SERIAL to the one to capture on.`
-      : 'No Android device is connected: start an emulator first.');
+    log(
+      devices.length
+        ? `Several Android devices are connected (${devices.join(', ')}): set ANDROID_SERIAL to the one to capture on.`
+        : 'No Android device is connected: start an emulator first.',
+    );
     process.exit(1);
   }
   serial = devices[0];
@@ -42,5 +44,7 @@ while (shell('getprop', 'sys.boot_completed') !== '1') {
 for (const setting of ANIMATION_SCALES) {
   shell('settings', 'put', 'global', setting, '0');
 }
-log(`Using ${serial} (${shell('getprop', 'ro.product.model')}, Android ${shell('getprop', 'ro.build.version.release')}, API ${shell('getprop', 'ro.build.version.sdk')})`);
+log(
+  `Using ${serial} (${shell('getprop', 'ro.product.model')}, Android ${shell('getprop', 'ro.build.version.release')}, API ${shell('getprop', 'ro.build.version.sdk')})`,
+);
 process.stdout.write(`${serial}\n`);

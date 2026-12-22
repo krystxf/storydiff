@@ -17,7 +17,15 @@
 body {
   background:
     radial-gradient(70vw 60vh at 88% -8%, var(--glow), transparent 70%),
-    radial-gradient(60vw 70vh at 4% 108%, var(--glow-far), transparent 70%),
-    var(--surface-container);
+    radial-gradient(60vw 70vh at 4% 108%, var(--glow-far), transparent 70%), var(--surface-container);
 }
-body::after { content: ""; position: fixed; inset: 0; z-index: var(--grain-layer, 5); pointer-events: none; background: var(--grain); opacity: var(--grain-strength); mix-blend-mode: overlay; }
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: var(--grain-layer, 5);
+  pointer-events: none;
+  background: var(--grain);
+  opacity: var(--grain-strength);
+  mix-blend-mode: overlay;
+}

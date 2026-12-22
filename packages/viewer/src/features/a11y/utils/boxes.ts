@@ -17,4 +17,7 @@ export const getBoxes = (nodes: readonly A11yNode[], scale: number): Box[] =>
 
 /** Every violating element of the story that can be outlined by its rectangle. */
 export const getItemBoxes = (item: Item | null, scale: number): Box[] =>
-  getBoxes((item?.a11y?.violations ?? []).flatMap((rule) => rule.nodes), scale);
+  getBoxes(
+    (item?.a11y?.violations ?? []).flatMap((rule) => rule.nodes),
+    scale,
+  );

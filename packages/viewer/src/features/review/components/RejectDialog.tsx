@@ -95,7 +95,13 @@ export const RejectDialog = () => {
 
   return (
     <Dialog open={!!item} onOpenChange={handleOpenChange}>
-      <Dialog.Content className="palette reject-dialog" id="reject-dialog" aria-labelledby="reject-title" aria-describedby="reject-story-name" onOpenAutoFocus={handleOpen}>
+      <Dialog.Content
+        className="palette reject-dialog"
+        id="reject-dialog"
+        aria-labelledby="reject-title"
+        aria-describedby="reject-story-name"
+        onOpenAutoFocus={handleOpen}
+      >
         {item ? <RejectForm key={item.key} item={item} reason={reason} /> : null}
       </Dialog.Content>
     </Dialog>

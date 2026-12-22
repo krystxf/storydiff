@@ -33,17 +33,49 @@ export const getNextStop = (fit: Fit, { zoom, direction }: { zoom: number; direc
 };
 
 /** Where a story of `size` (already zoomed) sits along an axis of `room`, asked to be at `at`. */
-export const clampAxis = ({ at, size, room, pad }: { at: number; size: number; room: number; pad: number }): { at: number; isPannable: boolean } =>
-  size + pad * 2 <= room + 0.5 ? { at: (room - size) / 2, isPannable: false } : { at: Math.min(Math.max(at, room - size - pad), pad), isPannable: true };
+export const clampAxis = ({
+  at,
+  size,
+  room,
+  pad,
+}: {
+  at: number;
+  size: number;
+  room: number;
+  pad: number;
+}): { at: number; isPannable: boolean } =>
+  size + pad * 2 <= room + 0.5
+    ? { at: (room - size) / 2, isPannable: false }
+    : { at: Math.min(Math.max(at, room - size - pad), pad), isPannable: true };
 
 /** The position that keeps the point `around` of the pane where it is while the zoom goes from `from` to `to`. */
-export const zoomAround = ({ at, from, to, around }: { at: { x: number; y: number }; from: number; to: number; around: { x: number; y: number } }): { x: number; y: number } => ({
+export const zoomAround = ({
+  at,
+  from,
+  to,
+  around,
+}: {
+  at: { x: number; y: number };
+  from: number;
+  to: number;
+  around: { x: number; y: number };
+}): { x: number; y: number } => ({
   x: around.x - ((around.x - at.x) * to) / from,
   y: around.y - ((around.y - at.y) * to) / from,
 });
 
 /** How far the story can move along an axis of a pane: its size and both margins, less the room. */
-export const getScrollGeometry = ({ room, canvasSize, zoom, pad }: { room: number; canvasSize: number; zoom: number; pad: number }): ScrollGeometry => {
+export const getScrollGeometry = ({
+  room,
+  canvasSize,
+  zoom,
+  pad,
+}: {
+  room: number;
+  canvasSize: number;
+  zoom: number;
+  pad: number;
+}): ScrollGeometry => {
   const size = canvasSize * zoom;
   return { pad, room, size, range: size + pad * 2 - room };
 };

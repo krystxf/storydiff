@@ -35,10 +35,14 @@ export function detectPlatform(dir: string, configPath = '.rnstorybook'): Detect
   const reactNative = isDir(path.join(dir, configPath)) || '@storybook/react-native' in deps;
   const web =
     isDir(path.join(dir, '.storybook')) ||
-    Object.keys(deps).some((name) => name.startsWith('@storybook/') && !name.includes('react-native') && !name.startsWith('@storybook/addon-'));
+    Object.keys(deps).some(
+      (name) => name.startsWith('@storybook/') && !name.includes('react-native') && !name.startsWith('@storybook/addon-'),
+    );
   if (reactNative && web) {
     return {
-      platform: 'web', web, reactNative,
+      platform: 'web',
+      web,
+      reactNative,
       note: 'This project has a web Storybook and a React Native one: comparing the web one. Pass --platform react-native for the iOS simulator.',
     };
   }

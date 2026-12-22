@@ -9,8 +9,14 @@ import { runScript, tempDir, writeScenario } from './helpers.ts';
 
 const ios = FLAVORS.ios;
 const m = markers(ios);
-const comment = (body: string, extra: Partial<GhComment> = {}): GhComment =>
-  ({ id: 1, body, html_url: '', author_association: 'MEMBER', user: { type: 'User', login: 'dev' }, ...extra });
+const comment = (body: string, extra: Partial<GhComment> = {}): GhComment => ({
+  id: 1,
+  body,
+  html_url: '',
+  author_association: 'MEMBER',
+  user: { type: 'User', login: 'dev' },
+  ...extra,
+});
 
 test('norm: › and > and case and spacing all match', () => {
   assert.equal(norm('UI/Button › Default'), norm('ui/button>default'));
@@ -25,18 +31,21 @@ test('markers: per flavor', () => {
 });
 
 test('parseApprovals: who may approve, and what is not an approval', () => {
-  const approvals = parseApprovals([
-    comment('approve changes UI/Button\nApprove change UI/Card › Default  \r\n  nothing here'),
-    comment('approve changes UI/Owner', { author_association: 'OWNER' }),
-    comment('approve changes UI/Collab', { author_association: 'COLLABORATOR' }),
-    comment('approve changes UI/Outsider', { author_association: 'CONTRIBUTOR' }),
-    comment('approve changes UI/Bot', { user: { type: 'Bot', login: 'x' } }),
-    comment('approve changes UI/Bot2', { user: { type: 'User', login: 'renovate[bot]' } }),
-    comment(`${m.marker}\napprove changes UI/Self`),
-    comment(`${m.partMarker(2)}\napprove changes UI/SelfPart`),
-    comment('To approve:\n```\napprove changes UI/Fenced\n```\napprove changes UI/AfterFence'),
-    comment('please approve changes UI/Inline'),
-  ], m);
+  const approvals = parseApprovals(
+    [
+      comment('approve changes UI/Button\nApprove change UI/Card › Default  \r\n  nothing here'),
+      comment('approve changes UI/Owner', { author_association: 'OWNER' }),
+      comment('approve changes UI/Collab', { author_association: 'COLLABORATOR' }),
+      comment('approve changes UI/Outsider', { author_association: 'CONTRIBUTOR' }),
+      comment('approve changes UI/Bot', { user: { type: 'Bot', login: 'x' } }),
+      comment('approve changes UI/Bot2', { user: { type: 'User', login: 'renovate[bot]' } }),
+      comment(`${m.marker}\napprove changes UI/Self`),
+      comment(`${m.partMarker(2)}\napprove changes UI/SelfPart`),
+      comment('To approve:\n```\napprove changes UI/Fenced\n```\napprove changes UI/AfterFence'),
+      comment('please approve changes UI/Inline'),
+    ],
+    m,
+  );
   assert.deepEqual([...approvals].sort(), ['ui/afterfence', 'ui/button', 'ui/card›default', 'ui/collab', 'ui/owner']);
 });
 
@@ -50,9 +59,15 @@ test('paginate: blocks are never split; parts carry markers and navigation', () 
 });
 
 const item = (over: Partial<ReportItem>): ReportItem => ({
-  id: 'ui-button--primary', title: 'UI/Button', name: 'Primary', platform: 'ios', theme: 'light',
-  key: 'ios__ui-button--primary__light', status: 'changed',
-  images: { before: 'b.png', after: 'a.png', diff: 'd.png' }, ...over,
+  id: 'ui-button--primary',
+  title: 'UI/Button',
+  name: 'Primary',
+  platform: 'ios',
+  theme: 'light',
+  key: 'ios__ui-button--primary__light',
+  status: 'changed',
+  images: { before: 'b.png', after: 'a.png', diff: 'd.png' },
+  ...over,
 });
 const reportOf = (items: ReportItem[]): Report => {
   const totals = { changed: 0, added: 0, removed: 0, unchanged: 0 };
@@ -63,7 +78,11 @@ const render = (report: Report, approved: string[] = [], flavor = ios) =>
   renderComment(report, flavor, { approved: new Set(approved.map(norm)), headSha: 'abcdef1234', imgUrl: (f) => `https://x/${f}` });
 
 test('renderComment: changes block until approved, per component or per story', () => {
-  const report = reportOf([item({}), item({ theme: 'dark', key: 'k2' }), item({ id: 'card', title: 'UI/Card', name: 'Default', key: 'k3' })]);
+  const report = reportOf([
+    item({}),
+    item({ theme: 'dark', key: 'k2' }),
+    item({ id: 'card', title: 'UI/Card', name: 'Default', key: 'k3' }),
+  ]);
   let r = render(report);
   assert.equal(r.blocking, true);
   assert.equal(r.description, '3 visual change(s) need approval');
@@ -82,7 +101,9 @@ test('renderComment: changes block until approved, per component or per story', 
 });
 
 test('renderComment: added and removed never block; empty and unchanged reports', () => {
-  let r = render(reportOf([item({ status: 'added', images: { after: 'a.png' } }), item({ status: 'removed', images: { before: 'b.png' } })]));
+  let r = render(
+    reportOf([item({ status: 'added', images: { after: 'a.png' } }), item({ status: 'removed', images: { before: 'b.png' } })]),
+  );
   assert.equal(r.blocking, false);
   assert.equal(r.description, 'No changes needing approval');
   assert.match(r.bodies[0], /width="300"/);
@@ -119,12 +140,23 @@ test('renderComment: a long report continues in more comments', () => {
 });
 
 test('evaluate.ts: DRY_RUN prints the comment and the status, APPROVALS approves', () => {
-  for (const [flavor, platforms] of [['ios', ['ios']], ['android', ['android']], ['react-native', ['ios', 'android']]] as const) {
+  for (const [flavor, platforms] of [
+    ['ios', ['ios']],
+    ['android', ['android']],
+    ['react-native', ['ios', 'android']],
+  ] as const) {
     const dir = tempDir();
     writeScenario(path.join(dir, 'captures'), platforms);
     const id = FLAVORS[flavor].id;
     assert.equal(runScript('diff.ts', ['--captures', 'captures', '--out', `.${id}/out`], { STORYDIFF_FLAVOR: flavor }, dir).code, 0);
-    const env = { STORYDIFF_FLAVOR: flavor, DRY_RUN: '1', GITHUB_TOKEN: 'x', GITHUB_REPOSITORY: 'o/r', PR_NUMBER: '1', HEAD_SHA: '0123456789' };
+    const env = {
+      STORYDIFF_FLAVOR: flavor,
+      DRY_RUN: '1',
+      GITHUB_TOKEN: 'x',
+      GITHUB_REPOSITORY: 'o/r',
+      PR_NUMBER: '1',
+      HEAD_SHA: '0123456789',
+    };
 
     const blocked = runScript('evaluate.ts', [], env, dir);
     assert.equal(blocked.code, 0, blocked.stderr);
@@ -147,10 +179,21 @@ test('evaluate.ts: runs without installed packages (the approval path)', () => {
   fs.mkdirSync(path.join(dir, '.storydiff-ios', 'out'), { recursive: true });
   fs.writeFileSync(path.join(dir, '.storydiff-ios', 'out', 'report.json'), JSON.stringify(reportOf([])));
   const { spawnSync } = process.getBuiltinModule('node:child_process');
-  const env = { PATH: process.env.PATH ?? '', STORYDIFF_FLAVOR: 'ios', DRY_RUN: '1', GITHUB_TOKEN: 'x', GITHUB_REPOSITORY: 'o/r', PR_NUMBER: '1' };
+  const env = {
+    PATH: process.env.PATH ?? '',
+    STORYDIFF_FLAVOR: 'ios',
+    DRY_RUN: '1',
+    GITHUB_TOKEN: 'x',
+    GITHUB_REPOSITORY: 'o/r',
+    PR_NUMBER: '1',
+  };
   for (const script of ['evaluate.ts', 'status.ts']) {
     const args = script === 'status.ts' ? ['pending', 'x'] : [];
-    const res = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(scripts, script), ...args], { cwd: dir, env, encoding: 'utf8' });
+    const res = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(scripts, script), ...args], {
+      cwd: dir,
+      env,
+      encoding: 'utf8',
+    });
     assert.equal(res.status, 0, `${script}: ${res.stderr}`);
   }
 });
@@ -158,14 +201,32 @@ test('evaluate.ts: runs without installed packages (the approval path)', () => {
 test('renderComment: React Native accessibility issues are listed, and never block', () => {
   const rn = FLAVORS['react-native'];
   const rule = (id: string, targets: string[]) => ({
-    id, impact: 'serious', help: 'Text must have a contrast ratio of at least 4.5:1 <WCAG>', helpUrl: 'https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html',
-    nodes: targets.map((t) => ({ target: [t], html: '', failureSummary: 'Contrast 2.84:1 | `x`', rect: { x: 0, y: 0, width: 1, height: 1 } })),
+    id,
+    impact: 'serious',
+    help: 'Text must have a contrast ratio of at least 4.5:1 <WCAG>',
+    helpUrl: 'https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html',
+    nodes: targets.map((t) => ({
+      target: [t],
+      html: '',
+      failureSummary: 'Contrast 2.84:1 | `x`',
+      rect: { x: 0, y: 0, width: 1, height: 1 },
+    })),
   });
-  const a11y = (newIds: string[], ...rules: ReturnType<typeof rule>[]) =>
-    ({ violations: rules, incomplete: [], newViolations: newIds, newNodes: newIds.length ? 1 : 0 });
+  const a11y = (newIds: string[], ...rules: ReturnType<typeof rule>[]) => ({
+    violations: rules,
+    incomplete: [],
+    newViolations: newIds,
+    newNodes: newIds.length ? 1 : 0,
+  });
   const items = [
     item({ status: 'unchanged', images: undefined, a11y: a11y([], rule('native-target-size', ['Story > RCTView#close'])) }),
-    item({ key: 'k2', title: 'UI/Link', status: 'unchanged', images: undefined, a11y: a11y(['native-text-contrast'], rule('native-text-contrast', ['Story > RCTText "Saved"'])) }),
+    item({
+      key: 'k2',
+      title: 'UI/Link',
+      status: 'unchanged',
+      images: undefined,
+      a11y: a11y(['native-text-contrast'], rule('native-text-contrast', ['Story > RCTText "Saved"'])),
+    }),
     item({ key: 'k3', title: 'UI/Card', status: 'unchanged', images: undefined, a11y: a11y([]) }),
   ];
   const report = { ...reportOf(items), a11yTotals: { stories: 2, violations: 2, new: 1 } };
@@ -173,12 +234,18 @@ test('renderComment: React Native accessibility issues are listed, and never blo
   assert.equal(r.blocking, false);
   assert.equal(r.description, 'No visual changes');
   const body = r.bodies[0];
-  assert.match(body, /✅ \*\*No visual changes\*\* across 3 screenshots on iOS · `abcdef1`\n\n♿ \*\*2\*\* accessibility issues in \*\*2\*\* screenshots \(1 new\) — listed below\n/);
+  assert.match(
+    body,
+    /✅ \*\*No visual changes\*\* across 3 screenshots on iOS · `abcdef1`\n\n♿ \*\*2\*\* accessibility issues in \*\*2\*\* screenshots \(1 new\) — listed below\n/,
+  );
   assert.match(body, /### ♿ Accessibility <sub>\(won't block\)<\/sub>/);
   // The one with a new issue first, open; the old one closed.
   assert.ok(body.indexOf('UI/Link') < body.indexOf('UI/Button'));
   assert.match(body, /<details open>\n<summary><b>UI\/Link › Primary · <i>iOS · light<\/i><\/b> — 1 issue, 1 new<\/summary>/);
-  assert.match(body, /- \*\*New\*\* · serious · \[Text must have a contrast ratio of at least 4\.5:1 &lt;WCAG&gt;\]\(https:\/\/www\.w3\.org\/WAI\/WCAG22\/Understanding\/contrast-minimum\.html\) \(`native-text-contrast`\)\n  - `Story > RCTText "Saved"`: Contrast 2\.84:1 ' 'x'\n/);
+  assert.match(
+    body,
+    /- \*\*New\*\* · serious · \[Text must have a contrast ratio of at least 4\.5:1 &lt;WCAG&gt;\]\(https:\/\/www\.w3\.org\/WAI\/WCAG22\/Understanding\/contrast-minimum\.html\) \(`native-text-contrast`\)\n  - `Story > RCTText "Saved"`: Contrast 2\.84:1 ' 'x'\n/,
+  );
   assert.match(body, /<details>\n<summary><b>UI\/Button › Primary · <i>iOS · light<\/i><\/b> — 1 issue<\/summary>\n\n- serious/);
   assert.doesNotMatch(body, /UI\/Card/, 'nothing found: not listed');
   // Without results (iOS, Android, or an app without the probe) there is no line at all.

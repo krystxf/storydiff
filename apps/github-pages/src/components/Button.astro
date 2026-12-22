@@ -15,5 +15,7 @@ const { href, tone = 'primary' } = Astro.props;
     'hover:rounded-[18px] active:rounded-[10px]',
     tone === 'primary' ? 'bg-primary text-on-primary' : 'bg-secondary-container text-on-secondary-container',
   ]}
-  href={href}><slot /></a
+  href={href}
 >
+  <slot />
+</a>

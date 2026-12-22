@@ -26,7 +26,9 @@ const { title, description, type = 'website', schema } = Astro.props;
   <body class="bg-fixed px-4 text-body text-on-surface antialiased max-sm:text-body-narrow [--grain-layer:10]">
     <div class="mx-auto max-w-page">
       <SiteHeader />
-      <main><slot /></main>
+      <main>
+        <slot />
+      </main>
       <SiteFooter />
     </div>
   </body>

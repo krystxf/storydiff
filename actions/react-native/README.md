@@ -100,11 +100,11 @@ An approval covers both platforms and both themes. Deleting the comment, or edit
 
 ## Modes
 
-| Mode | Runs on | What it does |
-| --- | --- | --- |
-| `capture` + `platform: ios` | macOS runner | Boots an iOS simulator and captures every story for the PR head and its base. Uploads the screenshots as an artifact. |
-| `capture` + `platform: android` | Linux runner (KVM) | The same on an Android emulator ([android-emulator-runner](https://github.com/ReactiveCircus/android-emulator-runner)). |
-| `report` | any | Diffs each platform against its own base, posts the comment and sets the `storydiff-rn` status. On `approve changes …` comments it only re-checks approvals. |
+| Mode                            | Runs on            | What it does                                                                                                                                                 |
+| ------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `capture` + `platform: ios`     | macOS runner       | Boots an iOS simulator and captures every story for the PR head and its base. Uploads the screenshots as an artifact.                                        |
+| `capture` + `platform: android` | Linux runner (KVM) | The same on an Android emulator ([android-emulator-runner](https://github.com/ReactiveCircus/android-emulator-runner)).                                      |
+| `report`                        | any                | Diffs each platform against its own base, posts the comment and sets the `storydiff-rn` status. On `approve changes …` comments it only re-checks approvals. |
 
 ## How screenshots are taken
 
@@ -123,25 +123,25 @@ An approval covers both platforms and both themes. Deleting the comment, or edit
 
 ## Inputs
 
-| Input | Default | Description |
-| --- | --- | --- |
-| `mode` | required | `capture` or `report`. |
-| `platform` | | `capture`: `ios` or `android`. |
-| `working-directory` | `.` | `capture`: the Expo app's folder, relative to the repository root (for monorepos). |
-| `start-command` | `npx expo start --<platform> --localhost --no-dev --minify` | `capture`: starts Metro in `working-directory` and opens the app on the device. |
-| `config-path` | `.rnstorybook` | `capture`: Storybook config folder, relative to `working-directory`. A commit without it records no stories. |
-| `ios-device` | first iPhone on the newest runtime | `capture`: simulator name, e.g. `iPhone 16`. |
-| `android-api-level` | `34` | `capture`: emulator API level. |
-| `android-profile` | `pixel_7` | `capture`: emulator hardware profile. |
-| `themes` | `light,dark` | `capture`: device appearances to capture. |
-| `ws-port` | `7007` | `capture`: Storybook channel server port. |
-| `ready-timeout` | `600` | `capture`: seconds to wait for Metro and the app (includes installing Expo Go). |
-| `ignore-story-names` | `All Variants` | `capture`: comma-separated story-name substrings to skip. |
-| `a11y` | `true` | `capture`: check every story for accessibility and list the issues in the comment (see [Accessibility](#accessibility)). Needs the decorator in the app. Never fails the check. Set `false` to turn off. |
-| `min-diff-pixels` | `20` | `report`: ignore smaller diffs. |
-| `pixelmatch-threshold` | `0.03` | `report`: per-pixel color tolerance (0–1, lower is stricter). Base and head come from the same device, so unchanged stories match exactly; storydiff's 0.1 would miss subtle color-token changes. |
-| `attachment-token` | | `report`: user PAT or OAuth token with push access, for image uploads. |
-| `github-token` | `${{ github.token }}` | Comments, statuses, artifacts. |
+| Input                  | Default                                                     | Description                                                                                                                                                                                              |
+| ---------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mode`                 | required                                                    | `capture` or `report`.                                                                                                                                                                                   |
+| `platform`             |                                                             | `capture`: `ios` or `android`.                                                                                                                                                                           |
+| `working-directory`    | `.`                                                         | `capture`: the Expo app's folder, relative to the repository root (for monorepos).                                                                                                                       |
+| `start-command`        | `npx expo start --<platform> --localhost --no-dev --minify` | `capture`: starts Metro in `working-directory` and opens the app on the device.                                                                                                                          |
+| `config-path`          | `.rnstorybook`                                              | `capture`: Storybook config folder, relative to `working-directory`. A commit without it records no stories.                                                                                             |
+| `ios-device`           | first iPhone on the newest runtime                          | `capture`: simulator name, e.g. `iPhone 16`.                                                                                                                                                             |
+| `android-api-level`    | `34`                                                        | `capture`: emulator API level.                                                                                                                                                                           |
+| `android-profile`      | `pixel_7`                                                   | `capture`: emulator hardware profile.                                                                                                                                                                    |
+| `themes`               | `light,dark`                                                | `capture`: device appearances to capture.                                                                                                                                                                |
+| `ws-port`              | `7007`                                                      | `capture`: Storybook channel server port.                                                                                                                                                                |
+| `ready-timeout`        | `600`                                                       | `capture`: seconds to wait for Metro and the app (includes installing Expo Go).                                                                                                                          |
+| `ignore-story-names`   | `All Variants`                                              | `capture`: comma-separated story-name substrings to skip.                                                                                                                                                |
+| `a11y`                 | `true`                                                      | `capture`: check every story for accessibility and list the issues in the comment (see [Accessibility](#accessibility)). Needs the decorator in the app. Never fails the check. Set `false` to turn off. |
+| `min-diff-pixels`      | `20`                                                        | `report`: ignore smaller diffs.                                                                                                                                                                          |
+| `pixelmatch-threshold` | `0.03`                                                      | `report`: per-pixel color tolerance (0–1, lower is stricter). Base and head come from the same device, so unchanged stories match exactly; storydiff's 0.1 would miss subtle color-token changes.        |
+| `attachment-token`     |                                                             | `report`: user PAT or OAuth token with push access, for image uploads.                                                                                                                                   |
+| `github-token`         | `${{ github.token }}`                                       | Comments, statuses, artifacts.                                                                                                                                                                           |
 
 ## Accessibility
 

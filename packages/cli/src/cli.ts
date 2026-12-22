@@ -16,9 +16,32 @@ import { safe, type ManifestEntry, type Report } from './lib.ts';
 import { choosePlatform, type Detected } from './native/platform.ts';
 import { captureNative, nativeA11yNote, nativeOptions, NATIVE_THRESHOLD, type NativeOptions } from './native/run.ts';
 import { loadSimulators } from './native/shared.ts';
-import { deviceScale, listDevices, nativeCacheName, prepareDevice, resolveDevice, simulatorProblem, type Device, type Prepared } from './native/simulator.ts';
+import {
+  deviceScale,
+  listDevices,
+  nativeCacheName,
+  prepareDevice,
+  resolveDevice,
+  simulatorProblem,
+  type Device,
+  type Prepared,
+} from './native/simulator.ts';
 import { ensureExpoGo } from './native/expo-go.ts';
-import { approvalsPath, closingLine, decideStories, focusTerminal, formatResult, groupStories, readApprovals, resetRejections, startReview, startStatic, summary, type ReviewItem, type ReviewResult } from './review.ts';
+import {
+  approvalsPath,
+  closingLine,
+  decideStories,
+  focusTerminal,
+  formatResult,
+  groupStories,
+  readApprovals,
+  resetRejections,
+  startReview,
+  startStatic,
+  summary,
+  type ReviewItem,
+  type ReviewResult,
+} from './review.ts';
 
 const HELP = `storydiff — local visual diff of your Storybook against a base commit
 
@@ -103,8 +126,7 @@ for (const name of ['port', 'timeout']) {
 // With --json stdout holds only the result: progress and messages move to stderr.
 if (args.json) console.log = console.error;
 const childStdio: 'inherit' | ['inherit', number, number] = args.json ? ['inherit', 2, 2] : 'inherit';
-const opt = (name: string, fallback: string): string =>
-  typeof args[name] === 'string' ? (args[name] as string) : fallback;
+const opt = (name: string, fallback: string): string => (typeof args[name] === 'string' ? (args[name] as string) : fallback);
 
 // A git hook runs with GIT_INDEX_FILE (and sometimes GIT_DIR) pointing at the commit being made:
 // the temporary base worktree must not touch that index, so git finds the repository from cwd again.
@@ -115,7 +137,11 @@ let detected: Detected;
 let native: NativeOptions;
 try {
   native = nativeOptions(args);
-  detected = choosePlatform(typeof args.platform === 'string' ? args.platform : args.platform === undefined ? undefined : '', process.cwd(), native.configPath);
+  detected = choosePlatform(
+    typeof args.platform === 'string' ? args.platform : args.platform === undefined ? undefined : '',
+    process.cwd(),
+    native.configPath,
+  );
 } catch (e) {
   console.error(`storydiff: ${(e as Error).message} See storydiff --help.`);
   process.exit(1);
@@ -225,7 +251,10 @@ if (wanted) {
 } else {
   const candidates = [
     git(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']),
-    'origin/main', 'origin/master', 'main', 'master',
+    'origin/main',
+    'origin/master',
+    'main',
+    'master',
   ].filter((r): r is string => !!r && commit(r) !== null);
   baseLabel = candidates[0] ?? fail('Cannot find the default branch. Pass it: storydiff <branch>');
 }
@@ -350,10 +379,19 @@ if (platform === 'web') {
 
   const captureSide = async (dir: string, out: string, what: string): Promise<ManifestEntry[]> => {
     const ok = await captureNative({
-      appDir: dir, out, udid: picked.udid, scale: device!.scale, themes, options: native, env, a11y: !args['no-a11y'],
+      appDir: dir,
+      out,
+      udid: picked.udid,
+      scale: device!.scale,
+      themes,
+      options: native,
+      env,
+      a11y: !args['no-a11y'],
       // The capture process must not get the terminal's Ctrl+C itself: it is stopped from here.
       stdio: ['ignore', args.json ? 2 : 'inherit', args.json ? 2 : 'inherit'],
-      onChild: (c) => { child = c; },
+      onChild: (c) => {
+        child = c;
+      },
       cleanups,
     });
     const manifest = path.join(out, 'manifest.json');
@@ -389,7 +427,9 @@ if (platform === 'web') {
         const tmp = `${baseDir}.partial`; // a capture that was interrupted must not look like a cache
         const base = await captureSide(treeCwd, tmp, shortBase);
         if (!base.length && fs.existsSync(path.join(treeCwd, native.configPath))) {
-          console.warn(`! ${shortBase} listed no stories: every story will show as added. If its dependencies differ, pass --base-install "<install command>".`);
+          console.warn(
+            `! ${shortBase} listed no stories: every story will show as added. If its dependencies differ, pass --base-install "<install command>".`,
+          );
         }
         fs.rmSync(baseDir, { recursive: true, force: true });
         fs.renameSync(tmp, baseDir);
@@ -413,7 +453,8 @@ const captureInfo = {
   ...(device && { device: { name: device.name, os: device.os, udid: device.udid, scale: device.scale } }),
   ...(a11yNote && { a11yNote }),
 };
-if (!script('diff', ['--base', baseDir, '--head', headDir, '--out', outDir], { STORYDIFF_CAPTURE: JSON.stringify(captureInfo) })) fail('Diffing failed.');
+if (!script('diff', ['--base', baseDir, '--head', headDir, '--out', outDir], { STORYDIFF_CAPTURE: JSON.stringify(captureInfo) }))
+  fail('Diffing failed.');
 const reportJson = path.join(outDir, 'report.json');
 const reportHtml = path.join(outDir, 'storydiff-report.html');
 const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']) ?? 'HEAD';
@@ -425,9 +466,13 @@ const liveHead = args.review && platform === 'web' ? await startStatic(path.reso
 const liveBase = liveHead && fs.existsSync(baseBuild) ? await startStatic(baseBuild).catch(() => null) : null;
 const built = script('html-report', ['--report', reportJson, '--out', reportHtml], {
   ...(args.review ? { STORYDIFF_REVIEW_TOKEN: reviewToken } : {}),
-  ...(liveHead ? { STORYDIFF_LIVE_HEAD: `http://127.0.0.1:${liveHead.port}`, STORYDIFF_LIVE_BASE: liveBase ? `http://127.0.0.1:${liveBase.port}` : '' } : {}),
+  ...(liveHead
+    ? { STORYDIFF_LIVE_HEAD: `http://127.0.0.1:${liveHead.port}`, STORYDIFF_LIVE_BASE: liveBase ? `http://127.0.0.1:${liveBase.port}` : '' }
+    : {}),
   STORYDIFF_LABEL: `working tree (${branch}) vs ${baseLabel} @ ${shortBase}${device ? ` · ${device.name}, ${device.os}` : ''}`,
-  GITHUB_REPOSITORY: '', PR_NUMBER: '', HEAD_SHA: '',
+  GITHUB_REPOSITORY: '',
+  PR_NUMBER: '',
+  HEAD_SHA: '',
 });
 if (!built) fail('Writing the HTML report failed.');
 
@@ -441,7 +486,11 @@ type ReviewOutcome = {
   rejected: { key: string; title: string; name: string; theme: string; reason: string }[];
   notReviewed: string[];
   // Per story, which is what the reviewer decides: Storybook ids, and a rejection with its themes.
-  stories: { approved: string[]; rejected: { id: string; title: string; name: string; themes: string[]; reason: string }[]; notReviewed: string[] };
+  stories: {
+    approved: string[];
+    rejected: { id: string; title: string; name: string; themes: string[]; reason: string }[];
+    notReviewed: string[];
+  };
   storyCounts: { total: number; approved: number; rejected: number; notReviewed: number };
 };
 /** The JSON's review part for a review result. */
@@ -474,7 +523,13 @@ function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING
     const changes = reportData.items
       .filter((i) => i.status !== 'unchanged')
       .map((i) => ({
-        key: i.key, title: i.title, name: i.name, theme: i.theme, status: i.status, diffPixels: i.diffPixels, ratio: i.ratio,
+        key: i.key,
+        title: i.title,
+        name: i.name,
+        theme: i.theme,
+        status: i.status,
+        diffPixels: i.diffPixels,
+        ratio: i.ratio,
         images: { before: abs(i.images?.before), after: abs(i.images?.after), diff: abs(i.images?.diff) },
       }));
     const target = (t: (string | string[])[]): string => t.map((x) => (Array.isArray(x) ? x.join(' ') : x)).join(' >> ');
@@ -482,14 +537,28 @@ function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING
       ...reportData.a11yTotals,
       issues: reportData.items.flatMap((i) =>
         (i.a11y?.violations ?? []).map((r) => ({
-          key: i.key, title: i.title, name: i.name, theme: i.theme, rule: r.id, impact: r.impact, help: r.help, helpUrl: r.helpUrl,
-          isNew: i.a11y!.newViolations.includes(r.id), targets: r.nodes.map((n) => target(n.target)),
+          key: i.key,
+          title: i.title,
+          name: i.name,
+          theme: i.theme,
+          rule: r.id,
+          impact: r.impact,
+          help: r.help,
+          helpUrl: r.helpUrl,
+          isNew: i.a11y!.newViolations.includes(r.id),
+          targets: r.nodes.map((n) => target(n.target)),
         })),
       ),
     };
     const json = {
-      version: 1, platform, ...(captureInfo.device && { device: captureInfo.device }),
-      base: `${baseLabel}@${baseSha}`, report: reportHtml, reportJson, totals, changes,
+      version: 1,
+      platform,
+      ...(captureInfo.device && { device: captureInfo.device }),
+      base: `${baseLabel}@${baseSha}`,
+      report: reportHtml,
+      reportJson,
+      totals,
+      changes,
       ...(a11y ? { a11y } : {}),
       // Never "0 issues" for a run that checked nothing.
       ...(platform !== 'web' && !a11y ? { accessibility: { checked: false, reason: a11yNote ?? 'No story could be checked.' } } : {}),
@@ -504,10 +573,14 @@ console.log(`\n${totals.changed} changed · ${totals.added} added · ${totals.re
 
 function openInBrowser(target: string): void {
   const [cmd, cmdArgs] =
-    process.platform === 'darwin' ? ['open', [target]]
-    : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', target]]
-    : ['xdg-open', [target]];
-  spawn(cmd as string, cmdArgs as string[], { stdio: 'ignore', detached: true }).on('error', () => {}).unref();
+    process.platform === 'darwin'
+      ? ['open', [target]]
+      : process.platform === 'win32'
+        ? ['cmd', ['/c', 'start', '', target]]
+        : ['xdg-open', [target]];
+  spawn(cmd as string, cmdArgs as string[], { stdio: 'ignore', detached: true })
+    .on('error', () => {})
+    .unref();
 }
 
 if (args.review) {
@@ -525,7 +598,16 @@ if (args.review) {
   const savedNow = (): ReviewResult => {
     const saved = readApprovals(file);
     const approved = items.filter((i) => i.look in saved);
-    return { approved, rejected: [], undecided: items.filter((i) => !(i.look in saved)), stories: decideStories(items, (i) => i.look in saved, () => undefined) };
+    return {
+      approved,
+      rejected: [],
+      undecided: items.filter((i) => !(i.look in saved)),
+      stories: decideStories(
+        items,
+        (i) => i.look in saved,
+        () => undefined,
+      ),
+    };
   };
   if (savedNow().undecided.length === 0) {
     resetRejections(file);
@@ -533,8 +615,8 @@ if (args.review) {
     finish(0, outcome('approved', savedNow()));
   }
   const wantedPort = typeof args.port === 'string' ? Number(args.port) : 0;
-  const review = await startReview({ html: fs.readFileSync(reportHtml, 'utf8'), items, token: reviewToken, file, port: wantedPort }).catch((e: Error) =>
-    fail(`Cannot start the review server: ${e.message}`),
+  const review = await startReview({ html: fs.readFileSync(reportHtml, 'utf8'), items, token: reviewToken, file, port: wantedPort }).catch(
+    (e: Error) => fail(`Cannot start the review server: ${e.message}`),
   );
   const stop = async (message: string, footer = '', submitted = false): Promise<never> => {
     const result = review.result();

@@ -11,7 +11,14 @@ export const StoryHeader = () => {
   const handleToggleList = (): void => setListOpen(!isListOpen);
   return (
     <header className="detail-head">
-      <button type="button" className="icon-button only-narrow" id="show-list" aria-label="Show the story list" aria-expanded={isListOpen} onClick={handleToggleList}>
+      <button
+        type="button"
+        className="icon-button only-narrow"
+        id="show-list"
+        aria-label="Show the story list"
+        aria-expanded={isListOpen}
+        onClick={handleToggleList}
+      >
         <MenuIcon />
       </button>
       <div className="detail-title">

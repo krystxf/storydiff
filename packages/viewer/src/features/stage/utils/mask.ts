@@ -81,7 +81,10 @@ export const paintHighlight = (el: HTMLCanvasElement, { mask, color }: { mask: M
 /** The dim layer: a small canvas with a pixel per cell of a grid of about FOCUS_CELL css px over the whole canvas,
  *  stretched to the canvas (so the browser smooths its edges). A cell with changes, and the eight around it, is
  *  clear; the others are dim. False when nothing changed. */
-export const paintFocus = (el: HTMLCanvasElement, { mask, canvasSize, scale }: { mask: Mask; canvasSize: Size; scale: number }): boolean => {
+export const paintFocus = (
+  el: HTMLCanvasElement,
+  { mask, canvasSize, scale }: { mask: Mask; canvasSize: Size; scale: number },
+): boolean => {
   const gw = Math.max(1, Math.round(canvasSize.w / FOCUS_CELL));
   const gh = Math.max(1, Math.round(canvasSize.h / FOCUS_CELL));
   const [cw, ch] = [canvasSize.w / gw, canvasSize.h / gh];

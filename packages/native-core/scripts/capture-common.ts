@@ -10,7 +10,10 @@ export const THEMES: ReadonlySet<string> = new Set(['light', 'dark']);
 
 /** "light, dark" -> ['light', 'dark'] (default both); throws for anything but light and dark. */
 export function parseThemes(arg: string | undefined): string[] {
-  const themes = (arg || 'light,dark').split(',').map((s) => s.trim()).filter(Boolean);
+  const themes = (arg || 'light,dark')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
   if (!themes.length || themes.some((t) => !THEMES.has(t))) {
     throw new Error(`Unsupported themes "${themes.join(',')}": use light, dark or both.`);
   }
@@ -19,7 +22,7 @@ export function parseThemes(arg: string | undefined): string[] {
 
 /** A trimmed string argument from parseArgs(), or '' when missing or given without a value. */
 export const stringArg = (args: Record<string, string | boolean>, key: string): string =>
-  (typeof args[key] === 'string' ? (args[key] as string).trim() : '');
+  typeof args[key] === 'string' ? (args[key] as string).trim() : '';
 
 /** Delete `names` and every *.png in `dir`, so nothing stale from an earlier run is validated or uploaded. */
 export function clearOutputs(dir: string, names: string[]): void {
@@ -116,7 +119,8 @@ export function checkManifest(c: ManifestCheck, problems: string[] = []): string
       problems.push(`${where} has no ${strings.join(', ')}: ${JSON.stringify(m)}`);
       continue;
     }
-    if (m.platform !== c.platform) problems.push(`${where} (${m.id}) has platform ${JSON.stringify(m.platform)}, expected "${c.platform}".`);
+    if (m.platform !== c.platform)
+      problems.push(`${where} (${m.id}) has platform ${JSON.stringify(m.platform)}, expected "${c.platform}".`);
     const key = `${m.id}__${m.theme}`;
     if (keys.has(key)) problems.push(`${where}: story id ${m.id} appears twice for ${m.theme}. Story names must be unique within a title.`);
     keys.add(key);
@@ -129,7 +133,9 @@ export function checkManifest(c: ManifestCheck, problems: string[] = []): string
 
   if (manifestRead) {
     const captured = manifest.length - failed.length;
-    console.log(`Captured ${captured}/${manifest.length} ${PLATFORM_LABEL[c.platform]} screenshots (themes: ${c.themes.join(', ')}), ${failed.length} failed -> ${c.outDir}`);
+    console.log(
+      `Captured ${captured}/${manifest.length} ${PLATFORM_LABEL[c.platform]} screenshots (themes: ${c.themes.join(', ')}), ${failed.length} failed -> ${c.outDir}`,
+    );
   }
   for (const m of failed) console.error(`  ✗ ${m.title} › ${m.name} [${m.theme}]: ${m.error || 'no error message'}`);
   if (failed.length) problems.push(`${failed.length} stor${failed.length === 1 ? 'y' : 'ies'} failed to render.`);

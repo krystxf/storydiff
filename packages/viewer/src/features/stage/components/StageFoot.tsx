@@ -3,7 +3,15 @@
 import type { ChangeEvent, CSSProperties, KeyboardEvent } from 'react';
 import { Tip } from '../../../components/Tip.tsx';
 import { useViewer } from '../../../hooks/useViewer.ts';
-import { copyApproval, formatApproval, getCurrent, getModel, setOpacity, setShowingBefore, type ViewerState } from '../../../stores/viewer.ts';
+import {
+  copyApproval,
+  formatApproval,
+  getCurrent,
+  getModel,
+  setOpacity,
+  setShowingBefore,
+  type ViewerState,
+} from '../../../stores/viewer.ts';
 
 const MODES_WITH_BEFORE = ['1up', 'swipe', 'overlay'] as const;
 
