@@ -21,8 +21,7 @@ const files = fs
     withFileTypes: true,
   })
   .filter((entry) => !entry.isDirectory())
-  .map((entry) => path.join(entry.parentPath, entry.name))
-  .toSorted();
+  .map((entry) => path.join(entry.parentPath, entry.name));
 if (!files.length) {
   console.error(`No *.test.ts files in ${path.resolve('__tests__')}: nothing was tested.`);
   process.exit(1);
