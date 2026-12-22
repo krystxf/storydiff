@@ -309,10 +309,14 @@ export function reviewSession(tmp: string) {
   let page: Page;
   const text = async (selector: string): Promise<string> => (await page.locator(selector).innerText()).trim();
   // A story's title is the same in both themes, and its list row is one for all of them: the open
-  // capture (story and theme) is the one in the link.
-  const openKey = (): Promise<string> => page.evaluate(() => decodeURIComponent(location.hash.slice(1)).split(':')[0]);
-  const movedFrom = (key: string): Promise<unknown> =>
-    page.waitForFunction((k) => decodeURIComponent(location.hash.slice(1)).split(':')[0] !== k, key);
+  // capture (story and theme) is the current row in the chosen theme. The link follows a moment later.
+  const openKey = async (): Promise<string> => {
+    const story = await page.locator('.row[aria-current="true"]').getAttribute('data-story');
+    return `${story}__${await page.locator('#themes').getAttribute('data-value')}`;
+  };
+  const movedFrom = async (key: string): Promise<void> => {
+    while ((await openKey()) === key) await page.waitForTimeout(20);
+  };
   /** The story title as the CLI prints it: "UI/Button › Primary", where the page shows "UI / Button › Primary". */
   const asPrinted = (title: string): string => title.replace(/ \/ /g, '/');
   const progress = (t: string): Promise<unknown> =>
