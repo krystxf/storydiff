@@ -385,7 +385,7 @@ The repository is an npm workspace run with [Turborepo](https://turborepo.com):
 | `packages/native-core` | The scripts the three native actions share: diff, the PR comment and status, image uploads, the head/base checkout and capture helpers. The actions install it from its own small lockfile at run time, so it is not a workspace member: `npm ci --prefix packages/native-core && npm test --prefix packages/native-core`. |
 | `apps/github-pages` | The website (Astro, Tailwind CSS), published to GitHub Pages. |
 | `packages/cli` | The `storydiff-cli` npm package and the web action's scripts (`src/`), its end-to-end tests (`test/`; `test/react` is a real React Storybook used as a fixture) and the report's live preview (`dev/`). |
-| `packages/ui` | The design shared by the report and the website: color tokens, film grain, shapes (plain CSS and JS). |
+| `packages/ui` | The design shared by the report and the website: color tokens, film grain, shapes (plain CSS and TypeScript). |
 
 ```sh
 npm ci && npx playwright install chromium

@@ -14,8 +14,9 @@
 // one: a stylesheet that sets a custom property, and a font (./font.woff2, next to this file). None of them
 // changes a pixel; the tests check that they load wherever the build is served.
 import fs from 'node:fs';
+import type { FixtureStory } from '../helpers.ts'; // a type only: this file still runs when copied on its own
 
-const stories = JSON.parse(fs.readFileSync('stories.json', 'utf8'));
+const stories = JSON.parse(fs.readFileSync('stories.json', 'utf8')) as FixtureStory[];
 const out = process.argv[2] ?? 'storybook-static';
 fs.mkdirSync(out, { recursive: true });
 

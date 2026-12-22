@@ -6,7 +6,7 @@
 // request, the sample on the site) and serves it with the current src/report/report.html, .css
 // and .js. Saving one of those files reloads the page. Nothing is captured or diffed here.
 import fs from 'node:fs';
-import http from 'node:http';
+import http, { type ServerResponse } from 'node:http';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { reportCss, reportJs } from '../src/ui.ts';
@@ -26,7 +26,7 @@ if (!fs.existsSync(from)) {
 }
 
 /** The JSON between the tags of <script id="report-data">, exactly as the report embeds it. */
-function dataOf(file) {
+function dataOf(file: string): string {
   const html = fs.readFileSync(file, 'utf8');
   const open = html.indexOf('>', html.indexOf('id="report-data"')) + 1;
   const close = html.indexOf('</script>', open);
@@ -36,8 +36,8 @@ function dataOf(file) {
 const data = dataOf(from);
 
 const RELOAD = `<script>new EventSource('/__reload').onmessage = () => location.reload();</script>`;
-const asset = (name) => fs.readFileSync(path.join(templates, name), 'utf8');
-function page() {
+const asset = (name: string): string => fs.readFileSync(path.join(templates, name), 'utf8');
+function page(): string {
   const html = asset('report.html')
     .replace('__TITLE__', () => 'Storydiff report (live preview)')
     .replace('/*__CSS__*/', () => reportCss(asset('report.css')))
@@ -48,8 +48,8 @@ function page() {
   return `${html.slice(0, end)}${RELOAD}${html.slice(end)}`;
 }
 
-const listeners = new Set();
-let timer;
+const listeners = new Set<ServerResponse>();
+let timer: NodeJS.Timeout | undefined;
 fs.watch(templates, () => {
   clearTimeout(timer); // an editor's save is several events
   timer = setTimeout(() => {

@@ -16,7 +16,7 @@ describe('storydiff CLI', () => {
   const app = path.join(repo, 'apps', 'web'); // a package inside the repo, like a monorepo
   const git = gitIn(repo);
   const cli = (...args: string[]): Result =>
-    script('cli.ts', [...args, '--build-command', 'node build.mjs', '--no-open'], app);
+    script('cli.ts', [...args, '--build-command', 'node build.ts', '--no-open'], app);
   const SUMMARY = '5 changed · 2 added · 2 removed · 5 unchanged';
 
   before(() => {

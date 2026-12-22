@@ -30,9 +30,9 @@
     "typecheck": "tsc",
     "test": "node --disable-warning=ExperimentalWarning --test \"test/*.test.ts\"",
     "test:react": "node --disable-warning=ExperimentalWarning --test test/react/storybook.test.ts",
-    "build": "rm -rf dist && tsc -p tsconfig.build.json && cp -R src/report dist/report && mkdir dist/ui && cp ../ui/tokens.css ../ui/grain.css ../ui/wordmark.css ../ui/shapes.js dist/ui/ && chmod +x dist/cli.js",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && cp -R src/report dist/report && mkdir dist/ui && cp ../ui/tokens.css ../ui/grain.css ../ui/wordmark.css dist/ui/ && tsc -p ../ui/tsconfig.json --noEmit false --outDir dist/ui && chmod +x dist/cli.js",
     "prepack": "npm run build",
-    "report:dev": "node dev/report-server.mjs"
+    "report:dev": "node --disable-warning=ExperimentalWarning dev/report-server.ts"
   },
   "dependencies": {
     "@axe-core/playwright": "^4.14.1",

@@ -3,7 +3,7 @@
 // restyled (STORYBOOK_VARIANT=demo).
 //
 //   npm run demo -w @storydiff/github-pages      (needs Chromium: npx playwright install chromium)
-import { spawnSync } from 'node:child_process';
+import { spawnSync, type SpawnSyncOptions } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -14,14 +14,14 @@ const fixture = path.join(cli, 'test', 'react');
 const out = path.join(site, 'public', 'demo');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'storydiff-demo-'));
 
-function run(command, args, options = {}) {
+function run(command: string, args: string[], options: SpawnSyncOptions = {}): void {
   const r = spawnSync(command, args, { stdio: 'inherit', ...options, env: { ...process.env, NODE_OPTIONS: '--disable-warning=ExperimentalWarning', ...options.env } });
   if (r.status !== 0) {
     console.error(`\nThe sample report could not be built: ${command} ${args.join(' ')} failed.`);
     process.exit(1);
   }
 }
-const script = (name, args, env) => run(process.execPath, [path.join(cli, 'src', name), ...args], { env });
+const script = (name: string, args: string[], env?: NodeJS.ProcessEnv): void => run(process.execPath, [path.join(cli, 'src', name), ...args], { env });
 
 try {
   if (!fs.existsSync(path.join(fixture, 'node_modules'))) run('npm', ['ci', '--no-audit', '--no-fund'], { cwd: fixture });

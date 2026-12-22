@@ -1,12 +1,12 @@
 // Draws public/og.png, the picture shown when a link to the site is shared (1200 × 630).
-//   node scripts/og-image.mjs      (needs Chromium: npx playwright install chromium)
+//   node scripts/og-image.ts      (needs Chromium: npx playwright install chromium)
 // Run it again after changing the headline; the result is committed.
 import { chromium } from 'playwright';
 import path from 'node:path';
 import { shapes } from '../src/lib/shapes.ts';
 
 const out = path.join(import.meta.dirname, '..', 'public', 'og.png');
-const blob = (shape, color, size, x, y, turn = 0) =>
+const blob = (shape: string, color: string, size: number, x: number, y: number, turn = 0): string =>
   `<i style="position:absolute;left:${x}px;top:${y}px;width:${size}px;height:${size}px;background:${color};clip-path:${shape};rotate:${turn}deg"></i>`;
 const html = `<!doctype html><meta charset="utf-8"><style>
   html,body{margin:0}

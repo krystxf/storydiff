@@ -10,7 +10,7 @@
     "packages/cli"
   ],
   "scripts": {
-    "typecheck": "npm run typecheck -w storydiff-cli",
+    "typecheck": "npm run typecheck -w storydiff-cli -w @storydiff/ui",
     "test": "npm test -w storydiff-cli",
     "test:react": "npm run test:react -w storydiff-cli",
     "build": "npm run build -w storydiff-cli",

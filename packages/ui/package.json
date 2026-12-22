@@ -9,9 +9,12 @@
     "./grain.css": "./grain.css",
     "./wordmark.css": "./wordmark.css",
     "./tailwind.css": "./tailwind.css",
-    "./shapes.js": {
-      "types": "./shapes.d.ts",
-      "default": "./shapes.js"
-    }
+    "./shapes.ts": "./shapes.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.3"
   }
 }
