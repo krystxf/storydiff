@@ -27,7 +27,9 @@ refuses really is one change, commit with `ATOMIC_OK=1`.
 
 ## Pull requests
 
-Write the body with the `pr` skill in `.agents/skills/pr`.
+One pull request, one purpose. Its title is a conventional commit subject that names that one
+change (`fix(report): …`), with no "and": it becomes the merge commit, and the `Commits`
+workflow checks it. Write the body with the `pr` skill in `.agents/skills/pr`.
 
 ## Releases
 
