@@ -697,7 +697,7 @@ pnpm 10 or later switches by itself to the version that `packageManager` in `pac
 
 ```sh
 pnpm install && (cd packages/cli && pnpm exec playwright install chromium)
-pnpm check          # type check, test and build everything, cached by Turborepo
+pnpm check          # type check, test and build everything; Turborepo caches the builds
 pnpm test           # the viewer's unit tests, then end-to-end: a fixture Storybook through capture, diff, the reports and the CLI
 pnpm test:react     # the same scripts on a real React Storybook (packages/cli/__tests__/react)
 STORYDIFF_RN_APP=<expo app> pnpm --filter storydiff-cli run test:native   # opt-in: the React Native flow on an iOS simulator (macOS)
