@@ -29,3 +29,25 @@ export function makeReviewFolder(work: string): string {
   removeOld(reviews);
   return folder;
 }
+
+/**
+ * Copy a Storybook build, as clones where the disk can make them, which take no time or space. Links in it (or `from`
+ * itself, when it is one) must not lead back to the original, which can be built again: one to a file of the build
+ * leads to the copy of that file. Any other leads where it did, and the servers refuse it as they do in the original.
+ */
+export function copyBuild(from: string, to: string): void {
+  const root = fs.realpathSync(from);
+  fs.cpSync(root, to, {
+    recursive: true,
+    mode: fs.constants.COPYFILE_FICLONE,
+    filter: (source, copy) => {
+      if (!fs.lstatSync(source).isSymbolicLink()) return true;
+      if (!fs.existsSync(source)) return false; // it leads nowhere
+      const target = fs.realpathSync(source);
+      const inBuild = path.relative(root, target);
+      const isInBuild = inBuild !== '..' && !inBuild.startsWith(`..${path.sep}`) && !path.isAbsolute(inBuild);
+      fs.symlinkSync(isInBuild ? path.relative(path.dirname(copy), path.join(to, inBuild)) || '.' : target, copy);
+      return false;
+    },
+  });
+}

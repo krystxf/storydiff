@@ -49,7 +49,7 @@ import {
   type Device,
   type Prepared,
 } from './native/simulator.ts';
-import { makeReviewFolder } from './review-folder.ts';
+import { copyBuild, makeReviewFolder } from './review-folder.ts';
 import {
   approvalsPath,
   checkPort,
@@ -537,9 +537,7 @@ if (platform === 'web') {
   step('Taking screenshots of your working tree');
   if (args.review) {
     requireBuild(path.resolve(staticDir));
-    // A clone where the disk can make one, which takes no time or space. Relative links stay so: the server refuses
-    // those that lead out of the build it serves.
-    fs.cpSync(path.resolve(staticDir), headBuild, { recursive: true, verbatimSymlinks: true, mode: fs.constants.COPYFILE_FICLONE });
+    copyBuild(path.resolve(staticDir), headBuild);
   }
   await capture(headBuild, headDir);
 
@@ -568,7 +566,7 @@ if (platform === 'web') {
       // Into a folder of its own, renamed when complete: an interrupted capture or copy must not look like a cache.
       const partial = `${baseDir}.partial`;
       await capture(path.resolve(treeCwd, staticDir), partial);
-      if (args.review) fs.cpSync(path.resolve(treeCwd, staticDir), path.join(partial, 'storybook'), { recursive: true });
+      if (args.review) copyBuild(path.resolve(treeCwd, staticDir), path.join(partial, 'storybook'));
       fs.rmSync(baseDir, { recursive: true, force: true });
       fs.renameSync(partial, baseDir);
     });

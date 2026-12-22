@@ -91,6 +91,10 @@ describe('a review next to other work in the repository', () => {
   });
 
   it('shows the live stories of the build it took the pictures of, not of a later one', async () => {
+    // The static folder can be a link to where the build really is.
+    const built = path.join(app, 'storybook-static');
+    fs.renameSync(built, path.join(app, 'build-output'));
+    fs.symlinkSync('build-output', built);
     write(withButton('rgb(0, 200, 0)'));
     const cli = await start('--review');
     write(withButton('rgb(200, 0, 200)'));
