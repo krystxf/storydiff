@@ -8,7 +8,7 @@ node_modules/
 .swiftpm/
 xcuserdata/
 DerivedData/
-# npm package build (npm run build in packages/cli)
+# npm package build (pnpm --filter storydiff-cli run build)
 packages/cli/dist/
 
 # Turborepo and the Astro site

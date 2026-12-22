@@ -9,8 +9,8 @@ packages:
 # from packages/cli or packages/native-core, with only that package's production dependencies.
 nodeLinker: isolated
 
-# "@storydiff/ui": "*" links the workspace's packages/ui. storydiff-cli keeps the plain range rather
-# than workspace:*, because npm packs and publishes it, and npm would ship the protocol as it is.
+# "@storydiff/ui": "*" (a dependency of the viewer and of the website) links the workspace's
+# packages/ui.
 linkWorkspacePackages: true
 
 # Versions pnpm installs although they were younger than its minimum release age when locked.

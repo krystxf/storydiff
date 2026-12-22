@@ -21,17 +21,35 @@ const cliCommands = [
 ] as const;
 const description =
   'Storydiff screenshots every story on your branch and on the base, and posts the differences as one comment on the pull request. Runs in GitHub Actions, with no outside service.';
+const home = new URL(`${BASE_PATH}/`, Astro.site).href;
+const repository = 'https://github.com/krystxf/storydiff';
+const license = 'https://opensource.org/license/mit';
+// The application, and its source code with the repository (codeRepository is a property of
+// SoftwareSourceCode, not of SoftwareApplication).
 const schema = {
   '@context': 'https://schema.org',
-  '@type': 'SoftwareApplication',
-  name: 'Storydiff',
-  description,
-  url: new URL(`${BASE_PATH}/`, Astro.site).href,
-  applicationCategory: 'DeveloperApplication',
-  operatingSystem: 'Any',
-  license: 'https://opensource.org/license/mit',
-  codeRepository: 'https://github.com/krystxf/storydiff',
-  offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+  '@graph': [
+    {
+      '@type': 'SoftwareApplication',
+      '@id': `${home}#application`,
+      name: 'Storydiff',
+      description,
+      url: home,
+      applicationCategory: 'DeveloperApplication',
+      operatingSystem: 'Any',
+      license,
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+      sameAs: [repository, 'https://www.npmjs.com/package/storydiff-cli'],
+    },
+    {
+      '@type': 'SoftwareSourceCode',
+      name: 'Storydiff',
+      codeRepository: repository,
+      programmingLanguage: ['TypeScript', 'Swift', 'Kotlin'],
+      license,
+      targetProduct: { '@id': `${home}#application` },
+    },
+  ],
 };
 ---
 
@@ -49,7 +67,10 @@ const schema = {
   </Hero>
 
   <SampleReport src={`${BASE_PATH}/demo/`} title="A sample Storydiff report">
-    <span>This is a real report, made from a small React Storybook. Every run produces one.</span>
+    <span>
+      This is a real report, made from a small React Storybook. The CLI makes one on every run, and so does the action from v3 (on main
+      now).
+    </span>
     <span>
       Press <Kbd>⌘K</Kbd> or <Kbd>Ctrl K</Kbd> inside it for the command menu.
     </span>
@@ -76,8 +97,8 @@ const schema = {
         The action builds Storybook for your branch and for the base branch, and screenshots every story in each theme.
       </StepCard>
       <StepCard number={2} title="One comment shows the changes" badgeShape="fiveSided">
-        Before, after and the difference for each changed story. The comment updates on every push, and the full report is attached to the
-        run.
+        Before, after and the difference for each changed story. The comment updates on every push. From v3 (on main now), the full report
+        is attached to the run too.
       </StepCard>
       <StepCard number={3} title="Someone approves" badgeShape="eightSided">
         A maintainer comments <code class="rounded-xs bg-surface-high px-1.5 py-0.5 text-[0.88em]">approve changes UI/Button</code>. The
@@ -95,8 +116,8 @@ const schema = {
           uncommitted changes are part of the comparison.
         </p>
         <p>
-          <strong class="text-on-surface">Nothing leaves your machine.</strong> The result is one HTML file that opens in your browser, the
-          same report as above.
+          <strong class="text-on-surface">Nothing is uploaded.</strong> The result is one HTML file that opens in your browser, the same
+          report as above. Its one outside request is to Google Fonts, for the font of the storydiff wordmark.
         </p>
         <p>
           <a class={LINK_CLASSES} href={`${BASE_PATH}/docs/cli/`}>

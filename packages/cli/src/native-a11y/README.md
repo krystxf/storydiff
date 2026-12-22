@@ -24,12 +24,15 @@ What the app adds: storydiff-cli as a dev dependency, and one decorator:
 ```tsx
 // .rnstorybook/preview.tsx
 import React from 'react';
+import type { Preview } from '@storybook/react-native';
 import { addons } from 'storybook/preview-api';
 import { storydiffA11y } from 'storydiff-cli/react-native';
 
 const preview: Preview = {
   decorators: [/* yours, */ storydiffA11y({ React, getChannel: () => addons.getChannel() })],
 };
+
+export default preview;
 ```
 
 An app without it does not answer. After two unanswered stories (4 s each) the pass stops asking,
@@ -75,7 +78,7 @@ Setup for all of the below:
 - Expo Go 58.0.9.
 - The demo app (`storydiff-demo` `apps/native`, `@storybook/react-native` 11.0.1) in a worktree of
   my own.
-- Metro on port 8211 and the channel server on 7117, both started as `capture.mts` starts them:
+- Metro on port 8211 and the channel server on 7117, both started as `capture.ts` starts them:
   `--no-dev --minify`, `STORYBOOK_DISABLE_UI=true`.
 
 | Source                                                                                           | What it gives for a story                                                                                                                                                                                                                                                                                                                                       | Time per story                                                                                                                   | Setup for the user                                                                                                                                                                                         | Works in Expo Go | Verdict                                                                                                                                                                                                                                                                                                                                                        |
@@ -334,7 +337,7 @@ measured here). Like XCUITest, it is only worth adding later to confirm names.
   report, and in Chromium the panel and the boxes, at any zoom and in every compare mode.
 - `packages/viewer/__tests__/boxes.test.ts`: the boxes' geometry.
 - `packages/native-core/__tests__/{diff,comment}.test.ts`: the action's diff and PR comment.
-- `packages/cli/__tests__/native/simulator.test.ts` (opt-in, `pnpm test:native` with
+- `packages/cli/__tests__/native/simulator.test.ts` (opt-in, `pnpm --filter storydiff-cli run test:native` with
   `STORYDIFF_RN_APP`): end to end on a simulator, checking the results when the app has the probe.
 
 ## What is not verified

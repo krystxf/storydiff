@@ -3,6 +3,8 @@
 // Run by .github/workflows/self-test.yml after `uses: ./`.
 //
 // Env: GITHUB_TOKEN, GITHUB_REPOSITORY, PR_NUMBER, HEAD_SHA, GITHUB_RUN_ID
+//      STORYDIFF_SELF_TEST_UPLOADS=stub when gh-stub.sh stood in for the image uploads (no
+//      attachment token): the images then have its placeholder addresses, not GitHub's.
 //   node verify.ts            -> verify
 //   node verify.ts --cleanup  -> remove the test's comment, so real PRs are not asked to approve it
 import assert from 'node:assert/strict';
@@ -57,10 +59,12 @@ await check('the report has the restyled button and nothing else', () => {
   assert.deepEqual(changed, ['UI/Button › Primary [dark]', 'UI/Button › Primary [light]']);
 });
 
-await check('every image was uploaded as a GitHub attachment', () => {
+const isStubbed = process.env.STORYDIFF_SELF_TEST_UPLOADS === 'stub';
+await check(isStubbed ? 'every image went through the stand-in upload' : 'every image was uploaded as a GitHub attachment', () => {
   const files = report.items.flatMap((i) => Object.values(i.images ?? {}));
   assert.equal(files.length, 6); // 2 changed × (before, after, diff)
-  for (const f of files) assert.match(report.imageUrls?.[f] ?? '', /^https:\/\/github\.com\/user-attachments\/assets\//, f);
+  const hosted = isStubbed ? /^https:\/\/storydiff\.invalid\/self-test\// : /^https:\/\/github\.com\/user-attachments\/assets\//;
+  for (const f of files) assert.match(report.imageUrls?.[f] ?? '', hosted, f);
 });
 
 await check('the HTML report was uploaded as an unzipped artifact', async () => {
