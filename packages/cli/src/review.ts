@@ -122,16 +122,19 @@ export function stateFolder(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, h
   return path.join(xdg && path.isAbsolute(xdg) ? xdg : path.join(home, '.local', 'state'), 'storydiff');
 }
 
-/** Make `dir` a folder only this user can open (0700). One that belongs to another user is refused. */
-function privateFolder(dir: string): void {
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+/**
+ * Make `dir` a folder only this user can open (0700). One that belongs to another user is refused. With
+ * `keepMode` a folder that is there already keeps its permissions: it is not storydiff's own.
+ */
+function privateFolder(dir: string, { keepMode = false } = {}): void {
+  const isNew = fs.mkdirSync(dir, { recursive: true, mode: 0o700 }) !== undefined;
   if (typeof process.getuid !== 'function') return; // Windows: the folder is in the user's own profile
   const stat = fs.statSync(dir);
   if (!stat.isDirectory()) throw new Error(`${dir} is not a folder.`);
   if (stat.uid !== process.getuid()) {
     throw new Error(`${dir} belongs to another user (uid ${stat.uid}): approvals are kept only in a folder of your own.`);
   }
-  if (stat.mode & 0o077) fs.chmodSync(dir, 0o700);
+  if (stat.mode & 0o077 && (isNew || !keepMode)) fs.chmodSync(dir, 0o700);
 }
 
 /** Where approvals were kept before: the temp folder, which other users may write to. */
@@ -158,13 +161,15 @@ function moveOldApprovals(old: string, file: string): void {
 
 /**
  * One file per repository, in a folder of the user's own: <state folder>/<12 hex of sha256(repo path)>/approvals.json.
- * Getting it makes the folders private (0700) and moves the approvals of the old temp folder in, so
- * removing the file forgets the approvals in both places. Throws when a folder belongs to another user.
+ * Getting it makes the folders private (0700; not a STORYDIFF_STATE_DIR that was there before) and moves the
+ * approvals of the old temp folder in, so removing the file forgets the approvals in both places. Throws when a
+ * folder belongs to another user.
  */
 export function approvalsPath(repoRoot: string): string {
   const id = crypto.createHash('sha256').update(path.resolve(repoRoot)).digest('hex').slice(0, 12);
   const root = stateFolder(process.platform, process.env, os.homedir());
-  privateFolder(root);
+  // One named with STORYDIFF_STATE_DIR may hold other things, for other people. The repository's folder in it is private.
+  privateFolder(root, { keepMode: Boolean(process.env.STORYDIFF_STATE_DIR) });
   privateFolder(path.join(root, id));
   const file = path.join(root, id, 'approvals.json');
   moveOldApprovals(oldApprovalsPath(id), file);

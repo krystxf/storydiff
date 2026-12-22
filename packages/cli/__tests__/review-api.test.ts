@@ -416,6 +416,19 @@ describe('where approvals are kept', () => {
     assert.equal(mode(file), 0o600);
   });
 
+  it('leaves the permissions of a STORYDIFF_STATE_DIR that was there before as they are', () => {
+    isolated(({ state, repo }) => {
+      fs.mkdirSync(state, { recursive: true });
+      fs.chmodSync(state, 0o755); // others use it too
+      const file = approvalsPath(repo);
+      assert.equal(mode(state), 0o755);
+      assert.equal(mode(path.dirname(file)), 0o700, 'its own folder in it is private');
+      fs.chmodSync(path.dirname(file), 0o755);
+      approvalsPath(repo);
+      assert.equal(mode(path.dirname(file)), 0o700, 'and made private again');
+    });
+  });
+
   it('moves the approvals out of the temp folder, and forgets them in both places once removed', () => {
     isolated(({ state, temp, id, repo }) => {
       const old = path.join(temp, 'storydiff', id, 'approvals.json');
