@@ -1,6 +1,6 @@
 import type { KeyboardEvent } from 'react';
+import { Select } from '@storydiff/ui/react';
 import { Tip } from '../../../components/Tip.tsx';
-import { Select } from '../../../components/ui/Select.tsx';
 import { capitalize } from '../../../lib/format.ts';
 import { keepForPage } from '../../../lib/keyEvents.ts';
 import { getVariants } from '../../../lib/model.ts';

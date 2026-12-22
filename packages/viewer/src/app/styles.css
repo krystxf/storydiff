@@ -1,7 +1,7 @@
 /* The viewer's styles, in the manner of Material 3 Expressive on Android: tonal color from one seed
    hue, large rounded containers, springy motion, and shapes that morph. The tokens, grain and
    wordmark are packages/ui, and Tailwind's theme maps onto them (packages/ui/tailwind.css): the
-   shadcn/ui components (components/ui) and the newer parts style themselves with utilities. The
+   shared components (@storydiff/ui/react) and the newer parts style themselves with utilities. The
    page's own layout keeps the class names and rules it has always had, in the components layer,
    so the report looks exactly as before; utilities, a later layer, win over them.
    No preflight: the base below is the report's own, so nothing shifts by a pixel. */
@@ -13,30 +13,13 @@
 @import "@storydiff/ui/grain.css";
 @import "@storydiff/ui/wordmark.css";
 @import "@storydiff/ui/tailwind.css";
+@import "@storydiff/ui/react.css";
 
 /* A narrow or short screen (a phone upright or on its side): edge to edge, the list a drawer. */
 @custom-variant narrow {
   @media (max-width: 860px), (max-height: 500px) {
     @slot;
   }
-}
-
-/* What changes shape does it on the spring; colors fade. (packages/ui's transition-shape is for
-   clipped shapes.) */
-@utility transition-pill {
-  transition:
-    border-radius var(--spring-time) var(--spring),
-    flex-grow var(--spring-time) var(--spring),
-    padding var(--spring-time) var(--spring),
-    background-color 0.2s var(--fade),
-    color 0.2s var(--fade),
-    box-shadow 0.2s var(--fade);
-}
-@utility transition-fade {
-  transition:
-    background 0.2s var(--fade),
-    border-radius 0.2s var(--fade),
-    rotate 0.2s var(--fade);
 }
 
 @layer base {
@@ -97,13 +80,6 @@
     outline: 3px solid var(--primary);
     outline-offset: 2px;
   }
-  kbd {
-    font: 500 11px/1 var(--mono);
-    padding: 4px 6px;
-    border-radius: 6px;
-    color: var(--on-surface-variant);
-    background: var(--surface-highest);
-  }
   .noscript {
     padding: 24px;
   }
@@ -147,17 +123,6 @@
     }
   }
 
-  /* A shape from Material's shape library (packages/ui/shapes.ts, set as --shape-* by main.tsx):
-   every shape has the same number of points, so one morphs into another. */
-  .shape {
-    display: inline-block;
-    flex: none;
-    width: var(--size, 12px);
-    height: var(--size, 12px);
-    background: var(--tone, var(--primary));
-    clip-path: var(--shape, circle(50%));
-  }
-
   /* ---- shell: two panes on a tonal background ---- */
   .app {
     display: grid;
@@ -185,12 +150,8 @@
   .brand {
     padding: 8px 12px 16px;
   }
-  /* The wordmark. Libre Baskerville Bold (SIL Open Font License 1.1), cut down to the letters of
-   "storydiff" and inlined, so the report stays one file that works offline. */
   .brand h1 {
-    font-family: var(--font-wordmark);
     font-size: 28px;
-    font-weight: 700;
     line-height: 1.15;
     letter-spacing: -0.01em;
   }
@@ -548,17 +509,6 @@
     padding: 0 14px;
     font-size: 13px;
   }
-  .text-button:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
-  .text-button.submit-button {
-    background: var(--primary);
-    color: var(--on-primary);
-  }
-  .text-button.submit-button:hover:not(:disabled) {
-    background: color-mix(in oklch, var(--primary) 88%, var(--on-primary));
-  }
   /* The end of a review: the page gives way to one card, as an empty stage looks. */
   .review-end {
     display: grid;
@@ -584,9 +534,7 @@
     margin-bottom: 10px;
   }
   .review-end h1 {
-    font-family: var(--font-wordmark);
     font-size: 22px;
-    font-weight: 700;
     color: var(--on-surface);
   }
   .review-end .review-end-result {
@@ -667,13 +615,6 @@
     font-size: 11px;
     opacity: 0.8;
   } /* 0.8: 4.5:1 at least */
-  .text-button.reject-submit {
-    background: var(--primary);
-    color: var(--on-primary);
-  }
-  .text-button.reject-submit:hover {
-    background: color-mix(in oklch, var(--primary) 88%, var(--on-primary));
-  }
   .row[aria-current="true"] .shape {
     rotate: 90deg;
     scale: 1.3;
@@ -779,72 +720,6 @@
     white-space: nowrap;
   }
 
-  /* Icon buttons rest as rounded squares, round off under the pointer and tighten when pressed. */
-  .icon-button {
-    display: inline-grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    padding: 0;
-    border: 0;
-    border-radius: 14px;
-    background: var(--surface-high);
-  }
-  .icon-button svg {
-    width: 20px;
-    height: 20px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.8;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-  .icon-button:hover:not(:disabled, [aria-disabled="true"]) {
-    border-radius: 22px;
-    background: var(--surface-highest);
-  }
-  .icon-button:active:not(:disabled, [aria-disabled="true"]) {
-    border-radius: 8px;
-  }
-  /* aria-disabled: off, but it keeps the focus (a zoom button at its limit). */
-  .icon-button:disabled,
-  .icon-button[aria-disabled="true"] {
-    opacity: 0.38;
-    cursor: default;
-  }
-  .icon-button[aria-pressed="true"] {
-    border-radius: 22px;
-    background: var(--primary);
-    color: var(--on-primary);
-  }
-  /* A pressed button stays filled under the pointer: the plain hover above would swap its fill. */
-  .icon-button[aria-pressed="true"]:hover:not(:disabled) {
-    background: color-mix(in oklch, var(--primary) 88%, var(--on-primary));
-  }
-  .icon-button[aria-pressed="true"]:active:not(:disabled) {
-    border-radius: 8px;
-  }
-  .icon-button.tonal {
-    background: var(--secondary-container);
-    color: var(--on-secondary-container);
-  }
-  .text-button {
-    height: 40px;
-    padding: 0 18px;
-    border: 0;
-    border-radius: 20px;
-    background: var(--secondary-container);
-    color: var(--on-secondary-container);
-    font-weight: 600;
-    white-space: nowrap;
-  }
-  .text-button:hover {
-    background: color-mix(in oklch, var(--secondary-container) 86%, var(--on-secondary-container));
-  }
-  .text-button:active,
-  .text-button.held {
-    border-radius: 10px;
-  }
   .viewed-button {
     display: inline-flex;
     align-items: center;
@@ -888,46 +763,6 @@
     align-items: center;
     gap: 8px;
     margin-left: auto;
-  }
-  /* A connected button group: neighbors share small inner corners, the chosen one is a pill,
-   and a pressed button pushes its neighbors aside. */
-  .segmented {
-    display: inline-flex;
-    gap: 3px;
-  }
-  .segmented button {
-    flex: 1 1 auto;
-    height: 44px;
-    padding: 0 18px;
-    border: 0;
-    border-radius: 8px;
-    background: var(--surface-high);
-    color: var(--on-surface-variant);
-    font-weight: 500;
-    white-space: nowrap;
-  }
-  .segmented button:first-child {
-    border-start-start-radius: 22px;
-    border-end-start-radius: 22px;
-  }
-  .segmented button:last-child {
-    border-start-end-radius: 22px;
-    border-end-end-radius: 22px;
-  }
-  .segmented button:hover {
-    color: var(--on-surface);
-    background: var(--surface-highest);
-  }
-  .segmented button[aria-checked="true"] {
-    border-radius: 22px;
-    background: var(--primary);
-    color: var(--on-primary);
-    font-weight: 600;
-  }
-  .segmented button:active {
-    flex-grow: 1.6;
-    padding: 0 24px;
-    border-radius: 6px;
   }
   .diff-controls {
     display: inline-flex;
@@ -1587,19 +1422,9 @@
         background-color 0.2s var(--fade),
         color 0.2s var(--fade);
     }
-    .shape {
-      transition:
-        clip-path var(--spring-time) var(--spring),
-        rotate var(--spring-time) var(--spring),
-        scale var(--spring-time) var(--spring),
-        background-color 0.2s var(--fade);
-    }
     .tally button,
-    .segmented button,
     .row,
     .row .thumb,
-    .icon-button,
-    .text-button,
     .zoom-value {
       transition:
         border-radius var(--spring-time) var(--spring),
@@ -1632,13 +1457,6 @@
   @keyframes turn {
     to {
       rotate: 360deg;
-    }
-  }
-  @keyframes rise {
-    from {
-      opacity: 0;
-      translate: 0 16px;
-      scale: 0.96;
     }
   }
   @keyframes settle {
@@ -1966,59 +1784,8 @@
     clip-path: var(--shape-burst);
   }
 }
-@keyframes tip-in {
-  from {
-    opacity: 0;
-    scale: 0.96;
-  }
-}
 
-/* ---- the command menu's inside (components/ui/command.tsx styles the surface) ---- */
 @layer components {
-  [cmdk-group-heading] {
-    padding: 12px 18px 6px;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--primary);
-  }
-  .palette-item .shape {
-    --size: 14px;
-    --tone: var(--item-tone, var(--outline));
-  }
-  .palette-item[data-selected="true"] .shape {
-    rotate: 90deg;
-    scale: 1.3;
-  }
-  .palette-item .label {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 15px;
-  }
-  .palette-item .hint {
-    color: var(--on-surface-variant);
-    font-size: 13px;
-    white-space: nowrap;
-  }
-  .palette-hint {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 12px 24px 14px;
-    color: var(--on-surface-variant);
-    font-size: 12.5px;
-  }
-  .palette-hint kbd {
-    background: var(--surface);
-  }
-  .palette-hint kbd + kbd {
-    margin-left: -2px;
-  }
-  .palette input::placeholder {
-    color: var(--on-surface-variant);
-  }
   /* A line of the tree is not a button any more (treeitem), but still reads and acts as one. */
   .row,
   .group-toggle {

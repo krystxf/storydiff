@@ -16,9 +16,9 @@ type Site = {
 };
 
 /** The sample report is a page of the viewer, not of the site: links into it are checked, its own are not. */
-const UNCHECKED_SOURCES = ['demo/'];
+export const UNCHECKED_SOURCES = ['demo/'];
 
-const listFiles = (dir: string): string[] =>
+export const listFiles = (dir: string): string[] =>
   fs
     .readdirSync(dir, { recursive: true, withFileTypes: true })
     .flatMap((entry) => (entry.isFile() ? [path.join(entry.parentPath, entry.name)] : []));

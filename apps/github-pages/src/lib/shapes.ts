@@ -8,16 +8,3 @@ export { shapes };
 export const shapeVariables = Object.entries(shapes)
   .map(([name, value]) => `--shape-${name}:${value}`)
   .join(';');
-
-/** The clip-* utility of each shape the site draws (packages/ui/tailwind.css names them). */
-export const clipClasses = {
-  burst: 'clip-burst',
-  clover: 'clip-clover',
-  cookie: 'clip-cookie',
-  flower: 'clip-flower',
-  threeSided: 'clip-three-sided',
-  fiveSided: 'clip-five-sided',
-  eightSided: 'clip-eight-sided',
-} as const satisfies Partial<Record<keyof typeof shapes, string>>;
-
-export type ShapeName = keyof typeof clipClasses;

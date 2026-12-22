@@ -8,6 +8,7 @@ import path from 'node:path';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
+import ui from '../ui/package.json' with { type: 'json' };
 
 const OUT_DIR = path.resolve(import.meta.dirname, '..', 'cli', 'viewer-dist');
 const SHELL = path.resolve(import.meta.dirname, 'report.html');
@@ -56,7 +57,7 @@ const readManifest = (dir: string): Omit<Notice, 'text'> => {
   const manifest: unknown = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
   const field = (key: string): string => {
     const value = typeof manifest === 'object' && manifest && key in manifest ? (manifest as Record<string, unknown>)[key] : null;
-    if (typeof value !== 'string') throw new Error(`${dir}/package.json has no ${key}`);
+    if (typeof value !== 'string') throw new TypeError(`${dir}/package.json has no ${key}`);
     return value;
   };
   return { name: field('name'), version: field('version'), license: field('license') };
@@ -101,7 +102,7 @@ const thirdPartyNotices = (): Plugin => ({
       'Their licences follow.',
       '',
       ...notices.map(({ name, version, license }) => `- ${name} ${version} (${license})`),
-      ...notices.flatMap(({ name, version, text }) => ['', '', `${'='.repeat(78)}`, `${name} ${version}`, `${'='.repeat(78)}`, '', text]),
+      ...notices.flatMap(({ name, version, text }) => ['', '', '='.repeat(78), `${name} ${version}`, '='.repeat(78), '', text]),
       '',
     ].join('\n');
     this.emitFile({ type: 'asset', fileName: NOTICES, source });
@@ -113,6 +114,8 @@ const thirdPartyNotices = (): Plugin => ({
 
 export default defineConfig(({ command }) => ({
   plugins: [react(), tailwindcss(), reportShell(), thirdPartyNotices()],
+  // The peer dependencies of packages/ui (React, Radix) come from the viewer, so there is one copy of each.
+  resolve: { dedupe: Object.keys(ui.peerDependencies) },
   // NOTE: a library build does not set it; React needs it for its production build. The dev server keeps
   // React's development build (its warnings, and the hot reload).
   define: command === 'build' ? { 'process.env.NODE_ENV': JSON.stringify('production') } : {},

@@ -2,8 +2,9 @@
 
 The report viewer: what a Storydiff HTML report shows, opened from disk, from a CI artifact, from
 `storydiff --review` (Approve and Reject), or embedded on the website. A React 19 and TypeScript
-app with Tailwind CSS 4 (themed from `packages/ui/tailwind.css`) and shadcn/ui components (Radix,
-cmdk), restyled to the report's own look.
+app with Tailwind CSS 4 (themed from `packages/ui/tailwind.css`). Its buttons, dialogs, menus and
+icons are the shared components of `packages/ui/react`: shadcn/ui's (Radix, cmdk), restyled to the
+report's own look.
 
 ## Build
 
@@ -49,7 +50,7 @@ Vite's dev server with hot reload, on the data of a real report (the sample is m
 ```
 src/
   app/            the page: App, the keyboard shortcuts' handler, the entry, the stylesheet
-  components/     shared: icons, the shape, the tooltip; ui/ holds the shadcn/ui components
+  components/     shared by the features: the tooltip that names a button's shortcut
   features/
     storyList/    the sidebar: wordmark, tally filters, search, progress, the story tree
     storyHeader/  the title with its crumbs, the facts, Viewed or Approve and Reject, the pager

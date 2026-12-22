@@ -83,6 +83,8 @@
 
   /* The shapes of shapes.ts as clip-paths: clip-cookie, hover:clip-clover. The polygons are
      computed in JavaScript, so the page sets them on <html> as --shape-<name>. */
+  --clip-circle: var(--shape-circle);
+  --clip-square: var(--shape-square);
   --clip-cookie: var(--shape-cookie);
   --clip-clover: var(--shape-clover);
   --clip-burst: var(--shape-burst);

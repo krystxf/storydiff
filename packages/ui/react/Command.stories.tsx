@@ -1,0 +1,71 @@
+import { useState } from 'react';
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { Command } from './Command.tsx';
+import { Dialog } from './Dialog.tsx';
+import { Kbd } from './Kbd.tsx';
+import { Shape } from './Shape.tsx';
+
+type Item = { label: string; hint?: string };
+
+const GROUPS: readonly { heading: string; items: readonly Item[] }[] = [
+  {
+    heading: 'Compare',
+    items: [
+      { label: 'Side by side', hint: '1' },
+      { label: 'Swipe', hint: '3' },
+      { label: 'Overlay', hint: '4' },
+    ],
+  },
+  {
+    heading: 'Stories',
+    items: [{ label: 'UI / Button › Primary', hint: 'Changed' }, { label: 'UI / Card › Default' }],
+  },
+];
+
+type MenuProps = { initialQuery: string };
+
+/** As the report puts it together: in a dialog, filtering the items itself, with a line of key hints. */
+const Menu = ({ initialQuery }: MenuProps) => {
+  const [query, setQuery] = useState(initialQuery);
+  const groups = GROUPS.map(({ heading, items }) => ({
+    heading,
+    items: items.filter(({ label }) => label.toLowerCase().includes(query.toLowerCase())),
+  })).filter(({ items }) => items.length > 0);
+  return (
+    <Dialog defaultOpen>
+      <Dialog.Content className="palette" aria-describedby={undefined}>
+        <Dialog.Title className="sr-only">Command menu</Dialog.Title>
+        <Command label="Command menu">
+          <Command.Input placeholder="Type a command or find a story" value={query} onValueChange={setQuery} />
+          <Command.List>
+            <Command.Empty>No command or story matches.</Command.Empty>
+            {groups.map(({ heading, items }) => (
+              <Command.Group key={heading} heading={heading}>
+                {items.map(({ label, hint }) => (
+                  <Command.Item key={label} value={label}>
+                    <Shape />
+                    <span className="label">{label}</span>
+                    {hint ? <span className="hint">{hint}</span> : null}
+                  </Command.Item>
+                ))}
+              </Command.Group>
+            ))}
+          </Command.List>
+        </Command>
+        <p className="palette-hint">
+          <Kbd>↑</Kbd>
+          <Kbd>↓</Kbd> to move <Kbd>↵</Kbd> to run <Kbd>esc</Kbd> to close
+        </p>
+      </Dialog.Content>
+    </Dialog>
+  );
+};
+
+const meta = { title: 'UI/Command', component: Menu, args: { initialQuery: '' } } satisfies Meta<typeof Menu>;
+export default meta;
+
+type Story = StoryObj<typeof meta>;
+
+export const WithItems: Story = {};
+export const Filtered: Story = { args: { initialQuery: 'ui' } };
+export const Empty: Story = { args: { initialQuery: 'nothing like it' } };

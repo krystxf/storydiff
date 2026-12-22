@@ -3,11 +3,14 @@
 // trapped inside while it is open and goes back where it was, at once, when it closes.
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { useEffect, useRef, type ComponentProps } from 'react';
-import { cn } from '../../lib/utils.ts';
+import { cn } from './cn.ts';
 
 type ContentProps = Omit<ComponentProps<typeof DialogPrimitive.Content>, 'onCloseAutoFocus'> & {
   /** Where the focus goes when the dialog closes; by default, what had it when the dialog opened. Null leaves it. */
   getReturnFocus?: (opener: Element | null) => Element | null;
+  /** For an opener that can be gone from the page by the time the dialog closes. Called as the dialog opens, with the
+   *  opener still in its place; what it returns is asked, when the opener cannot take the focus, for what does. */
+  getFallbackFocus?: (opener: Element | null) => () => HTMLElement | null;
 };
 
 const canTakeFocus = (el: Element | null): el is HTMLElement =>
@@ -24,28 +27,25 @@ const CloseWatcher = ({ onClose }: { onClose: () => void }) => {
   return null;
 };
 
-const DialogContent = ({ className, children, onOpenAutoFocus, getReturnFocus, ...props }: ContentProps) => {
+const DialogContent = ({ className, children, onOpenAutoFocus, getReturnFocus, getFallbackFocus, ...props }: ContentProps) => {
   const contentRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<Element | null>(null);
-
-  const openerTreeRef = useRef<Element | null>(null);
+  const findFallbackRef = useRef<(() => HTMLElement | null) | null>(null);
 
   const handleOpenAutoFocus = (event: Event): void => {
     openerRef.current = document.activeElement;
-    openerTreeRef.current = document.activeElement?.closest('[role="tree"]') ?? null;
+    findFallbackRef.current = getFallbackFocus?.(document.activeElement) ?? null;
     onOpenAutoFocus?.(event);
   };
   const returnFocus = (): void => {
     // NOTE: StrictMode's rehearsal unmounts and mounts again with the content still in the page: not a close.
     if (contentRef.current?.isConnected) return;
-    const [opener, tree] = [openerRef.current, openerTreeRef.current];
+    const [opener, findFallback] = [openerRef.current, findFallbackRef.current];
     openerRef.current = null;
-    openerTreeRef.current = null;
+    findFallbackRef.current = null;
     const target = getReturnFocus ? getReturnFocus(opener) : opener;
     if (canTakeFocus(target)) target.focus();
-    // NOTE: a line of the story tree that the dialog's command filtered out: the tree's Tab stop takes the focus.
-    else if (target && target === opener && tree?.isConnected)
-      tree.querySelector<HTMLElement>('[tabindex="0"]')?.focus({ preventScroll: true });
+    else if (target && target === opener) findFallback?.()?.focus({ preventScroll: true });
   };
 
   return (

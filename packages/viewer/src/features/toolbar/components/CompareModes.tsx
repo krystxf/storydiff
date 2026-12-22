@@ -1,5 +1,5 @@
+import { ToggleGroup } from '@storydiff/ui/react';
 import { Tip } from '../../../components/Tip.tsx';
-import { ToggleGroup } from '../../../components/ui/ToggleGroup.tsx';
 import type { ShortcutId } from '../../../lib/shortcuts.ts';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { MODES, getCurrent, setMode, type CompareMode, type ViewerState } from '../../../stores/viewer.ts';
