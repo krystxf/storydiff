@@ -61,14 +61,14 @@
     },
     {
       // The report (a web page) and the approval path share these: nothing of Node's either.
-      "files": ["packages/cli/src/{review-block,codeowners}.ts"],
+      "files": ["packages/cli/src/{review-block,codeowners,review-decision}.ts"],
       "rules": { "import/no-nodejs-modules": "error" }
     },
     {
       // Security: what decides if a pull request is approved runs with a token that can write, some
       // of it before anything is installed. No code from npm, and none from lib.ts (it imports pngjs).
       "files": [
-        "packages/cli/src/{evaluate,status,publish-attachments,review-block,codeowners}.ts",
+        "packages/cli/src/{evaluate,status,publish-attachments,review-block,codeowners,review-decision}.ts",
         "packages/native-core/scripts/{evaluate,status,publish-attachments,comment,platforms,same-screen}.ts"
       ],
       "rules": {

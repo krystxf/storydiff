@@ -1,0 +1,243 @@
+// What the review blocks on a pull request decide: whose word counts, each story's state, the status.
+//
+//   pnpm --filter storydiff-cli test
+
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+
+import { write, type ReviewEntry } from '../src/review-block.ts';
+import { decide, type ReviewComment } from '../src/review-decision.ts';
+
+const NOW = 'aaaaaaaaaaaaaaaa';
+const OLD = 'bbbbbbbbbbbbbbbb';
+const button = { key: 'button__light', look: NOW, file: 'src/ui/Button.stories.tsx' };
+const card = { key: 'card__light', look: NOW, file: 'src/Card.stories.tsx' };
+const writers = ['ann', 'Ben', 'cat', 'ci[bot]'];
+
+/** `ann approved`, `ann rejected card__light bbbb…`: the story is the button's and the look the current one unless said. */
+type Said = [login: string, verdict: ReviewEntry['verdict'], more?: { at?: number; look?: string; story?: string }];
+const commentsOf = (said: Said[]): ReviewComment[] =>
+  said.map(([login, verdict, { at = 0, look = NOW, story = button.key } = {}]) => ({
+    login,
+    body: write({ commit: 'c'.repeat(40), stories: [{ story, look, verdict }] }),
+    editedAt: at,
+  }));
+const decideOn = (said: Said[], codeowners?: string) => decide({ stories: [button], comments: commentsOf(said), codeowners, writers });
+
+describe('a story', () => {
+  const table: [what: string, said: Said[], state: string][] = [
+    ['nobody said anything', [], 'pending'],
+    ['approved', [['ann', 'approved']], 'approved'],
+    ['rejected', [['ann', 'rejected']], 'rejected'],
+    ['only commented on', [['ann', 'comment']], 'pending'],
+    [
+      'approved, rejected by another',
+      [
+        ['ann', 'approved'],
+        ['ben', 'rejected'],
+      ],
+      'rejected',
+    ],
+    [
+      'rejected, approved later by another',
+      [
+        ['ann', 'rejected', { at: 1 }],
+        ['ben', 'approved', { at: 2 }],
+      ],
+      'rejected',
+    ],
+    [
+      'rejected, then approved by the same person',
+      [
+        ['ann', 'rejected', { at: 1 }],
+        ['ann', 'approved', { at: 2 }],
+      ],
+      'approved',
+    ],
+    [
+      'approved, then rejected by the same person',
+      [
+        ['ann', 'approved', { at: 1 }],
+        ['ann', 'rejected', { at: 2 }],
+      ],
+      'rejected',
+    ],
+    [
+      'a rejection edited after a later approval',
+      [
+        ['ann', 'rejected', { at: 3 }],
+        ['ann', 'approved', { at: 2 }],
+      ],
+      'rejected',
+    ],
+    [
+      'two in the same second: the later in the list',
+      [
+        ['ann', 'rejected'],
+        ['ann', 'approved'],
+      ],
+      'approved',
+    ],
+    [
+      'the same person in another case',
+      [
+        ['ann', 'rejected', { at: 1 }],
+        ['Ann', 'approved', { at: 2 }],
+      ],
+      'approved',
+    ],
+    [
+      'approved, then commented on',
+      [
+        ['ann', 'approved', { at: 1 }],
+        ['ann', 'comment', { at: 2 }],
+      ],
+      'approved',
+    ],
+    [
+      'rejected, then commented on',
+      [
+        ['ann', 'rejected', { at: 1 }],
+        ['ann', 'comment', { at: 2 }],
+      ],
+      'rejected',
+    ],
+    ['approved for another look', [['ann', 'approved', { look: OLD }]], 'pending'],
+    ['rejected for another look', [['ann', 'rejected', { look: OLD }]], 'pending'],
+    [
+      'approved, later rejected for another look',
+      [
+        ['ann', 'approved', { at: 1 }],
+        ['ann', 'rejected', { at: 2, look: OLD }],
+      ],
+      'approved',
+    ],
+    ['approved for another story', [['ann', 'approved', { story: card.key }]], 'pending'],
+    ['approved without write access', [['eve', 'approved']], 'pending'],
+    [
+      'rejected without write access',
+      [
+        ['ann', 'approved'],
+        ['eve', 'rejected'],
+      ],
+      'approved',
+    ],
+    ['approved by a bot that can write', [['ci[bot]', 'approved']], 'pending'],
+  ];
+  for (const [what, said, state] of table) it(`${what} -> ${state}`, () => assert.equal(decideOn(said).stories[0].state, state));
+});
+
+describe('who counts', () => {
+  const table: [codeowners: string | undefined, login: string, rule: string, standing: string][] = [
+    [undefined, 'ann', 'no-owners', 'writer'],
+    [undefined, 'eve', 'no-owners', 'no-write-access'],
+    [undefined, 'ci[bot]', 'no-owners', 'bot'],
+    ['/docs/ @ann', 'ben', 'no-owners', 'writer'],
+    ['* @ann\n/src/ui/', 'ben', 'no-owners', 'writer'],
+    ['* @ann', 'ann', 'owners', 'owner'],
+    ['* @ANN', 'ann', 'owners', 'owner'],
+    ['* @ann', 'ben', 'owners', 'not-owner'],
+    ['* @ann\n/src/ui/ @ben', 'ann', 'owners', 'not-owner'],
+    ['* @ann\n/src/ui/ @ben', 'ben', 'owners', 'owner'],
+    ['* @ann @ben', 'ben', 'owners', 'owner'],
+    // An owner who cannot write does not count, and nobody takes their place.
+    ['* @eve', 'eve', 'owners', 'no-write-access'],
+    ['* @eve', 'ann', 'owners', 'not-owner'],
+    ['* @org/team', 'ann', 'unresolved-owners', 'writer'],
+    ['* @org/team', 'eve', 'unresolved-owners', 'no-write-access'],
+    ['* ann@example.com', 'ann', 'unresolved-owners', 'writer'],
+    ['* @org/team @ann', 'ann', 'owners', 'owner'],
+    ['* @org/team @ann', 'ben', 'owners', 'not-owner'],
+  ];
+  for (const [codeowners, login, rule, standing] of table) {
+    it(`${JSON.stringify(codeowners)}: ${login} -> ${standing}`, () => {
+      const isCounting = standing === 'owner' || standing === 'writer';
+      for (const verdict of ['approved', 'rejected'] as const) {
+        const [story] = decideOn([[login, verdict]], codeowners).stories;
+        assert.equal(story.rule, rule);
+        assert.equal(story.feedback[0].standing, standing);
+        assert.equal(story.feedback[0].isCounting, isCounting);
+        assert.equal(story.state, isCounting ? verdict : 'pending');
+      }
+    });
+  }
+
+  it('one owner is enough', () => assert.equal(decideOn([['ben', 'approved']], '* @ann @ben').status, 'success'));
+
+  it('names the owners it could not resolve', () => {
+    assert.deepEqual(decideOn([], '* @org/team me@example.com').stories[0].owners, {
+      users: [],
+      teams: ['org/team'],
+      emails: ['me@example.com'],
+    });
+  });
+});
+
+describe('the status', () => {
+  const on = (...verdicts: ReviewEntry['verdict'][]): Said[] =>
+    verdicts.map((verdict, at) => ['ann', verdict, { story: [button, card][at].key }]);
+  const table: [what: string, said: Said[], status: string][] = [
+    ['every story approved', on('approved', 'approved'), 'success'],
+    ['one still open', on('approved'), 'pending'],
+    ['one only commented on', on('approved', 'comment'), 'pending'],
+    ['one rejected, one approved', on('approved', 'rejected'), 'failure'],
+    ['one rejected, one open', on('rejected'), 'failure'],
+  ];
+  for (const [what, said, status] of table) {
+    it(`${what} -> ${status}`, () => {
+      assert.equal(decide({ stories: [button, card], comments: commentsOf(said), codeowners: undefined, writers }).status, status);
+    });
+  }
+
+  it('nothing changed -> success', () => {
+    assert.equal(decide({ stories: [], comments: [], codeowners: undefined, writers }).status, 'success');
+  });
+});
+
+describe('the discussion', () => {
+  it('keeps everything said, oldest first, and marks what decides', () => {
+    const { feedback } = decideOn([
+      ['ann', 'approved', { at: 4 }],
+      ['ann', 'rejected', { at: 1 }],
+      ['eve', 'rejected', { at: 3 }],
+      ['ben', 'approved', { at: 2, look: OLD }],
+      ['ann', 'comment', { at: 5 }],
+    ]).stories[0];
+    assert.deepEqual(
+      feedback.map((f) => [f.comment.login, f.entry.verdict, f.isCounting, f.isCurrent, f.isDeciding]),
+      [
+        ['ann', 'rejected', true, true, false],
+        ['ben', 'approved', true, false, false],
+        ['eve', 'rejected', false, true, false],
+        ['ann', 'approved', true, true, true],
+        ['ann', 'comment', true, true, false],
+      ],
+    );
+  });
+
+  it("gives back the caller's comments, lists unreadable blocks and skips plain comments", () => {
+    const [approval] = commentsOf([['ann', 'approved']]);
+    const good = { ...approval, url: 'https://example.com/1' };
+    const broken = { ...good, body: good.body.replace('"approved"', 'approved') };
+    const comments = [{ ...good, body: 'approve all' }, broken, good];
+    const { stories, unreadable, status } = decide({ stories: [button], comments, codeowners: undefined, writers });
+    assert.equal(stories[0].feedback.length, 1);
+    assert.equal(stories[0].feedback[0].comment, good);
+    assert.deepEqual(unreadable, [{ comment: broken, reason: "line 6 of the block is not the entry's verdict" }]);
+    assert.equal(status, 'success');
+    assert.equal(decide({ stories: [button], comments: [broken], codeowners: undefined, writers }).status, 'pending');
+  });
+
+  it('takes the later of two entries about a story in one block', () => {
+    const entry = { story: button.key, look: NOW };
+    const body = write({
+      commit: 'c'.repeat(40),
+      stories: [
+        { ...entry, verdict: 'approved' },
+        { ...entry, verdict: 'rejected' },
+      ],
+    });
+    const comments = [{ login: 'ann', body, editedAt: 0 }];
+    assert.equal(decide({ stories: [button], comments, codeowners: undefined, writers }).status, 'failure');
+  });
+});

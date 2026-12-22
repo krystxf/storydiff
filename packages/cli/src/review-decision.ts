@@ -1,0 +1,130 @@
+// What the review blocks on a pull request decide: who said what about each changed story, whose word
+// counts, and the status. Pure, and without imports from npm or Node: the caller fetches everything.
+
+import { parseCodeowners, type Owners } from './codeowners.ts';
+import { read, type ReviewEntry } from './review-block.ts';
+
+type ChangedStory = {
+  /** As in report.json. */
+  key: string;
+  /** What the story looks like now (evaluate.ts --record-looks). */
+  look: string;
+  /** The story's file, from the repository's root and without a leading `./`: `apps/web/src/Button.stories.tsx`. */
+  file: string;
+};
+
+export type ReviewComment = {
+  login: string;
+  body: string;
+  /** When the comment was written or last edited, in milliseconds. */
+  editedAt: number;
+};
+
+type ReviewInput<C extends ReviewComment> = {
+  stories: ChangedStory[];
+  /** Every comment of the pull request: those without a review block are skipped. */
+  comments: C[];
+  /** The text of the base branch's CODEOWNERS; undefined when there is none. */
+  codeowners: string | undefined;
+  /** The logins with write access (canApprove), at least among the comments' authors. */
+  writers: Iterable<string>;
+};
+
+/**
+ * Whose word counts for a story:
+ * - `owners`: the users CODEOWNERS names for its file;
+ * - `no-owners`: nobody owns the file, so everyone with write access;
+ * - `unresolved-owners`: only teams or email addresses own it, and the workflow's token cannot tell who
+ *   they are, so everyone with write access as well.
+ */
+type Rule = 'owners' | 'no-owners' | 'unresolved-owners';
+
+/** Why an author's word counts for a story (`owner`, `writer`) or does not (the others). */
+type Standing = 'owner' | 'writer' | 'not-owner' | 'no-write-access' | 'bot';
+
+type Feedback<C extends ReviewComment> = {
+  /** The caller's own object, with whatever else it carries (avatar, link). */
+  comment: C;
+  entry: ReviewEntry;
+  standing: Standing;
+  isCounting: boolean;
+  /** Whether it is about what the story looks like now. */
+  isCurrent: boolean;
+  /** Whether it is the author's verdict on the story: their latest that counts and is current. */
+  isDeciding: boolean;
+};
+
+type StoryDecision<C extends ReviewComment> = {
+  key: string;
+  state: 'approved' | 'rejected' | 'pending';
+  rule: Rule;
+  owners: Owners;
+  /** Oldest first. */
+  feedback: Feedback<C>[];
+};
+
+export type Decision<C extends ReviewComment> = {
+  status: 'success' | 'failure' | 'pending';
+  stories: StoryDecision<C>[];
+  /** Comments whose review block cannot be read: they count for nothing. */
+  unreadable: { comment: C; reason: string }[];
+};
+
+/** Logins are case-insensitive. */
+const loginKey = (login: string): string => login.toLowerCase();
+
+function ruleFor({ users, teams, emails }: Owners): Rule {
+  if (users.length) return 'owners';
+  return teams.length || emails.length ? 'unresolved-owners' : 'no-owners';
+}
+
+export function decide<C extends ReviewComment>({ stories, comments, codeowners, writers }: ReviewInput<C>): Decision<C> {
+  const ownersOf = parseCodeowners(codeowners ?? '');
+  const canWrite = new Set(Array.from(writers, loginKey));
+  const said: { comment: C; entry: ReviewEntry }[] = [];
+  const unreadable: Decision<C>['unreadable'] = [];
+  // The sort is stable: of two comments from the same second, the later in the list is the later one.
+  for (const comment of comments.toSorted((a, b) => a.editedAt - b.editedAt)) {
+    const result = read(comment.body);
+    if (result.kind === 'block') said.push(...result.block.stories.map((entry) => ({ comment, entry })));
+    else if (result.kind === 'unreadable') unreadable.push({ comment, reason: result.reason });
+  }
+
+  const decided = stories.map(({ key, look, file }): StoryDecision<C> => {
+    const owners = ownersOf(file);
+    const rule = ruleFor(owners);
+    const ownerKeys = new Set(owners.users.map(loginKey));
+    const standingOf = (login: string): Standing => {
+      if (/\[bot\]$/i.test(login)) return 'bot';
+      if (rule === 'owners' && !ownerKeys.has(loginKey(login))) return 'not-owner';
+      if (!canWrite.has(loginKey(login))) return 'no-write-access';
+      return rule === 'owners' ? 'owner' : 'writer';
+    };
+    const about = said
+      .filter(({ entry }) => entry.story === key)
+      .map(({ comment, entry }) => {
+        const standing = standingOf(comment.login);
+        return { comment, entry, standing, isCounting: standing === 'owner' || standing === 'writer', isCurrent: entry.look === look };
+      });
+    const latest = new Map(
+      about
+        .filter(({ entry, isCounting, isCurrent }) => isCounting && isCurrent && entry.verdict !== 'comment')
+        .map((one) => [loginKey(one.comment.login), one]),
+    );
+    const deciding = new Set(latest.values());
+    const verdicts = new Set(Array.from(deciding, ({ entry }) => entry.verdict));
+    return {
+      key,
+      state: verdicts.has('rejected') ? 'rejected' : verdicts.has('approved') ? 'approved' : 'pending',
+      rule,
+      owners,
+      feedback: about.map((one) => ({ ...one, isDeciding: deciding.has(one) })),
+    };
+  });
+  return { status: statusOf(decided.map(({ state }) => state)), stories: decided, unreadable };
+}
+
+function statusOf(states: StoryDecision<ReviewComment>['state'][]): Decision<ReviewComment>['status'] {
+  if (states.includes('rejected')) return 'failure';
+  return states.every((state) => state === 'approved') ? 'success' : 'pending';
+}
