@@ -45,6 +45,7 @@ import {
   focusTerminal,
   formatResult,
   groupStories,
+  printable,
   readApprovals,
   resetRejections,
   startReview,
@@ -765,7 +766,9 @@ console.log(
 if (errors.length) {
   const where = { base: `on ${shortBase}`, head: 'in your working tree', both: 'on either side' };
   console.warn(`\n! Not compared: ${errors.length} screenshot${errors.length === 1 ? '' : 's'} could not be taken`);
-  for (const e of errors) console.warn(`  ✗ ${e.title} › ${e.name} [${e.theme}], ${where[e.side]}: ${e.error.split('\n')[0]}`);
+  for (const e of errors) {
+    console.warn(printable(`  ✗ ${e.title} › ${e.name} [${e.theme}], ${where[e.side]}: ${e.error.split('\n')[0]}`));
+  }
 }
 
 function openInBrowser(target: string): void {
