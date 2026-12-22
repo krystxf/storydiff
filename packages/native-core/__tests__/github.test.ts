@@ -162,6 +162,22 @@ describe('evaluate.ts against the API', () => {
     assert.equal(await says(reportOf([item({})])), '');
   });
 
+  it('sets a status that GitHub accepts, whatever the report says', async () => {
+    const report = JSON.stringify(reportOf([item({})]));
+    for (const [status, shown] of [
+      ['🔴', '"?"'],
+      [`${'x'.repeat(38)}🔴`, `"${'x'.repeat(38)}`], // cut in the middle of the emoji
+      ['ボタン', '"ボタン"'],
+      ['x'.repeat(200), `"${'x'.repeat(39)}`],
+    ]) {
+      await evaluate(report.replace('"status":"changed"', `"status":"${status}"`), {}, { ok: false });
+      const last = gh.statuses.at(-1)!;
+      assert.equal(last.state, 'error');
+      assert.ok(last.description.startsWith(`report.json: items[0].status is ${shown}`), last.description);
+    }
+    assert.equal(gh.statuses.length, 4);
+  });
+
   describe('a failure after the report is read does not leave a green status', () => {
     const approve = async () => {
       await evaluate(reportOf([item({})]));

@@ -140,6 +140,14 @@ export class FakeGitHub {
       return { status: 200, body: c };
     }
     if ((m = route.match(/^POST \/repos\/[^/]+\/[^/]+\/statuses\/(\w+)$/))) {
+      const { description } = body as { description: string };
+      // As GitHub answered on 2026-12-22; other characters outside ASCII are fine.
+      if (/[\u{10000}-\u{10FFFF}]/u.test(description)) {
+        return { status: 422, body: { message: "Validation failed: Description doesn't accept 4-byte Unicode" } };
+      }
+      if (description.length > 140) {
+        return { status: 422, body: { message: 'Validation failed: Description is too long (maximum is 140 characters)' } };
+      }
       if (this.statusError) return { status: this.statusError, body: { message: `HTTP ${this.statusError}` } };
       this.statuses.push({ sha: m[1], ...(body as Omit<FakeGitHub['statuses'][number], 'sha'>) });
       return { status: 201, body: {} };

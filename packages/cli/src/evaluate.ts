@@ -667,13 +667,15 @@ async function main(): Promise<void> {
       console.log('no HEAD_SHA; skipping commit status');
       return;
     }
+    // GitHub refuses a status with a 4-byte character, such as an emoji, or with more than 140 characters.
+    const text = description.replace(/[\u{10000}-\u{10FFFF}]/gu, '?').slice(0, 140);
     await gh('POST', `${api}/repos/${repo}/statuses/${headSha}`, {
       state,
       context: STATUS_CONTEXT,
-      description: description.slice(0, 140),
+      description: text,
       target_url,
     });
-    console.log(`status=${state} · ${description}`);
+    console.log(`status=${state} · ${text}`);
     // The action's last step leaves a status that is set here as it is.
     if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, 'status-set=true\n');
   }
