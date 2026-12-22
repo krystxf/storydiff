@@ -21,6 +21,8 @@
   --color-on-surface: var(--on-surface);
   --color-on-surface-variant: var(--on-surface-variant);
   --color-outline-variant: var(--outline-variant);
+  /* Code in a quote: the quote's color, a step toward the page. */
+  --color-quote-code: color-mix(in oklch, var(--tertiary-container) 70%, var(--surface));
   /* A terminal: dark in both schemes, tinted by the seed. */
   --color-terminal: oklch(20% 0.03 var(--hue));
   --color-on-terminal: oklch(92% 0.02 var(--hue));
