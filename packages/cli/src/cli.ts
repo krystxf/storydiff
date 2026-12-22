@@ -376,8 +376,33 @@ let device: (Device & { scale: number }) | undefined;
 /** Why a React Native run has no accessibility results. */
 let a11yNote: string | undefined;
 
+/**
+ * Everything that decides what the base screenshots look like. A cache is reused only when its
+ * cache.json has the same key, so changing any of them (or updating storydiff or Playwright)
+ * takes the screenshots again.
+ */
+function webCacheKey(): { key: string; inputs: Record<string, unknown> } {
+  const requireHere = createRequire(import.meta.url);
+  const version = (file: string): string => (JSON.parse(fs.readFileSync(file, 'utf8')) as { version: string }).version;
+  const inputs = {
+    base: baseSha,
+    folder: prefix,
+    buildCommand,
+    staticDir,
+    themes,
+    ignoreStoryNames: env.STORYDIFF_IGNORE_STORY_NAMES,
+    a11y: !args['no-a11y'] && String(process.env.STORYDIFF_A11Y ?? 'true').toLowerCase() !== 'false',
+    baseInstall: typeof args['base-install'] === 'string' ? args['base-install'] : null,
+    storydiff: version(path.join(scripts, '..', 'package.json')),
+    playwright: version(requireHere.resolve('playwright/package.json')),
+  };
+  return { key: crypto.createHash('sha256').update(JSON.stringify(inputs)).digest('hex').slice(0, 16), inputs };
+}
+
 if (platform === 'web') {
   baseDir = path.join(work, 'cache', `${shortBase}-${safe(themes)}`);
+  const cacheKey = webCacheKey();
+  const cacheFile = path.join(baseDir, 'cache.json');
 
   // ---- head: the working tree as it is, uncommitted changes included ----
   step(`Building Storybook for your working tree: ${buildCommand}`);
@@ -389,7 +414,14 @@ if (platform === 'web') {
   // ---- base ----
   // --review serves the base build too, so it is kept next to the cached screenshots (a cache made without it is rebuilt).
   const baseBuild = path.join(baseDir, 'storybook');
-  const cached = fs.existsSync(path.join(baseDir, 'manifest.json')) && (!args.review || fs.existsSync(baseBuild));
+  const sameInputs = (): boolean => {
+    try {
+      return (JSON.parse(fs.readFileSync(cacheFile, 'utf8')) as { key?: string }).key === cacheKey.key;
+    } catch {
+      return false; // none (a cache from before cache.json, or one that was never finished), or unreadable
+    }
+  };
+  const cached = sameInputs() && fs.existsSync(path.join(baseDir, 'manifest.json')) && (!args.review || fs.existsSync(baseBuild));
   if (!args['no-cache'] && cached) {
     step(`Reusing the cached screenshots of ${shortBase} (--no-cache rebuilds them)`);
   } else {
@@ -399,9 +431,17 @@ if (platform === 'web') {
         fail('The base Storybook build failed. If the base has different dependencies, pass --base-install "<install command>".');
       }
       step(`Taking screenshots of ${shortBase}`);
-      capture(path.resolve(treeCwd, staticDir), baseDir);
-      if (args.review) fs.cpSync(path.resolve(treeCwd, staticDir), baseBuild, { recursive: true });
+      // Into a folder of its own, renamed when complete: an interrupted capture or copy must not look like a cache.
+      const partial = `${baseDir}.partial`;
+      capture(path.resolve(treeCwd, staticDir), partial);
+      if (args.review) fs.cpSync(path.resolve(treeCwd, staticDir), path.join(partial, 'storybook'), { recursive: true });
+      fs.rmSync(baseDir, { recursive: true, force: true });
+      fs.renameSync(partial, baseDir);
     });
+    // cache.json comes last and marks the cache as usable; one with a failed capture is used this time only.
+    const manifest = JSON.parse(fs.readFileSync(path.join(baseDir, 'manifest.json'), 'utf8')) as ManifestEntry[];
+    if (manifest.every((m) => m.file)) fs.writeFileSync(cacheFile, `${JSON.stringify(cacheKey, null, 2)}\n`);
+    else console.warn(`Some screenshots of ${shortBase} could not be taken: they are not kept for the next run.`);
   }
 } else {
   // ---- React Native: Expo Go on an iPhone simulator ----

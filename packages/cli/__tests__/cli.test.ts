@@ -45,6 +45,40 @@ describe('storydiff CLI', () => {
     assert.ok(r.stdout.includes(SUMMARY), r.stdout);
   });
 
+  it('takes the base screenshots again when what they depend on changed', () => {
+    const reused = (r: Result): boolean => /Reusing the cached screenshots/.test(r.stdout);
+    assert.ok(reused(ok(cli('main'))));
+    // Another set of skipped stories, a11y off, another build command: each has screenshots of its own.
+    assert.ok(!reused(ok(cli('main', '--ignore-story-names', 'Nothing'))));
+    assert.ok(reused(ok(cli('main', '--ignore-story-names', 'Nothing'))));
+    assert.ok(!reused(ok(cli('main', '--no-a11y'))));
+    assert.ok(!reused(ok(script('cli.ts', ['main', '--build-command', 'node ./build.ts', '--no-open'], app))));
+    assert.ok(!reused(ok(cli('main'))));
+    assert.ok(reused(ok(cli('main'))));
+    // A cache without its cache.json (one from an older version, or a copy that was interrupted) is not used.
+    const cache = path.join(app, '.storydiff', 'cache');
+    const [dir] = fs.readdirSync(cache).filter((d) => fs.existsSync(path.join(cache, d, 'cache.json')));
+    const inputs = (JSON.parse(fs.readFileSync(path.join(cache, dir, 'cache.json'), 'utf8')) as { inputs: Record<string, unknown> }).inputs;
+    assert.deepEqual(Object.keys(inputs), [
+      'base',
+      'folder',
+      'buildCommand',
+      'staticDir',
+      'themes',
+      'ignoreStoryNames',
+      'a11y',
+      'baseInstall',
+      'storydiff',
+      'playwright',
+    ]);
+    assert.equal(inputs.folder, 'apps/web/');
+    fs.rmSync(path.join(cache, dir, 'cache.json'));
+    const r = ok(cli('main'));
+    assert.ok(!reused(r));
+    assert.ok(r.stdout.includes(SUMMARY), r.stdout);
+    assert.ok(!fs.readdirSync(cache).some((d) => d.endsWith('.partial')));
+  });
+
   it('compares with the fork point of the branch, not its tip', () => {
     // main moves on after the feature branch forked off; the report must not change.
     git('stash', '-q');
@@ -210,6 +244,21 @@ describe('a story that cannot be captured', () => {
   it('does not fail without --fail-on-changes', () => {
     const r = ok(cli('HEAD'));
     assert.ok(r.stdout.includes('· 2 not captured'), r.stdout);
+  });
+
+  it('is not kept in the cache when it is the base that failed', () => {
+    gitIn(repo)('commit', '-q', '-am', 'the card breaks');
+    for (let n = 0; n < 2; n++) {
+      const r = cli('HEAD', '--json');
+      assert.equal(r.status, 0, r.stderr);
+      assert.doesNotMatch(r.stderr, /Reusing the cached screenshots/);
+      assert.match(r.stderr, /are not kept for the next run/);
+      const json = JSON.parse(r.stdout) as { errors: { side: string }[] };
+      assert.deepEqual(
+        json.errors.map((e) => e.side),
+        ['both', 'both'],
+      );
+    }
   });
 });
 
