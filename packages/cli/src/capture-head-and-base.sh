@@ -91,11 +91,15 @@ verify_checkout() {
 # When it fails or the run is cancelled, the trap does that, then brings the head back for the
 # steps that come after: a build that still runs could write into the head's files.
 # GitHub sends SIGINT, SIGTERM 7.5 s later, and ends the step after another 2.5 s.
-base=""
+# The trap takes the build from $!, which bash sets as it starts the build: a variable set on the next
+# line would come too late for a signal in between. Until then $! is this command that does nothing.
+: &
+before=$!
 back_to_head() {
+  local base=$!
   trap '' INT TERM
   exec >&3 # the signal can come while a command writes a file list
-  if [ -n "$base" ] && kill -TERM -- "-$base" 2>/dev/null; then
+  if [ "$base" != "$before" ] && kill -TERM -- "-$base" 2>/dev/null; then
     # 2 to 3 s by the clock: on a busy machine a count of short sleeps takes much longer.
     local end=$((SECONDS + 3))
     while [ "$SECONDS" -lt "$end" ] && kill -0 -- "-$base" 2>/dev/null; do sleep 0.1; done
@@ -117,9 +121,8 @@ set -m
   eval "$BUILD_COMMAND"
   node "$SCRIPTS/capture.ts" --static "$STATIC_DIR" --out .storydiff/base --themes "$THEMES"
 ) &
-base=$!
 set +m
-wait "$base"
+wait $!
 
 checkout "$ORIG"
 trap - EXIT INT TERM
