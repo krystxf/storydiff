@@ -15,7 +15,18 @@ import path from 'node:path';
 
 import { chromium } from 'playwright';
 
-import { linkDependencies, minDiffPixelsOf, readJson, safe, themesProblem, thresholdOf, type ManifestEntry, type Report } from './lib.ts';
+import {
+  isRunning,
+  linkDependencies,
+  minDiffPixelsOf,
+  processTree,
+  readJson,
+  safe,
+  themesProblem,
+  thresholdOf,
+  type ManifestEntry,
+  type Report,
+} from './lib.ts';
 import { ensureExpoGo } from './native/expo-go.ts';
 import { choosePlatform, type Detected } from './native/platform.ts';
 import {
@@ -292,10 +303,6 @@ function git(gitArgs: string[], cwd = process.cwd()): string | null {
   const r = spawnSync('git', gitArgs, { cwd, encoding: 'utf8' });
   return r.status === 0 ? r.stdout.trim() : null;
 }
-/** Run a shell command, streaming its output; false if it failed. */
-function sh(command: string, cwd: string): boolean {
-  return spawnSync(command, { cwd, env, stdio: childStdio, shell: true }).status === 0;
-}
 
 const SIGNAL_EXIT = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 } as const;
 type StopSignal = keyof typeof SIGNAL_EXIT;
@@ -315,9 +322,13 @@ let isStopping = false;
  * Run a command without blocking the event loop (unlike spawnSync, during which no signal handler
  * can run), streaming its output; resolves false if it failed, and never once a signal stops it.
  */
-function runChild(command: string, commandArgs: string[], options: { cwd?: string; shell?: boolean } = {}): Promise<boolean> {
+function runChild(
+  command: string,
+  commandArgs: string[],
+  options: { cwd?: string; shell?: boolean; env?: NodeJS.ProcessEnv } = {},
+): Promise<boolean> {
   return new Promise((resolve) => {
-    const child = spawn(command, commandArgs, { ...options, env, stdio: childStdio });
+    const child = spawn(command, commandArgs, { ...options, env: { ...env, ...options.env }, stdio: childStdio });
     running = child;
     const ended = (code: number | null): void => {
       if (running === child) running = null;
@@ -336,31 +347,37 @@ function stopOnSignal(signal: StopSignal): void {
     for (const undo of cleanups.splice(0).reverse()) undo();
     process.exit(SIGNAL_EXIT[signal]);
   };
-  const child = running;
-  if (child?.exitCode !== null || child.signalCode !== null) done();
-  child!.once('exit', done);
-  // A terminal's Ctrl+C reaches the child already; a signal sent to storydiff alone does not.
+  if (!running?.pid) return done();
+  // A terminal's Ctrl+C reaches them already; a signal sent to storydiff alone does not.
+  const pids = processTree(running.pid);
   const kill = (sig: NodeJS.Signals): void => {
-    if (child!.exitCode === null && child!.signalCode === null) child!.kill(sig);
+    for (const pid of pids) {
+      try {
+        process.kill(pid, sig);
+      } catch {
+        // gone already
+      }
+    }
   };
   kill(signal);
-  setTimeout(() => kill('SIGKILL'), 5000).unref();
+  const start = Date.now();
+  setInterval(() => {
+    const isLate = Date.now() - start > 5000;
+    if (isLate) kill('SIGKILL');
+    if (isLate || !pids.some(isRunning)) done();
+  }, 50);
 }
 /** Run one of the storydiff scripts; false if it failed. */
-function script(name: string, scriptArgs: string[], extraEnv: NodeJS.ProcessEnv = {}): boolean {
-  const r = spawnSync(process.execPath, [path.join(scripts, name + ext), ...scriptArgs], {
-    env: { ...env, ...extraEnv },
-    stdio: childStdio,
-  });
-  return r.status === 0;
+function script(name: string, scriptArgs: string[], extraEnv: NodeJS.ProcessEnv = {}): Promise<boolean> {
+  return runChild(process.execPath, [path.join(scripts, name + ext), ...scriptArgs], { env: extraEnv });
 }
 
 /** Playwright ships without browsers; fetch Chromium the first time (and after Playwright updates). */
-function ensureBrowser(): void {
+async function ensureBrowser(): Promise<void> {
   if (fs.existsSync(chromium.executablePath())) return;
   step('Downloading Chromium for screenshots (once per Playwright version)');
   const playwrightCli = path.join(path.dirname(createRequire(import.meta.url).resolve('playwright/package.json')), 'cli.js');
-  if (spawnSync(process.execPath, [playwrightCli, 'install', 'chromium'], { stdio: childStdio }).status !== 0) {
+  if (!(await runChild(process.execPath, [playwrightCli, 'install', 'chromium']))) {
     fail('Downloading Chromium failed. Try: npx playwright install chromium');
   }
 }
@@ -504,14 +521,16 @@ function webCacheKey(): { key: string; inputs: Record<string, unknown> } {
 }
 
 if (platform === 'web') {
+  // Ctrl+C or a signal stops what runs, and leaves no base checkout behind (a full one, and an entry in `git worktree list`).
+  const stopHandling = onStopSignals(stopOnSignal);
   baseDir = path.join(work, 'cache', `${shortBase}-${safe(themes)}`);
   const cacheKey = webCacheKey();
   const cacheFile = path.join(baseDir, 'cache.json');
 
   // ---- head: the working tree as it is, uncommitted changes included ----
   step(`Building Storybook for your working tree: ${buildCommand}`);
-  if (!sh(buildCommand, process.cwd())) fail('The Storybook build failed.');
-  ensureBrowser();
+  if (!(await runChild(buildCommand, [], { shell: true }))) fail('The Storybook build failed.');
+  await ensureBrowser();
   step('Taking screenshots of your working tree');
   if (args.review) {
     requireBuild(path.resolve(staticDir));
@@ -535,32 +554,27 @@ if (platform === 'web') {
   if (!args['no-cache'] && cached) {
     step(`Reusing the cached screenshots of ${shortBase} (--no-cache rebuilds them)`);
   } else {
-    // Ctrl+C from here on must not leave the base checkout behind (a full checkout, and an entry in `git worktree list`).
-    const stopHandling = onStopSignals(stopOnSignal);
-    try {
-      await withBaseTree(async (treeCwd) => {
-        step(`Building Storybook for ${shortBase}`);
-        if (!(await runChild(buildCommand, [], { cwd: treeCwd, shell: true }))) {
-          fail(
-            'The base Storybook build failed. If the base has different dependencies, or workspace packages that must be built first, pass --base-install "<install command>".',
-          );
-        }
-        step(`Taking screenshots of ${shortBase}`);
-        // Into a folder of its own, renamed when complete: an interrupted capture or copy must not look like a cache.
-        const partial = `${baseDir}.partial`;
-        await capture(path.resolve(treeCwd, staticDir), partial);
-        if (args.review) fs.cpSync(path.resolve(treeCwd, staticDir), path.join(partial, 'storybook'), { recursive: true });
-        fs.rmSync(baseDir, { recursive: true, force: true });
-        fs.renameSync(partial, baseDir);
-      });
-    } finally {
-      stopHandling();
-    }
+    await withBaseTree(async (treeCwd) => {
+      step(`Building Storybook for ${shortBase}`);
+      if (!(await runChild(buildCommand, [], { cwd: treeCwd, shell: true }))) {
+        fail(
+          'The base Storybook build failed. If the base has different dependencies, or workspace packages that must be built first, pass --base-install "<install command>".',
+        );
+      }
+      step(`Taking screenshots of ${shortBase}`);
+      // Into a folder of its own, renamed when complete: an interrupted capture or copy must not look like a cache.
+      const partial = `${baseDir}.partial`;
+      await capture(path.resolve(treeCwd, staticDir), partial);
+      if (args.review) fs.cpSync(path.resolve(treeCwd, staticDir), path.join(partial, 'storybook'), { recursive: true });
+      fs.rmSync(baseDir, { recursive: true, force: true });
+      fs.renameSync(partial, baseDir);
+    });
     // cache.json comes last and marks the cache as usable; one with a failed capture is used this time only.
     const manifest = readJson<ManifestEntry[]>(path.join(baseDir, 'manifest.json'));
     if (manifest.every((m) => m.file)) fs.writeFileSync(cacheFile, `${JSON.stringify(cacheKey, null, 2)}\n`);
     else console.warn(`Some screenshots of ${shortBase} could not be taken: they are not kept for the next run.`);
   }
+  stopHandling();
 } else {
   // ---- React Native: Expo Go on an iPhone simulator ----
   const problem = simulatorProblem();
@@ -677,6 +691,7 @@ if (platform === 'web') {
 }
 
 // ---- diff + report ----
+const stopHandlingReport = onStopSignals(stopOnSignal);
 step('Comparing');
 fs.rmSync(outDir, { recursive: true, force: true });
 const captureInfo = {
@@ -684,7 +699,7 @@ const captureInfo = {
   ...(device && { device: { name: device.name, os: device.os, udid: device.udid, scale: device.scale } }),
   ...(a11yNote && { a11yNote }),
 };
-if (!script('diff', ['--base', baseDir, '--head', headDir, '--out', outDir], { STORYDIFF_CAPTURE: JSON.stringify(captureInfo) }))
+if (!(await script('diff', ['--base', baseDir, '--head', headDir, '--out', outDir], { STORYDIFF_CAPTURE: JSON.stringify(captureInfo) })))
   fail('Diffing failed.');
 const reportJson = path.join(outDir, 'report.json');
 const reportHtml = path.join(outDir, 'storydiff-report.html');
@@ -699,7 +714,7 @@ const live = liveHead && {
   head: `http://127.0.0.1:${liveHead.port}`,
   base: liveBase && `http://127.0.0.1:${liveBase.port}`,
 };
-const built = script('html-report', ['--report', reportJson, '--out', reportHtml], {
+const built = await script('html-report', ['--report', reportJson, '--out', reportHtml], {
   ...(args.review ? { STORYDIFF_REVIEW_TOKEN: reviewToken } : {}),
   ...(live ? { STORYDIFF_LIVE_HEAD: live.head, STORYDIFF_LIVE_BASE: live.base ?? '' } : {}),
   STORYDIFF_LABEL: `working tree (${branch}) vs ${baseLabel} @ ${shortBase}${device ? ` · ${device.name}, ${device.os}` : ''}`,
@@ -910,6 +925,7 @@ if (args.review) {
   // test) may stop the review at once, and a signal that comes before its handler would kill the
   // process without the summary.
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(sig, () => void stop(notFinished('Review not finished')));
+  stopHandlingReport();
   const review = await startReview({ html: reviewPage, items, token: reviewToken, file, port: wantedPort }).catch((e: Error) =>
     fail(`Cannot start the review server: ${e.message}`),
   );

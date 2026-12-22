@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
 
-import { readJson, type Report } from '../src/lib.ts';
+import { isRunning, processTree, readJson, type Report } from '../src/lib.ts';
 import type { ReportData } from '../src/report-data.ts';
 import { BASE, HEAD, fixtureRepo, gitIn, ok, root, run, script, tempDir, withBuildLock, type Result } from './helpers.ts';
 
@@ -291,7 +291,7 @@ describe('stopped while it builds the base', () => {
       path.join(app, 'slow-build.ts'),
       `import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
-if (process.cwd().includes('storydiff-base-')) {
+if (process.env.SLOW_HEAD || process.cwd().includes('storydiff-base-')) {
   fs.writeFileSync(process.env.SLOW_BUILD_PID, String(process.pid));
   setInterval(() => {}, 1000);
 } else execFileSync(process.execPath, ['build.ts'], { stdio: 'inherit' });
@@ -353,6 +353,46 @@ if (process.cwd().includes('storydiff-base-')) {
       );
       assert.equal(git('worktree', 'list').stdout.trim().split('\n').length, 1);
       assert.throws(() => process.kill(buildPid, 0), /ESRCH/, 'the base build is still running');
+    });
+  }
+
+  for (const [what, buildCommand, started] of [
+    // A shell that runs two commands stays between storydiff and the build.
+    ['build', 'node slow-build.ts && echo built', /slow-build\.ts$/],
+    ['capture', 'node build.ts', /capture\.ts --static/],
+  ] as const) {
+    it(`stops the ${what} of the working tree on SIGTERM`, async () => {
+      const child = spawn(process.execPath, [path.join(root, 'src', 'cli.ts'), 'HEAD', '--build-command', buildCommand, '--no-open'], {
+        cwd: app,
+        env: {
+          ...process.env,
+          NODE_OPTIONS: '--disable-warning=ExperimentalWarning',
+          TMPDIR: isolated,
+          SLOW_HEAD: '1',
+          SLOW_BUILD_PID: path.join(tmp, 'slow-head.pid'),
+        },
+        stdio: 'ignore', // a process left behind must not keep the CLI from being seen to end
+      });
+      const exited = new Promise<number | null>((resolve) => child.on('exit', resolve));
+      const commandOf = (pid: number): string => run('ps', ['-o', 'command=', '-p', String(pid)], app).stdout.trim();
+      let pid: number | undefined;
+      const deadline = Date.now() + 60_000;
+      while (pid === undefined) {
+        if (Date.now() > deadline || child.exitCode !== null) {
+          child.kill('SIGKILL');
+          assert.fail(`the ${what} never started`);
+        }
+        await new Promise((r) => setTimeout(r, 20));
+        // The first of them is the CLI, whose own arguments name the build too.
+        pid = processTree(child.pid!)
+          .slice(1)
+          .find((p) => started.test(commandOf(p)));
+      }
+      child.kill('SIGTERM');
+      assert.equal(await exited, 143);
+      const isLeft = isRunning(pid);
+      if (isLeft) process.kill(pid, 'SIGKILL');
+      assert.equal(isLeft, false, `the ${what} is still running`);
     });
   }
 });

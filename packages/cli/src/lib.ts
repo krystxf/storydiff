@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -463,3 +464,14 @@ export const isRunning = (pid: number): boolean => {
     return (e as NodeJS.ErrnoException).code === 'EPERM';
   }
 };
+
+/** A process and all that it started: a shell that is stopped leaves what it runs behind. Only itself on Windows. */
+export function processTree(pid: number): number[] {
+  const tree = [pid];
+  if (process.platform === 'win32') return tree;
+  const { stdout } = spawnSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8' });
+  const processes = (stdout ?? '').split('\n').map((line) => line.trim().split(/\s+/).map(Number));
+  // The loop also goes over what it adds: the children of the children.
+  for (const parent of tree) for (const [child, ppid] of processes) if (ppid === parent) tree.push(child);
+  return tree;
+}
