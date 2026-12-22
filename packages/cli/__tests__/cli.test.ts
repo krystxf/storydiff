@@ -267,6 +267,35 @@ describe('a story that cannot be captured', () => {
   });
 });
 
+describe('a Storybook without stories', () => {
+  const repo = path.join(tmp, 'empty-repo');
+  const cli = (...args: string[]): Result =>
+    script('cli.ts', ['HEAD', '--build-command', 'node build.ts', '--no-open', '--themes', 'light', '--no-a11y', ...args], repo);
+
+  before(() => fixtureRepo(repo, repo));
+
+  it('is an error, not a success or a list of removed stories', () => {
+    const skipped = cli('--ignore-story-names', 'primary,ghost,variants,default,tiny,on,old');
+    assert.equal(skipped.status, 1, skipped.stdout);
+    assert.match(skipped.stderr, /--ignore-story-names \(primary,.*\) skips all 7 of them/);
+
+    fs.writeFileSync(path.join(repo, 'stories.json'), '[]');
+    const empty = cli();
+    assert.equal(empty.status, 1, empty.stdout);
+    assert.match(empty.stderr, /No stories found: .*Check the `stories` globs/);
+    assert.doesNotMatch(empty.stdout, /Taking screenshots/);
+  });
+
+  it('is only a warning when it is the base', () => {
+    gitIn(repo)('commit', '-q', '-am', 'no stories');
+    fs.writeFileSync(path.join(repo, 'stories.json'), JSON.stringify(BASE));
+    const r = ok(cli('--json'));
+    const json: { totals: Record<string, number>; warnings: string[] } = JSON.parse(r.stdout);
+    assert.deepEqual(json.totals, { changed: 0, added: 6, removed: 0, unchanged: 0 });
+    assert.match(json.warnings.join(), /^[0-9a-f]{7} has no stories: all of yours show as added/);
+  });
+});
+
 describe('stopped while it builds the base', () => {
   const repo = path.join(tmp, 'signal-repo');
   const app = path.join(repo, 'apps', 'web');

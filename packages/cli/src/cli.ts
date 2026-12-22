@@ -14,7 +14,17 @@ import { chromium } from 'playwright';
 import crypto from 'node:crypto';
 import { changedLockfiles, dependencyWarning, installedDependencies } from './dependencies.ts';
 import { setAsideEarlierBuild } from './earlier-build.ts';
-import { linkDependencies, minDiffPixelsOf, readJson, safe, themesProblem, thresholdOf, type ManifestEntry, type Report } from './lib.ts';
+import {
+  linkDependencies,
+  listStories,
+  minDiffPixelsOf,
+  readJson,
+  safe,
+  themesProblem,
+  thresholdOf,
+  type ManifestEntry,
+  type Report,
+} from './lib.ts';
 import { choosePlatform, type Detected } from './native/platform.ts';
 import {
   captureNative,
@@ -370,6 +380,22 @@ async function buildStorybook(staticPath: string, build: () => boolean | Promise
   cleanups.splice(cleanups.indexOf(earlier.restore), 1);
 }
 
+/** Stop when the build in `staticPath` has no story to compare: a wrong stories glob must not pass as "nothing changed". */
+function requireStories(staticPath: string): void {
+  const count = (ignored: string): number => {
+    try {
+      return listStories(staticPath, ignored).length;
+    } catch (e) {
+      return fail(`${path.join(staticPath, 'index.json')} cannot be read: ${(e as Error).message}`);
+    }
+  };
+  const ignored = env.STORYDIFF_IGNORE_STORY_NAMES ?? '';
+  if (count(ignored)) return;
+  const all = count('');
+  if (all) fail(`No stories to compare: --ignore-story-names (${ignored}) skips all ${all} of them.`);
+  fail('No stories found: the Storybook of your working tree is empty. Check the `stories` globs in .storybook/main.');
+}
+
 async function capture(staticPath: string, out: string): Promise<void> {
   ownFolder(() => resetFolder(out));
   const ok = await runChild(process.execPath, [
@@ -509,6 +535,7 @@ if (platform === 'web') {
   // ---- head: the working tree as it is, uncommitted changes included ----
   step(`Building Storybook for your working tree: ${buildCommand}`);
   await buildStorybook(path.resolve(staticDir), () => sh(buildCommand, process.cwd()), 'The Storybook build failed.');
+  requireStories(path.resolve(staticDir));
   ensureBrowser();
   step('Taking screenshots of your working tree');
   await capture(path.resolve(staticDir), headDir);
@@ -553,6 +580,8 @@ if (platform === 'web') {
     if (manifest.every((m) => m.file)) fs.writeFileSync(cacheFile, `${JSON.stringify(cacheKey, null, 2)}\n`);
     else console.warn(`Some screenshots of ${shortBase} could not be taken: they are not kept for the next run.`);
   }
+  if (!readJson<ManifestEntry[]>(path.join(baseDir, 'manifest.json')).length)
+    warn(`${shortBase} has no stories: all of yours show as added.`);
 } else {
   // ---- React Native: Expo Go on an iPhone simulator ----
   const problem = simulatorProblem();

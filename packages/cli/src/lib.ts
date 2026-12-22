@@ -154,17 +154,18 @@ type StorybookIndexEntry = {
 
 // Story names to skip (case-insensitive substring match). Composite stories like
 // "All Variants" duplicate coverage already in the individual variant stories.
-const IGNORE_STORY_NAMES = (process.env.STORYDIFF_IGNORE_STORY_NAMES ?? 'All Variants')
-  .split(',')
-  .map((s) => s.trim().toLowerCase())
-  .filter(Boolean);
+const IGNORE_STORY_NAMES = process.env.STORYDIFF_IGNORE_STORY_NAMES ?? 'All Variants';
 
-/** Read Storybook's built index.json and return the playable (non-docs) stories. */
-export function listStories(staticDir: string): Story[] {
+/** Read Storybook's built index.json and return the playable (non-docs) stories, without those whose name is in `ignored`. */
+export function listStories(staticDir: string, ignored = IGNORE_STORY_NAMES): Story[] {
+  const names = ignored
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
   const idx = readJson<{ entries: Record<string, StorybookIndexEntry> }>(path.join(staticDir, 'index.json'));
   return Object.values(idx.entries)
     .filter((e) => e.type === 'story')
-    .filter((e) => !IGNORE_STORY_NAMES.some((p) => e.name.toLowerCase().includes(p)))
+    .filter((e) => !names.some((p) => e.name.toLowerCase().includes(p)))
     .map((e) => ({ id: e.id, title: e.title, name: e.name }));
 }
 
