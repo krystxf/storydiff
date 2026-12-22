@@ -111,7 +111,9 @@ const CommandFooter = ({ className, ...props }: ComponentProps<'p'>) => (
     data-slot="command-footer"
     className={cn(
       'flex items-center gap-1.5 px-6 pt-3 pb-3.5 text-[12.5px] text-on-surface-variant',
-      '[&_kbd]:bg-surface [&_kbd+kbd]:-ml-0.5',
+      '**:data-[slot=kbd]:bg-surface',
+      // The keys after the first stand a little closer to the word before them.
+      '[&>kbd+kbd]:-ml-0.5',
       className,
     )}
     {...props}

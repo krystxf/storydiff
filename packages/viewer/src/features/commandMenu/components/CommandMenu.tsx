@@ -1,6 +1,6 @@
 // The ⌘K command menu: type to find a command or a story, the arrows to move, Enter to run.
 
-import { Command, Dialog, Kbd } from '@storydiff/ui/react';
+import { Command, Dialog, Kbd, KbdGroup } from '@storydiff/ui/react';
 import { useMemo, useState, type CSSProperties } from 'react';
 
 import { useViewer } from '../../../hooks/useViewer.ts';
@@ -85,8 +85,11 @@ export const CommandMenu = () => {
           <CommandList query={query} onRun={handleRun} />
         </Command>
         <Command.Footer>
-          <Kbd>↑</Kbd>
-          <Kbd>↓</Kbd> to move <Kbd>↵</Kbd> to run <Kbd>esc</Kbd> to close
+          <KbdGroup>
+            <Kbd>↑</Kbd>
+            <Kbd>↓</Kbd>
+          </KbdGroup>{' '}
+          to move <Kbd>↵</Kbd> to run <Kbd>esc</Kbd> to close
         </Command.Footer>
       </Dialog.Content>
     </Dialog>

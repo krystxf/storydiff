@@ -3,7 +3,7 @@ import { useState } from 'react';
 
 import { Command } from './Command.tsx';
 import { Dialog } from './Dialog.tsx';
-import { Kbd } from './Kbd.tsx';
+import { Kbd, KbdGroup } from './Kbd.tsx';
 
 type Item = { label: string; hint?: string };
 
@@ -53,8 +53,11 @@ const Menu = ({ initialQuery }: MenuProps) => {
           </Command.List>
         </Command>
         <Command.Footer>
-          <Kbd>↑</Kbd>
-          <Kbd>↓</Kbd> to move <Kbd>↵</Kbd> to run <Kbd>esc</Kbd> to close
+          <KbdGroup>
+            <Kbd>↑</Kbd>
+            <Kbd>↓</Kbd>
+          </KbdGroup>{' '}
+          to move <Kbd>↵</Kbd> to run <Kbd>esc</Kbd> to close
         </Command.Footer>
       </Dialog.Content>
     </Dialog>

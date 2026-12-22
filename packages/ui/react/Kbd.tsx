@@ -1,4 +1,4 @@
-// shadcn/ui's Kbd, restyled, in two sizes.
+// shadcn/ui's Kbd and KbdGroup, restyled, the keys in two sizes.
 
 import { cva, type VariantProps } from 'class-variance-authority';
 import type { ComponentProps } from 'react';
@@ -25,4 +25,9 @@ type Props = ComponentProps<'kbd'> & VariantProps<typeof kbdVariants>;
 /** A key to press, as a chip. */
 export const Kbd = ({ size, className, ...props }: Props) => (
   <kbd data-slot="kbd" className={cn(kbdVariants({ size }), className)} {...props} />
+);
+
+/** Keys that belong together, close to each other. */
+export const KbdGroup = ({ className, ...props }: ComponentProps<'kbd'>) => (
+  <kbd data-slot="kbd-group" className={cn('inline-flex items-center gap-1', className)} {...props} />
 );

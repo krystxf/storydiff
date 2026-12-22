@@ -467,7 +467,7 @@ describe('HTML report viewer', () => {
       await page.locator('#modes [data-mode="overlay"]').hover();
       await tip.waitFor({ state: 'visible' });
       assert.ok((await tip.innerText()).includes('Overlay'));
-      assert.equal(await tip.locator('kbd').innerText(), '4');
+      assert.equal(await tip.locator('[data-slot="kbd"]').innerText(), '4');
       await page.locator('#viewed').hover();
       await page.waitForFunction(() => document.querySelector('[role="tooltip"]')?.textContent?.includes('Mark as viewed'));
       await tip.waitFor({ state: 'visible' });
@@ -1017,7 +1017,10 @@ describe('HTML report viewer', () => {
           ['#diff-flash', 'S'],
         ]) {
           await page.locator(id).hover();
-          await page.waitForFunction((k) => document.querySelector('[role="tooltip"]')?.querySelector('kbd')?.textContent === k, key);
+          await page.waitForFunction(
+            (k) => document.querySelector('[role="tooltip"]')?.querySelector('[data-slot="kbd"]')?.textContent === k,
+            key,
+          );
           await tip.waitFor({ state: 'visible' });
         }
         await page.mouse.move(0, 0);

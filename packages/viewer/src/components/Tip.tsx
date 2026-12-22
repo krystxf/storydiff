@@ -2,7 +2,7 @@
 // It shows after a moment under the pointer, or at once when the control gets the keyboard focus
 // (not on a click, and never for a text field, which would be covered while typing).
 
-import { cn, Kbd, Tooltip } from '@storydiff/ui/react';
+import { Kbd, KbdGroup, Tooltip } from '@storydiff/ui/react';
 import type { FocusEvent, ReactElement, ReactNode } from 'react';
 
 import { IS_MAC } from '../lib/keyEvents.ts';
@@ -33,11 +33,13 @@ export const Tip = ({ tip, shortcut, note, children }: Props) => {
       <Tooltip.Content>
         <div className="flex items-center gap-2">
           <span>{tip}</span>
-          {keys.map((key, n) => (
-            <Kbd key={key} className={cn(n > 0 && '-ml-1')}>
-              {key}
-            </Kbd>
-          ))}
+          {keys.length > 0 ? (
+            <KbdGroup>
+              {keys.map((key) => (
+                <Kbd key={key}>{key}</Kbd>
+              ))}
+            </KbdGroup>
+          ) : null}
         </div>
         {note ? <div className="mt-0.5 text-[11.5px] font-normal opacity-70">{note}</div> : null}
       </Tooltip.Content>

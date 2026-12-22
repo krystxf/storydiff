@@ -1,6 +1,6 @@
 // The keyboard shortcuts, as `?` shows them: made from the shortcut registry, so it cannot go stale.
 
-import { Dialog, Kbd } from '@storydiff/ui/react';
+import { Dialog, Kbd, KbdGroup } from '@storydiff/ui/react';
 import { Fragment } from 'react';
 
 import { useViewer } from '../../../hooks/useViewer.ts';
@@ -27,10 +27,12 @@ export const ShortcutsSheet = () => {
                 {ids.map((id) => (
                   <Fragment key={id}>
                     <dt className="text-[14px]">{SHORTCUTS[id].label}</dt>
-                    <dd className="m-0 flex justify-end gap-1">
-                      {getShortcutKeys(id, { isMac: IS_MAC }).map((key) => (
-                        <Kbd key={key}>{key}</Kbd>
-                      ))}
+                    <dd className="m-0 flex justify-end">
+                      <KbdGroup>
+                        {getShortcutKeys(id, { isMac: IS_MAC }).map((key) => (
+                          <Kbd key={key}>{key}</Kbd>
+                        ))}
+                      </KbdGroup>
                     </dd>
                   </Fragment>
                 ))}
