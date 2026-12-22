@@ -177,11 +177,16 @@ It is the Compose member of the storydiff family. The [web action](../../README.
 
 ## Approving changes
 
-Repository owners, members and collaborators can comment, one line per item:
+Repository owners, members and collaborators can comment, one line per item. To approve every story of a component, give its title:
 
 ```text
-approve changes Components/HintRow            # every story of the component
-approve changes Components/HintRow › Default  # a single story
+approve changes Components/HintRow
+```
+
+To approve one story, give its title and name, with `›` (or `>`) between them:
+
+```text
+approve changes Components/HintRow › Default
 ```
 
 An approval covers both themes. Deleting the comment, or editing the line out, revokes the approval. Added and removed stories never block.

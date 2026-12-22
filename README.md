@@ -406,11 +406,16 @@ reasons are printed where the agent or you can read them. Skip a hook once with 
 
 ## Approving / revoking
 
-Comment on the PR (owner/member/collaborator only), one line per item:
+Comment on the PR (owner/member/collaborator only), one line per item. To approve every story of a component, give its title:
 
+```text
+approve changes UI/Button
 ```
-approve changes UI/Button            # every variant of the component
-approve changes UI/Button › Default  # a single story
+
+To approve one story, give its title and name, with `›` (or `>`) between them:
+
+```text
+approve changes UI/Button › Default
 ```
 
 Deleting (or editing out) an approval comment **revokes** it. Added/removed stories never block.
