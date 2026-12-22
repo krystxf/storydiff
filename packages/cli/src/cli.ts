@@ -442,7 +442,8 @@ async function withBaseTree(use: (treeCwd: string) => void | Promise<void>): Pro
   cleanups.push(remove);
   try {
     step(`Checking out ${baseLabel} (${shortBase}) into a temporary worktree`);
-    if (git(['worktree', 'add', '--detach', '--force', tree, baseSha]) === null) fail('git worktree add failed.');
+    // Not with git(): a Ctrl+C in the terminal would end it, and look like a checkout that failed.
+    if (!(await runChild('git', ['worktree', 'add', '--quiet', '--detach', '--force', tree, baseSha]))) fail('git worktree add failed.');
     const treeCwd = path.join(tree, prefix);
     if (!fs.existsSync(treeCwd)) fail(`${prefix} does not exist at ${shortBase}.`);
     if (typeof args['base-install'] === 'string') {
