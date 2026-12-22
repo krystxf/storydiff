@@ -27,7 +27,11 @@ describe('storydiff --review', () => {
       version: number; base: string; report: string; reportJson: string; totals: Record<string, number>;
       changes: { key: string; title: string; name: string; theme: string; status: string; images: Record<string, string | undefined> }[];
       a11y?: { stories: number; violations: number; new: number; issues: { key: string; rule: string; isNew: boolean; targets: string[]; helpUrl: string }[] };
-      review: { result: string; approved: string[]; rejected: { key: string; title: string; name: string; theme: string; reason: string }[]; notReviewed: string[] };
+      review: {
+        result: string; approved: string[]; rejected: { key: string; title: string; name: string; theme: string; reason: string }[]; notReviewed: string[];
+        stories: { approved: string[]; rejected: { id: string; title: string; name: string; themes: string[]; reason: string }[]; notReviewed: string[] };
+        storyCounts: { total: number; approved: number; rejected: number; notReviewed: number };
+      };
     }
     const plain = ok(sync('--json'));
     const j = JSON.parse(plain.stdout) as Json; // stdout is the JSON and nothing else
@@ -44,31 +48,45 @@ describe('storydiff --review', () => {
       for (const f of Object.values(c.images)) if (f) assert.ok(path.isAbsolute(f) && fs.existsSync(f), f);
     }
     assert.ok(j.a11y && j.a11y.issues.length > 0 && j.a11y.issues.some((i) => i.isNew) && j.a11y.issues.every((i) => i.rule && i.helpUrl && i.targets.length));
-    assert.deepEqual(j.review, { result: 'not-run', approved: [], rejected: [], notReviewed: [] });
+    assert.deepEqual(j.review, {
+      result: 'not-run', approved: [], rejected: [], notReviewed: [],
+      stories: { approved: [], rejected: [], notReviewed: [] }, storyCounts: { total: 0, approved: 0, rejected: 0, notReviewed: 0 },
+    });
     assert.equal(JSON.parse(ok(sync('--json', '--no-a11y')).stdout).a11y, undefined);
 
     ok(sync('--clear-approvals'));
     const cli = await start('--review', '--json');
-    await page.goto(cli.url);
+    await openAt(cli.url, 'button--primary__dark');
     await page.keyboard.press('r');
     await page.keyboard.type('Wrong color.');
     await page.keyboard.press('Control+Enter');
+    await progress('1 of 5 decided: 0 approved, 1 rejected');
     await page.locator('#approve-all').click();
-    await page.waitForFunction(() => document.querySelector('#progress-text')?.textContent === '9 of 9 decided: 8 approved, 1 rejected');
+    await progress('5 of 5 decided: 4 approved, 1 rejected');
     await page.locator('#submit-review').click();
     assert.equal(await cli.exited, 1);
     const r = JSON.parse(cli.out()) as Json;
     assert.equal(r.review.result, 'rejected');
-    assert.equal(r.review.rejected.length, 1);
-    assert.equal(r.review.rejected[0].reason, 'Wrong color.');
-    assert.equal(r.review.approved.length, 8);
+    // Per capture, as before: the rejected story in both its themes, each with the reason.
+    assert.deepEqual(r.review.rejected.map((x) => [x.key, x.title, x.name, x.theme, x.reason]).sort(), [
+      ['button--primary__dark', 'UI/Button', 'Primary', 'dark', 'Wrong color.'],
+      ['button--primary__light', 'UI/Button', 'Primary', 'light', 'Wrong color.'],
+    ]);
+    assert.equal(r.review.approved.length, 7);
     assert.deepEqual(r.review.notReviewed, []);
-    assert.ok(r.changes.some((c) => c.key === r.review.rejected[0].key));
-    assert.match(cli.err(), /review submitted: 8 approved, 1 rejected/);
+    assert.ok(r.review.rejected.every((x) => r.changes.some((c) => c.key === x.key)));
+    // Per story: what the reviewer decided.
+    assert.deepEqual(r.review.stories.rejected, [{ id: 'button--primary', title: 'UI/Button', name: 'Primary', themes: ['dark', 'light'], reason: 'Wrong color.' }]);
+    assert.deepEqual([...r.review.stories.approved].sort(), ['card--default', 'legacy--old', 'switch--on', 'tooltip--new']);
+    assert.deepEqual(r.review.stories.notReviewed, []);
+    assert.deepEqual(r.review.storyCounts, { total: 5, approved: 4, rejected: 1, notReviewed: 0 });
+    assert.match(cli.err(), /review submitted: 5 of 5 stories decided \(4 approved, 1 rejected\)/);
+    assert.match(cli.err(), /Rejected:\n  ✗ UI\/Button › Primary \(dark, light\)\n      Wrong color\.\n/);
+    assert.match(cli.err(), /Fix the rejected changes and run again\./);
     ok(sync('--clear-approvals'));
   });
 
-  it('serves the built Storybooks on a second port, and runs the stories live in the compare view', async () => {
+  it('serves each built Storybook at the root of its own port, and runs the stories live in the compare view', async () => {
     ok(sync('--clear-approvals'));
     const cli = await start('--review', '--json');
     const reviewPort = new URL(cli.url).port;
@@ -168,23 +186,48 @@ describe('storydiff --review', () => {
   it('submits a partial review: rejected, not reviewed and approved all come back on stderr', async () => {
     ok(sync('--clear-approvals'));
     const cli = await start('--review');
-    await page.goto(cli.url);
+    await openAt(cli.url, 'button--primary__dark');
     await page.keyboard.press('r');
     await page.keyboard.type('The icon is cut off on the right.');
     await page.keyboard.press('Control+Enter');
+    await progress('1 of 5 decided: 0 approved, 1 rejected');
     await page.locator('#approve-all').click();
-    await page.waitForFunction(() => document.querySelector('#progress-text')?.textContent === '9 of 9 decided: 8 approved, 1 rejected');
+    await progress('5 of 5 decided: 4 approved, 1 rejected');
     await page.keyboard.press('v'); // the open story was approved: take it back
-    await page.waitForFunction(() => document.querySelector('#progress-text')?.textContent === '8 of 9 decided: 7 approved, 1 rejected');
+    await progress('4 of 5 decided: 3 approved, 1 rejected');
     await page.locator('#submit-review').click();
-    assert.equal(await text('#submit-text'), '1 change is not reviewed yet. It will be reported as not reviewed.');
+    assert.equal(await text('#submit-text'), '1 story is not reviewed yet. It will be reported as not reviewed.');
     await page.locator('#submit-yes').click();
     assert.equal(await cli.exited, 1);
     const err = cli.err();
-    assert.match(err, /storydiff: review submitted: 7 approved, 1 rejected, 1 not reviewed\n\nRejected:\n  ✗ .+\n      The icon is cut off on the right\.\n\nNot reviewed:\n  \? .+\n\nApproved:\n(  ✓ .+\n){6}  ✓ .+\n\nFix the rejected/);
+    assert.match(err, /storydiff: review submitted: 4 of 5 stories decided \(3 approved, 1 rejected, 1 not reviewed\)\n\nRejected:\n  ✗ UI\/Button › Primary \(dark, light\)\n      The icon is cut off on the right\.\n\nNot reviewed:\n  \? UI\/Card › Default \(dark, light\)\n\nApproved:\n(  ✓ .+\n){2}  ✓ .+\n\n/);
+    assert.match(err, /\n\nFix the rejected stories, then run again to finish the review: 1 story was not reviewed\. Approved stories stay approved; rejected and unreviewed ones are asked again\.\n$/);
     await page.waitForSelector('#review-end');
-    assert.equal(await text('#review-end-result'), 'Review submitted: 7 approved, 1 rejected, 1 not reviewed');
+    assert.equal(await text('#review-end-result'), 'Review submitted: 3 approved, 1 rejected, 1 not reviewed');
     console.log(`--- submitted review (stderr) ---\n${err}`);
+  });
+
+  it('closes a review submitted with nothing rejected by saying how to finish it', async () => {
+    ok(sync('--clear-approvals'));
+    const cli = await start('--review', '--json');
+    await openAt(cli.url, 'button--primary__dark');
+    await page.keyboard.press('v');
+    await progress('1 of 5 decided: 1 approved, 0 rejected');
+    await page.locator('#submit-review').click();
+    assert.equal(await text('#submit-text'), '4 stories are not reviewed yet. They will be reported as not reviewed.');
+    await page.locator('#submit-yes').click();
+    assert.equal(await cli.exited, 1);
+    const err = cli.err();
+    assert.match(err, /storydiff: review submitted: 1 of 5 stories decided \(1 approved, 0 rejected, 4 not reviewed\)\n/);
+    assert.ok(!err.includes('Fix the rejected'), err);
+    assert.match(err, /\n\n4 stories were not reviewed\. Run again to finish: approved stories stay approved\.\n$/);
+    const r = JSON.parse(cli.out()) as { review: { result: string; notReviewed: string[]; stories: { approved: string[]; notReviewed: string[] }; storyCounts: object } };
+    assert.equal(r.review.result, 'incomplete');
+    assert.equal(r.review.notReviewed.length, 7, 'per capture');
+    assert.deepEqual(r.review.stories.approved, ['button--primary']);
+    assert.deepEqual([...r.review.stories.notReviewed].sort(), ['card--default', 'legacy--old', 'switch--on', 'tooltip--new']);
+    assert.deepEqual(r.review.storyCounts, { total: 5, approved: 1, rejected: 0, notReviewed: 4 });
+    ok(sync('--clear-approvals'));
   });
 
   it('refuses requests without the token or from another host', async () => {
@@ -206,6 +249,9 @@ describe('storydiff --review', () => {
     assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token, origin: 'http://evil.example' }, decide)).status, 403);
     assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token }, { look: 'nope', decision: 'approved' })).status, 400);
     assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token }, { look: looks[0], decision: 'maybe' })).status, 400);
+    assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token }, { looks: [looks[0], 'nope'], decision: 'approved' })).status, 400, 'all or nothing');
+    assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token }, { looks: [], decision: 'approved' })).status, 400);
+    assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token }, { looks: looks[0], decision: 'approved' })).status, 400);
     assert.equal((await post(url, '/api/reject', { 'x-storydiff-token': token })).status, 404);
     const foreign = await new Promise<number>((resolve, reject) => {
       http.get({ host: '127.0.0.1', port: new URL(url).port, path: '/api/state', headers: { host: 'evil.example' } }, (res) => resolve(res.statusCode ?? 0)).on('error', reject);
@@ -221,21 +267,22 @@ describe('storydiff --review', () => {
     assert.equal(Object.values((JSON.parse(good.body) as { rejected: Record<string, string> }).rejected)[0].length, 2000);
     cli.child.kill('SIGTERM');
     assert.equal(await cli.exited, 1);
-    assert.match(cli.err(), /Review not finished: 1 of 9 changes decided \(0 approved, 1 rejected, 8 not reviewed\)/);
-    assert.match(cli.err(), /Rejected:\n  ✗ .* \(\w+\)\n      x{100}/, 'lists the rejections made so far');
+    // One theme of a story rejected (only the API can do that): the story counts as rejected.
+    assert.match(cli.err(), /Review not finished: 1 of 5 stories decided \(0 approved, 1 rejected, 4 not reviewed\)/);
+    assert.match(cli.err(), /Rejected:\n  ✗ .* \([\w, ]+\)\n      x{100}/, 'lists the rejections made so far');
     assert.match(cli.err(), /Not reviewed:\n  \? /);
   });
 
   it('gives up with exit 1 after --timeout, saying how far it got', async () => {
     const cli = await start('--review', '--timeout', '0.02');
     assert.equal(await cli.exited, 1);
-    assert.match(cli.err(), /Review not finished after 0\.02 minutes: 0 of 9 changes decided \(0 approved, 0 rejected, 9 not reviewed\)/);
+    assert.match(cli.err(), /Review not finished after 0\.02 minutes: 0 of 5 stories decided \(0 approved, 0 rejected, 5 not reviewed\)/);
   });
 
   it('exits 1 on SIGTERM', async () => {
     const cli = await start('--review');
     cli.child.kill('SIGTERM');
     assert.equal(await cli.exited, 1);
-    assert.match(cli.err(), /Review not finished: 0 of 9 changes decided \(0 approved, 0 rejected, 9 not reviewed\)/);
+    assert.match(cli.err(), /Review not finished: 0 of 5 stories decided \(0 approved, 0 rejected, 5 not reviewed\)/);
   });
 });

@@ -148,7 +148,9 @@
   // in this browser's storage, is sent nowhere and approves nothing. A story is remembered by
   // how it looks, so the mark carries over to the next report until the story changes again.
   // When the CLI opened the report (`storydiff --review`), "viewed" is "approved": the CLI's
-  // local server keeps the approvals, and `review` holds the state of that conversation.
+  // local server keeps the approvals, and `review` holds the state of that conversation. There a
+  // story is decided as a whole, in all its themes at once (see storyState); here, in a file, a
+  // mark is per capture (story and theme).
   const review = meta.review ? { ended: /** @type {string | null} */ (null), error: '' } : null;
   const viewedLooks = (() => {
     if (review) return new Set();
@@ -160,8 +162,10 @@
   })();
   let viewedKept = true;
   const isViewed = (i) => viewedLooks.has(i.look);
-  /** Review mode: the reasons of the rejected stories, by look. */
+  /** Review mode: the reasons of the rejected captures, by look (a rejected story's reason is on each of its themes). */
   let rejectedReasons = /** @type {Record<string, string>} */ ({});
+  /** Review mode: captures approved before at other pixels, by look: their story changed since it was approved. */
+  let changedLooks = new Set();
   const isRejected = (i) => Boolean(review) && Object.hasOwn(rejectedReasons, i.look);
   const isDecided = (i) => isViewed(i) || isRejected(i);
   function saveViewed() {
@@ -288,47 +292,74 @@
     return badge;
   }
 
-  /** A story's row is viewed (in review: approved) when every capture of it that needs a look is, and rejected when any is. */
+  /** A story's captures that need a look: the themes it changed in. */
   const toReview = (i) => variantsOf(i).filter((v) => v.status !== 'unchanged');
+  /** A story's row is viewed (in review: approved) when every capture of it that needs a look is, and rejected when any is. */
   const storyViewed = (i) => toReview(i).length > 0 && toReview(i).every(isViewed);
   const storyRejected = (i) => toReview(i).some(isRejected);
+  /** Review mode: what was decided about a story, in all its themes. 'open' also when one theme changed again
+   *  after the story was approved (its approval was for other pixels). null: nothing of it changed. */
+  const storyState = (i) => (!i || !toReview(i).length ? null : storyRejected(i) ? 'rejected' : storyViewed(i) ? 'approved' : 'open');
+  /** One capture per story that needs a decision, in the order of the list. */
+  const reviewStories = [...new Map(visual.map((i) => [storyOf(i), i])).values()];
+  const themeList = (themes) => (themes.length > 1 ? `${themes.slice(0, -1).join(', ')} and ${themes[themes.length - 1]}` : themes[0] || '');
+  /** Review mode, an undecided story that was (partly) approved before: which themes are asked about again, and why. */
+  function reopened(i) {
+    const open = toReview(i).filter((v) => !isDecided(v));
+    if (!open.length || open.length === toReview(i).length && !open.some((v) => changedLooks.has(v.look))) return '';
+    const themes = THEMES.length > 1 ? `${open.map((v) => v.theme).join(' + ')} ` : '';
+    return open.some((v) => changedLooks.has(v.look)) ? `${themes}changed since you approved` : `${themes}not approved yet`;
+  }
   /** The themes that need a look (when there are several themes), then what changed in the shown one. */
   function rowSub(i) {
     const shownOne = i.status === 'unchanged' ? worstOf(i) : i;
     const themes = THEMES.length > 1 && toReview(i).length ? `${toReview(i).map((v) => v.theme).join(' + ')} · ` : '';
+    if (review && storyState(i) === 'open' && reopened(i)) return `${reopened(i)} · ${fact(worstOf(i))}`;
     const mark = storyViewed(i) ? (review ? 'Approved · ' : 'Viewed · ') : storyRejected(i) ? 'Rejected · ' : '';
     return `${mark}${themes}${fact(shownOne)}`;
   }
 
   function renderProgress() {
-    const done = visual.filter(isViewed).length;
+    // In a review the stories are counted, each with all its themes; in a file, the captures (story and theme).
+    const units = review ? reviewStories : visual;
+    const done = review ? units.filter((i) => storyState(i) === 'approved').length : units.filter(isViewed).length;
     $('progress').hidden = !visual.length;
-    const rejectedCount = review ? visual.filter(isRejected).length : 0;
+    const rejectedCount = review ? units.filter((i) => storyState(i) === 'rejected').length : 0;
     $('progress-text').textContent = review
-      ? `${number(done + rejectedCount)} of ${number(visual.length)} decided: ${number(done)} approved, ${number(rejectedCount)} rejected`
-      : `${number(done)} of ${number(visual.length)} viewed`;
-    $('progress-fill').style.width = `${visual.length ? (done / visual.length) * 100 : 0}%`;
-    $('progress-fill-rejected').style.width = `${visual.length ? (rejectedCount / visual.length) * 100 : 0}%`;
+      ? `${number(done + rejectedCount)} of ${number(units.length)} decided: ${number(done)} approved, ${number(rejectedCount)} rejected`
+      : `${number(done)} of ${number(units.length)} viewed`;
+    $('progress-fill').style.width = `${units.length ? (done / units.length) * 100 : 0}%`;
+    $('progress-fill-rejected').style.width = `${units.length ? (rejectedCount / units.length) * 100 : 0}%`;
     $('clear-viewed').hidden = !done || Boolean(review);
-    if (review) return renderReview(done);
+    if (review) return renderReview();
     $('progress-note').textContent = viewedKept
       ? 'Your marks are saved in this browser only. Nobody else sees them, and they do not approve anything.'
       : 'This browser does not let the page save your marks, so they last until you close it. They do not approve anything.';
   }
 
+  /** The captures a decision about this story covers: every theme it changed in. */
+  const storyLooks = (i) => toReview(i).map((v) => v.look).filter(Boolean);
   function setViewed(item, on) {
-    if (!item || !item.look) return;
+    if (!item) return;
     if (review) {
-      reviewSend('/decide', { look: item.look, decision: on ? 'approved' : null });
-      // Approving moves on to the next change that still needs a decision (the answer comes back a moment later).
-      if (on && item.key === state.key) nextUnviewed(item);
+      // The whole story, in every theme it changed in.
+      if (!storyLooks(item).length) return;
+      reviewSend('/decide', { looks: storyLooks(item), decision: on ? 'approved' : null });
+      // Approving moves on to the next story that still needs a decision (the answer comes back a moment later).
+      if (on && current() && storyOf(item) === storyOf(current())) nextUnviewed(item);
       return;
     }
+    if (!item.look) return;
     viewedLooks.delete(item.look);
     if (on) viewedLooks.add(item.look);
     saveViewed();
     renderViewed();
   }
+  /** V: approve the open story or withdraw its approval (in a review); mark the capture on screen (in a file). */
+  const toggleViewed = () => {
+    const item = current();
+    setViewed(item, review ? storyState(item) !== 'approved' : !isViewed(item));
+  };
 
   /** Show the marks on the rows that are already there, without rebuilding the list. */
   function renderViewed() {
@@ -340,29 +371,32 @@
     }
     const item = current();
     const button = $('viewed');
-    button.hidden = !item || item.status === 'unchanged'; // only what changed is reviewed
+    // Only what changed is reviewed. In a review the buttons decide the story, so they are there on a theme
+    // it did not change in too.
+    button.hidden = !item || (review ? !toReview(item).length : item.status === 'unchanged');
     if (item && !button.hidden) {
-      const on = isViewed(item);
+      const on = review ? storyState(item) === 'approved' : isViewed(item);
       button.setAttribute('aria-pressed', String(on));
-      button.setAttribute('data-tip', review ? (on ? 'Withdraw approval' : 'Approve this change') : on ? 'Mark as not viewed' : 'Mark as viewed');
+      button.setAttribute('data-tip', review ? (on ? 'Withdraw approval' : 'Approve this story') : on ? 'Mark as not viewed' : 'Mark as viewed');
       if (review) button.disabled = Boolean(review.ended);
     }
     const rejectButton = $('reject-story');
     rejectButton.hidden = !review || button.hidden;
     if (!rejectButton.hidden && item) {
-      const on = isRejected(item);
+      const on = storyState(item) === 'rejected';
       rejectButton.setAttribute('aria-pressed', String(on));
-      rejectButton.setAttribute('data-tip', on ? 'Edit the reason or withdraw the rejection' : 'Reject this change');
+      rejectButton.setAttribute('data-tip', on ? 'Edit the reason or withdraw the rejection' : 'Reject this story');
       rejectButton.querySelector('span').textContent = on ? 'Rejected' : 'Reject';
       rejectButton.disabled = Boolean(review.ended);
     }
-    // Each theme is decided on its own: the buttons say which one they decide.
-    const only = review && item && variantsOf(item).length > 1 ? `${capital(item.theme)} theme only` : '';
-    for (const b of [button, rejectButton]) {
-      if (only) b.setAttribute('data-tip-note', only);
-      else if (review) b.removeAttribute('data-tip-note');
+    // A decision covers every theme the story changed in: the buttons say so when there are several.
+    if (review) {
+      const themes = item ? toReview(item).map((v) => v.theme) : [];
+      for (const b of [button, rejectButton]) {
+        if (themes.length > 1) b.setAttribute('data-tip-note', `For the ${themeList(themes)} themes`);
+        else b.removeAttribute('data-tip-note');
+      }
     }
-    renderThemeDecisions();
     renderProgress();
   }
 
@@ -374,15 +408,16 @@
 
   // ---- review mode: approvals live in the CLI that opened the report ----
   const reviewHeaders = () => ({ 'content-type': 'application/json', 'x-storydiff-token': review ? meta.review.token : '' });
+  const stories = (n) => `${number(n)} ${n === 1 ? 'story' : 'stories'}`;
   const reviewEndText = () => {
     if (review.ended === 'stopped') return 'The review has ended';
-    const approved = visual.filter(isViewed).length;
-    const rejected = visual.filter(isRejected).length;
-    const open = visual.length - approved - rejected;
+    const approved = reviewStories.filter((i) => storyState(i) === 'approved').length;
+    const rejected = reviewStories.filter((i) => storyState(i) === 'rejected').length;
+    const open = reviewStories.length - approved - rejected;
     if (review.ended === 'submitted') {
       return `Review submitted: ${number(approved)} approved, ${number(rejected)} rejected${open ? `, ${number(open)} not reviewed` : ''}`;
     }
-    return `All ${number(visual.length)} changes approved`;
+    return `All ${stories(reviewStories.length)} approved`;
   };
 
   /** The review is over: the page gives way to a plain end screen with nothing to press. */
@@ -417,6 +452,7 @@
     viewedLooks.clear();
     for (const look of s.approved) viewedLooks.add(look);
     rejectedReasons = { ...s.rejected };
+    changedLooks = new Set(s.changedSince || []);
     if (s.ended) review.ended = s.ended;
     review.error = '';
     renderViewed();
@@ -437,28 +473,28 @@
     }
   }
 
-  function renderReview(done) {
-    const finished = visual.every(isDecided) || Boolean(review.ended);
+  function renderReview() {
+    const finished = reviewStories.every((i) => storyState(i) !== 'open') || Boolean(review.ended);
     const note = $('progress-note');
     note.textContent = review.error
       ? review.error
       : review.ended
         ? reviewEndText()
-        : 'Decisions are saved on this computer. When every change is approved the command that opened this report continues. Otherwise press Submit review to send your decisions.';
+        : 'Decisions are saved on this computer. A decision is for the whole story, in every theme. When every story is approved the command that opened this report continues. Otherwise press Submit review to send your decisions.';
     note.classList.toggle('error', Boolean(review.error));
     $('review-actions').hidden = false;
     $('approve-all').disabled = finished;
     $('submit-review').disabled = Boolean(review.ended);
     if (review.ended) showEnd();
-    $('viewed').querySelector('span').textContent = isViewed(current() || {}) ? 'Approved' : 'Approve';
+    $('viewed').querySelector('span').textContent = storyState(current()) === 'approved' ? 'Approved' : 'Approve';
   }
 
-  /** Send the decisions. With changes still undecided the reviewer is asked first. */
+  /** Send the decisions. With stories still undecided the reviewer is asked first. */
   function askSubmit() {
     if (!review || review.ended) return;
-    const open = visual.filter((i) => !isDecided(i)).length;
+    const open = reviewStories.filter((i) => storyState(i) === 'open').length;
     if (!open) return void reviewSend('/submit');
-    $('submit-text').textContent = `${number(open)} ${open === 1 ? 'change is' : 'changes are'} not reviewed yet. ${open === 1 ? 'It' : 'They'} will be reported as not reviewed.`;
+    $('submit-text').textContent = `${stories(open)} ${open === 1 ? 'is' : 'are'} not reviewed yet. ${open === 1 ? 'It' : 'They'} will be reported as not reviewed.`;
     submitOpener = document.activeElement;
     submitDialog.showModal();
     $('submit-keep').focus();
@@ -494,18 +530,20 @@
     };
   }
 
-  // The reject dialog: a reason (optional), then the story is rejected and the next one opens.
+  // The reject dialog: a reason (optional), then the story is rejected in all its themes and the next one opens.
   const rejectDialog = $('reject-dialog');
   let rejecting = null;
   let rejectOpener = null;
   function rejectStory(item) {
-    if (!review || review.ended || !item || !item.look || item.status === 'unchanged') return;
+    if (!review || review.ended || !item || !storyLooks(item).length) return;
     rejecting = item;
     rejectOpener = document.activeElement;
+    const themes = toReview(item).map((v) => v.theme);
     $('reject-title').textContent = `Reject ${item.name}`;
-    $('reject-story-name').textContent = `${shownTitle(item.title)} › ${item.name} · ${capital(item.theme)} theme`;
-    $('reject-reason').value = isRejected(item) ? rejectedReasons[item.look] : '';
-    $('reject-withdraw').hidden = !isRejected(item);
+    $('reject-story-name').textContent = `${shownTitle(item.title)} › ${item.name}${THEMES.length > 1 ? ` · ${capital(themeList(themes))} theme${themes.length > 1 ? 's' : ''}` : ''}`;
+    const rejectedOne = toReview(item).find(isRejected);
+    $('reject-reason').value = rejectedOne ? rejectedReasons[rejectedOne.look] : '';
+    $('reject-withdraw').hidden = !rejectedOne;
     rejectDialog.showModal();
     $('reject-reason').focus();
   }
@@ -513,8 +551,9 @@
     const item = rejecting;
     rejectDialog.close();
     if (!item) return;
-    reviewSend('/decide', { look: item.look, decision: 'rejected', reason: $('reject-reason').value.trim() });
-    if (item.key === state.key) nextUnviewed(item);
+    // The reason is kept on each of the story's captures.
+    reviewSend('/decide', { looks: storyLooks(item), decision: 'rejected', reason: $('reject-reason').value.trim() });
+    if (current() && storyOf(item) === storyOf(current())) nextUnviewed(item);
   }
   rejectDialog.addEventListener('close', () => {
     if (rejectDialog.open) return; // the dialog was opened again before this event came
@@ -536,17 +575,15 @@
   $('reject-withdraw').addEventListener('click', () => {
     const item = rejecting;
     rejectDialog.close();
-    if (item) reviewSend('/decide', { look: item.look, decision: null });
+    if (item) reviewSend('/decide', { looks: storyLooks(item), decision: null });
   });
   rejectDialog.addEventListener('click', (e) => e.target === rejectDialog && rejectDialog.close()); // the backdrop
   $('reject-story').addEventListener('click', () => rejectStory(current()));
 
-  /** Go to the next capture that is not viewed yet (in review: not decided yet), wrapping around. A story
-   *  is captured once per theme and each capture is decided on its own, so every capture counts, not only
-   *  the one a row shows: they are taken in the list's order of stories and, within a story, of themes, so
-   *  that pressing N again and again reaches every one. Right after a decision (`skip`, the capture just
-   *  decided) the open story's other themes come first, so that a story is finished before the next one. */
+  /** Go to the next story not decided yet (in a review), or the next capture not viewed yet (in a file),
+   *  wrapping around. */
   function nextUnviewed(skip) {
+    if (review) return nextUndecidedStory();
     const item = current();
     const open = (v) => v.status !== 'unchanged' && !isDecided(v) && v !== skip && v !== item && inFilter(v) && matches(v);
     const byTheme = (story) => [...variantsOf(story)].sort((a, b) => THEMES.indexOf(a.theme) - THEMES.indexOf(b.theme));
@@ -556,6 +593,20 @@
     if (skip && item) order = [...order.filter((v) => storyOf(v) === storyOf(item)), ...order];
     const next = order.find(open);
     if (next) select(next.key);
+  }
+  /** Review mode: the next story in the list's order that still needs a decision, after the open one (which
+   *  is skipped: it was just decided, and its new state comes back from the server a moment later). It opens
+   *  in a theme that needs the decision, the current theme when that is one. */
+  function nextUndecidedStory() {
+    const item = current();
+    const list = shown();
+    const at = item ? list.findIndex((i) => storyOf(i) === storyOf(item)) : -1;
+    const order = [...list.slice(at + 1), ...list.slice(0, Math.max(at, 0))];
+    const next = order.find((i) => storyState(i) === 'open');
+    if (!next) return;
+    const open = toReview(next).filter((v) => !isDecided(v));
+    const pick = open.find((v) => v.theme === state.theme) || [...open].sort((a, b) => THEMES.indexOf(a.theme) - THEMES.indexOf(b.theme))[0] || next;
+    select(pick.key);
   }
 
   const TREE_ICONS = {
@@ -714,7 +765,8 @@
   }
 
   // ---- theme ------------------------------------------------------------------------------
-  /** The theme switch: one button per theme the open story was captured in, marked with its result. */
+  /** The theme switch: one option per theme the open story was captured in. It is for looking: a review decides
+   *  the story in all its themes at once. */
   const capital = (t) => `${t[0].toUpperCase()}${t.slice(1)}`;
   function renderThemes() {
     const item = current();
@@ -730,29 +782,9 @@
           { class: 'menu-item', role: 'option', id: `theme-option-${v.theme}`, 'data-value': v.theme, 'aria-selected': String(v === item), onclick: () => chooseTheme(v.theme) },
           h('span', { class: 'menu-check', 'aria-hidden': 'true' }),
           capital(v.theme),
-          h('span', { class: 'menu-decision' }),
         ),
       ),
     );
-    renderThemeDecisions();
-  }
-  /** In a review each theme of a story is decided on its own: a dot marks the themes still to decide
-   *  (and the rejected ones), on the menu's options and, for the other themes, on its button. */
-  function renderThemeDecisions() {
-    const item = current();
-    const decision = (v) => (!review || v.status === 'unchanged' ? null : isRejected(v) ? 'rejected' : isViewed(v) ? null : 'open');
-    let elsewhere = null;
-    for (const o of $('theme-menu').children) {
-      const v = item && variantsOf(item).find((x) => x.theme === o.dataset.value);
-      const d = v ? decision(v) : null;
-      o.toggleAttribute('data-decision', Boolean(d));
-      if (d) o.dataset.decision = d;
-      o.querySelector('.menu-decision').replaceChildren(d ? h('span', { class: 'visually-hidden' }, d === 'open' ? ', not decided' : ', rejected') : '');
-      if (d && v !== item && elsewhere !== 'open') elsewhere = d;
-    }
-    $('themes').toggleAttribute('data-decision', Boolean(elsewhere));
-    if (elsewhere) $('themes').dataset.decision = elsewhere;
-    $('themes').setAttribute('data-tip', elsewhere === 'open' ? 'Theme: another theme is not decided yet' : elsewhere === 'rejected' ? 'Theme: another theme is rejected' : 'Theme');
   }
   /** The theme menu: a listbox under its button, moved through with the arrow keys. */
   function openThemes(on) {
@@ -1969,15 +2001,17 @@
       add('View', 'Zoom out', () => zoomStep(-1), { hint: '−' });
       add('View', 'Next story', () => step(1), { hint: 'J' });
       add('View', 'Previous story', () => step(-1), { hint: 'K' });
-      if (item.status !== 'unchanged') {
-        const label = review ? (isViewed(item) ? 'Withdraw approval' : 'Approve this change') : isViewed(item) ? 'Mark as not viewed' : 'Mark as viewed';
-        add('Review', label, () => setViewed(item, !isViewed(item)), { hint: 'V', keywords: 'seen done check local approve' });
+      if (review ? toReview(item).length : item.status !== 'unchanged') {
+        const on = review ? storyState(item) === 'approved' : isViewed(item);
+        const label = review ? (on ? 'Withdraw approval' : 'Approve this story') : on ? 'Mark as not viewed' : 'Mark as viewed';
+        add('Review', label, toggleViewed, { hint: 'V', keywords: 'seen done check local approve' });
       }
     }
-    if (visual.some((i) => !isDecided(i))) add('Review', review ? 'Next undecided change' : 'Next story not viewed', () => nextUnviewed(null), { hint: 'N', keywords: 'unviewed unapproved undecided remaining todo' });
+    const undecided = review ? reviewStories.some((i) => storyState(i) === 'open') : visual.some((i) => !isDecided(i));
+    if (undecided) add('Review', review ? 'Next undecided story' : 'Next story not viewed', () => nextUnviewed(null), { hint: 'N', keywords: 'unviewed unapproved undecided remaining todo' });
     if (review && !review.ended) {
-      if (item && item.status !== 'unchanged') add('Review', isRejected(item) ? 'Edit the rejection' : 'Reject this change', () => rejectStory(item), { hint: 'R', keywords: 'decline wrong fail' });
-      if (visual.some((i) => !isDecided(i))) add('Review', 'Approve all undecided changes', () => reviewSend('/approve-all'), { keywords: 'everything' });
+      if (item && toReview(item).length) add('Review', storyState(item) === 'rejected' ? 'Edit the rejection' : 'Reject this story', () => rejectStory(item), { hint: 'R', keywords: 'decline wrong fail' });
+      if (undecided) add('Review', 'Approve all undecided stories', () => reviewSend('/approve-all'), { keywords: 'everything' });
       add('Review', 'Submit review', askSubmit, { keywords: 'send finish done decisions' });
     }
     if (!review && visual.some(isViewed)) add('Review', 'Clear my viewed marks', clearViewed, { keywords: 'reset unview' });
@@ -2146,7 +2180,7 @@
   $('detail').addEventListener('click', (e) => !e.target.closest('#show-list') && app.classList.remove('list-open'));
   $('opacity').addEventListener('input', (e) => setOpacity(Number(e.target.value)));
   $('copy').addEventListener('click', copyApproval);
-  $('viewed').addEventListener('click', () => setViewed(current(), !isViewed(current())));
+  $('viewed').addEventListener('click', toggleViewed);
   $('clear-viewed').addEventListener('click', clearViewed);
   $('live-toggle').addEventListener('click', () => setLive(!state.live));
   $('approve-all').addEventListener('click', () => reviewSend('/approve-all'));
@@ -2266,7 +2300,7 @@
     else if (key === 's') setFlash(!state.flash);
     else if (key === 'f') toggleFocus();
     else if (key === 'a') setA11y(!state.a11y);
-    else if (key === 'v') setViewed(current(), !isViewed(current()));
+    else if (key === 'v') toggleViewed();
     else if (key === 't') setTheme();
     else if (key === 'n') nextUnviewed(null);
     else if (key === 'r' && review) rejectStory(current());

@@ -50,12 +50,15 @@ export function writeApprovals(file: string, approved: Record<string, Approval>,
   fs.renameSync(tmp, file);
 }
 
+/** One capture to review: a story in one theme, by what it looks like (`look`). */
 export interface ReviewItem {
   look: string;
   key: string;
   title: string;
   name: string;
   theme: string;
+  /** The Storybook id of the story (a review.json from before 0.4 has none: it is read from the key). */
+  id?: string;
 }
 export type Ended = 'approved' | 'submitted';
 
@@ -64,33 +67,102 @@ export function resetRejections(file: string): void {
   if (fs.existsSync(file)) writeApprovals(file, readApprovals(file), []);
 }
 
+/** A story to decide: every capture of it that changed (one per theme). It is decided as a whole. */
+export interface StoryReview {
+  id: string;
+  title: string;
+  name: string;
+  /** The themes it changed in, in the order of the captures. */
+  themes: string[];
+  items: ReviewItem[];
+}
+export interface StoryResults {
+  /** Every changed capture of the story is approved (at the pixels it has now). */
+  approved: StoryReview[];
+  /** A capture of the story is rejected. The reason is the story's (each of its captures keeps a copy). */
+  rejected: (StoryReview & { reason: string })[];
+  /** Neither: never decided, or a theme changed again after the story was approved. */
+  undecided: StoryReview[];
+}
 export interface ReviewResult {
+  /** Per capture, as approvals are stored. */
   approved: ReviewItem[];
   rejected: { item: ReviewItem; reason: string }[];
   undecided: ReviewItem[];
+  /** Per story: what the reviewer decides, and what is counted. */
+  stories: StoryResults;
 }
 
-const label = (i: ReviewItem): string => `${i.title} › ${i.name} (${i.theme})`;
+/** The story a capture belongs to: its Storybook id. */
+export const storyId = (i: ReviewItem): string => i.id || (i.key.endsWith(`__${i.theme}`) ? i.key.slice(0, -(i.theme.length + 2)) : i.key);
 
-/** The result as text for a terminal, a git hook and the AI agent that reads its output: the
- *  rejections with their reasons, what was not reviewed, and what was approved. Empty sections are left out. */
-export function formatResult(r: ReviewResult): string {
+/** The captures grouped by story, in the order the stories first appear. */
+export function groupStories(items: ReviewItem[]): StoryReview[] {
+  const stories = new Map<string, StoryReview>();
+  for (const i of items) {
+    const id = storyId(i);
+    const story = stories.get(id) ?? { id, title: i.title, name: i.name, themes: [], items: [] };
+    story.items.push(i);
+    if (!story.themes.includes(i.theme)) story.themes.push(i.theme);
+    stories.set(id, story);
+  }
+  return [...stories.values()];
+}
+
+/** Each story's decision from its captures': rejected when one is rejected, approved when all are approved. */
+export function decideStories(items: ReviewItem[], approved: (i: ReviewItem) => boolean, reason: (i: ReviewItem) => string | undefined): StoryResults {
+  const out: StoryResults = { approved: [], rejected: [], undecided: [] };
+  for (const story of groupStories(items)) {
+    const reasons = story.items.map(reason).filter((r): r is string => r !== undefined);
+    if (reasons.length) out.rejected.push({ ...story, reason: reasons.find((r) => r.trim()) ?? '' });
+    else if (story.items.every(approved)) out.approved.push(story);
+    else out.undecided.push(story);
+  }
+  return out;
+}
+
+/** "UI/Card › Default", with the story's themes in brackets when the run has several: "UI/Card › Default (dark, light)". */
+const label = (s: StoryReview, themes: boolean): string => `${s.title} › ${s.name}${themes ? ` (${s.themes.join(', ')})` : ''}`;
+const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+
+/** The result as text for a terminal, a git hook and the AI agent that reads its output: the rejected
+ *  stories with their reasons, what was not reviewed, and what was approved, each story once. Empty sections
+ *  are left out. `themes`: name the themes (the run captured more than one); by default when the captures have several. */
+export function formatResult(r: ReviewResult, themes?: boolean): string {
+  const all = [...r.approved, ...r.rejected.map((x) => x.item), ...r.undecided];
+  const named = themes ?? new Set(all.map((i) => i.theme)).size > 1;
+  const s = r.stories;
   const sections: string[] = [];
-  if (r.rejected.length) {
-    const lines = r.rejected.map(({ item, reason }) => {
-      const text = (reason.trim() || '(no reason given)').split(/\r?\n/).map((l) => `      ${l}`);
-      return `  ✗ ${label(item)}\n${text.join('\n')}`;
+  if (s.rejected.length) {
+    const lines = s.rejected.map((story) => {
+      const text = (story.reason.trim() || '(no reason given)').split(/\r?\n/).map((l) => `      ${l}`);
+      return `  ✗ ${label(story, named)}\n${text.join('\n')}`;
     });
     sections.push(`Rejected:\n${lines.join('\n')}`);
   }
-  if (r.undecided.length) sections.push(`Not reviewed:\n${r.undecided.map((i) => `  ? ${label(i)}`).join('\n')}`);
-  if (r.approved.length) sections.push(`Approved:\n${r.approved.map((i) => `  ✓ ${label(i)}`).join('\n')}`);
+  if (s.undecided.length) sections.push(`Not reviewed:\n${s.undecided.map((x) => `  ? ${label(x, named)}`).join('\n')}`);
+  if (s.approved.length) sections.push(`Approved:\n${s.approved.map((x) => `  ✓ ${label(x, named)}`).join('\n')}`);
   return sections.join('\n\n');
 }
 
-/** "11 approved, 2 rejected, 1 not reviewed" (the last part only when something is not reviewed). */
+/** "3 of 7 stories decided (2 approved, 1 rejected, 4 not reviewed)": the last part only when something is not reviewed. */
 export function summary(r: ReviewResult): string {
-  return `${r.approved.length} approved, ${r.rejected.length} rejected${r.undecided.length ? `, ${r.undecided.length} not reviewed` : ''}`;
+  const s = r.stories;
+  const total = s.approved.length + s.rejected.length + s.undecided.length;
+  const counts = `${s.approved.length} approved, ${s.rejected.length} rejected${s.undecided.length ? `, ${s.undecided.length} not reviewed` : ''}`;
+  return `${s.approved.length + s.rejected.length} of ${plural(total, 'story', 'stories')} decided (${counts})`;
+}
+
+/** What to do after a submitted review, by how it went: fix the rejected stories, finish the unreviewed ones, or both. */
+export function closingLine(r: ReviewResult): string {
+  const rejected = r.stories.rejected.length;
+  const open = r.stories.undecided.length;
+  if (rejected && open) {
+    return `Fix the rejected stories, then run again to finish the review: ${open === 1 ? '1 story was' : `${open} stories were`} not reviewed. Approved stories stay approved; rejected and unreviewed ones are asked again.`;
+  }
+  if (open) return `${open === 1 ? '1 story was' : `${open} stories were`} not reviewed. Run again to finish: approved stories stay approved.`;
+  if (rejected) return 'Fix the rejected changes and run again. Approved changes stay approved; rejected and unreviewed ones are asked again.';
+  return '';
 }
 
 interface ReviewOptions {
@@ -113,6 +185,7 @@ const MAX_BODY = 16 * 1024;
 const MAX_REASON = 2000;
 
 export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
+  // Decisions are stored per capture (by look), so that a later change in one theme asks about its story again.
   const known = new Map(opts.items.map((i) => [i.look, i]));
   const total = known.size;
   let saved = readApprovals(opts.file);
@@ -125,10 +198,15 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
   let port = 0;
 
   const approvedLooks = (): string[] => [...known.keys()].filter((l) => l in saved);
+  /** Captures not approved now that were approved at other pixels before: they changed since. */
+  const changedSince = (): string[] => {
+    const keys = new Set(Object.values(saved).map((a) => a.key));
+    return [...known.values()].filter((i) => !(i.look in saved) && keys.has(i.key)).map((i) => i.look);
+  };
   const snapshot = () => {
     const approved = approvedLooks();
     const reasons = Object.fromEntries(Object.entries(rejected).map(([look, r]) => [look, r.reason]));
-    return { approved, rejected: reasons, total, remaining: total - approved.length - Object.keys(rejected).length, ended: endedWith };
+    return { approved, rejected: reasons, changedSince: changedSince(), total, remaining: total - approved.length - Object.keys(rejected).length, ended: endedWith };
   };
   function broadcast(): void {
     const data = `event: state\ndata: ${JSON.stringify(snapshot())}\n\n`;
@@ -146,6 +224,7 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
     approved: opts.items.filter((i) => i.look in saved),
     rejected: rejections(),
     undecided: opts.items.filter((i) => !(i.look in saved) && !(i.look in rejected)),
+    stories: decideStories(opts.items, (i) => i.look in saved, (i) => rejected[i.look]?.reason),
   });
   function save(): void {
     const lastRejected = rejections().map(({ item, reason }) => ({
@@ -227,13 +306,15 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
       }
       if (post && url.pathname.startsWith('/api/')) {
         if (endedWith) return send(res, 409, { error: 'The review has ended' });
-        const body = (await readBody(req)) as { look?: unknown; decision?: unknown; reason?: unknown };
+        const body = (await readBody(req)) as { look?: unknown; looks?: unknown; decision?: unknown; reason?: unknown };
         if (url.pathname === '/api/decide') {
-          const { look, decision, reason } = body;
-          if (typeof look !== 'string' || !known.has(look)) return send(res, 400, { error: 'Unknown change' });
+          // One capture (`look`), or several at once (`looks`: a story's themes), saved together.
+          const { look, looks, decision, reason } = body;
+          const which = looks !== undefined ? looks : [look];
+          if (!Array.isArray(which) || !which.length || !which.every((l) => typeof l === 'string' && known.has(l))) return send(res, 400, { error: 'Unknown change' });
           if (decision !== 'approved' && decision !== 'rejected' && decision !== null) return send(res, 400, { error: 'Unknown decision' });
           if (reason !== undefined && typeof reason !== 'string') return send(res, 400, { error: 'The reason must be text' });
-          set(look, decision, (reason ?? '').slice(0, MAX_REASON));
+          for (const l of which as string[]) set(l, decision, (reason ?? '').slice(0, MAX_REASON));
           save();
           return send(res, 200, snapshot());
         }
@@ -242,8 +323,11 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
           return send(res, 200, snapshot());
         }
         if (url.pathname === '/api/approve-all') {
-          // Only what is still undecided: a rejection stays a rejection.
-          for (const look of known.keys()) if (!(look in saved) && !(look in rejected)) set(look, 'approved');
+          // Only the stories still undecided: a rejected story stays rejected, in all its themes.
+          for (const story of groupStories(opts.items)) {
+            if (story.items.some((i) => i.look in rejected)) continue;
+            for (const i of story.items) if (!(i.look in saved)) set(i.look, 'approved');
+          }
           save();
           return send(res, 200, snapshot());
         }

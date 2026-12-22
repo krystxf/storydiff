@@ -170,44 +170,48 @@ npx storydiff-cli --review
 
 It compares your working tree with the default branch, which is what the pull request will show,
 serves the report on `127.0.0.1` (a free port, or `--port`), opens it in your browser and waits.
-Decide each changed, added and removed story on its own. A story is captured once per theme, and
-each theme is a decision of its own: the buttons act on the theme on screen, and the theme menu
-marks the themes still to decide with a dot (red for a rejected one).
+Decide each changed, added and removed story. A story is captured once per theme, and one decision
+covers all the themes it changed in: the theme menu is there to look at each of them.
 
-- **Approve** (key `V`) accepts the change. "Approve all" approves every change that is still
-  undecided.
-- **Reject** (key `R`) opens a dialog for what is wrong. The reason is optional. Pressing the
-  button again on a rejected change lets you edit the reason or withdraw the rejection.
-- After each decision the report moves on to the next undecided change: the story's other theme
-  first, then the next story. `N` goes to the next undecided change at any time.
-- In the list a story reads **Approved** once all its themes are approved, and **Rejected** as soon
-  as one is rejected. The counts (`3 of 9 decided`) are of changes, one per story and theme.
+- **Approve** (key `V`) accepts the story in every theme. "Approve all" approves every story that is
+  still undecided.
+- **Reject** (key `R`) opens a dialog for what is wrong, once for the story. The reason is optional.
+  Pressing the button again on a rejected story lets you edit the reason or withdraw the rejection,
+  and pressing Approve again on an approved one withdraws the approval.
+- After each decision the report moves on to the next undecided story. `N` goes to the next
+  undecided story at any time.
+- In the list a story reads **Approved** or **Rejected**. The counts (`3 of 7 decided: 2 approved, 1
+  rejected`) are of stories.
 
-The command ends when every change is approved (exit code **0**, it prints `All N changes
+The command ends when every story is approved (exit code **0**, it prints `All N stories
 approved` and the list of approvals), or when you press **Submit review**. Submit works at any
 time; if some stories are undecided, a dialog asks first and reports them as not reviewed. Rejecting
 the last story does not end the review, so you can still change a decision or a reason. After a
 submit with anything rejected or not reviewed the exit code is **1** and everything is printed to
-stderr:
+stderr, each story once with the themes it changed in:
 
 ```
-storydiff: review submitted: 11 approved, 2 rejected, 1 not reviewed
+storydiff: review submitted: 6 of 7 stories decided (4 approved, 2 rejected, 1 not reviewed)
 
 Rejected:
-  ✗ UI/Badge › With Icon (dark)
+  ✗ UI/Badge › With Icon (dark, light)
       The icon is cut off on the right.
   ✗ UI/Card › Default (dark)
       (no reason given)
 
 Not reviewed:
-  ? UI/Switch › On (light)
+  ? UI/Switch › On (dark, light)
 
 Approved:
-  ✓ UI/Badge › Default (dark)
+  ✓ UI/Badge › Default (dark, light)
   …
 
-Fix the rejected changes and run again. Approved changes stay approved; rejected and unreviewed ones are asked again.
+Fix the rejected stories, then run again to finish the review: 1 story was not reviewed. Approved stories stay approved; rejected and unreviewed ones are asked again.
 ```
+
+The last line follows the outcome: with only rejections it is `Fix the rejected changes and run
+again. …`, with only stories not reviewed `N stories were not reviewed. Run again to finish: approved
+stories stay approved.`
 
 When the review is over, the page turns into a plain "you can close this tab" screen. On macOS the
 terminal is brought back to the front (`--no-focus` or `STORYDIFF_NO_FOCUS=1` turns that off).
@@ -215,11 +219,13 @@ Ctrl+C, SIGTERM or `--timeout <minutes>` while stories are undecided also exit 1
 sections. With nothing to review it prints `Nothing to review` and exits 0. It needs no terminal.
 
 Approvals are saved in `<temp folder>/storydiff/<id of the repository>/approvals.json` (the path is
-printed). An approval covers exactly the pixels that were approved: run again with the same result
-and it passes without opening the browser (`All N changes were already approved`); a story that
-looks different again needs a new decision. Rejections are not carried over, but the last run's
-are written to `lastRejected` in that file (`key`, `title`, `name`, `theme`, `reason`, `at`) for
-tools to read. `npx storydiff-cli --clear-approvals` forgets everything.
+printed), one entry per theme of a story. An approval covers exactly the pixels that were approved:
+run again with the same result and it passes without opening the browser (`All N stories were
+already approved`); a story that looks different again in any of its themes needs a new decision,
+and its row says which theme changed since you approved it. Rejections are not carried over, but the
+last run's are written to `lastRejected` in that file (`key`, `title`, `name`, `theme`, `reason`,
+`at`; a rejected story has an entry per theme, with the same reason) for tools to read. `npx
+storydiff-cli --clear-approvals` forgets everything.
 
 The server only answers requests for its own address and only changes decisions for requests that
 carry a random token of that run, so other websites open in your browser cannot approve anything.
@@ -249,9 +255,19 @@ Run `npx storydiff-cli --review --json` and wait for it (it blocks until a perso
   "a11y": { "stories": n, "violations": n, "new": n,
             "issues": [ { "key", "title", "name", "theme", "rule", "impact", "help", "helpUrl", "isNew", "targets": [] } ] },
   "review": { "result": "approved" | "rejected" | "incomplete" | "not-run",
+              "stories": { "approved": [story ids],
+                           "rejected": [ { "id", "title", "name", "themes": ["dark", "light"], "reason" } ],
+                           "notReviewed": [story ids] },
+              "storyCounts": { "total", "approved", "rejected", "notReviewed" },
+              // the same per capture (story and theme), as before:
               "approved": [keys], "rejected": [ { "key", "title", "name", "theme", "reason" } ], "notReviewed": [keys] }
 }
 ```
+
+The reviewer decides stories, each in all the themes it changed in, so read `review.stories`: a
+story id is the Storybook id (`ui-card--default`), and a capture's key is that id and its theme
+(`ui-card--default__dark`), which is how `changes` are listed. `review.approved`, `review.rejected`
+and `review.notReviewed` are the same decisions per capture, kept for tools written for 0.3.0.
 
 `a11y` is left out with `--no-a11y`. `review.result` is `not-run` without `--review`, `approved` when
 everything is approved, `rejected` when a submitted review has rejections, and `incomplete` when it
@@ -260,8 +276,9 @@ codes: **0** all approved (or nothing to review); **1** rejected, incomplete, or
 with changes; other failures (a broken build, no git repository) exit 1 with a message on stderr and
 no JSON.
 
-On exit 1, read `review.rejected`, fix those stories and run again: approved changes stay approved,
-only the rest is asked about. `review.notReviewed` means the review is not done.
+On exit 1, read `review.stories.rejected`, fix those stories and run again: approved stories stay
+approved, only the rest is asked about. Anything in `review.stories.notReviewed` means the review is
+not done.
 
 ### Agent skill
 

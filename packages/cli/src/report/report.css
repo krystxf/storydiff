@@ -271,13 +271,6 @@ kbd { font: 500 11px/1 var(--mono); padding: 4px 6px; border-radius: 6px; color:
 .menu-item[aria-selected="true"] { font-weight: 600; }
 .menu-check { width: 14px; height: 14px; flex: none; }
 .menu-item[aria-selected="true"] .menu-check { background: currentColor; clip-path: polygon(14% 52%, 0 66%, 38% 100%, 100% 24%, 86% 10%, 38% 72%); }
-/* In a review each theme is decided on its own: a dot for a theme still to decide, red for a rejected one. */
-.menu-decision { flex: none; margin-left: auto; }
-.menu-item[data-decision] .menu-decision { width: 8px; height: 8px; margin-left: auto; border-radius: 50%; background: var(--primary); }
-.menu-item[data-decision="rejected"] .menu-decision { background: var(--danger); }
-#themes { position: relative; }
-#themes[data-decision]::after { content: ""; position: absolute; top: 6px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 2px var(--surface); }
-#themes[data-decision="rejected"]::after { background: var(--danger); }
 @media (prefers-reduced-motion: no-preference) {
   .theme-field > button, .theme-field > button svg, .menu-item { transition: background 0.2s var(--fade), border-radius 0.2s var(--fade), rotate 0.2s var(--fade); }
 }

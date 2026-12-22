@@ -13,7 +13,7 @@ import { createRequire } from 'node:module';
 import { chromium } from 'playwright';
 import crypto from 'node:crypto';
 import { safe, type Report } from './lib.ts';
-import { approvalsPath, focusTerminal, formatResult, readApprovals, resetRejections, startReview, startStatic, summary, type ReviewItem } from './review.ts';
+import { approvalsPath, closingLine, decideStories, focusTerminal, formatResult, groupStories, readApprovals, resetRejections, startReview, startStatic, summary, type ReviewItem, type ReviewResult } from './review.ts';
 
 const HELP = `storydiff — local visual diff of your Storybook against a base commit
 
@@ -36,10 +36,11 @@ Usage: storydiff [branch] [options]      (run where you build Storybook)
   --no-open               Do not open the report in the browser.
   --fail-on-changes       Exit with code 1 when stories changed.
   --review                Review the changes before you open a pull request (or in a git hook):
-                          serve the report on 127.0.0.1 and wait until every change is approved or
-                          rejected in it. Exit 0 when all are approved; exit 1 when any is rejected
-                          (the reasons are printed), or on Ctrl+C or --timeout. Approvals are saved
-                          in the temp folder, per repository, and only count for those exact pixels.
+                          serve the report on 127.0.0.1 and wait until every changed story is
+                          approved, or the review is submitted. A story is decided once for all its
+                          themes. Exit 0 when all are approved; exit 1 when any is rejected (the
+                          reasons are printed), not reviewed, or on Ctrl+C or --timeout. Approvals
+                          are saved in the temp folder, per repository, for those exact pixels.
   --port <n>              Port for --review. Default: a free one.
   --timeout <minutes>     With --review: give up (exit 1) after this long. Default: wait for ever.
   --json                  Print one JSON object with the result as the last thing on stdout; all other
@@ -263,13 +264,39 @@ const { totals } = reportData;
 
 type ReviewOutcome = {
   result: 'approved' | 'rejected' | 'incomplete' | 'not-run';
+  // Per capture (story and theme), as in 0.3.0.
   approved: string[];
   rejected: { key: string; title: string; name: string; theme: string; reason: string }[];
   notReviewed: string[];
+  // Per story, which is what the reviewer decides: Storybook ids, and a rejection with its themes.
+  stories: { approved: string[]; rejected: { id: string; title: string; name: string; themes: string[]; reason: string }[]; notReviewed: string[] };
+  storyCounts: { total: number; approved: number; rejected: number; notReviewed: number };
 };
+/** The JSON's review part for a review result. */
+function outcome(result: ReviewOutcome['result'], r: ReviewResult): ReviewOutcome {
+  const s = r.stories;
+  return {
+    result,
+    approved: r.approved.map((i) => i.key),
+    rejected: r.rejected.map(({ item, reason }) => ({ key: item.key, title: item.title, name: item.name, theme: item.theme, reason })),
+    notReviewed: r.undecided.map((i) => i.key),
+    stories: {
+      approved: s.approved.map((x) => x.id),
+      rejected: s.rejected.map((x) => ({ id: x.id, title: x.title, name: x.name, themes: x.themes, reason: x.reason })),
+      notReviewed: s.undecided.map((x) => x.id),
+    },
+    storyCounts: {
+      total: s.approved.length + s.rejected.length + s.undecided.length,
+      approved: s.approved.length,
+      rejected: s.rejected.length,
+      notReviewed: s.undecided.length,
+    },
+  };
+}
+const NOTHING: ReviewResult = { approved: [], rejected: [], undecided: [], stories: { approved: [], rejected: [], undecided: [] } };
 /** With --json: the result as the last line of stdout. Then exit. */
 let reviewOpened = false;
-function finish(code: number, outcome: ReviewOutcome = { result: 'not-run', approved: [], rejected: [], notReviewed: [] }): never {
+function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING)): never {
   if (args.json) {
     const abs = (f?: string): string | undefined => (f ? path.join(outDir, f) : undefined);
     const changes = reportData.items
@@ -288,7 +315,7 @@ function finish(code: number, outcome: ReviewOutcome = { result: 'not-run', appr
         })),
       ),
     };
-    const json = { version: 1, base: `${baseLabel}@${baseSha}`, report: reportHtml, reportJson, totals, changes, ...(a11y ? { a11y } : {}), review: outcome };
+    const json = { version: 1, base: `${baseLabel}@${baseSha}`, report: reportHtml, reportJson, totals, changes, ...(a11y ? { a11y } : {}), review };
     fs.writeSync(1, `${JSON.stringify(json)}\n`);
   }
   if (reviewOpened) focusTerminal({ json: Boolean(args.json), disabled: Boolean(args['no-focus']) });
@@ -308,18 +335,23 @@ if (args.review) {
   const items = (JSON.parse(fs.readFileSync(path.join(outDir, 'review.json'), 'utf8')) as { items: ReviewItem[] }).items;
   if (!items.length) {
     console.log('Nothing to review');
-    finish(0, { result: 'approved', approved: [], rejected: [], notReviewed: [] });
+    finish(0, outcome('approved', NOTHING));
   }
+  // The reviewer decides stories (each in all its themes); approvals are kept per capture, by its pixels.
+  const stories = groupStories(items).length;
+  const storiesText = `${stories} ${stories === 1 ? 'story' : 'stories'}`;
+  const manyThemes = themes.split(',').filter((t) => t.trim()).length > 1;
   const file = approvalsPath(repoRoot);
   console.log(`Approvals are saved in ${file}`);
-  const approvedNow = (): number => {
+  const savedNow = (): ReviewResult => {
     const saved = readApprovals(file);
-    return items.filter((i) => i.look in saved).length;
+    const approved = items.filter((i) => i.look in saved);
+    return { approved, rejected: [], undecided: items.filter((i) => !(i.look in saved)), stories: decideStories(items, (i) => i.look in saved, () => undefined) };
   };
-  if (approvedNow() === items.length) {
+  if (savedNow().undecided.length === 0) {
     resetRejections(file);
-    console.log(`All ${items.length} changes were already approved`);
-    finish(0, { result: 'approved', approved: items.map((i) => i.key), rejected: [], notReviewed: [] });
+    console.log(`All ${storiesText} were already approved`);
+    finish(0, outcome('approved', savedNow()));
   }
   const wantedPort = typeof args.port === 'string' ? Number(args.port) : 0;
   const review = await startReview({ html: fs.readFileSync(reportHtml, 'utf8'), items, token: reviewToken, file, port: wantedPort }).catch((e: Error) =>
@@ -327,21 +359,13 @@ if (args.review) {
   );
   const stop = async (message: string, footer = '', submitted = false): Promise<never> => {
     const result = review.result();
-    const details = formatResult(result);
+    const details = formatResult(result, manyThemes);
     console.error(`\nstorydiff: ${message}${details ? `\n\n${details}` : ''}${footer ? `\n\n${footer}` : ''}`);
     await review.close();
-    finish(1, {
-      // Signals and timeouts leave the review incomplete; a submission is rejected when anything was rejected.
-      result: submitted && result.rejected.length ? 'rejected' : 'incomplete',
-      approved: result.approved.map((i) => i.key),
-      rejected: result.rejected.map(({ item, reason }) => ({ key: item.key, title: item.title, name: item.name, theme: item.theme, reason })),
-      notReviewed: result.undecided.map((i) => i.key),
-    });
+    // Signals and timeouts leave the review incomplete; a submission is rejected when anything was rejected.
+    finish(1, outcome(submitted && result.rejected.length ? 'rejected' : 'incomplete', result));
   };
-  const notFinished = (why: string): string => {
-    const r = review.result();
-    return `${why}: ${r.approved.length + r.rejected.length} of ${items.length} changes decided (${summary(r)})`;
-  };
+  const notFinished = (why: string): string => `${why}: ${summary(review.result())}`;
   // Before the URL is printed: whoever reads it (a person, a hook, a test) may stop the review at
   // once, and a signal that comes before its handler would kill the process without the summary.
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(sig, () => void stop(notFinished('Review not finished')));
@@ -350,8 +374,8 @@ if (args.review) {
     setTimeout(() => void stop(notFinished(`Review not finished after ${args.timeout} minutes`)), timeout * 60_000).unref();
   }
 
-  console.log(`\nReview ${items.length} changes (${approvedNow()} approved already): ${review.url}`);
-  console.log('Waiting until every change is approved, or you press Submit review. Ctrl+C stops without approving.');
+  console.log(`\nReview ${storiesText} (${savedNow().stories.approved.length} approved already): ${review.url}`);
+  console.log('Waiting until every story is approved, or you press Submit review. Ctrl+C stops without approving.');
   if (!args['no-open']) {
     openInBrowser(review.url);
     reviewOpened = true; // the browser took the focus: take it back at the end
@@ -361,15 +385,11 @@ if (args.review) {
   const result = review.result();
   if (how === 'submitted') {
     // Everything goes to stderr when the exit code is 1: a failed hook or tool shows that.
-    await stop(
-      `review submitted: ${summary(result)}`,
-      'Fix the rejected changes and run again. Approved changes stay approved; rejected and unreviewed ones are asked again.',
-      true,
-    );
+    await stop(`review submitted: ${summary(result)}`, closingLine(result), true);
   }
-  console.log(`\nAll ${items.length} changes approved\n\n${formatResult(result)}`);
+  console.log(`\nAll ${storiesText} approved\n\n${formatResult(result, manyThemes)}`);
   await review.close();
-  finish(0, { result: 'approved', approved: result.approved.map((i) => i.key), rejected: [], notReviewed: [] });
+  finish(0, outcome('approved', result));
 }
 
 console.log(`Report: ${reportHtml}`);
