@@ -336,6 +336,19 @@ describe('React Native accessibility results in the report', () => {
       assert.equal(await page.locator('.unchanged-list').getByText('default').count(), 1);
     });
 
+    it('says how many elements of a rule it does not list', async () => {
+      // 25 found, 20 listed: the report of the --json test.
+      await open(path.join(tmp, 'json', 'out', 'storydiff-report.html'), '#list--long__light');
+      const crowded = page.locator('#a11y-panel .a11y-rule');
+      assert.equal(await crowded.locator('.a11y-count').innerText(), '25 elements');
+      assert.equal(await crowded.locator('.a11y-node').count(), 20);
+      assert.equal(await crowded.locator('.a11y-more').innerText({ timeout: 5000 }), 'and 5 more');
+      // A rule that lists all of its elements says nothing.
+      await open(checked.html, '#link--primary__light');
+      assert.equal(await crowded.locator('.a11y-node').count(), 1);
+      assert.equal(await crowded.locator('.a11y-more').count(), 0);
+    });
+
     it('fits a phone, with the boxes over the screenshot', async () => {
       const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
       await phone.goto(`file://${checked.html}#button--primary__light`);
