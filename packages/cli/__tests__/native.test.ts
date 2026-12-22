@@ -12,7 +12,7 @@ import { PNG } from 'pngjs';
 import type { Report } from '../src/lib.ts';
 import { cachedExpoGo, expoSdk } from '../src/native/expo-go.ts';
 import { choosePlatform, detectPlatform } from '../src/native/platform.ts';
-import { DEFAULT_START_COMMAND, nativeCaptureFailure, nativeOptions } from '../src/native/run.ts';
+import { completeCapture, DEFAULT_START_COMMAND, nativeCaptureFailure, nativeOptions } from '../src/native/run.ts';
 import { loadSimulators, sharedFile, type SimulatorsModule } from '../src/native/shared.ts';
 import { DEFAULT_DEVICE, nativeCacheName, resolveDevice, simulatorProblem, type SimctlDevices } from '../src/native/simulator.ts';
 import { fixtureRepo, ok, script, tempDir } from './helpers.ts';
@@ -251,6 +251,20 @@ describe('a React Native capture that failed', () => {
         `the screen is saved as ${path.join(out, 'stuck-screen.png')}). This is not a visual change, so there is no report. ` +
         `Run storydiff again; if it happens again, look for the app's error in ${path.join(out, 'metro.log')}`,
     );
+  });
+});
+
+describe('the cached base screenshots', () => {
+  const captured = { file: 'button--primary__light.png' };
+  it('are kept only from a capture that got every story', () => {
+    assert.equal(completeCapture({ exitedOk: true, manifest: [captured, captured] }), true);
+    assert.equal(completeCapture({ exitedOk: true, manifest: [] }), true, 'a base without stories');
+    assert.equal(
+      completeCapture({ exitedOk: true, manifest: [captured, { file: null }] }),
+      false,
+      'a story failed: it would show as added in every later run',
+    );
+    assert.equal(completeCapture({ exitedOk: false, manifest: [captured] }), false, 'the capture process failed');
   });
 });
 

@@ -37,6 +37,11 @@ export function nativeCaptureFailure(out: string, what: string): string {
   );
 }
 
+/** Whether a capture may be kept as the cached base: the capture process succeeded and no story failed. */
+export function completeCapture(capture: { exitedOk: boolean; manifest: readonly { file: string | null }[] }): boolean {
+  return capture.exitedOk && capture.manifest.every((m) => m.file);
+}
+
 export type NativeOptions = {
   device?: string;
   os?: string;
