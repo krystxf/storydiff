@@ -79,25 +79,15 @@ runs:
         PIXELMATCH_THRESHOLD: ${{ inputs.pixelmatch-threshold }}
         STORYDIFF_IGNORE_STORY_NAMES: ${{ inputs.ignore-story-names }}
         NODE_OPTIONS: --disable-warning=ExperimentalWarning
+      # The action can live in the workspace (uses: ./, as in this repository's self-test), where the
+      # checkout of the base swaps its scripts too, or removes them: run a copy from outside it.
+      # exec, because GitHub sends the signals of a cancel only to the step's own process.
       run: |
-        set -euo pipefail
-        # HEAD (the checked-out ref, typically the PR merge result)
-        eval "$BUILD_COMMAND"
-        node "$ACTION_PATH/packages/cli/src/capture.ts" --static "$STATIC_DIR" --out .storydiff/head --themes "$THEMES"
-        # BASE: flip the working tree to base, rebuild, restore. Reuses the workspace's
-        # node_modules so the consumer's build-command resolves normally (no bin gymnastics).
-        # The action can live in the workspace (uses: ./, as in this repository's self-test), where
-        # that checkout swaps its scripts too, or removes them: capture with a copy from outside it.
         SCRIPTS="$RUNNER_TEMP/storydiff-action"
         rm -rf "$SCRIPTS" && mkdir -p "$SCRIPTS"
         cp -R "$ACTION_PATH/packages/cli/src" "$ACTION_PATH/packages/cli/package.json" "$SCRIPTS/"
         ln -s "$ACTION_PATH/packages/cli/node_modules" "$SCRIPTS/node_modules"
-        ORIG="$(git rev-parse HEAD)"
-        git checkout -q --detach "$BASE_SHA"
-        eval "$BUILD_COMMAND"
-        node "$SCRIPTS/src/capture.ts" --static "$STATIC_DIR" --out .storydiff/base --themes "$THEMES"
-        git checkout -q --detach "$ORIG"
-        node "$ACTION_PATH/packages/cli/src/diff.ts" --base .storydiff/base --head .storydiff/head --out .storydiff/out
+        exec bash "$SCRIPTS/src/capture-head-and-base.sh"
 
     # The HTML report inlines the report viewer, whose build (packages/viewer into
     # packages/cli/viewer-dist) is not in git: build it when this checkout has none. After the
