@@ -3,13 +3,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createMarkdownProcessor } from '@astrojs/markdown-remark';
 import rehypeRaw from 'rehype-raw';
+import type { PlatformSlug } from './icons';
 import { addProseClasses } from './prose';
 
 const REPO_ROOT = path.resolve(process.cwd(), '..', '..');
 const GITHUB_URL = 'https://github.com/krystxf/storydiff';
 
 export type Doc = {
-  slug: string;
+  slug: PlatformSlug;
   /** Short name, for navigation. */
   name: string;
   title: string;
@@ -21,18 +22,18 @@ export type Doc = {
   /** Show only this section of the README (its `## ` heading). */
   only?: string;
   /** Leave these sections out, because they have a page of their own. */
-  without?: string[];
+  without?: readonly string[];
 };
 
 const CLI_SECTION = 'Local preview';
 
-export const docs: Doc[] = [
+export const docs = [
   { slug: 'web', name: 'Web', title: 'Web Storybook', summary: 'Any Storybook that builds to static files, screenshotted in Chromium.', dir: '', isPlatform: true, without: [CLI_SECTION] },
   { slug: 'ios', name: 'iOS', title: 'SwiftUI on iOS', summary: 'SwiftUI views on an iOS simulator, with the Storydiff Swift package.', dir: 'ios', isPlatform: true },
   { slug: 'android', name: 'Android', title: 'Jetpack Compose', summary: 'Composables on an Android emulator, with the Storydiff Kotlin libraries.', dir: 'android', isPlatform: true },
   { slug: 'react-native', name: 'React Native', title: 'React Native Storybook', summary: 'React Native Storybook on an iOS simulator and an Android emulator.', dir: 'react-native', isPlatform: true },
   { slug: 'cli', name: 'CLI', title: 'The storydiff CLI', summary: 'The same comparison on your machine, before you push: npx storydiff-cli.', dir: '', isPlatform: false, only: CLI_SECTION },
-];
+] as const satisfies readonly Doc[];
 
 /** Split a README into what comes before the first `## ` heading and the sections after it. */
 function splitSections(markdown: string): { intro: string; parts: { heading: string; body: string }[] } {
@@ -51,7 +52,7 @@ function resolveLink(href: string, doc: Doc, base: string): string {
   if (/^([a-z]+:|#|\/\/)/i.test(href)) return href;
   const [target, hash = ''] = href.split('#');
   const resolved = path.posix.normalize(path.posix.join(doc.dir, target)).replace(/\/$/, '');
-  const page = docs.find((d) => !d.only && (d.dir === (resolved === '.' ? '' : resolved) || `${d.dir ? `${d.dir}/` : ''}README.md` === resolved));
+  const page = docs.find((d: Doc) => !d.only && (d.dir === (resolved === '.' ? '' : resolved) || `${d.dir ? `${d.dir}/` : ''}README.md` === resolved));
   if (page) return `${base}/docs/${page.slug}/${hash ? `#${hash}` : ''}`;
   const kind = path.posix.extname(resolved) ? 'blob' : 'tree';
   return `${GITHUB_URL}/${kind}/main/${resolved}${hash ? `#${hash}` : ''}`;

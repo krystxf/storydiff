@@ -3,16 +3,18 @@
 // shown with Swift's; the CLI is an npm package.
 import { siJetpackcompose, siNpm, siReact, siStorybook, siSwift, type SimpleIcon } from 'simple-icons';
 
-export const platformIcons: Record<string, SimpleIcon> = {
+export const platformIcons = {
   web: siStorybook,
   ios: siSwift,
   android: siJetpackcompose,
   'react-native': siReact,
   cli: siNpm,
-};
+} as const satisfies Record<string, SimpleIcon>;
+
+export type PlatformSlug = keyof typeof platformIcons;
 
 /**
  * Logos drawn as a plate with the mark cut out of it (Swift's bird in its rounded square). On a
  * shape of the brand color the plate is drawn in that color over white, so only the mark is white.
  */
-export const cutoutIcons = new Set(['ios']);
+export const cutoutIcons: ReadonlySet<PlatformSlug> = new Set(['ios']);
