@@ -75,8 +75,9 @@ const ANY_REPORT_MARKER = /<!-- (?:storydiff(?:-[a-z]+)?|visual-regression)-bot(
 
 /**
  * The approval targets in one comment, normalized with norm(): each line that starts with
- * `approve changes` (or `approve change`), indented by at most three spaces. Lines that GitHub
- * does not show as text are skipped: inside a ``` or ~~~ fence, or inside an HTML comment.
+ * `approve changes` (or `approve change`), indented by at most three spaces, without a trailing
+ * `  # note`. Lines that GitHub does not show as text are skipped: inside a ``` or ~~~ fence, or
+ * inside an HTML comment.
  */
 export function approvalTargets(body: string): string[] {
   const targets: string[] = [];
@@ -104,6 +105,9 @@ export function approvalTargets(body: string): string[] {
       isInComment = true;
       line = line.slice(0, line.indexOf('<!--'));
     }
+    // A note after the name, as the README shows: `approve changes UI/Button    # every variant`.
+    // It takes two spaces or a tab before the #, so a title such as "Pages/Issue #12" stays whole.
+    line = line.replace(/(?:[ \t]{2,}|\t)#.*$/, '');
     const match = /^ {0,3}approve\s+changes?\s+(.+?)\s*$/i.exec(line);
     const target = match && norm(match[1]);
     if (target) targets.push(target);

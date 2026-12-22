@@ -188,6 +188,24 @@ describe('evaluate.ts: the pure half', () => {
     assert.ok(tick.bodies[0].includes('Approve this story: ``approve changes UI/`Code` › A``'));
   });
 
+  it('approvalTargets: a note after two spaces or a tab is not part of the name', () => {
+    const body = [
+      'approve changes UI/Button            # every variant of the component',
+      'approve changes UI/Card › Default\t# one story',
+      'approve changes Pages/Issue #12',
+      'approve changes Pages/Issue #13  # and a note',
+      'approve changes UI/Tag #1 # one space: part of the name',
+      'approve changes   # nothing but a note',
+    ].join('\n');
+    assert.deepEqual(approvalTargets(body), [
+      'ui/button',
+      'ui/card›default',
+      'pages/issue #12',
+      'pages/issue #13',
+      'ui/tag #1 # one space: part of the name',
+    ]);
+  });
+
   it('canApprove: write access or more (maintain counts as write; triage as read)', () => {
     assert.deepEqual(['admin', 'write', 'read', 'none', '', undefined].map(canApprove), [true, true, false, false, false, false]);
   });
