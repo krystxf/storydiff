@@ -75,3 +75,21 @@ function addClassesToChildren(node: Root | Element, ancestors: readonly string[]
 export function addProseClasses(tree: Root) {
   addClassesToChildren(tree, []);
 }
+
+const promoteChildHeadings = (node: Root | Element) => {
+  for (const child of node.children as RootContent[]) {
+    if (child.type !== 'element') continue;
+    const level = /^h([3-6])$/.exec(child.tagName)?.[1];
+    if (level) child.tagName = `h${Number(level) - 1}`;
+    promoteChildHeadings(child);
+  }
+};
+
+/**
+ * A rehype transform for a README section shown as a page of its own: its ### headings are the
+ * page's sections, so they become h2 (and so on down) under the page's h1. It runs after
+ * addProseClasses, so they keep the look they had.
+ */
+export function promoteHeadings(tree: Root) {
+  promoteChildHeadings(tree);
+}

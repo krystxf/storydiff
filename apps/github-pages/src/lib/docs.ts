@@ -4,7 +4,7 @@ import path from 'node:path';
 import { createMarkdownProcessor } from '@astrojs/markdown-remark';
 import rehypeRaw from 'rehype-raw';
 import type { PlatformSlug } from './icons';
-import { addProseClasses } from './prose';
+import { addProseClasses, promoteHeadings } from './prose';
 
 const REPO_ROOT = path.resolve(process.cwd(), '..', '..');
 const GITHUB_URL = 'https://github.com/krystxf/storydiff';
@@ -46,6 +46,11 @@ function splitSections(markdown: string): { intro: string; parts: { heading: str
 
 // NOTE: rehype-raw parses the HTML written in the READMEs (<kbd>) so that it gets classes too.
 const processor = await createMarkdownProcessor({ gfm: true, rehypePlugins: [rehypeRaw, () => addProseClasses] });
+/** For one section of a README shown as a page: its headings move up a level, under the page's h1. */
+const sectionProcessor = await createMarkdownProcessor({
+  gfm: true,
+  rehypePlugins: [rehypeRaw, () => addProseClasses, () => promoteHeadings],
+});
 
 /** Where a relative link in a README should lead on the site. */
 function resolveLink(href: string, doc: Doc, base: string): string {
@@ -72,6 +77,6 @@ export async function renderDoc(doc: Doc, base: string): Promise<string> {
     if (doc.without && kept.length !== parts.length - doc.without.length) throw new Error(`A section left out of the ${doc.slug} page is missing from its README`);
     markdown = intro + kept.map((p) => `## ${p.heading}\n${p.body}`).join('');
   }
-  const { code } = await processor.render(markdown);
+  const { code } = await (doc.only ? sectionProcessor : processor).render(markdown);
   return code.replace(/(href|src)="([^"]+)"/g, (_, attr: string, url: string) => `${attr}="${resolveLink(url, doc, base)}"`);
 }
