@@ -28,7 +28,12 @@
     {
       // The report is a web page. Its hooks are checked here only: elsewhere `use…` is no hook.
       "files": ["packages/cli/viewer/src/**", "packages/ui/**"],
-      "rules": { "import/no-nodejs-modules": "error", "react/rules-of-hooks": "error" }
+      "rules": {
+        "import/no-nodejs-modules": "error",
+        "react/rules-of-hooks": "error",
+        // The CLI's runtime dependencies, which resolve in the viewer too.
+        "no-restricted-imports": ["error", { "patterns": ["@axe-core/*", "@hono/*", "hono", "pixelmatch", "playwright", "pngjs", "sharp"] }]
+      }
     },
     {
       // npm installs the CLI's runtime dependencies only: not the viewer's, which resolve here all the same.
