@@ -1,9 +1,9 @@
 ---
 import '../styles/global.css';
 import NavLink from '../components/NavLink.astro';
+import SiteFooter from '../components/SiteFooter.astro';
 import { docs } from '../lib/docs';
 import { shapeVariables } from '../lib/shapes';
-import { siGithub, siNpm } from 'simple-icons';
 
 interface Props {
   title: string;
@@ -20,8 +20,6 @@ const here = Astro.url.pathname;
 const canonical = new URL(here, Astro.site).href;
 const image = new URL(`${base}/og.png`, Astro.site).href;
 const sitemap = new URL(`${base}/sitemap-index.xml`, Astro.site).href;
-const footLink = 'inline-flex items-center gap-2';
-const footIcon = 'size-4.5 fill-current';
 ---
 
 <!doctype html>
@@ -69,16 +67,7 @@ const footIcon = 'size-4.5 fill-current';
         </nav>
       </header>
       <main><slot /></main>
-      <footer class="mt-18 flex flex-wrap gap-x-6 gap-y-2 pt-7 pb-10 text-note text-on-surface-variant">
-        <span class="mr-auto">Storydiff is open source under the MIT license.</span>
-        <a class={footLink} href="https://github.com/krystxf/storydiff">
-          <svg class={footIcon} viewBox="0 0 24 24" aria-hidden="true"><path d={siGithub.path} /></svg>GitHub
-        </a>
-        <a class={footLink} href="https://www.npmjs.com/package/storydiff-cli">
-          <svg class={footIcon} viewBox="0 0 24 24" aria-hidden="true"><path d={siNpm.path} /></svg>npm
-        </a>
-        <a class={footLink} href={`${base}/demo/`}>Sample report</a>
-      </footer>
+      <SiteFooter />
     </div>
   </body>
 </html>

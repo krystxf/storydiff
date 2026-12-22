@@ -1,0 +1,27 @@
+---
+// The foot of every page: the license, then links to the code, the package and the sample report.
+import { siGithub as githubIcon, siNpm as npmIcon } from 'simple-icons';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const links = [
+  { href: 'https://github.com/krystxf/storydiff', label: 'GitHub', icon: githubIcon },
+  { href: 'https://www.npmjs.com/package/storydiff-cli', label: 'npm', icon: npmIcon },
+  { href: `${base}/demo/`, label: 'Sample report' },
+] as const;
+---
+
+<footer class="mt-18 flex flex-wrap gap-x-6 gap-y-2 pt-7 pb-10 text-note text-on-surface-variant">
+  <span class="mr-auto">Storydiff is open source under the MIT license.</span>
+  {
+    links.map((link) => (
+      <a class="inline-flex items-center gap-2" href={link.href}>
+        {'icon' in link && (
+          <svg class="size-4.5 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+            <path d={link.icon.path} />
+          </svg>
+        )}
+        {link.label}
+      </a>
+    ))
+  }
+</footer>
