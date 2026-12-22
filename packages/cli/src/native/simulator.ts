@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import { takeLock } from '../lock.ts';
 import type { SimDevice, Simulator, SimulatorsModule } from './shared.ts';
 
 export const DEFAULT_DEVICE = 'iPhone 18 Pro Max';
@@ -132,6 +133,8 @@ export type CaptureSettings = {
   mask: string;
   /** --base-install: the base ran with dependencies of its own. */
   baseInstall: string;
+  /** The submodules that are empty in the working tree: they are for the base too. */
+  emptySubmodules: string[];
   /** The Expo SDK in the app's node_modules: the base runs in its Expo Go, and with those node_modules without --base-install. */
   expoSdk: number;
   /** The app's folder in the repository (two apps can share one --out). */
@@ -232,68 +235,21 @@ type DeviceDeps = {
   isRunning?: (pid: number) => boolean;
 };
 
-type Lock = { pid: number; started: string };
-
-const errorCode = (e: unknown): unknown => (e instanceof Error && 'code' in e ? e.code : undefined);
-
-function processRuns(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (e) {
-    return errorCode(e) === 'EPERM'; // it runs, as another user
-  }
-}
-
-/** When the run that holds a lock file started, or nothing when it cannot be read. */
-function startOf(file: string): string {
-  try {
-    const { started } = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<Lock>;
-    return started ? `, since ${new Date(started).toLocaleTimeString()}` : '';
-  } catch {
-    return '';
-  }
-}
-
 /** How often a run tries before it gives up on a simulator that another run has, or is about to take. */
 const LOCK_ATTEMPTS = 3;
 
 /**
  * One storydiff run per simulator: two would fight (each relaunches Expo Go, and the one that
- * booted it shuts it down under the other). Each run writes a lock file of its own, named after the
- * simulator and its pid, and only then looks for others: of two that start together at least one
- * sees the other and steps back. The file of a run that is gone (killed, crashed) belongs to nobody,
- * so any run may remove it at any time. Returns what releases the lock.
+ * booted it shuts it down under the other). Returns what releases the lock.
  */
-function lockDevice(device: Device, { lockDir = os.tmpdir(), pid = process.pid, isRunning = processRuns }: DeviceDeps): () => void {
-  const prefix = `storydiff-simulator-${device.udid}.`;
-  const file = path.join(lockDir, `${prefix}${pid}.lock`);
-  /** The pid of another run that has a lock file, once the files of runs that are gone are removed. */
-  const findOther = (): number | undefined => {
-    for (const name of fs.readdirSync(lockDir)) {
-      const other = name.startsWith(prefix) ? Number(/^(\d+)\.lock$/.exec(name.slice(prefix.length))?.[1]) : NaN;
-      if (Number.isNaN(other) || other === pid) continue;
-      if (isRunning(other)) return other;
-      fs.rmSync(path.join(lockDir, name), { force: true });
-    }
-    return undefined;
-  };
-  const release = (): void => {
-    process.removeListener('exit', release);
-    fs.rmSync(file, { force: true });
-  };
-  process.on('exit', release); // a run that ends without restoring (a crash) still lets go
-  const lock: Lock = { pid, started: new Date().toISOString() };
+function lockDevice(device: Device, { lockDir = os.tmpdir(), pid, isRunning }: DeviceDeps): () => void {
   for (let attempt = 1; ; attempt++) {
-    fs.writeFileSync(file, JSON.stringify(lock));
-    const other = findOther();
-    if (other === undefined) return release;
-    fs.rmSync(file, { force: true });
+    const lock = takeLock(path.join(lockDir, `storydiff-simulator-${device.udid}`), { pid, isRunning });
+    if (typeof lock === 'function') return lock;
     if (attempt === LOCK_ATTEMPTS) {
-      release();
-      const since = startOf(path.join(lockDir, `${prefix}${other}.lock`));
+      const since = new Date(lock.started).toLocaleTimeString();
       throw new Error(
-        `The simulator ${device.name} (${device.os}) is in use by another storydiff run (pid ${other}${since}); pass --device to use another one.`,
+        `The simulator ${device.name} (${device.os}) is in use by another storydiff run (pid ${lock.pid}, since ${since}); pass --device to use another one.`,
       );
     }
     // Both may have stepped back: try again, not at the same moment.
