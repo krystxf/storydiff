@@ -15,7 +15,7 @@ const elementClasses: Readonly<Record<string, string>> = {
   code: 'rounded-xs bg-surface-high px-1.5 py-0.5 text-[0.86em]',
   pre: 'max-w-full overflow-x-auto rounded-lg p-5 text-small leading-[1.6]',
   blockquote: 'rounded-lg bg-tertiary-container px-5 py-4 text-on-tertiary-container',
-  table: 'block max-w-full overflow-x-auto border-separate border-spacing-0 text-card',
+  table: 'block max-w-full overflow-x-auto border-separate border-spacing-0 text-detail',
   th: 'bg-surface-high px-4 py-2.5 text-left align-top font-semibold whitespace-nowrap first:rounded-s-[14px] last:rounded-e-[14px]',
   // NOTE: wrap-normal undoes the article's wrap-anywhere: a narrow table scrolls instead of breaking
   // words. The last column, a description in every README table, keeps a readable width.

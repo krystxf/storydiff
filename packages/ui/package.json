@@ -4,6 +4,17 @@
   "private": true,
   "description": "The Storydiff design: color tokens, film grain, shapes and React components, shared by the report and the website.",
   "type": "module",
+  "imports": {
+    "#react/button.tsx": "./react/Button.tsx",
+    "#react/command.tsx": "./react/Command.tsx",
+    "#react/dialog.tsx": "./react/Dialog.tsx",
+    "#react/kbd.tsx": "./react/Kbd.tsx",
+    "#react/select.tsx": "./react/Select.tsx",
+    "#react/toggle.tsx": "./react/Toggle.tsx",
+    "#react/toggle-group.tsx": "./react/ToggleGroup.tsx",
+    "#react/tooltip.tsx": "./react/Tooltip.tsx",
+    "#react/*": "./react/*"
+  },
   "exports": {
     "./tokens.css": "./tokens.css",
     "./grain.css": "./grain.css",
@@ -11,7 +22,6 @@
     "./wordmark.css": "./wordmark.css",
     "./tailwind.css": "./tailwind.css",
     "./shapes.ts": "./shapes.ts",
-    "./segmented.css": "./segmented.css",
     "./react.css": "./react.css",
     "./react": "./react/index.ts",
     "./react/site": "./react/site/index.ts"
@@ -20,29 +30,22 @@
     "typecheck": "tsc"
   },
   "dependencies": {
-    "clsx": "^2.1.1"
+    "class-variance-authority": "^0.7.1",
+    "cn": "workspace:*"
   },
   "devDependencies": {
-    "@radix-ui/react-dialog": "^1.3.6",
-    "@radix-ui/react-select": "^2.5.1",
-    "@radix-ui/react-toggle": "^1.2.5",
-    "@radix-ui/react-toggle-group": "^1.2.6",
-    "@radix-ui/react-tooltip": "^1.5.1",
     "@storydiff/typescript-config": "workspace:*",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "cmdk": "^1.1.1",
+    "radix-ui": "^1.9.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^6.0.3"
   },
   "peerDependencies": {
-    "@radix-ui/react-dialog": "^1.3.6",
-    "@radix-ui/react-select": "^2.5.1",
-    "@radix-ui/react-toggle": "^1.2.5",
-    "@radix-ui/react-toggle-group": "^1.2.6",
-    "@radix-ui/react-tooltip": "^1.5.1",
     "cmdk": "^1.1.1",
+    "radix-ui": "^1.9.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   }

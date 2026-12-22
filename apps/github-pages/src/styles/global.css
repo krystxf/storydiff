@@ -6,7 +6,6 @@
 @import "@storydiff/ui/grain.css" layer(base);
 @import "@storydiff/ui/wordmark.css";
 @import "@storydiff/ui/tailwind.css";
-@import "@storydiff/ui/segmented.css";
 /* NOTE: Tailwind does not look for classes outside this app by itself. All of the folder, so that no component
    can be forgotten: the ones the site does not use cost it 1.3 KB of gzipped CSS. */
 @source "../../../../packages/ui/react";
