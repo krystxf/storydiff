@@ -59,7 +59,7 @@ function bootSimulator(): string {
 
   // Expo CLI otherwise opens the simulator window itself and can time out waiting for it on a
   // cold runner. Newer Xcode versions replace Simulator.app with DeviceHub.
-  const opened = ['com.apple.iphonesimulator', 'com.apple.dt.Devices'].some((bundleId) => {
+  const wasOpened = ['com.apple.iphonesimulator', 'com.apple.dt.Devices'].some((bundleId) => {
     try {
       execFileSync('open', ['-g', '-b', bundleId, '--args', '-CurrentDeviceUDID', device.udid], { stdio: 'ignore' });
       return true;
@@ -67,7 +67,7 @@ function bootSimulator(): string {
       return false;
     }
   });
-  if (!opened) log('Could not open Simulator.app or DeviceHub; Expo CLI will try again.');
+  if (!wasOpened) log('Could not open Simulator.app or DeviceHub; Expo CLI will try again.');
 
   simctl('status_bar', device.udid, 'override', ...STATUS_BAR_OVERRIDE);
   log(`Using ${device.name} (${device.udid})`);

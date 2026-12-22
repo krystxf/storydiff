@@ -686,14 +686,17 @@ pnpm storybook      # the shared components (packages/ui/react) in a Storybook, 
 oxfmt formats the repository and sorts the imports, with the options in
 [`.oxfmtrc.json`](.oxfmtrc.json): `pnpm format` writes, `pnpm format:check` reports.
 oxlint checks it (`pnpm lint`, and `pnpm lint:fix`), with the rules in
-[`.oxlintrc.json`](.oxlintrc.json): every finding fails the CI. The
-pre-commit hook runs both on the staged files. The commits that only formatted are listed in
-`.git-blame-ignore-revs`; run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once so that
+[`.oxlintrc.json`](.oxlintrc.json): every finding fails the CI. ESLint runs after it, in the same
+commands, for what oxlint has no rule for ([`eslint.config.mjs`](eslint.config.mjs)): the names of
+booleans (`isOpen`, `hasChanges`, `shouldRetry`, which needs type information), of types, of the React
+code's files and of the viewer's folders. The pre-commit hook runs them all on the staged files. The
+commits that only formatted are listed in `.git-blame-ignore-revs`; run
+`git config blame.ignoreRevsFile .git-blame-ignore-revs` once so that
 `git blame` skips them (GitHub does by itself).
 
 The TypeScript compiler options the packages share are in
 [`packages/typescript-config`](packages/typescript-config): each `tsconfig.json` extends one of its
-files and keeps only what is its own. The website extends Astro's preset instead.
+files and keeps only what is its own. The website extends Astro's preset too.
 
 The report viewer is a React app in [`packages/viewer`](packages/viewer). Vite builds it into one
 script and one stylesheet in [`packages/cli/viewer-dist/`](packages/cli/viewer-dist), and

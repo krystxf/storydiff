@@ -23,8 +23,8 @@ export function png(w: number, h: number, color: Rgba, patch?: { x: number; y: n
   const img = new PNG({ width: w, height: h });
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      const inPatch = patch && x >= patch.x && x < patch.x + patch.w && y >= patch.y && y < patch.y + patch.h;
-      img.data.set(inPatch ? patch.color : color, (w * y + x) * 4);
+      const isInPatch = patch && x >= patch.x && x < patch.x + patch.w && y >= patch.y && y < patch.y + patch.h;
+      img.data.set(isInPatch ? patch.color : color, (w * y + x) * 4);
     }
   }
   return PNG.sync.write(img);
