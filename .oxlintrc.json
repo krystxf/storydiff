@@ -32,7 +32,10 @@
         "import/no-nodejs-modules": "error",
         "react/rules-of-hooks": "error",
         // The CLI's runtime dependencies, which resolve in the viewer too.
-        "no-restricted-imports": ["error", { "patterns": ["@axe-core/*", "@hono/*", "hono", "pixelmatch", "playwright", "pngjs", "sharp"] }]
+        "no-restricted-imports": [
+          "error",
+          { "patterns": ["@axe-core/**", "@hono/**", "hono", "hono/**", "pixelmatch", "playwright", "pngjs", "sharp"] }
+        ]
       }
     },
     {
