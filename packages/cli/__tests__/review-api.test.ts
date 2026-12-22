@@ -22,7 +22,7 @@ import {
   type ReviewItem,
   type ReviewServer,
 } from '../src/review.ts';
-import { tempDir } from './helpers.ts';
+import { listeningOn, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-review-api-');
 const TOKEN = 'a'.repeat(48);
@@ -51,6 +51,10 @@ const post = (server: ReviewServer, route: string, body: unknown): Promise<Respo
   });
 
 describe('review server', () => {
+  it('cannot be reached from another computer', async () => {
+    assert.deepEqual(await listeningOn(serve), ['127.0.0.1']);
+  });
+
   it('serves the page so that no other page can frame it, and the API as data only', async () => {
     const server = await serve();
     const page = await fetch(server.url);

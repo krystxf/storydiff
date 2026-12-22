@@ -10,13 +10,14 @@ import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 
 import { startStatic, type StaticServer } from '../src/review/static.ts';
-import { tempDir } from './helpers.ts';
+import { listeningOn, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-review-static-');
 
 describe('a built Storybook served live', () => {
   const build = path.join(tmp, 'build');
   let server: StaticServer;
+  let addresses: string[];
 
   before(async () => {
     fs.mkdirSync(path.join(build, 'assets'), { recursive: true });
@@ -36,7 +37,7 @@ describe('a built Storybook served live', () => {
     fs.symlinkSync(path.join(tmp, 'outside'), path.join(build, 'linked'));
     fs.symlinkSync(path.join(build, 'assets', 'app.js'), path.join(build, 'inside.js')); // a link within the build is fine
     fs.symlinkSync(path.join(tmp, 'missing'), path.join(build, 'dangling.txt'));
-    server = await startStatic(build);
+    addresses = await listeningOn(async () => (server = await startStatic(build)));
   });
   after(() => server.close());
 
@@ -85,6 +86,10 @@ describe('a built Storybook served live', () => {
     assert.equal((await get('/index.html', { host: `localhost:${server.port}` })).status, 200);
     for (const host of ['evil.example', `evil.example:${server.port}`, '127.0.0.1', '127.0.0.1:1'])
       assert.equal((await get('/index.html', { host })).status, 403, host);
+  });
+
+  it('cannot be reached from another computer', () => {
+    assert.deepEqual(addresses, ['127.0.0.1']);
   });
 
   it('reads only', async () => {
