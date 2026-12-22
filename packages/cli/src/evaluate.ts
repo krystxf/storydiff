@@ -32,7 +32,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { github, type GhComment } from './github.ts';
+import { github, messageOf, type GhComment } from './github.ts';
 import { isRecord, parseReport, type CheckedError, type CheckedItem, type CheckedReport } from './report-check.ts';
 
 const MARKER = '<!-- storydiff-bot -->';
@@ -539,7 +539,7 @@ async function main(): Promise<void> {
       try {
         permission = await gh.permissionOf(login);
       } catch (err) {
-        console.log(`Ignoring the approvals of ${login}: cannot check their access to ${repo} (${(err as Error).message.split('\n')[0]}).`);
+        console.log(`Ignoring the approvals of ${login}: cannot check their access to ${repo} (${messageOf(err).split('\n')[0]}).`);
         continue;
       }
       if (canApprove(permission)) writers.add(login);
@@ -636,7 +636,7 @@ async function main(): Promise<void> {
     await decide();
   } catch (err) {
     // Whatever went wrong, a status from an earlier run must not stay: it may be a green one.
-    const [reason] = (err instanceof Error ? err.message : String(err)).split('\n');
+    const [reason] = messageOf(err).split('\n');
     const runId = process.env.GITHUB_RUN_ID;
     if (!isDryRun) {
       await gh.setStatus('error', reason, runId && `${server}/${repo}/actions/runs/${runId}`).catch((e) => console.error(e));

@@ -3,6 +3,8 @@
 
 import fs from 'node:fs';
 
+import { isRecord } from './report-check.ts';
+
 const STATUS_CONTEXT = 'storydiff';
 /** Comments are read 100 to a page, up to this many pages. */
 const MAX_PAGES = 100;
@@ -15,6 +17,29 @@ export type GhComment = {
   updated_at: string;
   user?: { type?: string; login?: string };
 };
+
+/** The message of whatever was thrown. */
+export const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
+// What is read of GitHub's answers is checked here, so that nothing is decided from another shape.
+
+function checkComment(value: unknown): GhComment {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== 'number' ||
+    typeof value.html_url !== 'string' ||
+    typeof value.updated_at !== 'string' ||
+    typeof value.body !== 'string'
+  ) {
+    throw new Error("GitHub's answer has a comment without its id, body, address or time");
+  }
+  const { id, body, html_url, updated_at, user } = value;
+  return { id, body, html_url, updated_at, user: checkUser(user) };
+}
+
+/** Who wrote a comment: null in GitHub's answer when the account is gone. */
+const checkUser = (user: unknown): GhComment['user'] =>
+  isRecord(user) && typeof user.login === 'string' && typeof user.type === 'string' ? { login: user.login, type: user.type } : undefined;
 
 /** What the calls are about: the pull request, and the commit its status attaches to (none: no status is set). */
 type Target = { token: string; repo: string; pr: string; headSha: string };
@@ -30,16 +55,12 @@ export function github({ token, repo, pr, headSha }: Target) {
     'user-agent': 'storydiff',
   };
   /** Send a request. An error status throws, but for a 404 with `isMissingOk`: then the answer is undefined. */
-  async function gh<T = unknown>(method: string, url: string, bodyObj?: unknown, isMissingOk = false): Promise<T> {
+  async function gh(method: string, url: string, bodyObj?: unknown, isMissingOk = false): Promise<unknown> {
     const res = await fetch(url, { method, headers, body: bodyObj ? JSON.stringify(bodyObj) : undefined });
-    if (isMissingOk && res.status === 404) {
-      await res.text();
-      return undefined as T;
-    }
-    if (!res.ok) throw new Error(`${method} ${url} -> ${res.status} ${await res.text()}`);
-    if (res.status === 204) return undefined as T;
-    const data: T = await res.json();
-    return data;
+    const text = await res.text();
+    if (res.status === 204 || (isMissingOk && res.status === 404)) return undefined;
+    if (!res.ok) throw new Error(`${method} ${url} -> ${res.status} ${text}`);
+    return JSON.parse(text);
   }
 
   /**
@@ -52,20 +73,22 @@ export function github({ token, repo, pr, headSha }: Target) {
     if (process.env.STORYDIFF_DEFAULT_TOKEN === 'true') return 'github-actions[bot]';
     const errors: string[] = [];
     try {
-      return (await gh<{ login: string }>('GET', `${api}/user`)).login;
+      const user = await gh('GET', `${api}/user`);
+      if (isRecord(user) && typeof user.login === 'string') return user.login;
+      errors.push('GET /user: no login');
     } catch (err) {
-      errors.push((err as Error).message);
+      errors.push(messageOf(err));
     }
     try {
       const graphql = process.env.GITHUB_GRAPHQL_URL || `${api}/graphql`;
-      const { data } = await gh<{ data?: { viewer?: { login: string; __typename: string } } }>('POST', graphql, {
-        query: '{ viewer { login __typename } }',
-      });
-      const viewer = data?.viewer;
-      if (viewer?.login) return viewer.__typename === 'Bot' && !viewer.login.endsWith('[bot]') ? `${viewer.login}[bot]` : viewer.login;
+      const answer = await gh('POST', graphql, { query: '{ viewer { login __typename } }' });
+      const viewer = isRecord(answer) && isRecord(answer.data) ? answer.data.viewer : undefined;
+      if (isRecord(viewer) && typeof viewer.login === 'string' && viewer.login) {
+        return viewer.__typename === 'Bot' && !viewer.login.endsWith('[bot]') ? `${viewer.login}[bot]` : viewer.login;
+      }
       errors.push('GraphQL viewer: no login');
     } catch (err) {
-      errors.push((err as Error).message);
+      errors.push(messageOf(err));
     }
     throw new Error(
       `Cannot tell which account github-token belongs to, so the report comment cannot be found safely:\n${errors.join('\n')}`,
@@ -79,25 +102,31 @@ export function github({ token, repo, pr, headSha }: Target) {
   async function fetchComments(): Promise<GhComment[]> {
     const all: GhComment[] = [];
     for (let page = 1; ; page++) {
-      const batch = await gh<GhComment[]>('GET', `${api}/repos/${repo}/issues/${pr}/comments?per_page=100&page=${page}`);
-      all.push(...batch);
+      const batch = await gh('GET', `${api}/repos/${repo}/issues/${pr}/comments?per_page=100&page=${page}`);
+      if (!Array.isArray(batch)) throw new Error("GitHub's answer is not a list of comments");
+      all.push(...batch.map(checkComment));
       if (batch.length < 100) return all;
       if (page === MAX_PAGES) throw new Error(`#${pr} has more than ${MAX_PAGES * 100} comments: too many to read them all.`);
     }
   }
 
-  const createComment = (body: string): Promise<GhComment> => gh('POST', `${api}/repos/${repo}/issues/${pr}/comments`, { body });
+  const createComment = async (body: string): Promise<GhComment> =>
+    checkComment(await gh('POST', `${api}/repos/${repo}/issues/${pr}/comments`, { body }));
 
-  const editComment = (id: number, body: string): Promise<GhComment> => gh('PATCH', `${api}/repos/${repo}/issues/comments/${id}`, { body });
+  const editComment = async (id: number, body: string): Promise<GhComment> =>
+    checkComment(await gh('PATCH', `${api}/repos/${repo}/issues/comments/${id}`, { body }));
 
   /** Delete a comment; one that is gone already is no error. */
-  const deleteComment = (id: number): Promise<void> => gh('DELETE', `${api}/repos/${repo}/issues/comments/${id}`, undefined, true);
+  async function deleteComment(id: number): Promise<void> {
+    await gh('DELETE', `${api}/repos/${repo}/issues/comments/${id}`, undefined, true);
+  }
 
   /** The access a person has to the repository (see canApprove()), or undefined when they are no collaborator. */
   async function permissionOf(login: string): Promise<string | undefined> {
-    const url = `${api}/repos/${repo}/collaborators/${encodeURIComponent(login)}/permission`;
-    const answer = await gh<{ permission: string } | undefined>('GET', url, undefined, true);
-    return answer?.permission;
+    const answer = await gh('GET', `${api}/repos/${repo}/collaborators/${encodeURIComponent(login)}/permission`, undefined, true);
+    if (answer === undefined) return undefined;
+    if (isRecord(answer) && typeof answer.permission === 'string') return answer.permission;
+    throw new Error("GitHub's answer has no permission");
   }
 
   async function setStatus(state: 'success' | 'failure' | 'error', description: string, target_url?: string): Promise<void> {

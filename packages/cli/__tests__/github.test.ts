@@ -567,6 +567,12 @@ describe('evaluate.ts against the API', () => {
       assert.equal(gh.statuses.at(-1)!.state, 'failure', 'the next run decides again');
     });
 
+    it('GitHub answers with something that is not a comment', async () => {
+      await approve();
+      gh.comment('dev', 'hello', { updated_at: undefined });
+      await endsAsError(reportOf([item({})]), /GitHub's answer has a comment without its id, body, address or time/);
+    });
+
     it('an image has no address', async () => {
       await approve();
       await endsAsError({ ...reportOf([item({})]), imageUrls: {} }, /Missing attachment URL: b\.png/);
