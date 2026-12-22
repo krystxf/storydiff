@@ -12,12 +12,12 @@ permissions:
   contents: read
 
 jobs:
-  commits:
+  # Its own job so that it can be a required check: the title becomes the merge commit.
+  pr-title:
+    name: pr title
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
@@ -30,6 +30,18 @@ jobs:
           printf '%s\n' "$TITLE" > "$RUNNER_TEMP/title"
           npx --no -- commitlint --verbose < "$RUNNER_TEMP/title"
           node --disable-warning=ExperimentalWarning tools/atomic-commits.ts --title "$RUNNER_TEMP/title"
+
+  commits:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
       - name: commitlint
         run: npx --no -- commitlint --from "${{ github.event.pull_request.base.sha }}" --to "${{ github.event.pull_request.head.sha }}" --verbose
       - name: Atomic commits
