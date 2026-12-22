@@ -223,7 +223,9 @@ How the contrast check works:
    like CSS px). If the font size is unknown, 3–4.5:1 is "needs review".
 6. **Invisible text:** a frame with no text pixels is a violation only when the declared color
    _is_ the background (contrast 1:1, a dark-mode bug). Otherwise it is "needs review".
-7. **Skipped:** disabled text and text that is mostly off-screen.
+7. **Skipped:** disabled text, text that is mostly off-screen, and invisible text: a color alpha
+   times opacity under 0.01 (`opacity: 0`, `color: 'transparent'`), as axe skips hidden text. An
+   _opaque_ color equal to the background is still the 1:1 violation of step 6.
 
 How a text input is named (`native-input-name`):
 

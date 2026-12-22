@@ -41,6 +41,8 @@ export type CheckOptions = {
 };
 
 const MAX_NODES_PER_RULE = 20;
+/** Text whose color alpha times opacity is under this is not drawn at all. */
+const INVISIBLE = 0.01;
 /** Glyph cores at most this many screenshot pixels wide may not reach the declared color. */
 const THIN_STROKE = 2;
 
@@ -173,6 +175,8 @@ function checkContrast(e: NativeTextElement, img: Image, o: CheckOptions, out: C
   if (!e.text.trim() || e.disabled) return; // nothing to read; inactive controls are exempt
   const m = measureTextColors(img, toPixels(e.frame, o));
   const declaredColor = e.mixedColors ? null : parseColor(e.color);
+  // Invisible on purpose (opacity 0, a transparent color): nothing to read, as axe skips hidden text.
+  if ((declaredColor?.a ?? 1) * (e.opacity ?? 1) < INVISIBLE) return;
   if (m.status === 'undetermined' && m.code === 'no-text' && m.bg && declaredColor) {
     // Nothing differs from the background, and the declared color says why: it is the background.
     const expected = composite(declaredColor, m.bg, e.opacity ?? 1);

@@ -262,6 +262,21 @@ describe('native-a11y: text contrast from the screenshot', () => {
     assert.match(unknown.incomplete[0].nodes[0].failureSummary, /no text pixels/);
   });
 
+  it('skips invisible text: opacity 0 or a transparent color', () => {
+    const frame = { x: 20, y: 20, width: 200, height: 24 };
+    const img = canvas(240, 64, [255, 255, 255]);
+    const none = { violations: [], incomplete: [] };
+    assert.deepEqual(checkNativeA11y(tree([text({ frame, color: '#000000', opacity: 0 })]), img, { scale: SCALE }), none);
+    assert.deepEqual(checkNativeA11y(tree([text({ frame, opacity: 0 })]), img, { scale: SCALE }), none);
+    for (const color of ['transparent', 'rgba(0, 0, 0, 0)', '#00000000']) {
+      assert.deepEqual(checkNativeA11y(tree([text({ frame, color })]), img, { scale: SCALE }), none, color);
+    }
+    // An opaque color that is the background's is still the 1:1 violation.
+    assert.deepEqual(ids(checkNativeA11y(tree([text({ frame, color: '#ffffff' })]), img, { scale: SCALE }).violations), [
+      'native-text-contrast:1',
+    ]);
+  });
+
   it('skips disabled text and off-screen text', () => {
     assert.deepEqual(checkText('#bbbbbb', '#eeeeee', { disabled: true }), { violations: [], incomplete: [] });
     const img = canvas(100, 40, [255, 255, 255]);
