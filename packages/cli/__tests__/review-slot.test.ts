@@ -82,6 +82,19 @@ describe('review-slot.ts', () => {
     assert.ok(filled(filled(built, { message: `${HOSTILE} and more` }), { message: HOSTILE }).equals(once));
   });
 
+  it('writes the new report beside the old one and puts it in its place, never into it', () => {
+    const dir = path.join(tmp, 'place');
+    const [report, old, data] = [path.join(dir, 'report.html'), path.join(dir, 'old.html'), path.join(dir, 'data.json')];
+    fs.mkdirSync(dir);
+    fs.writeFileSync(report, built);
+    fs.linkSync(report, old); // a second name of the same file: it would change with it
+    fs.writeFileSync(data, '{"a":1}');
+    ok(script('review-slot.ts', ['--report', report, '--data', data], dir));
+    assert.equal(fs.readFileSync(old, 'utf8'), built);
+    assert.ok(fs.readFileSync(report, 'utf8').includes(`${OPEN}{"a":1}</script>`));
+    assert.deepEqual(fs.readdirSync(dir).toSorted(), ['data.json', 'old.html', 'report.html']);
+  });
+
   it('keeps every byte of a large report, also those that are not UTF-8', () => {
     const [head = '', tail = ''] = built.split(EMPTY);
     const more = Buffer.alloc(100 * 1024 * 1024, 0xff);

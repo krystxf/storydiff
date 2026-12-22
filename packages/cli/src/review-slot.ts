@@ -55,4 +55,8 @@ function dataFor(data: unknown): string {
 const { values } = parseArgs({ options: { report: { type: 'string' }, data: { type: 'string' } } });
 if (!values.report || !values.data) throw new Error('usage: review-slot.ts --report <file.html> --data <review-data.json>');
 const data: unknown = JSON.parse(fs.readFileSync(values.data, 'utf8'));
-fs.writeFileSync(values.report, fill(fs.readFileSync(values.report), dataFor(data)));
+const html = fill(fs.readFileSync(values.report), dataFor(data));
+// Renamed into place, so that a full disk or a stopped job never leaves half a report.
+const whole = `${values.report}.tmp`;
+fs.writeFileSync(whole, html);
+fs.renameSync(whole, values.report);
