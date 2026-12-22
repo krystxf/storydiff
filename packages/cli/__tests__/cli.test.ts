@@ -7,6 +7,8 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
 
@@ -440,6 +442,11 @@ describe('a story that throws', () => {
     assert.deepEqual(both.totals, { changed: 0, added: 0, removed: 0, unchanged: 1 });
     assert.deepEqual(both.errors, [{ ...error, side: 'both', error: 'The story threw an error: No theme provider' }]);
   });
+
+  it('is told from one that Storybook has no preview for', () => {
+    fs.writeFileSync(path.join(repo, 'stories.json'), JSON.stringify([BASE[0], { ...BASE[3], noPreview: true }]));
+    assert.deepEqual(cli().errors, [{ ...error, side: 'both', error: 'Storybook has no preview for the story' }]);
+  });
 });
 
 describe('a Storybook without stories', () => {
@@ -476,8 +483,13 @@ describe('stopped by a signal', () => {
   const app = path.join(repo, 'apps', 'web');
   const isolated = path.join(tmp, 'signal-tmp'); // the CLI's os.tmpdir(), where the base checkout goes
   const git = gitIn(repo);
+  /** Stories whose comparison takes some seconds, together. */
+  const tall = (color: string): FixtureStory[] =>
+    Array.from({ length: 8 }, (_, n) => ({ ...BASE[0], id: `tall--${n}`, name: `Tall ${n}`, width: 1280, height: 6000, color }));
   const baseCheckouts = (): string[] => fs.readdirSync(isolated).filter((d) => d.startsWith('storydiff-base-'));
   const worktrees = (): number => git('worktree', 'list').stdout.trim().split('\n').length;
+
+  let committed: FixtureStory[];
 
   before(() => {
     fixtureRepo(repo, app);
@@ -496,28 +508,61 @@ if (side === process.env.SLOW_SIDE) {
     fs.writeFileSync(hook, '#!/bin/sh\nif [ "$SLOW_SIDE" = hook ]; then sleep 40; fi\n', { mode: 0o755 });
     // Capturing the slow ones takes some seconds: long enough to be stopped.
     const slow = Array.from({ length: 12 }, (_, n) => ({ ...BASE[0], id: `slow--${n}`, name: `Slow ${n}`, polls: true }));
-    fs.writeFileSync(path.join(app, 'stories.json'), JSON.stringify([BASE[0], ...slow]));
+    committed = [BASE[0], ...slow, ...tall('#ff0000')];
+    fs.writeFileSync(path.join(app, 'stories.json'), JSON.stringify(committed));
     git('add', '-A');
     git('commit', '-q', '-m', 'a slow build');
     fs.mkdirSync(isolated);
   });
 
   // The signal goes to storydiff alone, as `kill` does: it must stop what it started itself.
-  // It is sent when `sign` was printed and that many processes run.
-  for (const [during, signal, code, slowSide, sign, processes] of [
-    ['the build of the working tree', 'SIGTERM', 143, 'head', 'the slow build runs', 2],
-    ['the screenshots of the working tree', 'SIGTERM', 143, '', 'Taking screenshots of your working tree', 4],
-    ['the checkout of the base', 'SIGTERM', 143, 'hook', 'into a temporary worktree', 3],
-    ['the build of the base', 'SIGINT', 130, 'base', 'the slow build runs', 2],
-    ['the build of the base', 'SIGTERM', 143, 'base', 'the slow build runs', 2],
-  ] as const) {
-    it(`leaves nothing behind on ${signal} during ${during}, and exits ${code}`, async () => {
+  // It is sent when `sign` was printed and that many processes run. `slow` is the side whose build hangs
+  // ('hook': the checkout), `ignored` the stories that are not captured, and `isDownload` that there is no Chromium yet.
+  type Moment = { during: string; sign: RegExp; processes: number; slow?: string; ignored?: string; checkouts?: number; signal?: 'SIGINT' };
+  const MOMENTS: (Moment & { head?: FixtureStory[]; isDownload?: boolean })[] = [
+    { during: 'the build of the working tree', sign: /the slow build runs/, processes: 2, slow: 'head' },
+    { during: 'the download of Chromium', sign: /Downloading Chromium/, processes: 2, isDownload: true },
+    { during: 'the screenshots of the working tree', sign: /Taking screenshots of your working tree/, processes: 4, ignored: 'Tall' },
+    { during: 'the checkout of the base', sign: /into a temporary worktree/, processes: 3, slow: 'hook', checkouts: 1 },
+    { during: 'the build of the base', sign: /the slow build runs/, processes: 2, slow: 'base', checkouts: 1, signal: 'SIGINT' },
+    { during: 'the build of the base', sign: /the slow build runs/, processes: 2, slow: 'base', checkouts: 1 },
+    {
+      during: 'the screenshots of the base',
+      sign: /Taking screenshots of [0-9a-f]{7}/,
+      processes: 4,
+      ignored: 'Tall',
+      head: [BASE[0]],
+      checkouts: 1,
+    },
+    { during: 'the comparison', sign: /Comparing/, processes: 1, ignored: 'Slow', head: [BASE[0], ...tall('#00ff00')] },
+  ];
+  for (const { during, sign, processes, slow, ignored = 'Slow,Tall', head, isDownload, checkouts = 0, signal = 'SIGTERM' } of MOMENTS) {
+    const code = signal === 'SIGINT' ? 130 : 143;
+    it(`leaves nothing behind on ${signal} during ${during}, and exits ${code}`, async (t) => {
       // `&& true` keeps the shell between storydiff and the build, as a script of package.json does.
       const args = ['HEAD', '--build-command', 'node slow-build.ts && true', '--no-open', '--no-cache'];
-      if (slowSide) args.push('--ignore-story-names', 'Slow');
+      args.push('--ignore-story-names', ignored, '--no-a11y');
+      fs.writeFileSync(path.join(app, 'stories.json'), JSON.stringify(head ?? committed));
+      // A download that never answers.
+      const server = http.createServer(() => {});
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      t.after(() => {
+        server.closeAllConnections();
+        server.close();
+      });
+      const noChromium = {
+        PLAYWRIGHT_BROWSERS_PATH: path.join(tmp, 'no-browsers'),
+        PLAYWRIGHT_DOWNLOAD_HOST: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+      };
       const child = spawn(process.execPath, [path.join(root, 'src', 'cli.ts'), ...args], {
         cwd: app,
-        env: { ...process.env, NODE_OPTIONS: '--disable-warning=ExperimentalWarning', TMPDIR: isolated, SLOW_SIDE: slowSide },
+        env: {
+          ...process.env,
+          NODE_OPTIONS: '--disable-warning=ExperimentalWarning',
+          TMPDIR: isolated,
+          SLOW_SIDE: slow,
+          ...(isDownload && noChromium),
+        },
       });
       let output = '';
       child.stdout.on('data', (c: Buffer) => (output += c));
@@ -526,7 +571,7 @@ if (side === process.env.SLOW_SIDE) {
       let started: number[] = [];
       /** Whether it has come to the moment to stop it: with a browser open, when it takes screenshots. */
       const isThere = (): boolean => {
-        if (!output.includes(sign)) return false;
+        if (!sign.test(output)) return false;
         started = processTree(child.pid!).slice(1);
         return started.length >= processes;
       };
@@ -538,7 +583,7 @@ if (side === process.env.SLOW_SIDE) {
         }
         await new Promise((r) => setTimeout(r, 50));
       }
-      assert.equal(baseCheckouts().length, ['base', 'hook'].includes(slowSide) ? 1 : 0);
+      assert.equal(baseCheckouts().length, checkouts);
 
       const sent = Date.now();
       child.kill(signal);

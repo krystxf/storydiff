@@ -44,6 +44,7 @@ export type FixtureStory = {
   broken?: boolean;
   portal?: string;
   throws?: string;
+  noPreview?: boolean;
   polls?: boolean;
   events?: string;
   loads?: string[];

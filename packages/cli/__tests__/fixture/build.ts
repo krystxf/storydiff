@@ -3,7 +3,7 @@
 //
 // Each story is a solid box, so screenshots are identical on every OS and the expected
 // pixel counts in the tests are exact:
-//   { id, title, name, width, height, color, darkColor?, page?, darkPage?, dot?, overflow?, a11y?, broken?, portal?, throws?, polls?, events?, loads?, image?, text?, child?, around?, after? }
+//   { id, title, name, width, height, color, darkColor?, page?, darkPage?, dot?, overflow?, a11y?, broken?, portal?, throws?, noPreview?, polls?, events?, loads?, image?, text?, child?, around?, after? }
 // `page` (and `darkPage`) is the background of the page itself, behind the box; the report adopts it for the canvas.
 // `dot` adds a dot×dot px mark in the corner (a change too small to report).
 // `a11y` adds an invisible element with a known accessibility violation (it does not move a pixel):
@@ -16,6 +16,7 @@
 // `broken` makes the page forbid inline styles (a CSP), so that taking its screenshot fails at once, as a
 // story that never settles would after its timeout.
 // `throws` (a message) shows Storybook's error screen instead of the box: the message, and a stack with the URL.
+// `noPreview` shows Storybook's screen for a story that it cannot find.
 // `polls` fetches a file every 200 ms, so that the network is never quiet.
 // `loads` (addresses) fetches them one after the other, and turns the box green when it has them all.
 // `image` (an address) shows that image, 20×20px, in the corner of the box.
@@ -134,6 +135,7 @@ if (story.loads) {
     box.style.background = '#00ff00';
   })();
 }
+if (story.noPreview) document.body.classList.add('sb-show-nopreview');
 if (story.throws) {
   document.body.classList.add('sb-show-errordisplay');
   document.getElementById('error-message').textContent = story.throws;
