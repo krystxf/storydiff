@@ -247,13 +247,13 @@ const reportJson = path.join(outDir, 'report.json');
 const reportHtml = path.join(outDir, 'storydiff-report.html');
 const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']) ?? 'HEAD';
 const reviewToken = crypto.randomBytes(24).toString('hex');
-// With --review the built Storybooks are served on a second port, so stories can be used in the report.
-const live = args.review
-  ? await startStatic({ head: path.resolve(staticDir), base: fs.existsSync(baseBuild) ? baseBuild : undefined }).catch(() => null)
-  : null;
+// With --review the built Storybooks are served, each at the root of a port of its own (as capture serves
+// them, so that absolute URLs such as /fonts/x.woff2 work), and stories can be used live in the report.
+const liveHead = args.review ? await startStatic(path.resolve(staticDir)).catch(() => null) : null;
+const liveBase = liveHead && fs.existsSync(baseBuild) ? await startStatic(baseBuild).catch(() => null) : null;
 const built = script('html-report', ['--report', reportJson, '--out', reportHtml], {
   ...(args.review ? { STORYDIFF_REVIEW_TOKEN: reviewToken } : {}),
-  ...(live ? { STORYDIFF_LIVE_HEAD: `http://127.0.0.1:${live.port}/head`, STORYDIFF_LIVE_BASE: fs.existsSync(baseBuild) ? `http://127.0.0.1:${live.port}/base` : '' } : {}),
+  ...(liveHead ? { STORYDIFF_LIVE_HEAD: `http://127.0.0.1:${liveHead.port}`, STORYDIFF_LIVE_BASE: liveBase ? `http://127.0.0.1:${liveBase.port}` : '' } : {}),
   STORYDIFF_LABEL: `working tree (${branch}) vs ${baseLabel} @ ${shortBase}`,
   GITHUB_REPOSITORY: '', PR_NUMBER: '', HEAD_SHA: '',
 });

@@ -396,14 +396,16 @@ export function focusTerminal(opts: { json: boolean; disabled: boolean }): void 
   }
 }
 
-// ---- the built Storybooks, on a second port --------------------------------------------------
+// ---- the built Storybooks, each on a port of its own -------------------------------------------
 
 const MIME: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.map': 'application/json', '.txt': 'text/plain; charset=utf-8',
+  '.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8', '.cjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json', '.map': 'application/json', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon', '.webp': 'image/webp', '.avif': 'image/avif', '.woff2': 'font/woff2', '.woff': 'font/woff',
-  '.ttf': 'font/ttf', '.otf': 'font/otf', '.wasm': 'application/wasm', '.mp3': 'audio/mpeg', '.mp4': 'video/mp4', '.webm': 'video/webm',
+  '.ttf': 'font/ttf', '.otf': 'font/otf', '.eot': 'application/vnd.ms-fontobject', '.wasm': 'application/wasm',
+  '.mp3': 'audio/mpeg', '.mp4': 'video/mp4', '.webm': 'video/webm', '.webmanifest': 'application/manifest+json',
 };
 
 /** Put into a build's iframe.html as it is served: the story's root at the page's top left, as in its snapshot. */
@@ -415,31 +417,32 @@ export interface StaticServer {
 }
 
 /**
- * Serves built Storybooks as /head/... and /base/... on 127.0.0.1. This is a different origin from the
- * review server (another port), so story code cannot read the review token or call the review API.
- * Static files only: no directory listing, no path outside the build directory.
+ * Serves a built Storybook at the root of a port of its own on 127.0.0.1, as capture.ts does when it
+ * takes the screenshots: a story that asks for /fonts/x.woff2 or /_next/... finds it here too. Each build
+ * (head, base) gets its own port, and none is the review server's, so story code is another origin and
+ * cannot read the review token or call the review API. Static files only: no directory listing, no path
+ * outside the build directory.
  */
-export function startStatic(roots: { head: string; base?: string }): Promise<StaticServer> {
-  const dirs: Record<string, string> = { head: path.resolve(roots.head) };
-  if (roots.base) dirs.base = path.resolve(roots.base);
+export function startStatic(dir: string): Promise<StaticServer> {
+  const root = path.resolve(dir);
   let port = 0;
   const server = http.createServer((req, res) => {
     const fail = (status: number): void => {
       res.writeHead(status, { 'content-type': 'text/plain' });
-      res.end(status === 403 ? 'Forbidden' : 'Not found');
+      res.end(status === 403 ? 'Forbidden' : status === 405 ? 'Method not allowed' : 'Not found');
     };
     try {
       if (req.method !== 'GET' && req.method !== 'HEAD') return fail(405);
       if (req.headers.host !== `127.0.0.1:${port}` && req.headers.host !== `localhost:${port}`) return fail(403);
+      // The query string (?id=..., a bundler's ?v=hash) is not part of the file.
       const pathname = decodeURIComponent(new URL(req.url ?? '/', `http://127.0.0.1:${port}`).pathname);
-      const [, which, ...rest] = pathname.split('/');
-      const root = Object.hasOwn(dirs, which) ? dirs[which] : undefined;
-      if (!root || pathname.includes('\0')) return fail(404);
-      const file = path.resolve(root, rest.join('/'));
+      if (pathname.includes('\0')) return fail(404);
+      const rel = pathname === '/' ? 'index.html' : pathname.slice(1);
+      const file = path.resolve(root, rel);
       if (file !== root && !file.startsWith(root + path.sep)) return fail(403);
       const stat = fs.statSync(file, { throwIfNoEntry: false });
       if (!stat?.isFile()) return fail(404);
-      if (rest.length === 1 && rest[0] === 'iframe.html') {
+      if (rel === 'iframe.html') {
         // The page a story runs in. The report shows a story at the size of its root, with no margin or
         // padding around it (Storybook's "padded" layout), as capture.ts screenshots it: the same here.
         const html = fs.readFileSync(file, 'utf8');

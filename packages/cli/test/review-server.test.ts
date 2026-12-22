@@ -1,6 +1,6 @@
-// `storydiff --review` beyond the decisions: the --json result, the built Storybooks served on
-// a second port and run live in the compare view, a partial submit, the server refusing
-// requests without its token or from another host, --timeout and SIGTERM.
+// `storydiff --review` beyond the decisions: the --json result, the built Storybooks served each on
+// a port of its own and run live in the compare view, a partial submit and the line that closes it,
+// the server refusing requests without its token or from another host, --timeout and SIGTERM.
 //
 //   npm test        (needs Chromium: npx playwright install chromium)
 import assert from 'node:assert/strict';
@@ -98,9 +98,11 @@ describe('storydiff --review', () => {
     const a = new URL(after);
     const b = new URL(before);
     assert.notEqual(a.port, reviewPort, 'another origin than the review server');
-    assert.equal(a.port, b.port);
-    assert.match(a.pathname, /^\/head\/iframe\.html$/);
-    assert.match(b.pathname, /^\/base\/iframe\.html$/);
+    assert.notEqual(b.port, reviewPort);
+    assert.notEqual(a.port, b.port, 'the base build on a port of its own');
+    // At the root, as capture.ts serves a build: absolute URLs (/fonts/...) resolve as they did for the screenshots.
+    assert.equal(a.pathname, '/iframe.html');
+    assert.equal(b.pathname, '/iframe.html');
     const key = await openKey();
     const [id, theme] = key.split('__');
     assert.equal(a.searchParams.get('id'), id);
@@ -113,6 +115,23 @@ describe('storydiff --review', () => {
     await box.click();
     await box.click();
     assert.equal(await box.getAttribute('data-clicked'), '2');
+
+    // The story's own files load in the live frame as in capture: a stylesheet and a font, each by an
+    // absolute and by a relative URL. (Under a path prefix the absolute ones were 404s, and a story
+    // fell back to another font.)
+    for (const which of ['after', 'before']) {
+      const frame = page.frames().find((f) => f.url().startsWith(which === 'after' ? after.split('?')[0] : before.split('?')[0]))!;
+      const loaded = await frame.evaluate(async () => {
+        const css = (name: string): string => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+        const font = async (family: string): Promise<string> => {
+          await document.fonts.load(`16px "${family}"`).catch(() => null);
+          const faces = [...document.fonts].filter((f) => f.family.replace(/"/g, '') === family);
+          return faces.map((f) => f.status).join(',') + (document.fonts.check(`16px "${family}"`) ? ' usable' : '');
+        };
+        return { absoluteSheet: css('--fixture-absolute-sheet'), relativeSheet: css('--fixture-relative-sheet'), absoluteFont: await font('Fixture Absolute'), relativeFont: await font('Fixture Relative') };
+      });
+      assert.deepEqual(loaded, { absoluteSheet: 'loaded', relativeSheet: 'loaded', absoluteFont: 'loaded usable', relativeFont: 'loaded usable' }, which);
+    }
 
     // In the stage as a snapshot is: at the recorded size, on the page background of the story's snapshot (a
     // frame from another origin can be neither measured nor read), under the Diff layer, in every mode.
@@ -150,21 +169,23 @@ describe('storydiff --review', () => {
 
     // The second server: the Storybook, and nothing else.
     const root = `http://127.0.0.1:${a.port}`;
-    const get = (route: string, host?: string): Promise<{ status: number; type: string }> =>
+    const get = (route: string, host?: string, port = a.port): Promise<{ status: number; type: string }> =>
       new Promise((resolve, reject) => {
-        http.get({ host: '127.0.0.1', port: a.port, path: route, headers: host ? { host } : {} }, (res) => {
+        http.get({ host: '127.0.0.1', port, path: route, headers: host ? { host } : {} }, (res) => {
           res.resume();
           resolve({ status: res.statusCode ?? 0, type: String(res.headers['content-type']) });
         }).on('error', reject);
       });
-    assert.deepEqual(await get('/head/iframe.html'), { status: 200, type: 'text/html; charset=utf-8' });
-    assert.equal((await get('/base/index.json')).status, 200);
-    assert.equal((await get('/head/iframe.html', 'evil.example')).status, 403);
-    for (const bad of ['/head/../../package.json', '/head/%2e%2e/%2e%2e/package.json', '/head/..%2f..%2fpackage.json', '/head/', '/head', '/', '/other/iframe.html']) {
+    assert.deepEqual(await get('/iframe.html?id=x&viewMode=story'), { status: 200, type: 'text/html; charset=utf-8' });
+    assert.deepEqual(await get('/fonts/fixture.woff2?v=1'), { status: 200, type: 'font/woff2' });
+    assert.deepEqual(await get('/styles/absolute.css'), { status: 200, type: 'text/css; charset=utf-8' });
+    assert.equal((await get('/index.json', undefined, b.port)).status, 200);
+    assert.equal((await get('/iframe.html', 'evil.example')).status, 403);
+    for (const bad of ['/../../package.json', '/%2e%2e/%2e%2e/package.json', '/..%2f..%2fpackage.json', '/fonts/', '/fonts', '/', '/head/iframe.html', '/stories.json/x']) {
       const r = await get(bad);
       assert.ok(r.status === 403 || r.status === 404, `${bad} -> ${r.status}`);
     }
-    assert.equal((await fetch(`${root}/head/iframe.html`, { method: 'POST' })).status, 405);
+    assert.equal((await fetch(`${root}/iframe.html`, { method: 'POST' })).status, 405);
     assert.ok(fs.readdirSync(path.join(app, '.storydiff', 'cache')).some((d) => fs.existsSync(path.join(app, '.storydiff', 'cache', d, 'storybook', 'iframe.html'))), 'the base build is kept');
 
     // Live off: the static snapshots again, remembered.
