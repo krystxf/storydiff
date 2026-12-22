@@ -38,7 +38,6 @@
       "project": ["scripts/**/*.ts", "__tests__/**/*.ts"],
     },
     "packages/oxfmt-config": {},
-    "packages/prettier-config": {},
     "packages/ui": {},
     "packages/viewer": {
       // knip finds src/app/main.tsx through vite.config.ts and scripts/dev.ts through the dev script.
