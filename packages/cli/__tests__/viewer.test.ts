@@ -1,7 +1,8 @@
 // The HTML report in a browser: the viewer (packages/viewer) on the report of the fixture
 // Storybook, on a desktop and on a phone. The report's data is checked in scripts.test.ts.
 //
-//   npm test        (needs Chromium: npx playwright install chromium)
+//   pnpm --filter storydiff-cli test
+//   (needs Chromium: cd packages/cli && pnpm exec playwright install chromium)
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';

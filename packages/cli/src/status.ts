@@ -4,6 +4,7 @@
 // CLI:  node status.ts <pending|error> "<description>"
 // Env:  STATUS_TOKEN, GITHUB_REPOSITORY, HEAD_SHA   (silently skipped when missing)
 //       GITHUB_SERVER_URL, GITHUB_RUN_ID            (link the status to the running job)
+//       GITHUB_API_URL                              (GitHub Enterprise Server; set by Actions)
 // No dependencies, so it can run before the action's npm install.
 import { pathToFileURL } from 'node:url';
 
@@ -13,10 +14,11 @@ export async function setProgress(state: 'pending' | 'error', description: strin
   const sha = process.env.HEAD_SHA;
   if (!token || !repo || !sha) return;
   const server = process.env.GITHUB_SERVER_URL || 'https://github.com';
+  const api = process.env.GITHUB_API_URL || 'https://api.github.com'; // GitHub Enterprise Server has its own
   const runId = process.env.GITHUB_RUN_ID;
   // Progress is cosmetic: never fail the job because the status could not be set.
   try {
-    const res = await fetch(`https://api.github.com/repos/${repo}/statuses/${sha}`, {
+    const res = await fetch(`${api}/repos/${repo}/statuses/${sha}`, {
       method: 'POST',
       headers: {
         authorization: `Bearer ${token}`,

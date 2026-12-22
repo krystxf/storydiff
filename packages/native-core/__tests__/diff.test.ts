@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -34,6 +35,11 @@ for (const name of Object.keys(FLAVORS) as FlavorName[]) {
         diff: `${platform}__button--primary__light.diff.png`,
       });
       for (const f of Object.values(primary.images)) assert.ok(fs.existsSync(path.join(dir, 'out', f)), f);
+      // What the change looks like, for approvals: the story key and the head screenshot's bytes.
+      const head = fs.readFileSync(path.join(dir, 'out', primary.images.after));
+      assert.equal(primary.look, createHash('sha256').update(primary.key).update('\0').update(head).digest('hex').slice(0, 16));
+      assert.notEqual(item('button--primary', 'dark').look, primary.look, 'another theme, another look');
+      assert.equal(item('chip--tiny').look, undefined, 'only changed stories have one');
 
       const card = item('card--default', 'dark');
       assert.equal(card.status, 'changed');
@@ -59,6 +65,92 @@ test('diff.ts: MIN_DIFF_PIXELS decides what counts as changed', () => {
   assert.equal(res.code, 0, res.stderr);
   const report = JSON.parse(fs.readFileSync(path.join(dir, 'out', 'report.json'), 'utf8')) as Report;
   assert.equal(report.items.find((i) => i.id === 'chip--tiny')!.status, 'changed');
+});
+
+test('diff.ts: empty settings mean the defaults; 0 counts any differing pixel, never none', () => {
+  const run = (env: Record<string, string>) => {
+    const dir = tempDir();
+    writeScenario(path.join(dir, 'captures'), ['ios']);
+    const res = runScript('diff.ts', ['--captures', 'captures', '--out', 'out'], { STORYDIFF_FLAVOR: 'ios', ...env }, dir);
+    assert.equal(res.code, 0, res.stderr);
+    const report: Report = JSON.parse(fs.readFileSync(path.join(dir, 'out', 'report.json'), 'utf8'));
+    return report;
+  };
+  const defaults = run({ MIN_DIFF_PIXELS: '', PIXELMATCH_THRESHOLD: ' ' });
+  assert.equal(defaults.minPixels, 20);
+  assert.equal(defaults.threshold, 0.03);
+  assert.deepEqual(defaults.totals, { changed: 4, added: 2, removed: 4, unchanged: 4 });
+
+  const zero = run({ MIN_DIFF_PIXELS: '0', PIXELMATCH_THRESHOLD: '0' });
+  assert.equal(zero.items.find((i) => i.id === 'chip--tiny')!.status, 'changed');
+  assert.equal(zero.items.find((i) => i.id === 'button--ghost')!.status, 'unchanged', 'identical captures');
+  assert.equal(run({ PIXELMATCH_THRESHOLD: '1' }).threshold, 1);
+});
+
+test('diff.ts: an invalid setting stops the run with a clear message', () => {
+  const cases: [Record<string, string>, string][] = [
+    [{ MIN_DIFF_PIXELS: 'abc' }, 'min-diff-pixels must be a whole number of pixels, 0 or more (got "abc")'],
+    [{ MIN_DIFF_PIXELS: '-1' }, 'min-diff-pixels must be a whole number of pixels, 0 or more (got "-1")'],
+    [{ MIN_DIFF_PIXELS: '2.5' }, 'min-diff-pixels must be a whole number of pixels, 0 or more (got "2.5")'],
+    [{ MIN_DIFF_PIXELS: '99999999999999999999' }, 'min-diff-pixels must be a whole number of pixels, 0 or more'],
+    [{ PIXELMATCH_THRESHOLD: 'x' }, 'pixelmatch-threshold must be a number from 0 to 1 (got "x")'],
+    [{ PIXELMATCH_THRESHOLD: '1.5' }, 'pixelmatch-threshold must be a number from 0 to 1 (got "1.5")'],
+    [{ PIXELMATCH_THRESHOLD: '-0.1' }, 'pixelmatch-threshold must be a number from 0 to 1 (got "-0.1")'],
+    [{ PIXELMATCH_THRESHOLD: 'Infinity' }, 'pixelmatch-threshold must be a number from 0 to 1 (got "Infinity")'],
+  ];
+  for (const [env, message] of cases) {
+    const dir = tempDir();
+    writeScenario(path.join(dir, 'captures'), ['ios']);
+    const res = runScript('diff.ts', ['--captures', 'captures', '--out', 'out'], { STORYDIFF_FLAVOR: 'ios', ...env }, dir);
+    assert.equal(res.code, 1, JSON.stringify(env));
+    assert.ok(res.stderr.includes(message), res.stderr);
+    assert.ok(!fs.existsSync(path.join(dir, 'out', 'report.json')));
+  }
+});
+
+test('diff.ts: a manifest may only name a PNG in its own folder', () => {
+  const tamper = (side: string, id: string, change: (dir: string, m: ManifestEntry) => void) => {
+    const dir = tempDir();
+    const captures = path.join(dir, 'captures');
+    writeScenario(captures, ['ios']);
+    fs.writeFileSync(path.join(dir, 'secret.png'), 'not for the report');
+    const sideDir = path.join(captures, 'ios', side);
+    const file = path.join(sideDir, 'manifest.json');
+    const manifest: ManifestEntry[] = JSON.parse(fs.readFileSync(file, 'utf8'));
+    change(
+      sideDir,
+      manifest.find((m) => m.id === id && m.theme === 'light')!,
+    );
+    fs.writeFileSync(file, JSON.stringify(manifest));
+    const res = runScript('diff.ts', ['--captures', 'captures', '--out', 'out'], { STORYDIFF_FLAVOR: 'ios' }, dir);
+    assert.equal(res.code, 1, `${side} ${id}: ${res.stdout}`);
+    assert.ok(!fs.existsSync(path.join(dir, 'out', 'report.json')));
+    return res.stderr;
+  };
+  // Removed, added and changed stories alike.
+  assert.match(
+    tamper('base', 'badge--old', (_, m) => (m.file = '../../../secret.png')),
+    /names a file outside its folder: "..\/..\/..\/secret.png"/,
+  );
+  assert.match(
+    tamper('head', 'badge--new', (_, m) => (m.file = '/etc/hosts')),
+    /names a file outside its folder: "\/etc\/hosts"/,
+  );
+  assert.match(
+    tamper('head', 'button--primary', (_, m) => (m.file = '..')),
+    /names a file outside its folder/,
+  );
+  assert.match(
+    tamper('head', 'badge--new', (dir, m) => fs.writeFileSync(path.join(dir, m.file!), 'GIF89a')),
+    /"badge--new__light.png" is not a valid PNG/,
+  );
+  assert.match(
+    tamper('base', 'badge--old', (dir, m) => {
+      fs.rmSync(path.join(dir, m.file!));
+      fs.symlinkSync(path.join(dir, '..', '..', '..', 'secret.png'), path.join(dir, m.file!));
+    }),
+    /points at a missing file or a link: "badge--old__light.png"/,
+  );
 });
 
 test("diff.ts: only the flavor's platforms are compared", () => {

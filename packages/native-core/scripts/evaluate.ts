@@ -5,21 +5,43 @@
 //   approve changes UI/Button            -> every variant of that component
 //   approve changes UI/Button › Default  -> a single story (every platform and theme)
 // Multiple approvals = multiple lines. Added/removed stories are informational
-// and never block. Only repo owners/members/collaborators can approve.
+// and never block. Only people with write access to the repository can approve, and an approval
+// covers the look a story had when it was written (see comment.ts): a later change needs a new one.
 //
 // Env: STORYDIFF_FLAVOR (ios, android or react-native), GITHUB_TOKEN, GITHUB_REPOSITORY,
 //      PR_NUMBER                                               (required)
 //      HEAD_SHA (commit the status attaches to; falls back to COMMIT_SHA)
-//      GITHUB_SERVER_URL, REPORT, MAX_OPEN, DRY_RUN=1, APPROVALS (dry runs only)
+//      GITHUB_SERVER_URL, GITHUB_API_URL, GITHUB_GRAPHQL_URL, REPORT, MAX_OPEN,
+//      DRY_RUN=1, APPROVALS (dry runs only)
+//      STORYDIFF_DEFAULT_TOKEN=true: GITHUB_TOKEN is the workflow's own token (github-actions[bot])
+//      STORYDIFF_FORK=1: the pull request comes from a fork (the comment warns about it)
 //
 // Only type imports from lib.ts: this runs on the approval path, before any npm install.
 import fs from 'node:fs';
 import type { Report } from './lib.ts';
 import { currentFlavor } from './platforms.ts';
-import { markers, norm, parseApprovals, renderComment, type GhComment } from './comment.ts';
+import {
+  approvalCheck,
+  canApprove,
+  hasLook,
+  looksBlocks,
+  nextLooks,
+  readLooks,
+  markers,
+  norm,
+  parseApprovals,
+  renderComment,
+  reportComments,
+  reportPart,
+  type Approval,
+  type GhComment,
+  type RenderOptions,
+} from './comment.ts';
 
+/** Comments are read 100 to a page, up to this many pages. */
+const MAX_PAGES = 100;
 const flavor = currentFlavor();
-const { marker, partMarker, partRe } = markers(flavor);
+const m = markers(flavor);
 const token = process.env.GITHUB_TOKEN;
 const repo = process.env.GITHUB_REPOSITORY;
 const pr = process.env.PR_NUMBER;
@@ -31,7 +53,7 @@ if (!token || !repo || !pr) {
   process.exit(1);
 }
 
-const api = 'https://api.github.com';
+const api = process.env.GITHUB_API_URL || 'https://api.github.com';
 const headers: Record<string, string> = {
   authorization: `Bearer ${token}`,
   accept: 'application/vnd.github+json',
@@ -46,32 +68,100 @@ async function gh<T = unknown>(method: string, url: string, bodyObj?: unknown): 
   return res.json() as Promise<T>;
 }
 
-async function fetchComments(): Promise<GhComment[]> {
-  let page = 1;
-  let all: GhComment[] = [];
-  for (;;) {
-    const batch = await gh<GhComment[]>('GET', `${api}/repos/${repo}/issues/${pr}/comments?per_page=100&page=${page}`);
-    all = all.concat(batch);
-    if (batch.length < 100 || page >= 10) break;
-    page++;
+/**
+ * Who the token belongs to: the only author whose report comments this run updates or deletes.
+ * The workflow's own token is github-actions[bot] (the action says so in STORYDIFF_DEFAULT_TOKEN); a
+ * user token is that user (GET /user); a GitHub App's token is its bot, which GET /user refuses and
+ * GraphQL's viewer names.
+ */
+async function whoAmI(): Promise<string> {
+  if (process.env.STORYDIFF_DEFAULT_TOKEN === 'true') return 'github-actions[bot]';
+  const errors: string[] = [];
+  try {
+    return (await gh<{ login: string }>('GET', `${api}/user`)).login;
+  } catch (err) {
+    errors.push((err as Error).message);
   }
-  return all;
+  try {
+    const graphql = process.env.GITHUB_GRAPHQL_URL || `${api}/graphql`;
+    const { data } = await gh<{ data?: { viewer?: { login: string; __typename: string } } }>('POST', graphql, {
+      query: '{ viewer { login __typename } }',
+    });
+    const viewer = data?.viewer;
+    if (viewer?.login) return viewer.__typename === 'Bot' && !viewer.login.endsWith('[bot]') ? `${viewer.login}[bot]` : viewer.login;
+    errors.push('GraphQL viewer: no login');
+  } catch (err) {
+    errors.push((err as Error).message);
+  }
+  throw new Error(`Cannot tell which account github-token belongs to, so the report comment cannot be found safely:\n${errors.join('\n')}`);
 }
 
-// Update the existing report comments in place, create missing parts, delete parts no longer needed.
-async function upsert(parts: string[], comments: GhComment[]): Promise<string | undefined> {
+/**
+ * Every comment of the pull request, page by page: the report's own comments and the approvals
+ * can be anywhere. Past MAX_PAGES pages (10,000 comments) it stops rather than miss some.
+ */
+async function fetchComments(): Promise<GhComment[]> {
+  const all: GhComment[] = [];
+  for (let page = 1; ; page++) {
+    const batch = await gh<GhComment[]>('GET', `${api}/repos/${repo}/issues/${pr}/comments?per_page=100&page=${page}`);
+    all.push(...batch);
+    if (batch.length < 100) return all;
+    if (page === MAX_PAGES) throw new Error(`#${pr} has more than ${MAX_PAGES * 100} comments: too many to read them all.`);
+  }
+}
+
+/**
+ * The approvals whose authors may approve now: write access or more to the repository, checked
+ * with the API once per person. An author whose access cannot be checked does not approve.
+ */
+async function byWriters(approvals: Approval[]): Promise<Approval[]> {
+  const logins = [...new Set(approvals.map((a) => a.login))];
+  const writers = new Set<string>();
+  for (const login of logins) {
+    let permission: string | undefined;
+    try {
+      ({ permission } = await gh<{ permission?: string }>(
+        'GET',
+        `${api}/repos/${repo}/collaborators/${encodeURIComponent(login)}/permission`,
+      ));
+    } catch (err) {
+      const status = /-> (\d{3})/.exec((err as Error).message)?.[1];
+      console.log(
+        status === '404'
+          ? `Ignoring the approvals of ${login}: not a collaborator of ${repo}.`
+          : `Ignoring the approvals of ${login}: cannot check their access to ${repo} (${(err as Error).message.split('\n')[0]}).`,
+      );
+      continue;
+    }
+    if (canApprove(permission)) writers.add(login);
+    else console.log(`Ignoring the approvals of ${login}: ${permission ?? 'no'} access to ${repo}; approving needs write access.`);
+  }
+  return approvals.filter((a) => writers.has(a.login));
+}
+
+// Update the report's own comments in place, create missing parts, delete parts no longer needed.
+async function upsert(parts: string[], own: GhComment[], login: string): Promise<string | undefined> {
   let firstUrl: string | undefined;
   for (let n = 1; n <= parts.length; n++) {
     const body = parts[n - 1];
-    const existing = comments.find((c) => c.body?.startsWith(partMarker(n)));
+    const existing = own.find((c) => reportPart(c.body, m) === n);
+    if (existing?.body === body) {
+      // Unchanged: leave it, so that GitHub keeps its time and no edit event starts another run.
+      console.log(`comment ${existing.id} (part ${n}/${parts.length}) is up to date`);
+      if (n === 1) firstUrl = existing.html_url;
+      continue;
+    }
     const c = existing
       ? await gh<GhComment>('PATCH', `${api}/repos/${repo}/issues/comments/${existing.id}`, { body })
       : await gh<GhComment>('POST', `${api}/repos/${repo}/issues/${pr}/comments`, { body });
     console.log(`${existing ? 'updated' : 'created'} comment ${c.id} (part ${n}/${parts.length})`);
+    if (c.user?.login && c.user.login.toLowerCase() !== login.toLowerCase()) {
+      console.log(`::warning::The comment was written as ${c.user.login}, not ${login}: the next run will not find it.`);
+    }
     if (n === 1) firstUrl = c.html_url;
   }
-  for (const c of comments) {
-    const n = Number(c.body?.match(partRe)?.[1]);
+  for (const c of own) {
+    const n = reportPart(c.body, m);
     if (n > parts.length) {
       await gh('DELETE', `${api}/repos/${repo}/issues/comments/${c.id}`);
       console.log(`deleted stale comment ${c.id} (part ${n})`);
@@ -97,29 +187,45 @@ async function setStatus(state: 'success' | 'failure', description: string, targ
 const reportPath = process.env.REPORT || `.${flavor.id}/out/report.json`;
 const report = JSON.parse(fs.readFileSync(reportPath, 'utf8')) as Report;
 
-// DRY_RUN avoids the network; APPROVALS lets a local dry-run simulate approval comments.
-const comments = process.env.DRY_RUN ? [] : await fetchComments();
-const approved =
-  process.env.DRY_RUN && process.env.APPROVALS
-    ? new Set(process.env.APPROVALS.split(/[\n,]/).map(norm).filter(Boolean))
-    : parseApprovals(comments, { marker, partMarker, partRe });
+// DRY_RUN avoids the network; APPROVALS lets a local dry-run simulate approval comments, which
+// then approve whatever the stories look like.
+const isDryRun = Boolean(process.env.DRY_RUN);
+const comments = isDryRun ? [] : await fetchComments();
+const me = isDryRun ? '' : await whoAmI();
+const own = reportComments(comments, m, me);
+const looks = nextLooks(readLooks(own), report.items);
+const unknown = report.items.filter((i) => i.status === 'changed' && !hasLook(i)).length;
+if (unknown) {
+  console.log(
+    `::warning::${unknown} changed ${unknown === 1 ? 'story has' : 'stories have'} no look in the report (made by an older version?) and cannot be approved: run the workflow again for this commit.`,
+  );
+}
+let check: Pick<RenderOptions, 'isApproved' | 'wasApproved'>;
+if (isDryRun && process.env.APPROVALS) {
+  const named = new Set(process.env.APPROVALS.split(/[\n,]/).map(norm).filter(Boolean));
+  check = { isApproved: (i) => named.has(norm(i.title)) || named.has(norm(`${i.title} › ${i.name}`)) };
+} else {
+  check = approvalCheck(await byWriters(parseApprovals(comments)), looks);
+}
 
 const { bodies, blocking, description } = renderComment(report, flavor, {
-  approved,
+  ...check,
+  looks: looksBlocks(looks),
   headSha,
   maxOpen: parseInt(process.env.MAX_OPEN || '8', 10),
+  isFork: Boolean(process.env.STORYDIFF_FORK),
   imgUrl: (f) => {
     const url = report.imageUrls?.[f];
-    if (!url && !process.env.DRY_RUN) throw new Error(`Missing attachment URL: ${f}`);
+    if (!url && !isDryRun) throw new Error(`Missing attachment URL: ${f}`);
     return url || f;
   },
 });
 
-if (process.env.DRY_RUN) {
+if (isDryRun) {
   console.log(bodies.join('\n\n===== next comment =====\n\n'));
   console.log(`\n---\nstatus=${blocking ? 'failure' : 'success'} · ${description}`);
   process.exit(0);
 }
 
-const htmlUrl = await upsert(bodies, comments);
+const htmlUrl = await upsert(bodies, own, me);
 await setStatus(blocking ? 'failure' : 'success', description, htmlUrl || `${server}/${repo}/pull/${pr}`);

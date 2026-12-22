@@ -5,6 +5,7 @@
 // Env:  STORYDIFF_FLAVOR                            (ios, android or react-native; required)
 //       STATUS_TOKEN, GITHUB_REPOSITORY, HEAD_SHA   (silently skipped when missing)
 //       GITHUB_SERVER_URL, GITHUB_RUN_ID            (link the status to the running job)
+//       GITHUB_API_URL                              (GitHub Enterprise Server; set by Actions)
 // No dependencies, so it can run before the action's npm install.
 import { pathToFileURL } from 'node:url';
 import { currentFlavor } from './platforms.ts';
@@ -16,10 +17,11 @@ export async function setProgress(state: 'pending' | 'error', description: strin
   if (!token || !repo || !sha) return;
   const { id } = currentFlavor();
   const server = process.env.GITHUB_SERVER_URL || 'https://github.com';
+  const api = process.env.GITHUB_API_URL || 'https://api.github.com'; // GitHub Enterprise Server has its own
   const runId = process.env.GITHUB_RUN_ID;
   // Progress is cosmetic: never fail the job because the status could not be set.
   try {
-    const res = await fetch(`https://api.github.com/repos/${repo}/statuses/${sha}`, {
+    const res = await fetch(`${api}/repos/${repo}/statuses/${sha}`, {
       method: 'POST',
       headers: {
         authorization: `Bearer ${token}`,

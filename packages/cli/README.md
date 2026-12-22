@@ -38,7 +38,11 @@ npx storydiff-cli --platform react-native   # in a project that has a web Storyb
 - **Device:** when the iPhone 18 Pro Max is not installed, the newest Pro Max (else the newest
   iPhone) is used and a warning names it. A device you ask for with `--device` must exist.
 - **Only screenshots:** the report has no rendered or live stories for React Native.
-- **No accessibility checks:** axe-core needs a DOM, so they are web-only, and the output says so.
+- **Accessibility checks:** text contrast, accessible names and touch target size, once the app
+  includes storydiff's probe: `storydiffA11y` from `storydiff-cli/react-native` in the decorators
+  of `.rnstorybook/preview.tsx`
+  ([how](https://github.com/krystxf/storydiff#accessibility-of-react-native-stories)). Without it,
+  or with `--no-a11y`, the output says that nothing was checked, and why.
 - **Time:** about 2 minutes for a first run of 16 stories in two themes, 1 min 15 s once the
   base is cached.
 

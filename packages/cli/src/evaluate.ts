@@ -4,19 +4,35 @@
 //   approve changes UI/Button            -> every variant of that component
 //   approve changes UI/Button › Default  -> a single story (both themes)
 // Multiple approvals = multiple lines. Added/removed stories are informational
-// and never block. Only repo owners/members/collaborators can approve.
+// and never block. Only people with write access to the repository can approve.
+//
+// An approval covers the look it was written for. The report comment carries a hidden record of
+// the look of each changed story (a hash of its head screenshot, which --record-looks adds to
+// report.json) and of when a report comment first showed that look: the time GitHub gives the
+// comment that first carried it. An approval counts for a story when it names the story and was
+// written (or last edited) after that time. A story that looks different starts over, and so does
+// one that changes back.
+//
+//   node evaluate.ts                  comment and set the status
+//   node evaluate.ts --record-looks   add each changed story's look to the report (no token needed)
 //
 // Env: GITHUB_TOKEN, GITHUB_REPOSITORY, PR_NUMBER            (required)
 //      HEAD_SHA (commit the status attaches to; falls back to COMMIT_SHA)
-//      GITHUB_SERVER_URL, REPORT, DRY_RUN=1
+//      GITHUB_SERVER_URL, GITHUB_API_URL, GITHUB_GRAPHQL_URL, REPORT, DRY_RUN=1
+//      STORYDIFF_DEFAULT_TOKEN=true: GITHUB_TOKEN is the workflow's own token (github-actions[bot])
+//      STORYDIFF_FORK=1: the pull request comes from a fork (the comment warns about it)
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { Report, ReportItem } from './lib.ts';
 
-const token = process.env.GITHUB_TOKEN;
-const repo = process.env.GITHUB_REPOSITORY;
-const pr = process.env.PR_NUMBER;
-const server = process.env.GITHUB_SERVER_URL || 'https://github.com';
-const headSha = process.env.HEAD_SHA || process.env.COMMIT_SHA || '';
+/**
+ * A story of the report, with what a changed one looks like (--record-looks): a hash of its key
+ * and of its head screenshot's bytes (16 hex digits). An approval covers this look only.
+ */
+type Item = ReportItem & { look?: string };
+
 const MARKER = '<!-- storydiff-bot -->';
 // Reports over GitHub's comment limit continue in extra comments, each tagged with its part number.
 const partMarker = (n: number): string => (n === 1 ? MARKER : `<!-- storydiff-bot part=${n} -->`);
@@ -28,85 +44,229 @@ const LEGACY_PART_RE = /^<!-- visual-regression-bot part=(\d+) -->/;
 const reportPart = (body = ''): number =>
   body.startsWith(MARKER) || body.startsWith(LEGACY_MARKER) ? 1 : Number((body.match(PART_RE) ?? body.match(LEGACY_PART_RE))?.[1] ?? 0);
 const COMMENT_LIMIT = 65536 - 1000; // headroom for the part header and footer
+/** At most this many lines, and characters, of approval lines to copy in the first comment. */
+const LISTED = { lines: 50, chars: 8000 };
 const HEADING = '## 🖼️ Storydiff';
 const STATUS_CONTEXT = 'storydiff';
-const APPROVER_ROLES = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
+/** Comments are read 100 to a page, up to this many pages. */
+const MAX_PAGES = 100;
 
-if (!token || !repo || !pr) {
-  console.error('Missing GITHUB_TOKEN / GITHUB_REPOSITORY / PR_NUMBER');
-  process.exit(1);
-}
-
-type GhComment = {
+export type GhComment = {
   id: number;
   body: string;
   html_url: string;
-  author_association: string;
+  /** When the comment was last written (created or edited), by GitHub's clock. */
+  updated_at: string;
   user?: { type?: string; login?: string };
 };
 
-const api = 'https://api.github.com';
-const headers: Record<string, string> = {
-  authorization: `Bearer ${token}`,
-  accept: 'application/vnd.github+json',
-  'x-github-api-version': '2022-11-28',
-  'content-type': 'application/json',
-  'user-agent': 'storydiff',
-};
-async function gh<T = unknown>(method: string, url: string, bodyObj?: unknown): Promise<T> {
-  const res = await fetch(url, { method, headers, body: bodyObj ? JSON.stringify(bodyObj) : undefined });
-  if (!res.ok) throw new Error(`${method} ${url} -> ${res.status} ${await res.text()}`);
-  if (res.status === 204) return undefined as T;
-  return res.json() as Promise<T>;
+/**
+ * One `approve changes …` line: who wrote it, what it names (normalized with norm()) and when its
+ * comment was last written, in milliseconds.
+ */
+export type Approval = { login: string; target: string; at: number };
+
+/**
+ * Whether a permission, as GET /repos/{repo}/collaborators/{login}/permission gives it, may approve:
+ * write access or more. GitHub reports maintain as write, triage as read, and a custom role as
+ * the base role it extends.
+ */
+export const canApprove = (permission: string | undefined): boolean => permission === 'admin' || permission === 'write';
+
+/** Logins are case-insensitive. */
+const sameLogin = (a = '', b = ''): boolean => a.toLowerCase() === b.toLowerCase();
+
+/**
+ * The report's own comments: tagged with a marker AND written by `login`, the account of the token
+ * (anyone can post a comment that starts with the marker). Part 1 first.
+ */
+export function reportComments(comments: GhComment[], login: string): GhComment[] {
+  return comments
+    .filter((c) => reportPart(c.body) > 0 && sameLogin(c.user?.login, login))
+    .sort((a, b) => reportPart(a.body) - reportPart(b.body));
 }
 
 // Normalize an approval target / story key so "UI/Button › Default", "ui/button > default" all match.
-const norm = (s: string): string =>
+export const norm = (s: string): string =>
   String(s)
     .toLowerCase()
     .replace(/\s*[›>]\s*/g, '›')
     .replace(/\s+/g, ' ')
     .trim();
 
-async function fetchComments(): Promise<GhComment[]> {
-  let page = 1;
-  let all: GhComment[] = [];
-  for (;;) {
-    const batch = await gh<GhComment[]>('GET', `${api}/repos/${repo}/issues/${pr}/comments?per_page=100&page=${page}`);
-    all = all.concat(batch);
-    if (batch.length < 100 || page >= 10) break;
-    page++;
+/**
+ * A comment of any Storydiff report: this action's (and its old name's) and each native action's
+ * (storydiff-ios, storydiff-android, storydiff-rn). Their approval lines are instructions, never
+ * approvals, whichever action reads them: with a user token, every report's author is a person.
+ */
+const ANY_REPORT_MARKER = /<!-- (?:storydiff(?:-[a-z]+)?|visual-regression)-bot(?: part=\d+)? -->/;
+
+/**
+ * The approval targets in one comment, normalized with norm(): each line that starts with
+ * `approve changes` (or `approve change`), indented by at most three spaces, without a trailing
+ * `  # note`. Lines that GitHub does not show as text are skipped: inside a ``` or ~~~ fence, or
+ * inside an HTML comment.
+ */
+export function approvalTargets(body: string): string[] {
+  const targets: string[] = [];
+  let fence = ''; // the open fence's backticks or tildes
+  let isInComment = false;
+  for (const raw of body.split(/\r?\n/)) {
+    if (fence) {
+      // A fence closes with at least as many of the same character, and nothing else.
+      if (new RegExp(`^ {0,3}${fence[0] === '`' ? '`' : '~'}{${fence.length},}[ \\t]*$`).test(raw)) fence = '';
+      continue;
+    }
+    if (isInComment) {
+      // The line that closes a comment is not an approval, even after the -->.
+      if (raw.includes('-->')) isInComment = false;
+      continue;
+    }
+    let line = raw;
+    const opening = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (opening) {
+      fence = opening[1];
+      continue;
+    }
+    line = line.replace(/<!--[\s\S]*?-->/g, '');
+    if (line.includes('<!--')) {
+      isInComment = true;
+      line = line.slice(0, line.indexOf('<!--'));
+    }
+    // A note after the name, as the README shows: `approve changes UI/Button    # every variant`.
+    // It takes two spaces or a tab before the #, so a title such as "Pages/Issue #12" stays whole.
+    line = line.replace(/(?:[ \t]{2,}|\t)#.*$/, '');
+    const match = /^ {0,3}approve\s+changes?\s+(.+?)\s*$/i.exec(line);
+    const target = match && norm(match[1]);
+    if (target) targets.push(target);
   }
-  return all;
+  return targets;
 }
 
-function parseApprovals(comments: GhComment[]): Set<string> {
-  const set = new Set<string>();
-  for (const c of comments) {
-    if (!c.body || c.body.includes(MARKER) || c.body.includes(LEGACY_MARKER) || reportPart(c.body)) continue; // skip the bot's own comments
-    if (c.user && (c.user.type === 'Bot' || /\[bot\]$/i.test(c.user.login ?? ''))) continue; // never trust bots
-    if (!APPROVER_ROLES.has(c.author_association)) continue; // owners/members/collaborators only
-    // Ignore lines inside ``` fences so our own copy-paste instructions can never self-approve.
-    let inFence = false;
-    for (const line of c.body.split(/\r?\n/)) {
-      if (/^\s*```/.test(line)) {
-        inFence = !inFence;
-        continue;
+/**
+ * Every approval line in the comments of people: not in a bot's comment, nor in any Storydiff
+ * report. Whether its author may approve is for the caller to check (canApprove).
+ */
+export function parseApprovals(comments: GhComment[]): Approval[] {
+  return comments.flatMap((c) => {
+    if (!c.body || ANY_REPORT_MARKER.test(c.body)) return []; // a report's own instructions
+    if (!c.user?.login || c.user.type === 'Bot' || /\[bot\]$/i.test(c.user.login)) return []; // never trust bots
+    const [login, at] = [c.user.login, Date.parse(c.updated_at)];
+    return approvalTargets(c.body).map((target) => ({ login, target, at }));
+  });
+}
+
+/** What a story looks like: its key and its head screenshot, byte for byte. */
+export const lookOf = (key: string, screenshot: Buffer): string =>
+  createHash('sha256').update(key).update('\0').update(screenshot).digest('hex').slice(0, 16);
+
+/**
+ * A look in the hidden record: what a story looks like, and since when a report comment shows it
+ * (milliseconds), unknown until a report comment has carried it once.
+ */
+type Seen = { look: string; since?: number };
+/** The hidden record: the look of each changed story, by a hash of the story's key. */
+export type Looks = Map<string, Seen>;
+
+const storyHash = (key: string): string => createHash('sha256').update(String(key)).digest('hex').slice(0, 12);
+const LOOK = /^[0-9a-f]{16}$/;
+/** Whether the report says what a changed story looks like (reports of older versions do not). */
+export const hasLook = (i: Item): boolean => typeof i.look === 'string' && LOOK.test(i.look);
+// Lines of the record: `<!-- storydiff-looks 1 <story>:<look>:<since> … -->`, where since is in
+// seconds, base 36, or `-` for "when this comment was last written". Only a whole line counts:
+// nothing from the report can start a line of the comment.
+const LOOKS_LINE = /^<!-- storydiff-looks 1 ([-0-9a-z: ]*) -->$/gm;
+const LOOKS_ENTRY = /^([0-9a-f]{12}):([0-9a-f]{16}):([0-9a-z]{1,9}|-)$/;
+/** Characters of record per line, so that a line fits in a comment with room to spare. */
+const LOOKS_CHUNK = 16000;
+
+/**
+ * The record that the report's own comments (reportComments()) carry. A story recorded twice was
+ * not recorded by this code, which writes each once: it is left out, so its look starts over.
+ */
+export function readLooks(own: GhComment[]): Looks {
+  const looks: Looks = new Map();
+  const twice = new Set<string>();
+  for (const c of own) {
+    const written = Date.parse(c.updated_at);
+    for (const [, entries] of (c.body ?? '').matchAll(LOOKS_LINE)) {
+      for (const entry of entries.split(' ')) {
+        const e = LOOKS_ENTRY.exec(entry);
+        const since = e && (e[3] === '-' ? written : parseInt(e[3], 36) * 1000);
+        if (!e || !Number.isFinite(since)) continue;
+        if (looks.has(e[1])) twice.add(e[1]);
+        looks.set(e[1], { look: e[2], since: since! });
       }
-      if (inFence) continue;
-      const m = line.match(/^\s*approve\s+changes?\s+(.+?)\s*$/i);
-      if (m) set.add(norm(m[1]));
     }
   }
-  return set;
+  for (const story of twice) looks.delete(story);
+  return looks;
 }
 
-// Split the report into comment-sized parts; blocks are never cut in half.
-function paginate(head: string, blocks: string[], footer: string): string[] {
+/**
+ * The record for this report: each changed story with its look, which keeps the time it was
+ * first shown when it is the look on record, and has none yet when it is new.
+ */
+export function nextLooks(prev: Looks, items: Item[]): Looks {
+  const next: Looks = new Map();
+  for (const i of items) {
+    if (i.status !== 'changed' || !hasLook(i)) continue;
+    const story = storyHash(i.key);
+    const seen = prev.get(story);
+    next.set(story, { look: i.look!, since: seen && seen.look === i.look ? seen.since : undefined });
+  }
+  return next;
+}
+
+/** The record as blocks for the comment: hidden lines of at most LOOKS_CHUNK characters. */
+export function looksBlocks(looks: Looks, chunk = LOOKS_CHUNK): string[] {
+  const lines: string[][] = [];
+  let size = Infinity;
+  for (const [story, { look, since }] of looks) {
+    const entry = `${story}:${look}:${since === undefined ? '-' : Math.floor(since / 1000).toString(36)}`;
+    if (size + entry.length + 1 > chunk) {
+      lines.push([]);
+      size = 0;
+    }
+    lines.at(-1)!.push(entry);
+    size += entry.length + 1;
+  }
+  return lines.map((entries) => `<!-- storydiff-looks 1 ${entries.join(' ')} -->\n`);
+}
+
+/** The approval lines that name a story: its component, or the story itself. */
+function naming(approvals: Approval[], i: ReportItem): Approval[] {
+  const targets = [norm(i.title), norm(`${i.title} › ${i.name}`)];
+  return approvals.filter((a) => targets.includes(a.target));
+}
+
+/**
+ * Whether a changed story is approved: an approval names it and was written after a report comment
+ * first showed its current look. The approvals must already be checked (canApprove).
+ */
+export function approvalCheck(approvals: Approval[], looks: Looks): Pick<RenderOptions, 'isApproved' | 'wasApproved'> {
+  return {
+    isApproved: (i) => {
+      const since = looks.get(storyHash(i.key))?.since;
+      return since !== undefined && naming(approvals, i).some((a) => a.at > since);
+    },
+    wasApproved: (i) => naming(approvals, i).length > 0,
+  };
+}
+
+/**
+ * Split the report into comment-sized parts; blocks are never cut in half. A block too long for any
+ * comment (a story with an enormous title) is left out with a note: GitHub would refuse the comment.
+ */
+export function paginate({ head, blocks, footer }: { head: string; blocks: string[]; footer: string }, limit = COMMENT_LIMIT): string[] {
   const parts: string[] = [];
   let cur = head;
-  for (const b of blocks) {
-    if (cur.length + b.length > COMMENT_LIMIT) {
+  for (const block of blocks) {
+    const b =
+      block.length <= limit
+        ? block
+        : `> ⚠️ A story's section is too long for a GitHub comment (${block.length} characters) and is left out.\n\n`;
+    if (cur.length + b.length > limit) {
       parts.push(cur);
       cur = '';
     }
@@ -121,149 +281,396 @@ function paginate(head: string, blocks: string[], footer: string): string[] {
   });
 }
 
-// Update the existing report comments in place, create missing parts, delete parts no longer needed.
-async function upsert(parts: string[], comments: GhComment[]): Promise<string | undefined> {
-  let firstUrl: string | undefined;
-  for (let n = 1; n <= parts.length; n++) {
-    const body = parts[n - 1];
-    const existing = comments.find((c) => reportPart(c.body) === n);
-    const c = existing
-      ? await gh<GhComment>('PATCH', `${api}/repos/${repo}/issues/comments/${existing.id}`, { body })
-      : await gh<GhComment>('POST', `${api}/repos/${repo}/issues/${pr}/comments`, { body });
-    console.log(`${existing ? 'updated' : 'created'} comment ${c.id} (part ${n}/${parts.length})`);
-    if (n === 1) firstUrl = c.html_url;
+/**
+ * The approval lines to copy, one per component, in a fence: as many as fit LISTED, then how many
+ * more there are (each story below has its own line).
+ */
+function approvalList(components: string[]): string {
+  const lines: string[] = [];
+  let chars = 0;
+  for (const c of components) {
+    const line = `approve changes ${oneLine(c)}`;
+    if (lines.length === LISTED.lines || chars + line.length > LISTED.chars) break;
+    lines.push(line);
+    chars += line.length + 1;
   }
-  for (const c of comments) {
-    const n = reportPart(c.body);
-    if (n > parts.length) {
-      await gh('DELETE', `${api}/repos/${repo}/issues/comments/${c.id}`);
-      console.log(`deleted stale comment ${c.id} (part ${n})`);
-    }
-  }
-  return firstUrl;
+  const more = components.length - lines.length;
+  const fence = lines.length ? '```\n' + lines.join('\n') + '\n```\n\n' : '';
+  return fence + (more ? `…and ${more} more component${more === 1 ? '' : 's'}: each story below has its approval line.\n\n` : '');
 }
 
-async function setStatus(state: 'success' | 'failure', description: string, target_url?: string): Promise<void> {
-  if (!headSha) {
-    console.log('no HEAD_SHA; skipping commit status');
+// What the report says goes into Markdown that GitHub renders, and the report can come from a run
+// of the pull request's own code: every string from it is escaped, kept on one line (so nothing
+// from it starts a line of the comment), and every number is checked.
+
+/** Markdown-safe text: no HTML, no code spans or table cells broken, no line breaks, no @mentions. */
+const plain = (text: unknown): string =>
+  String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/[`|]/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/@(?=\w)/g, '@\u2060'); // a word joiner: @org/team is shown, but no one is notified
+/** A code span that shows `text` exactly as written (on one line), backticks included, to copy. */
+const literal = (text: string): string => {
+  const line = text.replace(/\s+/g, ' ').trim();
+  const ticks = '`'.repeat(Math.max(0, ...(line.match(/`+/g) ?? []).map((run) => run.length)) + 1);
+  const pad = line.startsWith('`') || line.endsWith('`') ? ' ' : '';
+  return `${ticks}${pad}${line}${pad}${ticks}`;
+};
+/** One line of a ``` fence: shown as written; it cannot close the fence, which needs a line of its own. */
+const oneLine = (text: unknown): string => String(text).replace(/\s+/g, ' ').trim();
+/** A URL in an HTML attribute, a Markdown link or a table cell: nothing in it ends any of them early. */
+const url = (href: unknown): string =>
+  String(href)
+    .replace(/[\s"'<>()[\]\\`|]/g, (c) => encodeURIComponent(c).replace(/'/g, '%27').replace(/\(/g, '%28').replace(/\)/g, '%29'))
+    .replace(/&/g, '&amp;');
+/** A count from the report, or 0. */
+const num = (n: unknown): number => (Number.isFinite(Number(n)) ? Number(n) : 0);
+
+/** What the comment says when the pull request comes from a fork (STORYDIFF_FORK). */
+export const FORK_NOTE =
+  "> [!WARNING]\n> This pull request comes from a fork. Its screenshots were taken by the fork's own code and workflow, so they show what its author chose to show: check the code before you approve, and do not rely on this status alone.\n\n";
+
+export type RenderOptions = {
+  /** Whether a changed story is approved for the look it has now (approvalCheck()). */
+  isApproved(i: ReportItem): boolean;
+  /** Whether an approval names a story that still needs one: it was for an earlier look. */
+  wasApproved?(i: ReportItem): boolean;
+  /** The hidden record of looks to carry for the next run (looksBlocks()). */
+  looks?: string[];
+  /** The head commit, shown shortened in the summary line. */
+  headSha?: string;
+  /** How many "needs approval" stories start expanded. */
+  maxOpen?: number;
+  /** Whether the pull request comes from a fork, whose run took the screenshots (FORK_NOTE). */
+  isFork?: boolean;
+  /** An image file's hosted URL (throws for a missing one outside dry runs). */
+  imgUrl(file: string): string;
+  limit?: number;
+};
+
+export type Rendered = {
+  /** The comment bodies: the first is the sticky report, the rest its continuations. */
+  bodies: string[];
+  blocking: boolean;
+  /** The commit status description. */
+  description: string;
+};
+
+export function renderComment(report: Report, opts: RenderOptions): Rendered {
+  const { totals, items } = report;
+  const short = opts.headSha ? opts.headSha.slice(0, 7) : '';
+  const maxOpen = opts.maxOpen ?? 8;
+  const img = (f: string, w = 260): string => `<img src="${url(opts.imgUrl(f))}" width="${w}" alt="">`;
+  const titleOf = (i: ReportItem): string => `${plain(i.title)} › ${plain(i.name)} · <i>${plain(i.theme)}</i>`;
+  const tableRow = (i: ReportItem): string =>
+    `| Before | After | Diff |\n| :--: | :--: | :--: |\n| ${img(i.images!.before!)} | ${img(i.images!.after!)} | ${img(i.images!.diff!)} |\n\n`;
+  const isApproved = (i: ReportItem): boolean => opts.isApproved(i);
+
+  const changed = items.filter((i) => i.status === 'changed');
+  const added = items.filter((i) => i.status === 'added');
+  const removed = items.filter((i) => i.status === 'removed');
+  const needs = changed.filter((i) => !isApproved(i));
+  const okChanged = changed.filter(isApproved);
+  const blocking = needs.length > 0;
+  const hasDiffs = changed.length + added.length + removed.length > 0;
+
+  // The head always stays in the first comment; story blocks fill it and any continuation comments.
+  let head = `${MARKER}\n${HEADING}\n\n` + (opts.isFork ? FORK_NOTE : '');
+  const blocks: string[] = [];
+  // Attach the section heading to its first block so a heading never ends a comment on its own.
+  const section = (heading: string, list: string[]): void => {
+    if (list.length) blocks.push(`${heading}\n\n${list[0]}`, ...list.slice(1));
+  };
+
+  // Informational, like Storybook's default "todo" mode: it never changes the status.
+  const a11yLine = ((): string => {
+    const t = report.a11yTotals;
+    const [violations, stories] = [num(t?.violations), num(t?.stories)];
+    if (!t || violations <= 0) return '';
+    return `♿ **${violations}** accessibility issue${violations === 1 ? '' : 's'} in **${stories}** ${stories === 1 ? 'story' : 'stories'} (${num(t.new)} new) — see the HTML report\n\n`;
+  })();
+
+  if (!hasDiffs) {
+    head += `✅ **No visual changes** across ${num(totals.unchanged)} stories${short ? ` · \`${short}\`` : ''}\n${a11yLine && `\n${a11yLine}`}`;
+  } else {
+    const parts: string[] = [];
+    if (changed.length) parts.push(`🔴 **${changed.length}** changed`);
+    if (added.length) parts.push(`🟢 **${added.length}** added`);
+    if (removed.length) parts.push(`⚪ **${removed.length}** removed`);
+    parts.push(`${num(totals.unchanged)} unchanged`);
+    head += `${parts.join(' · ')}${short ? ` · \`${short}\`` : ''}\n\n${a11yLine}`;
+
+    if (blocking) {
+      const comps = [...new Set(needs.map((i) => i.title))].sort();
+      const noun = needs.length > 1 ? 'changes need' : 'change needs';
+      head += `> [!IMPORTANT]\n> ⛔ **${needs.length} visual ${noun} approval** before this PR can merge.\n\n`;
+      head += `To approve, comment one line per item (\`approve changes <Component>\` covers all its variants):\n\n`;
+      head += approvalList(comps);
+      head += `An approval covers the screenshots shown when it is written: a later change needs a new one.\n\n`;
+    } else if (changed.length) {
+      head += `✅ All ${changed.length} visual change${changed.length > 1 ? 's' : ''} approved.\n\n`;
+    }
+
+    section(
+      '### 🔴 Changed — needs approval',
+      needs.map((i, idx) => {
+        const suffix =
+          (i.sizeChanged ? ' — size changed' : '') + (opts.wasApproved?.(i) ? ' — its approval is older than these screenshots' : '');
+        const open = idx < maxOpen ? ' open' : '';
+        return (
+          `<details${open}>\n<summary><b>${titleOf(i)}</b>${suffix}</summary>\n\n` +
+          tableRow(i) +
+          `Approve this story: ${literal(`approve changes ${i.title} › ${i.name}`)}\n\n</details>\n\n`
+        );
+      }),
+    );
+    section(
+      '### ✅ Changed — approved',
+      okChanged.map((i) => `<details>\n<summary>✅ <b>${titleOf(i)}</b></summary>\n\n` + tableRow(i) + `</details>\n\n`),
+    );
+    section(
+      `### 🟢 Added <sub>(won't block)</sub>`,
+      added.map((i) => `<details>\n<summary><b>${titleOf(i)}</b> — new story</summary>\n\n${img(i.images!.after!, 320)}\n\n</details>\n\n`),
+    );
+    section(
+      `### ⚪ Removed <sub>(won't block)</sub>`,
+      removed.map(
+        (i) => `<details>\n<summary><b>${titleOf(i)}</b> — removed</summary>\n\n${img(i.images!.before!, 320)}\n\n</details>\n\n`,
+      ),
+    );
+  }
+  blocks.push(...(opts.looks ?? [])); // last, so a new look's time is that of the last part written
+  const htmlReport = report.htmlReportUrl ? ` · <a href="${url(report.htmlReportUrl)}">Open the HTML report</a>` : '';
+  const footer = `\n<sub>🤖 Storydiff · compares against the base branch · updates on every push. Approve with <code>approve changes &lt;Component&gt;</code>.${htmlReport}</sub>`;
+  const bodies = paginate({ head, blocks, footer }, opts.limit);
+
+  let description: string;
+  if (!hasDiffs) description = 'No visual changes';
+  else if (blocking) description = `${needs.length} visual change(s) need approval`;
+  else if (changed.length) description = `All ${changed.length} visual change(s) approved`;
+  else description = 'No changes needing approval';
+
+  return { bodies, blocking, description };
+}
+
+/**
+ * Add its look to each changed story whose head screenshot is next to the report: the approval
+ * job gets report.json alone, so the look must travel in it. Returns how many it added.
+ */
+function addLooks(report: Report, dir: string): number {
+  let added = 0;
+  for (const i of report.items as Item[]) {
+    const file = i.images?.after;
+    if (i.status !== 'changed' || hasLook(i) || !file || path.basename(file) !== file) continue;
+    const screenshot = path.join(dir, file);
+    if (!fs.lstatSync(screenshot, { throwIfNoEntry: false })?.isFile()) continue;
+    i.look = lookOf(i.key, fs.readFileSync(screenshot));
+    added++;
+  }
+  return added;
+}
+
+async function main(): Promise<void> {
+  const reportPath = process.env.REPORT || '.storydiff/out/report.json';
+  const report: Report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
+  if (process.argv.includes('--record-looks')) {
+    const added = addLooks(report, path.dirname(reportPath));
+    fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
+    console.log(`recorded the look of ${added} changed stor${added === 1 ? 'y' : 'ies'} in ${reportPath}`);
     return;
   }
-  await gh('POST', `${api}/repos/${repo}/statuses/${headSha}`, {
-    state,
-    context: STATUS_CONTEXT,
-    description: description.slice(0, 140),
-    target_url,
-  });
-  console.log(`status=${state} · ${description}`);
-}
+  addLooks(report, path.dirname(reportPath)); // a report from before --record-looks, with its screenshots
 
-const reportPath = process.env.REPORT || '.storydiff/out/report.json';
-const report = JSON.parse(fs.readFileSync(reportPath, 'utf8')) as Report;
-const { totals, items } = report;
-const short = headSha ? headSha.slice(0, 7) : '';
-const MAX_OPEN = parseInt(process.env.MAX_OPEN || '8', 10);
-
-const imgUrl = (f: string): string => {
-  const url = report.imageUrls?.[f];
-  if (!url && !process.env.DRY_RUN) throw new Error(`Missing attachment URL: ${f}`);
-  return url || f;
-};
-const img = (f: string, w = 260): string => `<img src="${imgUrl(f)}" width="${w}" alt="">`;
-const titleOf = (i: ReportItem): string => `${i.title} › ${i.name} · <i>${i.theme}</i>`;
-const tableRow = (i: ReportItem): string =>
-  `| Before | After | Diff |\n| :--: | :--: | :--: |\n| ${img(i.images!.before!)} | ${img(i.images!.after!)} | ${img(i.images!.diff!)} |\n\n`;
-
-// DRY_RUN avoids the network; APPROVALS lets a local dry-run simulate approval comments.
-const comments = process.env.DRY_RUN ? [] : await fetchComments();
-const approved =
-  process.env.DRY_RUN && process.env.APPROVALS
-    ? new Set(process.env.APPROVALS.split(/[\n,]/).map(norm).filter(Boolean))
-    : parseApprovals(comments);
-const isApproved = (i: ReportItem): boolean => approved.has(norm(i.title)) || approved.has(norm(`${i.title} › ${i.name}`));
-
-const changed = items.filter((i) => i.status === 'changed');
-const added = items.filter((i) => i.status === 'added');
-const removed = items.filter((i) => i.status === 'removed');
-const needs = changed.filter((i) => !isApproved(i));
-const okChanged = changed.filter(isApproved);
-const blocking = needs.length > 0;
-const hasDiffs = changed.length + added.length + removed.length > 0;
-
-// The head always stays in the first comment; story blocks fill it and any continuation comments.
-let head = `${MARKER}\n${HEADING}\n\n`;
-const blocks: string[] = [];
-// Attach the section heading to its first block so a heading never ends a comment on its own.
-const section = (heading: string, items: string[]): void => {
-  if (items.length) blocks.push(`${heading}\n\n${items[0]}`, ...items.slice(1));
-};
-
-// Informational, like Storybook's default "todo" mode: it never changes the status.
-const a11yLine = ((): string => {
-  const t = report.a11yTotals;
-  if (!t || t.violations <= 0) return '';
-  return `♿ **${t.violations}** accessibility issue${t.violations === 1 ? '' : 's'} in **${t.stories}** ${t.stories === 1 ? 'story' : 'stories'} (${t.new} new) — see the HTML report\n\n`;
-})();
-
-if (!hasDiffs) {
-  head += `✅ **No visual changes** across ${totals.unchanged} stories${short ? ` · \`${short}\`` : ''}\n${a11yLine && `\n${a11yLine}`}`;
-} else {
-  const parts: string[] = [];
-  if (changed.length) parts.push(`🔴 **${changed.length}** changed`);
-  if (added.length) parts.push(`🟢 **${added.length}** added`);
-  if (removed.length) parts.push(`⚪ **${removed.length}** removed`);
-  parts.push(`${totals.unchanged} unchanged`);
-  head += `${parts.join(' · ')}${short ? ` · \`${short}\`` : ''}\n\n${a11yLine}`;
-
-  if (blocking) {
-    const comps = [...new Set(needs.map((i) => i.title))].sort();
-    const noun = needs.length > 1 ? 'changes need' : 'change needs';
-    head += `> [!IMPORTANT]\n> ⛔ **${needs.length} visual ${noun} approval** before this PR can merge.\n\n`;
-    head += `To approve, comment one line per item (\`approve changes <Component>\` covers all its variants):\n\n`;
-    head += '```\n' + comps.map((c) => `approve changes ${c}`).join('\n') + '\n```\n\n';
-  } else if (changed.length) {
-    head += `✅ All ${changed.length} visual change${changed.length > 1 ? 's' : ''} approved.\n\n`;
+  const token = process.env.GITHUB_TOKEN;
+  const repo = process.env.GITHUB_REPOSITORY;
+  const pr = process.env.PR_NUMBER;
+  const server = process.env.GITHUB_SERVER_URL || 'https://github.com';
+  const headSha = process.env.HEAD_SHA || process.env.COMMIT_SHA || '';
+  if (!token || !repo || !pr) {
+    console.error('Missing GITHUB_TOKEN / GITHUB_REPOSITORY / PR_NUMBER');
+    process.exit(1);
   }
 
-  section(
-    '### 🔴 Changed — needs approval',
-    needs.map((i, idx) => {
-      const suffix = i.sizeChanged ? ' — size changed' : '';
-      const open = idx < MAX_OPEN ? ' open' : '';
-      return (
-        `<details${open}>\n<summary><b>${titleOf(i)}</b>${suffix}</summary>\n\n` +
-        tableRow(i) +
-        `Approve this story: \`approve changes ${i.title} › ${i.name}\`\n\n</details>\n\n`
-      );
-    }),
-  );
-  section(
-    '### ✅ Changed — approved',
-    okChanged.map((i) => `<details>\n<summary>✅ <b>${titleOf(i)}</b></summary>\n\n` + tableRow(i) + `</details>\n\n`),
-  );
-  section(
-    `### 🟢 Added <sub>(won't block)</sub>`,
-    added.map((i) => `<details>\n<summary><b>${titleOf(i)}</b> — new story</summary>\n\n${img(i.images!.after!, 320)}\n\n</details>\n\n`),
-  );
-  section(
-    `### ⚪ Removed <sub>(won't block)</sub>`,
-    removed.map((i) => `<details>\n<summary><b>${titleOf(i)}</b> — removed</summary>\n\n${img(i.images!.before!, 320)}\n\n</details>\n\n`),
-  );
+  const api = process.env.GITHUB_API_URL || 'https://api.github.com';
+  const headers: Record<string, string> = {
+    authorization: `Bearer ${token}`,
+    accept: 'application/vnd.github+json',
+    'x-github-api-version': '2022-11-28',
+    'content-type': 'application/json',
+    'user-agent': 'storydiff',
+  };
+  async function gh<T = unknown>(method: string, url: string, bodyObj?: unknown): Promise<T> {
+    const res = await fetch(url, { method, headers, body: bodyObj ? JSON.stringify(bodyObj) : undefined });
+    if (!res.ok) throw new Error(`${method} ${url} -> ${res.status} ${await res.text()}`);
+    if (res.status === 204) return undefined as T;
+    const data: T = await res.json();
+    return data;
+  }
+
+  /**
+   * Who the token belongs to: the only author whose report comments this run updates or deletes.
+   * The workflow's own token is github-actions[bot] (the action says so in STORYDIFF_DEFAULT_TOKEN);
+   * a user token is that user (GET /user); a GitHub App's token is its bot, which GET /user refuses
+   * and GraphQL's viewer names.
+   */
+  async function whoAmI(): Promise<string> {
+    if (process.env.STORYDIFF_DEFAULT_TOKEN === 'true') return 'github-actions[bot]';
+    const errors: string[] = [];
+    try {
+      return (await gh<{ login: string }>('GET', `${api}/user`)).login;
+    } catch (err) {
+      errors.push((err as Error).message);
+    }
+    try {
+      const graphql = process.env.GITHUB_GRAPHQL_URL || `${api}/graphql`;
+      const { data } = await gh<{ data?: { viewer?: { login: string; __typename: string } } }>('POST', graphql, {
+        query: '{ viewer { login __typename } }',
+      });
+      const viewer = data?.viewer;
+      if (viewer?.login) return viewer.__typename === 'Bot' && !viewer.login.endsWith('[bot]') ? `${viewer.login}[bot]` : viewer.login;
+      errors.push('GraphQL viewer: no login');
+    } catch (err) {
+      errors.push((err as Error).message);
+    }
+    throw new Error(
+      `Cannot tell which account github-token belongs to, so the report comment cannot be found safely:\n${errors.join('\n')}`,
+    );
+  }
+
+  /**
+   * Every comment of the pull request, page by page: the report's own comments and the approvals
+   * can be anywhere. Past MAX_PAGES pages (10,000 comments) it stops rather than miss some.
+   */
+  async function fetchComments(): Promise<GhComment[]> {
+    const all: GhComment[] = [];
+    for (let page = 1; ; page++) {
+      const batch = await gh<GhComment[]>('GET', `${api}/repos/${repo}/issues/${pr}/comments?per_page=100&page=${page}`);
+      all.push(...batch);
+      if (batch.length < 100) return all;
+      if (page === MAX_PAGES) throw new Error(`#${pr} has more than ${MAX_PAGES * 100} comments: too many to read them all.`);
+    }
+  }
+
+  /**
+   * The approvals whose authors may approve now: write access or more to the repository, checked
+   * with the API once per person. An author whose access cannot be checked does not approve.
+   */
+  async function byWriters(approvals: Approval[]): Promise<Approval[]> {
+    const logins = [...new Set(approvals.map((a) => a.login))];
+    const writers = new Set<string>();
+    for (const login of logins) {
+      let permission: string | undefined;
+      try {
+        ({ permission } = await gh<{ permission?: string }>(
+          'GET',
+          `${api}/repos/${repo}/collaborators/${encodeURIComponent(login)}/permission`,
+        ));
+      } catch (err) {
+        const status = /-> (\d{3})/.exec((err as Error).message)?.[1];
+        console.log(
+          status === '404'
+            ? `Ignoring the approvals of ${login}: not a collaborator of ${repo}.`
+            : `Ignoring the approvals of ${login}: cannot check their access to ${repo} (${(err as Error).message.split('\n')[0]}).`,
+        );
+        continue;
+      }
+      if (canApprove(permission)) writers.add(login);
+      else console.log(`Ignoring the approvals of ${login}: ${permission ?? 'no'} access to ${repo}; approving needs write access.`);
+    }
+    return approvals.filter((a) => writers.has(a.login));
+  }
+
+  // Update the report's own comments in place, create missing parts, delete parts no longer needed.
+  async function upsert(parts: string[], own: GhComment[], login: string): Promise<string | undefined> {
+    let firstUrl: string | undefined;
+    for (let n = 1; n <= parts.length; n++) {
+      const body = parts[n - 1];
+      const existing = own.find((c) => reportPart(c.body) === n);
+      if (existing?.body === body) {
+        // Unchanged: leave it, so that GitHub keeps its time and no edit event starts another run.
+        console.log(`comment ${existing.id} (part ${n}/${parts.length}) is up to date`);
+        if (n === 1) firstUrl = existing.html_url;
+        continue;
+      }
+      const c = existing
+        ? await gh<GhComment>('PATCH', `${api}/repos/${repo}/issues/comments/${existing.id}`, { body })
+        : await gh<GhComment>('POST', `${api}/repos/${repo}/issues/${pr}/comments`, { body });
+      console.log(`${existing ? 'updated' : 'created'} comment ${c.id} (part ${n}/${parts.length})`);
+      if (c.user?.login && !sameLogin(c.user.login, login)) {
+        console.log(`::warning::The comment was written as ${c.user.login}, not ${login}: the next run will not find it.`);
+      }
+      if (n === 1) firstUrl = c.html_url;
+    }
+    for (const c of own) {
+      const n = reportPart(c.body);
+      if (n > parts.length) {
+        await gh('DELETE', `${api}/repos/${repo}/issues/comments/${c.id}`);
+        console.log(`deleted stale comment ${c.id} (part ${n})`);
+      }
+    }
+    return firstUrl;
+  }
+
+  async function setStatus(state: 'success' | 'failure', description: string, target_url?: string): Promise<void> {
+    if (!headSha) {
+      console.log('no HEAD_SHA; skipping commit status');
+      return;
+    }
+    await gh('POST', `${api}/repos/${repo}/statuses/${headSha}`, {
+      state,
+      context: STATUS_CONTEXT,
+      description: description.slice(0, 140),
+      target_url,
+    });
+    console.log(`status=${state} · ${description}`);
+  }
+
+  // DRY_RUN avoids the network; APPROVALS lets a local dry-run simulate approval comments, which
+  // then approve whatever the stories look like.
+  const isDryRun = Boolean(process.env.DRY_RUN);
+  const comments = isDryRun ? [] : await fetchComments();
+  const me = isDryRun ? '' : await whoAmI();
+  const own = reportComments(comments, me);
+  const looks = nextLooks(readLooks(own), report.items);
+  const unknown = (report.items as Item[]).filter((i) => i.status === 'changed' && !hasLook(i)).length;
+  if (unknown) {
+    console.log(
+      `::warning::${unknown} changed ${unknown === 1 ? 'story has' : 'stories have'} no look in the report (made by an older version?) and cannot be approved: run the workflow again for this commit.`,
+    );
+  }
+  let check: Pick<RenderOptions, 'isApproved' | 'wasApproved'>;
+  if (isDryRun && process.env.APPROVALS) {
+    const named = new Set(process.env.APPROVALS.split(/[\n,]/).map(norm).filter(Boolean));
+    check = { isApproved: (i) => named.has(norm(i.title)) || named.has(norm(`${i.title} › ${i.name}`)) };
+  } else {
+    check = approvalCheck(await byWriters(parseApprovals(comments)), looks);
+  }
+
+  const { bodies, blocking, description } = renderComment(report, {
+    ...check,
+    looks: looksBlocks(looks),
+    headSha,
+    maxOpen: parseInt(process.env.MAX_OPEN || '8', 10),
+    isFork: Boolean(process.env.STORYDIFF_FORK),
+    imgUrl: (f) => {
+      const url = report.imageUrls?.[f];
+      if (!url && !isDryRun) throw new Error(`Missing attachment URL: ${f}`);
+      return url || f;
+    },
+  });
+
+  if (isDryRun) {
+    console.log(bodies.join('\n\n===== next comment =====\n\n'));
+    console.log(`\n---\nstatus=${blocking ? 'failure' : 'success'} · ${description}`);
+    process.exit(0);
+  }
+
+  const htmlUrl = await upsert(bodies, own, me);
+  await setStatus(blocking ? 'failure' : 'success', description, htmlUrl || `${server}/${repo}/pull/${pr}`);
 }
-const htmlReport = report.htmlReportUrl ? ` · <a href="${report.htmlReportUrl}">Open the HTML report</a>` : '';
-const footer = `\n<sub>🤖 Storydiff · compares against the base branch · updates on every push. Approve with <code>approve changes &lt;Component&gt;</code>.${htmlReport}</sub>`;
-const bodies = paginate(head, blocks, footer);
 
-let desc: string;
-if (!hasDiffs) desc = 'No visual changes';
-else if (blocking) desc = `${needs.length} visual change(s) need approval`;
-else if (changed.length) desc = `All ${changed.length} visual change(s) approved`;
-else desc = 'No changes needing approval';
-
-if (process.env.DRY_RUN) {
-  console.log(bodies.join('\n\n===== next comment =====\n\n'));
-  console.log(`\n---\nstatus=${blocking ? 'failure' : 'success'} · ${desc}`);
-  process.exit(0);
-}
-
-const htmlUrl = await upsert(bodies, comments);
-await setStatus(blocking ? 'failure' : 'success', desc, htmlUrl || `${server}/${repo}/pull/${pr}`);
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
