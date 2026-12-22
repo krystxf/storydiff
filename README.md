@@ -266,7 +266,7 @@ covers all the themes it changed in: the theme menu is there to look at each of 
 - After each decision the report moves on to the next undecided story. `N` goes to the next
   undecided story at any time.
 - In the list a story reads **Approved** or **Rejected**. The counts (`3 of 7 decided: 2 approved, 1
-rejected`) are of stories.
+  rejected`) are of stories.
 
 The command ends when every story is approved (exit code **0**, it prints `All N stories
 approved` and the list of approvals), or when you press **Submit review**. Submit works at any
