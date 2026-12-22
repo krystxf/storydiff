@@ -9,6 +9,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
+import { pathToFileURL } from 'node:url';
 
 import { readJson, type Report } from '../src/lib.ts';
 import { BASE, HEAD, fixtureRepo, gitIn, isRunning, ok, root, run, script, tempDir, withBuildLock, type Result } from './helpers.ts';
@@ -270,6 +271,7 @@ describe('stopped by a signal', () => {
   const repo = path.join(tmp, 'signal-repo');
   const app = path.join(repo, 'apps', 'web');
   const isolated = path.join(tmp, 'signal-tmp'); // the CLI's os.tmpdir(), where the base checkout goes
+  const slowDiff = path.join(tmp, 'slow-diff.mjs');
   const git = gitIn(repo);
 
   before(() => {
@@ -298,12 +300,22 @@ if (side === process.env.SLOW_SIDE) {
       { mode: 0o755 },
     );
     git('config', 'core.hooksPath', hooks);
+    // And for the script that compares, which Node loads this before.
+    fs.writeFileSync(
+      slowDiff,
+      `import fs from 'node:fs';
+if (process.env.SLOW_SIDE === 'comparison' && /[\\\\/]diff\\.ts$/.test(process.argv[1] ?? '')) {
+  fs.writeFileSync(process.env.SLOW_BUILD_PID, String(process.pid));
+  await new Promise(() => setInterval(() => {}, 1000));
+}
+`,
+    );
     fs.mkdirSync(isolated);
   });
 
   type Stop = {
     /** Where the run is stopped: SLOW_SIDE. */
-    side: 'base' | 'head' | 'checkout';
+    side: 'base' | 'head' | 'checkout' | 'comparison';
     signal: 'SIGINT' | 'SIGTERM' | 'SIGQUIT';
     code: number;
     isStubborn?: boolean;
@@ -317,6 +329,7 @@ if (side === process.env.SLOW_SIDE) {
     'the base, also when the build ignores the signal': { side: 'base', signal: 'SIGTERM', code: 143, isStubborn: true },
     'the working tree': { side: 'head', signal: 'SIGTERM', code: 143 },
     'the checkout of the base, on Ctrl+C': { side: 'checkout', signal: 'SIGINT', code: 130, isFromTerminal: true },
+    'the comparison': { side: 'comparison', signal: 'SIGTERM', code: 143 },
   };
   for (const [title, { side, signal, code, isStubborn, isFromTerminal }] of Object.entries(stops)) {
     it(`stops what runs, removes the base checkout and exits ${code}: ${title}`, async () => {
@@ -330,7 +343,7 @@ if (side === process.env.SLOW_SIDE) {
           detached: isFromTerminal, // a process group of its own, to signal
           env: {
             ...process.env,
-            NODE_OPTIONS: '--disable-warning=ExperimentalWarning',
+            NODE_OPTIONS: `--disable-warning=ExperimentalWarning --import=${pathToFileURL(slowDiff).href}`,
             TMPDIR: isolated,
             SLOW_BUILD_PID: pidFile,
             SLOW_SIDE: side,
@@ -349,7 +362,7 @@ if (side === process.env.SLOW_SIDE) {
           if (Date.now() > deadline || child.exitCode !== null) assert.fail(`the slow part never started\n${output}`);
           await new Promise((r) => setTimeout(r, 50));
         }
-        const checkouts = side === 'head' ? 0 : 1;
+        const checkouts = side === 'base' || side === 'checkout' ? 1 : 0;
         assert.equal(fs.readdirSync(isolated).filter((d) => d.startsWith('storydiff-base-')).length, checkouts);
         assert.equal(git('worktree', 'list').stdout.trim().split('\n').length, 1 + checkouts);
 

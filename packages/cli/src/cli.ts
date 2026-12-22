@@ -185,7 +185,6 @@ for (const name of ['port', 'timeout']) {
 }
 // With --json stdout holds only the result: progress and messages move to stderr.
 if (args.json) console.log = console.error;
-const childStdio: 'inherit' | ['inherit', number, number] = args.json ? ['inherit', 2, 2] : 'inherit';
 const opt = (name: string, fallback: string): string => (typeof args[name] === 'string' ? args[name] : fallback);
 
 // A git hook runs with GIT_INDEX_FILE (and sometimes GIT_DIR) pointing at the commit being made:
@@ -294,10 +293,14 @@ const isWindows = process.platform === 'win32';
  * runs in a shell) can be stopped with it, except a process that leaves the group. The session has no
  * terminal, so there is no keyboard input, and a question on /dev/tty fails too.
  */
-function runChild(command: string, commandArgs: string[], options: { cwd?: string; shell?: boolean } = {}): Promise<boolean> {
+function runChild(
+  command: string,
+  commandArgs: string[],
+  options: { cwd?: string; shell?: boolean; env?: NodeJS.ProcessEnv } = {},
+): Promise<boolean> {
   return new Promise((resolve) => {
     const stdio: StdioOptions = args.json ? ['ignore', 2, 2] : ['ignore', 'inherit', 'inherit'];
-    const child = spawn(command, commandArgs, { ...options, env, stdio, detached: !isWindows });
+    const child = spawn(command, commandArgs, { env, ...options, stdio, detached: !isWindows });
     running = child;
     const ended = (code: number | null): void => {
       if (running === child) running = null;
@@ -352,13 +355,8 @@ async function stopOnSignal(signal: StopSignal): Promise<void> {
   exitOnSignal(signal);
 }
 /** Run one of the storydiff scripts; false if it failed. */
-function script(name: string, scriptArgs: string[], extraEnv: NodeJS.ProcessEnv = {}): boolean {
-  const r = spawnSync(process.execPath, [path.join(scripts, name + ext), ...scriptArgs], {
-    env: { ...env, ...extraEnv },
-    stdio: childStdio,
-  });
-  return r.status === 0;
-}
+const script = (name: string, scriptArgs: string[], extraEnv: NodeJS.ProcessEnv = {}): Promise<boolean> =>
+  runChild(process.execPath, [path.join(scripts, name + ext), ...scriptArgs], { env: { ...env, ...extraEnv } });
 
 /** Playwright ships without browsers; fetch Chromium the first time (and after Playwright updates). */
 async function ensureBrowser(): Promise<void> {
@@ -648,8 +646,6 @@ if (platform === 'web') {
   if (a11yNote && !args['no-a11y']) console.warn(`\n! Accessibility not checked: ${a11yNote}`);
 }
 
-stopHandling();
-
 // ---- diff + report ----
 step('Comparing');
 fs.rmSync(outDir, { recursive: true, force: true });
@@ -658,7 +654,7 @@ const captureInfo = {
   ...(device && { device: { name: device.name, os: device.os, udid: device.udid, scale: device.scale } }),
   ...(a11yNote && { a11yNote }),
 };
-if (!script('diff', ['--base', baseDir, '--head', headDir, '--out', outDir], { STORYDIFF_CAPTURE: JSON.stringify(captureInfo) }))
+if (!(await script('diff', ['--base', baseDir, '--head', headDir, '--out', outDir], { STORYDIFF_CAPTURE: JSON.stringify(captureInfo) })))
   fail('Diffing failed.');
 const reportJson = path.join(outDir, 'report.json');
 const reportHtml = path.join(outDir, 'storydiff-report.html');
@@ -669,7 +665,7 @@ const reviewToken = crypto.randomBytes(24).toString('hex');
 const baseBuild = path.join(baseDir, 'storybook');
 const liveHead = args.review && platform === 'web' ? await startStatic(path.resolve(staticDir)).catch(() => null) : null;
 const liveBase = liveHead && fs.existsSync(baseBuild) ? await startStatic(baseBuild).catch(() => null) : null;
-const built = script('html-report', ['--report', reportJson, '--out', reportHtml], {
+const built = await script('html-report', ['--report', reportJson, '--out', reportHtml], {
   ...(args.review ? { STORYDIFF_REVIEW_TOKEN: reviewToken } : {}),
   ...(liveHead
     ? { STORYDIFF_LIVE_HEAD: `http://127.0.0.1:${liveHead.port}`, STORYDIFF_LIVE_BASE: liveBase ? `http://127.0.0.1:${liveBase.port}` : '' }
@@ -680,6 +676,7 @@ const built = script('html-report', ['--report', reportJson, '--out', reportHtml
   HEAD_SHA: '',
 });
 if (!built) fail('Writing the HTML report failed.');
+stopHandling();
 
 const reportData = JSON.parse(fs.readFileSync(reportJson, 'utf8')) as Report;
 const { totals } = reportData;
