@@ -537,7 +537,16 @@ if (platform === 'web') {
   if (resolved.warning) console.warn(`\n! ${resolved.warning}`);
   const picked = resolved.device;
   device = { ...picked, scale: deviceScale(picked.udid) };
-  baseDir = path.join(work, 'cache', nativeCacheName(shortBase, themes, picked));
+  const settings = {
+    a11y: !args['no-a11y'],
+    configPath: native.configPath,
+    startCommand: native.startCommand,
+    ignoreStoryNames: env.STORYDIFF_IGNORE_STORY_NAMES ?? '',
+    mask: process.env.STORYDIFF_SCREENSHOT_MASK || 'black', // the capture script's default
+    baseInstall: opt('base-install', ''),
+    folder: prefix,
+  };
+  baseDir = path.join(work, 'cache', nativeCacheName(shortBase, themes, { ...picked, settings }));
 
   let prepared: Prepared | undefined;
   let child: ChildProcess | null = null;
