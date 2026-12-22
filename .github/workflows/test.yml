@@ -26,6 +26,27 @@ jobs:
       - name: Test
         run: npm test
 
+  e2e-macos:
+    # The same suite on macOS, where most people run the CLI: fonts render differently, the
+    # browser and the terminal are opened and focused through macOS, and paths are
+    # case-insensitive. Its own job, so the required check above keeps its name.
+    name: e2e (web, macos)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install deps
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        run: npm ci --no-audit --no-fund
+      - name: Install Chromium
+        run: bash packages/cli/src/install-chromium.sh
+      - name: Test
+        run: npm test
+
   native-core:
     # The logic the iOS, Android and React Native actions share, without a device: argument
     # parsing, the PNG diff, approvals and the PR comment (packages/native-core/test).
