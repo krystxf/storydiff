@@ -135,8 +135,8 @@ It is the Compose member of the storydiff family. The [web action](../../README.
            (github.event_name == 'pull_request' && needs.capture.result == 'success') ||
            (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
             github.event.comment.user.type != 'Bot' &&
-            (contains(github.event.comment.body, 'approve changes') ||
-             contains(github.event.changes.body.from, 'approve changes')))
+            (contains(github.event.comment.body, 'approve change') ||
+             contains(github.event.changes.body.from, 'approve change')))
          )
        runs-on: ubuntu-latest
        permissions:
@@ -233,7 +233,7 @@ To try an unreleased change to the libraries in an app, build it against a check
 ## Notes
 
 - **Emulator:** the capture uses software rendering (`-gpu swiftshader_indirect`), so the same commit always renders the same pixels. Screenshots don't include the status or navigation bar.
-- **Dialogs, popups and menus:** a story that shows a Compose `Dialog`, `Popup`, `DropdownMenu` or bottom sheet is captured with the whole window behind it, at least one screen tall. The system's dimming behind a dialog is not in the screenshot, and over a story taller than the screen the dialog shows once per screen. Dialogs need API level 28 or higher. A window that is not made by Compose fails the story with an error that says so when it holds Compose content, and is not captured otherwise.
+- **Dialogs, popups and menus:** a story that shows a Compose `Dialog`, `Popup`, `DropdownMenu` or bottom sheet is captured with the whole window behind it, at least one screen tall. The system's dimming behind a dialog is not in the screenshot, and over a story taller than the screen the dialog shows once per screen. Dialogs need API level 28 or higher. A window that Compose did not open, such as the platform's own `AlertDialog`, is not captured.
 - **Variant:** `run-as` only works for debuggable builds; the default `debug` variant is.
 - **Failures:** a build error, a failing test, a missing `manifest.json` or a story that fails to render fails the capture job. Then the `storydiff-android-logs-<pr>-<sha>-android` artifact holds `gradle.log`, `instrument.log` and `logcat.txt`, for head and base.
 - **Running a capture locally:** with an emulator running (and `ANDROID_SERIAL` set if several devices are connected), run `pnpm install --filter @storydiff/native-core` in a clone of this repository, then, from `actions/android`:
