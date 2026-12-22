@@ -1185,8 +1185,9 @@ describe('HTML report viewer', () => {
         await page.reload();
       };
       const heading = (title: string): ReturnType<Page['locator']> => page.locator(`.group-toggle[data-title="${title}"]`);
+      // NOTE: kept per Storybook: here the repository of the pull request (PR_ENV).
       const collapsedStored = (): Promise<string[]> =>
-        page.evaluate(() => JSON.parse(localStorage.getItem('storydiff-collapsed') || '[]') as string[]);
+        page.evaluate(() => JSON.parse(localStorage.getItem('storydiff-collapsed:acme/app') || '[]') as string[]);
 
       it('files the stories as folder, component and story, with counts', async () => {
         await open('');
@@ -1246,6 +1247,44 @@ describe('HTML report viewer', () => {
         assert.equal(await heading('UI/Card').getAttribute('aria-expanded'), 'true');
         assert.equal(await page.locator('.row').count(), 7);
         assert.deepEqual(await collapsedStored(), []);
+      });
+
+      it("keeps each Storybook's collapsed sections apart, and only so many", async () => {
+        await open('#button--primary__dark');
+        await heading('UI/Card').click();
+        // Another Storybook's report, opened from disk too (one storage for both), with no pull request.
+        const other = variant('other-storybook', (data) => {
+          data.meta.prUrl = '';
+          data.items.forEach((item) => (item.title = item.title.replace(/^UI\//, 'Kit/')));
+        });
+        await page.goto(`file://${other}`);
+        assert.equal(await heading('Kit/Card').getAttribute('aria-expanded'), 'true');
+        await heading('Kit/Badge').click();
+        await page.goto(`file://${file}`);
+        assert.equal(await heading('UI/Card').getAttribute('aria-expanded'), 'false');
+        assert.equal(await heading('UI/Badge').getAttribute('aria-expanded'), 'true');
+        assert.deepEqual(await collapsedStored(), ['UI/Card']);
+        // The list of an older report, shared by all: each report takes its own folders from it.
+        await page.evaluate(() => {
+          localStorage.clear();
+          localStorage.setItem('storydiff-collapsed', JSON.stringify(['UI/Switch', 'Kit/Badge']));
+        });
+        await page.reload();
+        assert.equal(await heading('UI/Switch').getAttribute('aria-expanded'), 'false');
+        await page.goto(`file://${other}`);
+        assert.equal(await heading('Kit/Badge').getAttribute('aria-expanded'), 'false');
+        assert.equal(await heading('Kit/Switch').getAttribute('aria-expanded'), 'true');
+        // Only the last 500 are kept.
+        await page.goto(`file://${file}`);
+        await page.evaluate(() => {
+          const old = Array.from({ length: 600 }, (_, n) => `Gone/${n}`);
+          localStorage.setItem('storydiff-collapsed:acme/app', JSON.stringify(old));
+        });
+        await page.reload();
+        await heading('UI/Card').click();
+        const kept = await collapsedStored();
+        assert.equal(kept.length, 500);
+        assert.equal(kept.at(-1), 'UI/Card');
       });
 
       it('opens a collapsed section when stepping into it', async () => {

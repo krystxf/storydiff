@@ -140,6 +140,32 @@ let model: Model = createModel({
 });
 export const getModel = (): Model => model;
 
+const getFolderPaths = (path: readonly string[]): string[] => path.map((_, n) => path.slice(0, n + 1).join('/'));
+
+/** A short, stable name for a text (FNV-1a). */
+const hashText = (text: string): string => {
+  let hash = 0x811c9dc5;
+  for (const char of text) hash = Math.imul(hash ^ (char.codePointAt(0) ?? 0), 0x01000193) >>> 0;
+  return hash.toString(36);
+};
+/** What the reports of one Storybook share, whatever they changed: its repository (from the pull request's
+ *  link), or else its top-level folders. */
+const getReportName = (report: Model): string => {
+  const repo = /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\//.exec(report.meta.prUrl)?.[1];
+  if (repo) return repo;
+  const tops = new Set([...report.browsable, ...report.textOnly].map((item) => getFolders(item.title)[0]));
+  return hashText([...tops].sort().join('\n'));
+};
+/** The collapsed folders are kept per Storybook (every report opened from disk shares the page's storage). */
+let collapsedKey = 'collapsed';
+const KEPT_COLLAPSED = 500;
+const readCollapsed = (): Set<string> => {
+  if (getStored(collapsedKey) !== null) return getStoredSet(collapsedKey);
+  // NOTE: reports before this kept one list for all: this one takes its own folders from it.
+  const own = new Set(model.browsable.flatMap((item) => getFolderPaths(getFolders(item.title))));
+  return new Set([...getStoredSet('collapsed')].filter((path) => own.has(path)));
+};
+
 /** The link's story and mode, as written in it. A link cut short (#story%) is read as it is. */
 const decodeHash = (hash: string): string => {
   const text = hash.replace(/^#/, '');
@@ -153,6 +179,7 @@ const decodeHash = (hash: string): string => {
 /** Read the report and the reader's saved settings, and open the story in the link (or the first). */
 export const initViewer = (data: ReportData, hash: string): void => {
   model = createModel(data);
+  collapsedKey = `collapsed:${getReportName(model)}`;
   const isReview = !!model.meta.review;
   set({
     ...createInitialState(),
@@ -160,7 +187,7 @@ export const initViewer = (data: ReportData, hash: string): void => {
     isA11yOpen: getStored('a11y') === '1',
     isDiffOn: getStored('diff') !== '0',
     isLiveOn: !!model.meta.live && getStored('live') !== '0',
-    collapsed: getStoredSet('collapsed'),
+    collapsed: readCollapsed(),
     viewed: isReview ? new Set() : getStoredSet('viewed'),
     review: isReview ? { rejected: {}, changedSince: new Set(), ended: null, error: '' } : null,
   });
@@ -291,12 +318,12 @@ export const isDiffShown = (state: ViewerState, item: Item | null): boolean => h
 
 // ---- opening stories -----------------------------------------------------------------------------
 
-const getFolderPaths = (path: readonly string[]): string[] => path.map((_, n) => path.slice(0, n + 1).join('/'));
-
 const setCollapsedPaths = (paths: readonly string[], isCollapsedNow: boolean): void => {
   const collapsed = new Set(get().collapsed);
-  paths.forEach((path) => (isCollapsedNow ? collapsed.add(path) : collapsed.delete(path)));
-  setStored('collapsed', JSON.stringify([...collapsed]));
+  // NOTE: newest last, so that the oldest drop off the front.
+  paths.forEach((path) => collapsed.delete(path));
+  if (isCollapsedNow) paths.forEach((path) => collapsed.add(path));
+  setStored(collapsedKey, JSON.stringify([...collapsed].slice(-KEPT_COLLAPSED)));
   set({ collapsed });
 };
 
