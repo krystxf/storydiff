@@ -36,10 +36,14 @@ describe('a lock', () => {
     release();
 
     // One that cannot be read has the time of its file.
-    fs.writeFileSync(file, '');
-    assert.equal((takeLock(name) as Holder).pid, other.pid);
-    fs.utimesSync(file, YESTERDAY, YESTERDAY);
-    assert.equal(typeof takeLock(name), 'function');
+    for (const text of ['', '{"started":5}', '{"started":"soon"}', '[]', 'null']) {
+      fs.writeFileSync(file, text);
+      assert.equal((takeLock(name) as Holder).pid, other.pid, text);
+      fs.utimesSync(file, YESTERDAY, YESTERDAY);
+      const taken = takeLock(name);
+      assert.ok(typeof taken === 'function', text);
+      taken();
+    }
   });
 
   it('is kept by a run that is there', () => {
@@ -76,6 +80,13 @@ describe('a lock', () => {
     });
     assert.throws(() => takeLock(name), /The lock file .*full\.\d+\.lock cannot be written: ENOSPC/);
     assert.equal(process.listenerCount('exit'), listeners);
+    // The same when the file is another user's, who had this pid before, and so cannot be removed either.
+    const rmSync = t.mock.method(fs, 'rmSync', () => {
+      throw new Error('EPERM');
+    });
+    assert.throws(() => takeLock(name), /cannot be written: ENOSPC/);
+    rmSync.mock.restore();
+    fs.rmSync(`${name}.${process.pid}.lock`);
     assert.deepEqual(
       fs.readdirSync(tmp).filter((f) => f.startsWith('full')),
       [],

@@ -239,9 +239,9 @@ function lockDevice(device: Device, { lockDir = os.tmpdir(), pid, isRunning }: D
     const lock = takeLock(path.join(lockDir, `storydiff-simulator-${device.udid}`), { pid, isRunning });
     if (typeof lock === 'function') return lock;
     if (attempt === LOCK_ATTEMPTS) {
-      const since = lock.started ? `, since ${new Date(lock.started).toLocaleTimeString()}` : '';
+      const since = new Date(lock.started).toLocaleTimeString();
       throw new Error(
-        `The simulator ${device.name} (${device.os}) is in use by another storydiff run (pid ${lock.pid}${since}); pass --device to use another one.`,
+        `The simulator ${device.name} (${device.os}) is in use by another storydiff run (pid ${lock.pid}, since ${since}); pass --device to use another one.`,
       );
     }
     // Both may have stepped back: try again, not at the same moment.
