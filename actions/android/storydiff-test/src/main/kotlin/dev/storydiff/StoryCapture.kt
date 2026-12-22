@@ -149,12 +149,13 @@ object StoryCapture {
         }
         // Let enter animations and effects (LaunchedEffect, image loads from memory) land. A dialog or
         // menu starts to animate only once its window is laid out: each new one gets the same time.
+        // One that closes is the previous story's, and must not change the time this story gets.
         var windows = windows(compose)
         for (attempt in 1..MAX_DRAWS) {
             compose.mainClock.advanceTimeBy(1_000)
             compose.waitForIdle()
             val shown = windows(compose)
-            if (shown == windows) break
+            if ((shown - windows).isEmpty()) break
             windows = shown
         }
 
