@@ -545,7 +545,7 @@ setInterval(() => {}, 1000);`,
       [['--no-unchanged-screenshots'], stories.map(() => undefined)],
     ] as const) {
       const dev = await project();
-      const r = await storydiff(dev, [...args], { STORYDIFF_UNCHANGED_SCREENSHOTS: 'inherited' });
+      const r = await storydiff(dev, [...args]);
       assert.equal(r.status, 0, log(r));
       const report = JSON.parse(fs.readFileSync(path.join(dev.app, '.storydiff', 'out', 'report.json'), 'utf8')) as Report;
       assert.equal(report.totals.unchanged, stories.length);

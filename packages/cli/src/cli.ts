@@ -784,11 +784,16 @@ const captureInfo = {
   ...(device && { device: { name: device.name, os: device.os, udid: device.udid, scale: device.scale } }),
   ...(a11yNote && { a11yNote }),
 };
-const diffEnv = {
-  STORYDIFF_CAPTURE: JSON.stringify(captureInfo),
-  STORYDIFF_UNCHANGED_SCREENSHOTS: args['no-unchanged-screenshots'] ? '' : '1',
-};
-if (!(await script('diff', ['--base', baseDir, '--head', headDir, '--out', madeDir], diffEnv))) fail('Diffing failed.');
+const diffArgs = [
+  '--base',
+  baseDir,
+  '--head',
+  headDir,
+  '--out',
+  madeDir,
+  ...(args['no-unchanged-screenshots'] ? [] : ['--unchanged-screenshots']),
+];
+if (!(await script('diff', diffArgs, { STORYDIFF_CAPTURE: JSON.stringify(captureInfo) }))) fail('Diffing failed.');
 const reportJson = path.join(outDir, 'report.json');
 const reportHtml = path.join(outDir, 'storydiff-report.html');
 const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']) ?? 'HEAD';

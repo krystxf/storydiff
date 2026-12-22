@@ -1,13 +1,11 @@
 // Compare two capture dirs (base vs head) and emit before/after/diff images + report.json.
 //
-//   node diff.ts --base <dir> --head <dir> --out <dir>
+//   node diff.ts --base <dir> --head <dir> --out <dir> [--unchanged-screenshots]
 //
 // Env: MIN_DIFF_PIXELS (default 20), PIXELMATCH_THRESHOLD (default 0.1); empty means the default
 //      and anything else that is not a number in range stops the diff
 //      STORYDIFF_CAPTURE (JSON, from the CLI: the platform, and the device of a React Native run and
 //                         why its stories have no accessibility results)
-//      STORYDIFF_UNCHANGED_SCREENSHOTS=1 (the CLI, unless --no-unchanged-screenshots) keeps the head
-//      screenshot of an unchanged story that has no snapshot; the actions leave it unset
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -54,7 +52,7 @@ try {
   process.exit(1);
 }
 ensureDir(outDir);
-const shouldKeepUnchanged = process.env.STORYDIFF_UNCHANGED_SCREENSHOTS === '1';
+const shouldKeepUnchanged = args['unchanged-screenshots'] === true;
 
 const baseAll = readJson<ManifestEntry[]>(path.join(baseDir, 'manifest.json'));
 const headAll = readJson<ManifestEntry[]>(path.join(headDir, 'manifest.json'));

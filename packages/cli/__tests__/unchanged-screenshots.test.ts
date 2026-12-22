@@ -43,14 +43,9 @@ function captures(side: string, extra: { name: string; shade: number }[] = []): 
   return dir;
 }
 
-function diff(name: string, env: NodeJS.ProcessEnv): { out: string; items: Map<string, ReportItem> } {
+function diff(name: string, ...args: string[]): { out: string; items: Map<string, ReportItem> } {
   const out = path.join(tmp, name);
-  ok(
-    script('diff.ts', ['--base', captures('base'), '--head', captures('head'), '--out', out], tmp, {
-      STORYDIFF_UNCHANGED_SCREENSHOTS: undefined,
-      ...env,
-    }),
-  );
+  ok(script('diff.ts', ['--base', captures('base'), '--head', captures('head'), '--out', out, ...args], tmp));
   const report = JSON.parse(fs.readFileSync(path.join(out, 'report.json'), 'utf8')) as Report;
   assert.equal(report.totals.unchanged, 3);
   return { out, items: new Map(report.items.map((i) => [i.name, i])) };
@@ -61,7 +56,7 @@ const pngs = (dir: string): string[] => fs.readdirSync(dir).filter((f) => f.ends
 describe('screenshots of unchanged stories', () => {
   let kept: ReturnType<typeof diff>;
   before(() => {
-    kept = diff('kept', { STORYDIFF_UNCHANGED_SCREENSHOTS: '1' });
+    kept = diff('kept', '--unchanged-screenshots');
   });
 
   it('keeps one image, the head screenshot, of a story without a snapshot', () => {
@@ -76,11 +71,9 @@ describe('screenshots of unchanged stories', () => {
   });
 
   it('keeps none unless asked to, as in the actions, except to outline accessibility issues on', () => {
-    for (const env of [{}, { STORYDIFF_UNCHANGED_SCREENSHOTS: '' }]) {
-      const { out, items } = diff(`off-${Object.keys(env).length}`, env);
-      assert.equal(items.get('plain')!.images, undefined);
-      assert.deepEqual(pngs(out), ['ui--issues__light.after.png']);
-    }
+    const { out, items } = diff('off');
+    assert.equal(items.get('plain')!.images, undefined);
+    assert.deepEqual(pngs(out), ['ui--issues__light.after.png']);
   });
 
   it('puts the screenshot into the report without a look, so there is nothing to approve', () => {
@@ -101,7 +94,7 @@ describe('screenshots of unchanged stories', () => {
     const out = path.join(tmp, 'viewer');
     const base = captures('viewer-base', [{ name: 'changed', shade: 0 }]);
     const head = captures('viewer-head', [{ name: 'changed', shade: 128 }]);
-    ok(script('diff.ts', ['--base', base, '--head', head, '--out', out], tmp, { STORYDIFF_UNCHANGED_SCREENSHOTS: '1' }));
+    ok(script('diff.ts', ['--base', base, '--head', head, '--out', out, '--unchanged-screenshots'], tmp));
     const html = path.join(out, 'report.html');
     ok(script('html-report.ts', ['--report', path.join(out, 'report.json'), '--out', html], tmp));
 
