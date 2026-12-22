@@ -33,7 +33,7 @@ const INSTALL = 'Add one in Xcode (Settings > Components for an iOS runtime, Win
 const createCommand = (name: string): string => `xcrun simctl create "${name}" "${name}"`;
 
 const isIphone = (d: Simulator): boolean =>
-  d.deviceTypeIdentifier ? /SimDeviceType\.iPhone/.test(d.deviceTypeIdentifier) : d.name.startsWith('iPhone');
+  d.deviceTypeIdentifier ? d.deviceTypeIdentifier.includes('SimDeviceType.iPhone') : d.name.startsWith('iPhone');
 const isProMax = (d: Simulator): boolean => /Pro[- ]Max/i.test(`${d.deviceTypeIdentifier ?? ''} ${d.name}`);
 /** 17 for an iPhone 17 Pro Max; 0 for a model without a number (iPhone Air). */
 const model = (d: Simulator): number => Number(/iPhone[- ](\d+)/.exec(`${d.deviceTypeIdentifier ?? ''} ${d.name}`)?.[1] ?? 0);
@@ -168,7 +168,7 @@ const simctl = (...args: string[]): string =>
 /** Why simulators cannot be used on this machine, with what to do about it; null when they can. */
 export function simulatorProblem(platform: NodeJS.Platform = process.platform): string | null {
   if (platform !== 'darwin') {
-    return 'React Native stories are captured on an iOS simulator, which needs macOS with Xcode. Run storydiff on a Mac, or use the React Native GitHub Action: https://krystxf.github.io/storydiff/docs/react-native/';
+    return 'React Native stories are captured on an iOS simulator, which needs macOS with Xcode. Run storydiff on a Mac, or use the React Native GitHub Action (krystxf/storydiff/react-native).';
   }
   try {
     simctl('help');
@@ -320,7 +320,7 @@ export function devicePreparer(deps: DeviceDeps = {}) {
         } catch (e) {
           // Booted meanwhile by someone else: theirs. Any other failure (Ctrl+C among them) may have
           // left a boot under way, which is ours to stop.
-          if (!/current state: Booted/.test(String((e as { stderr?: string }).stderr))) {
+          if (!String((e as { stderr?: string }).stderr).includes('current state: Booted')) {
             bootedHere = true;
             throw e;
           }

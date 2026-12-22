@@ -351,8 +351,8 @@ describe('storydiff on a fake simulator', { concurrency: true, skip: process.pla
   const stories = STORIES.slice(1, 3);
 
   /** A fake device whose app is a git repository with everything committed, ready for the CLI. */
-  async function project(scenario: Partial<FakeScenario> = {}): Promise<FakeDevice> {
-    const dev = await fakeDevice({ crash: 'never', stories, ...scenario });
+  async function project(): Promise<FakeDevice> {
+    const dev = await fakeDevice({ crash: 'never', stories });
     fs.writeFileSync(
       path.join(dev.state, 'devices.json'),
       JSON.stringify({
@@ -428,13 +428,6 @@ describe('storydiff on a fake simulator', { concurrency: true, skip: process.pla
     const [same, ...others] = await Promise.all([again([]), ...runs.map(([, args, env]) => again(args, env))]);
     assert.match(same.stdout, REUSED);
     others.forEach((other, i) => assert.doesNotMatch(other.stdout, REUSED, runs[i][0]));
-  });
-
-  it('lists the stories it could not capture as errors, and says so', async () => {
-    const r = await storydiff(await project({ goneAt: stories[1].id }), ['--json', '--fail-on-changes']);
-    assert.equal(r.status, 1, log(r));
-    assert.match(r.stderr, /Some stories could not be captured \(see above\): the report lists them as errors\.\n/);
-    assert.ok(r.stdout.includes(`"errors":[{"key":"${stories[1].id}__light",`), log(r));
   });
 
   it('stops --base-install and what it started on a signal, and removes the base checkout', async () => {

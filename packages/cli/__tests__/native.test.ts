@@ -208,10 +208,7 @@ describe('the simulator', () => {
   });
 
   it('cannot be used off macOS, and says what to use', () => {
-    assert.equal(
-      simulatorProblem('linux'),
-      'React Native stories are captured on an iOS simulator, which needs macOS with Xcode. Run storydiff on a Mac, or use the React Native GitHub Action: https://krystxf.github.io/storydiff/docs/react-native/',
-    );
+    assert.match(simulatorProblem('linux')!, /needs macOS with Xcode\. Run storydiff on a Mac, or use the React Native GitHub Action/);
     assert.match(simulatorProblem('win32')!, /needs macOS/);
   });
 

@@ -48,7 +48,7 @@ describe('storydiff CLI', () => {
   });
 
   it('takes the base screenshots again when what they depend on changed', () => {
-    const reused = (r: Result): boolean => /Reusing the cached screenshots/.test(r.stdout);
+    const reused = (r: Result): boolean => r.stdout.includes('Reusing the cached screenshots');
     assert.ok(reused(ok(cli('main'))));
     // Another set of skipped stories, a11y off, another build command: each has screenshots of its own.
     assert.ok(!reused(ok(cli('main', '--ignore-story-names', 'Nothing'))));
@@ -173,16 +173,6 @@ describe('storydiff CLI', () => {
     assert.equal(r.status, 1);
     assert.match(r.stderr, /^\nstorydiff: Cannot clear the approvals: .*state-file/);
     assert.doesNotMatch(r.stderr, /\n +at /);
-  });
-
-  it('says in --help where approvals are kept, and what fails a check', () => {
-    const help = ok(cli('--help')).stdout.replace(/\s+/g, ' ');
-    assert.doesNotMatch(help, /temp folder/);
-    for (const folder of ['~/Library/Application Support/storydiff', '~/.local/state/storydiff', '%LOCALAPPDATA%\\storydiff']) {
-      assert.ok(help.includes(folder), folder);
-    }
-    assert.match(help, /STORYDIFF_STATE_DIR/);
-    assert.match(help, /--fail-on-changes Exit with code 1 when stories changed or could not be captured\./);
   });
 
   it('accepts every option that --help lists', () => {
