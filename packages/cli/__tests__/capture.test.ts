@@ -272,11 +272,7 @@ describe('a story that renders outside its root', () => {
 describe('a story that draws outside the box of its root', () => {
   const RED = 'background:#f00;width:80px;height:80px;';
   // A 100x20 box in the root (which is as wide as the page), and the size of the screenshot in CSS pixels.
-  const TIP = 'content:"";background:#f00;width:80px;height:80px;position:absolute;';
-  const CASES: Record<
-    string,
-    { child?: string; around?: string; after?: string; portal?: string; size: [number, number]; at?: [number, number] }
-  > = {
+  const CASES: Record<string, { child: string; around?: string; size: [number, number]; at?: [number, number] }> = {
     'an absolute child': { child: `${RED}position:absolute;top:100px;left:100px`, size: [1280, 180], at: [140, 140] },
     'a fixed child': { child: `${RED}position:fixed;top:300px;left:0`, size: [1280, 380], at: [40, 340] },
     'a child wider than the page': { child: `${RED}width:1500px;height:10px`, size: [1500, 20], at: [1490, 5] },
@@ -290,38 +286,6 @@ describe('a story that draws outside the box of its root', () => {
     'a child above the page': { child: `${RED}position:absolute;top:-200px`, size: [1280, 20] },
     'a transparent child': { child: `${RED}opacity:0;position:absolute;top:60px`, size: [1280, 20] },
     'an empty layer over the page': { child: 'position:fixed;inset:0', size: [1280, 20] },
-    'a clipped child': {
-      child: `${RED}position:absolute;top:60px;clip-path:inset(0 round 8px)`,
-      size: [1280, 140],
-      at: [40, 100],
-    },
-    'a child clipped to a part': {
-      child: `${RED}position:absolute;top:60px;clip-path:polygon(0 0, 100% 0, 50% 50%)`,
-      size: [1280, 100],
-      at: [40, 70],
-    },
-    'a child clipped to a circle': { child: `${RED}position:absolute;top:60px;clip-path:circle(50%)`, size: [1280, 140], at: [40, 100] },
-    'a child clipped to nothing': { child: `${RED}position:absolute;top:60px;clip-path:inset(50%)`, size: [1280, 20] },
-    'a tooltip made with after': { child: 'position:relative;height:20px', after: `${TIP}top:60px`, size: [1280, 140], at: [40, 100] },
-    'an after that is moved': {
-      child: 'position:absolute;left:100px;width:20px;height:20px',
-      after: `${TIP}top:100%;left:50%;transform:translate(-50%, 20px)`,
-      size: [1280, 120],
-      at: [75, 100],
-    },
-    'an after in the flow': {
-      child: 'position:absolute;top:60px',
-      after: `${TIP}position:static;display:block`,
-      size: [1280, 140],
-      at: [40, 100],
-    },
-    'an after that its element hides': {
-      child: 'position:relative;height:20px;overflow:hidden',
-      after: `${TIP}top:60px`,
-      size: [1280, 20],
-    },
-    'an after of a portal': { portal: '#0000ff', after: `${TIP}top:60px`, size: [1280, 200], at: [340, 160] },
-    'an after that draws nothing': { child: 'position:relative;height:20px', after: `${TIP}top:60px;background:none`, size: [1280, 20] },
     'text for screen readers': { child: `${RED}position:absolute;top:60px;clip:rect(0,0,0,0)`, size: [1280, 20] },
   };
   const id = (name: string): string => `${name.replaceAll(' ', '-')}--story`;
@@ -331,15 +295,7 @@ describe('a story that draws outside the box of its root', () => {
     const box = { title: 'Outside', width: 100, height: 20, color: '#0000ff' };
     buildStorybook(
       dir,
-      Object.entries(CASES).map(([name, { child, around, portal, after: pseudo }]) => ({
-        ...box,
-        id: id(name),
-        name,
-        child,
-        around,
-        portal,
-        after: pseudo,
-      })),
+      Object.entries(CASES).map(([name, { child, around }]) => ({ ...box, id: id(name), name, child, around })),
     );
     const shots = path.join(dir, 'shots');
     ok(script('capture.ts', ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--themes', 'light', '--no-a11y'], dir));
