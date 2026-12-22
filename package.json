@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "pnpm --filter storydiff-cli --filter @storydiff/ui --filter @storydiff/viewer run typecheck",
-    "test": "pnpm --filter @storydiff/viewer --filter storydiff-cli --workspace-concurrency=1 test",
+    "test": "pnpm --filter @storydiff/viewer run build && pnpm --filter @storydiff/viewer --filter storydiff-cli --workspace-concurrency=1 test",
     "test:react": "pnpm --filter storydiff-cli run test:react",
     "build": "pnpm --filter @storydiff/viewer run build && pnpm --filter storydiff-cli run build",
     "check": "turbo run typecheck test build",
