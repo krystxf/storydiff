@@ -5,8 +5,8 @@ import { createMarkdownProcessor } from '@astrojs/markdown-remark';
 import rehypeRaw from 'rehype-raw';
 import { addProseClasses } from './prose';
 
-const repo = path.resolve(process.cwd(), '..', '..');
-const GITHUB = 'https://github.com/krystxf/storydiff';
+const REPO_ROOT = path.resolve(process.cwd(), '..', '..');
+const GITHUB_URL = 'https://github.com/krystxf/storydiff';
 
 export type Doc = {
   slug: string;
@@ -17,7 +17,7 @@ export type Doc = {
   /** The folder the README is in, relative to the repository root. */
   dir: string;
   /** Whether it is one of the places the action runs, shown as a tile on the home page. */
-  platform: boolean;
+  isPlatform: boolean;
   /** Show only this section of the README (its `## ` heading). */
   only?: string;
   /** Leave these sections out, because they have a page of their own. */
@@ -27,15 +27,15 @@ export type Doc = {
 const CLI_SECTION = 'Local preview';
 
 export const docs: Doc[] = [
-  { slug: 'web', name: 'Web', title: 'Web Storybook', summary: 'Any Storybook that builds to static files, screenshotted in Chromium.', dir: '', platform: true, without: [CLI_SECTION] },
-  { slug: 'ios', name: 'iOS', title: 'SwiftUI on iOS', summary: 'SwiftUI views on an iOS simulator, with the Storydiff Swift package.', dir: 'ios', platform: true },
-  { slug: 'android', name: 'Android', title: 'Jetpack Compose', summary: 'Composables on an Android emulator, with the Storydiff Kotlin libraries.', dir: 'android', platform: true },
-  { slug: 'react-native', name: 'React Native', title: 'React Native Storybook', summary: 'React Native Storybook on an iOS simulator and an Android emulator.', dir: 'react-native', platform: true },
-  { slug: 'cli', name: 'CLI', title: 'The storydiff CLI', summary: 'The same comparison on your machine, before you push: npx storydiff-cli.', dir: '', platform: false, only: CLI_SECTION },
+  { slug: 'web', name: 'Web', title: 'Web Storybook', summary: 'Any Storybook that builds to static files, screenshotted in Chromium.', dir: '', isPlatform: true, without: [CLI_SECTION] },
+  { slug: 'ios', name: 'iOS', title: 'SwiftUI on iOS', summary: 'SwiftUI views on an iOS simulator, with the Storydiff Swift package.', dir: 'ios', isPlatform: true },
+  { slug: 'android', name: 'Android', title: 'Jetpack Compose', summary: 'Composables on an Android emulator, with the Storydiff Kotlin libraries.', dir: 'android', isPlatform: true },
+  { slug: 'react-native', name: 'React Native', title: 'React Native Storybook', summary: 'React Native Storybook on an iOS simulator and an Android emulator.', dir: 'react-native', isPlatform: true },
+  { slug: 'cli', name: 'CLI', title: 'The storydiff CLI', summary: 'The same comparison on your machine, before you push: npx storydiff-cli.', dir: '', isPlatform: false, only: CLI_SECTION },
 ];
 
 /** Split a README into what comes before the first `## ` heading and the sections after it. */
-function sections(markdown: string): { intro: string; parts: { heading: string; body: string }[] } {
+function splitSections(markdown: string): { intro: string; parts: { heading: string; body: string }[] } {
   const [intro, ...rest] = markdown.split(/^## /m);
   return {
     intro,
@@ -54,13 +54,13 @@ function resolveLink(href: string, doc: Doc, base: string): string {
   const page = docs.find((d) => !d.only && (d.dir === (resolved === '.' ? '' : resolved) || `${d.dir ? `${d.dir}/` : ''}README.md` === resolved));
   if (page) return `${base}/docs/${page.slug}/${hash ? `#${hash}` : ''}`;
   const kind = path.posix.extname(resolved) ? 'blob' : 'tree';
-  return `${GITHUB}/${kind}/main/${resolved}${hash ? `#${hash}` : ''}`;
+  return `${GITHUB_URL}/${kind}/main/${resolved}${hash ? `#${hash}` : ''}`;
 }
 
 /** The README as HTML: without its title (the page has one) and with links that work here. */
 export async function renderDoc(doc: Doc, base: string): Promise<string> {
-  const readme = fs.readFileSync(path.join(repo, doc.dir, 'README.md'), 'utf8').replace(/^# .*\n/, '');
-  const { intro, parts } = sections(readme);
+  const readme = fs.readFileSync(path.join(REPO_ROOT, doc.dir, 'README.md'), 'utf8').replace(/^# .*\n/, '');
+  const { intro, parts } = splitSections(readme);
   let markdown: string;
   if (doc.only) {
     const part = parts.find((p) => p.heading === doc.only);
