@@ -22,12 +22,21 @@ export type GhComment = {
   user?: { type: string; login: string };
 };
 
+/**
+ * The authorization header. fetch() repeats a header that it refuses in its error, token and all, so
+ * a token it would refuse stops here. White space at the end is fine: fetch() leaves it out.
+ */
+function bearer(token: string): string {
+  if (/^[\x21-\x7e]+[\t\n\r ]*$/.test(token)) return `Bearer ${token}`;
+  throw new Error('The GitHub token has a line break, a space or another character that no token has. Check the secret it comes from.');
+}
+
 /** Send one request, and give the response whatever its status. */
-export const send = (token: string, method: string, url: string, body?: unknown): Promise<Response> =>
+export const send = async (token: string, method: string, url: string, body?: unknown): Promise<Response> =>
   fetch(url, {
     method,
     headers: {
-      authorization: `Bearer ${token}`,
+      authorization: bearer(token),
       accept: 'application/vnd.github+json',
       'x-github-api-version': '2022-11-28',
       'content-type': 'application/json',
