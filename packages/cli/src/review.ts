@@ -202,6 +202,15 @@ export type ReviewServer = {
 const MAX_BODY = 16 * 1024;
 const MAX_REASON = 2000;
 
+/** A request the API refuses, with the status to answer. */
+class RequestError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
 /**
  * The review page. No other page may frame it: a live story or a website that knows the port could
  * lay it, invisible, over something to click and have "Approve all" pressed. The rest of the policy
@@ -312,23 +321,28 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
     const b = Buffer.from(opts.token);
     return a.length === b.length && crypto.timingSafeEqual(a, b);
   };
-  function readBody(req: http.IncomingMessage): Promise<unknown> {
+  /** The JSON body of a request: at most MAX_BODY bytes (413), and an object (400). */
+  function readBody(req: http.IncomingMessage): Promise<Record<string, unknown>> {
     return new Promise((resolve, reject) => {
+      if (Number(req.headers['content-length'] ?? 0) > MAX_BODY) return reject(new RequestError(413, 'The request is too large'));
       let size = 0;
       const chunks: Buffer[] = [];
       req.on('data', (c: Buffer) => {
         size += c.length;
-        if (size > MAX_BODY) {
-          reject(new Error('too large'));
-          req.destroy();
-        } else chunks.push(c);
+        if (size <= MAX_BODY) return void chunks.push(c);
+        req.removeAllListeners('data');
+        req.pause(); // the rest is never read: the connection is closed after the answer
+        reject(new RequestError(413, 'The request is too large'));
       });
       req.on('end', () => {
+        let body: unknown;
         try {
-          resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {});
-        } catch (e) {
-          reject(e);
+          body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {};
+        } catch {
+          return reject(new RequestError(400, 'Send valid JSON'));
         }
+        if (typeof body === 'object' && body !== null && !Array.isArray(body)) resolve(body as Record<string, unknown>);
+        else reject(new RequestError(400, 'Send a JSON object'));
       });
       req.on('error', reject);
     });
@@ -364,7 +378,7 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
       }
       if (post && url.pathname.startsWith('/api/')) {
         if (endedWith) return send(res, 409, { error: 'The review has ended' });
-        const body = (await readBody(req)) as { look?: unknown; looks?: unknown; decision?: unknown; reason?: unknown };
+        const body = await readBody(req);
         if (url.pathname === '/api/decide') {
           // One capture (`look`), or several at once (`looks`: a story's themes), saved together.
           const { look, looks, decision, reason } = body;
@@ -392,9 +406,12 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
         }
       }
       send(res, 404, { error: 'Not found' });
-    } catch {
-      if (!res.headersSent) send(res, 400, { error: 'Bad request' });
-      else res.end();
+    } catch (e) {
+      if (res.headersSent) return void res.end();
+      const status = e instanceof RequestError ? e.status : 400;
+      // A body left unread is not read on: the connection goes with the answer.
+      if (status === 413) res.setHeader('connection', 'close');
+      send(res, status, { error: e instanceof RequestError ? e.message : 'Bad request' });
     }
   };
   const server = http.createServer((req, res) => void handleRequest(req, res));

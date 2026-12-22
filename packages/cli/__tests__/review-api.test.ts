@@ -4,6 +4,7 @@
 //
 //   npm test
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
 import { decideStories, formatResult, startReview, type ReviewItem, type ReviewServer } from '../src/review.ts';
@@ -54,6 +55,40 @@ describe('review server', () => {
     const decided = await post(server, 'api/decide', { look: 'look-1', decision: 'approved' });
     assert.equal(decided.status, 200);
     assert.equal(decided.headers.get('x-frame-options'), 'DENY');
+  });
+  it('answers 415 to a body that is not JSON, 413 to one too large and 400 to one that does not parse', async () => {
+    const server = await serve();
+    const url = new URL('api/decide', server.url);
+    const send = (body: string, headers: Record<string, string> = {}): Promise<Response> =>
+      fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-storydiff-token': TOKEN, ...headers }, body });
+    const decide = JSON.stringify({ look: 'look-1', decision: 'approved' });
+    assert.equal((await send(decide, { 'content-type': 'text/plain' })).status, 415);
+    assert.equal((await send(decide, { 'content-type': 'application/x-www-form-urlencoded' })).status, 415);
+    const large = await send(JSON.stringify({ look: 'look-1', decision: 'rejected', reason: 'x'.repeat(20_000) }));
+    assert.equal(large.status, 413);
+    assert.match(((await large.json()) as { error: string }).error, /too large/);
+    // Without a length: refused once it has read more than it takes.
+    const streamed = await new Promise<number>((resolve, reject) => {
+      const req = http.request(
+        url,
+        { method: 'POST', headers: { 'content-type': 'application/json', 'x-storydiff-token': TOKEN, 'transfer-encoding': 'chunked' } },
+        (res) => {
+          res.resume();
+          resolve(res.statusCode ?? 0);
+        },
+      );
+      req.on('error', reject);
+      req.write('{"reason":"');
+      for (let i = 0; i < 20; i++) req.write('x'.repeat(1024));
+      req.end('"}');
+    });
+    assert.equal(streamed, 413);
+    assert.equal((await send('{"look": ')).status, 400);
+    assert.equal((await send('null')).status, 400);
+    assert.equal((await send('["look-1"]')).status, 400);
+    const state = (await (await fetch(new URL('api/state', server.url))).json()) as { approved: string[]; rejected: object };
+    assert.deepEqual([state.approved, state.rejected], [[], {}], 'nothing was decided');
+    assert.equal((await post(server, 'api/decide', { look: 'look-1', decision: 'approved' })).status, 200, 'still answers');
   });
 });
 
