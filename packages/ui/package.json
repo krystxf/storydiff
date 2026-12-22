@@ -6,14 +6,6 @@
   "type": "module",
   "imports": {
     "#cn": "./cn/index.ts",
-    "#react/button.tsx": "./react/Button.tsx",
-    "#react/command.tsx": "./react/Command.tsx",
-    "#react/dialog.tsx": "./react/Dialog.tsx",
-    "#react/kbd.tsx": "./react/Kbd.tsx",
-    "#react/select.tsx": "./react/Select.tsx",
-    "#react/toggle.tsx": "./react/Toggle.tsx",
-    "#react/toggle-group.tsx": "./react/ToggleGroup.tsx",
-    "#react/tooltip.tsx": "./react/Tooltip.tsx",
     "#react/*": "./react/*"
   },
   "exports": {
