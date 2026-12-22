@@ -50,7 +50,7 @@ describe('storydiff CLI', () => {
   });
 
   it('takes the base screenshots again when what they depend on changed', () => {
-    const reused = (r: Result): boolean => r.stdout.includes('Reusing the cached screenshots');
+    const reused = (r: Result): boolean => /Reusing the cached screenshots/.test(r.stdout);
     assert.ok(reused(ok(cli('main'))));
     // Another set of skipped stories, a11y off, another build command: each has screenshots of its own.
     assert.ok(!reused(ok(cli('main', '--ignore-story-names', 'Nothing'))));

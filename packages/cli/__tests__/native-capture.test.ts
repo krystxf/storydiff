@@ -372,10 +372,7 @@ describe('storydiff on a fake simulator', { concurrency: true, skip: process.pla
     fs.mkdirSync(path.join(dev.app, 'node_modules', 'expo'), { recursive: true });
     fs.writeFileSync(path.join(dev.app, 'node_modules', 'expo', 'package.json'), '{ "name": "expo", "version": "58.1.3" }');
     fs.writeFileSync(path.join(dev.app, '.gitignore'), 'node_modules\n.storydiff\n');
-    for (const folder of ['.rnstorybook', 'other-storybook']) {
-      fs.mkdirSync(path.join(dev.app, folder), { recursive: true });
-      fs.writeFileSync(path.join(dev.app, folder, 'main.ts'), '');
-    }
+    fs.writeFileSync(path.join(dev.app, '.rnstorybook', 'main.ts'), '');
     const git = gitIn(dev.app);
     git('init', '-q', '-b', 'main');
     git('add', '-A');
@@ -383,7 +380,7 @@ describe('storydiff on a fake simulator', { concurrency: true, skip: process.pla
     return dev;
   }
 
-  function storydiff(dev: FakeDevice, args: string[], extra: { env?: NodeJS.ProcessEnv; onSpawn?(child: ChildProcess): void } = {}) {
+  function storydiff(dev: FakeDevice, args: string[], onSpawn: (child: ChildProcess) => void) {
     const temp = path.join(dev.dir, 'tmp'); // of its own: the base checkout goes there, and the simulator's lock
     fs.mkdirSync(temp, { recursive: true });
     return runNode({
@@ -398,8 +395,8 @@ describe('storydiff on a fake simulator', { concurrency: true, skip: process.pla
         ...args,
       ],
       cwd: dev.app,
-      env: { ...dev.env, STORYDIFF_A11Y: undefined, TMPDIR: temp, ...extra.env },
-      onSpawn: (child) => extra.onSpawn?.(child),
+      env: { ...dev.env, STORYDIFF_A11Y: undefined, TMPDIR: temp },
+      onSpawn,
     });
   }
 
@@ -420,21 +417,19 @@ setInterval(() => {}, 1000);`,
       );
       let isLeft = true;
       // The shell ends on the first signal, also when the install it started does not.
-      const r = await storydiff(dev, ['--base-install', `"${process.execPath}" "${install}" && true`], {
-        onSpawn(child) {
-          const poll = setInterval(() => {
-            if (!fs.existsSync(pidFile) || !fs.readFileSync(pidFile, 'utf8')) return; // not installing yet
-            clearInterval(poll);
-            const pid = Number(fs.readFileSync(pidFile, 'utf8'));
-            child.once('exit', () => {
-              isLeft = isRunning(pid);
-              if (isLeft) process.kill(pid, 'SIGKILL'); // it holds the output open: the test would not end
-            });
-            child.kill('SIGTERM');
-            if (isStubborn) setTimeout(() => child.kill('SIGTERM'), 500);
-          }, 50);
-          child.once('exit', () => clearInterval(poll));
-        },
+      const r = await storydiff(dev, ['--base-install', `"${process.execPath}" "${install}" && true`], (child) => {
+        const poll = setInterval(() => {
+          if (!fs.existsSync(pidFile) || !fs.readFileSync(pidFile, 'utf8')) return; // not installing yet
+          clearInterval(poll);
+          const pid = Number(fs.readFileSync(pidFile, 'utf8'));
+          child.once('exit', () => {
+            isLeft = isRunning(pid);
+            if (isLeft) process.kill(pid, 'SIGKILL'); // it holds the output open: the test would not end
+          });
+          child.kill('SIGTERM');
+          if (isStubborn) setTimeout(() => child.kill('SIGTERM'), 500);
+        }, 50);
+        child.once('exit', () => clearInterval(poll));
       });
       assert.ok(fs.existsSync(pidFile), log(r));
       assert.equal(isLeft, false, 'the install is still running');
@@ -445,15 +440,13 @@ setInterval(() => {}, 1000);`,
 
   it('exits 143 on SIGTERM during a capture too', async () => {
     const dev = await project();
-    const r = await storydiff(dev, [], {
-      onSpawn(child) {
-        const poll = setInterval(() => {
-          if (!fs.existsSync(path.join(dev.state, 'selections'))) return; // not capturing yet
-          clearInterval(poll);
-          child.kill('SIGTERM');
-        }, 50);
-        child.once('exit', () => clearInterval(poll));
-      },
+    const r = await storydiff(dev, [], (child) => {
+      const poll = setInterval(() => {
+        if (!fs.existsSync(path.join(dev.state, 'selections'))) return; // not capturing yet
+        clearInterval(poll);
+        child.kill('SIGTERM');
+      }, 50);
+      child.once('exit', () => clearInterval(poll));
     });
     assert.equal(r.status, 143, log(r));
   });
