@@ -359,6 +359,10 @@ describe('storydiff --review', () => {
     const disk = fs.readFileSync(path.join(cli.outDir, 'storydiff-report.html'), 'utf8');
     assert.equal(disk.includes(token), false, 'no token on disk');
     assert.equal(disk.includes('"review":'), false, 'not a review page');
+    // The servers of the live stories stop with the review: opened later, the file must not ask them.
+    assert.match(html, /"live":\{"head":"http:/);
+    assert.equal(disk.includes('"live":'), false, 'no address of a server that will be gone');
+    assert.doesNotMatch(disk, /http:\/\/127\.0\.0\.1/);
     assert.ok(disk.includes('id="report-data"'), 'still the report');
     const changed = (
       JSON.parse(html.match(/<script type="application\/json" id="report-data">(.*?)<\/script>/s)![1]) as {

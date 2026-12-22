@@ -686,11 +686,13 @@ const reviewToken = crypto.randomBytes(24).toString('hex');
 const baseBuild = path.join(baseDir, 'storybook');
 const liveHead = args.review && platform === 'web' ? await startStatic(headBuild).catch(() => null) : null;
 const liveBase = liveHead && fs.existsSync(baseBuild) ? await startStatic(baseBuild).catch(() => null) : null;
+const live = liveHead && {
+  head: `http://127.0.0.1:${liveHead.port}`,
+  base: liveBase && `http://127.0.0.1:${liveBase.port}`,
+};
 const built = script('html-report', ['--report', reportJson, '--out', reportHtml], {
   ...(args.review ? { STORYDIFF_REVIEW_TOKEN: reviewToken } : {}),
-  ...(liveHead
-    ? { STORYDIFF_LIVE_HEAD: `http://127.0.0.1:${liveHead.port}`, STORYDIFF_LIVE_BASE: liveBase ? `http://127.0.0.1:${liveBase.port}` : '' }
-    : {}),
+  ...(live ? { STORYDIFF_LIVE_HEAD: live.head, STORYDIFF_LIVE_BASE: live.base ?? '' } : {}),
   STORYDIFF_LABEL: `working tree (${branch}) vs ${baseLabel} @ ${shortBase}${device ? ` · ${device.name}, ${device.os}` : ''}`,
   GITHUB_REPOSITORY: '',
   PR_NUMBER: '',
@@ -824,9 +826,12 @@ function openInBrowser(target: string): void {
 
 if (args.review) {
   // The page with the run's token is served from memory only. The report left on disk is a plain one:
-  // whoever can read the file later (a backup, a tool that uploads .storydiff/) finds no token in it.
+  // whoever can read the file later (a backup, a tool that uploads .storydiff/) finds no token in it. Nor
+  // does it look for live stories: their servers stop with the review, and another program can take the ports.
   const reviewPage = fs.readFileSync(reportHtml, 'utf8');
-  const plain = reviewPage.replace(`,"review":${JSON.stringify({ api: '/api', token: reviewToken })}`, '');
+  const plain = reviewPage
+    .replace(`,"review":${JSON.stringify({ api: '/api', token: reviewToken })}`, '')
+    .replace(`,"live":${JSON.stringify(live)}`, '');
   fs.writeFileSync(reportHtml, plain.replaceAll(reviewToken, ''));
   console.log(`The report is in ${reportHtml}`);
   const items = (JSON.parse(fs.readFileSync(path.join(outDir, 'review.json'), 'utf8')) as { items: ReviewItem[] }).items;
