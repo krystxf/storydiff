@@ -39,6 +39,8 @@ const CAN_BE_EMPTY = new Set(['ignore-story-names', 'min-diff-pixels', 'threshol
 /** The longest time a timer can wait (2^31 - 1 ms), in minutes: a longer one would end at once. */
 const MAX_TIMEOUT = 35_791;
 
+const MAX_PORT = 65_535;
+
 export type Options = {
   /** By name. A flag that is off (`--json=false`) is left out. */
   args: Record<string, string | boolean>;
@@ -103,6 +105,8 @@ export function parseOptions(argv: string[]): Options {
   }
   for (const name of ['port', 'timeout'])
     if (args[name] !== undefined && !/^\d+(\.\d+)?$/.test(String(args[name]))) throw new Error(`--${name} needs a number.`);
+  const port = Number(args.port ?? 0);
+  if (!Number.isInteger(port) || port > MAX_PORT) throw new Error(`--port must be a whole number up to ${MAX_PORT} (got ${args.port}).`);
   if (Number(args.timeout ?? 0) > MAX_TIMEOUT)
     throw new Error(`--timeout can be ${MAX_TIMEOUT} minutes at most (about 24 days). Leave it out to wait for ever.`);
   return { args, ref: refs[0] };

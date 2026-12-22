@@ -39,6 +39,11 @@ describe('the command line', () => {
     assert.throws(() => parseOptions(['--timeout', 'soon']), /--timeout needs a number/);
   });
 
+  it('refuses a port that does not exist', () => {
+    assert.equal(parseOptions(['--port', '65535']).args.port, '65535');
+    for (const port of ['65536', '99999', '1.5']) assert.throws(() => parseOptions(['--port', port]), /--port must be a whole number/);
+  });
+
   it('says where approvals are kept', () => {
     const help = ok(script('cli.ts', ['--help'], root)).stdout.replace(/\s+/g, ' ');
     assert.match(help, /Approvals are saved in a folder of your own/);
