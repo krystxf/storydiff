@@ -92,13 +92,18 @@ class Collector {
   }
   results(): NativeA11yResults {
     const rules = (map: Map<RuleId, NativeA11yNode[]>): NativeA11yRule[] =>
-      [...map].map(([id, nodes]) => ({
-        id,
-        impact: RULES[id].impact,
-        help: RULES[id].help,
-        helpUrl: RULES[id].helpUrl,
-        nodes: distinctTargets(nodes).slice(0, MAX_NODES_PER_RULE),
-      }));
+      [...map].map(([id, nodes]) => {
+        const all = distinctTargets(nodes);
+        return {
+          id,
+          impact: RULES[id].impact,
+          help: RULES[id].help,
+          helpUrl: RULES[id].helpUrl,
+          // The report shows the first ones; new-versus-existing needs every target.
+          nodes: all.slice(0, MAX_NODES_PER_RULE),
+          ...(all.length > MAX_NODES_PER_RULE && { allTargets: all.map((n) => n.target[0]) }),
+        };
+      });
     return { violations: rules(this.violations), incomplete: rules(this.incomplete) };
   }
 }

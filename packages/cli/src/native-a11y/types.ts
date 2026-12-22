@@ -122,7 +122,14 @@ export type NativeA11yRule = {
   impact: 'critical' | 'serious' | 'moderate' | 'minor';
   help: string;
   helpUrl: string;
+  /** The first 20 elements, for the report. */
   nodes: NativeA11yNode[];
+  /**
+   * Only when there are more than `nodes` holds: every element's target (`target[0]`), in the same
+   * order, so that telling new issues from existing ones can compare them all. The 21st element of
+   * the base is then not "new" in a head where an earlier one was fixed.
+   */
+  allTargets?: string[];
 };
 
 /** The shape capture saves for a web story (A11yResults in ../lib.ts). */

@@ -188,6 +188,11 @@ web stories. Each node adds `rect`, the frame in screenshot pixels:
 - `html`: an HTML-like description such as `<RCTText color="#3c87f7" fontSize=14>Primary link</RCTText>`.
 - `failureSummary`: the measured facts.
 
+A rule keeps its first 20 nodes, as capture does for axe's. When it has more, the rule also has
+`allTargets`: every node's target (`target[0]`), in the same order, the first 20 being those of
+`nodes`. Telling new issues from existing ones must compare `allTargets ?? nodes.map((n) => n.target[0])` on both sides: with only the stored 20, fixing the 3rd of 25 issues would
+make the 21st look new. The report still shows `nodes`.
+
 The report outlines web nodes by selector in the DOM snapshot. Native stories have none, so it
 draws each `rect` as a box over the screenshot (`packages/viewer/src/features/a11y`).
 

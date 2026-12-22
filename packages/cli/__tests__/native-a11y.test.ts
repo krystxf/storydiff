@@ -500,6 +500,45 @@ describe('native-a11y: names and touch targets', () => {
     assert.deepEqual(checkNativeA11y(tree([inner]), canvas(60, 60, [255, 255, 255]), { scale: SCALE }), { violations: [], incomplete: [] });
   });
 
+  it('shows 20 elements of a rule but keeps every target, so a fixed one does not make the 21st new', () => {
+    const buttons = (skip?: number): NativeElement[] =>
+      Array.from({ length: 25 }, (_, i) => i + 1)
+        .filter((n) => n !== skip)
+        .map((n) => ({
+          id: `b${n}`,
+          hostType: 'RCTView',
+          path: `Story > RCTView > RCTView#b${n}`,
+          accessible: true,
+          kind: 'touchable',
+          name: '',
+          frame: { x: 0, y: n * 50, width: 48, height: 48 },
+        }));
+    const img = canvas(60, 1300, [255, 255, 255]);
+    const rule = (els: NativeElement[]) =>
+      checkNativeA11y(tree(els), img, { scale: SCALE }).violations.find((r) => r.id === 'native-touchable-name')!;
+    const base = rule(buttons());
+    assert.equal(base.nodes.length, 20);
+    assert.equal(base.allTargets?.length, 25);
+    assert.deepEqual(
+      base.allTargets?.slice(0, 20),
+      base.nodes.map((n) => n.target[0]),
+    );
+    // The comparison the diff makes, by rule and target: with every target nothing in the head is new.
+    const head = rule(buttons(3));
+    const known = new Set(base.allTargets);
+    assert.deepEqual(
+      (head.allTargets ?? []).filter((t) => !known.has(t)),
+      [],
+    );
+    const shownOnly = new Set(base.nodes.map((n) => n.target[0]));
+    assert.deepEqual(
+      head.nodes.map((n) => n.target[0]).filter((t) => !shownOnly.has(t)),
+      ['Story > RCTView > RCTView#b21'],
+    );
+    // A rule with 20 elements or fewer has none: its nodes are all of them.
+    assert.equal(rule(buttons().slice(0, 20)).allTargets, undefined);
+  });
+
   it("returns the report's A11yResults shape", () => {
     for (const rule of [...results.violations, ...results.incomplete]) {
       assert.deepEqual(Object.keys(rule).sort(), ['help', 'helpUrl', 'id', 'impact', 'nodes']);
