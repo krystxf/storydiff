@@ -357,12 +357,14 @@ describe('storydiff --review', () => {
     assert.equal(disk.includes(token), false, 'no token on disk');
     assert.equal(disk.includes('"review":'), false, 'not a review page');
     assert.ok(disk.includes('id="report-data"'), 'still the report');
-    const looks = (
-      JSON.parse(html.match(/<script type="application\/json" id="report-data">(.*?)<\/script>/s)![1]) as { items: { look?: string }[] }
-    ).items
-      .map((i) => i.look)
-      .filter((l): l is string => !!l);
-    const decide = { look: looks[0], decision: 'approved' };
+    const changed = (
+      JSON.parse(html.match(/<script type="application\/json" id="report-data">(.*?)<\/script>/s)![1]) as {
+        items: { title: string; name: string; look?: string }[];
+      }
+    ).items.filter((i) => i.look);
+    const looks = changed.filter((i) => i.title === changed[0].title && i.name === changed[0].name).map((i) => i.look);
+    assert.equal(looks.length, 2, 'the first story to review, in both themes');
+    const decide = { looks, decision: 'approved' };
     assert.equal((await post(url, '/api/approve-all', {})).status, 403);
     assert.equal((await post(url, '/api/submit', {})).status, 403);
     assert.equal((await post(url, '/api/submit', { 'x-storydiff-token': token, host: 'evil.example' })).status, 403);
@@ -371,9 +373,9 @@ describe('storydiff --review', () => {
     assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token, host: 'evil.example' }, decide)).status, 403);
     assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token, origin: 'http://evil.example' }, decide)).status, 403);
     assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token }, { look: 'nope', decision: 'approved' })).status, 400);
-    assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token }, { look: looks[0], decision: 'maybe' })).status, 400);
+    assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token }, { looks, decision: 'maybe' })).status, 400);
     assert.equal(
-      (await post(url, '/api/decide', { 'x-storydiff-token': token }, { looks: [looks[0], 'nope'], decision: 'approved' })).status,
+      (await post(url, '/api/decide', { 'x-storydiff-token': token }, { looks: [...looks, 'nope'], decision: 'approved' })).status,
       400,
       'all or nothing',
     );
@@ -398,17 +400,11 @@ describe('storydiff --review', () => {
     assert.equal(cli.running(), true);
 
     // With the token a decision goes through, and a reason is capped at 2000 characters.
-    const good = await post(
-      url,
-      '/api/decide',
-      { 'x-storydiff-token': token },
-      { look: looks[0], decision: 'rejected', reason: 'x'.repeat(5000) },
-    );
+    const good = await post(url, '/api/decide', { 'x-storydiff-token': token }, { looks, decision: 'rejected', reason: 'x'.repeat(5000) });
     assert.equal(good.status, 200);
     assert.equal(Object.values((JSON.parse(good.body) as { rejected: Record<string, string> }).rejected)[0].length, 2000);
     cli.child.kill('SIGTERM');
     assert.equal(await cli.exited, 1);
-    // One theme of a story rejected (only the API can do that): the story counts as rejected.
     assert.match(cli.err(), /Review not finished: 1 of 5 stories decided \(0 approved, 1 rejected, 4 not reviewed\)/);
     assert.match(cli.err(), /Rejected:\n {2}✗ .* \([\w, ]+\)\n {6}x{100}/, 'lists the rejections made so far');
     assert.match(cli.err(), /Not reviewed:\n {2}\? /);

@@ -597,13 +597,21 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
         if (endedWith) return send(res, 409, { error: 'The review has ended' });
         const body = await readBody(req);
         if (url.pathname === '/api/decide') {
-          // One capture (`look`), or several at once (`looks`: a story's themes), saved together.
+          // A story is decided in all its themes at once: `looks` names its captures (`look`, when it has one).
           const { look, looks, decision, reason } = body;
           const which = looks !== undefined ? looks : [look];
           if (!Array.isArray(which) || !which.length || !which.every((l) => typeof l === 'string' && known.has(l)))
             return send(res, 400, { error: 'Unknown change' });
           if (decision !== 'approved' && decision !== 'rejected' && decision !== null) return send(res, 400, { error: 'Unknown decision' });
           if (reason !== undefined && typeof reason !== 'string') return send(res, 400, { error: 'The reason must be text' });
+          // Its other themes would stay undecided, or be approved while this one is rejected, with nobody told.
+          const partial = groupStories(opts.items).find(
+            ({ items }) => items.some((i) => which.includes(i.look)) && !items.every((i) => which.includes(i.look)),
+          );
+          if (partial) {
+            const { title, name, themes } = partial;
+            return send(res, 400, { error: `Decide ${title} › ${name} in all its themes at once (${themes.join(', ')})` });
+          }
           const next = draft();
           const taken = decision === 'rejected' ? { reason: (reason ?? '').slice(0, MAX_REASON) } : decision;
           for (const l of which as string[]) set(next, l, taken);
