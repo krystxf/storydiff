@@ -59,7 +59,7 @@ const getPackageDir = (id: string): string | null => {
 const readManifest = (dir: string): Omit<Notice, 'text'> => {
   const manifest: unknown = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
   const field = (key: string): string => {
-    const value = typeof manifest === 'object' && manifest && key in manifest ? (manifest as Record<string, unknown>)[key] : null;
+    const value: unknown = typeof manifest === 'object' && manifest ? Reflect.get(manifest, key) : null;
     if (typeof value !== 'string') throw new TypeError(`${dir}/package.json has no ${key}`);
     return value;
   };
