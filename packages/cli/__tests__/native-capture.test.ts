@@ -15,7 +15,7 @@ import { PNG } from 'pngjs';
 
 import { captureNative, nativeCaptureFailure } from '../src/native/run.ts';
 import type { FakeScenario } from './fixture/fake-expo.ts';
-import { gitIn, root, tempDir, type Result } from './helpers.ts';
+import { gitIn, isRunning, root, tempDir, type Result } from './helpers.ts';
 
 const tmp = tempDir('storydiff-native-capture-');
 const capture = path.resolve(import.meta.dirname, '../../../actions/react-native/scripts/capture.ts');
@@ -411,13 +411,6 @@ describe('storydiff on a fake simulator', { concurrency: true, skip: process.pla
       install,
       `import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setInterval(() => {}, 1000);`,
     );
-    const isRunning = (pid: number): boolean => {
-      try {
-        return process.kill(pid, 0);
-      } catch {
-        return false;
-      }
-    };
     let isLeft = true;
     const r = await storydiff(dev, ['--base-install', `"${process.execPath}" "${install}" && true`], {
       onSpawn(child) {

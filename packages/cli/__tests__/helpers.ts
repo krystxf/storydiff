@@ -135,6 +135,15 @@ export const PR_ENV: NodeJS.ProcessEnv = {
   GITHUB_STEP_SUMMARY: '',
 };
 
+/** Whether a process is still there. */
+export function isRunning(pid: number): boolean {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+}
+
 /** A git command in `repo`, as a test user that never signs. */
 export const gitIn =
   (repo: string) =>
