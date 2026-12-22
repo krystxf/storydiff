@@ -79,7 +79,7 @@ const RejectForm = ({ item, reason }: FormProps) => {
             Cancel <Kbd>esc</Kbd>
           </Button>
         </Dialog.Close>
-        <Button type="submit" tone="primary" className="reject-submit" id="reject-submit">
+        <Button type="submit" variant="primary" className="reject-submit" id="reject-submit">
           Reject <Kbd>⌘↵</Kbd>
         </Button>
       </div>

@@ -9,10 +9,12 @@
      accident. */
   --color-*: initial;
   --color-primary: var(--primary);
+  --color-primary-hover: color-mix(in oklch, var(--primary) 88%, var(--on-primary)); /* under the pointer */
   --color-on-primary: var(--on-primary);
   --color-primary-container: var(--primary-container);
   --color-on-primary-container: var(--on-primary-container);
   --color-secondary-container: var(--secondary-container);
+  --color-secondary-container-hover: color-mix(in oklch, var(--secondary-container) 86%, var(--on-secondary-container));
   --color-on-secondary-container: var(--on-secondary-container);
   --color-tertiary-container: var(--tertiary-container);
   --color-on-tertiary-container: var(--on-tertiary-container);
@@ -93,6 +95,10 @@
   --clip-five-sided: var(--shape-fiveSided);
   --clip-eight-sided: var(--shape-eightSided);
 }
+/* A control that is on: neither disabled nor aria-disabled (off, but it keeps the focus). */
+@custom-variant hover-enabled (&:hover:not(:disabled, [aria-disabled="true"]));
+@custom-variant active-enabled (&:active:not(:disabled, [aria-disabled="true"]));
+
 /* How the icons (react/Icons.tsx) are drawn on a control: lines in the text's color. */
 @utility line-icon {
   fill: none;

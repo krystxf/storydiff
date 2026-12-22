@@ -81,36 +81,6 @@
   .icon-button[aria-pressed="true"]:active:not(:disabled) {
     border-radius: 8px;
   }
-  /* .held: pressed by something else than the pointer (a key held down). */
-  .text-button {
-    height: 40px;
-    padding: 0 18px;
-    border: 0;
-    border-radius: 20px;
-    background: var(--secondary-container);
-    color: var(--on-secondary-container);
-    font-weight: 600;
-    white-space: nowrap;
-  }
-  .text-button:hover {
-    background: color-mix(in oklch, var(--secondary-container) 86%, var(--on-secondary-container));
-  }
-  .text-button:active,
-  .text-button.held {
-    border-radius: 10px;
-  }
-  .text-button:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
-  .text-button.primary {
-    background: var(--primary);
-    color: var(--on-primary);
-  }
-  .text-button.primary:hover:not(:disabled) {
-    background: color-mix(in oklch, var(--primary) 88%, var(--on-primary));
-  }
-
   /* A key chip in the report's controls. */
   .kbd {
     font: 500 11px/1 var(--mono);
@@ -121,8 +91,7 @@
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    .icon-button,
-    .text-button {
+    .icon-button {
       @apply transition-pill;
     }
   }

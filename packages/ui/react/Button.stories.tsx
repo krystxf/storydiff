@@ -8,18 +8,18 @@ const meta = {
   title: 'UI/Button',
   component: Button,
   args: { children: 'Approve all' },
-  argTypes: { tone: { control: 'inline-radio', options: ['primary', 'secondary'] } },
+  argTypes: { variant: { control: 'inline-radio', options: ['primary', 'secondary', 'surface'] } },
 } satisfies Meta<typeof Button>;
 export default meta;
 
 type Story = StoryObj<typeof meta>;
 
 export const Secondary: Story = {};
-export const Primary: Story = { args: { tone: 'primary', children: 'Submit review' } };
+export const Primary: Story = { args: { variant: 'primary', children: 'Submit review' } };
 export const Disabled: Story = { args: { disabled: true } };
-export const PrimaryDisabled: Story = { args: { tone: 'primary', disabled: true, children: 'Submit review' } };
+export const PrimaryDisabled: Story = { args: { variant: 'primary', disabled: true, children: 'Submit review' } };
 /** Pressed by something else than the pointer: a key held down. */
-export const Held: Story = { args: { className: 'held', children: 'Hold to see before' } };
+export const Held: Story = { render: (args) => <Button {...args} data-held />, args: { children: 'Hold to see before' } };
 
 export const WithIcon: Story = {
   args: {
@@ -59,7 +59,7 @@ export const IconAriaDisabled: StoryObj<typeof IconButton> = { ...Icon, args: { 
 
 /** The website's size, on a link. */
 export const PrimaryLink: StoryObj<typeof ButtonLink> = {
-  args: { tone: 'primary', href: '#set-it-up', children: 'Set it up' },
+  args: { variant: 'primary', href: '#set-it-up', children: 'Set it up' },
   render: (args) => <ButtonLink {...args} />,
 };
 export const SecondaryLink: StoryObj<typeof ButtonLink> = {
