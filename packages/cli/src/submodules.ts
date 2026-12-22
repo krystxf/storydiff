@@ -5,18 +5,37 @@ import path from 'node:path';
 
 import { git, runGit, type RunGit } from './git.ts';
 
-/** The submodules that commit `sha`, which is checked out in `tree`, has: their paths and commits. */
-function submodulesAt(tree: string, sha: string): { at: string; commit: string }[] {
+/** The submodules that commit `sha`, which is checked out in `tree`, has: their names, paths and commits. */
+function submodulesAt(tree: string, sha: string): { name: string; at: string; commit: string }[] {
   if (!fs.existsSync(path.join(tree, '.gitmodules'))) return [];
   const paths = (git(['config', '--file', '.gitmodules', '--null', '--get-regexp', String.raw`^submodule\..*\.path$`], tree) ?? '')
     .split('\0')
     .filter(Boolean)
-    .map((entry) => entry.slice(entry.indexOf('\n') + 1));
+    .map((entry) => {
+      const [key, at] = entry.split('\n');
+      return { name: key.slice('submodule.'.length, -'.path'.length), at };
+    });
   // Only a path that is a submodule there: `160000 commit <sha>\t<path>`.
-  return paths.flatMap((at) => {
+  return paths.flatMap(({ name, at }) => {
     const commit = /^160000 commit ([0-9a-f]+)\t/.exec(git(['ls-tree', sha, '--', at], tree) ?? '')?.[1];
-    return commit ? [{ at, commit }] : [];
+    return commit ? [{ name, at, commit }] : [];
   });
+}
+
+/** Where a submodule of `tree` comes from: a relative address counts from where `tree` itself comes from. */
+function addressOf(tree: string, name: string): string {
+  const url = git(['config', '--file', '.gitmodules', '--get', `submodule.${name}.url`], tree) ?? '';
+  if (!/^\.\.?\//.test(url)) return url;
+  let from = (
+    git(['config', '--get', 'remote.origin.url'], tree) ?? path.dirname(git(['rev-parse', '--git-common-dir'], tree) ?? tree)
+  ).replace(/\/+$/, '');
+  let rest = url;
+  for (let step = /^\.\.?\//.exec(rest)?.[0]; step; step = /^\.\.?\//.exec(rest)?.[0]) {
+    if (step === '../') from = from.replace(/[/:][^/:]*$/, '');
+    rest = rest.slice(step.length);
+  }
+  // "host:repo" without its last part is "host", which a colon follows, not a slash.
+  return `${from}${/^[^/]*@[^/:]+$/.test(from) ? ':' : '/'}${rest}`;
 }
 
 type Checkout = { repo: string; tree: string; sha: string; run?: RunGit };
@@ -31,7 +50,7 @@ type Checkout = { repo: string; tree: string; sha: string; run?: RunGit };
  */
 export async function checkOutSubmodules({ repo, tree, sha, run = runGit }: Checkout): Promise<string[]> {
   const filled: string[] = [];
-  for (const { at, commit } of submodulesAt(tree, sha)) {
+  for (const { name, at, commit } of submodulesAt(tree, sha)) {
     const [here, there] = [path.join(repo, at), path.join(tree, at)];
     const isHere = fs.existsSync(path.join(here, '.git'));
     if (!isHere && git(['ls-files', '--stage', '--', at], repo)?.startsWith('160000 ')) continue;
@@ -42,7 +61,10 @@ export async function checkOutSubmodules({ repo, tree, sha, run = runGit }: Chec
     if (!isCopied) {
       fs.rmSync(there, { recursive: true, force: true }); // in our own checkout
       fs.mkdirSync(there, { recursive: true });
-      const fetched = await run(['submodule', 'update', '--init', '--', at], tree);
+      // As `--init` would set them, but for this command only: it writes them to the user's .git/config.
+      const settings = [`url=${addressOf(tree, name)}`, 'active=true', 'update=checkout'];
+      const config = settings.flatMap((setting) => ['-c', `submodule.${name}.${setting}`]);
+      const fetched = await run([...config, 'submodule', 'update', '--', at], tree);
       if (!fetched.ok) {
         throw new Error(
           `The submodule ${at} could not be checked out for the base: ${fetched.said}\n` +

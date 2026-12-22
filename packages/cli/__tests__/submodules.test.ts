@@ -3,11 +3,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
 
+import { runGit } from '../src/git.ts';
 import { checkOutSubmodules } from '../src/submodules.ts';
-import { gitIn, tempDir } from './helpers.ts';
+import { gitIn, ok, run, tempDir } from './helpers.ts';
 
 const tmp = tempDir('submodules');
 const repo = path.join(tmp, 'app');
+/** Git refuses submodules that are folders on this disk, unless told. */
+const ALLOW_FILES = ['-c', 'protocol.file.allow=always'];
 let base: string;
 
 function commitFile(dir: string, name: string, text: string): string {
@@ -60,6 +63,29 @@ describe('the submodules of the base', () => {
     assert.equal(read(repo, 'libs/the ui/button.txt'), 'new');
     assert.equal(gitIn(repo)('status', '--porcelain').stdout, '');
     assert.equal(gitIn(path.join(repo, 'libs', 'the ui'))('status', '--porcelain').stdout, '');
+  });
+
+  it('are fetched when the branch removed them, and leave the configuration of the repository alone', async () => {
+    const work = path.join(tmp, 'removed');
+    ok(run('git', ['clone', '-q', repo, work], tmp));
+    const git = gitIn(work);
+    git('remote', 'set-url', 'origin', path.join(tmp, 'app'));
+    git('checkout', '-q', '-B', 'main', base);
+    // Once by its full address, and once by one that counts from the repository's own.
+    for (const url of [path.join(tmp, 'ui'), '../ui']) {
+      git('config', '--file', '.gitmodules', 'submodule.libs/the ui.url', url);
+      git('commit', '-q', '--allow-empty', '-am', `from ${url}`);
+      const sha = git('rev-parse', 'HEAD').stdout.trim();
+      git('rm', '-q', '--cached', 'libs/the ui');
+      const config = fs.readFileSync(path.join(work, '.git', 'config'), 'utf8');
+      const tree = path.join(tmp, `removed-tree-${url.length}`);
+      git('worktree', 'add', '--quiet', '--detach', tree, sha);
+      const filled = await checkOutSubmodules({ repo: work, tree, sha, run: (args, cwd) => runGit([...ALLOW_FILES, ...args], cwd) });
+      assert.deepEqual(filled, ['libs/the ui', 'libs/the ui/icons']);
+      assert.equal(fs.readFileSync(path.join(tree, 'libs/the ui/button.txt'), 'utf8'), 'old');
+      assert.equal(fs.readFileSync(path.join(work, '.git', 'config'), 'utf8'), config);
+      git('reset', '-q');
+    }
   });
 
   it('stay empty when they are empty in the working tree, and are an error when they cannot be had', async () => {
