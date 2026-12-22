@@ -114,16 +114,23 @@ export function loginsToCheck({ stories, comments, codeowners }: Omit<ReviewInpu
 export function decide<C extends ReviewComment>({ stories, comments, codeowners, writers }: ReviewInput<C>): Decision<C> {
   const ownersOf = parseCodeowners(codeowners ?? '');
   const canWrite = new Set(Array.from(writers, loginKey));
-  const said: { comment: C; entry: ReviewEntry }[] = [];
+  /** Everything said, by story. */
+  const said = new Map<string, { comment: C; entry: ReviewEntry }[]>();
   const unreadable: Decision<C>['unreadable'] = [];
   // The sort is stable: of two comments from the same second, the later in the list is the later one.
   for (const comment of comments.toSorted((a, b) => a.editedAt - b.editedAt)) {
     const result = read(comment.body);
     if (result.kind === 'none') continue;
-    if (loginKey(comment.editor ?? comment.login) !== loginKey(comment.login)) {
+    if (result.kind === 'unreadable') unreadable.push({ comment, reason: result.reason });
+    else if (loginKey(comment.editor ?? comment.login) !== loginKey(comment.login)) {
       unreadable.push({ comment, reason: 'the comment was last edited by someone other than its author' });
-    } else if (result.kind === 'block') said.push(...result.block.stories.map((entry) => ({ comment, entry })));
-    else unreadable.push({ comment, reason: result.reason });
+    } else {
+      for (const entry of result.block.stories) {
+        const about = said.get(entry.story);
+        if (about) about.push({ comment, entry });
+        else said.set(entry.story, [{ comment, entry }]);
+      }
+    }
   }
 
   const decided = stories.map(({ key, look, file }): StoryDecision<C> => {
@@ -139,12 +146,10 @@ export function decide<C extends ReviewComment>({ stories, comments, codeowners,
       if (!canWrite.has(loginKey(login))) return 'no-write-access';
       return rule === 'owners' ? 'owner' : 'writer';
     };
-    const about = said
-      .filter(({ entry }) => entry.story === key)
-      .map(({ comment, entry }) => {
-        const standing = standingOf(comment.login);
-        return { comment, entry, standing, isCounting: standing === 'owner' || standing === 'writer', isCurrent: entry.look === look };
-      });
+    const about = (said.get(key) ?? []).map(({ comment, entry }) => {
+      const standing = standingOf(comment.login);
+      return { comment, entry, standing, isCounting: standing === 'owner' || standing === 'writer', isCurrent: entry.look === look };
+    });
     const latest = new Map(
       about
         .filter(({ entry, isCounting, isCurrent }) => isCounting && isCurrent && entry.verdict !== 'comment')

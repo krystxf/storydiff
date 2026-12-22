@@ -305,3 +305,15 @@ describe('the discussion', () => {
     assert.equal(decide({ stories: [button], comments, codeowners: undefined, writers }).status, 'failure');
   });
 });
+
+it('stays fast with many large comments and many stories', () => {
+  const stories = Array.from({ length: 1000 }, (_, i) => ({ ...button, key: `s${i}` }));
+  const entries = Array.from({ length: 400 }, (): ReviewEntry => ({ story: 'gone', look: NOW, verdict: 'approved' }));
+  const body = write({ commit: 'c'.repeat(40), stories: entries });
+  const comments = Array.from({ length: 300 }, () => ({ login: 'eve', body, editedAt: 0 }));
+  const start = performance.now();
+  decide({ stories, comments, codeowners: '* @ann', writers });
+  // About 0.2 s; looking through every entry for every story takes more than 10 s.
+  const took = performance.now() - start;
+  assert.ok(took < 3000, `${took} ms`);
+});
