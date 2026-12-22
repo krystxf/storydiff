@@ -18,14 +18,22 @@
         "$TURBO_ROOT$/packages/cli/src/report-data.ts",
         "$TURBO_ROOT$/packages/cli/src/lib.ts",
         "$TURBO_ROOT$/packages/cli/src/review.ts",
-        "$TURBO_ROOT$/packages/ui/**"
+        "$TURBO_ROOT$/packages/ui/**",
+        "!$TURBO_ROOT$/packages/ui/{.turbo,node_modules}/**"
       ]
     },
     "@storydiff/viewer#test": {
       "inputs": ["src/**", "__tests__/**", "package.json"]
     },
     "@storydiff/viewer#build": {
-      "inputs": ["src/**", "report.html", "vite.config.ts", "package.json", "$TURBO_ROOT$/packages/ui/**"],
+      "inputs": [
+        "src/**",
+        "report.html",
+        "vite.config.ts",
+        "package.json",
+        "$TURBO_ROOT$/packages/ui/**",
+        "!$TURBO_ROOT$/packages/ui/{.turbo,node_modules}/**"
+      ],
       "outputs": ["$TURBO_ROOT$/packages/cli/viewer-dist/**"]
     },
     "storydiff-cli#typecheck": {
@@ -57,7 +65,13 @@
     },
     "@storydiff/github-pages#build": {
       "dependsOn": ["demo"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/README.md", "$TURBO_ROOT$/actions/*/README.md", "$TURBO_ROOT$/packages/ui/**"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/README.md",
+        "$TURBO_ROOT$/actions/*/README.md",
+        "$TURBO_ROOT$/packages/ui/**",
+        "!$TURBO_ROOT$/packages/ui/{.turbo,node_modules}/**"
+      ],
       "outputs": ["dist/**", ".astro/**"]
     },
     "demo": {
