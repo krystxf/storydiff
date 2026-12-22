@@ -14,16 +14,35 @@ type LockDeps = {
   isRunning?: (pid: number) => boolean;
 };
 
-/** When a lock file was written; undefined when it is gone. One that is empty or cut off has the time of the file. */
-function startOf(file: string): string | undefined {
+/** What tells process `pid` from an earlier or later one with that pid; undefined where nothing does (Windows). */
+export function identityOf(pid: number): string | undefined {
+  if (process.platform === 'win32') return undefined;
+  try {
+    // Linux counts from the boot, so setting the clock changes nothing. The name before the last ")" can hold anything.
+    const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
+    const ticks = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19];
+    return `${fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim()} ${ticks}`;
+  } catch {
+    // macOS keeps the time at which a process started. The same text for whoever asks, in any language and time zone.
+    const env = { ...process.env, LC_ALL: 'C', TZ: 'UTC' };
+    return spawnSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', env }).stdout?.trim() || undefined;
+  }
+}
+
+let ownIdentity: string | undefined;
+
+/** What a lock file says; undefined when it is gone. One that is empty or cut off has the time of the file. */
+function readLock(file: string): { started: string; identity?: string } | undefined {
   try {
     const lock: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (typeof lock === 'object' && lock !== null && 'started' in lock && typeof lock.started === 'string' && Date.parse(lock.started))
-      return lock.started;
+    if (typeof lock === 'object' && lock !== null && 'started' in lock && typeof lock.started === 'string' && Date.parse(lock.started)) {
+      return { started: lock.started, identity: 'identity' in lock && typeof lock.identity === 'string' ? lock.identity : undefined };
+    }
   } catch {
     // not JSON, or gone
   }
-  return fs.statSync(file, { throwIfNoEntry: false })?.mtime.toISOString();
+  const written = fs.statSync(file, { throwIfNoEntry: false })?.mtime.toISOString();
+  return written ? { started: written } : undefined;
 }
 
 /** Remove a lock file, when it can be: another user's stays, in a folder where only they may remove it. */
@@ -33,20 +52,6 @@ function removeLock(file: string): void {
   } catch {
     // it is stale all the same
   }
-}
-
-/** `ps` has whole seconds, and works them out from the uptime on Linux. */
-const CLOCK_TOLERANCE_MS = 5000;
-
-/**
- * Whether process `pid` started after `time`: then it is not the one that wrote a lock at that time,
- * but another program that has its pid now. False where `ps` cannot tell (Windows, BusyBox).
- */
-function startedAfter(pid: number, time: string): boolean {
-  if (process.platform === 'win32') return false;
-  const env = { ...process.env, LC_ALL: 'C', TZ: 'UTC' };
-  const { stdout } = spawnSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', env });
-  return Date.parse(`${stdout?.trim()} UTC`) > Date.parse(time) + CLOCK_TOLERANCE_MS; // NaN is not greater
 }
 
 /**
@@ -67,7 +72,13 @@ export function takeLock(name: string, { pid = process.pid, isRunning = pidRuns 
   };
   process.on('exit', release);
   try {
-    fs.writeFileSync(file, JSON.stringify({ pid, started: new Date().toISOString() }));
+    fs.writeFileSync(
+      file,
+      JSON.stringify({
+        started: new Date().toISOString(),
+        identity: pid === process.pid ? (ownIdentity ??= identityOf(pid)) : identityOf(pid),
+      }),
+    );
   } catch (e) {
     release();
     throw new Error(`The lock file ${file} cannot be written: ${(e as Error).message}`, { cause: e });
@@ -76,14 +87,15 @@ export function takeLock(name: string, { pid = process.pid, isRunning = pidRuns 
     const other = entry.startsWith(prefix) ? Number(/^(\d+)\.lock$/.exec(entry.slice(prefix.length))?.[1]) : NaN;
     if (Number.isNaN(other) || other === pid) return [];
     const theirs = path.join(folder, entry);
-    const started = startOf(theirs);
-    return started ? [{ pid: other, started, file: theirs }] : []; // gone meanwhile
+    const lock = readLock(theirs);
+    return lock ? [{ pid: other, file: theirs, ...lock }] : [];
   });
   // The oldest first: a run that only tries writes its file anew each time, one that has the lock does not.
   for (const other of others.toSorted((a, b) => Date.parse(a.started) - Date.parse(b.started))) {
-    if (isRunning(other.pid) && !startedAfter(other.pid, other.started)) {
+    const isSame = (): boolean => !other.identity || other.identity === (identityOf(other.pid) ?? other.identity);
+    if (isRunning(other.pid) && isSame()) {
       release();
-      return other;
+      return { pid: other.pid, started: other.started, file: other.file };
     }
     removeLock(other.file);
   }

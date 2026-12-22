@@ -7,7 +7,7 @@ import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 
 import { lockBuild } from '../src/build-lock.ts';
-import { takeLock, type Holder } from '../src/lock.ts';
+import { identityOf, takeLock, type Holder } from '../src/lock.ts';
 import { tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-lock-');
@@ -19,41 +19,50 @@ describe('a lock', () => {
     other = spawn(process.execPath, ['--eval', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
   });
   after(() => other.kill('SIGKILL'));
-  /** The lock file that a run with the pid of `other` left, or has. */
-  const leave = (name: string, started: Date): string => {
+  /** The lock file that a run with the pid of `other` left, or has when it is the process it was then. */
+  const leave = (name: string, identity = identityOf(other.pid!), started = new Date()): string => {
     const file = `${name}.${other.pid}.lock`;
-    fs.writeFileSync(file, JSON.stringify({ pid: other.pid, started: started.toISOString() }));
+    fs.writeFileSync(file, JSON.stringify({ started: started.toISOString(), identity }));
     return file;
   };
   const YESTERDAY = new Date(Date.now() - 24 * 60 * 60_000);
 
   it('is taken over from a run that is gone, whose pid another program has now', { skip: process.platform === 'win32' }, () => {
     const name = path.join(tmp, 'reused');
-    const file = leave(name, YESTERDAY);
+    const file = leave(name, 'another process');
     const release = takeLock(name);
     assert.ok(typeof release === 'function', JSON.stringify(release));
     assert.ok(!fs.existsSync(file));
     release();
+  });
 
-    // One that cannot be read has the time of its file.
-    for (const text of ['', '{"started":5}', '{"started":"soon"}', '[]', 'null']) {
+  it('is kept while its pid is there when it does not say more', () => {
+    // As of a run that is about to write it, or was killed then.
+    const name = path.join(tmp, 'unreadable');
+    for (const text of ['', '{"sta', '{"started":5,"identity":5}', '{"started":"soon"}', '[]', 'null']) {
+      const file = leave(name);
       fs.writeFileSync(file, text);
-      assert.equal((takeLock(name) as Holder).pid, other.pid, text);
-      fs.utimesSync(file, YESTERDAY, YESTERDAY);
-      const taken = takeLock(name);
-      assert.ok(typeof taken === 'function', text);
-      taken();
+      const holder = takeLock(name) as Holder;
+      assert.equal(holder.pid, other.pid, text);
+      assert.ok(Date.parse(holder.started), text);
     }
   });
 
   it('is kept by a run that is there', () => {
     const name = path.join(tmp, 'held');
-    const file = leave(name, new Date());
+    const file = leave(name);
     assert.deepEqual(takeLock(name), { pid: other.pid, started: (JSON.parse(fs.readFileSync(file, 'utf8')) as Holder).started, file });
     assert.deepEqual(
       fs.readdirSync(tmp).filter((f) => f.startsWith('held')),
       [path.basename(file)],
     );
+  });
+
+  it('is kept when the clock was set in the meantime', { skip: process.platform === 'win32' }, () => {
+    assert.ok(identityOf(other.pid!));
+    const name = path.join(tmp, 'clock');
+    leave(name, identityOf(other.pid!), YESTERDAY); // a time from before the process started
+    assert.equal((takeLock(name) as Holder).pid, other.pid);
   });
 
   it('names the run that has it, not one that only waits too', () => {
@@ -75,7 +84,7 @@ describe('a lock', () => {
   it('is had also when the file of a run that is gone cannot be removed', (t) => {
     // As in a /tmp that only lets the owner of a file remove it.
     const name = path.join(tmp, 'sticky');
-    const file = leave(name, YESTERDAY);
+    const file = leave(name, 'another process');
     fs.writeFileSync(`${name}.999999999.lock`, '{}');
     const { rmSync } = fs;
     t.mock.method(fs, 'rmSync', (target: string, options?: fs.RmOptions) => {
@@ -114,7 +123,7 @@ describe('a lock', () => {
     const release = await lockBuild(path.join(tmp, 'static'), { onWait: () => assert.fail('nobody has it') });
     const mine = fs.readdirSync(tmp).find((f) => f.startsWith('storydiff-static-'))!;
     release();
-    const file = leave(path.join(tmp, mine.replace(`.${process.pid}.lock`, '')), new Date());
+    const file = leave(path.join(tmp, mine.replace(`.${process.pid}.lock`, '')));
     const waited: Holder[] = [];
     await assert.rejects(lockBuild(path.join(tmp, 'static'), { onWait: (holder) => waited.push(holder), minutes: 0.02 }), (e: Error) => {
       assert.ok(e.message.includes(`pid ${other.pid}`) && e.message.includes(file), e.message);
