@@ -57,23 +57,27 @@ on:
   issue_comment:
     types: [created, edited, deleted]
 
-permissions:
-  contents: read       # check out and build both commits
-  actions: read        # retrieve reports for approval checks
-  pull-requests: write  # upsert the sticky comment
-  statuses: write       # set the blocking commit status
+permissions: {} # none by default: the job lists what it needs
 
 jobs:
   storydiff:
+    # changes.body.from is a comment's text before an edit, so editing an approval out re-checks too.
     if: >
       github.event_name == 'pull_request' ||
       (github.event.issue.pull_request && github.event.comment.user.type != 'Bot' &&
-       contains(github.event.comment.body, 'approve changes'))
+       (contains(github.event.comment.body, 'approve changes') ||
+        contains(github.event.changes.body.from, 'approve changes')))
     runs-on: ubuntu-latest
+    permissions:
+      contents: read       # check out and build both commits
+      actions: read        # retrieve reports for approval checks
+      pull-requests: write # upsert the sticky comment
+      statuses: write      # set the blocking commit status
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0           # needed to build the base commit
+          fetch-depth: 0              # needed to build the base commit
+          persist-credentials: false  # nothing pushes: keep the token out of .git/config
       - uses: pnpm/action-setup@v4 # your toolchain (or setup-node alone for npm/yarn)
       - uses: actions/setup-node@v4
         with:

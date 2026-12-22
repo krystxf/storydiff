@@ -23,11 +23,7 @@ on:
   issue_comment:
     types: [created, edited, deleted]
 
-permissions:
-  contents: read        # check out the PR and its base commit
-  actions: read         # read reports back for approval checks
-  pull-requests: write  # upsert the sticky comment
-  statuses: write       # set the storydiff-rn status
+permissions: {} # none by default: each job lists what it needs
 
 concurrency:
   group: storydiff-rn-${{ github.event.pull_request.number || github.event.issue.number }}
@@ -48,10 +44,14 @@ jobs:
             runner: ubuntu-latest
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
+    permissions:
+      contents: read  # check out the PR and its base commit
+      statuses: write # show progress in the storydiff-rn status
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # needed to capture the base commit
+          persist-credentials: false # nothing pushes: keep the token out of .git/config
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -62,16 +62,23 @@ jobs:
           mode: capture
           platform: ${{ matrix.platform }}
 
-  # One comment and status for both platforms. Approval comments only re-run this job.
+  # One comment and status for both platforms. Approval comments, and edits that take one out,
+  # only re-run this job (changes.body.from is a comment's text before an edit).
   report:
     needs: capture
     if: >
       !cancelled() && (
         (github.event_name == 'pull_request' && needs.capture.result == 'success') ||
         (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
-         github.event.comment.user.type != 'Bot' && contains(github.event.comment.body, 'approve changes'))
+         github.event.comment.user.type != 'Bot' &&
+         (contains(github.event.comment.body, 'approve changes') ||
+          contains(github.event.changes.body.from, 'approve changes')))
       )
     runs-on: ubuntu-latest
+    permissions:
+      actions: read        # read reports back for approval checks
+      pull-requests: write # upsert the sticky comment
+      statuses: write      # set the storydiff-rn status
     steps:
       - uses: actions/setup-node@v4
         with:

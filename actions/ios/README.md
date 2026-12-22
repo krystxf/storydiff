@@ -61,11 +61,7 @@ It is the SwiftUI member of the storydiff family. The [web action](../../README.
      issue_comment:
        types: [created, edited, deleted]
 
-   permissions:
-     contents: read        # check out the PR and its base commit
-     actions: read         # read reports back for approval checks
-     pull-requests: write  # upsert the sticky comment
-     statuses: write       # set the storydiff-ios status
+   permissions: {} # none by default: each job lists what it needs
 
    concurrency:
      group: storydiff-ios-${{ github.event.pull_request.number || github.event.issue.number }}
@@ -77,10 +73,14 @@ It is the SwiftUI member of the storydiff family. The [web action](../../README.
        if: github.event_name == 'pull_request'
        runs-on: xcode-27
        timeout-minutes: 60
+       permissions:
+         contents: read  # check out the PR and its base commit
+         statuses: write # show progress in the storydiff-ios status
        steps:
          - uses: actions/checkout@v7
            with:
              fetch-depth: 0 # needed to capture the base commit
+             persist-credentials: false # nothing pushes: keep the token out of .git/config
          - uses: actions/setup-node@v4
            with:
              node-version: 24
@@ -92,16 +92,22 @@ It is the SwiftUI member of the storydiff family. The [web action](../../README.
              test: MyAppTests/StorydiffTests
              device: iPhone 17
 
-     # The comment and status. Approval comments only re-run this job.
+     # The comment and status. Approval comments, and edits that take one out, only re-run this job.
      report:
        needs: capture
        if: >
          !cancelled() && (
            (github.event_name == 'pull_request' && needs.capture.result == 'success') ||
            (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
-            github.event.comment.user.type != 'Bot' && contains(github.event.comment.body, 'approve changes'))
+            github.event.comment.user.type != 'Bot' &&
+            (contains(github.event.comment.body, 'approve changes') ||
+             contains(github.event.changes.body.from, 'approve changes')))
          )
        runs-on: ubuntu-latest
+       permissions:
+         actions: read        # read reports back for approval checks
+         pull-requests: write # upsert the sticky comment
+         statuses: write      # set the storydiff-ios status
        steps:
          - uses: actions/setup-node@v4
            with:
