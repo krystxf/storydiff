@@ -1,6 +1,6 @@
+import { cn } from 'cn';
 import type { ReactNode } from 'react';
 
-import { cn } from '../cn.ts';
 import { Shape } from '../Shape.tsx';
 
 type Props = {
@@ -24,6 +24,6 @@ export const StepCard = ({ number, title, badgeShape, children }: Props) => (
       {number}
     </Shape>
     <h3 className="font-heading text-title font-bold">{title}</h3>
-    <p className="mt-1.5 text-card text-on-surface-variant">{children}</p>
+    <p className="mt-1.5 text-detail text-on-surface-variant">{children}</p>
   </li>
 );

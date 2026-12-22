@@ -68,7 +68,7 @@ export const StageFoot = () => {
       </label>
       <Tip tip="Hold to see the old version" shortcut="before">
         <Button
-          className={foot.isShowingBefore ? 'held' : undefined}
+          data-held={foot.isShowingBefore || undefined}
           id="blink"
           hidden={!foot.hasBlink}
           onPointerDown={showBefore}
