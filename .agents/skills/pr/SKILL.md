@@ -1,6 +1,6 @@
 ---
 name: pr
-description: "Use when writing a PR body."
+description: "Use when writing a PR body, and before merging a PR."
 metadata:
   credits:
     skill: show-me
@@ -80,3 +80,21 @@ Rules:
 - The title is a conventional commit subject (`type(scope): what changed`), because it becomes
   the merge commit.
 - End the body with the attribution line the session asks for, if any.
+
+## Before merging
+
+Sync with `main` first, the way a merge queue would: the checks that allow the merge must have
+run on the code that will actually land.
+
+1. `git fetch origin`, then on the pull request's branch:
+   `git merge origin/main -m "chore: merge main into <branch>"`. Merge, do not rebase: pushed
+   commits are not rewritten.
+2. Resolve conflicts, then run the type checks and the tests locally.
+3. Push, and wait for the checks on that new commit. Green checks from before the sync do not
+   count.
+4. If `main` moved again in the meantime, start over. Merge only when the branch contains the
+   current `main` and its checks are green.
+5. Merge pull requests one at a time. After each merge, the next one syncs again.
+
+Skip the sync only when the branch already contains `origin/main`
+(`git merge-base --is-ancestor origin/main HEAD`).
