@@ -5,6 +5,7 @@
   "description": "The Storydiff design: color tokens, film grain, shapes and React components, shared by the report and the website.",
   "type": "module",
   "imports": {
+    "#react/avatar.tsx": "./react/Avatar.tsx",
     "#react/button.tsx": "./react/Button.tsx",
     "#react/command.tsx": "./react/Command.tsx",
     "#react/dialog.tsx": "./react/Dialog.tsx",
