@@ -122,5 +122,7 @@ describe('a built Storybook served live', () => {
   it('puts the live style into the page a story runs in', async () => {
     const page = await get('/iframe.html?id=x');
     assert.match(page.body, /^<!doctype html><head><title>x<\/title><style id="storydiff-live">.*<\/style><\/head>$/);
+    for (const route of ['//iframe.html', '/iframe%2ehtml', '/assets/..%2fiframe.html'])
+      assert.equal((await get(route)).body, page.body, route);
   });
 });
