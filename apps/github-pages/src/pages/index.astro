@@ -49,7 +49,10 @@ const schema = {
   </Hero>
 
   <SampleReport src={`${BASE_PATH}/demo/`} title="A sample Storydiff report">
-    <span>This is a real report, made from a small React Storybook. Every run produces one.</span>
+    <span>
+      This is a real report, made from a small React Storybook. The CLI makes one on every run, and so does the action from v3 (on main
+      now).
+    </span>
     <span>
       Press <Kbd>⌘K</Kbd> or <Kbd>Ctrl K</Kbd> inside it for the command menu.
     </span>
@@ -76,8 +79,8 @@ const schema = {
         The action builds Storybook for your branch and for the base branch, and screenshots every story in each theme.
       </StepCard>
       <StepCard number={2} title="One comment shows the changes" badgeShape="fiveSided">
-        Before, after and the difference for each changed story. The comment updates on every push, and the full report is attached to the
-        run.
+        Before, after and the difference for each changed story. The comment updates on every push. From v3 (on main now), the full report
+        is attached to the run too.
       </StepCard>
       <StepCard number={3} title="Someone approves" badgeShape="eightSided">
         A maintainer comments <code class="rounded-xs bg-surface-high px-1.5 py-0.5 text-[0.88em]">approve changes UI/Button</code>. The
