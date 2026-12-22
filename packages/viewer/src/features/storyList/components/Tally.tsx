@@ -38,7 +38,7 @@ export const Tally = () => {
             data-status={status}
             style={{ '--share': String(Math.max(count[status] / storyCount, 0.12)) } as CSSProperties}
           >
-            <Shape status={status} />
+            <Shape data-status={status} />
             <span className="count">{formatNumber(count[status])}</span>
             <span className="name">{STATUS_LABEL[status]}</span>
           </ToggleGroup.Item>

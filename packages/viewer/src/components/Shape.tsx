@@ -1,15 +1,8 @@
-import type { CSSProperties } from 'react';
+import type { ComponentProps } from 'react';
 import { cn } from '@storydiff/ui/react';
-import type { DiffStatus } from '../lib/model.ts';
 
-type Props = {
-  /** The result whose shape and tone it takes; without one, the shape its context sets. */
-  status?: DiffStatus;
-  className?: string;
-  style?: CSSProperties;
-};
+type Props = ComponentProps<'span'>;
 
-/** A shape from Material's shape library (packages/ui/shapes.ts); `.shape` in app/styles.css draws it. */
-export const Shape = ({ status, className, style }: Props) => (
-  <span className={cn('shape', className)} data-status={status} aria-hidden="true" style={style} />
-);
+/** A shape from Material's shape library (packages/ui/shapes.ts), as decoration. `.shape` in app/styles.css draws it in
+ *  the shape, size and tone its context sets (--shape, --size, --tone); `data-status` sets a result's. */
+export const Shape = ({ className, ...props }: Props) => <span className={cn('shape', className)} aria-hidden="true" {...props} />;

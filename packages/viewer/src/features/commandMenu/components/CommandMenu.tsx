@@ -1,6 +1,7 @@
 // The ⌘K command menu: type to find a command or a story, the arrows to move, Enter to run.
 import { useMemo, useState, type CSSProperties } from 'react';
 import { Command, Dialog, Kbd } from '@storydiff/ui/react';
+import { Shape } from '../../../components/Shape.tsx';
 import { getTreeFallback } from '../../../lib/treeFocus.ts';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { isOverlayOpen, setPaletteOpen, viewerStore, type ViewerState } from '../../../stores/viewer.ts';
@@ -34,7 +35,7 @@ const CommandList = ({ query, onRun }: ListProps) => {
               style={getToneStyle(command)}
               onSelect={() => onRun(command)}
             >
-              <span className="shape" aria-hidden="true" />
+              <Shape />
               <span className="label">{command.label}</span>
               {command.hint ? <span className="hint">{command.hint}</span> : null}
             </Command.Item>

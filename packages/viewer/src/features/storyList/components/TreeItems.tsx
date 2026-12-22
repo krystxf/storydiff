@@ -63,7 +63,7 @@ export const StoryRow = memo(
         style={getDepthStyle(depth)}
         onClick={handleClick}
       >
-        <Shape status={worst.status} />
+        <Shape data-status={worst.status} />
         <span className="title-line">
           <span className="name">{item.name}</span>
           <span className="sub">{sub}</span>

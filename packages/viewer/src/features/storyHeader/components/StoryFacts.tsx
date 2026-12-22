@@ -17,7 +17,7 @@ export const StoryFacts = () => {
   return (
     <p className="facts" id="story-facts">
       <span className="status" data-status={item.status}>
-        <Shape status={item.status} />
+        <Shape data-status={item.status} />
         {STATUS_LABEL[item.status]}
       </span>
       {hasOneTheme ? <span>{`${item.theme} theme`}</span> : null}
