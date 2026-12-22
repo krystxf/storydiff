@@ -55,7 +55,7 @@ class StoryEntry(
 /** Storybook's story ids, shared with the web, iOS and React Native actions. */
 object StoryId {
     /**
-     * Storybook's id rule for one part: lowercase, runs of anything but `[a-z0-9]` become `-`,
+     * The id of one part: lowercase, runs of anything but `[a-z0-9]` become `-`,
      * and `-` is trimmed from both ends.
      */
     fun slug(string: String): String {

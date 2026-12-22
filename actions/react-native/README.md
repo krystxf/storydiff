@@ -135,7 +135,8 @@ approve changes Components/HintRow › Default
   screenshots show what its author chose to show. The comment warns about it: read the code before
   you approve, and do not rely on the `storydiff-rn` status alone.
 
-Added and removed stories never block.
+Added and removed stories never block. A story that cannot be captured, on the PR or on its base,
+fails the capture job. That blocks too, and no approval covers it: fix the cause or re-run the job.
 
 ## Modes
 
