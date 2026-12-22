@@ -375,6 +375,26 @@ describe('a repository that has no base to compare with', () => {
   });
 });
 
+describe('a submodule that cannot be had for the base', () => {
+  it('is a warning, and the base is not kept', () => {
+    const library = path.join(tmp, 'lost-library');
+    fixtureRepo(library, library);
+    const repo = path.join(tmp, 'lost-submodule');
+    fixtureRepo(repo, repo);
+    const git = gitIn(repo);
+    git('-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', library, 'library');
+    // The base names a commit that nobody has.
+    git('update-index', '--cacheinfo', `160000,${'1'.repeat(40)},library`);
+    git('commit', '-q', '-m', 'a library');
+    const args = ['HEAD', '--build-command', 'node build.ts', '--no-open', '--no-a11y', '--themes', 'light', '--json'];
+    const r = ok(script('cli.ts', args, repo));
+    const json = JSON.parse(r.stdout) as { totals: unknown; warnings: string[] };
+    assert.deepEqual(json.totals, { changed: 0, added: 0, removed: 0, unchanged: 6 });
+    assert.match(json.warnings.join('\n'), /^The submodule library could not be checked out for \w{7}: [^]*git submodule update --init/);
+    assert.ok(!fs.existsSync(path.join(repo, '.storydiff', 'cache')));
+  });
+});
+
 describe('a git hook in the checkout of the base', () => {
   it('has its output shown, and git says nothing of its own', () => {
     const repo = path.join(tmp, 'talking-hook');

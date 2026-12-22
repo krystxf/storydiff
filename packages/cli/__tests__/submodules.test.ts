@@ -50,7 +50,7 @@ before(() => {
 describe('the submodules of the base', () => {
   it('are at the commits the base names, and those of the working tree stay as they are', async () => {
     const tree = checkOut('tree');
-    assert.deepEqual(await checkOutSubmodules({ repo, tree, sha: base }), ['libs/the ui', 'libs/the ui/icons']);
+    assert.deepEqual(await checkOutSubmodules({ repo, tree, sha: base }), { filled: ['libs/the ui', 'libs/the ui/icons'], missing: [] });
     const read = (...at: string[]): string => fs.readFileSync(path.join(...at), 'utf8');
     assert.equal(read(tree, 'libs/the ui/button.txt'), 'old');
     assert.equal(read(tree, 'libs/the ui/icons/icon.txt'), 'icon');
@@ -80,7 +80,7 @@ describe('the submodules of the base', () => {
       const config = fs.readFileSync(path.join(work, '.git', 'config'), 'utf8');
       const tree = path.join(tmp, `removed-tree-${url.length}`);
       git('worktree', 'add', '--quiet', '--detach', tree, sha);
-      const filled = await checkOutSubmodules({ repo: work, tree, sha, run: (args, cwd) => runGit([...ALLOW_FILES, ...args], cwd) });
+      const { filled } = await checkOutSubmodules({ repo: work, tree, sha, run: (args, cwd) => runGit([...ALLOW_FILES, ...args], cwd) });
       assert.deepEqual(filled, ['libs/the ui', 'libs/the ui/icons']);
       assert.equal(fs.readFileSync(path.join(tree, 'libs/the ui/button.txt'), 'utf8'), 'old');
       assert.equal(fs.readFileSync(path.join(work, '.git', 'config'), 'utf8'), config);
@@ -88,18 +88,17 @@ describe('the submodules of the base', () => {
     }
   });
 
-  it('stay empty when they are empty in the working tree, and are an error when they cannot be had', async () => {
+  it('stay empty when they are empty in the working tree, and when they cannot be had', async () => {
     const ui = path.join(repo, 'libs', 'the ui');
     gitIn(repo)('submodule', '--quiet', 'deinit', '--force', 'libs/the ui');
     assert.deepEqual(fs.readdirSync(ui), []);
-    assert.deepEqual(await checkOutSubmodules({ repo, tree: checkOut('empty'), sha: base }), []);
+    assert.deepEqual(await checkOutSubmodules({ repo, tree: checkOut('empty'), sha: base }), { filled: [], missing: [] });
     // The branch removed the submodule, and where it came from is gone.
     gitIn(repo)('rm', '-q', '--cached', 'libs/the ui');
     fs.rmSync(path.join(repo, '.git', 'modules'), { recursive: true });
     fs.renameSync(path.join(tmp, 'ui'), path.join(tmp, 'gone'));
-    await assert.rejects(
-      () => checkOutSubmodules({ repo, tree: checkOut('missing'), sha: base }),
-      /The submodule libs\/the ui could not be checked out[^]*--base-install/,
-    );
+    const { filled, missing } = await checkOutSubmodules({ repo, tree: checkOut('missing'), sha: base });
+    assert.deepEqual([filled, missing.map(({ at }) => at)], [[], ['libs/the ui']]);
+    assert.match(missing[0].reason, /fatal: /);
   });
 });

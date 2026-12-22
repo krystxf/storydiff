@@ -495,12 +495,19 @@ async function withBaseTree(use: (treeCwd: string) => void | Promise<void>): Pro
     const added = await runStoppableGit(['worktree', 'add', '--quiet', '--detach', '--force', tree, baseSha], process.cwd());
     if (!added.ok) fail(`The base could not be checked out: git worktree add failed.\n${added.said}`);
     if (added.said) console.warn(added.said); // of a hook
-    try {
-      const filled = await checkOutSubmodules({ repo: repoRoot, tree, sha: baseSha, run: runStoppableGit });
-      if (filled.length) console.log(`Submodules at ${shortBase}: ${filled.join(', ')}`);
-    } catch (e) {
-      if (baseInstall === null) fail((e as Error).message);
-      console.warn(`! ${(e as Error).message}`); // the command may get it
+    const submodules = await checkOutSubmodules({ repo: repoRoot, tree, sha: baseSha, run: runStoppableGit });
+    if (submodules.filled.length) console.log(`Submodules at ${shortBase}: ${submodules.filled.join(', ')}`);
+    for (const { at, reason } of submodules.missing) {
+      const problem = `The submodule ${at} could not be checked out for ${shortBase}: ${reason}`;
+      if (baseInstall !== null) {
+        console.warn(`! ${problem}`); // the command may get it
+        continue;
+      }
+      isBaseWhole = false;
+      warn(
+        `${problem}\nIt is empty there: stories that use it can show as changed, or the base build can fail. If so, run ` +
+          '"git submodule update --init" in your checkout, or pass --base-install with the commands that get it.',
+      );
     }
     const treeCwd = path.join(tree, prefix);
     if (baseInstall !== null) {
@@ -523,6 +530,8 @@ async function withBaseTree(use: (treeCwd: string) => void | Promise<void>): Pro
 }
 
 let baseDir: string;
+/** False when the base was built without a submodule: its screenshots are not kept, as the submodule may be there next time. */
+let isBaseWhole = true;
 /** The simulator the stories were captured on (React Native). */
 let device: (Device & { scale: number }) | undefined;
 /** Why a React Native run has no accessibility results. */
@@ -625,10 +634,10 @@ if (platform === 'web') {
       await capture(path.resolve(treeCwd, staticDir), baseDir, `on ${shortBase}`);
       if (args.review) copyFolder(path.resolve(treeCwd, staticDir), storybook);
     });
-    const isComplete = readJson<ManifestEntry[]>(path.join(baseDir, 'manifest.json')).every((m) => m.file && !m.unsettled);
-    if (!isComplete)
+    const isCaptured = readJson<ManifestEntry[]>(path.join(baseDir, 'manifest.json')).every((m) => m.file && !m.unsettled);
+    if (!isCaptured)
       console.warn(`Some screenshots of ${shortBase} could not be taken, or not of a loaded story: they are not kept for the next run.`);
-    if (isComplete) {
+    if (isCaptured && isBaseWhole) {
       fs.writeFileSync(path.join(baseDir, 'cache.json'), `${JSON.stringify(cacheKey, null, 2)}\n`);
       const kept = path.join(runDir, 'cache');
       copyFolder(baseDir, kept);
@@ -718,12 +727,13 @@ if (platform === 'web') {
             `! ${shortBase} listed no stories: every story will show as added. If its dependencies differ, pass --base-install "<install command>".`,
           );
         }
-        if (base.complete) {
+        if (base.complete && isBaseWhole) {
           ownFolder(() => removeFolder(baseDir));
           fs.renameSync(tmp, baseDir);
         } else {
           // A later run would show the missing stories as added: compare with this capture once, then drop it.
-          console.warn(`! Not all of ${shortBase} was captured: its screenshots are used for this run only, not cached.`);
+          if (!base.complete)
+            console.warn(`! Not all of ${shortBase} was captured: its screenshots are used for this run only, not cached.`);
           baseDir = tmp;
           process.once('exit', () => removeFolder(tmp));
         }

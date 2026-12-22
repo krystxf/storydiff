@@ -38,6 +38,9 @@ function addressOf(tree: string, name: string): string {
   return `${from}${/^[^/]*@[^/:]+$/.test(from) ? ':' : '/'}${rest}`;
 }
 
+/** The paths of the submodules that have their files now, and of those that could not be had, with git's reason. */
+type Submodules = { filled: string[]; missing: { at: string; reason: string }[] };
+
 type Checkout = { repo: string; tree: string; sha: string; run?: RunGit };
 
 /**
@@ -45,11 +48,12 @@ type Checkout = { repo: string; tree: string; sha: string; run?: RunGit };
  * repositories that `repo`, the user's checkout, has for them already; one that lacks the commit is
  * fetched. (Clones, not worktrees of those repositories: `git submodule update` in `tree` would
  * write its path into the configuration they share.) A submodule that is empty in the user's
- * checkout stays empty: that one was built without it too. Returns the paths filled; throws when a
- * submodule cannot be had.
+ * checkout stays empty: that one was built without it too. One that cannot be had stays empty as well:
+ * most Storybooks do not need every submodule.
  */
-export async function checkOutSubmodules({ repo, tree, sha, run = runGit }: Checkout): Promise<string[]> {
+export async function checkOutSubmodules({ repo, tree, sha, run = runGit }: Checkout): Promise<Submodules> {
   const filled: string[] = [];
+  const missing: Submodules['missing'] = [];
   for (const { name, at, commit } of submodulesAt(tree, sha)) {
     const [here, there] = [path.join(repo, at), path.join(tree, at)];
     const isHere = fs.existsSync(path.join(here, '.git'));
@@ -66,14 +70,13 @@ export async function checkOutSubmodules({ repo, tree, sha, run = runGit }: Chec
       const config = settings.flatMap((setting) => ['-c', `submodule.${name}.${setting}`]);
       const fetched = await run([...config, 'submodule', 'update', '--', at], tree);
       if (!fetched.ok) {
-        throw new Error(
-          `The submodule ${at} could not be checked out for the base: ${fetched.said}\n` +
-            'Run "git submodule update --init" in your checkout, or pass --base-install with the commands that get it.',
-        );
+        missing.push({ at, reason: fetched.said });
+        continue;
       }
     }
     const inner = await checkOutSubmodules({ repo: here, tree: there, sha: commit, run });
-    filled.push(at, ...inner.map((one) => path.posix.join(at, one)));
+    filled.push(at, ...inner.filled.map((one) => path.posix.join(at, one)));
+    missing.push(...inner.missing.map((one) => ({ ...one, at: path.posix.join(at, one.at) })));
   }
-  return filled;
+  return { filled, missing };
 }
