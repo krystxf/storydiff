@@ -273,6 +273,14 @@ describe('a review that cannot be read', () => {
     assert.match(unreadable[0].reason, /there is HTML/);
   });
 
+  it('is seen after HTML and a fence that is never closed', () => {
+    const body = `<!--\n\`\`\`md\n-->\n\n${rejection.body}`;
+    const { status, stories, unreadable } = on([approval, { ...rejection, body }], '* @ann');
+    assert.equal(status, 'pending');
+    assert.deepEqual(stories[0].awaited, ['ann']);
+    assert.match(unreadable[0].reason, /there is HTML/);
+  });
+
   it('is settled by a new verdict', () => {
     for (const login of ['ann', 'Ann']) {
       const { status, stories } = on([

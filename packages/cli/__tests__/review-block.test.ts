@@ -173,6 +173,8 @@ describe('read', () => {
     ['in an open attribute with a comment in it', "<p title='<!--\n-->", "'>"],
     ['in an open attribute of an indented tag', "   <p title='\n", "\n'>"],
     ['after a fence in a list that HTML ends', "- a\n\n  ~~~\n<p title='\n  ~~~", "'>"],
+    ['after a fence that the end of a comment ends', '<!--\n```md\n-->\n', ''],
+    ['after an open fence that a closing tag follows', '<details>\n\n```diff\n\n</details>\n', ''],
     ['in a script', '<script>\n', '</script>'],
     ['in upper case', '<TEXTAREA>\n', '</TEXTAREA>'],
     ['in a processing instruction', '<?x\n', '?>'],

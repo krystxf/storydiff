@@ -140,10 +140,10 @@ const isYaml = (open: string): boolean => /^ {0,3}[`~]+\s*(?:ya?ml\b.*)?$/i.test
 
 /**
  * Whether a fence holds a review block, or what is meant as one. In a fence of another language it is an
- * example, unless that fence may have ended before it (isAfterIndented).
+ * example, unless that fence may have ended before it: one in a list ends with the list, and HTML can end one.
  */
-const isAttempt = ({ open, lines, isAfterIndented }: Fence): boolean =>
-  isYaml(open) ? lines.some(isMarked) : (isAfterIndented || open.startsWith(' ')) && lines.includes(FIRST_LINE);
+const isAttempt = ({ open, lines, isAfterHtml, isAfterIndented }: Fence): boolean =>
+  isYaml(open) ? lines.some(isMarked) : (isAfterIndented || isAfterHtml || open.startsWith(' ')) && lines.includes(FIRST_LINE);
 
 /** The review block in a comment's body, with any line end of Markdown. */
 export function read(body: string): ReadResult {
