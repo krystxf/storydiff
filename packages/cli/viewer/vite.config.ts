@@ -1,4 +1,4 @@
-// Builds the viewer into what packages/cli inlines into every report: one script (viewer.js), one
+// Builds the viewer into what the CLI inlines into every report: one script (viewer.js), one
 // stylesheet (viewer.css) and the page around them (report.html, with __TITLE__, __CSS__, __JS__ and
 // __DATA__ to fill), and the licences of the packages bundled in them (THIRD-PARTY-NOTICES.txt). No chunks, no hashes, no assets of its own: the output is the same on every
 // machine. It goes to packages/cli/viewer-dist, which is not in git.
@@ -11,9 +11,9 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 
-import ui from '../ui/package.json' with { type: 'json' };
+import ui from '../../ui/package.json' with { type: 'json' };
 
-const OUT_DIR = path.resolve(import.meta.dirname, '..', 'cli', 'viewer-dist');
+const OUT_DIR = path.resolve(import.meta.dirname, '..', 'viewer-dist');
 const SHELL = path.resolve(import.meta.dirname, 'report.html');
 
 /** What must never be in the inlined script or stylesheet: it would end their element early. */

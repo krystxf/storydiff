@@ -34,8 +34,11 @@
         "src/{status,capture,diff,html-report,publish-attachments,evaluate}.ts",
         "__tests__/**/*.test.ts",
         "__tests__/fixture/build.ts",
+        "viewer/__tests__/*.test.ts",
       ],
-      "project": ["src/**/*.ts", "__tests__/**/*.ts", "!__tests__/react/**"],
+      "project": ["src/**/*.ts", "__tests__/**/*.ts", "!__tests__/react/**", "viewer/**/*.{ts,tsx,css}"],
+      // knip finds the viewer's src/app/main.tsx through it.
+      "vite": { "config": ["viewer/vite.config.ts"] },
     },
     "packages/cli/__tests__/react": {},
     "packages/native-core": {
@@ -50,11 +53,6 @@
       "project": ["*.ts", "react/**/*.{ts,tsx}"],
       // The stories' types and logos, which apps/storybook brings: here they would be installed with the viewer.
       "ignoreDependencies": ["@storybook/react-vite", "simple-icons"],
-    },
-    "packages/viewer": {
-      // knip finds src/app/main.tsx through vite.config.ts and scripts/dev.ts through the dev script.
-      "entry": ["__tests__/*.test.ts"],
-      "project": ["src/**/*.{ts,tsx,css}", "scripts/**/*.ts", "__tests__/**/*.ts"],
     },
   },
 }

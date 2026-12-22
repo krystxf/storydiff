@@ -98,7 +98,7 @@ describe('packages/ui', () => {
     const { dependencies = {} } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')) as {
       dependencies?: Record<string, string>;
     };
-    for (const name of ['react', 'react-dom', '@storydiff/viewer', '@storydiff/ui']) assert.equal(dependencies[name], undefined, name);
+    for (const name of ['react', 'react-dom', '@storydiff/ui']) assert.equal(dependencies[name], undefined, name);
     // The package's report makes the same shapes as the source.
     assert.deepEqual(await pageShapes(html), shapes);
   });
