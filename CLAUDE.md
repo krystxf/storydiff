@@ -36,3 +36,7 @@ skill has the steps.
 ## Releases
 
 The npm package `storydiff-cli` stays on `0.x.x` until the owner says otherwise.
+
+A release is the merge of the pull request that release-please keeps open. Never bump the version by
+hand. The titles of the merged pull requests decide the version and the changelog: mark a breaking
+change with `!` in the title (`feat(cli)!: …`), because the squash with `--body ""` drops footers.
