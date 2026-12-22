@@ -32,7 +32,7 @@ export default defineConfig(
       '@typescript-eslint/naming-convention': [
         'error',
         // Report, not TReport.
-        { selector: 'typeLike', format: ['PascalCase'], custom: { regex: '^T[A-Z]', match: false } },
+        { selector: 'typeLike', format: ['PascalCase'], custom: { regex: '^T[A-Z][a-z]', match: false } },
         // isOpen, hasChanges, shouldRetry; IS_CI for a constant.
         {
           selector: ['variable', 'parameter'],
