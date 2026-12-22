@@ -452,6 +452,12 @@ describe('a comment that someone else edited', () => {
     assert.deepEqual(stories[0].feedback, []);
   });
 
+  it('is listed with a block that cannot be read as well', () => {
+    const comment = { login: 'eve', editor: by, body: 'storydiff-review: 1', editedAt: 0 };
+    const { unreadable } = decide({ stories: [button], comments: [comment], codeowners: undefined, canWrite });
+    assert.deepEqual(unreadable, [{ comment, reason: 'the comment was last edited by someone other than its author' }]);
+  });
+
   it('needs the access of its author, block or not', () => {
     const { comments } = on([
       ['ann', 'nothing', { by }],
