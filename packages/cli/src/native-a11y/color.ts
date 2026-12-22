@@ -1,4 +1,4 @@
-// SPIKE. Colors: parsing React Native color strings and WCAG 2.x contrast.
+// Colors: parsing React Native color strings and WCAG 2.x contrast.
 
 export interface Rgb {
   r: number;

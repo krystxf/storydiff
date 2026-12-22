@@ -1,8 +1,9 @@
-// The React Native accessibility spike (src/native-a11y): checks on recorded element trees and
+// The React Native accessibility checks (src/native-a11y): checks on recorded element trees and
 // small synthetic screenshots. No simulator needed.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { PNG } from 'pngjs';
+import type { A11yResults } from '../src/lib.ts';
 import { checkNativeA11y, isLargeText, type NativeA11yResults } from '../src/native-a11y/check.ts';
 import { contrastRatio, parseColor } from '../src/native-a11y/color.ts';
 import { measureTextColors, type Image } from '../src/native-a11y/measure.ts';
@@ -113,7 +114,7 @@ describe('native-a11y: text contrast from the screenshot', () => {
     assert.match(n.failureSummary, /^Contrast 2\.84:1 \(text #999999 on #ffffff\), needs 4\.5:1 for normal text, 16pt/);
     assert.match(n.failureSummary, /matches the declared color #999999/);
     assert.deepEqual(n.rect, { x: 60, y: 60, width: 600, height: 72 });
-    assert.deepEqual(n.target, ['Story > RCTView > RCTText']);
+    assert.deepEqual(n.target, ['Story > RCTView > RCTText "Hello"'], 'the path and the text: what tells a new issue from an old one');
     assert.equal(r.violations[0].impact, 'serious');
     assert.match(r.violations[0].helpUrl, /^https:\/\/www\.w3\.org\/WAI\/WCAG22\/Understanding\/contrast-minimum/);
   });
@@ -230,6 +231,20 @@ describe('native-a11y: names and touch targets', () => {
     assert.match(review[0].failureSummary, /ViewManagerAdapter_SymbolModule, which may supply a name natively/);
   });
 
+  it('names each element in its own target, so the report can tell which ones are new', () => {
+    const unnamed = (x: number): NativeElement => ({ id: `u${x}`, hostType: 'RCTView', path: 'Story > RCTView > RCTView#toolbar > RCTView', accessible: true, kind: 'touchable', name: '', frame: { x, y: 0, width: 48, height: 48 } });
+    const r = checkNativeA11y(tree([unnamed(0), unnamed(100), unnamed(200)]), canvas(300, 60, [255, 255, 255]), { scale: SCALE });
+    assert.deepEqual(nodesOf(r.violations, 'native-touchable-name').map((n) => n.target[0]), [
+      'Story > RCTView > RCTView#toolbar > RCTView',
+      'Story > RCTView > RCTView#toolbar > RCTView (2)',
+      'Story > RCTView > RCTView#toolbar > RCTView (3)',
+    ]);
+    assert.deepEqual(nodesOf(results.violations, 'native-target-size').map((n) => n.target[0]), [
+      'Story > RCTView > RCTView > RCTView > RCTView',
+      'Story > RCTView > RCTView > RCTView > RCTView "Close"',
+    ]);
+  });
+
   it('flags an image marked accessible without a name, not a decorative one', () => {
     const nodes = nodesOf(results.violations, 'native-image-name');
     assert.deepEqual(nodes.map((n) => n.rect), [{ x: 120, y: 1140, width: 120, height: 120 }]);
@@ -274,13 +289,16 @@ describe('native-a11y: names and touch targets', () => {
     }
   });
 
-  it('decodes a PNG screenshot', () => {
+  it('takes a screenshot as pngjs decodes it, as capture reads it', () => {
     const img = canvas(240, 64, [255, 255, 255]);
     drawText(img, { x: 20, y: 20, width: 200, height: 24 }, [0x99, 0x99, 0x99], [255, 255, 255]);
     const png = new PNG({ width: img.width, height: img.height });
     png.data = Buffer.from(img.data);
-    const r = checkNativeA11y(tree([text({ frame: { x: 20, y: 20, width: 200, height: 24 }, color: '#999999' })]), PNG.sync.write(png), { scale: SCALE });
-    assert.deepEqual(ids(r.violations), ['native-text-contrast:1']);
+    const r = checkNativeA11y(tree([text({ frame: { x: 20, y: 20, width: 200, height: 24 }, color: '#999999' })]), PNG.sync.read(PNG.sync.write(png)), { scale: SCALE });
+    // The report's type: the panel, the diff and the JSON take native results as they are.
+    const shaped: A11yResults = r;
+    assert.equal(shaped.violations[0].id, 'native-text-contrast');
+    assert.deepEqual(r.violations[0].nodes[0].rect, { x: 60, y: 60, width: 600, height: 72 });
   });
 });
 
@@ -295,3 +313,4 @@ describe('native-a11y: measureTextColors', () => {
     assert.deepEqual(m.bg, { r: 0xe0, g: 0xe1, b: 0xe6 });
   });
 });
+

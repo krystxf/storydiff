@@ -1,10 +1,13 @@
-// SPIKE. The host half of the probe: ask the app, over the React Native Storybook channel server
-// that capture already runs (STORYBOOK_WS_PORT), for the element tree of the story on screen.
-// The channel server relays every message to every other client, so a plain WebSocket client is
+// The host half of the probe: ask the app, over the React Native Storybook channel server that
+// capture already runs (STORYBOOK_WS_PORT), for the element tree of the story on screen. The
+// channel server relays every message to every other client, so a plain WebSocket client is
 // enough: no change to the server, the app's channel or capture's selection flow.
 // Needs a global WebSocket (Node >= 22).
 import { REQUEST_EVENT, RESULT_EVENT } from './probe.ts';
 import type { NativeTree } from './types.ts';
+
+/** The app did not answer: storydiffA11y is not among its decorators, or it is busy. */
+export class ProbeTimeout extends Error {}
 
 export interface ProbeClient {
   /** The tree of the story on screen; rejects when the app does not answer in time. */
@@ -16,7 +19,7 @@ export async function connectProbe(wsUrl: string): Promise<ProbeClient> {
   const ws = new WebSocket(wsUrl);
   await new Promise<void>((resolve, reject) => {
     ws.addEventListener('open', () => resolve(), { once: true });
-    ws.addEventListener('error', () => reject(new Error(`cannot connect to ${wsUrl}`)), { once: true });
+    ws.addEventListener('error', () => reject(new Error(`cannot connect to the Storybook channel server at ${wsUrl}`)), { once: true });
   });
   const waiting = new Map<string, (msg: { tree?: NativeTree; error?: string }) => void>();
   ws.addEventListener('message', (ev) => {
@@ -37,7 +40,7 @@ export async function connectProbe(wsUrl: string): Promise<ProbeClient> {
       return new Promise<NativeTree>((resolve, reject) => {
         const timer = setTimeout(() => {
           waiting.delete(requestId);
-          reject(new Error(`the app did not answer ${REQUEST_EVENT} in ${timeoutMs} ms (is the decorator installed?)`));
+          reject(new ProbeTimeout(`the app did not answer in ${timeoutMs / 1000} s`));
         }, timeoutMs);
         waiting.set(requestId, (reply) => {
           clearTimeout(timer);

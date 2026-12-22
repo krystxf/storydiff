@@ -1,34 +1,25 @@
-// SPIKE. Accessibility checks for one React Native story, from the element information the in-app
-// probe reports (probe.ts) and the story's screenshot. Returns the shape capture.ts stores for web
-// stories (A11yResults), so the report's panel can list them unchanged. Each node also carries
-// `rect`, the element's frame in screenshot pixels: a native story has no DOM snapshot to outline
-// in, so the report would draw that rectangle over the screenshot instead.
+// Accessibility checks for one React Native story, from the element information the in-app probe
+// reports (probe.ts) and the story's screenshot. Returns the shape capture saves for web stories
+// (A11yResults in ../lib.ts), so the report's panel and its "new" marks work unchanged. Each node
+// also carries `rect`, the element's frame in screenshot pixels: a native story has no DOM snapshot
+// to outline in, so the report draws that rectangle over the screenshot instead.
 //
-// The checks, and nothing that is guessed:
+// The checks, and nothing that is guessed from pixels alone:
 //   native-text-contrast     WCAG 1.4.3: colors measured in the screenshot inside each text frame
 //   native-touchable-name    WCAG 4.1.2: a touchable VoiceOver/TalkBack would read no name for
 //   native-image-name        WCAG 1.1.1: an image marked accessible without a name
 //   native-target-size       WCAG 2.5.8: a touch area under 24×24 (with the spacing exception)
 //   native-target-size-hig   Apple HIG 44×44 pt / Material 48×48 dp, as a minor issue
-import { PNG } from 'pngjs';
-import type { A11yNode, A11yResults, A11yRule } from '../lib.ts';
+//
+// No imports outside this folder and no dependencies: the React Native GitHub Action runs it from a
+// copy of the repository with only packages/native-core installed.
 import { composite, contrastRatio, distance, hex, parseColor, type Rgb } from './color.ts';
-import { measureTextColors, offBlend, type Image, type PixelRect } from './measure.ts';
-import type { NativeElement, NativeFrame, NativeTextElement, NativeTouchableElement, NativeTree } from './types.ts';
+import { measureTextColors, offBlend, type Image } from './measure.ts';
+import type {
+  NativeA11yNode, NativeA11yResults, NativeA11yRule, NativeElement, NativeFrame, NativeTextElement, NativeTouchableElement, NativeTree, PixelRect,
+} from './types.ts';
 
-export interface NativeA11yNode extends A11yNode {
-  /** The element's frame in screenshot pixels. */
-  rect: PixelRect;
-}
-
-export interface NativeA11yRule extends A11yRule {
-  nodes: NativeA11yNode[];
-}
-
-export interface NativeA11yResults extends A11yResults {
-  violations: NativeA11yRule[];
-  incomplete: NativeA11yRule[];
-}
+export type { NativeA11yNode, NativeA11yResults, NativeA11yRule };
 
 export interface CheckOptions {
   /** Screenshot pixels per point (3 on most iPhones). */
@@ -41,7 +32,8 @@ export interface CheckOptions {
 
 const MAX_NODES_PER_RULE = 20;
 
-const RULES = {
+/** The rules, by id: ids distinct from axe's, so a report never mixes the two up. */
+export const RULES = {
   'native-text-contrast': {
     impact: 'serious',
     help: 'Text must have a contrast ratio of at least 4.5:1 (3:1 for large text) against its background (WCAG 1.4.3). Colors measured in the screenshot.',
@@ -86,10 +78,31 @@ class Collector {
         impact: RULES[id].impact,
         help: RULES[id].help,
         helpUrl: RULES[id].helpUrl,
-        nodes: nodes.slice(0, MAX_NODES_PER_RULE),
+        nodes: distinctTargets(nodes).slice(0, MAX_NODES_PER_RULE),
       }));
     return { violations: rules(this.violations), incomplete: rules(this.incomplete) };
   }
+}
+
+/**
+ * The report tells a new issue from one the base had by rule and target, so a target names one
+ * element: elements that would share one (two unnamed icon buttons side by side) get " (2)", " (3)"
+ * in their order on screen. A third such button in the head is then new; the first two are not.
+ */
+function distinctTargets(nodes: NativeA11yNode[]): NativeA11yNode[] {
+  const seen = new Map<string, number>();
+  return nodes.map((n) => {
+    const t = n.target[0];
+    const count = (seen.get(t) ?? 0) + 1;
+    seen.set(t, count);
+    return count === 1 ? n : { ...n, target: [`${t} (${count})`] };
+  });
+}
+
+/** What names the element in a target: its text, or the name assistive technology reads. */
+function targetOf(e: NativeElement): string {
+  const words = e.kind === 'text' ? e.text : e.name;
+  return words.trim() ? `${e.path} ${quote(words, 40)}` : e.path;
 }
 
 function quote(s: string, max = 80): string {
@@ -124,7 +137,9 @@ function toPixels(f: NativeFrame, o: CheckOptions): PixelRect {
 }
 
 function node(e: NativeElement, o: CheckOptions, failureSummary: string): NativeA11yNode {
-  return { target: [e.path], html: describe(e), failureSummary: failureSummary.slice(0, 600), rect: toPixels(e.frame, o) };
+  const r = toPixels(e.frame, o);
+  const rect = { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) };
+  return { target: [targetOf(e)], html: describe(e), failureSummary: failureSummary.slice(0, 600), rect };
 }
 
 /** WCAG large text: 18 pt (24 px), or 14 pt (18.66 px) bold. React Native sizes are pt/dp. */
@@ -239,14 +254,8 @@ function checkTargets(targets: NativeTouchableElement[], o: CheckOptions, platfo
   });
 }
 
-export function decodePng(png: Buffer): Image {
-  const p = PNG.sync.read(png);
-  return { width: p.width, height: p.height, data: p.data };
-}
-
-/** Check one story. `screenshot` is the PNG capture took; `scale` its pixels per point. */
-export function checkNativeA11y(tree: NativeTree, screenshot: Buffer | Image, options: CheckOptions): NativeA11yResults {
-  const img = Buffer.isBuffer(screenshot) ? decodePng(screenshot) : screenshot;
+/** Check one story. `img` is the screenshot capture took, decoded; `options.scale` its pixels per point. */
+export function checkNativeA11y(tree: NativeTree, img: Image, options: CheckOptions): NativeA11yResults {
   const out = new Collector();
   const platform = options.platformTarget ?? (tree.platform === 'android' ? 'android' : 'ios');
   const onScreen = (f: NativeFrame) => f.width > 0 && f.height > 0;

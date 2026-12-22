@@ -1,4 +1,4 @@
-// SPIKE. Text and background colors measured from the screenshot, inside one text element's frame.
+// Text and background colors measured from the screenshot, inside one text element's frame.
 //
 // The frame comes from the element information (never guessed from pixels). Inside it:
 //   1. Background: the dominant color of a 2 px ring along the frame's edge. Text boxes in React
@@ -10,19 +10,15 @@
 //      linear light). An icon, emoji, image or nested text of another color breaks that: give up.
 // "Give up" is an `undetermined` result with the reason, never a guess.
 import { distance, type Rgb } from './color.ts';
+import type { PixelRect } from './types.ts';
+
+export type { PixelRect };
 
 export interface Image {
   width: number;
   height: number;
   /** RGBA, 4 bytes per pixel. */
   data: Uint8Array;
-}
-
-export interface PixelRect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
 }
 
 export type ColorMeasurement =

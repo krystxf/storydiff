@@ -1,13 +1,14 @@
-// SPIKE. The in-app half of the React Native accessibility checks: a Storybook decorator that,
-// when storydiff asks over the Storybook channel, walks the rendered story's React tree and sends
-// back what each text, touchable and image element really is (frame, text, declared colors and
-// font, accessibility props). It runs in the app's JS bundle, so it imports nothing: React and the
-// channel are passed in, and this file type-checks without react or react-native types.
+// The in-app half of the React Native accessibility checks, published as
+// `storydiff-cli/react-native`: a Storybook decorator that, when storydiff asks over the Storybook
+// channel, walks the rendered story's React tree and sends back what each text, touchable and image
+// element really is (frame, text, declared colors and font, accessibility props). It runs in the
+// app's JS bundle, so it imports nothing: React and the channel are passed in, and this file
+// type-checks without react or react-native types.
 //
 //   // .rnstorybook/preview.tsx
 //   import React from 'react';
 //   import { addons } from 'storybook/preview-api';
-//   import { storydiffA11y } from '<this file>';
+//   import { storydiffA11y } from 'storydiff-cli/react-native';
 //   const preview = { decorators: [storydiffA11y({ React, getChannel: () => addons.getChannel() })] };
 //
 // What it relies on (see README.md):
@@ -51,6 +52,7 @@ const HOST_TEXT = 6;
 
 const TEXT_TYPES = new Set(['RCTText', 'AndroidTextView']);
 const VIRTUAL_TEXT_TYPES = new Set(['RCTVirtualText']);
+const MAX_ELEMENTS = 2000;
 const IMAGE_TYPE = /(^RCTImageView$|Image)/; // RN Image, Expo Image (ViewManagerAdapter_ExpoImage), ...
 
 type Style = Record<string, any>;
@@ -206,7 +208,7 @@ export async function collect(instance: any, storyId: string, platform: string):
       const props = f.memoizedProps ?? {};
       const style = flatten(props.style);
       if (style.display === 'none') continue;
-      const path = `${ctx.path} > ${type}`;
+      const path = `${ctx.path} > ${type}${typeof props.testID === 'string' && props.testID ? `#${props.testID}` : ''}`;
       const opacity = ctx.opacity * (typeof style.opacity === 'number' ? style.opacity : 1);
       const bg = colorValue(style.backgroundColor);
       const next: Ctx = {
@@ -261,14 +263,27 @@ export async function collect(instance: any, storyId: string, platform: string):
     }
   };
   visit(probe?.child ?? null, { path: 'Story', opacity: 1, hidden: false, inText: false, inAccessible: false, disabled: false });
+  pending.splice(MAX_ELEMENTS);
 
-  const frames = await Promise.all(pending.map((p) => measure(p.fiber)));
+  const appRoot = rootHostOf(probe);
+  const [window, ...frames] = await Promise.all([appRoot ? measure(appRoot) : null, ...pending.map((p) => measure(p.fiber))]);
   const elements: NativeElement[] = [];
   pending.forEach((p, i) => {
     const frame = frames[i];
     if (frame) elements.push({ ...p.element, frame } as NativeElement);
   });
-  return { source: 'rn-fiber-probe', platform, storyId, elements };
+  return { source: 'rn-fiber-probe', platform, storyId, ...(window && { window: { width: window.width, height: window.height } }), elements };
+}
+
+/** The app's outermost native view, which fills the window: its size gives the screenshot's scale. */
+function rootHostOf(fiber: Fiber | null): Fiber | null {
+  if (!fiber) return null;
+  let root: Fiber = fiber;
+  while (root.return) root = root.return;
+  for (let f: Fiber | null = root.stateNode?.current ?? root; f; f = f.child) {
+    if (f.tag === HOST_COMPONENT) return f;
+  }
+  return null;
 }
 
 function hasNestedColor(fiber: Fiber | null): boolean {

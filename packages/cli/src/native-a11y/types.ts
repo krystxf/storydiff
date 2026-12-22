@@ -1,5 +1,7 @@
-// SPIKE. The element information the native accessibility checks take: one story's tree, as the
-// in-app probe (probe.ts) reports it. Frames are in points (dp on Android), window coordinates.
+// The element information the React Native accessibility checks take: one story's tree, as the
+// in-app probe (probe.ts) reports it, and the results they give. Frames are in points (dp on
+// Android), window coordinates. Types only, and no imports: the app's bundle (probe.ts), the
+// capture script and the CLI all use this file.
 
 export interface NativeFrame {
   x: number;
@@ -77,5 +79,42 @@ export interface NativeTree {
   source: 'rn-fiber-probe';
   platform: string;
   storyId: string;
+  /** The size of the app's root view, in points: the screenshot's width over it is its scale. */
+  window?: { width: number; height: number };
   elements: NativeElement[];
+}
+
+/** A rectangle in screenshot pixels. */
+export interface PixelRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * One element of a rule, in the shape of axe's nodes (A11yNode in ../lib.ts), plus where it is on
+ * the screenshot: a native story has no DOM to outline in, so the report draws `rect` instead.
+ */
+export interface NativeA11yNode {
+  /** One entry: the element's path from the story root, with its text or name, e.g. `Story > RCTView > RCTText "Save"`. */
+  target: string[];
+  html: string;
+  failureSummary: string;
+  rect: PixelRect;
+}
+
+export interface NativeA11yRule {
+  id: string;
+  impact: 'critical' | 'serious' | 'moderate' | 'minor';
+  help: string;
+  helpUrl: string;
+  nodes: NativeA11yNode[];
+}
+
+/** The shape capture saves for a web story (A11yResults in ../lib.ts). */
+export interface NativeA11yResults {
+  violations: NativeA11yRule[];
+  /** "Needs review": what the checks could not decide. */
+  incomplete: NativeA11yRule[];
 }
