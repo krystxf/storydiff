@@ -64,6 +64,11 @@ describe('patterns', () => {
     ['*.ts', ['a.ts', 'a/b.ts', 'a.ts/b'], ['a.tsx', 'ats']],
     ['src/*.ts', ['src/a.ts'], ['src/b/a.ts', 'x/src/a.ts']],
     ['a?c', ['abc', 'x/abc/d'], ['ac', 'a/c', 'abbc']],
+    ['?.md', ['a.md'], ['é.md', '.md']],
+    ['??.md', ['é.md', 'ab.md'], ['a.md']],
+    ['é*', ['é', 'x/éa/b'], ['e']],
+    ['*a*b*', ['ab', 'xaxbx', 'aab/c'], ['ba', 'a/b']],
+    ['a/**/b/**/c', ['a/b/c', 'a/x/b/b/y/c/d'], ['a/c/b']],
     ['/build/logs/', ['build/logs/a', 'build/logs/a/b'], ['build/logs', 'x/build/logs/a']],
     ['apps/', ['apps/a', 'x/apps/a/b'], ['apps', 'myapps/a']],
     ['apps', ['apps', 'x/apps/a'], ['apps2']],
@@ -122,4 +127,22 @@ it('reads CRLF line ends, tabs and indented lines', () => {
 it('nobody owns a file that no pattern matches', () => {
   assert.equal(ownersIn('', 'a'), '');
   assert.equal(ownersIn('b @me', 'a'), '');
+});
+
+describe('stays fast', () => {
+  // Each took seconds to hours as a regular expression; now all are below a few milliseconds.
+  const table: [pattern: string, path: string][] = [
+    [`${'**/a/'.repeat(12)}b`, `${'a/'.repeat(2000)}c`],
+    ['**/src/**/test/**/*.snap', `${'src/test/'.repeat(1000)}a.ts`],
+    [`${'*a'.repeat(12)}*b`, 'a'.repeat(4000)],
+    [`**/${'*a'.repeat(12)}*b`, `${'a'.repeat(200)}/`.repeat(20) + 'c'],
+  ];
+  for (const [pattern, path] of table) {
+    it(pattern, () => {
+      const start = performance.now();
+      assert.equal(ownersIn(`${pattern} @me`, path), '');
+      const took = performance.now() - start;
+      assert.ok(took < 1000, `${took} ms`);
+    });
+  }
 });
