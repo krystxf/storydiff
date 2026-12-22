@@ -33,9 +33,9 @@ runs (`action.yml` at the repository root runs `src/*.ts` directly with Node).
 |---|---|
 | `src/` | The CLI (`cli.ts`), the scripts it shares with the action (capture, diff, the HTML report, the PR comment and status) and the report viewer (`src/report/`). |
 | `test/` | End-to-end tests on a fixture Storybook; `test/react` is a real React Storybook. |
-| `dev/report-server.ts` | A live preview of the report viewer: `npm run report:dev` from the repository root. |
+| `dev/report-server.ts` | A live preview of the report viewer: `pnpm report:dev` from the repository root. |
 
-`npm run build` compiles `src/` to `dist/` and puts the shared design files of `packages/ui` in
+`pnpm run build` compiles `src/` to `dist/` and puts the shared design files of `packages/ui` in
 `dist/ui/` (the CSS copied, `shapes.ts` compiled to `shapes.js`), so the published package is
 self-contained. See
 [Development](https://github.com/krystxf/storydiff#development) in the root README.

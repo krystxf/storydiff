@@ -18,8 +18,8 @@ checkout, Node's own type stripper (`module.stripTypeScriptTypes`, Node 22.18 or
 types when the report is made, then `ui.ts` drops the `export` keywords. So `shapes.ts` must stay
 erasable (no enums, namespaces or parameter properties; `tsconfig.json` sets `erasableSyntaxOnly`)
 and made of `export const`/`export function` declarations whose top-level names are all exported.
-For the npm package, `npm run build` (in `packages/cli`) copies the CSS to `packages/cli/dist/ui/`
+For the npm package, `pnpm run build` (in `packages/cli`) copies the CSS to `packages/cli/dist/ui/`
 and compiles `shapes.ts` there to `shapes.js` with `tsc`, so the published CLI (Node 20) never
-strips types. `npm run typecheck` checks `shapes.ts`.
+strips types. `pnpm run typecheck` checks `shapes.ts`.
 
 Not here yet: the shared component classes (buttons, segmented control, menu, dialog).

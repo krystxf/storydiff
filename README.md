@@ -376,24 +376,25 @@ It is informational only: accessibility never changes the check's result. Automa
 
 ## Development
 
-The repository is an npm workspace run with [Turborepo](https://turborepo.com):
+The repository is a [pnpm](https://pnpm.io) workspace run with [Turborepo](https://turborepo.com).
+pnpm 10 or later switches by itself to the version that `packageManager` in `package.json` pins:
 
 | Path | What |
 |---|---|
 | `/` (`action.yml`) | The web action. It runs the scripts of `packages/cli` from the checkout and installs only that package's dependencies. |
 | `ios/`, `android/`, `react-native/` | The other actions: `action.yml`, the native libraries, and each platform's own `device.ts`, `capture.ts` and `capture-pr.sh` in `scripts/` (whose `package.json` only marks them as ES modules). |
-| `packages/native-core` | The scripts the three native actions share: diff, the PR comment and status, image uploads, the head/base checkout and capture helpers. The actions install it from its own small lockfile at run time, so it is not a workspace member: `npm ci --prefix packages/native-core && npm test --prefix packages/native-core`. |
+| `packages/native-core` | The scripts the three native actions share: diff, the PR comment and status, image uploads, the head/base checkout and capture helpers. The actions install only its two runtime packages at run time: `pnpm --filter @storydiff/native-core test`. |
 | `apps/github-pages` | The website (Astro, Tailwind CSS), published to GitHub Pages. |
 | `packages/cli` | The `storydiff-cli` npm package and the web action's scripts (`src/`), its end-to-end tests (`test/`; `test/react` is a real React Storybook used as a fixture) and the report's live preview (`dev/`). |
 | `packages/ui` | The design shared by the report and the website: color tokens, film grain, shapes (plain CSS and TypeScript). |
 
 ```sh
-npm ci && npx playwright install chromium
-npm run check       # type check, test and build everything, cached by Turborepo
-npm test            # end-to-end: a fixture Storybook through capture, diff, the reports and the CLI
-(cd packages/cli/test/react && npm ci) && npm run test:react   # the same scripts on a real React Storybook
-npm run report:dev  # the report viewer with live reload, on the sample report (npm run demo -w @storydiff/github-pages)
-npm run site:dev    # the website at http://localhost:4321/storydiff/
+pnpm install && (cd packages/cli && pnpm exec playwright install chromium)
+pnpm check          # type check, test and build everything, cached by Turborepo
+pnpm test           # end-to-end: a fixture Storybook through capture, diff, the reports and the CLI
+pnpm test:react     # the same scripts on a real React Storybook (packages/cli/test/react)
+pnpm report:dev     # the report viewer with live reload, on the sample report (pnpm --filter @storydiff/github-pages run demo)
+pnpm site:dev       # the website at http://localhost:4321/storydiff/
 ```
 
 The report page is plain HTML, CSS and JavaScript in [`packages/cli/src/report/`](packages/cli/src/report),
@@ -406,7 +407,7 @@ On pull requests, the `Action self-test` workflow also runs the web action itsel
 on that React Storybook and checks the comment, the status and the uploads it produced. It
 needs a `STORYDIFF_ATTACHMENT_TOKEN` secret in this repository and is skipped without one.
 
-The website's home page embeds a sample report. `npm run site:build` makes it by running the
+The website's home page embeds a sample report. `pnpm site:build` makes it by running the
 real scripts on `packages/cli/test/react`, so it needs Chromium too.
 
 ## Demo

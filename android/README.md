@@ -221,7 +221,7 @@ To try an unreleased change to the libraries in an app, build it against a check
 - **Emulator:** the capture uses software rendering (`-gpu swiftshader_indirect`), so the same commit always renders the same pixels. Screenshots don't include the status or navigation bar.
 - **Variant:** `run-as` only works for debuggable builds; the default `debug` variant is.
 - **Failures:** a build error, a failing test, a missing `manifest.json` or a story that fails to render fails the capture job. Then the `storydiff-android-logs-<pr>-<sha>-android` artifact holds `gradle.log`, `instrument.log` and `logcat.txt`, for head and base.
-- **Running a capture locally:** with an emulator running (and `ANDROID_SERIAL` set if several devices are connected), run `npm ci --prefix packages/native-core` in a clone of this repository, then, from `android/`:
+- **Running a capture locally:** with an emulator running (and `ANDROID_SERIAL` set if several devices are connected), run `pnpm install --filter @storydiff/native-core` in a clone of this repository, then, from `android/`:
 
   ```sh
   node scripts/capture.ts --out /tmp/storydiff --app-dir path/to/app --module app --test com.example.StorydiffTest
