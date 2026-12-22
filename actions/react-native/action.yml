@@ -212,18 +212,20 @@ runs:
         path: |
           .storydiff-rn/captures/${{ inputs.platform }}/*/metro.log
           .storydiff-rn/captures/${{ inputs.platform }}/*/failure.png
+          .storydiff-rn/captures/${{ inputs.platform }}/*/stuck-screen.png
           .storydiff-rn/captures/${{ inputs.platform }}/*/crash-*
         if-no-files-found: ignore
         overwrite: true
 
-    # Without this, a failed or cancelled run would leave the status pending forever.
+    # Without this, a failed or cancelled run would leave the status pending forever. A capture that
+    # stopped because the app did not render the stories (it left stuck-screen.png) says so.
     - name: Mark check as failed
       if: (failure() || cancelled()) && inputs.mode == 'capture' && github.event_name == 'pull_request'
       shell: bash
       env:
         STATUS_TOKEN: ${{ inputs.github-token }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      run: node "${{ steps.action.outputs.core }}/status.ts" error "${{ steps.action.outputs.label }} screenshots did not finish. Open the run for details."
+      run: node "${{ steps.action.outputs.core }}/status.ts" capture-failed "${{ steps.action.outputs.label }}" ".storydiff-rn/captures/${{ inputs.platform }}"
 
     # ---- report: diff every platform against its own base, comment, status ----
     # A self-hosted runner keeps the workspace between runs; never mix in an earlier run's captures.

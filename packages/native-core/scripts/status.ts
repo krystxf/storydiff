@@ -2,12 +2,16 @@
 // `storydiff-rn`) while the job runs. evaluate.ts replaces it with the final success/failure status.
 //
 // CLI:  node status.ts <pending|error> "<description>"
+//       node status.ts capture-failed "<platform label>" <captures dir>   (see captureFailure)
 // Env:  STORYDIFF_FLAVOR                            (ios, android or react-native; required)
 //       STATUS_TOKEN, GITHUB_REPOSITORY, HEAD_SHA   (silently skipped when missing)
 //       GITHUB_SERVER_URL, GITHUB_RUN_ID            (link the status to the running job)
 // No dependencies, so it can run before the action's npm install.
+import fs from 'node:fs';
+import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { currentFlavor } from './platforms.ts';
+import { STUCK_SCREEN_FILE } from './same-screen.ts';
 
 export async function setProgress(state: 'pending' | 'error', description: string): Promise<void> {
   const token = process.env.STATUS_TOKEN;
@@ -42,8 +46,34 @@ export async function setProgress(state: 'pending' | 'error', description: strin
   }
 }
 
+/**
+ * The error status of a capture job that did not finish, and the error to show in the run. A
+ * capture that stopped because the app did not render the stories (React Native's capture.ts)
+ * left the screen it was stuck on in a pass folder (head or base) of `capturesDir`: then the
+ * status says so, and that this is no visual change.
+ */
+export function captureFailure(label: string, capturesDir: string): { description: string; error?: string } {
+  const passes = fs.existsSync(capturesDir) ? fs.readdirSync(capturesDir) : [];
+  const stuck = passes.map((pass) => path.join(capturesDir, pass, STUCK_SCREEN_FILE)).find((file) => fs.existsSync(file));
+  if (!stuck) return { description: `${label} screenshots did not finish. Open the run for details.` };
+  return {
+    description: `${label}: the app did not render the stories (the same screen for each). Not a visual change: re-run the job.`,
+    error:
+      `${label}: the app did not render the stories. The screen stayed the same from story to story (it is saved as ` +
+      `${path.basename(path.dirname(stuck))}/${STUCK_SCREEN_FILE} in the logs artifact). ` +
+      "This is not a visual change. Re-run the job; if it happens again, look for the app's error in metro.log.",
+  };
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [state, description] = process.argv.slice(2);
-  if (state !== 'pending' && state !== 'error') throw new Error('Usage: status.ts <pending|error> "<description>"');
-  await setProgress(state, description ?? '');
+  const [state, description, capturesDir] = process.argv.slice(2);
+  if (state === 'capture-failed') {
+    const failure = captureFailure(description ?? '', capturesDir ?? '');
+    if (failure.error) console.log(`::error::${failure.error}`);
+    await setProgress('error', failure.description);
+  } else if (state === 'pending' || state === 'error') {
+    await setProgress(state, description ?? '');
+  } else {
+    throw new Error('Usage: status.ts <pending|error> "<description>" | status.ts capture-failed "<label>" <captures dir>');
+  }
 }
