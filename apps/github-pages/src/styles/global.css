@@ -1,65 +1,16 @@
-/* The Storydiff website: Tailwind, themed by the shared design (packages/ui). Almost everything is
-   utility classes in the markup. What is here is what utilities say badly. */
+/* The Storydiff website: Tailwind, themed by the shared design (packages/ui/tailwind.css). The
+   pages are utility classes, the rendered READMEs included (src/lib/prose.ts). */
 @import "tailwindcss";
 @import "@storydiff/ui/tokens.css";
-@import "@storydiff/ui/grain.css";
+/* NOTE: in the base layer, so that a utility on <body> (bg-fixed) wins over its background. */
+@import "@storydiff/ui/grain.css" layer(base);
 @import "@storydiff/ui/wordmark.css";
 @import "@storydiff/ui/tailwind.css";
 
-:root { --grain-layer: 10; /* over the page, under the sample report iframe (z-index 11) */ }
-/* grain.css paints the page background; this keeps it still while the page scrolls. */
-body { background-attachment: fixed; }
-
-/* Preflight strips links, lists and headings to nothing; the pages want these back. */
 @layer base {
-  a { color: var(--primary); text-decoration-line: underline; text-underline-offset: 3px; }
-  :focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
-}
-
-@layer components {
-  /* A shape: a blob cut out with clip-path. A page sets --size, --shape (a --shape-* polygon,
-     set on <html>) and --tone; a utility cannot morph clip-path between them, so this is CSS. */
-  .shape { display: inline-block; flex: none; width: var(--size, 16px); height: var(--size, 16px); background: var(--tone, var(--primary)); clip-path: var(--shape, circle(50%)); }
-  /* A logo on a shape: the platform's own mark. */
-  .shape:has(svg) { display: inline-grid; place-items: center; }
-  .shape svg { width: 46%; height: 46%; }
-  @media (prefers-reduced-motion: no-preference) {
-    .shape { transition: clip-path var(--spring-time) var(--spring), rotate var(--spring-time) var(--spring), scale var(--spring-time) var(--spring); }
+  /* NOTE: a base rule, not classes, because the browser decides some of what takes focus: a code
+     block or a table that scrolls becomes focusable on its own, and gets the same ring. */
+  :focus-visible {
+    @apply outline-3 outline-offset-3 outline-primary;
   }
-
-  /* The numbered badge of a step: a counter in a shape of three, five or eight edges
-     (--badge-shape on the item; --badge-nudge centers the triangle's number). */
-  .step { counter-increment: step; }
-  .step::before {
-    content: counter(step); display: grid; place-items: center; width: 60px; height: 60px; margin-bottom: 20px;
-    background: var(--tertiary-container); color: var(--on-tertiary-container);
-    clip-path: var(--badge-shape); padding-top: var(--badge-nudge, 0); font-size: 18px; font-weight: 700;
-  }
-
-  /* The README of a docs page, rendered to HTML at build time: no classes to hang utilities on. */
-  /* The browser's own margins around lists, code blocks and quotes, which preflight zeroes. */
-  .prose :where(ul, ol, pre, blockquote) { margin-block: 1em; }
-  .prose > * { max-width: 76ch; }
-  .prose > * + * { margin-top: 1em; }
-  .prose > :first-child { margin-top: 0; }
-  .prose h2 { margin-top: 2em; font-size: 28px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; }
-  .prose h3 { margin-top: 1.6em; font-size: 20px; font-weight: 700; }
-  .prose ul, .prose ol { padding-left: 1.3em; }
-  .prose ul { list-style: disc; }
-  .prose ol { list-style: decimal; }
-  .prose li + li { margin-top: 0.35em; }
-  .prose code { padding: 2px 6px; border-radius: 6px; background: var(--surface-high); font-size: 0.86em; }
-  .prose pre { max-width: 100%; padding: 20px; border-radius: 20px; overflow-x: auto; font-size: 14px; line-height: 1.6; }
-  .prose pre code { padding: 0; background: none; font-size: inherit; }
-  .prose blockquote { padding: 16px 20px; border-radius: 20px; background: var(--tertiary-container); color: var(--on-tertiary-container); }
-  .prose blockquote > * + * { margin-top: 0.7em; }
-  .prose blockquote code { background: color-mix(in oklch, var(--tertiary-container) 70%, var(--surface)); }
-  .prose table { display: block; max-width: 100%; overflow-x: auto; border-collapse: separate; border-spacing: 0; font-size: 15.5px; }
-  .prose th, .prose td { padding: 10px 16px; text-align: left; vertical-align: top; }
-  .prose th { background: var(--surface-high); font-weight: 600; white-space: nowrap; }
-  .prose th:first-child { border-radius: 14px 0 0 14px; }
-  .prose th:last-child { border-radius: 0 14px 14px 0; }
-  .prose td { border-bottom: 1px solid var(--outline-variant); }
-  .prose kbd { padding: 2px 7px; border-radius: 6px; background: var(--surface-highest); font-size: 0.82em; font-weight: 500; }
-  .prose img { border-radius: 12px; }
 }
