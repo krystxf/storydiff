@@ -5,13 +5,13 @@
 // Writes <out>/<storyId>__<theme>.png and <out>/manifest.json.
 import fs from 'node:fs';
 import path from 'node:path';
-import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { chromium } from 'playwright';
 import { AxeBuilder } from '@axe-core/playwright';
 import {
   listStories,
   ensureDir,
+  serveStatic,
   safe,
   parseArgs,
   themesProblem,
@@ -20,56 +20,6 @@ import {
   type A11yRule,
   type A11yResults,
 } from './lib.ts';
-
-const MIME: Record<string, string> = {
-  '.html': 'text/html',
-  '.js': 'text/javascript',
-  '.mjs': 'text/javascript',
-  '.css': 'text/css',
-  '.json': 'application/json',
-  '.map': 'application/json',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif',
-  '.svg': 'image/svg+xml',
-  '.ico': 'image/x-icon',
-  '.webp': 'image/webp',
-  '.woff2': 'font/woff2',
-  '.woff': 'font/woff',
-  '.ttf': 'font/ttf',
-  '.otf': 'font/otf',
-  '.txt': 'text/plain',
-};
-
-function serve(root: string): Promise<http.Server> {
-  const resolvedRoot = path.resolve(root);
-  return new Promise((resolve) => {
-    const server = http.createServer((req, res) => {
-      try {
-        let p = decodeURIComponent((req.url ?? '/').split('?')[0]);
-        if (p === '/' || p === '') p = '/index.html';
-        const file = path.join(resolvedRoot, p);
-        if (!file.startsWith(resolvedRoot)) {
-          res.writeHead(403);
-          res.end();
-          return;
-        }
-        if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
-          res.writeHead(404);
-          res.end('not found');
-          return;
-        }
-        res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream' });
-        fs.createReadStream(file).pipe(res);
-      } catch (e) {
-        res.writeHead(500);
-        res.end(String(e));
-      }
-    });
-    server.listen(0, '127.0.0.1', () => resolve(server));
-  });
-}
 
 // A snapshot above this size is skipped: the report embeds every snapshot.
 const MAX_SNAPSHOT_BYTES = 3 * 1024 * 1024;
@@ -295,7 +245,7 @@ if (themeProblem) {
 
 ensureDir(outDir);
 const stories = listStories(staticDir);
-const server = await serve(staticDir);
+const server = await serveStatic(staticDir);
 const { port } = server.address() as AddressInfo;
 const browser = await chromium.launch();
 
