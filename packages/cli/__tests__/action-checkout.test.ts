@@ -1,5 +1,5 @@
-// The "Screenshot & diff" step of action.yml: that it builds the head and the base commit each from
-// a clean checkout, and leaves the workspace on the head however it ends. Runs the step's own shell
+// The "Screenshot & diff" step of action.yml: that it builds the head and the base commit with the
+// same local changes, and leaves the workspace on the head however it ends. Runs the step's own shell
 // script in a throwaway repository, with stand-ins for capture.ts and diff.ts that note what they saw.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -18,7 +18,7 @@ function stepScript(name: string): string {
   return step.slice(step.indexOf('      run: |\n') + '      run: |\n'.length).replace(/^ {8}/gm, '');
 }
 
-/** A repository with a base and a head commit that differ in story.txt and generated.txt. */
+/** A repository with a base and a head commit that differ in all files but config.txt. */
 function workspace(name: string) {
   const dir = path.join(tmp, name);
   const app = path.join(dir, 'app');
@@ -42,6 +42,7 @@ fs.appendFileSync(${JSON.stringify(path.join(dir, 'calls'))}, \`${script} \${out
   const write = (file: string, text: string): void => fs.writeFileSync(path.join(app, file), text);
   git('init', '-q', '-b', 'main');
   write('.gitignore', 'static.txt\n');
+  write('config.txt', 'committed\n');
   for (const side of ['base', 'head']) {
     write('story.txt', `${side}\n`);
     write('generated.txt', `committed on ${side}\n`);
@@ -66,6 +67,7 @@ fs.appendFileSync(${JSON.stringify(path.join(dir, 'calls'))}, \`${script} \${out
     });
   return {
     app,
+    write,
     calls: (): string[] => fs.readFileSync(path.join(dir, 'calls'), 'utf8').trim().split('\n'),
     /** The commit the workspace is on, and its changed files. */
     state: () => ({ commit: line('log', '-1', '--format=%s'), changed: line('status', '--porcelain') }),
@@ -96,6 +98,31 @@ describe('the Screenshot & diff step of action.yml', { concurrency: true }, () =
       'diff .storydiff/out on head: base',
     ]);
     assert.deepEqual(ws.state(), { commit: 'head', changed: '' });
+    assert.match(r.output, /^::warning .*dropped local changes::.* generated\.txt/m);
+  });
+
+  it('builds both commits with what an earlier step changed in a tracked file', async () => {
+    const ws = workspace('patched');
+    ws.write('config.txt', 'patched\n');
+    const r = await ws.run('echo "$(cat story.txt) $(cat config.txt)" > static.txt');
+    assert.equal(r.status, 0, r.output);
+    assert.deepEqual(ws.calls(), [
+      'capture .storydiff/head on head: head patched',
+      'capture .storydiff/base on base: base patched',
+      'diff .storydiff/out on head: base patched',
+    ]);
+    assert.deepEqual(ws.state(), { commit: 'head', changed: 'M config.txt' });
+    assert.doesNotMatch(r.output, /::warning/);
+  });
+
+  it('says so when it has to drop what an earlier step changed', async () => {
+    const ws = workspace('dropped');
+    ws.write('config.txt', 'patched\n');
+    ws.write('generated.txt', 'patched\n');
+    const r = await ws.run(BUILD);
+    assert.equal(r.status, 0, r.output);
+    assert.deepEqual(ws.state(), { commit: 'head', changed: '' });
+    assert.match(r.output, /^::warning .*dropped local changes::.* config\.txt generated\.txt/m);
   });
 
   it('goes back to the head when the build of the base fails', async () => {

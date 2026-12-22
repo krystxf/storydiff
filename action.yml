@@ -92,14 +92,25 @@ runs:
         rm -rf "$SCRIPTS" && mkdir -p "$SCRIPTS"
         cp -R "$ACTION_PATH/packages/cli/src" "$ACTION_PATH/packages/cli/package.json" "$SCRIPTS/"
         ln -s "$ACTION_PATH/packages/cli/node_modules" "$SCRIPTS/node_modules"
-        # --force also drops what the head's build changed in tracked files. The trap brings the head
-        # back when the base fails or the run is cancelled, for the steps that come after.
+        # A plain checkout carries local changes to tracked files over, so what an earlier step patched
+        # is in both builds. Git refuses it when a changed file differs between the two commits; then
+        # --force drops every local change, and the warning says so.
+        checkout() {
+          git checkout -q --detach "$1" && return
+          local files
+          files="$(git diff --name-only HEAD | tr '\n' ' ')"
+          git checkout -q --force --detach "$1"
+          echo "::warning title=Storydiff dropped local changes::Git could not keep them when it checked out $1. From here on the job runs without the changes to: $files"
+        }
+        # The trap brings the head back when the base fails or the run is cancelled, for the steps
+        # that come after.
         ORIG="$(git rev-parse HEAD)"
-        trap 'git checkout -q --force --detach "$ORIG"' EXIT
-        git checkout -q --force --detach "$BASE_SHA"
+        trap 'checkout "$ORIG"' EXIT
+        checkout "$BASE_SHA"
         eval "$BUILD_COMMAND"
         node "$SCRIPTS/src/capture.ts" --static "$STATIC_DIR" --out .storydiff/base --themes "$THEMES"
-        git checkout -q --force --detach "$ORIG"
+        checkout "$ORIG"
+        trap - EXIT
         node "$ACTION_PATH/packages/cli/src/diff.ts" --base .storydiff/base --head .storydiff/head --out .storydiff/out
 
     # A standalone report that opens in the browser. Optional: a failure here never blocks the check.
