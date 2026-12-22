@@ -6,7 +6,7 @@ import path from 'node:path';
 import { before, describe, it } from 'node:test';
 
 import { checkFolder, makeRunFolder, removeFolder, replaceFolder, resetFolder } from '../src/work-folder.ts';
-import { HEAD, fixtureRepo, root, script, tempDir } from './helpers.ts';
+import { HEAD, fixtureRepo, gitIn, root, script, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-work-folder-');
 /** A folder with these files in it (each with its own name as the content). */
@@ -141,19 +141,38 @@ describe('the folder of one run', () => {
   });
 });
 
-describe('two runs at once in one repository', () => {
-  it('both give the right result, and leave one cache and one report', async () => {
+describe('runs at once in one repository', () => {
+  /** The runs start one after the other, so that one builds while the other takes its screenshots. */
+  const STAGGER = [0, 1500, 3000];
+
+  it('all give the right result, and leave one cache and one report', async () => {
     const repo = path.join(tmp, 'two');
     fixtureRepo(repo, repo);
+    // Like a real build: it empties its folder first, and takes a while.
+    fs.writeFileSync(
+      path.join(repo, 'slow.ts'),
+      `import fs from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
+fs.rmSync('storybook-static', { recursive: true, force: true });
+await sleep(1500);
+await import('./build.ts');
+`,
+    );
+    gitIn(repo)('add', 'slow.ts');
+    gitIn(repo)('commit', '-q', '-m', 'a slow build');
     fs.writeFileSync(path.join(repo, 'stories.json'), JSON.stringify(HEAD));
-    const args = ['HEAD', '--build-command', 'node build.ts', '--no-open', '--no-a11y'];
-    const runs = [1, 2].map(
-      () =>
+    const args = ['HEAD', '--build-command', 'node slow.ts', '--no-open'];
+    const runs = STAGGER.map(
+      (wait, n) =>
         new Promise<string>((resolve) => {
-          const child = spawn(process.execPath, [path.join(root, 'src', 'cli.ts'), ...args], { cwd: repo });
-          let output = '';
-          for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk: Buffer) => (output += chunk.toString()));
-          child.on('close', (code) => resolve(`exit ${code}\n${output}`));
+          setTimeout(() => {
+            const child = spawn(process.execPath, [path.join(root, 'src', 'cli.ts'), ...args, ...(n === 1 ? ['--no-a11y'] : [])], {
+              cwd: repo,
+            });
+            let output = '';
+            for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk: Buffer) => (output += chunk.toString()));
+            child.on('close', (code) => resolve(`exit ${code}\n${output}`));
+          }, wait);
         }),
     );
     for (const output of await Promise.all(runs)) {

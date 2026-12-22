@@ -16,6 +16,7 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 
 import { cacheDamage } from './base-cache.ts';
+import { lockBuild } from './build-lock.ts';
 import { changedLockfiles, dependencyWarning, installedDependencies } from './dependencies.ts';
 import { setAsideEarlierBuild } from './earlier-build.ts';
 import { git, runGit, type RunGit } from './git.ts';
@@ -415,6 +416,7 @@ let runDir = '';
 ownFolder(() => {
   runDir = makeRunFolder(work);
 });
+const headBuild = path.join(runDir, 'storybook');
 const headDir = platform === 'web' ? path.join(runDir, 'head') : lastHead;
 if (detected.note) console.log(`\n${detected.note}`);
 const baseInstall = opt('base-install', '') || null;
@@ -498,6 +500,12 @@ function webCacheKey(): { key: string; inputs: Record<string, unknown> } {
   return { key: crypto.createHash('sha256').update(JSON.stringify(inputs)).digest('hex').slice(0, 16), inputs };
 }
 
+/** Copy a folder into this run's own, where no other run changes it. (Where the disk can, the copies share their blocks.) */
+function copyFolder(from: string, to: string, isWanted?: (file: string) => boolean): void {
+  // A link to the folder is not copied as a link.
+  fs.cpSync(fs.realpathSync(from), to, { recursive: true, verbatimSymlinks: true, mode: fs.constants.COPYFILE_FICLONE, filter: isWanted });
+}
+
 let isDamageSaid = false;
 /** Whether the cached screenshots in `dir` are whole; says once what is wrong when they are not (they are taken again). */
 function isUsable(dir: string): boolean {
@@ -511,36 +519,48 @@ function isUsable(dir: string): boolean {
 let stopHandling: () => void;
 if (platform === 'web') {
   stopHandling = onStopSignals(stopOnSignal);
-  baseDir = path.join(work, 'cache', `${shortBase}-${safe(themes)}`);
+  baseDir = path.join(runDir, 'base');
+  const cacheDir = path.join(work, 'cache', `${shortBase}-${safe(themes)}`);
   const cacheKey = webCacheKey();
-  const cacheFile = path.join(baseDir, 'cache.json');
 
   // ---- head: the working tree as it is, uncommitted changes included ----
   step(`Building Storybook for your working tree: ${buildCommand}`);
+  // Every run in this folder builds to the same place: one at a time, and each takes a copy of its own.
+  const unlock = await lockBuild(path.resolve(staticDir), (pid) =>
+    console.log(`Another storydiff run (pid ${pid}) is building it here: waiting for that.`),
+  );
   await buildStorybook(path.resolve(staticDir), () => runChild(buildCommand, [], { shell: true }), 'The Storybook build failed.');
   requireStories(path.resolve(staticDir));
+  copyFolder(path.resolve(staticDir), headBuild);
+  unlock();
   await ensureBrowser();
   step('Taking screenshots of your working tree');
-  await capture(path.resolve(staticDir), headDir);
+  await capture(headBuild, headDir);
 
   // ---- base ----
-  /** Whether `cache/` has these screenshots, by a run with the same inputs. --review serves the base build too, so it needs that. */
-  const isCached = (): boolean => {
+  const storybook = path.join(baseDir, 'storybook'); // the base build, which --review serves too
+  /**
+   * Take the screenshots that `cache/` has from a run with the same inputs; false when there are none.
+   * A copy: a run with other options can replace them at any time.
+   */
+  const takeCached = (): boolean => {
+    const isOurs = (dir: string): boolean => readJson<{ key?: string }>(path.join(dir, 'cache.json')).key === cacheKey.key;
     try {
-      if (readJson<{ key?: string }>(cacheFile).key !== cacheKey.key) return false;
+      if (!isOurs(cacheDir) || (args.review && !fs.existsSync(path.join(cacheDir, 'storybook')))) return false;
+      resetFolder(baseDir);
+      const cachedBuild = path.join(fs.realpathSync(cacheDir), 'storybook');
+      copyFolder(cacheDir, baseDir, (file) => Boolean(args.review) || file !== cachedBuild);
+      return isOurs(baseDir) && isUsable(baseDir);
     } catch {
-      return false; // none, or from before cache.json
+      return false; // none, one from before cache.json, or replaced while it was copied
     }
-    return isUsable(baseDir) && (!args.review || fs.existsSync(path.join(baseDir, 'storybook')));
   };
   if (missing) {
-    baseDir = path.join(runDir, 'base');
     resetFolder(baseDir);
     fs.writeFileSync(path.join(baseDir, 'manifest.json'), '[]\n');
-  } else if (!args['no-cache'] && isCached()) {
+  } else if (!args['no-cache'] && takeCached()) {
     step(`Reusing the cached screenshots of ${shortBase} (--no-cache rebuilds them)`);
   } else {
-    const made = path.join(runDir, 'base');
     await withBaseTree(async (treeCwd) => {
       step(`Building Storybook for ${shortBase}`);
       await buildStorybook(
@@ -549,15 +569,17 @@ if (platform === 'web') {
         'The base Storybook build failed. If the base has different dependencies, or workspace packages that must be built first, pass --base-install "<install command>".',
       );
       step(`Taking screenshots of ${shortBase}`);
-      await capture(path.resolve(treeCwd, staticDir), made);
-      if (args.review) fs.cpSync(path.resolve(treeCwd, staticDir), path.join(made, 'storybook'), { recursive: true });
+      await capture(path.resolve(treeCwd, staticDir), baseDir);
+      if (args.review) copyFolder(path.resolve(treeCwd, staticDir), storybook);
     });
-    const isComplete = readJson<ManifestEntry[]>(path.join(made, 'manifest.json')).every((m) => m.file);
+    const isComplete = readJson<ManifestEntry[]>(path.join(baseDir, 'manifest.json')).every((m) => m.file);
     if (!isComplete) console.warn(`Some screenshots of ${shortBase} could not be taken: they are not kept for the next run.`);
-    if (isComplete && (args['no-cache'] || !isCached())) {
-      fs.writeFileSync(path.join(made, 'cache.json'), `${JSON.stringify(cacheKey, null, 2)}\n`);
-      ownFolder(() => replaceFolder(made, baseDir));
-    } else baseDir = made; // for this run only (another run that ended first has cached the same)
+    if (isComplete) {
+      fs.writeFileSync(path.join(baseDir, 'cache.json'), `${JSON.stringify(cacheKey, null, 2)}\n`);
+      const kept = path.join(runDir, 'cache');
+      copyFolder(baseDir, kept);
+      ownFolder(() => replaceFolder(kept, cacheDir));
+    }
   }
   if (!missing && !readJson<ManifestEntry[]>(path.join(baseDir, 'manifest.json')).length)
     warn(`${shortBase} has no stories: all of yours show as added.`);
@@ -694,7 +716,7 @@ const reviewToken = crypto.randomBytes(24).toString('hex');
 // With --review the built Storybooks are served, each at the root of a port of its own (as capture serves
 // them, so that absolute URLs such as /fonts/x.woff2 work), and stories can be used live in the report.
 const baseBuild = path.join(baseDir, 'storybook');
-const liveHead = args.review && platform === 'web' ? await startStatic(path.resolve(staticDir)).catch(() => null) : null;
+const liveHead = args.review && platform === 'web' ? await startStatic(headBuild).catch(() => null) : null;
 const liveBase = liveHead && fs.existsSync(baseBuild) ? await startStatic(baseBuild).catch(() => null) : null;
 const built = await script(
   'html-report',
