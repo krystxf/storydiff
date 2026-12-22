@@ -1,6 +1,7 @@
 ---
 import '../styles/global.css';
 import NavLink from '../components/NavLink.astro';
+import Shape from '../components/Shape.astro';
 import SiteFooter from '../components/SiteFooter.astro';
 import { docs } from '../lib/docs';
 import { shapeVariables } from '../lib/shapes';
@@ -58,7 +59,7 @@ const sitemap = new URL(`${BASE_PATH}/sitemap-index.xml`, Astro.site).href;
   <body class="px-4 text-body text-on-surface antialiased max-sm:text-body-narrow">
     <div class="mx-auto max-w-page">
       <header class="flex items-center gap-2 py-4 max-sm:flex-wrap">
-        <a class="group mr-auto inline-flex items-center gap-2.5 font-brand text-wordmark font-bold text-inherit no-underline" href={`${BASE_PATH}/`}><span class="inline-block size-6.5 flex-none bg-primary clip-cookie group-hover:rotate-90 group-hover:clip-clover motion-safe:transition-shape" aria-hidden="true"></span>storydiff</a>
+        <a class="group mr-auto inline-flex items-center gap-2.5 font-brand text-wordmark font-bold text-inherit no-underline" href={`${BASE_PATH}/`}><Shape shape="cookie" isMorphing class="inline-block size-6.5 flex-none bg-primary group-hover:rotate-90 group-hover:clip-clover" aria-hidden="true" />storydiff</a>
         <nav aria-label="Documentation" class="flex flex-wrap gap-0.75">
           {docs.map((d) => (
             <NavLink href={`${BASE_PATH}/docs/${d.slug}/`} aria-current={here.includes(`/docs/${d.slug}/`) ? 'page' : undefined}>{d.name}</NavLink>

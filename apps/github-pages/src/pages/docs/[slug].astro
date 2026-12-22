@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import Shape from '../../components/Shape.astro';
 import { docs, renderDoc, type Doc } from '../../lib/docs';
 import { cutoutIcons, platformIcons } from '../../lib/icons';
 import { BASE_PATH } from '../../lib/paths';
@@ -38,13 +39,13 @@ const schema = {
 
 <Base title={`${doc.title} | Storydiff`} description={doc.summary} type="article" schema={schema}>
   <header class="pt-8 pb-6">
-    <span class="mb-5 inline-grid size-18 flex-none place-items-center clip-cookie motion-safe:transition-shape *:size-[46%]" style={`background-color: #${icon.hex}`} aria-hidden="true">
+    <Shape shape="cookie" isMorphing class="mb-5 inline-grid size-18 flex-none place-items-center *:size-[46%]" style={`background-color: #${icon.hex}`} aria-hidden="true">
       {cutoutIcons.has(doc.slug) ? (
         <svg viewBox="0 0 24 24"><rect x="1.5" y="1.5" width="21" height="21" rx="4" fill="#fff" /><path d={icon.path} fill={`#${icon.hex}`} /></svg>
       ) : (
         <svg viewBox="0 0 24 24" fill="#fff"><path d={icon.path} /></svg>
       )}
-    </span>
+    </Shape>
     <h1 class="text-page-title font-bold">{doc.title}</h1>
     <p class="mt-3 max-w-[60ch] text-summary text-on-surface-variant">{doc.summary}</p>
     <a class="mt-3.5 inline-block text-note" href={source}>Edit this page on GitHub</a>
