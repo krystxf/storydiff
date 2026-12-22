@@ -125,7 +125,7 @@ describe('storydiff --review', () => {
     await page.waitForFunction(() => [...document.querySelectorAll('.pane')].every((p) => (p as HTMLElement).style.getPropertyValue('--story-bg') === 'rgb(32, 32, 32)'));
     assert.deepEqual([await bg(0), await bg(1)], ['rgb(32, 32, 32)', 'rgb(32, 32, 32)']);
     assert.deepEqual(await page.locator('iframe.layer-after.live').evaluate((f) => [(f as HTMLElement).style.width, (f as HTMLElement).style.height]), [`${PAGE_WIDTH / SCALE}px`, '32px']); // the root spans the page
-    assert.equal(await text('#zoom-value'), '100%');
+    assert.equal(await text('#zoom-value'), 'Fit', 'wider than its pane: it opens at Fit');
     await page.waitForSelector('.canvas:has(iframe.layer-after.live) canvas.layer-diff[data-ready]');
     assert.equal(await page.locator('iframe.snapshot-probe').count(), 0, 'the hidden copy is gone once read');
     await page.keyboard.press('3'); // swipe: the new version, and its highlight, from the divider on
@@ -135,6 +135,8 @@ describe('storydiff --review', () => {
     assert.equal(await page.locator('iframe.layer-after.live').evaluate((f) => (f as HTMLElement).style.opacity), '0.5');
     await page.keyboard.press('2'); // 1 up
     assert.equal(await page.locator('iframe.layer-before.live').evaluate((f) => getComputedStyle(f).visibility), 'hidden');
+    await page.keyboard.press('+');
+    assert.equal(await text('#zoom-value'), '100%');
     await page.keyboard.press('+');
     assert.equal(await text('#zoom-value'), '200%');
     await page.keyboard.press('1');

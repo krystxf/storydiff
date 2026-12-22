@@ -39,27 +39,32 @@ describe('HTML report viewer', () => {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       assert.equal(await page.locator('#stage iframe').first().evaluate((el) => getComputedStyle(el).pointerEvents), 'none');
 
-      const zoom = async (): Promise<number> => parseInt(await page.locator('#zoom-value').innerText(), 10);
+      // The zoom as a number (the label says "Fit" at the Fit stop).
+      const zoom = (): Promise<number> => page.locator('#stage .canvas').first().evaluate((el) => Number((el as HTMLElement).style.getPropertyValue('--zoom')));
       const cdp = await context.newCDPSession(page);
       const touch = (type: string, points: { x: number; y: number }[]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((p, id) => ({ ...p, id })) } as never);
       const cy = stage.y + stage.height / 2;
+      assert.equal(await page.locator('#zoom-value').innerText(), 'Fit'); // a 1280px story on a phone opens whole
       const before = await zoom();
-      await touch('touchStart', [{ x: 170, y: cy }, { x: 220, y: cy }]);
-      for (let n = 1; n <= 8; n++) await touch('touchMove', [{ x: 170 - n * 8, y: cy }, { x: 220 + n * 8, y: cy }]);
-      await touch('touchEnd', []);
+      for (let n = 0; n < 2; n++) {
+        await page.waitForTimeout(400); // not a double tap
+        await touch('touchStart', [{ x: 170, y: cy }, { x: 220, y: cy }]);
+        for (let k = 1; k <= 8; k++) await touch('touchMove', [{ x: 170 - k * 8, y: cy }, { x: 220 + k * 8, y: cy }]);
+        await touch('touchEnd', []);
+      }
       const pinched = await zoom();
-      assert.ok(pinched > before, `${before}% -> ${pinched}%`);
+      assert.ok(pinched > 1 && pinched > before, `${before} -> ${pinched}`);
 
-      // Double tap: fit again.
+      // Double tap: back to actual size.
       const tap = async (): Promise<void> => {
         await touch('touchStart', [{ x: 195, y: cy }]);
         await touch('touchEnd', []);
       };
+      await page.waitForTimeout(400);
       await tap();
       await tap();
-      await page.waitForFunction((z) => parseInt(document.querySelector('#zoom-value')!.textContent!, 10) !== z, pinched);
-      assert.notEqual(await zoom(), pinched);
-      assert.equal(await page.locator('#zoom-value').innerText(), '100%'); // a wide story opens at actual size and scrolls
+      await page.waitForFunction((z) => Number((document.querySelector('#stage .canvas') as HTMLElement).style.getPropertyValue('--zoom')) !== z, pinched);
+      assert.equal(await page.locator('#zoom-value').innerText(), '100%'); // and it scrolls
 
       // Pinch in: down to Fit, and no further.
       for (let n = 0; n < 2; n++) {
@@ -188,11 +193,13 @@ describe('HTML report viewer', () => {
     });
 
     it('zooms in, and back to actual size', async () => {
-      const fitted = await text('#zoom-value');
+      assert.equal(await text('#zoom-value'), 'Fit'); // the 1280px story is wider than its pane
       await page.keyboard.press('+');
-      assert.notEqual(await text('#zoom-value'), fitted);
+      assert.equal(await text('#zoom-value'), '100%');
+      await page.keyboard.press('+');
+      assert.equal(await text('#zoom-value'), '200%');
       await page.keyboard.press('0');
-      assert.equal(await text('#zoom-value'), fitted);
+      assert.equal(await text('#zoom-value'), '100%');
     });
 
     it('runs commands from the command menu', async () => {
@@ -416,24 +423,26 @@ describe('HTML report viewer', () => {
       await page.keyboard.press('1');
     });
 
-    it('offers Fit for a story wider than the pane, and no zoom below it', async () => {
+    it('opens a story wider than the pane at Fit, and offers no zoom below it', async () => {
       await page.goto(`file://${file}#button--primary__dark`);
       await page.reload();
       await page.waitForTimeout(600);
-      assert.equal(await text('#zoom-value'), '100%'); // 1280px in a pane of about 640: it scrolls
+      assert.equal(await text('#zoom-value'), 'Fit'); // 1280px in a pane of about 640: whole, not a cropped corner
+      assert.equal(await page.locator('#zoom-out').isDisabled(), true);
+      assert.equal(await page.locator('#stage.pannable').count(), 0);
+      const pane = (await page.locator('#stage .pane').first().boundingBox())!;
+      const fitted = (await page.locator('#stage .canvas').first().boundingBox())!;
+      assert.ok(fitted.width < pane.width && fitted.x >= pane.x, 'all of it in the pane');
+      await page.keyboard.press('-');
+      assert.equal(await text('#zoom-value'), 'Fit');
+      await page.keyboard.press('+');
+      assert.equal(await text('#zoom-value'), '100%'); // it scrolls
       assert.equal(await page.locator('#stage.pannable').count(), 1);
       const canvas = (await page.locator('#stage .canvas').first().boundingBox())!;
       assert.equal(Math.round(canvas.width), 1280);
       await page.keyboard.press('-');
       assert.equal(await text('#zoom-value'), 'Fit');
-      assert.equal(await page.locator('#zoom-out').isDisabled(), true);
-      assert.equal(await page.locator('#stage.pannable').count(), 0);
-      await page.keyboard.press('-');
-      assert.equal(await text('#zoom-value'), 'Fit');
-      await page.keyboard.press('+');
-      assert.equal(await text('#zoom-value'), '100%');
-      await page.keyboard.press('-');
-      await page.keyboard.press('0'); // back to actual size
+      await page.keyboard.press('0'); // actual size
       assert.equal(await text('#zoom-value'), '100%');
       // Ctrl-wheel stays within [Fit, 400%].
       const ctrlWheel = (dy: number) => page.locator('#stage').evaluate((el, d) => el.dispatchEvent(new WheelEvent('wheel', { deltaY: d, ctrlKey: true, bubbles: true, cancelable: true })), dy);
@@ -977,6 +986,8 @@ describe('HTML report viewer', () => {
         await open('#button--primary__dark');
         await page.waitForTimeout(500);
         const cursor = (): Promise<string> => page.locator('#stage').evaluate((el) => getComputedStyle(el).cursor);
+        assert.equal(await cursor(), 'auto'); // it opens at Fit: nothing to move
+        await page.keyboard.press('0');
         assert.equal(await page.locator('#stage.pannable').count(), 1); // 1280px in a narrow pane at 100%
         assert.equal(await cursor(), 'grab');
         const box = (await page.locator('#stage .pane').first().boundingBox())!;

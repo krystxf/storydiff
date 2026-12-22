@@ -693,8 +693,9 @@
     const item = current();
     if (item && item.status !== 'changed') state.mode = 'single';
     else if (state.mode === 'single') state.mode = '2up';
+    // A story opens at 100%, or at Fit when it is larger than its pane (see baseView).
     state.fit = true;
-    state.atFit = false;
+    state.atFit = true;
     // Moving to a story in a collapsed section opens the section, so the current row always shows.
     if (item && !fromList) {
       const parts = folders(item.title);
@@ -908,7 +909,7 @@
     if (!item || item.status !== 'changed') return;
     state.mode = mode;
     state.fit = true;
-    state.atFit = false;
+    state.atFit = true;
     renderDetail(false);
   }
 
@@ -1505,14 +1506,19 @@
 
   /** Show the story at actual size: centred along an axis where it fits the pane, from the top left where it does not. */
   function showActual() {
+    actualSize();
+    state.atFit = false; // asked for: it stays at 100% when the pane gets smaller
+  }
+  function actualSize() {
     state.zoom = 1;
     state.x = state.y = Infinity; // clampPosition(): centred where it fits, at its margin where it does not
     state.fit = true;
-    state.atFit = false;
     applyTransform();
   }
-  /** The view a story opens in, and the one the window's size changes keep. */
-  const baseView = () => (state.atFit && fitOffered() ? fit() : showActual());
+  /** The view a story opens in, and the one the window's size changes keep: Fit when the story is larger than
+   *  its pane at 100% (it would show a cropped corner), else 100%. `atFit` stays on at 100%, so that the story
+   *  goes to Fit when the pane gets too small for it. */
+  const baseView = () => (state.atFit && fitOffered() ? fit() : actualSize());
 
   /** The next zoom stop up or down from where the zoom is. */
   function zoomStep(dir) {
@@ -2169,7 +2175,7 @@
   $('next').addEventListener('click', () => step(1));
   $('zoom-in').addEventListener('click', () => zoomStep(1));
   $('zoom-out').addEventListener('click', () => zoomStep(-1));
-  $('zoom-value').addEventListener('click', showActual);
+  $('zoom-value').addEventListener('click', () => showActual());
   $('focus').addEventListener('click', toggleFocus);
   $('diff-toggle').addEventListener('click', () => setDiff(!state.diff));
   $('diff-focus').addEventListener('click', () => setFocusDiff(!state.focusDiff));
