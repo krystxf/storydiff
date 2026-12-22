@@ -87,6 +87,8 @@ describe('storydiff on an iOS simulator', { skip: skip ?? false }, () => {
         items: { a11y?: { violations: { nodes: { rect?: { x: number; y: number; width: number; height: number } }[] }[] } }[];
       };
       const rects = report.items.flatMap((i) => i.a11y?.violations.flatMap((v) => v.nodes.map((n) => n.rect)) ?? []);
+      // Without a violation the check below would pass on nothing: the app must have one to box.
+      assert.ok(rects.length > 0, 'no violation to check the boxes of: the app needs at least one accessibility issue');
       assert.ok(rects.every((rect) => rect && rect.width > 0 && rect.height > 0 && rect.x >= 0 && rect.y >= 0));
     } else {
       assert.deepEqual(json.accessibility?.checked, false);
