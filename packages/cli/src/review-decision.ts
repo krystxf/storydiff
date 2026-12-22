@@ -35,7 +35,10 @@ type ReviewInput<C extends ReviewComment> = {
   comments: C[];
   /** The text of the base branch's CODEOWNERS; undefined when there is none. */
   codeowners: string | undefined;
-  /** The logins with write access (canApprove), at least among the comments' authors. */
+  /**
+   * The logins with write access (canApprove), at least among loginsToCheck(). When the access of one
+   * cannot be looked up, stop: leaving them out says that they cannot write.
+   */
   writers: Iterable<string>;
 };
 
@@ -45,9 +48,11 @@ type ReviewInput<C extends ReviewComment> = {
  * - `no-owners`: nobody owns the file, so everyone with write access;
  * - `unresolved-owners`: only teams or email addresses own it, and the workflow's token cannot tell who
  *   they are, so everyone with write access as well;
+ * - `owners-cannot-write`: nobody, because none of the users named for its file has write access.
+ *   Nobody takes their place: that is for CODEOWNERS on the base branch to say;
  * - `unusable-path`: nobody, because the path of its file is not in the form ChangedStory asks for.
  */
-type Rule = 'owners' | 'no-owners' | 'unresolved-owners' | 'unusable-path';
+type Rule = 'owners' | 'no-owners' | 'unresolved-owners' | 'owners-cannot-write' | 'unusable-path';
 
 /** Why an author's word counts for a story (`owner`, `writer`) or does not (the others). */
 type Standing = 'owner' | 'writer' | 'not-owner' | 'no-write-access' | 'bot' | 'story-blocked';
@@ -87,9 +92,17 @@ const loginKey = (login: string): string => login.toLowerCase();
 /** Whether a path is in the one form CODEOWNERS patterns are matched against. */
 const isRepositoryPath = (path: string): boolean => !path.includes('\\') && !path.split('/').some((name) => ['', '.', '..'].includes(name));
 
-function ruleFor({ users, teams, emails }: Owners): Rule {
-  if (users.length) return 'owners';
+function ruleFor({ users, teams, emails }: Owners, canWrite: Set<string>): Rule {
+  if (users.length) return users.some((user) => canWrite.has(loginKey(user))) ? 'owners' : 'owners-cannot-write';
   return teams.length || emails.length ? 'unresolved-owners' : 'no-owners';
+}
+
+/** Whose write access decide() has to know: the authors of the review blocks and the owners of the stories. */
+export function loginsToCheck({ stories, comments, codeowners }: Omit<ReviewInput<ReviewComment>, 'writers'>): string[] {
+  const ownersOf = parseCodeowners(codeowners ?? '');
+  const authors = comments.filter(({ body }) => read(body).kind === 'block').map(({ login }) => login);
+  const owners = stories.filter(({ file }) => isRepositoryPath(file)).flatMap(({ file }) => ownersOf(file).users);
+  return [...new Map([...authors, ...owners].map((login) => [loginKey(login), login])).values()];
 }
 
 export function decide<C extends ReviewComment>({ stories, comments, codeowners, writers }: ReviewInput<C>): Decision<C> {
@@ -107,13 +120,13 @@ export function decide<C extends ReviewComment>({ stories, comments, codeowners,
   const decided = stories.map(({ key, look, file }): StoryDecision<C> => {
     const isUsable = isRepositoryPath(file);
     const owners = ownersOf(isUsable ? file : '');
-    const rule = isUsable ? ruleFor(owners) : 'unusable-path';
-    const isBlocked = rule === 'unusable-path';
+    const rule = isUsable ? ruleFor(owners, canWrite) : 'unusable-path';
+    const isBlocked = rule === 'unusable-path' || rule === 'owners-cannot-write';
     const ownerKeys = new Set(owners.users.map(loginKey));
     const standingOf = (login: string): Standing => {
       if (/\[bot\]$/i.test(login)) return 'bot';
-      if (isBlocked) return 'story-blocked';
-      if (rule === 'owners' && !ownerKeys.has(loginKey(login))) return 'not-owner';
+      if (rule === 'unusable-path') return 'story-blocked';
+      if (owners.users.length && !ownerKeys.has(loginKey(login))) return 'not-owner';
       if (!canWrite.has(loginKey(login))) return 'no-write-access';
       return rule === 'owners' ? 'owner' : 'writer';
     };
