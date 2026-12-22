@@ -162,8 +162,8 @@ The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on
 | `--static-dir <dir>`          | `storybook-static`    | Build output directory.                                                                                                                                                                      |
 | `--themes <list>`             | `light,dark`          | Themes to capture.                                                                                                                                                                           |
 | `--ignore-story-names <list>` | `All Variants`        | Story-name substrings to skip.                                                                                                                                                               |
-| `--min-diff-pixels <n>`       | `20`                  | Ignore diffs smaller than this.                                                                                                                                                              |
-| `--threshold <0-1>`           | `0.1`                 | Per-pixel color sensitivity.                                                                                                                                                                 |
+| `--min-diff-pixels <n>`       | `20`                  | Ignore diffs smaller than this: a whole number, 0 or more.                                                                                                                                   |
+| `--threshold <0-1>`           | `0.1`                 | Per-pixel color sensitivity, a number from 0 to 1. Like `--min-diff-pixels`, another value is an error before anything is built.                                                             |
 | `--out <dir>`                 | `.storydiff`          | Work and output directory.                                                                                                                                                                   |
 | `--base-install <cmd>`        | —                     | Install dependencies in the base checkout instead of reusing your `node_modules`.                                                                                                            |
 | `--no-a11y`                   |                       | Skip the accessibility checks: axe-core on the web, the `storydiffA11y` decorator's checks for React Native. See [Accessibility](#accessibility).                                            |
@@ -179,9 +179,18 @@ The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on
 | `--platform <name>`           | detected              | `web` or `react-native`. See [React Native stories](#react-native-stories).                                                                                                                  |
 
 The base is built in a temporary git worktree, so your files are never touched. It reuses your
-installed `node_modules` through symlinks; if the base commit needs different dependencies, pass
-`--base-install "pnpm install --frozen-lockfile"`. Base screenshots are cached per commit, so
-later runs only rebuild your working tree. Local screenshots can differ slightly from the ones
+installed `node_modules` through symlinks. In a workspace monorepo, the repository's own packages
+come from the base commit, not from your working tree. Pass `--base-install` when the base needs
+other dependencies, or when it uses a workspace package whose build output is not committed (a
+warning names it): `--base-install "pnpm install --frozen-lockfile && pnpm -r build"`.
+
+Base screenshots are kept in `.storydiff/cache`, so later runs only rebuild your working tree. They
+are used again as long as everything that decides them is the same: the commit, the folder you run
+in, `--build-command`, `--static-dir`, `--themes`, `--ignore-story-names`, `--no-a11y`,
+`--base-install`, and the versions of storydiff and Playwright. A base with a screenshot that could
+not be taken is not kept. `--no-cache` takes them again.
+
+Local screenshots can differ slightly from the ones
 CI takes on Linux (fonts, antialiasing), so compare local runs with local runs.
 
 ### React Native stories
@@ -346,6 +355,7 @@ Run `npx storydiff-cli --review --json` and wait for it (it blocks until a perso
   "totals": { "changed": 5, "added": 2, "removed": 2, "unchanged": 5 },
   "changes": [ { "key", "title", "name", "theme", "status", "diffPixels", "ratio",
                  "images": { "before", "after", "diff" } } ],   // absolute paths; changed, added, removed only
+  "errors": [ { "key", "title", "name", "theme", "side": "base" | "head" | "both", "error" } ],   // could not be captured
   "a11y": { "stories": n, "violations": n, "new": n,
             "issues": [ { "key", "title", "name", "theme", "rule", "impact", "help", "helpUrl", "isNew", "targets": [] } ] },
   "review": { "result": "approved" | "rejected" | "incomplete" | "not-run",
@@ -363,6 +373,11 @@ story id is the Storybook id (`ui-card--default`), and a capture's key is that i
 (`ui-card--default__dark`), which is how `changes` are listed. `review.approved`, `review.rejected`
 and `review.notReviewed` are the same decisions per capture, kept for tools written for 0.3.0.
 
+`errors` lists the captures that failed on a side, so nothing is known about those stories: they are
+in neither `totals` nor `changes`. With `--fail-on-changes` they make the exit code 1. `--review`
+does not ask about them, and they do not change `review.result`: look at `errors` also when it says
+`approved`.
+
 `a11y` is left out with `--no-a11y`. For React Native stories it is there when the app answered
 storydiff's probe (its rules are `native-*`, see
 [Accessibility of React Native stories](#accessibility-of-react-native-stories)); when nothing was
@@ -370,8 +385,8 @@ checked, `"accessibility": { "checked": false, "reason" }` says why, also with `
 everything is approved, `rejected` when a submitted review has rejections, and `incomplete` when it
 ended by a signal or timeout, or was submitted with stories not reviewed and none rejected. Exit
 codes: **0** all approved (or nothing to review); **1** rejected, incomplete, or `--fail-on-changes`
-with changes; other failures (a broken build, no git repository) exit 1 with a message on stderr and
-no JSON.
+with changes or `errors`; other failures (a broken build, no git repository) exit 1 with a message on
+stderr and no JSON.
 
 On exit 1, read `review.stories.rejected`, fix those stories and run again: approved stories stay
 approved, only the rest is asked about. Anything in `review.stories.notReviewed` means the review is
@@ -415,7 +430,7 @@ reasons are printed where the agent or you can read them. Skip a hook once with 
 
 ## Approving / revoking
 
-Comment on the PR (owner/member/collaborator only), one line per item. To approve every story of a component, give its title:
+Comment on the PR, one line per item. To approve every story of a component, give its title:
 
 ```text
 approve changes UI/Button
@@ -427,7 +442,32 @@ To approve one story, give its title and name, with `›` (or `>`) between them:
 approve changes UI/Button › Default
 ```
 
-Deleting (or editing out) an approval comment **revokes** it. Added/removed stories never block.
+> **On main, coming in v3.** The rules below are those of `main`. In `@v2`, repository owners,
+> organization members and collaborators can approve whatever their access is, an approval also
+> covers later changes of the story, and a line with a `# note` approves nothing.
+
+- **Who can approve:** people with write access to the repository (write, maintain or admin).
+  Comments of anyone else, and of bots, are ignored.
+- **What an approval covers:** the stories it names, in every theme, as the report shows them when the
+  comment is written. It keeps counting after a push that leaves their screenshots as they are. A
+  story that changes again needs a new approval, also when it changes back to how it looked before.
+- **Revoking:** delete the comment, or edit the line out. A comment counts from its last edit, so
+  editing one approves what the report shows at that time.
+- **Notes:** a `#` after two or more spaces, or a tab, starts a note. After a single space it belongs
+  to the title, as in `Pages/Issue #12`. Lines in a code block or a quote do not count.
+
+  ```text
+  approve changes UI/Button    # checked with design
+  ```
+
+- **The report must come from the same workflow file:** an approval comment is checked against the
+  report that a `pull_request` run of that file made for the pull request's latest commit. Keep both
+  triggers in one file. When there is no such report, run the workflow again.
+- **Pull requests from forks:** a fork's run uses the fork's own code and workflow, so its
+  screenshots show what its author chose to show. The comment warns about it: read the code before
+  you approve, and do not rely on the `storydiff` status alone.
+
+Added and removed stories never block.
 
 ## Accessibility
 
@@ -472,6 +512,7 @@ never mistaken for axe's:
 | ------------------------ | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `native-text-contrast`   | serious  | [WCAG 1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html): 4.5:1, or 3:1 for large text (24 pt, or 18.66 pt bold). Text and background colors are measured in the screenshot inside each text element's frame, and checked against the declared `color`. Text over a gradient or an image, or in more than one color, goes to "needs review" with the reason, never to a guess. |
 | `native-touchable-name`  | critical | [WCAG 4.1.2](https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html): a pressable element with no `accessibilityLabel` and no text inside. One with a native child that may name it (an SF Symbol) needs review instead.                                                                                                                                                                    |
+| `native-input-name`      | critical | [WCAG 4.1.2](https://www.w3.org/WAI/WCAG22/Understanding/name-role-value.html): a text input with no `accessibilityLabel` (on Android, `accessibilityLabelledBy` names it too). One with only a placeholder needs review: it is gone once something is typed.                                                                                                                                         |
 | `native-image-name`      | serious  | [WCAG 1.1.1](https://www.w3.org/WAI/WCAG22/Understanding/non-text-content.html): an image marked `accessible` (or role `image`) without a label. Decorative images, not marked, are left alone.                                                                                                                                                                                                       |
 | `native-target-size`     | serious  | [WCAG 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html): a touch area under 24 × 24 (`hitSlop` counts) that is too close to another target.                                                                                                                                                                                                                                |
 | `native-target-size-hig` | minor    | Apple's 44 × 44 pt ([HIG](https://developer.apple.com/design/human-interface-guidelines/accessibility#Mobile-considerations)) and Material's 48 × 48 dp.                                                                                                                                                                                                                                              |
@@ -493,7 +534,7 @@ WebSocket).
 | `build-command`        | `npx storybook build` | Builds Storybook into `static-dir` (run for head and base).                                                                        |
 | `static-dir`           | `storybook-static`    | Build output directory.                                                                                                            |
 | `themes`               | `light,dark`          | Comma-separated Storybook themes (`globals=theme:<name>`).                                                                         |
-| `min-diff-pixels`      | `20`                  | Ignore diffs smaller than this many pixels.                                                                                        |
+| `min-diff-pixels`      | `20`                  | Ignore diffs smaller than this many pixels (a whole number, 0 or more).                                                            |
 | `pixelmatch-threshold` | `0.1`                 | Per-pixel color sensitivity (0–1).                                                                                                 |
 | `ignore-story-names`   | `All Variants`        | Comma-separated, case-insensitive story-name substrings to skip.                                                                   |
 | `a11y`                 | `true`                | **On main, coming in v3.** Run accessibility checks on every story (see [Accessibility](#accessibility)). Set `false` to turn off. |
@@ -519,10 +560,16 @@ their addresses gain `actions/`. Change the `uses:` lines of your workflows:
 
 `@v2` keeps working on the old layout: the `v2` tags stay on the commits where the actions were
 at `ios/`, `android/` and `react-native/`, so existing workflows run as they did, without the
-changes of v3. Inputs, statuses, artifacts and approval comments carry over to v3, which adds:
+changes of v3. Inputs, statuses and artifacts carry over to v3, which adds:
 
 - the HTML report artifact of the web action, linked from its comment;
 - accessibility checks, with an `a11y` input, in the web and React Native actions.
+
+v3 is stricter about approvals (see [Approving / revoking](#approving--revoking)): they need write
+access and cover only the look they were written for. The comments are written the same way, but
+**approvals on pull requests that are open while you upgrade must be given again**: push to each of
+them (re-running an old run would use the old workflow file), then comment once the new report is
+there.
 
 The web action (`krystxf/storydiff`), the Swift package's URL and the JitPack coordinates do not
 change. To get v3 of the Swift package, allow 3.x in its dependency rule (Xcode's "Up to Next
@@ -559,6 +606,8 @@ with those addresses blocked, the report works the same with a fallback font.
 - Temporary upload comments are deleted only after the sticky report embeds their hosted image URLs.
 - Approval checks read an Actions report artifact for the exact PR head SHA. Reports follow the
   repository's artifact retention policy; after expiry, rerun storydiff before approving.
+- A screenshot covers the story and what it renders outside its root, such as a dialog, popover or
+  toast portalled to the body. **On main, coming in v3:** `@v2` leaves out what is outside the root.
 - Fork PR workflows normally lack the secrets and write permissions required to publish reports.
 
 ## Development
