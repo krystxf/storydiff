@@ -329,6 +329,30 @@ describe('HTML report viewer', () => {
       assert.match(await text('#story-title'), /UI \/ Switch › On/);
     });
 
+    it('repeats only the next story and the zoom while a key is held down', async () => {
+      await page.goto(`file://${file}`);
+      await page.reload();
+      /** A key held down: the browser repeats its keydown, and lets it go. */
+      const hold = async (key: string, times: number): Promise<void> => {
+        for (let n = 0; n < times; n++) {
+          await page.keyboard.down(key); // the second and later: repeat
+          await page.waitForTimeout(50);
+        }
+        await page.keyboard.up(key);
+      };
+      await hold('v', 2);
+      assert.equal(await text('#progress-text'), '1 of 9 viewed'); // marked once, not marked and taken back
+      await hold('/', 3);
+      assert.equal(await page.locator('#search').inputValue(), ''); // focused, and nothing typed
+      await page.keyboard.press('Escape');
+      await hold('j', 3);
+      assert.equal(await text('#position'), '4 of 7');
+      await hold('+', 3);
+      assert.equal(await text('#zoom-value'), '400%'); // Fit, 100%, 200%, 400%
+      await page.keyboard.press('0');
+      await page.locator('#clear-viewed').click();
+    });
+
     it('marks stories as viewed, for this browser only', async () => {
       await page.goto(`file://${file}`);
       await page.reload();
