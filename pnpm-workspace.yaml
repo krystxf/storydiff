@@ -1,0 +1,23 @@
+packages:
+  - apps/*
+  - packages/*
+  # The React Storybook the tests and the website's sample report build (storydiff-react-fixture).
+  - packages/cli/test/react
+
+# Every package resolves its imports from its own node_modules, which holds only what its
+# package.json declares; nothing relies on hoisting. That is how the actions run their scripts too:
+# from packages/cli or packages/native-core, with only that package's production dependencies.
+nodeLinker: isolated
+
+# "@storydiff/ui": "*" links the workspace's packages/ui. storydiff-cli keeps the plain range rather
+# than workspace:*, because npm packs and publishes it, and npm would ship the protocol as it is.
+linkWorkspacePackages: true
+
+# Versions pnpm installs although they were younger than its minimum release age when locked.
+minimumReleaseAgeExclude:
+  - vite@8.4.5
+
+# Dependencies' install scripts pnpm may run; any other is skipped. esbuild's (for Vite and Astro)
+# checks and links its platform binary.
+allowBuilds:
+  esbuild: true

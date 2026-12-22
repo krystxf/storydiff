@@ -83,35 +83,46 @@ runs:
           exit 1
         fi
 
-    # The action may live in the workspace (uses: ./react-native), which the base capture checks out to
-    # another commit (where these scripts may differ or not exist yet). Run a copy from outside it,
-    # laid out like the repository: react-native/scripts next to packages/native-core, the scripts every
-    # native action shares (and the only package to install).
+    # The action may live in the workspace (uses: ./actions/react-native), which the base capture
+    # checks out to another commit (where these scripts may differ or not exist yet). Run a copy from
+    # outside it, laid out like the repository: actions/react-native/scripts next to packages/native-
+    # core, the scripts every native action shares (and the only package to install).
     # scripts/package.json and native-core's package.json both say "type": "module", so Node loads
-    # every copied .ts file as an ES module (no syntax detection), npm ci or not.
+    # every copied .ts file as an ES module (no syntax detection), installed or not. The workspace's
+    # package.json, pnpm-workspace.yaml and pnpm-lock.yaml come along, to install native-core as
+    # locked.
     - name: Copy action scripts
       id: action
       shell: bash
       run: |
         dir="$RUNNER_TEMP/storydiff-react-native"
-        core="$GITHUB_ACTION_PATH/../packages/native-core"
+        root="$GITHUB_ACTION_PATH/../.."
+        core="$root/packages/native-core"
         rm -rf "$dir"
-        mkdir -p "$dir/react-native" "$dir/packages/native-core"
-        cp -R "$GITHUB_ACTION_PATH/scripts" "$dir/react-native/"
-        cp -R "$core/scripts" "$core/package.json" "$core/package-lock.json" "$dir/packages/native-core/"
+        mkdir -p "$dir/actions/react-native" "$dir/packages/native-core"
+        cp -R "$GITHUB_ACTION_PATH/scripts" "$dir/actions/react-native/"
+        cp -R "$core/scripts" "$core/package.json" "$dir/packages/native-core/"
+        cp "$root/package.json" "$root/pnpm-workspace.yaml" "$root/pnpm-lock.yaml" "$dir/"
         echo "dir=$dir" >> "$GITHUB_OUTPUT"
         echo "core=$dir/packages/native-core/scripts" >> "$GITHUB_OUTPUT"
         # Which action the shared scripts work for: its status context, comment marker and folder.
         echo "STORYDIFF_FLAVOR=react-native" >> "$GITHUB_ENV"
         echo "label=$([ '${{ inputs.platform }}' = ios ] && echo iOS || echo Android)" >> "$GITHUB_OUTPUT"
 
-    # pixelmatch and pngjs only: the same two packages each action installed from its own lockfile before.
+    # pixelmatch and pngjs only, from the lockfile: native-core's production dependencies. With the
+    # pnpm that package.json pins, run through npx, so the runner's own pnpm (or none), PATH, store
+    # and settings stay as they were; its home, store, cache and state are in $RUNNER_TEMP. A frozen
+    # lockfile was checked against pnpm's minimum release age when it was written: no need to ask
+    # the registry again.
     - name: Install screenshot deps
       if: github.event_name == 'pull_request'
       shell: bash
       run: |
-        cd "${{ steps.action.outputs.dir }}/packages/native-core"
-        npm ci --omit=dev --no-audit --no-fund
+        cd "${{ steps.action.outputs.dir }}"
+        pnpm="$(node -p 'require("./package.json").packageManager.split("+")[0]')"
+        tmp="$RUNNER_TEMP/storydiff-pnpm"
+        PNPM_HOME="$tmp/home" npx --yes "$pnpm" install --frozen-lockfile --prod --filter @storydiff/native-core \
+          --store-dir "$tmp/store" --cache-dir "$tmp/cache" --state-dir "$tmp/state" --config.minimum-release-age=0
 
     # ---- capture: one platform, head + base ----
     - name: Mark check as running
@@ -149,7 +160,7 @@ runs:
     - name: Capture iOS screenshots
       if: inputs.mode == 'capture' && inputs.platform == 'ios' && github.event_name == 'pull_request'
       shell: bash
-      run: bash "$STORYDIFF_ACTION_DIR/react-native/scripts/capture-pr.sh"
+      run: bash "$STORYDIFF_ACTION_DIR/actions/react-native/scripts/capture-pr.sh"
 
     - name: Enable KVM
       if: inputs.mode == 'capture' && inputs.platform == 'android' && github.event_name == 'pull_request' && runner.os == 'Linux'
@@ -169,7 +180,7 @@ runs:
         profile: ${{ inputs.android-profile }}
         emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
         disable-animations: true
-        script: bash "$STORYDIFF_ACTION_DIR/react-native/scripts/capture-pr.sh"
+        script: bash "$STORYDIFF_ACTION_DIR/actions/react-native/scripts/capture-pr.sh"
 
     - name: Upload captures
       if: inputs.mode == 'capture' && github.event_name == 'pull_request'

@@ -24,11 +24,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 import { spawn, execFileSync } from 'node:child_process';
-import { ensureDir, parseArgs, splitArgs } from '../../packages/native-core/scripts/lib.ts';
+import { ensureDir, parseArgs, splitArgs } from '../../../packages/native-core/scripts/lib.ts';
 import {
   checkManifest, clearOutputs, findStoryImport, parseThemes, progress, shellQuote as quote, stringArg,
-} from '../../packages/native-core/scripts/capture-common.ts';
-import { adbExecutable, androidSdk } from '../../packages/native-core/scripts/android.ts';
+} from '../../../packages/native-core/scripts/capture-common.ts';
+import { adbExecutable, androidSdk } from '../../../packages/native-core/scripts/android.ts';
 
 /** Print a "still running" line when the console has been quiet this long. */
 const HEARTBEAT_MS = 120_000;

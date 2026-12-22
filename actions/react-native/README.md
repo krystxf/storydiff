@@ -2,7 +2,7 @@
 
 Visual regression for [React Native Storybook](https://storybookjs.github.io/react-native/docs/intro/) on **iOS and Android**. Every story is captured on an iOS simulator and an Android emulator, in light and dark mode. Each platform is compared with that platform's screenshots of the PR's base commit. The result is a **single, auto-updating PR comment** with before/after/diff images, and changed stories block the `storydiff-rn` status until someone approves them. No external services; works in private repos.
 
-The React Native member of the storydiff family, `krystxf/storydiff/react-native`. The [web action](../README.md) does the same for web Storybook, [`ios/`](../ios) for SwiftUI and [`android/`](../android) for Jetpack Compose. They can all run in one repo: they report under different names (`storydiff`, `storydiff-rn`, `storydiff-ios`, `storydiff-android`).
+The React Native member of the storydiff family, `krystxf/storydiff/actions/react-native`. The [web action](../../README.md) does the same for web Storybook, [`actions/ios`](../ios) for SwiftUI and [`actions/android`](../android) for Jetpack Compose. They can all run in one repo: they report under different names (`storydiff`, `storydiff-rn`, `storydiff-ios`, `storydiff-android`).
 
 ## Requirements
 
@@ -57,7 +57,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - uses: krystxf/storydiff/react-native@v2
+      - uses: krystxf/storydiff/actions/react-native@v3
         with:
           mode: capture
           platform: ${{ matrix.platform }}
@@ -76,7 +76,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - uses: krystxf/storydiff/react-native@v2
+      - uses: krystxf/storydiff/actions/react-native@v3
         with:
           mode: report
           attachment-token: ${{ secrets.STORYDIFF_ATTACHMENT_TOKEN }}
@@ -108,7 +108,7 @@ An approval covers both platforms and both themes. Deleting the comment, or edit
 
 ## How screenshots are taken
 
-**Where the scripts live:** this folder's [`scripts/`](scripts) holds what is React Native-specific: `device.ts`, `capture.ts` and `capture-pr.sh`, plus a `package.json` that marks them as ES modules for Node's type stripping. The diff, the PR comment and status, the image uploads and the head/base checkout (`diff.ts`, `evaluate.ts`, `publish-attachments.ts`, `status.ts`, `capture-head-and-base.sh`) are shared with the other native actions in [`packages/native-core`](../packages/native-core). The action runs a copy of both from `$RUNNER_TEMP` and installs only native-core's two runtime packages (pixelmatch and pngjs).
+**Where the scripts live:** this folder's [`scripts/`](scripts) holds what is React Native-specific: `device.ts`, `capture.ts` and `capture-pr.sh`, plus a `package.json` that marks them as ES modules for Node's type stripping. The diff, the PR comment and status, the image uploads and the head/base checkout (`diff.ts`, `evaluate.ts`, `publish-attachments.ts`, `status.ts`, `capture-head-and-base.sh`) are shared with the other native actions in [`packages/native-core`](../../packages/native-core). The action runs a copy of both from `$RUNNER_TEMP` and installs only native-core's two runtime packages (pixelmatch and pngjs).
 
 1. `device.ts` prepares the device:
    - the status bar shows 9:41 with full battery

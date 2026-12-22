@@ -54,11 +54,11 @@ runs (`action.yml` at the repository root runs `src/*.ts` directly with Node).
 | Path | What |
 |---|---|
 | `src/` | The CLI (`cli.ts`), the scripts it shares with the action (capture, diff, the HTML report, the PR comment and status) and the report viewer (`src/report/`). |
-| `src/native/` | The React Native flow: platform detection, the simulator, Expo Go. The capture itself is the React Native action's `react-native/scripts/capture.ts`, used in place from a checkout. |
-| `test/` | End-to-end tests on a fixture Storybook; `test/react` is a real React Storybook. `test/native` runs the React Native flow on an iOS simulator (opt-in: `STORYDIFF_RN_APP=<expo app> npm run test:native`). |
-| `dev/report-server.ts` | A live preview of the report viewer: `npm run report:dev` from the repository root. |
+| `src/native/` | The React Native flow: platform detection, the simulator, Expo Go. The capture itself is the React Native action's `actions/react-native/scripts/capture.ts`, used in place from a checkout. |
+| `test/` | End-to-end tests on a fixture Storybook; `test/react` is a real React Storybook. `test/native` runs the React Native flow on an iOS simulator (opt-in: `STORYDIFF_RN_APP=<expo app> pnpm run test:native`). |
+| `dev/report-server.ts` | A live preview of the report viewer: `pnpm report:dev` from the repository root. |
 
-`npm run build` compiles `src/` to `dist/` and puts the shared design files of `packages/ui` in
+`pnpm run build` compiles `src/` to `dist/` and puts the shared design files of `packages/ui` in
 `dist/ui/` (the CSS copied, `shapes.ts` compiled to `shapes.js`), so the published package is
 self-contained. It also compiles the capture script and the simulator helpers it shares with the
 React Native action into `dist/native` (`tsconfig.native.json`), laid out as in the repository. See

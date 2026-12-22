@@ -2,7 +2,7 @@
 // relies on: index.json, iframe.html?id=…&globals=theme:… and the #storybook-root element.
 // The logic itself is covered by ../*.test.ts on a synthetic fixture.
 //
-//   (cd packages/cli/test/react && npm ci) && npm run test:react
+//   pnpm install && pnpm test:react   (from the repository root; the fixture is a workspace member)
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -45,7 +45,7 @@ describe('a real React Storybook', () => {
   };
 
   before(() => {
-    assert.ok(fs.existsSync(path.join(fixture, 'node_modules')), 'Install the fixture first: (cd packages/cli/test/react && npm ci)');
+    assert.ok(fs.existsSync(path.join(fixture, 'node_modules')), 'Install the fixture first: pnpm install at the repository root');
     // "head" is the same Storybook with the primary button restyled (see src/Button.tsx).
     for (const side of ['base', 'head']) {
       const out = path.join(tmp, `static-${side}`);

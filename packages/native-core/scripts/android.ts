@@ -1,4 +1,4 @@
-// Android device helpers shared by android/ and react-native/ (capture on an emulator).
+// Android device helpers shared by actions/android and actions/react-native (capture on an emulator).
 // Dependency-free.
 import fs from 'node:fs';
 import path from 'node:path';

@@ -96,34 +96,45 @@ runs:
           *) echo "::notice::storydiff-android only acts on pull_request and issue_comment events; nothing to do for $GITHUB_EVENT_NAME." ;;
         esac
 
-    # The action may live in the workspace (uses: ./android), which the base capture checks out to
-    # another commit (where these scripts may differ or not exist yet). Run a copy from outside it,
-    # laid out like the repository: android/scripts next to packages/native-core, the scripts every
-    # native action shares (and the only package to install).
+    # The action may live in the workspace (uses: ./actions/android), which the base capture checks
+    # out to another commit (where these scripts may differ or not exist yet). Run a copy from outside
+    # it, laid out like the repository: actions/android/scripts next to packages/native-core, the
+    # scripts every native action shares (and the only package to install).
     # scripts/package.json and native-core's package.json both say "type": "module", so Node loads
-    # every copied .ts file as an ES module (no syntax detection), npm ci or not.
+    # every copied .ts file as an ES module (no syntax detection), installed or not. The workspace's
+    # package.json, pnpm-workspace.yaml and pnpm-lock.yaml come along, to install native-core as
+    # locked.
     - name: Copy action scripts
       id: action
       shell: bash
       run: |
         dir="$RUNNER_TEMP/storydiff-android-action"
-        core="$GITHUB_ACTION_PATH/../packages/native-core"
+        root="$GITHUB_ACTION_PATH/../.."
+        core="$root/packages/native-core"
         rm -rf "$dir"
-        mkdir -p "$dir/android" "$dir/packages/native-core"
-        cp -R "$GITHUB_ACTION_PATH/scripts" "$dir/android/"
-        cp -R "$core/scripts" "$core/package.json" "$core/package-lock.json" "$dir/packages/native-core/"
+        mkdir -p "$dir/actions/android" "$dir/packages/native-core"
+        cp -R "$GITHUB_ACTION_PATH/scripts" "$dir/actions/android/"
+        cp -R "$core/scripts" "$core/package.json" "$dir/packages/native-core/"
+        cp "$root/package.json" "$root/pnpm-workspace.yaml" "$root/pnpm-lock.yaml" "$dir/"
         echo "dir=$dir" >> "$GITHUB_OUTPUT"
         echo "core=$dir/packages/native-core/scripts" >> "$GITHUB_OUTPUT"
         # Which action the shared scripts work for: its status context, comment marker and folder.
         echo "STORYDIFF_FLAVOR=android" >> "$GITHUB_ENV"
 
-    # pixelmatch and pngjs only: the same two packages each action installed from its own lockfile before.
+    # pixelmatch and pngjs only, from the lockfile: native-core's production dependencies. With the
+    # pnpm that package.json pins, run through npx, so the runner's own pnpm (or none), PATH, store
+    # and settings stay as they were; its home, store, cache and state are in $RUNNER_TEMP. A frozen
+    # lockfile was checked against pnpm's minimum release age when it was written: no need to ask
+    # the registry again.
     - name: Install screenshot deps
       if: github.event_name == 'pull_request'
       shell: bash
       run: |
-        cd "${{ steps.action.outputs.dir }}/packages/native-core"
-        npm ci --omit=dev --no-audit --no-fund
+        cd "${{ steps.action.outputs.dir }}"
+        pnpm="$(node -p 'require("./package.json").packageManager.split("+")[0]')"
+        tmp="$RUNNER_TEMP/storydiff-pnpm"
+        PNPM_HOME="$tmp/home" npx --yes "$pnpm" install --frozen-lockfile --prod --filter @storydiff/native-core \
+          --store-dir "$tmp/store" --cache-dir "$tmp/cache" --state-dir "$tmp/state" --config.minimum-release-age=0
 
     # ---- capture: head + base on one emulator ----
     - name: Mark check as running
@@ -177,7 +188,7 @@ runs:
         profile: ${{ inputs.profile }}
         emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
         disable-animations: true
-        script: bash "$STORYDIFF_ACTION_DIR/android/scripts/capture-pr.sh"
+        script: bash "$STORYDIFF_ACTION_DIR/actions/android/scripts/capture-pr.sh"
 
     # Only the screenshots and manifests; the Gradle, test and device logs stay behind.
     - name: Upload captures

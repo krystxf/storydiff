@@ -12,10 +12,10 @@
     },
     "storydiff-cli#test": {
       "dependsOn": ["build"],
-      "inputs": ["src/**", "test/*.ts", "test/fixture/**", "tsconfig*.json", "package.json", "$TURBO_ROOT$/packages/ui/**"]
+      "inputs": ["src/**", "test/*.ts", "test/fixture/**", "tsconfig*.json", "package.json", "$TURBO_ROOT$/packages/ui/**", "$TURBO_ROOT$/actions/react-native/scripts/**", "$TURBO_ROOT$/packages/native-core/scripts/**"]
     },
     "storydiff-cli#build": {
-      "inputs": ["src/**", "tsconfig*.json", "package.json", "$TURBO_ROOT$/packages/ui/**"],
+      "inputs": ["src/**", "tsconfig*.json", "package.json", "$TURBO_ROOT$/packages/ui/**", "$TURBO_ROOT$/actions/react-native/scripts/**", "$TURBO_ROOT$/packages/native-core/scripts/**"],
       "outputs": ["dist/**"]
     },
     "demo": {

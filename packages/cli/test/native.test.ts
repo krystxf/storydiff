@@ -215,8 +215,8 @@ describe('Expo Go', () => {
 
 describe('the code shared with the React Native action', () => {
   it('is used where the action has it', () => {
-    assert.equal(sharedFile('react-native/scripts/capture'), path.resolve(import.meta.dirname, '../../../react-native/scripts/capture.ts'));
-    assert.throws(() => sharedFile('react-native/scripts/nothing'), /storydiff is incomplete/);
+    assert.equal(sharedFile('actions/react-native/scripts/capture'), path.resolve(import.meta.dirname, '../../../actions/react-native/scripts/capture.ts'));
+    assert.throws(() => sharedFile('actions/react-native/scripts/nothing'), /storydiff is incomplete/);
   });
 });
 

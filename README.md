@@ -12,9 +12,12 @@ and the diffing, and each reports under its own status, so they can run side by 
 | Action | For | Status | Docs |
 |---|---|---|---|
 | `krystxf/storydiff@v2` | Web Storybook, screenshotted in Chromium | `storydiff` | this README |
-| `krystxf/storydiff/ios@v2` | SwiftUI on an iOS simulator (with the `Storydiff` Swift package) | `storydiff-ios` | [`ios/`](ios) |
-| `krystxf/storydiff/android@v2` | Jetpack Compose on an Android emulator (with the Kotlin libraries) | `storydiff-android` | [`android/`](android) |
-| `krystxf/storydiff/react-native@v2` | React Native Storybook on iOS and Android | `storydiff-rn` | [`react-native/`](react-native) |
+| `krystxf/storydiff/actions/ios@v3` | SwiftUI on an iOS simulator (with the `Storydiff` Swift package) | `storydiff-ios` | [`actions/ios`](actions/ios) |
+| `krystxf/storydiff/actions/android@v3` | Jetpack Compose on an Android emulator (with the Kotlin libraries) | `storydiff-android` | [`actions/android`](actions/android) |
+| `krystxf/storydiff/actions/react-native@v3` | React Native Storybook on iOS and Android | `storydiff-rn` | [`actions/react-native`](actions/react-native) |
+
+> The native actions moved to `actions/` in v3: see [Upgrading](#upgrading) for the new `uses:`
+> lines.
 
 > `krystxf/storydiff-ios` and `krystxf/storydiff-rn` moved here (since v2.5.0). To migrate,
 > replace `krystxf/storydiff-ios@v1` with `krystxf/storydiff/ios@v2` and
@@ -176,7 +179,7 @@ npx storydiff-cli --review --json
 The rest is as for web: the same branch argument, base checkout, cache, report, `--review`,
 `--json` and approvals. It needs macOS with Xcode and an iPhone simulator, an app that runs in
 Expo Go with Metro wrapped in `withStorybook`, and the app's dependencies installed (the same
-requirements as the [React Native action](react-native/README.md), whose capture script it runs).
+requirements as the [React Native action](actions/react-native/README.md), whose capture script it runs).
 
 | Option | Default | Description |
 |---|---|---|
@@ -220,7 +223,7 @@ simulator's disk warm, and 1 min 15 s once the base is cached. About 45 s of eac
 bundling and Expo Go starting; a screenshot takes about half a second.
 
 Android emulators are not supported by the CLI yet; the
-[React Native action](react-native/README.md) captures both platforms in CI.
+[React Native action](actions/react-native/README.md) captures both platforms in CI.
 
 ### Review before you open a pull request
 
@@ -420,6 +423,25 @@ These checks are for web stories. A React Native story is a screenshot of a simu
 | `attachment-token` | required | User PAT or OAuth token with repository push access for image uploads. |
 | `github-token` | `${{ github.token }}` | Token with `pull-requests`/`statuses` write, `actions` read. |
 
+## Upgrading
+
+### From v2: the native actions moved to `actions/`
+
+From v3, the iOS, Android and React Native actions live in `actions/` of this repository, so
+their addresses gain `actions/`. Change the `uses:` lines of your workflows:
+
+| Action | v2 | v3 |
+|---|---|---|
+| SwiftUI | `uses: krystxf/storydiff/ios@v2` | `uses: krystxf/storydiff/actions/ios@v3` |
+| Jetpack Compose | `uses: krystxf/storydiff/android@v2` | `uses: krystxf/storydiff/actions/android@v3` |
+| React Native | `uses: krystxf/storydiff/react-native@v2` | `uses: krystxf/storydiff/actions/react-native@v3` |
+
+`@v2` keeps working on the old layout: the `v2` tags stay on the commits where the actions were
+at `ios/`, `android/` and `react-native/`, so existing workflows run as they did, without the
+changes of v3. Inputs, statuses, artifacts and approval comments are the same in v3. The web
+action (`krystxf/storydiff@…`), the Swift package's URL and the JitPack coordinates do not change;
+to get v3 of the Swift package, allow 3.x in its dependency rule.
+
 ## Requirements & notes
 
 - **Node ≥ 24** (or ≥ 22.18) in the caller — the action runs TypeScript scripts via Node's
@@ -443,25 +465,26 @@ These checks are for web stories. A React Native story is a screenshot of a simu
 
 ## Development
 
-The repository is an npm workspace run with [Turborepo](https://turborepo.com):
+The repository is a [pnpm](https://pnpm.io) workspace run with [Turborepo](https://turborepo.com).
+pnpm 10 or later switches by itself to the version that `packageManager` in `package.json` pins:
 
 | Path | What |
 |---|---|
 | `/` (`action.yml`) | The web action. It runs the scripts of `packages/cli` from the checkout and installs only that package's dependencies. |
-| `ios/`, `android/`, `react-native/` | The other actions: `action.yml`, the native libraries, and each platform's own `device.ts`, `capture.ts` and `capture-pr.sh` in `scripts/` (whose `package.json` only marks them as ES modules). |
-| `packages/native-core` | The scripts the three native actions share: diff, the PR comment and status, image uploads, the head/base checkout and capture helpers. The actions install it from its own small lockfile at run time, so it is not a workspace member: `npm ci --prefix packages/native-core && npm test --prefix packages/native-core`. |
+| `actions/ios`, `actions/android`, `actions/react-native` | The other actions: `action.yml`, the native libraries, and each platform's own `device.ts`, `capture.ts` and `capture-pr.sh` in `scripts/` (whose `package.json` only marks them as ES modules). |
+| `packages/native-core` | The scripts the three native actions share: diff, the PR comment and status, image uploads, the head/base checkout and capture helpers. The actions install only its two runtime packages at run time: `pnpm --filter @storydiff/native-core test`. |
 | `apps/github-pages` | The website (Astro, Tailwind CSS), published to GitHub Pages. |
-| `packages/cli` | The `storydiff-cli` npm package and the web action's scripts (`src/`; `src/native/` is the CLI's React Native flow, which runs `react-native/scripts/capture.ts` and is built with a compiled copy of it in `dist/native`), its end-to-end tests (`test/`; `test/react` is a real React Storybook used as a fixture) and the report's live preview (`dev/`). |
+| `packages/cli` | The `storydiff-cli` npm package and the web action's scripts (`src/`; `src/native/` is the CLI's React Native flow, which runs `actions/react-native/scripts/capture.ts` and is built with a compiled copy of it in `dist/native`), its end-to-end tests (`test/`; `test/react` is a real React Storybook used as a fixture) and the report's live preview (`dev/`). |
 | `packages/ui` | The design shared by the report and the website: color tokens, film grain, shapes (plain CSS and TypeScript). |
 
 ```sh
-npm ci && npx playwright install chromium
-npm run check       # type check, test and build everything, cached by Turborepo
-npm test            # end-to-end: a fixture Storybook through capture, diff, the reports and the CLI
-(cd packages/cli/test/react && npm ci) && npm run test:react   # the same scripts on a real React Storybook
-STORYDIFF_RN_APP=<expo app> npm run test:native -w storydiff-cli   # opt-in: the React Native flow on an iOS simulator (macOS)
-npm run report:dev  # the report viewer with live reload, on the sample report (npm run demo -w @storydiff/github-pages)
-npm run site:dev    # the website at http://localhost:4321/storydiff/
+pnpm install && (cd packages/cli && pnpm exec playwright install chromium)
+pnpm check          # type check, test and build everything, cached by Turborepo
+pnpm test           # end-to-end: a fixture Storybook through capture, diff, the reports and the CLI
+pnpm test:react     # the same scripts on a real React Storybook (packages/cli/test/react)
+STORYDIFF_RN_APP=<expo app> pnpm --filter storydiff-cli run test:native   # opt-in: the React Native flow on an iOS simulator (macOS)
+pnpm report:dev     # the report viewer with live reload, on the sample report (pnpm --filter @storydiff/github-pages run demo)
+pnpm site:dev       # the website at http://localhost:4321/storydiff/
 ```
 
 The report page is plain HTML, CSS and JavaScript in [`packages/cli/src/report/`](packages/cli/src/report),
@@ -474,7 +497,7 @@ On pull requests, the `Action self-test` workflow also runs the web action itsel
 on that React Storybook and checks the comment, the status and the uploads it produced. It
 needs a `STORYDIFF_ATTACHMENT_TOKEN` secret in this repository and is skipped without one.
 
-The website's home page embeds a sample report. `npm run site:build` makes it by running the
+The website's home page embeds a sample report. `pnpm site:build` makes it by running the
 real scripts on `packages/cli/test/react`, so it needs Chromium too.
 
 ## Demo
