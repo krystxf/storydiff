@@ -1,6 +1,6 @@
 {
   "name": "storydiff-cli",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Visual regression for Storybook: a local preview CLI and the scripts behind the Storydiff GitHub Action.",
   "license": "MIT",
   "type": "module",
@@ -35,9 +35,9 @@
   },
   "scripts": {
     "typecheck": "tsc",
-    "test": "node --disable-warning=ExperimentalWarning --test \"test/*.test.ts\"",
-    "test:react": "node --disable-warning=ExperimentalWarning --test test/react/storybook.test.ts",
-    "test:native": "node --disable-warning=ExperimentalWarning --test test/native/simulator.test.ts",
+    "test": "node --disable-warning=ExperimentalWarning --test \"__tests__/*.test.ts\"",
+    "test:react": "node --disable-warning=ExperimentalWarning --test __tests__/react/storybook.test.ts",
+    "test:native": "node --disable-warning=ExperimentalWarning --test __tests__/native/simulator.test.ts",
     "build": "rm -rf dist && tsc -p tsconfig.build.json && tsc -p tsconfig.probe.json && tsc -p tsconfig.native.json && cp -R viewer dist/viewer && chmod +x dist/cli.js",
     "prepack": "npm run build"
   },

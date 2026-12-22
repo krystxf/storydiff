@@ -264,7 +264,7 @@ importers:
         specifier: ^0.35.6
         version: 0.35.6(@types/node@25.9.3)
 
-  packages/cli/test/react:
+  packages/cli/__tests__/react:
     devDependencies:
       '@storybook/react-vite':
         specifier: ^11.0.7

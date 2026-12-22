@@ -1,5 +1,5 @@
 // Builds the sample report shown on the home page: the real scripts of packages/cli, run on the
-// React Storybook in packages/cli/test/react, once as it is and once with a few components
+// React Storybook in packages/cli/__tests__/react, once as it is and once with a few components
 // restyled (STORYBOOK_VARIANT=demo).
 //
 //   pnpm --filter @storydiff/github-pages run demo      (needs Chromium: npx playwright install chromium)
@@ -10,7 +10,7 @@ import path from 'node:path';
 
 const site = path.resolve(import.meta.dirname, '..');
 const cli = path.resolve(site, '..', '..', 'packages', 'cli');
-const fixture = path.join(cli, 'test', 'react');
+const fixture = path.join(cli, '__tests__', 'react');
 const out = path.join(site, 'public', 'demo');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'storydiff-demo-'));
 
