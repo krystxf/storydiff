@@ -1,0 +1,141 @@
+// The folders storydiff writes to and replaces on the next run: <out>/head, <out>/out and those in
+// <out>/cache. --out can name any folder of the user's, the project's own included, where `out/`
+// is what Next.js exports to. So nothing is removed by its name alone: a folder is emptied only when
+// it carries storydiff's marker, or has the manifest or report of an older version, and only its files.
+
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { isRunning } from './signals.ts';
+
+const MARKER = '.storydiff-folder';
+const MARKER_TEXT = 'storydiff made this folder, and empties it on its next run.\n';
+
+/** A screenshot, a diff image or a snapshot: `<story id>__<theme>[.before].png`. */
+const STORY_FILE = /__[A-Za-z0-9_-]+(\.(before|after|diff))?\.(png|snapshot\.json)$/;
+const OTHER_FILES = new Set([
+  'manifest.json',
+  'cache.json',
+  'report.json',
+  'review.json',
+  'storydiff-report.html',
+  'storybook',
+  'a11y.json',
+  'metro.log',
+  'failure.png',
+  'stuck-screen.png',
+  '.DS_Store',
+]);
+
+/** The entries of a list in a JSON file; none when there is no such file or list. */
+function listIn(file: string, pick: (json: unknown) => unknown): unknown[] {
+  try {
+    const list = pick(JSON.parse(fs.readFileSync(file, 'utf8')));
+    return Array.isArray(list) ? (list as unknown[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Whether all of these can be files of an older storydiff, by their names. */
+const areNamedLikeOutput = (names: string[]): boolean =>
+  names.every((name) => STORY_FILE.test(name) || OTHER_FILES.has(name) || name.startsWith('crash-'));
+
+/**
+ * Whether a folder without a marker holds the output of an older storydiff and nothing else. Names
+ * alone prove nothing (`hero__dark.png` can be anyone's): the manifest or the report must be there
+ * too, with stories in it.
+ */
+function isOldOutput(dir: string, names: string[]): boolean {
+  if (!areNamedLikeOutput(names)) return false;
+  const stories = [
+    ...listIn(path.join(dir, 'manifest.json'), (json) => json),
+    ...listIn(path.join(dir, 'report.json'), (json) => (json as { items?: unknown } | null)?.items),
+  ];
+  return stories.some((story) => typeof story === 'object' && story !== null && 'id' in story && 'theme' in story);
+}
+
+/** Throws when `dir` holds something that storydiff did not put there. */
+export function checkFolder(dir: string): void {
+  const stat = fs.statSync(dir, { throwIfNoEntry: false });
+  if (!stat) return;
+  if (!stat.isDirectory()) throw new Error(`${dir} is a file, and storydiff needs a folder there. Pass another --out folder.`);
+  const names = fs.readdirSync(dir);
+  if (!names.length || names.includes(MARKER) || isOldOutput(dir, names)) return;
+  const listed = names.slice(0, 3).join(', ') + (names.length > 3 ? ', …' : '');
+  const unfinished = areNamedLikeOutput(names)
+    ? ' They can also be what a run of an older version of storydiff left when it was killed: then remove the folder.'
+    : '';
+  throw new Error(
+    `${dir} has files that storydiff did not write (${listed}). storydiff replaces that folder on every run, so it stops here ` +
+      `instead of deleting them. Pass another --out folder (the default is .storydiff), or move the files away.${unfinished}`,
+  );
+}
+
+/** Remove a folder that storydiff made; throws, and removes nothing, when it holds anything else. */
+export function removeFolder(dir: string): void {
+  checkFolder(dir);
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
+/** An empty folder at `dir`, marked as storydiff's, in place of the one an earlier run left there. */
+export function resetFolder(dir: string): void {
+  checkFolder(dir);
+  try {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, MARKER), MARKER_TEXT);
+  } catch (e) {
+    throw new Error(`storydiff cannot write to ${dir}: ${(e as Error).message}. Pass another --out folder.`, { cause: e });
+  }
+}
+
+/**
+ * Move `from` to where the result of an earlier run is, in one step for whoever reads there. Another
+ * run can do the same at the same moment: the last one stays.
+ */
+export function replaceFolder(from: string, to: string): void {
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  for (let attempt = 1; ; attempt++) {
+    const old = `${from}.old-${attempt}`;
+    try {
+      checkFolder(to); // reads it, while another run may be moving it: its own errors have no code
+      if (fs.existsSync(to)) fs.renameSync(to, old);
+      fs.renameSync(from, to);
+      fs.rmSync(old, { recursive: true, force: true });
+      return;
+    } catch (e) {
+      fs.rmSync(old, { recursive: true, force: true });
+      if ((e as NodeJS.ErrnoException).code === 'EXDEV') {
+        // On another volume (a mounted cache folder, say): moved there first, then into place in one step.
+        const near = `${to}.new-${crypto.randomBytes(4).toString('hex')}`;
+        fs.cpSync(from, near, { recursive: true });
+        fs.rmSync(from, { recursive: true, force: true });
+        replaceFolder(near, to);
+        return;
+      }
+      const isRace = ['ENOENT', 'ENOTEMPTY', 'EEXIST', 'EPERM'].includes((e as NodeJS.ErrnoException).code ?? '');
+      if (!isRace || attempt === 100) throw e;
+    }
+  }
+}
+
+const RUN_FOLDER = /^run-(\d+)-[0-9a-f]{8}$/;
+
+/**
+ * A folder in `work` for this run alone, so that two at once do not write over each other. It is
+ * removed when the process exits; those of runs that were killed before that are removed here.
+ */
+export function makeRunFolder(work: string): string {
+  if (fs.statSync(work, { throwIfNoEntry: false })?.isDirectory() === false)
+    throw new Error(`${work} is a file, and storydiff needs a folder there. Move it away, or pass another --out folder.`);
+  const dir = path.join(work, `run-${process.pid}-${crypto.randomBytes(4).toString('hex')}`);
+  resetFolder(dir);
+  process.once('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const name of fs.readdirSync(work)) {
+    const pid = Number(RUN_FOLDER.exec(name)?.[1]);
+    if (pid && !isRunning(pid) && fs.existsSync(path.join(work, name, MARKER))) removeFolder(path.join(work, name));
+  }
+  return dir;
+}

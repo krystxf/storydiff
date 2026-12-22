@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 import type { Report } from '../../src/lib.ts';
+import { type Artifact, newestArtifact } from './newest-artifact.ts';
 
 const { GITHUB_TOKEN: token, GITHUB_REPOSITORY: repo, PR_NUMBER: pr, HEAD_SHA: sha, GITHUB_RUN_ID: runId } = process.env;
 if (!token || !repo || !pr || !sha || !runId)
@@ -70,9 +71,13 @@ await check(isStubbed ? 'every image went through the stand-in upload' : 'every 
 });
 
 await check('the HTML report was uploaded as an unzipped artifact', async () => {
-  const { artifacts } = await gh<{ artifacts: { id: number; name: string }[] }>('GET', `actions/runs/${runId}/artifacts`);
-  const html = artifacts.find((a) => a.name === 'storydiff-report.html');
-  assert.ok(html, `artifacts: ${artifacts.map((a) => a.name).join(', ') || 'none'}`);
+  const name = 'storydiff-report.html';
+  // The current attempt's: after a re-run, the run also holds the earlier attempts' reports.
+  const { run_started_at } = await gh<{ run_started_at: string }>('GET', `actions/runs/${runId}`);
+  const { artifacts } = await gh<{ artifacts: Artifact[] }>('GET', `actions/runs/${runId}/artifacts?name=${name}&per_page=100`);
+  const html = newestArtifact(artifacts, name, run_started_at);
+  const listed = artifacts.map((a) => `${a.id} (${a.created_at})`).join(', ') || 'none';
+  assert.ok(html, `no ${name} since ${run_started_at}: ${listed}`);
   assert.equal(report.htmlReportUrl, `https://github.com/${repo}/actions/runs/${runId}/artifacts/${html.id}`);
 });
 
