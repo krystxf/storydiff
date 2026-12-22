@@ -12,9 +12,10 @@ import { pathToFileURL } from 'node:url';
 import { runScript, tempDir } from './helpers.ts';
 
 const URL_AFTER = 'https://github.com/user-attachments/assets/after';
+const COMMENT = JSON.stringify({ body: `![storydiff-0](${URL_AFTER})` });
 
-/** Run the script with a gh that answers the first `failures` reads of the comment with `status`. */
-function upload(failures: number, status = 404) {
+/** Run the script with a gh that answers the first `failures` reads of the comment with `status`, then with `answer`. */
+function upload(failures: number, { status = 404, answer = COMMENT } = {}) {
   const dir = tempDir('storydiff-upload-');
   const reportFile = path.join(dir, 'report.json');
   const reads = path.join(dir, 'reads.log');
@@ -37,7 +38,7 @@ if [ "$1 $2 $3" = "pr comment --help" ]; then echo "--attach"; exit 0; fi
 if [ "$1 $2" = "pr comment" ]; then echo "https://github.com/acme/app/pull/7#issuecomment-101"; exit 0; fi
 echo "$*" >> "${reads}"
 if [ "$(wc -l < "${reads}")" -le ${failures} ]; then echo "gh: Failed (HTTP ${status})" >&2; exit 1; fi
-echo '{"body":"![storydiff-0](${URL_AFTER})"}'
+echo '${answer}'
 `,
     { mode: 0o755 },
   );
@@ -87,11 +88,19 @@ describe('reading an upload comment back', () => {
 
   it('fails at once for any other error', () => {
     for (const status of [403, 500]) {
-      const r = upload(99, status);
+      const r = upload(99, { status });
       assert.equal(r.code, 1);
       assert.match(r.stderr, new RegExp(`Command failed: gh api [^]*HTTP ${status}`));
       assert.equal(r.reads.length, 1);
       assert.deepEqual(r.pauses, []);
     }
+  });
+
+  it('shows the answer when it is not JSON', () => {
+    const r = upload(0, { answer: '<html>Unicorn!</html>' });
+    assert.equal(r.code, 1);
+    assert.match(r.stderr, /SyntaxError: .*<html>.* is not valid JSON/);
+    assert.equal(r.reads.length, 1);
+    assert.deepEqual(r.pauses, []);
   });
 });

@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { messageOf, outputOf } from './errors.ts';
 import type { Report } from './lib.ts';
 import { currentFlavor } from './platforms.ts';
 import { setProgress } from './status.ts';
@@ -31,7 +32,7 @@ async function readUploadComment(id: string): Promise<{ body: string }> {
     try {
       return JSON.parse(cli(['api', `repos/${repo}/issues/comments/${id}`])) as { body: string };
     } catch (err) {
-      if (!(err as { stderr: string }).stderr.includes('HTTP 404')) throw err;
+      if (!outputOf(err, 'stderr').includes('HTTP 404')) throw err;
       if (tries === 5) throw new Error(`GitHub did not return the upload comment ${id} after ${tries} tries`, { cause: err });
       console.error(`Upload comment ${id} is not there yet, reading it again`);
       await new Promise((resolve) => setTimeout(resolve, tries * 1000));
@@ -48,7 +49,7 @@ if (process.argv.includes('--cleanup')) {
       cli(['api', '--method', 'DELETE', `repos/${repo}/issues/comments/${id}`]);
     } catch (err) {
       failed++;
-      console.error(`Cannot delete upload comment ${id}: ${(err as Error).message}`);
+      console.error(`Cannot delete upload comment ${id}: ${messageOf(err)}`);
     }
   }
   process.exit(failed ? 1 : 0);
@@ -87,7 +88,7 @@ for (let start = 0; start < files.length; start += 50) {
   } catch (err) {
     // gh can create the comment and still exit non-zero when one attachment fails.
     // Record that comment so cleanup can remove it.
-    const failedId = String((err as { stdout?: string }).stdout ?? '').match(/#issuecomment-(\d+)/)?.[1];
+    const failedId = outputOf(err, 'stdout').match(/#issuecomment-(\d+)/)?.[1];
     if (failedId) fs.writeFileSync(commentsPath, JSON.stringify([...commentIds, failedId]));
     throw err;
   }
