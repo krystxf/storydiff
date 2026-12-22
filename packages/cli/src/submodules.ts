@@ -22,6 +22,20 @@ function submodulesAt(tree: string, sha: string): { name: string; at: string; co
   });
 }
 
+/**
+ * The paths of the submodules that are empty in `repo`, the user's checkout, those inside others
+ * included. `checkOutSubmodules` leaves them empty for the base too, so they decide what it looks like.
+ */
+export function emptySubmodules(repo: string): string[] {
+  const entries = (git(['ls-files', '--stage', '-z'], repo) ?? '').split('\0').filter((entry) => entry.startsWith('160000 '));
+  return entries.flatMap((entry) => {
+    const at = entry.slice(entry.indexOf('\t') + 1);
+    const here = path.join(repo, at);
+    if (!fs.existsSync(path.join(here, '.git'))) return [at];
+    return emptySubmodules(here).map((one) => path.posix.join(at, one));
+  });
+}
+
 /** Where a submodule of `tree` comes from: a relative address counts from where `tree` itself comes from. */
 function addressOf(tree: string, name: string): string {
   const url = git(['config', '--file', '.gitmodules', '--get', `submodule.${name}.url`], tree) ?? '';

@@ -66,7 +66,7 @@ import {
   type ReviewResult,
 } from './review.ts';
 import { SIGNAL_EXIT, onStopSignals, type StopSignal } from './signals.ts';
-import { checkOutSubmodules } from './submodules.ts';
+import { checkOutSubmodules, emptySubmodules } from './submodules.ts';
 import { WORK_FOLDER, checkFolder, makeRunFolder, makeWorkFolder, replaceFolder, resetFolder } from './work-folder.ts';
 
 const HELP = `storydiff — local visual diff of your Storybook against a base commit
@@ -578,6 +578,7 @@ function webCacheEntry(): { name: string; inputs: Record<string, unknown> } {
     baseInstall,
     // Without --base-install the base is built with what is installed here.
     dependencies: baseInstall === null ? installedDependencies({ repoRoot, prefix }) : null,
+    emptySubmodules: emptySubmodules(repoRoot),
     storydiff: version(path.join(scripts, '..', 'package.json')),
     playwright: version(requireHere.resolve('playwright/package.json')),
   };
@@ -731,6 +732,7 @@ if (platform === 'web') {
     ignoreStoryNames: env.STORYDIFF_IGNORE_STORY_NAMES ?? '',
     mask: process.env.STORYDIFF_SCREENSHOT_MASK || 'black', // the capture script's default
     baseInstall: opt('base-install', ''),
+    emptySubmodules: emptySubmodules(repoRoot),
     expoSdk: sdk,
     folder: prefix,
   };

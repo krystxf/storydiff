@@ -102,6 +102,7 @@ describe('storydiff CLI', () => {
       'a11y',
       'baseInstall',
       'dependencies',
+      'emptySubmodules',
       'storydiff',
       'playwright',
     ]);
@@ -391,6 +392,32 @@ describe('a repository that has no base to compare with', () => {
     fs.writeFileSync(hook, '#!/bin/sh\necho "the hook says no" >&2\nexit 1\n', { mode: 0o755 });
     assert.match(cli(repo, 'HEAD').stderr, /git worktree add failed\.\n[^]*the hook says no/);
     assert.equal(gitIn(repo)('worktree', 'list').stdout.trim().split('\n').length, 1);
+  });
+});
+
+describe('a submodule that is empty in the working tree', () => {
+  it('is empty for the base too, which is built again once the submodule is there', () => {
+    const library = path.join(tmp, 'late-library');
+    fixtureRepo(library, library);
+    fs.writeFileSync(path.join(library, 'stories.json'), JSON.stringify([BASE[3]]));
+    gitIn(library)('commit', '-q', '-am', 'one story');
+    const repo = path.join(tmp, 'late-submodule');
+    fixtureRepo(repo, repo);
+    const git = gitIn(repo);
+    const allowed = ['-c', 'protocol.file.allow=always', 'submodule', '--quiet'];
+    git(...allowed, 'add', library, 'library');
+    git('commit', '-q', '-m', 'a library');
+    git('submodule', '--quiet', 'deinit', '--force', 'library');
+    // The stories of the library, when it is there.
+    const build = 'cp library/stories.json . 2>/dev/null; node build.ts';
+    const cli = (): Result => ok(script('cli.ts', ['HEAD', '--build-command', build, '--no-open', '--no-a11y', '--themes', 'light'], repo));
+    const REUSED = /Reusing the cached screenshots/;
+    assert.match(cli().stdout, /0 changed · 0 added · 0 removed · 6 unchanged/);
+    assert.match(cli().stdout, REUSED);
+    git(...allowed, 'update', '--init');
+    const filled = cli().stdout;
+    assert.match(filled, /0 changed · 0 added · 0 removed · 1 unchanged/);
+    assert.doesNotMatch(filled, REUSED);
   });
 });
 
