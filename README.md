@@ -162,7 +162,7 @@ Your working tree is compared with the commit it forked from that branch, like a
 The first run downloads Chromium. Add `.storydiff/` to your `.gitignore`.
 
 The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on npm; installed
-(`npm i -D storydiff-cli`), the command is `storydiff`.
+(`npm i -D storydiff-cli`), the command is `storydiff`. It needs Node 22.12 or newer.
 
 | Option                        | Default               | Description                                                                                                                                                                                  |
 | ----------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -172,26 +172,29 @@ The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on
 | `--themes <list>`             | `light,dark`          | Themes to capture.                                                                                                                                                                           |
 | `--ignore-story-names <list>` | `All Variants`        | Story-name substrings to skip.                                                                                                                                                               |
 | `--min-diff-pixels <n>`       | `20`                  | Ignore diffs smaller than this: a whole number, 0 or more.                                                                                                                                   |
-| `--threshold <0-1>`           | `0.1`                 | Per-pixel color sensitivity, a number from 0 to 1. Like `--min-diff-pixels`, another value is an error before anything is built.                                                             |
+| `--threshold <0-1>`           | `0.03`                | How different a pixel's color must be, from 0 to 1, lower is stricter (see below). Like `--min-diff-pixels`, another value is an error before anything is built.                             |
 | `--out <dir>`                 | `.storydiff`          | Work and output directory.                                                                                                                                                                   |
 | `--base-install <cmd>`        | —                     | Install dependencies in the base checkout instead of reusing your `node_modules`.                                                                                                            |
 | `--no-a11y`                   |                       | Skip the accessibility checks: axe-core on the web, the `storydiffA11y` decorator's checks for React Native. See [Accessibility](#accessibility).                                            |
 | `--no-cache`                  |                       | Rebuild the base screenshots even if that commit was captured before.                                                                                                                        |
 | `--no-open`                   |                       | Do not open the report in the browser.                                                                                                                                                       |
-| `--fail-on-changes`           |                       | Exit with code 1 when stories changed or could not be captured. Added and removed stories do not count.                                                                                      |
+| `--fail-on-changes`           |                       | Exit with code 1 when a story changed, was added or removed, or could not be captured.                                                                                                       |
 | `--review`                    |                       | Wait until every change is approved or rejected in the report; exit 0 if all are approved, 1 otherwise. See [Review before you open a pull request](#review-before-you-open-a-pull-request). |
 | `--port <n>`                  | a free port           | Port of the `--review` server (127.0.0.1 only).                                                                                                                                              |
 | `--timeout <minutes>`         | none                  | With `--review`: exit 1 when this long has passed.                                                                                                                                           |
 | `--clear-approvals`           |                       | Forget the saved approvals of this repository and exit.                                                                                                                                      |
+| `--version`                   |                       | Print the version and exit.                                                                                                                                                                  |
 | `--json`                      |                       | Print one JSON object with the result as the last line of stdout; everything else goes to stderr. See [For coding agents](#for-coding-agents).                                               |
 | `--no-focus`                  |                       | With `--review` on macOS, do not bring the terminal back to the front at the end.                                                                                                            |
 | `--platform <name>`           | detected              | `web` or `react-native`. See [React Native stories](#react-native-stories).                                                                                                                  |
 
 The base is built in a temporary git worktree, so your files are never touched. It reuses your
-installed `node_modules` through symlinks. In a workspace monorepo, the repository's own packages
-come from the base commit, not from your working tree. Pass `--base-install` when the base needs
-other dependencies, or when it uses a workspace package whose build output is not committed (a
-warning names it): `--base-install "pnpm install --frozen-lockfile && pnpm -r build"`.
+installed `node_modules` through symlinks, so what an upgraded dependency changes is on both sides
+and does not show: storydiff warns when your lockfile is not the one of the base commit. In a
+workspace monorepo, the repository's own packages come from the base commit, not from your working
+tree. Pass `--base-install` when the base needs other dependencies, or when it uses a workspace
+package whose build output is not committed (a warning names it):
+`--base-install "pnpm install --frozen-lockfile && pnpm -r build"`.
 
 The build and `--base-install` commands get no keyboard input. A question they ask gets no answer,
 and `npx` installs a missing package without asking.
@@ -199,11 +202,33 @@ and `npx` installs a missing package without asking.
 Base screenshots are kept in `.storydiff/cache`, so later runs only rebuild your working tree. They
 are used again as long as everything that decides them is the same: the commit, the folder you run
 in, `--build-command`, `--static-dir`, `--themes`, `--ignore-story-names`, `--no-a11y`,
-`--base-install`, and the versions of storydiff and Playwright. A base with a screenshot that could
-not be taken is not kept. `--no-cache` takes them again.
+`--base-install`, your installed dependencies (without `--base-install`), which git submodules are
+empty in your checkout, and the versions of storydiff and Playwright. A base with a screenshot that
+could not be taken, or without a submodule that git could not get, is not kept. `--no-cache` takes
+them again.
 
 Local screenshots can differ slightly from the ones
 CI takes on Linux (fonts, antialiasing), so compare local runs with local runs.
+
+`--threshold` is stricter here than in the web action (`0.1`): both sides come from the same browser
+on the same machine, so unchanged stories match exactly. At `0.1` a white box that turns `#e5e5e5`
+counts as unchanged, and so do the corners of a button with a light border. Pass `--threshold 0.1` to
+compare as the action does.
+
+When the base commit has no Storybook in this folder yet, there is nothing to compare with: storydiff
+says so and shows every story as added.
+
+A screenshot is Storybook's root element together with what the story draws outside it: a dialog
+portalled to the body, a positioned child, content wider than the page (up to 6400 px). Shadows and
+outlines that reach out of it are cut off, and a `clip-path` other than `inset()` and `polygon()` counts
+as its whole box. A story that throws, or that does not load, is listed as
+not captured with the reason, in the terminal and in the report, and is neither changed nor unchanged.
+storydiff waits up to 30 seconds for what a story loads; one that still loads then is captured as it
+is, with a warning that names it. A story that only polls is not waited for that long.
+
+storydiff keeps everything in the `--out` folder: `head/` and `out/` (the report), which every run
+replaces, and `cache/`. It only ever empties folders it made itself. When `--out` names a folder that
+has a `head/` or `out/` of yours (`--out .` in a Next.js app, say), it stops before the build.
 
 ### React Native stories
 
@@ -243,10 +268,10 @@ How a run goes:
    symlinked in (`--base-install` when the base needs other dependencies). The base screenshots
    are cached per commit, themes, device and iOS version, and used again only while these are the
    same: `--no-a11y`, `--config-path`, `--start-command`, `--ignore-story-names`,
-   `--base-install`, the screenshot mask (`STORYDIFF_SCREENSHOT_MASK`), the app's folder in the
-   repository, its Expo SDK and the version of storydiff. Nothing else is noticed, such as another
-   dependency in your `node_modules` or an `EXPO_PUBLIC_*` variable: take the base again with
-   `--no-cache` after such a change.
+   `--base-install`, the screenshot mask (`STORYDIFF_SCREENSHOT_MASK`), which git submodules
+   are empty in your checkout, the app's folder in the repository, its Expo SDK and the version of
+   storydiff. Nothing else is noticed, such as another dependency in your `node_modules` or an
+   `EXPO_PUBLIC_*` variable: take the base again with `--no-cache` after such a change.
 4. Metro and Expo Go are stopped, the status bar and the appearance are put back, and a simulator
    that storydiff booted is shut down. One that was running already keeps running.
 
@@ -262,8 +287,6 @@ What differs from web:
   Without the probe, or with `--no-a11y`, the CLI says why nothing was checked instead of
   reporting zero issues, and the JSON has `"accessibility": { "checked": false, "reason" }` in
   place of `a11y`.
-- **`--threshold` defaults to `0.03`.** Both sides come from the same simulator, so unchanged
-  stories match exactly and a lower tolerance shows subtle color changes.
 - **A screenshot is the whole screen**, 1320 × 2868 pixels on a Pro Max.
 
 Measured on a MacBook Pro (M4 Pro) with a 16-story app in two themes (32 screenshots per side): 2 min
@@ -378,6 +401,7 @@ Run `npx storydiff-cli --review --json` and wait for it (it blocks until a perso
   "errors": [ { "key", "title", "name", "theme", "side": "base" | "head" | "both", "error" } ],   // could not be captured
   "a11y": { "stories": n, "violations": n, "new": n,
             "issues": [ { "key", "title", "name", "theme", "rule", "impact", "help", "helpUrl", "isNew", "targets": [] } ] },
+  "warnings": [ "pnpm-lock.yaml is not the same at …" ],   // what makes the result less sure than it looks
   "review": { "result": "approved" | "rejected" | "incomplete" | "not-run",
               "stories": { "approved": [story ids],
                            "rejected": [ { "id", "title", "name", "themes": ["dark", "light"], "reason" } ],
@@ -405,8 +429,8 @@ checked, `"accessibility": { "checked": false, "reason" }` says why, also with `
 everything is approved, `rejected` when a submitted review has rejections, and `incomplete` when it
 ended by a signal or timeout, or was submitted with stories not reviewed and none rejected. Exit
 codes: **0** all approved (or nothing to review); **1** rejected, incomplete, or `--fail-on-changes`
-with changes or `errors`; other failures (a broken build, no git repository) exit 1 with a message on
-stderr and no JSON.
+with a story that changed, was added or removed, or is in `errors`; other failures (a broken build,
+no git repository) exit 1 with a message on stderr and no JSON.
 
 On exit 1, read `review.stories.rejected`, fix those stories and run again: approved stories stay
 approved, only the rest is asked about. Anything in `review.stories.notReviewed` means the review is
@@ -564,8 +588,7 @@ they can be shown. Asking the app and checking take about 100 ms per screenshot.
 
 Without the decorator the app does not answer: after two stories storydiff stops asking, and the
 output, `--json` and the report (a story's panel reads "Accessibility was not checked", with the
-reason) say so rather than showing zero issues. The checks need Node 22 or newer (for its
-WebSocket).
+reason) say so rather than showing zero issues.
 
 ## Inputs
 

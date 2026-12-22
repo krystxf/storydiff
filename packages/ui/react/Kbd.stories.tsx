@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
-import { Kbd } from './Kbd.tsx';
+import { Kbd, KbdGroup } from './Kbd.tsx';
 
 const meta = {
   title: 'UI/Kbd',
@@ -26,10 +26,12 @@ export const Large: Story = {
 
 export const Several: Story = {
   render: () => (
-    <span className="flex gap-1">
-      <Kbd>⇧</Kbd>
-      <Kbd>↑</Kbd>
-      <Kbd>esc</Kbd>
-    </span>
+    <div className="flex">
+      <KbdGroup>
+        <Kbd>⇧</Kbd>
+        <Kbd>↑</Kbd>
+        <Kbd>esc</Kbd>
+      </KbdGroup>
+    </div>
   ),
 };

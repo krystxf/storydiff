@@ -10,6 +10,7 @@ on:
       # What the site is built from: its own app, the shared styles, the CLI and the viewer (the
       # sample report is made by the real scripts) and the READMEs the docs pages render.
       - 'apps/github-pages/**'
+      - 'packages/cn/**' # the shared components' cn
       - 'packages/ui/**'
       - 'packages/cli/**'
       - 'packages/viewer/**'
@@ -26,6 +27,7 @@ on:
       # What the site is built from: its own app, the shared styles, the CLI and the viewer (the
       # sample report is made by the real scripts) and the READMEs the docs pages render.
       - 'apps/github-pages/**'
+      - 'packages/cn/**' # the shared components' cn
       - 'packages/ui/**'
       - 'packages/cli/**'
       - 'packages/viewer/**'
