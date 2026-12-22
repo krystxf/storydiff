@@ -127,14 +127,14 @@ export function stateFolder(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, h
  * `keepMode` a folder that is there already keeps its permissions: it is not storydiff's own.
  */
 function privateFolder(dir: string, { keepMode = false } = {}): void {
-  const isNew = fs.mkdirSync(dir, { recursive: true, mode: 0o700 }) !== undefined;
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   if (typeof process.getuid !== 'function') return; // Windows: the folder is in the user's own profile
   const stat = fs.statSync(dir);
   if (!stat.isDirectory()) throw new Error(`${dir} is not a folder.`);
   if (stat.uid !== process.getuid()) {
     throw new Error(`${dir} belongs to another user (uid ${stat.uid}): approvals are kept only in a folder of your own.`);
   }
-  if (stat.mode & 0o077 && (isNew || !keepMode)) fs.chmodSync(dir, 0o700);
+  if (stat.mode & 0o077 && !keepMode) fs.chmodSync(dir, 0o700);
 }
 
 /** Where approvals were kept before: the temp folder, which other users may write to. */
