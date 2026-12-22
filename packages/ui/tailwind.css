@@ -33,6 +33,11 @@
   --color-removed-container: var(--removed-container);
   --color-unchanged: var(--unchanged);
   --color-unchanged-container: var(--unchanged-container);
+  --color-danger: var(--danger);
+  --color-danger-container: var(--danger-container);
+  --color-on-danger-container: var(--on-danger-container);
+  --color-caution: var(--caution);
+  --color-caution-container: var(--caution-container);
 
   --font-sans: var(--font);
   --font-mono: var(--mono);

@@ -548,22 +548,6 @@ kbd { font: 500 11px/1 var(--mono); padding: 4px 6px; border-radius: 6px; color:
 .icon-button[aria-disabled="true"]:hover, .icon-button[aria-disabled="true"]:active { border-radius: 14px; background: var(--surface-high); } /* off, but it still shows its tooltip */
 
 /* ---- accessibility: row badge, facts, and the panel ---- */
-:root {
-  --danger: oklch(58% 0.21 25);
-  --danger-container: oklch(92% 0.05 25);
-  --on-danger-container: oklch(38% 0.15 25);
-  --caution: oklch(52% 0.11 80);
-  --caution-container: oklch(93% 0.07 90);
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --danger: oklch(72% 0.17 25);
-    --danger-container: oklch(36% 0.1 25);
-    --on-danger-container: oklch(92% 0.05 25);
-    --caution: oklch(82% 0.12 85);
-    --caution-container: oklch(38% 0.07 85);
-  }
-}
 .a11y-badge { display: inline-flex; flex: none; align-items: center; gap: 3px; padding: 1px 7px 1px 5px; border-radius: 999px; background: var(--surface-highest); color: var(--on-surface-variant); font-size: 11.5px; font-weight: 700; line-height: 1.4; }
 .a11y-badge svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .a11y-badge[data-new] { background: var(--danger-container); color: var(--on-danger-container); }
