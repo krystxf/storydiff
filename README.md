@@ -429,6 +429,9 @@ in neither `totals` nor `changes`. With `--fail-on-changes` they make the exit c
 does not ask about them, and they do not change `review.result`: look at `errors` also when it says
 `approved`.
 
+When the HTML report cannot be written, the exit code is 1, the JSON has no `report` and
+`warnings` says why; `report.json` and the images are still there.
+
 `a11y` is left out with `--no-a11y`. For React Native stories it is there when the app answered
 storydiff's probe (its rules are `native-*`, see
 [Accessibility of React Native stories](#accessibility-of-react-native-stories)); when nothing was

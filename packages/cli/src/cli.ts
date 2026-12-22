@@ -825,7 +825,6 @@ const isReportWritten = await script(
     HEAD_SHA: '',
   },
 );
-if (!isReportWritten) fail('Writing the HTML report failed.');
 ownFolder(() => {
   if (headDir !== lastHead) replaceFolder(headDir, lastHead);
   replaceFolder(madeDir, outDir);
@@ -896,7 +895,7 @@ function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING
       platform,
       ...(captureInfo.device && { device: captureInfo.device }),
       base: `${baseLabel}@${baseSha}`,
-      report: reportHtml,
+      report: isReportWritten ? reportHtml : undefined,
       reportJson,
       totals,
       changes,
@@ -934,6 +933,14 @@ function openInBrowser(target: string): void {
   spawn(cmd, cmdArgs, { stdio: 'ignore', detached: true })
     .on('error', () => {})
     .unref();
+}
+
+// The comparison is done and kept: only the page is missing.
+if (!isReportWritten) {
+  const isLarger = !args['no-unchanged-screenshots'] && reportData.items.some((i) => i.status === 'unchanged' && i.images);
+  const hint = isLarger ? ' If it is too large, pass --no-unchanged-screenshots.' : '';
+  warn(`Writing the HTML report failed; the results are in ${reportJson}.${hint}`);
+  finish(1);
 }
 
 if (args.review) {

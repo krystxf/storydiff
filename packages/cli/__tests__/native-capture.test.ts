@@ -556,6 +556,27 @@ setInterval(() => {}, 1000);`,
     }
   });
 
+  it('keeps the results when the HTML report cannot be written, and names the flag that makes it smaller', async () => {
+    for (const [args, isHinted] of [
+      [[], true],
+      [['--no-unchanged-screenshots'], false],
+    ] as const) {
+      const dev = await project();
+      // What a report too large for one string does: html-report.ts throws.
+      const broken = path.join(dev.dir, 'broken.mjs');
+      fs.writeFileSync(broken, "if (process.argv[1].endsWith('html-report.ts')) throw new RangeError('Invalid string length');");
+      const r = await storydiff(dev, ['--json', ...args], { NODE_OPTIONS: `--import ${broken}` });
+      assert.equal(r.status, 1, log(r));
+      assert.match(r.stderr, /Writing the HTML report failed/);
+      assert.equal(r.stderr.includes('pass --no-unchanged-screenshots'), isHinted, r.stderr);
+      const json = JSON.parse(r.stdout) as { report?: string; reportJson: string; totals: Report['totals']; warnings: string[] };
+      assert.equal(json.report, undefined);
+      assert.equal(json.totals.unchanged, stories.length);
+      assert.ok(fs.existsSync(json.reportJson));
+      assert.match(json.warnings.join(), /Writing the HTML report failed/);
+    }
+  });
+
   it('says that the stories it could not capture are not compared, and lists them', async () => {
     const r = await storydiff(await project({ goneAt: stories[1].id }), ['--json', '--fail-on-changes']);
     assert.equal(r.status, 1, log(r));
