@@ -239,14 +239,18 @@ function processRuns(pid: number): boolean {
   }
 }
 
-/** Create the lock file; false when it exists. */
+/** Create the lock file, with its content from the start (no run reads half of it); false when it exists. */
 function createLock(file: string, lock: Lock): boolean {
+  const own = `${file}.${lock.pid}`;
+  fs.writeFileSync(own, JSON.stringify(lock));
   try {
-    fs.writeFileSync(file, JSON.stringify(lock), { flag: 'wx' });
+    fs.linkSync(own, file);
     return true;
   } catch (e) {
     if (errorCode(e) === 'EEXIST') return false;
     throw e;
+  } finally {
+    fs.rmSync(own, { force: true });
   }
 }
 
@@ -264,6 +268,28 @@ function readLock(file: string): Partial<Lock> {
   }
 }
 
+/** How long removing a stale lock can take at most: a guard older than this was left by a killed run. */
+const GUARD_MS = 5000;
+
+/**
+ * Remove a lock whose run is gone. Another run may find the same stale lock, remove it and take the
+ * simulator between our reading and our removing: so one run at a time removes, and reads it again first.
+ */
+function removeStaleLock(file: string, isHeld: (lock: Partial<Lock>) => boolean, lock: Lock): void {
+  const guard = `${file}.guard`;
+  if (createLock(guard, lock)) {
+    try {
+      if (!isHeld(readLock(file))) fs.rmSync(file, { force: true });
+    } finally {
+      fs.rmSync(guard, { force: true });
+    }
+    return;
+  }
+  const since = fs.statSync(guard, { throwIfNoEntry: false })?.mtimeMs ?? Date.now();
+  if (Date.now() - since > GUARD_MS) fs.rmSync(guard, { force: true });
+  else Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+}
+
 /**
  * One storydiff run per simulator: two would fight (each relaunches Expo Go, and the one that
  * booted it shuts it down under the other). The lock is a file per UDID with the holder's pid and
@@ -272,8 +298,10 @@ function readLock(file: string): Partial<Lock> {
  */
 function lockDevice(device: Device, { lockDir = os.tmpdir(), pid = process.pid, isRunning = processRuns }: DeviceDeps): () => void {
   const file = path.join(lockDir, `storydiff-simulator-${device.udid}.lock`);
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (createLock(file, { pid, started: new Date().toISOString() })) {
+  const isHeld = (lock: Partial<Lock>): boolean => lock.pid !== undefined && lock.pid !== pid && isRunning(lock.pid);
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const lock = { pid, started: new Date().toISOString() };
+    if (createLock(file, lock)) {
       const release = (): void => {
         process.removeListener('exit', release);
         if (readLock(file).pid === pid) fs.rmSync(file, { force: true });
@@ -282,13 +310,13 @@ function lockDevice(device: Device, { lockDir = os.tmpdir(), pid = process.pid, 
       return release;
     }
     const held = readLock(file);
-    if (held.pid !== undefined && held.pid !== pid && isRunning(held.pid)) {
+    if (isHeld(held)) {
       const since = held.started ? `, since ${new Date(held.started).toLocaleTimeString()}` : '';
       throw new Error(
         `The simulator ${device.name} (${device.os}) is in use by another storydiff run (pid ${held.pid}${since}); pass --device to use another one.`,
       );
     }
-    fs.rmSync(file, { force: true }); // stale: its run is gone
+    removeStaleLock(file, isHeld, lock);
   }
   throw new Error(`Could not lock the simulator ${device.name}: ${file} keeps coming back.`);
 }

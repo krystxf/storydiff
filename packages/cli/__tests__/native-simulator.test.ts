@@ -107,6 +107,23 @@ describe('the simulator, prepared and put back', () => {
     assert.ok(!fs.existsSync(file));
   });
 
+  it('leaves a lock that another run put in place of the stale one it found', () => {
+    const dir = fs.mkdtempSync(path.join(lockDir, 'race-'));
+    const file = path.join(dir, `storydiff-simulator-${UDID}.lock`);
+    fs.writeFileSync(file, JSON.stringify({ pid: 111 })); // its run is gone
+    const isRunning = (pid: number): boolean => {
+      // Another run (333) finds the same stale lock and takes the simulator, just before this one removes it.
+      if (pid === 111) fs.writeFileSync(file, JSON.stringify({ pid: 333 }));
+      return pid === 333;
+    };
+    const { calls, simctl } = fakeSimctl();
+    const prepare = devicePreparer({ simctl, lockDir: dir, pid: 222, isRunning });
+    assert.throws(() => prepare(device('Booted'), sims, () => {}), /in use by another storydiff run \(pid 333\)/);
+    assert.deepEqual(calls, []);
+    assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).pid, 333);
+    assert.equal(fs.readdirSync(dir).length, 1, 'no other file is left');
+  });
+
   it('lets go of the simulator when preparing it fails', () => {
     const dir = fs.mkdtempSync(path.join(lockDir, 'fail-'));
     const { simctl } = fakeSimctl({ bootstatus: 'interrupted' });
