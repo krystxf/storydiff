@@ -423,6 +423,7 @@ describe('evaluate.ts against the API', () => {
     gh.graphql = true;
     gh.permissions = { maintainer: 'write' };
     gh.deleteError = 0;
+    gh.commentsError = 0;
   });
 
   it('writes one sticky comment, updates it in place, and sets the status', async () => {
@@ -475,6 +476,38 @@ describe('evaluate.ts against the API', () => {
     assert.equal(res.code, 1);
     assert.equal(gh.statuses.at(-1)!.state, 'error');
     assert.match(gh.statuses.at(-1)!.description, /^report\.json: items\[1\]\.key is /);
+  });
+
+  describe('a failure after the report is read does not leave a green status', () => {
+    const approve = async () => {
+      await evaluate(reportOf([item({})]));
+      const approval = gh.comment('maintainer', 'approve changes UI/Button');
+      await evaluate(reportOf([item({})]));
+      assert.equal(gh.statuses.at(-1)!.state, 'success');
+      return approval;
+    };
+    const endsAsError = async (report: Report, reason: RegExp) => {
+      const res = await evaluate(report, {}, { ok: false });
+      assert.equal(res.code, 1);
+      assert.match(res.stderr, reason);
+      assert.equal(gh.statuses.at(-1)!.state, 'error');
+      assert.match(gh.statuses.at(-1)!.description, reason);
+    };
+
+    it('an approval is withdrawn, and GitHub does not answer with the comments', async () => {
+      const approval = await approve();
+      gh.comments = gh.comments.filter((c) => c !== approval);
+      gh.commentsError = 502;
+      await endsAsError(reportOf([item({})]), /GET .*\/comments\S* -> 502/);
+      gh.commentsError = 0;
+      await evaluate(reportOf([item({})]));
+      assert.equal(gh.statuses.at(-1)!.state, 'failure', 'the next run decides again');
+    });
+
+    it('an image has no address', async () => {
+      await approve();
+      await endsAsError({ ...reportOf([item({})]), imageUrls: {} }, /Missing attachment URL: b\.png/);
+    });
   });
 
   describe('a report it cannot read: the status is an error, whatever is approved', () => {
@@ -567,7 +600,10 @@ describe('evaluate.ts against the API', () => {
     assert.notEqual(res.code, 0);
     assert.match(res.stderr, /Cannot tell which account github-token belongs to/);
     assert.equal(gh.comments.length, 0);
-    assert.equal(gh.statuses.length, 0);
+    assert.deepEqual(
+      gh.statuses.map((s) => s.state),
+      ['error'],
+    );
   });
 
   it('counts only the approvals of people with write access, asking once per person', async () => {
@@ -614,7 +650,10 @@ describe('evaluate.ts against the API', () => {
     const res = await evaluate(reportOf([item({})]), {}, { ok: false });
     assert.notEqual(res.code, 0);
     assert.match(res.stderr, /#1 has more than 10000 comments: too many to read them all\./);
-    assert.equal(gh.statuses.length, 0);
+    assert.deepEqual(
+      gh.statuses.map((s) => s.state),
+      ['error'],
+    );
   });
 
   it('warns in the comment when the pull request comes from a fork', async () => {
@@ -699,7 +738,7 @@ describe('evaluate.ts against the API', () => {
       assert.equal(new Set(markers).size, markers.length, 'one comment per part');
     });
 
-    it('a copy that another run deleted first is no error; any other failure stops before the status', async () => {
+    it('a copy that another run deleted first is no error; any other failure ends as an error', async () => {
       const report = reportOf([item({})]);
       await postTwice(report);
       gh.comment('maintainer', 'approve changes UI/Button');
@@ -707,7 +746,10 @@ describe('evaluate.ts against the API', () => {
       gh.deleteError = 500;
       const res = await evaluate(report, {}, { ok: false });
       assert.notEqual(res.code, 0);
-      assert.equal(gh.statuses.length, 0);
+      assert.deepEqual(
+        gh.statuses.map((s) => s.state),
+        ['error'],
+      );
       gh.deleteError = 404;
       await evaluate(report);
       assert.equal(gh.statuses.at(-1)!.state, 'success');

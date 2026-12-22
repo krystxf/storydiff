@@ -45,6 +45,8 @@ export class FakeGitHub {
    * (admin, write, read, none), or an HTTP status for an error. A missing login is a 404.
    */
   permissions: Record<string, string | number> = {};
+  /** What reading the comments answers instead of them: an HTTP status, or 0 for the comments. */
+  commentsError = 0;
   /** What deleting a comment answers instead of doing it: an HTTP status, or 0 to delete. */
   deleteError = 0;
   /** GitHub's clock, in milliseconds: every comment written moves it on by a second. */
@@ -115,6 +117,7 @@ export class FakeGitHub {
         : { status: 200, body: { permission, role_name: permission, user: { login: m[1] } } };
     }
     if (/^GET \/repos\/[^/]+\/[^/]+\/issues\/\d+\/comments$/.test(route)) {
+      if (this.commentsError) return { status: this.commentsError, body: { message: `HTTP ${this.commentsError}` } };
       const perPage = Number(url.searchParams.get('per_page') ?? 30);
       const page = Number(url.searchParams.get('page') ?? 1);
       return { status: 200, body: this.comments.slice((page - 1) * perPage, page * perPage) };
