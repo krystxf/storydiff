@@ -2,7 +2,7 @@
 // React Storybook in packages/cli/test/react, once as it is and once with a few components
 // restyled (STORYBOOK_VARIANT=demo).
 //
-//   npm run demo -w @storydiff/github-pages      (needs Chromium: npx playwright install chromium)
+//   pnpm --filter @storydiff/github-pages run demo      (needs Chromium: npx playwright install chromium)
 import { spawnSync, type SpawnSyncOptions } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -24,7 +24,7 @@ function run(command: string, args: string[], options: SpawnSyncOptions = {}): v
 const script = (name: string, args: string[], env?: NodeJS.ProcessEnv): void => run(process.execPath, [path.join(cli, 'src', name), ...args], { env });
 
 try {
-  if (!fs.existsSync(path.join(fixture, 'node_modules'))) run('npm', ['ci', '--no-audit', '--no-fund'], { cwd: fixture });
+  if (!fs.existsSync(path.join(fixture, 'node_modules'))) run('pnpm', ['install', '--frozen-lockfile', '--filter', 'storydiff-react-fixture'], { cwd: fixture });
   for (const [side, variant] of [['base', 'base'], ['head', 'demo']]) {
     const built = path.join(tmp, `static-${side}`);
     run('npx', ['storybook', 'build', '--output-dir', built], { cwd: fixture, env: { STORYBOOK_VARIANT: variant } });
