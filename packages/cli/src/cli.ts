@@ -54,7 +54,6 @@ import {
   checkPort,
   closingLine,
   decideStories,
-  focusTerminal,
   formatResult,
   groupStories,
   printable,
@@ -66,6 +65,7 @@ import {
   type ReviewItem,
   type ReviewResult,
 } from './review.ts';
+import { focusTerminal } from './review/terminal.ts';
 
 const HELP = `storydiff — local visual diff of your Storybook against a base commit
 
