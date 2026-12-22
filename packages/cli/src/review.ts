@@ -695,7 +695,7 @@ export type StaticServer = {
  * takes the screenshots: a story that asks for /fonts/x.woff2 or /_next/... finds it here too. Each build
  * (head, base) gets its own port, and none is the review server's, so story code is another origin and
  * cannot read the review token or call the review API. Static files only: no directory listing, no path
- * outside the build directory.
+ * outside the build directory, by a link neither.
  */
 export function startStatic(dir: string): Promise<StaticServer> {
   const root = path.resolve(dir);
@@ -712,8 +712,18 @@ export function startStatic(dir: string): Promise<StaticServer> {
       const pathname = decodeURIComponent(new URL(req.url ?? '/', `http://127.0.0.1:${port}`).pathname);
       if (pathname.includes('\0')) return fail(404);
       const rel = pathname === '/' ? 'index.html' : pathname.slice(1);
-      const file = path.resolve(root, rel);
-      if (file !== root && !file.startsWith(root + path.sep)) return fail(403);
+      const asked = path.resolve(root, rel);
+      if (asked !== root && !asked.startsWith(root + path.sep)) return fail(403);
+      // Where it really is: a link in the build (a file or a folder) can point anywhere on the disk.
+      let file: string;
+      let realRoot: string;
+      try {
+        file = fs.realpathSync(asked);
+        realRoot = fs.realpathSync(root);
+      } catch {
+        return fail(404);
+      }
+      if (file !== realRoot && !file.startsWith(realRoot + path.sep)) return fail(403);
       const stat = fs.statSync(file, { throwIfNoEntry: false });
       if (!stat?.isFile()) return fail(404);
       if (rel === 'iframe.html') {
