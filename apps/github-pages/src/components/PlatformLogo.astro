@@ -1,9 +1,11 @@
 ---
 // A platform's logo in white (or dark, on a light brand color) on a blob of its brand color. The
 // caller gives the size and spacing.
-import Shape from './Shape.astro';
+
+import { cn, Shape } from '@storydiff/ui/react';
+import type { ShapeName } from '@storydiff/ui/shapes.ts';
+
 import { cutoutIcons, getGlyphColor, platformIcons, type PlatformSlug } from '../lib/icons';
-import type { ShapeName } from '../lib/shapes';
 
 type Props = {
   slug: PlatformSlug;
@@ -20,8 +22,8 @@ const glyph = getGlyphColor(icon.hex);
 <Shape
   shape={shape}
   isMorphing
-  class:list={['inline-grid flex-none place-items-center *:size-[46%]', className]}
-  style={`background-color: #${icon.hex}`}
+  className={cn('inline-grid flex-none place-items-center *:size-[46%]', className)}
+  style={{ backgroundColor: `#${icon.hex}` }}
   aria-hidden="true"
 >
   {isCutout ? (

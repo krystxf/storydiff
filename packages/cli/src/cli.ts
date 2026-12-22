@@ -5,13 +5,17 @@
 //   storydiff [branch] [--build-command <cmd>] [--static-dir <dir>] [--themes light,dark]
 //
 // Run it from the directory you build Storybook in. `storydiff --help` lists every option.
+
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { createRequire } from 'node:module';
+
 import { chromium } from 'playwright';
-import crypto from 'node:crypto';
+
+import { cacheDamage } from './base-cache.ts';
 import { changedLockfiles, dependencyWarning, installedDependencies } from './dependencies.ts';
 import { setAsideEarlierBuild } from './earlier-build.ts';
 import {
@@ -25,6 +29,7 @@ import {
   type ManifestEntry,
   type Report,
 } from './lib.ts';
+import { ensureExpoGo } from './native/expo-go.ts';
 import { choosePlatform, type Detected } from './native/platform.ts';
 import { captureNative, completeCapture, nativeA11yNote, nativeCaptureFailure, nativeOptions, type NativeOptions } from './native/run.ts';
 import { loadSimulators } from './native/shared.ts';
@@ -38,8 +43,6 @@ import {
   type Device,
   type Prepared,
 } from './native/simulator.ts';
-import { ensureExpoGo } from './native/expo-go.ts';
-import { cacheDamage } from './base-cache.ts';
 import { parseOptions, type Options } from './options.ts';
 import {
   approvalsPath,
@@ -379,14 +382,10 @@ if (wanted) {
   // A branch that only exists on the remote works by its short name too.
   baseLabel = [wanted, `origin/${wanted}`].find((r) => commit(r) !== null) ?? fail(`Unknown branch or ref: ${wanted}${shallowHint}`);
 } else {
-  const candidates = [
-    git(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']),
-    'origin/main',
-    'origin/master',
-    'main',
-    'master',
-  ].filter((r): r is string => !!r && commit(r) !== null);
-  baseLabel = candidates[0] ?? fail(`Cannot find the default branch. Pass it: storydiff <branch>${shallowHint}`);
+  const found = [git(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']), 'origin/main', 'origin/master', 'main', 'master'].find(
+    (r) => !!r && commit(r) !== null,
+  );
+  baseLabel = found ?? fail(`Cannot find the default branch. Pass it: storydiff <branch>${shallowHint}`);
 }
 // Compare with where this branch forked off, like a pull request does. For a commit that is
 // already an ancestor (a tag, HEAD~3) this is that commit itself.

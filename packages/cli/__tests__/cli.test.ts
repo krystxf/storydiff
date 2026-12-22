@@ -3,12 +3,14 @@
 //
 //   pnpm --filter storydiff-cli test
 //   (needs Chromium: cd packages/cli && pnpm exec playwright install chromium)
+
 import assert from 'node:assert/strict';
-import { cacheDamage } from '../src/base-cache.ts';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
+
+import { cacheDamage } from '../src/base-cache.ts';
 import { readJson, type Report } from '../src/lib.ts';
 import {
   BASE,
@@ -73,7 +75,7 @@ describe('storydiff CLI', () => {
     assert.ok(reused(ok(cli('main'))));
     // A cache without its cache.json (one from an older version, or a copy that was interrupted) is not used.
     const cache = path.join(app, '.storydiff', 'cache');
-    const [dir] = fs.readdirSync(cache).filter((d) => fs.existsSync(path.join(cache, d, 'cache.json')));
+    const dir = fs.readdirSync(cache).find((d) => fs.existsSync(path.join(cache, d, 'cache.json')))!;
     const { inputs } = readJson<{ inputs: Record<string, unknown> }>(path.join(cache, dir, 'cache.json'));
     assert.deepEqual(Object.keys(inputs), [
       'base',
@@ -102,7 +104,7 @@ describe('storydiff CLI', () => {
       cache,
       fs.readdirSync(cache).find((d) => fs.existsSync(path.join(cache, d, 'cache.json')))!,
     );
-    const [png] = fs.readdirSync(dir).filter((f) => f.endsWith('.png'));
+    const png = fs.readdirSync(dir).find((f) => f.endsWith('.png'))!;
     fs.truncateSync(path.join(dir, png), 100);
     const r = ok(cli('main'));
     assert.equal(r.stderr.split(`are damaged (${png} is missing or cut short): taking them again.`).length, 2, r.stderr);

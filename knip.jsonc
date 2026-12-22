@@ -18,6 +18,10 @@
       "entry": ["scripts/*.ts"],
       "project": ["src/**/*.{ts,tsx,astro,css}", "scripts/**/*.ts"],
     },
+    "apps/storybook": {
+      // knip finds .storybook/ through the storybook package; the stories are files of packages/ui.
+      "project": ["*.ts", ".storybook/*.{ts,tsx,css}"],
+    },
     "packages/cli": {
       // The package's bin and its ./react-native export (built to dist/, published from there);
       // action.yml runs the others by path; the tests copy fixture/build.ts into an app and run it.
@@ -37,9 +41,14 @@
       "entry": ["scripts/{status,diff,publish-attachments,evaluate}.ts", "__tests__/*.test.ts"],
       "project": ["scripts/**/*.ts", "__tests__/**/*.ts"],
     },
-    "packages/oxfmt-config": {},
     "packages/typescript-config": {},
-    "packages/ui": {},
+    "packages/ui": {
+      // The entries are the package's exports, and the stories, which apps/storybook loads.
+      "entry": ["react/**/*.stories.tsx"],
+      "project": ["*.ts", "react/**/*.{ts,tsx}"],
+      // The stories' types, which apps/storybook brings: here they would be installed with the viewer.
+      "ignoreDependencies": ["@storybook/react-vite"],
+    },
     "packages/viewer": {
       // knip finds src/app/main.tsx through vite.config.ts and scripts/dev.ts through the dev script.
       "entry": ["__tests__/*.test.ts"],

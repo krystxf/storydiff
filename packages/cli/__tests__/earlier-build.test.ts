@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
+
 import { HEAD, fixtureRepo, gitIn, ok, run, script, tempDir, type Result } from './helpers.ts';
 
 const tmp = tempDir('storydiff-earlier-build-');

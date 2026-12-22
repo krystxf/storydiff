@@ -1,4 +1,5 @@
 // Submodules in the temporary checkout of the base: `git worktree add` leaves their folders empty.
+
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';

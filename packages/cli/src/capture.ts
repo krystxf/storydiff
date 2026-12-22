@@ -7,13 +7,15 @@
 // A story that throws shows Storybook's error screen. With --story-errors (the CLI) it is recorded as
 // not captured, with its message; without it (the action, where one story that is not captured fails
 // the whole job) the error screen is screenshotted like any other story.
+
 import fs from 'node:fs';
+import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
-import type { AddressInfo } from 'node:net';
-import { chromium, errors, type Page } from 'playwright';
+
 import { AxeBuilder } from '@axe-core/playwright';
-import { startProgress } from './progress.ts';
+import { chromium, errors, type Page } from 'playwright';
+
 import {
   listStories,
   ensureDir,
@@ -26,6 +28,7 @@ import {
   type A11yRule,
   type A11yResults,
 } from './lib.ts';
+import { startProgress } from './progress.ts';
 
 // A snapshot above this size is skipped: the report embeds every snapshot.
 const MAX_SNAPSHOT_BYTES = 3 * 1024 * 1024;

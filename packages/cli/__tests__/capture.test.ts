@@ -1,12 +1,14 @@
 // capture.ts and diff.ts on stories that the shared fixture does not have: ids that are not ASCII.
 //
 //   npm test        (needs Chromium: npx playwright install chromium)
+
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { describe, it } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
+
 import { readJson, readPng, safeId, storyKey, type ManifestEntry, type Report } from '../src/lib.ts';
 import { buildStorybook, ok, root, script, tempDir, type FixtureStory } from './helpers.ts';
 

@@ -1,5 +1,6 @@
 // What the base is built with. Without --base-install it is built with the working tree's
 // node_modules, so an upgraded dependency is on both sides and what it changes does not show.
+
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';

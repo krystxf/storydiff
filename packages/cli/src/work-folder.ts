@@ -2,6 +2,7 @@
 // <out>/cache. --out can name any folder of the user's, the project's own included, where `out/`
 // is what Next.js exports to. So nothing is removed by its name alone: a folder is emptied only when
 // it carries storydiff's marker, or holds nothing but files that older versions (without one) wrote.
+
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';

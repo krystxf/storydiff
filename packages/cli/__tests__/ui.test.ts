@@ -1,12 +1,15 @@
 // The report and the website share packages/ui: the report gets it through the viewer's bundle
 // (packages/viewer, committed in packages/cli/viewer), and the npm package ships that bundle.
+
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
+
 import { chromium, type Browser } from 'playwright';
+
 import { shapes } from '../../ui/shapes.ts';
 import { root, withBuildLock } from './helpers.ts';
 
@@ -69,7 +72,7 @@ describe('packages/ui', () => {
     const html = emptyReport(path.join(root, 'src', 'html-report.ts'));
     assert.match(html, /<script>\n\/\*! storydiff report viewer\. [^*]*see THIRD-PARTY-NOTICES\.txt \*\//);
     const notices = fs.readFileSync(path.join(root, 'viewer', 'THIRD-PARTY-NOTICES.txt'), 'utf8');
-    for (const name of ['react', 'react-dom', 'scheduler', '@radix-ui/react-dialog', 'cmdk', 'clsx', 'tailwind-merge', 'tailwindcss']) {
+    for (const name of ['react', 'react-dom', 'scheduler', '@radix-ui/react-dialog', 'cmdk', 'clsx', 'tailwindcss']) {
       assert.match(notices, new RegExp(`^- ${name.replace('/', '\\/')} \\d+\\.\\d+\\.\\d+ \\(MIT\\)$`, 'm'), name);
     }
     assert.match(notices, /^Copyright \(c\) Meta Platforms, Inc\. and affiliates\.$/m);

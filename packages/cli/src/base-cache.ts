@@ -1,6 +1,8 @@
 // The screenshots of a base commit that an earlier run kept in <out>/cache.
+
 import fs from 'node:fs';
 import path from 'node:path';
+
 import { readJson, type ManifestEntry } from './lib.ts';
 
 /** The last chunk of every PNG: a file that was cut short does not end with it. */

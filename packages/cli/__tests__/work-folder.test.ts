@@ -1,9 +1,10 @@
 // The folders storydiff empties: only ever its own, whatever --out names.
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
 import { before, describe, it } from 'node:test';
+
 import { checkFolder, makeRunFolder, removeFolder, replaceFolder, resetFolder } from '../src/work-folder.ts';
 import { HEAD, fixtureRepo, root, script, tempDir } from './helpers.ts';
 

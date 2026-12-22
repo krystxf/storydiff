@@ -21,13 +21,14 @@
 //
 // A commit without stories (no *.swift under --app-dir imports Storydiff) gets an empty manifest
 // without building anything, so stories show up as added when the base commit predates them.
+
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
-import { spawn } from 'node:child_process';
 import { stripVTControlCharacters } from 'node:util';
-import { ensureDir, parseArgs, splitArgs } from '../../../packages/native-core/scripts/lib.ts';
+
 import {
   checkManifest,
   clearOutputs,
@@ -37,6 +38,7 @@ import {
   shellQuote as quote,
   stringArg,
 } from '../../../packages/native-core/scripts/capture-common.ts';
+import { ensureDir, parseArgs, splitArgs } from '../../../packages/native-core/scripts/lib.ts';
 
 /** Print a "still running" line when the console has been quiet this long. */
 const HEARTBEAT_MS = 120_000;

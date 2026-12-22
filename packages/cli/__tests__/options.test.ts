@@ -1,8 +1,9 @@
-import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { parseOptions } from '../src/options.ts';
+import { describe, it } from 'node:test';
+
 import { readJson } from '../src/lib.ts';
+import { parseOptions } from '../src/options.ts';
 import { ok, root, script } from './helpers.ts';
 
 describe('the command line', () => {

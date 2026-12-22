@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
+
 import { changedLockfiles, dependencyWarning, installedDependencies } from '../src/dependencies.ts';
 import { fixtureRepo, gitIn, ok, script, tempDir, type Result } from './helpers.ts';
 

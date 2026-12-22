@@ -589,7 +589,8 @@ pnpm 10 or later switches by itself to the version that `packageManager` in `pac
 | `apps/github-pages`                                      | The website (Astro, Tailwind CSS), published to GitHub Pages.                                                                                                                                                                                                                                                                                                                                         |
 | `packages/cli`                                           | The `storydiff-cli` npm package and the web action's scripts (`src/`; `src/native/` is the CLI's React Native flow, which runs `actions/react-native/scripts/capture.ts` and is built with a compiled copy of it in `dist/native`), its end-to-end tests (`__tests__/`; `__tests__/react` is a real React Storybook used as a fixture) and the built report viewer (`viewer/`, generated: see below). |
 | `packages/viewer`                                        | The report viewer: a React and TypeScript app, built into one script and one stylesheet that every HTML report inlines.                                                                                                                                                                                                                                                                               |
-| `packages/ui`                                            | The design shared by the report and the website: color tokens, film grain, shapes (plain CSS and TypeScript).                                                                                                                                                                                                                                                                                         |
+| `packages/ui`                                            | The design shared by the report and the website: color tokens, film grain, shapes, and the React components (`@storydiff/ui/react`).                                                                                                                                                                                                                                                                  |
+| `apps/storybook`                                         | A Storybook of those components.                                                                                                                                                                                                                                                                                                                                                                      |
 
 ```sh
 pnpm install && (cd packages/cli && pnpm exec playwright install chromium)
@@ -599,11 +600,13 @@ pnpm test:react     # the same scripts on a real React Storybook (packages/cli/_
 STORYDIFF_RN_APP=<expo app> pnpm --filter storydiff-cli run test:native   # opt-in: the React Native flow on an iOS simulator (macOS)
 pnpm report:dev     # the report viewer with hot reload, on the sample report (pnpm --filter @storydiff/github-pages run demo)
 pnpm site:dev       # the website at http://localhost:4321/storydiff/
+pnpm storybook      # the shared components (packages/ui/react) in a Storybook, at http://localhost:6006
 ```
 
-oxfmt formats the repository with one set of options, in
-[`packages/oxfmt-config`](packages/oxfmt-config): `pnpm format` writes, `pnpm format:check` reports.
-oxlint checks it (`pnpm lint`), with the rules in [`oxlint.config.mts`](oxlint.config.mts). The
+oxfmt formats the repository and sorts the imports, with the options in
+[`.oxfmtrc.json`](.oxfmtrc.json): `pnpm format` writes, `pnpm format:check` reports.
+oxlint checks it (`pnpm lint`, and `pnpm lint:fix`), with the rules in
+[`.oxlintrc.json`](.oxlintrc.json): every finding fails the CI. The
 pre-commit hook runs both on the staged files. The commits that only formatted are listed in
 `.git-blame-ignore-revs`; run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once so that
 `git blame` skips them (GitHub does by itself).

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+
 import { Scrollbar } from './Scrollbar.tsx';
 
 type Props = {

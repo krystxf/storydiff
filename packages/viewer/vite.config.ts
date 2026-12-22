@@ -2,12 +2,16 @@
 // stylesheet (viewer.css) and the page around them (report.html, with __TITLE__, __CSS__, __JS__ and
 // __DATA__ to fill), and the licences of the packages bundled in them (THIRD-PARTY-NOTICES.txt). No chunks, no hashes, no assets of its own: the output is the same on every
 // machine, so the copy committed in packages/cli/viewer can be checked against a fresh build.
+
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
+
+import ui from '../ui/package.json' with { type: 'json' };
 
 const OUT_DIR = path.resolve(import.meta.dirname, '..', 'cli', 'viewer');
 const SHELL = path.resolve(import.meta.dirname, 'report.html');
@@ -101,7 +105,7 @@ const thirdPartyNotices = (): Plugin => ({
       'Their licences follow.',
       '',
       ...notices.map(({ name, version, license }) => `- ${name} ${version} (${license})`),
-      ...notices.flatMap(({ name, version, text }) => ['', '', `${'='.repeat(78)}`, `${name} ${version}`, `${'='.repeat(78)}`, '', text]),
+      ...notices.flatMap(({ name, version, text }) => ['', '', '='.repeat(78), `${name} ${version}`, '='.repeat(78), '', text]),
       '',
     ].join('\n');
     this.emitFile({ type: 'asset', fileName: NOTICES, source });
@@ -113,6 +117,8 @@ const thirdPartyNotices = (): Plugin => ({
 
 export default defineConfig(({ command }) => ({
   plugins: [react(), tailwindcss(), reportShell(), thirdPartyNotices()],
+  // The peer dependencies of packages/ui (React, Radix) come from the viewer, so there is one copy of each.
+  resolve: { dedupe: Object.keys(ui.peerDependencies) },
   // NOTE: a library build does not set it; React needs it for its production build. The dev server keeps
   // React's development build (its warnings, and the hot reload).
   define: command === 'build' ? { 'process.env.NODE_ENV': JSON.stringify('production') } : {},
