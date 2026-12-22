@@ -47,10 +47,10 @@ inputs:
       "-skipMacroValidation CODE_SIGNING_ALLOWED=NO".
     default: ''
   min-diff-pixels:
-    description: 'report: ignore diffs smaller than this many pixels.'
+    description: 'report: ignore diffs smaller than this many pixels: a whole number, 0 or more. Another value fails the run.'
     default: '20'
   pixelmatch-threshold:
-    description: 'report: per-pixel color tolerance (0–1, lower is stricter). Base and head come from the same simulator, so unchanged stories match exactly.'
+    description: 'report: per-pixel color tolerance, from 0 to 1 (lower is stricter); another value fails the run. Base and head come from the same simulator, so unchanged stories match exactly.'
     default: '0.03'
   attachment-token:
     description: 'report: user token (PAT or OAuth) with repository push access; Actions GITHUB_TOKEN is unsupported for uploads.'

@@ -29,7 +29,7 @@ The command waits for a human. Use a timeout of at least 30 minutes, or run it i
 
 ## Read the result
 
-Stdout holds exactly one JSON object as its last output; progress goes to stderr. Parse it and branch on `review.result`. Fields you need: `totals`, `changes[]` (one per story and theme; `key`, `title`, `name`, `theme`, `images.before/after/diff` as absolute PNG paths), `a11y.issues[]`, and the story-level review:
+Stdout holds exactly one JSON object as its last output; progress goes to stderr. Parse it and branch on `review.result`. Fields you need: `totals`, `changes[]` (one per story and theme; `key`, `title`, `name`, `theme`, `images.before/after/diff` as absolute PNG paths), `errors[]` (screenshots that could not be taken: `title`, `name`, `theme`, `side`, `error`), `a11y.issues[]`, and the story-level review:
 
 - `review.stories.rejected[]`: `id` (the Storybook story id), `title`, `name`, `themes` (the themes it changed in), `reason`.
 - `review.stories.approved[]` and `review.stories.notReviewed[]`: story ids.
@@ -39,6 +39,7 @@ Work from these story-level lists: the user decides stories, not themes. The `ch
 
 - `approved` (exit 0): report the totals in one line, then continue with what the user asked (for example mark the pull request ready).
 - `rejected`: for each entry in `review.stories.rejected`, state the story and the user's reason. Open `images.after` and `images.diff` of its `changes` entries (one per theme in `themes`) if looking helps. Fix the component, then run the command again. Repeat until approved. An empty `reason` means the user gave none: look at the diff images, and ask the user what is wrong if it is not evident.
+- `errors` is not empty, whatever `review.result` says: those stories were not compared, are in neither `totals` nor `changes`, and the user was not asked about them. Name them with their `error`, fix the cause (a story that throws, for example) and run again. Do not report them as unchanged.
 - `incomplete`, or any entry in `review.stories.notReviewed`: not done. Tell the user which stories still need their review and run again when they are ready.
 
 Approvals are remembered on the machine per exact pixels, so a rerun only asks again about rejected, unreviewed and newly changed stories (a story whose pixels changed in any theme since it was approved is asked about again).
@@ -61,8 +62,8 @@ For React Native stories (`platform` is `react-native`), `a11y` has the same sha
 
 ## Failure cases
 
-- Nothing changed (`changed`, `added` and `removed` are all 0): say so and continue.
-- The build fails: show the build error, fix it, rerun.
+- Nothing changed (`changed`, `added` and `removed` are all 0, and `errors` is empty): say so and continue.
+- The build fails: show the build error, fix it, rerun. If only the base build fails, its dependencies differ or a workspace package must be built first: rerun with `--base-install "<command that installs and builds>"`.
 - No browser can open: rerun with `--no-open` and give the user the URL.
 - React Native: the error names the fix (not macOS, Xcode missing, the simulator named with `--device` does not exist and which ones do, no `.rnstorybook` folder, Expo Go could not be downloaded). Do not install simulators or runtimes yourself: tell the user. If the capture itself failed, read the Metro log whose path the error gives.
 - The command was interrupted (Ctrl+C or timeout; exit 1, `review.result` is `incomplete`, or there is no JSON at all): nothing new was approved. Tell the user and rerun when they are ready; raise `--timeout` if the review simply took longer.

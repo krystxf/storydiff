@@ -187,7 +187,7 @@ Added and removed stories never block.
 > **On main, coming in v3.** The action checks accessibility from `krystxf/storydiff/actions/react-native@main`; `@v2` does not. The decorator is in `storydiff-cli` on npm today, and the [CLI](../../README.md#react-native-stories) uses it on your machine.
 
 Each story is checked for text contrast (WCAG 1.4.3, colors measured in the screenshot), accessible
-names on pressable elements and images (WCAG 4.1.2, 1.1.1) and touch target size (WCAG 2.5.8, and
+names on pressable elements, text inputs and images (WCAG 4.1.2, 1.1.1) and touch target size (WCAG 2.5.8, and
 the 44 pt / 48 dp platform minimum), from what the app reports about each element. The rules and
 what they check are in the [main README](../../README.md#accessibility-of-react-native-stories).
 The app reports through a Storybook decorator, which needs `storydiff-cli` as a dev dependency:
