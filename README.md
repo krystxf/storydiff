@@ -625,7 +625,7 @@ pnpm 10 or later switches by itself to the version that `packageManager` in `pac
 ```sh
 pnpm install && (cd packages/cli && pnpm exec playwright install chromium)
 pnpm check          # type check, test and build everything, cached by Turborepo
-pnpm test           # the unit tests of the lint rule and the viewer, then end-to-end: a fixture Storybook through capture, diff, the reports and the CLI
+pnpm test           # the viewer's unit tests, then end-to-end: a fixture Storybook through capture, diff, the reports and the CLI
 pnpm test:react     # the same scripts on a real React Storybook (packages/cli/__tests__/react)
 STORYDIFF_RN_APP=<expo app> pnpm --filter storydiff-cli run test:native   # opt-in: the React Native flow on an iOS simulator (macOS)
 pnpm report:dev     # the report viewer with hot reload, on the sample report (pnpm exec turbo run demo)
@@ -636,9 +636,8 @@ pnpm storybook      # the shared components (packages/ui/react) in a Storybook, 
 oxfmt formats the repository and sorts the imports, with the options in
 [`.oxfmtrc.json`](.oxfmtrc.json): `pnpm format` writes, `pnpm format:check` reports.
 oxlint checks it (`pnpm lint`, and `pnpm lint:fix`), with the rules in
-[`.oxlintrc.json`](.oxlintrc.json): every finding fails the CI. One rule is our own,
-[`scripts/boolean-names.ts`](scripts/boolean-names.ts): a boolean is named `isOpen`, `hasChanges`,
-`shouldRetry`. The pre-commit hook runs both on the staged files. The commits that only formatted are listed in
+[`.oxlintrc.json`](.oxlintrc.json): every finding fails the CI. The
+pre-commit hook runs both on the staged files. The commits that only formatted are listed in
 `.git-blame-ignore-revs`; run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once so that
 `git blame` skips them (GitHub does by itself).
 
