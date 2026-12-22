@@ -38,10 +38,9 @@ base=""
 back_to_head() {
   trap '' INT TERM
   if [ -n "$base" ] && kill -TERM -- "-$base" 2>/dev/null; then
-    for _ in {1..20}; do
-      kill -0 -- "-$base" 2>/dev/null || break
-      sleep 0.1
-    done
+    # 2 to 3 s by the clock: on a busy machine a count of short sleeps takes much longer.
+    local end=$((SECONDS + 3))
+    while [ "$SECONDS" -lt "$end" ] && kill -0 -- "-$base" 2>/dev/null; do sleep 0.1; done
     kill -KILL -- "-$base" 2>/dev/null || true
   fi
   checkout "$ORIG"

@@ -2,7 +2,7 @@
 // same local changes, and leaves the workspace on the head however it ends. Runs the step's own shell
 // scripts in a throwaway repository, with stand-ins for capture.ts and diff.ts that note what they saw.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
@@ -89,6 +89,16 @@ fs.appendFileSync(${JSON.stringify(path.join(dir, 'calls'))}, \`${script} \${out
   };
 }
 
+/** Calls `then` as soon as the file exists, unless the step has ended. */
+function whenThere(file: string, step: ChildProcess, then: () => void): void {
+  const poll = setInterval(() => {
+    if (!fs.existsSync(file)) return;
+    clearInterval(poll);
+    then();
+  }, 20);
+  step.once('exit', () => clearInterval(poll));
+}
+
 /** Builds the story into the static folder. */
 const BUILD = 'cp story.txt static.txt';
 
@@ -147,13 +157,10 @@ describe('the Screenshot & diff step of action.yml', { concurrency: true }, () =
     ws.write('.git/info/attributes', 'story.txt filter=hold\n');
     ws.git('config', 'filter.hold.smudge', `touch "${started}"; until [ -e "${cancelled}" ]; do sleep 0.05; done; cat`);
     const r = await ws.run(BUILD, (step) => {
-      const poll = setInterval(() => {
-        if (!fs.existsSync(started)) return;
-        clearInterval(poll);
+      whenThere(started, step, () => {
         step.kill('SIGTERM');
         fs.writeFileSync(cancelled, '');
-      }, 20);
-      step.once('exit', () => clearInterval(poll));
+      });
     });
     assert.notEqual(r.status, 0, r.output);
     assert.deepEqual(ws.calls(), ['capture .storydiff/head on head: head']);
@@ -161,25 +168,27 @@ describe('the Screenshot & diff step of action.yml', { concurrency: true }, () =
   });
 
   // GitHub cancels with SIGINT to the step's shell, and SIGTERM 7.5 s later.
-  for (const [signal, stubborn] of [
-    ['SIGINT', false],
-    ['SIGTERM', false],
-    ['SIGTERM', true],
+  for (const [name, signal, stubborn] of [
+    ['SIGINT', 'SIGINT', false],
+    ['SIGTERM', 'SIGTERM', false],
+    ['SIGTERM, with a build that ignores it', 'SIGTERM', true],
   ] as const) {
-    const name = `${signal}${stubborn ? ', with a build that ignores it' : ''}`;
     it(`stops the build and goes back to the head when the run is cancelled (${name})`, async () => {
       const ws = workspace(`cancelled-${signal}-${stubborn}`);
       const started = path.join(ws.app, '..', 'started');
-      // The base's build is a process of its own, which writes tracked files a while after the
-      // signal. run() waits until nothing holds the output any more, so also for a leftover build.
-      const base = `${stubborn ? 'trap "" TERM; ' : ''}touch "${started}"; sleep 4; echo late | tee config.txt generated.txt`;
-      const r = await ws.run(`${BUILD}; if grep -q base story.txt; then bash -c '${base}'; fi`, (step) => {
-        const poll = setInterval(() => {
-          if (!fs.existsSync(started)) return;
-          clearInterval(poll);
-          step.kill(signal);
-        }, 20);
-        step.once('exit', () => clearInterval(poll));
+      // The base's build is a process of its own, which writes tracked files long after the signal.
+      // run() waits until nothing holds the output any more, so also for a leftover build.
+      const build = path.join(ws.app, '..', 'base-build.sh');
+      fs.writeFileSync(
+        build,
+        `${stubborn ? 'trap "" TERM' : ''}
+touch "${started}"
+sleep 30
+echo late | tee config.txt generated.txt
+`,
+      );
+      const r = await ws.run(`${BUILD}; if grep -q base story.txt; then bash "${build}"; fi`, (step) => {
+        whenThere(started, step, () => step.kill(signal));
       });
       assert.notEqual(r.status, 0, r.output);
       assert.deepEqual(ws.calls(), ['capture .storydiff/head on head: head']);
