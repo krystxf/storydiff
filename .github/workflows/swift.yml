@@ -1,0 +1,56 @@
+name: Swift package
+
+# Builds the Storydiff Swift package (Package.swift at the root, sources in actions/ios) and runs
+# its unit tests, as an app that adds it would. It imports UIKit, so `swift build` on macOS cannot
+# build it: xcodebuild does, for the iOS simulator. Not a required check.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Package.swift'
+      - 'actions/ios/Sources/**'
+      - 'actions/ios/Tests/**'
+      - '.github/workflows/swift.yml'
+  pull_request:
+    paths: # the same list as for push
+      - 'Package.swift'
+      - 'actions/ios/Sources/**'
+      - 'actions/ios/Tests/**'
+      - '.github/workflows/swift.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: swift-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Build for the iOS simulator
+        run: |
+          xcodebuild -version
+          xcodebuild build -scheme Storydiff -destination 'generic/platform=iOS Simulator'
+      - name: Pick a simulator
+        id: device
+        # An iPhone on the newest iOS runtime the selected Xcode has.
+        run: |
+          device="$(xcrun simctl list devices available --json | jq -r '
+            [.devices | to_entries[] | select(.key | test("SimRuntime\\.iOS-[0-9-]+$"))
+              | (.key | capture("iOS-(?<v>[0-9-]+)$").v | split("-") | map(tonumber)) as $os
+              | .value[] | select(.deviceTypeIdentifier | test("iPhone")) | {udid, name, $os}]
+            | sort_by(.os) | last | select(.) | "\(.udid) \(.name) (iOS \(.os | map(tostring) | join(".")))"')"
+          [ -n "$device" ] || { echo "::error::No iPhone simulator on this runner."; exit 1; }
+          echo "Testing on $device"
+          echo "udid=${device%% *}" >> "$GITHUB_OUTPUT"
+      - name: Test
+        env:
+          UDID: ${{ steps.device.outputs.udid }}
+        run: xcodebuild test -scheme Storydiff -destination "platform=iOS Simulator,id=$UDID"

@@ -2,7 +2,8 @@
 // a port of its own and run live in the compare view, a partial submit and the line that closes it,
 // the server refusing requests without its token or from another host, --timeout, SIGTERM and Ctrl+C.
 //
-//   npm test        (needs Chromium: npx playwright install chromium)
+//   pnpm --filter storydiff-cli test
+//   (needs Chromium: cd packages/cli && pnpm exec playwright install chromium)
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';

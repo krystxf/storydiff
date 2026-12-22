@@ -9,6 +9,7 @@
     "demo": "node --disable-warning=ExperimentalWarning scripts/demoReport.ts",
     "build": "astro build",
     "preview": "astro preview",
+    "check-links": "node scripts/checkLinks.ts",
     "typecheck": "astro check"
   },
   "dependencies": {

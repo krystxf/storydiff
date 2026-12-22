@@ -3,7 +3,7 @@
 // is a recording from Xcode 27.3 with the iOS 26.5 and 27.2 runtimes), the cache folder, the
 // options, and what the report and the HTML carry. Runs on Linux.
 //
-//   npm test
+//   pnpm --filter storydiff-cli test
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
