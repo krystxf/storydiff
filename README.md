@@ -645,7 +645,7 @@ pre-commit hook runs them all on the staged files. The commits that only formatt
 
 The TypeScript compiler options the packages share are in
 [`packages/typescript-config`](packages/typescript-config): each `tsconfig.json` extends one of its
-files and keeps only what is its own. The website extends Astro's preset instead.
+files and keeps only what is its own. The website extends Astro's preset too.
 
 The report viewer is a React app in [`packages/viewer`](packages/viewer). Vite builds it into one
 script and one stylesheet in [`packages/cli/viewer-dist/`](packages/cli/viewer-dist), and
