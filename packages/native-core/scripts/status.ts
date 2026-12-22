@@ -16,6 +16,15 @@ import { pathToFileURL } from 'node:url';
 import { currentFlavor } from './platforms.ts';
 import { STUCK_SCREEN_FILE } from './same-screen.ts';
 
+/**
+ * The authorization header. fetch() repeats a header that it refuses in its error, token and all, so
+ * a token it would refuse stops here. White space at the end is fine: fetch() leaves it out.
+ */
+export function bearer(token: string): string {
+  if (/^[\x21-\x7e]+\s*$/.test(token)) return `Bearer ${token}`;
+  throw new Error('The GitHub token has a line break, a space or another character that no token has. Check the secret it comes from.');
+}
+
 export async function setProgress(state: 'pending' | 'error', description: string): Promise<void> {
   const token = process.env.STATUS_TOKEN;
   const repo = process.env.GITHUB_REPOSITORY;
@@ -30,7 +39,7 @@ export async function setProgress(state: 'pending' | 'error', description: strin
     const res = await fetch(`${api}/repos/${repo}/statuses/${sha}`, {
       method: 'POST',
       headers: {
-        authorization: `Bearer ${token}`,
+        authorization: bearer(token),
         accept: 'application/vnd.github+json',
         'x-github-api-version': '2022-11-28',
         'content-type': 'application/json',
