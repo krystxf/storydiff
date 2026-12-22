@@ -46,8 +46,11 @@ export const buttonVariants = cva('', {
   defaultVariants: { variant: 'secondary', size: 'default' },
 });
 
+type Variants = VariantProps<typeof buttonVariants>;
 type ButtonProps = ComponentProps<'button'> &
-  VariantProps<typeof buttonVariants> & {
+  Pick<Variants, 'variant'> & {
+    /** page is for links, and has no look for a disabled button. Only an icon is an IconButton, which asks for a name. */
+    size?: Exclude<Variants['size'], 'icon'>;
     /** Draws its only child as the button, in place of a <button>. */
     asChild?: boolean;
   };
@@ -69,7 +72,9 @@ export const Button = ({ variant, size, asChild = false, className, ...props }: 
 type IconButtonProps = ComponentProps<'button'> & { 'aria-label': string };
 
 /** A button with only an icon: a rounded square that rounds off under the pointer and tightens when pressed. */
-export const IconButton = (props: IconButtonProps) => <Button variant="surface" size="icon" {...props} />;
+export const IconButton = ({ className, ...props }: IconButtonProps) => (
+  <button data-slot="button" type="button" className={cn(buttonVariants({ variant: 'surface', size: 'icon' }), className)} {...props} />
+);
 
 type ButtonLinkProps = ComponentProps<'a'> & Pick<ButtonProps, 'variant'> & { href: string };
 
