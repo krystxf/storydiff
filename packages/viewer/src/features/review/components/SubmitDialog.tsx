@@ -1,7 +1,8 @@
 // Submit with stories still undecided: the reviewer is asked first.
 import { useRef } from 'react';
-import { Dialog } from '../../../components/ui/Dialog.tsx';
+import { Button, Dialog, Kbd } from '@storydiff/ui/react';
 import { formatStoryCount } from '../../../lib/format.ts';
+import { getTreeFallback } from '../../../lib/treeFocus.ts';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { closeSubmitAsk, getProgress, submitReview, type ViewerState } from '../../../stores/viewer.ts';
 
@@ -39,6 +40,7 @@ export const SubmitDialog = () => {
         aria-describedby="submit-text"
         onOpenAutoFocus={handleOpen}
         getReturnFocus={getReturnFocus}
+        getFallbackFocus={getTreeFallback}
       >
         <form id="submit-form" onSubmit={(event) => event.preventDefault()}>
           <Dialog.Title asChild>
@@ -52,13 +54,13 @@ export const SubmitDialog = () => {
           <div className="reject-buttons">
             <span className="reject-spacer" />
             <Dialog.Close asChild>
-              <button type="button" className="text-button" id="submit-keep" ref={keepRef}>
-                Keep reviewing <kbd>esc</kbd>
-              </button>
+              <Button id="submit-keep" ref={keepRef}>
+                Keep reviewing <Kbd>esc</Kbd>
+              </Button>
             </Dialog.Close>
-            <button type="button" className="text-button reject-submit" id="submit-yes" onClick={submitReview}>
+            <Button tone="primary" className="reject-submit" id="submit-yes" onClick={submitReview}>
               Submit
-            </button>
+            </Button>
           </div>
         </form>
       </Dialog.Content>

@@ -1,8 +1,8 @@
 ---
+import { ButtonLink, Kbd } from '@storydiff/ui/react';
+import type { ShapeName } from '@storydiff/ui/shapes.ts';
 import Base from '../layouts/Base.astro';
-import Button from '../components/Button.astro';
 import Hero from '../components/Hero.astro';
-import Kbd from '../components/Kbd.astro';
 import PlatformTile from '../components/PlatformTile.astro';
 import SampleReport from '../components/SampleReport.astro';
 import Section from '../components/Section.astro';
@@ -10,7 +10,6 @@ import StepCard from '../components/StepCard.astro';
 import Terminal from '../components/Terminal.astro';
 import { LINK_CLASSES } from '../lib/classes';
 import { docs } from '../lib/docs';
-import type { ShapeName } from '../lib/shapes';
 import { BASE_PATH } from '../lib/paths';
 
 // The shape behind each platform's logo, tile by tile.
@@ -59,10 +58,10 @@ const schema = {
     request. A change blocks the merge until someone approves it. It runs in GitHub Actions, with no outside service, and works in private
     repositories.
     <Fragment slot="actions">
-      <Button href={`${BASE_PATH}/docs/web/`}>Set it up</Button>
-      <Button href={`${BASE_PATH}/demo/`} tone="secondary">
-        Open the sample report
-      </Button>
+      <ButtonLink tone="primary" href={`${BASE_PATH}/docs/web/`}>
+        Set it up
+      </ButtonLink>
+      <ButtonLink href={`${BASE_PATH}/demo/`}>Open the sample report</ButtonLink>
     </Fragment>
   </Hero>
 
@@ -72,7 +71,7 @@ const schema = {
       now).
     </span>
     <span>
-      Press <Kbd>⌘K</Kbd> or <Kbd>Ctrl K</Kbd> inside it for the command menu.
+      Press <Kbd size="large">⌘K</Kbd> or <Kbd size="large">Ctrl K</Kbd> inside it for the command menu.
     </span>
   </SampleReport>
 

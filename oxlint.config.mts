@@ -19,8 +19,9 @@ const errors = (...rules: string[]) => Object.fromEntries(rules.map((rule) => [r
 const warnings = (...rules: string[]) => Object.fromEntries(rules.map((rule) => [rule, 'warn' as const]));
 
 const typescript = ['**/*.{ts,mts,cts,tsx}'];
-const react = ['packages/viewer/**/*.{ts,tsx}', 'packages/cli/__tests__/react/**/*.{ts,tsx}'];
-const viewer = ['packages/viewer/src/**/*.{ts,tsx}'];
+const react = ['packages/{viewer,ui}/**/*.{ts,tsx}', 'apps/storybook/**/*.{ts,tsx}', 'packages/cli/__tests__/react/**/*.{ts,tsx}'];
+// Browser code written to the playbook from the start: the report viewer and the shared components.
+const viewer = ['packages/viewer/src/**/*.{ts,tsx}', 'packages/ui/react/**/*.{ts,tsx}'];
 const tests = ['**/__tests__/**'];
 
 // What decides whether a pull request is approved, and what it runs. The actions run it on its own,
@@ -368,8 +369,17 @@ export default defineConfig({
       },
     },
 
-    // ---- browser code: the report viewer, the fixture Storybook, and the website ----
-    { files: ['packages/viewer/src/**', 'packages/cli/__tests__/react/src/**', '**/*.astro'], env: { browser: true, astro: true } },
+    // ---- browser code: the report viewer, the shared components, the Storybooks, and the website ----
+    {
+      files: [
+        'packages/viewer/src/**',
+        'packages/ui/react/**',
+        'apps/storybook/.storybook/**',
+        'packages/cli/__tests__/react/src/**',
+        '**/*.astro',
+      ],
+      env: { browser: true, astro: true },
+    },
 
     {
       // The report is a web page: nothing of Node's exists there, and its console is the reader's.
@@ -377,7 +387,7 @@ export default defineConfig({
       rules: { 'import/no-nodejs-modules': 'error', 'no-console': 'error' },
     },
 
-    // ---- React: the report viewer (packages/viewer) and the fixture Storybook ----
+    // ---- React: the report viewer, the shared components (packages/ui/react) and the Storybooks ----
     {
       files: react,
       rules: {
@@ -401,7 +411,7 @@ export default defineConfig({
       // playbook: html-accessibility/accessibility and html-accessibility/semantic-html — alt text,
       // labels, keyboard access, native elements, real links. The correctness category has the rules;
       // these are the ones with options, from jsx-a11y's recommended configuration.
-      files: ['packages/viewer/**/*.tsx', 'packages/cli/__tests__/react/**/*.tsx'],
+      files: ['packages/{viewer,ui}/**/*.tsx', 'packages/cli/__tests__/react/**/*.tsx'],
       rules: {
         'jsx-a11y/interactive-supports-focus': [
           'error',
@@ -458,7 +468,7 @@ export default defineConfig({
         'local/file-path': [
           'error',
           {
-            pattern: '^packages/viewer/src/([a-zA-Z0-9]+/)*[^/]+$',
+            pattern: '^packages/(viewer/src|ui/react)/([a-zA-Z0-9]+/)*[^/]+$',
             message: 'The names of folders are camelCase (playbook: file-naming).',
           },
         ],
@@ -467,14 +477,13 @@ export default defineConfig({
     {
       // Components, but not hooks. The website's pages are not here: they are routes, named by
       // their URL.
-      files: ['packages/viewer/src/**/*.tsx', 'apps/github-pages/src/{components,layouts}/**/*.astro'],
+      files: ['packages/viewer/src/**/*.tsx', 'packages/ui/react/**/*.tsx', 'apps/github-pages/src/{components,layouts}/**/*.astro'],
       excludeFiles: ['packages/viewer/src/**/use*.tsx'],
       rules: { 'unicorn/filename-case': ['error', { case: 'pascalCase' }] },
     },
     {
-      // Exceptions to the file names: the Vite entry, and shadcn/ui's generated components, which
-      // its CLI names in kebab-case (playbook: ui-styling/ui-components recommends shadcn/ui).
-      files: ['packages/viewer/src/app/main.tsx', 'packages/viewer/src/components/ui/**', 'packages/viewer/src/vite-env.d.ts'],
+      // Exceptions to the file names: the Vite entry and its types.
+      files: ['packages/viewer/src/app/main.tsx', 'packages/viewer/src/vite-env.d.ts'],
       rules: { 'unicorn/filename-case': 'off' },
     },
 
@@ -517,6 +526,13 @@ export default defineConfig({
         'max-nested-callbacks': 'off',
         'max-lines': ['warn', { max: 800, skipBlankLines: true, skipComments: true }],
       },
+    },
+
+    {
+      // The nearest tsconfig.json leaves the stories out, so Storybook's types are missing here;
+      // apps/storybook type-checks them.
+      files: ['packages/ui/react/**/*.stories.tsx'],
+      rules: { 'typescript/no-unsafe-assignment': 'off' },
     },
 
     // Files a tool loads by their default export.

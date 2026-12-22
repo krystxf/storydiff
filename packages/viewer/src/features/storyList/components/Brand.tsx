@@ -1,3 +1,4 @@
+import { Wordmark } from '@storydiff/ui/react';
 import { getModel } from '../../../stores/viewer.ts';
 
 /** The wordmark and what the report is of: the pull request, the label, the commit and when. */
@@ -5,7 +6,7 @@ export const Brand = () => {
   const { meta } = getModel();
   return (
     <header className="brand">
-      <h1>storydiff</h1>
+      <Wordmark />
       <p className="meta" id="meta">
         {meta.prUrl ? (
           <span>

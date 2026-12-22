@@ -23,6 +23,7 @@ jobs:
     outputs:
       cli: ${{ steps.filter.outputs.cli }}
       native: ${{ steps.filter.outputs.native }}
+      storybook: ${{ steps.filter.outputs.storybook }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3
@@ -153,3 +154,24 @@ jobs:
         run: bash src/install-chromium.sh
       - name: Test
         run: pnpm run test:react
+
+  storybook:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.storybook == 'true') }}
+    # The Storybook of the shared components (apps/storybook) builds, and its stories, which sit in
+    # packages/ui, type-check. Nothing is published and no screenshot is taken.
+    name: storybook build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6: the pnpm of package.json's packageManager
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install deps
+        run: pnpm install --frozen-lockfile --filter '@storydiff/storybook...'
+      - name: Type check
+        run: pnpm --filter @storydiff/storybook run typecheck
+      - name: Build
+        run: pnpm --filter @storydiff/storybook run build

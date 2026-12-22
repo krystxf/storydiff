@@ -17,6 +17,9 @@ apps/github-pages/dist/
 apps/github-pages/.astro/
 apps/github-pages/public/demo/
 
+# The Storybook of the shared components (pnpm --filter @storydiff/storybook run build)
+apps/storybook/storybook-static/
+
 # Local environment files (tokens for running the scripts by hand)
 .env
 .env.*

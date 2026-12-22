@@ -8,6 +8,7 @@ import path from 'node:path';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
+import ui from '../ui/package.json' with { type: 'json' };
 
 const OUT_DIR = path.resolve(import.meta.dirname, '..', 'cli', 'viewer');
 const SHELL = path.resolve(import.meta.dirname, 'report.html');
@@ -113,6 +114,8 @@ const thirdPartyNotices = (): Plugin => ({
 
 export default defineConfig(({ command }) => ({
   plugins: [react(), tailwindcss(), reportShell(), thirdPartyNotices()],
+  // The peer dependencies of packages/ui (React, Radix) come from the viewer, so there is one copy of each.
+  resolve: { dedupe: Object.keys(ui.peerDependencies) },
   // NOTE: a library build does not set it; React needs it for its production build. The dev server keeps
   // React's development build (its warnings, and the hot reload).
   define: command === 'build' ? { 'process.env.NODE_ENV': JSON.stringify('production') } : {},

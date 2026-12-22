@@ -1,6 +1,6 @@
 // shadcn/ui's ToggleGroup (Radix), as a compound component: one choice among buttons, as radios with
 // a roving focus (the arrow keys move between them, Tab leaves the group). Its look comes from the
-// caller.
+// caller; className="segmented" is the connected row of buttons (../react.css).
 import * as ToggleGroupPrimitive from '@radix-ui/react-toggle-group';
 import type { ComponentProps } from 'react';
 

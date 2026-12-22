@@ -6,10 +6,12 @@
   "license": "MIT",
   "exports": {
     "./base.json": "./base.json",
-    "./node.json": "./node.json"
+    "./node.json": "./node.json",
+    "./react.json": "./react.json"
   },
   "files": [
     "base.json",
-    "node.json"
+    "node.json",
+    "react.json"
   ]
 }

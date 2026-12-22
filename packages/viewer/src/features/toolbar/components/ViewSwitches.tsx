@@ -1,6 +1,5 @@
-import { A11yIcon, CornersIcon, PlayIcon } from '../../../components/Icons.tsx';
+import { A11yIcon, CornersIcon, PlayIcon, Toggle } from '@storydiff/ui/react';
 import { Tip } from '../../../components/Tip.tsx';
-import { Toggle } from '../../../components/ui/Toggle.tsx';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { canGoLive, getCurrent, getModel, isLive, setA11yOpen, setLive, toggleSidebar, type ViewerState } from '../../../stores/viewer.ts';
 
