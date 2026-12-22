@@ -9,9 +9,10 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
+import { pathToFileURL } from 'node:url';
 
 import { readJson, type Report } from '../src/lib.ts';
-import { BASE, HEAD, fixtureRepo, gitIn, ok, root, run, script, tempDir, withBuildLock, type Result } from './helpers.ts';
+import { BASE, HEAD, fixtureRepo, gitIn, isRunning, ok, root, run, script, tempDir, withBuildLock, type Result } from './helpers.ts';
 
 const tmp = tempDir('storydiff-cli-');
 
@@ -168,6 +169,13 @@ describe('storydiff CLI', () => {
     assert.match(ok(cli('--help')).stdout, /Usage: storydiff \[branch\] \[options\]/);
   });
 
+  it('says in --help that commands get no keyboard input', () => {
+    assert.match(
+      ok(cli('--help')).stdout.replaceAll(/\s+/g, ' '),
+      /it gets no keyboard input: .* npx installs a missing package without asking\./,
+    );
+  });
+
   it('accepts every option that --help lists', () => {
     const help = ok(cli('--help')).stdout;
     const options = [...help.matchAll(/^ {2}--([a-z][a-z0-9-]*)( <[^>]+>)?/gm)].flatMap(([, name, value]) =>
@@ -189,6 +197,15 @@ describe('storydiff CLI', () => {
       assert.equal(r.status, 1, `${flag} ${value}`);
       assert.ok(r.stderr.includes(message), r.stderr);
       assert.doesNotMatch(r.stdout, /Building Storybook/);
+    }
+  });
+
+  it('rejects --port without --review, which is what serves on it', () => {
+    for (const port of ['5000', '99999']) {
+      const r = cli('--port', port);
+      assert.equal(r.status, 1);
+      assert.equal(r.stderr, 'storydiff: --port only applies to --review. See storydiff --help.\n');
+      assert.equal(r.stdout, '');
     }
   });
 
@@ -266,20 +283,28 @@ describe('a story that cannot be captured', () => {
   });
 });
 
-describe('stopped while it builds the base', () => {
+describe('stopped by a signal', () => {
   const repo = path.join(tmp, 'signal-repo');
   const app = path.join(repo, 'apps', 'web');
   const isolated = path.join(tmp, 'signal-tmp'); // the CLI's os.tmpdir(), where the base checkout goes
+  const slowDiff = path.join(tmp, 'slow-diff.mjs');
   const git = gitIn(repo);
 
   before(() => {
     fixtureRepo(repo, app);
-    // Builds the working tree at once; in the base checkout, writes its pid and waits until it is stopped.
+    // Builds at once, but on the side SLOW_SIDE names it writes its pid and waits until it is stopped.
     fs.writeFileSync(
       path.join(app, 'slow-build.ts'),
       `import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
-if (process.cwd().includes('storydiff-base-')) {
+const side = process.cwd().includes('storydiff-base-') ? 'base' : 'head';
+if (side === process.env.SLOW_SIDE) {
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGQUIT']) {
+    process.on(signal, () => {
+      fs.writeFileSync(process.env.SLOW_BUILD_PID + '.signal', signal);
+      if (!process.env.STUBBORN) process.exit(1);
+    });
+  }
   fs.writeFileSync(process.env.SLOW_BUILD_PID, String(process.pid));
   setInterval(() => {}, 1000);
 } else execFileSync(process.execPath, ['build.ts'], { stdio: 'inherit' });
@@ -287,62 +312,132 @@ if (process.cwd().includes('storydiff-base-')) {
     );
     git('add', '-A');
     git('commit', '-q', '-m', 'a slow build');
+    // The same for a checkout of the base, as of a large repository.
+    const hooks = path.join(tmp, 'signal-hooks');
+    fs.mkdirSync(hooks);
+    fs.writeFileSync(
+      path.join(hooks, 'post-checkout'),
+      '#!/bin/sh\nif [ "$SLOW_SIDE" = checkout ]; then echo $$ > "$SLOW_BUILD_PID"; exec sleep 60; fi\n',
+      { mode: 0o755 },
+    );
+    git('config', 'core.hooksPath', hooks);
+    // And for the script that compares, which Node loads this before.
+    fs.writeFileSync(
+      slowDiff,
+      `import fs from 'node:fs';
+if (process.env.SLOW_SIDE === 'comparison' && /[\\\\/]diff\\.ts$/.test(process.argv[1] ?? '')) {
+  fs.writeFileSync(process.env.SLOW_BUILD_PID, String(process.pid));
+  await new Promise(() => setInterval(() => {}, 1000));
+}
+`,
+    );
     fs.mkdirSync(isolated);
   });
 
-  for (const [signal, code] of [
-    ['SIGINT', 130],
-    ['SIGTERM', 143],
-  ] as const) {
-    it(`removes the base checkout and its worktree on ${signal}, and exits ${code}`, async () => {
-      const pidFile = path.join(tmp, `slow-build-${signal}.pid`);
+  type Stop = {
+    /** Where the run is stopped: SLOW_SIDE. */
+    side: 'base' | 'head' | 'checkout' | 'comparison';
+    signal: 'SIGINT' | 'SIGTERM' | 'SIGQUIT';
+    code: number;
+    isStubborn?: boolean;
+    /** Signal the process group, as Ctrl+C in a terminal does, not storydiff alone, as `kill` does. */
+    isFromTerminal?: boolean;
+  };
+  const stops: Record<string, Stop> = {
+    'the base, on SIGINT': { side: 'base', signal: 'SIGINT', code: 130 },
+    'the base, on SIGTERM': { side: 'base', signal: 'SIGTERM', code: 143 },
+    'the base, on SIGQUIT (Ctrl+\\)': { side: 'base', signal: 'SIGQUIT', code: 131 },
+    'the base, also when the build ignores the signal': { side: 'base', signal: 'SIGTERM', code: 143, isStubborn: true },
+    'the working tree': { side: 'head', signal: 'SIGTERM', code: 143 },
+    'the checkout of the base, on Ctrl+C': { side: 'checkout', signal: 'SIGINT', code: 130, isFromTerminal: true },
+    'the comparison': { side: 'comparison', signal: 'SIGTERM', code: 143 },
+  };
+  for (const [title, { side, signal, code, isStubborn, isFromTerminal }] of Object.entries(stops)) {
+    it(`stops what runs, removes the base checkout and exits ${code}: ${title}`, async () => {
+      const pidFile = path.join(tmp, `slow-build-${title.replaceAll(/\W+/g, '-')}.pid`);
       const child = spawn(
         process.execPath,
-        [path.join(root, 'src', 'cli.ts'), 'HEAD', '--build-command', 'node slow-build.ts', '--no-open', '--no-cache'],
+        // Two commands: the shell runs the first as a process of its own, which must be stopped too.
+        [path.join(root, 'src', 'cli.ts'), 'HEAD', '--build-command', 'node slow-build.ts && node --version', '--no-open', '--no-cache'],
         {
           cwd: app,
-          env: { ...process.env, NODE_OPTIONS: '--disable-warning=ExperimentalWarning', TMPDIR: isolated, SLOW_BUILD_PID: pidFile },
+          detached: isFromTerminal, // a process group of its own, to signal
+          env: {
+            ...process.env,
+            NODE_OPTIONS: `--disable-warning=ExperimentalWarning --import=${pathToFileURL(slowDiff).href}`,
+            TMPDIR: isolated,
+            SLOW_BUILD_PID: pidFile,
+            SLOW_SIDE: side,
+            STUBBORN: isStubborn ? '1' : '',
+          },
         },
       );
       let output = '';
       child.stdout.on('data', (c: Buffer) => (output += c));
       child.stderr.on('data', (c: Buffer) => (output += c));
-      const exited = new Promise<number | null>((resolve) => child.on('close', resolve));
-      const deadline = Date.now() + 120_000;
-      while (!fs.existsSync(pidFile) || !fs.readFileSync(pidFile, 'utf8')) {
-        if (Date.now() > deadline || child.exitCode !== null) {
-          child.kill('SIGKILL');
-          assert.fail(`the base build never started\n${output}`);
+      const exited = new Promise<number | null>((resolve) => child.on('exit', resolve));
+      let buildPid = 0;
+      try {
+        const deadline = Date.now() + 120_000;
+        while (!fs.existsSync(pidFile) || !fs.readFileSync(pidFile, 'utf8')) {
+          if (Date.now() > deadline || child.exitCode !== null) assert.fail(`the slow part never started\n${output}`);
+          await new Promise((r) => setTimeout(r, 50));
         }
-        await new Promise((r) => setTimeout(r, 50));
-      }
-      assert.equal(fs.readdirSync(isolated).filter((d) => d.startsWith('storydiff-base-')).length, 1);
-      assert.equal(git('worktree', 'list').stdout.trim().split('\n').length, 2);
+        const checkouts = side === 'base' || side === 'checkout' ? 1 : 0;
+        assert.equal(fs.readdirSync(isolated).filter((d) => d.startsWith('storydiff-base-')).length, checkouts);
+        assert.equal(git('worktree', 'list').stdout.trim().split('\n').length, 1 + checkouts);
 
-      const buildPid = Number(fs.readFileSync(pidFile, 'utf8'));
-      child.kill(signal); // storydiff alone, as `kill` does: it must stop its build itself
-      // A build left running would hold the output open, and the CLI would never be seen to close.
-      const timer = setTimeout(() => {
-        for (const pid of [child.pid!, buildPid]) {
-          try {
-            process.kill(pid, 'SIGKILL');
-          } catch {
-            // gone already
-          }
+        buildPid = Number(fs.readFileSync(pidFile, 'utf8'));
+        if (isFromTerminal) process.kill(-child.pid!, signal);
+        else child.kill(signal); // it must stop its build itself
+        const status = await Promise.race([exited, new Promise((r) => setTimeout(() => r('still running after 30 s'), 30_000).unref())]);
+        assert.equal(isRunning(buildPid), false, `what it started is still running\n${output}`);
+        assert.equal(status, code, output);
+        if (side === 'base' || side === 'head') {
+          // Not SIGQUIT, which ends a program before it can clean up (Chromium's temporary profile).
+          assert.equal(fs.readFileSync(`${pidFile}.signal`, 'utf8'), signal === 'SIGQUIT' ? 'SIGTERM' : signal);
         }
-      }, 30_000);
-      const status = await exited;
-      clearTimeout(timer);
-      assert.equal(status, code, output);
-      assert.ok(output.includes(`stopped (${signal})`), output);
-      assert.deepEqual(
-        fs.readdirSync(isolated).filter((d) => d.startsWith('storydiff-base-')),
-        [],
-      );
-      assert.equal(git('worktree', 'list').stdout.trim().split('\n').length, 1);
-      assert.throws(() => process.kill(buildPid, 0), /ESRCH/, 'the base build is still running');
+        assert.ok(output.includes(`stopped (${signal})`), output);
+        assert.deepEqual(
+          fs.readdirSync(isolated).filter((d) => d.startsWith('storydiff-base-')),
+          [],
+        );
+        assert.equal(git('worktree', 'list').stdout.trim().split('\n').length, 1);
+      } finally {
+        // Only now, after the checks: nothing that a failed test left may outlive it.
+        child.kill('SIGKILL');
+        if (buildPid && isRunning(buildPid)) process.kill(buildPid, 'SIGKILL');
+      }
     });
   }
+});
+
+describe('keyboard input', () => {
+  it('is not there for a build: reading it ends at once', async () => {
+    const repo = path.join(tmp, 'input-repo');
+    fixtureRepo(repo, repo);
+    // Asks a question, then fails: the rest of the run does not matter here.
+    fs.writeFileSync(
+      path.join(repo, 'ask.ts'),
+      `setTimeout(() => { console.log('waits for an answer'); process.exit(1); }, 5000);
+let answer = '';
+for await (const chunk of process.stdin) answer += chunk;
+console.log('answer: ' + JSON.stringify(answer));
+process.exit(1);
+`,
+    );
+    const child = spawn(process.execPath, [path.join(root, 'src', 'cli.ts'), 'HEAD', '--build-command', 'node ask.ts', '--no-open'], {
+      cwd: repo,
+      env: { ...process.env, NODE_OPTIONS: '--disable-warning=ExperimentalWarning' },
+    });
+    child.stdin.write('yes\n'); // and left open, as a terminal is
+    let output = '';
+    child.stdout.on('data', (c: Buffer) => (output += c));
+    child.stderr.on('data', (c: Buffer) => (output += c));
+    const status = await new Promise((resolve) => child.on('close', resolve));
+    assert.match(output, /answer: ""/);
+    assert.equal(status, 1, output);
+  });
 });
 
 describe('npm package', () => {
