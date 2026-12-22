@@ -39,9 +39,6 @@ export const LongText: Story = {
     text: 'A live story can sit or render a little differently from its screenshot, so the highlight would not line up.',
   },
 };
-const KEY_CLASS =
-  'rounded-xs bg-[color-mix(in_oklch,var(--surface)_18%,transparent)] px-1.5 py-px font-mono text-[11.5px]/[1.4] font-medium text-inherit';
-
 /** With the keys that do the same. */
 export const WithKeys: Story = {
   args: {
@@ -49,8 +46,8 @@ export const WithKeys: Story = {
     text: (
       <span className="flex items-center gap-2">
         Next story
-        <Kbd className={KEY_CLASS}>J</Kbd>
-        <Kbd className={KEY_CLASS}>↓</Kbd>
+        <Kbd>J</Kbd>
+        <Kbd>↓</Kbd>
       </span>
     ),
   },

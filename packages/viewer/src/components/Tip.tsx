@@ -34,14 +34,7 @@ export const Tip = ({ tip, shortcut, note, children }: Props) => {
         <div className="flex items-center gap-2">
           <span>{tip}</span>
           {keys.map((key, n) => (
-            <Kbd
-              key={key}
-              className={cn(
-                'rounded-xs px-1.5 py-px font-mono text-[11.5px]/[1.4] font-medium text-inherit',
-                'bg-[color-mix(in_oklch,var(--surface)_18%,transparent)]',
-                n > 0 && '-ml-1',
-              )}
-            >
+            <Kbd key={key} className={cn(n > 0 && '-ml-1')}>
               {key}
             </Kbd>
           ))}

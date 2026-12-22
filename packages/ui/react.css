@@ -34,15 +34,6 @@
         background-color 0.2s var(--fade);
     }
   }
-
-  /* A key chip in the report's controls. */
-  .kbd {
-    font: 500 11px/1 var(--mono);
-    padding: 4px 6px;
-    border-radius: 6px;
-    color: var(--on-surface-variant);
-    background: var(--surface-highest);
-  }
 }
 
 /* The entrances of a dialog and of a tooltip. (Both close at once, without one.) */
