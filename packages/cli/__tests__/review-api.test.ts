@@ -11,6 +11,7 @@ import path from 'node:path';
 import { after, describe, it } from 'node:test';
 import {
   approvalsPath,
+  checkPort,
   decideStories,
   formatResult,
   readApprovals,
@@ -464,5 +465,29 @@ describe('a built Storybook served live', () => {
     } finally {
       server.close();
     }
+  });
+});
+
+describe('an explicit --port', () => {
+  it('is checked before the work starts: a taken port is refused, saying so, and a free one stays free', async () => {
+    const taken = http.createServer();
+    await new Promise<void>((resolve) => taken.listen(0, '127.0.0.1', resolve));
+    const port = (taken.address() as { port: number }).port;
+    try {
+      await assert.rejects(checkPort(port), {
+        message: `port ${port} is in use: pass another --port, or leave it out to take a free one.`,
+      });
+      await assert.rejects(startReview({ html: '', items, token: TOKEN, file: path.join(tmp, 'port', 'approvals.json'), port }), {
+        message: `port ${port} is in use: pass another --port, or leave it out to take a free one.`,
+      });
+    } finally {
+      await new Promise((resolve) => taken.close(resolve));
+    }
+    await checkPort(port);
+    const server = await startReview({ html: '', items, token: TOKEN, file: path.join(tmp, 'port', 'approvals.json'), port });
+    assert.equal(server.url, `http://127.0.0.1:${port}/`, 'the check let the port go');
+    await server.close();
+    await assert.rejects(checkPort(70000), /is not a port/);
+    await assert.rejects(checkPort(1.5), /is not a port/);
   });
 });

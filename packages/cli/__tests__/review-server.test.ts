@@ -423,6 +423,20 @@ describe('storydiff --review', () => {
     assert.match(cli.err(), /Review not finished: 0 of 5 stories decided \(0 approved, 0 rejected, 5 not reviewed\)/);
   });
 
+  it('exits 1 when the --port asked for is taken', async () => {
+    const taken = http.createServer();
+    await new Promise<void>((resolve) => taken.listen(0, '127.0.0.1', resolve));
+    const port = (taken.address() as { port: number }).port;
+    try {
+      const r = sync('--review', '--port', String(port));
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, new RegExp(`port ${port} is in use: pass another --port, or leave it out to take a free one\\.`));
+      assert.doesNotMatch(r.stdout, /127\.0\.0\.1/, 'no review URL');
+    } finally {
+      await new Promise((resolve) => taken.close(resolve));
+    }
+  });
+
   it('exits 1 on Ctrl+C, and prints the result once when more signals come while it stops', async () => {
     const cli = await start('--review', '--json');
     cli.child.kill('SIGINT');

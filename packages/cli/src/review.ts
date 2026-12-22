@@ -366,6 +366,28 @@ const API_HEADERS = {
   'cross-origin-resource-policy': 'same-origin',
 };
 
+/** Why the review server cannot listen on `port`, in words for whoever passed --port. */
+function listenError(e: NodeJS.ErrnoException, port: number): Error {
+  if (e.code === 'EADDRINUSE') return new Error(`port ${port} is in use: pass another --port, or leave it out to take a free one.`);
+  if (e.code === 'EACCES') return new Error(`port ${port} cannot be used without more permissions: pass another --port.`);
+  return e;
+}
+
+/**
+ * Whether the review server will be able to listen on `port` of 127.0.0.1: rejects, saying why, when
+ * it is taken. For an explicit --port, checked before the build and the screenshots, which take minutes.
+ */
+export function checkPort(port: number): Promise<void> {
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    return Promise.reject(new Error(`--port ${port} is not a port: pass a whole number from 1 to 65535.`));
+  }
+  return new Promise((resolve, reject) => {
+    const probe = http.createServer();
+    probe.once('error', (e) => reject(listenError(e, port)));
+    probe.listen(port, '127.0.0.1', () => probe.close(() => resolve()));
+  });
+}
+
 export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
   // Decisions are stored per capture (by look), so that a later change in one theme asks about its story again.
   const known = new Map(opts.items.map((i) => [i.look, i]));
@@ -593,7 +615,7 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
   const server = http.createServer((req, res) => void handleRequest(req, res));
 
   return new Promise((resolve, reject) => {
-    server.once('error', reject);
+    server.once('error', (e) => reject(listenError(e, opts.port ?? 0)));
     server.listen(opts.port ?? 0, '127.0.0.1', () => {
       port = (server.address() as AddressInfo).port;
       resolve({
