@@ -26,6 +26,7 @@ export {
   CommentIcon,
   ClockIcon,
 } from './Icons.tsx';
+export { Textarea } from './Textarea.tsx';
 export { Toggle } from './Toggle.tsx';
 export { ToggleGroup } from './ToggleGroup.tsx';
 export { TooltipProvider, Tooltip } from './Tooltip.tsx';
