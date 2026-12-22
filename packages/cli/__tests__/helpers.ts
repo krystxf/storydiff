@@ -11,15 +11,31 @@ import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { after } from 'node:test';
+import { after, mock } from 'node:test';
 
 import { chromium, type Browser, type Page } from 'playwright';
 
 /** packages/cli */
 export const root = path.resolve(import.meta.dirname, '..');
 const fixtureBuild = path.join(import.meta.dirname, 'fixture', 'build.ts');
+
+/** The addresses that the servers started by `start` listen on, asked of the servers themselves. */
+export async function listeningOn(start: () => Promise<unknown>): Promise<string[]> {
+  const listen = mock.method(net.Server.prototype, 'listen');
+  try {
+    await start();
+    return listen.mock.calls.map(({ this: server }) => {
+      assert.ok(server instanceof net.Server);
+      const at = server.address();
+      return typeof at === 'object' && at ? at.address : String(at);
+    });
+  } finally {
+    listen.mock.restore();
+  }
+}
 
 /** A new temporary directory for one test file, removed when the file is done. */
 export function tempDir(prefix: string): string {
@@ -45,6 +61,16 @@ export type FixtureStory = {
   portal?: string;
   portalClips?: 'fixed' | 'absolute';
   liveRegion?: boolean;
+  throws?: string;
+  noPreview?: boolean;
+  polls?: boolean;
+  events?: string;
+  loads?: string[];
+  image?: string;
+  text?: string;
+  child?: string;
+  around?: string;
+  after?: string;
 };
 
 // The components on the base branch…
@@ -144,6 +170,17 @@ export function isRunning(pid: number): boolean {
   } catch {
     return false;
   }
+}
+
+/** The processes that `pid` started, and those that they started. */
+export function descendants(pid: number): number[] {
+  const rows = ok(run('ps', ['-A', '-o', 'pid=,ppid='], root))
+    .stdout.trim()
+    .split('\n')
+    .map((line) => line.trim().split(/\s+/).map(Number));
+  const childrenOf = (parent: number): number[] =>
+    rows.filter(([, ppid]) => ppid === parent).flatMap(([child]) => [child, ...childrenOf(child)]);
+  return childrenOf(pid);
 }
 
 /** A git command in `repo`, as a test user that never signs. */

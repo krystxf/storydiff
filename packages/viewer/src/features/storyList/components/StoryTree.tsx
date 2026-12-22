@@ -25,6 +25,7 @@ import {
   type ViewerState,
 } from '../../../stores/viewer.ts';
 import { getSiblingPositions, getTreeLines, getTreeMove, isTreeKey, type TreeLine } from '../utils/treeLines.ts';
+import { NotCaptured } from './NotCaptured.tsx';
 import { GroupRow, StoryRow } from './TreeItems.tsx';
 
 const getLineId = (line: TreeLine): string => (line.type === 'group' ? `g:${line.path}` : `s:${getStoryId(line.item)}`);
@@ -141,6 +142,7 @@ export const StoryTree = () => {
 
   return (
     <nav className="list" id="list" aria-label="Story tree" ref={listRef}>
+      <NotCaptured />
       {lines.length > 0 ? (
         // oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- a tree takes focus through its items (roving tabindex), not itself.
         <div role="tree" aria-label="Stories" onKeyDown={handleKeyDown} onFocus={handleFocus}>

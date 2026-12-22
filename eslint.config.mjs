@@ -3,8 +3,8 @@
 //
 // naming-convention: oxlint 1.98.0 rejects it in its config, and its JS plugins get no types. Once oxlint
 // has it, the rule moves to .oxlintrc.json, and ESLint goes if nothing else is left here.
-// check-file: oxlint has no rule for folder names. The file names are here to be next to them, though
-// oxlint's unicorn/filename-case could check those.
+// check-file: oxlint has no rule for folder names, and its unicorn/filename-case cannot say PascalCase
+// for components and camelCase for the rest without refusing names such as HTMLView.tsx.
 
 import checkFile from 'eslint-plugin-check-file';
 import { defineConfig, globalIgnores, includeIgnoreFile } from 'eslint/config';

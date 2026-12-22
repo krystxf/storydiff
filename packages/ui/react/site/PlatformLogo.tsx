@@ -1,5 +1,6 @@
+import { cn } from 'cn';
+
 import type { ShapeName } from '../../shapes.ts';
-import { cn } from '../cn.ts';
 import { Shape } from '../Shape.tsx';
 
 export type Logo = {

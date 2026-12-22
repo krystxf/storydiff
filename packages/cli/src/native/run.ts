@@ -7,12 +7,11 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 
+import { resetFolder } from '../work-folder.ts';
 import { sharedFile } from './shared.ts';
 
 /** Starts Metro without opening the app: storydiff opens it on the simulator it chose. */
 export const DEFAULT_START_COMMAND = 'npx expo start --localhost --no-dev --minify';
-/** Base and head come from the same simulator, so unchanged stories match exactly: a low tolerance shows subtle color changes. */
-export const NATIVE_THRESHOLD = '0.03';
 /** Why the stories of a React Native run have no accessibility results, from the head capture's a11y.json. */
 export function nativeA11yNote(out: string, isTurnedOff: boolean): string | undefined {
   if (isTurnedOff) return 'Accessibility checks were turned off (--no-a11y).';
@@ -128,7 +127,7 @@ export async function captureNative(run: CaptureRun): Promise<boolean> {
   };
   run.cleanups?.push(restore);
   const wsPort = options.wsPort || (await freePort());
-  fs.rmSync(run.out, { recursive: true, force: true });
+  resetFolder(run.out);
   const child = spawn(
     process.execPath,
     [

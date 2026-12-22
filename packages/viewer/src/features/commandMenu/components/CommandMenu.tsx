@@ -1,6 +1,6 @@
 // The ⌘K command menu: type to find a command or a story, the arrows to move, Enter to run.
 
-import { Command, Dialog, Kbd, Shape } from '@storydiff/ui/react';
+import { Command, Dialog, Kbd, KbdGroup } from '@storydiff/ui/react';
 import { useMemo, useState, type CSSProperties } from 'react';
 
 import { useViewer } from '../../../hooks/useViewer.ts';
@@ -25,7 +25,7 @@ const CommandList = ({ query, onRun }: ListProps) => {
   const groups = groupCommands(filterCommands(commands, query));
   return (
     <Command.List id="palette-list">
-      <Command.Empty className="palette-empty">No command or story matches.</Command.Empty>
+      <Command.Empty>No command or story matches.</Command.Empty>
       {groups.map(({ group, commands: inGroup }) => (
         <Command.Group key={`${group}:${inGroup[0].id}`} heading={group}>
           {inGroup.map((command) => (
@@ -36,9 +36,9 @@ const CommandList = ({ query, onRun }: ListProps) => {
               style={getToneStyle(command)}
               onSelect={() => onRun(command)}
             >
-              <Shape />
-              <span className="label">{command.label}</span>
-              {command.hint ? <span className="hint">{command.hint}</span> : null}
+              <Command.ItemShape />
+              <Command.ItemLabel>{command.label}</Command.ItemLabel>
+              {command.hint ? <Command.Shortcut>{command.hint}</Command.Shortcut> : null}
             </Command.Item>
           ))}
         </Command.Group>
@@ -65,7 +65,6 @@ export const CommandMenu = () => {
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
       <Dialog.Content
-        className="palette"
         id="palette"
         aria-label="Command menu"
         aria-describedby={undefined}
@@ -85,10 +84,13 @@ export const CommandMenu = () => {
           />
           <CommandList query={query} onRun={handleRun} />
         </Command>
-        <p className="palette-hint">
-          <Kbd>↑</Kbd>
-          <Kbd>↓</Kbd> to move <Kbd>↵</Kbd> to run <Kbd>esc</Kbd> to close
-        </p>
+        <Command.Footer>
+          <KbdGroup>
+            <Kbd>↑</Kbd>
+            <Kbd>↓</Kbd>
+          </KbdGroup>{' '}
+          to move <Kbd>↵</Kbd> to run <Kbd>esc</Kbd> to close
+        </Command.Footer>
       </Dialog.Content>
     </Dialog>
   );
