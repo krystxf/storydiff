@@ -21,7 +21,7 @@ import {
   ensureDir,
   serveStatic,
   safeId,
-  parseArgs,
+  scriptArgs,
   themesProblem,
   type ManifestEntry,
   type Snapshot,
@@ -590,22 +590,32 @@ async function checkA11y(page: Page): Promise<A11yResults> {
   return { violations: slim(results.violations), incomplete: slim(results.incomplete) };
 }
 
-const args = parseArgs(process.argv.slice(2));
-const staticDir = args.static as string | undefined;
-const outDir = args.out as string | undefined;
-const themes = String(args.themes ?? 'light')
+const USAGE = 'Usage: capture.ts --static <dir> --out <dir> [--themes light,dark]';
+const args = scriptArgs(
+  {
+    static: { type: 'string' },
+    out: { type: 'string' },
+    themes: { type: 'string', default: 'light' },
+    'no-a11y': { type: 'boolean' },
+    'story-errors': { type: 'boolean' },
+    concurrency: { type: 'string', default: '4' },
+  },
+  USAGE,
+);
+const { static: staticDir, out: outDir } = args;
+const themes = args.themes
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean);
 const isA11yOn = !args['no-a11y'] && String(process.env.STORYDIFF_A11Y ?? 'true').toLowerCase() !== 'false';
 const isErrorScreenFailure = Boolean(args['story-errors']);
-const concurrency = parseInt(String(args.concurrency ?? '4'), 10);
+const concurrency = parseInt(args.concurrency, 10);
 
 if (!staticDir || !outDir) {
-  console.error('Usage: capture.ts --static <dir> --out <dir> [--themes light,dark]');
+  console.error(USAGE);
   process.exit(1);
 }
-const themeProblem = themesProblem(String(args.themes ?? 'light'));
+const themeProblem = themesProblem(args.themes);
 if (themeProblem) {
   console.error(`capture.ts: ${themeProblem}`);
   process.exit(1);

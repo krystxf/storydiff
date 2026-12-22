@@ -14,17 +14,20 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { parseArgs, type Report, type Snapshot } from './lib.ts';
+import { scriptArgs, type Report, type Snapshot } from './lib.ts';
 import type { ReportData, ReportDataItem, Shot, SnapshotRef } from './report-data.ts';
 import { reportPage } from './report-page.ts';
 
-const args = parseArgs(process.argv.slice(2));
-const reportPath = (args.report as string) || process.env.REPORT || '.storydiff/out/report.json';
+const args = scriptArgs(
+  { report: { type: 'string' }, out: { type: 'string' }, 'record-url': { type: 'string' } },
+  'Usage: html-report.ts [--report <report.json>] [--out <file>] [--record-url <url>]',
+);
+const reportPath = args.report || process.env.REPORT || '.storydiff/out/report.json';
 const dir = path.dirname(reportPath);
 const report = JSON.parse(fs.readFileSync(reportPath, 'utf8')) as Report;
 
 // The comment and the approval re-runs read the link from report.json.
-if (typeof args['record-url'] === 'string') {
+if (args['record-url']) {
   report.htmlReportUrl = args['record-url'];
   fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
   if (process.env.GITHUB_STEP_SUMMARY) {
@@ -33,7 +36,7 @@ if (typeof args['record-url'] === 'string') {
   process.exit(0);
 }
 
-const outPath = (args.out as string) || path.join(dir, 'storydiff-report.html');
+const outPath = args.out || path.join(dir, 'storydiff-report.html');
 const repo = process.env.GITHUB_REPOSITORY ?? '';
 const pr = process.env.PR_NUMBER ?? '';
 const server = process.env.GITHUB_SERVER_URL || 'https://github.com';
