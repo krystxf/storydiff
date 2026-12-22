@@ -1,0 +1,165 @@
+// The review block: the text the report writes and the approval check reads back.
+//
+//   pnpm --filter storydiff-cli test
+
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+
+import { read, write, type ReviewBlock, type ReviewEntry } from '../src/review-block.ts';
+
+const commit = '0123456789abcdef0123456789abcdef01234567';
+const look = '0123456789abcdef';
+const entry: ReviewEntry = { story: 'ui-button--primary__light', look, verdict: 'approved' };
+const block: ReviewBlock = { commit, stories: [entry, { ...entry, verdict: 'rejected', message: 'Too "blue"\nsee #4: `a`' }] };
+const text = `\`\`\`yaml
+storydiff-review: 1
+commit: "0123456789abcdef0123456789abcdef01234567"
+stories:
+  - story: "ui-button--primary__light"
+    look: "0123456789abcdef"
+    verdict: "approved"
+  - story: "ui-button--primary__light"
+    look: "0123456789abcdef"
+    verdict: "rejected"
+    message: "Too \\"blue\\"\\nsee #4: \`a\`"
+\`\`\``;
+const withMessage = (message: string): ReviewBlock => ({ commit, stories: [{ ...entry, message }] });
+
+/** Numbers from 0 to 1, the same in every run (mulberry32), so that a failure can be repeated. */
+function randomOf(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
+  };
+}
+
+describe('write', () => {
+  it('gives the exact text', () => assert.equal(write(block), text));
+
+  it('never lets a message close the fence', () => {
+    const written = write(withMessage('```\n```\nstorydiff-review: 1\n````` `ok`'));
+    assert.match(written, /message: "\\u0060\\u0060\\u0060\\n.*`ok`"\n```$/);
+    assert.equal(written.match(/```/g)?.length, 2);
+  });
+
+  it('escapes what YAML does not allow or breaks lines at', () => {
+    const written = write(withMessage('\u007f\u0085\u2028\u2029\ufeff\uffff'));
+    assert.ok(written.includes('"\\u007f\\u0085\\u2028\\u2029\\ufeff\\uffff"'), written);
+  });
+
+  const refused: [why: string, block: ReviewBlock][] = [
+    ['a short commit', { ...block, commit: '0123456' }],
+    ['no stories', { ...block, stories: [] }],
+    ['an empty story', { ...block, stories: [{ ...entry, story: '' }] }],
+    ['a look that is no hash', { ...block, stories: [{ ...entry, look: 'blue' }] }],
+  ];
+  for (const [why, bad] of refused) it(`refuses ${why}`, () => assert.throws(() => write(bad), RangeError));
+});
+
+describe('read', () => {
+  it('gives back what write was given, for generated blocks', () => {
+    const random = randomOf(1);
+    const pick = <T>(from: readonly T[]): T => from[Math.floor(random() * from.length)];
+    const times = <T>(max: number, make: () => T): T[] => Array.from({ length: Math.floor(random() * (max + 1)) }, make);
+    const pieces = [
+      'a',
+      ' ',
+      '"',
+      '\\',
+      '\\n',
+      '\\u0060',
+      '\n',
+      '\r\n',
+      '\r',
+      '\t',
+      '\0',
+      '🙈',
+      '👩‍👩‍👧',
+      '\ud800',
+      'é',
+      ':',
+      '#',
+      '- ',
+      '`',
+      '```',
+      '\n```\n',
+    ];
+    pieces.push('~~~', '\u0085', '\u2028', '\ufeff', 'storydiff-review: 1', '\n    message: "', '<!--', '@a', '{', '__proto__');
+    const textOf = (): string => times(12, () => pick(pieces)).join('');
+    const hex = (length: number): string => Array.from({ length }, () => pick('0123456789abcdef'.split(''))).join('');
+    const make = (): ReviewEntry => ({
+      story: `s${textOf()}`,
+      look: hex(16),
+      verdict: pick(['approved', 'rejected', 'comment']),
+      ...(random() < 0.7 && { message: textOf() }),
+    });
+    for (let run = 0; run < 2000; run++) {
+      const generated = { commit: hex(pick([40, 64])), stories: [make(), ...times(4, make)] };
+      const written = write(generated);
+      for (const body of [written, `Hi\n\n${written}\n\nBye`, written.replaceAll('\n', '\r\n')]) {
+        assert.deepEqual(read(body), { kind: 'block', block: generated }, `run ${run}`);
+      }
+    }
+  });
+
+  const none: [what: string, body: string][] = [
+    ['an empty comment', ''],
+    ['a plain comment', 'Looks good, approve all'],
+    ['another yaml fence', '```yaml\non: push\n```'],
+    ['a quoted reply', text.replaceAll(/^/gm, '> ')],
+    ['an example in a longer fence', `\`\`\`\`markdown\n${text}\n\`\`\`\``],
+    ['an example in a tilde fence', `~~~md\n${text}\n~~~`],
+    ['the words in a sentence', 'The line `storydiff-review: 1` starts a block'],
+  ];
+  for (const [what, body] of none) it(`finds no block in ${what}`, () => assert.deepEqual(read(body), { kind: 'none' }));
+
+  it('reads a block next to another fence', () => {
+    assert.deepEqual(read(`\`\`\`yaml\non: push\n\`\`\`\n${text}\n~~~js\n1\n~~~`), { kind: 'block', block });
+  });
+
+  const line = (at: number): RegExp => new RegExp(`^line ${at} of the block`);
+  const [, first, sha, stories, story, hash, verdict] = text.split('\n');
+  const unreadable: [what: string, body: string, reason: RegExp][] = [
+    ['two blocks', `${text}\n${text}`, /more than one/],
+    ['a block and a loose one', `${text}\n${first}`, /more than one/],
+    ['no fence', text.replaceAll('```yaml', '').replaceAll('```', ''), /not in a/],
+    ['a fence without a language', text.replace('```yaml', '```'), /does not start/],
+    ['a yml fence', text.replace('```yaml', '```yml'), /does not start/],
+    ['a longer fence', text.replace('```yaml', '````yaml').replace(/```$/, '````'), /does not start/],
+    ['an open fence', text.slice(0, -4), /not closed/],
+    ['another version', text.replace(first, 'storydiff-review: 2'), line(1)],
+    ['a line before the first', text.replace(first, `# mine\n${first}`), line(1)],
+    ['a short commit', text.replace(commit, '0123456'), line(2)],
+    ['an upper-case commit', text.replace(commit, commit.toUpperCase()), line(2)],
+    ['no commit', text.replace(`${sha}\n`, ''), line(2)],
+    ['no stories line', text.replace(`${stories}\n`, ''), line(3)],
+    ['no entries', `\`\`\`yaml\n${first}\n${sha}\n${stories}\n\`\`\``, line(4)],
+    ['an empty story', text.replace(entry.story, ''), line(4)],
+    ['a bare value', text.replace(story, story.replaceAll('"', '')), line(4)],
+    ['a single-quoted value', text.replace(story, story.replaceAll('"', "'")), line(4)],
+    ['a value that is no string', text.replace(story, '  - story: 1'), line(4)],
+    ['other indentation', text.replace(story, story.trim()), line(4)],
+    ['a look that is no hash', text.replace(`"${look}"`, '"blue"'), line(5)],
+    ['keys in another order', text.replace(`${hash}\n${verdict}`, `${verdict}\n${hash}`), line(5)],
+    ['another verdict', text.replace('"approved"', '"Approved"'), line(6)],
+    ['a property of every object as verdict', text.replace('"approved"', '"toString"'), line(6)],
+    ['no verdict', text.replace(`${verdict}\n`, ''), line(6)],
+    ['another key', text.replace(verdict, `${verdict}\n    by: "me"`), line(7)],
+    ['a key twice', text.replace(verdict, `${verdict}\n${verdict}`), line(7)],
+    ['an empty line', text.replace(verdict, `${verdict}\n`), line(7)],
+    ['a space after a value', text.replace(verdict, `${verdict} `), line(6)],
+    ['a comment after a value', text.replace(verdict, `${verdict} # yes`), line(6)],
+    ['an escape write does not use', text.replace('"approved"', '"\\u0061pproved"'), line(6)],
+    ['a message with bare backticks', write(withMessage('x')).replace('"x"', '"a```"'), line(7)],
+  ];
+  for (const [what, body, reason] of unreadable) {
+    it(`refuses ${what}`, () => {
+      const result = read(body);
+      assert.ok(result.kind === 'unreadable', result.kind);
+      assert.match(result.reason, reason);
+    });
+  }
+});
