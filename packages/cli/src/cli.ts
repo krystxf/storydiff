@@ -395,7 +395,7 @@ async function capture(staticPath: string, out: string): Promise<void> {
     fail(`No Storybook build at ${staticPath}. Check --build-command and --static-dir.`);
   }
   fs.rmSync(out, { recursive: true, force: true });
-  const ok = await runChild(process.execPath, [
+  const didSucceed = await runChild(process.execPath, [
     path.join(scripts, 'capture' + ext),
     '--static',
     staticPath,
@@ -408,7 +408,8 @@ async function capture(staticPath: string, out: string): Promise<void> {
   if (!fs.existsSync(path.join(out, 'manifest.json'))) {
     fail('Taking screenshots failed (see above).');
   }
-  if (!ok) console.warn('Some stories could not be captured (see above): they are not compared, and are listed again below the totals.');
+  if (!didSucceed)
+    console.warn('Some stories could not be captured (see above): they are not compared, and are listed again below the totals.');
 }
 
 // ---- resolve what to compare ----
@@ -416,9 +417,9 @@ const repoRoot = git(['rev-parse', '--show-toplevel']) ?? fail('Run storydiff in
 if (args['clear-approvals']) {
   try {
     const file = approvalsPath(repoRoot);
-    const had = fs.existsSync(file);
+    const didExist = fs.existsSync(file);
     fs.rmSync(file, { force: true });
-    console.log(had ? `Cleared the approvals (${file})` : `No saved approvals (${file})`);
+    console.log(didExist ? `Cleared the approvals (${file})` : `No saved approvals (${file})`);
   } catch (e) {
     fail(`Cannot clear the approvals: ${(e as Error).message}`);
   }
@@ -547,8 +548,8 @@ if (platform === 'web') {
       return false; // none (a cache from before cache.json, or one that was never finished), or unreadable
     }
   };
-  const cached = sameInputs() && fs.existsSync(path.join(baseDir, 'manifest.json')) && (!args.review || fs.existsSync(baseBuild));
-  if (!args['no-cache'] && cached) {
+  const isCached = sameInputs() && fs.existsSync(path.join(baseDir, 'manifest.json')) && (!args.review || fs.existsSync(baseBuild));
+  if (!args['no-cache'] && isCached) {
     step(`Reusing the cached screenshots of ${shortBase} (--no-cache rebuilds them)`);
   } else {
     await withBaseTree(async (treeCwd) => {
@@ -616,7 +617,7 @@ if (platform === 'web') {
 
   /** The stories captured into `out`, and whether every one of them was (only then may a base be cached). */
   const captureSide = async (dir: string, out: string, what: string): Promise<{ entries: ManifestEntry[]; complete: boolean }> => {
-    const ok = await captureNative({
+    const didSucceed = await captureNative({
       appDir: dir,
       out,
       udid: picked.udid,
@@ -634,9 +635,10 @@ if (platform === 'web') {
     });
     const manifest = path.join(out, 'manifest.json');
     if (!fs.existsSync(manifest)) fail(nativeCaptureFailure(out, what));
-    if (!ok) console.warn('Some stories could not be captured (see above): they are not compared, and are listed again below the totals.');
+    if (!didSucceed)
+      console.warn('Some stories could not be captured (see above): they are not compared, and are listed again below the totals.');
     const entries = JSON.parse(fs.readFileSync(manifest, 'utf8')) as ManifestEntry[];
-    return { entries, complete: completeCapture({ exitedOk: ok, manifest: entries }) };
+    return { entries, complete: completeCapture({ exitedOk: didSucceed, manifest: entries }) };
   };
 
   try {
@@ -709,7 +711,7 @@ const startStatic = async (dir: string): Promise<StaticServer> => (await import(
 const baseBuild = path.join(baseDir, 'storybook');
 const liveHead = args.review && platform === 'web' ? await startStatic(path.resolve(staticDir)).catch(() => null) : null;
 const liveBase = liveHead && fs.existsSync(baseBuild) ? await startStatic(baseBuild).catch(() => null) : null;
-const built = await script('html-report', ['--report', reportJson, '--out', reportHtml], {
+const isReportWritten = await script('html-report', ['--report', reportJson, '--out', reportHtml], {
   ...(args.review ? { STORYDIFF_REVIEW_TOKEN: reviewToken } : {}),
   ...(liveHead
     ? { STORYDIFF_LIVE_HEAD: `http://127.0.0.1:${liveHead.port}`, STORYDIFF_LIVE_BASE: liveBase ? `http://127.0.0.1:${liveBase.port}` : '' }
@@ -719,7 +721,7 @@ const built = await script('html-report', ['--report', reportJson, '--out', repo
   PR_NUMBER: '',
   HEAD_SHA: '',
 });
-if (!built) fail('Writing the HTML report failed.');
+if (!isReportWritten) fail('Writing the HTML report failed.');
 stopHandling();
 
 const reportData = JSON.parse(fs.readFileSync(reportJson, 'utf8')) as Report;
@@ -764,7 +766,7 @@ function outcome(result: ReviewOutcome['result'], r: ReviewResult): ReviewOutcom
 }
 const NOTHING: ReviewResult = { approved: [], rejected: [], undecided: [], stories: { approved: [], rejected: [], undecided: [] } };
 /** With --json: the result as the last line of stdout. Then exit. */
-let reviewOpened = false;
+let wasReviewOpened = false;
 function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING)): never {
   if (args.json) {
     const abs = (f?: string): string | undefined => (f ? path.join(outDir, f) : undefined);
@@ -798,7 +800,7 @@ function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING
     };
     fs.writeSync(1, `${JSON.stringify(json)}\n`);
   }
-  if (reviewOpened) focusTerminal({ json: Boolean(args.json), disabled: Boolean(args['no-focus']) });
+  if (wasReviewOpened) focusTerminal({ json: Boolean(args.json), disabled: Boolean(args['no-focus']) });
   process.exit(code);
 }
 console.log(
@@ -839,7 +841,7 @@ if (args.review) {
   // The reviewer decides stories (each in all its themes); approvals are kept per capture, by its pixels.
   const stories = groupStories(items).length;
   const storiesText = `${stories} ${stories === 1 ? 'story' : 'stories'}`;
-  const manyThemes = themes.split(',').filter((t) => t.trim()).length > 1;
+  const hasManyThemes = themes.split(',').filter((t) => t.trim()).length > 1;
   let file: string;
   try {
     file = approvalsPath(repoRoot);
@@ -872,15 +874,15 @@ if (args.review) {
   /** Set by the first way the review ends (all approved, submitted, a signal, --timeout): the others do nothing. */
   let isEnding = false;
   const forever = new Promise<never>(() => {});
-  const stop = async (message: string, footer = '', submitted = false): Promise<never> => {
+  const stop = async (message: string, footer = '', isSubmitted = false): Promise<never> => {
     if (isEnding) return forever; // a second Ctrl+C, or a signal while the result is printed and the server closes
     isEnding = true;
     const result = started.review?.result() ?? savedNow();
-    const details = formatResult(result, manyThemes);
+    const details = formatResult(result, hasManyThemes);
     console.error(`\nstorydiff: ${message}${details ? `\n\n${details}` : ''}${footer ? `\n\n${footer}` : ''}`);
     await started.review?.close();
     // Signals and timeouts leave the review incomplete; a submission is rejected when anything was rejected.
-    finish(1, outcome(submitted && result.rejected.length ? 'rejected' : 'incomplete', result));
+    finish(1, outcome(isSubmitted && result.rejected.length ? 'rejected' : 'incomplete', result));
   };
   const notFinished = (why: string): string => `${why}: ${summary(started.review?.result() ?? savedNow())}`;
   // Before the server starts, and so before the URL is printed: whoever reads it (a person, a hook, a
@@ -900,7 +902,7 @@ if (args.review) {
   console.log('Waiting until every story is approved, or you press Submit review. Ctrl+C stops without approving.');
   if (!args['no-open']) {
     openInBrowser(review.url);
-    reviewOpened = true; // the browser took the focus: take it back at the end
+    wasReviewOpened = true; // the browser took the focus: take it back at the end
   }
 
   const how = await review.ended;
@@ -911,7 +913,7 @@ if (args.review) {
   }
   if (isEnding) await forever; // a signal came first: it prints the result and exits
   isEnding = true;
-  console.log(`\nAll ${storiesText} approved\n\n${formatResult(result, manyThemes)}`);
+  console.log(`\nAll ${storiesText} approved\n\n${formatResult(result, hasManyThemes)}`);
   await review.close();
   finish(0, outcome('approved', result));
 }
