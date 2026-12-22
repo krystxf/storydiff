@@ -29,7 +29,7 @@
       "entry": [
         "src/cli.ts",
         "src/native-a11y/probe.ts",
-        "src/{status,capture,diff,html-report,publish-attachments,evaluate}.ts",
+        "src/{status,capture,diff,html-report,publish-attachments,evaluate,review-slot}.ts",
         "__tests__/**/*.test.ts",
         "__tests__/fixture/build.ts",
       ],
