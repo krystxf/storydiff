@@ -295,11 +295,12 @@ if (side === process.env.SLOW_SIDE) {
   for (const [title, { signal, code, side, stubborn }] of Object.entries({
     'the base, on SIGINT': { signal: 'SIGINT', code: 130, side: 'base', stubborn: '' },
     'the base, on SIGTERM': { signal: 'SIGTERM', code: 143, side: 'base', stubborn: '' },
+    'the base, on SIGQUIT (Ctrl+\\)': { signal: 'SIGQUIT', code: 131, side: 'base', stubborn: '' },
     'the base, also when the build ignores the signal': { signal: 'SIGTERM', code: 143, side: 'base', stubborn: '1' },
     'the working tree': { signal: 'SIGTERM', code: 143, side: 'head', stubborn: '' },
   } as const)) {
     it(`stops the whole build, removes the base checkout and exits ${code}: ${title}`, async () => {
-      const pidFile = path.join(tmp, `slow-build-${title.replaceAll(' ', '-')}.pid`);
+      const pidFile = path.join(tmp, `slow-build-${title.replaceAll(/\W+/g, '-')}.pid`);
       const child = spawn(
         process.execPath,
         // Two commands: the shell runs the first as a process of its own, which must be stopped too.

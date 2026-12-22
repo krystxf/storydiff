@@ -270,9 +270,9 @@ function git(gitArgs: string[], cwd = process.cwd()): string | null {
   const r = spawnSync('git', gitArgs, { cwd, encoding: 'utf8' });
   return r.status === 0 ? r.stdout.trim() : null;
 }
-const SIGNAL_EXIT = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 } as const;
+const SIGNAL_EXIT = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129, SIGQUIT: 131 } as const;
 type StopSignal = keyof typeof SIGNAL_EXIT;
-/** Handle Ctrl+C (SIGINT), SIGTERM and SIGHUP with `handler`, until the returned function is called. */
+/** Handle Ctrl+C (SIGINT), SIGTERM, SIGHUP and Ctrl+\ (SIGQUIT) with `handler`, until the returned function is called. */
 function onStopSignals(handler: (signal: StopSignal) => void): () => void {
   const signals = Object.keys(SIGNAL_EXIT) as StopSignal[];
   for (const sig of signals) process.on(sig, handler);
