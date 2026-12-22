@@ -2,8 +2,10 @@
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { after, before, beforeEach, describe, it } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 import { FORK_NOTE } from '../scripts/comment.ts';
 import type { Report, ReportItem } from '../scripts/lib.ts';
@@ -36,6 +38,22 @@ const reportOf = (items: ReportItem[]): Report => {
   );
   return { totals, items, minPixels: 20, threshold: 0.03, imageUrls };
 };
+
+describe('the fake GitHub', () => {
+  it('reads a character that is split between two chunks of a request', async () => {
+    const bytes = Buffer.from(JSON.stringify({ body: 'ボタン' }));
+    const half = bytes.indexOf(Buffer.from('ボ')) + 1; // inside the character
+    const req = http.request(`${gh.url}/repos/o/r/issues/1/comments`, { method: 'POST' });
+    const answered = new Promise((resolve, reject) => {
+      req.on('response', (res) => res.resume().on('end', resolve)).on('error', reject);
+    });
+    req.write(bytes.subarray(0, half));
+    await sleep(50); // so that the halves arrive apart
+    req.end(bytes.subarray(half));
+    await answered;
+    assert.equal(gh.comments.at(-1)?.body, 'ボタン');
+  });
+});
 
 describe('status.ts', () => {
   it('calls the API that GITHUB_API_URL names (GitHub Enterprise Server)', async () => {
