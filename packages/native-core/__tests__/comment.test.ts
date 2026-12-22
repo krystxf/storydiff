@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { markers, norm, paginate, parseApprovals, renderComment, reportComments, type GhComment } from '../scripts/comment.ts';
+import { canApprove, markers, norm, paginate, parseApprovals, renderComment, reportComments, type GhComment } from '../scripts/comment.ts';
 import type { Report, ReportItem } from '../scripts/lib.ts';
 import { FLAVORS } from '../scripts/platforms.ts';
 import { runScript, tempDir, writeScenario } from './helpers.ts';
@@ -13,7 +13,6 @@ const comment = (body: string, extra: Partial<GhComment> = {}): GhComment => ({
   id: 1,
   body,
   html_url: '',
-  author_association: 'MEMBER',
   user: { type: 'User', login: 'dev' },
   ...extra,
 });
@@ -50,15 +49,14 @@ test("reportComments: the token's own marked comments, part 1 first", () => {
   );
 });
 
-test('parseApprovals: who may approve, and what is not an approval', () => {
+test('parseApprovals: the lines of people, not of bots or reports', () => {
   const approvals = parseApprovals(
     [
       comment('approve changes UI/Button\nApprove change UI/Card › Default  \r\n  nothing here'),
-      comment('approve changes UI/Owner', { author_association: 'OWNER' }),
-      comment('approve changes UI/Collab', { author_association: 'COLLABORATOR' }),
-      comment('approve changes UI/Outsider', { author_association: 'CONTRIBUTOR' }),
+      comment('approve changes UI/Other', { user: { type: 'User', login: 'outsider' } }),
       comment('approve changes UI/Bot', { user: { type: 'Bot', login: 'x' } }),
       comment('approve changes UI/Bot2', { user: { type: 'User', login: 'renovate[bot]' } }),
+      comment('approve changes UI/Ghost', { user: undefined }),
       comment(`${m.marker}\napprove changes UI/Self`),
       comment(`${m.partMarker(2)}\napprove changes UI/SelfPart`),
       comment('To approve:\n```\napprove changes UI/Fenced\n```\napprove changes UI/AfterFence'),
@@ -66,7 +64,16 @@ test('parseApprovals: who may approve, and what is not an approval', () => {
     ],
     m,
   );
-  assert.deepEqual([...approvals].sort(), ['ui/afterfence', 'ui/button', 'ui/card›default', 'ui/collab', 'ui/owner']);
+  assert.deepEqual(approvals, [
+    { login: 'dev', target: 'ui/button' },
+    { login: 'dev', target: 'ui/card›default' },
+    { login: 'outsider', target: 'ui/other' },
+    { login: 'dev', target: 'ui/afterfence' },
+  ]);
+});
+
+test('canApprove: write access or more (maintain counts as write; triage as read)', () => {
+  assert.deepEqual(['admin', 'write', 'read', 'none', '', undefined].map(canApprove), [true, true, false, false, false, false]);
 });
 
 test('paginate: blocks are never split; parts carry markers and navigation', () => {

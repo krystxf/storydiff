@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { norm, paginate, parseApprovals, renderComment, reportComments, type GhComment } from '../src/evaluate.ts';
+import { canApprove, norm, paginate, parseApprovals, renderComment, reportComments, type GhComment } from '../src/evaluate.ts';
 import type { Report, ReportItem } from '../src/lib.ts';
 import { FakeGitHub, run } from './github.ts';
 
@@ -41,7 +41,6 @@ const comment = (body: string, extra: Partial<GhComment> = {}): GhComment => ({
   id: 1,
   body,
   html_url: '',
-  author_association: 'MEMBER',
   user: { type: 'User', login: 'dev' },
   ...extra,
 });
@@ -73,17 +72,28 @@ describe('evaluate.ts: the pure half', () => {
     assert.equal(norm('  UI/Button   >  Default '), 'ui/button›default');
   });
 
-  it('parseApprovals: who may approve, and what is not an approval', () => {
+  it('parseApprovals: the lines of people, not of bots or reports', () => {
     const approvals = parseApprovals([
       comment('approve changes UI/Button\nApprove change UI/Card › Default  \r\n  nothing here'),
+      comment('approve changes UI/Other', { user: { type: 'User', login: 'outsider' } }),
       comment('approve changes UI/Bot', { user: { type: 'Bot', login: 'x' } }),
       comment('approve changes UI/Bot2', { user: { type: 'User', login: 'renovate[bot]' } }),
+      comment('approve changes UI/Ghost', { user: undefined }),
       comment('<!-- storydiff-bot -->\napprove changes UI/Self'),
       comment('<!-- storydiff-bot part=2 -->\napprove changes UI/SelfPart'),
       comment('To approve:\n```\napprove changes UI/Fenced\n```\napprove changes UI/AfterFence'),
       comment('please approve changes UI/Inline'),
     ]);
-    assert.deepEqual([...approvals].sort(), ['ui/afterfence', 'ui/button', 'ui/card›default']);
+    assert.deepEqual(approvals, [
+      { login: 'dev', target: 'ui/button' },
+      { login: 'dev', target: 'ui/card›default' },
+      { login: 'outsider', target: 'ui/other' },
+      { login: 'dev', target: 'ui/afterfence' },
+    ]);
+  });
+
+  it('canApprove: write access or more (maintain counts as write; triage as read)', () => {
+    assert.deepEqual(['admin', 'write', 'read', 'none', '', undefined].map(canApprove), [true, true, false, false, false, false]);
   });
 
   it("reportComments: the token's own marked comments, part 1 first, the legacy marker too", () => {
@@ -157,6 +167,7 @@ describe('evaluate.ts against the API', () => {
     gh.statuses = [];
     gh.me = { login: 'github-actions[bot]', type: 'Bot' };
     gh.graphql = true;
+    gh.permissions = { maintainer: 'write' };
   });
 
   it('writes one sticky comment, updates it in place, and sets the status', async () => {
@@ -228,5 +239,32 @@ describe('evaluate.ts against the API', () => {
     assert.match(res.stderr, /Cannot tell which account github-token belongs to/);
     assert.equal(gh.comments.length, 0);
     assert.equal(gh.statuses.length, 0);
+  });
+
+  it('counts only the approvals of people with write access, asking once per person', async () => {
+    const report = reportOf([
+      item({}),
+      item({ id: 'card', title: 'UI/Card', name: 'Default', key: 'k2' }),
+      item({ id: 'chip', title: 'UI/Chip', name: 'Default', key: 'k3' }),
+    ]);
+    gh.permissions = { reader: 'read', admin: 'admin', flaky: 500 };
+    gh.comment('reader', 'approve changes UI/Button\napprove changes UI/Card');
+    gh.comment('stranger', 'approve changes UI/Button');
+    gh.comment('flaky', 'approve changes UI/Button');
+    gh.comment('admin', 'approve changes UI/Chip');
+    gh.comment('reader', 'approve changes UI/Chip');
+    gh.sent = [];
+    const res = await evaluate(report);
+    assert.equal(gh.statuses.at(-1)!.description, '2 visual change(s) need approval');
+    const asked = gh.sent.filter((r) => r.path.endsWith('/permission')).map((r) => r.path.split('/').at(-2));
+    assert.deepEqual(asked.sort(), ['admin', 'flaky', 'reader', 'stranger']);
+    assert.match(res.stdout, /Ignoring the approvals of reader: read access to o\/r; approving needs write access\./);
+    assert.match(res.stdout, /Ignoring the approvals of stranger: not a collaborator of o\/r\./);
+    assert.match(res.stdout, /Ignoring the approvals of flaky: cannot check their access to o\/r \(GET .* -> 500/);
+
+    // Access given (maintain shows as write) or taken away counts from the next evaluation.
+    gh.permissions = { reader: 'write', admin: 'read' };
+    await evaluate(report);
+    assert.equal(gh.statuses.at(-1)!.description, 'All 3 visual change(s) approved');
   });
 });

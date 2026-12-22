@@ -84,6 +84,7 @@ describe('evaluate.ts against the API', () => {
     gh.statuses = [];
     gh.me = { login: 'github-actions[bot]', type: 'Bot' };
     gh.graphql = true;
+    gh.permissions = { maintainer: 'write' };
   });
 
   it('writes one sticky comment, updates it in place, and sets the status', async () => {
@@ -155,5 +156,32 @@ describe('evaluate.ts against the API', () => {
     assert.match(res.stderr, /Cannot tell which account github-token belongs to/);
     assert.equal(gh.comments.length, 0);
     assert.equal(gh.statuses.length, 0);
+  });
+
+  it('counts only the approvals of people with write access, asking once per person', async () => {
+    const report = reportOf([
+      item({}),
+      item({ id: 'card', title: 'UI/Card', name: 'Default', key: 'k2' }),
+      item({ id: 'chip', title: 'UI/Chip', name: 'Default', key: 'k3' }),
+    ]);
+    gh.permissions = { reader: 'read', admin: 'admin', flaky: 500 };
+    gh.comment('reader', 'approve changes UI/Button\napprove changes UI/Card');
+    gh.comment('stranger', 'approve changes UI/Button');
+    gh.comment('flaky', 'approve changes UI/Button');
+    gh.comment('admin', 'approve changes UI/Chip');
+    gh.comment('reader', 'approve changes UI/Chip');
+    gh.sent = [];
+    const res = await evaluate(report);
+    assert.equal(gh.statuses.at(-1)!.description, '2 visual change(s) need approval');
+    const asked = gh.sent.filter((r) => r.path.endsWith('/permission')).map((r) => r.path.split('/').at(-2));
+    assert.deepEqual(asked.sort(), ['admin', 'flaky', 'reader', 'stranger']);
+    assert.match(res.stdout, /Ignoring the approvals of reader: read access to o\/r; approving needs write access\./);
+    assert.match(res.stdout, /Ignoring the approvals of stranger: not a collaborator of o\/r\./);
+    assert.match(res.stdout, /Ignoring the approvals of flaky: cannot check their access to o\/r \(GET .* -> 500/);
+
+    // Access given (maintain shows as write) or taken away counts from the next evaluation.
+    gh.permissions = { reader: 'write', admin: 'read' };
+    await evaluate(report);
+    assert.equal(gh.statuses.at(-1)!.description, 'All 3 visual change(s) approved');
   });
 });

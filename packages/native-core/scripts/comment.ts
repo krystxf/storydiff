@@ -4,7 +4,6 @@
 import type { Report, ReportItem } from './lib.ts';
 import { PLATFORM_LABEL, type Flavor } from './platforms.ts';
 
-const APPROVER_ROLES = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 /** GitHub's comment limit, with headroom for the part header and footer. */
 const COMMENT_LIMIT = 65536 - 1000;
 
@@ -12,9 +11,18 @@ export type GhComment = {
   id: number;
   body: string;
   html_url: string;
-  author_association: string;
   user?: { type?: string; login?: string };
 };
+
+/** One `approve changes …` line: who wrote it and what it names, normalized with norm(). */
+export type Approval = { login: string; target: string };
+
+/**
+ * Whether a permission, as GET /repos/{repo}/collaborators/{login}/permission gives it, may approve:
+ * write access or more. GitHub reports maintain as write, triage as read, and a custom role as
+ * the base role it extends.
+ */
+export const canApprove = (permission: string | undefined): boolean => permission === 'admin' || permission === 'write';
 
 /** The markers that tag the report's comments: part 1 is MARKER, later parts carry their number. */
 export type Markers = {
@@ -58,12 +66,15 @@ export const norm = (s: string): string =>
     .replace(/\s+/g, ' ')
     .trim();
 
-export function parseApprovals(comments: GhComment[], m: Markers): Set<string> {
-  const set = new Set<string>();
+/**
+ * Every approval line in the comments of people: not in a bot's comment, nor in a report comment.
+ * Whether its author may approve is for the caller to check (canApprove).
+ */
+export function parseApprovals(comments: GhComment[], m: Markers): Approval[] {
+  const approvals: Approval[] = [];
   for (const c of comments) {
     if (!c.body || c.body.includes(m.marker) || m.partRe.test(c.body)) continue; // skip the bot's own comments
-    if (c.user && (c.user.type === 'Bot' || /\[bot\]$/i.test(c.user.login ?? ''))) continue; // never trust bots
-    if (!APPROVER_ROLES.has(c.author_association)) continue; // owners/members/collaborators only
+    if (!c.user?.login || c.user.type === 'Bot' || /\[bot\]$/i.test(c.user.login)) continue; // never trust bots
     // Ignore lines inside ``` fences so our own copy-paste instructions can never self-approve.
     let inFence = false;
     for (const line of c.body.split(/\r?\n/)) {
@@ -73,10 +84,10 @@ export function parseApprovals(comments: GhComment[], m: Markers): Set<string> {
       }
       if (inFence) continue;
       const match = line.match(/^\s*approve\s+changes?\s+(.+?)\s*$/i);
-      if (match) set.add(norm(match[1]));
+      if (match) approvals.push({ login: c.user.login, target: norm(match[1]) });
     }
   }
-  return set;
+  return approvals;
 }
 
 // Split the report into comment-sized parts; blocks are never cut in half.

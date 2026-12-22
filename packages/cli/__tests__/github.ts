@@ -39,6 +39,11 @@ export class FakeGitHub {
    */
   me: FakeUser = { login: 'github-actions[bot]', type: 'Bot' };
   graphql = true;
+  /**
+   * What GET /repos/{repo}/collaborators/{login}/permission answers, by login: a permission
+   * (admin, write, read, none), or an HTTP status for an error. A missing login is a 404.
+   */
+  permissions: Record<string, string | number> = {};
   /** GitHub's clock, in milliseconds: every comment written moves it on by a second. */
   now = Date.parse('2026-06-01T12:00:00Z');
   private nextId = 1;
@@ -99,6 +104,12 @@ export class FakeGitHub {
     if (route === 'POST /graphql') {
       if (!this.graphql) return { status: 502, body: { message: 'Bad Gateway' } };
       return { status: 200, body: { data: { viewer: { login: this.me.login.replace(/\[bot\]$/, ''), __typename: this.me.type } } } };
+    }
+    if ((m = route.match(/^GET \/repos\/[^/]+\/[^/]+\/collaborators\/([^/]+)\/permission$/))) {
+      const permission = this.permissions[decodeURIComponent(m[1])] ?? 404;
+      return typeof permission === 'number'
+        ? { status: permission, body: { message: `HTTP ${permission}` } }
+        : { status: 200, body: { permission, role_name: permission, user: { login: m[1] } } };
     }
     if (/^GET \/repos\/[^/]+\/[^/]+\/issues\/\d+\/comments$/.test(route)) {
       const perPage = Number(url.searchParams.get('per_page') ?? 30);

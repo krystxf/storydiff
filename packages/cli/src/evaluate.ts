@@ -4,7 +4,7 @@
 //   approve changes UI/Button            -> every variant of that component
 //   approve changes UI/Button › Default  -> a single story (both themes)
 // Multiple approvals = multiple lines. Added/removed stories are informational
-// and never block. Only repo owners/members/collaborators can approve.
+// and never block. Only people with write access to the repository can approve.
 //
 // Env: GITHUB_TOKEN, GITHUB_REPOSITORY, PR_NUMBER            (required)
 //      HEAD_SHA (commit the status attaches to; falls back to COMMIT_SHA)
@@ -27,15 +27,23 @@ const reportPart = (body = ''): number =>
 const COMMENT_LIMIT = 65536 - 1000; // headroom for the part header and footer
 const HEADING = '## 🖼️ Storydiff';
 const STATUS_CONTEXT = 'storydiff';
-const APPROVER_ROLES = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 
 export type GhComment = {
   id: number;
   body: string;
   html_url: string;
-  author_association: string;
   user?: { type?: string; login?: string };
 };
+
+/** One `approve changes …` line: who wrote it and what it names, normalized with norm(). */
+export type Approval = { login: string; target: string };
+
+/**
+ * Whether a permission, as GET /repos/{repo}/collaborators/{login}/permission gives it, may approve:
+ * write access or more. GitHub reports maintain as write, triage as read, and a custom role as
+ * the base role it extends.
+ */
+export const canApprove = (permission: string | undefined): boolean => permission === 'admin' || permission === 'write';
 
 /** Logins are case-insensitive. */
 const sameLogin = (a = '', b = ''): boolean => a.toLowerCase() === b.toLowerCase();
@@ -58,12 +66,15 @@ export const norm = (s: string): string =>
     .replace(/\s+/g, ' ')
     .trim();
 
-export function parseApprovals(comments: GhComment[]): Set<string> {
-  const set = new Set<string>();
+/**
+ * Every approval line in the comments of people: not in a bot's comment, nor in a report comment.
+ * Whether its author may approve is for the caller to check (canApprove).
+ */
+export function parseApprovals(comments: GhComment[]): Approval[] {
+  const approvals: Approval[] = [];
   for (const c of comments) {
     if (!c.body || c.body.includes(MARKER) || c.body.includes(LEGACY_MARKER) || reportPart(c.body)) continue; // skip the bot's own comments
-    if (c.user && (c.user.type === 'Bot' || /\[bot\]$/i.test(c.user.login ?? ''))) continue; // never trust bots
-    if (!APPROVER_ROLES.has(c.author_association)) continue; // owners/members/collaborators only
+    if (!c.user?.login || c.user.type === 'Bot' || /\[bot\]$/i.test(c.user.login)) continue; // never trust bots
     // Ignore lines inside ``` fences so our own copy-paste instructions can never self-approve.
     let inFence = false;
     for (const line of c.body.split(/\r?\n/)) {
@@ -73,10 +84,10 @@ export function parseApprovals(comments: GhComment[]): Set<string> {
       }
       if (inFence) continue;
       const m = line.match(/^\s*approve\s+changes?\s+(.+?)\s*$/i);
-      if (m) set.add(norm(m[1]));
+      if (m) approvals.push({ login: c.user.login, target: norm(m[1]) });
     }
   }
-  return set;
+  return approvals;
 }
 
 /** Split the report into comment-sized parts; blocks are never cut in half. */
@@ -281,6 +292,35 @@ async function main(): Promise<void> {
     return all;
   }
 
+  /**
+   * The approvals whose authors may approve now: write access or more to the repository, checked
+   * with the API once per person. An author whose access cannot be checked does not approve.
+   */
+  async function byWriters(approvals: Approval[]): Promise<Approval[]> {
+    const logins = [...new Set(approvals.map((a) => a.login))];
+    const writers = new Set<string>();
+    for (const login of logins) {
+      let permission: string | undefined;
+      try {
+        ({ permission } = await gh<{ permission?: string }>(
+          'GET',
+          `${api}/repos/${repo}/collaborators/${encodeURIComponent(login)}/permission`,
+        ));
+      } catch (err) {
+        const status = /-> (\d{3})/.exec((err as Error).message)?.[1];
+        console.log(
+          status === '404'
+            ? `Ignoring the approvals of ${login}: not a collaborator of ${repo}.`
+            : `Ignoring the approvals of ${login}: cannot check their access to ${repo} (${(err as Error).message.split('\n')[0]}).`,
+        );
+        continue;
+      }
+      if (canApprove(permission)) writers.add(login);
+      else console.log(`Ignoring the approvals of ${login}: ${permission ?? 'no'} access to ${repo}; approving needs write access.`);
+    }
+    return approvals.filter((a) => writers.has(a.login));
+  }
+
   // Update the report's own comments in place, create missing parts, delete parts no longer needed.
   async function upsert(parts: string[], own: GhComment[], login: string): Promise<string | undefined> {
     let firstUrl: string | undefined;
@@ -328,7 +368,7 @@ async function main(): Promise<void> {
   const approved =
     process.env.DRY_RUN && process.env.APPROVALS
       ? new Set(process.env.APPROVALS.split(/[\n,]/).map(norm).filter(Boolean))
-      : parseApprovals(comments);
+      : new Set((await byWriters(parseApprovals(comments))).map((a) => a.target));
 
   const { bodies, blocking, description } = renderComment(report, {
     approved,
