@@ -24,10 +24,11 @@ import type { NativeElement, NativeFrame, NativeTouchableElement, NativeTree } f
 export const REQUEST_EVENT = 'storydiff/a11y-request';
 export const RESULT_EVENT = 'storydiff/a11y-result';
 
-/** The bits of React the probe needs (passed in so this file has no imports). `Element` is what createElement makes. */
-export type ReactLike<Element = unknown> = {
+/** The bits of React the probe needs (passed in so this file has no imports). `Rendered` is what createElement makes. */
+export type ReactLike<Rendered = unknown> = {
   Component: new <Props>(props: Props) => { readonly props: Readonly<Props> };
-  createElement(type: unknown, props?: object | null, ...children: unknown[]): Element;
+  // NOTE: a method, not a property: only then may React's own, which takes fewer types than `unknown`, stand for it.
+  createElement(type: unknown, props?: object | null, ...children: unknown[]): Rendered;
 };
 
 /** A Storybook channel: `addons.getChannel()`. */
@@ -383,7 +384,7 @@ function hasNestedColor(fiber: unknown): boolean {
  * The decorator. Mount it once in `.rnstorybook/preview.tsx`. It answers REQUEST_EVENT with
  * RESULT_EVENT `{ requestId, storyId, tree | error }` for the story that is on screen.
  */
-export function storydiffA11y<Element>(opts: { React: ReactLike<Element>; getChannel: () => ChannelLike; platform?: string }) {
+export function storydiffA11y<Rendered>(opts: { React: ReactLike<Rendered>; getChannel: () => ChannelLike; platform?: string }) {
   const { React } = opts;
   let mounted: { instance: unknown; storyId: string } | null = null;
   let isListening = false;
@@ -429,7 +430,7 @@ export function storydiffA11y<Element>(opts: { React: ReactLike<Element>; getCha
     }
   }
 
-  return (Story: unknown, context: { id: string }): Element => {
+  return (Story: unknown, context: { id: string }): Rendered => {
     listen();
     return React.createElement(StorydiffA11yProbe, { storyId: context.id }, React.createElement(Story));
   };
