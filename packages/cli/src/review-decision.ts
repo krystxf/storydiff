@@ -42,10 +42,10 @@ type ReviewInput<C extends ReviewComment> = {
   /** The text of the base branch's CODEOWNERS; undefined when there is none. */
   codeowners: string | undefined;
   /**
-   * The logins with write access (canApprove), at least among loginsToCheck(). When the access of one
-   * cannot be looked up, stop: leaving them out says that they cannot write.
+   * Whether each login of loginsToCheck() has write access (canApprove). decide() throws when it needs
+   * one that is missing: a rejection must not be dropped because a look-up failed.
    */
-  writers: Iterable<string>;
+  canWrite: ReadonlyMap<string, boolean>;
 };
 
 /**
@@ -99,32 +99,38 @@ export type Decision<C extends ReviewComment> = {
 /** Logins are case-insensitive. */
 const loginKey = (login: string): string => login.toLowerCase();
 
+const isBot = (login: string): boolean => /\[bot\]$/i.test(login);
+
 /** Whether a path is in the one form CODEOWNERS patterns are matched against. */
 const isRepositoryPath = (path: string): boolean => !path.includes('\\') && !path.split('/').some((name) => ['', '.', '..'].includes(name));
 
 /** Who owns the story's file, and the rule that follows from it. */
-function ownershipOf(file: string, { ownersOf }: Codeowners, canWrite: Set<string>): { rule: Rule; owners: Owners } {
+function ownershipOf(file: string, { ownersOf }: Codeowners, canWrite: (login: string) => boolean): { rule: Rule; owners: Owners } {
   if (!isRepositoryPath(file)) return { rule: 'unusable-path', owners: { users: [], teams: [], emails: [] } };
   const { owners, unreadable } = ownersOf(file);
-  if (owners.users.length)
-    return { rule: owners.users.some((user) => canWrite.has(loginKey(user))) ? 'owners' : 'owners-cannot-write', owners };
+  if (owners.users.length) return { rule: owners.users.map(canWrite).includes(true) ? 'owners' : 'owners-cannot-write', owners };
   if (unreadable.length) return { rule: 'unreadable-owners', owners };
   return { rule: owners.teams.length || owners.emails.length ? 'unresolved-owners' : 'no-owners', owners };
 }
 
 const BLOCKING: Rule[] = ['owners-cannot-write', 'unreadable-owners', 'unusable-path'];
 
-/** Whose write access decide() has to know: the authors of the review blocks and the owners of the stories. */
-export function loginsToCheck({ stories, comments, codeowners }: Omit<ReviewInput<ReviewComment>, 'writers'>): string[] {
+/** Whose write access decide() has to know: the authors of the review blocks (bots never count) and the owners of the stories. */
+export function loginsToCheck({ stories, comments, codeowners }: Omit<ReviewInput<ReviewComment>, 'canWrite'>): string[] {
   const { ownersOf } = parseCodeowners(codeowners ?? '');
-  const authors = comments.filter(({ body }) => read(body).kind === 'block').map(({ login }) => login);
+  const authors = comments.filter(({ login, body }) => !isBot(login) && read(body).kind === 'block').map(({ login }) => login);
   const owners = stories.filter(({ file }) => isRepositoryPath(file)).flatMap(({ file }) => ownersOf(file).owners.users);
   return [...new Map([...authors, ...owners].map((login) => [loginKey(login), login])).values()];
 }
 
-export function decide<C extends ReviewComment>({ stories, comments, codeowners, writers }: ReviewInput<C>): Decision<C> {
+export function decide<C extends ReviewComment>({ stories, comments, codeowners, canWrite: access }: ReviewInput<C>): Decision<C> {
   const parsed = parseCodeowners(codeowners ?? '');
-  const canWrite = new Set(Array.from(writers, loginKey));
+  const accessByKey = new Map(Array.from(access, ([login, hasAccess]) => [loginKey(login), hasAccess]));
+  const canWrite = (login: string): boolean => {
+    const hasAccess = accessByKey.get(loginKey(login));
+    if (hasAccess === undefined) throw new Error(`the write access of ${login} is not known: look up everyone in loginsToCheck()`);
+    return hasAccess;
+  };
   /** Everything said, by story. */
   const said = new Map<string, { comment: C; entry: ReviewEntry }[]>();
   const unreadable: Decision<C>['unreadable'] = [];
@@ -148,10 +154,10 @@ export function decide<C extends ReviewComment>({ stories, comments, codeowners,
     const { rule, owners } = ownershipOf(file, parsed, canWrite);
     const ownerKeys = new Set(owners.users.map(loginKey));
     const standingOf = (login: string): Standing => {
-      if (/\[bot\]$/i.test(login)) return 'bot';
+      if (isBot(login)) return 'bot';
       if (rule === 'unusable-path' || rule === 'unreadable-owners') return 'story-blocked';
       if (owners.users.length && !ownerKeys.has(loginKey(login))) return 'not-owner';
-      if (!canWrite.has(loginKey(login))) return 'no-write-access';
+      if (!canWrite(login)) return 'no-write-access';
       return rule === 'owners' ? 'owner' : 'writer';
     };
     const about = (said.get(key) ?? []).map(({ comment, entry }) => {
