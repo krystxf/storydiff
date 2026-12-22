@@ -1,7 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
-import PlatformLogo from '../../components/PlatformLogo.astro';
-import { LINK_CLASSES } from '../../lib/classes';
+import DocsHeader from '../../components/DocsHeader.astro';
 import { docs, renderDoc, type Doc } from '../../lib/docs';
 import { BASE_PATH } from '../../lib/paths';
 
@@ -13,7 +12,6 @@ interface Props {
 }
 const { doc } = Astro.props;
 const html = await renderDoc(doc, BASE_PATH);
-const source = `https://github.com/krystxf/storydiff/blob/main/${doc.dir ? `${doc.dir}/` : ''}README.md`;
 const home = new URL(`${BASE_PATH}/`, Astro.site).href;
 const schema = {
   '@context': 'https://schema.org',
@@ -37,11 +35,6 @@ const schema = {
 ---
 
 <Base title={`${doc.title} | Storydiff`} description={doc.summary} type="article" schema={schema}>
-  <header class="pt-8 pb-6">
-    <PlatformLogo slug={doc.slug} shape="cookie" class="mb-5 size-18" />
-    <h1 class="text-page-title font-bold">{doc.title}</h1>
-    <p class="mt-3 max-w-[60ch] text-summary text-on-surface-variant">{doc.summary}</p>
-    <a class={`${LINK_CLASSES} mt-3.5 inline-block text-note`} href={source}>Edit this page on GitHub</a>
-  </header>
+  <DocsHeader doc={doc} />
   <article class="rounded-xl bg-surface p-[clamp(20px,4vw,48px)] wrap-anywhere" set:html={html} />
 </Base>
