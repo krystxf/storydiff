@@ -6,6 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
@@ -45,13 +46,19 @@ function png(rgb: [number, number, number]): Buffer {
   return PNG.sync.write(image);
 }
 
-function freePort(): Promise<number> {
-  return new Promise((resolve) => {
-    const srv = net.createServer().listen(0, '127.0.0.1', () => {
-      const { port } = srv.address() as net.AddressInfo;
-      srv.close(() => resolve(port));
-    });
+// From a random one on, for two runs of this file at once.
+let lastPort = 20_000 + crypto.randomInt(10_000);
+/**
+ * A free port, below those that systems give to connections and to servers that ask for any: the
+ * capture finds out whether it is free, long before the fake app listens on it.
+ */
+async function freePort(): Promise<number> {
+  const port = ++lastPort;
+  const isFree = await new Promise<boolean>((resolve) => {
+    const srv = net.createServer().once('error', () => resolve(false));
+    srv.listen(port, '127.0.0.1', () => srv.close(() => resolve(true)));
   });
+  return isFree ? port : freePort();
 }
 
 /** Run a script with Node without blocking, so that the passes below run side by side. */
@@ -145,19 +152,19 @@ async function capturePass(scenario: Scenario, themes = 'light', env: NodeJS.Pro
   const { state, out, frames } = dev;
   const r = await runNode({ args: captureArgs(dev, themes), cwd: dev.dir, env: { ...dev.env, ...env } });
   const manifestFile = path.join(out, 'manifest.json');
-  const lines = (name: string): number =>
-    fs.existsSync(path.join(state, name)) ? fs.readFileSync(path.join(state, name), 'utf8').trim().split('\n').length : 0;
+  // Empty when the app never came that far: the test then fails with what the capture said.
+  const read = (name: string): string => (fs.existsSync(path.join(state, name)) ? fs.readFileSync(path.join(state, name), 'utf8') : '');
+  const lines = (name: string): number => (read(name) ? read(name).trim().split('\n').length : 0);
   const manifest: Pass['manifest'] = fs.existsSync(manifestFile) ? JSON.parse(fs.readFileSync(manifestFile, 'utf8')) : null;
   return {
     ...r,
     out,
     manifest,
-    launches: Number(fs.readFileSync(path.join(state, 'launches'), 'utf8')),
+    launches: Number(read('launches')),
     screenshots: lines('screenshots'),
     masks: [
       ...new Set(
-        fs
-          .readFileSync(path.join(state, 'screenshots'), 'utf8')
+        read('screenshots')
           .trim()
           .split('\n')
           .map((l) => l.split(' ')[1]),
