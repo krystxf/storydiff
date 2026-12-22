@@ -297,22 +297,180 @@ describe('the status', () => {
   });
 });
 
-describe('an edited comment', () => {
-  const [approval] = commentsOf([['ann', 'approved']]);
-  const on = (comment: ReviewComment) => decide({ stories: [button], comments: [comment], codeowners: undefined, canWrite });
+describe('a comment that someone else edited', () => {
+  type Edited = [login: string, verdict: ReviewEntry['verdict'] | 'nothing', more?: { by?: string; story?: string }];
+  /** The comments in the order of their last edit; `by` is who made it. */
+  const on = (all: Edited[], codeowners?: string) => {
+    const comments = all.map(([login, verdict, { by, story = button.key } = {}], editedAt): ReviewComment => {
+      const [comment] = commentsOf([[login, verdict === 'nothing' ? 'comment' : verdict, { at: editedAt, story }]]);
+      return { ...comment, ...(verdict === 'nothing' && { body: 'nice' }), ...(by !== undefined && { editor: by }) };
+    });
+    return { comments, ...decide({ stories: [button, card], comments, codeowners, canWrite }) };
+  };
+  const both = (login: string, verdict: ReviewEntry['verdict']): Edited[] => [
+    [login, verdict],
+    [login, verdict, { story: card.key }],
+  ];
+  const by = 'ben';
 
-  it('counts when its author edited it', () => assert.equal(on({ ...approval, editor: 'Ann' }).status, 'success'));
+  const table: [what: string, codeowners: string | undefined, all: Edited[], states: string[], status: string][] = [
+    [
+      'its own author did: counts',
+      '* @ann',
+      [...both('ann', 'approved'), ['ann', 'approved', { by: 'Ann' }]],
+      ['approved', 'approved'],
+      'success',
+    ],
+    // Ben owns nothing and edits the rejection that followed Ann's approval.
+    [
+      'a rejection after an approval',
+      '* @ann',
+      [...both('ann', 'approved'), ['ann', 'rejected', { by }]],
+      ['blocked', 'blocked'],
+      'pending',
+    ],
+    [
+      'a rejection made an approval',
+      '* @ann',
+      [...both('ann', 'approved'), ['ann', 'approved', { by }]],
+      ['blocked', 'blocked'],
+      'pending',
+    ],
+    ['a rejection taken out of it', '* @ann', [...both('ann', 'approved'), ['ann', 'nothing', { by }]], ['blocked', 'blocked'], 'pending'],
+    [
+      'the only one, others approve',
+      undefined,
+      [['ann', 'rejected', { by }], ...both('cat', 'approved')],
+      ['blocked', 'blocked'],
+      'pending',
+    ],
+    [
+      'another person rejects',
+      undefined,
+      [
+        ['ann', 'approved', { by }],
+        ['cat', 'rejected'],
+      ],
+      ['rejected', 'blocked'],
+      'failure',
+    ],
+    [
+      'the author posts a new block',
+      '* @ann',
+      [['ann', 'rejected', { by }], ...both('ann', 'approved')],
+      ['approved', 'approved'],
+      'success',
+    ],
+    [
+      'the new block is about one story',
+      '* @ann',
+      [...both('ann', 'approved'), ['ann', 'rejected', { by }], ['ann', 'approved']],
+      ['approved', 'pending'],
+      'pending',
+    ],
+    [
+      'the new comment is no block',
+      '* @ann',
+      [...both('ann', 'approved'), ['ann', 'rejected', { by }], ['ann', 'nothing']],
+      ['blocked', 'blocked'],
+      'pending',
+    ],
+    [
+      'a new block, edited again',
+      '* @ann',
+      [['ann', 'approved', { by }], ...both('ann', 'approved'), ['ann', 'comment', { by }]],
+      ['blocked', 'blocked'],
+      'pending',
+    ],
+    [
+      'its author does not count',
+      '* @ann',
+      [...both('ann', 'approved'), ['cat', 'rejected', { by }], ['eve', 'rejected', { by }]],
+      ['approved', 'approved'],
+      'success',
+    ],
+    [
+      'its author owns one story',
+      '/src/ui/ @ann',
+      [...both('cat', 'approved'), ['cat', 'approved', { by }]],
+      ['pending', 'blocked'],
+      'pending',
+    ],
+    ['its author is a bot', undefined, [...both('cat', 'approved'), ['ci[bot]', 'approved', { by }]], ['approved', 'approved'], 'success'],
+  ];
+  for (const [what, codeowners, all, states, status] of table) {
+    it(`${what} -> ${states.join(', ')}`, () => {
+      const result = on(all, codeowners);
+      assert.deepEqual(
+        result.stories.map(({ state }) => state),
+        states,
+      );
+      assert.equal(result.status, status);
+    });
+  }
 
-  it('counts for nothing when someone else did, and says so', () => {
-    const comment = { ...approval, editor: 'ben' };
-    const { status, stories, unreadable } = on(comment);
-    assert.equal(status, 'pending');
-    assert.deepEqual(stories[0].feedback, []);
-    assert.deepEqual(unreadable, [{ comment, reason: 'the comment was last edited by someone other than its author' }]);
+  it('says whom the story waits for, and which comment is the reason', () => {
+    const reason = 'the comment was last edited by someone other than its author';
+    const { comments, stories, unreadable } = on(
+      [
+        ['ann', 'approved'],
+        ['Ann', 'nothing', { by }],
+        ['eve', 'nothing', { by }],
+      ],
+      '* @ann',
+    );
+    assert.deepEqual(
+      stories.map(({ awaited }) => awaited),
+      [['Ann'], ['Ann']],
+    );
+    assert.deepEqual(unreadable, [{ comment: comments[1], reason }]);
+    assert.deepEqual(
+      stories[0].feedback.map((f) => [f.isCounting, f.isCurrent, f.isDeciding]),
+      [[true, true, false]],
+    );
   });
 
-  it('is not mentioned when it is no review', () => {
-    assert.deepEqual(on({ ...approval, body: 'nice', editor: 'ben' }).unreadable, []);
+  it('is listed with a block whoever wrote it, and a story then waits for nobody', () => {
+    const { stories, unreadable } = on([['eve', 'approved', { by }]]);
+    assert.equal(unreadable.length, 1);
+    assert.deepEqual(stories[0].awaited, []);
+    assert.deepEqual(stories[0].feedback, []);
+  });
+
+  it('needs the access of its author, block or not', () => {
+    const { comments } = on([
+      ['ann', 'nothing', { by }],
+      ['ci[bot]', 'nothing', { by }],
+      ['cat', 'nothing'],
+    ]);
+    assert.deepEqual(loginsToCheck({ stories: [button], comments, codeowners: undefined }), ['ann']);
+  });
+
+  // The rule itself, over every short history: an edit by someone else never turns the result greener.
+  it('never makes the result greener than the untouched history', () => {
+    const verdicts = ['approved', 'rejected', 'comment'] as const;
+    const color = ['failure', 'pending', 'success'];
+    const steps: Edited[] = ['ann', 'cat'].flatMap((login) =>
+      verdicts.flatMap((verdict) => [button.key, card.key].map((story): Edited => [login, verdict, { story }])),
+    );
+    let checked = 0;
+    for (const codeowners of [undefined, '* @ann', '* @ann @cat']) {
+      for (const first of steps) {
+        for (const second of steps) {
+          for (const third of steps) {
+            const before = color.indexOf(on([first, second, third], codeowners).status);
+            if (before === 2) continue;
+            for (const verdict of [...verdicts, 'nothing'] as const) {
+              const after = on([first, second, [third[0], verdict, { ...third[2], by }]], codeowners);
+              // Red can become yellow (nobody can merge either way), nothing becomes green.
+              assert.notEqual(after.status, 'success', JSON.stringify([codeowners, first, second, third, verdict]));
+              checked++;
+            }
+          }
+        }
+      }
+    }
+    assert.ok(checked > 15_000, `${checked}`);
   });
 });
 

@@ -4,6 +4,10 @@
 // A story's path comes from the pull request's own build, so its author can claim another one. That
 // gains them nothing: they must themselves count for the claimed path. They may approve their own
 // stories where they count, as every writer always could.
+//
+// A comment that someone else edited may have said anything before, about any story, a rejection too.
+// So what its author said earlier no longer counts, and every story they count for is blocked until
+// they post a new review block (unless another person rejects it). It never makes the result greener.
 
 import { parseCodeowners, type Codeowners, type Owners, type UnreadableLine } from './codeowners.ts';
 import { read, type ReviewEntry } from './review-block.ts';
@@ -73,16 +77,24 @@ type Feedback<C extends ReviewComment> = {
   isCounting: boolean;
   /** Whether it is about what the story looks like now. */
   isCurrent: boolean;
-  /** Whether it is the author's verdict on the story: their latest that counts and is current. */
+  /**
+   * Whether it is the author's verdict on the story: their latest that counts and is current, and that
+   * is newer than any comment of theirs that someone else edited.
+   */
   isDeciding: boolean;
 };
 
 type StoryDecision<C extends ReviewComment> = {
   key: string;
-  /** `blocked`: nobody's word counts, so it cannot be approved. The rule says why. */
+  /**
+   * `blocked`: it cannot be approved now. Either nobody's word counts, and the rule says why, or it
+   * waits for the people in `awaited`.
+   */
   state: 'approved' | 'rejected' | 'pending' | 'blocked';
   rule: Rule;
   owners: Owners;
+  /** The people who count and have to post a new review, because someone else edited their last one. */
+  awaited: string[];
   /** Oldest first. */
   feedback: Feedback<C>[];
 };
@@ -90,7 +102,10 @@ type StoryDecision<C extends ReviewComment> = {
 export type Decision<C extends ReviewComment> = {
   status: 'success' | 'failure' | 'pending';
   stories: StoryDecision<C>[];
-  /** Comments whose review block counts for nothing: it cannot be read, or someone else edited it. */
+  /**
+   * Comments whose review block counts for nothing: it cannot be read, or someone else edited it. A
+   * comment that someone else edited is here without a block too, when a story waits for its author.
+   */
   unreadable: { comment: C; reason: string }[];
   /** The lines of CODEOWNERS that cannot be read, whether they concern a changed story or not. */
   unreadableLines: UnreadableLine[];
@@ -98,6 +113,8 @@ export type Decision<C extends ReviewComment> = {
 
 /** Logins are case-insensitive. */
 const loginKey = (login: string): string => login.toLowerCase();
+
+const isEditedByOther = ({ login, editor }: ReviewComment): boolean => editor !== undefined && loginKey(editor) !== loginKey(login);
 
 const isBot = (login: string): boolean => /\[bot\]$/i.test(login);
 
@@ -115,10 +132,13 @@ function ownershipOf(file: string, { ownersOf }: Codeowners, canWrite: (login: s
 
 const BLOCKING: Rule[] = ['owners-cannot-write', 'unreadable-owners', 'unusable-path'];
 
-/** Whose write access decide() has to know: the authors of the review blocks (bots never count) and the owners of the stories. */
+/** Whose write access decide() has to know: the owners of the stories, and the authors of
+ *  the review blocks and of comments that someone else edited (bots never count). */
 export function loginsToCheck({ stories, comments, codeowners }: Omit<ReviewInput<ReviewComment>, 'canWrite'>): string[] {
   const { ownersOf } = parseCodeowners(codeowners ?? '');
-  const authors = comments.filter(({ login, body }) => !isBot(login) && read(body).kind === 'block').map(({ login }) => login);
+  const authors = comments
+    .filter((comment) => !isBot(comment.login) && (isEditedByOther(comment) || read(comment.body).kind === 'block'))
+    .map(({ login }) => login);
   const owners = stories.filter(({ file }) => isRepositoryPath(file)).flatMap(({ file }) => ownersOf(file).owners.users);
   return [...new Map([...authors, ...owners].map((login) => [loginKey(login), login])).values()];
 }
@@ -131,21 +151,27 @@ export function decide<C extends ReviewComment>({ stories, comments, codeowners,
     if (hasAccess === undefined) throw new Error(`the write access of ${login} is not known: look up everyone in loginsToCheck()`);
     return hasAccess;
   };
-  /** Everything said, by story. */
-  const said = new Map<string, { comment: C; entry: ReviewEntry }[]>();
-  const unreadable: Decision<C>['unreadable'] = [];
+  /** Everything said, by story, with its place among the comments. */
+  const said = new Map<string, { comment: C; entry: ReviewEntry; place: number }[]>();
+  /** The last comment of each author that someone else edited: its place, and whether a readable review came after it. */
+  const edited = new Map<string, { login: string; place: number; isReplaced: boolean }>();
+  const refused: { comment: C; reason: string; isReview: boolean }[] = [];
   // The sort is stable: of two comments from the same second, the later in the list is the later one.
-  for (const comment of comments.toSorted((a, b) => a.editedAt - b.editedAt)) {
+  for (const [place, comment] of comments.toSorted((a, b) => a.editedAt - b.editedAt).entries()) {
     const result = read(comment.body);
-    if (result.kind === 'none') continue;
-    if (result.kind === 'unreadable') unreadable.push({ comment, reason: result.reason });
-    else if (loginKey(comment.editor ?? comment.login) !== loginKey(comment.login)) {
-      unreadable.push({ comment, reason: 'the comment was last edited by someone other than its author' });
-    } else {
+    const author = loginKey(comment.login);
+    if (isEditedByOther(comment)) {
+      edited.set(author, { login: comment.login, place, isReplaced: false });
+      const reason = 'the comment was last edited by someone other than its author';
+      refused.push({ comment, reason, isReview: result.kind !== 'none' });
+    } else if (result.kind === 'unreadable') refused.push({ comment, reason: result.reason, isReview: true });
+    else if (result.kind === 'block') {
+      const before = edited.get(author);
+      if (before) before.isReplaced = true;
       for (const entry of result.block.stories) {
         const about = said.get(entry.story);
-        if (about) about.push({ comment, entry });
-        else said.set(entry.story, [{ comment, entry }]);
+        if (about) about.push({ comment, entry, place });
+        else said.set(entry.story, [{ comment, entry, place }]);
       }
     }
   }
@@ -160,30 +186,45 @@ export function decide<C extends ReviewComment>({ stories, comments, codeowners,
       if (!canWrite(login)) return 'no-write-access';
       return rule === 'owners' ? 'owner' : 'writer';
     };
-    const about = (said.get(key) ?? []).map(({ comment, entry }) => {
-      const standing = standingOf(comment.login);
-      return { comment, entry, standing, isCounting: standing === 'owner' || standing === 'writer', isCurrent: entry.look === look };
-    });
+    const isCountingLogin = (login: string): boolean => ['owner', 'writer'].includes(standingOf(login));
+    const about = said.get(key) ?? [];
     const latest = new Map(
       about
-        .filter(({ entry, isCounting, isCurrent }) => isCounting && isCurrent && entry.verdict !== 'comment')
-        .map((one) => [loginKey(one.comment.login), one]),
+        .filter(({ comment, entry, place }) => {
+          const isVerdict = entry.look === look && entry.verdict !== 'comment';
+          return isVerdict && isCountingLogin(comment.login) && place > (edited.get(loginKey(comment.login))?.place ?? -1);
+        })
+        .map((one) => [loginKey(one.comment.login), one.entry]),
     );
     const deciding = new Set(latest.values());
-    const verdicts = new Set(Array.from(deciding, ({ entry }) => entry.verdict));
+    const verdicts = new Set(Array.from(deciding, ({ verdict }) => verdict));
+    const awaited = [...edited.values()].filter(({ login, isReplaced }) => !isReplaced && isCountingLogin(login)).map(({ login }) => login);
     return {
       key,
-      state: BLOCKING.includes(rule) ? 'blocked' : stateOf(verdicts),
+      state: BLOCKING.includes(rule) ? 'blocked' : stateOf(verdicts, awaited.length > 0),
       rule,
       owners,
-      feedback: about.map((one) => ({ ...one, isDeciding: deciding.has(one) })),
+      awaited,
+      feedback: about.map(({ comment, entry }) => ({
+        comment,
+        entry,
+        standing: standingOf(comment.login),
+        isCounting: isCountingLogin(comment.login),
+        isCurrent: entry.look === look,
+        isDeciding: deciding.has(entry),
+      })),
     };
   });
+  const awaited = new Set(decided.flatMap((story) => story.awaited.map(loginKey)));
+  const unreadable = refused
+    .filter(({ comment, isReview }) => isReview || awaited.has(loginKey(comment.login)))
+    .map(({ comment, reason }) => ({ comment, reason }));
   return { status: statusOf(decided.map(({ state }) => state)), stories: decided, unreadable, unreadableLines: parsed.unreadable };
 }
 
-function stateOf(verdicts: Set<string>): 'approved' | 'rejected' | 'pending' {
+function stateOf(verdicts: Set<string>, isAwaiting: boolean): StoryDecision<ReviewComment>['state'] {
   if (verdicts.has('rejected')) return 'rejected';
+  if (isAwaiting) return 'blocked';
   return verdicts.has('approved') ? 'approved' : 'pending';
 }
 
