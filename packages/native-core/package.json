@@ -7,7 +7,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc",
-    "test": "node --disable-warning=ExperimentalWarning --test \"__tests__/*.test.ts\""
+    "test": "node ../../scripts/test.mjs"
   },
   "dependencies": {
     "pixelmatch": "^7.2.0",

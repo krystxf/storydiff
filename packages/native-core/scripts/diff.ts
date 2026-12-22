@@ -24,11 +24,12 @@ import {
   readPng,
   writePng,
   pad,
-  safe,
+  storyKey,
   parseArgs,
   currentFlavor,
   type A11yRule,
   type A11yTotals,
+  type CaptureError,
   type ManifestEntry,
   type ReportItem,
   type Report,
@@ -121,11 +122,12 @@ function a11yOf(b?: ManifestEntry, h?: ManifestEntry): { a11y?: ReportItem['a11y
 }
 
 const items: ReportItem[] = [];
+const errors: CaptureError[] = [];
 for (const platform of platforms) {
   const baseDir = path.join(capturesDir, platform, 'base');
   const headDir = path.join(capturesDir, platform, 'head');
-  const baseM = readJson<ManifestEntry[]>(path.join(baseDir, 'manifest.json')).filter((m) => m.file);
-  const headM = readJson<ManifestEntry[]>(path.join(headDir, 'manifest.json')).filter((m) => m.file);
+  const baseM = readJson<ManifestEntry[]>(path.join(baseDir, 'manifest.json'));
+  const headM = readJson<ManifestEntry[]>(path.join(headDir, 'manifest.json'));
   const key = (m: ManifestEntry): string => `${platform}__${m.id}__${m.theme}`;
   const baseMap = new Map(baseM.map((m) => [key(m), m]));
   const headMap = new Map(headM.map((m) => [key(m), m]));
@@ -135,16 +137,28 @@ for (const platform of platforms) {
     const b = baseMap.get(k);
     const h = headMap.get(k);
     const meta = (h ?? b)!;
-    const stub = { id: meta.id, title: meta.title, name: meta.name, platform, theme: meta.theme, key: safe(k) };
+    // The key names the files and the approvals' record: filename-safe, and still one per story.
+    const slug = storyKey(platform, meta.id, meta.theme);
+    const stub = { id: meta.id, title: meta.title, name: meta.name, platform, theme: meta.theme, key: slug };
+
+    // A capture that failed on either side says nothing about the story: it is an error of its own,
+    // never "added" or "removed", which do not block.
+    const failed = { base: b && !b.file, head: h && !h.file };
+    if (failed.base || failed.head) {
+      const oneSide = failed.base ? 'base' : 'head';
+      const side = failed.base && failed.head ? 'both' : oneSide;
+      errors.push({ ...stub, side, error: (failed.head ? h : b)?.error || 'not captured' });
+      continue;
+    }
 
     if (b && !h) {
-      const before = `${safe(k)}.before.png`;
+      const before = `${slug}.before.png`;
       fs.copyFileSync(screenshot(baseDir, b).file, path.join(outDir, before));
       items.push({ ...stub, status: 'removed', images: { before }, ...a11yOf(b, undefined) });
       continue;
     }
     if (!b && h) {
-      const after = `${safe(k)}.after.png`;
+      const after = `${slug}.after.png`;
       fs.copyFileSync(screenshot(headDir, h).file, path.join(outDir, after));
       items.push({ ...stub, status: 'added', images: { after }, ...a11yOf(undefined, h) });
       continue;
@@ -168,9 +182,9 @@ for (const platform of platforms) {
 
     // With a minimum of 0, any differing pixel counts; identical captures never do.
     if ((diffPixels > 0 && diffPixels >= minPixels) || sizeChanged) {
-      const before = `${safe(k)}.before.png`;
-      const after = `${safe(k)}.after.png`;
-      const dfile = `${safe(k)}.diff.png`;
+      const before = `${slug}.before.png`;
+      const after = `${slug}.after.png`;
+      const dfile = `${slug}.diff.png`;
       fs.copyFileSync(base.file, path.join(outDir, before));
       fs.copyFileSync(head.file, path.join(outDir, after));
       writePng(diff, path.join(outDir, dfile));
@@ -204,10 +218,18 @@ for (const it of items) {
   a11yTotals.violations += nodes;
   a11yTotals.new += it.a11y.newNodes;
 }
-const report: Report = { totals, ...(a11yTotals && { a11yTotals }), items, minPixels, threshold };
+const report: Report = {
+  totals,
+  ...(a11yTotals && { a11yTotals }),
+  items,
+  ...(errors.length && { errors }),
+  minPixels,
+  threshold,
+};
 fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(report, null, 2));
 for (const platform of platforms) {
   const counts: Record<string, number> = {};
   for (const i of items) if (i.platform === platform) counts[i.status] = (counts[i.status] ?? 0) + 1;
   console.log(`${platform} diff totals:`, JSON.stringify(counts));
 }
+if (errors.length) console.log(`not captured: ${errors.length} (listed under "errors" in report.json)`);

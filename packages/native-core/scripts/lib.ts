@@ -5,6 +5,7 @@ import { PNG } from 'pngjs';
 import type { Platform } from './platforms.ts';
 
 export * from './platforms.ts';
+export * from './story-key.ts';
 
 export type Story = {
   id: string;
@@ -89,12 +90,24 @@ export type ReportItem = {
   };
 } & Story;
 
+/** A story (on a platform, in one theme) whose capture failed on one side or both: it cannot be compared. */
+export type CaptureError = {
+  platform: Platform;
+  key: string;
+  theme: string;
+  side: 'base' | 'head' | 'both';
+  /** Why (the head's reason when both failed). */
+  error: string;
+} & Story;
+
 export type Report = {
   imageUrls?: Record<string, string>;
   totals: Record<DiffStatus, number>;
   /** Present when any screenshot was checked for accessibility (react-native). */
   a11yTotals?: A11yTotals;
   items: ReportItem[];
+  /** Stories that could not be captured, kept out of items and totals (absent when there are none). */
+  errors?: CaptureError[];
   minPixels: number;
   threshold: number;
 };
@@ -170,11 +183,6 @@ export function pad(src: PNG, w: number, h: number, fill: [number, number, numbe
     }
   }
   return out;
-}
-
-/** Filesystem/URL-safe slug. */
-export function safe(s: string): string {
-  return String(s).replace(/[^a-zA-Z0-9._-]/g, '-');
 }
 
 export function parseArgs(argv: string[]): Record<string, string | boolean> {

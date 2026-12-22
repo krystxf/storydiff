@@ -45,7 +45,8 @@ public enum StoryCapture {
                 let stories = duplicates[id]!.map { "\"\($0.title)\" / \"\($0.name)\"" }
                 return "  \(id): \(stories.joined(separator: ", "))"
             }
-            throw StorydiffError("Duplicate story ids. Rename the stories so that each id is unique:\n"
+            throw StorydiffError("Duplicate story ids. An id keeps only the letters a-z and the digits of the title "
+                + "and the name. Rename the stories so that each id is unique:\n"
                 + lines.joined(separator: "\n"))
         }
 

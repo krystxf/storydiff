@@ -8,14 +8,17 @@ website (`apps/github-pages`).
   surfaces, outline, status tones, fonts, motion (`--spring`, `--fade`).
 - `tailwind.css`: the same tokens as a Tailwind v4 theme, for the website and the report viewer's
   components. Colors, fonts, the type scale, radii, breakpoints, the shapes as `clip-*` utilities
-  (the page sets the polygons as `--shape-*`), the `current` variant (`aria-current="page"`) and
-  the springs `transition-morph` and `transition-shape`.
+  (the page sets the polygons as `--shape-*`) and the springs `transition-morph`,
+  `transition-pill` and `transition-shape`.
 - `grain.css`: the film grain, the corner glow and the page background (`--grain-layer` sets its z-index).
 - `shapes.ts`: `polygon`, `scallop`, `superellipse`, `POINTS` and the named
   `shapes` (circle, burst, clover, square, cookie, flower, threeSided, fiveSided, eightSided).
+- `segmented.css`: the connected row of a toggle group's buttons and of `SegmentedNav`'s links. `react.css` brings it along.
 - `react.css`: what the React components need besides Tailwind: their classes for Tailwind to find
   (`@source`) and the rules that are not utilities. Import it after `tailwind.css`.
-- `react/`: the React components, imported from `@storydiff/ui/react`.
+- `react/`: the React components, imported from `@storydiff/ui/react`. Those only the website
+  renders are in `react/site/`, imported from `@storydiff/ui/react/site`: the report gets neither their code nor
+  their classes, only the rules of the nav's links in the shared `segmented.css`.
 
 Rules:
 
@@ -38,7 +41,7 @@ pnpm --filter @storydiff/storybook run build   # a static one, in apps/storybook
 ```
 
 The app is `apps/storybook`; the stories are here, next to what they show: `react/Button.tsx` has
-`react/Button.stories.tsx`, titled `UI/Button`. Add one with every component, with its variants and
+`react/Button.stories.tsx`, titled `UI/Button` (`Site/…` for those in `react/site/`). Add one with every component, with its variants and
 states. Keep a story the same on every run (no dates, no randomness), so that it can be compared by
 screenshot. The report and the website never get the stories: `react.css` leaves them out of
 `@source`, and `tsconfig.json` out of the type check, which `apps/storybook` does.
