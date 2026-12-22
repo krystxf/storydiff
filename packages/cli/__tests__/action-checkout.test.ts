@@ -167,22 +167,16 @@ describe('the Screenshot & diff step of action.yml', { concurrency: true }, () =
     assert.deepEqual(ws.state(), { commit: 'head', changed: '' });
   });
 
-  // GitHub cancels with SIGINT to the step's shell, and SIGTERM 7.5 s later.
-  for (const [name, signal, stubborn] of [
-    ['SIGINT', 'SIGINT', false],
-    ['SIGTERM', 'SIGTERM', false],
-    ['SIGTERM, with a build that ignores it', 'SIGTERM', true],
-  ] as const) {
-    it(`stops the build and goes back to the head when the run is cancelled (${name})`, async () => {
-      const ws = workspace(`cancelled-${signal}-${stubborn}`);
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    it(`stops the build and goes back to the head when the run is cancelled (${signal})`, async () => {
+      const ws = workspace(`cancelled-${signal}`);
       const started = path.join(ws.app, '..', 'started');
       // The base's build is a process of its own, which writes tracked files long after the signal.
       // run() waits until nothing holds the output any more, so also for a leftover build.
       const build = path.join(ws.app, '..', 'base-build.sh');
       fs.writeFileSync(
         build,
-        `${stubborn ? 'trap "" TERM' : ''}
-touch "${started}"
+        `touch "${started}"
 sleep 30
 echo late | tee config.txt generated.txt
 `,
@@ -196,4 +190,29 @@ echo late | tee config.txt generated.txt
       assert.doesNotMatch(r.output, /late/);
     });
   }
+
+  it('stops a build that ignores SIGTERM, also when the second signal of a cancel comes meanwhile', async () => {
+    const ws = workspace('cancelled-stubborn');
+    const started = path.join(ws.app, '..', 'started');
+    const stopping = path.join(ws.app, '..', 'stopping');
+    const build = path.join(ws.app, '..', 'base-build.sh');
+    fs.writeFileSync(
+      build,
+      `trap 'touch "${stopping}"' TERM
+touch "${started}"
+for _ in {1..30}; do sleep 1; done
+echo late | tee config.txt generated.txt
+`,
+    );
+    // GitHub cancels with SIGINT to the step's shell, and SIGTERM 7.5 s later. Here the SIGTERM
+    // comes as soon as the build was asked to stop, so while the step waits for it.
+    const r = await ws.run(`${BUILD}; if grep -q base story.txt; then bash "${build}"; fi`, (step) => {
+      whenThere(started, step, () => step.kill('SIGINT'));
+      whenThere(stopping, step, () => step.kill('SIGTERM'));
+    });
+    assert.equal(r.status, 130, r.output);
+    assert.deepEqual(ws.calls(), ['capture .storydiff/head on head: head']);
+    assert.deepEqual(ws.state(), { commit: 'head', changed: '' });
+    assert.doesNotMatch(r.output, /late/);
+  });
 });
