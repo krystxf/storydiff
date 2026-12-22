@@ -9,6 +9,7 @@ import { FORK_NOTE } from '../scripts/comment.ts';
 import type { Report, ReportItem } from '../scripts/lib.ts';
 import { FakeGitHub, run } from './github.ts';
 import { tempDir } from './helpers.ts';
+import { BROKEN_REPORTS } from './reports.ts';
 
 const [LOOK_A, LOOK_B] = ['aaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbb'];
 let gh: FakeGitHub;
@@ -65,8 +66,8 @@ describe('status.ts', () => {
 describe('evaluate.ts against the API', () => {
   const dir = tempDir();
   const reportFile = path.join(dir, 'report.json');
-  const evaluate = async (report: Report, env: Record<string, string> = {}, opts = { ok: true }) => {
-    fs.writeFileSync(reportFile, JSON.stringify(report));
+  const evaluate = async (report: Report | string, env: Record<string, string> = {}, opts = { ok: true }) => {
+    fs.writeFileSync(reportFile, typeof report === 'string' ? report : JSON.stringify(report));
     const res = await run(
       'evaluate.ts',
       {
@@ -131,6 +132,27 @@ describe('evaluate.ts against the API', () => {
     await evaluate(reportOf([primary, secondary]));
     assert.deepEqual(last(), ['failure', '1 visual change(s) need approval']);
     assert.match(gh.bodiesBy()[0], /UI\/Button › Primary .*its approval is older than these screenshots/);
+  });
+
+  describe('a report it cannot read: the status is an error, whatever is approved', () => {
+    for (const { name, json, message } of BROKEN_REPORTS) {
+      it(name, async () => {
+        gh.comment('maintainer', 'approve changes UI/Button');
+        const res = await evaluate(json, { GITHUB_RUN_ID: '9', GITHUB_SERVER_URL: 'https://ghe.example' }, { ok: false });
+        assert.equal(res.code, 1);
+        assert.ok(res.stderr.includes(`Error: report.json: ${message}`), res.stderr);
+        assert.deepEqual(gh.statuses, [
+          {
+            sha: 'abcdef1234',
+            state: 'error',
+            context: 'storydiff-ios',
+            description: `report.json: ${message}`,
+            target_url: 'https://ghe.example/o/r/actions/runs/9',
+          },
+        ]);
+        assert.deepEqual(gh.bodiesBy(), [], 'no report comment');
+      });
+    }
   });
 
   it('leaves a report comment that has not changed as it is', async () => {

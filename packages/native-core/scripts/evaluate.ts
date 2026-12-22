@@ -9,11 +9,12 @@
 // covers the look a story had when it was written (see comment.ts): a later change needs a new one.
 // A story that could not be captured, on the PR or on its base, blocks too, and no approval covers
 // it. The capture jobs already fail then, so no report is made: this is the second guard.
+// A report that report-check.ts cannot read sets the status to error, whatever it was before.
 //
 // Env: STORYDIFF_FLAVOR (ios, android or react-native), GITHUB_TOKEN, GITHUB_REPOSITORY,
 //      PR_NUMBER                                               (required)
 //      HEAD_SHA (commit the status attaches to; falls back to COMMIT_SHA)
-//      GITHUB_SERVER_URL, GITHUB_API_URL, GITHUB_GRAPHQL_URL, REPORT, MAX_OPEN,
+//      GITHUB_SERVER_URL, GITHUB_API_URL, GITHUB_GRAPHQL_URL, GITHUB_RUN_ID, REPORT, MAX_OPEN,
 //      DRY_RUN=1, APPROVALS (dry runs only)
 //      STORYDIFF_DEFAULT_TOKEN=true: GITHUB_TOKEN is the workflow's own token (github-actions[bot])
 //      STORYDIFF_FORK=1: the pull request comes from a fork (the comment warns about it)
@@ -42,6 +43,7 @@ import {
 } from './comment.ts';
 import type { Report } from './lib.ts';
 import { currentFlavor } from './platforms.ts';
+import { parseReport } from './report-check.ts';
 
 /** Comments are read 100 to a page, up to this many pages. */
 const MAX_PAGES = 100;
@@ -183,7 +185,7 @@ async function upsert(parts: string[], own: GhComment[], login: string): Promise
   return firstUrl;
 }
 
-async function setStatus(state: 'success' | 'failure', description: string, target_url?: string): Promise<void> {
+async function setStatus(state: 'success' | 'failure' | 'error', description: string, target_url?: string): Promise<void> {
   if (!headSha) {
     console.log('no HEAD_SHA; skipping commit status');
     return;
@@ -197,12 +199,23 @@ async function setStatus(state: 'success' | 'failure', description: string, targ
   console.log(`status=${state} · ${description}`);
 }
 
-const reportPath = process.env.REPORT || `.${flavor.id}/out/report.json`;
-const report = JSON.parse(fs.readFileSync(reportPath, 'utf8')) as Report;
-
 // DRY_RUN avoids the network; APPROVALS lets a local dry-run simulate approval comments, which
 // then approve whatever the stories look like.
 const isDryRun = Boolean(process.env.DRY_RUN);
+
+/** The report. One that cannot be read sets the status to error, with the reason, and stops the run. */
+async function readReport(): Promise<Report> {
+  const reportPath = process.env.REPORT || `.${flavor.id}/out/report.json`;
+  try {
+    return parseReport(fs.readFileSync(reportPath, 'utf8'));
+  } catch (err) {
+    const runId = process.env.GITHUB_RUN_ID;
+    if (!isDryRun) await setStatus('error', (err as Error).message, runId && `${server}/${repo}/actions/runs/${runId}`);
+    throw err;
+  }
+}
+
+const report = await readReport();
 const comments = isDryRun ? [] : await fetchComments();
 const me = isDryRun ? '' : await whoAmI();
 const own = reportComments(comments, m, me);
