@@ -10,12 +10,12 @@
     "packages/cli"
   ],
   "scripts": {
-    "typecheck": "npm run typecheck -w storydiff-cli -w @storydiff/ui",
-    "test": "npm test -w storydiff-cli",
-    "test:react": "npm run test:react -w storydiff-cli",
-    "build": "npm run build -w storydiff-cli",
+    "typecheck": "pnpm --filter storydiff-cli --filter @storydiff/ui run typecheck",
+    "test": "pnpm --filter storydiff-cli test",
+    "test:react": "pnpm --filter storydiff-cli run test:react",
+    "build": "pnpm --filter storydiff-cli run build",
     "check": "turbo run typecheck test build",
-    "report:dev": "npm run report:dev -w storydiff-cli --",
+    "report:dev": "pnpm --filter storydiff-cli run report:dev",
     "site:dev": "turbo run dev --filter=@storydiff/github-pages",
     "site:build": "turbo run build --filter=@storydiff/github-pages",
     "prepare": "husky || true",
