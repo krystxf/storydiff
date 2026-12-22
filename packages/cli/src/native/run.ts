@@ -11,7 +11,16 @@ import { sharedFile } from './shared.ts';
 export const DEFAULT_START_COMMAND = 'npx expo start --localhost --no-dev --minify';
 /** Base and head come from the same simulator, so unchanged stories match exactly: a low tolerance shows subtle color changes. */
 export const NATIVE_THRESHOLD = '0.03';
-export const A11Y_WEB_ONLY = 'Accessibility checks are web-only (axe-core needs a DOM): not run for React Native stories.';
+/** Why the stories of a React Native run have no accessibility results, from the head capture's a11y.json. */
+export function nativeA11yNote(out: string, turnedOff: boolean): string | undefined {
+  if (turnedOff) return 'Accessibility checks were turned off (--no-a11y).';
+  try {
+    const status = JSON.parse(fs.readFileSync(path.join(out, 'a11y.json'), 'utf8')) as { checked?: boolean; reason?: string };
+    return status.checked ? undefined : status.reason || 'No story could be checked.';
+  } catch {
+    return 'The capture did not say whether the accessibility checks ran.';
+  }
+}
 
 export interface NativeOptions {
   device?: string;
@@ -65,6 +74,8 @@ export interface CaptureRun {
   options: NativeOptions;
   env: NodeJS.ProcessEnv;
   stdio: StdioOptions;
+  /** Run the accessibility checks (the app answers when it has storydiff's decorator). */
+  a11y: boolean;
   /** Told about the capture process while it runs, so that a signal can stop it. */
   onChild?(child: ChildProcess | null): void;
   /** What the caller undoes when the run ends early; the capture adds its own part while it runs. */
@@ -107,6 +118,7 @@ export async function captureNative(run: CaptureRun): Promise<boolean> {
         STORYDIFF_SCREENSHOT_MASK: 'black',
         STORYDIFF_WS_PORT: String(wsPort),
         STORYDIFF_SCREEN_SCALE: String(run.scale),
+        STORYDIFF_A11Y: String(run.a11y),
       },
     },
   );

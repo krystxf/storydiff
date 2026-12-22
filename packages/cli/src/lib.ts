@@ -110,6 +110,8 @@ export interface Report {
   htmlReportUrl?: string;
   totals: Record<DiffStatus, number>;
   a11yTotals?: A11yTotals;
+  /** Why the stories have no accessibility results (a React Native run that could not check them). */
+  a11yNote?: string;
   items: ReportItem[];
   minPixels: number;
   threshold: number;
