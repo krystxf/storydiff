@@ -336,7 +336,8 @@ function requireStories(staticPath: string): void {
   fail('No stories found: the Storybook of your working tree is empty. Check the `stories` globs in .storybook/main.');
 }
 
-async function capture(staticPath: string, out: string): Promise<void> {
+/** Take the screenshots of a build into `out`; `side` names it in the warnings. */
+async function capture(staticPath: string, out: string, side: string): Promise<void> {
   ownFolder(() => resetFolder(out));
   const ok = await script('capture', [
     '--static',
@@ -351,6 +352,9 @@ async function capture(staticPath: string, out: string): Promise<void> {
   if (!fs.existsSync(path.join(out, 'manifest.json'))) {
     fail('Taking screenshots failed (see above).');
   }
+  // Printed already, by the capture.
+  for (const m of readJson<ManifestEntry[]>(path.join(out, 'manifest.json')))
+    if (m.unsettled) warnings.push(`${m.title} › ${m.name} [${m.theme}], ${side}: ${m.unsettled}`);
   if (!ok) console.warn('Some stories could not be captured (see above): the report lists them as errors, not as changes.');
 }
 
@@ -535,7 +539,7 @@ if (platform === 'web') {
   unlock();
   await ensureBrowser();
   step('Taking screenshots of your working tree');
-  await capture(headBuild, headDir);
+  await capture(headBuild, headDir, 'in your working tree');
 
   // ---- base ----
   const storybook = path.join(baseDir, 'storybook'); // the base build, which --review serves too
@@ -569,11 +573,12 @@ if (platform === 'web') {
         'The base Storybook build failed. If the base has different dependencies, or workspace packages that must be built first, pass --base-install "<install command>".',
       );
       step(`Taking screenshots of ${shortBase}`);
-      await capture(path.resolve(treeCwd, staticDir), baseDir);
+      await capture(path.resolve(treeCwd, staticDir), baseDir, `on ${shortBase}`);
       if (args.review) copyFolder(path.resolve(treeCwd, staticDir), storybook);
     });
-    const isComplete = readJson<ManifestEntry[]>(path.join(baseDir, 'manifest.json')).every((m) => m.file);
-    if (!isComplete) console.warn(`Some screenshots of ${shortBase} could not be taken: they are not kept for the next run.`);
+    const isComplete = readJson<ManifestEntry[]>(path.join(baseDir, 'manifest.json')).every((m) => m.file && !m.unsettled);
+    if (!isComplete)
+      console.warn(`Some screenshots of ${shortBase} could not be taken, or not of a loaded story: they are not kept for the next run.`);
     if (isComplete) {
       fs.writeFileSync(path.join(baseDir, 'cache.json'), `${JSON.stringify(cacheKey, null, 2)}\n`);
       const kept = path.join(runDir, 'cache');

@@ -14,7 +14,7 @@ import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
 import { AxeBuilder } from '@axe-core/playwright';
-import { chromium, errors, type Page } from 'playwright';
+import { chromium, errors, type Page, type Request } from 'playwright';
 
 import {
   listStories,
@@ -380,15 +380,9 @@ async function snapshotStory({ portals, area }: StoryArea): Promise<Snapshot> {
 // How long a story may take, in ms.
 const PAGE_TIMEOUT = 30_000; // its HTML and scripts
 const RENDER_TIMEOUT = 15_000; // Storybook's root, and then its word that the story rendered
-const NETWORK_TIMEOUT = 5_000; // after that, until nothing was loading for half a second
-const IMAGES_TIMEOUT = 25_000; // the images of a story whose network is never quiet
-
-/** What the page still loads, once its images and its own files are what counts; null when that is nothing. */
-function stillLoading(): string | null {
-  const image = Array.from(document.images).find((img) => !img.complete && img.loading !== 'lazy');
-  if (image) return `the image ${image.currentSrc || image.src}`;
-  return document.readyState === 'complete' ? null : 'the page';
-}
+const NETWORK_TIMEOUT = 30_000; // after that, until nothing was loading for half a second
+const POLLING_AFTER = 5_000; // into that wait: from when on requests that only repeat do not count
+const POLLS = 3; // a request that was answered this often is a poll
 
 const isInTime = (ready: Promise<unknown>): Promise<boolean> =>
   ready.then(
@@ -396,15 +390,29 @@ const isInTime = (ready: Promise<unknown>): Promise<boolean> =>
     () => false,
   );
 
-/** Wait until the story's images are there. */
-async function imagesLoaded(page: Page): Promise<void> {
-  const deadline = Date.now() + IMAGES_TIMEOUT;
-  for (;;) {
-    const what = await page.evaluate(stillLoading);
-    if (!what) return;
-    if (Date.now() > deadline) throw new Error(`Waited ${(NETWORK_TIMEOUT + IMAGES_TIMEOUT) / 1000} seconds for ${what} to load`);
-    await page.waitForTimeout(100);
-  }
+/** Follows what a page loads from now on. */
+function followRequests(page: Page): { pending: () => Request | undefined; quietSince: () => number; stop: () => void } {
+  const open = new Set<Request>();
+  const answered = new Map<string, number>();
+  let last = Date.now();
+  const idOf = (request: Request): string => `${request.method()} ${request.url()} ${request.postData() ?? ''}`;
+  /** Whether a request says nothing about the story being ready: one more poll, or a stream of events, which never ends. */
+  const isRepeated = (request: Request): boolean => request.resourceType() === 'eventsource' || (answered.get(idOf(request)) ?? 0) >= POLLS;
+  const onRequest = (request: Request): void => {
+    open.add(request);
+    if (!isRepeated(request)) last = Date.now();
+  };
+  const onEnd = (request: Request): void => {
+    if (!open.delete(request)) return; // of the story before
+    if (!isRepeated(request)) last = Date.now();
+    answered.set(idOf(request), (answered.get(idOf(request)) ?? 0) + 1);
+  };
+  page.on('request', onRequest).on('requestfinished', onEnd).on('requestfailed', onEnd);
+  return {
+    pending: () => [...open].find((request) => !isRepeated(request)),
+    quietSince: () => last,
+    stop: () => void page.off('request', onRequest).off('requestfinished', onEnd).off('requestfailed', onEnd),
+  };
 }
 
 /** Wait for `ready`, and name what was waited for when it takes too long (Playwright's own message is about its call). */
@@ -417,29 +425,48 @@ async function waitFor(what: string, ms: number, ready: Promise<unknown>): Promi
 }
 
 /**
- * Open a story and wait until it stands still. A quiet network is the best sign of that, but one
- * that polls or keeps a connection open never has it: after a while its images decide.
+ * Wait until the story has loaded. A quiet network is the sign of that, but a story that polls never
+ * has one: after a while requests that only repeat do not count. Returns what was still loading when
+ * the time was over, or null.
  */
-async function settle(page: Page, url: string): Promise<void> {
-  await waitFor("the story's page", PAGE_TIMEOUT, page.goto(url, { waitUntil: 'domcontentloaded', timeout: PAGE_TIMEOUT }));
-  await waitFor(
-    "Storybook's root element (#storybook-root)",
-    RENDER_TIMEOUT,
-    page.waitForSelector('#storybook-root', { state: 'attached', timeout: RENDER_TIMEOUT }),
-  );
-  // Storybook's own signal, where the build has it; a story that never gives it is captured as it is.
-  const isRendered = await isInTime(page.waitForFunction(storyRendered, undefined, { timeout: RENDER_TIMEOUT }));
-  const isQuiet = await isInTime(page.waitForLoadState('networkidle', { timeout: NETWORK_TIMEOUT }));
-  // Kill animations/transitions and the blinking caret for stable pixels.
-  await page.addStyleTag({
-    content:
-      '*,*::before,*::after{animation:none!important;transition:none!important;animation-duration:0s!important;caret-color:transparent!important}',
-  });
-  // Again: what loaded in between can have rendered the story anew.
-  if (isRendered) await isInTime(page.waitForFunction(storyRendered, undefined, { timeout: RENDER_TIMEOUT }));
-  if (!isQuiet) await imagesLoaded(page);
-  await page.evaluate(() => document.fonts && document.fonts.ready).catch(() => {});
-  await page.waitForTimeout(150);
+async function loaded(page: Page, requests: ReturnType<typeof followRequests>): Promise<string | null> {
+  const started = Date.now();
+  let isQuiet: boolean | undefined;
+  void isInTime(page.waitForLoadState('networkidle', { timeout: NETWORK_TIMEOUT })).then((is) => (isQuiet = is));
+  while (isQuiet === undefined) {
+    const now = Date.now();
+    if (now - started > POLLING_AFTER && !requests.pending() && now - requests.quietSince() > 500) return null;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return isQuiet ? null : (requests.pending()?.url() ?? 'one request after the other');
+}
+
+/** Open a story and wait until it stands still. Returns what it was still loading when that took too long, or null. */
+async function settle(page: Page, url: string): Promise<string | null> {
+  const requests = followRequests(page);
+  try {
+    await waitFor("the story's page", PAGE_TIMEOUT, page.goto(url, { waitUntil: 'domcontentloaded', timeout: PAGE_TIMEOUT }));
+    await waitFor(
+      "Storybook's root element (#storybook-root)",
+      RENDER_TIMEOUT,
+      page.waitForSelector('#storybook-root', { state: 'attached', timeout: RENDER_TIMEOUT }),
+    );
+    // Storybook's own signal, where the build has it; a story that never gives it is captured as it is.
+    const isRendered = await isInTime(page.waitForFunction(storyRendered, undefined, { timeout: RENDER_TIMEOUT }));
+    const loading = await loaded(page, requests);
+    // Kill animations/transitions and the blinking caret for stable pixels.
+    await page.addStyleTag({
+      content:
+        '*,*::before,*::after{animation:none!important;transition:none!important;animation-duration:0s!important;caret-color:transparent!important}',
+    });
+    // Again: what loaded in between can have rendered the story anew.
+    if (isRendered) await isInTime(page.waitForFunction(storyRendered, undefined, { timeout: RENDER_TIMEOUT }));
+    await page.evaluate(() => document.fonts && document.fonts.ready).catch(() => {});
+    await page.waitForTimeout(150);
+    return loading;
+  } finally {
+    requests.stop();
+  }
 }
 
 // The same setup as Storybook's a11y addon: the story's body without Storybook's own chrome,
@@ -545,7 +572,7 @@ async function worker(): Promise<void> {
         page = await ctx.newPage();
         isPageUsed = false;
       }
-      await settle(page, url);
+      const loading = await settle(page, url);
       const failure = isErrorScreenFailure && (await page.evaluate(storyFailure));
       if (failure) throw new Error(failure);
 
@@ -566,6 +593,10 @@ async function worker(): Promise<void> {
       }
       fs.writeFileSync(path.join(outDir!, file), buf);
       const entry: ManifestEntry = { id: story.id, title: story.title, name: story.name, theme, file };
+      if (loading) {
+        entry.unsettled = `captured while it was still loading, after ${NETWORK_TIMEOUT / 1000} seconds: ${loading.replace(new URL(url).origin, '')}`;
+        say(`  ! ${story.id} [${theme}]: ${entry.unsettled}`);
+      }
       // The screenshot is what is checked; a snapshot that fails is only a missing extra.
       try {
         const json = JSON.stringify(await page.evaluate(snapshotStory, outside));

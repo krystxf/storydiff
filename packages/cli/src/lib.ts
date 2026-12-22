@@ -19,6 +19,8 @@ export type ManifestEntry = {
   /** What axe-core found in the story (absent when it was not checked or axe failed). */
   a11y?: A11yResults;
   error?: string;
+  /** Set when the story was captured before it had loaded: what it waited for. */
+  unsettled?: string;
 } & Story;
 
 export type A11yNode = {

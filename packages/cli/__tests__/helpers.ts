@@ -45,6 +45,9 @@ export type FixtureStory = {
   portal?: string;
   throws?: string;
   polls?: boolean;
+  events?: string;
+  loads?: string[];
+  image?: string;
   text?: string;
   child?: string;
   around?: string;

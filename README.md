@@ -205,6 +205,8 @@ A screenshot is Storybook's root element together with what the story draws outs
 portalled to the body, a positioned child, content wider than the page (up to 6400 px). Shadows and
 outlines that reach out of it are cut off. A story that throws, or that does not load, is listed as
 not captured with the reason, in the terminal and in the report, and is neither changed nor unchanged.
+storydiff waits up to 30 seconds for what a story loads; one that still loads then is captured as it
+is, with a warning that names it. A story that only polls is not waited for that long.
 
 storydiff keeps everything in the `--out` folder: `head/` and `out/` (the report), which every run
 replaces, and `cache/`. It only ever empties folders it made itself. When `--out` names a folder that

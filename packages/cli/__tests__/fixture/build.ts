@@ -3,7 +3,7 @@
 //
 // Each story is a solid box, so screenshots are identical on every OS and the expected
 // pixel counts in the tests are exact:
-//   { id, title, name, width, height, color, darkColor?, page?, darkPage?, dot?, overflow?, a11y?, broken?, portal?, throws?, polls?, text?, child?, around? }
+//   { id, title, name, width, height, color, darkColor?, page?, darkPage?, dot?, overflow?, a11y?, broken?, portal?, throws?, polls?, events?, loads?, image?, text?, child?, around? }
 // `page` (and `darkPage`) is the background of the page itself, behind the box; the report adopts it for the canvas.
 // `dot` adds a dot×dot px mark in the corner (a change too small to report).
 // `a11y` adds an invisible element with a known accessibility violation (it does not move a pixel):
@@ -16,6 +16,9 @@
 // story that never settles would after its timeout.
 // `throws` (a message) shows Storybook's error screen instead of the box: the message, and a stack with the URL.
 // `polls` fetches a file every 200 ms, so that the network is never quiet.
+// `loads` (addresses) fetches them one after the other, and turns the box green when it has them all.
+// `image` (an address) shows that image, 20×20px, in the corner of the box.
+// `events` (an address) listens to a stream of events, which never ends.
 // `text` is written in the box, in the system's font: the one thing here that no two systems draw the same.
 //
 // Like a real build, the page also loads files of its own, each by an absolute URL (/...) and by a relative
@@ -110,6 +113,19 @@ if (story.portal) {
 }
 if (story.page) document.body.style.background = dark ? story.darkPage || story.page : story.page;
 if (story.polls) setInterval(() => fetch('/index.json'), 200);
+if (story.events) new EventSource(story.events);
+if (story.image) {
+  const image = new Image(20, 20);
+  image.src = story.image;
+  box.append(image);
+}
+if (story.loads) {
+  // One after the other, as data that asks for more data.
+  (async () => {
+    for (const url of story.loads) await fetch(url);
+    box.style.background = '#00ff00';
+  })();
+}
 if (story.throws) {
   document.body.classList.add('sb-show-errordisplay');
   document.getElementById('error-message').textContent = story.throws;

@@ -5,9 +5,13 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { describe, it } from 'node:test';
+import { after, before, describe, it } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
+
+import { PNG } from 'pngjs';
 
 import { readJson, readPng, safeId, storyKey, type ManifestEntry, type Report } from '../src/lib.ts';
 import { buildStorybook, ok, root, script, tempDir, type FixtureStory } from './helpers.ts';
@@ -127,13 +131,67 @@ describe('a story that cannot be captured', () => {
   });
 });
 
-describe('a story whose network is never quiet', () => {
-  it('is captured once it stands still', () => {
-    const dir = path.join(tmp, 'polling');
-    buildStorybook(dir, [{ id: 'chart--live', title: 'Chart', name: 'Live', width: 100, height: 20, color: '#ff0000', polls: true }]);
-    const shots = path.join(dir, 'shots');
-    ok(script('capture.ts', ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--themes', 'light', '--no-a11y'], dir));
-    assert.deepEqual(corner(path.join(shots, 'chart--live__light.png')), [255, 0, 0]);
+describe('a story that takes long to load', () => {
+  const dir = path.join(tmp, 'loading');
+  const GREEN = [0, 255, 0];
+  const RED = [255, 0, 0];
+  const box = { title: 'Slow', width: 100, height: 20, color: '#ff0000' };
+  /** Answers /<n> after n milliseconds with a green pixel; /never not at all, and /events with a stream. */
+  const server = http.createServer((request, response) => {
+    const wait = Number(request.url!.slice(1));
+    response.setHeader('access-control-allow-origin', '*');
+    if (request.url === '/events') response.writeHead(200, { 'content-type': 'text/event-stream' }).write('data: 1\n\n');
+    else if (wait) setTimeout(() => response.setHeader('content-type', 'image/png').end(PIXEL), wait);
+  });
+  const png = new PNG({ width: 1, height: 1 });
+  png.data.set([0, 255, 0, 255]);
+  const PIXEL = PNG.sync.write(png);
+  const shots = path.join(dir, 'shots');
+  let output = '';
+  const entry = (id: string): ManifestEntry => manifestOf(shots).find((m) => m.id === id)!;
+  const color = (id: string): number[] => corner(path.join(shots, entry(id).file!));
+
+  before(async () => {
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const at = (name: string | number): string => `http://127.0.0.1:${(server.address() as AddressInfo).port}/${name}`;
+    buildStorybook(dir, [
+      { ...box, id: 'slow--fetch', name: 'Fetch', loads: [at(8000)] },
+      { ...box, id: 'slow--chain', name: 'Chain', loads: [at(3000), at(3001), at(3002)] },
+      { ...box, id: 'slow--polling', name: 'Polling', loads: [at(7000)], polls: true },
+      { ...box, id: 'slow--image', name: 'Image', image: at(7001), polls: true },
+      { ...box, id: 'slow--never', name: 'Never', loads: [at('never')] },
+      { ...box, id: 'live--polling', name: 'Live', polls: true },
+      { ...box, id: 'live--events', name: 'Events', events: at('events') },
+    ]);
+    const args = ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--no-a11y', '--concurrency', '7'];
+    // Not with spawnSync: the server runs here.
+    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(root, 'src', 'capture.ts'), ...args]);
+    for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk: Buffer) => (output += chunk.toString()));
+    assert.equal(await new Promise((resolve) => child.on('close', resolve)), 0, output);
+  });
+  after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+
+  it('is captured when it has loaded, also when it polls at the same time', () => {
+    for (const id of ['slow--fetch', 'slow--chain', 'slow--polling', 'slow--image']) {
+      assert.deepEqual(color(id), GREEN, id);
+      assert.equal(entry(id).unsettled, undefined, id);
+    }
+  });
+
+  it('is captured as it is after 30 seconds, with a warning that names it', () => {
+    assert.deepEqual(color('slow--never'), RED);
+    assert.match(entry('slow--never').unsettled ?? '', /^captured while it was still loading, after 30 seconds: http.*\/never$/);
+    assert.match(output, /! slow--never \[light\]: captured while it was still loading/);
+  });
+
+  it('is not one that only polls, or listens to events', () => {
+    for (const id of ['live--polling', 'live--events']) {
+      assert.deepEqual(color(id), RED, id);
+      assert.equal(entry(id).unsettled, undefined, id);
+    }
   });
 });
 
