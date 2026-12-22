@@ -266,9 +266,8 @@ export default defineConfig(
     },
   },
   {
-    // Exceptions to the file names: the Vite entry, and shadcn/ui's generated components, which
-    // its CLI names in kebab-case (playbook: ui-styling/ui-components recommends shadcn/ui).
-    files: ['packages/viewer/src/app/main.tsx', 'packages/viewer/src/components/ui/**', 'packages/viewer/src/vite-env.d.ts'],
+    // Exceptions to the file names: the Vite entry and its types.
+    files: ['packages/viewer/src/app/main.tsx', 'packages/viewer/src/vite-env.d.ts'],
     rules: { 'check-file/filename-naming-convention': 'off' },
   },
 

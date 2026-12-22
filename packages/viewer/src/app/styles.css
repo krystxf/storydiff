@@ -1,7 +1,7 @@
 /* The viewer's styles, in the manner of Material 3 Expressive on Android: tonal color from one seed
    hue, large rounded containers, springy motion, and shapes that morph. The tokens, grain and
    wordmark are packages/ui, and Tailwind's theme maps onto them (packages/ui/tailwind.css): the
-   shadcn/ui components (components/ui) and the newer parts style themselves with utilities. The
+   shared components (@storydiff/ui/react) and the newer parts style themselves with utilities. The
    page's own layout keeps the class names and rules it has always had, in the components layer,
    so the report looks exactly as before; utilities, a later layer, win over them.
    No preflight: the base below is the report's own, so nothing shifts by a pixel. */
