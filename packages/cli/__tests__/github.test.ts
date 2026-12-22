@@ -254,6 +254,24 @@ describe('evaluate.ts: the pure half', () => {
     assert.equal(r.blocking, false);
     assert.equal(r.description, 'All 3 visual change(s) approved');
   });
+  it('renderComment: thousands of components still fit, and say how many more there are', () => {
+    const items = Array.from({ length: 2500 }, (_, i) =>
+      item({ id: `c${i}`, title: `Components/Very/Long/Path/Component${i}`, key: `k${i}` }),
+    );
+    const r = render(reportOf(items));
+    assert.ok(r.bodies.every((b) => b.length <= 65536));
+    const first = r.bodies[0];
+    assert.equal((first.match(/^approve changes Components/gm) ?? []).length, 50);
+    assert.match(first, /…and 2450 more components: each story below has its approval line\./);
+    assert.equal((r.bodies.join('\n').match(/Approve this story: `approve changes/g) ?? []).length, 2500);
+  });
+
+  it('paginate: a block too long for any comment is left out with a note', () => {
+    const parts = paginate({ head: 'H\n', blocks: ['a', 'x'.repeat(500), 'b'], footer: 'F' }, 100);
+    assert.ok(parts.every((p) => p.length < 300));
+    assert.match(parts.join(''), /A story's section is too long for a GitHub comment \(500 characters\) and is left out/);
+    assert.match(parts.at(-1)!, /bF$/);
+  });
 });
 
 describe('evaluate.ts against the API', () => {
@@ -380,5 +398,24 @@ describe('evaluate.ts against the API', () => {
     gh.permissions = { reader: 'write', admin: 'read' };
     await evaluate(report);
     assert.equal(gh.statuses.at(-1)!.description, 'All 3 visual change(s) approved');
+  });
+
+  it('reads every page of comments: the report and the approvals can be anywhere', async () => {
+    const report = reportOf([item({})]);
+    for (let i = 0; i < 150; i++) gh.comment('chatter', `comment ${i}`);
+    await evaluate(report);
+    for (let i = 0; i < 150; i++) gh.comment('chatter', `comment ${i}`);
+    gh.comment('maintainer', 'approve changes UI/Button');
+    await evaluate(report);
+    assert.equal(gh.bodiesBy().length, 1, 'found on page 2, updated');
+    assert.equal(gh.statuses.at(-1)!.state, 'success', 'the approval on page 4 counts');
+  });
+
+  it('stops rather than read only some of more than 10,000 comments', async () => {
+    for (let i = 0; i < 10_001; i++) gh.comment('chatter', 'x');
+    const res = await evaluate(reportOf([item({})]), {}, { ok: false });
+    assert.notEqual(res.code, 0);
+    assert.match(res.stderr, /#1 has more than 10000 comments: too many to read them all\./);
+    assert.equal(gh.statuses.length, 0);
   });
 });

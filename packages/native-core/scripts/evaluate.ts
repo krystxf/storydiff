@@ -30,6 +30,8 @@ import {
   type GhComment,
 } from './comment.ts';
 
+/** Comments are read 100 to a page, up to this many pages. */
+const MAX_PAGES = 100;
 const flavor = currentFlavor();
 const m = markers(flavor);
 const token = process.env.GITHUB_TOKEN;
@@ -86,16 +88,18 @@ async function whoAmI(): Promise<string> {
   throw new Error(`Cannot tell which account github-token belongs to, so the report comment cannot be found safely:\n${errors.join('\n')}`);
 }
 
+/**
+ * Every comment of the pull request, page by page: the report's own comments and the approvals
+ * can be anywhere. Past MAX_PAGES pages (10,000 comments) it stops rather than miss some.
+ */
 async function fetchComments(): Promise<GhComment[]> {
-  let page = 1;
-  let all: GhComment[] = [];
-  for (;;) {
+  const all: GhComment[] = [];
+  for (let page = 1; ; page++) {
     const batch = await gh<GhComment[]>('GET', `${api}/repos/${repo}/issues/${pr}/comments?per_page=100&page=${page}`);
-    all = all.concat(batch);
-    if (batch.length < 100 || page >= 10) break;
-    page++;
+    all.push(...batch);
+    if (batch.length < 100) return all;
+    if (page === MAX_PAGES) throw new Error(`#${pr} has more than ${MAX_PAGES * 100} comments: too many to read them all.`);
   }
-  return all;
 }
 
 /**

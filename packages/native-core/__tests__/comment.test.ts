@@ -144,8 +144,9 @@ test('canApprove: write access or more (maintain counts as write; triage as read
 });
 
 test('paginate: blocks are never split; parts carry markers and navigation', () => {
-  assert.deepEqual(paginate('H', ['a', 'b'], 'F', m, ios.heading, 100), ['HabF']);
-  const parts = paginate('HEAD\n', ['x'.repeat(40), 'y'.repeat(40), 'z'.repeat(40)], '\nFOOT', m, ios.heading, 100);
+  const opts = { m, heading: ios.heading, limit: 100 };
+  assert.deepEqual(paginate({ head: 'H', blocks: ['a', 'b'], footer: 'F' }, opts), ['HabF']);
+  const parts = paginate({ head: 'HEAD\n', blocks: ['x'.repeat(40), 'y'.repeat(40), 'z'.repeat(40)], footer: '\nFOOT' }, opts);
   assert.equal(parts.length, 2);
   assert.ok(parts[0].startsWith('HEAD\n' + 'x'.repeat(40) + 'y'.repeat(40)));
   assert.ok(parts[0].endsWith('<sub>Continued in the next comment (part 2/2).</sub>\n'));
@@ -396,4 +397,24 @@ test('renderComment: what the report says cannot add lines, HTML or mentions to 
   assert.ok(bodies[0].includes('approve changes UI/x <!-- storydiff-looks 1'), 'in the fence, as written, on one line');
   const tick = renderComment(reportOf([item({ title: 'UI/`Code`', name: 'A' })]), ios, { approved: new Set(), imgUrl: (f) => f });
   assert.ok(tick.bodies[0].includes('Approve this story: ``approve changes UI/`Code` › A``'));
+});
+
+test('renderComment: thousands of components still fit, and say how many more there are', () => {
+  const items = Array.from({ length: 2500 }, (_, i) =>
+    item({ id: `c${i}`, title: `Components/Very/Long/Path/Component${i}`, key: `k${i}` }),
+  );
+  const r = render(reportOf(items));
+  assert.ok(r.bodies.every((b) => b.length <= 65536));
+  const first = r.bodies[0];
+  assert.equal((first.match(/^approve changes Components/gm) ?? []).length, 50);
+  assert.match(first, /…and 2450 more components: each story below has its approval line\./);
+  // Every story keeps its own approval line, in some part.
+  assert.equal((r.bodies.join('\n').match(/Approve this story: `approve changes/g) ?? []).length, 2500);
+});
+
+test('paginate: a block too long for any comment is left out with a note', () => {
+  const parts = paginate({ head: 'H\n', blocks: ['a', 'x'.repeat(500), 'b'], footer: 'F' }, { m, heading: ios.heading, limit: 100 });
+  assert.ok(parts.every((p) => p.length < 300));
+  assert.match(parts.join(''), /A story's section is too long for a GitHub comment \(500 characters\) and is left out/);
+  assert.match(parts.at(-1)!, /bF$/);
 });

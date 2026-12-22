@@ -6,6 +6,8 @@ import { PLATFORM_LABEL, type Flavor } from './platforms.ts';
 
 /** GitHub's comment limit, with headroom for the part header and footer. */
 const COMMENT_LIMIT = 65536 - 1000;
+/** At most this many lines, and characters, of approval lines to copy in the first comment. */
+const LISTED = { lines: 50, chars: 8000 };
 
 export type GhComment = {
   id: number;
@@ -128,11 +130,22 @@ export function parseApprovals(comments: GhComment[]): Approval[] {
   });
 }
 
-// Split the report into comment-sized parts; blocks are never cut in half.
-export function paginate(head: string, blocks: string[], footer: string, m: Markers, heading: string, limit = COMMENT_LIMIT): string[] {
+/** What a part of the report holds: its blocks, after the head (part 1) and before the footer (the last). */
+export type Content = { head: string; blocks: string[]; footer: string };
+
+/**
+ * Split the report into comment-sized parts; blocks are never cut in half. A block too long for any
+ * comment (a story with an enormous title) is left out with a note: GitHub would refuse the comment.
+ */
+export function paginate({ head, blocks, footer }: Content, opts: { m: Markers; heading: string; limit?: number }): string[] {
+  const limit = opts.limit ?? COMMENT_LIMIT;
   const parts: string[] = [];
   let cur = head;
-  for (const b of blocks) {
+  for (const block of blocks) {
+    const b =
+      block.length <= limit
+        ? block
+        : `> ⚠️ A story's section is too long for a GitHub comment (${block.length} characters) and is left out.\n\n`;
     if (cur.length + b.length > limit) {
       parts.push(cur);
       cur = '';
@@ -144,8 +157,26 @@ export function paginate(head: string, blocks: string[], footer: string, m: Mark
   return parts.map((p, idx) => {
     const n = idx + 1;
     const nav = n < parts.length ? `\n<sub>Continued in the next comment (part ${n + 1}/${parts.length}).</sub>\n` : '';
-    return n === 1 ? p + nav : `${m.partMarker(n)}\n${heading} · part ${n}/${parts.length}\n\n${p}${nav}`;
+    return n === 1 ? p + nav : `${opts.m.partMarker(n)}\n${opts.heading} · part ${n}/${parts.length}\n\n${p}${nav}`;
   });
+}
+
+/**
+ * The approval lines to copy, one per component, in a fence: as many as fit LISTED, then how many
+ * more there are (each story below has its own line).
+ */
+function approvalList(components: string[]): string {
+  const lines: string[] = [];
+  let chars = 0;
+  for (const c of components) {
+    const line = `approve changes ${oneLine(c)}`;
+    if (lines.length === LISTED.lines || chars + line.length > LISTED.chars) break;
+    lines.push(line);
+    chars += line.length + 1;
+  }
+  const more = components.length - lines.length;
+  const fence = lines.length ? '```\n' + lines.join('\n') + '\n```\n\n' : '';
+  return fence + (more ? `…and ${more} more component${more === 1 ? '' : 's'}: each story below has its approval line.\n\n` : '');
 }
 
 // What the report says goes into Markdown that GitHub renders, and the report can come from a run
@@ -265,7 +296,7 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
       const noun = needs.length > 1 ? 'changes need' : 'change needs';
       head += `> [!IMPORTANT]\n> ⛔ **${needs.length} visual ${noun} approval** before this PR can merge.\n\n`;
       head += `To approve, comment one line per item (\`approve changes <Component>\` covers all its variants):\n\n`;
-      head += '```\n' + comps.map((c) => `approve changes ${oneLine(c)}`).join('\n') + '\n```\n\n';
+      head += approvalList(comps);
     } else if (changed.length) {
       head += `✅ All ${changed.length} visual change${changed.length > 1 ? 's' : ''} approved.\n\n`;
     }
@@ -303,7 +334,7 @@ export function renderComment(report: Report, flavor: Flavor, opts: RenderOption
   }
   section(`### ♿ Accessibility <sub>(won't block)</sub>`, a11yBlocks(items, titleOf));
   const footer = `\n<sub>🤖 Storydiff · ${flavor.footer(platformNames)} · updates on every push. Approve with <code>approve changes &lt;Component&gt;</code>.</sub>`;
-  const bodies = paginate(head, blocks, footer, m, flavor.heading, opts.limit);
+  const bodies = paginate({ head, blocks, footer }, { m, heading: flavor.heading, limit: opts.limit });
 
   let description: string;
   if (!hasDiffs) description = 'No visual changes';

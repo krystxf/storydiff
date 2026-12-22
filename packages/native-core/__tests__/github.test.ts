@@ -184,4 +184,23 @@ describe('evaluate.ts against the API', () => {
     await evaluate(report);
     assert.equal(gh.statuses.at(-1)!.description, 'All 3 visual change(s) approved');
   });
+
+  it('reads every page of comments: the report and the approvals can be anywhere', async () => {
+    const report = reportOf([item({})]);
+    for (let i = 0; i < 150; i++) gh.comment('chatter', `comment ${i}`);
+    await evaluate(report);
+    for (let i = 0; i < 150; i++) gh.comment('chatter', `comment ${i}`);
+    gh.comment('maintainer', 'approve changes UI/Button');
+    await evaluate(report);
+    assert.equal(gh.bodiesBy().length, 1, 'found on page 2, updated');
+    assert.equal(gh.statuses.at(-1)!.state, 'success', 'the approval on page 4 counts');
+  });
+
+  it('stops rather than read only some of more than 10,000 comments', async () => {
+    for (let i = 0; i < 10_001; i++) gh.comment('chatter', 'x');
+    const res = await evaluate(reportOf([item({})]), {}, { ok: false });
+    assert.notEqual(res.code, 0);
+    assert.match(res.stderr, /#1 has more than 10000 comments: too many to read them all\./);
+    assert.equal(gh.statuses.length, 0);
+  });
 });

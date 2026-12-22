@@ -25,8 +25,12 @@ const LEGACY_PART_RE = /^<!-- visual-regression-bot part=(\d+) -->/;
 const reportPart = (body = ''): number =>
   body.startsWith(MARKER) || body.startsWith(LEGACY_MARKER) ? 1 : Number((body.match(PART_RE) ?? body.match(LEGACY_PART_RE))?.[1] ?? 0);
 const COMMENT_LIMIT = 65536 - 1000; // headroom for the part header and footer
+/** At most this many lines, and characters, of approval lines to copy in the first comment. */
+const LISTED = { lines: 50, chars: 8000 };
 const HEADING = '## 🖼️ Storydiff';
 const STATUS_CONTEXT = 'storydiff';
+/** Comments are read 100 to a page, up to this many pages. */
+const MAX_PAGES = 100;
 
 export type GhComment = {
   id: number;
@@ -128,11 +132,18 @@ export function parseApprovals(comments: GhComment[]): Approval[] {
   });
 }
 
-/** Split the report into comment-sized parts; blocks are never cut in half. */
+/**
+ * Split the report into comment-sized parts; blocks are never cut in half. A block too long for any
+ * comment (a story with an enormous title) is left out with a note: GitHub would refuse the comment.
+ */
 export function paginate({ head, blocks, footer }: { head: string; blocks: string[]; footer: string }, limit = COMMENT_LIMIT): string[] {
   const parts: string[] = [];
   let cur = head;
-  for (const b of blocks) {
+  for (const block of blocks) {
+    const b =
+      block.length <= limit
+        ? block
+        : `> ⚠️ A story's section is too long for a GitHub comment (${block.length} characters) and is left out.\n\n`;
     if (cur.length + b.length > limit) {
       parts.push(cur);
       cur = '';
@@ -146,6 +157,24 @@ export function paginate({ head, blocks, footer }: { head: string; blocks: strin
     const nav = n < parts.length ? `\n<sub>Continued in the next comment (part ${n + 1}/${parts.length}).</sub>\n` : '';
     return n === 1 ? p + nav : `${partMarker(n)}\n${HEADING} · part ${n}/${parts.length}\n\n${p}${nav}`;
   });
+}
+
+/**
+ * The approval lines to copy, one per component, in a fence: as many as fit LISTED, then how many
+ * more there are (each story below has its own line).
+ */
+function approvalList(components: string[]): string {
+  const lines: string[] = [];
+  let chars = 0;
+  for (const c of components) {
+    const line = `approve changes ${oneLine(c)}`;
+    if (lines.length === LISTED.lines || chars + line.length > LISTED.chars) break;
+    lines.push(line);
+    chars += line.length + 1;
+  }
+  const more = components.length - lines.length;
+  const fence = lines.length ? '```\n' + lines.join('\n') + '\n```\n\n' : '';
+  return fence + (more ? `…and ${more} more component${more === 1 ? '' : 's'}: each story below has its approval line.\n\n` : '');
 }
 
 // What the report says goes into Markdown that GitHub renders, and the report can come from a run
@@ -248,7 +277,7 @@ export function renderComment(report: Report, opts: RenderOptions): Rendered {
       const noun = needs.length > 1 ? 'changes need' : 'change needs';
       head += `> [!IMPORTANT]\n> ⛔ **${needs.length} visual ${noun} approval** before this PR can merge.\n\n`;
       head += `To approve, comment one line per item (\`approve changes <Component>\` covers all its variants):\n\n`;
-      head += '```\n' + comps.map((c) => `approve changes ${oneLine(c)}`).join('\n') + '\n```\n\n';
+      head += approvalList(comps);
     } else if (changed.length) {
       head += `✅ All ${changed.length} visual change${changed.length > 1 ? 's' : ''} approved.\n\n`;
     }
@@ -350,16 +379,18 @@ async function main(): Promise<void> {
     );
   }
 
+  /**
+   * Every comment of the pull request, page by page: the report's own comments and the approvals
+   * can be anywhere. Past MAX_PAGES pages (10,000 comments) it stops rather than miss some.
+   */
   async function fetchComments(): Promise<GhComment[]> {
-    let page = 1;
-    let all: GhComment[] = [];
-    for (;;) {
+    const all: GhComment[] = [];
+    for (let page = 1; ; page++) {
       const batch = await gh<GhComment[]>('GET', `${api}/repos/${repo}/issues/${pr}/comments?per_page=100&page=${page}`);
-      all = all.concat(batch);
-      if (batch.length < 100 || page >= 10) break;
-      page++;
+      all.push(...batch);
+      if (batch.length < 100) return all;
+      if (page === MAX_PAGES) throw new Error(`#${pr} has more than ${MAX_PAGES * 100} comments: too many to read them all.`);
     }
-    return all;
   }
 
   /**
