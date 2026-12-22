@@ -24,13 +24,20 @@ top="$(git rev-parse --show-toplevel)"
 repo=(git --literal-pathspecs -C "$top")
 
 # File lists are NUL-separated, one file each, next to this script.
-differ="$SCRIPTS/differ" # what differs between the two commits
 changes=(diff --name-only --no-renames --ignore-submodules -z) # a checkout leaves submodules alone
-"${repo[@]}" "${changes[@]}" "$ORIG" "$BASE_SHA" > "$differ"
 
 # with_files <list> <command…>: run the command with the files of the list as its last arguments.
 with_files() {
   [ ! -s "$1" ] || xargs -0 "${@:2}" < "$1"
+}
+
+# of_both <git command…>: what the command lists, but only files that differ between the two commits.
+# Few files have local changes, while thousands can differ, and git is slow with that many paths.
+of_both() {
+  local listed="$SCRIPTS/listed" differ="$SCRIPTS/differ"
+  "${repo[@]}" "$@" -- > "$listed"
+  with_files "$listed" "${repo[@]}" "${changes[@]}" "$ORIG" "$BASE_SHA" -- > "$differ"
+  with_files "$differ" "${repo[@]}" "$@" --
 }
 
 # warn_dropped <list> <why>
@@ -44,9 +51,9 @@ warn_dropped() {
 # other commit has is in the way in the same manner (unless it is ignored: git overwrites it).
 checkout() {
   local changed="$SCRIPTS/changed" added="$SCRIPTS/added" dropped="$SCRIPTS/dropped"
-  with_files "$differ" "${repo[@]}" "${changes[@]}" --diff-filter=a HEAD -- > "$changed"
-  with_files "$differ" "${repo[@]}" "${changes[@]}" --diff-filter=A HEAD -- > "$added"
-  with_files "$differ" "${repo[@]}" ls-files --others --exclude-standard -z -- >> "$added"
+  of_both "${changes[@]}" --diff-filter=a HEAD > "$changed"
+  of_both "${changes[@]}" --diff-filter=A HEAD > "$added"
+  of_both ls-files --others --exclude-standard -z >> "$added"
   cat "$changed" "$added" > "$dropped"
   if [ -s "$dropped" ]; then
     warn_dropped "$dropped" "Git cannot keep changes to files that differ between the pull request and its base."
@@ -67,7 +74,7 @@ checkout() {
 # git would write, because git can list a file as changed over its line endings alone.
 verify_checkout() {
   local left="$SCRIPTS/left" file wrong=""
-  with_files "$differ" "${repo[@]}" "${changes[@]}" "$1" -- > "$left"
+  of_both "${changes[@]}" "$1" > "$left"
   while IFS= read -r -d '' file; do
     "${repo[@]}" cat-file --filters "$1:$file" 2>/dev/null | cmp -s - "$top/$file" || wrong+=" $file"
   done < "$left"
