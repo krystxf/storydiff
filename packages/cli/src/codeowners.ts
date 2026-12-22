@@ -64,6 +64,8 @@ function patternOf(pattern: string): Pattern {
   const segments = pattern.split('/');
   // A slash at the start or in the middle ties the pattern to the root; otherwise it matches at any depth.
   if (segments[0] === '') segments.shift();
+  // `!` does not negate. Without a slash it is dropped, and the rest names files, not directories.
+  else if (segments.length === 1 && pattern.startsWith('!')) return [MANY, nameOf(pattern.slice(1))];
   else if (segments.length === 1 || (segments.length === 2 && segments[1] === '')) segments.unshift('**');
   const last = segments.pop() ?? '';
   // `**` stands for any number of directories, none included.
@@ -90,7 +92,7 @@ function ownersOf(words: string[]): Owners | undefined {
 /** The rule of a line; none for an empty line, a comment, and a line GitHub skips for its syntax. */
 function ruleOf(line: string): Rule[] {
   const [, pattern, rest = ''] = PATTERN.exec(line.replace(/^[ \t]+/, '')) ?? [];
-  if (!pattern || pattern === '/' || pattern.startsWith('!') || pattern.includes('***')) return [];
+  if (!pattern || pattern === '/' || pattern === '!' || pattern.includes('***')) return [];
   const owners = ownersOf(
     rest
       .replace(/#.*$/s, '')

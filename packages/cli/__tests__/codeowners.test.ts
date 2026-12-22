@@ -84,6 +84,12 @@ describe('patterns', () => {
     ['\\#a', ['#a'], ['a']],
     ['app/\\[id\\]/', ['app/[id]/page.tsx'], ['app/i/page.tsx']],
     ['a#b', ['a'], ['a#b']],
+    // No negation: without a slash the `!` is dropped and directories do not match, with one it is a character.
+    ['!a', ['a', 'x/a'], ['!a', 'a/b']],
+    ['!*.md', ['a.md', 'x/a.md'], ['a.md/b']],
+    ['!a/', ['!a/b', 'x/!a/b'], ['a/b']],
+    ['!a/b', ['!a/b'], ['a/b', 'x/!a/b']],
+    ['/!a', ['!a', '!a/b'], ['a']],
   ];
   for (const [pattern, owned, other] of table) {
     it(pattern, () => {
@@ -101,7 +107,7 @@ describe('patterns', () => {
 describe('lines GitHub skips', () => {
   const table: [line: string, path: string][] = [
     ['# a @me', 'a'],
-    ['!a @me', '!a'],
+    ['! @me', '!'],
     ['/[ab] @me', 'a'],
     ['app/[id]/ @me', 'app/[id]/a'],
     ['a*** @me', 'a'],
