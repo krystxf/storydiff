@@ -16,7 +16,9 @@ website (`apps/github-pages`).
 - `segmented.css`: the connected row of a toggle group's buttons and of `SegmentedNav`'s links. `react.css` brings it along.
 - `react.css`: what the React components need besides Tailwind: their classes for Tailwind to find
   (`@source`) and the rules that are not utilities. Import it after `tailwind.css`.
-- `react/`: the React components, imported from `@storydiff/ui/react`.
+- `react/`: the React components, imported from `@storydiff/ui/react`. Those only the website
+  renders are in `react/site/`, imported from `@storydiff/ui/react/site`: the report gets neither their code nor
+  their classes.
 
 Rules:
 
@@ -39,7 +41,7 @@ pnpm --filter @storydiff/storybook run build   # a static one, in apps/storybook
 ```
 
 The app is `apps/storybook`; the stories are here, next to what they show: `react/Button.tsx` has
-`react/Button.stories.tsx`, titled `UI/Button`. Add one with every component, with its variants and
+`react/Button.stories.tsx`, titled `UI/Button` (`Site/…` for those in `react/site/`). Add one with every component, with its variants and
 states. Keep a story the same on every run (no dates, no randomness), so that it can be compared by
 screenshot. The report and the website never get the stories: `react.css` leaves them out of
 `@source`, and `tsconfig.json` out of the type check, which `apps/storybook` does.

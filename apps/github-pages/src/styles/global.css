@@ -11,6 +11,8 @@
    component the site imports from @storydiff/ui/react: the build fails when one is missing
    (scripts/checkSources.ts). (All of the folder would add the dialogs' and menus' CSS, 6 KB.) */
 @source "../../../../packages/ui/react/{Button,Kbd,SegmentedNav,Shape,Wordmark}.tsx";
+@source "../../../../packages/ui/react/site/*.tsx";
+@source not "../../../../packages/ui/react/site/*.stories.tsx";
 
 @layer base {
   /* NOTE: a base rule, so that every heading takes the serif, those of the rendered READMEs too. */

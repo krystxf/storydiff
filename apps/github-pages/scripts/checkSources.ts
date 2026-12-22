@@ -8,7 +8,10 @@ import { listFiles } from './checkLinks.ts';
 
 const UI = path.resolve(import.meta.dirname, '..', '..', '..', 'packages', 'ui');
 /** What the site imports the components from, and the file that exports them. */
-const ENTRIES = new Map([['@storydiff/ui/react', path.join(UI, 'react', 'index.ts')]]);
+const ENTRIES = new Map([
+  ['@storydiff/ui/react', path.join(UI, 'react', 'index.ts')],
+  ['@storydiff/ui/react/site', path.join(UI, 'react', 'site', 'index.ts')],
+]);
 
 /** The names and the module of every `import { … } from '…'` and `export { … } from '…'`. */
 const listImports = (file: string): { names: string[]; from: string }[] =>
