@@ -311,7 +311,8 @@ stories stay approved.`
 When the review is over, the page turns into a plain "you can close this tab" screen. On macOS the
 terminal is brought back to the front (`--no-focus` or `STORYDIFF_NO_FOCUS=1` turns that off).
 Ctrl+C, SIGTERM or `--timeout <minutes>` while stories are undecided also exit 1, with the same
-sections. With nothing to review it prints `Nothing to review` and exits 0. It needs no terminal.
+sections; before the review is open, while the stories are built and captured, a signal ends the command
+with its own code and no result: 130 for Ctrl+C, 143 for SIGTERM, 129 for SIGHUP. With nothing to review it prints `Nothing to review` and exits 0. It needs no terminal.
 
 A story that could not be captured cannot be reviewed, so the review does not pass without it: the
 page names it above the story list, and even with every other story approved (or none changed) the
@@ -403,7 +404,8 @@ ended by a signal or timeout, or was submitted with stories not reviewed and non
 `errors` when nothing was left to decide but a story could not be captured (`errors` at the top level
 says why; the other results can have such stories too, in `review.stories.notCaptured`). Exit
 codes: **0** all approved (or nothing to review); **1** rejected, incomplete, errors, or `--fail-on-changes`
-with changes or `errors`; other failures (a broken build, no git repository) exit 1 with a message on stderr and
+with changes or `errors`; **130**, **143** or **129** stopped by Ctrl+C, SIGTERM or SIGHUP before the review was open,
+with no JSON; other failures (a broken build, no git repository) exit 1 with a message on stderr and
 no JSON.
 
 On exit 1, read `review.stories.rejected`, fix those stories and run again: approved stories stay

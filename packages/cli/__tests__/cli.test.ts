@@ -169,6 +169,12 @@ describe('storydiff CLI', () => {
     assert.match(ok(cli('--help')).stdout, /Usage: storydiff \[branch\] \[options\]/);
   });
 
+  it('says in --help when a review exits with what', () => {
+    const help = ok(cli('--help')).stdout.replace(/\s+/g, ' ');
+    assert.match(help, /exit 1 when any is rejected \(the reasons are printed\), not reviewed or could not be captured/);
+    assert.match(help, /before the review is open exits with its own code \(Ctrl\+C 130, SIGTERM 143, SIGHUP 129\)/);
+  });
+
   it('accepts every option that --help lists', () => {
     const help = ok(cli('--help')).stdout;
     const options = [...help.matchAll(/^ {2}--([a-z][a-z0-9-]*)( <[^>]+>)?/gm)].flatMap(([, name, value]) =>

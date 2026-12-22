@@ -68,7 +68,7 @@ For React Native stories (`platform` is `react-native`), `a11y` has the same sha
 - The build fails: show the build error, fix it, rerun. If only the base build fails, its dependencies differ or a workspace package must be built first: rerun with `--base-install "<command that installs and builds>"`.
 - No browser can open: rerun with `--no-open` and give the user the URL.
 - React Native: the error names the fix (not macOS, Xcode missing, the simulator named with `--device` does not exist and which ones do, no `.rnstorybook` folder, Expo Go could not be downloaded). Do not install simulators or runtimes yourself: tell the user. If the capture itself failed, read the Metro log whose path the error gives.
-- The command was interrupted (Ctrl+C or timeout; exit 1, `review.result` is `incomplete`, or there is no JSON at all): nothing new was approved. Tell the user and rerun when they are ready; raise `--timeout` if the review simply took longer.
+- The command was interrupted (Ctrl+C or timeout; exit 1 and `review.result` is `incomplete`, or, before the review was open, exit 130, 143 or 129 and no JSON at all): nothing new was approved. Tell the user and rerun when they are ready; raise `--timeout` if the review simply took longer.
 
 ## Example
 
