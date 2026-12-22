@@ -54,7 +54,7 @@ try {
   process.exit(1);
 }
 ensureDir(outDir);
-const keepsUnchanged = process.env.STORYDIFF_UNCHANGED_SCREENSHOTS === '1';
+const shouldKeepUnchanged = process.env.STORYDIFF_UNCHANGED_SCREENSHOTS === '1';
 
 const baseAll = readJson<ManifestEntry[]>(path.join(baseDir, 'manifest.json'));
 const headAll = readJson<ManifestEntry[]>(path.join(headDir, 'manifest.json'));
@@ -179,7 +179,7 @@ for (const k of keys) {
     // story with accessibility issues, to outline them on.
     const snapshots = snapshotsOf(slug, undefined, h);
     let images: { images?: { after: string } } = {};
-    if (!snapshots.snapshots && (keepsUnchanged || h!.a11y?.violations.length)) {
+    if (!snapshots.snapshots && (shouldKeepUnchanged || h!.a11y?.violations.length)) {
       images = { images: { after: `${slug}.after.png` } };
       fs.copyFileSync(path.join(headDir, h!.file!), path.join(outDir, images.images!.after));
     }
