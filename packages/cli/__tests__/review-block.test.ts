@@ -112,6 +112,7 @@ describe('read', () => {
     ['a quoted reply', text.replaceAll(/^/gm, '> ')],
     ['an example in a longer fence', `\`\`\`\`markdown\n${text}\n\`\`\`\``],
     ['an example in a tilde fence', `~~~md\n${text}\n~~~`],
+    ['an example after a shorter fence inside a longer one', '````md\n```\n```\nstorydiff-review: 1\n````'],
     ['the words in a sentence', 'The line `storydiff-review: 1` starts a block'],
   ];
   for (const [what, body] of none) it(`finds no block in ${what}`, () => assert.deepEqual(read(body), { kind: 'none' }));

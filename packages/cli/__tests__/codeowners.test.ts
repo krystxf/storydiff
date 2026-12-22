@@ -96,7 +96,7 @@ describe('patterns', () => {
 describe('lines GitHub skips', () => {
   const table: [line: string, path: string][] = [
     ['# a @me', 'a'],
-    ['!a @me', 'a'],
+    ['!a @me', '!a'],
     ['/[ab] @me', 'a'],
     ['app/[id]/ @me', 'app/[id]/a'],
     ['a*** @me', 'a'],
