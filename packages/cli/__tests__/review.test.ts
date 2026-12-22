@@ -416,4 +416,22 @@ describe('storydiff --review', () => {
     assert.equal((cli.out().match(/^ {2}✓ /gm) ?? []).length, 5, 'lists the approvals on stdout, each story once');
     assert.deepEqual(JSON.parse(fs.readFileSync(approvalsFile(), 'utf8')).lastRejected, []);
   });
+
+  it("shows the keys of the reviewer's own platform in the reject dialog", async () => {
+    ok(sync('--clear-approvals'));
+    const cli = await start('--review');
+    for (const [platform, keys] of [
+      ['Win32', 'Ctrl↵'],
+      ['MacIntel', '⌘↵'],
+    ]) {
+      const tab = await browser.newPage();
+      await tab.addInitScript((name) => Object.defineProperty(navigator, 'platform', { get: () => name }), platform);
+      await tab.goto(cli.url);
+      await tab.keyboard.press('r');
+      assert.equal(await tab.locator('#reject-submit kbd').innerText(), keys, platform);
+      await tab.close();
+    }
+    cli.child.kill('SIGTERM');
+    assert.equal(await cli.exited, 1);
+  });
 });

@@ -3,6 +3,7 @@
 import { useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Dialog } from '../../../components/ui/Dialog.tsx';
 import { capitalize, formatThemeList, formatTitle } from '../../../lib/format.ts';
+import { IS_MAC } from '../../../lib/keyEvents.ts';
 import { getToReview, type Item } from '../../../lib/model.ts';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { closeReject, getModel, getRejecting, isRejected, submitReject, withdrawReject, type ViewerState } from '../../../stores/viewer.ts';
@@ -77,7 +78,7 @@ const RejectForm = ({ item, reason }: FormProps) => {
           </button>
         </Dialog.Close>
         <button type="submit" className="text-button reject-submit" id="reject-submit">
-          Reject <kbd>⌘↵</kbd>
+          Reject <kbd>{IS_MAC ? '⌘↵' : 'Ctrl↵'}</kbd>
         </button>
       </div>
     </form>
