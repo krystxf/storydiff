@@ -171,6 +171,31 @@ describe('the simulator', () => {
     assert.throws(() => pick(list, undefined, '18'), /No iPhone simulator runs iOS 18\./);
   });
 
+  it('takes the booted one of two same-named simulators on a runtime', () => {
+    const twins = (state: [string, string]) =>
+      withDevices(IOS_27, [
+        { name: 'iPhone 17', udid: '00000000-0000-4000-8000-0000000000a1', state: state[0] },
+        { name: 'iPhone 17', udid: '00000000-0000-4000-8000-0000000000a2', state: state[1] },
+      ]);
+    assert.equal(pick(twins(['Shutdown', 'Booted']), 'iPhone 17').device.udid, '00000000-0000-4000-8000-0000000000a2');
+    assert.equal(pick(twins(['Shutdown', 'Shutdown']), 'iPhone 17').device.udid, '00000000-0000-4000-8000-0000000000a1');
+    // A newer runtime still wins over a booted one on an older runtime.
+    const older = withDevices(IOS_26, [{ name: 'iPhone 17', udid: '00000000-0000-4000-8000-0000000000b1', state: 'Booted' }], false);
+    older.devices[IOS_27] = twins(['Shutdown', 'Shutdown']).devices[IOS_27];
+    assert.equal(pick(older, 'iPhone 17').device.udid, '00000000-0000-4000-8000-0000000000a1');
+  });
+
+  it('says that the default device is on another runtime, rather than not installed, with --os', () => {
+    const list = withDevices(IOS_27, [{ name: DEFAULT_DEVICE }]);
+    const r = pick(list, undefined, '26.5');
+    assert.equal(r.device.os, 'iOS 26.5');
+    assert.equal(
+      r.warning,
+      `iPhone 18 Pro Max is not installed with iOS 26.5 (it has iOS 27.2): using ${r.device.name} (iOS 26.5). ` +
+        'Choose one with --device "<name>", or drop --os to use iPhone 18 Pro Max.',
+    );
+  });
+
   it('knows a booted one, which is then left running', () => {
     const list = withDevices(IOS_27, [{ name: DEFAULT_DEVICE, state: 'Booted' }]);
     assert.equal(pick(list).device.booted, true);

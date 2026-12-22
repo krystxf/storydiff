@@ -44,7 +44,7 @@ const model = (d: Simulator): number => Number(/iPhone[- ](\d+)/.exec(`${d.devic
  * A device that was asked for (by name or UDID, with `os` to choose among runtimes) must exist: the
  * error lists the iPhones there are. Without one, it is the iPhone 18 Pro Max; when that is not
  * installed, the newest Pro Max, else the newest iPhone, with a warning that names it. Of several
- * simulators with the same name, the one on the newest runtime is used.
+ * simulators with the same name, the one on the newest runtime is used, and of two there the booted one.
  */
 export function resolveDevice(list: SimctlDevices, sims: SimulatorsModule, wanted?: string, os?: string): ResolvedDevice {
   const all = sims.iosSimulators(list.devices); // newest runtime first
@@ -78,8 +78,12 @@ export function resolveDevice(list: SimctlDevices, sims: SimulatorsModule, wante
     return { device: describe(found) };
   }
 
-  const named = (n: string): Simulator | undefined =>
-    iphones.find((d) => d.name === n && onOs(d)) ?? iphones.find((d) => d.name.toLowerCase() === n.toLowerCase() && onOs(d));
+  /** The device of that name (exact, else ignoring case) on the newest runtime; of two there, the booted one. */
+  const named = (n: string): Simulator | undefined => {
+    const exact = iphones.filter((d) => d.name === n && onOs(d));
+    const found = exact.length ? exact : iphones.filter((d) => d.name.toLowerCase() === n.toLowerCase() && onOs(d));
+    return found.find((d) => d.runtime === found[0].runtime && d.state === 'Booted') ?? found[0];
+  };
 
   if (name) {
     const found = named(name);
@@ -104,11 +108,14 @@ export function resolveDevice(list: SimctlDevices, sims: SimulatorsModule, wante
   const newest = (ds: Simulator[]): Simulator | undefined => [...ds].sort((a, b) => model(b) - model(a))[0];
   const picked = newest(candidates.filter(isProMax)) ?? newest(candidates)!;
   const device = describe(picked);
+  const defaultElsewhere = iphones.filter((d) => d.name === DEFAULT_DEVICE).map((d) => sims.runtimeName(d.runtime));
   return {
     device,
-    warning:
-      `${DEFAULT_DEVICE} is not installed: using ${device.name} (${device.os}). ` +
-      `Choose one with --device "<name>", or create the default: ${createCommand(DEFAULT_DEVICE)}`,
+    warning: defaultElsewhere.length
+      ? `${DEFAULT_DEVICE} is not installed with iOS ${osVersion} (it has ${defaultElsewhere.join(', ')}): using ${device.name} (${device.os}). ` +
+        `Choose one with --device "<name>", or drop --os to use ${DEFAULT_DEVICE}.`
+      : `${DEFAULT_DEVICE} is not installed: using ${device.name} (${device.os}). ` +
+        `Choose one with --device "<name>", or create the default: ${createCommand(DEFAULT_DEVICE)}`,
   };
 }
 
