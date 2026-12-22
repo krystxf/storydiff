@@ -178,7 +178,7 @@ The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on
 | `--no-a11y`                   |                       | Skip the accessibility checks: axe-core on the web, the `storydiffA11y` decorator's checks for React Native. See [Accessibility](#accessibility).                                            |
 | `--no-cache`                  |                       | Rebuild the base screenshots even if that commit was captured before.                                                                                                                        |
 | `--no-open`                   |                       | Do not open the report in the browser.                                                                                                                                                       |
-| `--fail-on-changes`           |                       | Exit with code 1 when stories changed.                                                                                                                                                       |
+| `--fail-on-changes`           |                       | Exit with code 1 when stories changed or could not be captured. Added and removed stories do not count.                                                                                      |
 | `--review`                    |                       | Wait until every change is approved or rejected in the report; exit 0 if all are approved, 1 otherwise. See [Review before you open a pull request](#review-before-you-open-a-pull-request). |
 | `--port <n>`                  | a free port           | Port of the `--review` server (127.0.0.1 only).                                                                                                                                              |
 | `--timeout <minutes>`         | none                  | With `--review`: exit 1 when this long has passed.                                                                                                                                           |
@@ -241,7 +241,12 @@ How a run goes:
    match, in each appearance (`--themes`, `light` and `dark` only).
 3. The same happens for the base commit in a temporary git worktree, with your `node_modules`
    symlinked in (`--base-install` when the base needs other dependencies). The base screenshots
-   are cached per commit, themes, device and iOS version.
+   are cached per commit, themes, device and iOS version, and used again only while these are the
+   same: `--no-a11y`, `--config-path`, `--start-command`, `--ignore-story-names`,
+   `--base-install`, the screenshot mask (`STORYDIFF_SCREENSHOT_MASK`), the app's folder in the
+   repository, its Expo SDK and the version of storydiff. Nothing else is noticed, such as another
+   dependency in your `node_modules` or an `EXPO_PUBLIC_*` variable: take the base again with
+   `--no-cache` after such a change.
 4. Metro and Expo Go are stopped, the status bar and the appearance are put back, and a simulator
    that storydiff booted is shut down. One that was running already keeps running.
 
@@ -328,8 +333,11 @@ terminal is brought back to the front (`--no-focus` or `STORYDIFF_NO_FOCUS=1` tu
 Ctrl+C, SIGTERM or `--timeout <minutes>` while stories are undecided also exit 1, with the same
 sections. With nothing to review it prints `Nothing to review` and exits 0. It needs no terminal.
 
-Approvals are saved in `<temp folder>/storydiff/<id of the repository>/approvals.json` (the path is
-printed), one entry per theme of a story. An approval covers exactly the pixels that were approved:
+Approvals are saved in `<state folder>/<id of the repository>/approvals.json` (the path is printed),
+one entry per theme of a story. The state folder is one only you can open:
+`~/Library/Application Support/storydiff` on macOS, `$XDG_STATE_HOME/storydiff` or
+`~/.local/state/storydiff` on Linux, `%LOCALAPPDATA%\storydiff` on Windows, or the one that
+`STORYDIFF_STATE_DIR` names. An approval covers exactly the pixels that were approved:
 run again with the same result and it passes without opening the browser (`All N stories were
 already approved`); a story that looks different again in any of its themes needs a new decision,
 and its row says which theme changed since you approved it. Rejections are not carried over, but the
@@ -475,6 +483,13 @@ approve changes UI/Button › Default
 - **The report must come from the same workflow file:** an approval comment is checked against the
   report that a `pull_request` run of that file made for the pull request's latest commit. Keep both
   triggers in one file. When there is no such report, run the workflow again.
+- **When the check itself fails:** run the workflow again for this commit.
+  - The `storydiff` status becomes `error` with the reason, also when it was green before, if the
+    report cannot be read (for example because another version of the action made it) or GitHub's API
+    fails while the comments are read or written.
+  - The status stays as it was, also a green one, if an approval comment's run cannot read the pull
+    request or fetch and unpack the saved report, if the saved report has expired (that run passes),
+    or if GitHub does not accept the new status.
 - **What the workflow's `concurrency` group cannot prevent:** GitHub keeps one waiting run per group,
   and a new one replaces it. None of these cases approves a change by itself:
   - An approval comment of an owner, member or collaborator, written just after a push while the run
@@ -489,7 +504,10 @@ approve changes UI/Button › Default
   screenshots show what its author chose to show. The comment warns about it: read the code before
   you approve, and do not rely on the `storydiff` status alone.
 
-Added and removed stories never block.
+Added and removed stories never block. A story that cannot be captured, on the PR or on its base,
+fails the job. That blocks too, and no approval covers it: fix the cause or re-run the job.
+A pull request cannot fix a story that always fails on its base: fix it on the base branch first, or
+skip it by adding its name to `ignore-story-names`.
 
 ## Accessibility
 
@@ -668,14 +686,17 @@ pnpm storybook      # the shared components (packages/ui/react) in a Storybook, 
 oxfmt formats the repository and sorts the imports, with the options in
 [`.oxfmtrc.json`](.oxfmtrc.json): `pnpm format` writes, `pnpm format:check` reports.
 oxlint checks it (`pnpm lint`, and `pnpm lint:fix`), with the rules in
-[`.oxlintrc.json`](.oxlintrc.json): every finding fails the CI. The
-pre-commit hook runs both on the staged files. The commits that only formatted are listed in
-`.git-blame-ignore-revs`; run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once so that
+[`.oxlintrc.json`](.oxlintrc.json): every finding fails the CI. ESLint runs after it, in the same
+commands, for what oxlint has no rule for ([`eslint.config.mjs`](eslint.config.mjs)): the names of
+booleans (`isOpen`, `hasChanges`, `shouldRetry`, which needs type information), of types, of the React
+code's files and of the viewer's folders. The pre-commit hook runs them all on the staged files. The
+commits that only formatted are listed in `.git-blame-ignore-revs`; run
+`git config blame.ignoreRevsFile .git-blame-ignore-revs` once so that
 `git blame` skips them (GitHub does by itself).
 
 The TypeScript compiler options the packages share are in
 [`packages/typescript-config`](packages/typescript-config): each `tsconfig.json` extends one of its
-files and keeps only what is its own. The website extends Astro's preset instead.
+files and keeps only what is its own. The website extends Astro's preset too.
 
 The report viewer is a React app in [`packages/viewer`](packages/viewer). Vite builds it into one
 script and one stylesheet in [`packages/cli/viewer-dist/`](packages/cli/viewer-dist), and
@@ -685,6 +706,15 @@ built viewer is not in git: `pnpm test`, `pnpm check` and the site's build make 
 package is published with a fresh build of it. The web action runs the CLI from source, so it builds
 the viewer on the runner. See [`packages/viewer/README.md`](packages/viewer/README.md) for the dev
 loop, also on a review.
+
+To release `storydiff-cli`, merge the pull request titled `chore(main): release storydiff-cli 0.x.y`.
+[release-please](https://github.com/googleapis/release-please) keeps it up to date with the version
+and the changelog, from the `feat`, `fix`, `perf` and breaking commits on `main`; merging it publishes to npm
+and tags the commit `storydiff-cli-v0.x.y`. Before merging, press "Approve workflows to run" on it so
+that its checks run. Leave its branch to release-please: no "Update branch" and no edits by hand, which the
+next push to `main` overwrites. The GitHub Actions are not part of it: their `v2` tags and releases are made by hand.
+If publishing fails after the merge, the tag and the GitHub release exist but npm lacks the version: run
+the `Publish to npm` workflow by hand on `main`.
 
 The tests in [`packages/cli/__tests__/`](packages/cli/__tests__) build a small fixture Storybook of
 solid-color components, so the expected screenshots and pixel counts are exact on every OS.

@@ -10,7 +10,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { Tip } from '../../../components/Tip.tsx';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { formatIssuesText } from '../../../lib/format.ts';
-import { getIssueCount, type Item } from '../../../lib/model.ts';
+import { countElements, getIssueCount, type Item } from '../../../lib/model.ts';
 import { getCurrent, getModel, isLive, setA11yOpen, type ViewerState } from '../../../stores/viewer.ts';
 import { useOutlines } from '../hooks/useOutlines.ts';
 import { A11yRule } from './A11yRule.tsx';
@@ -21,7 +21,6 @@ const getImpactRank = (rule: Rule): number => {
   return rank < 0 ? IMPACTS.length : rank;
 };
 const sortByImpact = (rules: readonly Rule[]): Rule[] => [...rules].sort((a, b) => getImpactRank(a) - getImpactRank(b));
-const countNodes = (rules: readonly Rule[]): number => rules.reduce((sum, rule) => sum + rule.nodes.length, 0);
 
 /** Who checked: axe on the web, storydiff's own checks for React Native stories. */
 const getChecker = () =>
@@ -74,7 +73,7 @@ const A11yBody = ({ item, isLive: isLiveOn }: BodyProps) => {
         : null}
       {results?.incomplete.length ? (
         <details className="a11y-review">
-          <summary>{`Needs review (${countNodes(results.incomplete)})`}</summary>
+          <summary>{`Needs review (${countElements(results.incomplete)})`}</summary>
           <p className="a11y-note">{checker.undecided}</p>
           {results.incomplete.map((rule) => (
             <A11yRule key={rule.id} rule={rule} isNew={false} />

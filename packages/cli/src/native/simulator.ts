@@ -130,6 +130,12 @@ export type CaptureSettings = {
   ignoreStoryNames: string;
   /** The screenshot mask (`simctl io screenshot --mask`). */
   mask: string;
+  /** --base-install: the base ran with dependencies of its own. */
+  baseInstall: string;
+  /** The Expo SDK in the app's node_modules: the base runs in its Expo Go, and with those node_modules without --base-install. */
+  expoSdk: number;
+  /** The app's folder in the repository (two apps can share one --out). */
+  folder: string;
 };
 
 /** storydiff's own version: a base captured by another one may hold other results. */
@@ -150,7 +156,7 @@ function storydiffVersion(): string {
 export function nativeCacheName(
   shortSha: string,
   themes: string,
-  device: Pick<Device, 'name' | 'os'> & { settings?: Partial<CaptureSettings> },
+  device: Pick<Device, 'name' | 'os'> & { settings: CaptureSettings },
 ): string {
   const slug = (s: string): string => s.replace(/[^a-zA-Z0-9._-]+/g, '-');
   const settings = Object.entries({ ...device.settings, storydiff: storydiffVersion() }).sort(([a], [b]) => a.localeCompare(b));
@@ -166,7 +172,7 @@ const simctl = (...args: string[]): string =>
 /** Why simulators cannot be used on this machine, with what to do about it; null when they can. */
 export function simulatorProblem(platform: NodeJS.Platform = process.platform): string | null {
   if (platform !== 'darwin') {
-    return 'React Native stories are captured on an iOS simulator, which needs macOS with Xcode. Run storydiff on a Mac, or use the React Native GitHub Action (krystxf/storydiff/react-native).';
+    return 'React Native stories are captured on an iOS simulator, which needs macOS with Xcode. Run storydiff on a Mac, or use the React Native GitHub Action: https://krystxf.github.io/storydiff/docs/react-native/';
   }
   try {
     simctl('help');
@@ -310,18 +316,18 @@ export function devicePreparer(deps: DeviceDeps = {}) {
   return function prepare(device: Device, sims: Pick<SimulatorsModule, 'STATUS_BAR_OVERRIDE'>, log: (message: string) => void): Prepared {
     const unlock = lockDevice(device, deps);
     /** This run booted it, so it shuts it down: never one that was running already. */
-    let bootedHere = false;
+    let wasBootedHere = false;
     try {
       if (!device.booted) {
         log(`Booting ${device.name} (${device.os})`);
         try {
           run('boot', device.udid);
-          bootedHere = true;
+          wasBootedHere = true;
         } catch (e) {
           // Booted meanwhile by someone else: theirs. Any other failure (Ctrl+C among them) may have
           // left a boot under way, which is ours to stop.
           if (!/current state: Booted/.test(String((e as { stderr?: string }).stderr))) {
-            bootedHere = true;
+            wasBootedHere = true;
             throw e;
           }
         }
@@ -330,21 +336,21 @@ export function devicePreparer(deps: DeviceDeps = {}) {
       run('status_bar', device.udid, 'override', ...sims.STATUS_BAR_OVERRIDE);
     } catch (e) {
       // Nothing is returned to restore: a simulator this run booted must not stay booted, headless.
-      if (bootedHere) shutDown(run, device.udid);
+      if (wasBootedHere) shutDown(run, device.udid);
       unlock();
       throw e;
     }
-    let restored = false;
+    let isRestored = false;
     return {
       restore() {
-        if (restored) return;
-        restored = true;
+        if (isRestored) return;
+        isRestored = true;
         try {
           run('status_bar', device.udid, 'clear');
         } catch {
           // the simulator is gone already
         }
-        if (bootedHere) shutDown(run, device.udid);
+        if (wasBootedHere) shutDown(run, device.udid);
         unlock();
       },
     };

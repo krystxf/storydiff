@@ -106,12 +106,12 @@ describe('the simulator, prepared and put back', () => {
     const dir = fs.mkdtempSync(path.join(lockDir, 'race-'));
     fs.writeFileSync(path.join(dir, `storydiff-simulator-${UDID}.111.lock`), '{}'); // its run is gone
     const held: number[] = [];
-    let raced = false;
+    let didRace = false;
     const take = (pid: number): void => {
       const isRunning = (p: number): boolean => {
         // While 222 looks at the stale lock, 333 finds it too and tries to take the simulator.
-        if (p === 111 && !raced) {
-          raced = true;
+        if (p === 111 && !didRace) {
+          didRace = true;
           assert.throws(() => take(333), /in use by another storydiff run \(pid 222/);
         }
         return p !== 111;
@@ -120,7 +120,7 @@ describe('the simulator, prepared and put back', () => {
       held.push(pid);
     };
     take(222);
-    assert.ok(raced);
+    assert.ok(didRace);
     assert.deepEqual(held, [222]);
     assert.deepEqual(fs.readdirSync(dir), [`storydiff-simulator-${UDID}.222.lock`]);
   });

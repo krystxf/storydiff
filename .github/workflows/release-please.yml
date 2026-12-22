@@ -1,0 +1,29 @@
+name: Release PR
+
+# Keeps a pull request open that releases storydiff-cli: it bumps the version in
+# packages/cli/package.json and writes packages/cli/CHANGELOG.md from the commits on main. A person
+# merges it: publish.yml then publishes to npm, and this workflow tags the commit
+# storydiff-cli-v0.x.y and makes its GitHub release. The actions' v2 tags are not touched.
+#
+# Needs Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests".
+# GitHub holds the checks of a pull request made with GITHUB_TOKEN until someone with write access
+# presses "Approve workflows to run" on it, again after each update.
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the release branch, the tag and the GitHub release
+      issues: write # GitHub refuses to create the autorelease labels without it, and an unlabelled release is never tagged
+      pull-requests: write # the pull request, its labels and comments
+    steps:
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
