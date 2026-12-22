@@ -87,12 +87,12 @@ jobs:
       pull-requests: write # upsert the sticky comment
       statuses: write      # set the blocking commit status
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0              # needed to build the base commit
           persist-credentials: false  # nothing pushes: keep the token out of .git/config
       - uses: pnpm/action-setup@v4 # your toolchain (or setup-node alone for npm/yarn)
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24         # >= 24 (or >= 22.18) for native TS type stripping
           cache: pnpm
