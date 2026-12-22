@@ -619,13 +619,6 @@
     color: var(--on-surface-variant);
     line-height: 1.45;
   }
-  .reject-button[aria-pressed="true"] {
-    background: var(--danger-container);
-    color: var(--on-danger-container);
-  }
-  .reject-button[aria-pressed="true"]:hover {
-    background: color-mix(in oklch, var(--danger-container) 86%, var(--on-danger-container));
-  }
   .reject-dialog form {
     display: flex;
     flex-direction: column;
@@ -982,6 +975,14 @@
   }
   .viewed-button[aria-pressed="true"]:hover {
     background: color-mix(in oklch, var(--primary) 88%, var(--on-primary));
+  }
+  /* After the rules of the button it is a kind of. */
+  .reject-button[aria-pressed="true"] {
+    background: var(--danger-container);
+    color: var(--on-danger-container);
+  }
+  .reject-button[aria-pressed="true"]:hover {
+    background: color-mix(in oklch, var(--danger-container) 86%, var(--on-danger-container));
   }
   .viewed-button[aria-pressed="true"] svg {
     opacity: 1;

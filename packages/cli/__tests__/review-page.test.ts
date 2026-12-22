@@ -174,6 +174,27 @@ describe('the page of storydiff --review', () => {
     assert.equal(await hint(), 'Every story is decided. Press Submit review to send your decisions.');
   });
 
+  it('shows the Reject button of a rejected story in the danger colour, in both color schemes', async () => {
+    await page.keyboard.press('r');
+    await page.keyboard.press('Control+Enter');
+    await progress('1 of 5 decided: 0 approved, 1 rejected');
+    await openAt(cli.url, 'button--primary__dark');
+    await page.mouse.move(0, 0);
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      await page.waitForTimeout(400); // the color fades
+      const [button, danger] = await page.locator('#reject-story').evaluate((el) => {
+        const probe = document.body.appendChild(document.createElement('i'));
+        probe.style.background = 'var(--danger-container)';
+        const colors = [getComputedStyle(el).backgroundColor, getComputedStyle(probe).backgroundColor];
+        probe.remove();
+        return colors;
+      });
+      assert.equal(button, danger, colorScheme);
+    }
+    await page.emulateMedia({ colorScheme: null });
+  });
+
   it('keeps a reason typed in the reject dialog until the story is decided', async () => {
     const reason = page.locator('#reject-reason');
     await page.keyboard.press('r');
