@@ -1,7 +1,9 @@
 // The stage's touch gestures, driven with pointer events on a stand-in for the stage: which touches
 // make a double tap (that zooms) and which do not (pans, pinches, three fingers).
+
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it, mock } from 'node:test';
+
 import { listenToGestures } from '../src/features/stage/utils/gestures.ts';
 import { viewport } from '../src/stores/viewport.ts';
 

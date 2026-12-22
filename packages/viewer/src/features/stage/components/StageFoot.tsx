@@ -1,6 +1,9 @@
 // Under the stage: the overlay's opacity, the button to hold for the old version, and (in a report for
 // a pull request) the comment that approves the change.
+
+import { Button } from '@storydiff/ui/react';
 import type { ChangeEvent, CSSProperties, KeyboardEvent } from 'react';
+
 import { Tip } from '../../../components/Tip.tsx';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import {
@@ -64,9 +67,8 @@ export const StageFoot = () => {
         <output id="opacity-value" htmlFor="opacity">{`${foot.opacity}%`}</output>
       </label>
       <Tip tip="Hold to see the old version" shortcut="before">
-        <button
-          type="button"
-          className={foot.isShowingBefore ? 'text-button held' : 'text-button'}
+        <Button
+          className={foot.isShowingBefore ? 'held' : undefined}
           id="blink"
           hidden={!foot.hasBlink}
           onPointerDown={showBefore}
@@ -78,14 +80,14 @@ export const StageFoot = () => {
           onKeyUp={hideBefore}
         >
           Hold to see before
-        </button>
+        </Button>
       </Tip>
       <div className="approve" id="approve" hidden={!foot.hasApprove}>
         <span>To approve, comment on the pull request:</span>
         <code id="approve-text">{foot.item ? formatApproval(foot.item) : ''}</code>
-        <button type="button" className="text-button" id="copy" onClick={handleCopy}>
+        <Button id="copy" onClick={handleCopy}>
           {foot.isCopied ? 'Copied' : 'Copy'}
-        </button>
+        </Button>
       </div>
     </footer>
   );

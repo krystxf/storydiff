@@ -1,4 +1,5 @@
 // Words and numbers as the viewer writes them.
+
 import { getFolders, getIssueCount, getNewIssueCount, type Item } from './model.ts';
 
 export const formatNumber = (n: number): string => n.toLocaleString('en-US');

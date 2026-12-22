@@ -5,12 +5,15 @@
 //
 //   pnpm --filter storydiff-cli test
 //   (needs Chromium: cd packages/cli && pnpm exec playwright install chromium)
+
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
+
 import { chromium, type Browser, type Page } from 'playwright';
 import { PNG } from 'pngjs';
+
 import type { ManifestEntry, Report } from '../src/lib.ts';
 import { RULES, type NativeA11yNode, type NativeA11yResults } from '../src/native-a11y/check.ts';
 import { ok, script, tempDir } from './helpers.ts';

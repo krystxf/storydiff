@@ -1,6 +1,7 @@
 // The report's stories as the viewer reads them: which ones are browsable, how captures group into
 // stories (one per theme each), and how stories file into Storybook's folder tree. Pure functions
 // of the report data, with no DOM, so that Node can test them.
+
 import type { DiffStatus, ReportData, ReportDataItem, ReportMeta } from '@storydiff/report-data';
 
 export type { DiffStatus, ReportData, SnapshotRef } from '@storydiff/report-data';

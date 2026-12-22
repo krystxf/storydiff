@@ -21,7 +21,8 @@
         "$TURBO_ROOT$/packages/cli/src/report-data.ts",
         "$TURBO_ROOT$/packages/cli/src/lib.ts",
         "$TURBO_ROOT$/packages/cli/src/review.ts",
-        "$TURBO_ROOT$/packages/ui/**"
+        "$TURBO_ROOT$/packages/ui/**",
+        "!$TURBO_ROOT$/packages/ui/{.turbo,node_modules}/**"
       ]
     },
     "@storydiff/viewer#test": {
@@ -35,9 +36,10 @@
         "tsconfig.json",
         "package.json",
         "$TURBO_ROOT$/packages/typescript-config/*.json",
-        "$TURBO_ROOT$/packages/ui/**"
+        "$TURBO_ROOT$/packages/ui/**",
+        "!$TURBO_ROOT$/packages/ui/{.turbo,node_modules}/**"
       ],
-      "outputs": ["$TURBO_ROOT$/packages/cli/viewer/**"]
+      "outputs": ["$TURBO_ROOT$/packages/cli/viewer-dist/**"]
     },
     "storydiff-cli#typecheck": {
       "inputs": [
@@ -53,7 +55,6 @@
       "dependsOn": ["build"],
       "inputs": [
         "src/**",
-        "viewer/**",
         "__tests__/*.ts",
         "__tests__/fixture/**",
         "tsconfig*.json",
@@ -69,7 +70,6 @@
       "dependsOn": ["@storydiff/viewer#build"],
       "inputs": [
         "src/**",
-        "viewer/**",
         "tsconfig*.json",
         "package.json",
         "$TURBO_ROOT$/packages/typescript-config/*.json",
@@ -80,17 +80,25 @@
     },
     "@storydiff/github-pages#build": {
       "dependsOn": ["demo"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/README.md", "$TURBO_ROOT$/actions/*/README.md", "$TURBO_ROOT$/packages/ui/**"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/README.md",
+        "$TURBO_ROOT$/actions/*/README.md",
+        "$TURBO_ROOT$/packages/ui/**",
+        "!$TURBO_ROOT$/packages/ui/{.turbo,node_modules}/**"
+      ],
       "outputs": ["dist/**", ".astro/**"]
+    },
+    "@storydiff/storybook#typecheck": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/typescript-config/*.json", "$TURBO_ROOT$/packages/ui/**"]
+    },
+    "@storydiff/storybook#build": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/typescript-config/*.json", "$TURBO_ROOT$/packages/ui/**"],
+      "outputs": ["storybook-static/**"]
     },
     "demo": {
       "dependsOn": ["@storydiff/viewer#build"],
-      "inputs": [
-        "scripts/**",
-        "$TURBO_ROOT$/packages/cli/src/**",
-        "$TURBO_ROOT$/packages/cli/viewer/**",
-        "$TURBO_ROOT$/packages/cli/__tests__/react/**"
-      ],
+      "inputs": ["scripts/**", "$TURBO_ROOT$/packages/cli/src/**", "$TURBO_ROOT$/packages/cli/__tests__/react/**"],
       "outputs": ["public/demo/**"]
     },
     "dev": {

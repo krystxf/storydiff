@@ -18,6 +18,7 @@
 //   - Measuring a host component: Fabric's global `nativeFabricUIManager.measureInWindow(node)` on
 //     `stateNode.node`, else the Paper host instance's own `measureInWindow`.
 //   - Host component names: RCTText/RCTVirtualText (text), RCTImageView and Expo Image (images).
+
 import type { NativeElement, NativeTree, NativeFrame } from './types.ts';
 
 export const REQUEST_EVENT = 'storydiff/a11y-request';

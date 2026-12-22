@@ -2,24 +2,27 @@
   "name": "storydiff-cli",
   "version": "0.7.0",
   "description": "Visual regression for Storybook: a local preview CLI and the scripts behind the Storydiff GitHub Action.",
+  "keywords": [
+    "cli",
+    "diff",
+    "screenshot",
+    "storybook",
+    "visual-regression"
+  ],
+  "homepage": "https://github.com/krystxf/storydiff#readme",
   "license": "MIT",
-  "type": "module",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/krystxf/storydiff.git",
     "directory": "packages/cli"
   },
-  "homepage": "https://github.com/krystxf/storydiff#readme",
-  "keywords": [
-    "storybook",
-    "visual-regression",
-    "screenshot",
-    "diff",
-    "cli"
-  ],
   "bin": {
     "storydiff": "dist/cli.js"
   },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
   "exports": {
     "./react-native": {
       "types": "./dist/native-a11y/probe.d.ts",
@@ -27,18 +30,12 @@
     },
     "./package.json": "./package.json"
   },
-  "files": [
-    "dist"
-  ],
-  "engines": {
-    "node": ">=20.11"
-  },
   "scripts": {
     "typecheck": "tsc",
     "test": "node --disable-warning=ExperimentalWarning --test \"__tests__/*.test.ts\"",
     "test:react": "node --disable-warning=ExperimentalWarning --test __tests__/react/storybook.test.ts",
     "test:native": "node --disable-warning=ExperimentalWarning --test __tests__/native/simulator.test.ts",
-    "build": "rm -rf dist && tsc -p tsconfig.build.json && tsc -p tsconfig.probe.json && tsc -p tsconfig.native.json && cp -R viewer dist/viewer && chmod +x dist/cli.js",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && tsc -p tsconfig.probe.json && tsc -p tsconfig.native.json && cp -R viewer-dist dist/viewer && chmod +x dist/cli.js",
     "prepack": "npm run build"
   },
   "dependencies": {
@@ -55,5 +52,8 @@
   },
   "optionalDependencies": {
     "sharp": "^0.35.6"
+  },
+  "engines": {
+    "node": ">=20.11"
   }
 }

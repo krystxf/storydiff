@@ -1,10 +1,12 @@
 // Capturing React Native stories for the CLI: one simulator and one Expo Go for the whole run, and
 // one pass of the action's capture script (Metro, the Storybook channel server, the screenshots)
 // per side.
+
+import { spawn, type ChildProcess, type StdioOptions } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { spawn, type ChildProcess, type StdioOptions } from 'node:child_process';
+
 import { sharedFile } from './shared.ts';
 
 /** Starts Metro without opening the app: storydiff opens it on the simulator it chose. */

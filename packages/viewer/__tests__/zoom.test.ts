@@ -1,6 +1,8 @@
 // The stage's zoom stops and the limits on moving a story.
+
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+
 import {
   clampAxis,
   formatZoom,
