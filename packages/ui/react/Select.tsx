@@ -102,9 +102,11 @@ type RootProps = ComponentProps<typeof SelectPrimitive.Root>;
 // NOTE: a wrapper, so that the subcomponents are not assigned onto Radix's own export.
 const SelectRoot = (props: RootProps) => <SelectPrimitive.Root {...props} />;
 
+const SelectValue = (props: ComponentProps<typeof SelectPrimitive.Value>) => <SelectPrimitive.Value data-slot="select-value" {...props} />;
+
 export const Select = Object.assign(SelectRoot, {
   Trigger: SelectTrigger,
-  Value: SelectPrimitive.Value,
+  Value: SelectValue,
   Content: SelectContent,
   Item: SelectItem,
 });

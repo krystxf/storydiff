@@ -84,9 +84,15 @@ type RootProps = ComponentProps<typeof DialogPrimitive.Root>;
 // NOTE: a wrapper, so that the subcomponents are not assigned onto Radix's own export.
 const DialogRoot = (props: RootProps) => <DialogPrimitive.Root {...props} />;
 
+const DialogTitle = (props: ComponentProps<typeof DialogPrimitive.Title>) => <DialogPrimitive.Title data-slot="dialog-title" {...props} />;
+const DialogDescription = (props: ComponentProps<typeof DialogPrimitive.Description>) => (
+  <DialogPrimitive.Description data-slot="dialog-description" {...props} />
+);
+const DialogClose = (props: ComponentProps<typeof DialogPrimitive.Close>) => <DialogPrimitive.Close data-slot="dialog-close" {...props} />;
+
 export const Dialog = Object.assign(DialogRoot, {
   Content: DialogContent,
-  Title: DialogPrimitive.Title,
-  Description: DialogPrimitive.Description,
-  Close: DialogPrimitive.Close,
+  Title: DialogTitle,
+  Description: DialogDescription,
+  Close: DialogClose,
 });
