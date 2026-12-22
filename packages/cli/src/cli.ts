@@ -26,15 +26,7 @@ import {
   type Report,
 } from './lib.ts';
 import { choosePlatform, type Detected } from './native/platform.ts';
-import {
-  captureNative,
-  completeCapture,
-  nativeA11yNote,
-  nativeCaptureFailure,
-  nativeOptions,
-  NATIVE_THRESHOLD,
-  type NativeOptions,
-} from './native/run.ts';
+import { captureNative, completeCapture, nativeA11yNote, nativeCaptureFailure, nativeOptions, type NativeOptions } from './native/run.ts';
 import { loadSimulators } from './native/shared.ts';
 import {
   deviceScale,
@@ -80,7 +72,7 @@ Usage: storydiff [branch] [options]      (run where you build Storybook; for Rea
                           light and dark only). Default: light,dark
   --ignore-story-names <list>  Story-name substrings to skip. Default: All Variants
   --min-diff-pixels <n>   Ignore diffs smaller than this. Default: 20
-  --threshold <0-1>       Per-pixel color sensitivity. Default: 0.1 (React Native: 0.03)
+  --threshold <0-1>       Per-pixel color sensitivity. Default: 0.03
   --out <dir>             Work and output directory. Default: .storydiff
   --base-install <cmd>    Install dependencies in the base checkout with this command instead of
                           reusing your node_modules (use it when the base has different deps).
@@ -253,6 +245,12 @@ function numberOption(
     process.exit(1);
   }
 }
+/**
+ * Both sides come from one machine and one browser, so unchanged stories match exactly, and a low
+ * tolerance is safe. At pixelmatch's own 0.1 (still the web action's default) a box that goes from
+ * white to #e5e5e5, or an outline button that loses its round corners, is unchanged.
+ */
+const DEFAULT_THRESHOLD = 0.03;
 const env: NodeJS.ProcessEnv = {
   ...process.env,
   NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --disable-warning=ExperimentalWarning`.trim(),
@@ -260,7 +258,7 @@ const env: NodeJS.ProcessEnv = {
   PIXELMATCH_THRESHOLD: numberOption('threshold', {
     envName: 'PIXELMATCH_THRESHOLD',
     parse: thresholdOf,
-    fallback: platform === 'web' ? 0.1 : Number(NATIVE_THRESHOLD),
+    fallback: DEFAULT_THRESHOLD,
   }),
   STORYDIFF_IGNORE_STORY_NAMES: opt('ignore-story-names', process.env.STORYDIFF_IGNORE_STORY_NAMES ?? 'All Variants'),
 };

@@ -159,7 +159,7 @@ The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on
 | `--themes <list>`             | `light,dark`          | Themes to capture.                                                                                                                                                                           |
 | `--ignore-story-names <list>` | `All Variants`        | Story-name substrings to skip.                                                                                                                                                               |
 | `--min-diff-pixels <n>`       | `20`                  | Ignore diffs smaller than this.                                                                                                                                                              |
-| `--threshold <0-1>`           | `0.1`                 | Per-pixel color sensitivity.                                                                                                                                                                 |
+| `--threshold <0-1>`           | `0.03`                | How different a pixel's color must be, lower is stricter. See below.                                                                                                                         |
 | `--out <dir>`                 | `.storydiff`          | Work and output directory.                                                                                                                                                                   |
 | `--base-install <cmd>`        | —                     | Install dependencies in the base checkout instead of reusing your `node_modules`.                                                                                                            |
 | `--no-a11y`                   |                       | Skip the accessibility checks: axe-core on the web, the `storydiffA11y` decorator's checks for React Native. See [Accessibility](#accessibility).                                            |
@@ -181,6 +181,11 @@ and does not show: storydiff warns when your lockfile is not the one of the base
 screenshots are cached per commit, and taken again when your installed dependencies change, so
 later runs only rebuild your working tree. Local screenshots can differ slightly from the ones
 CI takes on Linux (fonts, antialiasing), so compare local runs with local runs.
+
+`--threshold` is stricter here than in the web action (`0.1`): both sides come from the same browser
+on the same machine, so unchanged stories match exactly. At `0.1` a white box that turns `#e5e5e5`
+counts as unchanged, and so do the corners of a button with a light border. Pass `--threshold 0.1` to
+compare as the action does.
 
 A screenshot is Storybook's root element together with what the story draws outside it: a dialog
 portalled to the body, a positioned child, content wider than the page (up to 6400 px). Shadows and
@@ -243,8 +248,6 @@ What differs from web:
   Without the probe, or with `--no-a11y`, the CLI says why nothing was checked instead of
   reporting zero issues, and the JSON has `"accessibility": { "checked": false, "reason" }` in
   place of `a11y`.
-- **`--threshold` defaults to `0.03`.** Both sides come from the same simulator, so unchanged
-  stories match exactly and a lower tolerance shows subtle color changes.
 - **A screenshot is the whole screen**, 1320 × 2868 pixels on a Pro Max.
 
 Measured on a MacBook Pro (M4 Pro) with a 16-story app in two themes (32 screenshots per side): 2 min

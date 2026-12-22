@@ -267,6 +267,22 @@ describe('a story that cannot be captured', () => {
   });
 });
 
+describe('a small change of color', () => {
+  it('is found with the default threshold', () => {
+    const repo = path.join(tmp, 'color-repo');
+    fixtureRepo(repo, repo);
+    const write = (colors: string[]): void => {
+      const stories = colors.map((color, n) => ({ id: `box--${n}`, title: 'Box', name: `Box ${n}`, width: 200, height: 200, color }));
+      fs.writeFileSync(path.join(repo, 'stories.json'), JSON.stringify(stories));
+    };
+    write(['#ffffff', '#000000', '#333333', '#777777']);
+    gitIn(repo)('commit', '-q', '-am', 'boxes');
+    write(['#e5e5e5', '#1a1a1a', '#533333', '#777777']);
+    const r = ok(script('cli.ts', ['HEAD', '--build-command', 'node build.ts', '--no-open', '--themes', 'light', '--no-a11y'], repo));
+    assert.ok(r.stdout.includes('3 changed · 0 added · 0 removed · 1 unchanged'), r.stdout);
+  });
+});
+
 describe('a story that throws', () => {
   const repo = path.join(tmp, 'throwing-repo');
   const stories = (throws?: string): string => JSON.stringify([BASE[0], { ...BASE[3], throws }]);
