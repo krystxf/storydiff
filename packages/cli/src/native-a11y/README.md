@@ -302,6 +302,15 @@ dark) and the Pressable in both themes.
   dev menu, "Tools button"), it gave the result above. Capture should switch it off anyway: it is
   in the screenshots too.
 
+A rerun after the scroll view, text input, invisible text, hairline and font size fixes (iPhone 17,
+iOS 26.5, Expo Go, the demo plus a scratch story with a ScrollView holding a labelled 20 × 20
+Pressable, a horizontal FlatList without text, a TextInput with only a placeholder, a labelled one,
+an `opacity: 0` text and an unsized text) gave the same 5 findings on the demo's own stories, and
+on the scratch story went from 9 violations (the ScrollView and the input as unnamed touchables,
+the Pressable "too close" to the ScrollView, the invisible text, and a real 1.11:1 contrast) to 3
+(that contrast, and the Pressable as a minor platform-minimum issue), with the placeholder-only
+input as "needs review".
+
 The demo has no images, icon buttons or low-contrast text. So I added three **scratch-only
 stories with known answers** (`Spike/A11yStress`, in my demo worktree, never committed) and ran
 them in both themes. Every case gave the expected answer:
@@ -397,7 +406,9 @@ measured here). Like XCUITest, it is only worth adding later to confirm names.
 ## What is not verified
 
 - Android, the Paper (old architecture) fallback, other RN and React versions, and development
-  builds as opposed to Expo Go.
+  builds as opposed to Expo Go. On Android in particular: the `AndroidTextInput`,
+  `AndroidHorizontalScrollView` and `AndroidHorizontalScrollContentView` host names (taken from
+  React Native 0.88's sources), and `accessibilityLabelledBy` naming a text input.
 - Expo Image, react-native-svg and vector-icon host types, which are treated as native children.
 - Text inside `ScrollView`s that are scrolled, transformed views, and Dynamic Type sizes other
   than the default.
