@@ -1,6 +1,6 @@
 // `storydiff --review` beyond the decisions: the --json result, the built Storybooks served each on
 // a port of its own and run live in the compare view, a partial submit and the line that closes it,
-// the server refusing requests without its token or from another host, --timeout and SIGTERM.
+// the server refusing requests without its token or from another host, --timeout, SIGTERM and Ctrl+C.
 //
 //   npm test        (needs Chromium: npx playwright install chromium)
 import assert from 'node:assert/strict';
@@ -421,5 +421,19 @@ describe('storydiff --review', () => {
     cli.child.kill('SIGTERM');
     assert.equal(await cli.exited, 1);
     assert.match(cli.err(), /Review not finished: 0 of 5 stories decided \(0 approved, 0 rejected, 5 not reviewed\)/);
+  });
+
+  it('exits 1 on Ctrl+C, and prints the result once when more signals come while it stops', async () => {
+    const cli = await start('--review', '--json');
+    cli.child.kill('SIGINT');
+    await new Promise((r) => setTimeout(r, 30)); // within the time it takes to close the server
+    cli.child.kill('SIGINT');
+    cli.child.kill('SIGTERM');
+    assert.equal(await cli.exited, 1);
+    assert.equal((cli.err().match(/Review not finished/g) ?? []).length, 1, cli.err());
+    assert.equal((cli.err().match(/^Not reviewed:$/gm) ?? []).length, 1);
+    assert.equal(cli.out().trim().split('\n').length, 1, 'one JSON result');
+    const json: { review: { result: string } } = JSON.parse(cli.out());
+    assert.equal(json.review.result, 'incomplete');
   });
 });
