@@ -81,6 +81,32 @@ describe('storydiff CLI', () => {
   it('prints help', () => {
     assert.match(ok(cli('--help')).stdout, /Usage: storydiff \[branch\] \[options\]/);
   });
+
+  it('accepts every option that --help lists', () => {
+    const help = ok(cli('--help')).stdout;
+    const options = [...help.matchAll(/^ {2}--([a-z][a-z0-9-]*)( <[^>]+>)?/gm)].flatMap(([, name, value]) =>
+      value ? [`--${name}`, '1'] : [`--${name}`],
+    );
+    assert.ok(options.length > 20, options.join(' '));
+    // Options are all read before --help is acted on: an unknown one would stop with an error.
+    assert.match(ok(cli('--help', ...options)).stdout, /Usage: storydiff/);
+  });
+
+  it('rejects an unknown option instead of taking the next argument as its value', () => {
+    for (const [given, near] of [
+      [['--treshold', '0.2'], '--threshold'],
+      [['--no-opn', 'main'], '--no-open'],
+      [['--min-diff=5'], '--min-diff-pixels'],
+      [['--frobnicate'], undefined],
+      [['-x'], undefined],
+    ] as const) {
+      const r = cli(...given);
+      assert.equal(r.status, 1, given.join(' '));
+      assert.ok(r.stderr.includes(`unknown option ${given[0].split('=')[0]}`), r.stderr);
+      if (near) assert.ok(r.stderr.includes(`did you mean ${near}?`), r.stderr);
+      else assert.doesNotMatch(r.stderr, /did you mean/);
+    }
+  });
 });
 
 describe('npm package', () => {

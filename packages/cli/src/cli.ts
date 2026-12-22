@@ -94,15 +94,62 @@ React Native stories are captured in Expo Go on an iOS simulator (macOS with Xco
 
 // Flags that take no value, so `storydiff --no-open main` still reads `main` as the branch.
 const FLAGS = new Set(['help', 'no-cache', 'no-open', 'no-a11y', 'fail-on-changes', 'review', 'clear-approvals', 'json', 'no-focus']);
+// Options that take one (the next argument, or --name=value).
+const VALUED = new Set([
+  'base',
+  'platform',
+  'build-command',
+  'static-dir',
+  'themes',
+  'ignore-story-names',
+  'min-diff-pixels',
+  'threshold',
+  'out',
+  'base-install',
+  'port',
+  'timeout',
+  'device',
+  'os',
+  'config-path',
+  'start-command',
+  'ws-port',
+]);
+
+/** Edit distance, for "did you mean" on a mistyped option. */
+function distance(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[b.length];
+}
+/** An unknown option would swallow the next argument as its value: stop instead. */
+function unknownOption(given: string): never {
+  const name = given.replace(/^-+/, '');
+  const near = [...FLAGS, ...VALUED]
+    .map((known) => ({ known, d: distance(name, known) }))
+    .filter(({ known, d }) => d <= Math.max(1, Math.floor(known.length / 4)) || (name.length >= 3 && known.startsWith(name)))
+    .sort((x, y) => x.d - y.d)[0];
+  console.error(`storydiff: unknown option ${given}${near ? ` (did you mean --${near.known}?)` : ''}. See storydiff --help.`);
+  process.exit(1);
+}
+
 const args: Record<string, string | boolean> = {};
 const positional: string[] = [];
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (a === '-h') args.help = true;
-  else if (!a.startsWith('--')) positional.push(a);
-  else if (a.includes('=')) args[a.slice(2, a.indexOf('='))] = a.slice(a.indexOf('=') + 1);
-  else if (FLAGS.has(a.slice(2))) args[a.slice(2)] = true;
+  else if (!a.startsWith('-')) positional.push(a);
+  else if (!a.startsWith('--')) unknownOption(a);
+  else if (a.includes('=')) {
+    const name = a.slice(2, a.indexOf('='));
+    if (!VALUED.has(name) && !FLAGS.has(name)) unknownOption(`--${name}`);
+    args[name] = a.slice(a.indexOf('=') + 1);
+  } else if (FLAGS.has(a.slice(2))) args[a.slice(2)] = true;
+  else if (!VALUED.has(a.slice(2))) unknownOption(a);
   else if (i + 1 < argv.length) args[a.slice(2)] = argv[++i];
   else {
     console.error(`storydiff: ${a} needs a value. See storydiff --help.`);
