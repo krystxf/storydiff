@@ -10,7 +10,7 @@
   },
   "scripts": {
     "typecheck": "tsc",
-    "test": "node --disable-warning=ExperimentalWarning --test \"test/*.test.ts\""
+    "test": "node --disable-warning=ExperimentalWarning --test \"__tests__/*.test.ts\""
   },
   "dependencies": {
     "pixelmatch": "^7.2.0",

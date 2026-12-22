@@ -3,7 +3,7 @@ name: Action self-test
 # Runs the web action from this pull request (`uses: ./`) on a real React Storybook and checks
 # what it did on GitHub: the uploaded images, the HTML report, the sticky comment, the status.
 #
-# The fixture (packages/cli/test/react) is built with STORYBOOK_VARIANT=base for the base commit and =head
+# The fixture (packages/cli/__tests__/react) is built with STORYBOOK_VARIANT=base for the base commit and =head
 # for the pull request, so the action always finds the same change: a restyled primary button.
 #
 # Needs the STORYDIFF_ATTACHMENT_TOKEN secret (a user PAT, see the README). Without it, as in
@@ -90,7 +90,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           NODE_OPTIONS: --disable-warning=ExperimentalWarning
-        run: node packages/cli/test/action/verify.ts
+        run: node packages/cli/__tests__/action/verify.ts
       # The action's comment and failing status are test output: take them off the pull request.
       - name: Clean up
         if: always() && steps.token.outputs.present == 'true'
@@ -100,7 +100,7 @@ jobs:
           NODE_OPTIONS: --disable-warning=ExperimentalWarning
           VERIFIED: ${{ steps.verify.outcome == 'success' }}
         run: |
-          node packages/cli/test/action/verify.ts --cleanup || true
+          node packages/cli/__tests__/action/verify.ts --cleanup || true
           if [ "$VERIFIED" = "true" ]; then state=success; text="Self-test: the action reported the expected changes"
           else state=failure; text="Self-test failed: see the Action self-test workflow"; fi
           gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" -f state="$state" -f context=storydiff \
