@@ -354,6 +354,12 @@ test('renderComment: React Native accessibility issues are listed, and never blo
   );
   assert.match(body, /<details>\n<summary><b>UI\/Button › Primary · <i>iOS · light<\/i><\/b> — 1 issue<\/summary>\n\n- serious/);
   assert.doesNotMatch(body, /UI\/Card/, 'nothing found: not listed');
+  // A rule with more elements than it lists counts them all.
+  const all = Array.from({ length: 25 }, (_, i) => `button ${i + 1}`);
+  const crowded = { ...rule('native-touchable-name', all.slice(0, 20)), allTargets: all };
+  const long = render(reportOf([item({ status: 'unchanged', images: undefined, a11y: a11y([], crowded) })]), [], rn).bodies[0];
+  assert.match(long, /<\/b> — 25 issues<\/summary>/);
+  assert.match(long, /`button 5`: .*\n {2}- and 20 more\n/);
   // Without results (iOS, Android, or an app without the probe) there is no line at all.
   assert.doesNotMatch(render(reportOf([item({})])).bodies[0], /♿/);
 });

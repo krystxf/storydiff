@@ -39,6 +39,8 @@ export type A11yRule = {
   help: string;
   helpUrl: string;
   nodes: A11yNode[];
+  /** A rule with more elements than `nodes` lists (20): the target of every one (`target[0]`). */
+  allTargets?: string[];
 };
 
 export type A11yResults = {

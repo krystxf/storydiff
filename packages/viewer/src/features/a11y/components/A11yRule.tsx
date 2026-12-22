@@ -1,6 +1,7 @@
 import { useSyncExternalStore, type MouseEvent } from 'react';
 import type { A11yNode, A11yRule as Rule } from '@storydiff/report-data';
 import { a11yFocusStore, setA11yHovered, togglePinned } from '../../../stores/a11yFocus.ts';
+import { countElements } from '../../../lib/model.ts';
 import { formatTarget } from '../utils/outlines.ts';
 
 type HoverProps = { nodes: readonly A11yNode[] };
@@ -41,7 +42,7 @@ type Props = { rule: Rule; isNew: boolean };
 
 /** One rule axe found broken: how bad, whether it is new, the elements, and a link to learn more. */
 export const A11yRule = ({ rule, isNew }: Props) => {
-  const count = rule.nodes.length;
+  const count = countElements([rule]);
   return (
     <section className="a11y-rule" data-rule={rule.id}>
       <div className="a11y-rule-head" {...getHoverHandlers({ nodes: rule.nodes })}>
