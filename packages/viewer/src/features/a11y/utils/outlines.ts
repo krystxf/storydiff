@@ -2,7 +2,9 @@
 // found in. A snapshot's frame is same-origin and runs no script, so this page can reach into it: it
 // gets a style once, and the elements get a data-storydiff-a11y attribute ("all" faint, "active"
 // strong). Pointing at an issue in the panel makes its elements active; clicking pins one.
+
 import type { A11yNode } from '@storydiff/report-data';
+
 import type { Item } from '../../../lib/model.ts';
 
 const ATTRIBUTE = 'data-storydiff-a11y';

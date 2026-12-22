@@ -1,7 +1,8 @@
 import { ToggleGroup } from '@storydiff/ui/react';
+
 import { Tip } from '../../../components/Tip.tsx';
-import type { ShortcutId } from '../../../lib/shortcuts.ts';
 import { useViewer } from '../../../hooks/useViewer.ts';
+import type { ShortcutId } from '../../../lib/shortcuts.ts';
 import { MODES, getCurrent, setMode, type CompareMode, type ViewerState } from '../../../stores/viewer.ts';
 
 const MODE_SHORTCUTS = { '2up': 'mode2up', '1up': 'mode1up', swipe: 'modeSwipe', overlay: 'modeOverlay' } as const satisfies Record<

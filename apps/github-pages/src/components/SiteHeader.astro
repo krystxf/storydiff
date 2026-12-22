@@ -1,9 +1,11 @@
 ---
 // The top of every page: the wordmark, then the nav to each docs page and to the repository.
+
 import { WordmarkLink } from '@storydiff/ui/react';
-import NavLink from './NavLink.astro';
+
 import { docs } from '../lib/docs';
 import { BASE_PATH } from '../lib/paths';
+import NavLink from './NavLink.astro';
 
 const here = Astro.url.pathname;
 ---

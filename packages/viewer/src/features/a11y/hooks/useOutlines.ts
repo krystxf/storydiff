@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { a11yFocusStore } from '../../../stores/a11yFocus.ts';
+
 import { useViewer } from '../../../hooks/useViewer.ts';
+import { a11yFocusStore } from '../../../stores/a11yFocus.ts';
 import { getCurrent } from '../../../stores/viewer.ts';
 import { viewport } from '../../../stores/viewport.ts';
 import { paintOutlines } from '../utils/outlines.ts';

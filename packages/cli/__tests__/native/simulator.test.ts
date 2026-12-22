@@ -8,11 +8,13 @@
 // Without what it needs the test is skipped, and says why. When the app's .rnstorybook/preview uses
 // storydiffA11y from storydiff-cli/react-native, the accessibility results are checked too; without
 // it, that the run says nothing was checked.
+
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { describe, it } from 'node:test';
+
 import { loadSimulators } from '../../src/native/shared.ts';
 import { listDevices, resolveDevice, simulatorProblem } from '../../src/native/simulator.ts';
 import { script, tempDir } from '../helpers.ts';

@@ -1,7 +1,9 @@
 // The host half of the probe (src/native-a11y/collect.ts) against a fake Storybook channel: request
 // ids, answers matched to their request, timeouts, and answers that come too late.
+
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+
 import { connectProbe, ProbeTimeout } from '../src/native-a11y/collect.ts';
 import { REQUEST_EVENT, RESULT_EVENT } from '../src/native-a11y/probe.ts';
 import type { NativeTree } from '../src/native-a11y/types.ts';

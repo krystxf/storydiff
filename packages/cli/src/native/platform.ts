@@ -1,5 +1,6 @@
 // Which Storybook a folder has: a web one (built to static files, captured in Chromium) or a
 // React Native one (run on a simulator).
+
 import fs from 'node:fs';
 import path from 'node:path';
 

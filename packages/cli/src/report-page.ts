@@ -2,6 +2,7 @@
 // fills its page. From a checkout (packages/cli/src/*.ts, the GitHub Action, which runs without a
 // build step) it is the copy committed in packages/cli/viewer; in the npm package (dist/*.js)
 // the package's build (prepack) copied it to dist/viewer.
+
 import fs from 'node:fs';
 import path from 'node:path';
 

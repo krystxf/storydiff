@@ -1,9 +1,10 @@
-import type { CSSProperties } from 'react';
 import { Shape, ToggleGroup } from '@storydiff/ui/react';
+import type { CSSProperties } from 'react';
+
 import { Tip } from '../../../components/Tip.tsx';
+import { useViewer } from '../../../hooks/useViewer.ts';
 import { formatNumber } from '../../../lib/format.ts';
 import { STATUSES, STATUS_LABEL, type DiffStatus } from '../../../lib/model.ts';
-import { useViewer } from '../../../hooks/useViewer.ts';
 import { getModel, setFilterByName } from '../../../stores/viewer.ts';
 
 const formatTip = (status: DiffStatus, isChosen: boolean): string =>

@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+
 import { Button, ButtonLink, IconButton } from './Button.tsx';
 import { CheckIcon, ChevronRightIcon } from './Icons.tsx';
 import { Kbd } from './Kbd.tsx';

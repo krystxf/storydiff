@@ -1,15 +1,18 @@
 // The React Native accessibility checks (src/native-a11y): checks on recorded element trees and
 // small synthetic screenshots. No simulator needed.
+
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+
 import { PNG } from 'pngjs';
+
 import type { A11yResults } from '../src/lib.ts';
 import { checkNativeA11y, isLargeText, type NativeA11yResults } from '../src/native-a11y/check.ts';
+import { ProbeTimeout, type ProbeClient } from '../src/native-a11y/collect.ts';
 import { contrastRatio, parseColor } from '../src/native-a11y/color.ts';
 import { measureTextColors, type Image } from '../src/native-a11y/measure.ts';
-import type { NativeElement, NativeTextElement, NativeTree } from '../src/native-a11y/types.ts';
-import { ProbeTimeout, type ProbeClient } from '../src/native-a11y/collect.ts';
 import { A11Y_OFF_REASON, nativeA11yRun, PROBE_MISSING_REASON } from '../src/native-a11y/story.ts';
+import type { NativeElement, NativeTextElement, NativeTree } from '../src/native-a11y/types.ts';
 
 type Rgb = [number, number, number];
 const SCALE = 3;

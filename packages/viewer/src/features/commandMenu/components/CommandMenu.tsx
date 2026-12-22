@@ -1,11 +1,13 @@
 // The ⌘K command menu: type to find a command or a story, the arrows to move, Enter to run.
-import { useMemo, useState, type CSSProperties } from 'react';
+
 import { Command, Dialog, Kbd, Shape } from '@storydiff/ui/react';
-import { getTreeFallback } from '../../../lib/treeFocus.ts';
+import { useMemo, useState, type CSSProperties } from 'react';
+
 import { useViewer } from '../../../hooks/useViewer.ts';
+import { getTreeFallback } from '../../../lib/treeFocus.ts';
 import { isOverlayOpen, setPaletteOpen, viewerStore, type ViewerState } from '../../../stores/viewer.ts';
-import { filterCommands, groupCommands, type Command as MenuCommand } from '../utils/commandSearch.ts';
 import { getCommands } from '../utils/commands.ts';
+import { filterCommands, groupCommands, type Command as MenuCommand } from '../utils/commandSearch.ts';
 
 const getToneStyle = (command: MenuCommand): CSSProperties | undefined => {
   const tone = command.tone ?? (command.status ? `var(--${command.status})` : undefined);

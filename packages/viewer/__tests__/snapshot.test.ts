@@ -1,7 +1,9 @@
 // The page a rendered snapshot is shown as (its frame's srcdoc), made once per snapshot on the stage
 // and kept for the latest few only.
+
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+
 import { getSrcdoc } from '../src/features/stage/utils/snapshot.ts';
 import type { SnapshotRef } from '../src/lib/model.ts';
 

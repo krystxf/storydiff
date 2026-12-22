@@ -1,8 +1,10 @@
 // shadcn/ui's Command (cmdk), as a compound component and restyled as the report's command menu: a
 // large search field, grouped commands with a shape each, and a line of key hints. The filtering is
 // the caller's (shouldFilter is off): cmdk keeps the keyboard, the selection and the scrolling.
+
 import { Command as CommandPrimitive } from 'cmdk';
 import type { ComponentProps } from 'react';
+
 import { cn } from './cn.ts';
 
 type RootProps = ComponentProps<typeof CommandPrimitive>;

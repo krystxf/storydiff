@@ -1,6 +1,8 @@
 // Finding a command in the command menu.
+
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+
 import { filterCommands, groupCommands, type Command } from '../src/features/commandMenu/utils/commandSearch.ts';
 
 const run = (): void => {};
