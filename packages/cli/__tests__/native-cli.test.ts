@@ -3,13 +3,14 @@
 // macOS: the CLI refuses to run anywhere else.
 
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 
 import { PNG } from 'pngjs';
 
+import { isRunning } from '../src/lib.ts';
 import { gitIn, root, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-native-cli-');
@@ -92,5 +93,50 @@ describe('storydiff on React Native stories', { skip: process.platform !== 'darw
     const log = /Metro's output is in (.*metro\.log)/.exec(cli.output())?.[1];
     assert.ok(log && log.startsWith(path.join(fs.realpathSync(app), '.storydiff', 'reviews')), cli.output());
     assert.match(fs.readFileSync(log, 'utf8'), /no such bundle/);
+  });
+
+  /** Runs a command that says its process id in `file`, as a shell line. */
+  const noting = (file: string, command: string): string => `echo $$ > "${file}"; exec ${command}`;
+  const pidIn = async (file: string, cli: { child: ChildProcess; output(): string }): Promise<number> => {
+    const deadline = Date.now() + 90_000;
+    while (!fs.existsSync(file) || !fs.readFileSync(file, 'utf8').trim()) {
+      if (Date.now() > deadline || cli.child.exitCode !== null) {
+        cli.child.kill('SIGKILL');
+        assert.fail(`${path.basename(file)} never came\n${cli.output()}`);
+      }
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    return Number(fs.readFileSync(file, 'utf8'));
+  };
+  const APP = `"${process.execPath}" "${fakeExpo}" app`;
+
+  it('stops the install of the base dependencies on SIGTERM, and exits 143', async () => {
+    const { state, git, start } = expoApp();
+    const file = path.join(state, 'install.pid');
+    const cli = start('--start-command', APP, '--base-install', noting(file, 'sleep 60'));
+    const pid = await pidIn(file, cli);
+    cli.child.kill('SIGTERM');
+    assert.equal(await cli.exited, 143, cli.output());
+    const isLeft = isRunning(pid);
+    if (isLeft) process.kill(pid, 'SIGKILL');
+    assert.equal(isLeft, false, 'the install is still running');
+    assert.equal(git('worktree', 'list').stdout.trim().split('\n').length, 1);
+  });
+
+  it('gives the capture time to stop Metro on SIGTERM', async () => {
+    const { state, start } = expoApp();
+    const file = path.join(state, 'metro.pid');
+    const slow = path.join(state, 'slow-metro.sh');
+    // Metro takes longer to end than a build is given.
+    fs.writeFileSync(
+      slow,
+      `trap 'sleep 6; echo done > "${state}/metro.done"; exit 0' TERM\necho $$ > "${file}"\nwhile :; do sleep 0.1; done\n`,
+    );
+    const cli = start('--start-command', `exec sh "${slow}"`);
+    const pid = await pidIn(file, cli);
+    cli.child.kill('SIGTERM');
+    assert.equal(await cli.exited, 143, cli.output());
+    assert.equal(fs.existsSync(path.join(state, 'metro.done')), true, 'Metro ended by itself');
+    assert.equal(isRunning(pid), false);
   });
 });

@@ -316,8 +316,10 @@ function onStopSignals(handler: (signal: StopSignal) => void): () => void {
     for (const sig of signals) process.removeListener(sig, handler);
   };
 }
-/** The command that runChild is waiting for: a signal stops it before the cleanups run. */
+/** The command that is being waited for: a signal stops it before the cleanups run. */
 let running: ChildProcess | null = null;
+/** Set for a command that stops what it started itself, which takes it a while: only it gets the signal. */
+let runningStopsItsOwn = false;
 /** Set once a signal is being handled: a child that ends then is not reported as a failure. */
 let isStopping = false;
 /**
@@ -350,10 +352,12 @@ function stopOnSignal(signal: StopSignal): void {
     process.exit(SIGNAL_EXIT[signal]);
   };
   if (!running?.pid) return done();
+  const { pid: runningPid } = running;
   // A terminal's Ctrl+C reaches them already; a signal sent to storydiff alone does not.
-  const pids = processTree(running.pid);
-  const kill = (sig: NodeJS.Signals): void => {
-    for (const pid of pids) {
+  const pids = runningStopsItsOwn ? [runningPid] : processTree(runningPid);
+  const patience = runningStopsItsOwn ? 30_000 : 5000;
+  const kill = (sig: NodeJS.Signals, targets = pids): void => {
+    for (const pid of targets) {
       try {
         process.kill(pid, sig);
       } catch {
@@ -364,8 +368,8 @@ function stopOnSignal(signal: StopSignal): void {
   kill(signal);
   const start = Date.now();
   setInterval(() => {
-    const isLate = Date.now() - start > 5000;
-    if (isLate) kill('SIGKILL');
+    const isLate = Date.now() - start > patience;
+    if (isLate) kill('SIGKILL', [...pids, ...processTree(runningPid)]);
     if (isLate || !pids.some(isRunning)) done();
   }, 50);
 }
@@ -525,9 +529,10 @@ function webCacheKey(): { key: string; inputs: Record<string, unknown> } {
   return { key: crypto.createHash('sha256').update(JSON.stringify(inputs)).digest('hex').slice(0, 16), inputs };
 }
 
+// Ctrl+C or a signal stops what runs, puts the simulator back, and leaves no base checkout behind (a full one, and an
+// entry in `git worktree list`). A review that is open handles them itself.
+const stopHandling = onStopSignals(stopOnSignal);
 if (platform === 'web') {
-  // Ctrl+C or a signal stops what runs, and leaves no base checkout behind (a full one, and an entry in `git worktree list`).
-  const stopHandling = onStopSignals(stopOnSignal);
   baseDir = path.join(work, 'cache', `${shortBase}-${safe(themes)}`);
   const cacheKey = webCacheKey();
   const cacheFile = path.join(baseDir, 'cache.json');
@@ -578,7 +583,6 @@ if (platform === 'web') {
     else console.warn(`Some screenshots of ${shortBase} could not be taken: they are not kept for the next run.`);
   }
   if (args.review) copyBuild(cachedBuild, baseBuild);
-  stopHandling();
 } else {
   // ---- React Native: Expo Go on an iPhone simulator ----
   const problem = simulatorProblem();
@@ -603,21 +607,8 @@ if (platform === 'web') {
   baseDir = path.join(work, 'cache', nativeCacheName(shortBase, themes, picked));
 
   let prepared: Prepared | undefined;
-  let child: ChildProcess | null = null;
   const restoreDevice = (): void => prepared?.restore();
   cleanups.push(restoreDevice);
-  // Ctrl+C: stop the capture (it stops Metro and Expo Go), then put the simulator back and remove the base checkout.
-  const interrupted = (): void => {
-    const done = (): never => {
-      for (const undo of cleanups.splice(0).reverse()) undo();
-      process.exit(130);
-    };
-    if (!child) done();
-    child!.once('exit', done);
-    child!.kill('SIGTERM');
-  };
-  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
-  for (const sig of signals) process.on(sig, interrupted);
 
   /** The stories captured into `out`, and whether every one of them was (only then may a base be cached). */
   const captureSide = async (dir: string, out: string, what: string): Promise<{ entries: ManifestEntry[]; complete: boolean }> => {
@@ -632,11 +623,14 @@ if (platform === 'web') {
       a11y: !args['no-a11y'],
       // The capture process does not get the terminal's Ctrl+C (it runs detached): it is stopped from here.
       stdio: ['ignore', args.json ? 2 : 'inherit', args.json ? 2 : 'inherit'],
-      onChild: (c) => {
-        child = c;
+      // It stops Metro and Expo Go itself.
+      onChild: (child) => {
+        running = child;
+        runningStopsItsOwn = child !== null;
       },
       cleanups,
     });
+    if (isStopping) return new Promise(() => {}); // it ended because of the signal, which ends the command
     const manifest = path.join(out, 'manifest.json');
     if (!fs.existsSync(manifest)) fail(nativeCaptureFailure(out, what));
     if (!ok) console.warn('Some stories could not be captured (see above); they are left out of the diff.');
@@ -685,7 +679,6 @@ if (platform === 'web') {
       });
     }
   } finally {
-    for (const sig of signals) process.removeListener(sig, interrupted);
     if (cleanups.includes(restoreDevice)) cleanups.splice(cleanups.indexOf(restoreDevice), 1);
     restoreDevice();
   }
@@ -695,7 +688,6 @@ if (platform === 'web') {
 }
 
 // ---- diff + report ----
-const stopHandlingReport = onStopSignals(stopOnSignal);
 step('Comparing');
 fs.rmSync(outDir, { recursive: true, force: true });
 const captureInfo = {
@@ -928,7 +920,7 @@ if (args.review) {
   // test) may stop the review at once, and a signal that comes before its handler would kill the
   // process without the summary.
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(sig, () => void stop(notFinished('Review not finished')));
-  stopHandlingReport();
+  stopHandling();
   const review = await startReview({ html: reviewPage, items, token: reviewToken, file, port: wantedPort }).catch((e: Error) =>
     fail(`Cannot start the review server: ${e.message}`),
   );
