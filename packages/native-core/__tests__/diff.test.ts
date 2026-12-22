@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { ManifestEntry, Report } from '../scripts/lib.ts';
 import { FLAVORS, type FlavorName } from '../scripts/platforms.ts';
-import { runScript, tempDir, writeScenario } from './helpers.ts';
+import { png, runScript, tempDir, writeCapture, writeScenario, type Rgba } from './helpers.ts';
 
 for (const name of Object.keys(FLAVORS) as FlavorName[]) {
   const flavor = FLAVORS[name];
@@ -57,6 +57,33 @@ for (const name of Object.keys(FLAVORS) as FlavorName[]) {
     assert.match(res.stdout, new RegExp(`${flavor.platforms[0]} diff totals: `));
   });
 }
+
+test('diff.ts: stories whose ids differ only in non-ASCII letters keep their own key and images', () => {
+  const dir = tempDir();
+  const [red, green, blue]: Rgba[] = [
+    [255, 0, 0, 255],
+    [0, 255, 0, 255],
+    [0, 0, 255, 255],
+  ];
+  const shots = (button: Rgba, card: Rgba) => [
+    { id: 'ボタン--primary', title: 'ボタン', name: 'Primary', theme: 'light', png: png(20, 20, button) },
+    { id: 'カード--primary', title: 'カード', name: 'Primary', theme: 'light', png: png(20, 20, card) },
+  ];
+  writeCapture(path.join(dir, 'captures/ios/base'), 'ios', shots(red, green));
+  writeCapture(path.join(dir, 'captures/ios/head'), 'ios', shots(green, blue));
+  const res = runScript('diff.ts', ['--captures', 'captures', '--out', 'out'], { STORYDIFF_FLAVOR: 'react-native' }, dir);
+  assert.equal(res.code, 0, res.stderr);
+  const report: Report = JSON.parse(fs.readFileSync(path.join(dir, 'out', 'report.json'), 'utf8'));
+  assert.equal(report.totals.changed, 2);
+  assert.equal(new Set(report.items.map((i) => i.key)).size, 2, 'a key each');
+  for (const [id, color] of [
+    ['ボタン--primary', green],
+    ['カード--primary', blue],
+  ] as const) {
+    const after = report.items.find((i) => i.id === id)!.images!.after!;
+    assert.deepEqual(fs.readFileSync(path.join(dir, 'out', after)), png(20, 20, color), `${id} shows its own screenshot`);
+  }
+});
 
 test('diff.ts: MIN_DIFF_PIXELS decides what counts as changed', () => {
   const dir = tempDir();

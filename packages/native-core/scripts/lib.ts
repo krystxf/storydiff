@@ -4,6 +4,7 @@ import { PNG } from 'pngjs';
 import type { Platform } from './platforms.ts';
 
 export * from './platforms.ts';
+export * from './story-key.ts';
 
 export type Story = {
   id: string;
@@ -167,11 +168,6 @@ export function pad(src: PNG, w: number, h: number, fill: [number, number, numbe
     }
   }
   return out;
-}
-
-/** Filesystem/URL-safe slug. */
-export function safe(s: string): string {
-  return String(s).replace(/[^a-zA-Z0-9._-]/g, '-');
 }
 
 export function parseArgs(argv: string[]): Record<string, string | boolean> {

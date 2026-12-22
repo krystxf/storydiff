@@ -20,7 +20,7 @@ import {
   readPng,
   writePng,
   pad,
-  safe,
+  storyKey,
   parseArgs,
   currentFlavor,
   type A11yRule,
@@ -134,16 +134,18 @@ for (const platform of platforms) {
     const b = baseMap.get(k);
     const h = headMap.get(k);
     const meta = (h ?? b)!;
-    const stub = { id: meta.id, title: meta.title, name: meta.name, platform, theme: meta.theme, key: safe(k) };
+    // The key names the files and the approvals' record: filename-safe, and still one per story.
+    const slug = storyKey(platform, meta.id, meta.theme);
+    const stub = { id: meta.id, title: meta.title, name: meta.name, platform, theme: meta.theme, key: slug };
 
     if (b && !h) {
-      const before = `${safe(k)}.before.png`;
+      const before = `${slug}.before.png`;
       fs.copyFileSync(screenshot(baseDir, b).file, path.join(outDir, before));
       items.push({ ...stub, status: 'removed', images: { before }, ...a11yOf(b, undefined) });
       continue;
     }
     if (!b && h) {
-      const after = `${safe(k)}.after.png`;
+      const after = `${slug}.after.png`;
       fs.copyFileSync(screenshot(headDir, h).file, path.join(outDir, after));
       items.push({ ...stub, status: 'added', images: { after }, ...a11yOf(undefined, h) });
       continue;
@@ -167,9 +169,9 @@ for (const platform of platforms) {
 
     // With a minimum of 0, any differing pixel counts; identical captures never do.
     if ((diffPixels > 0 && diffPixels >= minPixels) || sizeChanged) {
-      const before = `${safe(k)}.before.png`;
-      const after = `${safe(k)}.after.png`;
-      const dfile = `${safe(k)}.diff.png`;
+      const before = `${slug}.before.png`;
+      const after = `${slug}.after.png`;
+      const dfile = `${slug}.diff.png`;
       fs.copyFileSync(base.file, path.join(outDir, before));
       fs.copyFileSync(head.file, path.join(outDir, after));
       writePng(diff, path.join(outDir, dfile));

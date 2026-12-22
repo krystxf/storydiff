@@ -185,6 +185,14 @@ describe('capturing React Native stories', { concurrency: true }, () => {
     assert.doesNotMatch(log(r), /look the same|did not reach the app/);
   });
 
+  it('captures stories whose ids differ only in non-ASCII letters into files of their own', async () => {
+    const stories = [story('ボタン', 'Primary'), story('カード', 'Primary'), story('Button', 'Primary')];
+    const r = await capturePass({ crash: 'never', stories });
+    capturedAll(r, ['light'], stories);
+    assert.equal(new Set(r.manifest!.map((m) => m.file)).size, 3);
+    assert.equal(r.manifest![2].file, 'button--primary__light.png', 'an ASCII id is the file name, as it always was');
+  });
+
   it('tells stories that look alike from an app that stopped rendering, by asking for the one before them', async () => {
     const r = await capturePass({ crash: 'never', alike: [['button--primary', 'button--secondary', 'button--ghost']] });
     capturedAll(r, ['light']);
