@@ -1,7 +1,7 @@
 ---
 import Base from '../../layouts/Base.astro';
 import { docs, renderDoc, type Doc } from '../../lib/docs';
-import { cutoutIcons, filledIcons, platformIcons } from '../../lib/icons';
+import { cutoutIcons, platformIcons } from '../../lib/icons';
 
 export function getStaticPaths() {
   return docs.map((doc) => ({ params: { slug: doc.slug }, props: { doc } }));
@@ -13,7 +13,6 @@ const { doc } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const html = await renderDoc(doc, base);
 const icon = platformIcons[doc.slug];
-const filled = filledIcons.has(doc.slug);
 const source = `https://github.com/krystxf/storydiff/blob/main/${doc.dir ? `${doc.dir}/` : ''}README.md`;
 const home = new URL(`${base}/`, Astro.site).href;
 const schema = {
@@ -39,11 +38,11 @@ const schema = {
 
 <Base title={`${doc.title} | Storydiff`} description={doc.summary} type="article" schema={schema}>
   <header class="pt-8 pb-6">
-    <span class="shape mb-5 [--size:72px] [--shape:var(--shape-cookie)] [--tone:var(--surface)]" style={filled ? `--tone: #${icon.hex}` : undefined} aria-hidden="true">
+    <span class="shape mb-5 [--size:72px] [--shape:var(--shape-cookie)] [--tone:var(--surface)]" style={`--tone: #${icon.hex}`} aria-hidden="true">
       {cutoutIcons.has(doc.slug) ? (
         <svg viewBox="0 0 24 24"><rect x="1.5" y="1.5" width="21" height="21" rx="4" fill="#fff" /><path d={icon.path} fill={`#${icon.hex}`} /></svg>
       ) : (
-        <svg viewBox="0 0 24 24" fill={filled ? '#fff' : `#${icon.hex}`}><path d={icon.path} /></svg>
+        <svg viewBox="0 0 24 24" fill="#fff"><path d={icon.path} /></svg>
       )}
     </span>
     <h1 class="text-[clamp(34px,5vw,60px)] leading-[1.05] font-bold tracking-[-0.03em]">{doc.title}</h1>
