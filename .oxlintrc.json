@@ -31,6 +31,40 @@
       "rules": { "import/no-nodejs-modules": "error", "react/rules-of-hooks": "error" }
     },
     {
+      // npm installs the CLI's runtime dependencies only: not the viewer's, which resolve here all the same.
+      "files": ["packages/cli/src/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                // A new runtime dependency fails here until it is added.
+                "group": [
+                  "*",
+                  "!node:*",
+                  "!node:*/**",
+                  "!./**",
+                  "!../**",
+                  "!@axe-core/**",
+                  "!@hono/**",
+                  "!hono/**",
+                  "!hono",
+                  "!pixelmatch",
+                  "!playwright",
+                  "!pngjs",
+                  "!sharp",
+                  "**/viewer/**"
+                ],
+                "allowTypeImports": true,
+                "message": "npm does not install it with the CLI: only runtime dependencies, and nothing of the viewer."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       // Security: what decides if a pull request is approved runs with a token that can write, some
       // of it before anything is installed. No code from npm, and none from lib.ts (it imports pngjs).
       "files": [
