@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: commits-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   # Its own job so that it can be a required check: the title becomes the merge commit.
   pr-title:

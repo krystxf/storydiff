@@ -3,9 +3,15 @@ name: Android libraries
 on:
   push:
     branches: [main]
-  pull_request:
     paths:
       - 'android/**'
+      - 'actions/android/**'
+      - 'jitpack.yml'
+      - '.github/workflows/android.yml'
+  pull_request:
+    paths: # the same list as for push
+      - 'android/**'
+      - 'actions/android/**'
       - 'jitpack.yml'
       - '.github/workflows/android.yml'
 
