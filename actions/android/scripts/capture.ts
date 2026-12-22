@@ -24,6 +24,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 import { spawn, execFileSync } from 'node:child_process';
+import { stripVTControlCharacters } from 'node:util';
 import { ensureDir, parseArgs, splitArgs } from '../../../packages/native-core/scripts/lib.ts';
 import {
   checkManifest,
@@ -131,12 +132,7 @@ async function run(
     stream.on('data', (chunk: Buffer) => log.write(chunk));
     readline.createInterface({ input: stream, crlfDelay: Infinity }).on('line', (raw) => {
       lineCount++;
-      onLine(
-        raw
-          .replace(/\x1b\[[0-9;]*m/g, '')
-          .replace(/\r$/, '')
-          .trimEnd(),
-      );
+      onLine(stripVTControlCharacters(raw).replace(/\r$/, '').trimEnd());
     });
   }
   const heartbeat = setInterval(() => {

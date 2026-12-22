@@ -32,7 +32,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { execFile, spawn } from 'node:child_process';
-import { promisify } from 'node:util';
+import { promisify, stripVTControlCharacters } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
 import {
   listStories,
@@ -342,7 +342,7 @@ function lastLine(e: unknown): string {
 /** The URL the start command opened the app with (Expo CLI logs "› Opening <url> on <device>"). */
 function openedUrl(): string | null {
   if (appUrl) return appOpened ? appUrl : null;
-  const log = fs.readFileSync(logFile, 'utf8').replace(/\x1b\[[0-9;]*m/g, '');
+  const log = stripVTControlCharacters(fs.readFileSync(logFile, 'utf8'));
   return log.match(/\u203A Opening (\S+) on /)?.[1] ?? null;
 }
 

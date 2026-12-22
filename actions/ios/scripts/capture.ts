@@ -26,6 +26,7 @@ import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { spawn } from 'node:child_process';
+import { stripVTControlCharacters } from 'node:util';
 import { ensureDir, parseArgs, splitArgs } from '../../../packages/native-core/scripts/lib.ts';
 import {
   checkManifest,
@@ -178,7 +179,7 @@ let lineCount = 0;
 
 function onLine(raw: string): void {
   lineCount++;
-  const line = raw.replace(/\x1b\[[0-9;]*m/g, '').trimEnd();
+  const line = stripVTControlCharacters(raw).trimEnd();
   // "Testing failed:" / "Failing tests:" are followed by indented details.
   if (inFailureList) {
     if (/^\s+\S/.test(line)) return say(`  ${line.trim()}`);
