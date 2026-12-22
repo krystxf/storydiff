@@ -20,7 +20,7 @@ it('forReport() keeps the decision and who said what, without the text of the co
       { ...ann, body: write({ commit: 'c'.repeat(40), stories: [entry] }) },
       { ...ben, body: 'storydiff-review: 1' },
     ],
-    codeowners: '* @ann',
+    codeowners: '* @ann\ndocs ben',
     writers: ['ann', 'ben'],
   });
   const carried: ReviewData['decision'] = forReport(decision);
@@ -36,5 +36,6 @@ it('forReport() keeps the decision and who said what, without the text of the co
       },
     ],
     unreadable: [{ comment: ben, reason: decision.unreadable[0]?.reason }],
+    unreadableLines: [{ line: 2, text: 'docs ben' }],
   });
 });

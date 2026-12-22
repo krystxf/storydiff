@@ -53,6 +53,7 @@ const DATA: ReviewData = {
       },
     ],
     unreadable: [{ comment, reason: 'its fence is not closed with ```' }],
+    unreadableLines: [{ line: 2, text: 'docs ben' }],
   },
 };
 

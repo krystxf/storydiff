@@ -16,13 +16,13 @@ type ReportComment = Omit<ReviewComment, 'body' | 'editor'> & {
   profile: string;
 };
 
-type Story = Decision<ReviewComment>['stories'][number];
+type Decided = Decision<ReviewComment>;
+type Story = Decided['stories'][number];
 type Feedback = Story['feedback'][number];
-type Unreadable = Decision<ReviewComment>['unreadable'][number];
+type Unreadable = Decided['unreadable'][number];
 
 /** A Decision whose comments are ReportComments. */
-type ReportDecision = {
-  status: Decision<ReviewComment>['status'];
+type ReportDecision = Omit<Decided, 'stories' | 'unreadable'> & {
   stories: (Omit<Story, 'feedback'> & { feedback: (Omit<Feedback, 'comment'> & { comment: ReportComment })[] })[];
   unreadable: (Omit<Unreadable, 'comment'> & { comment: ReportComment })[];
 };
@@ -48,14 +48,14 @@ export type ReviewData = {
  * What decide() returned, as the report carries it. A comment is repeated on each of its entries, so
  * its text (up to 64 kB, with a line for every entry) must not be.
  */
-export function forReport({ status, stories, unreadable }: Decision<ReviewComment & ReportComment>): ReportDecision {
+export function forReport(decision: Decision<ReviewComment & ReportComment>): ReportDecision {
   const slim = <T extends { comment: ReportComment }>({ comment, ...rest }: T) => {
     const { login, editedAt, url, avatar, profile } = comment;
     return { ...rest, comment: { login, editedAt, url, avatar, profile } };
   };
   return {
-    status,
-    stories: stories.map((story) => ({ ...story, feedback: story.feedback.map(slim) })),
-    unreadable: unreadable.map(slim),
+    ...decision,
+    stories: decision.stories.map((story) => ({ ...story, feedback: story.feedback.map(slim) })),
+    unreadable: decision.unreadable.map(slim),
   };
 }
