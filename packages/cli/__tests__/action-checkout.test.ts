@@ -188,6 +188,25 @@ describe('the Screenshot & diff step of action.yml', { concurrency: true }, () =
     assert.deepEqual(dropped(r.output), []);
   });
 
+  it('forces the checkout when git refuses it for another reason, and names what that drops', async () => {
+    const ws = workspace('forced');
+    // The base has a folder where the workspace has an untracked file.
+    ws.git('checkout', '-q', 'HEAD~1');
+    fs.mkdirSync(path.join(ws.app, 'in-the-way'));
+    ws.write('in-the-way/file.txt', 'base\n');
+    ws.git('add', '-A');
+    ws.git('commit', '-q', '-m', 'base');
+    ws.git('rm', '-q', '-r', 'in-the-way');
+    ws.write('story.txt', 'head\n');
+    ws.git('commit', '-q', '-a', '-m', 'head');
+    ws.write('in-the-way', 'a file\n');
+    ws.write('config.txt', 'patched\n');
+    const r = await ws.run(BUILD);
+    assert.equal(r.status, 0, r.output);
+    assert.deepEqual(ws.state(), { commit: 'head', changed: '' });
+    assert.deepEqual(dropped(r.output), ['config.txt']);
+  });
+
   it('goes back to the head when the build of the base fails', async () => {
     const ws = workspace('failing');
     const r = await ws.run(`${BUILD}; grep -q head story.txt`);
@@ -213,6 +232,18 @@ describe('the Screenshot & diff step of action.yml', { concurrency: true }, () =
     assert.notEqual(r.status, 0, r.output);
     assert.deepEqual(ws.calls(), ['capture .storydiff/head on head: head']);
     assert.deepEqual(ws.state(), { commit: 'head', changed: '' });
+  });
+
+  it('fails when files of the base are left in the head', async () => {
+    const ws = workspace('mixed');
+    // Stands in for whatever goes wrong: git runs this after the checkout, and reports success.
+    const hook = '#!/bin/sh\n[ "$(git log -1 --format=%s)" = base ] || echo base > story.txt\n';
+    fs.mkdirSync(path.join(ws.app, '.git', 'hooks'), { recursive: true });
+    fs.writeFileSync(path.join(ws.app, '.git', 'hooks', 'post-checkout'), hook, { mode: 0o755 });
+    const r = await ws.run(BUILD);
+    assert.notEqual(r.status, 0, r.output);
+    assert.match(r.output, /^::error .*: story\.txt$/m);
+    assert.deepEqual(ws.calls().length, 2, 'the diff must not run');
   });
 
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {

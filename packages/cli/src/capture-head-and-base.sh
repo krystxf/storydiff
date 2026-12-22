@@ -58,6 +58,22 @@ checkout() {
     warn_dropped "$dropped" "Git refused to check out $1, for the reason above."
     git checkout -q --force --detach "$1"
   fi
+  verify_checkout "$1"
+}
+
+# verify_checkout <commit>: fail when the workspace is a mix of the two commits. Only files that
+# differ between them can be mixed up, and checkout() left no local changes in those. Compares what
+# git would write, because git can list a file as changed over its line endings alone.
+verify_checkout() {
+  local left="$SCRIPTS/left" file wrong=""
+  with_files "$differ" "${repo[@]}" "${changes[@]}" "$1" -- > "$left"
+  while IFS= read -r -d '' file; do
+    "${repo[@]}" cat-file --filters "$1:$file" 2>/dev/null | cmp -s - "$top/$file" || wrong+=" $file"
+  done < "$left"
+  if [ "$(git rev-parse HEAD)" != "$(git rev-parse "$1^{commit}")" ] || [ -n "$wrong" ]; then
+    echo "::error title=Storydiff could not check out a commit::The workspace should be on $1, and is not. Files that are not as in that commit:${wrong:- none, but HEAD is elsewhere}"
+    return 1
+  fi
 }
 
 # The base is built in a process group of its own (set -m), so that all of it can be stopped.
