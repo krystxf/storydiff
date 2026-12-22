@@ -176,19 +176,19 @@ const enter = (name: string, message: string): void => {
   }
 };
 const errorLines = new Set<string>();
-let inFailureList = false;
+let isInFailureList = false;
 let lineCount = 0;
 
 function onLine(raw: string): void {
   lineCount++;
   const line = stripVTControlCharacters(raw).trimEnd();
   // "Testing failed:" / "Failing tests:" are followed by indented details.
-  if (inFailureList) {
+  if (isInFailureList) {
     if (/^\s+\S/.test(line)) return say(`  ${line.trim()}`);
-    inFailureList = false;
+    isInFailureList = false;
   }
   if (/^(Testing failed|Failing tests):$/.test(line)) {
-    inFailureList = true;
+    isInFailureList = true;
     return say(line);
   }
   if (/(^|\s)(fatal error|error):\s/.test(line)) {

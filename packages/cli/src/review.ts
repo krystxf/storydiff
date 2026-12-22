@@ -264,27 +264,28 @@ const UNSAFE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u206
 export const printable = (text: string): string => text.replace(UNSAFE, ' ');
 
 /** "UI/Card › Default", with the story's themes in brackets when the run has several: "UI/Card › Default (dark, light)". */
-const label = (s: StoryReview, themes: boolean): string => printable(`${s.title} › ${s.name}${themes ? ` (${s.themes.join(', ')})` : ''}`);
+const label = (s: StoryReview, shouldNameThemes: boolean): string =>
+  printable(`${s.title} › ${s.name}${shouldNameThemes ? ` (${s.themes.join(', ')})` : ''}`);
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
 /** The result as text for a terminal, a git hook and the AI agent that reads its output: the rejected
  *  stories with their reasons, what was not reviewed, and what was approved, each story once. Empty sections
- *  are left out. `themes`: name the themes (the run captured more than one); by default when the captures have several. */
-export function formatResult(r: ReviewResult, themes?: boolean): string {
+ *  are left out. `shouldNameThemes`: name the themes (the run captured more than one); by default when the captures have several. */
+export function formatResult(r: ReviewResult, shouldNameThemes?: boolean): string {
   const all = [...r.approved, ...r.rejected.map((x) => x.item), ...r.undecided];
-  const named = themes ?? new Set(all.map((i) => i.theme)).size > 1;
+  const areThemesNamed = shouldNameThemes ?? new Set(all.map((i) => i.theme)).size > 1;
   const s = r.stories;
   const sections: string[] = [];
   if (s.rejected.length) {
     const lines = s.rejected.map((story) => {
       // The reason's own line breaks stay lines of their own, each indented under the story.
       const text = (story.reason.trim() || '(no reason given)').split(/\r\n|\r|\n/).map((l) => `      ${printable(l)}`);
-      return `  ✗ ${label(story, named)}\n${text.join('\n')}`;
+      return `  ✗ ${label(story, areThemesNamed)}\n${text.join('\n')}`;
     });
     sections.push(`Rejected:\n${lines.join('\n')}`);
   }
-  if (s.undecided.length) sections.push(`Not reviewed:\n${s.undecided.map((x) => `  ? ${label(x, named)}`).join('\n')}`);
-  if (s.approved.length) sections.push(`Approved:\n${s.approved.map((x) => `  ✓ ${label(x, named)}`).join('\n')}`);
+  if (s.undecided.length) sections.push(`Not reviewed:\n${s.undecided.map((x) => `  ? ${label(x, areThemesNamed)}`).join('\n')}`);
+  if (s.approved.length) sections.push(`Approved:\n${s.approved.map((x) => `  ✓ ${label(x, areThemesNamed)}`).join('\n')}`);
   return sections.join('\n\n');
 }
 
@@ -537,8 +538,8 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
       // A page on another site can reach 127.0.0.1 too (and DNS can be pointed here): only our own origin is served.
       if (!hostOk(req.headers.host)) return send(res, 403, { error: 'Forbidden host' });
       const url = new URL(req.url ?? '/', `http://127.0.0.1:${port}`);
-      const post = req.method === 'POST';
-      if (post) {
+      const isPost = req.method === 'POST';
+      if (isPost) {
         if (req.headers.origin && !hostOk(req.headers.origin.replace(/^https?:\/\//, '')))
           return send(res, 403, { error: 'Forbidden origin' });
         if (!tokenOk(req.headers['x-storydiff-token'])) return send(res, 403, { error: 'Missing or wrong token' });
@@ -547,15 +548,15 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
         return send(res, 405, { error: 'Method not allowed' });
       }
 
-      if (!post && url.pathname === '/') {
+      if (!isPost && url.pathname === '/') {
         // The page holds the token. The boundary is the browser: other sites, and the live stories on
         // their own origins, cannot read it. Not the computer: any local process can ask for this page,
         // as it can read your files, so another user on the machine is not kept out by the token.
         res.writeHead(200, PAGE_HEADERS);
         return void res.end(opts.html);
       }
-      if (!post && url.pathname === '/api/state') return send(res, 200, snapshot());
-      if (!post && url.pathname === '/api/events') {
+      if (!isPost && url.pathname === '/api/state') return send(res, 200, snapshot());
+      if (!isPost && url.pathname === '/api/events') {
         res.writeHead(200, { ...API_HEADERS, 'content-type': 'text/event-stream', connection: 'keep-alive' });
         if (req.method === 'HEAD') return void res.end(); // (Node sends no body for HEAD: this one has no end)
         res.write(`event: state\ndata: ${JSON.stringify(snapshot())}\n\n`);
@@ -563,7 +564,7 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
         req.on('close', () => clients.delete(res));
         return;
       }
-      if (post && url.pathname.startsWith('/api/')) {
+      if (isPost && url.pathname.startsWith('/api/')) {
         if (endedWith) return send(res, 409, { error: 'The review has ended' });
         const body = await readBody(req);
         if (url.pathname === '/api/decide') {

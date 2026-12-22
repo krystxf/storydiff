@@ -507,6 +507,13 @@ approve changes UI/Button › Default
 - **The report must come from the same workflow file:** an approval comment is checked against the
   report that a `pull_request` run of that file made for the pull request's latest commit. Keep both
   triggers in one file. When there is no such report, run the workflow again.
+- **When the check itself fails:** run the workflow again for this commit.
+  - The `storydiff` status becomes `error` with the reason, also when it was green before, if the
+    report cannot be read (for example because another version of the action made it) or GitHub's API
+    fails while the comments are read or written.
+  - The status stays as it was, also a green one, if an approval comment's run cannot read the pull
+    request or fetch and unpack the saved report, if the saved report has expired (that run passes),
+    or if GitHub does not accept the new status.
 - **What the workflow's `concurrency` group cannot prevent:** GitHub keeps one waiting run per group,
   and a new one replaces it. None of these cases approves a change by itself:
   - An approval comment of an owner, member or collaborator, written just after a push while the run
@@ -521,7 +528,10 @@ approve changes UI/Button › Default
   screenshots show what its author chose to show. The comment warns about it: read the code before
   you approve, and do not rely on the `storydiff` status alone.
 
-Added and removed stories never block.
+Added and removed stories never block. A story that cannot be captured, on the PR or on its base,
+fails the job. That blocks too, and no approval covers it: fix the cause or re-run the job.
+A pull request cannot fix a story that always fails on its base: fix it on the base branch first, or
+skip it by adding its name to `ignore-story-names`.
 
 ## Accessibility
 
@@ -700,14 +710,17 @@ pnpm storybook      # the shared components (packages/ui/react) in a Storybook, 
 oxfmt formats the repository and sorts the imports, with the options in
 [`.oxfmtrc.json`](.oxfmtrc.json): `pnpm format` writes, `pnpm format:check` reports.
 oxlint checks it (`pnpm lint`, and `pnpm lint:fix`), with the rules in
-[`.oxlintrc.json`](.oxlintrc.json): every finding fails the CI. The
-pre-commit hook runs both on the staged files. The commits that only formatted are listed in
-`.git-blame-ignore-revs`; run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once so that
+[`.oxlintrc.json`](.oxlintrc.json): every finding fails the CI. ESLint runs after it, in the same
+commands, for what oxlint has no rule for ([`eslint.config.mjs`](eslint.config.mjs)): the names of
+booleans (`isOpen`, `hasChanges`, `shouldRetry`, which needs type information), of types, of the React
+code's files and of the viewer's folders. The pre-commit hook runs them all on the staged files. The
+commits that only formatted are listed in `.git-blame-ignore-revs`; run
+`git config blame.ignoreRevsFile .git-blame-ignore-revs` once so that
 `git blame` skips them (GitHub does by itself).
 
 The TypeScript compiler options the packages share are in
 [`packages/typescript-config`](packages/typescript-config): each `tsconfig.json` extends one of its
-files and keeps only what is its own. The website extends Astro's preset instead.
+files and keeps only what is its own. The website extends Astro's preset too.
 
 The report viewer is a React app in [`packages/viewer`](packages/viewer). Vite builds it into one
 script and one stylesheet in [`packages/cli/viewer-dist/`](packages/cli/viewer-dist), and

@@ -1,5 +1,6 @@
 {
-  "extends": "astro/tsconfigs/strict",
+  // Astro's preset wins where both set an option.
+  "extends": ["@storydiff/typescript-config/base.json", "astro/tsconfigs/strict"],
   "include": [".astro/types.d.ts", "src/**/*", "astro.config.ts", "scripts/*.ts"],
   "exclude": ["dist"]
 }
