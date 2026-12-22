@@ -267,6 +267,34 @@ describe('a story that cannot be captured', () => {
   });
 });
 
+describe('a story that throws', () => {
+  const repo = path.join(tmp, 'throwing-repo');
+  const stories = (throws?: string): string => JSON.stringify([BASE[0], { ...BASE[3], throws }]);
+  const cli = (...args: string[]): { errors: unknown[]; totals: Record<string, number> } => {
+    const command = ['HEAD', '--build-command', 'node build.ts', '--no-open', '--themes', 'light', '--no-a11y', '--json', ...args];
+    return JSON.parse(ok(script('cli.ts', command, repo)).stdout) as ReturnType<typeof cli>;
+  };
+  const error = { key: 'card--default__light', title: 'UI/Card', name: 'Default', theme: 'light' };
+
+  before(() => {
+    fixtureRepo(repo, repo);
+    fs.writeFileSync(path.join(repo, 'stories.json'), stories());
+    gitIn(repo)('commit', '-q', '-am', 'two stories');
+  });
+
+  it('is not captured, with its message, and never a change', () => {
+    fs.writeFileSync(path.join(repo, 'stories.json'), stories('No theme provider'));
+    const started = cli();
+    assert.deepEqual(started.totals, { changed: 0, added: 0, removed: 0, unchanged: 1 });
+    assert.deepEqual(started.errors, [{ ...error, side: 'head', error: 'The story threw an error: No theme provider' }]);
+
+    gitIn(repo)('commit', '-q', '-am', 'the card throws');
+    const both = cli();
+    assert.deepEqual(both.totals, { changed: 0, added: 0, removed: 0, unchanged: 1 });
+    assert.deepEqual(both.errors, [{ ...error, side: 'both', error: 'The story threw an error: No theme provider' }]);
+  });
+});
+
 describe('a Storybook without stories', () => {
   const repo = path.join(tmp, 'empty-repo');
   const cli = (...args: string[]): Result =>

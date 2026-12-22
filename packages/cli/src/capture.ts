@@ -1,8 +1,12 @@
 // Screenshot every Storybook story (per theme) from a built `storybook-static` dir.
 //
 //   node capture.ts --static <storybook-static> --out <dir> [--themes light,dark] [--concurrency 4] [--no-a11y]
+//                   [--story-errors]
 //
 // Writes <out>/<storyId>__<theme>.png and <out>/manifest.json.
+// A story that throws shows Storybook's error screen. With --story-errors (the CLI) it is recorded as
+// not captured, with its message; without it (the action, where one story that is not captured fails
+// the whole job) the error screen is screenshotted like any other story.
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
@@ -78,6 +82,19 @@ function storyRendered(): boolean {
   if (!preview) return true; // not a Storybook build that has it: the other waits are all there is
   const phase = preview.currentRender?.phase;
   return !!phase && ['completed', 'afterEach', 'finished', 'errored', 'aborted'].includes(phase);
+}
+
+/**
+ * Runs inside the story page: why Storybook shows one of its own screens instead of the story, or
+ * null. The error screen prints a stack trace with the URL of this run, so its screenshot is never
+ * the same twice.
+ */
+function storyFailure(): string | null {
+  const shows = (screen: string): boolean => document.body.classList.contains(`sb-show-${screen}`);
+  if (shows('nopreview')) return 'Storybook has no preview for the story';
+  if (!shows('errordisplay')) return null;
+  const message = document.getElementById('error-message')?.textContent?.trim().replaceAll(location.origin, '');
+  return `The story threw an error: ${message || '(no message)'}`;
 }
 
 /**
@@ -292,6 +309,7 @@ const themes = String(args.themes ?? 'light')
   .map((s) => s.trim())
   .filter(Boolean);
 const a11yOn = !args['no-a11y'] && String(process.env.STORYDIFF_A11Y ?? 'true').toLowerCase() !== 'false';
+const isErrorScreenFailure = Boolean(args['story-errors']);
 const concurrency = parseInt(String(args.concurrency ?? '4'), 10);
 
 if (!staticDir || !outDir) {
@@ -341,6 +359,8 @@ async function worker(): Promise<void> {
       await page.waitForFunction(storyRendered, undefined, { timeout: 15000 }).catch(() => {});
       await page.evaluate(() => document.fonts && document.fonts.ready).catch(() => {});
       await page.waitForTimeout(150);
+      const failure = isErrorScreenFailure && (await page.evaluate(storyFailure));
+      if (failure) throw new Error(failure);
 
       const root = await page.$('#storybook-root');
       const box = root && (await root.boundingBox());

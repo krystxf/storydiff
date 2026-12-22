@@ -3,7 +3,7 @@
 //
 // Each story is a solid box, so screenshots are identical on every OS and the expected
 // pixel counts in the tests are exact:
-//   { id, title, name, width, height, color, darkColor?, page?, darkPage?, dot?, overflow?, a11y?, broken?, portal? }
+//   { id, title, name, width, height, color, darkColor?, page?, darkPage?, dot?, overflow?, a11y?, broken?, portal?, throws? }
 // `page` (and `darkPage`) is the background of the page itself, behind the box; the report adopts it for the canvas.
 // `dot` adds a dot×dot px mark in the corner (a change too small to report).
 // `a11y` adds an invisible element with a known accessibility violation (it does not move a pixel):
@@ -13,6 +13,7 @@
 // 300,60 and position:fixed: where a dialog or a popover portalled to the body is.
 // `broken` makes the page forbid inline styles (a CSP), so that taking its screenshot fails at once, as a
 // story that never settles would after its timeout.
+// `throws` (a message) shows Storybook's error screen instead of the box: the message, and a stack with the URL.
 //
 // Like a real build, the page also loads files of its own, each by an absolute URL (/...) and by a relative
 // one: a stylesheet that sets a custom property, and a font (./font.woff2, next to this file). None of them
@@ -47,6 +48,7 @@ fs.writeFileSync(
 </head>
 <body style="margin:0">
 <div id="storybook-root"></div>
+<div class="sb-errordisplay sb-wrapper" hidden><h1 id="error-message"></h1><pre id="error-stack"></pre></div>
 <script>
 const stories = ${JSON.stringify(stories)};
 const query = new URLSearchParams(location.search);
@@ -90,7 +92,12 @@ if (story.portal) {
   document.body.append(layer);
 }
 if (story.page) document.body.style.background = dark ? story.darkPage || story.page : story.page;
-document.getElementById('storybook-root').append(box);
+if (story.throws) {
+  document.body.classList.add('sb-show-errordisplay');
+  document.getElementById('error-message').textContent = story.throws;
+  document.getElementById('error-stack').textContent = 'at render (' + location.href + ')';
+  document.querySelector('.sb-errordisplay').hidden = false;
+} else document.getElementById('storybook-root').append(box);
 </script>
 </body>
 `,

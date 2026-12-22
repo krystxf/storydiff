@@ -406,6 +406,7 @@ async function capture(staticPath: string, out: string): Promise<void> {
     out,
     '--themes',
     themes,
+    '--story-errors',
     ...(args['no-a11y'] ? ['--no-a11y'] : []),
   ]);
   if (!fs.existsSync(path.join(out, 'manifest.json'))) {

@@ -41,6 +41,7 @@ export type FixtureStory = {
   a11y?: 'img' | 'button';
   broken?: boolean;
   portal?: string;
+  throws?: string;
 };
 
 // The components on the base branch…
