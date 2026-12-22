@@ -14,7 +14,7 @@ import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
 import { AxeBuilder } from '@axe-core/playwright';
-import { chromium, errors, type Page, type Request } from 'playwright';
+import { chromium, errors, type Browser, type Page, type Request } from 'playwright';
 
 import {
   listStories,
@@ -615,17 +615,25 @@ ensureDir(outDir);
 const stories = listStories(staticDir);
 const server = await serveStatic(staticDir);
 const { port } = server.address() as AddressInfo;
-// Ctrl+C is handled here: Playwright would close the browser and leave the rest of the stories to
-// fail one by one, with an error each.
-const browser = await chromium.launch({ handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false });
 let isStopping = false;
+let launched: Promise<Browser> | undefined;
+/** Less than the CLI waits for this process before it kills it. */
+const CLOSE_TIMEOUT_MS = 4000;
+// Before the launch: a browser that is only starting has a temporary profile already, which its close() removes.
 onStopSignals((signal) => {
   if (isStopping) return;
   isStopping = true;
   const exit = (): never => process.exit(SIGNAL_EXIT[signal]);
-  browser.close().then(exit, exit);
-  setTimeout(exit, 2000);
+  Promise.resolve(launched)
+    .then((starting) => starting?.close())
+    .then(exit, exit);
+  setTimeout(exit, CLOSE_TIMEOUT_MS);
 });
+// Ctrl+C is handled above: Playwright would close the browser and leave the rest of the stories to
+// fail one by one, with an error each.
+launched = chromium.launch({ handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false });
+const browser = await launched;
+if (isStopping) await new Promise(() => {}); // until the handler exits
 
 const tasks: { story: (typeof stories)[number]; theme: string }[] = [];
 for (const story of stories) for (const theme of themes) tasks.push({ story, theme });

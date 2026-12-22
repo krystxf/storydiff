@@ -432,4 +432,24 @@ describe('a capture that is stopped', () => {
     assert.equal(output, '');
     assert.ok(!fs.existsSync(path.join(shots, 'manifest.json')));
   });
+
+  it('removes the profile of a browser that is only starting', async () => {
+    const dir = path.join(tmp, 'starting');
+    buildStorybook(dir, [{ id: 'box--one', title: 'Box', name: 'One', width: 100, height: 20, color: '#0000ff' }]);
+    const temp = path.join(dir, 'temp'); // where Playwright makes the profile, before it starts the browser
+    fs.mkdirSync(temp);
+    const profiles = (): string[] => fs.readdirSync(temp).filter((f) => f.startsWith('playwright_'));
+    const args = ['--static', path.join(dir, 'storybook-static'), '--out', path.join(dir, 'shots')];
+    const child = spawn(process.execPath, [path.join(root, 'src', 'capture.ts'), ...args], {
+      env: { ...process.env, TMPDIR: temp, NODE_OPTIONS: '--disable-warning=ExperimentalWarning' },
+    });
+    let output = '';
+    for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk: Buffer) => (output += chunk.toString()));
+    const exited = new Promise<number | null>((resolve) => child.on('close', resolve));
+    while (child.exitCode === null && !profiles().length) await sleep(5);
+    child.kill('SIGTERM');
+    assert.equal(await exited, 143, output);
+    assert.equal(output, '');
+    assert.deepEqual(profiles(), []);
+  });
 });
