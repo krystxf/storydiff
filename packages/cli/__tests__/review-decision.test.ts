@@ -187,6 +187,7 @@ describe('who counts', () => {
         ['ci[bot]', 'approved'],
       ]),
       { login: 'mal', body: 'nice', editedAt: 0 },
+      { login: 'zed', body: 'storydiff-review: 1', editedAt: 0 },
     ];
     const stories = [button, { ...card, file: './docs/a' }];
     assert.deepEqual(loginsToCheck({ stories, comments, codeowners: '* @ben @eve @org/team\n**/docs/ @zoe' }).sort(), [
@@ -222,6 +223,12 @@ describe('a line of CODEOWNERS that cannot be read', () => {
       if (isBlocked) assert.equal(stories[0].feedback[0].standing, 'story-blocked');
       assert.equal(unreadableLines.length, 1);
     });
+  }
+});
+
+it('a bot is a bot on a blocked story too', () => {
+  for (const codeowners of ['* @first.last', '* @eve']) {
+    assert.equal(decideOn([['ci[bot]', 'approved']], codeowners).stories[0].feedback[0].standing, 'bot');
   }
 });
 
