@@ -5,6 +5,7 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript", "unicorn", "oxc", "import", "react", "jsx-a11y"],
+  "jsPlugins": ["./scripts/boolean-names.ts"],
   "categories": { "correctness": "error", "suspicious": "error", "perf": "error" },
   "options": { "typeAware": true, "denyWarnings": true, "reportUnusedDisableDirectives": "error" },
 
@@ -17,6 +18,8 @@
     // Node runs the .ts files by stripping the types: an import that is only a type must say so.
     "typescript/consistent-type-imports": ["error", { "fixStyle": "inline-type-imports", "disallowTypeAnnotations": false }],
     "typescript/no-import-type-side-effects": "error",
+    // isOpen, hasChanges, shouldRetry. Ours: oxlint has no naming rule.
+    "storydiff/boolean-names": "error",
     // node:test itself waits for the promises of test() and describe().
     "typescript/no-floating-promises": [
       "error",

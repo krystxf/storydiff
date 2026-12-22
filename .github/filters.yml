@@ -17,6 +17,7 @@ cli:
   - 'packages/typescript-config/**' # their tsconfig.json files extend it
   - 'actions/react-native/scripts/**'
   - 'action.yml'
+  - 'scripts/**' # the lint rule, whose test `pnpm test` runs too
   - 'package.json'
   - 'pnpm-lock.yaml'
   - 'pnpm-workspace.yaml'
