@@ -325,6 +325,26 @@ describe('a review in the report of a pull request', () => {
       assert.match(await text('.row[data-story="card--default"]'), /Commented/);
     });
 
+    it('waits for a reason that was typed and not sent', async () => {
+      const older = reportWith('older', buildAt(1000));
+      await github({ report: '', at: 1000 });
+      await page.clock.install();
+      await page.goto(`${older}#button--primary__dark`);
+      await page.keyboard.press('r');
+      await page.locator('#reject-reason').fill('Too tall');
+      await page.keyboard.press('Escape');
+      await page.unrouteAll();
+      const later = await github({ report: reportWith('current', buildAt(2000)) });
+      await comeBack(2);
+      await page.keyboard.press('r');
+      assert.equal(await page.locator('#reject-reason').inputValue(), 'Too tall');
+      assert.deepEqual(later, []);
+      await page.keyboard.press('Control+Enter');
+      await page.waitForFunction(() => location.hash.includes('card'));
+      await comeBack(0);
+      await page.waitForURL(`${ARTIFACT}*`);
+    });
+
     it('is not asked for in a private repository, which has the link', async () => {
       const asked = await github({ report: '' });
       await page.goto(reportWith('private', { ...buildAt(1000), isPrivate: true }));

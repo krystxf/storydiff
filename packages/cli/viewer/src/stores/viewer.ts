@@ -776,6 +776,8 @@ export const getRejecting = (state: ViewerState): Item | null =>
 /** Reasons typed and not sent, by story: closing the dialog (Esc, by habit) keeps them until the story is decided. */
 const rejectDrafts = new Map<string, string>();
 export const getRejectDraft = (item: Item): string | undefined => rejectDrafts.get(getStoryId(item));
+/** A reason is typed and not sent, in a dialog that may be closed. */
+export const hasRejectDraft = (): boolean => [...rejectDrafts.values()].some((reason) => reason.trim());
 export const keepRejectDraft = (item: Item, reason: string): void => void rejectDrafts.set(getStoryId(item), reason);
 export const closeReject = (): void => set({ rejectingKey: null });
 export const submitReject = (reason: string): void => {

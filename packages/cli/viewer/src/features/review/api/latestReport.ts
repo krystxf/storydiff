@@ -8,7 +8,7 @@ import * as Schema from 'effect/Schema';
 import { readLatestBuild } from '../../../../../src/latest-build.ts';
 import { isTyping } from '../../../lib/keyEvents.ts';
 import { formatDraft, readDraft } from '../../../lib/reviewDraft.ts';
-import { isOverlayOpen, viewerStore } from '../../../stores/viewer.ts';
+import { hasRejectDraft, isOverlayOpen, viewerStore } from '../../../stores/viewer.ts';
 import { stopGuard } from './commentReview.ts';
 
 const readComment = Schema.decodeUnknownEffect(Schema.Struct({ body: Schema.String }));
@@ -36,7 +36,7 @@ export const startLatestReport = (): (() => void) => {
 
   const look = Effect.gen(function* () {
     // NOTE: never under the reader's hands. The next return to the page asks again.
-    const isBusy = (): boolean => isStopped || isTyping(document.activeElement) || isOverlayOpen();
+    const isBusy = (): boolean => isStopped || isTyping(document.activeElement) || isOverlayOpen() || hasRejectDraft();
     if (isBusy() || performance.now() - askedAt < PAUSE_MS) return;
     askedAt = performance.now();
     const answer = yield* Effect.tryPromise(async (signal): Promise<unknown> => {
