@@ -403,7 +403,10 @@ runs, else the first virtual device, on macOS too.
   `--base-install "pod install"`, or `--base-install "cp $PWD/app/google-services.json app/"`. (`local.properties`
   is not needed: Gradle gets the Android SDK from storydiff.)
 - **Your app on the device** is replaced by the one that was built last, often the one of the base. Its
-  data stays. If Android refuses to install over an app that was signed with another key, remove that app.
+  data is not deleted, but both builds and the tests use it: an older build that opens the database of a
+  newer one can crash or drop its tables, and without `--test` the module's other tests run on it too. If
+  that data matters, keep a device for storydiff (`--device`). If Android refuses to install over an app
+  that was signed with another key, remove that app.
 - **The base screenshots** are used again while these are the same: the commit, the themes, the device and
   its system, the options above, the two variables with build arguments, `--ignore-story-names`,
   `--base-install`, and the versions of Xcode and storydiff. Take them again with `--no-cache` after another
