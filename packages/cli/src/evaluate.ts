@@ -318,8 +318,8 @@ const plain = (text: unknown): string =>
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/[`|]/g, "'")
-    // The characters that make a link, written so that they are only shown: [x](y), https://x, www.x
-    .replace(/[[\]]|:(?=\/\/)|(?<=www)\./gi, (c) => `&#${c.charCodeAt(0)};`)
+    // The characters that make a link, only shown: [x](y), https://x, www.x. And \, which would break the escape after it.
+    .replace(/[[\]\\]|:(?=\/\/)|(?<=www)\./gi, (c) => `&#${c.charCodeAt(0)};`)
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/@(?=\w)/g, '@\u2060'); // a word joiner: @org/team is shown, but no one is notified
