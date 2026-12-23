@@ -263,7 +263,7 @@ skip it by adding its name to `ignore-story-names`.
 
 ## How screenshots are taken
 
-**Where the scripts live:** this folder's [`scripts/`](scripts) holds what is Android-specific: `device.ts`, `capture.ts` and `capture-pr.sh`, plus a `package.json` that marks them as ES modules for Node's type stripping. The diff, the PR comment and status, the image uploads and the head/base checkout (`diff.ts`, `evaluate.ts`, `publish-attachments.ts`, `status.ts`, `capture-head-and-base.sh`) are shared with the other native actions in [`packages/native-core`](../../packages/native-core). The action runs a copy of both from `$RUNNER_TEMP` and installs only native-core's two runtime packages (pixelmatch and pngjs).
+**Where the scripts live:** this folder's [`scripts/`](scripts) holds what is Android-specific: `device.ts`, `capture.ts` and `capture-pr.sh`, plus a `package.json` that marks them as ES modules for Node's type stripping. The diff, the PR comment and status, the image uploads and the head/base checkout (`diff.ts`, `evaluate.ts`, `publish-attachments.ts`, `status.ts`, `capture-head-and-base.sh`) are shared with the other native actions in [`packages/native-core`](../../packages/native-core). The action runs a copy of both from `$RUNNER_TEMP` and installs only what they need from npm (effect, pixelmatch and pngjs).
 
 1. `device.ts` waits for the emulator to boot and turns off animations.
 2. `capture.ts` checks whether the commit has stories, meaning some `*.kt` file under `working-directory` imports from `dev.storydiff`. If none does, it records no stories and builds nothing.
