@@ -63,6 +63,12 @@ export type Approval = { login: string; target: string; at: number };
  */
 export const canApprove = (permission: string | undefined): boolean => permission === 'admin' || permission === 'write';
 
+/**
+ * The answers that say this token may not read who has access (GitHub's words): they are the same on
+ * every run. A rate limit is a 403 too, but it passes.
+ */
+const MAY_NOT_ASK = /^GET \S+ -> 403 [^]*(?:Must have push access|Resource not accessible by)/;
+
 /** Logins are case-insensitive. */
 const sameLogin = (a = '', b = ''): boolean => a.toLowerCase() === b.toLowerCase();
 
@@ -543,7 +549,8 @@ async function main(): Promise<void> {
 
   /**
    * The approvals whose authors may approve now: write access or more to the repository, checked
-   * with the API once per person. An author whose access cannot be checked does not approve.
+   * with the API once per person. With a token that may not ask, no one approves. Any other failure
+   * throws: an approval that may be valid is not dropped without a word.
    */
   async function byWriters(approvals: Approval[]): Promise<Approval[]> {
     const logins = [...new Set(approvals.map((a) => a.login))];
@@ -553,6 +560,7 @@ async function main(): Promise<void> {
       try {
         permission = await gh.permissionOf(login);
       } catch (err) {
+        if (!MAY_NOT_ASK.test(messageOf(err))) throw err;
         console.log(`Ignoring the approvals of ${login}: cannot check their access to ${repo} (${messageOf(err).split('\n')[0]}).`);
         continue;
       }

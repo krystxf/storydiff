@@ -42,9 +42,9 @@ export class FakeGitHub {
   graphql = true;
   /**
    * What GET /repos/{repo}/collaborators/{login}/permission answers, by login: a permission
-   * (admin, write, read, none), or an HTTP status for an error. A missing login is a 404.
+   * (admin, write, read, none), an HTTP status for an error, or a whole answer. A missing login is a 404.
    */
-  permissions: Record<string, string | number> = {};
+  permissions: Record<string, string | number | Answer> = {};
   /** What reading the comments answers instead of them: an HTTP status, or 0 for the comments. */
   commentsError = 0;
   /** What setting a commit status answers instead of doing it: an HTTP status, or 0 to set it. */
@@ -115,6 +115,7 @@ export class FakeGitHub {
     }
     if ((m = route.match(/^GET \/repos\/[^/]+\/[^/]+\/collaborators\/([^/]+)\/permission$/))) {
       const permission = this.permissions[decodeURIComponent(m[1])] ?? 404;
+      if (typeof permission === 'object') return permission;
       return typeof permission === 'number'
         ? { status: permission, body: { message: `HTTP ${permission}` } }
         : { status: 200, body: { permission, role_name: permission, user: { login: m[1] } } };
