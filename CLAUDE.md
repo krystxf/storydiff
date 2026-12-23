@@ -82,8 +82,8 @@ This repository differs from that guide, and has traps of its own:
   device, a page) needs `{ interruptible: true }`, or Ctrl+C and time limits do nothing.
 - A child process gets a `forceKillAfter`. Without one, a command that ignores the signal is waited
   for without a limit. `output()` of `runtime.ts` has it.
-- A command that can leave a process running, such as git with its hooks, writes to a file, as in
-  `runGit`. That process holds a pipe open, and Node does not end before a pipe does.
+- A command that can leave a process running, such as git with its hooks, writes to the `outputFile`
+  of `processes.ts`. That process holds a pipe open, and Node does not end before a pipe does.
 - A library that wants a function returning a promise gets one from `FiberSet.makeRuntimePromise`:
   what `Effect.runPromise` starts there goes on after the program was stopped.
 - Print with `console`. Effect's logger prints to stdout, where `--json` puts the result.
