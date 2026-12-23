@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, beforeEach, describe, it } from 'node:test';
 
+import { HOSTILE_COMMENTS, inFiveSeconds } from '../../native-core/__tests__/hostile-comments.ts';
 import { BROKEN_REPORTS } from '../../native-core/__tests__/reports.ts';
 import {
   approvalCheck,
@@ -254,6 +255,7 @@ describe('evaluate.ts: the pure half', () => {
       'approve changes Pages/Issue #13  # and a note',
       'approve changes UI/Tag #1 # one space: part of the name',
       'approve changes   # nothing but a note',
+      'approve changes UI/Last  # a note\r', // half of a Windows line end
     ].join('\n');
     assert.deepEqual(approvalTargets(body), [
       'ui/button',
@@ -261,7 +263,17 @@ describe('evaluate.ts: the pure half', () => {
       'pages/issue #12',
       'pages/issue #13',
       'ui/tag #1 # one space: part of the name',
+      'ui/last',
     ]);
+  });
+
+  describe('a comment of any shape is read in linear time', () => {
+    for (const [name, body] of Object.entries(HOSTILE_COMMENTS)) {
+      it(name, () => {
+        const comments = [comment(body), comment(`<!-- storydiff-bot -->\n${body}`)];
+        inFiveSeconds(() => [parseApprovals(comments), readLooks(reportComments(comments, 'dev'))]);
+      });
+    }
   });
 
   it('canApprove: write access or more (maintain counts as write; triage as read)', () => {

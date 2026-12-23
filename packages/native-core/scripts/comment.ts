@@ -80,8 +80,8 @@ export function reportComments(comments: GhComment[], m: Markers, login: string)
 export const norm = (s: string): string =>
   String(s)
     .toLowerCase()
-    .replace(/\s*[›>]\s*/g, '›')
     .replace(/\s+/g, ' ')
+    .replace(/ ?[›>] ?/g, '›')
     .trim();
 
 /**
@@ -96,6 +96,9 @@ const ANY_REPORT_MARKER = /<!-- (?:storydiff(?:-[a-z]+)?|visual-regression)-bot(
  * `approve changes` (or `approve change`), indented by at most three spaces, without a trailing
  * `  # note`. Lines that GitHub does not show as text are skipped: inside a ``` or ~~~ fence, or
  * inside an HTML comment.
+ *
+ * Anyone can write a comment, of 65,536 characters: every pattern here reads a line once, whatever
+ * is in it (hostile-comments.ts has the tests).
  */
 export function approvalTargets(body: string): string[] {
   const targets: string[] = [];
@@ -118,17 +121,18 @@ export function approvalTargets(body: string): string[] {
       fence = opening[1];
       continue;
     }
-    line = line.replace(/<!--[\s\S]*?-->/g, '');
+    // Only as far as the last -->: each <!-- after it would be searched to the end of the line.
+    const end = line.lastIndexOf('-->') + 3;
+    line = line.slice(0, end).replace(/<!--[\s\S]*?-->/g, '') + line.slice(end);
     if (line.includes('<!--')) {
       isInComment = true;
       line = line.slice(0, line.indexOf('<!--'));
     }
+    // One space only: the workflows in the READMEs look for `approve change` in the comment.
+    const match = /^ {0,3}approve changes?(\s.*)$/i.exec(line.trimEnd());
     // A note after the name, as the README shows: `approve changes UI/Button    # every variant`.
     // It takes two spaces or a tab before the #, so a title such as "Pages/Issue #12" stays whole.
-    line = line.replace(/(?:[ \t]{2,}|\t)#.*$/, '');
-    // One space only: the workflows in the READMEs look for `approve change` in the comment.
-    const match = /^ {0,3}approve changes?\s+(.+?)\s*$/i.exec(line);
-    const target = match && norm(match[1]);
+    const target = match && norm(match[1].replace(/(?<![ \t])(?:[ \t]{2,}|\t)#.*$/, ''));
     if (target) targets.push(target);
   }
   return targets;
@@ -140,8 +144,8 @@ export function approvalTargets(body: string): string[] {
  */
 export function parseApprovals(comments: GhComment[]): Approval[] {
   return comments.flatMap((c) => {
-    if (!c.body || ANY_REPORT_MARKER.test(c.body)) return []; // a report's own instructions
     if (!c.user?.login || c.user.type === 'Bot' || /\[bot\]$/i.test(c.user.login)) return []; // never trust bots
+    if (!c.body || ANY_REPORT_MARKER.test(c.body)) return []; // a report's own instructions
     const [login, at] = [c.user.login, Date.parse(c.updated_at)];
     return approvalTargets(c.body).map((target) => ({ login, target, at }));
   });
