@@ -110,11 +110,24 @@ describe('the platform of a project', () => {
     assert.equal((await runEffect(choosePlatform('web', both))).note, undefined);
   });
 
+  it('is that of an Xcode project or a Gradle one where there is no Storybook', async () => {
+    const detect = (name: string, files: Record<string, string>) => runEffect(detectPlatform(project(name, files)));
+    assert.equal((await detect('ios', { 'App.xcodeproj/project.pbxproj': '' })).platform, 'ios');
+    assert.equal((await detect('ios-workspace', { 'App.xcworkspace/contents.xcworkspacedata': '' })).platform, 'ios');
+    assert.equal((await detect('android', { gradlew: '' })).platform, 'android');
+    const both = await detect('ios-and-android', { 'App.xcodeproj/project.pbxproj': '', gradlew: '' });
+    assert.equal(both.platform, 'ios');
+    assert.match(both.note!, /comparing the iOS stories\. Pass --platform android for the others/);
+    assert.equal((await detect('web-in-ios', { 'App.xcodeproj/project.pbxproj': '', '.storybook/main.ts': '' })).platform, 'web');
+    assert.equal((await detect('rn-in-ios', { gradlew: '', '.rnstorybook/main.ts': '' })).platform, 'react-native');
+  });
+
   it('takes --platform over what it finds and refuses an unknown one', async () => {
     const web = project('web-forced', { '.storybook/main.ts': '' });
     assert.equal((await runEffect(choosePlatform('react-native', web))).platform, 'react-native');
     assert.equal((await runEffect(choosePlatform('rn', web))).platform, 'react-native');
-    await assert.rejects(runEffect(choosePlatform('android', web)), /--platform must be web or react-native, not "android"/);
+    assert.equal((await runEffect(choosePlatform('android', web))).platform, 'android');
+    await assert.rejects(runEffect(choosePlatform('watch', web)), /--platform must be web, react-native, ios or android, not "watch"/);
   });
 });
 
@@ -293,6 +306,7 @@ describe('the React Native options', () => {
     assert.deepEqual(nativeOptions({}), {
       device: undefined,
       os: undefined,
+      app: { scheme: undefined, project: undefined, module: undefined, variant: undefined, test: undefined },
       configPath: '.rnstorybook',
       startCommand: DEFAULT_START_COMMAND,
       wsPort: 0,
@@ -309,16 +323,23 @@ describe('the React Native options', () => {
   });
 
   it('are read from the command line', () => {
-    assert.deepEqual(
-      nativeOptions({ device: ' iPhone 17 ', os: '26.5', 'config-path': 'sb', 'start-command': 'pnpm metro', 'ws-port': '7007' }),
-      {
-        device: 'iPhone 17',
-        os: '26.5',
-        configPath: 'sb',
-        startCommand: 'pnpm metro',
-        wsPort: 7007,
-      },
-    );
+    const { app, ...options } = nativeOptions({
+      device: ' iPhone 17 ',
+      os: '26.5',
+      'config-path': 'sb',
+      'start-command': 'pnpm metro',
+      'ws-port': '7007',
+    });
+    assert.deepEqual(options, { device: 'iPhone 17', os: '26.5', configPath: 'sb', startCommand: 'pnpm metro', wsPort: 7007 });
+    assert.ok(Object.values(app).every((value) => value === undefined));
+    const given = {
+      scheme: 'App Dev',
+      project: 'ios/App.xcworkspace',
+      module: 'feature:ui',
+      variant: 'freeDebug',
+      test: 'AppTests/Stories',
+    };
+    assert.deepEqual(nativeOptions({ ...given, project: 'ios/App.xcworkspace/' }).app, given);
   });
 
   it('refuse what cannot work', () => {
@@ -326,6 +347,8 @@ describe('the React Native options', () => {
     assert.throws(() => nativeOptions({ 'ws-port': 'abc' }), /--ws-port needs a port number/);
     assert.throws(() => nativeOptions({ 'ws-port': '70000' }), /--ws-port needs a port number/);
     assert.throws(() => nativeOptions({ 'config-path': '../other' }), /--config-path must be a folder inside the app/);
+    for (const project of ['/tmp/App.xcodeproj', '../App.xcodeproj', 'App'])
+      assert.throws(() => nativeOptions({ project }), /--project must be an \.xcodeproj or \.xcworkspace inside this folder/, project);
   });
 });
 
@@ -465,6 +488,11 @@ describe('storydiff CLI for React Native', () => {
       '--config-path <dir>',
       '--start-command <cmd>',
       '--ws-port <n>',
+      '--project <path>',
+      '--scheme <name>',
+      '--module <name>',
+      '--variant <name>',
+      '--test <name>',
     ]) {
       assert.ok(help.includes(option), option);
     }
@@ -472,15 +500,21 @@ describe('storydiff CLI for React Native', () => {
   });
 
   it('refuses an unknown platform', () => {
-    const r = cli(app, '--platform', 'ios');
+    const r = cli(app, '--platform', 'watch');
     assert.equal(r.status, 1);
-    assert.match(r.stderr, /--platform must be web or react-native, not "ios"/);
+    assert.match(r.stderr, /--platform must be web, react-native, ios or android, not "watch"/);
   });
 
-  it('refuses the simulator options for a web Storybook', () => {
-    const r = cli(app, '--device', 'iPhone 17');
-    assert.equal(r.status, 1);
-    assert.match(r.stderr, /--device only applies to React Native stories, and no React Native Storybook was found here/);
+  it('refuses the options of another platform', () => {
+    for (const [args, said] of [
+      [['--device', 'iPhone 17'], '--device is for --platform react-native, ios or android, and this run is --platform web.'],
+      [['--platform', 'ios', '--module', 'app'], '--module is for --platform android, and this run is --platform ios.'],
+      [['--platform', 'android', '--os', '26.5'], '--os is for --platform react-native or ios, and this run is --platform android.'],
+    ] as const) {
+      const r = cli(app, ...args);
+      assert.equal(r.status, 1);
+      assert.ok(r.stderr.includes(said), r.stderr);
+    }
   });
 
   it('says what a React Native run needs before doing anything', () => {
@@ -548,7 +582,7 @@ describe('a React Native report', () => {
     assert.match(html, /"label":"working tree \(feature\) vs main @ 001d632 · iPhone 17 Pro Max, iOS 26\.5"/);
     assert.match(
       html,
-      /"scale":3,"platform":"react-native","device":\{"name":"iPhone 17 Pro Max","os":"iOS 26\.5"\},"a11yNote":"Accessibility was not checked for these React Native stories\."/,
+      /"scale":3,"platform":"react-native","device":\{"name":"iPhone 17 Pro Max","os":"iOS 26\.5"\},"a11yNote":"Accessibility was not checked for these stories\."/,
     );
     assert.doesNotMatch(html, /"snapshots":\{/); // only screenshots: nothing rendered, nothing live
     assert.doesNotMatch(html, new RegExp(PRO_MAX_17)); // the UDID stays out of a file that is shared

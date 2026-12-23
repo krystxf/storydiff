@@ -32,18 +32,20 @@ import { WORK_FOLDER } from './work-folder.ts';
 
 const HELP = `storydiff — local visual diff of your Storybook against a base commit
 
-Usage: storydiff [branch] [options]      (run where you build Storybook; for React Native, in the Expo app)
+Usage: storydiff [branch] [options]      (run where you build Storybook; for React Native, in the Expo app;
+                                          for iOS and Android, in the folder of the Xcode project or gradlew)
 
   branch                  Branch, tag or commit to compare against. Default: the default branch.
                           Your working tree is compared with the commit it forked from that branch.
   --base <ref>            Same as passing the branch as an argument.
-  --platform <name>       web or react-native. Default: detected. A .rnstorybook folder or the
-                          @storybook/react-native package means react-native; a project with a web
-                          Storybook too runs web.
+  --platform <name>       web, react-native, ios or android. Default: detected. A .rnstorybook folder or
+                          the @storybook/react-native package means react-native; a project with a web
+                          Storybook too runs web. Without a Storybook, an Xcode project means ios, and
+                          gradlew means android.
   --build-command <cmd>   Web: builds Storybook into the static dir. Default: npx storybook build
   --static-dir <dir>      Web: where the build lands. Default: storybook-static
-  --themes <list>         Storybook themes to capture (React Native: the device's appearance,
-                          light and dark only). Default: light,dark
+  --themes <list>         Storybook themes to capture (on a device: its appearance, light and dark
+                          only). Default: light,dark
   --ignore-story-names <list>  Story-name substrings to skip. Default: All Variants
   --min-diff-pixels <n>   Ignore diffs smaller than this. Default: 20
   --threshold <0-1>       Per-pixel color sensitivity. Default: 0.03
@@ -52,10 +54,12 @@ Usage: storydiff [branch] [options]      (run where you build Storybook; for Rea
                           reusing your node_modules (use it when the base has different deps).
                           Like the build command, it gets no keyboard input: a question it asks
                           gets no answer, and npx installs a missing package without asking.
+                          iOS and Android: makes what the build needs and git does not have, e.g.
+                          "pod install".
   --no-a11y               Skip the accessibility checks (axe-core on the web; for React Native, the
                           checks of the storydiffA11y decorator, which the app must include).
   --no-unchanged-screenshots
-                          React Native: leave the screenshots of unchanged stories out of the
+                          On a device: leave the screenshots of unchanged stories out of the
                           report, which makes it smaller.
   --no-cache              Rebuild the base screenshots even if this commit was captured before.
   --cache-limit <MB>      Size of the base screenshots that are kept, for all worktrees of the
@@ -84,18 +88,26 @@ Usage: storydiff [branch] [options]      (run where you build Storybook; for Rea
   --clear-approvals       Forget this checkout's saved approvals and exit.
   --version               Print the version and exit.
 
-React Native stories are captured in Expo Go on an iPhone simulator (macOS with Xcode) or an Android
-emulator (the Android SDK):
+Stories on a device are captured on an iPhone simulator (macOS with Xcode) or an Android emulator (the
+Android SDK): React Native ones in Expo Go, on either; those of an iOS or Android app by a test of the app:
   --device <name|id>      An iPhone simulator (name or UDID), or an Android virtual device (the name
                           that "emulator -list-avds" prints, or the adb serial of a running one).
                           Default: iPhone 18 Pro Max; when it is not installed, the newest Pro Max,
-                          else the newest iPhone (a warning says which). On Linux and Windows: the
-                          Android emulator that runs, else the first virtual device.
+                          else the newest iPhone (a warning says which). On Linux and Windows, and
+                          for an Android app: the Android emulator that runs, else the first virtual
+                          device.
   --os <version>          The iOS version, when the iPhone exists with several (e.g. 26.5).
-  --config-path <dir>     The Storybook config folder. Default: .rnstorybook
-  --start-command <cmd>   Starts Metro without opening the app.
+  --config-path <dir>     React Native: the Storybook config folder. Default: .rnstorybook
+  --start-command <cmd>   React Native: starts Metro without opening the app.
                           Default: npx expo start --localhost --no-dev --minify
-  --ws-port <n>           Port of the Storybook channel server. Default: a free one.
+  --ws-port <n>           React Native: port of the Storybook channel server. Default: a free one.
+  --project <path>        iOS: the .xcworkspace or .xcodeproj. Default: the only one in this folder.
+  --scheme <name>         iOS: the scheme to test. Default: the name of the project.
+  --module <name>         Android: the Gradle module with the stories. Default: app
+  --variant <name>        Android: its debuggable build variant. Default: debug
+  --test <name>           iOS and Android: the test that takes the screenshots, e.g.
+                          AppTests/StorydiffTests or com.example.StorydiffTest. Default: all tests of
+                          the scheme or the module.
 `;
 
 const clearApprovals = Effect.fnUntraced(function* (repoRoot: string) {
@@ -137,13 +149,14 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
 
   const folders = yield* makeRunFolders(settings, cacheFolder);
   if (settings.note) console.log(`\n${settings.note}`);
-  if (!settings.baseInstall && !missing) {
+  const isApp = platform === 'ios' || platform === 'android'; // built without the packages of node_modules
+  if (!settings.baseInstall && !missing && !isApp) {
     const outdated = dependencyWarning(yield* changedLockfiles({ ...place, baseSha: base.baseSha }), base.shortBase);
     if (outdated) warn(warnings, outdated);
   }
 
   const sides = { place, base, folders };
-  /** The device the stories were captured on, and why they have no accessibility results (React Native). */
+  /** The device the stories were captured on, and why they have no accessibility results (on a device). */
   let captured: Pick<Report, 'device' | 'a11yNote'> = {};
   if (platform === 'web') yield* captureWebSides(settings, { ...sides, isBaseMissing: missing !== null }, warnings);
   else captured = yield* captureNativeSides(settings, sides, warnings);

@@ -19,7 +19,7 @@ import { PNG } from 'pngjs';
 import type { Report } from '../src/lib.ts';
 import { chooseDevice } from '../src/native/device.ts';
 import { ensureExpoGoOnAndroid } from '../src/native/expo-go.ts';
-import { captureNative, nativeCaptureFailure } from '../src/native/run.ts';
+import { captureNative, nativeCaptureFailure, nativeOptions } from '../src/native/run.ts';
 import type { FakeScenario } from './fixture/fake-expo.ts';
 import { gitIn, isRunning, root, runEffect, tempDir, type Result } from './helpers.ts';
 
@@ -28,7 +28,9 @@ const capture = path.resolve(import.meta.dirname, '../../../actions/react-native
 const fakeExpo = path.join(import.meta.dirname, 'fixture', 'fake-expo.ts');
 const bin = path.join(tmp, 'bin');
 fs.mkdirSync(bin);
-fs.writeFileSync(path.join(bin, 'xcrun'), `#!/bin/sh\nexec "${process.execPath}" "${fakeExpo}" xcrun "$@"\n`, { mode: 0o755 });
+/** A program that fake-expo.ts plays. */
+const fake = (name: string): string => `#!/bin/sh\nexec "${process.execPath}" "${fakeExpo}" ${name} "$@"\n`;
+for (const name of ['xcrun', 'xcodebuild']) fs.writeFileSync(path.join(bin, name), fake(name), { mode: 0o755 });
 
 type Story = FakeScenario['stories'][number];
 const story = (title: string, name: string): Story => ({
@@ -474,7 +476,7 @@ describe('capturing React Native stories', { concurrency: true }, () => {
         out: dev.out,
         device: { platform: 'ios', udid: 'FAKE-UDID', scale: 3 },
         themes: 'light',
-        options: { configPath: '.rnstorybook', startCommand: dev.env.STORYDIFF_START_COMMAND, wsPort: Number(dev.env.STORYDIFF_WS_PORT) },
+        options: nativeOptions({ 'start-command': dev.env.STORYDIFF_START_COMMAND, 'ws-port': dev.env.STORYDIFF_WS_PORT }),
         env: { ...process.env, ...dev.env },
         stdout: output,
         a11y: false,
@@ -561,8 +563,9 @@ function storydiff(dev: FakeDevice, args: string[], env: NodeJS.ProcessEnv = {},
   const temp = path.join(dev.dir, 'tmp'); // of its own: the base checkout goes there, and the simulator's lock
   fs.mkdirSync(temp, { recursive: true });
   const cli = path.join(root, 'src', 'cli.ts');
+  const start = fs.existsSync(path.join(dev.app, '.rnstorybook')) ? ['--start-command', dev.env.STORYDIFF_START_COMMAND] : [];
   return runNode({
-    args: [cli, 'HEAD', '--no-open', '--themes', 'light', '--start-command', dev.env.STORYDIFF_START_COMMAND, ...args],
+    args: [cli, 'HEAD', '--no-open', '--themes', 'light', ...start, ...args],
     cwd: dev.app,
     env: { ...dev.env, STORYDIFF_A11Y: undefined, TMPDIR: temp, ...env },
     detached: true, // in a terminal it has a process group of its own too
@@ -750,9 +753,10 @@ async function androidProject({ running = false, ...scenario }: Partial<FakeScen
   for (const [folder, name] of [
     ['platform-tools', 'adb'],
     ['emulator', 'emulator'],
+    ['build-tools/36.0.0', 'aapt2'],
   ] as const) {
     fs.mkdirSync(path.join(sdk, folder), { recursive: true });
-    fs.writeFileSync(path.join(sdk, folder, name), `#!/bin/sh\nexec "${process.execPath}" "${fakeExpo}" ${name} "$@"\n`, { mode: 0o755 });
+    fs.writeFileSync(path.join(sdk, folder, name), fake(name), { mode: 0o755 });
   }
   fs.writeFileSync(path.join(dev.state, 'avds'), `${AVD}\nTablet\n`);
   fs.writeFileSync(path.join(dev.state, 'settings.json'), JSON.stringify(SETTINGS));
@@ -938,6 +942,113 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
     fs.rmSync(path.join(dev.sdk, 'emulator'), { recursive: true });
     const half = await storydiff(dev, ['--device', AVD]);
     assert.match(half.stderr, /has no emulator\. Install "Android Emulator"/);
+  });
+});
+
+/** Make the project an iOS or an Android app with `files`, whose story is not as in the last commit. */
+function becomeApp(dev: FakeDevice, files: Record<string, string>): void {
+  fs.rmSync(path.join(dev.app, '.rnstorybook'), { recursive: true });
+  for (const [name, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dev.app, name)), { recursive: true });
+    fs.writeFileSync(path.join(dev.app, name), text, { mode: 0o755 });
+  }
+  const shot = path.join(dev.app, 'shot.png');
+  fs.writeFileSync(shot, png([250, 0, 0]));
+  gitIn(dev.app)('add', '-A');
+  gitIn(dev.app)('commit', '-q', '-m', 'an app');
+  fs.writeFileSync(shot, png([0, 0, 250]));
+}
+/** The builds of an app: their folder and arguments. */
+const buildsOf = (dev: FakeDevice): [folder: string, args: string][] =>
+  fs
+    .readFileSync(path.join(dev.state, 'builds'), 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => [line.slice(0, line.indexOf(' ')), line.slice(line.indexOf(' ') + 1)]);
+type AppResult = { platform: string; device: { name: string }; totals: unknown; accessibility: { checked: boolean; reason: string } };
+
+describe('storydiff on an iOS app', { concurrency: true, skip: process.platform !== 'darwin' }, () => {
+  const IOS_APP = { 'App.xcodeproj/project.pbxproj': '', 'App/Stories.swift': 'import Storydiff\n' };
+
+  it('tests the app of each side, in build folders of their own, and keeps the base', async () => {
+    const dev = await project();
+    becomeApp(dev, IOS_APP);
+    const r = await storydiff(dev, ['--json', '--test', 'AppTests/Stories']);
+    assert.equal(r.status, 0, log(r));
+    const json = JSON.parse(r.stdout) as AppResult;
+    assert.deepEqual([json.platform, json.device.name], ['ios', 'iPhone 18 Pro Max']);
+    assert.deepEqual(json.totals, { changed: 1, added: 0, removed: 0, unchanged: 0 });
+    assert.deepEqual(json.accessibility, { checked: false, reason: 'Accessibility is checked only for web and React Native stories.' });
+    const [head, base] = buildsOf(dev);
+    assert.equal(head?.[0], fs.realpathSync(dev.app));
+    assert.match(base?.[0] ?? '', /storydiff-base-/);
+    const products = [head, base].map((build) => {
+      assert.match(build?.[1] ?? '', /^test -project App\.xcodeproj -scheme App .*id=29B0C565\S+ -only-testing:AppTests\/Stories /);
+      return /-derivedDataPath (\S+)/.exec(build?.[1] ?? '')?.[1];
+    });
+    assert.equal(products[0], path.join(fs.realpathSync(dev.app), '.storydiff', 'DerivedData'));
+    assert.match(products[1] ?? '', /\.storydiff\/run-[^/]+\/DerivedData$/);
+    assert.ok(!fs.existsSync(path.join(dev.state, 'launches')), 'Expo Go is not used');
+
+    assert.match((await storydiff(dev, ['--test', 'AppTests/Stories'])).stdout, /Reusing the cached screenshots/);
+    const other = await storydiff(dev, ['--test', 'AppTests/Stories', '--scheme', 'App Dev']);
+    assert.doesNotMatch(other.stdout, /Reusing the cached/);
+    assert.match(buildsOf(dev).at(-1)?.[1] ?? '', /-scheme App Dev /);
+  });
+
+  it('says where the logs are when a build fails, and what the base can be missing', async () => {
+    const dev = await project();
+    becomeApp(dev, IOS_APP);
+    gitIn(dev.app)('rm', '-q', '--cached', 'shot.png');
+    gitIn(dev.app)('commit', '-q', '-m', 'a file that only this machine has');
+    const r = await storydiff(dev, []);
+    assert.equal(r.status, 1, log(r));
+    assert.match(r.stderr, /! \w+ has only the files that are committed\. .*pass --base-install/);
+    const logs = /Capturing \w+ on the device failed \(see above\)\. The logs are in (.*)/.exec(r.stderr)?.[1];
+    assert.match(fs.readFileSync(path.join(logs ?? '', 'xcodebuild.log'), 'utf8'), /no such file or directory.*shot\.png/);
+    const installed = await storydiff(dev, ['--base-install', `cp "${dev.app}/shot.png" .`]);
+    assert.equal(installed.status, 0, log(installed));
+    assert.match(installed.stdout, /0 changed · 0 added · 0 removed · 1 unchanged/);
+  });
+
+  it('says what an app without stories needs', async () => {
+    const dev = await project();
+    becomeApp(dev, { ...IOS_APP, 'App/Stories.swift': 'import SwiftUI\n' });
+    const r = await storydiff(dev, []);
+    assert.equal(r.status, 1, log(r));
+    assert.match(r.stderr, /There are no stories to compare .*tree\/main\/actions\/ios/);
+  });
+});
+
+describe('storydiff on an Android app', { concurrency: true, skip: process.platform === 'win32' }, () => {
+  const ANDROID_APP = { gradlew: fake('gradlew'), 'app/src/Stories.kt': 'import dev.storydiff.Story\n', '.gitignore': 'build\n' };
+
+  it('tests the app of each side on an emulator, over the app that is there', async () => {
+    const dev = await androidProject({ running: true });
+    becomeApp(dev, ANDROID_APP);
+    const r = await storydiff(dev, ['--json']);
+    assert.equal(r.status, 0, log(r));
+    const json = JSON.parse(r.stdout) as AppResult;
+    assert.deepEqual([json.platform, json.device.name], ['android', AVD]);
+    assert.deepEqual(json.totals, { changed: 1, added: 0, removed: 0, unchanged: 0 });
+    assert.match(r.stderr, /Using the Android emulator Pixel_9_API_36/);
+    assert.deepEqual(
+      buildsOf(dev).map(([, args]) => args),
+      Array.from({ length: 2 }, () => ':app:assembleDebug :app:assembleDebugAndroidTest --console=plain'),
+    );
+    assert.doesNotMatch(dev.read('adb'), /uninstall|expo/, 'the data of the app stays');
+    assertPutBack(dev, [SERIAL]);
+  });
+
+  it('names the virtual devices for one that is not there', async () => {
+    const dev = await androidProject();
+    becomeApp(dev, ANDROID_APP);
+    const r = await storydiff(dev, ['--device', 'iPhone 18 Pro Max']);
+    assert.equal(r.status, 1, log(r));
+    assert.match(
+      r.stderr,
+      /No Android virtual device is named "iPhone 18 Pro Max"\.\nThe Android virtual devices here .*\n {2}Pixel_9_API_36\n/,
+    );
   });
 });
 

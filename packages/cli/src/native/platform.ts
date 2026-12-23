@@ -1,6 +1,7 @@
 /* oxlint-disable typescript/no-unsafe-type-assertion */
-// Which Storybook a folder has: a web one (built to static files, captured in Chromium) or a
-// React Native one (run on a simulator or an emulator).
+// Which stories a folder has: a web Storybook (built to static files, captured in Chromium), a React
+// Native one (run on a simulator or an emulator), or those of an iOS or an Android app (SwiftUI and
+// Jetpack Compose, captured by a test of the app).
 
 import path from 'node:path';
 
@@ -9,13 +10,11 @@ import { FileSystem } from 'effect/FileSystem';
 
 import { attempt, Failure } from '../runtime.ts';
 
-type Platform = 'web' | 'react-native';
-const PLATFORMS: readonly Platform[] = ['web', 'react-native'];
+export type Platform = 'web' | 'react-native' | 'ios' | 'android';
+const PLATFORMS: readonly Platform[] = ['web', 'react-native', 'ios', 'android'];
 
 type Detected = {
   platform: Platform;
-  web: boolean;
-  reactNative: boolean;
   /** Said once before the run, when the choice is not obvious. */
   note?: string;
 };
@@ -38,7 +37,8 @@ const isDir = (dir: string) =>
 /**
  * A React Native Storybook is a `.rnstorybook` folder (or `configPath`) or the @storybook/react-native
  * package; a web one is a `.storybook` folder or any other Storybook framework package. With both,
- * web runs, as it did before React Native was supported.
+ * web runs, as it did before React Native was supported. With neither, an Xcode project or workspace
+ * in the folder makes it an iOS app, and Gradle's wrapper an Android one.
  */
 export const detectPlatform = Effect.fnUntraced(function* (dir: string, configPath: string = '.rnstorybook') {
   const deps = yield* dependencies(dir);
@@ -51,23 +51,29 @@ export const detectPlatform = Effect.fnUntraced(function* (dir: string, configPa
   if (hasReactNative && hasWeb) {
     const both: Detected = {
       platform: 'web',
-      web: hasWeb,
-      reactNative: hasReactNative,
       note: 'This project has a web Storybook and a React Native one: comparing the web one. Pass --platform react-native for the other one.',
     };
     return both;
   }
-  const detected: Detected = { platform: hasReactNative ? 'react-native' : 'web', web: hasWeb, reactNative: hasReactNative };
+  const detected: Detected = { platform: hasReactNative ? 'react-native' : 'web' };
+  if (hasReactNative || hasWeb) return detected;
+  const files = yield* Effect.orElseSucceed((yield* FileSystem).readDirectory(dir), (): string[] => []);
+  const isAndroid = files.includes('gradlew');
+  if (files.some((name) => /\.xc(odeproj|workspace)$/.test(name))) {
+    detected.platform = 'ios';
+    if (isAndroid)
+      detected.note =
+        'This folder has an Xcode project and a Gradle one: comparing the iOS stories. Pass --platform android for the others.';
+  } else if (isAndroid) detected.platform = 'android';
   return detected;
 });
 
 /** The platform to run: the one asked for, else the detected one. Fails for an unknown name. */
 export const choosePlatform = Effect.fnUntraced(function* (wanted: string | undefined, dir: string, configPath?: string) {
-  const detected = yield* detectPlatform(dir, configPath);
-  if (wanted === undefined) return detected;
+  if (wanted === undefined) return yield* detectPlatform(dir, configPath);
   const name = wanted === 'rn' || wanted === 'native' ? 'react-native' : wanted;
   const platform = PLATFORMS.find((known) => known === name);
-  if (!platform) return yield* new Failure({ message: `--platform must be web or react-native, not "${wanted}".` });
-  const chosen: Detected = { ...detected, platform, note: undefined };
+  if (!platform) return yield* new Failure({ message: `--platform must be web, react-native, ios or android, not "${wanted}".` });
+  const chosen: Detected = { platform };
   return chosen;
 });

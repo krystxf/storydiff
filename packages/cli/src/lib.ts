@@ -10,6 +10,7 @@ import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
 import * as Effect from 'effect/Effect';
 import { PNG } from 'pngjs';
 
+import type { Platform } from './native/platform.ts';
 import { attempt, Failure } from './runtime.ts';
 
 type Story = {
@@ -162,15 +163,15 @@ export type CaptureError = {
 };
 
 export type Report = {
-  /** What was captured: a web Storybook in Chromium (also when absent) or React Native stories on a device. */
-  platform?: 'web' | 'react-native';
+  /** What was captured: a web Storybook in Chromium (also when absent), or on a device React Native stories or those of an app. */
+  platform?: Platform;
   device?: CaptureDevice;
   imageUrls?: Record<string, string>;
   /** Workflow artifact URL of the standalone HTML report, when it was uploaded. */
   htmlReportUrl?: string;
   totals: Record<DiffStatus, number>;
   a11yTotals?: A11yTotals;
-  /** Why the stories have no accessibility results (a React Native run that could not check them). */
+  /** Why the stories have no accessibility results (a run on a device that could not check them). */
   a11yNote?: string;
   items: ReportItem[];
   /** Stories that could not be captured, kept out of items and totals (absent when there are none). */
