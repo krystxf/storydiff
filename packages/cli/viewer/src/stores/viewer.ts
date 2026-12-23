@@ -33,6 +33,7 @@ import {
   type ReportData,
 } from '../lib/model.ts';
 import type { ReviewDataResult } from '../lib/reviewData.ts';
+import { getPlainHash, keepLooks, readDraft } from '../lib/reviewDraft.ts';
 import type { ShortcutId } from '../lib/shortcuts.ts';
 import { getStored, getStoredKey, getStoredSet, setStored, updateStoredSet } from '../lib/storage.ts';
 import { clearA11yFocus } from './a11yFocus.ts';
@@ -214,9 +215,9 @@ const readCollapsed = (): Set<string> => {
   return new Set([...getStoredSet('collapsed')].filter((path) => own.has(path)));
 };
 
-/** The link's story and mode, as written in it. A link cut short (#story%) is read as it is. */
+/** The link's story and mode, as written in it, without the decisions it may carry (lib/reviewDraft.ts). A link cut short (#story%) is read as it is. */
 const decodeHash = (hash: string): string => {
-  const text = hash.replace(/^#/, '');
+  const text = getPlainHash(hash).replace(/^#/, '');
   try {
     return decodeURIComponent(text);
   } catch {
@@ -235,6 +236,8 @@ export const initViewer = (data: ReportData, reviewData: ReviewDataResult, hash:
   posted = new Map(reviewData.kind === 'data' ? reviewData.data.decision.stories.map(({ key, state }) => [key, state]) : []);
   collapsedKey = `collapsed:${getReportName(model)}`;
   const isReview = isComment || !!model.meta.review;
+  const carried = isComment ? readDraft(hash) : null;
+  const draft = carried && keepLooks(carried, new Set(model.reviewStories.flatMap((item) => getStoryLooks(model, item))));
   set({
     ...createInitialState(),
     reviewData,
@@ -243,12 +246,12 @@ export const initViewer = (data: ReportData, reviewData: ReviewDataResult, hash:
     isDiffOn: getStored('diff') !== '0',
     isLiveOn: !!model.meta.live && getStored('live') !== '0',
     collapsed: readCollapsed(),
-    viewed: isReview ? new Set() : getStoredSet('viewed'),
+    viewed: isReview ? new Set(draft?.approved) : getStoredSet('viewed'),
     review: isReview
       ? {
           kind: isComment ? 'comment' : 'cli',
-          rejected: {},
-          messages: {},
+          rejected: draft?.rejected ?? {},
+          messages: draft?.messages ?? {},
           changedSince: new Set(),
           ended: null,
           error: '',
@@ -266,6 +269,7 @@ export const initViewer = (data: ReportData, reviewData: ReviewDataResult, hash:
   if (link.isOldDiff) set({ isDiffOn: true });
   openCapture(start?.key ?? null);
   isStarting = !!model.meta.review && !link.item;
+  if (draft && canSubmit(get())) showHint('This is a newer report of the pull request. Your decisions that are not posted yet came along.');
   if (isComment && !link.item && hasUndecided(get())) openFirstUndecided();
 };
 

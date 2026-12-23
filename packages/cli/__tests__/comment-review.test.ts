@@ -226,7 +226,7 @@ describe('a review in the report of a pull request', () => {
     assert.equal(await page.locator('[data-story="card--default"] [data-posted]').getAttribute('data-posted'), 'rejected');
     assert.deepEqual(
       [...new Set(asked)].filter((host) => !host.startsWith('fonts.')),
-      ['avatars.githubusercontent.com'],
+      ['api.github.test', 'avatars.githubusercontent.com'],
     );
   });
 
@@ -247,5 +247,80 @@ describe('a review in the report of a pull request', () => {
     assert.equal(await text('#progress-text'), '3 of 3 decided: 2 approved, 1 rejected');
     await page.locator('#submit-review').click();
     assert.equal((await posted()).filter(({ verdict }) => verdict === 'rejected').length, 2);
+  });
+
+  describe('a newer report', () => {
+    const ARTIFACT = 'https://github.test/acme/app/actions/runs/9/artifacts/5';
+    /** GitHub: the action's comment names a build made `at` this time, and its address serves `report`. */
+    const github = async ({ report, at = 2000, url = ARTIFACT }: { report: string; at?: number; url?: string }): Promise<string[]> => {
+      const asked: string[] = [];
+      await page.route(/^https:\/\/(api\.)?github\.test\//, (route) => {
+        const address = route.request().url();
+        asked.push(address);
+        if (!address.startsWith('https://api.')) return route.fulfill({ contentType: 'text/html', path: report.slice('file://'.length) });
+        const line = `<!-- storydiff-report ${JSON.stringify({ run: 9, attempt: 1, at, url })} -->`;
+        return route.fulfill({ json: { body: `<!-- marker -->\n${line}\nText` }, headers: { 'access-control-allow-origin': '*' } });
+      });
+      return asked;
+    };
+    const buildAt = (at: number): ReviewData => ({ ...REVIEW, build: { run: 1, attempt: 1, at } });
+    /** The page lost the focus and got it again, `minutes` after it opened. */
+    const comeBack = async (minutes: number): Promise<void> => {
+      await page.clock.runFor(minutes * 60_000);
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    };
+
+    it('opens with the decisions made so far, once nobody is typing', async () => {
+      const older = reportWith('older', buildAt(1000));
+      const asked = await github({ report: reportWith('current', buildAt(2000)), at: 1000 });
+      await page.clock.install();
+      await page.goto(`${older}#button--primary__dark:swipe`);
+      await page.waitForFunction(() => location.hash.includes('swipe'));
+      await page.keyboard.press('v');
+      await page.locator('.row[aria-current="true"][data-story="card--default"]').waitFor();
+      await page.keyboard.press('r');
+      await page.locator('#reject-reason').fill('Too "tall" ž & <b>');
+      await page.unrouteAll();
+      const later = await github({ report: reportWith('current', buildAt(2000)) });
+      await comeBack(2);
+      await page.keyboard.press('Control+Enter');
+      assert.deepEqual([asked.length, later.length], [1, 0], 'not while the dialog is open');
+      await page.waitForFunction(() => location.hash.includes('switch'));
+      await comeBack(0);
+      await page.waitForURL(`${ARTIFACT}*`);
+      await page.locator('.row[aria-current="true"][data-story="switch--on"]').waitFor();
+      assert.equal(await text('#progress-text'), '2 of 3 decided: 1 approved, 1 rejected');
+      assert.match(await text('#hint'), /came along/);
+      await page.locator('#submit-review').click();
+      assert.equal((await posted())[2]?.message, 'Too "tall" ž & <b>');
+      await page.clock.runFor(1000);
+      assert.doesNotMatch(page.url(), /review=/, 'the address is a plain link again');
+    });
+
+    it('is gone to once, and only for an address of this repository', async () => {
+      // The comment promises a newer build than the one its link opens.
+      const older = reportWith('older', buildAt(1000));
+      const asked = await github({ report: older });
+      await page.goto(older);
+      await page.waitForURL(`${ARTIFACT}*`);
+      await page.waitForLoadState('networkidle');
+      assert.equal(asked.filter((url) => url === ARTIFACT).length, 1);
+      for (const url of ['https://evil.test/acme/app/actions/runs/9/artifacts/5', 'https://github.test/acme/app/actions/runs/9/../../x']) {
+        await page.unrouteAll();
+        const others = await github({ report: older, url });
+        await page.goto(older);
+        await page.waitForLoadState('networkidle');
+        assert.equal(others.length, 1);
+        assert.equal(page.url().split('#')[0], older);
+      }
+    });
+
+    it('is not asked for in a private repository, which has the link', async () => {
+      const asked = await github({ report: '' });
+      await page.goto(reportWith('private', { ...buildAt(1000), isPrivate: true }));
+      assert.equal(await page.locator('#latest-report').getAttribute('href'), 'https://github.test/acme/app/pull/7#issuecomment-42');
+      await page.waitForLoadState('networkidle');
+      assert.deepEqual(asked, []);
+    });
   });
 });

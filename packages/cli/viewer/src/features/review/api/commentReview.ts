@@ -16,7 +16,7 @@ import {
   type ReviewBackend,
   type ViewerState,
 } from '../../../stores/viewer.ts';
-import { formatComments } from '../utils/reviewComment.ts';
+import { formatComments, getReportLink } from '../utils/reviewComment.ts';
 
 const decideLooks = (looks: readonly string[], decision: Decision): void => {
   const { viewed, review } = viewerStore.get();
@@ -68,9 +68,9 @@ const getEntries = (state: ViewerState): ReviewEntry[] =>
 /** The decisions as the comments to post, and where. */
 export const getReviewComments = (state: ViewerState): { comments: string[]; pullRequest: string } => {
   if (state.reviewData.kind !== 'data') return { comments: [], pullRequest: '' };
-  const { server, repository, pullRequest: number, commit, commentId } = state.reviewData.data;
-  const pullRequest = `${server}/${repository}/pull/${number}`;
-  const comments = formatComments({ commit, entries: getEntries(state), reportLink: `${pullRequest}#issuecomment-${commentId}` });
+  const { data } = state.reviewData;
+  const pullRequest = `${data.server}/${data.repository}/pull/${data.pullRequest}`;
+  const comments = formatComments({ commit: data.commit, entries: getEntries(state), reportLink: getReportLink(data) });
   return { comments, pullRequest };
 };
 
@@ -80,9 +80,12 @@ const handleBeforeUnload = (event: BeforeUnloadEvent): void => {
   if (getReviewComments(state).comments.some((comment) => !state.copied.has(comment))) event.preventDefault();
 };
 
+/** The decisions go with the reader (latestReport.ts), so there is nothing to ask. */
+export const stopGuard = (): void => window.removeEventListener('beforeunload', handleBeforeUnload);
+
 /** Keep the decisions on the page. Returns a function that stops. */
 export const startCommentReview = (): (() => void) => {
   setReviewBackend(pageBackend);
   window.addEventListener('beforeunload', handleBeforeUnload);
-  return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  return stopGuard;
 };

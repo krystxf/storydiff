@@ -11,6 +11,7 @@ import { CaptureNotice } from '../features/captureErrors/components/CaptureNotic
 import { CommandMenu } from '../features/commandMenu/components/CommandMenu.tsx';
 import { UnreadableReview } from '../features/discussion/components/UnreadableReview.tsx';
 import { startCommentReview } from '../features/review/api/commentReview.ts';
+import { startLatestReport } from '../features/review/api/latestReport.ts';
 import { startReview } from '../features/review/api/reviewClient.ts';
 import { ApproveAllDialog } from '../features/review/components/ApproveAllDialog.tsx';
 import { CommentDialog } from '../features/review/components/CommentDialog.tsx';
@@ -73,6 +74,7 @@ export const App = () => {
   }, []);
 
   useEffect(() => (viewerStore.get().review?.kind === 'comment' ? startCommentReview() : startReview()), []);
+  useEffect(startLatestReport, []);
   // NOTE: the same report open in two tabs: what one marks or collapses shows in the other.
   useEffect(() => {
     window.addEventListener('storage', syncFromStorage);

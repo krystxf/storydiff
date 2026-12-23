@@ -772,7 +772,8 @@ The HTML report, like this project's website, loads one font from Google Fonts, 
 "storydiff" wordmark: opening it sends a request to `fonts.googleapis.com` and
 `fonts.gstatic.com`, which see your IP address and browser but nothing of the report. Offline, or
 with those addresses blocked, the report works the same with a fallback font. A report that shows the
-review of its pull request also loads the reviewers' pictures from GitHub.
+review of its pull request also loads the reviewers' pictures from GitHub, and in a public repository
+it asks GitHub's API, without a key, whether there is a newer report.
 
 ## Requirements & notes
 
