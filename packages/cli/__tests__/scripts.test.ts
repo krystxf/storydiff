@@ -136,7 +136,14 @@ describe('the GitHub Actions', () => {
    */
   const reEvaluate = (
     file: string,
-    env: { AUTHOR_ASSOCIATION: string; PERMISSION: string; ARTIFACT?: string; HAS_STATUS?: string; INSTALL_EXIT?: string },
+    env: {
+      AUTHOR_ASSOCIATION: string;
+      PERMISSION: string;
+      ARTIFACT?: string;
+      HAS_STATUS?: string;
+      INSTALL_EXIT?: string;
+      ZIP_EXIT?: string;
+    },
   ): string[] => {
     const dir = fs.mkdtempSync(path.join(tmp, 're-evaluate-'));
     const bin = path.join(dir, 'bin');
@@ -150,7 +157,7 @@ describe('the GitHub Actions', () => {
         */artifacts\\?*) echo "$ARTIFACT" ;;
         */commits/abc/status*) echo "$HAS_STATUS" ;;
         */runs/6) echo true ;;
-        */zip) echo zip ;;
+        */zip) echo zip; exit $ZIP_EXIT ;;
         *) echo "unexpected: $2" >&2; exit 1 ;;
       esac`,
     );
@@ -175,10 +182,11 @@ describe('the GitHub Actions', () => {
         SENDER: 'someone',
         ARTIFACT: '5 6',
         INSTALL_EXIT: '0',
+        ZIP_EXIT: '0',
         ...env,
       },
     });
-    assert.equal(res.status, Number(env.INSTALL_EXIT ?? 0), `${file}: ${res.stderr}`);
+    assert.equal(res.status, Number(env.INSTALL_EXIT ?? env.ZIP_EXIT ?? 0), `${file}: ${res.stderr}`);
     return res.stdout.split('\n').filter((line) => /^(node|bash) /.test(line));
   };
 
@@ -205,6 +213,12 @@ describe('the GitHub Actions', () => {
       assert.match(status ?? '', /^node status\.ts with a token for abc error Cannot check the approvals/, file);
       assert.deepEqual(others, [], file);
     }
+  });
+
+  it('leave no green status when the report of the web action cannot be downloaded', () => {
+    assert.deepEqual(reEvaluate('action.yml', { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', ZIP_EXIT: '1' }), [
+      'node status.ts with a token for abc pending Checking the approvals…',
+    ]);
   });
 
   it('give a commit whose waiting run a comment replaced an error status, and keep any other status', () => {
