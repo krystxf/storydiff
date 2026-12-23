@@ -25,7 +25,8 @@ import { createServer, type ProxyOptions } from 'vite';
 
 import { messageOf } from '../../src/errors.ts';
 import type { ReportData } from '../../src/report-data.ts';
-import { startReview, type ReviewItem } from '../../src/review.ts';
+import { startReview } from '../../src/review.ts';
+import type { ReviewItem } from '../../src/review/result.ts';
 import { attempt, Failure, runMain } from '../../src/runtime.ts';
 
 const viewer = path.resolve(import.meta.dirname, '..');
