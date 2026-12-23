@@ -33,7 +33,7 @@
       "rules": { "import/no-nodejs-modules": "error", "react/rules-of-hooks": "error" }
     },
     {
-      // The report (a web page) and the approval path share these: they import each other and nothing else.
+      // The report (a web page) and the approval path share these: they import each other and report-check.ts, which imports types only.
       "files": ["packages/cli/src/{review-block,codeowners,review-decision}.ts"],
       "rules": {
         "no-restricted-imports": [
@@ -41,7 +41,7 @@
           {
             "patterns": [
               {
-                "group": ["*", "!./review-block.ts", "!./codeowners.ts", "!./review-decision.ts"],
+                "group": ["*", "!./review-block.ts", "!./codeowners.ts", "!./review-decision.ts", "!./report-check.ts"],
                 "message": "Only the pure files of the review, which import nothing else."
               }
             ]

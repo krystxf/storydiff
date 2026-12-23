@@ -384,8 +384,8 @@ function requireStories(staticPath: string): void {
   fail('No stories found: the Storybook of your working tree is empty. Check the `stories` globs in .storybook/main.');
 }
 
-/** Take the screenshots of a build into `out`; `side` names it in the warnings. */
-async function capture(staticPath: string, out: string, side: string): Promise<void> {
+/** Take the screenshots of a build of `checkout` into `out`; `side` names it in the warnings. */
+async function capture(staticPath: string, out: string, side: string, checkout: string): Promise<void> {
   ownFolder(() => resetFolder(out));
   const didSucceed = await script('capture', [
     '--static',
@@ -395,6 +395,8 @@ async function capture(staticPath: string, out: string, side: string): Promise<v
     '--themes',
     themes,
     '--story-errors',
+    '--checkout',
+    checkout,
     ...(args['no-a11y'] ? ['--no-a11y'] : []),
   ]);
   if (!fs.existsSync(path.join(out, 'manifest.json'))) {
@@ -619,7 +621,7 @@ if (platform === 'web') {
   unlock();
   await ensureBrowser();
   step('Taking screenshots of your working tree');
-  await capture(headBuild, headDir, 'in your working tree');
+  await capture(headBuild, headDir, 'in your working tree', process.cwd());
 
   // ---- base ----
   const storybook = path.join(baseDir, 'storybook'); // the base build, which --review serves too
@@ -653,7 +655,7 @@ if (platform === 'web') {
         'The base Storybook build failed. If the base has different dependencies, or workspace packages that must be built first, pass --base-install "<install command>".',
       );
       step(`Taking screenshots of ${shortBase}`);
-      await capture(path.resolve(treeCwd, staticDir), baseDir, `on ${shortBase}`);
+      await capture(path.resolve(treeCwd, staticDir), baseDir, `on ${shortBase}`, treeCwd);
       if (args.review) copyFolder(path.resolve(treeCwd, staticDir), storybook);
     });
     const isCaptured = readJson<ManifestEntry[]>(path.join(baseDir, 'manifest.json')).every((m) => m.file && !m.unsettled);

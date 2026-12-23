@@ -14,7 +14,10 @@ export type Story = {
 
 export type ManifestEntry = {
   theme: string;
+  /** The screenshot. */
   file: string | null;
+  /** The file that defines the story (storyFiles()), when one is known. */
+  storyFile?: string;
   /** The static snapshot of the rendered story (<basename>.snapshot.json), when one was saved. */
   snapshot?: string;
   /** What axe-core found in the story (absent when it was not checked or axe failed). */
@@ -83,6 +86,12 @@ export type ReportItem = {
   theme: string;
   key: string;
   status: DiffStatus;
+  /**
+   * The file that defines the story, from the repository's root: `apps/web/src/Button.stories.tsx`. The
+   * base's, for a story that the base has: the head's index cannot change it. The workflow of the pull
+   * request and the code it runs can, as they can change all of this report. null when it is not known; reports of older versions have none.
+   */
+  file?: string | null;
   diffPixels?: number;
   ratio?: number;
   sizeChanged?: boolean;
@@ -176,6 +185,8 @@ type StorybookIndexEntry = {
   id: string;
   title: string;
   name: string;
+  /** The story's file, from the folder Storybook ran in. */
+  importPath?: unknown;
 };
 
 // Story names to skip (case-insensitive substring match). Composite stories like
@@ -183,7 +194,7 @@ type StorybookIndexEntry = {
 const IGNORE_STORY_NAMES = process.env.STORYDIFF_IGNORE_STORY_NAMES ?? 'All Variants';
 
 /** Read Storybook's built index.json and return the playable (non-docs) stories, without those whose name is in `ignored`. */
-export function listStories(staticDir: string, ignored = IGNORE_STORY_NAMES): Story[] {
+export function listStories(staticDir: string, ignored = IGNORE_STORY_NAMES): (Story & Pick<StorybookIndexEntry, 'importPath'>)[] {
   const names = ignored
     .split(',')
     .map((s) => s.trim().toLowerCase())
@@ -192,7 +203,7 @@ export function listStories(staticDir: string, ignored = IGNORE_STORY_NAMES): St
   return Object.values(idx.entries)
     .filter((e) => e.type === 'story')
     .filter((e) => !names.some((p) => e.name.toLowerCase().includes(p)))
-    .map((e) => ({ id: e.id, title: e.title, name: e.name }));
+    .map((e) => ({ id: e.id, title: e.title, name: e.name, importPath: e.importPath }));
 }
 
 export function readPng(file: string): PNG {

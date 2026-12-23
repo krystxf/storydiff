@@ -146,7 +146,9 @@ for (const k of keys) {
   const meta = (h ?? b)!;
   // The key names the files and the report's link to the story: filename-safe, and still one per story and theme.
   const slug = storyKey(meta.id, meta.theme);
-  const stub = { id: meta.id, title: meta.title, name: meta.name, theme: meta.theme, key: slug };
+  // The base's file when the base has the story: the head's index is the pull request's own word.
+  const file = (b ?? h)?.storyFile ?? null;
+  const stub = { id: meta.id, title: meta.title, name: meta.name, theme: meta.theme, key: slug, file };
 
   if (b && !h) {
     const before = `${slug}.before.png`;
