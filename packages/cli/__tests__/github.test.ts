@@ -600,6 +600,7 @@ describe('evaluate.ts against the API', () => {
       ['o/r', gh.comments[0]?.id, false, 'pending'],
     );
     assert.deepEqual(data.build, (JSON.parse(started) as { build: unknown }).build && data.build);
+    assert.match(gh.bodiesBy()[0] ?? '', /comes here when a run succeeds\./, 'true after a failed run too');
     assert.deepEqual(gh.statuses, []);
     assert.equal(readLatestBuild(gh.bodiesBy()[0] ?? '', GITHUB), null);
     await evaluate(report);
@@ -616,6 +617,12 @@ describe('evaluate.ts against the API', () => {
     assert.ok(Math.abs(Date.now() - at) < 60_000);
     await evaluate(started.replace('https://github.com/o/r/actions', 'https://evil.test/o/r/actions'));
     assert.equal(readLatestBuild(gh.bodiesBy()[0] ?? '', GITHUB), null, 'only an artifact of this repository');
+  });
+
+  it('--start posts nothing in a dry run', async () => {
+    gh.sent = [];
+    await evaluate(reportOf([item({})]), { DRY_RUN: '1' }, { ok: true, args: ['--start'] });
+    assert.deepEqual(gh.sent, []);
   });
 
   it('leaves a report comment that has not changed as it is', async () => {

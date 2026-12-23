@@ -5,7 +5,9 @@
 //   (needs Chromium: cd packages/cli && pnpm exec playwright install chromium)
 
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import fs from 'node:fs';
+import { createServer } from 'node:http';
 import path from 'node:path';
 import { after, before, beforeEach, describe, it } from 'node:test';
 
@@ -167,6 +169,17 @@ describe('a review in the report of a pull request', () => {
     assert.equal((await posted()).length, 3, 'an empty comment is taken back');
   });
 
+  it('shows each entry of a comment that names a story again and again, and only there', async () => {
+    const again = ['One', 'Two', 'Three'].map((message) => entry('button--primary__dark', 'rejected', message));
+    const data = reviewOf([{ login: 'guest', entries: [...again, entry('card--default__dark', 'comment', 'Card')] }]);
+    await page.goto(`${reportWith('repeated', data)}#button--primary__dark`);
+    const remarks = page.locator('#discussion article');
+    assert.deepEqual(await remarks.locator('p + p').allInnerTexts(), ['One', 'Two', 'Three']);
+    await page.locator('[data-story="card--default"]').click();
+    await page.locator('.row[aria-current="true"][data-story="card--default"]').waitFor();
+    assert.deepEqual(await remarks.locator('p + p').allInnerTexts(), ['Card']);
+  });
+
   it('has no buttons on a story that needs no decision', async () => {
     await page.goto(`${reportWith('added', REVIEW)}#tooltip--new__light`);
     assert.equal(await page.locator('#viewed').isVisible(), false);
@@ -214,7 +227,7 @@ describe('a review in the report of a pull request', () => {
     assert.equal(await text('#progress-text'), '0 of 3 decided: 0 approved, 0 rejected');
     const remarks = page.locator('#discussion article');
     assert.equal(await remarks.count(), 2, 'the same entry for two themes is there once');
-    assert.match(await remarks.nth(0).innerText(), /octocat\s+Approved[^]*Fine/);
+    assert.match(await remarks.nth(0).innerText(), /octocat\s+Approved\s+No longer counts[^]*Fine/);
     assert.match(await remarks.nth(1).innerText(), /guest\s+Rejected\s+Does not count: not an owner[^]*dark only[^]*<img src=x>\nNo/);
     assert.match(await text('#discussion'), /It waits for a new review by octocat/);
     assert.match(
@@ -264,6 +277,10 @@ describe('a review in the report of a pull request', () => {
       return asked;
     };
     const buildAt = (at: number): ReviewData => ({ ...REVIEW, build: { run: 1, attempt: 1, at } });
+    /** A link that carries decisions. Anyone can write one. */
+    const link = (address: string, draft: { to?: number; approved?: string[]; messages?: Record<string, string> }): string =>
+      `${address}#&review=${encodeURIComponent(JSON.stringify({ to: 1000, approved: [], rejected: {}, messages: {}, ...draft }))}`;
+    const lookOf = (story: string): string => entry(story, 'approved').look;
     /** The page lost the focus and got it again, `minutes` after it opened. */
     const comeBack = async (minutes: number): Promise<void> => {
       await page.clock.runFor(minutes * 60_000);
@@ -290,7 +307,7 @@ describe('a review in the report of a pull request', () => {
       await page.waitForURL(`${ARTIFACT}*`);
       await page.locator('.row[aria-current="true"][data-story="switch--on"]').waitFor();
       assert.equal(await text('#progress-text'), '2 of 3 decided: 1 approved, 1 rejected');
-      assert.match(await text('#hint'), /came along/);
+      assert.match(await text('#carried-notice'), /^Decisions on 2 stories came with the link/);
       await page.locator('#submit-review').click();
       assert.equal((await posted())[2]?.message, 'Too "tall" ž & <b>');
       await page.clock.runFor(1000);
@@ -315,6 +332,116 @@ describe('a review in the report of a pull request', () => {
       }
     });
 
+    it('shows a comment that came along for one theme only', async () => {
+      await github({ report: '', at: 1000 });
+      await page.goto(link(reportWith('one-theme', buildAt(1000)), { messages: { [lookOf('card--default__light')]: 'Old note' } }));
+      assert.match(await text('.row[data-story="card--default"]'), /Commented/);
+    });
+
+    it('waits for a reason that was typed and not sent', async () => {
+      const older = reportWith('older', buildAt(1000));
+      await github({ report: '', at: 1000 });
+      await page.clock.install();
+      await page.goto(`${older}#button--primary__dark`);
+      await page.keyboard.press('r');
+      await page.locator('#reject-reason').fill('Too tall');
+      await page.keyboard.press('Escape');
+      await page.unrouteAll();
+      const later = await github({ report: reportWith('current', buildAt(2000)) });
+      await comeBack(2);
+      await page.keyboard.press('r');
+      assert.equal(await page.locator('#reject-reason').inputValue(), 'Too tall');
+      assert.deepEqual(later, []);
+      await page.keyboard.press('Control+Enter');
+      await page.waitForFunction(() => location.hash.includes('card'));
+      await comeBack(0);
+      await page.waitForURL(`${ARTIFACT}*`);
+    });
+
+    it('opens without the decisions that were copied to be posted', async () => {
+      await github({ report: '', at: 1000 });
+      await page.clock.install();
+      await page.goto(reportWith('older', buildAt(1000)));
+      await page.keyboard.press('v');
+      await page.locator('#submit-review').click();
+      await page.getByRole('button', { name: 'Copy' }).click();
+      await page.getByRole('button', { name: 'Copied' }).waitFor();
+      await page.keyboard.press('Escape');
+      await page.unrouteAll();
+      await github({ report: reportWith('current', buildAt(2000)) });
+      await comeBack(2);
+      await page.waitForURL(`${ARTIFACT}*`);
+      assert.equal(await text('#progress-text'), '0 of 3 decided: 0 approved, 0 rejected');
+    });
+
+    it('leaves the decisions safe when the reader goes back, to a page that the browser kept', async () => {
+      // NOTE: only the whole browser keeps pages, not Playwright's headless shell, and only those of a server.
+      let older = '';
+      let answer = (): void => {};
+      const loaded = new Promise<void>((resolve) => (answer = resolve)); // Back goes only to a page that had loaded
+      const server = createServer((request, response) => {
+        if (request.url === '/older') return void response.setHeader('content-type', 'text/html').end(fs.readFileSync(older));
+        if (!request.url?.startsWith('/repos/')) return void response.writeHead(404).end('Expired');
+        const url = `${home}/acme/app/actions/runs/9/artifacts/5`;
+        const body = `<!-- storydiff-report ${JSON.stringify({ run: 9, attempt: 1, at: 2000, url })} -->`;
+        void loaded.then(() => response.end(JSON.stringify({ body })));
+      });
+      server.listen(0, '127.0.0.1');
+      await once(server, 'listening');
+      const address = server.address();
+      const home = `http://127.0.0.1:${typeof address === 'object' ? address?.port : ''}`;
+      older = reportWith('older', { ...buildAt(1000), api: home, server: home }).slice('file://'.length);
+      const kept = await chromium.launch({ channel: 'chromium', ignoreDefaultArgs: ['--disable-back-forward-cache'] });
+      try {
+        page = await kept.newPage();
+        page.setDefaultTimeout(10_000);
+        await page.addInitScript(() => window.addEventListener('pageshow', (event) => console.log(`kept: ${event.persisted}`)));
+        await page.goto(link(`${home}/older`, { approved: ['dark', 'light'].map((theme) => lookOf(`button--primary__${theme}`)) }));
+        answer();
+        await page.waitForURL(`${home}/acme/**`);
+        let isKept = false;
+        const reloaded = page.waitForEvent('console', {
+          predicate: (message) => {
+            isKept ||= message.text() === 'kept: true';
+            return isKept && message.text() === 'kept: false';
+          },
+        });
+        await page.evaluate(() => history.back());
+        await reloaded;
+        assert.equal(await text('#progress-text'), '1 of 3 decided: 1 approved, 0 rejected');
+        await page.keyboard.press('v'); // the browser asks only after the reader did something
+        const asked = page.waitForEvent('dialog');
+        const leaving = page.goto('about:blank');
+        const dialog = await asked;
+        assert.equal(dialog.type(), 'beforeunload');
+        await dialog.accept();
+        await leaving;
+      } finally {
+        await kept.close();
+        server.close();
+      }
+    });
+
+    it('says which decisions came with the link, and drops them', async () => {
+      await github({ report: '', at: 1000 });
+      const approved = ['dark', 'light'].map((theme) => lookOf(`button--primary__${theme}`));
+      await page.goto(link(reportWith('older', buildAt(1000)), { approved }));
+      await page.locator('.row[aria-current="true"][data-story="card--default"]').waitFor();
+      assert.match(await text('#carried-notice'), /^Decisions on 1 story came with the link you opened\./);
+      await page.keyboard.press('v');
+      assert.equal(await text('#progress-text'), '2 of 3 decided: 2 approved, 0 rejected');
+      await page.locator('#drop-carried').click();
+      assert.equal(await text('#progress-text'), '1 of 3 decided: 1 approved, 0 rejected', "the reader's own stays");
+      assert.equal(await page.locator('#carried-notice').count(), 0);
+      assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('role')), 'treeitem');
+    });
+
+    it('is gone to whatever the link says was the newest', async () => {
+      await github({ report: reportWith('current', buildAt(2000)) });
+      await page.goto(link(reportWith('older', buildAt(1000)), { to: 8e15 }));
+      await page.waitForURL(`${ARTIFACT}*`);
+    });
+
     it('is not asked for in a private repository, which has the link', async () => {
       const asked = await github({ report: '' });
       await page.goto(reportWith('private', { ...buildAt(1000), isPrivate: true }));
@@ -322,5 +449,52 @@ describe('a review in the report of a pull request', () => {
       await page.waitForLoadState('networkidle');
       assert.deepEqual(asked, []);
     });
+  });
+
+  it('numbers the comments of a long review, and their buttons', async () => {
+    await page.goto(`${reportWith('long', REVIEW)}#card--default__dark`);
+    await page.keyboard.press('r');
+    await page.locator('#reject-reason').evaluate((area) => area.removeAttribute('maxlength'));
+    await page.locator('#reject-reason').fill('a'.repeat(40_000)); // in both themes: too much for one comment
+    await page.keyboard.press('Control+Enter');
+    await page.locator('#submit-review').click();
+    await page.getByRole('button', { name: 'Copy comment 2' }).click();
+    await page.getByRole('button', { name: 'Copied comment 2' }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Copy comment 1' }).count(), 1);
+  });
+
+  it('copies without the clipboard API, and says so when the browser refuses that too', async () => {
+    const dialogs: string[] = [];
+    page.on('dialog', (dialog) => {
+      dialogs.push(dialog.type());
+      void dialog.accept();
+    });
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('refused')) } });
+    });
+    const url = reportWith('clipboard', REVIEW);
+    const copy = async (): Promise<string> => {
+      await page.goto(url);
+      await page.keyboard.press('v');
+      await page.locator('#submit-review').click();
+      await page.getByRole('button', { name: 'Copy' }).click();
+      return page.locator('#comment-dialog textarea').inputValue();
+    };
+    const comment = await copy();
+    await page.getByRole('button', { name: 'Copied' }).waitFor();
+    await page.goto('about:blank');
+    await page.setContent('<textarea></textarea>');
+    await page.locator('textarea').press('ControlOrMeta+V');
+    assert.equal(await page.locator('textarea').inputValue(), comment);
+    assert.deepEqual(dialogs, []);
+
+    await page.addInitScript(() => {
+      document.execCommand = () => false;
+    });
+    await copy();
+    assert.match(await text('#comment-dialog [role="alert"]'), /copy it by hand/);
+    assert.equal(await page.getByRole('button', { name: 'Copied' }).count(), 0);
+    await page.goto('about:blank');
+    assert.deepEqual(dialogs, ['beforeunload'], 'the decisions are in no comment that was copied');
   });
 });

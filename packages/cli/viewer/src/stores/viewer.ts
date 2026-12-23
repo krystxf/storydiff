@@ -33,7 +33,7 @@ import {
   type ReportData,
 } from '../lib/model.ts';
 import type { ReviewDataResult } from '../lib/reviewData.ts';
-import { getPlainHash, keepLooks, readDraft } from '../lib/reviewDraft.ts';
+import { getPlainHash, keepLooks, readDraft, type ReviewDraft } from '../lib/reviewDraft.ts';
 import type { ShortcutId } from '../lib/shortcuts.ts';
 import { getStored, getStoredKey, getStoredSet, setStored, updateStoredSet } from '../lib/storage.ts';
 import { clearA11yFocus } from './a11yFocus.ts';
@@ -107,6 +107,8 @@ export type ViewerState = {
   /** The browser lets the page save the marks. */
   canKeepViewed: boolean;
   review: ReviewView | null;
+  /** The decisions that came with the link, until the reader drops them. Anyone can write a link. */
+  carried: ReviewDraft | null;
   /** What was said and decided on the pull request, when the action wrote it into the report. */
   reviewData: ReviewDataResult;
   isPaletteOpen: boolean;
@@ -155,6 +157,7 @@ const createInitialState = (): ViewerState => ({
   viewed: new Set(),
   canKeepViewed: true,
   review: null,
+  carried: null,
   reviewData: { kind: 'none' },
   isPaletteOpen: false,
   rejectingKey: null,
@@ -238,6 +241,7 @@ export const initViewer = (data: ReportData, reviewData: ReviewDataResult, hash:
   const draft = carried && keepLooks(carried, new Set(model.reviewStories.flatMap((item) => getStoryLooks(model, item))));
   set({
     ...createInitialState(),
+    carried: draft,
     reviewData,
     theme: getStored('theme') || model.themes[0] || '',
     isA11yOpen: getStored('a11y') === '1',
@@ -267,7 +271,6 @@ export const initViewer = (data: ReportData, reviewData: ReviewDataResult, hash:
   if (link.isOldDiff) set({ isDiffOn: true });
   openCapture(start?.key ?? null);
   isStarting = !!model.meta.review && !link.item;
-  if (draft && canSubmit(get())) showHint('This is a newer report of the pull request. Your decisions that are not posted yet came along.');
   if (isComment && !link.item && hasUndecided(get())) openFirstUndecided();
 };
 
@@ -336,7 +339,9 @@ export const isStoryRejected = (state: ViewerState, item: Item): boolean => getT
 export const getMessage = (state: ViewerState, item: Item): string | null => {
   const [look = ''] = getToReview(model, item).flatMap((v) => (v.look && isRejected(state, v) ? [v.look] : []));
   if (look) return state.review?.rejected[look] ?? null;
-  return getStoryLooks(model, item).map((other) => state.review?.messages[other])[0] ?? null;
+  // NOTE: one theme alone can have it, when the others changed since it was written.
+  const messages = getStoryLooks(model, item).map((other) => state.review?.messages[other]);
+  return messages.find(Boolean) ?? null;
 };
 
 export type StoryState = 'rejected' | 'approved' | 'open';
@@ -615,6 +620,20 @@ export const applyReview = (patch: Partial<ReviewView>, viewed?: ReadonlySet<str
   moveOnWhenSaved();
 };
 
+/** Take back the decisions that came with the link, but none the reader changed since. */
+export const dropCarried = (): void => {
+  const { carried, review, viewed } = get();
+  if (!carried || !review) return;
+  const approved = new Set(carried.approved);
+  const without = (now: ReviewView['messages'], came: ReviewView['messages']): Record<string, string> =>
+    Object.fromEntries(Object.entries(now).filter(([look, text]) => came[look] !== text));
+  set({
+    carried: null,
+    viewed: new Set([...viewed].filter((look) => !approved.has(look))),
+    review: { ...review, rejected: without(review.rejected, carried.rejected), messages: without(review.messages, carried.messages) },
+  });
+};
+
 /** The story just decided on this page. The next one opens once the CLI's state has the decision, not before: when
  *  it cannot be saved, the page stays on the story. */
 let deciding: { item: Item; wanted: StoryState } | null = null;
@@ -772,6 +791,8 @@ export const getRejecting = (state: ViewerState): Item | null =>
 /** Reasons typed and not sent, by story: closing the dialog (Esc, by habit) keeps them until the story is decided. */
 const rejectDrafts = new Map<string, string>();
 export const getRejectDraft = (item: Item): string | undefined => rejectDrafts.get(getStoryId(item));
+/** A reason is typed and not sent, in a dialog that may be closed. */
+export const hasRejectDraft = (): boolean => [...rejectDrafts.values()].some((reason) => reason.trim());
 export const keepRejectDraft = (item: Item, reason: string): void => void rejectDrafts.set(getStoryId(item), reason);
 export const closeReject = (): void => set({ rejectingKey: null });
 export const submitReject = (reason: string): void => {
@@ -842,9 +863,11 @@ export const askApproveAll = (): void => {
   if (state.review && !state.review.ended && hasUndecided(state)) set({ isApproveAllAskOpen: true, isPaletteOpen: false });
 };
 export const setCommentOpen = (isOpen: boolean): void => set({ isCommentOpen: isOpen });
-export const copyComment = async (comment: string): Promise<void> => {
-  await copyText(comment);
-  set({ copied: new Set([...get().copied, comment]) });
+/** Says whether the comment is copied: the browser can refuse it. */
+export const copyComment = async (comment: string): Promise<boolean> => {
+  const isCopied = await copyText(comment);
+  if (isCopied) set({ copied: new Set([...get().copied, comment]) });
+  return isCopied;
 };
 export const closeApproveAllAsk = (): void => set({ isApproveAllAskOpen: false });
 export const approveAll = (): void => {
@@ -934,17 +957,19 @@ export const setSeed = (hue: number): void => {
   setStored('hue', String(hue));
 };
 
-const copyText = async (text: string): Promise<void> => {
+const copyText = async (text: string): Promise<boolean> => {
   try {
     await navigator.clipboard.writeText(text);
+    return true;
   } catch {
-    // NOTE: a page opened from disk may have no clipboard API.
-    const area = document.createElement('textarea');
-    area.value = text;
-    Object.assign(area.style, { position: 'fixed', opacity: '0' });
-    document.body.append(area);
-    area.select();
-    document.execCommand('copy');
-    area.remove();
+    // NOTE: a page opened from disk may have no clipboard API. The event needs no focus, which a dialog keeps.
+    const handleCopy = (event: ClipboardEvent): void => {
+      event.clipboardData?.setData('text/plain', text);
+      event.preventDefault();
+    };
+    document.addEventListener('copy', handleCopy);
+    const isCopied = document.execCommand('copy');
+    document.removeEventListener('copy', handleCopy);
+    return isCopied;
   }
 };

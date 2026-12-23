@@ -482,9 +482,10 @@ const main = Effect.gen(function* () {
 
   /** The comment must be there before the HTML report is, which links to it. */
   const start = Effect.gen(function* () {
+    if (isDryRun) return;
     const report = yield* readReport;
     const { own, decision, isPrivate } = yield* review(report);
-    const first = own[0] ?? (yield* gh.createComment(`${MARKER}\n${HEADING}\n\nThe report comes here when the run is done.\n`));
+    const first = own[0] ?? (yield* gh.createComment(`${MARKER}\n${HEADING}\n\nThe report comes here when a run succeeds.\n`));
     console.log(`the report goes into comment ${first.id}`);
     const at = yield* Clock.currentTimeMillis;
     const build = { run: Number(process.env.GITHUB_RUN_ID), attempt: Number(process.env.GITHUB_RUN_ATTEMPT), at };
