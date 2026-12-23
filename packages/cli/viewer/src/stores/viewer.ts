@@ -62,6 +62,8 @@ export type ReviewView = {
   kind: 'cli' | 'comment';
   /** The reasons of the rejected captures, by look. */
   rejected: Readonly<Record<string, string>>;
+  /** What the reviewer says about captures that are not rejected, by look (in a comment only). */
+  messages: Readonly<Record<string, string>>;
   /** Captures approved before at other pixels: their story changed since it was approved. */
   changedSince: ReadonlySet<string>;
   ended: ReviewEnd | null;
@@ -107,8 +109,10 @@ export type ViewerState = {
   /** What was said and decided on the pull request, when the action wrote it into the report. */
   reviewData: ReviewDataResult;
   isPaletteOpen: boolean;
-  /** The key of the story being rejected: the reject dialog is open. */
+  /** The key of the story being rejected or commented on: the dialog for a message is open. */
   rejectingKey: string | null;
+  /** The message in the dialog is a comment, and rejects nothing. */
+  isCommenting: boolean;
   isSubmitAskOpen: boolean;
   isApproveAllAskOpen: boolean;
   /** The comment to post is on the page. */
@@ -154,6 +158,7 @@ const createInitialState = (): ViewerState => ({
   reviewData: { kind: 'none' },
   isPaletteOpen: false,
   rejectingKey: null,
+  isCommenting: false,
   isSubmitAskOpen: false,
   isApproveAllAskOpen: false,
   isCommentOpen: false,
@@ -240,6 +245,7 @@ export const initViewer = (data: ReportData, reviewData: ReviewDataResult, hash:
       ? {
           kind: isComment ? 'comment' : 'cli',
           rejected: {},
+          messages: {},
           changedSince: new Set(),
           ended: null,
           error: '',
@@ -320,6 +326,13 @@ export const isStoryViewed = (state: ViewerState, item: Item): boolean => {
 };
 export const isStoryRejected = (state: ViewerState, item: Item): boolean => getToReview(model, item).some((v) => isRejected(state, v));
 
+/** The reviewer's message about a story: the reason it is rejected with, or a comment. Null when there is none. */
+export const getMessage = (state: ViewerState, item: Item): string | null => {
+  const [look = ''] = getToReview(model, item).flatMap((v) => (v.look && isRejected(state, v) ? [v.look] : []));
+  if (look) return state.review?.rejected[look] ?? null;
+  return getStoryLooks(model, item).map((other) => state.review?.messages[other])[0] ?? null;
+};
+
 export type StoryState = 'rejected' | 'approved' | 'open';
 /** Review mode: what was decided about a story, in all its themes; 'open' also when a theme changed again after
  *  the story was approved. null: nothing of it changed. */
@@ -352,7 +365,9 @@ export const formatRowSub = (state: ViewerState, item: Item): string => {
       : 'Viewed · '
     : isStoryRejected(state, item)
       ? 'Rejected · '
-      : '';
+      : getMessage(state, item)
+        ? 'Commented · '
+        : '';
   return `${mark}${themes}${formatFact(item.status === 'unchanged' ? worst : item)}`;
 };
 
@@ -714,7 +729,13 @@ const openUndecided = (order: readonly Item[]): void => {
 export const askReject = (item: Item | null = getCurrent()): void => {
   const state = get();
   if (!state.review || state.review.ended || !item || !getStoryLooks(model, item).length) return;
-  set({ rejectingKey: item.key, isPaletteOpen: false });
+  set({ rejectingKey: item.key, isCommenting: false, isPaletteOpen: false });
+};
+/** Open the dialog for a comment on the story, which decides nothing. A rejected story has its reason instead. */
+export const askComment = (item: Item | null = getCurrent()): void => {
+  const state = get();
+  askReject(item);
+  set({ isCommenting: state.review?.kind === 'comment' && getStoryState(state, item) !== 'rejected' });
 };
 export const getRejecting = (state: ViewerState): Item | null =>
   state.rejectingKey ? (model.byKey.get(state.rejectingKey) ?? null) : null;
@@ -734,6 +755,20 @@ export const submitReject = (reason: string): void => {
     moveOn: { item, wanted: 'rejected' },
   });
 };
+/** Say something about a story without a verdict of its own; an empty text takes it back. */
+export const submitComment = (text: string): void => {
+  const state = get();
+  const item = getRejecting(state);
+  closeReject();
+  if (!item || !state.review) return;
+  rejectDrafts.delete(getStoryId(item));
+  const messages = { ...state.review.messages };
+  for (const look of getStoryLooks(model, item)) {
+    if (text.trim()) messages[look] = text.trim();
+    else delete messages[look];
+  }
+  applyReview({ messages });
+};
 export const withdrawReject = (): void => {
   const item = getRejecting(get());
   closeReject();
@@ -747,7 +782,11 @@ export const withdrawReject = (): void => {
 /** Whether there is something to submit: the CLI takes a review without decisions, a comment needs one. */
 export const canSubmit = (state: ViewerState): boolean => {
   const { done, rejected } = getProgress(state);
-  return !!state.review && !state.review.ended && (state.review.kind === 'cli' || done + rejected > 0);
+  return (
+    !!state.review &&
+    !state.review.ended &&
+    (state.review.kind === 'cli' || done + rejected + Object.keys(state.review.messages).length > 0)
+  );
 };
 /** Send the decisions. With stories still undecided the reviewer is asked first, when there is no going back. */
 export const askSubmit = (): void => {
@@ -755,7 +794,7 @@ export const askSubmit = (): void => {
   if (state.review?.kind === 'comment') {
     set({ isPaletteOpen: false });
     if (canSubmit(state)) submitReview();
-    else showHint('Approve or reject a story first: there is nothing to submit yet.');
+    else showHint('Approve, reject or comment on a story first: there is nothing to submit yet.');
     return;
   }
   if (!canSubmit(state)) return;

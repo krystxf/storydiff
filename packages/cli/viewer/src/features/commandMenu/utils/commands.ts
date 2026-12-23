@@ -8,11 +8,13 @@ import {
   MODES,
   SEEDS,
   askApproveAll,
+  askComment,
   askReject,
   askSubmit,
   clearViewed,
   copyApproval,
   getCurrent,
+  getMessage,
   getModel,
   getStoryState,
   hasUndecided,
@@ -197,6 +199,15 @@ const getReviewCommands = (state: ViewerState): Command[] => {
         hint: getShortcutHint('reject'),
         keywords: 'decline wrong fail',
       });
+      if (review.kind === 'comment' && getStoryState(state, item) !== 'rejected')
+        commands.push({
+          id: 'comment',
+          group: 'Review',
+          label: getMessage(state, item) ? 'Edit your comment' : 'Comment on this story',
+          run: () => askComment(item),
+          hint: getShortcutHint('comment'),
+          keywords: 'message say note',
+        });
     }
     if (isUndecided)
       commands.push({

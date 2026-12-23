@@ -22,13 +22,16 @@ const decideLooks = (looks: readonly string[], decision: Decision): void => {
   const { viewed, review } = viewerStore.get();
   const approved = new Set(viewed);
   const rejected = { ...review?.rejected };
+  const messages = { ...review?.messages };
   for (const look of looks) {
     approved.delete(look);
     delete rejected[look];
     if (decision?.verdict === 'approved') approved.add(look);
-    if (decision?.verdict === 'rejected') rejected[look] = decision.reason;
+    if (decision?.verdict !== 'rejected') continue;
+    rejected[look] = decision.reason;
+    delete messages[look];
   }
-  applyReview({ rejected }, approved);
+  applyReview({ rejected, messages }, approved);
 };
 
 const pageBackend: ReviewBackend = {
@@ -55,11 +58,11 @@ const getEntries = (state: ViewerState): ReviewEntry[] =>
   getModel().visual.flatMap((item): ReviewEntry[] => {
     const { key: story, look } = item;
     if (!look) return [];
-    if (isRejected(state, item)) {
-      const message = state.review?.rejected[look];
-      return [{ story, look, verdict: 'rejected', ...(message && { message }) }];
-    }
-    return isViewed(state, item) ? [{ story, look, verdict: 'approved' }] : [];
+    const isOut = isRejected(state, item);
+    const message = (isOut ? state.review?.rejected : state.review?.messages)?.[look];
+    if (!isOut && !isViewed(state, item) && !message) return [];
+    const verdict = isOut ? 'rejected' : isViewed(state, item) ? 'approved' : 'comment';
+    return [{ story, look, verdict, ...(message && { message }) }];
   });
 
 /** The decisions as the comments to post, and where. */
