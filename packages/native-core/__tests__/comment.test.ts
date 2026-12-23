@@ -139,6 +139,7 @@ test('approvalTargets: a note after two spaces or a tab is not part of the name'
     'approve changes Pages/Issue #13  # and a note',
     'approve changes UI/Tag #1 # one space: part of the name',
     'approve changes   # nothing but a note',
+    'approve changes UI/Last  # a note\r', // half of a Windows line end
   ].join('\n');
   assert.deepEqual(approvalTargets(body), [
     'ui/button',
@@ -146,6 +147,7 @@ test('approvalTargets: a note after two spaces or a tab is not part of the name'
     'pages/issue #12',
     'pages/issue #13',
     'ui/tag #1 # one space: part of the name',
+    'ui/last',
   ]);
 });
 
