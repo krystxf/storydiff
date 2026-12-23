@@ -98,6 +98,10 @@ The checks that allow the merge must have run on code that behaves like what wil
 5. After a merge without a sync, or one that changes a `cli` path of `.github/filters.yml` (the
    macOS suite runs only on `main`), watch the run on `main`. If it fails, fix it or revert the
    merge at once: nothing else merges on a red `main`.
+   `e2e (web, macos)` tests the newest `main`, not the merge it shows on. Its checkout step prints
+   the commit: any merge up to that one can be the cause, so find it before you revert.
+   A cancelled one tested nothing: a newer push replaced it (watch that push's run), or GitHub had
+   no machine and the run is red (re-run the job).
 
 ## Stacked pull requests
 
