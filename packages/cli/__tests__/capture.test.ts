@@ -243,7 +243,7 @@ describe('a story that takes long to load', () => {
 describe('a story that freezes or crashes its page', () => {
   it('is the only one that is not captured', { timeout: 180_000 }, async () => {
     const dir = path.join(tmp, 'frozen');
-    // The story that asks for this has its page killed.
+    // A story that asks for this has its page killed.
     const server = http.createServer(() => {
       const commands = descendants(child.pid ?? 0).map((pid) => ({
         pid,
@@ -259,8 +259,11 @@ describe('a story that freezes or crashes its page', () => {
       { ...box, id: 'fine--one', name: 'One' },
       { ...box, id: 'crashed--story', name: 'Crashed', loads: [crash] },
       { ...box, id: 'fine--two', name: 'Two' },
-      { ...box, id: 'frozen--rendered', name: 'Rendered', freezes: 300 },
+      // Not shown, so that only the snapshot asks for it: this one is captured, without a snapshot.
+      { ...box, id: 'crashed--snapshot', name: 'Snapshot', child: `display:none;background:url(${crash})` },
       { ...box, id: 'fine--three', name: 'Three' },
+      { ...box, id: 'frozen--rendered', name: 'Rendered', freezes: 300 },
+      { ...box, id: 'fine--four', name: 'Four' },
     ]);
     const shots = path.join(dir, 'shots');
     const args = ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--no-a11y', '--concurrency', '1'];
@@ -277,7 +280,8 @@ describe('a story that freezes or crashes its page', () => {
     assert.match(errors['frozen--loading'] ?? '', /^Waited 30 seconds for the story's page/);
     assert.match(errors['crashed--story'] ?? '', /crashed/);
     assert.match(errors['frozen--rendered'] ?? '', /^Waited \d+ seconds for/);
-    for (const id of ['fine--one', 'fine--two', 'fine--three']) assert.equal(errors[id], undefined, id);
+    assert.match(output, /! crashed--snapshot \[light\]: no snapshot: .*crashed/);
+    for (const id of ['fine--one', 'fine--two', 'crashed--snapshot', 'fine--three', 'fine--four']) assert.equal(errors[id], undefined, id);
   });
 });
 
