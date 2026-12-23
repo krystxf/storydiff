@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Screenshot every Storybook story (per theme) from a built `storybook-static` dir.
 //
 //   node capture.ts --static <storybook-static> --out <dir> [--themes light,dark] [--concurrency 4] [--no-a11y]
@@ -18,11 +17,12 @@ import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
 import * as Result from 'effect/Result';
-import { errors, type Page, type Request } from 'playwright';
+import type { Page } from 'playwright';
 
 import { browserCall, openBrowser, openPage } from './capture/browser.ts';
 import { storyArea, type StoryArea } from './capture/in-page/story-area.ts';
 import { snapshotStory } from './capture/in-page/story-snapshot.ts';
+import { LATE_TIMEOUT, NETWORK_TIMEOUT, settle, storyFailure } from './capture/settle.ts';
 import { listStories, serveStatic, safeId, scriptArgs, themesProblem, type ManifestEntry, type A11yRule, type A11yResults } from './lib.ts';
 import { startProgress } from './progress.ts';
 import { Failure, runMain, wordsOf } from './runtime.ts';
@@ -31,127 +31,13 @@ import { storyFiles } from './story-file.ts';
 // A snapshot above this size is skipped: the report embeds every snapshot.
 const MAX_SNAPSHOT_BYTES = 3 * 1024 * 1024;
 
-/** Runs inside the story page: whether Storybook says the story finished rendering (its play function included). */
-function storyRendered(): boolean {
-  const preview = (window as { __STORYBOOK_PREVIEW__?: { currentRender?: { phase?: string } } }).__STORYBOOK_PREVIEW__;
-  if (!preview) return document.readyState === 'complete'; // not a Storybook build that has it: the other waits are all there is
-  const phase = preview.currentRender?.phase;
-  return !!phase && ['completed', 'afterEach', 'finished', 'errored', 'aborted'].includes(phase);
-}
-
-/**
- * Runs inside the story page: why Storybook shows one of its own screens instead of the story, or
- * null. The error screen prints a stack trace with the URL of this run, so its screenshot is never
- * the same twice.
- */
-function storyFailure(): string | null {
-  const shows = (screen: string): boolean => document.body.classList.contains(`sb-show-${screen}`);
-  if (shows('nopreview')) return 'Storybook has no preview for the story';
-  if (!shows('errordisplay')) return null;
-  const message = document.getElementById('error-message')?.textContent?.trim().replaceAll(location.origin, '');
-  return `The story threw an error: ${message || '(no message)'}`;
-}
-
-// How long a story may take, in ms.
-const PAGE_TIMEOUT = 30_000; // its HTML and scripts
-const RENDER_TIMEOUT = 15_000; // Storybook's root, and then its word that the story rendered
-const NETWORK_TIMEOUT = 30_000; // after that, until nothing was loading for half a second
-const LATE_TIMEOUT = 10_000; // after that, for the fonts, and for the files of the snapshot: most are there by now
-const POLLING_AFTER = 5_000; // into that wait: from when on requests that only repeat do not count
-const POLLS = 3; // a request that was answered this often is a poll
+// How long a story may take, in ms, once it stands still (before that: capture/settle.ts).
 const EXTRA_TIMEOUT = 60_000; // the snapshot, and the accessibility check: a page that hangs there keeps its screenshot
-const STORY_TIMEOUT = 360_000; // all of it: more than its parts can take together, for a page that stops answering in between
+const STORY_TIMEOUT = 360_000; // all of it, from its start: more than its parts can take together, for a page that stops answering in between
 
 /** Fails, as `what` it waited for, when the effect takes longer. */
 const within = (duration: number, what: string) =>
   Effect.timeoutOrElse({ duration, orElse: () => Effect.fail(new Failure({ message: `Waited ${duration / 1000} seconds for ${what}` })) });
-
-/** Follows what a page loads from now on. */
-function followRequests(page: Page) {
-  const open = new Set<Request>();
-  const answered = new Map<string, number>();
-  let last = Date.now();
-  const idOf = (request: Request): string => `${request.method()} ${request.url()} ${request.postData() ?? ''}`;
-  /** Whether a request says nothing about the story being ready: one more poll, or a stream of events, which never ends. */
-  const isRepeated = (request: Request): boolean => request.resourceType() === 'eventsource' || (answered.get(idOf(request)) ?? 0) >= POLLS;
-  const onRequest = (request: Request): void => {
-    open.add(request);
-    if (!isRepeated(request)) last = Date.now();
-  };
-  const onEnd = (request: Request): void => {
-    if (!open.delete(request)) return; // of the story before
-    if (!isRepeated(request)) last = Date.now();
-    answered.set(idOf(request), (answered.get(idOf(request)) ?? 0) + 1);
-  };
-  page.on('request', onRequest).on('requestfinished', onEnd).on('requestfailed', onEnd);
-  return {
-    pending: () => [...open].find((request) => !isRepeated(request)),
-    isQuiet: () => ![...open].some((request) => !isRepeated(request)) && Date.now() - last > 500,
-    stop: () => void page.off('request', onRequest).off('requestfinished', onEnd).off('requestfailed', onEnd),
-  };
-}
-
-/** Wait for `ready`, and name what was waited for when it takes too long (Playwright's own message is about its call). */
-const waitFor = (what: string, ms: number, ready: () => Promise<unknown>) =>
-  Effect.mapError(browserCall(ready), (e) =>
-    e.cause instanceof errors.TimeoutError ? new Failure({ message: `Waited ${ms / 1000} seconds for ${what}`, cause: e.cause }) : e,
-  );
-
-/**
- * Wait until the story has loaded. A quiet network is the sign of that, but a story that polls never
- * has one: after a while requests that only repeat do not count. Gives what was still loading when
- * the time was over, or null.
- */
-const loaded = (page: Page, requests: ReturnType<typeof followRequests>) => {
-  const quiet = browserCall(() => page.waitForLoadState('networkidle', { timeout: NETWORK_TIMEOUT })).pipe(
-    Effect.as(null),
-    Effect.orElseSucceed(() => requests.pending()?.url() ?? 'one request after the other'),
-  );
-  const quietButForPolls = Effect.gen(function* () {
-    yield* Effect.sleep(POLLING_AFTER);
-    while (!requests.isQuiet()) yield* Effect.sleep(50);
-    return null;
-  });
-  return Effect.raceFirst(quiet, quietButForPolls);
-};
-
-/** Open a story and wait until it stands still. Gives what it was still loading when that took too long, or null. */
-const settle = Effect.fnUntraced(function* (page: Page, url: string) {
-  const requests = yield* Effect.acquireRelease(
-    Effect.sync(() => followRequests(page)),
-    ({ stop }) => Effect.sync(stop),
-  );
-  yield* waitFor("the story's page", PAGE_TIMEOUT, () => page.goto(url, { waitUntil: 'domcontentloaded', timeout: PAGE_TIMEOUT }));
-  yield* waitFor("Storybook's root element (#storybook-root)", RENDER_TIMEOUT, () =>
-    page.waitForSelector('#storybook-root', { state: 'attached', timeout: RENDER_TIMEOUT }),
-  );
-  // Storybook's own signal, where the build has it; a story that never gives it is captured as it is.
-  const rendered = Effect.isSuccess(browserCall(() => page.waitForFunction(storyRendered, undefined, { timeout: RENDER_TIMEOUT })));
-  const isRendered = yield* rendered;
-  let loading = yield* loaded(page, requests);
-  // What comes next has no limit of its own, and a page in an endless loop never answers it.
-  yield* waitFor("the story's page to answer", RENDER_TIMEOUT, () =>
-    page.waitForSelector('html', { state: 'attached', timeout: RENDER_TIMEOUT }),
-  );
-  // Kill animations/transitions and the blinking caret for stable pixels.
-  yield* browserCall(() =>
-    page.addStyleTag({
-      content:
-        '*,*::before,*::after{animation:none!important;transition:none!important;animation-duration:0s!important;caret-color:transparent!important}',
-    }),
-  );
-  // Again: what loaded in between can have rendered the story anew.
-  if (isRendered) yield* rendered;
-  // Never ready while an image is loading, and the screenshot waits for them too: give up on what does not come.
-  const timeout = loading ? LATE_TIMEOUT : NETWORK_TIMEOUT;
-  const fonts = browserCall(() => page.waitForFunction(() => document.fonts.ready.then(() => true), undefined, { timeout }));
-  if (!(yield* Effect.isSuccess(fonts))) {
-    loading ??= requests.pending()?.url() ?? 'its fonts'; // before the stop, which ends the request
-    yield* Effect.ignore(browserCall(() => page.evaluate(() => window.stop())));
-  }
-  yield* Effect.sleep(150);
-  return loading;
-}, Effect.scoped);
 
 // The same setup as Storybook's a11y addon: the story's body without Storybook's own chrome,
 // the `region` rule off (a component rarely has landmarks), violations plus "needs review".
