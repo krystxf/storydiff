@@ -28,6 +28,7 @@ import {
   type Model,
   type ReportData,
 } from '../lib/model.ts';
+import type { ShortcutId } from '../lib/shortcuts.ts';
 import { getStored, getStoredKey, getStoredSet, setStored, updateStoredSet } from '../lib/storage.ts';
 import { clearA11yFocus } from './a11yFocus.ts';
 import { viewport } from './viewport.ts';
@@ -38,11 +39,11 @@ export type Mode = CompareMode | 'single';
 type ReviewEnd = 'approved' | 'submitted' | 'stopped';
 
 export const MODES = [
-  { id: '2up', label: '2 up', tip: 'Before and after side by side' },
-  { id: '1up', label: '1 up', tip: 'Only the new version' },
-  { id: 'swipe', label: 'Swipe', tip: 'Swipe between before and after' },
-  { id: 'overlay', label: 'Overlay', tip: 'Overlay after on before' },
-] as const satisfies readonly { id: CompareMode; label: string; tip: string }[];
+  { id: '2up', label: '2 up', tip: 'Before and after side by side', shortcut: 'mode2up' },
+  { id: '1up', label: '1 up', tip: 'Only the new version', shortcut: 'mode1up' },
+  { id: 'swipe', label: 'Swipe', tip: 'Swipe between before and after', shortcut: 'modeSwipe' },
+  { id: 'overlay', label: 'Overlay', tip: 'Overlay after on before', shortcut: 'modeOverlay' },
+] as const satisfies readonly { id: CompareMode; label: string; tip: string; shortcut: ShortcutId }[];
 /** Modes of older reports' links. */
 const OLD_MODES: Readonly<Record<string, CompareMode>> = { side: '2up', diff: '2up' };
 const isCompareMode = (value: string): value is CompareMode => MODES.some((m) => m.id === value);
