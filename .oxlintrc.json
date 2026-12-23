@@ -28,49 +28,7 @@
     {
       // The report is a web page. Its hooks are checked here only: elsewhere `use…` is no hook.
       "files": ["packages/cli/viewer/src/**", "packages/ui/**"],
-      "rules": {
-        "import/no-nodejs-modules": "error",
-        "react/rules-of-hooks": "error",
-        // The CLI's runtime dependencies, which resolve in the viewer too.
-        "no-restricted-imports": [
-          "error",
-          { "patterns": ["@axe-core/**", "@hono/**", "hono", "hono/**", "pixelmatch", "playwright", "pngjs", "sharp"] }
-        ]
-      }
-    },
-    {
-      // npm installs the CLI's runtime dependencies only: not the viewer's, which resolve here all the same.
-      "files": ["packages/cli/src/**"],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                // A new runtime dependency fails here until it is added.
-                "group": [
-                  "*",
-                  "!node:*",
-                  "!node:*/**",
-                  "!./**",
-                  "!../**",
-                  "!@axe-core/**",
-                  "!@hono/**",
-                  "!hono/**",
-                  "!hono",
-                  "!pixelmatch",
-                  "!playwright",
-                  "!pngjs",
-                  "!sharp",
-                  "**/viewer/**"
-                ],
-                "allowTypeImports": true,
-                "message": "npm does not install it with the CLI: only runtime dependencies, and nothing of the viewer."
-              }
-            ]
-          }
-        ]
-      }
+      "rules": { "import/no-nodejs-modules": "error", "react/rules-of-hooks": "error" }
     },
     {
       // The report (a web page) and the approval path share these: they import each other and nothing else.

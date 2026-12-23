@@ -19,7 +19,7 @@
     "format:check": "oxfmt --check",
     "lint": "oxlint --format default && eslint --max-warnings 0",
     "lint:fix": "oxlint --format default --fix && eslint --max-warnings 0 --fix",
-    "knip": "knip"
+    "knip": "knip && knip --production --strict --include unlisted --workspace packages/cli"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
