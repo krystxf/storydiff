@@ -34,10 +34,9 @@ const CHECKOUTS = /^worktree (.*[\\/]storydiff-base-(?:(\d+)-)?[A-Za-z0-9]{6})$/
 export const removeLeftTrees = Effect.gen(function* () {
   const temp = yield* (yield* FileSystem).realPath(os.tmpdir()); // as git lists it: on a Mac there is a link in it
   for (const [, tree = '', pid] of ((yield* git(['worktree', 'list', '--porcelain'])) ?? '').matchAll(CHECKOUTS)) {
+    if (path.resolve(path.dirname(tree)) !== temp) continue; // a worktree of the user's, whatever its name
     // Without a pid nothing says whether the run has ended, but one that goes on has its folder.
-    const isLeft = pid
-      ? Number(pid) === process.pid || !isRunning(Number(pid))
-      : path.resolve(path.dirname(tree)) === temp && !fs.existsSync(tree);
+    const isLeft = pid ? Number(pid) === process.pid || !isRunning(Number(pid)) : !fs.existsSync(tree);
     if (isLeft) yield* removeTree(tree);
   }
 });

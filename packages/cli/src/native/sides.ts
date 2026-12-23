@@ -75,7 +75,6 @@ export const captureNativeSides = Effect.fnUntraced(function* (settings: Setting
   const { place, base, folders } = sides;
   const { headDir, lastHead } = folders;
   const appDir = process.cwd();
-  const dependencies = settings.baseInstall ? null : yield* installedDependencies(place);
   if (!fs.existsSync(path.join(appDir, native.configPath)))
     return yield* fail(
       `There is no ${native.configPath} folder in ${appDir}. Run storydiff in the Expo app's folder, or pass --config-path <dir>.`,
@@ -89,6 +88,7 @@ export const captureNativeSides = Effect.fnUntraced(function* (settings: Setting
   const captureBoth = Effect.fnUntraced(function* () {
     // Also on another device: the screenshots are taken in the same folders, and Metro writes to the app's.
     yield* lockOut(appDir, 'is taking screenshots of this app');
+    const dependencies = settings.baseInstall ? null : yield* installedDependencies(place);
     const chosen = yield* chooseDevice(native);
     if (chosen.warning) console.warn(`\n! ${chosen.warning}`);
     const sdk = yield* expoSdk(appDir);
