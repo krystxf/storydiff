@@ -1,6 +1,6 @@
 // The review block: what a reviewer posts as a comment on the pull request, and the only thing the
 // approval check reads. The report writes it (in the browser) and evaluate.ts reads it (in Node, with
-// a write token, nothing installed), so this file imports nothing at all.
+// a write token), so this file imports nothing at all.
 //
 //   ```yaml
 //   storydiff-review: 1

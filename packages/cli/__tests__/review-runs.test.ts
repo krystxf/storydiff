@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 
+import * as Effect from 'effect/Effect';
 import type { Page } from 'playwright';
 
 import { resetFolder } from '../src/work-folder.ts';
@@ -66,7 +67,7 @@ describe('a review next to other work in the repository', () => {
       '2026-01-04T00-00-00-4194305',
     ];
     const running = `2025-12-31T00-00-00-${process.pid}`;
-    for (const name of [...old, running]) resetFolder(path.join(reviews, name));
+    for (const name of [...old, running]) Effect.runSync(resetFolder(path.join(reviews, name)));
     for (const name of ['mine', '2025-01-01T00-00-00-4194305']) fs.mkdirSync(path.join(reviews, name));
     const cli = await start('--review');
     cli.child.kill('SIGTERM');

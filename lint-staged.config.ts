@@ -10,6 +10,6 @@ const code = 'js,mjs,cjs,ts,mts,cts,tsx,jsx,astro';
 const format = 'oxfmt --no-error-on-unmatched-pattern';
 
 export default {
-  [`*.{${code}}`]: ['oxlint --fix --no-error-on-unmatched-pattern', 'eslint --max-warnings 0 --no-warn-ignored', format],
+  [`*.{${code}}`]: ['effect-tsgo oxlint --fix --no-error-on-unmatched-pattern', 'eslint --max-warnings 0 --no-warn-ignored', format],
   [`!(*.{${code}})`]: format,
 } satisfies Configuration;

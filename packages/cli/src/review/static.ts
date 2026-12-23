@@ -3,14 +3,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { serve, type HttpBindings } from '@hono/node-server';
+import { serve, type HttpBindings, type ServerType } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
+import * as Effect from 'effect/Effect';
 import { Hono, type MiddlewareHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { methodNotAllowed } from 'hono/method-not-allowed';
 import { tryDecodeURIComponent } from 'hono/utils/url';
 
 import { LIVE_HEAD } from '../live-frame.ts';
+import { attempt, Failure } from '../runtime.ts';
 import { localHostOnly } from './guards.ts';
 
 /**
@@ -64,28 +66,29 @@ const buildFiles =
     return serveStatic({ path: file })(c, next);
   };
 
-export type StaticServer = {
-  port: number;
-  close(): void;
-};
-
 /**
  * Serves a built Storybook at the root of a port of its own on 127.0.0.1, as capture.ts does when it
  * takes the screenshots: a story that asks for /fonts/x.woff2 or /_next/... finds it here too. Each build
  * (head, base) gets its own port, and none is the review server's, so story code is another origin and
  * cannot read the review token or call the review API. Static files only: no directory listing, no path
- * outside the build directory, by a link neither.
+ * outside the build directory, by a link neither. Gives the port, which is served until the scope closes.
  */
-export async function startStatic(dir: string): Promise<StaticServer> {
-  const root = fs.realpathSync(dir);
+export const startStatic = Effect.fnUntraced(function* (dir: string) {
+  const root = yield* attempt(() => fs.realpathSync(dir));
   const app = new Hono<{ Bindings: HttpBindings }>();
   app.use(localHostOnly);
   app.use(methodNotAllowed({ app }));
   app.get('*', buildFiles(root));
-  return new Promise((resolve, reject) => {
-    const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 0 }, ({ port }) =>
-      resolve({ port, close: () => void server.close() }),
-    );
-    server.once('error', reject);
-  });
-}
+  const { port } = yield* Effect.acquireRelease(
+    Effect.callback<{ server: ServerType; port: number }, Failure>((resume) => {
+      const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 0 }, (at) => resume(Effect.succeed({ server, port: at.port })));
+      server.once('error', (cause: Error) => resume(Effect.fail(new Failure({ message: cause.message, cause }))));
+    }),
+    ({ server }) =>
+      Effect.sync(() => {
+        server.close();
+        if ('closeAllConnections' in server) server.closeAllConnections(); // an open tab would keep storydiff running
+      }),
+  );
+  return port;
+});
