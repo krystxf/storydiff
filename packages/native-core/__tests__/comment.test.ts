@@ -5,7 +5,8 @@ import path from 'node:path';
 import { test } from 'node:test';
 
 import { RULES } from '../../cli/src/native-a11y/check.ts';
-import { approvalCheck, approvalTargets, canApprove, norm, parseApprovals, renderComment } from '../scripts/comment.ts';
+import { approvalCheck, approvalTargets, canApprove, norm, parseApprovals } from '../scripts/approvals.ts';
+import { renderComment } from '../scripts/comment.ts';
 import type { CaptureError, Report, ReportItem } from '../scripts/lib.ts';
 import { looksBlocks, nextLooks, readLooks } from '../scripts/looks.ts';
 import { FLAVORS } from '../scripts/platforms.ts';

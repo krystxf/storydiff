@@ -1,5 +1,5 @@
 // The hidden record that the report comment carries: what each changed story looks like, and since
-// when a report comment shows it. An approval counts only from then on (see comment.ts).
+// when a report comment shows it. An approval counts only from then on (see approvals.ts).
 
 import { createHash } from 'node:crypto';
 

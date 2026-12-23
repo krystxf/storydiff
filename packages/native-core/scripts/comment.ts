@@ -1,135 +1,14 @@
-// The pure half of evaluate.ts: read approvals from PR comments and render the sticky report
-// comment. No I/O and no dependencies, so it is unit-tested.
-//
-// An approval covers the look it was written for. The report comment carries a hidden record of
-// the look of each changed story (a hash of its head screenshot, from diff.ts) and of when a
-// report comment first showed that look: the time GitHub gives the comment that first carried it.
-// An approval counts for a story when it names the story and was written (or last edited) after
-// that time. A story that looks different starts over, and so does one that changes back.
+// Renders the sticky report comment for evaluate.ts. No I/O and no dependencies, so it is unit-tested.
 
 import { elementTargets } from './a11y.ts';
 import type { A11yRule } from './lib.ts';
-import { storyHash, type Looks } from './looks.ts';
 import { code, literal, num, oneLine, plain, url } from './markdown.ts';
 import { isPlatform, PLATFORM_LABEL, type Flavor } from './platforms.ts';
 import { isRecord, type CheckedError, type CheckedItem, type CheckedReport } from './report-check.ts';
-import { markers, paginate, type GhComment } from './report-comments.ts';
+import { markers, paginate } from './report-comments.ts';
 
 /** At most this many lines, and characters, of approval lines to copy in the first comment. */
 const LISTED = { lines: 50, chars: 8000 };
-
-/**
- * One `approve changes …` line: who wrote it, what it names (normalized with norm()) and when its
- * comment was last written, in milliseconds.
- */
-export type Approval = { login: string; target: string; at: number };
-
-/**
- * Whether a permission, as GET /repos/{repo}/collaborators/{login}/permission gives it, may approve:
- * write access or more. GitHub reports maintain as write, triage as read, and a custom role as
- * the base role it extends.
- */
-export const canApprove = (permission: string | undefined): boolean => permission === 'admin' || permission === 'write';
-
-// Normalize an approval target / story key so "UI/Button › Default", "ui/button > default" all match.
-export const norm = (s: string): string =>
-  String(s)
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .replace(/ ?[›>] ?/g, '›')
-    .trim();
-
-/**
- * A comment of any Storydiff report: the web action's, each native action's (storydiff-ios,
- * storydiff-android, storydiff-rn) and the old name's. Their approval lines are instructions, never
- * approvals, whichever action reads them: with a user token, every report's author is a person.
- */
-const ANY_REPORT_MARKER = /<!-- (?:storydiff(?:-[a-z]+)?|visual-regression)-bot(?: part=\d+)? -->/;
-
-/**
- * The approval targets in one comment, normalized with norm(): each line that starts with
- * `approve changes` (or `approve change`), indented by at most three spaces, without a trailing
- * `  # note`. Lines that GitHub does not show as text are skipped: inside a ``` or ~~~ fence, or
- * inside an HTML comment.
- *
- * Anyone can write a comment, of 65,536 characters: every pattern here reads a line once, whatever
- * is in it (hostile-comments.ts has the tests).
- */
-export function approvalTargets(body: string): string[] {
-  const targets: string[] = [];
-  let fence = ''; // the open fence's backticks or tildes
-  let isInComment = false;
-  for (const raw of body.split(/\r?\n/)) {
-    if (fence) {
-      // A fence closes with at least as many of the same character, and nothing else.
-      if (new RegExp(`^ {0,3}${fence[0] === '`' ? '`' : '~'}{${fence.length},}[ \\t]*$`).test(raw)) fence = '';
-      continue;
-    }
-    if (isInComment) {
-      // The line that closes a comment is not an approval, even after the -->.
-      if (raw.includes('-->')) isInComment = false;
-      continue;
-    }
-    let line = raw;
-    const [, opening] = /^ {0,3}(`{3,}|~{3,})/.exec(line) ?? [];
-    if (opening) {
-      fence = opening;
-      continue;
-    }
-    // Only as far as the last -->: each <!-- after it would be searched to the end of the line.
-    const end = line.lastIndexOf('-->') + 3;
-    line = line.slice(0, end).replace(/<!--[\s\S]*?-->/g, '') + line.slice(end);
-    if (line.includes('<!--')) {
-      isInComment = true;
-      line = line.slice(0, line.indexOf('<!--'));
-    }
-    // One space only: the workflows in the READMEs look for `approve change` in the comment.
-    const [, name] = /^ {0,3}approve changes?(\s.*)$/i.exec(line.trimEnd()) ?? [];
-    // A note after the name, as the README shows: `approve changes UI/Button    # every variant`.
-    // It takes two spaces or a tab before the #, so a title such as "Pages/Issue #12" stays whole.
-    const target = name && norm(name.replace(/(?<![ \t])(?:[ \t]{2,}|\t)#.*$/, ''));
-    if (target) targets.push(target);
-  }
-  return targets;
-}
-
-/**
- * Every approval line in the comments of people: not in a bot's comment, nor in any Storydiff
- * report. Whether its author may approve is for the caller to check (canApprove).
- */
-export function parseApprovals(comments: GhComment[]): Approval[] {
-  return comments.flatMap((c) => {
-    if (!c.user?.login || c.user.type === 'Bot' || /\[bot\]$/i.test(c.user.login)) return []; // never trust bots
-    if (!c.body || ANY_REPORT_MARKER.test(c.body)) return []; // a report's own instructions
-    const [login, at] = [c.user.login, Date.parse(c.updated_at)];
-    return approvalTargets(c.body).map((target) => ({ login, target, at }));
-  });
-}
-
-/** The approval lines that name a story: its component, or the story itself. */
-function naming(byTarget: Map<string, Approval[]>, i: CheckedItem): Approval[] {
-  return [norm(i.title), norm(`${i.title} › ${i.name}`)].flatMap((target) => byTarget.get(target) ?? []);
-}
-
-/**
- * Whether a changed story is approved: an approval names it and was written after a report comment
- * first showed its current look. The approvals must already be checked (canApprove).
- */
-export function approvalCheck(approvals: Approval[], looks: Looks): Pick<RenderOptions, 'isApproved' | 'wasApproved'> {
-  const byTarget = new Map<string, Approval[]>();
-  for (const a of approvals) {
-    const named = byTarget.get(a.target) ?? [];
-    byTarget.set(a.target, named);
-    named.push(a);
-  }
-  return {
-    isApproved: (i) => {
-      const since = looks.get(storyHash(i.key))?.since;
-      return since !== undefined && naming(byTarget, i).some((a) => a.at > since);
-    },
-    wasApproved: (i) => naming(byTarget, i).length > 0,
-  };
-}
 
 /**
  * The approval lines to copy, one per component, in a fence: as many as fit LISTED, then how many
