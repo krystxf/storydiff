@@ -12,8 +12,9 @@ import * as TestClock from 'effect/testing/TestClock';
 import { PNG } from 'pngjs';
 
 import type { A11yResults } from '../src/lib.ts';
-import { checkNativeA11y, isLargeText } from '../src/native-a11y/check.ts';
+import { checkNativeA11y } from '../src/native-a11y/check.ts';
 import { contrastRatio, parseColor } from '../src/native-a11y/color.ts';
+import { isLargeText } from '../src/native-a11y/contrast.ts';
 import { measureTextColors, type Image } from '../src/native-a11y/measure.ts';
 import { RESULT_EVENT } from '../src/native-a11y/probe.ts';
 import { A11Y_OFF_REASON, nativeA11yRun, PROBE_MISSING_REASON } from '../src/native-a11y/story.ts';
