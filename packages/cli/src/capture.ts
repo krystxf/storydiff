@@ -8,7 +8,7 @@
 // the file of each story.
 // A story that throws shows Storybook's error screen. With --story-errors (the CLI) it is recorded as
 // not captured, with its message; without it (the action, where one story that is not captured fails
-// the whole job) the error screen is screenshotted like any other story.
+// the whole job) the error screen is screenshotted like any other story, without the stack.
 
 import path from 'node:path';
 
@@ -72,14 +72,17 @@ async function checkA11y(page: Page): Promise<A11yResults> {
 
 /**
  * Runs inside the story page: why Storybook shows one of its own screens instead of the story, or
- * null. The error screen prints a stack trace with the URL of this run, so its screenshot is never
- * the same twice.
+ * null. Takes off the error screen what would make its screenshot differ when the story did not
+ * change: the address of this run's server, and the stack, whose files have a new name in each build.
  */
 function storyFailure(): string | null {
   const shows = (screen: string): boolean => document.body.classList.contains(`sb-show-${screen}`);
   if (shows('nopreview')) return 'Storybook has no preview for the story';
   if (!shows('errordisplay')) return null;
-  const message = document.getElementById('error-message')?.textContent?.trim().replaceAll(location.origin, '');
+  // #error-stack is not hidden as a whole: it has the lines after the first of a longer message.
+  for (const el of document.querySelectorAll('#error-message, #error-stack'))
+    el.innerHTML = el.innerHTML.replace(/\n\s+at .*/g, '').replaceAll(location.origin, '');
+  const message = document.getElementById('error-message')?.textContent?.trim();
   return `The story threw an error: ${message || '(no message)'}`;
 }
 
@@ -145,8 +148,8 @@ const captureStories = Effect.gen(function* () {
     const { story, theme } = task;
     const page = yield* openPage(browser);
     const loading = yield* settle(page, `${origin}/iframe.html?id=${encodeURIComponent(story.id)}&viewMode=story&globals=theme:${theme}`);
-    const failure = isErrorScreenFailure && (yield* browserCall(() => page.evaluate(storyFailure)));
-    if (failure) return yield* new Failure({ message: failure });
+    const failure = yield* browserCall(() => page.evaluate(storyFailure));
+    if (failure && isErrorScreenFailure) return yield* new Failure({ message: failure });
 
     const outside = yield* runInPage(page, areaCode, storyArea, undefined);
     const file = `${safeId(story.id)}__${theme}.png`;

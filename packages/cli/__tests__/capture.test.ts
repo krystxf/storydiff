@@ -161,6 +161,25 @@ describe('a story that cannot be captured', () => {
   });
 });
 
+describe('a story that throws, without --story-errors', () => {
+  it('has the same picture in each run, with its whole message', () => {
+    const dir = path.join(tmp, 'throws');
+    const box = { title: 'Box', width: 100, height: 20, color: '#ff0000' };
+    const messages = ['No theme provider', 'Cannot load {origin}/theme.js', 'No button\nThere is a link', 'No button\nThere is an image'];
+    buildStorybook(
+      dir,
+      messages.map((throws, n) => ({ ...box, id: `box--${n}`, name: `Box ${n}`, throws })),
+    );
+    const pictures = ['one', 'two'].map((run) => {
+      const shots = path.join(dir, run);
+      ok(script('capture.ts', ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--no-a11y'], dir));
+      return manifestOf(shots).map(({ file }) => fs.readFileSync(path.join(shots, file!), 'base64'));
+    });
+    messages.forEach((message, n) => assert.ok(pictures[0]![n] === pictures[1]![n], message));
+    assert.equal(new Set(pictures[0]).size, messages.length);
+  });
+});
+
 describe('a story that takes long to load', () => {
   const dir = path.join(tmp, 'loading');
   const GREEN = [0, 255, 0];
