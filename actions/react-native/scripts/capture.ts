@@ -44,13 +44,8 @@ import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
 import * as Clock from 'effect/Clock';
-import type * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
-import * as FetchHttpClient from 'effect/http/FetchHttpClient';
-import * as HttpClient from 'effect/http/HttpClient';
-import * as HttpClientRequest from 'effect/http/HttpClientRequest';
-import * as HttpClientResponse from 'effect/http/HttpClientResponse';
 import * as Option from 'effect/Option';
 import * as Schedule from 'effect/Schedule';
 import { layerWebSocketConstructorGlobal } from 'effect/socket/Socket';
@@ -80,6 +75,7 @@ import {
   stuckScreenMessage,
   STUCK_SCREEN_FILE,
 } from '../../../packages/native-core/scripts/same-screen.ts';
+import { selectStory, storyIndex } from './channel.ts';
 import { androidDriver, iosDriver } from './driver.ts';
 import { portInUse, startMetro } from './metro.ts';
 
@@ -160,15 +156,6 @@ const capturePass = Effect.fnUntraced(function* (pass: Pass) {
   const { logFile, waitFor } = yield* startMetro({ startCommand, appDir, outDir, metroPort, wsPort, readyTimeoutMs });
 
   const server = `http://127.0.0.1:${wsPort}`;
-  /** What the Storybook channel server answers: none when it says no, or nothing in time. */
-  const ask = (method: 'GET' | 'POST', pathname: string, limit: Duration.Input) =>
-    HttpClient.execute(HttpClientRequest.make(method)(server + pathname)).pipe(
-      Effect.flatMap(HttpClientResponse.filterStatusOk),
-      Effect.flatMap((res) => res.text),
-      Effect.timeout(limit),
-      Effect.option,
-      Effect.provide(FetchHttpClient.layer),
-    );
 
   /** Stop the app, drop its cached bundle and open it again on the start command's URL. */
   const reopenApp = (url: string) => Effect.andThen(device.resetApp, device.openUrl(url));
@@ -179,12 +166,6 @@ const capturePass = Effect.fnUntraced(function* (pass: Pass) {
     const log = stripVTControlCharacters(yield* fs.readFileString(logFile));
     return log.match(/\u203A Opening (\S+) on /)?.[1] ?? null;
   });
-
-  /** Select a story; the channel server answers once the app reports it rendered (1 s budget per try). */
-  const selectStory = (id: string, tries: number) =>
-    ask('POST', `/select-story-sync/${encodeURIComponent(id)}`, '10 seconds').pipe(
-      Effect.repeat({ until: Option.isSome, schedule: Schedule.spaced('250 millis'), times: tries - 1 }),
-    );
 
   /**
    * Capture the selected story once it is on screen and settled. The app reports a story rendered
@@ -213,7 +194,7 @@ const capturePass = Effect.fnUntraced(function* (pass: Pass) {
    * Gives the new screen, or null when it stayed on `frame` (or the story did not render).
    */
   const screenMoves = Effect.fnUntraced(function* (story: Story, frame: Uint8Array) {
-    if (Option.isNone(yield* selectStory(story.id, 15))) return null;
+    if (Option.isNone(yield* selectStory(server, story.id, 15))) return null;
     const png = yield* storyScreenshot(frame);
     return isSameFrame(png, frame) ? null : png;
   });
@@ -240,7 +221,8 @@ const capturePass = Effect.fnUntraced(function* (pass: Pass) {
     const [firstStory] = stories;
     if (!firstStory) return total;
 
-    const appReady = (timeoutMs: number) => waitFor('the app to connect and render a story', selectStory(firstStory.id, 1), timeoutMs);
+    const appReady = (timeoutMs: number) =>
+      waitFor('the app to connect and render a story', selectStory(server, firstStory.id, 1), timeoutMs);
 
     // The first launch may install Expo Go, then bundle: allow the full ready timeout. Expo Go
     // sometimes fails to download the bundle Metro is still building ("Failed to download asset
@@ -249,7 +231,7 @@ const capturePass = Effect.fnUntraced(function* (pass: Pass) {
     let reopenAt = 0;
     let relaunches = 0;
     const openAndSelect = Effect.gen(function* () {
-      const rendered = yield* selectStory(firstStory.id, 1);
+      const rendered = yield* selectStory(server, firstStory.id, 1);
       if (Option.isSome(rendered)) return rendered;
       if (appUrl && !isAppOpened && (yield* portInUse(metroPort))) {
         yield* Effect.match(device.openUrl(appUrl), {
@@ -333,11 +315,11 @@ const capturePass = Effect.fnUntraced(function* (pass: Pass) {
 
       /** Take the screenshot of a story, in `file`, and check it: its accessibility results, when there are any. */
       const captureStory = Effect.fnUntraced(function* (story: Story, file: string) {
-        let rendered = yield* selectStory(story.id, 15);
+        let rendered = yield* selectStory(server, story.id, 15);
         if (Option.isNone(rendered)) {
           if (yield* recover(`${story.id} did not render`, theme)) {
             previous = null; // the screen now shows the first story, not the previous capture
-            rendered = yield* selectStory(story.id, 15);
+            rendered = yield* selectStory(server, story.id, 15);
           } else {
             lostInARow++;
           }
@@ -436,7 +418,7 @@ const capturePass = Effect.fnUntraced(function* (pass: Pass) {
     return total;
   });
 
-  const total = yield* waitFor('the Storybook channel server', ask('GET', '/index.json', '5 seconds')).pipe(
+  const total = yield* waitFor('the Storybook channel server', storyIndex(server)).pipe(
     Effect.flatMap((text) => parseJson<StorybookIndex>(text, 'The index of the Storybook channel server')),
     Effect.flatMap(captureStories),
     Effect.catch((cause) =>
