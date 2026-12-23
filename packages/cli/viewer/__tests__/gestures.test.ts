@@ -49,7 +49,7 @@ describe('stage gestures', () => {
     clock += ms;
   };
   /** A finger down, along a path, and up, `ms` later. */
-  const stroke = (id: number, path: readonly [number, number][], ms = 50): void => {
+  const stroke = (id: number, path: readonly [[number, number], ...[number, number][]], ms = 50): void => {
     const [[x0, y0], ...rest] = path;
     send('pointerdown', { id, x: x0, y: y0 });
     rest.forEach(([x, y]) => {
@@ -57,7 +57,7 @@ describe('stage gestures', () => {
       send('pointermove', { id, x, y });
     });
     if (!rest.length) wait(ms);
-    const [x, y] = path[path.length - 1];
+    const [x, y] = rest.at(-1) ?? [x0, y0];
     send('pointerup', { id, x, y });
   };
   const tap = (x: number, y: number, id = 1): void => stroke(id, [[x, y]]);
@@ -163,6 +163,16 @@ describe('stage gestures', () => {
     send('pointerup', { id: 3, x: 130, y: 300 });
     assert.equal(toggles.mock.callCount(), 0);
     assert.equal(stage.classes.has('touching'), false);
+  });
+
+  it('does not zoom while a third finger is down', () => {
+    viewport.showActualSize();
+    send('pointerdown', { id: 1, x: 170, y: 300 });
+    send('pointerdown', { id: 2, x: 220, y: 300 });
+    send('pointerdown', { id: 3, x: 500, y: 300 });
+    send('pointermove', { id: 1, x: 100, y: 300 });
+    assert.equal(viewport.getZoom(), 1);
+    for (const id of [1, 2, 3]) send('pointerup', { id, x: 170, y: 300 });
   });
 
   it('counts a double tap right after a pinch has ended', () => {

@@ -37,7 +37,7 @@ type Rows = { width: number; from: number; to: number; blocks: Uint8Array; bw: n
 export const paintChangedRows = (d: Uint8ClampedArray, { width, from, to, blocks, bw }: Rows): void => {
   for (let y = from, at = from * width * 4; y < to; y++) {
     for (let x = 0; x < width; x++, at += 4) {
-      const [r, g, b] = [d[at], d[at + 1], d[at + 2]];
+      const [r = 0, g = 0, b = 0] = [d[at], d[at + 1], d[at + 2]];
       let alpha = 0;
       if (r > 200 && g < 60 && b < 60) {
         alpha = 255;

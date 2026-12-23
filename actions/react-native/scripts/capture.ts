@@ -127,7 +127,7 @@ type Pass = {
   /** The Expo app's folder: Metro starts there. */
   appDir: string;
   /** Device appearances. */
-  themes: string[];
+  themes: ReturnType<typeof parseThemes>;
   wsPort: number;
   readyTimeoutMs: number;
   startCommand: string;
@@ -294,9 +294,10 @@ const capturePass = Effect.fnUntraced(function* (pass: Pass) {
     const files = yield* storyFiles(listStories(index, []), '.');
     const total = stories.length * themes.length;
     console.log(`${platform}: ${stories.length} stories × ${themes.length} themes`);
-    if (!stories.length) return total;
+    const [firstStory] = stories;
+    if (!firstStory) return total;
 
-    const appReady = (timeoutMs: number) => waitFor('the app to connect and render a story', selectStory(stories[0].id, 1), timeoutMs);
+    const appReady = (timeoutMs: number) => waitFor('the app to connect and render a story', selectStory(firstStory.id, 1), timeoutMs);
 
     // The first launch may install Expo Go, then bundle: allow the full ready timeout. Expo Go
     // sometimes fails to download the bundle Metro is still building ("Failed to download asset
@@ -305,7 +306,7 @@ const capturePass = Effect.fnUntraced(function* (pass: Pass) {
     let reopenAt = 0;
     let relaunches = 0;
     const openAndSelect = Effect.gen(function* () {
-      const rendered = yield* selectStory(stories[0].id, 1);
+      const rendered = yield* selectStory(firstStory.id, 1);
       if (Option.isSome(rendered)) return rendered;
       if (appUrl && !isAppOpened && (yield* portInUse(metroPort))) {
         yield* Effect.match(device.openUrl(appUrl), {
@@ -413,6 +414,7 @@ const capturePass = Effect.fnUntraced(function* (pass: Pass) {
 
       for (let i = 0; i < stories.length; i++) {
         const story = stories[i];
+        if (!story) break;
         const entry = { id: story.id, title: story.title, name: story.name, platform, theme, storyFile: files.get(story.id) };
         const file = `${safeId(story.id)}__${theme}.png`;
         frames[i] = yield* Effect.match(captureStory(story, file), {
@@ -447,7 +449,7 @@ const capturePass = Effect.fnUntraced(function* (pass: Pass) {
         }
         const isAlike = check.count > 1; // one story: the last of the pass, which every pass checks
         let moved: Uint8Array | null = null;
-        for (const probe of check.probes.map((p) => stories[p])) {
+        for (const probe of check.probes.flatMap((p) => stories[p] ?? [])) {
           if (isAlike) {
             console.warn(`  ! ${check.count} stories in a row look the same (${storyList(run)}); does the screen change for ${probe.id}?`);
           }

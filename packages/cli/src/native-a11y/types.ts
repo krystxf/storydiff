@@ -117,7 +117,7 @@ export type NativeA11yNode = {
    * `button "Save"` by its role (or host type) and its text or name, else its host path from the
    * nearest ancestor with an id (or from the story root), e.g. `RCTView#toolbar > RCTView`.
    */
-  target: string[];
+  target: [string];
   html: string;
   failureSummary: string;
   rect: PixelRect;

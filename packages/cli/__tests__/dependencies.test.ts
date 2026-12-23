@@ -108,7 +108,7 @@ describe('storydiff after a dependency was upgraded', () => {
     const { r, json } = cli();
     assert.doesNotMatch(r.stderr, /Reusing the cached screenshots/);
     assert.equal(json.warnings.length, 1);
-    assert.ok(json.warnings[0].includes('--base-install "npm ci"'), json.warnings[0]);
+    assert.ok(json.warnings[0]?.includes('--base-install "npm ci"'), json.warnings[0]);
     assert.ok(r.stderr.includes(`! ${json.warnings[0]}`), r.stderr);
     // With dependencies of its own, the base has nothing to warn about.
     assert.deepEqual(cli('--base-install', 'echo installed').json.warnings, []);

@@ -58,7 +58,7 @@ export const findSdk = Effect.fnUntraced(function* () {
   for (const [name, file] of [
     ['Platform-Tools', sdk.adb],
     ['Emulator', sdk.emulator],
-  ]) {
+  ] as const) {
     if (!(yield* isThere(file)))
       return yield* new Failure({
         message: `The Android SDK in ${home} has no ${path.basename(file)}. Install "Android ${name}" with Android Studio's SDK Manager.`,
@@ -85,7 +85,7 @@ export const listEmulators = Effect.fnUntraced(function* ({ adb, emulator }: And
   for (const serial of readyDevices(yield* output(adb, ['devices']))) {
     if (!serial.startsWith('emulator-')) continue; // a phone: storydiff would change its settings
     const answer = yield* Effect.orElseSucceed(output(adb, ['-s', serial, 'emu', 'avd', 'name']), () => ''); // it stopped just now
-    const name = answer.split('\n')[0].trim();
+    const name = answer.split('\n')[0]?.trim();
     if (name) running.set(name, serial);
   }
   const emulators: Emulators = { names: [...new Set([...installed, ...running.keys()])], running };

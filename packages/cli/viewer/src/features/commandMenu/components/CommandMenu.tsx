@@ -28,7 +28,7 @@ const CommandList = ({ query, onRun }: ListProps) => {
     <Command.List id="palette-list">
       <Command.Empty>No command or story matches.</Command.Empty>
       {groups.map(({ group, commands: inGroup }) => (
-        <Command.Group key={`${group}:${inGroup[0].id}`} heading={group}>
+        <Command.Group key={`${group}:${inGroup[0]?.id}`} heading={group}>
           {inGroup.map((command) => (
             <Command.Item
               key={command.id}

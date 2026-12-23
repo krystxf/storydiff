@@ -65,7 +65,7 @@ describe('a folder of --out', () => {
       ] as const)
         if (files.includes(name)) fs.writeFileSync(path.join(dir, name), JSON.stringify(content));
       Effect.runSync(resetFolder(dir));
-      assert.ok(!fs.existsSync(path.join(dir, files[0])));
+      assert.ok(!fs.existsSync(path.join(dir, files[0] ?? '')));
     }
   });
 
@@ -174,9 +174,9 @@ describe('the folder of one run', () => {
 
   it('is removed by the next run when its own was killed', () => {
     const work = path.join(tmp, 'killed');
-    const [killed, running, notOurs] = ['run-999999999-00000000', `run-${process.pid}-00000000`, 'run-999999998-00000000'].map((name) =>
-      path.join(work, name),
-    );
+    const killed = path.join(work, 'run-999999999-00000000');
+    const running = path.join(work, `run-${process.pid}-00000000`);
+    const notOurs = path.join(work, 'run-999999998-00000000');
     Effect.runSync(resetFolder(killed));
     Effect.runSync(resetFolder(running));
     fs.mkdirSync(notOurs);

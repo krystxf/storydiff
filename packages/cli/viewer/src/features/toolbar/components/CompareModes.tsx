@@ -2,13 +2,7 @@ import { ToggleGroup } from '@storydiff/ui/react';
 
 import { Tip } from '../../../components/Tip.tsx';
 import { useViewer } from '../../../hooks/useViewer.ts';
-import type { ShortcutId } from '../../../lib/shortcuts.ts';
 import { MODES, getCurrent, setMode, type CompareMode, type ViewerState } from '../../../stores/viewer.ts';
-
-const MODE_SHORTCUTS = { '2up': 'mode2up', '1up': 'mode1up', swipe: 'modeSwipe', overlay: 'modeOverlay' } as const satisfies Record<
-  CompareMode,
-  ShortcutId
->;
 
 const selectModes = (state: ViewerState) => ({ mode: state.mode, isChanged: getCurrent(state)?.status === 'changed' });
 const isCompareMode = (value: string): value is CompareMode => MODES.some((m) => m.id === value);
@@ -31,8 +25,8 @@ export const CompareModes = () => {
       value={mode === 'single' ? '' : mode}
       onValueChange={handleChange}
     >
-      {MODES.map(({ id, label, tip }) => (
-        <Tip key={id} tip={tip} shortcut={MODE_SHORTCUTS[id]}>
+      {MODES.map(({ id, label, tip, shortcut }) => (
+        <Tip key={id} tip={tip} shortcut={shortcut}>
           <ToggleGroup.Item value={id} data-mode={id}>
             {label}
           </ToggleGroup.Item>

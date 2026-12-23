@@ -200,10 +200,11 @@ const upsert = Effect.fnUntraced(function* (parts: string[], own: GhComment[], l
     written.set(n, c);
   });
   const isKept = parts.length > 1 && readLooks(own).size > 0;
-  const record = isKept ? parts.flatMap((body, i) => (/^<!-- storydiff-looks 1 /m.test(body) ? [i + 1] : [])) : [];
-  for (const n of record) yield* write(n, withoutNewLooks(parts[n - 1]));
-  for (let n = 1; n <= parts.length; n++) if (!record.includes(n)) yield* write(n, parts[n - 1]);
-  for (const n of record) if (withoutNewLooks(parts[n - 1]) !== parts[n - 1]) yield* write(n, parts[n - 1]);
+  const all = parts.map((body, i) => ({ n: i + 1, body }));
+  const record = isKept ? all.filter(({ body }) => /^<!-- storydiff-looks 1 /m.test(body)) : [];
+  for (const { n, body } of record) yield* write(n, withoutNewLooks(body));
+  for (const part of all) if (!record.includes(part)) yield* write(part.n, part.body);
+  for (const { n, body } of record) if (withoutNewLooks(body) !== body) yield* write(n, body);
   for (const c of own) {
     if (kept.has(c.id)) continue;
     yield* gh('DELETE', `${API}/repos/${repo}/issues/comments/${c.id}`).pipe(
@@ -297,7 +298,7 @@ const main = Effect.gen(function* () {
   yield* decide.pipe(
     Effect.tapCause((cause) => {
       // Whatever went wrong, a status from an earlier run must not stay: it may be a green one.
-      const [reason] = wordsOf(Cause.squash(cause)).split('\n');
+      const [reason = ''] = wordsOf(Cause.squash(cause)).split('\n');
       const runId = process.env.GITHUB_RUN_ID;
       if (isDryRun) return Effect.void;
       return setStatus('error', reason, runId && `${server}/${repo}/actions/runs/${runId}`).pipe(

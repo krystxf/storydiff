@@ -138,14 +138,16 @@ function storyArea(): StoryArea {
   const clippedBox = (style: CSSStyleDeclaration, r: Box): Box => {
     const [width, height] = [r.right - r.left, r.bottom - r.top];
     const px = (length: string, whole: number): number => (parseFloat(length) || 0) * (length.endsWith('%') ? whole / 100 : 1);
-    const rect = /^rect\((.*)\)$/.exec(style.clip)?.[1].split(/[, ]+/);
-    if (rect) {
-      const [top, right, bottom, left] = rect.map((side, n) => (side === 'auto' ? [0, width, height, 0][n] : px(side, 0)));
-      return { left: r.left + left, top: r.top + top, right: r.left + right, bottom: r.top + bottom };
+    const [, sides] = /^rect\((.*)\)$/.exec(style.clip) ?? [];
+    if (sides) {
+      const [top = 'auto', right = 'auto', bottom = 'auto', left = 'auto'] = sides.split(/[, ]+/);
+      const at = (side: string, auto: number): number => (side === 'auto' ? auto : px(side, 0));
+      return { left: r.left + at(left, 0), top: r.top + at(top, 0), right: r.left + at(right, width), bottom: r.top + at(bottom, height) };
     }
-    const [, shape, inside] = /^(\w+)\((.*)\)/.exec(style.clipPath) ?? [];
+    const [, shape = '', inside = ''] = /^(\w+)\((.*)\)/.exec(style.clipPath) ?? [];
     if (shape === 'inset') {
-      const [top, right = top, bottom = top, left = right] = inside.split(' round ')[0].split(' ');
+      const [box = ''] = inside.split(' round ');
+      const [top = '', right = top, bottom = top, left = right] = box.split(' ');
       return {
         left: r.left + px(left, width),
         top: r.top + px(top, height),
@@ -155,11 +157,11 @@ function storyArea(): StoryArea {
     }
     if (shape === 'polygon') {
       const points = inside.replace(/^\w+, /, '').split(', ');
-      const xs = points.map((point) => r.left + px(point.split(' ')[0], width));
+      const xs = points.map((point) => r.left + px(point.split(' ')[0] ?? '', width));
       const ys = points.map((point) => r.top + px(point.split(' ')[1] ?? '', height));
       return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) };
     }
-    return /^(circle|ellipse)$/.test(shape ?? '') && /^0(px|%)?( |$)/.test(inside) ? { ...r, right: r.left } : r;
+    return /^(circle|ellipse)$/.test(shape) && /^0(px|%)?( |$)/.test(inside) ? { ...r, right: r.left } : r;
   };
   const overlap = (a: Box, b: Box): Box => ({
     left: Math.max(a.left, b.left),
@@ -232,14 +234,16 @@ function storyArea(): StoryArea {
     const height = sum('height') + (isWhole ? 0 : sum('padding-top', 'padding-bottom', 'border-top-width', 'border-bottom-width'));
     const [x, y] = [from.x + sum('left', 'margin-left'), from.y + sum('top', 'margin-top')];
     if (style.transform === 'none') return { left: x, top: y, right: x + width, bottom: y + height };
-    const [originX, originY] = style.transformOrigin.split(' ').map(parseFloat);
+    const [originX = 0, originY = 0] = style.transformOrigin.split(' ').map(parseFloat);
     const matrix = new DOMMatrix(style.transform);
-    const corners = [
-      [0, 0],
-      [width, 0],
-      [0, height],
-      [width, height],
-    ].map(([left, top]) => matrix.transformPoint(new DOMPoint(left - originX, top - originY)));
+    const corners = (
+      [
+        [0, 0],
+        [width, 0],
+        [0, height],
+        [width, height],
+      ] as const
+    ).map(([left, top]) => matrix.transformPoint(new DOMPoint(left - originX, top - originY)));
     const xs = corners.map((corner) => x + originX + corner.x);
     const ys = corners.map((corner) => y + originY + corner.y);
     return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) };
@@ -254,7 +258,8 @@ function storyArea(): StoryArea {
 
   let isOutside = false;
   // The boxes above are those of the elements alone.
-  for (const n of portals) for (const el of [document.body.children[n], ...below(document.body.children[n])]) pseudoParts(el).forEach(add);
+  for (const top of portals.flatMap((n) => document.body.children[n] ?? []))
+    for (const el of [top, ...below(top)]) pseudoParts(el).forEach(add);
   // Without a size of its own the root is not what is captured: the whole page is, as it always was.
   if (root && ((rootBox.width > 1 && rootBox.height > 1) || portals.length)) {
     for (const el of below(root)) {
@@ -339,7 +344,7 @@ async function snapshotStory({ portals, area, timeout }: StoryArea & { timeout: 
   const inlineUrls = async (css: string, base: string): Promise<string> => {
     const re = /url\(\s*(["']?)(.*?)\1\s*\)/g;
     const found = new Set<string>();
-    for (const m of css.matchAll(re)) if (!skippable(m[2])) found.add(m[2]);
+    for (const [, , url = ''] of css.matchAll(re)) if (!skippable(url)) found.add(url);
     const resolved = new Map<string, string>();
     await Promise.all(
       [...found].map(async (raw) => {
@@ -358,7 +363,7 @@ async function snapshotStory({ portals, area, timeout }: StoryArea & { timeout: 
   // Keep only the @font-face rules for families the story's elements actually ask for.
   const storyRoot = document.getElementById('storybook-root') ?? document.body;
   // What the story portalled to the body is in the screenshot, so it is in the snapshot too.
-  const extras = portals.map((n) => document.body.children[n]).filter((el) => el && el !== storyRoot);
+  const extras = portals.flatMap((n) => document.body.children[n] ?? []).filter((el) => el !== storyRoot);
   const familyName = (f: string): string =>
     f
       .trim()
@@ -396,7 +401,6 @@ async function snapshotStory({ portals, area, timeout }: StoryArea & { timeout: 
   const source: Element = root ?? document.body;
   const sources = root ? [source, ...extras] : [source];
   const clones = sources.map((el) => el.cloneNode(true) as Element);
-  const clone = clones[0];
   const live = sources.flatMap((el) => [el, ...Array.from(el.querySelectorAll('*'))]);
   const copy = clones.flatMap((el) => [el, ...Array.from(el.querySelectorAll('*'))]);
 
@@ -412,6 +416,7 @@ async function snapshotStory({ portals, area, timeout }: StoryArea & { timeout: 
   const drop: Element[] = [];
   live.forEach((from, n) => {
     const to = copy[n];
+    if (!to) throw new Error('its copy lacks some of its elements'); // a custom element is made anew in it
     const tag = from.tagName.toLowerCase();
     if (['script', 'noscript', 'style', 'link', 'iframe', 'object', 'embed'].includes(tag)) return void drop.push(to);
     for (const attr of Array.from(to.attributes)) if (/^on/i.test(attr.name)) to.removeAttribute(attr.name);
@@ -467,7 +472,7 @@ async function snapshotStory({ portals, area, timeout }: StoryArea & { timeout: 
   const isFallback = !root;
   const size = root && area ? { w: area.width, h: area.height } : null;
   const snapshot = {
-    html: root ? clones.map((el) => el.outerHTML).join('') : clone.innerHTML,
+    html: clones.map((el) => (root ? el.outerHTML : el.innerHTML)).join(''),
     css,
     htmlAttrs: attrs(document.documentElement),
     bodyAttrs: attrs(document.body),

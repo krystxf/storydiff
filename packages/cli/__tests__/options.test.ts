@@ -45,7 +45,7 @@ describe('the command line', () => {
 
   it('refuses what only --review uses without it', () => {
     for (const option of ['--port=65535', '--timeout=5', '--no-focus']) {
-      const name = option.split('=')[0];
+      const [name = ''] = option.split('=');
       assert.ok(name.slice(2) in parseOptions([option, '--review']).args);
       for (const args of [[], ['--review=false']])
         assert.throws(() => parseOptions([option, ...args]), new RegExp(`${name} only applies to --review\\.`));

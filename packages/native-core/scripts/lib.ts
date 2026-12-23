@@ -184,14 +184,8 @@ export function pad(src: PNG, w: number, h: number, fill: [number, number, numbe
   const rows = Math.min(src.height, h);
   const cols = Math.min(src.width, w);
   for (let y = 0; y < rows; y++) {
-    for (let x = 0; x < cols; x++) {
-      const si = (src.width * y + x) << 2;
-      const di = (w * y + x) << 2;
-      out.data[di] = src.data[si];
-      out.data[di + 1] = src.data[si + 1];
-      out.data[di + 2] = src.data[si + 2];
-      out.data[di + 3] = src.data[si + 3];
-    }
+    const from = src.width * y * 4;
+    out.data.set(src.data.subarray(from, from + cols * 4), w * y * 4);
   }
   return out;
 }
@@ -217,13 +211,13 @@ export function splitArgs(line: string): string[] {
   let isInWord = false;
   let quote: "'" | '"' | null = null;
   for (let i = 0; i < line.length; i++) {
-    const c = line[i];
+    const c = line.charAt(i);
     if (quote === "'") {
       if (c === "'") quote = null;
       else cur += c;
     } else if (quote === '"') {
       if (c === '"') quote = null;
-      else if (c === '\\' && i + 1 < line.length && '"\\$`'.includes(line[i + 1])) cur += line[++i];
+      else if (c === '\\' && i + 1 < line.length && '"\\$`'.includes(line.charAt(i + 1))) cur += line[++i];
       else cur += c;
     } else if (c === "'" || c === '"') {
       quote = c;

@@ -20,6 +20,9 @@
     "typescript/no-misused-promises": "error",
     "typescript/no-explicit-any": "error",
     "typescript/ban-ts-comment": "error", // no @ts-ignore; an @ts-expect-error says why
+    "typescript/no-unnecessary-type-assertion": "error",
+    "typescript/only-throw-error": "error",
+    "typescript/switch-exhaustiveness-check": "error",
     // No value of unknown shape is used as if it were checked. A file still to clean says so in its first lines
     // (`oxlint-disable`); the lint fails for a line of those that is no longer needed.
     "typescript/no-unsafe-argument": "error",

@@ -51,13 +51,15 @@ export type Options = {
 
 /** Edit distance, for "did you mean" on a mistyped option. */
 function distance(a: string, b: string): number {
+  const at = (cells: number[], j: number): number => cells[j] ?? Infinity;
   let row = Array.from({ length: b.length + 1 }, (_, j) => j);
   for (let i = 1; i <= a.length; i++) {
     const next = [i];
-    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    for (let j = 1; j <= b.length; j++)
+      next[j] = Math.min(at(row, j) + 1, at(next, j - 1) + 1, at(row, j - 1) + (a[i - 1] === b[j - 1] ? 0 : 1));
     row = next;
   }
-  return row[b.length];
+  return at(row, b.length);
 }
 
 /** An unknown option would swallow the next argument as its value: stop instead. */
@@ -82,7 +84,7 @@ export function parseOptions(argv: string[]): Options {
       continue;
     }
     const [, name, inline] = /^--([^=]+)(?:=([^]*))?$/.exec(given) ?? [];
-    if (!name || !(FLAGS.has(name) || VALUED.has(name))) throw unknownOption(given.split('=')[0]);
+    if (!name || !(FLAGS.has(name) || VALUED.has(name))) throw unknownOption(given.replace(/=.*/s, ''));
     if (FLAGS.has(name)) {
       if (inline !== undefined && inline !== 'true' && inline !== 'false')
         throw new Error(`--${name} is on or off: --${name}, --${name}=true or --${name}=false (got ${JSON.stringify(inline)}).`);

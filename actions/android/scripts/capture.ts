@@ -186,7 +186,8 @@ const capture = Effect.gen(function* () {
   const apkRoot = path.join(appDir, ...module.split(':'), 'build', 'outputs', 'apk');
   const appApks = yield* variantApks(apkRoot, variant);
   const testApks = yield* variantApks(apkRoot, `${variant}AndroidTest`);
-  if (testApks.length !== 1) {
+  const [testApk] = testApks;
+  if (!testApk || testApks.length > 1) {
     return yield* new Failure({
       message: `Expected one test APK of ${variant} in ${apkRoot}, found ${testApks.length ? testApks.map((f) => path.basename(f)).join(', ') : 'none'}. Check the module and variant inputs.`,
     });
@@ -197,8 +198,8 @@ const capture = Effect.gen(function* () {
       message: `Found several APKs of ${variant} in ${apkRoot} (${appApks.map((f) => path.basename(f)).join(', ')}); ABI or density splits aren't supported.`,
     });
 
-  const testPackage = yield* packageName(testApks[0]);
-  const appPackage = appApks.length ? yield* packageName(appApks[0]) : null;
+  const testPackage = yield* packageName(testApk);
+  const appPackage = appApks[0] ? yield* packageName(appApks[0]) : null;
 
   // ---- Install and run the test ----
 
@@ -216,15 +217,15 @@ const capture = Effect.gen(function* () {
     );
   }
 
-  const instrumentation = (yield* adb('shell', 'pm', 'list', 'instrumentation'))
-    .split('\n')
-    .map((l) => l.trim().match(/^instrumentation:([^/\s]+)\/(\S+) \(target=([^)]+)\)$/))
-    .find((m) => m?.[1] === testPackage);
-  if (!instrumentation)
+  const [, , runner, targetPackage] =
+    (yield* adb('shell', 'pm', 'list', 'instrumentation'))
+      .split('\n')
+      .map((l) => l.trim().match(/^instrumentation:([^/\s]+)\/(\S+) \(target=([^)]+)\)$/))
+      .find((m) => m?.[1] === testPackage) ?? [];
+  if (!runner || !targetPackage)
     return yield* new Failure({
       message: `${testPackage} has no instrumentation after installing it. Set testInstrumentationRunner in the module's defaultConfig.`,
     });
-  const [, , runner, targetPackage] = instrumentation;
 
   const instrumentArgs = [
     'am',

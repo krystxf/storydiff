@@ -154,7 +154,7 @@ describe('storydiff --review', () => {
     // absolute and by a relative URL. (Under a path prefix the absolute ones were 404s, and a story
     // fell back to another font.)
     for (const which of ['after', 'before']) {
-      const frame = page.frames().find((f) => f.url().startsWith(which === 'after' ? after.split('?')[0] : before.split('?')[0]))!;
+      const frame = page.frames().find((f) => f.url().startsWith((which === 'after' ? after : before).replace(/\?.*/s, '')))!;
       const loaded = await frame.evaluate(async () => {
         const css = (name: string): string => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
         const font = async (family: string): Promise<string> => {
@@ -355,7 +355,8 @@ describe('storydiff --review', () => {
     const cli = await start('--review');
     const url = cli.url;
     const html = await (await fetch(url)).text();
-    const token = html.match(/"review":\{"api":"\/api","token":"([0-9a-f]+)"\}/)![1];
+    const token = html.match(/"review":\{"api":"\/api","token":"([0-9a-f]+)"\}/)?.[1];
+    assert.ok(token);
     // Served from memory only: the report on disk is a plain one, with no token in it.
     const disk = fs.readFileSync(path.join(cli.outDir, 'storydiff-report.html'), 'utf8');
     assert.equal(disk.includes(token), false, 'no token on disk');
@@ -366,11 +367,12 @@ describe('storydiff --review', () => {
     assert.doesNotMatch(disk, /http:\/\/127\.0\.0\.1/);
     assert.ok(disk.includes('id="report-data"'), 'still the report');
     const changed = (
-      JSON.parse(html.match(/<script type="application\/json" id="report-data">(.*?)<\/script>/s)![1]) as {
+      JSON.parse(html.match(/<script type="application\/json" id="report-data">(.*?)<\/script>/s)?.[1] ?? '') as {
         items: { title: string; name: string; look?: string }[];
       }
     ).items.filter((i) => i.look);
-    const looks = changed.filter((i) => i.title === changed[0].title && i.name === changed[0].name).map((i) => i.look);
+    const [first] = changed;
+    const looks = changed.filter((i) => i.title === first?.title && i.name === first.name).map((i) => i.look);
     assert.equal(looks.length, 2, 'the first story to review, in both themes');
     const decide = { looks, decision: 'approved' };
     assert.equal((await post(url, '/api/approve-all', {})).status, 403);
@@ -410,7 +412,7 @@ describe('storydiff --review', () => {
     // With the token a decision goes through, and a reason is capped at 2000 characters.
     const good = await post(url, '/api/decide', { 'x-storydiff-token': token }, { looks, decision: 'rejected', reason: 'x'.repeat(5000) });
     assert.equal(good.status, 200);
-    assert.equal(Object.values((JSON.parse(good.body) as { rejected: Record<string, string> }).rejected)[0].length, 2000);
+    assert.equal(Object.values((JSON.parse(good.body) as { rejected: Record<string, string> }).rejected)[0]?.length, 2000);
     cli.child.kill('SIGTERM');
     assert.equal(await cli.exited, 1);
     assert.match(cli.err(), /Review not finished: 1 of 5 stories decided \(0 approved, 1 rejected, 4 not reviewed\)/);

@@ -26,14 +26,15 @@ const prepareDevice = Effect.gen(function* () {
   let serial = process.env.ANDROID_SERIAL?.trim() || '';
   if (!serial) {
     const devices = readyDevices(yield* adb('devices'));
-    if (devices.length !== 1) {
+    const [only] = devices;
+    if (!only || devices.length > 1) {
       return yield* new Failure({
         message: devices.length
           ? `Several Android devices are connected (${devices.join(', ')}): set ANDROID_SERIAL to the one to capture on.`
           : 'No Android device is connected: start an emulator first.',
       });
     }
-    serial = devices[0];
+    serial = only;
   }
   const shell = (command: string) => adb('-s', serial, 'shell', command);
 

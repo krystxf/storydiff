@@ -47,14 +47,15 @@ const MAX_OFF_BLEND_SHARE = 0.08;
 
 function px(img: Image, x: number, y: number): Rgb {
   const i = (y * img.width + x) * 4;
-  return { r: img.data[i], g: img.data[i + 1], b: img.data[i + 2] };
+  // Outside the image there is no color, not black: nothing is measured there.
+  return { r: img.data[i] ?? NaN, g: img.data[i + 1] ?? NaN, b: img.data[i + 2] ?? NaN };
 }
 
 const key = (c: Rgb) => (c.r << 16) | (c.g << 8) | c.b;
 
 function median(values: number[]): number {
   const s = [...values].sort((a, b) => a - b);
-  return s[Math.floor(s.length / 2)];
+  return s[Math.floor(s.length / 2)] ?? 0;
 }
 
 const toLinear = (c: number) => {
@@ -110,7 +111,7 @@ export function measureTextColors(img: Image, frame: PixelRect): ColorMeasuremen
     if (e) e.n++;
     else counts.set(k, { c, n: 1 });
   }
-  const mode = [...counts.values()].sort((a, b) => b.n - a.n)[0].c;
+  const mode = [...counts.values()].sort((a, b) => b.n - a.n)[0]?.c ?? px(img, r.x, r.y);
   const near = ring.filter((c) => distance(c, mode) <= SAME);
   const share = near.length / ring.length;
   const bg: Rgb = {
@@ -200,9 +201,9 @@ function strokeWidth(pixels: { x: number; y: number }[], r: PixelRect): number {
       }
       let end = y;
       while (end < h && set[end * w + x]) end++;
-      for (let i = y; i < end; i++) widths.push(Math.min(end - y, across[i * w + x]));
+      for (let i = y; i < end; i++) widths.push(Math.min(end - y, across[i * w + x] ?? 0));
       y = end;
     }
   }
-  return widths.length ? median(widths) : 0;
+  return median(widths);
 }

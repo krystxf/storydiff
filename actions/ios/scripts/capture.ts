@@ -68,11 +68,11 @@ const containerArgs = Effect.fnUntraced(function* (appDir: string, project: stri
   for (const [ext, flag, input] of [
     ['.xcworkspace', '-workspace', 'workspace'],
     ['.xcodeproj', '-project', 'project'],
-  ]) {
+  ] as const) {
     const found = entries.filter((e) => e.endsWith(ext));
-    if (found.length === 1) return [flag, found[0]];
     if (found.length > 1)
       return yield* new Failure({ message: `Found several ${ext} in ${appDir} (${found.join(', ')}): set the ${input} input.` });
+    if (found[0]) return [flag, found[0]];
   }
   return yield* new Failure({
     message: `No .xcworkspace or .xcodeproj in ${appDir}: set working-directory, or the project or workspace input.`,

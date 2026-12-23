@@ -18,7 +18,7 @@ const submodulesAt = Effect.fnUntraced(function* (tree: string, sha: string) {
   if (!fs.existsSync(path.join(tree, '.gitmodules'))) return found;
   const paths = yield* git(['config', '--file', '.gitmodules', '--null', '--get-regexp', String.raw`^submodule\..*\.path$`], tree);
   for (const entry of (paths ?? '').split('\0').filter(Boolean)) {
-    const [key, at] = entry.split('\n');
+    const [key = '', at = ''] = entry.split('\n');
     // Only a path that is a submodule there: `160000 commit <sha>\t<path>`.
     const commit = /^160000 commit ([0-9a-f]+)\t/.exec((yield* git(['ls-tree', sha, '--', at], tree)) ?? '')?.[1];
     if (commit) found.push({ name: key.slice('submodule.'.length, -'.path'.length), at, commit });

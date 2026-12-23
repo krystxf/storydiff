@@ -37,7 +37,7 @@ function fakeSimctl(fail: Record<string, string> = {}) {
   const commands = fakeCommands((command, simctl, ...args) => {
     assert.deepEqual([command, simctl], ['xcrun', 'simctl']);
     calls.push(args.join(' '));
-    const stderr = fail[args[0]];
+    const stderr = fail[args[0] ?? ''];
     return stderr === undefined ? {} : { stderr, code: 1 };
   });
   return { calls, commands };

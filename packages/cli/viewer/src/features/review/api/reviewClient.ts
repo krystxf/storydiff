@@ -101,8 +101,8 @@ const listen = (api: string, onOpen: () => void): Effect.Effect<void> =>
     return Effect.sync(() => source.close());
   });
 
-/** The waits before following the state again after the events stopped: longer each time, up to 5 seconds. */
-const RETRY_MS = [500, 1000, 2000, 5000] as const;
+/** The waits before following the state again after the events stopped: longer each time, then always 5 seconds. */
+const RETRY_MS = [500, 1000, 2000];
 
 // NOTE: the events can stop for a moment (a sleeping laptop, a dropped connection): the review has ended only
 // when the CLI does not answer either. Otherwise the page follows it again, a little later each time.
@@ -115,7 +115,7 @@ const follow = Effect.fnUntraced(
       if (hasEnded()) return;
       yield* load(api);
       if (hasEnded()) return;
-      yield* Effect.sleep(RETRY_MS[Math.min(retries, RETRY_MS.length - 1)]);
+      yield* Effect.sleep(RETRY_MS[retries] ?? 5000);
     }
   },
   Effect.catchTag('Unreachable', () => Effect.sync(() => applyReview({ ended: 'stopped', error: '' }))),

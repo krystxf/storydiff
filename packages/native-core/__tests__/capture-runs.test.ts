@@ -162,7 +162,7 @@ describe('the Android capture', () => {
     for (const [folder, variantName, apk] of [
       ['debug', 'debug', 'app-debug.apk'],
       ['androidTest/debug', 'debugAndroidTest', 'app-debug-androidTest.apk'],
-    ]) {
+    ] as const) {
       const metadata = JSON.stringify({ variantName, elements: [{ outputFile: apk }] });
       write(path.join(app.dir, 'app/build/outputs/apk', folder, 'output-metadata.json'), metadata);
     }

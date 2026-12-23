@@ -54,10 +54,10 @@ export const cachedExpoGo = Effect.fnUntraced(function* (sdk: number) {
   const found: { file: string; version: number[] }[] = [];
   for (const dir of [path.join(os.homedir(), '.expo/ios-simulator-app-cache'), ownCache()]) {
     for (const name of yield* Effect.orElseSucceed(fs.readDirectory(dir), () => [])) {
-      const m = /^Expo-Go-(\d+(?:\.\d+)*)\.tar\.app$/.exec(name);
-      if (!m || Number(m[1].split('.')[0]) !== sdk) continue;
+      const version = /^Expo-Go-(\d+(?:\.\d+)*)\.tar\.app$/.exec(name)?.[1]?.split('.').map(Number) ?? [];
+      if (version[0] !== sdk) continue;
       const isWhole = yield* Effect.orElseSucceed(fs.exists(path.join(dir, name, 'Info.plist')), () => false);
-      if (isWhole) found.push({ file: path.join(dir, name), version: m[1].split('.').map(Number) });
+      if (isWhole) found.push({ file: path.join(dir, name), version });
     }
   }
   found.sort((a, b) => {

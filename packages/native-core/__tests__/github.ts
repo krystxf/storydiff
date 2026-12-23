@@ -117,7 +117,7 @@ export class FakeGitHub {
       return { status: 200, body: { data: { viewer: { login: this.me.login.replace(/\[bot\]$/, ''), __typename: this.me.type } } } };
     }
     if ((m = route.match(/^GET \/repos\/[^/]+\/[^/]+\/collaborators\/([^/]+)\/permission$/))) {
-      const permission = this.permissions[decodeURIComponent(m[1])] ?? 404;
+      const permission = this.permissions[decodeURIComponent(m[1] ?? '')] ?? 404;
       if (typeof permission === 'object') return permission;
       return typeof permission === 'number'
         ? { status: permission, body: { message: `HTTP ${permission}` } }
@@ -155,7 +155,7 @@ export class FakeGitHub {
         return { status: 422, body: { message: 'Validation failed: Description is too long (maximum is 140 characters)' } };
       }
       if (this.statusError) return { status: this.statusError, body: { message: `HTTP ${this.statusError}` } };
-      this.statuses.push({ sha: m[1], ...(body as Omit<FakeGitHub['statuses'][number], 'sha'>) });
+      this.statuses.push({ sha: m[1] ?? '', ...(body as Omit<FakeGitHub['statuses'][number], 'sha'>) });
       return { status: 201, body: {} };
     }
     return { status: 404, body: { message: `Not Found: ${route}` } };

@@ -69,12 +69,15 @@ export const listenToGestures = (stage: HTMLElement, hasStory: () => boolean): (
   // NOTE: a touch double tap may be followed by a dblclick of its own.
   let lastToggle = 0;
 
-  const getTwoPointers = (): NonNullable<Pinch> => {
-    const [a, b] = [...pointers.values()];
+  /** The distance and the middle of the two pointers that are down; null when it is not two. */
+  const getTwoPointers = (): Pinch => {
+    const [a, b] = pointers.values();
+    if (!a || !b || pointers.size > 2) return null;
     return { distance: Math.hypot(a.x - b.x, a.y - b.y) || 1, middle: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
   };
   const startPan = (): void => {
-    const [point] = [...pointers.values()];
+    const [point] = pointers.values();
+    if (!point) return;
     const at = viewport.getPosition();
     drag = { kind: 'pan', offset: { x: point.x - at.x, y: point.y - at.y } };
   };
@@ -117,8 +120,8 @@ export const listenToGestures = (stage: HTMLElement, hasStory: () => boolean): (
     point.x = event.clientX;
     point.y = event.clientY;
     point.moved = Math.max(point.moved, Math.hypot(point.x - point.start.x, point.y - point.start.y));
-    if (pinch && pointers.size === 2) {
-      const now = getTwoPointers();
+    const now = getTwoPointers();
+    if (pinch && now) {
       viewport.zoomTo(viewport.getZoom() * (now.distance / pinch.distance), getRelative(now.middle, getPaneAt(stage, now.middle)));
       // NOTE: the midpoint's own movement pans.
       viewport.panBy({ x: now.middle.x - pinch.middle.x, y: now.middle.y - pinch.middle.y });
@@ -156,7 +159,7 @@ export const listenToGestures = (stage: HTMLElement, hasStory: () => boolean): (
     }
     if (pinch) {
       // NOTE: go on as a pan with the finger that is left, or as a pinch with the two that are.
-      pinch = pointers.size === 2 ? getTwoPointers() : null;
+      pinch = getTwoPointers();
       if (pointers.size === 1) startPan();
       return;
     }

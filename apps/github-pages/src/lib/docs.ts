@@ -77,7 +77,7 @@ export const docs = [
 
 /** Split a README into what comes before the first `## ` heading and the sections after it. */
 const splitSections = (markdown: string): { intro: string; parts: { heading: string; body: string }[] } => {
-  const [intro, ...rest] = markdown.split(/^## /m);
+  const [intro = '', ...rest] = markdown.split(/^## /m);
   return {
     intro,
     parts: rest.map((part) => ({ heading: part.slice(0, part.indexOf('\n')).trim(), body: part.slice(part.indexOf('\n') + 1) })),
@@ -138,7 +138,9 @@ const headingId = (heading: string): string =>
 const getPageIds = async (): Promise<ReadonlyMap<string, ReadonlySet<string>>> =>
   new Map(
     await Promise.all(
-      docs.map(async (doc: Doc) => [doc.slug, new Set([...(await renderPage(doc)).matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]))] as const),
+      docs.map(
+        async (doc: Doc) => [doc.slug, new Set([...(await renderPage(doc)).matchAll(/\sid="([^"]+)"/g)].map(([, id = '']) => id))] as const,
+      ),
     ),
   );
 

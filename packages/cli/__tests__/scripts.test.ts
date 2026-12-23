@@ -66,7 +66,7 @@ describe('the GitHub Actions', () => {
     const repo = path.resolve(import.meta.dirname, '../../..');
     const files = ['action.yml', ...['ios', 'android', 'react-native'].map((name) => `actions/${name}/action.yml`)];
     for (const file of files) {
-      const uses = [...fs.readFileSync(path.join(repo, file), 'utf8').matchAll(/^\s*(?:- )?uses: (.+)$/gm)].map((m) => m[1]);
+      const uses = [...fs.readFileSync(path.join(repo, file), 'utf8').matchAll(/^\s*(?:- )?uses: (.+)$/gm)].map((m) => m[1] ?? '');
       assert.ok(uses.length > 0, file);
       for (const action of uses) assert.match(action, /^[\w-]+\/[\w./-]+@[0-9a-f]{40} # v\d+(\.\d+)*$/, file);
     }
@@ -199,7 +199,7 @@ describe('the GitHub Actions', () => {
     for (const file of ['action.yml', ...['ios', 'android', 'react-native'].map((name) => `actions/${name}/action.yml`)]) {
       const [, install, status, ...others] = reEvaluate(file, { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', INSTALL_EXIT: '1' });
       assert.equal(install, 'bash install.sh', file);
-      assert.match(status, /^node status\.ts with a token for abc error Cannot check the approvals/, file);
+      assert.match(status ?? '', /^node status\.ts with a token for abc error Cannot check the approvals/, file);
       assert.deepEqual(others, [], file);
     }
   });
@@ -208,7 +208,7 @@ describe('the GitHub Actions', () => {
     for (const file of ['action.yml', ...['ios', 'android', 'react-native'].map((name) => `actions/${name}/action.yml`)]) {
       const comment = { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', ARTIFACT: '' };
       const [call, ...others] = reEvaluate(file, { ...comment, HAS_STATUS: 'false' });
-      assert.match(call, /^node status\.ts with a token for abc error No report for this commit/, file);
+      assert.match(call ?? '', /^node status\.ts with a token for abc error No report for this commit/, file);
       assert.deepEqual(others, [], file);
       assert.deepEqual(reEvaluate(file, { ...comment, HAS_STATUS: 'true' }), [], file);
     }
@@ -270,7 +270,7 @@ describe('static server', () => {
       await new Promise<void>((resolve) => {
         http.get({ host: '127.0.0.1', port, path: '/large.bin' }, (res) => res.destroy()).once('close', resolve);
       });
-      const file = open.mock.calls[0].result!;
+      const file = open.mock.calls[0]!.result!;
       if (!file.closed) await new Promise<void>((resolve) => void file.once('close', resolve));
       assert.equal((await get(port, '/locked.txt')).status, 500);
       assert.deepEqual(await get(port, '/ok.txt'), { status: 200, body: 'ok' });
@@ -453,13 +453,13 @@ describe('capture → diff → reports', () => {
       ['#ffffff', '#e5e5e5', 'unchanged'],
       ['#ef4444', '#dc2626', 'unchanged'],
       ['#1d4ed8', '#1e40af', 'changed'],
-    ];
-    for (const [n, side] of ['base', 'head'].entries()) {
+    ] as const;
+    for (const side of ['base', 'head']) {
       fs.mkdirSync(path.join(dir, side), { recursive: true });
-      const manifest = pairs.map((pair) => {
+      const manifest = pairs.map(([before, after]) => {
         const image = new PNG({ width: 20, height: 20 });
-        image.data.fill(Buffer.from(`${pair[n].slice(1)}ff`, 'hex'));
-        const id = pair[0].slice(1);
+        image.data.fill(Buffer.from(`${(side === 'base' ? before : after).slice(1)}ff`, 'hex'));
+        const id = before.slice(1);
         fs.writeFileSync(path.join(dir, side, `${id}.png`), PNG.sync.write(image));
         return { id, title: 'Box', name: id, theme: 'light', file: `${id}.png` };
       });
@@ -527,11 +527,12 @@ describe('capture → diff → reports', () => {
         ['image-alt'],
       );
       const [rule] = card.a11y!.violations;
-      assert.equal(rule.impact, 'critical');
-      assert.match(rule.helpUrl, /^https:\/\/dequeuniversity\.com\/rules\/axe\//);
-      assert.equal(rule.nodes.length, 1);
-      assert.deepEqual(rule.nodes[0].target, ['#a11y-img']);
-      assert.ok(rule.nodes[0].html.startsWith('<img') && rule.nodes[0].failureSummary.length > 0);
+      assert.equal(rule?.impact, 'critical');
+      assert.match(rule?.helpUrl, /^https:\/\/dequeuniversity\.com\/rules\/axe\//);
+      const [element, ...others] = rule?.nodes ?? [];
+      assert.equal(others.length, 0);
+      assert.deepEqual(element?.target, ['#a11y-img']);
+      assert.ok(element.html.startsWith('<img') && element.failureSummary.length > 0);
       assert.deepEqual(card.a11y!.incomplete, []);
       // A story without a problem has empty lists, not nothing; the page-level rules (title, lang, region) never run.
       const clean = manifest.find((m) => m.id === 'badge--tiny')!;
@@ -605,7 +606,7 @@ describe('capture → diff → reports', () => {
     };
     const file = path.join(out, 'storydiff-report.html');
     const dataOf = (html: string): ReportData =>
-      JSON.parse(html.match(/<script type="application\/json" id="report-data">(.*?)<\/script>/s)![1]) as ReportData;
+      JSON.parse(html.match(/<script type="application\/json" id="report-data">(.*?)<\/script>/s)?.[1] ?? '') as ReportData;
     let html: string;
     let data: ReportData;
 
@@ -629,7 +630,7 @@ describe('capture → diff → reports', () => {
       const source = report.items.find((i) => i.key === item.key)!;
       for (const which of ['before', 'after', 'diff'] as const) {
         const png = fs.readFileSync(path.join(out, source.images![which]!));
-        const [type, base64] = item.images![which]!.src.match(/^data:image\/(\w+);base64,(.*)$/)!.slice(1);
+        const [type, base64 = ''] = item.images![which]!.src.match(/^data:image\/(\w+);base64,(.*)$/)!.slice(1);
         const embedded = Buffer.from(base64, 'base64');
         assert.equal(type, 'webp', which);
         assert.match(source.images![which]!, /\.png$/); // what is uploaded to the pull request

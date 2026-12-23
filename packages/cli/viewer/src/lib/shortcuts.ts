@@ -10,7 +10,7 @@ export type Shortcut = {
   /** The KeyboardEvent.key values it answers to (letters in lower case). */
   keys: readonly string[];
   /** The keys as they are shown, one chip each. */
-  display: readonly string[];
+  display: readonly [string, ...string[]];
   /** What it does, for the sheet. */
   label: string;
   group: ShortcutGroup;

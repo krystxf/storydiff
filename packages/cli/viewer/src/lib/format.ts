@@ -7,7 +7,7 @@ export const formatStoryCount = (n: number): string => `${formatNumber(n)} ${n =
 export const formatStoryName = (item: Pick<Item, 'title' | 'name'>): string => `${item.title} › ${item.name}`;
 /** A title as it is shown: "UI/Forms/Input" reads "UI / Forms / Input". (Approving uses the title as it is.) */
 export const formatTitle = (title: string): string => getFolders(title).join(' / ');
-export const capitalize = (text: string): string => (text ? `${text[0].toUpperCase()}${text.slice(1)}` : text);
+export const capitalize = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 /** "dark", "dark and light", "dark, light and contrast". */
 export const formatThemeList = (themes: readonly string[]): string =>
   themes.length > 1 ? `${themes.slice(0, -1).join(', ')} and ${themes[themes.length - 1]}` : themes[0] || '';

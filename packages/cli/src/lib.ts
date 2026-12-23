@@ -222,14 +222,8 @@ export function pad(src: PNG, w: number, h: number, fill: [number, number, numbe
   const rows = Math.min(src.height, h);
   const cols = Math.min(src.width, w);
   for (let y = 0; y < rows; y++) {
-    for (let x = 0; x < cols; x++) {
-      const si = (src.width * y + x) << 2;
-      const di = (w * y + x) << 2;
-      out.data[di] = src.data[si];
-      out.data[di + 1] = src.data[si + 1];
-      out.data[di + 2] = src.data[si + 2];
-      out.data[di + 3] = src.data[si + 3];
-    }
+    const from = src.width * y * 4;
+    out.data.set(src.data.subarray(from, from + cols * 4), w * y * 4);
   }
   return out;
 }
@@ -466,7 +460,8 @@ export const serveStatic = Effect.fnUntraced(function* (root: string) {
     f === resolvedRoot || f.startsWith(resolvedRoot.endsWith(path.sep) ? resolvedRoot : resolvedRoot + path.sep);
   const server = http.createServer((req, res) => {
     try {
-      let p = decodeURIComponent((req.url ?? '/').split('?')[0]);
+      const [pathname = ''] = (req.url ?? '/').split('?');
+      let p = decodeURIComponent(pathname);
       if (p === '/' || p === '') p = '/index.html';
       const file = path.join(resolvedRoot, p);
       const real = fs.existsSync(file) ? fs.realpathSync(file) : file;

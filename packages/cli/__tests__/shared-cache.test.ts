@@ -56,7 +56,7 @@ describe('the main checkout', () => {
     for (const [name, other] of [
       ['ends with a space ', 'ends with a space'],
       ['has a\nnewline', 'has a'],
-    ]) {
+    ] as const) {
       emptyRepo(other);
       const repo = emptyRepo(name);
       assert.equal(await runEffect(mainCheckout(repo)), repo);
@@ -149,7 +149,7 @@ describe('the cache of a repository', () => {
   it('keeps to --cache-limit, and is emptied by --clear-cache, from any worktree', () => {
     assert.match(ok(script('cli.ts', [...ARGS, '--cache-limit', '0'], path.join(worktree, web))).stdout, REUSED);
     assert.equal(fs.readdirSync(cache).length, 1);
-    fs.writeFileSync(path.join(cache, fs.readdirSync(cache)[0], 'large'), Buffer.alloc(1_500_000));
+    fs.writeFileSync(path.join(cache, fs.readdirSync(cache)[0] ?? '', 'large'), Buffer.alloc(1_500_000));
     const cleared = ok(script('cli.ts', ['--clear-cache'], worktree)).stdout;
     assert.ok(/: 1\.5 MB freed/.test(cleared) && cleared.includes(cache), cleared);
     assert.deepEqual(fs.readdirSync(cache), []);
@@ -180,7 +180,7 @@ describe('what storydiff did not make in the cache', () => {
   for (const [linked, at] of [
     ['.storydiff', '.storydiff'],
     ['.storydiff/cache', path.join('.storydiff', 'cache')],
-  ]) {
+  ] as const) {
     it(`is safe when a commit has a link at ${linked}: a run and --clear-cache stop`, () => {
       const repo = inTmp(`linked ${path.basename(at)}`);
       fixtureRepo(repo, repo);
@@ -249,7 +249,7 @@ describe('what storydiff did not make in the cache', () => {
     fixtureRepo(repo, repo);
     ok(script('cli.ts', ARGS, repo));
     const cache = path.join(repo, '.storydiff', 'cache');
-    const entry = path.join(cache, fs.readdirSync(cache)[0]);
+    const entry = path.join(cache, fs.readdirSync(cache)[0] ?? assert.fail('the cache is empty'));
     const target = inTmp('target of the entry');
     fs.renameSync(entry, target);
     fs.symlinkSync(target, entry);

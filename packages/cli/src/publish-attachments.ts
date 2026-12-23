@@ -118,10 +118,10 @@ const main = Effect.gen(function* () {
     commentIds.push(id);
     yield* recordIds(commentIds);
     const body = yield* readUploadComment(repo, id);
-    for (let i = 0; i < batch.length; i++) {
+    for (const [i, file] of batch.entries()) {
       const uploaded = body.match(new RegExp(`!\\[storydiff-${i}\\]\\((https://[^\\s)]+)\\)`))?.[1];
-      if (!uploaded) return yield* new Failure({ message: `Missing attachment URL for ${batch[i]}` });
-      imageUrls[batch[i]] = uploaded;
+      if (!uploaded) return yield* new Failure({ message: `Missing attachment URL for ${file}` });
+      imageUrls[file] = uploaded;
     }
     // Keep uploads referenced until the sticky report has been published.
     yield* writeReport;

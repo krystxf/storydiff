@@ -9,11 +9,16 @@ import Section from '../components/Section.astro';
 import Base from '../layouts/Base.astro';
 import { LINK_CLASSES } from '../lib/classes';
 import { docs } from '../lib/docs';
-import { platformLogos } from '../lib/icons';
+import { platformLogos, type PlatformSlug } from '../lib/icons';
 import { BASE_PATH } from '../lib/paths';
 
-// The shape behind each platform's logo, tile by tile.
-const platformShapes = ['burst', 'clover', 'flower', 'cookie'] as const satisfies readonly ShapeName[];
+// The shape behind each platform's logo.
+const platformShapes = {
+  web: 'burst',
+  ios: 'clover',
+  android: 'flower',
+  'react-native': 'cookie',
+} as const satisfies Partial<Record<PlatformSlug, ShapeName>>;
 const cliCommands = [
   { comment: 'in the folder where you build Storybook', command: 'npx storydiff-cli' },
   { comment: 'or compare with another branch', command: 'npx storydiff-cli develop' },
@@ -82,14 +87,14 @@ const schema = {
     <ul class="mt-8 grid grid-cols-[repeat(auto-fit,minmax(250px,1fr))] gap-2">
       {docs
         .filter((doc) => doc.isPlatform)
-        .map((doc, index) => (
+        .map((doc) => (
           <li class="grid">
             <PlatformTile
               href={`${BASE_PATH}/docs/${doc.slug}/`}
               title={doc.title}
               summary={doc.summary}
               logo={platformLogos[doc.slug]}
-              shape={platformShapes[index]}
+              shape={platformShapes[doc.slug]}
             />
           </li>
         ))}

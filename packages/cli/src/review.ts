@@ -315,7 +315,7 @@ function groupErrors(errors: readonly CaptureError[]): (Pick<CaptureError, 'titl
 
 /** The section of the printed result that names the stories that could not be captured, with the first line of why. */
 export function formatErrors(errors: readonly CaptureError[], shouldNameThemes: boolean): string {
-  const lines = groupErrors(errors).map((s) => `  ! ${label(s, shouldNameThemes)}\n      ${printable(s.error.split('\n')[0])}`);
+  const lines = groupErrors(errors).map((s) => `  ! ${label(s, shouldNameThemes)}\n      ${printable(s.error.split('\n')[0] ?? '')}`);
   return lines.length ? `Could not be captured:\n${lines.join('\n')}` : '';
 }
 
@@ -467,11 +467,12 @@ export const startReview = Effect.fnUntraced(function* (opts: ReviewOptions) {
     broadcast();
     Deferred.doneUnsafe(ended, Effect.succeed(how));
   }
-  const rejections = (from = rejected): { item: ReviewItem; reason: string }[] =>
-    opts.items.filter((i) => i.look in from).map((item) => ({ item, reason: from[item.look].reason }));
   const result = (): ReviewResult => ({
     approved: opts.items.filter((i) => i.look in saved),
-    rejected: rejections(),
+    rejected: opts.items.flatMap((item) => {
+      const rejection = rejected[item.look];
+      return rejection ? [{ item, reason: rejection.reason }] : [];
+    }),
     undecided: opts.items.filter((i) => !(i.look in saved) && !(i.look in rejected)),
     stories: decideStories(
       opts.items,
@@ -501,21 +502,16 @@ export const startReview = Effect.fnUntraced(function* (opts: ReviewOptions) {
     const approved = { ...stored.approved };
     for (const look of touched) {
       delete approved[look];
-      if (look in next.saved) approved[look] = next.saved[look];
+      const approval = next.saved[look];
+      if (approval) approved[look] = approval;
     }
     const keys = new Set(touched.map((look) => known.get(look)!.key));
-    const ours = rejections(next.rejected)
-      .filter(({ item }) => touched.includes(item.look))
-      .map(({ item, reason }) => ({
-        key: item.key,
-        title: item.title,
-        name: item.name,
-        theme: item.theme,
-        reason,
-        at: next.rejected[item.look].at,
-        pid: process.pid,
-        run,
-      }));
+    const ours = opts.items.flatMap((item) => {
+      const rejection = next.rejected[item.look];
+      if (!rejection || !touched.includes(item.look)) return [];
+      const { key, title, name, theme } = item;
+      return [{ key, title, name, theme, reason: rejection.reason, at: rejection.at, pid: process.pid, run }];
+    });
     writeApprovals(opts.file, approved, [...stored.lastRejected.filter((r) => !keys.has(r.key)), ...ours]);
     ({ saved, rejected } = next);
     broadcast();

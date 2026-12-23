@@ -174,7 +174,7 @@ describe('storydiff CLI', () => {
     const r = script('cli.ts', ['--review', '--build-command', 'node build.ts', '--no-open'], app, { NODE_OPTIONS: fullDisk });
     assert.equal(r.status, 1, r.stderr);
     const reviews = path.join(app, '.storydiff', 'reviews');
-    const out = path.join(reviews, fs.readdirSync(reviews)[0]);
+    const out = path.join(reviews, fs.readdirSync(reviews)[0] ?? '');
     assert.match(r.stderr, /ENOSPC[^]*Writing the HTML report failed; the results are in /);
     assert.deepEqual(readJson<Report>(path.join(out, 'report.json')).totals, { changed: 5, added: 2, removed: 2, unchanged: 5 });
     assert.deepEqual(
@@ -216,7 +216,7 @@ describe('storydiff CLI', () => {
         issues: { key: string; rule: string; isNew: boolean; targets: string[] }[];
       };
       review: { result: string };
-    } = JSON.parse(lines[0]);
+    } = JSON.parse(lines[0] ?? '');
     for (const name of ['version', 'platform', 'base', 'report', 'reportJson', 'totals', 'changes', 'errors', 'a11y', 'warnings', 'review'])
       assert.ok(name in json, name);
     assert.equal(json.version, 1);
@@ -585,7 +585,7 @@ describe('a Storybook that the base does not have', () => {
     fixtureRepo(repo, path.join(repo, 'apps', 'old'));
     fs.cpSync(path.join(repo, 'apps', 'old'), path.join(repo, 'apps', 'new'), { recursive: true });
     const [warning] = added(repo, path.join(repo, 'apps', 'new'));
-    assert.match(warning, /^apps\/new\/ does not exist at \w{7}, so there is nothing to compare with: every story shows as added\.$/);
+    assert.match(warning ?? '', /^apps\/new\/ does not exist at \w{7}, so there is nothing to compare with: every story shows as added\.$/);
   });
 
   it('shows every story as added, in a folder that had none', () => {
@@ -594,7 +594,7 @@ describe('a Storybook that the base does not have', () => {
     fs.mkdirSync(path.join(repo, '.storybook'));
     fs.writeFileSync(path.join(repo, '.storybook', 'main.ts'), '');
     // .gitignore names storybook-static, which is no Storybook.
-    assert.match(added(repo, repo)[0], /^There is no Storybook at \w{7}/);
+    assert.match(added(repo, repo)[0] ?? '', /^There is no Storybook at \w{7}/);
   });
 });
 
