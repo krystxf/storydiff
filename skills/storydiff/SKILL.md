@@ -13,6 +13,7 @@ storydiff builds Storybook for the base branch and for the working tree, screens
 - In a monorepo, `cd` to the package that owns Storybook first.
 - The first run downloads Chromium and can take a while.
 - A React Native project (an Expo app with a `.rnstorybook` folder) needs no build command: run the command in the app's folder. The stories are captured on an iPhone simulator (macOS with Xcode) or an Android emulator (the Android SDK), which takes one to three minutes before the review page appears.
+- An iOS (SwiftUI) or Android (Jetpack Compose) project whose stories use storydiff's library needs no Storybook: run the command in the folder with the `.xcodeproj` or `.xcworkspace`, or with `gradlew`. The app is built for both sides first, which can take several minutes.
 
 ## Run
 
@@ -24,6 +25,7 @@ npx storydiff-cli [base] --review --json [--build-command "<cmd>"]
 - Uncommitted changes are included.
 - Other flags: `--no-a11y`, `--no-open` (do not open a browser, print the URL), `--port <n>`, `--timeout <minutes>`, `--themes light,dark`.
 - React Native only: `--device "<name>"`, an iPhone simulator or an Android virtual device (default: iPhone 18 Pro Max, else the newest Pro Max, with a warning; without macOS, an Android emulator), `--platform react-native` when the project also has a web Storybook. Do not pass `--build-command`.
+- iOS and Android apps only: `--test <name>`, the test that takes the screenshots (`AppTests/StorydiffTests`, `com.example.StorydiffTest`); find it by its call of `StoryCapture`. iOS: `--project <path>`, `--scheme <name>`. Android: `--module <name>`, `--variant <name>`. `--device` as for React Native. If only the base build fails, it lacks files that git does not have: pass `--base-install "<command that makes them>"` (`pod install`, for example).
 
 The command waits for a human. Use a timeout of at least 30 minutes, or run it in the background if your shell tool supports that. As soon as stderr prints `Review N stories ...: http://127.0.0.1:<port>/`, tell the user a review page is waiting and give them that URL. Then wait.
 
