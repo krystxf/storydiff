@@ -46,20 +46,16 @@ const resultOf = (items: ReviewItem[], { saved, rejected }: Decisions): ReviewRe
   ),
 });
 
-type Place = {
-  /** The approvals file. */
-  file: string;
-  items: ReviewItem[];
-  /** Names this review in its rejections. */
-  run: string;
-};
-
 /**
  * Write the decisions on the captures a request changed (`touched`). The file is read again first and
  * only those captures change in it: another review on the same repository (a second terminal, a hook)
- * keeps the decisions it saved meanwhile.
+ * keeps the decisions it saved meanwhile. `run` names this review in its rejections.
  */
-function writeDecisions({ file, items, run }: Place, next: Decisions, touched: string[]): void {
+function writeDecisions(
+  { file, items, run }: { file: string; items: ReviewItem[]; run: string },
+  next: Decisions,
+  touched: string[],
+): void {
   const stored = readStored(file);
   const approved = { ...stored.approved };
   for (const look of touched) {
@@ -119,9 +115,8 @@ export const startSession = Effect.fnUntraced(function* (items: ReviewItem[], fi
     Deferred.doneUnsafe(ended, Effect.succeed(how));
   }
   /**
-   * Write the decisions on the captures a request changed (`touched`), then take them: when the file
-   * cannot be written (no permission, a full disk, the folder removed) this throws and nothing changed,
-   * here or in the open tabs.
+   * Write the decisions, then take them: when the file cannot be written (no permission, a full disk,
+   * the folder removed) this throws and nothing changed, here or in the open tabs.
    */
   function save(next: Decisions, touched: string[]): void {
     writeDecisions({ file, items, run }, next, touched);
