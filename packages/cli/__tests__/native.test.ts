@@ -214,7 +214,9 @@ describe('the simulator', () => {
   });
 
   it('says what to install when there is no iPhone', () => {
-    const list: SimctlDevices = { devices: { [IOS_26]: recorded.devices[IOS_26]?.filter((d) => d.name.startsWith('iPad')) ?? [] } };
+    const iPads = recorded.devices[IOS_26]?.filter((d) => d.name.startsWith('iPad'));
+    assert.ok(iPads?.length);
+    const list: SimctlDevices = { devices: { [IOS_26]: iPads } };
     assert.throws(() => pick(list), /No iPhone simulator is installed\. Add one in Xcode .* or run: xcodebuild -downloadPlatform iOS/);
     assert.throws(() => pick({ devices: {} }, 'iPhone 17'), /No iPhone simulator is installed/);
   });
