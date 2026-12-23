@@ -56,7 +56,8 @@ const failWithLog = Effect.fnUntraced(function* (problems: string[], logFile: st
   });
 });
 
-const capture = Effect.gen(function* () {
+/** The arguments and the environment, checked. */
+const readArgs = Effect.gen(function* () {
   const args = yield* scriptArgs(
     {
       out: { type: 'string' },
@@ -75,7 +76,6 @@ const capture = Effect.gen(function* () {
   const variant = str('variant') || 'debug';
   const test = str('test');
   const ignoreStoryNames = process.env.STORYDIFF_IGNORE_STORY_NAMES ?? 'All Variants';
-  const platform = 'android';
 
   if (!outArg) return yield* new Failure({ message: USAGE });
   const themes = yield* attempt(() => parseThemes(str('themes')));
@@ -87,9 +87,12 @@ const capture = Effect.gen(function* () {
     try: () => splitArgs(process.env.STORYDIFF_GRADLE_ARGS ?? ''),
     catch: (cause) => new Failure({ message: `Cannot read gradle-args: ${messageOf(cause)}`, cause }),
   });
+  return { outDir: path.resolve(outArg), appDir, module, variant, test, ignoreStoryNames, themes, extraArgs };
+});
 
+const capture = Effect.gen(function* () {
+  const { outDir, appDir, module, variant, test, ignoreStoryNames, themes, extraArgs } = yield* readArgs;
   const fs = yield* FileSystem;
-  const outDir = path.resolve(outArg);
   yield* fs.makeDirectory(outDir, { recursive: true });
   const manifestPath = path.join(outDir, 'manifest.json');
   const gradleLog = path.join(outDir, 'gradle.log');
@@ -155,7 +158,7 @@ const capture = Effect.gen(function* () {
   yield* checkManifest(
     {
       outDir,
-      platform,
+      platform: 'android',
       themes,
       missingHint: `. Check that ${test || `the ${module} module's instrumented tests`} include a test that calls StoryCapture.run().`,
       noStoriesWarning: `The test found no stories, although ${path.relative(appDir, storyFile)} imports dev.storydiff. Add the collections to the StoryCatalog.`,

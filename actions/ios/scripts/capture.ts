@@ -79,7 +79,8 @@ const containerArgs = Effect.fnUntraced(function* (appDir: string, project: stri
   });
 });
 
-const capture = Effect.gen(function* () {
+/** The arguments and the environment, checked. */
+const readArgs = Effect.gen(function* () {
   const args = yield* scriptArgs(
     {
       'device-id': { type: 'string' },
@@ -105,7 +106,6 @@ const capture = Effect.gen(function* () {
   const derivedData = path.resolve(
     process.env.STORYDIFF_DERIVED_DATA || path.join(process.env.RUNNER_TEMP || os.tmpdir(), 'storydiff-ios', 'DerivedData'),
   );
-  const platform = 'ios';
 
   if (!deviceId || !outArg || !scheme) return yield* new Failure({ message: USAGE });
   const themes = yield* attempt(() => parseThemes(str('themes')));
@@ -114,9 +114,24 @@ const capture = Effect.gen(function* () {
     try: () => splitArgs(process.env.STORYDIFF_XCODEBUILD_ARGS ?? ''),
     catch: (cause) => new Failure({ message: `Cannot read xcodebuild-args: ${messageOf(cause)}`, cause }),
   });
+  return {
+    deviceId,
+    outDir: path.resolve(outArg),
+    scheme,
+    appDir,
+    project,
+    workspace,
+    test,
+    ignoreStoryNames,
+    derivedData,
+    themes,
+    extraArgs,
+  };
+});
 
+const capture = Effect.gen(function* () {
+  const { deviceId, outDir, scheme, appDir, project, workspace, test, ignoreStoryNames, derivedData, themes, extraArgs } = yield* readArgs;
   const fs = yield* FileSystem;
-  const outDir = path.resolve(outArg);
   yield* fs.makeDirectory(outDir, { recursive: true });
   const manifestPath = path.join(outDir, 'manifest.json');
   const logFile = path.join(outDir, 'xcodebuild.log');
@@ -226,7 +241,7 @@ const capture = Effect.gen(function* () {
   yield* checkManifest(
     {
       outDir,
-      platform,
+      platform: 'ios',
       themes,
       missingHint: ` to ${outDir}. Check that ${test ? `-only-testing:${test}` : `the ${scheme} scheme`} runs a test that calls StoryCapture.run().`,
       noStoriesWarning: `The test found no stories, although ${path.relative(appDir, storyFile)} imports Storydiff.`,
