@@ -169,6 +169,17 @@ describe('a review in the report of a pull request', () => {
     assert.equal((await posted()).length, 3, 'an empty comment is taken back');
   });
 
+  it('shows each entry of a comment that names a story again and again, and only there', async () => {
+    const again = ['One', 'Two', 'Three'].map((message) => entry('button--primary__dark', 'rejected', message));
+    const data = reviewOf([{ login: 'guest', entries: [...again, entry('card--default__dark', 'comment', 'Card')] }]);
+    await page.goto(`${reportWith('repeated', data)}#button--primary__dark`);
+    const remarks = page.locator('#discussion article');
+    assert.deepEqual(await remarks.locator('p + p').allInnerTexts(), ['One', 'Two', 'Three']);
+    await page.locator('[data-story="card--default"]').click();
+    await page.locator('.row[aria-current="true"][data-story="card--default"]').waitFor();
+    assert.deepEqual(await remarks.locator('p + p').allInnerTexts(), ['Card']);
+  });
+
   it('has no buttons on a story that needs no decision', async () => {
     await page.goto(`${reportWith('added', REVIEW)}#tooltip--new__light`);
     assert.equal(await page.locator('#viewed').isVisible(), false);
@@ -216,7 +227,7 @@ describe('a review in the report of a pull request', () => {
     assert.equal(await text('#progress-text'), '0 of 3 decided: 0 approved, 0 rejected');
     const remarks = page.locator('#discussion article');
     assert.equal(await remarks.count(), 2, 'the same entry for two themes is there once');
-    assert.match(await remarks.nth(0).innerText(), /octocat\s+Approved[^]*Fine/);
+    assert.match(await remarks.nth(0).innerText(), /octocat\s+Approved\s+No longer counts[^]*Fine/);
     assert.match(await remarks.nth(1).innerText(), /guest\s+Rejected\s+Does not count: not an owner[^]*dark only[^]*<img src=x>\nNo/);
     assert.match(await text('#discussion'), /It waits for a new review by octocat/);
     assert.match(
@@ -438,5 +449,52 @@ describe('a review in the report of a pull request', () => {
       await page.waitForLoadState('networkidle');
       assert.deepEqual(asked, []);
     });
+  });
+
+  it('numbers the comments of a long review, and their buttons', async () => {
+    await page.goto(`${reportWith('long', REVIEW)}#card--default__dark`);
+    await page.keyboard.press('r');
+    await page.locator('#reject-reason').evaluate((area) => area.removeAttribute('maxlength'));
+    await page.locator('#reject-reason').fill('a'.repeat(40_000)); // in both themes: too much for one comment
+    await page.keyboard.press('Control+Enter');
+    await page.locator('#submit-review').click();
+    await page.getByRole('button', { name: 'Copy comment 2' }).click();
+    await page.getByRole('button', { name: 'Copied comment 2' }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Copy comment 1' }).count(), 1);
+  });
+
+  it('copies without the clipboard API, and says so when the browser refuses that too', async () => {
+    const dialogs: string[] = [];
+    page.on('dialog', (dialog) => {
+      dialogs.push(dialog.type());
+      void dialog.accept();
+    });
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('refused')) } });
+    });
+    const url = reportWith('clipboard', REVIEW);
+    const copy = async (): Promise<string> => {
+      await page.goto(url);
+      await page.keyboard.press('v');
+      await page.locator('#submit-review').click();
+      await page.getByRole('button', { name: 'Copy' }).click();
+      return page.locator('#comment-dialog textarea').inputValue();
+    };
+    const comment = await copy();
+    await page.getByRole('button', { name: 'Copied' }).waitFor();
+    await page.goto('about:blank');
+    await page.setContent('<textarea></textarea>');
+    await page.locator('textarea').press('ControlOrMeta+V');
+    assert.equal(await page.locator('textarea').inputValue(), comment);
+    assert.deepEqual(dialogs, []);
+
+    await page.addInitScript(() => {
+      document.execCommand = () => false;
+    });
+    await copy();
+    assert.match(await text('#comment-dialog [role="alert"]'), /copy it by hand/);
+    assert.equal(await page.getByRole('button', { name: 'Copied' }).count(), 0);
+    await page.goto('about:blank');
+    assert.deepEqual(dialogs, ['beforeunload'], 'the decisions are in no comment that was copied');
   });
 });

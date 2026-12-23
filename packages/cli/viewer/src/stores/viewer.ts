@@ -865,9 +865,11 @@ export const askApproveAll = (): void => {
   if (state.review && !state.review.ended && hasUndecided(state)) set({ isApproveAllAskOpen: true, isPaletteOpen: false });
 };
 export const setCommentOpen = (isOpen: boolean): void => set({ isCommentOpen: isOpen });
-export const copyComment = async (comment: string): Promise<void> => {
-  await copyText(comment);
-  set({ copied: new Set([...get().copied, comment]) });
+/** Says whether the comment is copied: the browser can refuse it. */
+export const copyComment = async (comment: string): Promise<boolean> => {
+  const isCopied = await copyText(comment);
+  if (isCopied) set({ copied: new Set([...get().copied, comment]) });
+  return isCopied;
 };
 export const closeApproveAllAsk = (): void => set({ isApproveAllAskOpen: false });
 export const approveAll = (): void => {
@@ -961,18 +963,20 @@ export const setSeed = (hue: number): void => {
 
 export const formatApproval = (item: Item): string => `approve changes ${formatStoryName(item)}`;
 
-const copyText = async (text: string): Promise<void> => {
+const copyText = async (text: string): Promise<boolean> => {
   try {
     await navigator.clipboard.writeText(text);
+    return true;
   } catch {
-    // NOTE: a page opened from disk may have no clipboard API.
-    const area = document.createElement('textarea');
-    area.value = text;
-    Object.assign(area.style, { position: 'fixed', opacity: '0' });
-    document.body.append(area);
-    area.select();
-    document.execCommand('copy');
-    area.remove();
+    // NOTE: a page opened from disk may have no clipboard API. The event needs no focus, which a dialog keeps.
+    const handleCopy = (event: ClipboardEvent): void => {
+      event.clipboardData?.setData('text/plain', text);
+      event.preventDefault();
+    };
+    document.addEventListener('copy', handleCopy);
+    const isCopied = document.execCommand('copy');
+    document.removeEventListener('copy', handleCopy);
+    return isCopied;
   }
 };
 
@@ -980,7 +984,7 @@ let copiedTimer = 0;
 export const copyApproval = async (): Promise<void> => {
   const item = getCurrent();
   if (!item) return;
-  await copyText(formatApproval(item));
+  if (!(await copyText(formatApproval(item)))) return showHint('The browser did not copy it: select the line and copy it by hand.');
   clearTimeout(copiedTimer);
   set({ isCopied: true });
   copiedTimer = window.setTimeout(() => set({ isCopied: false }), 1600);

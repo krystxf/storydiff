@@ -2,7 +2,7 @@
 // the review, which can go on.
 
 import { Button, Dialog, Kbd, Textarea } from '@storydiff/ui/react';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { formatStoryCount } from '../../../lib/format.ts';
@@ -18,7 +18,9 @@ const formatText = (count: number, open: number): string => {
 
 const CommentForm = () => {
   const copied = useViewer((state) => state.copied);
+  const [isRefused, setIsRefused] = useState(false);
   const { comments, pullRequest } = getReviewComments(viewerStore.get());
+  const handleCopy = async (comment: string): Promise<void> => setIsRefused(!(await copyComment(comment)));
   return (
     <form id="comment-form" className="overflow-y-auto" onSubmit={(event) => event.preventDefault()}>
       <Dialog.Title asChild>
@@ -38,11 +40,16 @@ const CommentForm = () => {
             value={comment}
             onFocus={(event) => event.target.select()}
           />
-          <Button variant={copied.has(comment) ? 'secondary' : 'primary'} data-copy onClick={() => void copyComment(comment)}>
-            {copied.has(comment) ? 'Copied' : 'Copy'}
+          <Button variant={copied.has(comment) ? 'secondary' : 'primary'} data-copy onClick={() => void handleCopy(comment)}>
+            {`${copied.has(comment) ? 'Copied' : 'Copy'}${comments.length === 1 ? '' : ` comment ${n + 1}`}`}
           </Button>
         </div>
       ))}
+      {isRefused ? (
+        <p className="text-destructive" role="alert">
+          The browser did not copy it. Select the text and copy it by hand.
+        </p>
+      ) : null}
       <div className="reject-buttons flex-wrap">
         <span className="reject-spacer" />
         <Dialog.Close asChild>
