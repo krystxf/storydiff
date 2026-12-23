@@ -76,10 +76,11 @@ export type FixtureStory = {
   child?: string;
   around?: string;
   after?: string;
+  grows?: boolean;
 };
 
 // The components on the base branch…
-export const BASE: FixtureStory[] = [
+export const BASE = [
   { id: 'button--primary', title: 'UI/Button', name: 'Primary', width: 200, height: 40, color: '#ff0000' },
   { id: 'button--ghost', title: 'UI/Button', name: 'Ghost', width: 200, height: 40, color: '#808080', overflow: 60, a11y: 'button' }, // a violation on both sides
   { id: 'button--all-variants', title: 'UI/Button', name: 'All Variants', width: 400, height: 40, color: '#ff0000' },
@@ -97,7 +98,7 @@ export const BASE: FixtureStory[] = [
     darkPage: '#202020',
   },
   { id: 'legacy--old', title: 'UI/Legacy', name: 'Old', width: 80, height: 80, color: '#aa00aa', a11y: 'img' },
-];
+] satisfies [FixtureStory, ...FixtureStory[]];
 // …and what the pull request does to them.
 export const HEAD: FixtureStory[] = [
   { ...BASE[0], color: '#0000ff' }, // Button/Primary: recolored
@@ -184,7 +185,7 @@ export function descendants(pid: number): number[] {
     .split('\n')
     .map((line) => line.trim().split(/\s+/).map(Number));
   const childrenOf = (parent: number): number[] =>
-    rows.filter(([, ppid]) => ppid === parent).flatMap(([child]) => [child, ...childrenOf(child)]);
+    rows.filter(([, ppid]) => ppid === parent).flatMap(([child]) => (child ? [child, ...childrenOf(child)] : []));
   return childrenOf(pid);
 }
 
@@ -286,7 +287,7 @@ export function reviewSession(tmp: string) {
       if (!url) await new Promise((r) => setTimeout(r, 50));
     }
     /** The folder this run keeps its report in. */
-    const outDir = path.dirname((stdout + stderr).match(/^The report is in (.*)$/m)![1]);
+    const outDir = path.dirname((stdout + stderr).match(/^The report is in (.*)$/m)?.[1] ?? assert.fail('no report'));
     return { child, url, exited, outDir, out: () => stdout, err: () => stderr, running: () => code === undefined };
   }
   const post = (

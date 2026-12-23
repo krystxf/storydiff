@@ -19,6 +19,10 @@ class FakeChannel extends EventTarget {
   close() {
     this.closed = true;
   }
+  /** The id of the request sent as number `n`. */
+  idOf(n: number): string {
+    return this.sent[n]?.args[0].requestId ?? assert.fail(`no request ${n}`);
+  }
   /** The app answers a request (or sends anything else over the channel). */
   deliver(message: unknown) {
     this.dispatchEvent(new MessageEvent('message', { data: typeof message === 'string' ? message : JSON.stringify(message) }));
@@ -52,7 +56,7 @@ describe('native-a11y: asking the app over the channel', () => {
       channel.sent.map((m) => m.type),
       [REQUEST_EVENT, REQUEST_EVENT],
     );
-    const [a, b] = channel.sent.map((m) => m.args[0].requestId);
+    const [a, b] = [channel.idOf(0), channel.idOf(1)];
     assert.notEqual(a, b, 'every request has its own id');
     // Answered out of order, each goes to its own request.
     channel.answer(b, { tree: treeFor('second') });
@@ -64,7 +68,7 @@ describe('native-a11y: asking the app over the channel', () => {
   it('ignores other messages: other events, answers without or with an unknown id, and noise', async () => {
     const { channel, client } = await connect();
     const asked = client.tree(1000);
-    const id = channel.sent[0].args[0].requestId;
+    const id = channel.idOf(0);
     channel.deliver('not json');
     channel.deliver({ type: 'setCurrentStory', args: [{ storyId: 'x' }] });
     channel.deliver({ type: RESULT_EVENT, args: [{ tree: treeFor('no id') }] });
@@ -76,10 +80,10 @@ describe('native-a11y: asking the app over the channel', () => {
   it("rejects with the app's error, or with an empty answer", async () => {
     const { channel, client } = await connect();
     const failed = client.tree(1000);
-    channel.answer(channel.sent[0].args[0].requestId, { error: 'no story is mounted' });
+    channel.answer(channel.idOf(0), { error: 'no story is mounted' });
     await assert.rejects(failed, (e: Error) => !(e instanceof ProbeTimeout) && e.message === 'no story is mounted');
     const empty = client.tree(1000);
-    channel.answer(channel.sent[1].args[0].requestId, {});
+    channel.answer(channel.idOf(1), {});
     await assert.rejects(empty, /empty answer/);
   });
 
@@ -89,8 +93,8 @@ describe('native-a11y: asking the app over the channel', () => {
     await assert.rejects(late, (e: Error) => e instanceof ProbeTimeout && /did not answer in 0\.02 s/.test(e.message));
     const next = client.tree(1000);
     // The late answer to the first request must not be taken for the second's.
-    channel.answer(channel.sent[0].args[0].requestId, { tree: treeFor('late') });
-    channel.answer(channel.sent[1].args[0].requestId, { tree: treeFor('on time') });
+    channel.answer(channel.idOf(0), { tree: treeFor('late') });
+    channel.answer(channel.idOf(1), { tree: treeFor('on time') });
     assert.equal((await next).storyId, 'on time');
   });
 

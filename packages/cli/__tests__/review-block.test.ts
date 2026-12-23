@@ -82,7 +82,7 @@ describe('write', () => {
 describe('read', () => {
   it('gives back what write was given, for generated blocks', () => {
     const random = randomOf(1);
-    const pick = <T>(from: readonly T[]): T => from[Math.floor(random() * from.length)];
+    const pick = <T>(from: readonly T[]): T => from[Math.floor(random() * from.length)] ?? assert.fail('nothing to pick');
     const times = <T>(max: number, make: () => T): T[] => Array.from({ length: Math.floor(random() * (max + 1)) }, make);
     const pieces = [
       'a',
@@ -220,6 +220,7 @@ describe('read', () => {
 
   const line = (at: number): RegExp => new RegExp(`^line ${at} of the block`);
   const [, first, sha, stories, story, hash, verdict] = text.split('\n');
+  assert.ok(first && story && verdict);
   const unreadable: [what: string, body: string, reason: RegExp][] = [
     ['two blocks', `${text}\n${text}`, /more than one/],
     ['a block and a loose one', `${text}\n${first}`, /more than one/],

@@ -343,7 +343,7 @@ describe('evaluate.ts: the pure half', () => {
     assert.equal(parts.length, 2);
     assert.ok(parts[0].startsWith('HEAD\n' + 'x'.repeat(40) + 'y'.repeat(40)));
     assert.ok(parts[0].endsWith('<sub>Continued in the next comment (part 2/2).</sub>\n'));
-    assert.ok(parts[1].startsWith(`<!-- storydiff-bot part=2 -->\n## 🖼️ Storydiff · part 2/2\n\n${'z'.repeat(40)}\nFOOT`));
+    assert.ok(parts[1]?.startsWith(`<!-- storydiff-bot part=2 -->\n## 🖼️ Storydiff · part 2/2\n\n${'z'.repeat(40)}\nFOOT`));
   });
 
   it('renderComment: changes block until approved, per component or per story', () => {
@@ -463,7 +463,7 @@ describe('evaluate.ts: the pure half', () => {
   it('looks: only whole record lines count; a story recorded twice keeps its later time; lines stay short', () => {
     const story = (n: number) => item({ key: `k${n}`, look: 'aaaaaaaaaaaaaaaa' });
     const lines = looksBlocks(nextLooks(new Map(), [story(1)]));
-    const entry = lines[0].match(/ ([0-9a-f]{12}:[0-9a-f]{16}):- /)![1];
+    const [, entry = ''] = lines[0]?.match(/ ([0-9a-f]{12}:[0-9a-f]{16}):- /) ?? [];
     const read = (body: string) => readLooks([comment(body, { updated_at: '2026-06-01T12:00:00Z' })]);
     assert.equal(read(`x <!-- storydiff-looks 1 ${entry}:1 -->`).size, 0, 'not at the start of a line');
     assert.equal(read(`<!-- storydiff-looks 1 ${entry}:1 --> x`).size, 0, 'not the whole line');
@@ -525,7 +525,7 @@ describe('evaluate.ts against the API', () => {
     const report = reportOf([item({})]);
     await evaluate(report);
     assert.equal(gh.bodiesBy().length, 1);
-    assert.match(gh.bodiesBy()[0], /^<!-- storydiff-bot -->\n## 🖼️ Storydiff\n/);
+    assert.match(gh.bodiesBy()[0] ?? '', /^<!-- storydiff-bot -->\n## 🖼️ Storydiff\n/);
     assert.deepEqual(
       gh.statuses.map((s) => [s.sha, s.state, s.context, s.description]),
       [['abcdef1234', 'failure', 'storydiff', '1 visual change(s) need approval']],
@@ -533,7 +533,7 @@ describe('evaluate.ts against the API', () => {
     gh.comment('maintainer', 'approve changes UI/Button');
     await evaluate(report);
     assert.equal(gh.bodiesBy().length, 1, 'the same comment, updated');
-    assert.match(gh.bodiesBy()[0], /✅ All 1 visual change approved\./);
+    assert.match(gh.bodiesBy()[0] ?? '', /✅ All 1 visual change approved\./);
     assert.equal(gh.statuses.at(-1)!.state, 'success');
   });
 
@@ -598,12 +598,13 @@ describe('evaluate.ts against the API', () => {
   });
 
   it('--record-looks leaves a report it cannot read to the check, which sets the status', async () => {
-    const { json } = BROKEN_REPORTS[0];
-    fs.writeFileSync(reportFile, json);
+    const [broken] = BROKEN_REPORTS;
+    assert.ok(broken);
+    fs.writeFileSync(reportFile, broken.json);
     const res = await run('evaluate.ts', { REPORT: reportFile }, { cwd: tmp, args: ['--record-looks'] });
     assert.equal(res.code, 0, res.stderr);
     assert.match(res.stdout, /report\.json as it is: Error: report\.json: not valid JSON/);
-    assert.equal(fs.readFileSync(reportFile, 'utf8'), json);
+    assert.equal(fs.readFileSync(reportFile, 'utf8'), broken.json);
   });
 
   // The other half of the status-set output above.
@@ -615,7 +616,7 @@ describe('evaluate.ts against the API', () => {
     );
     const last = steps.filter((s) => s.includes('Storydiff did not finish'));
     assert.equal(last.length, 1);
-    assert.match(last[0], /if: .* && steps\.evaluate\.outputs\.status-set != 'true'\n/);
+    assert.match(last[0] ?? '', /if: .* && steps\.evaluate\.outputs\.status-set != 'true'\n/);
   });
 
   it('sets a status that GitHub accepts, whatever the report says', async () => {
@@ -713,9 +714,9 @@ describe('evaluate.ts against the API', () => {
     const ghe = { GITHUB_SERVER_URL: 'https://ghe.example' };
     const htmlReportUrl = 'https://ghe.example/o/r/actions/runs/12/artifacts/34';
     await evaluate({ ...reportOf([item({})]), htmlReportUrl }, ghe);
-    assert.ok(gh.bodiesBy()[0].includes(`<a href="${htmlReportUrl}">Open the HTML report</a>`));
+    assert.ok(gh.bodiesBy()[0]?.includes(`<a href="${htmlReportUrl}">Open the HTML report</a>`));
     await evaluate({ ...reportOf([item({})]), htmlReportUrl });
-    assert.ok(!gh.bodiesBy()[0].includes('Open the HTML report'), 'the run is on github.com');
+    assert.equal(gh.bodiesBy()[0]?.includes('Open the HTML report'), false, 'the run is on github.com');
   });
 
   it('leaves a report comment that has not changed as it is', async () => {
@@ -897,10 +898,10 @@ describe('evaluate.ts against the API', () => {
   it('warns in the comment when the pull request comes from a fork', async () => {
     const report = reportOf([item({})]);
     await evaluate(report);
-    assert.ok(!gh.bodiesBy()[0].includes(FORK_NOTE));
+    assert.equal(gh.bodiesBy()[0]?.includes(FORK_NOTE), false);
     await evaluate(report, { STORYDIFF_FORK: '1' });
-    assert.ok(gh.bodiesBy()[0].includes(FORK_NOTE));
-    assert.match(gh.bodiesBy()[0], /^> \[!WARNING\]\n> This pull request comes from a fork\./m);
+    assert.ok(gh.bodiesBy()[0]?.includes(FORK_NOTE));
+    assert.match(gh.bodiesBy()[0] ?? '', /^> \[!WARNING\]\n> This pull request comes from a fork\./m);
   });
 
   describe('two first runs overlapped and both posted the report', () => {
@@ -910,7 +911,7 @@ describe('evaluate.ts against the API', () => {
       const later = gh.comments.pop()!;
       await evaluate(first);
       const earlier = gh.comments.at(-1)!;
-      return [earlier, gh.comment(gh.me, later.body)];
+      return [earlier, gh.comment(gh.me, later.body)] as const;
     };
 
     it('an approval after both counts, and the later copy of each part is deleted', async () => {
@@ -1017,7 +1018,7 @@ describe('evaluate.ts against the API', () => {
 
       await evaluate(button(LOOK_B)); // a later push changes the button again
       assert.equal(state(), '1 visual change(s) need approval', 'the card keeps its approval');
-      assert.match(gh.bodiesBy()[0], /UI\/Button › Primary · <i>light<\/i><\/b> — its approval is older than these screenshots/);
+      assert.match(gh.bodiesBy()[0] ?? '', /UI\/Button › Primary · <i>light<\/i><\/b> — its approval is older than these screenshots/);
       await evaluate(button(LOOK_B)); // re-evaluating does not make the old approval newer
       assert.equal(state(), '1 visual change(s) need approval');
 
@@ -1067,7 +1068,8 @@ describe('evaluate.ts against the API', () => {
 
     it('trusts only the record in its own comments, on lines of their own', async () => {
       await evaluate(button(LOOK_A));
-      const record = gh.bodiesBy()[0].match(/^<!-- storydiff-looks 1 .* -->$/m)![0];
+      const record = gh.bodiesBy()[0]?.match(/^<!-- storydiff-looks 1 .* -->$/m)?.[0];
+      assert.ok(record);
       const backdated = record.replace(/:[-0-9a-z]+(?= |\s-->)/g, ':1');
       const old = gh.comment('maintainer', 'approve changes UI/Button');
       old.updated_at = '2020-01-01T00:00:00Z';

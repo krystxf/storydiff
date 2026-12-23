@@ -4,7 +4,7 @@
 //
 // Each story is a solid box, so screenshots are identical on every OS and the expected
 // pixel counts in the tests are exact:
-//   { id, title, name, importPath?, width, height, color, darkColor?, page?, darkPage?, dot?, overflow?, a11y?, broken?, portal?, portalClips?, liveRegion?, throws?, noPreview?, polls?, events?, loads?, image?, freezes?, saves?, text?, child?, around?, after? }
+//   { id, title, name, importPath?, width, height, color, darkColor?, page?, darkPage?, dot?, overflow?, a11y?, broken?, portal?, portalClips?, liveRegion?, throws?, noPreview?, polls?, events?, loads?, image?, freezes?, saves?, text?, child?, around?, after?, grows? }
 // `page` (and `darkPage`) is the background of the page itself, behind the box; the report adopts it for the canvas.
 // `dot` adds a dot×dot px mark in the corner (a change too small to report).
 // `a11y` adds an invisible element with a known accessibility violation (it does not move a pixel):
@@ -27,6 +27,8 @@
 // `freezes` (ms) runs an endless loop that long after the box is there; with 0 before the page has loaded.
 // `saves` keeps something in each storage of the browser, and turns the box green when there was something before.
 // `events` (an address) listens to a stream of events, which never ends.
+// `grows` adds a custom element that writes its own content when it is made, and gets one more child after that:
+// a copy of it is made anew, without that child.
 // `text` is written in the box, in the system's font: the one thing here that no two systems draw the same.
 //
 // Like a real build, the page also loads files of its own, each by an absolute URL (/...) and by a relative
@@ -169,6 +171,11 @@ if (story.throws) {
   document.getElementById('error-stack').textContent = 'at render (' + location.href + ')';
   document.querySelector('.sb-errordisplay').hidden = false;
 } else document.getElementById('storybook-root').append(box);
+if (story.grows) {
+  customElements.define('x-grows', class extends HTMLElement { constructor() { super(); this.innerHTML = '<i></i>'; } });
+  box.innerHTML = '<x-grows></x-grows>';
+  box.firstChild.append(document.createElement('b'));
+}
 const freeze = () => { for (;;); };
 if (story.freezes) setTimeout(freeze, story.freezes);
 else if (story.freezes === 0) freeze();

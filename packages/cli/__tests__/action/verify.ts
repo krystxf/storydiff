@@ -89,7 +89,7 @@ await check('the report for approval checks was saved', async () => {
 
 await check('one sticky comment asks for approval and links the HTML report', () => {
   assert.equal(reportComments.length, 1);
-  const { body } = reportComments[0];
+  const body = reportComments[0]?.body ?? '';
   assert.match(body, /🔴 \*\*2\*\* changed · 4 unchanged/);
   assert.match(body, /\*\*2 visual changes need approval\*\*/);
   assert.ok(body.includes('```\napprove changes UI/Button\n```'));

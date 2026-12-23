@@ -24,12 +24,12 @@ const reportOf = (dir: string): Report => readJson<Report>(path.join(dir, 'repor
 const corner = (file: string): number[] => [...readPng(file).data.subarray(0, 3)];
 
 describe('story ids that are not filename-safe', () => {
-  const STORIES: FixtureStory[] = [
+  const STORIES = [
     { id: 'ボタン--primary', title: 'UI/ボタン', name: 'Primary', width: 100, height: 20, color: '#ff0000' },
     { id: 'カード--primary', title: 'UI/カード', name: 'Primary', width: 100, height: 20, color: '#00ff00' },
     { id: 'button--primary', title: 'UI/Button', name: 'Primary', width: 100, height: 20, color: '#0000ff' },
     { id: `${'long-'.repeat(60)}-story`, title: 'UI/Long', name: 'Story', width: 100, height: 20, color: '#ffffff' },
-  ];
+  ] satisfies [FixtureStory, ...FixtureStory[]];
 
   it('keeps ids that are safe already, and tells apart the others', () => {
     assert.equal(safeId('button--primary'), 'button--primary');
@@ -155,7 +155,7 @@ describe('a story that cannot be captured', () => {
           error: undefined,
         },
       );
-      assert.match(error.error, /Content Security Policy/);
+      assert.match(error?.error ?? '', /Content Security Policy/);
     }
     assert.equal(diff(fine, fine, 'none').errors, undefined);
   });
@@ -258,7 +258,11 @@ describe('a story that freezes or crashes its page', () => {
     const dir = path.join(tmp, 'frozen');
     // A story that asks for this has its page killed, or the whole browser.
     const server = http.createServer(({ url }) => {
-      if (url === '/quit') return void process.kill(descendants(child.pid ?? 0)[0], 'SIGKILL');
+      if (url === '/quit') {
+        const [browser] = descendants(child.pid ?? 0);
+        assert.ok(browser);
+        return void process.kill(browser, 'SIGKILL');
+      }
       const commands = descendants(child.pid ?? 0).map((pid) => ({
         pid,
         command: execFileSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8' }),
@@ -304,6 +308,20 @@ describe('a story that freezes or crashes its page', () => {
   });
 });
 
+describe('a story whose copy lacks an element', () => {
+  it('is captured without a snapshot, which would show the styles of other elements', () => {
+    const dir = path.join(tmp, 'grows');
+    buildStorybook(dir, [{ id: 'grows--one', title: 'Grows', name: 'One', width: 100, height: 20, color: '#ff0000', grows: true }]);
+    const shots = path.join(dir, 'shots');
+    const args = ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--themes', 'light', '--no-a11y'];
+    const { stdout, stderr } = ok(script('capture.ts', args, dir));
+    assert.match(stdout + stderr, /! grows--one \[light\]: no snapshot: .*its copy lacks some of its elements/);
+    const [shot] = manifestOf(shots);
+    assert.ok(shot?.file);
+    assert.equal(shot.snapshot, undefined);
+  });
+});
+
 describe('a story that saves something in the browser', () => {
   it('does not change the ones after it', () => {
     const dir = path.join(tmp, 'saves');
@@ -336,7 +354,7 @@ describe('a story taller than the window', () => {
     const [first, ...others] = ['before', 'after', 'last'].map((name) => readPng(path.join(shots, `text--${name}__light.png`)));
     assert.ok(readPng(path.join(shots, 'page--absolute__light.png')).height >= 2 * 2500);
     assert.deepEqual(
-      others.map((other) => first.data.equals(other.data)),
+      others.map((other) => first?.data.equals(other.data)),
       [true, true],
     );
   });

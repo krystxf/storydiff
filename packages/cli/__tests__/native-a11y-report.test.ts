@@ -62,7 +62,7 @@ function captures(dir: string, shots: Shot[]): string {
     for (let i = 0; i < W * 30 * 4; i += 4) png.data[i] = s.color;
     const file = `${s.id}__light.png`;
     fs.writeFileSync(path.join(dir, file), PNG.sync.write(png));
-    const [title, name] = s.id.split('--');
+    const [title = '', name = ''] = s.id.split('--');
     return { id: s.id, title, name, theme: 'light', file, ...(s.a11y && { a11y: s.a11y }) };
   });
   fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(manifest));
@@ -127,7 +127,7 @@ describe('React Native accessibility results in the report', () => {
     const crowded = (name: string, before: NativeA11yNode[], after: NativeA11yNode[]) => {
       const shot = (nodes: NativeA11yNode[]) => [{ id: 'list--long', color: 0, a11y: results(rule('native-touchable-name', nodes)) }];
       const { items, a11yTotals } = report(name, shot(before), shot(after)).report;
-      return { newViolations: items[0].a11y!.newViolations, a11yTotals };
+      return { newViolations: items[0]?.a11y?.newViolations, a11yTotals };
     };
     // The third one fixed: the 21st, listed now, was there before.
     assert.deepEqual(crowded('fixed-one', buttons, buttons.toSpliced(2, 1)), {
@@ -147,9 +147,9 @@ describe('React Native accessibility results in the report', () => {
     const long = [{ id: 'list--long', color: 0, a11y: results(rule('native-touchable-name', buttons)) }];
     const [issue, ...others] = a11yIssues(report('json', long, long).report.items);
     assert.deepEqual(others, []);
-    assert.equal(issue.isNew, false);
+    assert.equal(issue?.isNew, false);
     assert.deepEqual(
-      issue.targets,
+      issue?.targets,
       buttons.map((b) => b.target[0]),
     );
   });
@@ -310,7 +310,7 @@ describe('React Native accessibility results in the report', () => {
       const clips = await page.evaluate(() =>
         ['.layer-after', '.a11y-boxes'].map((s) => (document.querySelector(`#stage ${s}`) as HTMLElement).style.clipPath),
       );
-      assert.match(clips[0], /^inset\(/);
+      assert.match(clips[0] ?? '', /^inset\(/);
       assert.equal(clips[1], clips[0]);
       // Holding B shows the old version, without the new one's boxes.
       await page.keyboard.down('b');
@@ -370,7 +370,7 @@ describe('React Native accessibility results in the report', () => {
       const clips = await narrow.evaluate(() =>
         ['.layer-after', '.a11y-boxes'].map((s) => (document.querySelector(`#stage ${s}`) as HTMLElement).style.clipPath),
       );
-      assert.match(clips[0], /^inset\(/);
+      assert.match(clips[0] ?? '', /^inset\(/);
       assert.equal(clips[1], clips[0]);
       await context.close();
     });

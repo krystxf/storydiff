@@ -108,7 +108,7 @@ function shell(command: string): void {
   if (command.startsWith('dumpsys activity service')) return fs.existsSync(file('demo-mode')) ? say('isInDemoMode=true') : undefined;
   if (command.endsWith('-e command exit')) return fs.rmSync(file('demo-mode'), { force: true });
   const settings: Record<string, string> = JSON.parse(read('settings.json') || '{}');
-  const [, action, key, value] = /^settings (get|put|delete) global (\S+) ?(\S*)$/.exec(command) ?? [];
+  const [, action, key = '', value = ''] = /^settings (get|put|delete) global (\S+) ?(\S*)$/.exec(command) ?? [];
   if (action === 'get') return say(settings[key] ?? 'null');
   if (action === 'put') settings[key] = value;
   if (action === 'delete') delete settings[key];
@@ -153,8 +153,9 @@ function emulator(args: string[]): void {
   fs.writeFileSync(file('emulator-pid'), String(process.pid));
   fs.writeFileSync(file('emulator-args'), args.join(' '));
   fs.mkdirSync(file('running'), { recursive: true });
-  fs.writeFileSync(file('running/emulator-5558'), args[args.indexOf('-avd') + 1]);
-  net.connect(Number(args[args.indexOf('-report-console') + 1].replace('tcp:', '')), '127.0.0.1').end('5558');
+  const valueOf = (option: string): string => args[args.indexOf(option) + 1] ?? '';
+  fs.writeFileSync(file('running/emulator-5558'), valueOf('-avd'));
+  net.connect(Number(valueOf('-report-console').replace('tcp:', '')), '127.0.0.1').end('5558');
   hang();
 }
 
@@ -194,7 +195,7 @@ function app(): void {
           read('selections')
             .split('\n')
             .some((l) => l.endsWith(` ${scenario.goneAt}`));
-        if (!launches() || (gone && storyId !== scenario.stories[0].id)) {
+        if (!launches() || (gone && storyId !== scenario.stories[0]?.id)) {
           return reply(408, { success: false, error: `Story "${storyId}" did not render in time` });
         }
         fs.writeFileSync(file('selected'), storyId);

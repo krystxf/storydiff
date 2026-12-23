@@ -103,6 +103,6 @@ describe('the submodules of the base', () => {
     fs.renameSync(path.join(tmp, 'ui'), path.join(tmp, 'gone'));
     const { filled, missing } = await checkOutSubmodules({ repo, tree: checkOut('missing'), sha: base });
     assert.deepEqual([filled, missing.map(({ at }) => at)], [[], ['libs/the ui']]);
-    assert.match(missing[0].reason, /fatal: /);
+    assert.match(missing[0]?.reason ?? '', /fatal: /);
   });
 });

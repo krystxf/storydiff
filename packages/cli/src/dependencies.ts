@@ -51,12 +51,13 @@ export function changedLockfiles({ repoRoot, prefix, baseSha }: Place & { baseSh
 
 /** What to say about lockfiles that changed since the base commit; null when none did. */
 export function dependencyWarning(changed: string[], shortBase: string): string | null {
-  if (!changed.length) return null;
+  const [first] = changed;
+  if (!first) return null;
   const isOne = changed.length === 1;
   return (
     `${changed.join(', ')} ${isOne ? 'is' : 'are'} not the same at ${shortBase}, but ${shortBase} is built with the dependencies installed ` +
     `in your working tree: what an upgraded dependency changes does not show. To build it with its own, pass ` +
-    `--base-install "${LOCKFILES[path.posix.basename(changed[0])]}".`
+    `--base-install "${LOCKFILES[path.posix.basename(first)]}".`
   );
 }
 

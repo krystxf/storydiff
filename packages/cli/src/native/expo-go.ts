@@ -45,9 +45,9 @@ export function cachedExpoGo(sdk: number, dirs: string[] = cacheDirs()): string 
   for (const dir of dirs) {
     if (!fs.existsSync(dir)) continue;
     for (const name of fs.readdirSync(dir)) {
-      const m = /^Expo-Go-(\d+(?:\.\d+)*)\.tar\.app$/.exec(name);
-      if (m && Number(m[1].split('.')[0]) === sdk && fs.existsSync(path.join(dir, name, 'Info.plist'))) {
-        found.push({ file: path.join(dir, name), version: m[1].split('.').map(Number) });
+      const version = /^Expo-Go-(\d+(?:\.\d+)*)\.tar\.app$/.exec(name)?.[1]?.split('.').map(Number) ?? [];
+      if (version[0] === sdk && fs.existsSync(path.join(dir, name, 'Info.plist'))) {
+        found.push({ file: path.join(dir, name), version });
       }
     }
   }
