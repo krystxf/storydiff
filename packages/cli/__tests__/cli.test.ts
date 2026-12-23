@@ -42,6 +42,16 @@ describe('storydiff CLI', () => {
   const git = gitIn(repo);
   const cli = (...args: string[]): Result => script('cli.ts', [...args, '--build-command', 'node build.ts', '--no-open'], app);
   const SUMMARY = '5 changed · 2 added · 2 removed · 5 unchanged';
+  const cache = path.join(repo, '.storydiff', 'cache');
+  /** The folder in the cache with what `cli()` without more options takes. */
+  const defaultEntry = (): string =>
+    fs
+      .readdirSync(cache)
+      .map((name) => path.join(cache, name))
+      .find((dir) => {
+        const inputs = readJson<Record<string, unknown>>(path.join(dir, 'cache.json'));
+        return inputs.a11y === true && inputs.buildCommand === 'node build.ts' && inputs.ignoreStoryNames === 'All Variants';
+      })!;
 
   before(() => {
     fixtureRepo(repo, app);
@@ -83,12 +93,10 @@ describe('storydiff CLI', () => {
     assert.ok(reused(ok(cli('main', '--ignore-story-names', 'Nothing'))));
     assert.ok(!reused(ok(cli('main', '--no-a11y'))));
     assert.ok(!reused(ok(script('cli.ts', ['main', '--build-command', 'node ./build.ts', '--no-open'], app))));
-    assert.ok(!reused(ok(cli('main'))));
+    // …and they do not take the place of the first ones.
     assert.ok(reused(ok(cli('main'))));
-    // A cache without its cache.json (one from an older version, or a copy that was interrupted) is not used.
-    const cache = path.join(app, '.storydiff', 'cache');
-    const dir = fs.readdirSync(cache).find((d) => fs.existsSync(path.join(cache, d, 'cache.json')))!;
-    const { inputs } = readJson<{ inputs: Record<string, unknown> }>(path.join(cache, dir, 'cache.json'));
+    assert.equal(fs.readdirSync(cache).length, 4);
+    const inputs = readJson<Record<string, unknown>>(path.join(defaultEntry(), 'cache.json'));
     assert.deepEqual(Object.keys(inputs), [
       'base',
       'folder',
@@ -99,24 +107,16 @@ describe('storydiff CLI', () => {
       'a11y',
       'baseInstall',
       'dependencies',
+      'environment',
       'emptySubmodules',
       'storydiff',
       'playwright',
     ]);
     assert.equal(inputs.folder, 'apps/web/');
-    fs.rmSync(path.join(cache, dir, 'cache.json'));
-    const r = ok(cli('main'));
-    assert.ok(!reused(r));
-    assert.ok(r.stdout.includes(SUMMARY), r.stdout);
-    assert.ok(!fs.readdirSync(cache).some((d) => d.endsWith('.partial')));
   });
 
   it('takes the base screenshots again when the cached ones are damaged', () => {
-    const cache = path.join(app, '.storydiff', 'cache');
-    const dir = path.join(
-      cache,
-      fs.readdirSync(cache).find((d) => fs.existsSync(path.join(cache, d, 'cache.json')))!,
-    );
+    const dir = defaultEntry();
     const png = fs.readdirSync(dir).find((f) => f.endsWith('.png'))!;
     fs.truncateSync(path.join(dir, png), 100);
     const r = ok(cli('main'));

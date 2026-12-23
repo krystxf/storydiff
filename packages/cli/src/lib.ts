@@ -280,7 +280,7 @@ export function themesProblem(list: string): string | null {
 }
 
 /** Directories named node_modules in the repo, outside other node_modules, relative to `root`. */
-function findNodeModules(root: string, rel = '', depth = 0): string[] {
+export function findNodeModules(root: string, rel = '', depth = 0): string[] {
   const found: string[] = [];
   for (const e of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
     if (!e.isDirectory() && !e.isSymbolicLink()) continue;

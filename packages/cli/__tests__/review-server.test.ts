@@ -266,8 +266,8 @@ describe('storydiff --review', () => {
     assert.equal((await fetch(`${root}/iframe.html`, { method: 'POST' })).status, 405);
     assert.ok(
       fs
-        .readdirSync(path.join(app, '.storydiff', 'cache'))
-        .some((d) => fs.existsSync(path.join(app, '.storydiff', 'cache', d, 'storybook', 'iframe.html'))),
+        .readdirSync(path.join(app, '..', '..', '.storydiff', 'cache'))
+        .some((d) => fs.existsSync(path.join(app, '..', '..', '.storydiff', 'cache', d, 'storybook', 'iframe.html'))),
       'the base build is kept',
     );
 

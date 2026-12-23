@@ -18,7 +18,9 @@ npx storydiff-cli --review --json   # the same, with one JSON result on stdout (
 ```
 
 It needs Node 22.12 or newer. Installed (`npm i -D storydiff-cli`), the command is `storydiff`. The
-first run downloads Chromium. Add `.storydiff/` to your `.gitignore`. `storydiff --help` lists every option.
+first run downloads Chromium. The `.storydiff` folders it makes ignore themselves, so your `.gitignore`
+stays as it is, and all git worktrees of a repository share one cache of base screenshots.
+`storydiff --help` lists every option.
 
 ## React Native
 

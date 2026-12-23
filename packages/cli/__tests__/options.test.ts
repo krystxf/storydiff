@@ -39,6 +39,11 @@ describe('the command line', () => {
     assert.throws(() => parseOptions(['--review', '--timeout', 'soon']), /--timeout needs a number/);
   });
 
+  it('takes the size of the cache as a number', () => {
+    assert.equal(parseOptions(['--cache-limit', '0.5']).args['cache-limit'], '0.5');
+    assert.throws(() => parseOptions(['--cache-limit', '1GB']), /--cache-limit needs a number/);
+  });
+
   it('refuses what only --review uses without it', () => {
     for (const option of ['--port=65535', '--timeout=5', '--no-focus']) {
       const name = option.split('=')[0];
