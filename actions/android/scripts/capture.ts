@@ -28,6 +28,8 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { stripVTControlCharacters } from 'node:util';
 
+import * as Effect from 'effect/Effect';
+
 import { adbExecutable, androidSdk, variantApks } from '../../../packages/native-core/scripts/android.ts';
 import {
   checkManifest,
@@ -48,16 +50,18 @@ const MAX_ERROR_LINES = 25;
 const DEVICE_DIR = 'files/storydiff';
 
 const USAGE = 'Usage: capture.ts --out <dir> [--app-dir .] [--module app] [--variant debug] [--test <class>] [--themes light,dark]';
-const args = scriptArgs(
-  {
-    out: { type: 'string' },
-    'app-dir': { type: 'string' },
-    module: { type: 'string' },
-    variant: { type: 'string' },
-    test: { type: 'string' },
-    themes: { type: 'string' },
-  },
-  USAGE,
+const args = Effect.runSync(
+  scriptArgs(
+    {
+      out: { type: 'string' },
+      'app-dir': { type: 'string' },
+      module: { type: 'string' },
+      variant: { type: 'string' },
+      test: { type: 'string' },
+      themes: { type: 'string' },
+    },
+    USAGE,
+  ),
 );
 const str = (key: string): string => stringArg(args, key);
 const outArg = str('out');

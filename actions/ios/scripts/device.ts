@@ -10,6 +10,8 @@
 
 import { execFileSync } from 'node:child_process';
 
+import * as Effect from 'effect/Effect';
+
 import { scriptArgs } from '../../../packages/native-core/scripts/lib.ts';
 import {
   compareVersions as compare,
@@ -21,7 +23,7 @@ import {
   type SimDevice,
 } from '../../../packages/native-core/scripts/simulators.ts';
 
-const args = scriptArgs({ device: { type: 'string' } }, 'Usage: device.ts [--device <name|udid>]');
+const args = Effect.runSync(scriptArgs({ device: { type: 'string' } }, 'Usage: device.ts [--device <name|udid>]'));
 const wanted = args.device?.trim() ?? '';
 const log = (msg: string): void => console.error(msg);
 

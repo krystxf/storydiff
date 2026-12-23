@@ -49,6 +49,8 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify, stripVTControlCharacters } from 'node:util';
 
+import * as Effect from 'effect/Effect';
+
 import { freePort } from '../../../packages/cli/src/free-port.ts';
 import { nativeA11yRun } from '../../../packages/cli/src/native-a11y/story.ts';
 import { storyFiles } from '../../../packages/cli/src/story-file.ts';
@@ -66,6 +68,7 @@ import {
   type Story,
   type StorybookIndex,
 } from '../../../packages/native-core/scripts/lib.ts';
+import { nodeServices } from '../../../packages/native-core/scripts/runtime.ts';
 import {
   appearanceUnchanged,
   sameScreenCheck,
@@ -93,16 +96,18 @@ const CHANGE_TIMEOUT_MS = Number(process.env.STORYDIFF_CHANGE_TIMEOUT_MS) || 600
 
 const USAGE =
   'Usage: capture.ts --platform ios|android --device-id <udid|serial> --out <dir> [--themes light,dark] [--app-dir .] [--config-path .rnstorybook]';
-const args = scriptArgs(
-  {
-    platform: { type: 'string' },
-    'device-id': { type: 'string' },
-    out: { type: 'string' },
-    themes: { type: 'string' },
-    'app-dir': { type: 'string' },
-    'config-path': { type: 'string' },
-  },
-  USAGE,
+const args = Effect.runSync(
+  scriptArgs(
+    {
+      platform: { type: 'string' },
+      'device-id': { type: 'string' },
+      out: { type: 'string' },
+      themes: { type: 'string' },
+      'app-dir': { type: 'string' },
+      'config-path': { type: 'string' },
+    },
+    USAGE,
+  ),
 );
 const platform = args.platform;
 const deviceId = args['device-id'] ?? '';
@@ -464,7 +469,10 @@ const a11y = nativeA11yRun({
  * story's manifest entry as `a11y` and from there into the report.
  */
 async function storyA11y(on: StoryOnScreen): Promise<A11yResults | undefined> {
-  return a11y.check({ storyId: on.story.id, screenshot: readPng(path.join(outDir, on.file)) });
+  return a11y.check({
+    storyId: on.story.id,
+    screenshot: await Effect.runPromise(Effect.provide(readPng(path.join(outDir, on.file)), nodeServices)),
+  });
 }
 
 const manifest: ManifestEntry[] = [];

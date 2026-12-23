@@ -1,10 +1,13 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 import fs from 'node:fs';
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
 
+import * as Effect from 'effect/Effect';
+import { FileSystem } from 'effect/FileSystem';
 import { PNG } from 'pngjs';
 
+import { messageOf } from './errors.ts';
 import type { Platform } from './platforms.ts';
+import { Failure } from './runtime.ts';
 
 export * from './platforms.ts';
 export * from './story-key.ts';
@@ -157,21 +160,17 @@ export function listStories(
     .map((e) => ({ id: e.id, title: e.title, name: e.name, importPath: e.importPath }));
 }
 
-export function readJson<T = unknown>(file: string): T {
-  return JSON.parse(fs.readFileSync(file, 'utf8')) as T;
-}
-
 export function ensureDir(dir: string): void {
   fs.mkdirSync(dir, { recursive: true });
 }
 
-export function readPng(file: string): PNG {
-  return PNG.sync.read(fs.readFileSync(file));
-}
-
-export function writePng(png: PNG, file: string): void {
-  fs.writeFileSync(file, PNG.sync.write(png));
-}
+export const readPng = Effect.fnUntraced(function* (file: string) {
+  const bytes = yield* (yield* FileSystem).readFile(file);
+  return yield* Effect.try({
+    try: () => PNG.sync.read(Buffer.from(bytes)),
+    catch: (cause) => new Failure({ message: messageOf(cause), cause }),
+  });
+});
 
 /** Copy `src` into a fresh w×h canvas (top-left aligned), filling the rest with `fill` rgba. */
 export function pad(src: PNG, w: number, h: number, fill: [number, number, number, number] = [255, 255, 255, 0]): PNG {
@@ -201,14 +200,11 @@ export function pad(src: PNG, w: number, h: number, fill: [number, number, numbe
  * The options a script was started with. An option it does not know, or one without its value, stops
  * it with `usage`. An empty value (an unset input of the action) stays ''.
  */
-export function scriptArgs<T extends ParseArgsOptionsConfig>(options: T, usage: string) {
-  try {
-    return parseArgs({ options }).values;
-  } catch (e) {
-    console.error(`${(e as Error).message}\n${usage}`);
-    process.exit(1);
-  }
-}
+export const scriptArgs = <T extends ParseArgsOptionsConfig>(options: T, usage: string) =>
+  Effect.try({
+    try: () => parseArgs({ options }).values,
+    catch: (cause) => new Failure({ message: `${messageOf(cause)}\n${usage}`, cause }),
+  });
 
 /**
  * Split a command-line string into arguments the way a POSIX shell would, without expanding

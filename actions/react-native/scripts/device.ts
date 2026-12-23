@@ -24,7 +24,7 @@ import { scriptArgs, isPlatform } from '../../../packages/native-core/scripts/li
 import { iosSimulators, STATUS_BAR_OVERRIDE, type SimDevice } from '../../../packages/native-core/scripts/simulators.ts';
 
 const USAGE = 'Usage: device.ts --platform ios|android [--device <name|serial>] [--app-dir .]';
-const args = scriptArgs({ platform: { type: 'string' }, device: { type: 'string' }, 'app-dir': { type: 'string' } }, USAGE);
+const args = Effect.runSync(scriptArgs({ platform: { type: 'string' }, device: { type: 'string' }, 'app-dir': { type: 'string' } }, USAGE));
 const platform = args.platform;
 const wanted = args.device?.trim() ?? '';
 /** The Expo app's folder, whose installed `expo` decides which Expo Go to install. */

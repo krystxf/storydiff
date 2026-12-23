@@ -8,10 +8,12 @@
 
 import { execFileSync } from 'node:child_process';
 
+import * as Effect from 'effect/Effect';
+
 import { adbExecutable, readyDevices, ANIMATION_SCALES } from '../../../packages/native-core/scripts/android.ts';
 import { scriptArgs } from '../../../packages/native-core/scripts/lib.ts';
 
-const args = scriptArgs({ timeout: { type: 'string' } }, 'Usage: device.ts [--timeout <seconds>]');
+const args = Effect.runSync(scriptArgs({ timeout: { type: 'string' } }, 'Usage: device.ts [--timeout <seconds>]'));
 const timeout = Number(args.timeout || 300);
 const log = (msg: string): void => console.error(msg);
 

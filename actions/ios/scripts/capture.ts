@@ -30,6 +30,8 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { stripVTControlCharacters } from 'node:util';
 
+import * as Effect from 'effect/Effect';
+
 import {
   checkManifest,
   clearOutputs,
@@ -48,18 +50,20 @@ const MAX_ERROR_LINES = 25;
 
 const USAGE =
   'Usage: capture.ts --device-id <udid> --out <dir> --scheme <scheme> [--app-dir .] [--project <p> | --workspace <w>] [--test <Target/Class>] [--themes light,dark]';
-const args = scriptArgs(
-  {
-    'device-id': { type: 'string' },
-    out: { type: 'string' },
-    scheme: { type: 'string' },
-    'app-dir': { type: 'string' },
-    project: { type: 'string' },
-    workspace: { type: 'string' },
-    test: { type: 'string' },
-    themes: { type: 'string' },
-  },
-  USAGE,
+const args = Effect.runSync(
+  scriptArgs(
+    {
+      'device-id': { type: 'string' },
+      out: { type: 'string' },
+      scheme: { type: 'string' },
+      'app-dir': { type: 'string' },
+      project: { type: 'string' },
+      workspace: { type: 'string' },
+      test: { type: 'string' },
+      themes: { type: 'string' },
+    },
+    USAGE,
+  ),
 );
 const str = (key: string): string => stringArg(args, key);
 const deviceId = str('device-id');
