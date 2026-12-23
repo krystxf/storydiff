@@ -35,6 +35,7 @@ import {
   type ManifestEntry,
   type Report,
 } from './lib.ts';
+import { because, fail, step, warn } from './messages.ts';
 import type { ReadyDevice } from './native/device.ts';
 import { choosePlatform } from './native/platform.ts';
 import { captureNative, completeCapture, nativeA11yNote, nativeCaptureFailure, nativeOptions } from './native/run.ts';
@@ -139,11 +140,6 @@ emulator (the Android SDK):
   --ws-port <n>           Port of the Storybook channel server. Default: a free one.
 `;
 
-const fail = (message: string): Failure => new Failure({ message });
-/** Say before what went wrong what could not be done. */
-const because = (what: string) =>
-  Effect.mapError((cause: { message: string }) => new Failure({ message: `${what}: ${wordsOf(cause)}`, cause }));
-
 const badOption = (message: string): Failure => fail(`storydiff: ${message} See storydiff --help.`);
 const readOption = <A>(read: () => A): Effect.Effect<A, Failure> => Effect.mapError(attempt(read), (e) => badOption(e.message));
 
@@ -228,7 +224,6 @@ const NOTHING: ReviewResult = { approved: [], rejected: [], undecided: [], stori
 const scripts = import.meta.dirname;
 const ext = path.extname(import.meta.filename); // .ts from a checkout, .js from the npm package
 
-const step = (message: string): void => console.log(`\n▸ ${message}`);
 const megabytes = (bytes: number): string => `${(bytes / 1e6).toFixed(1)} MB`;
 
 /** Whether a signal ends a review, which then says itself how far it came. */
@@ -240,10 +235,6 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
   const disk = yield* FileSystem;
   /** What makes this run's result less sure than it looks: printed as it comes up, and in the JSON. */
   const warnings: string[] = [];
-  function warn(message: string): void {
-    warnings.push(message);
-    console.warn(`\n! ${message}`);
-  }
   /** With --json stdout holds only the result. */
   const stdout = args.json ? 2 : 'inherit';
   const run = (command: string, commandArgs: string[], options: Parameters<typeof runChild>[2] = {}) =>
@@ -383,7 +374,7 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
     return isThere ? null : `There is no Storybook at ${shortBase}`;
   });
   const missing = yield* missingAtBase();
-  if (missing && platform === 'web') warn(`${missing}, so there is nothing to compare with: every story shows as added.`);
+  if (missing && platform === 'web') warn(warnings, `${missing}, so there is nothing to compare with: every story shows as added.`);
   else if (missing) return yield* fail(`${missing}, so there is nothing to compare with.`);
 
   const lastHead = path.join(work, 'head');
@@ -411,7 +402,7 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
   const baseInstall = settings.baseInstall || null;
   const outdated =
     baseInstall === null && !missing ? dependencyWarning(yield* changedLockfiles({ repoRoot, prefix, baseSha }), shortBase) : null;
-  if (outdated) warn(outdated);
+  if (outdated) warn(warnings, outdated);
 
   /** False when the base was built without a submodule: its screenshots are not kept, as the submodule may be there next time. */
   let isBaseWhole = true;
@@ -457,7 +448,7 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
     for (const submodule of submodules.missing) {
       if (!(yield* isEmptySubmodule(tree, submodule.at))) continue; // the command got it
       isBaseWhole = false;
-      warn(missingSubmoduleWarning(submodule, { shortBase, isInstalled: baseInstall !== null }));
+      warn(warnings, missingSubmoduleWarning(submodule, { shortBase, isInstalled: baseInstall !== null }));
     }
     return treeCwd;
   });
@@ -614,7 +605,7 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
       yield* disk.writeFileString(path.join(baseDir, 'manifest.json'), '[]\n');
     } else {
       yield* provideBase(cached.name, takeBase());
-      if (!(yield* readManifest(baseDir)).length) warn(`${shortBase} has no stories: all of yours show as added.`);
+      if (!(yield* readManifest(baseDir)).length) warn(warnings, `${shortBase} has no stories: all of yours show as added.`);
     }
   } else {
     // ---- React Native: Expo Go on an iPhone simulator or an Android emulator ----
@@ -848,7 +839,7 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
   if (!isReportWritten) {
     const isLarger = !args['no-unchanged-screenshots'] && reportData.items.some((i) => i.status === 'unchanged' && i.images);
     const hint = isLarger ? ' If it is too large, pass --no-unchanged-screenshots.' : '';
-    warn(`Writing the HTML report failed; the results are in ${reportJson}.${hint}`);
+    warn(warnings, `Writing the HTML report failed; the results are in ${reportJson}.${hint}`);
     return finish(1);
   }
   if (!args.review) {
