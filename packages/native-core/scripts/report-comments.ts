@@ -6,8 +6,10 @@ export type GhComment = {
   id: number;
   body: string;
   html_url: string;
-  /** When the comment was last written (created or edited), by GitHub's clock. */
+  /** When the comment was last written (created or edited), or hidden, by GitHub's clock. */
   updated_at: string;
+  /** Why the comment is hidden, when it is. */
+  minimized?: { reason: string } | null;
   user?: { type?: string; login?: string };
 };
 
