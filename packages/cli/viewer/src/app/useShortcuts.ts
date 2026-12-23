@@ -41,7 +41,8 @@ const REPEATING: ReadonlySet<ShortcutId> = new Set(['next', 'prev', 'nextOpen', 
 /** A key, the same whatever Shift makes of it (the ? of / comes up as /). */
 const getKeyId = (event: KeyboardEvent): string => event.code || event.key.toLowerCase();
 
-/** A key the page leaves alone: over a dialog or a menu, after the review, with a modifier, or handled by a component. */
+/** A key the page leaves alone: over a dialog or a menu that is still open, after the review, with a modifier,
+ *  or handled by a component. */
 const isNotForPage = (event: KeyboardEvent, state: ViewerState): boolean =>
   isReviewOver(state) || isOverlayOpen(state) || event.metaKey || event.ctrlKey || event.altKey || isKeyConsumed(event);
 
