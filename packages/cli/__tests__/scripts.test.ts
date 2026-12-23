@@ -557,6 +557,7 @@ describe('capture → diff → reports', () => {
         const [type, base64] = item.images![which]!.src.match(/^data:image\/(\w+);base64,(.*)$/)!.slice(1);
         const embedded = Buffer.from(base64, 'base64');
         assert.equal(type, 'webp', which);
+        assert.match(source.images![which]!, /\.png$/); // what is uploaded to the pull request
         assert.ok(embedded.length < png.length, `${which}: ${embedded.length} < ${png.length}`);
         const pixels = (image: Buffer): Promise<Buffer> => sharp(image).ensureAlpha().raw().toBuffer();
         assert.ok((await pixels(embedded)).equals(await pixels(png)), `${which} has the same pixels`);
@@ -635,6 +636,21 @@ describe('capture → diff → reports', () => {
       const { meta } = dataOf(fs.readFileSync(local, 'utf8'));
       assert.equal(meta.approvals, false);
       assert.equal(meta.label, 'working tree vs main');
+    });
+
+    it('embeds the same images when it runs again on the WebP files of a local run', () => {
+      const images = ['once.html', 'twice.html'].map((name) => {
+        const local = path.join(work, name);
+        ok(script('html-report.ts', ['--report', path.join(out, 'report.json'), '--out', local], work, { PR_NUMBER: '' }));
+        return dataOf(fs.readFileSync(local, 'utf8')).items.map((i) => i.images);
+      });
+      const saved = JSON.parse(fs.readFileSync(path.join(out, 'report.json'), 'utf8')) as Report;
+      assert.match(saved.items.find((i) => i.key === 'card--default__light')!.images!.after!, /\.webp$/);
+      assert.deepEqual(images[1], images[0]);
+      assert.deepEqual(
+        images[0],
+        data.items.map((i) => i.images), // as on the pull request
+      );
     });
   });
 
