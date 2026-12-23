@@ -563,20 +563,11 @@ async function settle(page: Page, url: string): Promise<string | null> {
     // Again: what loaded in between can have rendered the story anew.
     if (isRendered) await isInTime(page.waitForFunction(storyRendered, undefined, { timeout: RENDER_TIMEOUT }));
     // Never ready while an image is loading, and the screenshot waits for them too: give up on what does not come.
-    const didStop = await page
-      .evaluate(
-        async (ms) => {
-          const isReady = await Promise.race([
-            document.fonts.ready.then(() => true),
-            new Promise<boolean>((resolve) => setTimeout(resolve, ms, false)),
-          ]);
-          if (!isReady) window.stop();
-          return !isReady;
-        },
-        loading ? LATE_TIMEOUT : NETWORK_TIMEOUT,
-      )
-      .catch(() => false);
-    if (didStop) loading ??= requests.pending()?.url() ?? 'its fonts';
+    const timeout = loading ? LATE_TIMEOUT : NETWORK_TIMEOUT;
+    if (!(await isInTime(page.waitForFunction(() => document.fonts.ready.then(() => true), undefined, { timeout })))) {
+      loading ??= requests.pending()?.url() ?? 'its fonts'; // before the stop, which ends the request
+      await page.evaluate(() => window.stop()).catch(() => {});
+    }
     await page.waitForTimeout(150);
     return loading;
   } finally {
