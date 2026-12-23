@@ -815,6 +815,10 @@ const isReportWritten = await script(
   },
 );
 ownFolder(() => {
+  if (!isReportWritten) {
+    // What it left can be cut short (a full disk), and with --review the page holds the run's token.
+    for (const file of ['storydiff-report.html', 'review.json']) fs.rmSync(path.join(madeDir, file), { force: true });
+  }
   if (headDir !== lastHead) replaceFolder(headDir, lastHead);
   replaceFolder(madeDir, outDir);
 });

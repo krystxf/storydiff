@@ -150,6 +150,29 @@ describe('storydiff CLI', () => {
     assert.ok(!fs.existsSync(path.join(out, 'storydiff-report.html')));
   });
 
+  it('keeps the results, and nothing half-written, when the disk fills up during the report', () => {
+    // The page is written with the review's token in it, then review.json is cut short.
+    const fullDisk = `--disable-warning=ExperimentalWarning --import=data:text/javascript,${encodeURIComponent(`
+      import fs from 'node:fs';
+      const write = fs.writeFileSync;
+      if (process.argv[1].endsWith('html-report.ts'))
+        fs.writeFileSync = (file, text) => {
+          if (!file.endsWith('review.json')) return write(file, text);
+          write(file, text.slice(0, 20));
+          throw new Error('ENOSPC: no space left on device, write');
+        };`)}`;
+    const out = path.join(app, '.storydiff', 'out');
+    fs.rmSync(out, { recursive: true, force: true });
+    const r = script('cli.ts', ['--review', '--build-command', 'node build.ts', '--no-open'], app, { NODE_OPTIONS: fullDisk });
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, /ENOSPC[^]*Writing the HTML report failed; the results are in /);
+    assert.deepEqual(readJson<Report>(path.join(out, 'report.json')).totals, { changed: 5, added: 2, removed: 2, unchanged: 5 });
+    assert.deepEqual(
+      fs.readdirSync(out).filter((f) => /report\.html|review/.test(f)),
+      [],
+    );
+  });
+
   it('exits 1 with --fail-on-changes when stories changed', () => {
     const r = cli('--fail-on-changes');
     assert.equal(r.status, 1);
