@@ -373,25 +373,18 @@ async function snapshotStory({ portals, area, timeout }: StoryArea & { timeout: 
       return null; // cross-origin sheet: its rules cannot be read
     }
     const base = sheet.href || document.baseURI;
-    const parts: string[] = [];
-    for (const rule of Array.from(rules)) {
-      if (rule instanceof CSSImportRule && rule.styleSheet) {
-        const imported = await sheetCss(rule.styleSheet);
-        if (imported) parts.push(imported);
-      } else if (rule instanceof CSSFontFaceRule && !usedFamilies.has(familyName(rule.style.getPropertyValue('font-family')))) {
-        continue; // a font the story does not use
-      } else {
-        parts.push(await inlineUrls(rule.cssText, base));
-      }
-    }
-    return parts.join('\n');
+    const parts = await Promise.all(
+      Array.from(rules).map(async (rule) => {
+        if (rule instanceof CSSImportRule && rule.styleSheet) return sheetCss(rule.styleSheet);
+        if (rule instanceof CSSFontFaceRule && !usedFamilies.has(familyName(rule.style.getPropertyValue('font-family')))) return null; // a font the story does not use
+        return inlineUrls(rule.cssText, base);
+      }),
+    );
+    return parts.filter(Boolean).join('\n');
   };
 
-  const css: string[] = [];
-  for (const sheet of [...Array.from(document.styleSheets), ...document.adoptedStyleSheets]) {
-    const text = await sheetCss(sheet);
-    if (text && text.trim()) css.push(text);
-  }
+  // Not awaited yet: all files share one time limit, so one that never comes must not hold up the others.
+  const sheets = Promise.all([...Array.from(document.styleSheets), ...document.adoptedStyleSheets].map(sheetCss));
 
   const root = document.getElementById('storybook-root');
   const source: Element = root ?? document.body;
@@ -457,6 +450,7 @@ async function snapshotStory({ portals, area, timeout }: StoryArea & { timeout: 
   });
   for (const el of drop) el.remove();
   await Promise.all(jobs);
+  const css = (await sheets).flatMap((text) => (text?.trim() ? text : []));
 
   const attrs = (el: Element): Record<string, string> => {
     const out: Record<string, string> = {};
@@ -569,20 +563,11 @@ async function settle(page: Page, url: string): Promise<string | null> {
     // Again: what loaded in between can have rendered the story anew.
     if (isRendered) await isInTime(page.waitForFunction(storyRendered, undefined, { timeout: RENDER_TIMEOUT }));
     // Never ready while an image is loading, and the screenshot waits for them too: give up on what does not come.
-    const didStop = await page
-      .evaluate(
-        async (ms) => {
-          const isReady = await Promise.race([
-            document.fonts.ready.then(() => true),
-            new Promise<boolean>((resolve) => setTimeout(resolve, ms, false)),
-          ]);
-          if (!isReady) window.stop();
-          return !isReady;
-        },
-        loading ? LATE_TIMEOUT : NETWORK_TIMEOUT,
-      )
-      .catch(() => false);
-    if (didStop) loading ??= requests.pending()?.url() ?? 'its fonts';
+    const timeout = loading ? LATE_TIMEOUT : NETWORK_TIMEOUT;
+    if (!(await isInTime(page.waitForFunction(() => document.fonts.ready.then(() => true), undefined, { timeout })))) {
+      loading ??= requests.pending()?.url() ?? 'its fonts'; // before the stop, which ends the request
+      await page.evaluate(() => window.stop()).catch(() => {});
+    }
     await page.waitForTimeout(150);
     return loading;
   } finally {

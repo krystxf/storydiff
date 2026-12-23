@@ -29,7 +29,7 @@ The command waits for a human. Use a timeout of at least 30 minutes, or run it i
 
 ## Read the result
 
-Stdout holds exactly one JSON object as its last output; progress goes to stderr. Parse it and branch on `review.result`. Fields you need: `totals`, `changes[]` (one per story and theme; `key`, `title`, `name`, `theme`, `images.before/after/diff` as absolute PNG paths), `errors[]` (screenshots that could not be taken: `title`, `name`, `theme`, `side`, `error`), `a11y.issues[]`, and the story-level review:
+Stdout holds exactly one JSON object as its last output; progress goes to stderr. Parse it and branch on `review.result`. Fields you need: `totals`, `changes[]` (one per story and theme; `key`, `title`, `name`, `theme`, `images.before/after/diff` as absolute paths of WebP or PNG files), `errors[]` (screenshots that could not be taken: `title`, `name`, `theme`, `side`, `error`), `a11y.issues[]`, and the story-level review:
 
 - `review.stories.rejected[]`: `id` (the Storybook story id), `title`, `name`, `themes` (the themes it changed in), `reason`.
 - `review.stories.approved[]` and `review.stories.notReviewed[]`: story ids.
@@ -75,7 +75,7 @@ Stdout (trimmed) after the user rejected one story:
 ```json
 { "version": 1, "totals": { "changed": 4, "added": 0, "removed": 0, "unchanged": 40 },
   "changes": [ { "key": "ui-button--primary__dark", "title": "UI/Button", "name": "Primary", "theme": "dark",
-                 "images": { "after": "/repo/.storydiff/out/ui-button--primary__dark.after.png", "diff": "/repo/.storydiff/out/ui-button--primary__dark.diff.png" } },
+                 "images": { "after": "/repo/.storydiff/out/ui-button--primary__dark.after.webp", "diff": "/repo/.storydiff/out/ui-button--primary__dark.diff.webp" } },
                { "key": "ui-button--primary__light", "title": "UI/Button", "name": "Primary", "theme": "light", "images": { } } ],
   "review": { "result": "rejected",
               "stories": { "approved": ["ui-card--default"],
