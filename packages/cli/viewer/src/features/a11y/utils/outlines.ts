@@ -26,7 +26,7 @@ export const splitSelector = (selector: string): SelectorPart[] => {
   let text = '';
   let before = '';
   for (let n = 0; n < selector.length; n++) {
-    const c = selector[n];
+    const c = selector.charAt(n);
     if (quote) {
       text += c;
       if (c === '\\') text += selector[++n] ?? '';

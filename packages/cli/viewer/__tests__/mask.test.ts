@@ -69,7 +69,7 @@ describe('diff mask', () => {
         createElement: () => ({
           getContext: () => ({
             drawImage: () => {},
-            getImageData: (...[, , w, h]: number[]) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+            getImageData: (...[, , w = 0, h = 0]: number[]) => ({ data: new Uint8ClampedArray(w * h * 4) }),
             putImageData: () => {},
           }),
         }),
@@ -87,7 +87,7 @@ describe('diff mask', () => {
     });
 
     it('keeps the open story and the one before it, and makes the others again', async () => {
-      const [a, b, c] = ['a', 'b', 'c'].map((key) => story(key));
+      const [a, b, c] = [story('a'), story('b'), story('c')];
       const first = getMask(a);
       assert.equal(getMask(a), first, 'asked again: the same');
       assert.ok(await first);

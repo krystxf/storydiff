@@ -30,6 +30,7 @@ import {
   type ReportData,
 } from '../lib/model.ts';
 import type { ReviewDataResult } from '../lib/reviewData.ts';
+import type { ShortcutId } from '../lib/shortcuts.ts';
 import { getStored, getStoredKey, getStoredSet, setStored, updateStoredSet } from '../lib/storage.ts';
 import { clearA11yFocus } from './a11yFocus.ts';
 import { viewport } from './viewport.ts';
@@ -40,11 +41,11 @@ export type Mode = CompareMode | 'single';
 type ReviewEnd = 'approved' | 'submitted' | 'stopped';
 
 export const MODES = [
-  { id: '2up', label: '2 up', tip: 'Before and after side by side' },
-  { id: '1up', label: '1 up', tip: 'Only the new version' },
-  { id: 'swipe', label: 'Swipe', tip: 'Swipe between before and after' },
-  { id: 'overlay', label: 'Overlay', tip: 'Overlay after on before' },
-] as const satisfies readonly { id: CompareMode; label: string; tip: string }[];
+  { id: '2up', label: '2 up', tip: 'Before and after side by side', shortcut: 'mode2up' },
+  { id: '1up', label: '1 up', tip: 'Only the new version', shortcut: 'mode1up' },
+  { id: 'swipe', label: 'Swipe', tip: 'Swipe between before and after', shortcut: 'modeSwipe' },
+  { id: 'overlay', label: 'Overlay', tip: 'Overlay after on before', shortcut: 'modeOverlay' },
+] as const satisfies readonly { id: CompareMode; label: string; tip: string; shortcut: ShortcutId }[];
 /** Modes of older reports' links. */
 const OLD_MODES: Readonly<Record<string, CompareMode>> = { side: '2up', diff: '2up' };
 const isCompareMode = (value: string): value is CompareMode => MODES.some((m) => m.id === value);
@@ -182,7 +183,7 @@ const hashText = (text: string): string => {
 const getReportName = (report: Model): string => {
   const repo = /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\//.exec(report.meta.prUrl)?.[1];
   if (repo) return repo;
-  const tops = new Set([...report.browsable, ...report.textOnly].map((item) => getFolders(item.title)[0]));
+  const tops = new Set([...report.browsable, ...report.textOnly].map((item) => getFolders(item.title)[0] ?? ''));
   return hashText([...tops].sort().join('\n'));
 };
 /** The collapsed folders are kept per Storybook (every report opened from disk shares the page's storage). */
@@ -274,8 +275,9 @@ export const getShown = (state: ViewerState = get()): Item[] => {
   return stories.flatMap((story) => {
     const all = model.variants.get(story) ?? [];
     const passing = all.filter((v) => isPassing(state, v));
-    if (!passing.length) return [];
-    return [all.find((v) => v.key === state.key) ?? passing.find((v) => v.theme === state.theme) ?? passing[0]];
+    const [first] = passing;
+    if (!first) return [];
+    return [all.find((v) => v.key === state.key) ?? passing.find((v) => v.theme === state.theme) ?? first];
   });
 };
 /** The text-only unchanged stories the list shows under the tree. */
@@ -476,7 +478,8 @@ export const showNextTheme = (): void => {
   const item = getCurrent();
   if (!item) return;
   const all = getVariants(model, item);
-  setTheme(all[(all.indexOf(item) + 1) % all.length].theme);
+  const next = all[(all.indexOf(item) + 1) % all.length];
+  if (next) setTheme(next.theme);
 };
 
 export const isCollapsed = (state: ViewerState, path: string): boolean => !state.query && state.collapsed.has(path);

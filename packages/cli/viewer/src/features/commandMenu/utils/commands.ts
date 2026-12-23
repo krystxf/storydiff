@@ -3,7 +3,7 @@
 
 import { capitalize, formatNumber, formatStoryName } from '../../../lib/format.ts';
 import { STATUSES, STATUS_LABEL, countStoriesOf, getToReview, getVariants } from '../../../lib/model.ts';
-import { getShortcutHint, type ShortcutId } from '../../../lib/shortcuts.ts';
+import { getShortcutHint } from '../../../lib/shortcuts.ts';
 import {
   MODES,
   SEEDS,
@@ -37,8 +37,6 @@ import {
 } from '../../../stores/viewer.ts';
 import { viewport } from '../../../stores/viewport.ts';
 import type { Command } from './commandSearch.ts';
-
-const MODE_SHORTCUTS = ['mode2up', 'mode1up', 'modeSwipe', 'modeOverlay'] as const satisfies readonly ShortcutId[];
 
 const getFilterCommands = (): Command[] => {
   const { withIssues, count, storyCount } = getModel();
@@ -79,12 +77,12 @@ const getCompareCommands = (state: ViewerState): Command[] => {
   const item = getCurrent(state);
   const modes =
     item?.status === 'changed'
-      ? MODES.map((mode, n): Command => ({
+      ? MODES.map((mode): Command => ({
           id: `mode:${mode.id}`,
           group: 'Compare',
           label: mode.label,
           run: () => setMode(mode.id),
-          hint: getShortcutHint(MODE_SHORTCUTS[n]),
+          hint: getShortcutHint(mode.shortcut),
           keywords: 'view mode',
         }))
       : [];
