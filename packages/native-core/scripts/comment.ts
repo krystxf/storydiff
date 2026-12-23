@@ -1,6 +1,5 @@
 // The pure half of evaluate.ts: read approvals from PR comments and render the sticky report
-// comment. No I/O and no dependencies, so it is unit-tested and runs on the approval path before
-// any npm install.
+// comment. No I/O and no dependencies, so it is unit-tested.
 //
 // An approval covers the look it was written for. The report comment carries a hidden record of
 // the look of each changed story (a hash of its head screenshot, from diff.ts) and of when a

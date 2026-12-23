@@ -79,11 +79,11 @@
       }
     },
     {
-      // Security: what decides if a pull request is approved runs with a token that can write, some
-      // of it before anything is installed. No code from npm, and none from lib.ts (it imports pngjs).
+      // status.ts, with what it imports, runs before anything is installed and when that failed. The rest
+      // here has no use for a package.
       "files": [
-        "packages/cli/src/{evaluate,github,status,publish-attachments,report-check,review-slot}.ts",
-        "packages/native-core/scripts/{evaluate,status,publish-attachments,comment,platforms,same-screen,a11y,report-check}.ts",
+        "packages/cli/src/{status,report-check}.ts",
+        "packages/native-core/scripts/{status,platforms,same-screen,report-check}.ts",
         "packages/{cli/src,native-core/scripts}/errors.ts"
       ],
       "rules": {
@@ -92,7 +92,40 @@
           {
             "paths": [{ "name": "./lib.ts", "allowTypeImports": true, "message": "Only types: lib.ts imports pngjs." }],
             "patterns": [
-              { "group": ["*", "!node:*", "!./*"], "allowTypeImports": true, "message": "Nothing from npm on the approval path." }
+              { "group": ["*", "!node:*", "!./*"], "allowTypeImports": true, "message": "Nothing from npm: it is not installed yet." }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      // Security: what decides if a pull request is approved runs with a token that can write. Effect is
+      // the only code from npm there, so none from lib.ts (it imports pngjs) either.
+      "files": [
+        "packages/cli/src/{evaluate,github,publish-attachments,review-slot}.ts",
+        "packages/native-core/scripts/{evaluate,publish-attachments,comment,a11y}.ts",
+        "packages/{cli/src,native-core/scripts}/runtime.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [{ "name": "./lib.ts", "allowTypeImports": true, "message": "Only types: lib.ts imports pngjs." }],
+            "patterns": [
+              {
+                "group": [
+                  "*",
+                  "!node:*",
+                  "!./*",
+                  "!effect",
+                  "!effect/**",
+                  "!@effect",
+                  "!@effect/platform-node-shared",
+                  "!@effect/platform-node-shared/**"
+                ],
+                "allowTypeImports": true,
+                "message": "From npm only effect on the approval path."
+              }
             ]
           }
         ]
