@@ -9,7 +9,8 @@
 
 import { pathToFileURL } from 'node:url';
 
-import { API, messageOf, send, STATUS_CONTEXT } from './github.ts';
+import { messageOf } from './errors.ts';
+import { API, send, STATUS_CONTEXT } from './github.ts';
 
 export async function setProgress(state: 'pending' | 'error', description: string): Promise<void> {
   const token = process.env.STATUS_TOKEN;
