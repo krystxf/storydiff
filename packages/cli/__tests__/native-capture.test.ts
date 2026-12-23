@@ -805,8 +805,8 @@ async function ends(pid: number): Promise<boolean> {
 }
 
 describe('storydiff on a fake Android emulator', { concurrency: true, skip: process.platform === 'win32' }, () => {
-  it('boots the virtual device without a window, captures both sides, and stops it', async () => {
-    const dev = await androidProject();
+  it('boots the virtual device without a window, captures both sides, and stops it', async (t) => {
+    const dev = await androidProject({ hasSharedHelper: true });
     fs.writeFileSync(path.join(dev.state, 'appearance'), 'dark');
     const r = await storydiff(dev, ['--device', AVD, '--json', '--themes', 'light,dark']);
     assert.equal(r.status, 0, log(r));
@@ -823,6 +823,10 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
     assert.equal(dev.read('appearance'), 'dark');
     assert.match(dev.read('adb'), /shell cmd uimode night yes\n.* shell sleep 2\n.* emu kill\n/, 'Android has saved its settings by then');
     assertPutBack(dev, []);
+    assert.ok(await ends(Number(dev.read('emulator-pid'))));
+    const helper = Number(dev.read('helper-pid'));
+    t.after(() => isRunning(helper) && process.kill(helper));
+    assert.ok(isRunning(helper), 'other emulators can be using it');
   });
 
   it('uses an emulator that runs, by name or serial, and leaves it running', async () => {

@@ -9,8 +9,8 @@ import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
 import * as ChildProcess from 'effect/process/ChildProcess';
-import * as Stream from 'effect/Stream';
 
+import { outputFile } from '../processes.ts';
 import { type CommandFailed, Failure, type NodeServices, output, STOP_TIMEOUT } from '../runtime.ts';
 import { loadAndroid } from './shared.ts';
 import { lockDevice } from './simulator.ts';
@@ -173,33 +173,30 @@ const start = Effect.fnUntraced(function* (name: string, sdk: AndroidSdk) {
     });
   });
 
+  const said = yield* outputFile;
   // In a process group of its own: the terminal's Ctrl+C must not reach it, it is stopped from here.
   const child = yield* ChildProcess.make(
     sdk.emulator,
     // As in the action: no snapshot, so the boot is the same each time and the user's snapshot stays.
     `-no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -report-console tcp:${port} -avd ${name}`.split(' '),
-    { stdin: 'ignore', detached: true, forceKillAfter: STOP_TIMEOUT },
-  );
-  let said = '';
-  yield* child.all.pipe(
-    Stream.decodeText,
-    Stream.runForEach((text) => Effect.sync(() => (said = (said + text).slice(-10_000)))),
-    Effect.forkScoped,
+    { stdin: 'ignore', stdout: said.fd, stderr: said.fd, detached: true, forceKillAfter: STOP_TIMEOUT },
   );
   let serial = '';
-  // Before the scope sends it a signal: asked to, it stops as a device does.
+  // Before the scope sends its group a signal: asked to, it stops as a device does. The group then
+  // has only what other emulators can be using too (netsimd), which is left alone.
   yield* Effect.addFinalizer(() =>
     serial
       ? output(sdk.adb, ['-s', serial, 'emu', 'kill'], { detached: true }).pipe(
           Effect.andThen(output(sdk.adb, ['-s', serial, 'wait-for-disconnect'], { detached: true })),
-          Effect.andThen(child.exitCode),
+          Effect.andThen(child.exitStatus),
+          Effect.andThen(child.unref),
           Effect.timeout(DISCONNECT_TIMEOUT),
           Effect.ignore,
         )
       : Effect.void,
   );
-  const stopped = Effect.flatMap(child.exitStatus, () => {
-    const lines = said.trim().split('\n');
+  const stopped = Effect.flatMap(Effect.andThen(child.exitStatus, said.text), (text) => {
+    const lines = text.split('\n');
     const why = lines.findLast((l) => /ERROR|FATAL|PANIC/.test(l)) ?? lines.at(-1);
     return new Failure({ message: `The emulator ${name} did not start: ${why}` });
   });

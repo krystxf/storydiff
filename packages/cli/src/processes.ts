@@ -23,24 +23,32 @@ const succeeds = (child: ChildProcessHandle) =>
   );
 
 /**
+ * A file for the output of a command that can leave a process running, which then holds that output
+ * open: node does not end before a pipe does.
+ */
+export const outputFile = Effect.gen(function* () {
+  const disk = yield* FileSystem;
+  const file = yield* Effect.acquireRelease(disk.makeTempFile({ prefix: 'storydiff-output-' }), (made) =>
+    Effect.ignore(disk.remove(path.dirname(made), { recursive: true })),
+  );
+  const fd = yield* Effect.acquireRelease(
+    attempt(() => fs.openSync(file, 'w')),
+    (open) => Effect.sync(() => fs.closeSync(open)),
+  );
+  return { fd, text: Effect.map(disk.readFileString(file), (text) => text.trim()) };
+});
+
+/**
  * Run a git command that can take long (a checkout with its hooks, a clone, a fetch): whether it
- * worked, and what it said. What a hook leaves running is not stopped, and not waited for: it holds
- * git's output open, and node does not end before a pipe does. So that is a file.
+ * worked, and what it said. What a hook leaves running is not stopped, and not waited for.
  */
 export const runGit = Effect.fnUntraced(
   function* (args: string[], cwd: string) {
-    const disk = yield* FileSystem;
-    const file = yield* Effect.acquireRelease(disk.makeTempFile({ prefix: 'storydiff-git-' }), (made) =>
-      Effect.ignore(disk.remove(path.dirname(made), { recursive: true })),
-    );
-    const stderr = yield* Effect.acquireRelease(
-      attempt(() => fs.openSync(file, 'w')),
-      (fd) => Effect.sync(() => fs.closeSync(fd)),
-    );
-    const child = yield* ChildProcess.make('git', args, { cwd, stdin: 'ignore', stdout: 'ignore', stderr });
+    const said = yield* outputFile;
+    const child = yield* ChildProcess.make('git', args, { cwd, stdin: 'ignore', stdout: 'ignore', stderr: said.fd });
     yield* Effect.asVoid(child.unref); // or its whole group would be stopped with it
     const didSucceed = yield* succeeds(child);
-    return { ok: didSucceed, said: (yield* disk.readFileString(file)).trim() };
+    return { ok: didSucceed, said: yield* said.text };
   },
   Effect.scoped,
   Effect.catch(({ message }) => Effect.succeed({ ok: false, said: message })),
