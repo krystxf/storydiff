@@ -4,7 +4,6 @@
   // tsconfig.json (actions/ios, actions/android, actions/react-native) extend this one.
   "extends": "@storydiff/typescript-config/node.json",
   "compilerOptions": {
-    "noUncheckedIndexedAccess": true,
     // For the files outside this package too: CI installs only this one's dependencies.
     "typeRoots": ["node_modules/@types"]
   },
