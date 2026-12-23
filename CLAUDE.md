@@ -76,6 +76,8 @@ This repository differs from that guide, and has traps of its own:
 - An error that a caller can handle is a tagged error in the type. What throws (`JSON.parse`,
   `node:fs`) goes into `attempt()` of `runtime.ts`, or `Effect.try`: outside of them no `catch` sees
   the error. Files go through `FileSystem`, where it can do the same.
+- `exists()` of `FileSystem` fails, where `existsSync` says no, when a part of the path is a file or
+  cannot be read. For a path that comes from a folder of someone else, add an `orElseSucceed`.
 - `Effect.acquireRelease` cannot be interrupted while it acquires. A wait in there (for a lock, a
   device, a page) needs `{ interruptible: true }`, or Ctrl+C and time limits do nothing.
 - A child process gets a `forceKillAfter`. Without one, a command that ignores the signal is waited
