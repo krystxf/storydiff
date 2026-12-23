@@ -53,7 +53,7 @@ import { layerWebSocketConstructorGlobal } from 'effect/socket/Socket';
 import { freePort } from '../../../packages/cli/src/free-port.ts';
 import { nativeA11yRun } from '../../../packages/cli/src/native-a11y/story.ts';
 import { storyFiles } from '../../../packages/cli/src/story-file.ts';
-import { lastLines, parseThemes, THEMES } from '../../../packages/native-core/scripts/capture-common.ts';
+import { lastLines, parseThemes } from '../../../packages/native-core/scripts/capture-common.ts';
 import { messageOf } from '../../../packages/native-core/scripts/errors.ts';
 import {
   isPlatform,
@@ -76,7 +76,7 @@ import {
   STUCK_SCREEN_FILE,
 } from '../../../packages/native-core/scripts/same-screen.ts';
 import { selectStory, storyIndex } from './channel.ts';
-import { androidDriver, iosDriver } from './driver.ts';
+import { androidDriver, iosDriver, setUpDevice } from './driver.ts';
 import { portInUse, startMetro } from './metro.ts';
 
 /** Reopen the app when no story rendered this long after the start command opened it. */
@@ -133,26 +133,7 @@ const capturePass = Effect.fnUntraced(function* (pass: Pass) {
     metroPort,
     opensApp: Boolean(appUrl),
   });
-
-  // What is set up here is undone in the opposite order: Metro stops, then the app, and the
-  // appearance is put back last. A second Ctrl+C reaches the command that does it, and a device can
-  // stop answering: so it gets another try and a time limit.
-  yield* Effect.acquireRelease(
-    Effect.orElseSucceed(device.getAppearance, () => ''),
-    (appearance) =>
-      THEMES.has(appearance)
-        ? Effect.ignore(device.setAppearance(appearance).pipe(Effect.retry({ times: 1 }), Effect.timeout('10 seconds')))
-        : Effect.void,
-    { interruptible: true },
-  );
-  yield* Effect.addFinalizer(() => Effect.timeoutOption(device.stopApp, '10 seconds'));
-  yield* device.prepare;
-  yield* device.resetApp;
-  // The app takes some styling from the appearance it launches in (iOS and Android paint the
-  // system-bar areas in it), so always launch in the first theme: every pass, and every reopen
-  // below, then starts from the same state.
-  yield* device.setAppearance(themes[0]);
-
+  yield* setUpDevice(device, themes[0]);
   const { logFile, waitFor } = yield* startMetro({ startCommand, appDir, outDir, metroPort, wsPort, readyTimeoutMs });
 
   const server = `http://127.0.0.1:${wsPort}`;
