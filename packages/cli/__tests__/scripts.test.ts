@@ -11,16 +11,29 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
-import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
 import vm from 'node:vm';
 
+import * as Effect from 'effect/Effect';
 import { PNG } from 'pngjs';
 import sharp from 'sharp';
 
 import { pad, safe, serveStatic, themesProblem, type ManifestEntry, type Snapshot, type Report, type ReportItem } from '../src/lib.ts';
-import { BASE, PAGE_WIDTH, PR_ENV, SCALE, captureAndDiff, ok, readJson, readPng, script, tempDir, type Result } from './helpers.ts';
+import {
+  BASE,
+  PAGE_WIDTH,
+  PR_ENV,
+  SCALE,
+  captureAndDiff,
+  ok,
+  readJson,
+  readPng,
+  runEffect,
+  script,
+  tempDir,
+  type Result,
+} from './helpers.ts';
 
 const tmp = tempDir('storydiff-scripts-');
 
@@ -208,9 +221,7 @@ describe('static server', () => {
     fs.writeFileSync(path.join(dir, 'storybook-static-old', 'secret.txt'), 'old secret');
     fs.writeFileSync(path.join(dir, 'outside', 'secret.txt'), 'outside secret');
     fs.symlinkSync(path.join(dir, 'outside'), path.join(build, 'link'), 'junction');
-    const server = await serveStatic(build);
-    try {
-      const { port } = server.address() as AddressInfo;
+    const requests = async (port: number): Promise<void> => {
       assert.deepEqual(await get(port, '/'), { status: 200, body: 'index' });
       assert.deepEqual(await get(port, '/sub/ok.txt'), { status: 200, body: 'ok' });
       assert.equal((await get(port, '/sub/../sub/ok.txt')).status, 200);
@@ -225,9 +236,8 @@ describe('static server', () => {
         assert.doesNotMatch(r.body, /secret/, route);
       }
       assert.equal((await get(port, '/missing.txt')).status, 404);
-    } finally {
-      server.close();
-    }
+    };
+    await runEffect(Effect.flatMap(serveStatic(build), (port) => Effect.promise(() => requests(port))));
   });
 
   it('closes the file of a request that a page stops, and goes on after a file it cannot read', { timeout: 10_000 }, async (t) => {
@@ -238,16 +248,16 @@ describe('static server', () => {
     fs.writeFileSync(path.join(build, 'ok.txt'), 'ok');
     fs.chmodSync(path.join(build, 'locked.txt'), 0);
     const open = t.mock.method(fs, 'createReadStream');
-    const server = await serveStatic(build);
-    t.after(() => server.close());
-    const { port } = server.address() as AddressInfo;
-    await new Promise<void>((resolve) => {
-      http.get({ host: '127.0.0.1', port, path: '/large.bin' }, (res) => res.destroy()).once('close', resolve);
-    });
-    const file = open.mock.calls[0].result!;
-    if (!file.closed) await new Promise<void>((resolve) => void file.once('close', resolve));
-    assert.equal((await get(port, '/locked.txt')).status, 500);
-    assert.deepEqual(await get(port, '/ok.txt'), { status: 200, body: 'ok' });
+    const requests = async (port: number): Promise<void> => {
+      await new Promise<void>((resolve) => {
+        http.get({ host: '127.0.0.1', port, path: '/large.bin' }, (res) => res.destroy()).once('close', resolve);
+      });
+      const file = open.mock.calls[0].result!;
+      if (!file.closed) await new Promise<void>((resolve) => void file.once('close', resolve));
+      assert.equal((await get(port, '/locked.txt')).status, 500);
+      assert.deepEqual(await get(port, '/ok.txt'), { status: 200, body: 'ok' });
+    };
+    await runEffect(Effect.flatMap(serveStatic(build), (port) => Effect.promise(() => requests(port))));
   });
 });
 
