@@ -891,6 +891,17 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
     assertPutBack(dev, [SERIAL]);
   });
 
+  it('keeps the crash log of Expo Go when the capture fails, and of no other app', async () => {
+    const dev = await androidProject({ running: true });
+    const line = (pid: number, text: string): string => `12-23 22:42:05.088  ${pid}  ${pid} E AndroidRuntime: ${text}\n`;
+    const ours = line(41, 'FATAL EXCEPTION: main') + line(41, 'Process: host.exp.exponent, PID: 41');
+    fs.writeFileSync(path.join(dev.state, 'crashes'), line(7, 'Process: com.bank.app, PID: 7') + ours);
+    const r = await storydiff(dev, ['--device', AVD, '--start-command', 'exit 1']);
+    assert.equal(r.status, 1, log(r));
+    const [saved] = fs.globSync('.storydiff/**/crash-logcat.txt', { cwd: dev.app });
+    assert.equal(`${fs.readFileSync(path.join(dev.app, saved ?? ''), 'utf8')}\n`, ours);
+  });
+
   it('does not compare or keep screenshots that lost the pinned status bar', async () => {
     const dev = await androidProject({ losesStatusBar: true });
     const r = await storydiff(dev, ['--device', AVD]);

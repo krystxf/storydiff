@@ -175,8 +175,11 @@ export const androidDriver = Effect.fnUntraced(function* ({ deviceId: serial, ws
     screenshot: outputBytes(adbPath, ['-s', serial, 'exec-out', 'screencap -p 2>/dev/null']),
     // The crash buffer holds the crashes of all apps since boot, with the id of the process in each line.
     saveCrashLogs: Effect.fnUntraced(function* (dir) {
-      const crashes = yield* adb('logcat', '-d', '-b', 'crash');
-      if (!crashes.trim()) return [];
+      const lines = (yield* adb('logcat', '-d', '-b', 'crash')).split('\n');
+      const processOf = (line: string) => line.split(/\s+/)[2];
+      const ours = new Set(lines.filter((line) => line.includes('host.exp.exponent')).map(processOf));
+      const crashes = lines.filter((line) => ours.has(processOf(line))).join('\n');
+      if (!crashes) return [];
       const to = path.join(dir, 'crash-logcat.txt');
       yield* fs.writeFileString(to, crashes);
       return [to];

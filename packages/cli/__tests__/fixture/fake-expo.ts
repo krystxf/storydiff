@@ -19,7 +19,8 @@
 // and ExpoGo.app/Info.plist (the Expo Go that is installed). For Android it writes avds (the names of
 // the virtual devices), settings.json (the emulator's global settings), expo-go (the version that is
 // installed), running/<serial> (the name of a virtual device that runs already, or the model of a
-// phone that is connected), and api (the API level of an old Android). The file adb records every
+// phone that is connected), unusable (lines of `adb devices` for devices it cannot use), crashes (the
+// crash log of the device), and api (the API level of an old Android). The file adb records every
 // adb command, and manifests what Expo Go got from the URL it was opened with.
 //
 // An iOS or an Android app has one story, whose screenshot is the file shot.png in the app's folder; its
@@ -163,6 +164,7 @@ function adb(args: string[]): void {
     process.kill(Number(read('emulator-pid')));
   }
   if (command === 'uninstall') fs.rmSync(file('expo-go'));
+  if (command === 'logcat') process.stdout.write(read('crashes'));
   if (command === 'install') fs.writeFileSync(file('expo-go'), fs.readFileSync(rest.at(-1) ?? ''));
   if (command === 'exec-out') process.stdout.write(fs.readFileSync(path.join(state, 'frames', `${screen()}.png`)));
 }
