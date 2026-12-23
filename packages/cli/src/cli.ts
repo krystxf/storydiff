@@ -846,7 +846,6 @@ ownFolder(() => {
   if (headDir !== lastHead) replaceFolder(headDir, lastHead);
   replaceFolder(madeDir, outDir);
 });
-if (!isReportWritten) fail(`Writing the HTML report failed; the results are in ${reportJson}.`);
 stopHandling(); // nothing is left to undo, and --review has handlers of its own
 
 const reportData = JSON.parse(fs.readFileSync(reportJson, 'utf8')) as Report;
