@@ -490,7 +490,7 @@ const LATE_TIMEOUT = 10_000; // after that, for the fonts, and for the files of 
 const POLLING_AFTER = 5_000; // into that wait: from when on requests that only repeat do not count
 const POLLS = 3; // a request that was answered this often is a poll
 const EXTRA_TIMEOUT = 60_000; // the snapshot, and the accessibility check: a page that hangs there keeps its screenshot
-const STORY_TIMEOUT = 300_000; // all of it: more than its parts can take together, for a page that stops answering in between
+const STORY_TIMEOUT = 360_000; // all of it: more than its parts can take together, for a page that stops answering in between
 
 /** Fails, as `what` it waited for, when the effect takes longer. */
 const within = (duration: number, what: string) =>
