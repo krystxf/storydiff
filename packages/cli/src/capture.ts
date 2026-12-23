@@ -79,9 +79,10 @@ function storyFailure(): string | null {
   const shows = (screen: string): boolean => document.body.classList.contains(`sb-show-${screen}`);
   if (shows('nopreview')) return 'Storybook has no preview for the story';
   if (!shows('errordisplay')) return null;
-  // #error-stack is not hidden as a whole: it has the lines after the first of a longer message.
+  // #error-stack is not hidden as a whole: it has the lines after the first of a longer message. The
+  // browser puts exactly four spaces before each line of a stack.
   for (const el of document.querySelectorAll('#error-message, #error-stack'))
-    el.innerHTML = el.innerHTML.replace(/\n\s+at .*/g, '').replaceAll(location.origin, '');
+    el.innerHTML = el.innerHTML.replace(/\n {4}at .*/g, '').replaceAll(location.origin, '');
   const message = document.getElementById('error-message')?.textContent?.trim();
   return `The story threw an error: ${message || '(no message)'}`;
 }
