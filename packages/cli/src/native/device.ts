@@ -101,8 +101,8 @@ export const prepareDevice = Effect.fnUntraced(function* (device: ChosenDevice, 
     const isPhone = device.phone !== undefined;
     const emulator = yield* prepareEmulator(device.name, device.phone, log);
     const { adb } = yield* findSdk();
-    if (expoDir !== null) yield* ensureExpoGoOnAndroid({ adb, serial: emulator.udid, isPhone, appDir: expoDir, log });
-    const ready: ReadyDevice = { platform: 'android', name: device.name, isPhone, ...emulator };
+    const expoGo = expoDir === null ? '' : yield* ensureExpoGoOnAndroid({ adb, serial: emulator.udid, isPhone, appDir: expoDir, log });
+    const ready: ReadyDevice = { platform: 'android', name: device.name, isPhone, ...emulator, screen: `${emulator.screen}\n${expoGo}` };
     return ready;
   }
   const { name, udid, os } = device;

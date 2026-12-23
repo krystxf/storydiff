@@ -108,7 +108,7 @@ export type ReadyEmulator = {
   os: string;
   /** Screenshot pixels per dp. */
   scale: number;
-  /** What else decides its pixels: the system image, the size and density of the screen, what renders it, the size of text, and the navigation bar. */
+  /** What else decides its pixels: the system image, the size and density of the screen, what renders it, and what the user chose: text, language, clock, navigation bar. */
   screen: string;
   /** Pin the screen: before each capture, as Android may have restarted the status bar since. */
   pin: Effect.Effect<void, Failure | CommandFailed, NodeServices>;
@@ -157,7 +157,9 @@ export const prepareEmulator = Effect.fnUntraced(function* (name: string, phone:
   );
   const density = yield* shell('wm density');
   const renderer = /^GLES: .*$/m.exec(yield* shell('dumpsys SurfaceFlinger'))?.[0] ?? '';
-  const chosen = yield* shell('settings get system font_scale; settings get secure navigation_mode');
+  const chosen = yield* shell(
+    'for key in font_scale system_locales time_12_24; do settings get system $key; done; for key in navigation_mode font_weight_adjustment; do settings get secure $key; done',
+  );
   const ready: ReadyEmulator = {
     udid: serial,
     os: `Android ${version}`,

@@ -988,6 +988,14 @@ describe('storydiff on a fake Android phone', { concurrency: true, skip: process
     assertPutBack(dev, [PHONE, SERIAL]);
   });
 
+  it('takes the base again when its Expo Go was updated', async () => {
+    const dev = await androidProject({ phone: true });
+    assert.equal((await storydiff(dev, ['--device', PHONE])).status, 0);
+    assert.match((await storydiff(dev, ['--device', PHONE])).stdout, /Reusing the cached/);
+    fs.writeFileSync(path.join(dev.state, 'expo-go'), '58.0.12');
+    assert.doesNotMatch((await storydiff(dev, ['--device', PHONE])).stdout, /Reusing the cached/);
+  });
+
   it('is refused when it has not allowed USB debugging, or has no power', async () => {
     const dev = await androidProject();
     fs.writeFileSync(path.join(dev.state, 'unusable'), `${PHONE}\tunauthorized\n`);
