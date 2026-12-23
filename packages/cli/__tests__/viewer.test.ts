@@ -398,6 +398,15 @@ describe('HTML report viewer', () => {
         '1',
         '2',
       ]);
+      const outside = await page.locator('[cmdk-item] .hint').evaluateAll((hints) =>
+        hints
+          .filter((el) => {
+            const [own, item] = [el, el.closest('[cmdk-item]')!].map((x) => x.getBoundingClientRect());
+            return own.left < item.left || own.right > item.right || own.top < item.top || own.bottom > item.bottom;
+          })
+          .map((el) => el.textContent),
+      );
+      assert.deepEqual(outside, [], 'each hint is in the row of its command');
       await page.keyboard.press('Escape');
       await run('removed');
       assert.equal(await checked('#tally button[data-status="removed"]'), 'true');
@@ -682,6 +691,40 @@ describe('HTML report viewer', () => {
       assert.equal(await inner.locator('#storybook-root').count(), 1, 'still the story');
       assert.deepEqual(requests, []);
       await page.unroute('https://example.com/**');
+    });
+
+    it("keeps its keys, and a story's links shut, where a frame without scripts runs no listeners (Safari)", async () => {
+      const safari = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      // The suite runs in Chromium: a listener added to a frame's document does nothing, as in WebKit.
+      await safari.addInitScript(() => {
+        const original = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentDocument')!;
+        Object.defineProperty(HTMLIFrameElement.prototype, 'contentDocument', {
+          get(this: HTMLIFrameElement) {
+            const doc = original.get!.call(this) as Document | null;
+            if (doc) Object.defineProperty(doc, 'addEventListener', { value: () => {}, configurable: true });
+            return doc;
+          },
+        });
+      });
+      const linked = variant('linked', (data) =>
+        data.items.forEach((item) =>
+          Object.values(item.snapshots ?? {}).forEach((snapshot) => {
+            const link = '<a href="https://example.com/pricing" style="position:absolute;z-index:9;inset:0">Pricing</a>';
+            snapshot.html = snapshot.html.replace('id="storybook-root">', `id="storybook-root">${link}`);
+          }),
+        ),
+      );
+      await safari.goto(`file://${linked}#card--default__light`);
+      const frame = safari.locator('#stage iframe.layer-after');
+      await safari.frameLocator('#stage iframe.layer-after').locator('a').waitFor();
+      await safari.waitForTimeout(300);
+      const box = (await frame.boundingBox())!;
+      await safari.mouse.click(box.x + 10, box.y + 10);
+      await safari.waitForTimeout(300);
+      assert.equal(await safari.frameLocator('#stage iframe.layer-after').locator('#storybook-root').count(), 1, 'still the story');
+      await safari.keyboard.press('4');
+      assert.equal(await safari.locator('#modes [data-mode="overlay"]').getAttribute('aria-checked'), 'true');
+      await safari.close();
     });
 
     it('shows every unchanged story, rendered, without screenshots or a Viewed button', async () => {
@@ -1755,7 +1798,7 @@ describe('HTML report viewer', () => {
         variant('review', (data) => (data.meta.review = { api: '/api', token: 'token' })),
         'utf8',
       );
-      const state = { approved: [], rejected: {}, changedSince: [], total: 5, remaining: 5, ended: null };
+      const state = { revision: 0, approved: [], rejected: {}, changedSince: [], total: 5, remaining: 5, ended: null };
       let followed = 0;
       let stateError = '';
       const sockets = new Set<Socket>();
@@ -1803,6 +1846,35 @@ describe('HTML report viewer', () => {
         server.close();
         sockets.forEach((socket) => socket.destroy());
       }
+    });
+
+    it('names the stories that could not be captured, and why, above the list and the open story', async () => {
+      const reason = `page.screenshot: Timeout 30000ms exceeded. ${'/a/very/long/path'.repeat(12)}`;
+      const failure = { id: 'gauge--live', title: 'UI/Gauge', name: 'Live <i>', side: 'head' as const, error: reason };
+      const failures = ['dark', 'light'].map((theme) => ({ ...failure, key: `gauge--live__${theme}`, theme }));
+      const tab = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`file://${variant('failures', (data) => (data.errors = failures))}`);
+      const banner = tab.locator('#capture-notice');
+      assert.match(await banner.innerText(), /^1 story could not be captured, so it was not compared\./);
+      const list = tab.locator('#not-captured');
+      assert.match(await list.locator('summary').innerText(), /^2 not captured, so not compared$/);
+      assert.equal(await list.locator('li').count(), 2);
+      const entry = await list.locator('li').first().innerText();
+      assert.ok(entry.includes('UI/Gauge › Live <i> (dark)') && entry.includes(reason), entry);
+      const [box, item] = [(await tab.locator('#list').boundingBox())!, (await list.locator('li').first().boundingBox())!];
+      assert.ok(item.x + item.width <= box.x + box.width + 1, 'the reason wraps');
+      // The button brings the section back from a hidden list.
+      await tab.keyboard.press('f');
+      assert.equal(await list.isVisible(), false);
+      await banner.getByRole('button').click();
+      assert.equal(await list.isVisible(), true);
+      // Nothing else to show: the stage does not say that all is the same.
+      await tab.goto(`file://${variant('failures-only', (data) => Object.assign(data, { errors: failures, items: [] }))}`);
+      assert.match(await tab.locator('#stage').innerText(), /^Not everything was compared\n/);
+      assert.equal(await tab.locator('#not-captured li').count(), 2);
+      await tab.close();
+
+      assert.equal(await page.locator('#capture-notice, #not-captured').count(), 0, 'nothing of it in a report without errors');
     });
 
     it('shows the report while the wordmark font is still on its way', async () => {

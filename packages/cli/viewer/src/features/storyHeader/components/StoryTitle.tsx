@@ -8,7 +8,10 @@ import { getCurrent, getModel, revealFolder } from '../../../stores/viewer.ts';
 /** The story's title. Each folder of it is a crumb: it scrolls the list to the first story inside it. */
 export const StoryTitle = () => {
   const item = useViewer(getCurrent);
-  if (!item) return <h2 id="story-title">{getModel().browsable.length ? 'No story selected' : 'No visual changes'}</h2>;
+  if (!item) {
+    const { browsable, failedCount } = getModel();
+    return <h2 id="story-title">{browsable.length ? 'No story selected' : failedCount ? 'Nothing to compare' : 'No visual changes'}</h2>;
+  }
   const parts = getFolders(item.title);
   return (
     <h2 id="story-title">

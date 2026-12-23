@@ -9,6 +9,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 
 import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
@@ -137,7 +138,8 @@ for (const k of keys) {
       name: m.name,
       theme: m.theme,
       side: fb && fh ? 'both' : fb ? 'base' : 'head',
-      error: m.error || 'not captured',
+      // Playwright colours parts of its messages for a terminal.
+      error: stripVTControlCharacters(m.error || 'not captured'),
     });
     continue;
   }

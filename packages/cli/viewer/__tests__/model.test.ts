@@ -114,6 +114,14 @@ describe('the model', () => {
     assert.ok(model.browsable.some((i) => i.key === 'ui-icon__dark'));
   });
 
+  it('counts the stories that could not be captured, not the captures', () => {
+    const failed = (id: string, theme: string) =>
+      ({ key: `${id}__${theme}`, id, title: 'UI/Card', name: id, theme, side: 'head', error: 'Timeout' }) as const;
+    const errors = [failed('a', 'dark'), failed('a', 'light'), failed('b', 'dark')];
+    assert.equal(createModel({ ...DATA, errors }).failedCount, 2);
+    assert.equal(createModel(DATA).failedCount, 0);
+  });
+
   it("groups a story's themes, and finds the one to show", () => {
     const model = createModel(DATA);
     const ghost = model.byKey.get('ui-ghost__dark')!;

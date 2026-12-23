@@ -540,6 +540,14 @@ setInterval(() => {}, 1000);`,
     });
   }
 
+  it("keeps Metro's log of a review whose capture failed: the error names it", async () => {
+    const r = await storydiff(await project(), ['--review', '--start-command', 'echo no such bundle; exit 3']);
+    assert.equal(r.status, 1, log(r));
+    const file = /Metro's output is in (.*metro\.log)/.exec(r.stderr)?.[1];
+    assert.ok(file, log(r));
+    assert.match(fs.readFileSync(file, 'utf8'), /no such bundle/);
+  });
+
   it('exits 143 on SIGTERM during a capture too', async () => {
     const dev = await project();
     const r = await storydiff(dev, [], {}, (child) => {

@@ -166,10 +166,10 @@ describe('storydiff CLI', () => {
           write(file, text.slice(0, 20));
           throw new Error('ENOSPC: no space left on device, write');
         };`)}`;
-    const out = path.join(app, '.storydiff', 'out');
-    fs.rmSync(out, { recursive: true, force: true });
     const r = script('cli.ts', ['--review', '--build-command', 'node build.ts', '--no-open'], app, { NODE_OPTIONS: fullDisk });
     assert.equal(r.status, 1, r.stderr);
+    const reviews = path.join(app, '.storydiff', 'reviews');
+    const out = path.join(reviews, fs.readdirSync(reviews)[0]);
     assert.match(r.stderr, /ENOSPC[^]*Writing the HTML report failed; the results are in /);
     assert.deepEqual(readJson<Report>(path.join(out, 'report.json')).totals, { changed: 5, added: 2, removed: 2, unchanged: 5 });
     assert.deepEqual(
@@ -257,6 +257,12 @@ describe('storydiff CLI', () => {
 
   it('prints help', () => {
     assert.match(ok(cli('--help')).stdout, /Usage: storydiff \[branch\] \[options\]/);
+  });
+
+  it('says in --help when a review exits with what', () => {
+    const help = ok(cli('--help')).stdout.replace(/\s+/g, ' ');
+    assert.match(help, /exit 1 when any is rejected \(the reasons are printed\), not reviewed or could not be captured/);
+    assert.match(help, /before the review is open exits with its own code \(Ctrl\+C 130, SIGTERM 143, SIGHUP 129\)/);
   });
 
   describe('hono, which only a review needs', () => {
@@ -382,7 +388,7 @@ describe('a story that cannot be captured', () => {
     assert.ok(r.stderr.includes('0 changed · 0 added · 0 removed · 10 unchanged · 2 not captured'), r.stderr);
     assert.match(r.stderr, /could not be captured \(see above\): they are not compared, and are listed again below the totals\.\n/);
     // The escape sequence in the story's name (it would clear the screen) does not reach the terminal.
-    assert.match(r.stderr, /✗ UI\/Card › Default \[2J \[light\], in your working tree: .*Content Security Policy/);
+    assert.match(r.stderr, /✗ UI\/Card › Default \[light\], in your working tree: .*Content Security Policy/);
     const json: { totals: unknown; errors: { key: string; side: string; error: string }[] } = JSON.parse(r.stdout);
     assert.deepEqual(json.totals, { changed: 0, added: 0, removed: 0, unchanged: 10 });
     assert.deepEqual(

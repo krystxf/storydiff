@@ -5,13 +5,18 @@
 import { cn, TooltipProvider } from '@storydiff/ui/react';
 import { useEffect, type MouseEvent } from 'react';
 
+import { Hint } from '../components/Hint.tsx';
 import { A11yPanel } from '../features/a11y/components/A11yPanel.tsx';
+import { CaptureNotice } from '../features/captureErrors/components/CaptureNotice.tsx';
 import { CommandMenu } from '../features/commandMenu/components/CommandMenu.tsx';
 import { startReview } from '../features/review/api/reviewClient.ts';
+import { ApproveAllDialog } from '../features/review/components/ApproveAllDialog.tsx';
 import { RejectDialog } from '../features/review/components/RejectDialog.tsx';
 import { ReviewEnd } from '../features/review/components/ReviewEnd.tsx';
+import { SaveFailure } from '../features/review/components/SaveFailure.tsx';
 import { SubmitDialog } from '../features/review/components/SubmitDialog.tsx';
 import { ShortcutsSheet } from '../features/shortcuts/components/ShortcutsSheet.tsx';
+import { KeyboardNotice } from '../features/stage/components/KeyboardNotice.tsx';
 import { Stage } from '../features/stage/components/Stage.tsx';
 import { StageFoot, selectHasFoot } from '../features/stage/components/StageFoot.tsx';
 import { StoryHeader } from '../features/storyHeader/components/StoryHeader.tsx';
@@ -39,9 +44,9 @@ const selectApp = (state: ViewerState) => ({
   isEnded: !!state.review?.ended,
 });
 
-// NOTE: a click anywhere in the story closes the drawer (on a phone), but the button that opens it.
+// NOTE: a click anywhere in the story closes the drawer (on a phone), but the buttons that open it.
 const handleDetailClick = (event: MouseEvent<HTMLElement>): void => {
-  if (event.target instanceof Element && !event.target.closest('#show-list')) setListOpen(false);
+  if (event.target instanceof Element && !event.target.closest('#show-list, #show-capture-errors')) setListOpen(false);
 };
 
 export const App = () => {
@@ -82,9 +87,14 @@ export const App = () => {
           id="detail"
           onClick={handleDetailClick}
         >
+          <div className="notices">
+            <SaveFailure />
+            <CaptureNotice />
+          </div>
           <StoryHeader />
           <Toolbar />
           <Stage />
+          <KeyboardNotice />
           <A11yPanel />
           <StageFoot />
         </main>
@@ -92,7 +102,9 @@ export const App = () => {
       <CommandMenu />
       <RejectDialog />
       <SubmitDialog />
+      <ApproveAllDialog />
       <ShortcutsSheet />
+      <Hint />
     </TooltipProvider>
   );
 };

@@ -49,8 +49,9 @@ describe('storydiff --review', () => {
           approved: string[];
           rejected: { id: string; title: string; name: string; themes: string[]; reason: string }[];
           notReviewed: string[];
+          notCaptured: string[];
         };
-        storyCounts: { total: number; approved: number; rejected: number; notReviewed: number };
+        storyCounts: { total: number; approved: number; rejected: number; notReviewed: number; notCaptured: number };
       };
     };
     const plain = ok(sync('--json'));
@@ -78,8 +79,8 @@ describe('storydiff --review', () => {
       approved: [],
       rejected: [],
       notReviewed: [],
-      stories: { approved: [], rejected: [], notReviewed: [] },
-      storyCounts: { total: 0, approved: 0, rejected: 0, notReviewed: 0 },
+      stories: { approved: [], rejected: [], notReviewed: [], notCaptured: [] },
+      storyCounts: { total: 0, approved: 0, rejected: 0, notReviewed: 0, notCaptured: 0 },
     });
     assert.equal(JSON.parse(ok(sync('--json', '--no-a11y')).stdout).a11y, undefined);
 
@@ -91,6 +92,7 @@ describe('storydiff --review', () => {
     await page.keyboard.press('Control+Enter');
     await progress('1 of 5 decided: 0 approved, 1 rejected');
     await page.locator('#approve-all').click();
+    await page.locator('#approve-all-yes').click();
     await progress('5 of 5 decided: 4 approved, 1 rejected');
     await page.locator('#submit-review').click();
     assert.equal(await cli.exited, 1);
@@ -110,7 +112,7 @@ describe('storydiff --review', () => {
     ]);
     assert.deepEqual([...r.review.stories.approved].sort(), ['card--default', 'legacy--old', 'switch--on', 'tooltip--new']);
     assert.deepEqual(r.review.stories.notReviewed, []);
-    assert.deepEqual(r.review.storyCounts, { total: 5, approved: 4, rejected: 1, notReviewed: 0 });
+    assert.deepEqual(r.review.storyCounts, { total: 5, approved: 4, rejected: 1, notReviewed: 0, notCaptured: 0 });
     assert.match(cli.err(), /review submitted: 5 of 5 stories decided \(4 approved, 1 rejected\)/);
     assert.match(cli.err(), /Rejected:\n {2}✗ UI\/Button › Primary \(dark, light\)\n {6}Wrong color\.\n/);
     assert.match(cli.err(), /Fix the rejected changes and run again\./);
@@ -300,8 +302,9 @@ describe('storydiff --review', () => {
     await page.keyboard.press('Control+Enter');
     await progress('1 of 5 decided: 0 approved, 1 rejected');
     await page.locator('#approve-all').click();
+    await page.locator('#approve-all-yes').click();
     await progress('5 of 5 decided: 4 approved, 1 rejected');
-    await page.keyboard.press('v'); // the open story was approved: take it back
+    await page.locator('#withdraw-approval').click(); // the open story was approved: take it back
     await progress('4 of 5 decided: 3 approved, 1 rejected');
     await page.locator('#submit-review').click();
     assert.equal(await text('#submit-text'), '1 story is not reviewed yet. It will be reported as not reviewed.');
@@ -342,7 +345,7 @@ describe('storydiff --review', () => {
     assert.equal(r.review.notReviewed.length, 7, 'per capture');
     assert.deepEqual(r.review.stories.approved, ['button--primary']);
     assert.deepEqual([...r.review.stories.notReviewed].sort(), ['card--default', 'legacy--old', 'switch--on', 'tooltip--new']);
-    assert.deepEqual(r.review.storyCounts, { total: 5, approved: 1, rejected: 0, notReviewed: 4 });
+    assert.deepEqual(r.review.storyCounts, { total: 5, approved: 1, rejected: 0, notReviewed: 4, notCaptured: 0 });
     ok(sync('--clear-approvals'));
   });
 
@@ -353,16 +356,22 @@ describe('storydiff --review', () => {
     const html = await (await fetch(url)).text();
     const token = html.match(/"review":\{"api":"\/api","token":"([0-9a-f]+)"\}/)![1];
     // Served from memory only: the report on disk is a plain one, with no token in it.
-    const disk = fs.readFileSync(path.join(app, '.storydiff', 'out', 'storydiff-report.html'), 'utf8');
+    const disk = fs.readFileSync(path.join(cli.outDir, 'storydiff-report.html'), 'utf8');
     assert.equal(disk.includes(token), false, 'no token on disk');
     assert.equal(disk.includes('"review":'), false, 'not a review page');
+    // The servers of the live stories stop with the review: opened later, the file must not ask them.
+    assert.match(html, /"live":\{"head":"http:/);
+    assert.equal(disk.includes('"live":'), false, 'no address of a server that will be gone');
+    assert.doesNotMatch(disk, /http:\/\/127\.0\.0\.1/);
     assert.ok(disk.includes('id="report-data"'), 'still the report');
-    const look = (
-      JSON.parse(html.match(/<script type="application\/json" id="report-data">(.*?)<\/script>/s)![1]) as { items: { look?: string }[] }
-    ).items
-      .map((i) => i.look)
-      .find((l) => !!l);
-    const decide = { look, decision: 'approved' };
+    const changed = (
+      JSON.parse(html.match(/<script type="application\/json" id="report-data">(.*?)<\/script>/s)![1]) as {
+        items: { title: string; name: string; look?: string }[];
+      }
+    ).items.filter((i) => i.look);
+    const looks = changed.filter((i) => i.title === changed[0].title && i.name === changed[0].name).map((i) => i.look);
+    assert.equal(looks.length, 2, 'the first story to review, in both themes');
+    const decide = { looks, decision: 'approved' };
     assert.equal((await post(url, '/api/approve-all', {})).status, 403);
     assert.equal((await post(url, '/api/submit', {})).status, 403);
     assert.equal((await post(url, '/api/submit', { 'x-storydiff-token': token, host: 'evil.example' })).status, 403);
@@ -371,14 +380,14 @@ describe('storydiff --review', () => {
     assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token, host: 'evil.example' }, decide)).status, 403);
     assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token, origin: 'http://evil.example' }, decide)).status, 403);
     assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token }, { look: 'nope', decision: 'approved' })).status, 400);
-    assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token }, { look, decision: 'maybe' })).status, 400);
+    assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token }, { looks, decision: 'maybe' })).status, 400);
     assert.equal(
-      (await post(url, '/api/decide', { 'x-storydiff-token': token }, { looks: [look, 'nope'], decision: 'approved' })).status,
+      (await post(url, '/api/decide', { 'x-storydiff-token': token }, { looks: [...looks, 'nope'], decision: 'approved' })).status,
       400,
       'all or nothing',
     );
     assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token }, { looks: [], decision: 'approved' })).status, 400);
-    assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token }, { looks: look, decision: 'approved' })).status, 400);
+    assert.equal((await post(url, '/api/decide', { 'x-storydiff-token': token }, { looks: looks[0], decision: 'approved' })).status, 400);
     assert.equal((await post(url, '/api/reject', { 'x-storydiff-token': token })).status, 404);
     const foreign = await new Promise<number>((resolve, reject) => {
       http
@@ -398,12 +407,11 @@ describe('storydiff --review', () => {
     assert.equal(cli.running(), true);
 
     // With the token a decision goes through, and a reason is capped at 2000 characters.
-    const good = await post(url, '/api/decide', { 'x-storydiff-token': token }, { look, decision: 'rejected', reason: 'x'.repeat(5000) });
+    const good = await post(url, '/api/decide', { 'x-storydiff-token': token }, { looks, decision: 'rejected', reason: 'x'.repeat(5000) });
     assert.equal(good.status, 200);
     assert.equal(Object.values((JSON.parse(good.body) as { rejected: Record<string, string> }).rejected)[0].length, 2000);
     cli.child.kill('SIGTERM');
     assert.equal(await cli.exited, 1);
-    // One theme of a story rejected (only the API can do that): the story counts as rejected.
     assert.match(cli.err(), /Review not finished: 1 of 5 stories decided \(0 approved, 1 rejected, 4 not reviewed\)/);
     assert.match(cli.err(), /Rejected:\n {2}✗ .* \([\w, ]+\)\n {6}x{100}/, 'lists the rejections made so far');
     assert.match(cli.err(), /Not reviewed:\n {2}\? /);
@@ -415,6 +423,15 @@ describe('storydiff --review', () => {
     assert.match(cli.err(), /Review not finished after 0\.02 minutes: 0 of 5 stories decided \(0 approved, 0 rejected, 5 not reviewed\)/);
   });
 
+  it('waits as long as it takes with --timeout 0', async () => {
+    const cli = await start('--review', '--timeout', '0');
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(cli.running(), true);
+    cli.child.kill('SIGTERM');
+    assert.equal(await cli.exited, 1);
+    assert.match(cli.err(), /Review not finished: 0 of 5/);
+  });
+
   it('exits 1 on SIGTERM', async () => {
     const cli = await start('--review');
     cli.child.kill('SIGTERM');
@@ -422,7 +439,7 @@ describe('storydiff --review', () => {
     assert.match(cli.err(), /Review not finished: 0 of 5 stories decided \(0 approved, 0 rejected, 5 not reviewed\)/);
   });
 
-  it('exits 1 when the --port asked for is taken', async () => {
+  it('exits 1 before it builds anything when the --port asked for is taken or not a port', async () => {
     const taken = http.createServer();
     await new Promise<void>((resolve) => taken.listen(0, '127.0.0.1', resolve));
     const port = (taken.address() as { port: number }).port;

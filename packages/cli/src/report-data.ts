@@ -82,6 +82,8 @@ type ReviewEnded = 'approved' | 'submitted';
 
 /** The review server's state, as GET /api/state, every POST and the SSE `state` event send it. */
 export type ReviewState = {
+  /** Goes up with every change. Answers and events can arrive out of order: a state with a lower one is older. */
+  revision: number;
   /** Looks approved now. */
   approved: string[];
   /** The reason of each rejected look (a rejected story's reason is on each of its themes). */

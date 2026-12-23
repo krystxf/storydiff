@@ -8,6 +8,7 @@ import {
   askReject,
   getModel,
   goToNextUnviewed,
+  markViewed,
   setA11yOpen,
   setDiff,
   setFlash,
@@ -21,7 +22,6 @@ import {
   stepStory,
   togglePalette,
   toggleSidebar,
-  toggleViewed,
   viewerStore,
 } from '../stores/viewer.ts';
 import { viewport } from '../stores/viewport.ts';
@@ -58,7 +58,7 @@ export const SHORTCUT_ACTIONS = {
     if (getModel().meta.live) setLive(!viewerStore.get().isLiveOn);
   },
   sidebar: toggleSidebar,
-  viewed: toggleViewed,
+  viewed: markViewed,
   reject: () => askReject(),
 } as const satisfies Record<GlobalShortcutId, () => void>;
 

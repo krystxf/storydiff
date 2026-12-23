@@ -1,0 +1,91 @@
+// The page's state and its actions (src/stores/viewer.ts), with no page: Node has no DOM and no
+// localStorage, which the store does without.
+import assert from 'node:assert/strict';
+import { beforeEach, describe, it } from 'node:test';
+
+import type { Item, ReportData } from '../src/lib/model.ts';
+import {
+  applyReview,
+  followLink,
+  goToNextUnviewed,
+  initViewer,
+  markViewed,
+  setFilter,
+  setMode,
+  stepStory,
+  viewerStore,
+} from '../src/stores/viewer.ts';
+
+const capture = (name: string, theme: string, status: Item['status']): Item => ({
+  key: `ui-${name.toLowerCase()}__${theme}`,
+  title: 'UI',
+  name,
+  theme,
+  status,
+  ...(status !== 'unchanged' && { look: `${name}-${theme}` }),
+  snapshots: { after: { html: '', css: [], w: 10, h: 10 } } as unknown as Item['snapshots'],
+});
+const createData = (items: Item[]): ReportData => ({
+  meta: { label: '', prLabel: '', prUrl: '', sha: '', generated: '', approvals: false, scale: 2 },
+  totals: { changed: 0, added: 0, removed: 0, unchanged: 0 },
+  styles: {},
+  items,
+});
+const { get } = viewerStore;
+
+describe('the compare mode', () => {
+  beforeEach(() =>
+    initViewer(
+      createData([capture('A', 'dark', 'changed'), capture('B', 'dark', 'added'), capture('C', 'dark', 'changed')]),
+      '#ui-a__dark',
+    ),
+  );
+
+  it('stays the chosen one after a story with nothing to compare', () => {
+    setMode('swipe');
+    // The list's order: the changed stories, then the added one.
+    stepStory(1);
+    assert.deepEqual([get().key, get().mode], ['ui-c__dark', 'swipe']);
+    stepStory(1);
+    assert.deepEqual([get().key, get().mode], ['ui-b__dark', 'single']);
+    stepStory(-1);
+    assert.deepEqual([get().key, get().mode], ['ui-c__dark', 'swipe']);
+  });
+
+  it('of a link is kept too, and a link that names none means 2 up', () => {
+    followLink('#ui-c__dark:overlay');
+    stepStory(1);
+    stepStory(-1);
+    assert.deepEqual([get().key, get().mode], ['ui-c__dark', 'overlay']);
+    followLink('#ui-a__dark');
+    assert.equal(get().mode, '2up');
+  });
+});
+
+describe('N with nowhere to go', () => {
+  const items = [capture('A', 'dark', 'changed'), capture('A', 'light', 'changed'), capture('B', 'dark', 'added')];
+  const press = (): string => {
+    goToNextUnviewed();
+    return get().hint;
+  };
+
+  it('does not say that all is decided in a review while the open story is not', () => {
+    const data = createData(items);
+    initViewer({ ...data, meta: { ...data.meta, review: { api: '/api', token: 'token' } } }, '#ui-b__dark');
+    applyReview({}, new Set(['A-dark', 'A-light']));
+    assert.equal(press(), 'Every other story is decided.');
+    applyReview({}, new Set(['A-dark']));
+    setFilter('added');
+    assert.equal(press(), 'Every other story shown here is decided. The filter hides one undecided story.');
+    applyReview({}, new Set(['A-dark', 'A-light', 'B-dark']));
+    assert.equal(press(), 'Every story is decided. Press Submit review to send your decisions.');
+  });
+
+  it('does not say that all is viewed in a file while the open story is not, and counts stories, not themes', () => {
+    initViewer(createData(items), '#ui-b__dark');
+    setFilter('added');
+    assert.equal(press(), 'Every other story shown here is viewed. The filter hides one unviewed story.');
+    markViewed();
+    assert.equal(press(), 'Every story shown here is viewed. The filter hides one unviewed story.');
+  });
+});

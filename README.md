@@ -180,10 +180,10 @@ The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on
 | `--no-unchanged-screenshots`  |                       | React Native: leave the screenshots of unchanged stories out of the report. See [React Native stories](#react-native-stories).                                                               |
 | `--no-cache`                  |                       | Rebuild the base screenshots even if that commit was captured before.                                                                                                                        |
 | `--no-open`                   |                       | Do not open the report in the browser.                                                                                                                                                       |
-| `--fail-on-changes`           |                       | Exit with code 1 when a story changed, was added or removed, or could not be captured.                                                                                                       |
+| `--fail-on-changes`           |                       | Exit with code 1 when a story changed, was added or removed, or could not be captured. Not with `--review`, whose exit code says if they were approved.                                      |
 | `--review`                    |                       | Wait until every change is approved or rejected in the report; exit 0 if all are approved, 1 otherwise. See [Review before you open a pull request](#review-before-you-open-a-pull-request). |
 | `--port <n>`                  | a free port           | Port of the `--review` server (127.0.0.1 only).                                                                                                                                              |
-| `--timeout <minutes>`         | none                  | With `--review`: exit 1 when this long has passed.                                                                                                                                           |
+| `--timeout <minutes>`         | `0`                   | With `--review`: exit 1 when this long has passed. `0` is no limit.                                                                                                                          |
 | `--clear-approvals`           |                       | Forget the saved approvals of this repository and exit.                                                                                                                                      |
 | `--version`                   |                       | Print the version and exit.                                                                                                                                                                  |
 | `--json`                      |                       | Print one JSON object with the result as the last line of stdout; everything else goes to stderr. See [For coding agents](#for-coding-agents).                                               |
@@ -229,7 +229,7 @@ storydiff waits up to 30 seconds for what a story loads; one that still loads th
 is, with a warning that names it. A story that only polls is not waited for that long.
 
 storydiff keeps everything in the `--out` folder: `head/` and `out/` (the report), which every run
-replaces, and `cache/`. It only ever empties folders it made itself. When `--out` names a folder that
+replaces, `cache/`, and `reviews/` (the reports of `--review`). It only ever empties folders it made itself. When `--out` names a folder that
 has a `head/` or `out/` of yours (`--out .` in a Next.js app, say), it stops before the build.
 
 ### React Native stories
@@ -321,11 +321,11 @@ Decide each changed, added and removed story. A story is captured once per theme
 covers all the themes it changed in: the theme menu is there to look at each of them.
 
 - **Approve** (key `V`) accepts the story in every theme. "Approve all" approves every story that is
-  still undecided.
+  still undecided, also those a filter or a search hides: it asks first and says how many.
 - **Reject** (key `R`) opens a dialog for what is wrong, once for the story. The reason is optional.
   Pressing the button again on a rejected story lets you edit the reason or withdraw the rejection,
-  and pressing Approve again on an approved one withdraws the approval.
-- After each decision the report moves on to the next undecided story. `N` goes to the next
+  and **Withdraw** next to an approved one takes the approval back (pressing `V` again does not).
+- The report opens on the first story that needs a decision. After each decision the report moves on to the next undecided story. `N` goes to the next
   undecided story at any time.
 - In the list a story reads **Approved** or **Rejected**. The counts (`3 of 7 decided: 2 approved, 1
   rejected`) are of stories.
@@ -363,7 +363,13 @@ stories stay approved.`
 When the review is over, the page turns into a plain "you can close this tab" screen. On macOS the
 terminal is brought back to the front (`--no-focus` or `STORYDIFF_NO_FOCUS=1` turns that off).
 Ctrl+C, SIGTERM or `--timeout <minutes>` while stories are undecided also exit 1, with the same
-sections. With nothing to review it prints `Nothing to review` and exits 0. It needs no terminal.
+sections; before the review is open, while the stories are built and captured, a signal ends the command
+with its own code and no result: 130 for Ctrl+C, 143 for SIGTERM, 129 for SIGHUP. With nothing to review it prints `Nothing to review` and exits 0. It needs no terminal.
+
+A story that could not be captured cannot be reviewed, so the review does not pass without it: the
+page names it above the story list, and even with every other story approved (or none changed) the
+command exits 1 and lists it under `Could not be captured:` with the reason. Your approvals are
+kept: fix the story and run again.
 
 Approvals are saved in `<state folder>/<id of the repository>/approvals.json` (the path is printed),
 one entry per theme of a story. The state folder is one only you can open:
@@ -377,6 +383,12 @@ last run's are written to `lastRejected` in that file (`key`, `title`, `name`, `
 `at`; a rejected story has an entry per theme, with the same reason) for tools to read. `npx
 storydiff-cli --clear-approvals` forgets everything. A file that cannot be read, or that another
 version wrote in a form this one does not know, stops the review and is left as it is.
+
+A review keeps its pictures and report in a folder of its own, `.storydiff/reviews/<start>-<process
+id>/` (the path is printed, and is in the `--json` result), so a second review in the same
+repository, or a run without `--review`, does not change what an open one shows. Its interactive
+stories come from copies of both builds that are there until the review ends, so you can build
+Storybook again meanwhile. The reports of the last three reviews are kept.
 
 The server only answers requests for its own address and only changes decisions for requests that
 carry a random token of that run, so other websites open in your browser cannot approve anything.
@@ -393,6 +405,11 @@ screenshots are taken, so files a story loads by an absolute URL (`/fonts/…`) 
 other origins than the report, so story code cannot reach the review. The base build is kept next
 to the cached screenshots (`.storydiff/cache/<commit>-<themes>/storybook`), which adds the size of
 one Storybook build per cached commit. In CI the report is a file and its stories stay static.
+
+While a live story has the keyboard (you clicked in it), the stage says so and the report's shortcuts
+wait. `Esc`, a click on that note, or moving the pointer out of the story gives the keyboard back; in a
+text field, a menu or a dialog of the story only the first two do, so that you can type in it. A story
+that focuses a field as it loads does not get the keyboard.
 
 ### For coding agents
 
@@ -412,11 +429,12 @@ Run `npx storydiff-cli --review --json` and wait for it (it blocks until a perso
   "a11y": { "stories": n, "violations": n, "new": n,
             "issues": [ { "key", "title", "name", "theme", "rule", "impact", "help", "helpUrl", "isNew", "targets": [] } ] },
   "warnings": [ "pnpm-lock.yaml is not the same at …" ],   // what makes the result less sure than it looks
-  "review": { "result": "approved" | "rejected" | "incomplete" | "not-run",
+  "review": { "result": "approved" | "rejected" | "incomplete" | "errors" | "not-run",
               "stories": { "approved": [story ids],
                            "rejected": [ { "id", "title", "name", "themes": ["dark", "light"], "reason" } ],
-                           "notReviewed": [story ids] },
-              "storyCounts": { "total", "approved", "rejected", "notReviewed" },
+                           "notReviewed": [story ids],
+                           "notCaptured": [story ids] },   // nobody could decide these; not in "total"
+              "storyCounts": { "total", "approved", "rejected", "notReviewed", "notCaptured" },
               // the same per capture (story and theme), as before:
               "approved": [keys], "rejected": [ { "key", "title", "name", "theme", "reason" } ], "notReviewed": [keys] }
 }
@@ -436,9 +454,9 @@ yet), or files of the same names in two folders leave open which is meant. The c
 those that the index names.
 
 `errors` lists the captures that failed on a side, so nothing is known about those stories: they are
-in neither `totals` nor `changes`. With `--fail-on-changes` they make the exit code 1. `--review`
-does not ask about them, and they do not change `review.result`: look at `errors` also when it says
-`approved`.
+in neither `totals` nor `changes`. `--review` does not ask about them, and does not pass without them:
+the exit code is 1, and `review.result` is `errors` where it would be `approved`. With
+`--fail-on-changes` they make the exit code 1 too.
 
 When the HTML report cannot be written, the exit code is 1, the JSON has no `report` and
 `warnings` says why; `report.json` and the images are still there.
@@ -447,10 +465,13 @@ When the HTML report cannot be written, the exit code is 1, the JSON has no `rep
 storydiff's probe (its rules are `native-*`, see
 [Accessibility of React Native stories](#accessibility-of-react-native-stories)); when nothing was
 checked, `"accessibility": { "checked": false, "reason" }` says why, also with `--no-a11y`. `review.result` is `not-run` without `--review`, `approved` when
-everything is approved, `rejected` when a submitted review has rejections, and `incomplete` when it
-ended by a signal or timeout, or was submitted with stories not reviewed and none rejected. Exit
-codes: **0** all approved (or nothing to review); **1** rejected, incomplete, or `--fail-on-changes`
-with a story that changed, was added or removed, or is in `errors`; other failures (a broken build,
+everything is approved, `rejected` when a submitted review has rejections, `incomplete` when it
+ended by a signal or timeout, or was submitted with stories not reviewed and none rejected, and
+`errors` when nothing was left to decide but a story could not be captured (`errors` at the top level
+says why; the other results can have such stories too, in `review.stories.notCaptured`). Exit
+codes: **0** all approved (or nothing to review); **1** rejected, incomplete, errors, or `--fail-on-changes`
+with a story that changed, was added or removed, or is in `errors`; **130**, **143** or **129** stopped
+by Ctrl+C, SIGTERM or SIGHUP before the review was open, with no JSON; other failures (a broken build,
 no git repository) exit 1 with a message on stderr and no JSON.
 
 On exit 1, read `review.stories.rejected`, fix those stories and run again: approved stories stay

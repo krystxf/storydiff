@@ -92,6 +92,8 @@ export type Model = {
   count: Readonly<Record<DiffStatus, number>>;
   /** All the stories, the text-only ones too. */
   storyCount: number;
+  /** How many stories could not be captured in some theme. */
+  failedCount: number;
 };
 
 const groupVariants = (browsable: readonly Item[]): Map<string, Item[]> =>
@@ -133,6 +135,7 @@ export const createModel = (data: ReportData): Model => {
       number
     >,
     storyCount: storyStatus.size,
+    failedCount: new Set(data.errors?.map((error) => error.id)).size,
   };
 };
 

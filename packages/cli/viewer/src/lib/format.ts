@@ -33,10 +33,12 @@ export type ReviewEnding = 'approved' | 'submitted' | 'stopped';
 /** How the review ended, as the progress note and the end screen say it. */
 export const formatReviewEnd = (
   ending: ReviewEnding,
-  { approved, rejected, total }: { approved: number; rejected: number; total: number },
+  { approved, rejected, total, failed }: { approved: number; rejected: number; total: number; failed: number },
 ): string => {
   if (ending === 'stopped') return 'The review has ended';
   const open = total - approved - rejected;
-  if (ending === 'approved') return `All ${formatStoryCount(total)} approved`;
-  return `Review submitted: ${formatNumber(approved)} approved, ${formatNumber(rejected)} rejected${open ? `, ${formatNumber(open)} not reviewed` : ''}`;
+  const errors = `${formatStoryCount(failed)} could not be captured`;
+  if (ending === 'approved') return `All ${formatStoryCount(total)} approved${failed ? `, but ${errors}` : ''}`;
+  const result = `Review submitted: ${formatNumber(approved)} approved, ${formatNumber(rejected)} rejected${open ? `, ${formatNumber(open)} not reviewed` : ''}`;
+  return failed ? `${result}. ${errors}` : result;
 };

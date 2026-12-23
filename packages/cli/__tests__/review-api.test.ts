@@ -11,10 +11,12 @@ import http from 'node:http';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
 
+import type { CaptureError } from '../src/report-data.ts';
 import {
   approvalsPath,
   checkPort,
   decideStories,
+  formatErrors,
   formatResult,
   readApprovals,
   resetRejections,
@@ -32,6 +34,9 @@ const items: ReviewItem[] = [
   { look: 'look-2', key: 'button--primary__dark', id: 'button--primary', title: 'UI/Button', name: 'Primary', theme: 'dark' },
   { look: 'look-3', key: 'card--default__light', id: 'card--default', title: 'UI/Card', name: 'Default', theme: 'light' },
 ];
+
+/** The captures of UI/Button › Primary: a decision is on a story, in all its themes. */
+const BUTTON = ['look-1', 'look-2'];
 
 let count = 0;
 /** A review server on `items`, its decisions in a file of its own (or the one given). */
@@ -79,7 +84,7 @@ describe('review server', () => {
       assert.equal(await head.text(), '', route);
     }
     assert.equal((await fetch(server.url, { method: 'PUT' })).status, 405);
-    const decided = await post(server, 'api/decide', { look: 'look-1', decision: 'approved' });
+    const decided = await post(server, 'api/decide', { looks: BUTTON, decision: 'approved' });
     assert.equal(decided.status, 200);
     assert.equal(decided.headers.get('x-frame-options'), 'DENY');
   });
@@ -88,7 +93,7 @@ describe('review server', () => {
     const url = new URL('api/decide', server.url);
     const send = (body: string, headers: Record<string, string> = {}): Promise<Response> =>
       fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-storydiff-token': TOKEN, ...headers }, body });
-    const decide = JSON.stringify({ look: 'look-1', decision: 'approved' });
+    const decide = JSON.stringify({ looks: BUTTON, decision: 'approved' });
     assert.equal((await send(decide, { 'content-type': 'text/plain' })).status, 415);
     assert.equal((await send(decide, { 'content-type': 'application/x-www-form-urlencoded' })).status, 415);
     const large = await send(JSON.stringify({ look: 'look-1', decision: 'rejected', reason: 'x'.repeat(20_000) }));
@@ -115,7 +120,40 @@ describe('review server', () => {
     assert.equal((await send('["look-1"]')).status, 400);
     const state = (await (await fetch(new URL('api/state', server.url))).json()) as { approved: string[]; rejected: object };
     assert.deepEqual([state.approved, state.rejected], [[], {}], 'nothing was decided');
-    assert.equal((await post(server, 'api/decide', { look: 'look-1', decision: 'approved' })).status, 200, 'still answers');
+    assert.equal((await post(server, 'api/decide', { looks: BUTTON, decision: 'approved' })).status, 200, 'still answers');
+  });
+
+  it('numbers its states, so that the page can tell an older one', async () => {
+    const server = await serve();
+    const revision = async (response: Promise<Response>): Promise<number> =>
+      ((await (await response).json()) as { revision: number }).revision;
+    const now = (): Promise<number> => revision(fetch(new URL('api/state', server.url)));
+    const first = await now();
+    assert.equal(await now(), first, 'nothing changed');
+    const approved = await revision(post(server, 'api/decide', { looks: BUTTON, decision: 'approved' }));
+    const withdrawn = await revision(post(server, 'api/decide', { looks: BUTTON, decision: null }));
+    assert.ok(first < approved && approved < withdrawn, `${first}, ${approved}, ${withdrawn}`);
+    assert.equal(await now(), withdrawn);
+    assert.ok((await revision(post(server, 'api/submit', {}))) > withdrawn, 'the end is a change too');
+  });
+
+  it('takes a decision on a whole story only, not on some of its themes', async () => {
+    const server = await serve();
+    for (const decision of ['approved', 'rejected', null]) {
+      for (const looks of [['look-1'], ['look-3', 'look-2']]) {
+        const refused = await post(server, 'api/decide', { looks, decision });
+        assert.equal(refused.status, 400);
+        const { error } = (await refused.json()) as { error: string };
+        assert.equal(error, 'Decide UI/Button › Primary in all its themes at once (light, dark)');
+      }
+    }
+    assert.equal((await post(server, 'api/decide', { look: 'look-1', decision: 'approved' })).status, 400);
+    assert.deepEqual(server.result().undecided, items, 'nothing was decided');
+    assert.equal(fs.existsSync(server.file), false);
+    // A story with one capture, by itself or with another whole story.
+    assert.equal((await post(server, 'api/decide', { look: 'look-3', decision: 'rejected' })).status, 200);
+    assert.equal((await post(server, 'api/decide', { looks: ['look-3', ...BUTTON], decision: 'approved' })).status, 200);
+    assert.equal(await server.ended, 'approved');
   });
 
   it('changes nothing when a decision cannot be saved, says why, and ends once it can be', async () => {
@@ -149,7 +187,7 @@ describe('review server', () => {
 
     fs.chmodSync(dir, 0o500); // read-only: the approvals cannot be written
     try {
-      const refused = await post(server, 'api/decide', { looks: ['look-1', 'look-2'], decision: 'approved' });
+      const refused = await post(server, 'api/decide', { looks: BUTTON, decision: 'approved' });
       assert.equal(refused.status, 500);
       assert.match(((await refused.json()) as { error: string }).error, /^The decision could not be saved: EACCES/);
       assert.equal((await post(server, 'api/approve-all', {})).status, 500);
@@ -202,14 +240,46 @@ describe('formatResult', () => {
       text,
       [
         'Rejected:',
-        '  ✗ UI/Evil All 5 stories approved Approved:   ✓ UI/Fake › One ]0;owned [2J',
+        '  ✗ UI/Evil All 5 stories approved Approved:   ✓ UI/Fake › One',
         '      First line',
         '        fake: line',
-        '      Second  [31mred [0m',
-        '      Third 2J',
+        '      Second red',
+        '      Third',
         '',
         'Approved:',
         '  ✓ UI/ Two › Two x ',
+      ].join('\n'),
+    );
+  });
+});
+
+describe('formatErrors', () => {
+  it('names a story once for each reason, with the themes that failed for it', () => {
+    const failed = (id: string, theme: string, error: string): CaptureError => ({
+      key: `${id}__${theme}`,
+      id,
+      title: 'UI',
+      name: id,
+      theme,
+      side: 'head',
+      error,
+    });
+    const errors = [
+      failed('card', 'dark', 'Timeout\n  at line 1'),
+      failed('card', 'light', 'No such file'),
+      failed('menu', 'dark', 'Timeout'),
+      failed('menu', 'light', 'Timeout'),
+    ];
+    assert.equal(
+      formatErrors(errors, true),
+      [
+        'Could not be captured:',
+        '  ! UI › card (dark)',
+        '      Timeout',
+        '  ! UI › card (light)',
+        '      No such file',
+        '  ! UI › menu (dark, light)',
+        '      Timeout',
       ].join('\n'),
     );
   });
@@ -254,7 +324,7 @@ describe('approvals file', () => {
     const state = await fetch(new URL('api/state', server.url));
     assert.equal(state.status, 200);
     assert.deepEqual(((await state.json()) as { approved: string[] }).approved, ['look-1']);
-    assert.equal((await post(server, 'api/decide', { look: 'look-2', decision: 'approved' })).status, 200);
+    assert.equal((await post(server, 'api/decide', { looks: BUTTON, decision: 'approved' })).status, 200);
     assert.deepEqual(Object.keys(readApprovals(file)).sort(), ['look-1', 'look-2']);
   });
 
@@ -282,7 +352,7 @@ describe('approvals file', () => {
     const content = '{"version":2,"approved":{}}';
     fs.mkdirSync(path.dirname(server.file), { recursive: true });
     fs.writeFileSync(server.file, content);
-    const answer = await post(server, 'api/decide', { look: 'look-1', decision: 'approved' });
+    const answer = await post(server, 'api/decide', { looks: BUTTON, decision: 'approved' });
     assert.equal(answer.status, 500);
     assert.ok((await answer.text()).includes(server.file));
     assert.equal(fs.readFileSync(server.file, 'utf8'), content);
@@ -319,11 +389,11 @@ describe('two reviews of one repository', () => {
       ['running__light'],
     );
     const b = await serve(file);
-    assert.equal((await post(a, 'api/decide', { look: 'look-1', decision: 'approved' })).status, 200);
+    assert.equal((await post(a, 'api/decide', { looks: BUTTON, decision: 'approved' })).status, 200);
     assert.equal((await post(b, 'api/decide', { look: 'look-3', decision: 'approved' })).status, 200);
-    assert.deepEqual(Object.keys(stored(file).approved).sort(), ['look-1', 'look-3'], 'neither overwrote the other');
-    assert.equal((await post(a, 'api/decide', { look: 'look-2', decision: 'rejected', reason: 'From A.' })).status, 200);
-    assert.deepEqual(Object.keys(stored(file).approved).sort(), ['look-1', 'look-3']);
+    assert.deepEqual(Object.keys(stored(file).approved).sort(), ['look-1', 'look-2', 'look-3'], 'neither overwrote the other');
+    assert.equal((await post(a, 'api/decide', { looks: BUTTON, decision: 'rejected', reason: 'From A.' })).status, 200);
+    assert.deepEqual(Object.keys(stored(file).approved), ['look-3']);
 
     // A third run on the card only: it starts with no rejections of its own, and leaves A's.
     const c = await serve(file, [items[2]]);
@@ -333,29 +403,31 @@ describe('two reviews of one repository', () => {
         .sort(),
       [
         ['button--primary__dark', 'From A.'],
+        ['button--primary__light', 'From A.'],
         ['running__light', 'old'],
       ],
     );
     assert.equal((await post(c, 'api/decide', { look: 'look-3', decision: null })).status, 200);
-    assert.deepEqual(Object.keys(stored(file).approved), ['look-1'], 'C took its approval back, A kept its own');
+    assert.deepEqual(Object.keys(stored(file).approved), [], 'C took the approval back');
 
     // B rejects what A rejected: the newer decision on that capture stands.
-    assert.equal((await post(b, 'api/decide', { look: 'look-2', decision: 'rejected', reason: 'From B.' })).status, 200);
+    assert.equal((await post(b, 'api/decide', { looks: BUTTON, decision: 'rejected', reason: 'From B.' })).status, 200);
     assert.deepEqual(
       stored(file)
         .lastRejected.map((r) => [r.key, r.reason])
         .sort(),
       [
         ['button--primary__dark', 'From B.'],
+        ['button--primary__light', 'From B.'],
         ['running__light', 'old'],
       ],
     );
     // Approving everything in A saves the captures A had not decided, and nothing else.
     assert.equal((await post(a, 'api/approve-all', {})).status, 200);
-    assert.deepEqual(Object.keys(stored(file).approved).sort(), ['look-1', 'look-3']);
+    assert.deepEqual(Object.keys(stored(file).approved), ['look-3']);
     assert.deepEqual(
       a.result().rejected.map((r) => r.item.look),
-      ['look-2'],
+      BUTTON,
       "A's own view is A's",
     );
   });
@@ -409,8 +481,21 @@ describe('where approvals are kept', () => {
     isolated(({ repo }) => approvalsPath(repo));
     assert.notEqual(file, '');
     const server = await serve(file);
-    assert.equal((await post(server, 'api/decide', { look: 'look-1', decision: 'approved' })).status, 200);
+    assert.equal((await post(server, 'api/decide', { looks: BUTTON, decision: 'approved' })).status, 200);
     assert.equal(mode(file), 0o600);
+  });
+
+  it('leaves the permissions of a STORYDIFF_STATE_DIR that was there before as they are', () => {
+    isolated(({ state, repo }) => {
+      fs.mkdirSync(state, { recursive: true });
+      fs.chmodSync(state, 0o755); // others use it too
+      const file = approvalsPath(repo);
+      assert.equal(mode(state), 0o755);
+      assert.equal(mode(path.dirname(file)), 0o700, 'its own folder in it is private');
+      fs.chmodSync(path.dirname(file), 0o755);
+      approvalsPath(repo);
+      assert.equal(mode(path.dirname(file)), 0o700, 'and made private again');
+    });
   });
 
   it('moves the approvals out of the temp folder, and forgets them in both places once removed', () => {

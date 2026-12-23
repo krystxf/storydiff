@@ -11,7 +11,7 @@ const handleShowIssues = (): void => setA11yOpen(true);
 /** What happened to the story, and how much. (The theme is in the theme select, and sizes are not shown.) */
 export const StoryFacts = () => {
   const item = useViewer(getCurrent);
-  const { themes, visual } = getModel();
+  const { themes, visual, failedCount } = getModel();
   if (!item) return <p className="facts" id="story-facts" />;
   const hasOneTheme = themes.length < 2 && !!item.theme;
   const hasPixels = item.status === 'changed' && item.diffPixels != null;
@@ -30,7 +30,7 @@ export const StoryFacts = () => {
           </button>
         </Tip>
       ) : null}
-      {visual.length === 0 ? <span>No visual changes</span> : null}
+      {visual.length === 0 && failedCount === 0 ? <span>No visual changes</span> : null}
     </p>
   );
 };

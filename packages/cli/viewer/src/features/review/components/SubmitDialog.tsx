@@ -1,12 +1,9 @@
 // Submit with stories still undecided: the reviewer is asked first.
 
-import { Button, Dialog, Kbd } from '@storydiff/ui/react';
-import { useRef } from 'react';
-
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { formatStoryCount } from '../../../lib/format.ts';
-import { getTreeFallback } from '../../../lib/treeFocus.ts';
 import { closeSubmitAsk, getProgress, submitReview, type ViewerState } from '../../../stores/viewer.ts';
+import { ConfirmDialog } from './ConfirmDialog.tsx';
 
 const selectSubmit = (state: ViewerState) => {
   const { done, rejected, total } = getProgress(state);
@@ -16,56 +13,19 @@ const selectSubmit = (state: ViewerState) => {
 const formatQuestion = (open: number): string =>
   `${formatStoryCount(open)} ${open === 1 ? 'is' : 'are'} not reviewed yet. ${open === 1 ? 'It' : 'They'} will be reported as not reviewed.`;
 
-const handleOpenChange = (isOpen: boolean): void => {
-  if (!isOpen) closeSubmitAsk();
-};
-
-/** Back to the button that asked; when the command menu asked (it is gone), to Submit review. */
-const getReturnFocus = (opener: Element | null): Element | null =>
-  opener?.isConnected && opener !== document.body ? opener : document.getElementById('submit-review');
-
 export const SubmitDialog = () => {
-  const keepRef = useRef<HTMLButtonElement>(null);
   const { isOpen, open } = useViewer(selectSubmit);
-
-  const handleOpen = (event: Event): void => {
-    event.preventDefault();
-    keepRef.current?.focus();
-  };
-
   return (
-    <Dialog open={isOpen} onOpenChange={handleOpenChange}>
-      <Dialog.Content
-        className="reject-dialog"
-        id="submit-dialog"
-        aria-labelledby="submit-title"
-        aria-describedby="submit-text"
-        onOpenAutoFocus={handleOpen}
-        getReturnFocus={getReturnFocus}
-        getFallbackFocus={getTreeFallback}
-      >
-        <form id="submit-form" onSubmit={(event) => event.preventDefault()}>
-          <Dialog.Title asChild>
-            <h3 id="submit-title">Submit review?</h3>
-          </Dialog.Title>
-          <Dialog.Description asChild>
-            <p className="submit-text" id="submit-text">
-              {formatQuestion(open)}
-            </p>
-          </Dialog.Description>
-          <div className="reject-buttons">
-            <span className="reject-spacer" />
-            <Dialog.Close asChild>
-              <Button id="submit-keep" ref={keepRef}>
-                Keep reviewing <Kbd>esc</Kbd>
-              </Button>
-            </Dialog.Close>
-            <Button variant="primary" className="reject-submit" id="submit-yes" onClick={submitReview}>
-              Submit
-            </Button>
-          </div>
-        </form>
-      </Dialog.Content>
-    </Dialog>
+    <ConfirmDialog
+      id="submit"
+      isOpen={isOpen}
+      title="Submit review?"
+      text={formatQuestion(open)}
+      yes="Submit"
+      no="Keep reviewing"
+      onYes={submitReview}
+      onNo={closeSubmitAsk}
+      returnTo="submit-review"
+    />
   );
 };

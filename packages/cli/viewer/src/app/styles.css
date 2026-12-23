@@ -499,6 +499,7 @@
     text-decoration: underline;
   }
   .progress-note.error {
+    overflow-wrap: anywhere;
     color: var(--danger);
   }
   .review-actions {
@@ -548,6 +549,18 @@
     letter-spacing: -0.015em;
     color: var(--on-surface);
   }
+  .review-end-errors {
+    width: 100%;
+    max-height: 40vh;
+    margin: 4px 0;
+    padding: 12px 16px;
+    overflow-y: auto;
+    border-radius: 16px;
+    background: var(--danger-container);
+    color: var(--on-danger-container);
+    list-style: none;
+    overflow-wrap: anywhere;
+  }
   @media (prefers-reduced-motion: no-preference) {
     .review-end .shape {
       animation: turn 24s linear infinite;
@@ -557,13 +570,6 @@
     margin: 0 0 8px;
     color: var(--on-surface-variant);
     line-height: 1.45;
-  }
-  .reject-button[aria-pressed="true"] {
-    background: var(--danger-container);
-    color: var(--on-danger-container);
-  }
-  .reject-button[aria-pressed="true"]:hover {
-    background: color-mix(in oklch, var(--danger-container) 86%, var(--on-danger-container));
   }
   .reject-dialog form {
     display: flex;
@@ -668,14 +674,72 @@
   .detail {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
     min-width: 0;
     min-height: 0;
     border-radius: 28px;
     background: var(--surface);
   }
-  .detail-head {
+  /* What the reader must know before the story: empty (and no taller) most of the time. */
+  .notices {
     grid-row: 1;
+  }
+  .notice {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 16px 16px 0;
+    padding: 10px 10px 10px 16px;
+    border-radius: 16px;
+    background: var(--danger-container);
+    color: var(--on-danger-container);
+    font-size: 13.5px;
+  }
+  .notice > svg {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .notice p {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .notice .text-button {
+    flex: none;
+    height: 32px;
+    padding: 0 14px;
+    background: color-mix(in oklch, var(--on-danger-container) 14%, transparent);
+    color: inherit;
+  }
+  .notice .text-button:hover {
+    background: color-mix(in oklch, var(--on-danger-container) 24%, transparent);
+  }
+  #hint {
+    position: fixed;
+    inset: auto 16px 28px;
+    z-index: 30;
+    justify-self: center;
+    width: fit-content;
+    max-width: min(560px, calc(100% - 32px));
+    margin: 0 auto;
+    padding: 12px 20px;
+    border-radius: 16px;
+    background: var(--on-surface);
+    color: var(--surface);
+    font-size: 13.5px;
+    pointer-events: none;
+  }
+  #hint:empty {
+    display: none;
+  }
+  .detail-head {
+    grid-row: 2;
     display: flex;
     align-items: center;
     gap: 12px;
@@ -751,6 +815,9 @@
     background: var(--surface-high);
     color: var(--on-surface);
   }
+  .viewed-button.withdraw-button {
+    padding: 0 16px;
+  }
   .viewed-button svg {
     width: 18px;
     height: 18px;
@@ -768,12 +835,20 @@
   .viewed-button[aria-pressed="true"]:hover {
     background: color-mix(in oklch, var(--primary) 88%, var(--on-primary));
   }
+  /* After the rules of the button it is a kind of. */
+  .reject-button[aria-pressed="true"] {
+    background: var(--danger-container);
+    color: var(--on-danger-container);
+  }
+  .reject-button[aria-pressed="true"]:hover {
+    background: color-mix(in oklch, var(--danger-container) 86%, var(--on-danger-container));
+  }
   .viewed-button[aria-pressed="true"] svg {
     opacity: 1;
   }
 
   .toolbar {
-    grid-row: 2;
+    grid-row: 3;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -839,7 +914,7 @@
 
   /* ---- stage: where the screenshots are compared ---- */
   .stage {
-    grid-row: 3;
+    grid-row: 4;
     position: relative;
     z-index: 6; /* above the grain: the screenshots stay exact */
     display: grid;
@@ -850,6 +925,31 @@
     /* A finger that drags up or down scrolls the page around a story that cannot move; pinches and taps are the stage's. */
     touch-action: pan-y;
     user-select: none;
+  }
+  /* Over the stage's lower edge: there only while a live story has the keyboard. */
+  .keyboard-notice {
+    grid-row: 4;
+    z-index: 7;
+    align-self: end;
+    justify-self: center;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    max-width: calc(100% - 64px);
+    margin: 0 0 16px;
+    padding: 10px 12px 10px 18px;
+    border: 0;
+    border-radius: 20px;
+    background: var(--on-surface);
+    color: var(--surface);
+    font-size: 13.5px;
+    font-weight: 600;
+    text-align: left;
+    box-shadow: 0 2px 10px oklch(0% 0 0 / 25%);
+  }
+  .keyboard-notice kbd {
+    background: color-mix(in oklch, var(--surface) 20%, transparent);
+    color: inherit;
   }
   .stage.pannable {
     cursor: grab;
@@ -1125,7 +1225,7 @@
   }
 
   .detail-foot {
-    grid-row: 4;
+    grid-row: 5;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -1295,6 +1395,8 @@
       display: none;
     }
     .pager {
+      flex-wrap: wrap;
+      justify-content: flex-end;
       margin-left: auto;
     }
     .toolbar > * {
@@ -1579,12 +1681,13 @@
   .detail-foot {
     grid-column: 1 / -1;
   }
-  .stage {
+  .stage,
+  .keyboard-notice {
     grid-column: 1;
   }
   .a11y-panel {
     grid-column: 2;
-    grid-row: 3;
+    grid-row: 4;
     position: relative;
     z-index: 7;
     display: flex;

@@ -3,7 +3,7 @@ import { Button } from '@storydiff/ui/react';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { formatNumber, formatReviewEnd } from '../../../lib/format.ts';
 import {
-  approveAll,
+  askApproveAll,
   askSubmit,
   clearViewed,
   getModel,
@@ -18,14 +18,15 @@ const FILE_NOTE_UNSAVED =
   'This browser does not let the page save your marks, so they last until you close it. They do not approve anything.';
 const REVIEW_NOTE =
   'Decisions are saved on this computer. A decision is for the whole story, in every theme. When every story is approved the command that opened this report continues. Otherwise press Submit review to send your decisions.';
+const WAITING_NOTE = 'Saving… The command that opened this report has not answered yet.';
 
 const formatNote = (state: ViewerState): string => {
   const { review } = state;
   if (!review) return state.canKeepViewed ? FILE_NOTE : FILE_NOTE_UNSAVED;
   if (review.error) return review.error;
-  if (!review.ended) return REVIEW_NOTE;
+  if (!review.ended) return review.isWaiting ? WAITING_NOTE : REVIEW_NOTE;
   const { done, rejected, total } = getProgress(state);
-  return formatReviewEnd(review.ended, { approved: done, rejected, total });
+  return formatReviewEnd(review.ended, { approved: done, rejected, total, failed: getModel().failedCount });
 };
 
 const selectProgress = (state: ViewerState) => ({
@@ -60,11 +61,11 @@ export const Progress = () => {
         <span id="progress-fill" style={{ width: formatWidth(done, total) }} />
         <span id="progress-fill-rejected" style={{ width: formatWidth(rejected, total) }} />
       </div>
-      <p className={progress.hasError ? 'progress-note error' : 'progress-note'} id="progress-note">
+      <p className={progress.hasError ? 'progress-note error' : 'progress-note'} id="progress-note" role="status">
         {progress.note}
       </p>
       <div className="review-actions" id="review-actions" hidden={!isReview}>
-        <Button id="approve-all" disabled={!progress.hasUndecided || progress.isOver} onClick={approveAll}>
+        <Button id="approve-all" disabled={!progress.hasUndecided || progress.isOver} onClick={askApproveAll}>
           Approve all
         </Button>
         <Button variant="primary" className="submit-button" id="submit-review" disabled={progress.isOver} onClick={askSubmit}>

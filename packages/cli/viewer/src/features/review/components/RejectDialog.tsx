@@ -2,13 +2,24 @@
 // opens. A rejected story opens it again, to edit the reason or withdraw the rejection.
 
 import { Button, Dialog, Kbd } from '@storydiff/ui/react';
-import { useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react';
 
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { capitalize, formatThemeList, formatTitle } from '../../../lib/format.ts';
+import { IS_MAC } from '../../../lib/keyEvents.ts';
 import { getToReview, type Item } from '../../../lib/model.ts';
 import { getTreeFallback } from '../../../lib/treeFocus.ts';
-import { closeReject, getModel, getRejecting, isRejected, submitReject, withdrawReject, type ViewerState } from '../../../stores/viewer.ts';
+import {
+  closeReject,
+  getModel,
+  getRejectDraft,
+  getRejecting,
+  isRejected,
+  keepRejectDraft,
+  submitReject,
+  withdrawReject,
+  type ViewerState,
+} from '../../../stores/viewer.ts';
 
 const formatStoryLine = (item: Item): string => {
   const model = getModel();
@@ -34,9 +45,15 @@ const handleOpenChange = (isOpen: boolean): void => {
 
 type FormProps = { item: Item; reason: string | null };
 
-/** The dialog's form. It is made anew each time the dialog opens, with the reason the story has. */
+/** The dialog's form. It is made anew each time the dialog opens, with what was typed in it before, or
+ *  else the reason the story has. */
 const RejectForm = ({ item, reason }: FormProps) => {
-  const [text, setText] = useState(reason ?? '');
+  const [text, setText] = useState(getRejectDraft(item) ?? reason ?? '');
+
+  const handleChange = (event: ChangeEvent<HTMLTextAreaElement>): void => {
+    setText(event.target.value);
+    keepRejectDraft(item, event.target.value);
+  };
 
   const handleSubmit = (event: FormEvent): void => {
     event.preventDefault();
@@ -66,7 +83,7 @@ const RejectForm = ({ item, reason }: FormProps) => {
         maxLength={2000}
         spellCheck
         value={text}
-        onChange={(event) => setText(event.target.value)}
+        onChange={handleChange}
         onKeyDown={handleReasonKeyDown}
       />
       <div className="reject-buttons">
@@ -80,7 +97,7 @@ const RejectForm = ({ item, reason }: FormProps) => {
           </Button>
         </Dialog.Close>
         <Button type="submit" variant="primary" className="reject-submit" id="reject-submit">
-          Reject <Kbd>⌘↵</Kbd>
+          Reject <Kbd>{IS_MAC ? '⌘↵' : 'Ctrl↵'}</Kbd>
         </Button>
       </div>
     </form>

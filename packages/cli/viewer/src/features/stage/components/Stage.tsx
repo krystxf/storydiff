@@ -10,6 +10,7 @@ import { getCurrent, getModel, isDiffShown, isLive, type Mode, type ViewerState 
 import { viewport } from '../../../stores/viewport.ts';
 import { A11yBoxes } from '../../a11y/components/A11yBoxes.tsx';
 import { listenToGestures } from '../utils/gestures.ts';
+import { listenToLiveKeyboard, syncLiveKeyboard } from '../utils/liveKeyboard.ts';
 import { getCanvasSize, getLiveUrl, getSrcdoc } from '../utils/snapshot.ts';
 import { DiffLayers } from './DiffLayers.tsx';
 import { StageEmpty } from './StageEmpty.tsx';
@@ -131,6 +132,10 @@ export const Stage = () => {
     viewport.setStage(stage, { isSide: mode === '2up' });
     viewport.setCanvas(getCanvasSize(item, { scale: getModel().scale, isRendered }));
   }, [panesKey]); // oxlint-disable-line react/exhaustive-deps
+
+  // NOTE: a frame that goes takes its focus along, and no event says so.
+  useEffect(syncLiveKeyboard, [panesKey]);
+  useEffect(() => listenToLiveKeyboard(), []);
 
   // NOTE: a story that opens settles in.
   useLayoutEffect(() => {

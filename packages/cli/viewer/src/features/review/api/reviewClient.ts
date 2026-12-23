@@ -7,7 +7,13 @@ import type { ReviewState } from '@storydiff/report-data';
 
 import { applyReview, getModel, setReviewSender, viewerStore } from '../../../stores/viewer.ts';
 
+/** The revision of the state on the page; -1 before there is one. */
+let revision = -1;
+
+/** Take a state from the server, unless the page has a newer one: an answer can arrive after what came later. */
 const applyState = (state: ReviewState): void => {
+  if (state.revision < revision) return;
+  revision = state.revision;
   const ended = state.ended ?? viewerStore.get().review?.ended ?? null;
   applyReview(
     { rejected: { ...state.rejected }, changedSince: new Set(state.changedSince ?? []), ended, error: '' },
@@ -17,10 +23,11 @@ const applyState = (state: ReviewState): void => {
 
 const formatError = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/** Ask the CLI's server to change something. On failure the old state stays and the error is shown. */
-const sendDecision = async (endpoint: string, body: object = {}): Promise<void> => {
+/** Ask the CLI's server to change something, and apply its answer. Resolves to null, or to why it failed: the old
+ *  state stays then. */
+const sendDecision = async (endpoint: string, body: object = {}): Promise<string | null> => {
   const { review } = getModel().meta;
-  if (!review || viewerStore.get().review?.ended) return;
+  if (!review || viewerStore.get().review?.ended) return null;
   try {
     const response = await fetch(`${review.api}${endpoint}`, {
       method: 'POST',
@@ -30,25 +37,33 @@ const sendDecision = async (endpoint: string, body: object = {}): Promise<void> 
     const reply = (await response.json().catch(() => ({}))) as ReviewState & { error?: string };
     if (!response.ok) throw new Error(reply.error || `The server answered ${response.status}`);
     applyState(reply);
+    return null;
   } catch (error) {
-    applyReview({ error: viewerStore.get().review?.ended ? '' : `Could not save: ${formatError(error)}` });
+    if (viewerStore.get().review?.ended) return null;
+    // NOTE: a TypeError is fetch getting no answer; its own words differ from browser to browser.
+    return error instanceof TypeError ? 'The command that opened this report does not answer.' : formatError(error);
   }
 };
 
 /** How a request for the state went: applied, answered with an error, or no answer (the CLI is gone). */
 type LoadResult = 'loaded' | 'refused' | 'unreachable';
 
-/** Ask for the state and apply it; a server that answers with an error says so in the progress line. */
+/** Ask for the state and apply it; a server that answers with an error says so in the progress line,
+ *  unless the state came another way meanwhile. */
 const loadState = async (api: string): Promise<LoadResult> => {
+  const revisionBefore = revision;
+  const isLoaded = (): boolean => revision !== revisionBefore;
   let response: Response;
   try {
     response = await fetch(`${api}/state`, { cache: 'no-store' });
   } catch {
+    if (isLoaded()) return 'loaded';
     applyReview({ error: 'Could not reach the command that opened this report.' });
     return 'unreachable';
   }
   const reply = (await response.json().catch(() => null)) as (ReviewState & { error?: string }) | null;
   if (!response.ok || !reply || !Array.isArray(reply.approved)) {
+    if (isLoaded()) return 'loaded';
     applyReview({ error: `Could not load the review: ${reply?.error || `the server answered ${response.status}`}` });
     return 'refused';
   }
@@ -63,7 +78,8 @@ const RETRY_MS = [500, 1000, 2000, 5000] as const;
 export const startReview = (): (() => void) => {
   const { review } = getModel().meta;
   if (!review) return () => {};
-  setReviewSender((endpoint, body) => void sendDecision(endpoint, body));
+  revision = -1;
+  setReviewSender(sendDecision);
   void loadState(review.api);
   let events: EventSource | null = null;
   let retries = 0;

@@ -53,8 +53,10 @@ import {
   checkPort,
   closingLine,
   decideStories,
+  formatErrors,
   formatResult,
   groupStories,
+  plural,
   printable,
   readApprovals,
   resetRejections,
@@ -67,7 +69,16 @@ import type { StaticServer } from './review/static.ts';
 import { focusTerminal } from './review/terminal.ts';
 import { SIGNAL_EXIT, onStopSignals, type StopSignal } from './signals.ts';
 import { checkOutSubmodules, emptySubmodules, isEmptySubmodule, missingSubmoduleWarning } from './submodules.ts';
-import { checkFolder, makeRunFolder, removeFolder, replaceFolder, resetFolder } from './work-folder.ts';
+import {
+  checkFolder,
+  copyFolder,
+  makeRunFolder,
+  removeFolder,
+  removeOldReviews,
+  replaceFolder,
+  resetFolder,
+  reviewFolder,
+} from './work-folder.ts';
 
 const HELP = `storydiff — local visual diff of your Storybook against a base commit
 
@@ -99,18 +110,20 @@ Usage: storydiff [branch] [options]      (run where you build Storybook; for Rea
   --no-cache              Rebuild the base screenshots even if this commit was captured before.
   --no-open               Do not open the report in the browser.
   --fail-on-changes       Exit with code 1 when a story changed, was added or removed, or could not be
-                          captured.
+                          captured. Not with --review.
   --review                Review the changes before you open a pull request (or in a git hook):
                           serve the report on 127.0.0.1 and wait until every changed story is
                           approved, or the review is submitted. A story is decided once for all its
                           themes. Exit 0 when all are approved; exit 1 when any is rejected (the
-                          reasons are printed), not reviewed, or on Ctrl+C or --timeout. Approvals
-                          are saved per repository, for those exact pixels, in a folder of yours:
+                          reasons are printed), not reviewed or could not be captured, or on Ctrl+C
+                          or --timeout. A signal before the review is open exits with its own code
+                          (Ctrl+C 130, SIGTERM 143, SIGHUP 129). Approvals are saved per repository,
+                          for those exact pixels, in a folder of yours:
                           ~/Library/Application Support/storydiff (macOS), ~/.local/state/storydiff
                           or $XDG_STATE_HOME/storydiff (Linux), %LOCALAPPDATA%\\storydiff (Windows),
                           or the one STORYDIFF_STATE_DIR names.
   --port <n>              Port for --review. Default: a free one.
-  --timeout <minutes>     With --review: give up (exit 1) after this long. Default: wait for ever.
+  --timeout <minutes>     With --review: give up (exit 1) after this long. Default: 0, no limit.
   --json                  Print one JSON object with the result as the last thing on stdout; all other
                           output goes to stderr. For scripts and coding agents.
   --no-focus              With --review on macOS, do not bring the terminal back to the front when the
@@ -477,7 +490,8 @@ if (missing && platform === 'web') warn(`${missing}, so there is nothing to comp
 else if (missing) fail(`${missing}, so there is nothing to compare with.`);
 
 const lastHead = path.join(work, 'head');
-const outDir = path.join(work, 'out');
+// A review waits for a person: its report stays its own, whatever is run meanwhile.
+const outDir = args.review ? reviewFolder(work) : path.join(work, 'out');
 try {
   fs.accessSync(os.tmpdir(), fs.constants.W_OK);
 } catch {
@@ -584,12 +598,6 @@ function webCacheKey(): { key: string; inputs: Record<string, unknown> } {
     playwright: version(requireHere.resolve('playwright/package.json')),
   };
   return { key: crypto.createHash('sha256').update(JSON.stringify(inputs)).digest('hex').slice(0, 16), inputs };
-}
-
-/** Copy a folder into this run's own, where no other run changes it. (Where the disk can, the copies share their blocks.) */
-function copyFolder(from: string, to: string, isWanted?: (file: string) => boolean): void {
-  // A link to the folder is not copied as a link.
-  fs.cpSync(fs.realpathSync(from), to, { recursive: true, verbatimSymlinks: true, mode: fs.constants.COPYFILE_FICLONE, filter: isWanted });
 }
 
 let isDamageSaid = false;
@@ -823,17 +831,16 @@ const startStatic = async (dir: string): Promise<StaticServer> => {
 const baseBuild = path.join(baseDir, 'storybook');
 const liveHead = args.review && platform === 'web' ? await startStatic(headBuild).catch(() => null) : null;
 const liveBase = liveHead && fs.existsSync(baseBuild) ? await startStatic(baseBuild).catch(() => null) : null;
+const live = liveHead && {
+  head: `http://127.0.0.1:${liveHead.port}`,
+  base: liveBase && `http://127.0.0.1:${liveBase.port}`,
+};
 const isReportWritten = await script(
   'html-report',
   ['--report', path.join(madeDir, 'report.json'), '--out', path.join(madeDir, 'storydiff-report.html')],
   {
     ...(args.review ? { STORYDIFF_REVIEW_TOKEN: reviewToken } : {}),
-    ...(liveHead
-      ? {
-          STORYDIFF_LIVE_HEAD: `http://127.0.0.1:${liveHead.port}`,
-          STORYDIFF_LIVE_BASE: liveBase ? `http://127.0.0.1:${liveBase.port}` : '',
-        }
-      : {}),
+    ...(live ? { STORYDIFF_LIVE_HEAD: live.head, STORYDIFF_LIVE_BASE: live.base ?? '' } : {}),
     STORYDIFF_LABEL: `working tree (${branch}) vs ${baseLabel} @ ${shortBase}${device ? ` · ${device.name}, ${device.os}` : ''}`,
     GITHUB_REPOSITORY: '',
     PR_NUMBER: '',
@@ -847,6 +854,7 @@ ownFolder(() => {
   }
   if (headDir !== lastHead) replaceFolder(headDir, lastHead);
   replaceFolder(madeDir, outDir);
+  if (args.review) removeOldReviews(work);
 });
 stopHandling(); // nothing is left to undo, and --review has handlers of its own
 
@@ -854,9 +862,11 @@ const reportData = JSON.parse(fs.readFileSync(reportJson, 'utf8')) as Report;
 const { totals } = reportData;
 /** Stories that could not be captured on a side: neither changed nor unchanged, and never passed over. */
 const errors = reportData.errors ?? [];
+const notCaptured = [...new Set(errors.map((e) => e.id))];
 
 type ReviewOutcome = {
-  result: 'approved' | 'rejected' | 'incomplete' | 'not-run';
+  // `errors`: nothing is rejected or left open, but a story could not be captured, so the review did not pass.
+  result: 'approved' | 'rejected' | 'incomplete' | 'errors' | 'not-run';
   // Per capture (story and theme), as in 0.3.0.
   approved: string[];
   rejected: { key: string; title: string; name: string; theme: string; reason: string }[];
@@ -866,8 +876,10 @@ type ReviewOutcome = {
     approved: string[];
     rejected: { id: string; title: string; name: string; themes: string[]; reason: string }[];
     notReviewed: string[];
+    /** Nobody could decide these (they are not in the total). Why is in the top-level `errors`. */
+    notCaptured: string[];
   };
-  storyCounts: { total: number; approved: number; rejected: number; notReviewed: number };
+  storyCounts: { total: number; approved: number; rejected: number; notReviewed: number; notCaptured: number };
 };
 /** The JSON's review part for a review result. */
 function outcome(result: ReviewOutcome['result'], r: ReviewResult): ReviewOutcome {
@@ -881,12 +893,14 @@ function outcome(result: ReviewOutcome['result'], r: ReviewResult): ReviewOutcom
       approved: s.approved.map((x) => x.id),
       rejected: s.rejected.map((x) => ({ id: x.id, title: x.title, name: x.name, themes: x.themes, reason: x.reason })),
       notReviewed: s.undecided.map((x) => x.id),
+      notCaptured,
     },
     storyCounts: {
       total: s.approved.length + s.rejected.length + s.undecided.length,
       approved: s.approved.length,
       rejected: s.rejected.length,
       notReviewed: s.undecided.length,
+      notCaptured: notCaptured.length,
     },
   };
 }
@@ -964,19 +978,37 @@ if (!isReportWritten) {
 
 if (args.review) {
   // The page with the run's token is served from memory only. The report left on disk is a plain one:
-  // whoever can read the file later (a backup, a tool that uploads .storydiff/) finds no token in it.
+  // whoever can read the file later (a backup, a tool that uploads .storydiff/) finds no token in it. Nor
+  // does it look for live stories: their servers stop with the review, and another program can take the ports.
   const reviewPage = fs.readFileSync(reportHtml, 'utf8');
-  const plain = reviewPage.replace(`,"review":${JSON.stringify({ api: '/api', token: reviewToken })}`, '');
+  const plain = reviewPage
+    .replace(`,"review":${JSON.stringify({ api: '/api', token: reviewToken })}`, '')
+    .replace(`,"live":${JSON.stringify(live)}`, '');
   fs.writeFileSync(reportHtml, plain.replaceAll(reviewToken, ''));
+  console.log(`The report is in ${reportHtml}`);
   const items = (JSON.parse(fs.readFileSync(path.join(outDir, 'review.json'), 'utf8')) as { items: ReviewItem[] }).items;
-  if (!items.length) {
-    console.log('Nothing to review');
-    finish(0, outcome('approved', NOTHING));
-  }
   // The reviewer decides stories (each in all its themes); approvals are kept per capture, by its pixels.
   const stories = groupStories(items).length;
-  const storiesText = `${stories} ${stories === 1 ? 'story' : 'stories'}`;
+  const storiesText = plural(stories, 'story', 'stories');
   const hasManyThemes = themes.split(',').filter((t) => t.trim()).length > 1;
+  /** Ends a review that has nothing left to decide: it passes, unless a story could not be captured. */
+  const printEnd = (said: string, result: ReviewResult): number => {
+    const details = formatResult(result, hasManyThemes);
+    if (!errors.length) {
+      console.log(`${said}${details ? `\n\n${details}` : ''}`);
+      return 0;
+    }
+    const failed = `${plural(notCaptured.length, 'story', 'stories')} could not be captured`;
+    const which = `the ${notCaptured.length === 1 ? 'story' : 'stories'} that could not be captured`;
+    const fix = errors.every((e) => e.side === 'base')
+      ? `Only the base fails to show ${which}, so there is nothing to fix here: the review can pass once the base has the fix.`
+      : `Fix ${which} and run again. Approved stories stay approved.`;
+    const text = [`${said[0].toLowerCase()}${said.slice(1)}, but ${failed}`, details, formatErrors(errors, hasManyThemes), fix];
+    console.error(`\nstorydiff: ${text.filter(Boolean).join('\n\n')}`);
+    return 1;
+  };
+  const passed = errors.length ? 'errors' : 'approved';
+  if (!items.length) finish(printEnd(errors.length ? 'No story changed' : 'Nothing to review', NOTHING), outcome(passed, NOTHING));
   console.log(`Approvals are saved in ${approvalsFile}`);
   const savedNow = (): ReviewResult => {
     const saved = savedApprovals();
@@ -994,8 +1026,8 @@ if (args.review) {
   };
   if (savedNow().undecided.length === 0) {
     resetRejections(approvalsFile);
-    console.log(`All ${storiesText} were already approved`);
-    finish(0, outcome('approved', savedNow()));
+    const code = printEnd(`All ${storiesText} were already approved`, errors.length ? savedNow() : NOTHING);
+    finish(code, outcome(passed, savedNow()));
   }
   const wantedPort = typeof args.port === 'string' ? Number(args.port) : 0;
   /** The server, once it runs: a signal can come before. */
@@ -1007,8 +1039,8 @@ if (args.review) {
     if (isEnding) return forever; // a second Ctrl+C, or a signal while the result is printed and the server closes
     isEnding = true;
     const result = started.review?.result() ?? savedNow();
-    const details = formatResult(result, hasManyThemes);
-    console.error(`\nstorydiff: ${message}${details ? `\n\n${details}` : ''}${footer ? `\n\n${footer}` : ''}`);
+    const text = [message, formatResult(result, hasManyThemes), formatErrors(errors, hasManyThemes), footer];
+    console.error(`\nstorydiff: ${text.filter(Boolean).join('\n\n')}`);
     await started.review?.close();
     // Signals and timeouts leave the review incomplete; a submission is rejected when anything was rejected.
     finish(1, outcome(isSubmitted && result.rejected.length ? 'rejected' : 'incomplete', result));
@@ -1042,9 +1074,10 @@ if (args.review) {
   }
   if (isEnding) await forever; // a signal came first: it prints the result and exits
   isEnding = true;
-  console.log(`\nAll ${storiesText} approved\n\n${formatResult(result, hasManyThemes)}`);
+  if (!errors.length) console.log();
+  const code = printEnd(`All ${storiesText} approved`, result);
   await review.close();
-  finish(0, outcome('approved', result));
+  finish(code, outcome(passed, result));
 }
 
 console.log(`Report: ${reportHtml}`);

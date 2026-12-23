@@ -182,7 +182,7 @@ export const StoryTree = () => {
           hasHidden={rows.some((item) => item.status === 'unchanged')}
         />
       ) : null}
-      {!lines.length && !textOnly.length ? (
+      {!lines.length && !textOnly.length && getModel().items.length > 0 ? (
         <p className="list-empty">
           No story matches.{' '}
           <button type="button" onClick={resetFilters}>

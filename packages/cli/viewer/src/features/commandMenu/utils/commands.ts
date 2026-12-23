@@ -7,7 +7,7 @@ import { getShortcutHint, type ShortcutId } from '../../../lib/shortcuts.ts';
 import {
   MODES,
   SEEDS,
-  approveAll,
+  askApproveAll,
   askReject,
   askSubmit,
   clearViewed,
@@ -30,8 +30,9 @@ import {
   setTheme,
   stepStory,
   toggleSidebar,
-  toggleViewed,
   goToNextUnviewed,
+  markViewed,
+  withdrawApproval,
   type ViewerState,
 } from '../../../stores/viewer.ts';
 import { viewport } from '../../../stores/viewport.ts';
@@ -164,8 +165,8 @@ const getStoryCommands = (state: ViewerState): Command[] => {
             id: 'viewed',
             group: 'Review',
             label: viewedLabel,
-            run: toggleViewed,
-            hint: getShortcutHint('viewed'),
+            run: isReview && isOn ? withdrawApproval : markViewed,
+            ...(!(isReview && isOn) && { hint: getShortcutHint('viewed') }),
             keywords: 'seen done check local approve',
           } as const,
         ]
@@ -204,7 +205,7 @@ const getReviewCommands = (state: ViewerState): Command[] => {
         id: 'approve-all',
         group: 'Review',
         label: 'Approve all undecided stories',
-        run: approveAll,
+        run: askApproveAll,
         keywords: 'everything',
       });
     commands.push({ id: 'submit', group: 'Review', label: 'Submit review', run: askSubmit, keywords: 'send finish done decisions' });
