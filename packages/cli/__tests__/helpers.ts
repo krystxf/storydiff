@@ -314,9 +314,9 @@ export function reviewSession(tmp: string) {
     const story = await page.locator('.row[aria-current="true"]').getAttribute('data-story');
     return `${story}__${await page.locator('#themes').getAttribute('data-value')}`;
   };
-  const movedFrom = async (key: string): Promise<void> => {
-    while ((await openKey()) === key) await page.waitForTimeout(20);
-  };
+  /** Wait until another story is open than the one of `key`. */
+  const movedFrom = (key: string): Promise<void> =>
+    page.locator(`.row[aria-current="true"]:not([data-story="${key.split('__')[0]}"])`).waitFor();
   /** The story title as the CLI prints it: "UI/Button › Primary", where the page shows "UI / Button › Primary". */
   const asPrinted = (title: string): string => title.replace(/ \/ /g, '/');
   const progress = (t: string): Promise<unknown> =>
