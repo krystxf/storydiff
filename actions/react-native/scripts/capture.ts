@@ -318,7 +318,7 @@ const initialAppearance = await device.getAppearance().catch(() => '');
 await device.setAppearance(themes[0]);
 
 // A fresh Metro port per pass, so it never clashes with the previous pass's server shutting down.
-const metroPort = await freePort();
+const metroPort = await Effect.runPromise(freePort);
 const appUrl = process.env.STORYDIFF_APP_URL?.replaceAll('{port}', String(metroPort)) || null;
 let isAppOpened = !appUrl; // otherwise the start command opens the app
 

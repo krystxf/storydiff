@@ -7,6 +7,8 @@ import { spawn, type ChildProcess, type StdioOptions } from 'node:child_process'
 import fs from 'node:fs';
 import path from 'node:path';
 
+import * as Effect from 'effect/Effect';
+
 import { freePort } from '../free-port.ts';
 import { resetFolder } from '../work-folder.ts';
 import { findSdk } from './emulator.ts';
@@ -121,7 +123,7 @@ export async function captureNative(run: CaptureRun): Promise<boolean> {
     });
   };
   run.cleanups?.push(restore);
-  const wsPort = options.wsPort || (await freePort());
+  const wsPort = options.wsPort || (await Effect.runPromise(freePort));
   resetFolder(run.out);
   const child = spawn(
     process.execPath,
