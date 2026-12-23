@@ -88,7 +88,6 @@ const comment = (body: string, extra: Partial<GhComment> = {}): GhComment => ({
   id: 1,
   body,
   html_url: '',
-  updated_at: '2026-06-01T12:00:00Z',
   user: user('dev'),
   ...extra,
 });
@@ -543,8 +542,8 @@ describe('evaluate.ts against the API', () => {
 
     it('GitHub answers with something that is not a comment', async () => {
       await approve();
-      gh.comment('dev', 'hello', { updated_at: undefined });
-      await endsAsError(reportOf([item({})]), /GitHub's answer has a comment with a wrong id, body, address or time/);
+      gh.comment('dev', 'hello', { html_url: undefined });
+      await endsAsError(reportOf([item({})]), /GitHub's answer has a comment with a wrong id, body or address/);
     });
 
     it("GitHub answers with half of a comment's author", async () => {

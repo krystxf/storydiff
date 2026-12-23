@@ -16,8 +16,6 @@ export type GhComment = {
   id: number;
   body: string;
   html_url: string;
-  /** When the comment last changed, by GitHub's clock. Hiding it moves this too: fetchEditors has the time of the text. */
-  updated_at: string;
   /** Missing when the account is gone. The addresses are of the picture and the profile. */
   user?: { type: string; login: string; avatar_url: string; html_url: string };
 };
@@ -33,12 +31,12 @@ const reading = <A>(read: () => A): Effect.Effect<A, GitHubError> =>
 
 function checkComment(value: unknown): GhComment {
   if (isRecord(value)) {
-    const { id, body = '', html_url, updated_at, user } = value; // GitHub's schema lets the body be missing
-    if (typeof id === 'number' && typeof body === 'string' && typeof html_url === 'string' && typeof updated_at === 'string') {
-      return { id, body, html_url, updated_at, user: checkUser(user) };
+    const { id, body = '', html_url, user } = value; // GitHub's schema lets the body be missing
+    if (typeof id === 'number' && typeof body === 'string' && typeof html_url === 'string') {
+      return { id, body, html_url, user: checkUser(user) };
     }
   }
-  throw new Error("GitHub's answer has a comment with a wrong id, body, address or time");
+  throw new Error("GitHub's answer has a comment with a wrong id, body or address");
 }
 
 /** Who wrote a comment: null in GitHub's answer when the account is gone. */
