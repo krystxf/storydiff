@@ -73,7 +73,7 @@ describe('review-slot.ts', () => {
     const [head = '', tail = ''] = built.split(EMPTY);
     const html = filled(built, { message: HOSTILE }).toString();
     const json = html.slice(head.length + OPEN.length, html.length - tail.length - '</script>'.length);
-    assert.doesNotMatch(json, /[<>\u2028\u2029]/);
+    assert.doesNotMatch(json, /</);
     assert.deepEqual(JSON.parse(json), { message: HOSTILE });
   });
 

@@ -26,9 +26,9 @@ function fill(report: Buffer, json: string): Buffer {
   return Buffer.concat([report.subarray(0, start), Buffer.from(json), report.subarray(end)]);
 }
 
-/** JSON that is safe inside a <script>: no text in it can end the element or open a comment. */
+/** JSON that is safe inside a <script>: without "<", no text in it can end the element or open a comment. */
 const inlineJson = (value: unknown, replacer?: (key: string, value: unknown) => unknown): string =>
-  JSON.stringify(value, replacer).replace(/[<>\u2028\u2029]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
+  JSON.stringify(value, replacer).replace(/</g, '\\u003c');
 
 /**
  * The most the review data may add to a report. Anyone can comment on a public repository, and every
