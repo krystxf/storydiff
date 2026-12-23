@@ -240,6 +240,26 @@ describe('static server', () => {
       server.close();
     }
   });
+
+  it('closes the file of a request that a page stops, and goes on after a file it cannot read', { timeout: 10_000 }, async (t) => {
+    const build = path.join(tmp, 'static-server-files');
+    fs.mkdirSync(build);
+    fs.writeFileSync(path.join(build, 'large.bin'), Buffer.alloc(20_000_000));
+    fs.writeFileSync(path.join(build, 'locked.txt'), 'locked');
+    fs.writeFileSync(path.join(build, 'ok.txt'), 'ok');
+    fs.chmodSync(path.join(build, 'locked.txt'), 0);
+    const open = t.mock.method(fs, 'createReadStream');
+    const server = await serveStatic(build);
+    t.after(() => server.close());
+    const { port } = server.address() as AddressInfo;
+    await new Promise<void>((resolve) => {
+      http.get({ host: '127.0.0.1', port, path: '/large.bin' }, (res) => res.destroy()).once('close', resolve);
+    });
+    const file = open.mock.calls[0].result!;
+    if (!file.closed) await new Promise<void>((resolve) => void file.once('close', resolve));
+    assert.equal((await get(port, '/locked.txt')).status, 500);
+    assert.deepEqual(await get(port, '/ok.txt'), { status: 200, body: 'ok' });
+  });
 });
 
 describe('capture → diff → reports', () => {

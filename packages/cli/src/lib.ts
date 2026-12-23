@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import { pipeline } from 'node:stream';
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
 
 import { PNG } from 'pngjs';
@@ -485,8 +486,10 @@ export function serveStatic(root: string): Promise<http.Server> {
           res.end('not found');
           return;
         }
+        fs.accessSync(file, fs.constants.R_OK);
         res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream' });
-        fs.createReadStream(file).pipe(res);
+        // Not pipe(), which leaves the file open when the page stops the request, and throws what goes wrong with it.
+        pipeline(fs.createReadStream(file), res, () => {});
       } catch (e) {
         res.writeHead(500);
         res.end(String(e));
