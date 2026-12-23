@@ -46,7 +46,8 @@ const reviewDataSchema = z.object({
   repository: z.string(),
   isPrivate: z.boolean(),
   pullRequest: z.number(),
-  commit: z.string(),
+  /** The full sha: a review names it. */
+  commit: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/),
   commentId: z.number(),
   decision: z.object({
     status: z.enum(['success', 'failure', 'pending']),
