@@ -1,5 +1,6 @@
 // Expo Go on the Android device that device.ts prepares.
 
+import { createRequire } from 'node:module';
 import path from 'node:path';
 
 import type * as Duration from 'effect/Duration';
@@ -11,7 +12,7 @@ import type { HttpClientError } from 'effect/http/HttpClientError';
 import type { HttpClientResponse } from 'effect/http/HttpClientResponse';
 
 import { parseJson } from '../../../packages/native-core/scripts/lib.ts';
-import { Failure } from '../../../packages/native-core/scripts/runtime.ts';
+import { attempt, Failure } from '../../../packages/native-core/scripts/runtime.ts';
 
 /** What `body` reads from the answer of a URL, within `limit`; `failure` starts the message when there is none. */
 const download = <A>(
@@ -37,7 +38,8 @@ export const installExpoGo = Effect.fnUntraced(function* <E, R>(
   log: (message: string) => void,
 ) {
   const fs = yield* FileSystem;
-  const expoPackage = path.resolve(appDir, 'node_modules/expo/package.json');
+  // npm and yarn install it in the root of a workspace.
+  const expoPackage = yield* attempt(() => createRequire(path.resolve(appDir, 'package.json')).resolve('expo/package.json'));
   const expo = yield* parseJson<{ version: string }>(yield* fs.readFileString(expoPackage), expoPackage);
   const sdk = `${expo.version.split('.')[0]}.0.0`;
   const versions = yield* download('https://api.expo.dev/v2/versions/latest', '30 seconds', 'Cannot read Expo versions', (res) => res.text);
