@@ -37,6 +37,8 @@ type AppOptions = {
   launchTheme: string;
 };
 
+export type App = ReturnType<typeof storybookApp>;
+
 export const storybookApp = ({ device, metro, appUrl, firstStory, launchTheme }: AppOptions) => {
   const { metroPort, server, logFile, waitFor } = metro;
   let isAppOpened = !appUrl; // otherwise the start command opens the app
@@ -118,5 +120,14 @@ export const storybookApp = ({ device, metro, appUrl, firstStory, launchTheme }:
     return true;
   });
 
-  return { launch, appReady, recover };
+  const switchTo = Effect.fnUntraced(function* (theme: string) {
+    yield* device.setAppearance(theme);
+    // Some apps restart their activity on a dark-mode switch; wait until stories render again.
+    yield* Effect.sleep('1 second');
+    yield* Effect.catch(appReady(120_000), (e) =>
+      Effect.flatMap(recover(`no story rendered after switching to ${theme}`, theme), (isBack) => (isBack ? Effect.void : Effect.fail(e))),
+    );
+  });
+
+  return { launch, switchTo, recover };
 };
