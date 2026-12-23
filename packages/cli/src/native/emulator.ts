@@ -70,6 +70,8 @@ export type Emulators = {
   running: Map<string, string>;
   /** The adb serials and models of the phones that are connected. */
   phones: Map<string, string>;
+  /** What adb says of the devices it cannot use, by serial: "unauthorized", "offline". */
+  unusable: Map<string, string>;
 };
 
 /** The Android virtual devices of this machine, and the phones connected to it. */
@@ -77,7 +79,9 @@ export const listEmulators = Effect.fnUntraced(function* ({ home, adb, emulator 
   const { readyDevices } = yield* loadAndroid;
   const running = new Map<string, string>();
   const phones = new Map<string, string>();
-  for (const serial of readyDevices(yield* output(adb, ['devices']))) {
+  const connected = yield* output(adb, ['devices']);
+  const unusable = new Map([...connected.matchAll(/^(\S+)\t(?!device$)(.+)$/gm)].map(([, serial = '', state = '']) => [serial, state]));
+  for (const serial of readyDevices(connected)) {
     if (!serial.startsWith('emulator-')) {
       const model = yield* Effect.orElseSucceed(output(adb, ['-s', serial, 'shell', 'getprop ro.product.model']), () => '');
       phones.set(serial, model.trim() || serial);
@@ -88,12 +92,12 @@ export const listEmulators = Effect.fnUntraced(function* ({ home, adb, emulator 
     if (name) running.set(name, serial);
   }
   const hasEmulator = yield* isThere(emulator);
-  if (!hasEmulator && !phones.size) return yield* missing(home, 'Emulator', emulator);
+  if (!hasEmulator && !phones.size && !unusable.size) return yield* missing(home, 'Emulator', emulator);
   const installed = (hasEmulator ? yield* output(emulator, ['-list-avds']) : '')
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => /^[\w.-]+$/.test(line)); // it can print log lines too
-  const emulators: Emulators = { names: [...new Set([...installed, ...running.keys()])], running, phones };
+  const emulators: Emulators = { names: [...new Set([...installed, ...running.keys()])], running, phones, unusable };
   return emulators;
 });
 
@@ -139,6 +143,10 @@ export const prepareEmulator = Effect.fnUntraced(function* (name: string, phone:
     return yield* new Failure({ message: `${name} has Android ${version}. storydiff needs Android 12 or newer.` });
   // Android writes its settings to disk a moment after they change: stopped before that, it would keep storydiff's.
   if (!running) yield* Effect.addFinalizer(() => Effect.ignore(Effect.timeout(shell('sleep 2'), '10 seconds')));
+  if (phone && !/powered: true/.test(yield* shell('dumpsys battery')))
+    return yield* new Failure({
+      message: `${name} has no power, so its screen would turn off during the run. Connect it to a charger and run storydiff again.`,
+    });
   if (phone) log(`Changing the screen settings of ${name} until the end of the run. Keep it connected, and do not use it.`);
   yield* keepScreen(shell, serial);
 

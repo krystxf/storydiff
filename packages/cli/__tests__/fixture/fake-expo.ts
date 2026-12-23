@@ -61,6 +61,8 @@ export type FakeScenario = {
   hasFailingTest?: boolean;
   /** Android restarts the emulator's status bar when the app opens. */
   losesStatusBar?: boolean;
+  /** The phone is not charging. */
+  hasNoPower?: boolean;
   /** The lock screen is on, and asks for a PIN. */
   isLocked?: boolean;
 };
@@ -144,6 +146,7 @@ function shell(command: string): void {
   if (/^(pm clear|am force-stop) /.test(command)) return fs.rmSync(file('launches'), { force: true });
   if (command === 'wm density') return say(`Physical density: 420${read('density') && `\nOverride density: ${read('density')}`}`);
   if (command === 'getprop ro.build.version.release') return say(read('api') ? '11' : '16');
+  if (command === 'dumpsys battery') return say(`  AC powered: false\n  USB powered: ${!scenario.hasNoPower}`);
   if (command === 'dumpsys trust') return say(` User "Owner" (id=0, flags=0x4c13) (current): deviceLocked=${scenario.isLocked ? 1 : 0}`);
   if (command === 'getprop ro.build.version.sdk') return say(read('api') || '36');
   if (command === 'dumpsys package host.exp.exponent' && read('expo-go')) return say(`    versionName=${read('expo-go')}`);
@@ -152,7 +155,7 @@ function shell(command: string): void {
 function adb(args: string[]): void {
   fs.appendFileSync(file('adb'), `${args.join(' ')}\n`);
   const serials = fs.existsSync(file('running')) ? fs.readdirSync(file('running')) : [];
-  if (args[0] === 'devices') return say(['List of devices attached', ...serials.map((s) => `${s}\tdevice`)].join('\n'));
+  if (args[0] === 'devices') return say(['List of devices attached', ...serials.map((s) => `${s}\tdevice`), read('unusable')].join('\n'));
   if (args[0] !== '-s') return appOnDevice(args); // the capture of an Android app, which has ANDROID_SERIAL
   const [, serial, command, ...rest] = args; // -s <serial>
   if (rest.join(' ') === 'getprop ro.product.model') return say(read(`running/${serial}`));

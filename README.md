@@ -372,7 +372,7 @@ bundling and Expo Go starting; a screenshot takes about half a second.
 Allow USB debugging on it (Android 12 or newer), connect it, and name it: `--device R58M123`. It works for
 React Native stories and for those of an [Android app](#ios-and-android-apps).
 
-- **Keep it unlocked and connected, and do not use it** during the run: whatever is on the screen would be
+- **Keep it unlocked, connected and charging, and do not use it** during the run: whatever is on the screen would be
   in a screenshot of React Native stories.
 - **Its settings** are changed for the run and put back as for an emulator: the status bar, animations, the
   appearance, notifications that pop up, and the screen that stays on. If it is disconnected before that,

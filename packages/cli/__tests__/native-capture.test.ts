@@ -988,6 +988,18 @@ describe('storydiff on a fake Android phone', { concurrency: true, skip: process
     assertPutBack(dev, [PHONE, SERIAL]);
   });
 
+  it('is refused when it has not allowed USB debugging, or has no power', async () => {
+    const dev = await androidProject();
+    fs.writeFileSync(path.join(dev.state, 'unusable'), `${PHONE}\tunauthorized\n`);
+    const r = await storydiff(dev, ['--device', PHONE]);
+    assert.equal(r.status, 1, log(r));
+    assert.match(r.stderr, /^storydiff: R58M123 is connected, but adb cannot use it \(unauthorized\)\. Unlock it, allow USB debugging/m);
+
+    const s = await storydiff(await androidProject({ phone: true, hasNoPower: true }), ['--device', PHONE]);
+    assert.equal(s.status, 1, log(s));
+    assert.match(s.stderr, /SM-S931B has no power, so its screen would turn off/);
+  });
+
   it('is refused when its lock screen would be in the screenshots, or when it has another Expo Go', async () => {
     const locked = await androidProject({ phone: true, isLocked: true });
     const r = await storydiff(locked, ['--device', PHONE]);

@@ -56,10 +56,15 @@ export const chooseDevice = Effect.fnUntraced(function* (options: Wanted, platfo
   if (options.platform === 'ios') return yield* iphone.failure;
 
   const emulators = yield* Effect.result(Effect.flatMap(findSdk(), listEmulators));
-  const { names, running, phones }: Emulators = Result.isSuccess(emulators)
+  const { names, running, phones, unusable }: Emulators = Result.isSuccess(emulators)
     ? emulators.success
-    : { names: [], running: new Map(), phones: new Map() };
+    : { names: [], running: new Map(), phones: new Map(), unusable: new Map() };
   const isDefault = wanted === undefined;
+  const state = unusable.get(wanted ?? '');
+  if (state)
+    return yield* new Failure({
+      message: `${wanted} is connected, but adb cannot use it (${state}). Unlock it, allow USB debugging on it, and run storydiff again.`,
+    });
   const phone = isDefault || !phones.has(wanted) ? undefined : wanted;
   const name = isDefault
     ? platform === 'darwin' && !isAndroidApp
