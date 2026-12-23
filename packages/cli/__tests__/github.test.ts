@@ -274,13 +274,13 @@ describe('evaluate.ts: the pure half', () => {
         name: 'n',
         theme: 'light',
         side: 'head',
-        error: '![i](HTTPS://evil.example/i) WWW.evil.example \\[a\\]',
+        error: '![i](HTTPS://evil.example/i) WWW.evil.example \\[a\\] x@-evil.example e/x#1 e/x/issues/1 e/xGH-1',
       },
     ];
     const { bodies } = renderComment({ ...reportOf([]), errors }, { isApproved: () => false, imgUrl: (f) => f });
     assert.match(
       bodies[0],
-      /<b>&#91;t&#93;\(https&#58;\/\/evil\.example\) › n .*: !&#91;i&#93;\(HTTPS&#58;\/\/evil\.example\/i\) WWW&#46;evil\.example &#92;&#91;a&#92;&#93;\n/,
+      /<b>&#91;t&#93;\(https&#58;\/\/evil\.example\) › n .*: !&#91;i&#93;\(HTTPS&#58;\/\/evil\.example\/i\) WWW&#46;evil\.example &#92;&#91;a&#92;&#93; x@\u2060-evil\.example e\/x#\u20601 e\/x\/issues\/\u20601 e\/xGH-\u20601\n/,
     );
   });
 

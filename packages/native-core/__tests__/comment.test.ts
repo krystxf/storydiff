@@ -442,7 +442,13 @@ test('renderComment: React Native accessibility issues are listed, and never blo
 test("renderComment: links only the help of storydiff's own accessibility rules", () => {
   // A fork's pull request brings its own report, and the comment is the action's.
   const bodyFor = (helpUrl: string) => {
-    const nodes = [{ target: ['t'], html: '', failureSummary: 'see [s](https://evil.example) www.evil.example \\[a\\]' }];
+    const nodes = [
+      {
+        target: ['t'],
+        html: '',
+        failureSummary: 'see [s](https://evil.example) www.evil.example \\[a\\] x@-evil.example e/x#1 e/x/pull/1',
+      },
+    ];
     const a11y = { violations: [{ id: 'r', impact: 'minor', help: 'h', helpUrl, nodes }], incomplete: [], newViolations: [], newNodes: 0 };
     return render(reportOf([item({ status: 'unchanged', images: undefined, a11y })]), [], FLAVORS['react-native']).bodies[0];
   };
@@ -450,7 +456,7 @@ test("renderComment: links only the help of storydiff's own accessibility rules"
   for (const other of ['https://evil.example/', 'https://www.w3.org.evil.example/WAI/', 'https://www.w3.org@evil.example/WAI/']) {
     assert.match(
       bodyFor(other),
-      /- minor · h \(`r`\)\n {2}- `t`: see &#91;s&#93;\(https&#58;\/\/evil\.example\) www&#46;evil\.example &#92;&#91;a&#92;&#93;\n/,
+      /- minor · h \(`r`\)\n {2}- `t`: see &#91;s&#93;\(https&#58;\/\/evil\.example\) www&#46;evil\.example &#92;&#91;a&#92;&#93; x@\u2060-evil\.example e\/x#\u20601 e\/x\/pull\/\u20601\n/,
       other,
     );
   }
