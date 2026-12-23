@@ -14,7 +14,7 @@
 // checked. A pass of at most SAME_SCREEN_LIMIT stories that all look alike only gets a warning:
 // there is nothing else to ask.
 //
-// Dependency-free and pure: capture.ts keeps the screenshots and does the asking.
+// Dependency-free and pure: the capture (stories.ts) keeps the screenshots and does the asking.
 
 /**
  * Stories in a row with identical screenshots before the capture checks that the app still renders.
