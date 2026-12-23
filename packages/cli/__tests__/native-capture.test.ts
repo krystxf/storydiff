@@ -97,7 +97,7 @@ let passes = 0;
 /**
  * A fake app with `stories` on a fake simulator, in a folder of its own, and the environment the
  * capture script needs to use them. `alike` lists groups of story ids that render the same screen;
- * `sameInDark` gives the dark appearance the light one's screens. With `files` (of the app) the folder is a repository.
+ * `sameInDark` gives the dark appearance the light one's screens. `files` (of the app) are committed to a repository.
  */
 async function fakeDevice(scenario: Scenario) {
   const dir = path.join(tmp, `pass-${++passes}`);
@@ -112,7 +112,12 @@ async function fakeDevice(scenario: Scenario) {
     fs.mkdirSync(path.dirname(path.join(app, name)), { recursive: true });
     fs.writeFileSync(path.join(app, name), '');
   }
-  if (scenario.files) gitIn(dir)('init', '-q');
+  if (scenario.files) {
+    const git = gitIn(dir);
+    git('init', '-q');
+    git('add', 'app');
+    git('commit', '-q', '-m', 'app');
+  }
   const frames = path.join(state, 'frames');
   fs.writeFileSync(path.join(frames, 'home.png'), png([0, 0, 0]));
   fs.writeFileSync(path.join(frames, 'crash.png'), png([30, 60, 200]));

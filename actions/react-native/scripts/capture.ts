@@ -482,7 +482,7 @@ try {
     return res?.ok ? ((await res.json()) as StorybookIndex) : null;
   });
   const stories = listStories(index);
-  const files = storyFiles({ stories, ranIn: appDir });
+  const files = storyFiles(listStories(index, []), appDir);
   total = stories.length * themes.length;
   console.log(`${platform}: ${stories.length} stories × ${themes.length} themes`);
 

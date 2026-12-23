@@ -11,11 +11,10 @@ import { before, describe, it, type TestContext } from 'node:test';
 import { readJson, type ManifestEntry, type Report } from '../src/lib.ts';
 import { parseReport } from '../src/report-check.ts';
 import { storyFiles } from '../src/story-file.ts';
-import { BASE, HEAD, PR_ENV, fixtureRepo, gitIn, ok, script, tempDir, type FixtureStory } from './helpers.ts';
+import { BASE, HEAD, PR_ENV, buildStorybook, fixtureRepo, gitIn, ok, script, tempDir, type FixtureStory } from './helpers.ts';
 
 const tmp = tempDir('storydiff-story-file-');
 const repo = path.join(tmp, 'repo');
-const web = path.join(repo, 'apps', 'web');
 
 function write(file: string, text = ''): void {
   fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
@@ -28,27 +27,35 @@ describe('storyFiles', () => {
       'apps/web/src/A.stories.tsx',
       'apps/web/src/B.stories.tsx',
       'packages/ui/C.stories.tsx',
-      'src/Generated.stories.tsx',
+      ' first/Space.stories.tsx',
+      // Fewer than apps/web has, and as many: files of the same names.
+      'apps/admin/src/A.stories.tsx',
+      'apps/evil/pay/P.stories.tsx',
+      'apps/pay/pay/P.stories.tsx',
+      'apps/web/src/line\nend.stories.tsx',
     ])
       write(file);
-    write('.gitignore', 'generated/\nstorybook-static/\n');
+    write('.gitignore', 'generated/\n');
     write('apps/web/generated/G.stories.tsx');
-    write('apps/web/src/line\nend.stories.tsx');
     write('../outside.stories.tsx');
-    fs.symlinkSync('A.stories.tsx', path.join(web, 'src', 'Link.stories.tsx'));
-    write('apps/web/src/Gone.stories.tsx');
+    fs.symlinkSync('A.stories.tsx', path.join(repo, 'apps/web/src/Link.stories.tsx'));
     const git = gitIn(repo);
     git('init', '-q', '-b', 'main');
     git('add', '-A');
     git('commit', '-q', '-m', 'stories');
-    fs.rmSync(path.join(web, 'src', 'Gone.stories.tsx'));
-    write('apps/web/src/New.stories.tsx'); // not committed yet
+    write('apps/evil/src/A.stories.tsx'); // what a build can write, and add to git's index
+    write('apps/evil/src/B.stories.tsx');
+    write('apps/evil/src/Staged.stories.tsx');
+    git('add', 'apps/evil/src');
   });
 
   /** The files of an index with these import paths, and the warnings. */
-  function find(t: TestContext, importPaths: unknown[], from: { ranIn: string; builtTo?: string } = { ranIn: web }) {
+  function find(t: TestContext, importPaths: unknown[], checkout = repo) {
     const warn = t.mock.method(console, 'warn', () => {});
-    const files = storyFiles({ stories: importPaths.map((importPath, i) => ({ id: String(i), importPath })), ...from });
+    const files = storyFiles(
+      importPaths.map((importPath, i) => ({ id: String(i), importPath })),
+      checkout,
+    );
     const warnings = warn.mock.calls.map((call) => String(call.arguments[0]));
     warn.mock.restore();
     return { files: importPaths.map((_, i) => files.get(String(i))), warnings };
@@ -59,29 +66,31 @@ describe('storyFiles', () => {
       files: ['apps/web/src/A.stories.tsx', 'packages/ui/C.stories.tsx', 'apps/web/src/B.stories.tsx'],
       warnings: [],
     });
+    // The same file from every folder that is this deep: no doubt about it.
+    assert.deepEqual(find(t, ['../../packages/ui/C.stories.tsx']).files, ['packages/ui/C.stories.tsx']);
+    assert.deepEqual(find(t, ['./ first/Space.stories.tsx']).files, [' first/Space.stories.tsx']);
   });
 
-  it('takes a story that is not committed yet', (t) => {
-    assert.deepEqual(find(t, ['./src/New.stories.tsx']).files, ['apps/web/src/New.stories.tsx']);
+  it('gives the same from any folder of the checkout', (t) => {
+    const all = ['./src/A.stories.tsx', './src/B.stories.tsx'];
+    for (const checkout of ['apps/web', 'apps/evil'])
+      assert.deepEqual(find(t, all, path.join(repo, checkout)).files, ['apps/web/src/A.stories.tsx', 'apps/web/src/B.stories.tsx']);
   });
 
-  it('finds the package from the folder it was built to, when the build ran in the root', (t) => {
-    const builtTo = path.join(web, 'storybook-static');
-    assert.deepEqual(find(t, ['./src/A.stories.tsx'], { ranIn: repo, builtTo }).files, ['apps/web/src/A.stories.tsx']);
-    const deeper = path.join(web, 'src', 'out');
-    assert.deepEqual(find(t, ['./src/A.stories.tsx'], { ranIn: repo, builtTo: deeper }).files, ['apps/web/src/A.stories.tsx']);
-    // Built to a folder that says nothing about the package: the one the build ran in does.
-    const elsewhere = path.join(repo, 'packages', 'static');
-    assert.deepEqual(find(t, ['./src/A.stories.tsx'], { ranIn: web, builtTo: elsewhere }).files, ['apps/web/src/A.stories.tsx']);
-    assert.deepEqual(find(t, ['./src/A.stories.tsx'], { ranIn: web, builtTo: path.join(tmp, 'static') }).files, [
+  it('takes the folder that has most of the files, and none for a file that two such folders have', (t) => {
+    assert.deepEqual(find(t, ['./src/A.stories.tsx', './src/B.stories.tsx']).files[0], 'apps/web/src/A.stories.tsx');
+    // apps/evil and apps/pay have it: which one is meant, nobody can say.
+    assert.deepEqual(find(t, ['./pay/P.stories.tsx']).files, [undefined]);
+    // apps/web and apps/admin each have one: neither file is sure, not even the one only apps/web has.
+    assert.deepEqual(find(t, ['./src/A.stories.tsx', './pay/P.stories.tsx']).files, [undefined, undefined]);
+  });
+
+  it('knows only the files of the commit, not what a build wrote or added', (t) => {
+    assert.deepEqual(find(t, ['./src/A.stories.tsx', './src/B.stories.tsx', './src/Staged.stories.tsx']).files, [
       'apps/web/src/A.stories.tsx',
+      'apps/web/src/B.stories.tsx',
+      undefined,
     ]);
-  });
-
-  it('does not give a generated story the file of the same name in another folder', (t) => {
-    const all = ['./src/A.stories.tsx', './src/B.stories.tsx', './src/Generated.stories.tsx'];
-    const found = find(t, all, { ranIn: repo, builtTo: path.join(web, 'storybook-static') });
-    assert.deepEqual(found.files, ['apps/web/src/A.stories.tsx', 'apps/web/src/B.stories.tsx', undefined]);
   });
 
   for (const [name, importPath] of Object.entries({
@@ -89,7 +98,6 @@ describe('storyFiles', () => {
     'a path far out of it': '../../../../../../../../../../etc/passwd',
     'an absolute path': '/src/A.stories.tsx',
     'a file that does not exist': './src/Nope.stories.tsx',
-    'a file that is deleted, though git still lists it': './src/Gone.stories.tsx',
     'a file that git ignores': './generated/G.stories.tsx',
     'a folder': './src',
     'the folder itself': '.',
@@ -98,6 +106,7 @@ describe('storyFiles', () => {
     'a name in other case': './src/a.stories.tsx',
     backslashes: String.raw`.\src\A.stories.tsx`,
     'a file with a line end in its name': './src/line\nend.stories.tsx',
+    'an escape sequence for the terminal': './src/\u009b2JA.stories.tsx',
     'a virtual module': 'virtual:/@storybook/stories.js',
     'a file inside .git': '../../.git/config',
     'an enormous string': `./${'a/'.repeat(5_000_000)}`,
@@ -105,8 +114,8 @@ describe('storyFiles', () => {
     null: null,
   })) {
     it(`drops ${name}, with a warning, and keeps the others`, (t) => {
-      const { files, warnings } = find(t, ['./src/A.stories.tsx', importPath]);
-      assert.deepEqual(files, ['apps/web/src/A.stories.tsx', undefined]);
+      const { files, warnings } = find(t, ['./src/A.stories.tsx', './src/B.stories.tsx', importPath]);
+      assert.deepEqual(files, ['apps/web/src/A.stories.tsx', 'apps/web/src/B.stories.tsx', undefined]);
       assert.equal(warnings.length, 1);
       assert.ok(warnings[0].length < 250 && !/\p{Cc}/u.test(warnings[0]), warnings[0]);
     });
@@ -119,7 +128,35 @@ describe('storyFiles', () => {
   });
 
   it('knows no file outside a repository', (t) => {
-    assert.deepEqual(find(t, ['./outside.stories.tsx'], { ranIn: tmp }).files, [undefined]);
+    assert.deepEqual(find(t, ['./outside.stories.tsx'], tmp).files, [undefined]);
+  });
+});
+
+describe('capture.ts', () => {
+  it('records the same file wherever the build writes to, with files of the same name elsewhere', () => {
+    const root = path.join(tmp, 'static-dir');
+    const names = ['A', 'B'].map((name) => `pay/${name}.stories.tsx`);
+    for (const file of [`apps/web/${names[0]}`, `apps/web/${names[1]}`, `apps/evil/${names[0]}`]) {
+      fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+      fs.writeFileSync(path.join(root, file), '');
+    }
+    const git = gitIn(root);
+    git('init', '-q');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'stories');
+    fs.writeFileSync(path.join(root, 'apps/evil', names[1]), ''); // by the build, not in the commit
+    // An ignored story counts for finding the folder: the pull request can set the ignored names too.
+    const stories = [BASE[0], { ...BASE[1], name: 'All Variants' }].map((story, i) => ({ ...story, importPath: `./${names[i]}` }));
+    for (const dir of ['apps/web', 'apps/evil', '.']) {
+      buildStorybook(path.join(root, dir), stories);
+      ok(script('capture.ts', ['--static', path.join(dir, 'storybook-static'), '--out', 'shots', '--no-a11y'], root));
+      const manifest = readJson<ManifestEntry[]>(path.join(root, 'shots', 'manifest.json'));
+      assert.deepEqual(
+        manifest.map((m) => m.storyFile),
+        [`apps/web/${names[0]}`],
+        dir,
+      );
+    }
   });
 });
 
@@ -163,7 +200,9 @@ describe('the file in report.json', () => {
       at(added, './mine/Added.stories.tsx'),
       at(rest[0], '../../../etc/passwd'),
     ]);
-    const run = ok(script('cli.ts', ['HEAD', '--build-command', 'node build.ts', '--no-open', '--no-a11y'], app));
+    git('add', '-A');
+    git('commit', '-q', '-m', 'change');
+    const run = ok(script('cli.ts', ['HEAD~1', '--build-command', 'node build.ts', '--no-open', '--no-a11y'], app));
     stderr = run.stderr;
     report = readJson<Report>(path.join(out, 'report.json'));
   });

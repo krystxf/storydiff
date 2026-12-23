@@ -381,8 +381,8 @@ function requireStories(staticPath: string): void {
   fail('No stories found: the Storybook of your working tree is empty. Check the `stories` globs in .storybook/main.');
 }
 
-/** Take the screenshots of a build, made in `ranIn`, into `out`; `side` names it in the warnings. */
-async function capture(staticPath: string, out: string, side: string, ranIn: string): Promise<void> {
+/** Take the screenshots of a build of `checkout` into `out`; `side` names it in the warnings. */
+async function capture(staticPath: string, out: string, side: string, checkout: string): Promise<void> {
   ownFolder(() => resetFolder(out));
   const didSucceed = await script('capture', [
     '--static',
@@ -392,10 +392,8 @@ async function capture(staticPath: string, out: string, side: string, ranIn: str
     '--themes',
     themes,
     '--story-errors',
-    '--ran-in',
-    ranIn,
-    '--built-to',
-    path.resolve(ranIn, staticDir),
+    '--checkout',
+    checkout,
     ...(args['no-a11y'] ? ['--no-a11y'] : []),
   ]);
   if (!fs.existsSync(path.join(out, 'manifest.json'))) {

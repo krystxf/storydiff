@@ -1,48 +1,26 @@
 // Which file of the repository each story comes from, for CODEOWNERS. Storybook's index.json names it
-// (importPath) from the folder Storybook ran in; report.json has it from the repository's root.
+// (importPath) from the folder Storybook ran in, and does not say which folder that is.
 //
-// The index is made by the build of the pull request, so what it says is only a claim: a path counts
-// when it is a regular file that git lists in the checkout the stories were built from. A link counts
-// for nothing, because who owns the link need not own the file behind it.
+// The folder is found from the files of the checked-out commit alone, as the pull request controls all
+// else that could tell: the workflow's static-dir and build-command, and what the builds write. When
+// two folders fit equally well, no file is recorded. So files of the same names elsewhere can hide a
+// story's file and not replace it, unless the index has stories without a file in the commit
+// (generated ones) and another folder has files for more of the index than the right one.
 
-import fs from 'node:fs';
 import path from 'node:path';
 
 import { git } from './git.ts';
 import { isRepositoryPath } from './report-check.ts';
 
-type Sources = {
-  stories: readonly { id: string; importPath?: unknown }[];
-  /** The folder that the command which made the index ran in. */
-  ranIn: string;
-  /**
-   * The folder that a web build wrote to: a command that runs in the root can build the Storybook of a
-   * package (`pnpm --filter web …`), and then this is the only trace of the package.
-   */
-  builtTo?: string;
-};
+/** The regular files of the commit that `checkout` is on. No links: who owns one need not own the file behind it. */
+const filesOfCommit = (checkout: string): string[] =>
+  (git(['ls-tree', '-r', '-z', '--full-tree', 'HEAD'], checkout) ?? '')
+    .split('\0')
+    .flatMap((line) => /^100\d+ blob \w+\t(.+)$/s.exec(line)?.[1] ?? [])
+    .filter(isRepositoryPath);
 
-/** A folder's repository, and its path in it (empty for the root); null outside a repository. */
-function placeOf(folder: string): { root: string; at: string } | null {
-  const [root, prefix = ''] = git(['rev-parse', '--show-toplevel', '--show-prefix'], folder)?.split('\n') ?? [];
-  return root ? { root, at: prefix.replace(/\/$/, '') } : null;
-}
-
-/** The folder and every one above it, up to the root. */
-function upFrom(at: string): string[] {
-  const names = at.split('/');
-  return [...names.map((_, i) => names.slice(0, names.length - i).join('/')), ''];
-}
-
-/** The files that git lists in the checkout: tracked, or new and not ignored. */
-function repositoryFiles(root: string): (file: string) => boolean {
-  const listed = new Set(git(['ls-files', '-z', '--cached', '--others', '--exclude-standard'], root)?.split('\0'));
-  return (file) => {
-    if (!isRepositoryPath(file) || !listed.has(file)) return false;
-    const onDisk = path.join(root, file);
-    return fs.existsSync(onDisk) && fs.lstatSync(onDisk).isFile();
-  };
-}
+/** A folder and those above it, up to the root. */
+const upFrom = (folder: string): string[] => (folder === '.' ? [folder] : [folder, ...upFrom(path.posix.dirname(folder))]);
 
 const quoted = (value: unknown): string =>
   JSON.stringify(value)
@@ -52,35 +30,35 @@ const quoted = (value: unknown): string =>
 
 /**
  * The file of each story, by story id, from the repository's root and in the form of isRepositoryPath().
- * A story without one is left out: with a warning when the index names something else.
+ * Takes every story of the index, ignored ones too: the more it knows, the surer the folder. A story
+ * whose file is not known is left out, with a warning when the index names one.
  */
-export function storyFiles({ stories, ranIn, builtTo }: Sources): Map<string, string> {
+export function storyFiles(stories: readonly { id: string; importPath?: unknown }[], checkout: string): Map<string, string> {
   const claims = [...new Set(stories.map((s) => s.importPath).filter((claim) => claim !== undefined))];
-  const files = new Map<unknown, string>();
-  const run = claims.length ? placeOf(ranIn) : null;
-  if (run) {
-    const isFile = repositoryFiles(run.root);
-    const built = builtTo === undefined ? null : placeOf(path.dirname(builtTo));
-    const folders = new Set([...(built?.root === run.root ? upFrom(built.at) : []), run.at]);
-    // One folder for the whole index: the one where most of its files are. Looking for each file on its
-    // own would give a generated story the file of the same name in a folder further up.
-    let best = files;
-    for (const folder of folders) {
-      const found = new Map<unknown, string>();
-      for (const claim of claims) {
-        if (typeof claim !== 'string' || path.posix.isAbsolute(claim)) continue;
-        const file = path.posix.join(folder, claim);
-        if (isFile(file)) found.set(claim, file);
-      }
-      if (found.size > best.size) best = found;
+  const paths = claims.filter(
+    (claim): claim is string => typeof claim === 'string' && claim.length <= 4096 && !path.posix.isAbsolute(claim),
+  );
+  const tracked = new Set(paths.length ? filesOfCommit(checkout) : []);
+  let best: Map<unknown, string>[] = [];
+  let most = 1;
+  for (const folder of new Set([...tracked].map((file) => path.posix.dirname(file)).flatMap(upFrom))) {
+    const found = new Map<unknown, string>();
+    for (const claim of paths) {
+      const file = path.posix.join(folder, claim);
+      if (tracked.has(file)) found.set(claim, file);
     }
-    for (const [claim, file] of best) files.set(claim, file);
+    if (found.size > most) best = [];
+    if (found.size < most) continue;
+    most = found.size;
+    best.push(found);
   }
+  const files = new Map([...(best[0] ?? [])].filter(([claim, file]) => best.every((found) => found.get(claim) === file)));
   const unknown = claims.filter((claim) => !files.has(claim));
   if (unknown.length) {
     const more = unknown.length > 3 ? ` and ${unknown.length - 3} more` : '';
     console.warn(
-      `  ! no file is recorded for the stories of ${unknown.slice(0, 3).map(quoted).join(', ')}${more}: not a file of the repository`,
+      `  ! no file is recorded for the stories of ${unknown.slice(0, 3).map(quoted).join(', ')}${more}: ` +
+        'not a file of the commit, or several folders have one of that name',
     );
   }
   return new Map(

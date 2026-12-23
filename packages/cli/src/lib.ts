@@ -87,8 +87,8 @@ export type ReportItem = {
   status: DiffStatus;
   /**
    * The file that defines the story, from the repository's root: `apps/web/src/Button.stories.tsx`. The
-   * base's, for a story that the base has: a pull request cannot give it to another owner. Absent when
-   * no file of the repository is known (a generated story, a file outside the repository or ignored by git).
+   * base's, for a story that the base has: the head's index cannot change it. The workflow of the pull
+   * request and the code it runs can, as they can change all of this report. Absent when no file is known.
    */
   file?: string;
   diffPixels?: number;
