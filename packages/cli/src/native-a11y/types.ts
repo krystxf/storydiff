@@ -1,6 +1,6 @@
 // The element information the React Native accessibility checks take: one story's tree, as the
-// in-app probe (probe.ts) reports it, and the results they give. Frames are in points (dp on
-// Android), window coordinates. Types only, and no imports: the app's bundle (probe.ts), the
+// in-app probe (probe.ts) reports it, their options, and the results they give. Frames are in points
+// (dp on Android), window coordinates. Types only, and no imports: the app's bundle (probe.ts), the
 // capture script and the CLI all use this file.
 
 export type NativeFrame = {
@@ -97,6 +97,15 @@ export type NativeTree = {
   /** The size of the app's root view, in points: the screenshot's width over it is its scale. */
   window?: { width: number; height: number };
   elements: NativeElement[];
+};
+
+export type CheckOptions = {
+  /** Screenshot pixels per point (3 on most iPhones). */
+  scale: number;
+  /** Where the app's coordinates start on the screenshot, in points (default 0, 0). */
+  origin?: { x: number; y: number };
+  /** Touch target guideline: Apple HIG (44 pt) or Material (48 dp). Default from tree.platform. */
+  platformTarget?: 'ios' | 'android';
 };
 
 /** A rectangle in screenshot pixels. */
