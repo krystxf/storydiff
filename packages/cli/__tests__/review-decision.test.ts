@@ -249,7 +249,7 @@ describe('a path in another form', () => {
   for (const file of paths) {
     it(`${JSON.stringify(file)}: nobody can approve`, () => {
       const comments = commentsOf([['ann', 'approved']]);
-      for (const codeowners of [undefined, '* @ann', '/src/ @ben\n/docs/ @ann']) {
+      for (const codeowners of ['* @ann', '/src/ @ben\n/docs/ @ann']) {
         const { status, stories } = decide({ stories: [{ ...button, file }], comments, codeowners, canWrite });
         assert.equal(status, 'pending');
         assert.deepEqual(
@@ -260,9 +260,15 @@ describe('a path in another form', () => {
     });
   }
 
+  it('does not matter without a CODEOWNERS: nobody owns any file', () => {
+    const comments = commentsOf([['ann', 'approved']]);
+    const { status, stories } = decide({ stories: [{ ...button, file: '' }], comments, codeowners: undefined, canWrite });
+    assert.deepEqual([status, stories[0]?.rule], ['success', 'no-owners']);
+  });
+
   it('dots inside a name are fine', () => {
     const file = '.storybook/..a/b...tsx';
-    assert.equal(decide({ stories: [{ ...button, file }], comments: [], codeowners: undefined, canWrite }).stories[0]?.state, 'pending');
+    assert.equal(decide({ stories: [{ ...button, file }], comments: [], codeowners: '* @ann', canWrite }).stories[0]?.state, 'pending');
   });
 });
 
