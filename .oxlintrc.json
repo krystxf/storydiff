@@ -112,7 +112,6 @@
         "scripts/test.mjs"
       ],
       "rules": {
-        "typescript/no-explicit-any": "off",
         "typescript/no-unsafe-argument": "off",
         "typescript/no-unsafe-assignment": "off",
         "typescript/no-unsafe-call": "off",
