@@ -734,6 +734,7 @@ describe('evaluate.ts against the API', () => {
     const started = await start();
     await start();
     assert.equal(gh.comments.length, 1, 'made once');
+    assert.match(gh.bodiesBy()[0] ?? '', /comes here when a run succeeds\./, 'true after a failed run too');
     assert.deepEqual(gh.statuses, []);
     assert.equal(readLatestBuild(gh.bodiesBy()[0] ?? '', GITHUB), null);
     await evaluate(started);

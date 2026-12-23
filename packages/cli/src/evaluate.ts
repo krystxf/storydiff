@@ -725,7 +725,7 @@ const main = Effect.gen(function* () {
     const [first] = reportComments(yield* gh.fetchComments, yield* gh.whoAmI);
     if (first) console.log(`the report goes into comment ${first.id}`);
     else {
-      const { id } = yield* gh.createComment(`${MARKER}\n${HEADING}\n\nThe report comes here when the run is done.\n`);
+      const { id } = yield* gh.createComment(`${MARKER}\n${HEADING}\n\nThe report comes here when a run succeeds.\n`);
       console.log(`created comment ${id} for the report`);
     }
     const at = yield* Clock.currentTimeMillis;
