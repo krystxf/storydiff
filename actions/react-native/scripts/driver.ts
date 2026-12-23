@@ -15,7 +15,7 @@ import { output, outputBytes, type CommandFailed, type NodeServices } from '../.
 type OnDevice<A> = Effect.Effect<A, CommandFailed | PlatformError, NodeServices>;
 
 /** The few device operations capture needs, per platform. */
-type Driver = {
+export type Driver = {
   /** Before Metro starts. */
   prepare: OnDevice<unknown>;
   /** Stop the app and drop anything that would let it skip loading this pass's bundle. */

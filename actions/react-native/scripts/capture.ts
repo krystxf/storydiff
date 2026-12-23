@@ -39,7 +39,6 @@
 // <out>/failure.png, the device screen, and any Expo Go crash logs as <out>/crash-*, when the
 // capture fails). A failed capture writes no manifest.json.
 
-import crypto from 'node:crypto';
 import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
@@ -78,6 +77,7 @@ import {
 import { selectStory, storyIndex } from './channel.ts';
 import { androidDriver, iosDriver, setUpDevice } from './driver.ts';
 import { portInUse, startMetro } from './metro.ts';
+import { frameKey, isSameFrame, storyScreenshot } from './screen.ts';
 
 /** Reopen the app when no story rendered this long after the start command opened it. */
 const RELAUNCH_AFTER_MS = 180_000;
@@ -91,18 +91,12 @@ const MAX_RECOVERIES = 3;
 const MAX_LOST_IN_A_ROW = 2;
 /** A slow simulator can time out opening the app; then try again this soon. */
 const REOPEN_RETRY_MS = 30_000;
-/** How long to wait for the screen to move off the previous story (two stories may look alike). */
-const CHANGE_TIMEOUT_MS = Number(process.env.STORYDIFF_CHANGE_TIMEOUT_MS) || 6000;
 
 const USAGE =
   'Usage: capture.ts --platform ios|android --device-id <udid|serial> --out <dir> [--themes light,dark] [--app-dir .] [--config-path .rnstorybook]';
 
 /** The last line of an error, e.g. "Operation timed out" from a failed simctl command. */
 const lastLine = (e: unknown): string => messageOf(e).trim().split('\n').at(-1)?.trim() ?? '';
-
-const isSameFrame = (a: Uint8Array, b: Uint8Array): boolean => Buffer.compare(a, b) === 0;
-/** A short key of a screenshot: equal for byte-identical ones. */
-const frameKey = (png: Uint8Array): string => crypto.createHash('sha1').update(png).digest('hex');
 
 type Pass = {
   platform: Platform;
@@ -149,34 +143,12 @@ const capturePass = Effect.fnUntraced(function* (pass: Pass) {
   });
 
   /**
-   * Capture the selected story once it is on screen and settled. The app reports a story rendered
-   * before the device has necessarily painted it (a slow CI simulator showed the previous story for
-   * two whole frames), so first wait for the screen to differ from the previous story's capture,
-   * then until two consecutive frames match, so late images and animations have settled too.
-   */
-  const storyScreenshot = Effect.fnUntraced(function* (previous: Uint8Array | null) {
-    yield* Effect.sleep('200 millis');
-    let frame = yield* Effect.repeat(device.screenshot, {
-      until: (png) => !previous || !isSameFrame(png, previous),
-      schedule: Schedule.spaced('300 millis').pipe(Schedule.upTo({ duration: CHANGE_TIMEOUT_MS })),
-    });
-    for (let i = 0; i < 10; i++) {
-      yield* Effect.sleep('300 millis');
-      const next = yield* device.screenshot;
-      if (isSameFrame(next, frame)) return next;
-      frame = next;
-    }
-    console.warn('  ! screen never settled; keeping the last frame');
-    return frame;
-  });
-
-  /**
    * Whether the app still renders: select `story` and wait for the screen to move off `frame`.
    * Gives the new screen, or null when it stayed on `frame` (or the story did not render).
    */
   const screenMoves = Effect.fnUntraced(function* (story: Story, frame: Uint8Array) {
     if (Option.isNone(yield* selectStory(server, story.id, 15))) return null;
-    const png = yield* storyScreenshot(frame);
+    const png = yield* storyScreenshot(device, frame);
     return isSameFrame(png, frame) ? null : png;
   });
 
@@ -307,7 +279,7 @@ const capturePass = Effect.fnUntraced(function* (pass: Pass) {
         }
         if (Option.isNone(rendered)) return yield* new Failure({ message: 'story did not render' });
         lostInARow = 0;
-        const png = yield* storyScreenshot(previous);
+        const png = yield* storyScreenshot(device, previous);
         yield* fs.writeFile(path.join(outDir, file), png);
         previous = png;
         const frame = frameKey(png);
