@@ -194,7 +194,8 @@ approve changes Components/HintRow › Default
     fails while the comments are read or written, or while the access of an approver is read.
   - The status stays as it was, also a green one, if an approval comment's run cannot read the pull
     request or fetch and unpack the saved report, if the saved report has expired (that run passes),
-    or if GitHub does not accept the new status.
+    if the run cannot read the access of a commenter whom GitHub does not report as an owner, member
+    or collaborator (that run passes too), or if GitHub does not accept the new status.
 - **What the workflow's `concurrency` group cannot prevent:** GitHub keeps one waiting run per group,
   and a new one replaces it. None of these cases approves a change by itself:
   - An approval comment of an owner, member or collaborator, written just after a push while the run
