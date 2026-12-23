@@ -84,8 +84,8 @@ export const pinScreen = Effect.fnUntraced(function* <E, R>(shell: DeviceShell<E
   yield* demo(shell, 'notifications -e visible false');
 });
 
-/** Keep what pinScreen changes, and put it back when the scope closes, the appearance too. */
-export const keepScreen = <E, R>(shell: DeviceShell<E, R>): Effect.Effect<void, E, R | Scope> => {
+/** Keep what pinScreen changes on the device `serial`, and put it back when the scope closes, the appearance too. */
+export const keepScreen = <E, R>(shell: DeviceShell<E, R>, serial: string): Effect.Effect<void, E, R | Scope> => {
   const keys = [
     ...ANIMATION_SCALES,
     'hide_error_dialogs',
@@ -110,7 +110,7 @@ export const keepScreen = <E, R>(shell: DeviceShell<E, R>): Effect.Effect<void, 
         if (night) yield* tryShell(`cmd uimode night ${night}`);
         if (failed.length)
           console.error(
-            `! Not all settings of the device could be put back. When it is connected again, run:\n${failed.map((command) => `  adb shell ${command}`).join('\n')}`,
+            `! Not all settings of the device could be put back. When it is connected again, run:\n${failed.map((command) => `  adb -s ${serial} shell ${command}`).join('\n')}`,
           );
       }),
     ),

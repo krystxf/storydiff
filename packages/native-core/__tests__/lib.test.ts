@@ -155,7 +155,7 @@ test('android: what pins the screen is put back', () => {
   };
   const inShell = (command: string) => Effect.sync(() => shell(command));
   const screen = Scope.makeUnsafe();
-  Effect.runSync(Scope.provide(screen)(keepScreen(inShell)));
+  Effect.runSync(Scope.provide(screen)(keepScreen(inShell, 'R58M123')));
   Effect.runSync(pinScreen(inShell, () => {}));
   shell('cmd uimode night no');
   assert.ok(isDemo);
@@ -179,13 +179,13 @@ test('android: a command that is stopped keeps no other setting from being put b
   Effect.runSync(
     Effect.scoped(
       Effect.andThen(
-        keepScreen(shell),
+        keepScreen(shell, 'R58M123'),
         Effect.sync(() => (ran = [])),
       ),
     ),
   );
   assert.deepEqual([ran.length, ran.at(-1)], [9, 'cmd uimode night no']);
-  assert.match(String(said.mock.calls[0]?.arguments), /could be put back.*\n {2}adb shell am broadcast .* -e command exit$/);
+  assert.match(String(said.mock.calls[0]?.arguments), /could be put back.*\n {2}adb -s R58M123 shell am broadcast .* -e command exit$/);
 });
 
 test('android: a device that hangs while its settings are put back is not waited for', async () => {
@@ -193,7 +193,7 @@ test('android: a device that hangs while its settings are put back is not waited
   const shell = () => Effect.suspend(() => (isHanging ? Effect.never : Effect.succeed('1')));
   const closing = Effect.scoped(
     Effect.andThen(
-      keepScreen(shell),
+      keepScreen(shell, 'R58M123'),
       Effect.sync(() => (isHanging = true)),
     ),
   );

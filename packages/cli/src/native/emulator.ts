@@ -140,7 +140,7 @@ export const prepareEmulator = Effect.fnUntraced(function* (name: string, phone:
   // Android writes its settings to disk a moment after they change: stopped before that, it would keep storydiff's.
   if (!running) yield* Effect.addFinalizer(() => Effect.ignore(Effect.timeout(shell('sleep 2'), '10 seconds')));
   if (phone) log(`Changing the screen settings of ${name} until the end of the run. Keep it connected, and do not use it.`);
-  yield* keepScreen(shell);
+  yield* keepScreen(shell, serial);
 
   const isUnlocked = Effect.flatMap(shell('dumpsys trust'), (said) =>
     /\(current\).*deviceLocked=1/.test(said)
