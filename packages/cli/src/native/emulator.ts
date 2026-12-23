@@ -178,7 +178,7 @@ const start = Effect.fnUntraced(function* (name: string, sdk: AndroidSdk) {
     sdk.emulator,
     // As in the action: no snapshot, so the boot is the same each time and the user's snapshot stays.
     `-no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -report-console tcp:${port} -avd ${name}`.split(' '),
-    { stdin: 'ignore', forceKillAfter: STOP_TIMEOUT },
+    { stdin: 'ignore', detached: true, forceKillAfter: STOP_TIMEOUT },
   );
   let said = '';
   yield* child.all.pipe(
