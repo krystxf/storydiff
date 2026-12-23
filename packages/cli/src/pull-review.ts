@@ -1,7 +1,8 @@
 // The reviews of a pull request, from GitHub to a decision: who wrote and edited which comment, who owns
-// the stories, and who may write. review-decision.ts decides. Part of the approval path: nothing from npm.
+// the stories, and who may write. review-decision.ts decides. Part of the approval path: from npm only effect.
 
-import { messageOf } from './errors.ts';
+import * as Effect from 'effect/Effect';
+
 import type { GhComment, GitHub } from './github.ts';
 import type { CheckedItem } from './report-check.ts';
 import { decide, loginsToCheck, type Decision, type ReviewComment } from './review-decision.ts';
@@ -40,14 +41,14 @@ export const unreviewed = (items: CheckedItem[]): PullDecision =>
   decide({ stories: storiesOf(items), comments: [], codeowners: undefined, canWrite: new Map() });
 
 /**
- * What the comments decide. Any failure throws, but one: with a token that may not ask who has access,
- * nobody's word counts.
+ * What the comments decide. Any failure ends the run, but one: with a token that may not ask who has
+ * access, nobody's word counts.
  */
-export async function reviewPullRequest(gh: GitHub, items: CheckedItem[], comments: GhComment[], baseRef: string): Promise<PullDecision> {
+export const reviewPullRequest = Effect.fnUntraced(function* (gh: GitHub, items: CheckedItem[], comments: GhComment[], baseRef: string) {
   const stories = storiesOf(items);
-  const codeowners = await gh.codeowners(baseRef);
+  const codeowners = yield* gh.codeowners(baseRef);
   // After the comments: one that is not in here was deleted in between.
-  const editors = await gh.fetchEditors();
+  const editors = yield* gh.fetchEditors;
   const written = comments.flatMap(({ user, html_url, body, updated_at }): PullComment[] => {
     if (!user || !editors.has(html_url)) return [];
     const editor = editors.get(html_url);
@@ -56,13 +57,17 @@ export async function reviewPullRequest(gh: GitHub, items: CheckedItem[], commen
   });
   const canWrite = new Map<string, boolean>();
   for (const login of loginsToCheck({ stories, comments: written, codeowners })) {
-    try {
-      canWrite.set(login, canApprove(await gh.permissionOf(login)));
-    } catch (err) {
-      if (!MAY_NOT_ASK.test(messageOf(err))) throw err;
-      console.log(`::warning::Cannot check the access of ${login}, so their review does not count (${messageOf(err).split('\n')[0]}).`);
-      canWrite.set(login, false);
-    }
+    const permission = yield* gh.permissionOf(login).pipe(
+      Effect.catchIf(
+        ({ message }) => MAY_NOT_ASK.test(message),
+        ({ message }) =>
+          Effect.sync(() => {
+            console.log(`::warning::Cannot check the access of ${login}, so their review does not count (${message.split('\n')[0]}).`);
+            return undefined;
+          }),
+      ),
+    );
+    canWrite.set(login, canApprove(permission));
   }
   return decide({ stories, comments: written, codeowners, canWrite });
-}
+});

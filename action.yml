@@ -47,23 +47,18 @@ runs:
       run: node "${{ github.action_path }}/packages/cli/src/status.ts" pending "Building Storybook and taking screenshots…"
 
     - name: Install screenshot deps
+      id: install
       if: github.event_name == 'pull_request'
       shell: bash
       env:
         PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' # postinstall skips; we install just chromium next
       # Only the CLI package's runtime dependencies (packages/cli), from the lockfile: not the
       # website's or the repository's tooling. They go to packages/cli/node_modules, where the
-      # scripts find them. With the pnpm that package.json pins, run through npx, so the runner's
-      # own pnpm (or none), PATH, store and settings stay as they were; its home, store, cache and
-      # state are in $RUNNER_TEMP. A frozen lockfile was checked against pnpm's minimum release age
-      # when it was written: no need to ask the registry again.
+      # scripts find them.
       run: |
-        cd "${{ github.action_path }}"
-        pnpm="$(node -p 'require("./package.json").packageManager.split("+")[0]')"
-        tmp="$RUNNER_TEMP/storydiff-pnpm"
-        PNPM_HOME="$tmp/home" npx --yes "$pnpm" install --frozen-lockfile --prod --filter storydiff-cli \
-          --store-dir "$tmp/store" --cache-dir "$tmp/cache" --state-dir "$tmp/state" --config.minimum-release-age=0
-        cd packages/cli && bash src/install-chromium.sh
+        cd "${{ github.action_path }}/packages"
+        bash native-core/scripts/install.sh --prod --filter storydiff-cli
+        cd cli && bash src/install-chromium.sh
 
     - name: Screenshot & diff
       if: github.event_name == 'pull_request'
@@ -102,9 +97,8 @@ runs:
     # The HTML report inlines the report viewer, whose build (packages/cli/viewer into
     # packages/cli/viewer-dist) is not in git: build it when this checkout has none. After the
     # screenshots, when the base checkout can no longer swap the sources (uses: ./). Everything is
-    # installed in the action's folder, from the lockfile, with the pnpm and the $RUNNER_TEMP store of
-    # "Install screenshot deps"; Vite is run directly, because `pnpm run` would first check the install
-    # against the runner's own store. Like the report, it never blocks the check.
+    # installed in the action's folder, from the lockfile; Vite is run directly, because `pnpm run` would
+    # first check the install against the runner's own store. Like the report, it never blocks the check.
     # Interim: this step goes once the action runs the storydiff-cli package, which ships the viewer.
     - name: Build the report viewer
       if: github.event_name == 'pull_request'
@@ -118,10 +112,7 @@ runs:
         fi
         echo "building the report viewer"
         trap 'echo "::error title=Storydiff::Could not build the report viewer, so this run has no HTML report. The comment and the check are not affected. See the log of this step."' ERR
-        pnpm="$(node -p 'require("./package.json").packageManager.split("+")[0]')"
-        tmp="$RUNNER_TEMP/storydiff-pnpm"
-        PNPM_HOME="$tmp/home" npx --yes "$pnpm" install --frozen-lockfile --ignore-scripts --filter 'storydiff-cli...' \
-          --store-dir "$tmp/store" --cache-dir "$tmp/cache" --state-dir "$tmp/state" --config.minimum-release-age=0
+        bash packages/native-core/scripts/install.sh --ignore-scripts --filter 'storydiff-cli...'
         cd packages/cli
         NODE_ENV=production node_modules/.bin/vite build viewer
 
@@ -209,7 +200,8 @@ runs:
       run: node "${{ github.action_path }}/packages/cli/src/evaluate.ts"
 
     - name: Remove temporary upload comments
-      if: always() && github.event_name == 'pull_request' # also clean up after a failed or cancelled upload
+      # Also after a failed or cancelled upload, but not without the packages that the script needs.
+      if: always() && github.event_name == 'pull_request' && steps.install.outcome == 'success'
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.attachment-token }}
@@ -300,4 +292,14 @@ runs:
         gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > .storydiff/report.zip
         # report.json only, as data: no other path or link from the zip reaches the disk.
         unzip -p .storydiff/report.zip report.json > .storydiff/out/report.json
+        # The review may have taken an approval back: a green status must not stay when this job is
+        # stopped, or cannot install effect for evaluate.ts. What installs it does not get the tokens.
+        set_status() {
+          [ -n "${STORYDIFF_KEEP_STATUS:-}" ] || STATUS_TOKEN="$GITHUB_TOKEN" node "${{ github.action_path }}/packages/cli/src/status.ts" "$@"
+        }
+        set_status pending "Checking the approvals…"
+        if ! env -u GH_TOKEN -u GITHUB_TOKEN bash "${{ github.action_path }}/packages/native-core/scripts/install.sh" --prod --ignore-scripts --filter storydiff-cli; then
+          set_status error "Cannot check the approvals: installing effect failed. Re-run the job."
+          exit 1
+        fi
         HEAD_SHA="$HEAD_SHA" node "${{ github.action_path }}/packages/cli/src/evaluate.ts"

@@ -1,14 +1,14 @@
-// The calls to GitHub's API, for evaluate.ts and status.ts. It runs on the approval path, before any
-// npm install, with a token that can write: nothing from npm.
+// The calls to GitHub's API, for evaluate.ts. It runs on the approval path, with a token that can
+// write: from npm only effect.
 
-import fs from 'node:fs';
+import * as Data from 'effect/Data';
+import * as Effect from 'effect/Effect';
+import { FileSystem } from 'effect/FileSystem';
 
 import { messageOf } from './errors.ts';
 import { isRecord } from './report-check.ts';
+import { API, send, STATUS_CONTEXT } from './status.ts';
 
-/** GitHub Enterprise Server has its own. */
-export const API = process.env.GITHUB_API_URL || 'https://api.github.com';
-export const STATUS_CONTEXT = 'storydiff';
 /** Comments are read 100 to a page, up to this many pages. */
 const MAX_PAGES = 100;
 
@@ -22,28 +22,12 @@ export type GhComment = {
   user?: { type: string; login: string; avatar_url: string; html_url: string };
 };
 
-/**
- * The authorization header. fetch() repeats a header that it refuses in its error, token and all, so
- * a token it would refuse stops here. White space at the end is fine: fetch() leaves it out.
- */
-function bearer(token: string): string {
-  if (/^[\x21-\x7e]+[\t\n\r ]*$/.test(token)) return `Bearer ${token}`;
-  throw new Error('The GitHub token has a line break, a space or another character that no token has. Check the secret it comes from.');
-}
+/** A request that GitHub refused or did not answer, or an answer of another shape than its API has. */
+export class GitHubError extends Data.TaggedError('GitHubError')<{ readonly message: string; readonly cause?: unknown }> {}
 
-/** Send one request, and give the response whatever its status. */
-export const send = async (token: string, method: string, url: string, body?: unknown): Promise<Response> =>
-  fetch(url, {
-    method,
-    headers: {
-      authorization: bearer(token),
-      accept: 'application/vnd.github+json',
-      'x-github-api-version': '2022-11-28',
-      'content-type': 'application/json',
-      'user-agent': 'storydiff',
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+/** What `read` makes of an answer; what it throws becomes a GitHubError. */
+const reading = <A>(read: () => A): Effect.Effect<A, GitHubError> =>
+  Effect.try({ try: read, catch: (cause) => new GitHubError({ message: messageOf(cause), cause }) });
 
 // What is read of GitHub's answers is checked here, so that nothing is decided from another shape.
 
@@ -90,161 +74,175 @@ type Target = { token: string; repo: string; pr: string; headSha: string };
 export type GitHub = ReturnType<typeof github>;
 /** GitHub's API, for one pull request. */
 export function github({ token, repo, pr, headSha }: Target) {
-  /** The answer to a request. An error status throws, but for a 404 with `isMissingOk`: then the answer is undefined. */
-  async function gh(
+  /** The answer to a request. An error status fails, but for a 404 with `isMissingOk`: then the answer is undefined. */
+  const gh = Effect.fnUntraced(function* (
     method: string,
     url: string,
     { body, isMissingOk = false }: { body?: unknown; isMissingOk?: boolean } = {},
-  ): Promise<unknown> {
-    const res = await send(token, method, url, body);
-    const text = await res.text();
-    if (res.status === 204 || (isMissingOk && res.status === 404)) return undefined;
-    if (!res.ok) throw new Error(`${method} ${url} -> ${res.status} ${text}`);
-    return JSON.parse(text);
-  }
+  ): Effect.fn.Return<unknown, GitHubError> {
+    const { status, ok, text } = yield* Effect.tryPromise({
+      try: async () => {
+        const res = await send(token, method, url, body);
+        return { status: res.status, ok: res.ok, text: await res.text() };
+      },
+      catch: (cause) => new GitHubError({ message: messageOf(cause), cause }),
+    });
+    if (status === 204 || (isMissingOk && status === 404)) return undefined;
+    if (!ok) return yield* new GitHubError({ message: `${method} ${url} -> ${status} ${text}` });
+    return yield* reading((): unknown => JSON.parse(text));
+  });
 
   /** The `data` of a GraphQL answer. */
-  async function graphql(query: string, variables?: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const answer = await gh('POST', process.env.GITHUB_GRAPHQL_URL || `${API}/graphql`, { body: { query, variables } });
+  const graphql = Effect.fnUntraced(function* (query: string, variables?: Record<string, unknown>) {
+    const answer = yield* gh('POST', process.env.GITHUB_GRAPHQL_URL || `${API}/graphql`, { body: { query, variables } });
     if (isRecord(answer) && isRecord(answer.data) && !answer.errors) return answer.data;
-    throw new Error(`GraphQL: ${JSON.stringify(isRecord(answer) ? answer.errors : answer)}`);
-  }
+    return yield* new GitHubError({ message: `GraphQL: ${JSON.stringify(isRecord(answer) ? answer.errors : answer)}` });
+  });
 
+  const loginOfUser = Effect.gen(function* () {
+    const user = yield* gh('GET', `${API}/user`);
+    if (isRecord(user) && typeof user.login === 'string') return user.login;
+    return yield* new GitHubError({ message: 'GET /user: no login' });
+  });
+  const loginOfViewer = Effect.gen(function* () {
+    const { viewer } = yield* graphql('{ viewer { login __typename } }');
+    const login = actorLogin(viewer);
+    if (login) return login;
+    return yield* new GitHubError({ message: 'GraphQL viewer: no login' });
+  });
   /**
    * Who the token belongs to: the only author whose report comments this run updates or deletes.
    * The workflow's own token is github-actions[bot] (the action says so in STORYDIFF_DEFAULT_TOKEN);
    * a user token is that user (GET /user); a GitHub App's token is its bot, which GET /user refuses
    * and GraphQL's viewer names.
    */
-  async function whoAmI(): Promise<string> {
-    if (process.env.STORYDIFF_DEFAULT_TOKEN === 'true') return 'github-actions[bot]';
-    const errors: string[] = [];
-    try {
-      const user = await gh('GET', `${API}/user`);
-      if (isRecord(user) && typeof user.login === 'string') return user.login;
-      errors.push('GET /user: no login');
-    } catch (err) {
-      errors.push(messageOf(err));
-    }
-    try {
-      const { viewer } = await graphql('{ viewer { login __typename } }');
-      const login = actorLogin(viewer);
-      if (login) return login;
-      errors.push('GraphQL viewer: no login');
-    } catch (err) {
-      errors.push(messageOf(err));
-    }
-    throw new Error(
-      `Cannot tell which account github-token belongs to, so the report comment cannot be found safely:\n${errors.join('\n')}`,
-    );
-  }
+  const whoAmI: Effect.Effect<string, GitHubError> =
+    process.env.STORYDIFF_DEFAULT_TOKEN === 'true'
+      ? Effect.succeed('github-actions[bot]')
+      : loginOfUser.pipe(
+          Effect.catch((asUser) =>
+            Effect.mapError(
+              loginOfViewer,
+              (asViewer) =>
+                new GitHubError({
+                  message: `Cannot tell which account github-token belongs to, so the report comment cannot be found safely:\n${asUser.message}\n${asViewer.message}`,
+                }),
+            ),
+          ),
+        );
 
   /**
    * Every comment of the pull request, page by page: the report's own comments and the reviews
    * can be anywhere. Past MAX_PAGES pages (10,000 comments) it stops rather than miss some.
    */
-  async function fetchComments(): Promise<GhComment[]> {
+  const fetchComments = Effect.gen(function* () {
     const all: GhComment[] = [];
     for (let page = 1; ; page++) {
-      const batch = await gh('GET', `${API}/repos/${repo}/issues/${pr}/comments?per_page=100&page=${page}`);
-      if (!Array.isArray(batch)) throw new Error("GitHub's answer is not a list of comments");
+      const batch = yield* gh('GET', `${API}/repos/${repo}/issues/${pr}/comments?per_page=100&page=${page}`);
+      if (!Array.isArray(batch)) return yield* new GitHubError({ message: "GitHub's answer is not a list of comments" });
       if (page > MAX_PAGES && batch.length) {
-        throw new Error(
-          `#${pr} has more than ${MAX_PAGES * 100} comments: too many to read them all. Delete some, or open a new pull request.`,
-        );
+        return yield* new GitHubError({
+          message: `#${pr} has more than ${MAX_PAGES * 100} comments: too many to read them all. Delete some, or open a new pull request.`,
+        });
       }
-      all.push(...batch.map(checkComment));
+      all.push(...(yield* reading(() => batch.map(checkComment))));
       if (batch.length < 100) return all;
     }
-  }
+  });
 
   /**
    * Who last edited each comment of the pull request, by the comment's address; undefined when nobody did.
    * Only GraphQL knows. An editor whose account is gone is `ghost`, as GitHub shows them.
    */
-  async function fetchEditors(): Promise<Map<string, string | undefined>> {
+  const fetchEditors = Effect.gen(function* () {
     const editors = new Map<string, string | undefined>();
     const [owner, name] = repo.split('/');
     let after: string | undefined;
     do {
-      const { repository } = await graphql(EDITORS, { owner, name, pr: Number(pr), after });
+      const { repository } = yield* graphql(EDITORS, { owner, name, pr: Number(pr), after });
       const pull = isRecord(repository) ? repository.pullRequest : undefined;
       const comments = isRecord(pull) ? pull.comments : undefined;
       if (!isRecord(comments) || !Array.isArray(comments.nodes) || !isRecord(comments.pageInfo)) {
-        throw new Error("GitHub's answer does not say who edited the comments");
+        return yield* new GitHubError({ message: "GitHub's answer does not say who edited the comments" });
       }
       for (const node of comments.nodes) {
-        if (!isRecord(node) || typeof node.url !== 'string') throw new Error("GitHub's answer has a comment without an address");
+        if (!isRecord(node) || typeof node.url !== 'string') {
+          return yield* new GitHubError({ message: "GitHub's answer has a comment without an address" });
+        }
         editors.set(node.url, actorLogin(node.editor) ?? (node.lastEditedAt ? 'ghost' : undefined));
       }
       const { hasNextPage, endCursor } = comments.pageInfo;
       after = hasNextPage && typeof endCursor === 'string' ? endCursor : undefined;
     } while (after);
     return editors;
-  }
+  });
 
   /** The branch the pull request goes into, and whether the repository is private. */
-  async function pullRequest(): Promise<{ baseRef: string; isPrivate: boolean }> {
-    const answer = await gh('GET', `${API}/repos/${repo}/pulls/${pr}`);
+  const pullRequest = Effect.gen(function* () {
+    const answer = yield* gh('GET', `${API}/repos/${repo}/pulls/${pr}`);
     const base = isRecord(answer) ? answer.base : undefined;
     if (isRecord(base) && typeof base.ref === 'string' && isRecord(base.repo) && typeof base.repo.private === 'boolean') {
       return { baseRef: base.ref, isPrivate: base.repo.private };
     }
-    throw new Error("GitHub's answer has no base branch of the pull request");
-  }
+    return yield* new GitHubError({ message: "GitHub's answer has no base branch of the pull request" });
+  });
 
   /** The text of the branch's CODEOWNERS; undefined when it has none. */
-  async function codeowners(ref: string): Promise<string | undefined> {
-    const contents = (path: string, isMissingOk: boolean): Promise<unknown> =>
-      gh('GET', `${API}/repos/${repo}/contents/${path}?ref=${encodeURIComponent(ref)}`, { isMissingOk });
+  const codeowners = Effect.fnUntraced(function* (ref: string) {
+    const contents = (path: string) =>
+      gh('GET', `${API}/repos/${repo}/contents/${path}?ref=${encodeURIComponent(ref)}`, { isMissingOk: true });
     for (const file of CODEOWNERS_FILES) {
-      const answer = await contents(file, true);
+      const answer = yield* contents(file);
       if (answer === undefined) continue;
       if (isRecord(answer) && answer.encoding === 'base64' && typeof answer.content === 'string') {
         return Buffer.from(answer.content, 'base64').toString('utf8');
       }
-      throw new Error(`Cannot read ${file} of ${ref}`);
+      return yield* new GitHubError({ message: `Cannot read ${file} of ${ref}` });
     }
     // A token that may not read files gets the same 404: then the owners are not known, not missing.
-    if (!Array.isArray(await contents('', true))) {
-      throw new Error('Cannot look for CODEOWNERS: github-token needs `contents: read` in the permissions of the job.');
+    if (!Array.isArray(yield* contents(''))) {
+      return yield* new GitHubError({
+        message: 'Cannot look for CODEOWNERS: github-token needs `contents: read` in the permissions of the job.',
+      });
     }
     return undefined;
-  }
+  });
 
-  const createComment = async (body: string): Promise<GhComment> =>
-    checkComment(await gh('POST', `${API}/repos/${repo}/issues/${pr}/comments`, { body: { body } }));
-
-  const editComment = async (id: number, body: string): Promise<GhComment> =>
-    checkComment(await gh('PATCH', `${API}/repos/${repo}/issues/comments/${id}`, { body: { body } }));
+  const asComment = Effect.flatMap((answer: unknown) => reading(() => checkComment(answer)));
+  const createComment = (body: string) => gh('POST', `${API}/repos/${repo}/issues/${pr}/comments`, { body: { body } }).pipe(asComment);
+  const editComment = (id: number, body: string) =>
+    gh('PATCH', `${API}/repos/${repo}/issues/comments/${id}`, { body: { body } }).pipe(asComment);
 
   /** Delete a comment; one that is gone already is no error. */
-  async function deleteComment(id: number): Promise<void> {
-    await gh('DELETE', `${API}/repos/${repo}/issues/comments/${id}`, { isMissingOk: true });
-  }
+  const deleteComment = (id: number) => gh('DELETE', `${API}/repos/${repo}/issues/comments/${id}`, { isMissingOk: true });
 
   /** The access a person has to the repository (see canApprove()), or undefined when they are no collaborator. */
-  async function permissionOf(login: string): Promise<string | undefined> {
-    const answer = await gh('GET', `${API}/repos/${repo}/collaborators/${encodeURIComponent(login)}/permission`, { isMissingOk: true });
+  const permissionOf = Effect.fnUntraced(function* (login: string) {
+    const answer = yield* gh('GET', `${API}/repos/${repo}/collaborators/${encodeURIComponent(login)}/permission`, { isMissingOk: true });
     if (answer === undefined) return undefined;
     if (isRecord(answer) && typeof answer.permission === 'string') return answer.permission;
-    throw new Error("GitHub's answer has no permission");
-  }
+    return yield* new GitHubError({ message: "GitHub's answer has no permission" });
+  });
 
-  async function setStatus(state: 'success' | 'failure' | 'pending' | 'error', description: string, target_url?: string): Promise<void> {
+  const setStatus = Effect.fnUntraced(function* (
+    state: 'success' | 'failure' | 'pending' | 'error',
+    description: string,
+    target_url?: string,
+  ) {
     if (!headSha) {
       console.log('the commit status stays as it is');
       return;
     }
     // GitHub refuses a status with a 4-byte character, such as an emoji, or with more than 140 characters.
     const text = description.replace(/[\u{10000}-\u{10FFFF}]/gu, '?').slice(0, 140);
-    await gh('POST', `${API}/repos/${repo}/statuses/${headSha}`, {
+    yield* gh('POST', `${API}/repos/${repo}/statuses/${headSha}`, {
       body: { state, context: STATUS_CONTEXT, description: text, target_url },
     });
     console.log(`status=${state} · ${text}`);
     // The action's last step leaves a status that is set here as it is.
-    if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, 'status-set=true\n');
-  }
+    if (process.env.GITHUB_OUTPUT)
+      yield* (yield* FileSystem).writeFileString(process.env.GITHUB_OUTPUT, 'status-set=true\n', { flag: 'a' });
+  });
 
   return {
     whoAmI,

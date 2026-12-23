@@ -3,14 +3,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
 
-import { runGit } from '../src/git.ts';
 import { checkOutSubmodules, emptySubmodules } from '../src/submodules.ts';
-import { gitIn, ok, run, tempDir } from './helpers.ts';
+import { gitIn, ok, run, runEffect, tempDir } from './helpers.ts';
 
 const tmp = tempDir('submodules');
 const repo = path.join(tmp, 'app');
-/** Git refuses submodules that are folders on this disk, unless told. */
-const ALLOW_FILES = ['-c', 'protocol.file.allow=always'];
 let base: string;
 
 function commitFile(dir: string, name: string, text: string): string {
@@ -50,7 +47,10 @@ before(() => {
 describe('the submodules of the base', () => {
   it('are at the commits the base names, and those of the working tree stay as they are', async () => {
     const tree = checkOut('tree');
-    assert.deepEqual(await checkOutSubmodules({ repo, tree, sha: base }), { filled: ['libs/the ui', 'libs/the ui/icons'], missing: [] });
+    assert.deepEqual(await runEffect(checkOutSubmodules({ repo, tree, sha: base })), {
+      filled: ['libs/the ui', 'libs/the ui/icons'],
+      missing: [],
+    });
     const read = (...at: string[]): string => fs.readFileSync(path.join(...at), 'utf8');
     assert.equal(read(tree, 'libs/the ui/button.txt'), 'old');
     assert.equal(read(tree, 'libs/the ui/icons/icon.txt'), 'icon');
@@ -65,7 +65,11 @@ describe('the submodules of the base', () => {
     assert.equal(gitIn(path.join(repo, 'libs', 'the ui'))('status', '--porcelain').stdout, '');
   });
 
-  it('are fetched when the branch removed them, and leave the configuration of the repository alone', async () => {
+  it('are fetched when the branch removed them, and leave the configuration of the repository alone', async (t) => {
+    // Git refuses submodules that are folders on this disk, unless told.
+    const allow = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'protocol.file.allow', GIT_CONFIG_VALUE_0: 'always' };
+    Object.assign(process.env, allow);
+    t.after(() => Object.keys(allow).forEach((name) => delete process.env[name]));
     const work = path.join(tmp, 'removed');
     ok(run('git', ['clone', '-q', repo, work], tmp));
     const git = gitIn(work);
@@ -80,7 +84,7 @@ describe('the submodules of the base', () => {
       const config = fs.readFileSync(path.join(work, '.git', 'config'), 'utf8');
       const tree = path.join(tmp, `removed-tree-${url.length}`);
       git('worktree', 'add', '--quiet', '--detach', tree, sha);
-      const { filled } = await checkOutSubmodules({ repo: work, tree, sha, run: (args, cwd) => runGit([...ALLOW_FILES, ...args], cwd) });
+      const { filled } = await runEffect(checkOutSubmodules({ repo: work, tree, sha }));
       assert.deepEqual(filled, ['libs/the ui', 'libs/the ui/icons']);
       assert.equal(fs.readFileSync(path.join(tree, 'libs/the ui/button.txt'), 'utf8'), 'old');
       assert.equal(fs.readFileSync(path.join(work, '.git', 'config'), 'utf8'), config);
@@ -90,18 +94,18 @@ describe('the submodules of the base', () => {
 
   it('stay empty when they are empty in the working tree, and when they cannot be had', async () => {
     const ui = path.join(repo, 'libs', 'the ui');
-    assert.deepEqual(emptySubmodules(repo), []);
+    assert.deepEqual(await runEffect(emptySubmodules(repo)), []);
     gitIn(ui)('submodule', '--quiet', 'deinit', '--force', 'icons');
-    assert.deepEqual(emptySubmodules(repo), ['libs/the ui/icons']);
+    assert.deepEqual(await runEffect(emptySubmodules(repo)), ['libs/the ui/icons']);
     gitIn(repo)('submodule', '--quiet', 'deinit', '--force', 'libs/the ui');
     assert.deepEqual(fs.readdirSync(ui), []);
-    assert.deepEqual(emptySubmodules(repo), ['libs/the ui']);
-    assert.deepEqual(await checkOutSubmodules({ repo, tree: checkOut('empty'), sha: base }), { filled: [], missing: [] });
+    assert.deepEqual(await runEffect(emptySubmodules(repo)), ['libs/the ui']);
+    assert.deepEqual(await runEffect(checkOutSubmodules({ repo, tree: checkOut('empty'), sha: base })), { filled: [], missing: [] });
     // The branch removed the submodule, and where it came from is gone.
     gitIn(repo)('rm', '-q', '--cached', 'libs/the ui');
     fs.rmSync(path.join(repo, '.git', 'modules'), { recursive: true });
     fs.renameSync(path.join(tmp, 'ui'), path.join(tmp, 'gone'));
-    const { filled, missing } = await checkOutSubmodules({ repo, tree: checkOut('missing'), sha: base });
+    const { filled, missing } = await runEffect(checkOutSubmodules({ repo, tree: checkOut('missing'), sha: base }));
     assert.deepEqual([filled, missing.map(({ at }) => at)], [[], ['libs/the ui']]);
     assert.match(missing[0]?.reason ?? '', /fatal: /);
   });

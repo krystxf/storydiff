@@ -86,15 +86,15 @@ runs:
           *) echo "::error::Set mode to 'capture' (with platform 'ios' or 'android') or 'report'."; exit 1 ;;
         esac
         # The scripts are TypeScript, run through Node's type stripping.
-        if ! node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 18) ? 0 : 1)'; then
-          echo "::error::storydiff-rn needs Node 22.18 or newer (found $(node --version 2>/dev/null || echo none)). Add actions/setup-node with node-version 24 before it."
+        if ! node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 19) ? 0 : 1)'; then
+          echo "::error::storydiff-rn needs Node 22.19 or newer (found $(node --version 2>/dev/null || echo none)). Add actions/setup-node with node-version 24 before it."
           exit 1
         fi
 
     # The action may live in the workspace (uses: ./actions/react-native), which the base capture
     # checks out to another commit (where these scripts may differ or not exist yet). Run a copy from
     # outside it, laid out like the repository: actions/react-native/scripts next to packages/native-
-    # core, the scripts every native action shares (and the only package to install), and the files of
+    # core, the scripts every native action shares, and the files of
     # packages/cli/src that capture imports: the accessibility checks, the lookup of a story's file and
     # that of a free port.
     # scripts/package.json and native-core's package.json both say "type": "module", so Node loads
@@ -114,9 +114,11 @@ runs:
         mkdir -p "$dir/actions/react-native" "$dir/packages/native-core" "$dir/packages/cli/src"
         cp -R "$GITHUB_ACTION_PATH/scripts" "$dir/actions/react-native/"
         cp -R "$core/scripts" "$core/package.json" "$dir/packages/native-core/"
-        # They have no dependencies, and are ES modules like the rest. Without packages/cli/package.json,
-        # pnpm does not take packages/cli for a workspace package.
+        # They depend on effect only, which the root has, and are ES modules like the rest. Without
+        # packages/cli/package.json, pnpm does not take packages/cli for a workspace package. Their
+        # runtime.ts is the same file as native-core's, which has what that one depends on.
         cp -R "$root/packages/cli/src/"{native-a11y,free-port.ts,story-file.ts,git.ts,report-check.ts} "$dir/packages/cli/src/"
+        echo "export * from '../../native-core/scripts/runtime.ts';" > "$dir/packages/cli/src/runtime.ts"
         echo '{ "private": true, "type": "module" }' > "$dir/packages/cli/src/package.json"
         cp "$root/package.json" "$root/pnpm-workspace.yaml" "$root/pnpm-lock.yaml" "$dir/"
         echo "dir=$dir" >> "$GITHUB_OUTPUT"
@@ -125,20 +127,13 @@ runs:
         echo "STORYDIFF_FLAVOR=react-native" >> "$GITHUB_ENV"
         echo "label=$([ "$PLATFORM" = ios ] && echo iOS || echo Android)" >> "$GITHUB_OUTPUT"
 
-    # pixelmatch and pngjs only, from the lockfile: native-core's production dependencies. With the
-    # pnpm that package.json pins, run through npx, so the runner's own pnpm (or none), PATH, store
-    # and settings stay as they were; its home, store, cache and state are in $RUNNER_TEMP. A frozen
-    # lockfile was checked against pnpm's minimum release age when it was written: no need to ask
-    # the registry again.
+    # From the lockfile, the production dependencies of native-core (the runner, the PNG diff) and of
+    # the root, storydiff-monorepo (effect, for the scripts outside a package).
     - name: Install screenshot deps
+      id: install
       if: github.event_name == 'pull_request'
       shell: bash
-      run: |
-        cd "${{ steps.action.outputs.dir }}"
-        pnpm="$(node -p 'require("./package.json").packageManager.split("+")[0]')"
-        tmp="$RUNNER_TEMP/storydiff-pnpm"
-        PNPM_HOME="$tmp/home" npx --yes "$pnpm" install --frozen-lockfile --prod --filter @storydiff/native-core \
-          --store-dir "$tmp/store" --cache-dir "$tmp/cache" --state-dir "$tmp/state" --config.minimum-release-age=0
+      run: bash "${{ steps.action.outputs.core }}/install.sh" --prod --filter @storydiff/native-core --filter storydiff-monorepo
 
     # ---- capture: one platform, head + base ----
     - name: Mark check as running
@@ -298,7 +293,8 @@ runs:
       run: node "${{ steps.action.outputs.core }}/evaluate.ts"
 
     - name: Remove temporary upload comments
-      if: always() && inputs.mode == 'report' && github.event_name == 'pull_request' # also after a failed or cancelled upload
+      # Also after a failed or cancelled upload, but not without the packages that the script needs.
+      if: always() && inputs.mode == 'report' && github.event_name == 'pull_request' && steps.install.outcome == 'success'
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.attachment-token }}
@@ -388,4 +384,11 @@ runs:
         gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > .storydiff-rn/report.zip
         # report.json only, as data: no other path or link from the zip reaches the disk.
         unzip -p .storydiff-rn/report.zip report.json > .storydiff-rn/out/report.json
+        # The comment may have taken an approval back: a green status must not stay when this job is
+        # stopped, or cannot install effect for evaluate.ts. What installs it does not get the tokens.
+        STATUS_TOKEN="$GITHUB_TOKEN" node "${{ steps.action.outputs.core }}/status.ts" pending "Checking the approvals…"
+        if ! env -u GH_TOKEN -u GITHUB_TOKEN bash "${{ steps.action.outputs.core }}/install.sh" --prod --ignore-scripts --filter @storydiff/native-core; then
+          STATUS_TOKEN="$GITHUB_TOKEN" node "${{ steps.action.outputs.core }}/status.ts" error "Cannot check the approvals: installing effect failed. Re-run the job."
+          exit 1
+        fi
         HEAD_SHA="$HEAD_SHA" node "${{ steps.action.outputs.core }}/evaluate.ts"

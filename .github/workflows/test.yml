@@ -50,7 +50,7 @@ jobs:
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' # only Chromium is needed; installed next
         # pnpm test builds the viewer, which the reports inline, and runs its unit tests too.
-        run: pnpm install --frozen-lockfile --filter 'storydiff-cli...' --filter @storydiff/native-core
+        run: pnpm install --frozen-lockfile --filter 'storydiff-cli...' --filter @storydiff/native-core --filter storydiff-monorepo
       - name: Install Chromium
         working-directory: packages/cli # where playwright is installed
         run: bash src/install-chromium.sh
@@ -85,7 +85,7 @@ jobs:
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
         # pnpm test builds the viewer, which the reports inline, and runs its unit tests too.
-        run: pnpm install --frozen-lockfile --filter 'storydiff-cli...' --filter @storydiff/native-core
+        run: pnpm install --frozen-lockfile --filter 'storydiff-cli...' --filter @storydiff/native-core --filter storydiff-monorepo
       - name: Install Chromium
         working-directory: packages/cli # where playwright is installed
         run: bash src/install-chromium.sh
@@ -108,7 +108,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - name: Install deps
-        run: pnpm install --frozen-lockfile --filter @storydiff/native-core
+        run: pnpm install --frozen-lockfile --filter @storydiff/native-core --filter storydiff-monorepo
       - name: Test
         run: pnpm --filter @storydiff/native-core test
 
@@ -130,7 +130,7 @@ jobs:
       - name: Install deps
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
-        run: pnpm install --frozen-lockfile --filter 'storydiff-cli...' --filter @storydiff/native-core --filter storydiff-react-fixture
+        run: pnpm install --frozen-lockfile --filter 'storydiff-cli...' --filter @storydiff/native-core --filter storydiff-monorepo --filter storydiff-react-fixture
       - name: Install Chromium
         working-directory: packages/cli
         run: bash src/install-chromium.sh

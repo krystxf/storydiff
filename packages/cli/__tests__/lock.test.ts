@@ -7,11 +7,23 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 
+import * as Effect from 'effect/Effect';
+import * as Fiber from 'effect/Fiber';
+import * as TestClock from 'effect/testing/TestClock';
+
 import { lockFolder } from '../src/folder-lock.ts';
 import { identityOf, takeLock, type Holder } from '../src/lock.ts';
 import { tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-lock-');
+
+/** Take a lock that can be had, and let go of it. */
+const take = (name: string): void => Effect.runSync(Effect.scoped(takeLock(name)));
+/** The run that has a lock, for one that tries to take it too. */
+const holderOf = (name: string): Holder => {
+  const { pid, started, file } = Effect.runSync(Effect.flip(Effect.scoped(takeLock(name)))) as Holder & Error;
+  return { pid, started, file };
+};
 
 describe('a lock', () => {
   /** A process that is no storydiff run. */
@@ -31,10 +43,8 @@ describe('a lock', () => {
   it('is taken over from a run that is gone, whose pid another program has now', { skip: process.platform === 'win32' }, () => {
     const name = path.join(tmp, 'reused');
     const file = leave(name, 'another process');
-    const release = takeLock(name);
-    assert.ok(typeof release === 'function', JSON.stringify(release));
+    take(name);
     assert.ok(!fs.existsSync(file));
-    release();
   });
 
   it('is kept while its pid is there when it does not say more', () => {
@@ -43,7 +53,7 @@ describe('a lock', () => {
     for (const text of ['', '{"sta', '{"started":5,"identity":5}', '{"started":"soon"}', '[]', 'null']) {
       const file = leave(name);
       fs.writeFileSync(file, text);
-      const holder = takeLock(name) as Holder;
+      const holder = holderOf(name);
       assert.equal(holder.pid, other.pid, text);
       assert.ok(Date.parse(holder.started), text);
     }
@@ -52,7 +62,7 @@ describe('a lock', () => {
   it('is kept by a run that is there', () => {
     const name = path.join(tmp, 'held');
     const file = leave(name);
-    assert.deepEqual(takeLock(name), { pid: other.pid, started: (JSON.parse(fs.readFileSync(file, 'utf8')) as Holder).started, file });
+    assert.deepEqual(holderOf(name), { pid: other.pid, started: (JSON.parse(fs.readFileSync(file, 'utf8')) as Holder).started, file });
     assert.deepEqual(
       fs.readdirSync(tmp).filter((f) => f.startsWith('held')),
       [path.basename(file)],
@@ -63,12 +73,12 @@ describe('a lock', () => {
     assert.ok(identityOf(other.pid!));
     const name = path.join(tmp, 'clock');
     leave(name, identityOf(other.pid!), YESTERDAY); // a time from before the process started
-    assert.equal((takeLock(name) as Holder).pid, other.pid);
+    assert.equal(holderOf(name).pid, other.pid);
   });
 
-  it('names the run that has it, not one that only waits too', () => {
+  it('names the run that has it, not one that only waits too', (t) => {
     const name = path.join(tmp, 'busy');
-    const isRunning = (): boolean => true;
+    t.mock.method(process, 'kill', () => true);
     // Whatever their order in the folder. The pids are of no process, so nothing is known of them.
     for (const [holder, waiting] of [
       [999_999_997, 999_999_998],
@@ -78,7 +88,7 @@ describe('a lock', () => {
         fs.writeFileSync(`${name}.${pid}.lock`, JSON.stringify({ started: new Date(Date.now() - ago).toISOString() }));
       write(holder, 60_000);
       write(waiting, 0);
-      assert.equal((takeLock(name, { isRunning }) as Holder).pid, holder);
+      assert.equal(holderOf(name).pid, holder);
     }
   });
 
@@ -92,9 +102,7 @@ describe('a lock', () => {
       if (target === file || target.includes('.999999999.')) throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
       rmSync(target, options);
     });
-    const release = takeLock(name);
-    assert.ok(typeof release === 'function');
-    release();
+    take(name);
   });
 
   it('that cannot be written is an error that names the file, and leaves nothing', (t) => {
@@ -104,13 +112,13 @@ describe('a lock', () => {
       fs.closeSync(fs.openSync(file, 'w'));
       throw new Error('ENOSPC: no space left on device, write');
     });
-    assert.throws(() => takeLock(name), /The lock file .*full\.\d+\.lock cannot be written: ENOSPC/);
+    assert.throws(() => take(name), /The lock file .*full\.\d+\.lock cannot be written: ENOSPC/);
     assert.equal(process.listenerCount('exit'), listeners);
     // The same when the file is another user's, who had this pid before, and so cannot be removed either.
     const rmSync = t.mock.method(fs, 'rmSync', () => {
       throw new Error('EPERM');
     });
-    assert.throws(() => takeLock(name), /cannot be written: ENOSPC/);
+    assert.throws(() => take(name), /cannot be written: ENOSPC/);
     rmSync.mock.restore();
     fs.rmSync(`${name}.${process.pid}.lock`);
     assert.deepEqual(
@@ -119,20 +127,33 @@ describe('a lock', () => {
     );
   });
 
+  /** The name of the lock for `folder`, whose files are in `tmp`. */
+  const lockName = (folder: string): string => {
+    const before = new Set(fs.readdirSync(tmp));
+    const mine = lockFolder(folder, { doing: '', onWait: () => assert.fail('nobody has it') }).pipe(
+      Effect.andThen(Effect.sync(() => fs.readdirSync(tmp).find((f) => f.startsWith('storydiff-folder-') && !before.has(f))!)),
+    );
+    return path.join(tmp, Effect.runSync(Effect.scoped(mine)).replace(`.${process.pid}.lock`, ''));
+  };
+  const run = <A, E>(program: Effect.Effect<A, E>): Promise<A> => Effect.runPromise(Effect.provide(program, TestClock.layer()));
+
   it('is waited for only so long, and the error names its file', async (t) => {
     t.mock.method(os, 'tmpdir', () => tmp);
+    const folder = path.join(tmp, 'static');
     const doing = 'is building there';
-    const release = await lockFolder(path.join(tmp, 'static'), { doing, onWait: () => assert.fail('nobody has it') });
-    const mine = fs.readdirSync(tmp).find((f) => f.startsWith('storydiff-folder-'))!;
-    release();
-    const file = leave(path.join(tmp, mine.replace(`.${process.pid}.lock`, '')));
+    const file = leave(lockName(folder));
+    fs.writeFileSync(file, JSON.stringify({ started: new Date().toISOString() })); // without a process to ask for at every look
     const waited: Holder[] = [];
-    await assert.rejects(
-      lockFolder(path.join(tmp, 'static'), { doing, onWait: (holder) => waited.push(holder), minutes: 0.02 }),
-      (e: Error) => {
-        assert.ok(e.message.includes(`(pid ${other.pid}) that is building there.`) && e.message.includes(file), e.message);
-        return true;
-      },
+    await run(
+      Effect.gen(function* () {
+        const lock = lockFolder(folder, { doing, onWait: (holder) => waited.push(holder) });
+        const waiting = yield* Effect.forkChild(Effect.flip(Effect.scoped(lock)));
+        yield* TestClock.adjust('29 minutes');
+        assert.equal(waiting.pollUnsafe(), undefined, 'it still waits');
+        yield* TestClock.adjust('2 minutes');
+        const { message } = yield* Fiber.join(waiting);
+        assert.ok(message.includes(`(pid ${other.pid}) that is building there.`) && message.includes(file), message);
+      }),
     );
     assert.deepEqual(
       waited.map((holder) => holder.file),
@@ -140,25 +161,38 @@ describe('a lock', () => {
     );
 
     // Two that start together can both step back once: nobody builds, so there is nothing to say.
-    setTimeout(() => fs.rmSync(file), 150);
-    (await lockFolder(path.join(tmp, 'static'), { doing, onWait: () => assert.fail('said that it waits') }))();
+    await run(
+      Effect.gen(function* () {
+        const lock = lockFolder(folder, { doing, onWait: () => assert.fail('said that it waits') });
+        const waiting = yield* Effect.forkChild(Effect.scoped(lock));
+        yield* TestClock.adjust('150 millis');
+        fs.rmSync(file);
+        yield* TestClock.adjust('150 millis');
+        yield* Fiber.join(waiting);
+      }),
+    );
   });
 
   it('is not said to be held by a run that only tries to have it', async (t) => {
-    const doing = 'is building there';
     t.mock.method(os, 'tmpdir', () => tmp);
-    const release = await lockFolder(path.join(tmp, 'tried'), { doing, onWait: () => assert.fail('nobody has it') });
-    const mine = fs.readdirSync(tmp).find((f) => f.startsWith('storydiff-folder-') && f.endsWith(`.${process.pid}.lock`))!;
-    release();
-    const name = path.join(tmp, mine.replace(`.${process.pid}.lock`, ''));
+    const folder = path.join(tmp, 'tried');
+    const name = lockName(folder);
     const identity = identityOf(other.pid!);
-    // Each try writes the file anew, with a new time.
-    leave(name, identity);
-    const tries = setInterval(() => leave(name, identity), 10);
-    setTimeout(() => {
-      clearInterval(tries);
-      fs.rmSync(`${name}.${other.pid}.lock`);
-    }, 1200);
-    (await lockFolder(path.join(tmp, 'tried'), { doing, onWait: () => assert.fail('named a run that only tries') }))();
+    await run(
+      Effect.gen(function* () {
+        const lock = lockFolder(folder, { doing: 'is building there', onWait: () => assert.fail('named a run that only tries') });
+        // Each try writes the file anew, with a new time.
+        const write = (tries: number): string => leave(name, identity, new Date(Date.now() + tries));
+        write(0);
+        const waiting = yield* Effect.forkChild(Effect.scoped(lock));
+        for (let tries = 1; tries <= 60; tries++) {
+          write(tries);
+          yield* TestClock.adjust('20 millis');
+        }
+        fs.rmSync(`${name}.${other.pid}.lock`);
+        yield* TestClock.adjust('150 millis');
+        yield* Fiber.join(waiting);
+      }),
+    );
   });
 });

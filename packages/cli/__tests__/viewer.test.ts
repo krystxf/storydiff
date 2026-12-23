@@ -1899,7 +1899,7 @@ describe('HTML report viewer', () => {
       assert.match(bad.shown, /This report cannot show the review of its pull request[^]*Primary/);
       assert.doesNotMatch(bad.shown, /Submit review/);
       assert.equal(bad.warnings.length, 1);
-      assert.match(bad.warnings[0] ?? '', /cannot read this report's review data:.*at build/s);
+      assert.match(bad.warnings[0] ?? '', /cannot read this report's review data:.*at \["build"\]/s);
     });
 
     it('names the stories that could not be captured, and why, above the list and the open story', async () => {
