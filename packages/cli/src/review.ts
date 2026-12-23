@@ -18,7 +18,7 @@ import { isRunning } from './processes.ts';
 import type { CaptureError, ReviewState } from './report-data.ts';
 import { attempt, Failure } from './runtime.ts';
 
-export type Approval = {
+type Approval = {
   key: string;
   at: string;
 };

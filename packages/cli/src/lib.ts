@@ -12,7 +12,7 @@ import { PNG } from 'pngjs';
 
 import { attempt, Failure } from './runtime.ts';
 
-export type Story = {
+type Story = {
   id: string;
   title: string;
   name: string;

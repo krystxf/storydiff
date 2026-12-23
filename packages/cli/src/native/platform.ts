@@ -12,7 +12,7 @@ import { attempt, Failure } from '../runtime.ts';
 type Platform = 'web' | 'react-native';
 const PLATFORMS: readonly Platform[] = ['web', 'react-native'];
 
-export type Detected = {
+type Detected = {
   platform: Platform;
   web: boolean;
   reactNative: boolean;
