@@ -82,7 +82,7 @@ function storyFailure(): string | null {
   // #error-stack is not hidden as a whole: it has the lines after the first of a longer message. The
   // browser puts exactly four spaces before each line of a stack.
   for (const el of document.querySelectorAll('#error-message, #error-stack'))
-    el.innerHTML = el.innerHTML.replace(/\n {4}at .*/g, '').replaceAll(location.origin, '');
+    el.innerHTML = el.innerHTML.replace(/^ {4}at .*\n?/gm, '').replaceAll(location.origin, '');
   const message = document.getElementById('error-message')?.textContent?.trim();
   return `The story threw an error: ${message || '(no message)'}`;
 }
