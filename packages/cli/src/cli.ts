@@ -6,7 +6,6 @@
 //
 // Run it from the directory you build Storybook in. `storydiff --help` lists every option.
 
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -18,13 +17,13 @@ import * as Option from 'effect/Option';
 import { clearCache, megabytes, sayLeft } from './base-cache.ts';
 import { findBase, missingAtBase } from './base-commit.ts';
 import { changedLockfiles, dependencyWarning } from './dependencies.ts';
-import { messageOf } from './errors.ts';
 import { git, mainCheckout } from './git.ts';
-import { a11yIssues, readJson, type CaptureDevice, type Report } from './lib.ts';
-import { because, fail, step, warn } from './messages.ts';
+import { a11yIssues, readJson, type Report } from './lib.ts';
+import { makeReport } from './make-report.ts';
+import { because, fail, warn } from './messages.ts';
 import { captureNativeSides } from './native/sides.ts';
 import { parseOptions } from './options.ts';
-import { openInBrowser, runScript } from './processes.ts';
+import { openInBrowser } from './processes.ts';
 import { approvalsPath, readApprovals, resetRejections } from './review/approvals.ts';
 import {
   closingLine,
@@ -44,7 +43,7 @@ import { makeRunFolders } from './run-folders.ts';
 import { attempt, Failure, runMain, wordsOf } from './runtime.ts';
 import { readOption, readSettings, type Settings } from './settings.ts';
 import { captureWebSides } from './web/sides.ts';
-import { WORK_FOLDER, removeOldReviews, replaceFolder, resetFolder } from './work-folder.ts';
+import { WORK_FOLDER } from './work-folder.ts';
 
 const HELP = `storydiff — local visual diff of your Storybook against a base commit
 
@@ -140,7 +139,7 @@ let isReviewing = false;
 
 /** Compare the working tree with the base, and review the changes. */
 const compare = Effect.fnUntraced(function* (settings: Settings) {
-  const { args, platform, themes, work } = settings;
+  const { args, platform, themes } = settings;
   const disk = yield* FileSystem;
   /** What makes this run's result less sure than it looks: printed as it comes up, and in the JSON. */
   const warnings: string[] = [];
@@ -183,7 +182,6 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
   else if (missing) return yield* fail(`${missing}, so there is nothing to compare with.`);
 
   const folders = yield* makeRunFolders(settings, cacheFolder);
-  const { lastHead, outDir, runDir, headBuild, headDir, baseDir } = folders;
   if (settings.note) console.log(`\n${settings.note}`);
   const baseInstall = settings.baseInstall || null;
   const outdated = baseInstall === null && !missing ? dependencyWarning(yield* changedLockfiles({ ...place, baseSha }), shortBase) : null;
@@ -191,75 +189,12 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
 
   const sides = { place, base, folders };
   /** The device the stories were captured on, and why they have no accessibility results (React Native). */
-  let captured: { device?: CaptureDevice; a11yNote?: string } = {};
+  let captured: Pick<Report, 'device' | 'a11yNote'> = {};
   if (platform === 'web') yield* captureWebSides(settings, { ...sides, isBaseMissing: missing !== null }, warnings);
   else captured = yield* captureNativeSides(settings, sides, warnings);
-  const { device, a11yNote } = captured;
 
-  // ---- diff + report ----
-  step('Comparing');
-  const madeDir = path.join(runDir, 'out');
-  yield* resetFolder(madeDir);
-  const captureInfo = {
-    platform,
-    ...(device && { device }),
-    ...(a11yNote && { a11yNote }),
-  };
-  const diffArgs = [
-    '--base',
-    baseDir,
-    '--head',
-    headDir,
-    '--out',
-    madeDir,
-    ...(args['no-unchanged-screenshots'] ? [] : ['--unchanged-screenshots']),
-  ];
-  if (!(yield* runScript(settings, 'diff', diffArgs, { STORYDIFF_CAPTURE: JSON.stringify(captureInfo) })))
-    return yield* fail('Diffing failed.');
-  const reportJson = path.join(outDir, 'report.json');
-  const reportHtml = path.join(outDir, 'storydiff-report.html');
-  const branch = (yield* git(['rev-parse', '--abbrev-ref', 'HEAD'])) ?? 'HEAD';
-  const reviewToken = crypto.randomBytes(24).toString('hex');
-  /** The URL of a served build. Null when it cannot be served. */
-  const startStatic = Effect.fnUntraced(function* (dir: string) {
-    // Loaded here: Hono, which serves the files, would slow down the start of every other run.
-    const server = yield* Effect.tryPromise({
-      try: () => import('./review/static.ts'),
-      catch: (cause) => fail(`Cannot load the server of the live stories: ${messageOf(cause)}`),
-    });
-    return yield* server.startStatic(dir).pipe(
-      Effect.map((port) => `http://127.0.0.1:${port}`),
-      Effect.orElseSucceed(() => null),
-    );
-  });
-  // With --review the built Storybooks are served, each at the root of a port of its own (as capture serves
-  // them, so that absolute URLs such as /fonts/x.woff2 work), and stories can be used live in the report.
-  const baseBuild = path.join(baseDir, 'storybook');
-  const liveHead = args.review && platform === 'web' ? yield* startStatic(headBuild) : null;
-  const liveBase = liveHead && fs.existsSync(baseBuild) ? yield* startStatic(baseBuild) : null;
-  const live = liveHead && { head: liveHead, base: liveBase };
-  const isReportWritten = yield* runScript(
-    settings,
-    'html-report',
-    ['--report', path.join(madeDir, 'report.json'), '--out', path.join(madeDir, 'storydiff-report.html')],
-    {
-      ...(args.review ? { STORYDIFF_REVIEW_TOKEN: reviewToken } : {}),
-      ...(live ? { STORYDIFF_LIVE_HEAD: live.head, STORYDIFF_LIVE_BASE: live.base ?? '' } : {}),
-      STORYDIFF_LABEL: `working tree (${branch}) vs ${baseLabel} @ ${shortBase}${device ? ` · ${device.name}, ${device.os}` : ''}`,
-      GITHUB_REPOSITORY: '',
-      PR_NUMBER: '',
-      HEAD_SHA: '',
-    },
-  );
-  if (!isReportWritten) {
-    // What it left can be cut short (a full disk), and with --review the page holds the run's token.
-    for (const file of ['storydiff-report.html', 'review.json']) yield* disk.remove(path.join(madeDir, file), { force: true });
-  }
-  if (headDir !== lastHead) yield* replaceFolder(headDir, lastHead);
-  yield* replaceFolder(madeDir, outDir);
-  if (args.review) yield* removeOldReviews(work);
-
-  const reportData = yield* readJson<Report>(reportJson);
+  const made = yield* makeReport(settings, sides, captured);
+  const { outDir, reportJson, reportHtml, report: reportData, isWritten: isReportWritten, token: reviewToken, live } = made;
   const { totals } = reportData;
   /** Stories that could not be captured on a side: neither changed nor unchanged, and never passed over. */
   const errors = reportData.errors ?? [];
@@ -309,7 +244,7 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
     const json = {
       version: 1,
       platform,
-      ...(captureInfo.device && { device: captureInfo.device }),
+      ...(captured.device && { device: captured.device }),
       base: `${baseLabel}@${baseSha}`,
       report: isReportWritten ? reportHtml : undefined,
       reportJson,
@@ -318,7 +253,9 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
       errors: errors.map(({ key, title, name, theme, side, error }) => ({ key, title, name, theme, side, error })),
       ...(a11y ? { a11y } : {}),
       // Never "0 issues" for a run that checked nothing.
-      ...(platform !== 'web' && !a11y ? { accessibility: { checked: false, reason: a11yNote ?? 'No story could be checked.' } } : {}),
+      ...(platform !== 'web' && !a11y
+        ? { accessibility: { checked: false, reason: captured.a11yNote ?? 'No story could be checked.' } }
+        : {}),
       warnings,
       review,
     };
