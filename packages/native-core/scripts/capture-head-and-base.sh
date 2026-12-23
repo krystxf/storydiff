@@ -4,7 +4,7 @@
 #   capture-head-and-base.sh <captures dir> <command> [args…]
 #
 # Runs `<command> [args…] --out <captures dir>/head` on the checked-out commit (typically the PR
-# merge result), then checks out STORYDIFF_BASE_SHA, runs `<command> [args…] --out <captures
+# merge result), then checks out the base commit, runs `<command> [args…] --out <captures
 # dir>/base`, and restores the checkout, also when the base capture fails. The platforms'
 # capture-pr.sh prepare the device and call this.
 #
