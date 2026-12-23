@@ -164,7 +164,7 @@ function moveOldApprovals(old: string, file: string): void {
 }
 
 /**
- * One file per repository, in a folder of the user's own: <state folder>/<12 hex of sha256(repo path)>/approvals.json.
+ * One file per checkout, in a folder of the user's own: <state folder>/<12 hex of sha256(repo path)>/approvals.json.
  * Getting it makes the folders private (0700; not a STORYDIFF_STATE_DIR that was there before) and moves the
  * approvals of the old temp folder in, so removing the file forgets the approvals in both places. Fails when a
  * folder belongs to another user.

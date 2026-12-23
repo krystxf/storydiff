@@ -30,6 +30,7 @@ describe('the page of storydiff --review', () => {
     await openAt(cli.url, 'button--primary__dark');
   });
   afterEach(async () => {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
     cli.child.kill('SIGTERM');
     await cli.exited;
   });
@@ -103,6 +104,9 @@ describe('the page of storydiff --review', () => {
       await held;
       await route.continue();
     });
+    // The route holds for sure only in a page loaded after it: on a slow machine an open one sent its request past it.
+    await page.reload();
+    await progress('0 of 5 decided: 0 approved, 0 rejected');
     await page.keyboard.press('v');
     await page.waitForFunction(() => document.querySelector('#progress-note')?.textContent?.startsWith('Saving'));
     assert.equal(await note.innerText(), 'Saving… The command that opened this report has not answered yet.');
@@ -110,7 +114,6 @@ describe('the page of storydiff --review', () => {
     answer();
     await progress('1 of 5 decided: 1 approved, 0 rejected');
     await page.waitForFunction(() => document.querySelector('#progress-note')?.textContent?.startsWith('Decisions are saved'));
-    await page.unroute('**/api/decide');
   });
 
   it('opens on the first story that needs a decision, unless a link names another', async () => {
@@ -258,7 +261,6 @@ describe('the page of storydiff --review', () => {
     };
     const AT = 'position:absolute;left:0;top:0;width:60px;height:30px';
     const returned = (): Promise<unknown> => page.locator('#keyboard-notice').waitFor({ state: 'detached' });
-    afterEach(() => page.unrouteAll({ behavior: 'ignoreErrors' }));
 
     it('says that a story has the keyboard, and gets it back with Esc or when the pointer leaves', async () => {
       await openWith(`<button id="extra" style="${AT}">More</button>`);

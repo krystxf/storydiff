@@ -116,7 +116,7 @@ Usage: storydiff [branch] [options]      (run where you build Storybook; for Rea
                           themes. Exit 0 when all are approved; exit 1 when any is rejected (the
                           reasons are printed), not reviewed or could not be captured, or on Ctrl+C
                           or --timeout. A signal before the review is open exits with its own code
-                          (Ctrl+C 130, SIGTERM 143, SIGHUP 129). Approvals are saved per repository,
+                          (Ctrl+C 130, SIGTERM 143, SIGHUP 129). Approvals are saved per checkout,
                           for those exact pixels, in a folder of yours:
                           ~/Library/Application Support/storydiff (macOS), ~/.local/state/storydiff
                           or $XDG_STATE_HOME/storydiff (Linux), %LOCALAPPDATA%\\storydiff (Windows),
@@ -127,7 +127,7 @@ Usage: storydiff [branch] [options]      (run where you build Storybook; for Rea
                           output goes to stderr. For scripts and coding agents.
   --no-focus              With --review on macOS, do not bring the terminal back to the front when the
                           review ends (also: STORYDIFF_NO_FOCUS=1).
-  --clear-approvals       Forget this repository's saved approvals and exit.
+  --clear-approvals       Forget this checkout's saved approvals and exit.
   --version               Print the version and exit.
 
 React Native stories are captured in Expo Go on an iPhone simulator (macOS with Xcode) or an Android
