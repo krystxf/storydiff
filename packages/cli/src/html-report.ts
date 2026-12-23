@@ -162,7 +162,15 @@ const data: ReportData = {
   styles,
 };
 
-const html = reportPage({ title: `Storydiff report${pr ? ` #${pr}` : ''}`, json: JSON.stringify(data) });
+let html: string;
+try {
+  html = reportPage({ title: `Storydiff report${pr ? ` #${pr}` : ''}`, json: JSON.stringify(data) });
+} catch (e) {
+  // The page holds every image, and a string cannot pass V8's limit (about 512 MB).
+  if (!(e instanceof RangeError && e.message === 'Invalid string length')) throw e;
+  console.error(`The report is too large for one HTML file (${data.items.length} stories); report.json and its images keep the results.`);
+  process.exit(1);
+}
 
 fs.writeFileSync(outPath, html);
 if (replaced.length) {
