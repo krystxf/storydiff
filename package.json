@@ -21,6 +21,9 @@
     "lint:fix": "effect-tsgo oxlint --format default --fix && eslint --max-warnings 0 --fix",
     "knip": "knip && knip --production --strict --include unlisted --workspace packages/cli"
   },
+  "dependencies": {
+    "effect": "4.2.1"
+  },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",

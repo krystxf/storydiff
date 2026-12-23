@@ -10,6 +10,8 @@
     "test": "node ../../scripts/test.mjs"
   },
   "dependencies": {
+    "@effect/platform-node-shared": "4.2.1",
+    "effect": "4.2.1",
     "pixelmatch": "^8.0.0",
     "pngjs": "^7.0.0"
   },

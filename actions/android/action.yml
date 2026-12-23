@@ -99,7 +99,7 @@ runs:
     # The action may live in the workspace (uses: ./actions/android), which the base capture checks
     # out to another commit (where these scripts may differ or not exist yet). Run a copy from outside
     # it, laid out like the repository: actions/android/scripts next to packages/native-core, the
-    # scripts every native action shares (and the only package to install).
+    # scripts every native action shares.
     # scripts/package.json and native-core's package.json both say "type": "module", so Node loads
     # every copied .ts file as an ES module (no syntax detection), installed or not. The workspace's
     # package.json, pnpm-workspace.yaml and pnpm-lock.yaml come along, to install native-core as
@@ -121,11 +121,11 @@ runs:
         # Which action the shared scripts work for: its status context, comment marker and folder.
         echo "STORYDIFF_FLAVOR=android" >> "$GITHUB_ENV"
 
-    # pixelmatch and pngjs only, from the lockfile: native-core's production dependencies. With the
-    # pnpm that package.json pins, run through npx, so the runner's own pnpm (or none), PATH, store
-    # and settings stay as they were; its home, store, cache and state are in $RUNNER_TEMP. A frozen
-    # lockfile was checked against pnpm's minimum release age when it was written: no need to ask
-    # the registry again.
+    # From the lockfile, the production dependencies of native-core (the runner, the PNG diff) and of
+    # the root, storydiff-monorepo (effect, for the scripts outside a package). With the pnpm that
+    # package.json pins, run through npx, so the runner's own pnpm (or none), PATH, store and settings
+    # stay as they were; its home, store, cache and state are in $RUNNER_TEMP. A frozen lockfile was
+    # checked against pnpm's minimum release age when it was written: no need to ask the registry again.
     - name: Install screenshot deps
       if: github.event_name == 'pull_request'
       shell: bash
@@ -133,7 +133,7 @@ runs:
         cd "${{ steps.action.outputs.dir }}"
         pnpm="$(node -p 'require("./package.json").packageManager.split("+")[0]')"
         tmp="$RUNNER_TEMP/storydiff-pnpm"
-        PNPM_HOME="$tmp/home" npx --yes "$pnpm" install --frozen-lockfile --prod --filter @storydiff/native-core \
+        PNPM_HOME="$tmp/home" npx --yes "$pnpm" install --frozen-lockfile --prod --filter @storydiff/native-core --filter storydiff-monorepo \
           --store-dir "$tmp/store" --cache-dir "$tmp/cache" --state-dir "$tmp/state" --config.minimum-release-age=0
 
     # ---- capture: head + base on one emulator ----
