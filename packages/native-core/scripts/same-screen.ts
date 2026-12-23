@@ -25,7 +25,7 @@ const SAME_SCREEN_LIMIT = 3;
 /** How many stories that may look the same as well are asked before the app counts as stuck. */
 const MAX_PROBES = 3;
 
-/** Where capture.ts saves the screen it was stuck on, in its output folder. */
+/** Where the capture saves the screen it was stuck on, in its output folder. */
 export const STUCK_SCREEN_FILE = 'stuck-screen.png';
 
 /** What the check needs to know about a story. */
