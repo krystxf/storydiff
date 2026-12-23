@@ -453,7 +453,14 @@ test("renderComment: links only the help of storydiff's own accessibility rules"
     return render(reportOf([item({ status: 'unchanged', images: undefined, a11y })]), [], FLAVORS['react-native']).bodies[0];
   };
   for (const { helpUrl } of Object.values(RULES)) assert.ok(bodyFor(helpUrl).includes(`[h](${helpUrl})`), helpUrl);
-  for (const other of ['https://evil.example/', 'https://www.w3.org.evil.example/WAI/', 'https://www.w3.org@evil.example/WAI/']) {
+  for (const other of [
+    'https://evil.example/',
+    'https://www.w3.org.evil.example/WAI/',
+    'https://www.w3.org@evil.example/WAI/',
+    'https://www.w3.org/WAI/../2005/',
+    'https://www.w3.org/WAI/%2E%2e/2005/',
+    'https://www.w3.org/WAI/x/.%2e/../2005/',
+  ]) {
     assert.match(
       bodyFor(other),
       /- minor · h \(`r`\)\n {2}- `t`: see &#91;s&#93;\(https&#58;\/\/evil\.example\) www&#46;evil\.example &#92;&#91;a&#92;&#93; x@\u2060-evil\.example e\/x#\u20601 e\/x\/pull\/\u20601\n/,

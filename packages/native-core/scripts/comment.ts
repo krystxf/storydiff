@@ -508,8 +508,11 @@ export function renderComment(report: CheckedReport, flavor: Flavor, opts: Rende
 }
 
 const NODES_SHOWN = 5;
-/** Where the rules of packages/cli/src/native-a11y have their help: a report can name any address, and only these are linked. */
-const HELP_URL = /^https:\/\/(?:www\.w3\.org\/WAI|developer\.apple\.com\/design)\//;
+/**
+ * Where the rules of packages/cli/src/native-a11y have their help: a report can name any address, and only these are linked.
+ * No `..` and no `%2e`, which would lead out of the folder.
+ */
+const HELP_URL = /^https:\/\/(?:www\.w3\.org\/WAI|developer\.apple\.com\/design)\/(?:[\w/#-]|\.\w)+$/;
 
 type Node = Pick<A11yRule['nodes'][number], 'target' | 'failureSummary'>;
 type Rule = Pick<A11yRule, 'id' | 'impact' | 'help' | 'helpUrl' | 'allTargets'> & { nodes: Node[] };
