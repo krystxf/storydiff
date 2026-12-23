@@ -12,8 +12,8 @@ import { isRunning } from './signals.ts';
 const MARKER = '.storydiff-folder';
 const MARKER_TEXT = 'storydiff made this folder, and empties it on its next run.\n';
 
-/** A screenshot, a diff image or a snapshot: `<story id>__<theme>[.before].png`. */
-const STORY_FILE = /__[A-Za-z0-9_-]+(\.(before|after|diff))?\.(png|snapshot\.json)$/;
+/** A screenshot, a diff image or a snapshot: `<story id>__<theme>[.before].png` (or .webp). */
+const STORY_FILE = /__[A-Za-z0-9_-]+(\.(before|after|diff))?\.(png|webp|snapshot\.json)$/;
 const OTHER_FILES = new Set([
   'manifest.json',
   'cache.json',
