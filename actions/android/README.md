@@ -10,7 +10,7 @@ It is the Compose member of the storydiff family. The [web action](../../README.
 
 - An Android app with Jetpack Compose, built with Gradle (a `gradlew` in the repository), minSdk 24 or higher.
 - A Linux runner with KVM for `capture`; GitHub's `ubuntu-latest` has it, the Android SDK and a JDK. `report` runs on any runner.
-- Node 24 in the workflow (22.18 or newer works). The action's scripts are TypeScript, run through Node's type stripping.
+- Node 24 in the workflow (22.19 or newer works). The action's scripts are TypeScript, run through Node's type stripping.
 
 ## Quickstart
 

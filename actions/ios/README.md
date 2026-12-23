@@ -10,7 +10,7 @@ It is the SwiftUI member of the storydiff family. The [web action](../../README.
 
 - An iOS 17+ app in an Xcode project or workspace (Xcode 16 or later), with a unit test target hosted by the app.
 - A macOS runner with Xcode and an iOS simulator runtime for `capture`. `report` runs on any runner.
-- Node 24 in the workflow (22.18 or newer works). The action's scripts are TypeScript, run through Node's type stripping.
+- Node 24 in the workflow (22.19 or newer works). The action's scripts are TypeScript, run through Node's type stripping.
 
 ## Quickstart
 

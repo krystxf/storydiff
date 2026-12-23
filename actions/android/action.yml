@@ -87,8 +87,8 @@ runs:
           *) echo "::error::Set mode to 'capture' (Linux runner with KVM) or 'report'."; exit 1 ;;
         esac
         # The scripts are TypeScript, run through Node's type stripping.
-        if ! node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 18) ? 0 : 1)'; then
-          echo "::error::storydiff-android needs Node 22.18 or newer (found $(node --version 2>/dev/null || echo none)). Add actions/setup-node with node-version 24 before it."
+        if ! node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 19) ? 0 : 1)'; then
+          echo "::error::storydiff-android needs Node 22.19 or newer (found $(node --version 2>/dev/null || echo none)). Add actions/setup-node with node-version 24 before it."
           exit 1
         fi
         case "$GITHUB_EVENT_NAME" in

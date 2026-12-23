@@ -94,7 +94,7 @@ jobs:
       - uses: pnpm/action-setup@v4 # your toolchain (or setup-node alone for npm/yarn)
       - uses: actions/setup-node@v7
         with:
-          node-version: 24         # >= 24 (or >= 22.18) for native TS type stripping
+          node-version: 24         # >= 24 (or >= 22.19) for native TS type stripping
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - uses: krystxf/storydiff@v2
@@ -164,7 +164,7 @@ The first run downloads Chromium. Nothing has to be added to your `.gitignore`: 
 that storydiff makes ignore themselves.
 
 The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on npm; installed
-(`npm i -D storydiff-cli`), the command is `storydiff`. It needs Node 22.12 or newer.
+(`npm i -D storydiff-cli`), the command is `storydiff`. It needs Node 22.19 or newer.
 
 | Option                        | Default               | Description                                                                                                                                                                                  |
 | ----------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -771,7 +771,7 @@ with those addresses blocked, the report works the same with a fallback font.
 
 ## Requirements & notes
 
-- **Node ≥ 24** (or ≥ 22.18) in the caller — the action runs TypeScript scripts via Node's
+- **Node ≥ 24** (or ≥ 22.19) in the caller — the action runs TypeScript scripts via Node's
   native type stripping.
 - **`fetch-depth: 0`** in `actions/checkout` so the base commit can be built.
 - Changes that earlier steps make to tracked files are in both builds and still there afterwards,
