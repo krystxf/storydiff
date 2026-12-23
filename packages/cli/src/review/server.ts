@@ -10,10 +10,10 @@ import type { AddressInfo } from 'node:net';
 import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 
-import type { ReviewState } from './report-data.ts';
-import { readApprovals, readStored, resetRejections, writeApprovals } from './review/approvals.ts';
-import { decideStories, groupStories, type ReviewItem, type ReviewResult } from './review/result.ts';
-import { Failure } from './runtime.ts';
+import type { ReviewState } from '../report-data.ts';
+import { Failure } from '../runtime.ts';
+import { readApprovals, readStored, resetRejections, writeApprovals } from './approvals.ts';
+import { decideStories, groupStories, type ReviewItem, type ReviewResult } from './result.ts';
 
 type Ended = 'approved' | 'submitted';
 type ReviewOptions = {

@@ -7,7 +7,7 @@
 //   pnpm report:dev --review-url <url>               ...the review a running `storydiff --review` serves
 //   pnpm report:dev --port 5178
 //
-// --review runs the CLI's own review server (packages/cli/src/review.ts) on the report's stories,
+// --review runs the CLI's own review server (packages/cli/src/review/server.ts) on the report's stories,
 // with the decisions in a temporary file: Approve, Reject, Submit and the end screen all work, and
 // nothing is captured. --review-url takes the page and the API of a `storydiff --review` that is
 // running (the URL it opened): its token, its live Storybooks, its decisions; the API is proxied, so
@@ -25,8 +25,8 @@ import { createServer, type ProxyOptions } from 'vite';
 
 import { messageOf } from '../../src/errors.ts';
 import type { ReportData } from '../../src/report-data.ts';
-import { startReview } from '../../src/review.ts';
 import type { ReviewItem } from '../../src/review/result.ts';
+import { startReview } from '../../src/review/server.ts';
 import { attempt, Failure, runMain } from '../../src/runtime.ts';
 
 const viewer = path.resolve(import.meta.dirname, '..');

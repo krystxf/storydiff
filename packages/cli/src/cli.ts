@@ -42,7 +42,6 @@ import { captureNative, completeCapture, nativeA11yNote, nativeCaptureFailure, n
 import { nativeCacheName } from './native/simulator.ts';
 import { parseOptions, type Options } from './options.ts';
 import { openInBrowser, runChild, runGit } from './processes.ts';
-import { checkPort, startReview, type ReviewServer } from './review.ts';
 import { approvalsPath, readApprovals, resetRejections } from './review/approvals.ts';
 import {
   closingLine,
@@ -56,6 +55,7 @@ import {
   type ReviewItem,
   type ReviewResult,
 } from './review/result.ts';
+import { checkPort, startReview, type ReviewServer } from './review/server.ts';
 import { focusTerminal } from './review/terminal.ts';
 import { attempt, Failure, runMain, wordsOf } from './runtime.ts';
 import { checkOutSubmodules, emptySubmodules, isEmptySubmodule, missingSubmoduleWarning } from './submodules.ts';

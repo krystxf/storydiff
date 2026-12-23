@@ -2,8 +2,8 @@
 // temporary folder, and a request to it as the page sends one. Not a test file itself.
 import path from 'node:path';
 
-import { startReview, type ReviewServer } from '../src/review.ts';
 import type { ReviewItem } from '../src/review/result.ts';
+import { startReview, type ReviewServer } from '../src/review/server.ts';
 import { tempDir, untilDone } from './helpers.ts';
 
 export const tmp = tempDir('storydiff-review-api-');

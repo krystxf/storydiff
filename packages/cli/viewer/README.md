@@ -42,7 +42,7 @@ pnpm report:dev --port 5300
 Vite's dev server with hot reload, on the data of a real report (the sample is made by
 `pnpm exec turbo run demo`).
 
-- `--review` starts the CLI's own review server (`packages/cli/src/review.ts`) on the report's
+- `--review` starts the CLI's own review server (`packages/cli/src/review/server.ts`) on the report's
   stories, with its decisions in a temporary file, and proxies `/api` to it: Approve, Reject, the
   dialogs, Submit and the end screen all work, with nothing captured.
 - `--review-url` takes the page of a running `storydiff --review` (the URL it opened in the browser):

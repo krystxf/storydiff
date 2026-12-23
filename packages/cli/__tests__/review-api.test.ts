@@ -13,8 +13,8 @@ import { describe, it } from 'node:test';
 
 import * as Effect from 'effect/Effect';
 
-import { checkPort, startReview } from '../src/review.ts';
 import { readApprovals } from '../src/review/approvals.ts';
+import { checkPort, startReview } from '../src/review/server.ts';
 import { listeningOn } from './helpers.ts';
 import { BUTTON, items, post, serve, start, tmp, TOKEN } from './review-api.ts';
 
