@@ -93,6 +93,8 @@ export type ReportItem = {
    * request and the code it runs can, as they can change all of this report. null when it is not known; reports of older versions have none.
    */
   file?: string | null;
+  /** What a changed story looks like (evaluate.ts --record-looks, which only the action runs). */
+  look?: string;
   diffPixels?: number;
   ratio?: number;
   sizeChanged?: boolean;

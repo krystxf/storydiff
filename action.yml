@@ -89,6 +89,16 @@ runs:
         ln -s "$ACTION_PATH/packages/cli/node_modules" "$SCRIPTS/node_modules"
         exec bash "$SCRIPTS/src/capture-head-and-base.sh"
 
+    # An approval covers the look it was written for; the approval job gets report.json alone, so
+    # the look of each changed story (a hash of its head screenshot) goes into it. Before the HTML
+    # report is built, which takes the same looks.
+    - name: Record what each change looks like
+      if: github.event_name == 'pull_request'
+      shell: bash
+      env:
+        NODE_OPTIONS: --disable-warning=ExperimentalWarning
+      run: node "${{ github.action_path }}/packages/cli/src/evaluate.ts" --record-looks
+
     # The HTML report inlines the report viewer, whose build (packages/cli/viewer into
     # packages/cli/viewer-dist) is not in git: build it when this checkout has none. After the
     # screenshots, when the base checkout can no longer swap the sources (uses: ./). Everything is
@@ -155,15 +165,6 @@ runs:
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
       run: node "${{ github.action_path }}/packages/cli/src/publish-attachments.ts"
-
-    # An approval covers the look it was written for; the approval job gets report.json alone, so
-    # the look of each changed story (a hash of its head screenshot) goes into it.
-    - name: Record what each change looks like
-      if: github.event_name == 'pull_request'
-      shell: bash
-      env:
-        NODE_OPTIONS: --disable-warning=ExperimentalWarning
-      run: node "${{ github.action_path }}/packages/cli/src/evaluate.ts" --record-looks
 
     - name: Save report for approval checks
       if: github.event_name == 'pull_request'

@@ -145,7 +145,8 @@ const data: ReportData = {
     report.items.map(async (i): Promise<ReportDataItem> => ({
       key: i.key,
       id: i.id,
-      look: i.images && i.status !== 'unchanged' ? look(i.key, i.images) : undefined,
+      // The recorded look, when there is one: a review made in the page then names the look the approval check knows.
+      look: i.images && i.status !== 'unchanged' ? (i.look ?? look(i.key, i.images)) : undefined,
       title: i.title,
       name: i.name,
       theme: i.theme,
