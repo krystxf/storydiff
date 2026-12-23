@@ -98,7 +98,19 @@ emulator (the Android SDK):
   --ws-port <n>           Port of the Storybook channel server. Default: a free one.
 `;
 
-const scripts = import.meta.dirname;
+const clearApprovals = Effect.fnUntraced(function* (repoRoot: string) {
+  const cannotClear = because('Cannot clear the approvals');
+  const file = yield* approvalsPath(repoRoot).pipe(cannotClear);
+  const didExist = fs.existsSync(file);
+  yield* attempt(() => fs.rmSync(file, { force: true })).pipe(cannotClear);
+  console.log(didExist ? `Cleared the approvals (${file})` : `No saved approvals (${file})`);
+});
+
+const clearBaseCache = Effect.fnUntraced(function* (cacheFolder: string) {
+  const { freed, left } = yield* clearCache(cacheFolder).pipe(because('Cannot clear the cache'));
+  console.log(`Cleared the cache of base screenshots: ${megabytes(freed)} freed (${cacheFolder})`);
+  sayLeft(cacheFolder, left);
+});
 
 /** Compare the working tree with the base, and review the changes. */
 const compare = Effect.fnUntraced(function* (settings: Settings) {
@@ -109,39 +121,26 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
   // ---- resolve what to compare ----
   const repoRoot = yield* git(['rev-parse', '--show-toplevel']);
   if (repoRoot === null) return yield* fail('Run storydiff inside a git repository.');
-  if (args['clear-approvals']) {
-    const cannotClear = because('Cannot clear the approvals');
-    const file = yield* approvalsPath(repoRoot).pipe(cannotClear);
-    const didExist = fs.existsSync(file);
-    yield* attempt(() => fs.rmSync(file, { force: true })).pipe(cannotClear);
-    console.log(didExist ? `Cleared the approvals (${file})` : `No saved approvals (${file})`);
-    return;
-  }
+  if (args['clear-approvals']) return yield* clearApprovals(repoRoot);
   /** One for the repository, whichever of its worktrees this is and whatever --out says. */
   const cacheFolder = path.join(yield* mainCheckout(repoRoot), WORK_FOLDER, 'cache');
-  if (args['clear-cache']) {
-    const { freed, left } = yield* clearCache(cacheFolder).pipe(because('Cannot clear the cache'));
-    console.log(`Cleared the cache of base screenshots: ${megabytes(freed)} freed (${cacheFolder})`);
-    sayLeft(cacheFolder, left);
-    return;
-  }
-  const prefix = (yield* git(['rev-parse', '--show-prefix'])) ?? ''; // cwd relative to the repo root
-  const place = { repoRoot, prefix };
+  if (args['clear-cache']) return yield* clearBaseCache(cacheFolder);
+  const place = { repoRoot, prefix: (yield* git(['rev-parse', '--show-prefix'])) ?? '' }; // cwd relative to the repo root
   const base = yield* findBase(settings.ref);
-  const { baseSha, shortBase } = base;
 
   /** Where the approvals are kept, for --review. */
   const approvalsFile = args.review ? yield* prepareReview(args.port, repoRoot) : '';
 
-  const missing = yield* missingAtBase(base, prefix, platform);
+  const missing = yield* missingAtBase(base, place.prefix, platform);
   if (missing && platform === 'web') warn(warnings, `${missing}, so there is nothing to compare with: every story shows as added.`);
   else if (missing) return yield* fail(`${missing}, so there is nothing to compare with.`);
 
   const folders = yield* makeRunFolders(settings, cacheFolder);
   if (settings.note) console.log(`\n${settings.note}`);
-  const baseInstall = settings.baseInstall || null;
-  const outdated = baseInstall === null && !missing ? dependencyWarning(yield* changedLockfiles({ ...place, baseSha }), shortBase) : null;
-  if (outdated) warn(warnings, outdated);
+  if (!settings.baseInstall && !missing) {
+    const outdated = dependencyWarning(yield* changedLockfiles({ ...place, baseSha: base.baseSha }), base.shortBase);
+    if (outdated) warn(warnings, outdated);
+  }
 
   const sides = { place, base, folders };
   /** The device the stories were captured on, and why they have no accessibility results (React Native). */
@@ -150,18 +149,17 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
   else captured = yield* captureNativeSides(settings, sides, warnings);
 
   const made = yield* makeReport(settings, sides, captured);
-  const { reportJson, reportHtml, report: reportData, isWritten: isReportWritten } = made;
-  const { totals, errors = [] } = reportData;
+  const { report, reportHtml, reportJson, isWritten } = made;
   /** The exit code, and with --json the result as the last line of stdout. */
-  function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING, reportData)): void {
+  function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING, report)): void {
     process.exitCode = code;
     if (args.json) process.stdout.write(`${JSON.stringify(jsonResult(made, base, warnings, review))}\n`);
   }
-  printTotals(reportData, shortBase);
+  printTotals(report, base.shortBase);
 
   // The comparison is done and kept: only the page is missing.
-  if (!isReportWritten) {
-    const isLarger = !args['no-unchanged-screenshots'] && reportData.items.some((i) => i.status === 'unchanged' && i.images);
+  if (!isWritten) {
+    const isLarger = !args['no-unchanged-screenshots'] && report.items.some((i) => i.status === 'unchanged' && i.images);
     const hint = isLarger ? ' If it is too large, pass --no-unchanged-screenshots.' : '';
     warn(warnings, `Writing the HTML report failed; the results are in ${reportJson}.${hint}`);
     return finish(1);
@@ -170,6 +168,7 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
     console.log(`Report: ${reportHtml}`);
     if (!args['no-open']) yield* openInBrowser(reportHtml);
     // A story that could not be compared may have changed: it fails the check too.
+    const { totals, errors = [] } = report;
     const isDifferent = totals.changed + totals.added + totals.removed + errors.length > 0;
     return finish(args['fail-on-changes'] && isDifferent ? 1 : 0);
   }
@@ -181,7 +180,7 @@ const program = Effect.gen(function* () {
   const options = yield* readOption(() => parseOptions(process.argv.slice(2)));
   const { args } = options;
   if (args.help) return console.log(HELP);
-  if (args.version) return console.log((yield* readJson<{ version: string }>(path.join(scripts, '..', 'package.json'))).version);
+  if (args.version) return console.log((yield* readJson<{ version: string }>(path.join(import.meta.dirname, '../package.json'))).version);
   // With --json stdout holds only the result: progress and messages move to stderr.
   if (args.json) console.log = console.error;
   // A git hook runs with GIT_INDEX_FILE (and sometimes GIT_DIR) pointing at the commit being made:
