@@ -248,9 +248,8 @@ export function looksBlocks(looks: Looks, chunk = LOOKS_CHUNK): string[] {
 }
 
 /** The approval lines that name a story: its component, or the story itself. */
-function naming(approvals: Approval[], i: CheckedItem): Approval[] {
-  const targets = [norm(i.title), norm(`${i.title} › ${i.name}`)];
-  return approvals.filter((a) => targets.includes(a.target));
+function naming(byTarget: Map<string, Approval[]>, i: CheckedItem): Approval[] {
+  return [norm(i.title), norm(`${i.title} › ${i.name}`)].flatMap((target) => byTarget.get(target) ?? []);
 }
 
 /**
@@ -258,12 +257,18 @@ function naming(approvals: Approval[], i: CheckedItem): Approval[] {
  * first showed its current look. The approvals must already be checked (canApprove).
  */
 export function approvalCheck(approvals: Approval[], looks: Looks): Pick<RenderOptions, 'isApproved' | 'wasApproved'> {
+  const byTarget = new Map<string, Approval[]>();
+  for (const a of approvals) {
+    const named = byTarget.get(a.target) ?? [];
+    byTarget.set(a.target, named);
+    named.push(a);
+  }
   return {
     isApproved: (i) => {
       const since = looks.get(storyHash(i.key))?.since;
-      return since !== undefined && naming(approvals, i).some((a) => a.at > since);
+      return since !== undefined && naming(byTarget, i).some((a) => a.at > since);
     },
-    wasApproved: (i) => naming(approvals, i).length > 0,
+    wasApproved: (i) => naming(byTarget, i).length > 0,
   };
 }
 
