@@ -312,6 +312,10 @@ runs:
         # Put the reviews into the HTML report, when they say something new. Always into the one that the
         # pull request's run made. Whatever fails here, the comment and the status still follow.
         cd .storydiff/out
+        if [ -n "${STORYDIFF_KEEP_STATUS:-}" ]; then
+          echo "::notice::The next run for someone with write access puts this review into the HTML report."
+          exit 0
+        fi
         html=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?name=storydiff-report.html&per_page=100" \
           --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | last | .id // empty') || html=""
         if [ -z "$html" ]; then

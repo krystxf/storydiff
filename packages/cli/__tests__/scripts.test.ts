@@ -242,6 +242,11 @@ describe('the GitHub Actions', () => {
     ]);
     assert.deepEqual(reEvaluate('action.yml', { ...comment, HTML: '77' }), [...ready, start, evaluate]);
     assert.deepEqual(reEvaluate('action.yml', { ...comment, HTML: '' }), [...ready, evaluate], 'the HTML report has expired');
+    // Anyone can write a review, and each copy is a whole report.
+    assert.deepEqual(reEvaluate('action.yml', { AUTHOR_ASSOCIATION: 'NONE', PERMISSION: 'read', HTML: '77', IS_NEW: '1' }), [
+      'bash install.sh',
+      'node evaluate.ts for abc (status kept)',
+    ]);
   });
 
   it('set an error status when the packages for the approval check cannot be installed', () => {
