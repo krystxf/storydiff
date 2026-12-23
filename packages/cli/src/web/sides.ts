@@ -7,11 +7,9 @@ import { FileSystem } from 'effect/FileSystem';
 
 import { provideBase } from '../base-cache.ts';
 import { checkOutBase } from '../base-checkout.ts';
-import type { BaseCommit } from '../base-commit.ts';
-import type { Place } from '../dependencies.ts';
 import { lockOut } from '../folder-lock.ts';
 import { step, warn } from '../messages.ts';
-import type { RunFolders } from '../run-folders.ts';
+import type { Sides } from '../run-folders.ts';
 import type { Settings } from '../settings.ts';
 import { copyFolder, resetFolder } from '../work-folder.ts';
 import { buildStorybook, requireStories } from './build.ts';
@@ -28,10 +26,8 @@ const buildHead = Effect.fnUntraced(function* (settings: Settings, headBuild: st
   yield* copyFolder(folder, headBuild);
 }, Effect.scoped);
 
-type ToCapture = { place: Place; base: BaseCommit; folders: RunFolders };
-
 /** Build and capture the base into `baseDir`; false when it was built without all of its submodules. */
-const captureBase = Effect.fnUntraced(function* (settings: Settings, { place, base, folders: { baseDir } }: ToCapture, warnings: string[]) {
+const captureBase = Effect.fnUntraced(function* (settings: Settings, { place, base, folders: { baseDir } }: Sides, warnings: string[]) {
   const { shortBase } = base;
   const { treeCwd, isWhole } = yield* checkOutBase(settings, place, base, warnings);
   const build = path.resolve(treeCwd, settings.staticDir);
@@ -51,7 +47,7 @@ const captureBase = Effect.fnUntraced(function* (settings: Settings, { place, ba
 /** Capture the working tree into `headDir`, and the base into `baseDir`. */
 export const captureWebSides = Effect.fnUntraced(function* (
   settings: Settings,
-  { isBaseMissing, ...sides }: ToCapture & { isBaseMissing: boolean },
+  { isBaseMissing, ...sides }: Sides & { isBaseMissing: boolean },
   warnings: string[],
 ) {
   const { place, base, folders } = sides;

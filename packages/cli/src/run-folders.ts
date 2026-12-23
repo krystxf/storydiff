@@ -7,6 +7,8 @@ import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
 
 import { checkCache } from './base-cache.ts';
+import type { BaseCommit } from './base-commit.ts';
+import type { Place } from './dependencies.ts';
 import { fail } from './messages.ts';
 import type { Settings } from './settings.ts';
 import { checkFolder, makeRunFolder, reviewFolder } from './work-folder.ts';
@@ -39,3 +41,6 @@ export const makeRunFolders = Effect.fnUntraced(function* ({ args, platform, wor
 });
 
 export type RunFolders = Effect.Success<ReturnType<typeof makeRunFolders>>;
+
+/** What the two sides of a run are taken from, and where they go. */
+export type Sides = { place: Place; base: BaseCommit; folders: RunFolders };
