@@ -27,6 +27,9 @@
         "!$TURBO_ROOT$/packages/ui/{.turbo,node_modules}/**"
       ]
     },
+    "@storydiff/native-core#typecheck": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/typescript-config/*.json", "$TURBO_ROOT$/actions/*/scripts/**/*.ts"]
+    },
     "@storydiff/native-core#test": {
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/test.mjs", "$TURBO_ROOT$/actions/*/action.yml"]
     },

@@ -252,7 +252,53 @@ describe('HTML report viewer', () => {
       await page.keyboard.press('4');
       assert.equal(await checked('#modes [data-mode="overlay"]'), 'true');
       assert.equal(await page.locator('#stage .pane').count(), 1);
-      assert.match(page.url(), /#button--primary__dark:overlay$/);
+      await page.waitForURL(/#button--primary__dark:overlay$/);
+    });
+
+    // Safari throws at more than 100 history writes in 10 seconds, which took the whole report down.
+    it('writes the address once while a key is held, with the last story', async () => {
+      const held = await browser.newPage();
+      await held.clock.install();
+      await held.goto(`file://${file}#button--primary__dark`);
+      await held.clock.pauseAt(Date.now() + 60_000);
+      await held.evaluate(() => {
+        const replaceState = history.replaceState.bind(history);
+        history.replaceState = (...args) => {
+          document.body.dataset.writes = String(Number(document.body.dataset.writes ?? 0) + 1);
+          replaceState(...args);
+        };
+      });
+      const writes = (): Promise<string | null> => held.locator('body').getAttribute('data-writes');
+      for (let n = 0; n < 75; n++) {
+        await held.keyboard.press('j');
+        await held.keyboard.press('k');
+      }
+      await held.keyboard.press('j');
+      assert.equal(await writes(), null);
+      await held.clock.runFor(1000);
+      assert.equal(await writes(), '1');
+      assert.equal(await held.locator('#position').innerText(), '2 of 7');
+      assert.match(held.url(), /#button--ghost__dark$/);
+      await held.close();
+    });
+
+    it('opens a link that arrives while the address of the last story still waits', async () => {
+      await page.goto(`file://${file}#button--primary__dark`);
+      await page.reload();
+      await page.evaluate(async () => {
+        const setTimeout = window.setTimeout.bind(window);
+        const waiting: (() => void)[] = [];
+        Object.assign(window, { setTimeout: (run: () => void) => waiting.push(run) });
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }));
+        await new Promise((resolve) => setTimeout(resolve, 50)); // rendered
+        Object.assign(window, { setTimeout });
+        location.hash = '#switch--on__dark';
+        for (const run of waiting) run(); // the write is due before the page hears of the link
+      });
+      await page.waitForTimeout(300);
+      assert.equal(await text('#story-title'), 'UI / Switch › On');
+      assert.match(page.url(), /#switch--on__dark$/);
+      await page.goto(`file://${file}#button--primary__dark:overlay`); // as the test above left it
     });
 
     it('blends before and after with the opacity slider', async () => {
@@ -447,6 +493,7 @@ describe('HTML report viewer', () => {
       assert.match(await text('.row[aria-current="true"] .sub'), /^Viewed · dark \+ light/);
       await page.keyboard.press('n'); // the next one that is not viewed: not Primary again
       assert.equal(await text('#story-title'), 'UI / Card › Default');
+      await page.waitForURL(/#card--default__/);
 
       await page.reload(); // the marks are still there
       assert.equal(await text('#progress-text'), '2 of 9 viewed');
@@ -650,10 +697,11 @@ describe('HTML report viewer', () => {
       assert.equal(await page.locator('#stage img').count(), 0);
       assert.equal(await page.locator('#viewed').isHidden(), true);
       assert.equal(await page.locator('#modes').isHidden(), true);
+      await page.waitForURL(/#button--ghost__/);
       const first = page.url();
       await page.keyboard.press('j');
       assert.equal(await text('#position'), '2 of 2');
-      assert.notEqual(page.url(), first);
+      await page.waitForURL((url) => url.href !== first);
       assert.equal(await page.locator('#stage iframe').count(), 1);
       assert.equal(await text('#progress-text'), '0 of 9 viewed'); // progress is for what changed
     });
@@ -1372,7 +1420,7 @@ describe('HTML report viewer', () => {
         assert.equal(await page.locator('.row').count(), 0);
         await page.fill('#search', '');
         assert.equal(await text('#story-title'), 'UI / Switch › On');
-        assert.equal(await page.evaluate(() => location.hash), '#switch--on__dark');
+        await page.waitForURL(/#switch--on__dark$/);
       });
 
       it("keeps each Storybook's collapsed sections apart, and only so many", async () => {
@@ -1487,7 +1535,7 @@ describe('HTML report viewer', () => {
         await page.keyboard.press('ArrowDown'); // the page's own keys wait while the menu is open
         await page.keyboard.press('Enter');
         assert.equal(await page.locator('#theme-menu').isVisible(), false);
-        assert.match(page.url(), /#switch--on__light/);
+        await page.waitForURL(/#switch--on__light/);
         assert.equal(await text('#story-title'), 'UI / Switch › On');
         assert.match(await text('#story-facts'), /^Unchanged$/);
         assert.equal(await page.locator('.row[aria-current="true"]').getAttribute('data-story'), 'switch--on');
@@ -1498,7 +1546,7 @@ describe('HTML report viewer', () => {
           `${(await page.locator('.row[aria-current="true"]').evaluate((el) => [...document.querySelectorAll('.row')].indexOf(el))) + 1} of 7`,
         );
         await page.keyboard.press('t');
-        assert.match(page.url(), /#switch--on__dark/);
+        await page.waitForURL(/#switch--on__dark/);
         assert.match(await text('#story-facts'), /^Changed/);
         assert.equal(await page.locator('#themes').getAttribute('data-value'), 'dark');
         assert.equal(await page.locator('.row[aria-current="true"]').getAttribute('data-story'), 'switch--on');
@@ -1512,7 +1560,7 @@ describe('HTML report viewer', () => {
         await page.keyboard.type('light theme');
         assert.equal(await page.locator('[data-slot="command-item-label"]').first().innerText(), 'Light theme');
         await page.keyboard.press('Enter');
-        assert.match(page.url(), /#switch--on__light/);
+        await page.waitForURL(/#switch--on__light/);
       });
 
       it('goes to the next story that is not viewed with N, switching theme where needed', async () => {

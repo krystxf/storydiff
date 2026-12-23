@@ -25,6 +25,13 @@
   --color-on-surface-variant: var(--on-surface-variant);
   --color-outline-variant: var(--outline-variant);
   --color-scrim: var(--scrim); /* behind the viewer's dialogs */
+  /* A reviewer's verdict (react/Badge.tsx). */
+  --color-added-container: var(--added-container);
+  --color-on-added-container: var(--on-added-container);
+  --color-danger-container: var(--danger-container);
+  --color-on-danger-container: var(--on-danger-container);
+  --color-caution: var(--caution);
+  --color-caution-container: var(--caution-container);
   /* Code in a quote: the quote's color, a step toward the page. */
   --color-quote-code: color-mix(in oklch, var(--tertiary-container) 70%, var(--surface));
   /* A terminal: dark in both schemes, tinted by the seed. */

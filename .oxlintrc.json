@@ -9,6 +9,8 @@
     "eqeqeq": ["error", "always", { "null": "ignore" }],
     "import/no-cycle": "error",
     "typescript/no-misused-promises": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/ban-ts-comment": "error", // no @ts-ignore; an @ts-expect-error says why
     "unicorn/prefer-node-protocol": "error",
     "preserve-caught-error": "error", // a rethrow without `cause` loses the first error
     "react/iframe-missing-sandbox": "error", // an iframe gets only what it is allowed
@@ -52,7 +54,8 @@
       // of it before anything is installed. No code from npm, and none from lib.ts (it imports pngjs).
       "files": [
         "packages/cli/src/{evaluate,github,status,publish-attachments,report-check}.ts",
-        "packages/native-core/scripts/{evaluate,status,publish-attachments,comment,platforms,same-screen,a11y,report-check}.ts"
+        "packages/native-core/scripts/{evaluate,status,publish-attachments,comment,platforms,same-screen,a11y,report-check}.ts",
+        "packages/{cli/src,native-core/scripts}/errors.ts"
       ],
       "rules": {
         "no-restricted-imports": [
