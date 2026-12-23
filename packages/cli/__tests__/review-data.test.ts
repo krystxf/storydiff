@@ -32,7 +32,7 @@ it('forReport() keeps the decision and who said what, without the text of the co
   const carried: ReviewData['decision'] = forReport(decision);
   assert.deepEqual(carried, {
     status: 'success',
-    hasComments: true,
+    hasAllComments: true,
     stories: [
       {
         key: entry.story,

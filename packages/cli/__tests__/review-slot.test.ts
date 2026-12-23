@@ -8,6 +8,7 @@ import path from 'node:path';
 import { before, describe, it } from 'node:test';
 import { isDeepStrictEqual } from 'node:util';
 
+import type { ReviewData } from '../src/review-data.ts';
 import { ok, script, tempDir, type Result } from './helpers.ts';
 
 const OPEN = '<script type="application/json" id="review-data">';
@@ -105,38 +106,71 @@ describe('review-slot.ts', () => {
   });
 
   describe('with more comments than a report takes', () => {
-    const decided = { key: 'a__light', state: 'approved', awaited: ['ann'] };
-    const about = { status: 'success', unreadableLines: [{ line: 1, text: 'a b' }] };
-    const reviewOf = (messages: string[]) => ({
-      build: { run: 1 },
+    /** What the report should hold of a review: all of it, only the feedback that counts, or only what was decided. */
+    type Shown = 'all' | 'counting' | 'decided';
+    const comment = { login: 'ann', editedAt: 1, url: 'https://x.test/1', avatar: 'https://x.test/a.png', profile: 'https://x.test/ann' };
+    const about = { story: 'a__light', look: 'a'.repeat(16), verdict: 'rejected' } as const;
+    const reviewOf = (counting: string, other: string, shown: Shown): ReviewData => ({
+      build: { run: 1, attempt: 1, at: 1 },
+      api: 'https://api.github.com',
+      server: 'https://github.com',
+      repository: 'acme/app',
+      isPrivate: false,
+      pullRequest: 7,
+      commit: 'c'.repeat(40),
+      commentId: 1,
       decision: {
-        ...about,
-        hasComments: true,
-        stories: [{ ...decided, feedback: messages.map((message) => ({ entry: { message } })) }],
-        unreadable: messages.map((reason) => ({ reason })),
+        status: 'failure',
+        hasAllComments: shown === 'all',
+        stories: [
+          {
+            key: 'a__light',
+            state: 'rejected',
+            rule: 'no-owners',
+            owners: { users: [], teams: [], emails: [] },
+            awaited: ['ben'],
+            feedback: [
+              { message: other, standing: 'no-write-access', isCounting: false } as const,
+              { message: counting, standing: 'writer', isCounting: true } as const,
+            ]
+              .filter(({ isCounting }) => shown === 'all' || (shown === 'counting' && isCounting))
+              .map(({ message, standing, isCounting }) => ({
+                comment,
+                entry: { ...about, message },
+                standing,
+                isCounting,
+                isCurrent: true,
+                isDeciding: isCounting,
+              })),
+          },
+        ],
+        unreadable: shown === 'all' ? [{ comment, reason: other }] : [],
+        unreadableLines: [{ line: 1, text: 'a b' }],
       },
     });
-    const short = {
-      build: { run: 1 },
-      decision: { ...about, hasComments: false, stories: [{ ...decided, feedback: [] }], unreadable: [] },
-    };
-    const shown = (html: Buffer): unknown => JSON.parse(html.toString().split(OPEN)[1]?.split('</script>')[0] ?? '');
+    const inReport = (html: Buffer): unknown => JSON.parse(html.toString().split(OPEN)[1]?.split('</script>')[0] ?? '');
 
-    const table: [what: string, messages: string[], isShort: boolean][] = [
-      ['keeps them just below the limit', ['x'.repeat(990_000)], false],
-      ['leaves them out above it', ['x'.repeat(1_000_000)], true],
-      ['counts what escaping adds', ['<'.repeat(200_000)], true],
-      ['counts bytes, not characters', ['\u017e'.repeat(600_000)], true],
-      ['takes more than a string can hold once it is escaped', ['<'.repeat(45_000_000)], true],
+    const table: [what: string, counting: string, other: string, shown: Shown][] = [
+      ['keeps them just below the limit', 'x'.repeat(990_000), 'x'.repeat(500_000), 'all'],
+      ['leaves out first what counts for nothing', 'cut off', 'x'.repeat(1_000_000), 'counting'],
+      ['keeps what counts just below the limit', 'x'.repeat(1_990_000), 'x'.repeat(10_000), 'counting'],
+      ['leaves out all of them when what counts is too much', 'x'.repeat(2_000_000), '', 'decided'],
+      ['counts what escaping adds', '<'.repeat(400_000), '', 'decided'],
+      ['counts bytes, not characters', '\u017e'.repeat(1_100_000), '', 'decided'],
+      ['takes more than a string can hold once it is escaped', '<'.repeat(90_000_000), '', 'decided'],
     ];
-    for (const [what, messages, isShort] of table) {
+    for (const [what, counting, other, shown] of table) {
       it(what, () => {
-        const review = reviewOf(messages);
-        const { result, html } = fill(built, JSON.stringify(review));
+        const { result, html } = fill(built, JSON.stringify(reviewOf(counting, other, 'all')));
         ok(result);
         // Not deepEqual(): the difference between texts this long takes it minutes to print.
-        assert.ok(isDeepStrictEqual(shown(html), isShort ? short : review));
-        assert.equal(/^::warning .*more than 2 MB/m.test(result.stdout), isShort);
+        assert.ok(isDeepStrictEqual(inReport(html), reviewOf(counting, other, shown)));
+        const warning = {
+          all: /^$/,
+          counting: /^::warning .*more than 2 MB.*only the comments that count/,
+          decided: /^::warning .*only what was decided/,
+        };
+        assert.match(result.stdout, warning[shown]);
         assert.ok(html.length < built.length + 2_000_100);
       });
     }

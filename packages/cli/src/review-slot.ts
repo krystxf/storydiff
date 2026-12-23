@@ -26,9 +26,8 @@ function fill(report: Buffer, json: string): Buffer {
   return Buffer.concat([report.subarray(0, start), Buffer.from(json), report.subarray(end)]);
 }
 
-/** JSON that is safe inside a <script>: without "<", no text in it can end the element or open a comment. */
-const inlineJson = (value: unknown, replacer?: (key: string, value: unknown) => unknown): string =>
-  JSON.stringify(value, replacer).replace(/</g, '\\u003c');
+/** JSON made safe inside a <script>: without "<", no text in it can end the element or open a comment. */
+const escaped = (json: string): string => json.replace(/</g, '\\u003c');
 
 /**
  * The most the review data may add to a report. Anyone can comment on a public repository, and every
@@ -36,20 +35,33 @@ const inlineJson = (value: unknown, replacer?: (key: string, value: unknown) => 
  */
 const MAX_BYTES = 2_000_000;
 
-/** The data without what comments add to it (ReportDecision): what was decided about each story stays. */
-const withoutComments = (data: unknown): string =>
-  inlineJson(data, (key, value) => (key === 'feedback' || key === 'unreadable' ? [] : key === 'hasComments' ? false : value));
+/** The JSON, escaped, or undefined when it is too much for a report. */
+function fitting(json: string): string | undefined {
+  // The length before anything is escaped, which only makes it longer: the escaped text can be too long for a string.
+  if (json.length > MAX_BYTES) return undefined;
+  const text = escaped(json);
+  return Buffer.byteLength(text) <= MAX_BYTES ? text : undefined;
+}
+
+const isCounting = (feedback: unknown): boolean =>
+  typeof feedback === 'object' && feedback !== null && 'isCounting' in feedback && feedback.isCounting === true;
+
+/** The data as JSON, of its comments (ReportDecision) only the feedback that `isKept`. What was decided about each story stays. */
+const jsonWith = (data: unknown, isKept: (feedback: unknown) => boolean): string =>
+  JSON.stringify(data, (key, value: unknown): unknown => {
+    if (key === 'feedback' && Array.isArray(value)) return value.filter(isKept);
+    if (key === 'unreadable') return [];
+    return key === 'hasAllComments' ? false : value;
+  });
 
 function dataFor(data: unknown): string {
-  // The length before anything is escaped, which only makes it longer: the escaped text can be too long for a string.
-  if (JSON.stringify(data).length <= MAX_BYTES) {
-    const json = inlineJson(data);
-    if (Buffer.byteLength(json) <= MAX_BYTES) return json;
-  }
-  console.log(
-    `::warning title=Storydiff::The review comments are more than ${MAX_BYTES / 1e6} MB, so the report shows only what was decided.`,
-  );
-  return withoutComments(data);
+  const all = fitting(JSON.stringify(data));
+  if (all !== undefined) return all;
+  // What counts for nothing goes first: anyone can write it, and it must not hide why a story was rejected.
+  const counting = fitting(jsonWith(data, isCounting));
+  const shown = counting === undefined ? 'what was decided' : 'the comments that count';
+  console.log(`::warning title=Storydiff::The review comments are more than ${MAX_BYTES / 1e6} MB, so the report shows only ${shown}.`);
+  return counting ?? escaped(jsonWith(data, () => false));
 }
 
 const { values } = parseArgs({ options: { report: { type: 'string' }, data: { type: 'string' } } });

@@ -1771,7 +1771,7 @@ describe('HTML report viewer', () => {
         commentId: 1,
         decision: {
           status: 'pending',
-          hasComments: true,
+          hasAllComments: true,
           stories: [],
           unreadable: [{ comment, reason: '</script><!--' }],
           unreadableLines: [],

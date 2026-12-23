@@ -26,7 +26,7 @@ const DATA: ReviewData = {
   commentId: 42,
   decision: {
     status: 'failure',
-    hasComments: true,
+    hasAllComments: true,
     stories: [
       {
         key: 'button__light',
