@@ -20,6 +20,8 @@ type Decided = Decision<ReviewComment>;
 type Story = Decided['stories'][number];
 type Feedback = Story['feedback'][number];
 type Unreadable = Decided['unreadable'][number];
+/** What was decided about one capture: a story in one theme. */
+export type DecidedCapture = Omit<Story, 'feedback'> & { feedback: (Omit<Feedback, 'comment'> & { comment: ReportComment })[] };
 
 /**
  * A Decision whose comments are ReportComments. Only forReport() makes one: what decide() returns is
@@ -31,7 +33,7 @@ type ReportDecision = Omit<Decided, 'stories' | 'unreadable'> & {
    * each `feedback` has only what counts, or nothing when that was too much as well.
    */
   hasAllComments: boolean;
-  stories: (Omit<Story, 'feedback'> & { feedback: (Omit<Feedback, 'comment'> & { comment: ReportComment })[] })[];
+  stories: DecidedCapture[];
   unreadable: (Omit<Unreadable, 'comment'> & { comment: ReportComment })[];
 };
 
@@ -67,4 +69,38 @@ export function forReport(decision: Decision<ReviewComment & ReportComment>): Re
     stories: decision.stories.map((story) => ({ ...story, feedback: story.feedback.map(slim) })),
     unreadable: decision.unreadable.map(slim),
   };
+}
+
+export type Reviewer = Pick<ReportComment, 'login' | 'avatar' | 'profile'> & {
+  /** The stories their verdict stands on: rejected in one theme is rejected. */
+  approved: number;
+  rejected: number;
+  /** Whether anything they said is from someone whose word counts. */
+  isCounting: boolean;
+};
+
+/** Who said something in a review, in the order in which they first did. `storyOf` names a capture's story. */
+export function reviewersOf(captures: DecidedCapture[], storyOf: (key: string) => string): Reviewer[] {
+  const people = new Map<string, Reviewer & { verdicts: Map<string, 'approved' | 'rejected'> }>();
+  const all = captures.flatMap(({ key, feedback }) => feedback.map((one) => ({ ...one, story: storyOf(key) })));
+  for (const { comment, entry, story, isCounting, isDeciding } of all.toSorted((a, b) => a.comment.editedAt - b.comment.editedAt)) {
+    const { login, avatar, profile } = comment;
+    const person = people.get(login) ?? { login, avatar, profile, approved: 0, rejected: 0, isCounting: false, verdicts: new Map() };
+    people.set(login, person);
+    person.isCounting ||= isCounting;
+    if (isDeciding && entry.verdict !== 'comment' && person.verdicts.get(story) !== 'rejected') person.verdicts.set(story, entry.verdict);
+  }
+  return Array.from(people.values(), ({ verdicts, ...person }) => {
+    const rejected = [...verdicts.values()].filter((verdict) => verdict === 'rejected').length;
+    return { ...person, approved: verdicts.size - rejected, rejected };
+  });
+}
+
+/** Why a capture cannot be approved now; null when it can. */
+export function whyBlocked({ state, rule, awaited }: Pick<DecidedCapture, 'state' | 'rule' | 'awaited'>): string | null {
+  if (state !== 'blocked') return null;
+  if (rule === 'owners-cannot-write') return 'Nobody can approve it: none of its owners in CODEOWNERS has write access.';
+  if (rule === 'unreadable-owners') return 'Nobody can approve it: a line of CODEOWNERS that may name its owner cannot be read.';
+  if (rule === 'unusable-path') return 'Nobody can approve it: the file of the story was not found in the repository.';
+  return `It waits for a new review by ${awaited.join(', ')}: an earlier one cannot be read, or someone else edited it.`;
 }

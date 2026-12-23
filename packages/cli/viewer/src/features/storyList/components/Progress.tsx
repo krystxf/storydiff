@@ -11,6 +11,7 @@ import {
   getProgress,
   hasUndecided,
   isReviewOver,
+  type Progress as Counts,
   type ViewerState,
 } from '../../../stores/viewer.ts';
 
@@ -33,6 +34,13 @@ const formatNote = (state: ViewerState): string => {
   return formatReviewEnd(review.ended, { approved: done, rejected, total, failed: getModel().failedCount });
 };
 
+const formatProgress = ({ done, rejected, total, approvedBefore }: Counts, isReview: boolean): string => {
+  if (!isReview) return `${formatNumber(done)} of ${formatNumber(total)} viewed`;
+  if (!total && approvedBefore) return 'Every story is approved on the pull request';
+  const text = `${formatNumber(done + rejected)} of ${formatNumber(total)} decided: ${formatNumber(done)} approved, ${formatNumber(rejected)} rejected`;
+  return approvedBefore ? `${text} (${formatNumber(approvedBefore)} more approved on the pull request)` : text;
+};
+
 const selectProgress = (state: ViewerState) => ({
   ...getProgress(state),
   note: formatNote(state),
@@ -53,11 +61,7 @@ export const Progress = () => {
   return (
     <div className="progress" id="progress" hidden={!visual.length}>
       <div className="progress-line">
-        <span id="progress-text">
-          {isReview
-            ? `${formatNumber(done + rejected)} of ${formatNumber(total)} decided: ${formatNumber(done)} approved, ${formatNumber(rejected)} rejected`
-            : `${formatNumber(done)} of ${formatNumber(total)} viewed`}
-        </span>
+        <span id="progress-text">{formatProgress(progress, isReview)}</span>
         <button type="button" className="link-button" id="clear-viewed" hidden={!done || isReview} onClick={clearViewed}>
           Clear
         </button>

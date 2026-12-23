@@ -185,6 +185,8 @@ let model: Model = createModel({
   styles: {},
 });
 export const getModel = (): Model => model;
+/** What the reviews on the pull request decided about each capture, by key. */
+let posted: ReadonlyMap<string, 'approved' | 'rejected' | 'pending' | 'blocked'> = new Map();
 
 const getFolderPaths = (path: readonly string[]): string[] => path.map((_, n) => path.slice(0, n + 1).join('/'));
 
@@ -230,6 +232,7 @@ export const initViewer = (data: ReportData, reviewData: ReviewDataResult, hash:
   // NOTE: added and removed stories never hold up a pull request, so only the changed ones are decided there.
   const isComment = !data.meta.review && reviewData.kind === 'data' && data.items.some((item) => item.status === 'changed' && item.look);
   model = createModel(data, isComment ? ['changed'] : undefined);
+  posted = new Map(reviewData.kind === 'data' ? reviewData.data.decision.stories.map(({ key, state }) => [key, state]) : []);
   collapsedKey = `collapsed:${getReportName(model)}`;
   const isReview = isComment || !!model.meta.review;
   set({
@@ -263,6 +266,7 @@ export const initViewer = (data: ReportData, reviewData: ReviewDataResult, hash:
   if (link.isOldDiff) set({ isDiffOn: true });
   openCapture(start?.key ?? null);
   isStarting = !!model.meta.review && !link.item;
+  if (isComment && !link.item && hasUndecided(get())) openFirstUndecided();
 };
 
 /** What a link asks for: its story, and the compare mode when it says one. */
@@ -342,6 +346,16 @@ export const getStoryState = (state: ViewerState, item: Item | null): StoryState
   return isStoryViewed(state, item) ? 'approved' : 'open';
 };
 
+/** What the reviews on the pull request decided about a story, in all its themes; null while it waits for one. */
+export const getPostedState = (item: Item): 'approved' | 'rejected' | null => {
+  const states = getToReview(model, item).map(({ key }) => posted.get(key));
+  if (states.includes('rejected')) return 'rejected';
+  return states.length && states.every((s) => s === 'approved') ? 'approved' : null;
+};
+/** Whether the reviewer is asked about a story: not when they decided it, or when it is approved on the pull request. */
+export const isUndecided = (state: ViewerState, item: Item): boolean =>
+  getStoryState(state, item) === 'open' && getPostedState(item) !== 'approved';
+
 /** Review mode, an undecided story that was (partly) approved before: which themes are asked about again, and why. */
 const formatReopened = (state: ViewerState, item: Item): string => {
   const all = getToReview(model, item);
@@ -371,28 +385,40 @@ export const formatRowSub = (state: ViewerState, item: Item): string => {
   return `${mark}${themes}${formatFact(item.status === 'unchanged' ? worst : item)}`;
 };
 
-export type Progress = { done: number; rejected: number; total: number };
+export type Progress = {
+  done: number;
+  rejected: number;
+  total: number;
+  /** Stories approved on the pull request, which the reviewer is not asked about: not in `total`. */
+  approvedBefore: number;
+};
 /** In a review the stories are counted, each with all its themes; in a file, the captures. */
 export const getProgress = (state: ViewerState): Progress => {
-  if (!state.review) return { done: model.visual.filter((item) => isViewed(state, item)).length, rejected: 0, total: model.visual.length };
-  const states = model.reviewStories.map((item) => getStoryState(state, item));
+  if (!state.review)
+    return {
+      done: model.visual.filter((item) => isViewed(state, item)).length,
+      rejected: 0,
+      total: model.visual.length,
+      approvedBefore: 0,
+    };
+  const asked = model.reviewStories.filter((item) => getStoryState(state, item) !== 'open' || getPostedState(item) !== 'approved');
+  const states = asked.map((item) => getStoryState(state, item));
   return {
     done: states.filter((s) => s === 'approved').length,
     rejected: states.filter((s) => s === 'rejected').length,
     total: states.length,
+    approvedBefore: model.reviewStories.length - asked.length,
   };
 };
 /** Review mode: how many stories are undecided, and how many of those the filter or the search hides. */
 export const countUndecided = (state: ViewerState): { open: number; hidden: number } => {
   const shown = new Set(getShown(state).map(getStoryId));
-  const open = model.reviewStories.filter((item) => getStoryState(state, item) === 'open');
+  const open = model.reviewStories.filter((item) => isUndecided(state, item));
   return { open: open.length, hidden: open.filter((item) => !shown.has(getStoryId(item))).length };
 };
 export const isReviewOver = (state: ViewerState): boolean => !!state.review?.ended;
 export const hasUndecided = (state: ViewerState): boolean =>
-  state.review
-    ? model.reviewStories.some((item) => getStoryState(state, item) === 'open')
-    : model.visual.some((item) => !isDecided(state, item));
+  state.review ? model.reviewStories.some((item) => isUndecided(state, item)) : model.visual.some((item) => !isDecided(state, item));
 
 /** Stories show rendered wherever there is a snapshot; one whose snapshot failed stays on the screenshots. */
 const isRendered = (state: ViewerState, item: Item | null): boolean => !!item && hasSnapshots(item, state.mode);
@@ -714,12 +740,14 @@ const goToNextUndecided = (): void => {
 /** The review starts on the first story that needs a decision: the ones before it were approved in an earlier run. */
 const openFirstUndecided = (): void => {
   const state = get();
-  if (getStoryState(state, getCurrent()) !== 'open') openUndecided(getShown());
+  const item = getCurrent(state);
+  if (!item || !isUndecided(state, item)) openUndecided(getShown());
 };
 const openUndecided = (order: readonly Item[]): void => {
   const state = get();
-  const next = order.find((i) => getStoryState(state, i) === 'open');
-  if (!next) return showNothingOpen({ isCurrentOpen: getStoryState(state, getCurrent()) === 'open', hidden: countUndecided(state).hidden });
+  const next = order.find((i) => isUndecided(state, i));
+  const current = getCurrent(state);
+  if (!next) return showNothingOpen({ isCurrentOpen: !!current && isUndecided(state, current), hidden: countUndecided(state).hidden });
   const open = getToReview(model, next).filter((v) => !isDecided(state, v));
   const pick = open.find((v) => v.theme === state.theme) ?? sortByTheme(open)[0] ?? next;
   openCapture(pick.key);

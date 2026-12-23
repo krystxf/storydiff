@@ -6,8 +6,8 @@ import { getStoryLooks } from '../../../lib/model.ts';
 import {
   applyReview,
   getModel,
-  getStoryState,
   isRejected,
+  isUndecided,
   isViewed,
   setCommentOpen,
   setReviewBackend,
@@ -41,7 +41,7 @@ const pageBackend: ReviewBackend = {
   },
   approveAll: async () => {
     const model = getModel();
-    const open = model.reviewStories.filter((item) => getStoryState(viewerStore.get(), item) === 'open');
+    const open = model.reviewStories.filter((item) => isUndecided(viewerStore.get(), item));
     decideLooks(
       open.flatMap((item) => getStoryLooks(model, item)),
       { verdict: 'approved' },

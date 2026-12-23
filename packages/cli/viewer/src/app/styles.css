@@ -724,7 +724,6 @@
     display: none;
   }
   .detail-head {
-    grid-row: 2;
     display: flex;
     flex-wrap: wrap; /* a review's buttons go under a title they leave no room for */
     align-items: center;
@@ -1330,6 +1329,9 @@
     #focus {
       display: none;
     }
+    .viewed-button {
+      margin-right: 0; /* a review's three buttons and the arrows fit one line of a phone */
+    }
     .viewed-button kbd {
       display: none;
     }
@@ -1660,7 +1662,6 @@
   .detail.with-a11y {
     grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
   }
-  .detail-head,
   .toolbar,
   .detail-foot {
     grid-column: 1 / -1;
