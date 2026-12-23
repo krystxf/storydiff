@@ -7,10 +7,12 @@ import {
   createModel,
   getFolders,
   getIssueCount,
+  getSingleWhich,
   getStoryId,
   getToReview,
   getVariants,
   getWorst,
+  hasSnapshots,
   type Item,
   type ReportData,
 } from '../src/lib/model.ts';
@@ -75,6 +77,23 @@ describe('the model', () => {
     assert.deepEqual(model.count, { changed: 2, added: 1, removed: 0, unchanged: 1 });
     assert.equal(model.storyCount, 4);
     assert.equal(model.scale, 2);
+  });
+
+  it('opens an unchanged story that has only its new screenshot, with nothing to decide (React Native)', () => {
+    const shot = { src: 'data:image/png;base64,', w: 8, h: 8 };
+    const kept = capture('Kept', 'light', 'unchanged', { images: { after: shot } });
+    const model = createModel({ ...DATA, items: [capture('Primary', 'light', 'changed'), kept] });
+    assert.deepEqual(
+      model.browsable.map((i) => i.name),
+      ['Primary', 'Kept'],
+    );
+    assert.deepEqual(model.textOnly, []);
+    assert.deepEqual(
+      model.reviewStories.map((i) => i.name),
+      ['Primary'],
+    );
+    assert.equal(getSingleWhich(kept), 'after');
+    assert.equal(hasSnapshots(kept, 'single'), false);
   });
 
   it('keeps captures that failed out of the counts, and lists them', () => {

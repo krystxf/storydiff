@@ -67,6 +67,8 @@ export type FixtureStory = {
   events?: string;
   loads?: string[];
   image?: string;
+  freezes?: number;
+  saves?: boolean;
   text?: string;
   child?: string;
   around?: string;

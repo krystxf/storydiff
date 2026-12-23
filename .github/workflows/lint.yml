@@ -1,7 +1,7 @@
 name: Lint
 
 # oxfmt (format:check), oxlint and ESLint (lint) and knip over the whole repository. Each check
-# runs even when an earlier one fails, so one run reports them all. Not a required check.
+# runs even when an earlier one fails, so one run reports them all. A required check.
 
 on:
   push:

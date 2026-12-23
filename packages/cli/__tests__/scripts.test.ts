@@ -300,6 +300,25 @@ describe('capture → diff → reports', () => {
     assert.equal(i.images, undefined);
   });
 
+  it('stops for a screenshot that is empty or cut short, even when it is the same on both sides', () => {
+    const dir = path.join(work, 'shots-damaged');
+    fs.mkdirSync(dir);
+    fs.writeFileSync(
+      path.join(dir, 'manifest.json'),
+      JSON.stringify([{ id: 'button--ghost', title: 'UI/Button', name: 'Ghost', theme: 'light', file: 'ghost.png' }]),
+    );
+    const whole = fs.readFileSync(path.join(work, 'shots-base', 'button--ghost__light.png'));
+    for (const [size, status] of [
+      [whole.length, 0],
+      [whole.length - 1, 1],
+      [0, 1],
+    ]) {
+      fs.writeFileSync(path.join(dir, 'ghost.png'), whole.subarray(0, size));
+      const r = script('diff.ts', ['--base', dir, '--head', dir, '--out', path.join(work, 'out-damaged')], work);
+      assert.equal(r.status, status, `${size} bytes\n${r.stdout}\n${r.stderr}`);
+    }
+  });
+
   it('carries the head snapshot, and no images, for every unchanged story', () => {
     const same = report.items.filter((i) => i.status === 'unchanged');
     assert.equal(same.length, 5);
