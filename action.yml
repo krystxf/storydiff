@@ -292,18 +292,19 @@ runs:
           echo "::warning::PR ${PR_NUMBER} comes from a fork: its report was made by a run of the fork's own code and workflow, so it cannot be trusted as a check."
           echo "fork=1" >> "$GITHUB_OUTPUT"
         fi
+        # The review may have taken an approval back: a green status must not stay when this job is
+        # stopped, or cannot download the report or install effect.
+        set_status() {
+          [ -n "${STORYDIFF_KEEP_STATUS:-}" ] || STATUS_TOKEN="$GITHUB_TOKEN" node "${{ github.action_path }}/packages/cli/src/status.ts" "$@"
+        }
+        set_status pending "Checking the approvals…"
         rm -rf .storydiff/out
         mkdir -p .storydiff/out
         gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > .storydiff/report.zip
         # report.json only, as data: no other path or link from the zip reaches the disk.
         unzip -p .storydiff/report.zip report.json > .storydiff/out/report.json
         cp .storydiff/out/report.json .storydiff/report.json
-        # The review may have taken an approval back: a green status must not stay when this job is
-        # stopped, or cannot install effect for evaluate.ts. What installs it does not get the tokens.
-        set_status() {
-          [ -n "${STORYDIFF_KEEP_STATUS:-}" ] || STATUS_TOKEN="$GITHUB_TOKEN" node "${{ github.action_path }}/packages/cli/src/status.ts" "$@"
-        }
-        set_status pending "Checking the approvals…"
+        # What installs effect for evaluate.ts does not get the tokens.
         if ! env -u GH_TOKEN -u GITHUB_TOKEN bash "${{ github.action_path }}/packages/native-core/scripts/install.sh" --prod --ignore-scripts --filter storydiff-cli; then
           set_status error "Cannot check the approvals: installing effect failed. Re-run the job."
           exit 1

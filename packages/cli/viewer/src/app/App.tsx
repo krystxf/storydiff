@@ -14,6 +14,7 @@ import { startCommentReview } from '../features/review/api/commentReview.ts';
 import { startLatestReport } from '../features/review/api/latestReport.ts';
 import { startReview } from '../features/review/api/reviewClient.ts';
 import { ApproveAllDialog } from '../features/review/components/ApproveAllDialog.tsx';
+import { CarriedNotice } from '../features/review/components/CarriedNotice.tsx';
 import { CommentDialog } from '../features/review/components/CommentDialog.tsx';
 import { RejectDialog } from '../features/review/components/RejectDialog.tsx';
 import { ReviewEnd } from '../features/review/components/ReviewEnd.tsx';
@@ -94,6 +95,7 @@ export const App = () => {
         >
           <div className="notices">
             <SaveFailure />
+            <CarriedNotice />
             <CaptureNotice />
             <UnreadableReview />
           </div>

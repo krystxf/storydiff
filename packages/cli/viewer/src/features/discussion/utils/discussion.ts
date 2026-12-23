@@ -37,7 +37,7 @@ const STANDING = {
 export const formatUncounted = ({ standing, entry, isCounting, isCurrent, isDeciding }: Feedback): string => {
   if (!isCounting) return `Does not count: ${STANDING[standing]}`;
   if (!isCurrent) return 'About an earlier look';
-  return isDeciding || entry.verdict === 'comment' ? '' : 'Replaced later';
+  return isDeciding || entry.verdict === 'comment' ? '' : 'No longer counts';
 };
 
 /** Why a story cannot be approved now: each reason once. */

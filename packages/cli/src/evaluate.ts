@@ -191,7 +191,10 @@ const [MAX_REVIEWERS, MAX_PROBLEMS] = [30, 5];
 /** Who reviewed, with what stands of it; then what does not count although it was meant to. */
 function reviewLines({ stories, unreadable, unreadableLines }: PullDecision, items: CheckedItem[]): string {
   const names = new Map(items.map((i) => [i.key, `${i.title}\0${i.name}`]));
-  const reviewers = reviewersOf(stories, (key) => names.get(key) ?? key);
+  // Those whose word counts first: any number of others can write a review, and the lists are cut.
+  const reviewers = reviewersOf(stories, (key) => names.get(key) ?? key).toSorted((a, b) => Number(b.isCounting) - Number(a.isCounting));
+  const awaited = new Set(stories.flatMap((story) => story.awaited));
+  const isAwaited = ({ comment }: PullDecision['unreadable'][number]): number => Number(awaited.has(comment.login));
   const shown = reviewers.slice(0, MAX_REVIEWERS).map((reviewer) => {
     const { login, avatar, profile, approved, rejected } = reviewer;
     const mark = rejected ? '❌' : approved ? '✅' : '➖';
@@ -200,6 +203,7 @@ function reviewLines({ stories, unreadable, unreadableLines }: PullDecision, ite
   if (reviewers.length > shown.length) shown.push(`…and ${reviewers.length - shown.length} more, in the report`);
   const problems = [
     ...unreadable
+      .toSorted((a, b) => isAwaited(b) - isAwaited(a))
       .slice(0, MAX_PROBLEMS)
       .map(
         ({ comment, reason }) => `> ⚠️ <a href="${url(comment.url)}">A review by ${plain(comment.login)}</a> does not count: ${reason}.\n`,
@@ -493,6 +497,7 @@ const main = Effect.gen(function* () {
 
   /** The comment must be there before the HTML report is, which links to it. */
   const start = Effect.gen(function* () {
+    if (isDryRun) return;
     const report = yield* readReport;
     const { own, decision: decided, isPrivate } = yield* review(report);
     const decision = forReport(decided);
@@ -501,7 +506,7 @@ const main = Effect.gen(function* () {
       console.log('the newest report has these reviews already');
       return;
     }
-    const first = own[0] ?? (yield* gh.createComment(`${MARKER}\n${HEADING}\n\nThe report comes here when the run is done.\n`));
+    const first = own[0] ?? (yield* gh.createComment(`${MARKER}\n${HEADING}\n\nThe report comes here when a run succeeds.\n`));
     console.log(`the report goes into comment ${first.id}`);
     const at = yield* Clock.currentTimeMillis;
     const build = { run: Number(process.env.GITHUB_RUN_ID), attempt: Number(process.env.GITHUB_RUN_ATTEMPT), at };

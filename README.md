@@ -608,8 +608,11 @@ report. A comment that says nothing about a review changes nothing.
   when it is back at the look that was reviewed, the review counts again.
 - **When people disagree:** the latest review of each person counts, and one rejection is enough to block.
 - **Revoking:** delete the comment, or post a new review.
-- **Editing:** a review that somebody other than its author edited does not count, and the stories wait
-  for a new one.
+- **Editing:** when somebody else edits a comment of a reviewer, also one without a review, what the
+  reviewer said before it does not count any more: their stories wait for a new review.
+- **The check trusts everyone with write access:** it does not notice when one of them deletes the
+  rejection of somebody else. After you change the base branch of a pull request, push again: its
+  `CODEOWNERS` may name others. Where that is not enough, require GitHub's own review from code owners.
 - **The report must come from the same workflow file:** a review is checked against the report that a
   `pull_request` run of that file made for the pull request's latest commit. Keep both triggers in one
   file. When there is no such report, run the workflow again.
@@ -618,7 +621,7 @@ report. A comment that says nothing about a review changes nothing.
     report cannot be read (for example because another version of the action made it) or GitHub's API
     fails while the comments, `CODEOWNERS` or the access of a reviewer are read, or the comment is written.
   - The status stays as it was, also a green one, if a review's run cannot read the pull
-    request or fetch and unpack the saved report, if the saved report has expired (that run passes),
+    request or the list of saved reports, if the saved report has expired (that run passes),
     if the reviewer has no write access, or the run cannot read it, and GitHub does not report them as an
     owner, member or collaborator (the comment shows their review all the same), or if GitHub does not accept the new status.
 - **What the workflow's `concurrency` group cannot prevent:** GitHub keeps one waiting run per group,
@@ -629,6 +632,8 @@ report. A comment that says nothing about a review changes nothing.
   - When GitHub does not report someone with write access as an owner, member or collaborator, their
     comment runs outside the group, at the same time as other runs. The one that ends last sets the
     status, so it can be out of date, also green after a review was withdrawn, until the next run.
+  - The run of a reviewer without write access is outside the group too. It leaves the status alone, but
+    it can put an older comment back, which then says less than the status until the next run.
   - A fork's pull request runs its own workflow file, which can name any group and so cancel or
     replace the runs of another pull request. Check that the latest commit has a finished run.
 - **Pull requests from forks:** a fork's run uses the fork's own code and workflow, so its
