@@ -34,26 +34,43 @@ const PAN_KEYS: Readonly<Record<string, Point>> = {
   ArrowDown: { x: 0, y: -1 },
 };
 
+// NOTE: the wheel is the page's unless it zooms or moves the story: a story that fits, or one at its edge,
+// lets the page around it scroll (the report embedded in another page, a phone's list).
+const moveByWheel = (stage: HTMLElement, event: WheelEvent): void => {
+  if (event.ctrlKey || event.metaKey) {
+    event.preventDefault();
+    const pane = event.target instanceof Element ? event.target.closest('.pane') : null;
+    const box = pane?.getBoundingClientRect() ?? getPaneBoxes(stage)[0];
+    viewport.zoomTo(viewport.getZoom() * Math.exp(-event.deltaY * 0.01), getRelative({ x: event.clientX, y: event.clientY }, box));
+  } else if (viewport.isPannable()) {
+    const from = viewport.getPosition();
+    viewport.panBy({ x: -event.deltaX, y: -event.deltaY });
+    const to = viewport.getPosition();
+    if (to.x !== from.x || to.y !== from.y) event.preventDefault();
+  }
+};
+
+// NOTE: the keyboard way to scroll a zoomed story: the arrows, with the stage focused. A story that fits
+// does not move, and the arrows go on to the page (the next and previous story).
+const moveByKey = (stage: HTMLElement, event: KeyboardEvent): void => {
+  const direction = PAN_KEYS[event.key];
+  if (event.target !== stage || !direction || event.altKey || event.ctrlKey || event.metaKey) return;
+  const pane = stage.querySelector<HTMLElement>(':scope > .pane');
+  // NOTE: only along an axis the story can move on; the other arrows go on to the page.
+  if (!pane || viewport.getGeometry(pane, direction.x ? 'x' : 'y').range <= 0.5) return;
+  const box = pane.getBoundingClientRect();
+  const step = {
+    x: event.shiftKey ? (box?.width ?? 0) * PAGE_SHARE : KEY_STEP,
+    y: event.shiftKey ? (box?.height ?? 0) * PAGE_SHARE : KEY_STEP,
+  };
+  event.preventDefault();
+  consumeKey(event);
+  viewport.panBy({ x: direction.x * step.x, y: direction.y * step.y });
+};
+
 /** Listen for the stage's gestures. `hasStory` says whether a story is open. Returns a function that stops. */
 export const listenToGestures = (stage: HTMLElement, hasStory: () => boolean): (() => void) => {
   const pointers = createPointerGestures(stage, hasStory);
-
-  // NOTE: the wheel is the page's unless it zooms or moves the story: a story that fits, or one at its edge,
-  // lets the page around it scroll (the report embedded in another page, a phone's list).
-  const handleWheel = (event: WheelEvent): void => {
-    if (!hasStory()) return;
-    if (event.ctrlKey || event.metaKey) {
-      event.preventDefault();
-      const pane = event.target instanceof Element ? event.target.closest('.pane') : null;
-      const box = pane?.getBoundingClientRect() ?? getPaneBoxes(stage)[0];
-      viewport.zoomTo(viewport.getZoom() * Math.exp(-event.deltaY * 0.01), getRelative({ x: event.clientX, y: event.clientY }, box));
-    } else if (viewport.isPannable()) {
-      const from = viewport.getPosition();
-      viewport.panBy({ x: -event.deltaX, y: -event.deltaY });
-      const to = viewport.getPosition();
-      if (to.x !== from.x || to.y !== from.y) event.preventDefault();
-    }
-  };
 
   // NOTE: Safari pinches on a trackpad with gesture events of its own (the scale since the pinch began), not
   // with Ctrl and the wheel. iOS sends them for a pinch on the screen too, which the pointers already zoom.
@@ -76,24 +93,10 @@ export const listenToGestures = (stage: HTMLElement, hasStory: () => boolean): (
     gestureFrom = null;
   };
 
-  // NOTE: the keyboard way to scroll a zoomed story: the arrows, with the stage focused. A story that fits
-  // does not move, and the arrows go on to the page (the next and previous story).
-  const handleKeyDown = (event: KeyboardEvent): void => {
-    const direction = PAN_KEYS[event.key];
-    if (event.target !== stage || !direction || event.altKey || event.ctrlKey || event.metaKey) return;
-    const pane = stage.querySelector<HTMLElement>(':scope > .pane');
-    // NOTE: only along an axis the story can move on; the other arrows go on to the page.
-    if (!pane || viewport.getGeometry(pane, direction.x ? 'x' : 'y').range <= 0.5) return;
-    const box = pane.getBoundingClientRect();
-    const step = {
-      x: event.shiftKey ? (box?.width ?? 0) * PAGE_SHARE : KEY_STEP,
-      y: event.shiftKey ? (box?.height ?? 0) * PAGE_SHARE : KEY_STEP,
-    };
-    event.preventDefault();
-    consumeKey(event);
-    viewport.panBy({ x: direction.x * step.x, y: direction.y * step.y });
+  const handleWheel = (event: WheelEvent): void => {
+    if (hasStory()) moveByWheel(stage, event);
   };
-
+  const handleKeyDown = (event: KeyboardEvent): void => moveByKey(stage, event);
   const handleAnyPointer = (event: PointerEvent): void => viewport.notePointer(event.pointerType);
 
   const listening = new AbortController();
