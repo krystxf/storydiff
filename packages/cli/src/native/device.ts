@@ -1,5 +1,5 @@
-// The device that stories are captured on: an iPhone simulator or an Android emulator. For React
-// Native its name says which, so there is no option for it.
+// The device that stories are captured on: an iPhone simulator, an Android emulator or an Android
+// phone. For React Native its name says which, so there is no option for it.
 
 import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
@@ -11,10 +11,10 @@ import type { Platform } from './platform.ts';
 import { loadSimulators } from './shared.ts';
 import { deviceScale, listDevices, prepareDevice as prepareSimulator, resolveDevice, simulatorProblem, type Device } from './simulator.ts';
 
-export type ChosenDevice = ({ platform: 'ios' } & Device) | { platform: 'android'; name: string };
+export type ChosenDevice = ({ platform: 'ios' } & Device) | { platform: 'android'; name: string; /** Its adb serial. */ phone?: string };
 
 /** A device that is ready for the capture. */
-export type ReadyDevice = { platform: 'ios' | 'android'; name: string } & ReadyEmulator;
+export type ReadyDevice = { platform: 'ios' | 'android'; name: string; isPhone: boolean } & ReadyEmulator;
 
 type Choice = {
   device: ChosenDevice;
@@ -40,7 +40,8 @@ const chooseIphone = Effect.fnUntraced(function* (wanted: Wanted, platform: Node
  * The device to capture on: the iPhone of that name or UDID (see resolveDevice), else the Android
  * virtual device of that name, or that runs with that adb serial. Without a name it is an iPhone on
  * macOS. Elsewhere, and for an Android app, it is an Android emulator: the one that runs, else the
- * first one there is. The error for a name that is not there lists both kinds.
+ * first one there is. A phone is the user's own, and is only used when they name it, by its adb
+ * serial. The error for a name that is not there lists what there is.
  */
 export const chooseDevice = Effect.fnUntraced(function* (options: Wanted, platform: NodeJS.Platform = process.platform) {
   const { device: wanted, os } = options;
@@ -55,13 +56,16 @@ export const chooseDevice = Effect.fnUntraced(function* (options: Wanted, platfo
   if (options.platform === 'ios') return yield* iphone.failure;
 
   const emulators = yield* Effect.result(Effect.flatMap(findSdk(), listEmulators));
-  const { names, running }: Emulators = Result.isSuccess(emulators) ? emulators.success : { names: [], running: new Map() };
+  const { names, running, phones }: Emulators = Result.isSuccess(emulators)
+    ? emulators.success
+    : { names: [], running: new Map(), phones: new Map() };
   const isDefault = wanted === undefined;
+  const phone = isDefault || !phones.has(wanted) ? undefined : wanted;
   const name = isDefault
     ? platform === 'darwin' && !isAndroidApp
       ? undefined
       : ([...running.keys()][0] ?? names[0])
-    : names.find((n) => n === wanted || running.get(n) === wanted);
+    : (phones.get(wanted) ?? names.find((n) => n === wanted || running.get(n) === wanted));
   if (!name) {
     const noEmulator = Result.isSuccess(emulators)
       ? "No Android virtual device exists. Create one in Android Studio's Device Manager."
@@ -69,11 +73,14 @@ export const chooseDevice = Effect.fnUntraced(function* (options: Wanted, platfo
     const list = names.length
       ? `The Android virtual devices here (also for --device):\n${names.map((n) => `  ${n}`).join('\n')}`
       : noEmulator;
-    return yield* new Failure({ message: `${iphone.failure.message}\n${list}` });
+    const connected = [...phones].map(([serial, model]) => `\n  ${serial} (${model})`).join('');
+    return yield* new Failure({
+      message: `${iphone.failure.message}\n${list}${connected && `\nThe Android phones here (--device takes the serial):${connected}`}`,
+    });
   }
-  if (os) return yield* new Failure({ message: `--os chooses an iOS version, and ${name} is an Android virtual device. Drop --os.` });
+  if (os) return yield* new Failure({ message: `--os chooses an iOS version, and ${name} is an Android device. Drop --os.` });
   const choice: Choice = {
-    device: { platform: 'android', name },
+    device: { platform: 'android', name, phone },
     warning: isDefault ? `Using the Android emulator ${name}. Choose one with --device "<name>".` : undefined,
   };
   return choice;
@@ -86,10 +93,11 @@ export const chooseDevice = Effect.fnUntraced(function* (options: Wanted, platfo
  */
 export const prepareDevice = Effect.fnUntraced(function* (device: ChosenDevice, expoDir: string | null, log: (message: string) => void) {
   if (device.platform === 'android') {
-    const emulator = yield* prepareEmulator(device.name, log);
+    const isPhone = device.phone !== undefined;
+    const emulator = yield* prepareEmulator(device.name, device.phone, log);
     const { adb } = yield* findSdk();
-    if (expoDir !== null) yield* ensureExpoGoOnAndroid({ adb, serial: emulator.udid, appDir: expoDir, log });
-    const ready: ReadyDevice = { platform: 'android', name: device.name, ...emulator };
+    if (expoDir !== null) yield* ensureExpoGoOnAndroid({ adb, serial: emulator.udid, isPhone, appDir: expoDir, log });
+    const ready: ReadyDevice = { platform: 'android', name: device.name, isPhone, ...emulator };
     return ready;
   }
   const { name, udid, os } = device;
@@ -98,6 +106,7 @@ export const prepareDevice = Effect.fnUntraced(function* (device: ChosenDevice, 
   const ready: ReadyDevice = {
     platform: 'ios',
     name,
+    isPhone: false,
     udid,
     os,
     scale: yield* deviceScale(udid),

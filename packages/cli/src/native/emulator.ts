@@ -1,5 +1,5 @@
-// Finding and preparing the Android emulator that React Native stories are captured on. A device is
-// named by its virtual device (AVD): the serial of an emulator changes from start to start.
+// Finding and preparing the Android emulator or phone that stories are captured on. An emulator is
+// named by its virtual device (AVD), as its serial changes from start to start.
 
 import net from 'node:net';
 import os from 'node:os';
@@ -40,10 +40,14 @@ const OLDEST_API = 31;
 
 export type AndroidSdk = { home: string; adb: string; emulator: string };
 
-/** The Android SDK of ANDROID_HOME or ANDROID_SDK_ROOT, else the one in the default folder. Fails when it cannot run an emulator. */
+const isThere = (file: string) => Effect.flatMap(FileSystem, (fs) => Effect.orElseSucceed(fs.exists(file), () => false));
+const missing = (home: string, name: string, file: string) =>
+  new Failure({
+    message: `The Android SDK in ${home} has no ${path.basename(file)}. Install "Android ${name}" with Android Studio's SDK Manager.`,
+  });
+
+/** The Android SDK of ANDROID_HOME or ANDROID_SDK_ROOT, else the one in the default folder. Fails when it has no adb. */
 export const findSdk = Effect.fnUntraced(function* () {
-  const fs = yield* FileSystem;
-  const isThere = (file: string) => Effect.orElseSucceed(fs.exists(file), () => false);
   const home = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || defaultSdk();
   const exe = process.platform === 'win32' ? '.exe' : '';
   const sdk: AndroidSdk = {
@@ -55,15 +59,7 @@ export const findSdk = Effect.fnUntraced(function* () {
     return yield* new Failure({
       message: `There is no Android SDK in ${home}. Install Android Studio, or set ANDROID_HOME to the folder of the SDK.`,
     });
-  for (const [name, file] of [
-    ['Platform-Tools', sdk.adb],
-    ['Emulator', sdk.emulator],
-  ] as const) {
-    if (!(yield* isThere(file)))
-      return yield* new Failure({
-        message: `The Android SDK in ${home} has no ${path.basename(file)}. Install "Android ${name}" with Android Studio's SDK Manager.`,
-      });
-  }
+  if (!(yield* isThere(sdk.adb))) return yield* missing(home, 'Platform-Tools', sdk.adb);
   return sdk;
 });
 
@@ -72,23 +68,32 @@ export type Emulators = {
   names: string[];
   /** Name to adb serial, of those that run. */
   running: Map<string, string>;
+  /** The adb serials and models of the phones that are connected. */
+  phones: Map<string, string>;
 };
 
-/** The Android virtual devices of this machine. */
-export const listEmulators = Effect.fnUntraced(function* ({ adb, emulator }: AndroidSdk) {
+/** The Android virtual devices of this machine, and the phones connected to it. */
+export const listEmulators = Effect.fnUntraced(function* ({ home, adb, emulator }: AndroidSdk) {
   const { readyDevices } = yield* loadAndroid;
-  const installed = (yield* output(emulator, ['-list-avds']))
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => /^[\w.-]+$/.test(line)); // it can print log lines too
   const running = new Map<string, string>();
+  const phones = new Map<string, string>();
   for (const serial of readyDevices(yield* output(adb, ['devices']))) {
-    if (!serial.startsWith('emulator-')) continue; // a phone: storydiff would change its settings
+    if (!serial.startsWith('emulator-')) {
+      const model = yield* Effect.orElseSucceed(output(adb, ['-s', serial, 'shell', 'getprop ro.product.model']), () => '');
+      phones.set(serial, model.trim() || serial);
+      continue;
+    }
     const answer = yield* Effect.orElseSucceed(output(adb, ['-s', serial, 'emu', 'avd', 'name']), () => ''); // it stopped just now
     const name = answer.split('\n')[0]?.trim();
     if (name) running.set(name, serial);
   }
-  const emulators: Emulators = { names: [...new Set([...installed, ...running.keys()])], running };
+  const hasEmulator = yield* isThere(emulator);
+  if (!hasEmulator && !phones.size) return yield* missing(home, 'Emulator', emulator);
+  const installed = (hasEmulator ? yield* output(emulator, ['-list-avds']) : '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => /^[\w.-]+$/.test(line)); // it can print log lines too
+  const emulators: Emulators = { names: [...new Set([...installed, ...running.keys()])], running, phones };
   return emulators;
 });
 
@@ -99,7 +104,7 @@ export type ReadyEmulator = {
   os: string;
   /** Screenshot pixels per dp. */
   scale: number;
-  /** What else decides its pixels: the system image, the size and density of the screen, and what renders it. */
+  /** What else decides its pixels: the system image, the size and density of the screen, what renders it, the size of text, and the navigation bar. */
   screen: string;
   /** Pin the screen: before each capture, as Android may have restarted the status bar since. */
   pin: Effect.Effect<void, Failure | CommandFailed, NodeServices>;
@@ -108,15 +113,17 @@ export type ReadyEmulator = {
 };
 
 /**
- * Lock the emulator to this run (it fails when another storydiff run has it), start it without a
- * window if it is not running, and wait until it has booted. All of it is undone when the scope closes.
+ * Lock the emulator, or the phone with that adb serial, to this run (it fails when another storydiff
+ * run has it), start an emulator without a window if it is not running, and wait until it has booted.
+ * All of it is undone when the scope closes.
  */
-export const prepareEmulator = Effect.fnUntraced(function* (name: string, log: (message: string) => void) {
+export const prepareEmulator = Effect.fnUntraced(function* (name: string, phone: string | undefined, log: (message: string) => void) {
   const sdk = yield* findSdk();
   const { pinScreen, keepScreen } = yield* loadAndroid;
-  yield* lockDevice(`emulator-${name}`, `The emulator ${name}`);
+  if (phone) yield* lockDevice(`phone-${phone.replace(/[^\w.-]/g, '-')}`, `The phone ${name}`);
+  else yield* lockDevice(`emulator-${name}`, `The emulator ${name}`);
   // Once it is locked: another run may have been about to stop it.
-  const running = (yield* listEmulators(sdk)).running.get(name);
+  const running = phone ?? (yield* listEmulators(sdk)).running.get(name);
   if (!running) log(`Booting ${name}`);
   const boot = running ? Effect.as(output(sdk.adb, ['-s', running, 'shell', WAIT_FOR_BOOT]), running) : start(name, sdk);
   const serial = yield* Effect.timeoutOrElse(boot, {
@@ -129,29 +136,39 @@ export const prepareEmulator = Effect.fnUntraced(function* (name: string, log: (
     Effect.map(output(sdk.adb, ['-s', serial, 'shell', command], { detached: true }), (said) => said.trim());
   const version = yield* shell('getprop ro.build.version.release');
   if (Number(yield* shell('getprop ro.build.version.sdk')) < OLDEST_API)
-    return yield* new Failure({ message: `${name} has Android ${version}. storydiff needs a virtual device with Android 12 or newer.` });
+    return yield* new Failure({ message: `${name} has Android ${version}. storydiff needs Android 12 or newer.` });
   // Android writes its settings to disk a moment after they change: stopped before that, it would keep storydiff's.
   if (!running) yield* Effect.addFinalizer(() => Effect.ignore(Effect.timeout(shell('sleep 2'), '10 seconds')));
+  if (phone) log(`Changing the screen settings of ${name} until the end of the run. Keep it connected, and do not use it.`);
   yield* keepScreen(shell);
 
+  const isUnlocked = Effect.flatMap(shell('dumpsys trust'), (said) =>
+    /\(current\).*deviceLocked=1/.test(said)
+      ? new Failure({ message: `${name} is locked, and its lock screen covers the stories. Unlock it and run storydiff again.` })
+      : Effect.void,
+  );
   const density = yield* shell('wm density');
   const renderer = /^GLES: .*$/m.exec(yield* shell('dumpsys SurfaceFlinger'))?.[0] ?? '';
+  const chosen = yield* shell('settings get system font_scale; settings get secure navigation_mode');
   const ready: ReadyEmulator = {
     udid: serial,
     os: `Android ${version}`,
     // "Physical density: 420", then "Override density: 320" when someone changed it.
     scale: Number(density.match(/\d+/g)?.at(-1) ?? 160) / 160,
-    screen: [yield* shell('getprop ro.build.fingerprint'), yield* shell('wm size'), density, renderer].join('\n'),
+    screen: [yield* shell('getprop ro.build.fingerprint'), yield* shell('wm size'), density, renderer, chosen].join('\n'),
     pin: shell(ENTER_DEMO_MODE).pipe(
-      Effect.timeout(`${DEMO_MODE_MINUTES} minutes`),
+      Effect.timeout(phone ? '30 seconds' : `${DEMO_MODE_MINUTES} minutes`),
       Effect.mapError(
         (cause) =>
           new Failure({
-            message: `The status bar of ${name} did not start within ${DEMO_MODE_MINUTES} minutes. Android stops it when the machine is too busy for the emulator: close other programs and run storydiff again.`,
+            message: phone
+              ? `The status bar of ${name} has no demo mode, so its clock would be in the screenshots. Use an emulator, or a phone with an Android closer to Google's.`
+              : `The status bar of ${name} did not start within ${DEMO_MODE_MINUTES} minutes. Android stops it when the machine is too busy for the emulator: close other programs and run storydiff again.`,
             cause,
           }),
       ),
       Effect.andThen(pinScreen(shell, log)),
+      Effect.andThen(isUnlocked),
     ),
     isPinned: Effect.map(shell(`${DEMO_MODE} || true`), (said) => said !== ''),
   };

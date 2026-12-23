@@ -18,8 +18,9 @@
 // For a run of the whole CLI, the test also writes devices.json (what `simctl list devices` prints)
 // and ExpoGo.app/Info.plist (the Expo Go that is installed). For Android it writes avds (the names of
 // the virtual devices), settings.json (the emulator's global settings), expo-go (the version that is
-// installed), running/<serial> (the name of a virtual device that runs already), and api (the API
-// level of an old Android). The file adb records every adb command.
+// installed), running/<serial> (the name of a virtual device that runs already, or the model of a
+// phone that is connected), and api (the API level of an old Android). The file adb records every
+// adb command, and manifests what Expo Go got from the URL it was opened with.
 //
 // An iOS or an Android app has one story, whose screenshot is the file shot.png in the app's folder; its
 // build fails when there is none. The Android app crashes before it takes the screenshot when that file is
@@ -57,6 +58,8 @@ export type FakeScenario = {
   hasFailingTest?: boolean;
   /** Android restarts the emulator's status bar when the app opens. */
   losesStatusBar?: boolean;
+  /** The lock screen is on, and asks for a PIN. */
+  isLocked?: boolean;
 };
 
 const state = process.env.FAKE_EXPO_STATE ?? '';
@@ -131,11 +134,14 @@ function shell(command: string): void {
   if (night === '') return say(`Night mode: ${read('appearance') === 'dark' ? 'yes' : 'no'}`);
   if (command.startsWith('am start ')) {
     if (scenario.losesStatusBar) fs.rmSync(file('demo-mode'));
-    return launch();
+    launch();
+    const url = /'exp:(\S+)'/.exec(command)?.[1];
+    return void fetch(`http:${url}`).then(async (res) => fs.appendFileSync(file('manifests'), `${await res.text()}\n`));
   }
-  if (command.startsWith('pm clear ')) return fs.rmSync(file('launches'), { force: true }); // stops the app too
+  if (/^(pm clear|am force-stop) /.test(command)) return fs.rmSync(file('launches'), { force: true });
   if (command === 'wm density') return say(`Physical density: 420${read('density') && `\nOverride density: ${read('density')}`}`);
   if (command === 'getprop ro.build.version.release') return say(read('api') ? '11' : '16');
+  if (command === 'dumpsys trust') return say(` User "Owner" (id=0, flags=0x4c13) (current): deviceLocked=${scenario.isLocked ? 1 : 0}`);
   if (command === 'getprop ro.build.version.sdk') return say(read('api') || '36');
   if (command === 'dumpsys package host.exp.exponent' && read('expo-go')) return say(`    versionName=${read('expo-go')}`);
 }
@@ -146,6 +152,7 @@ function adb(args: string[]): void {
   if (args[0] === 'devices') return say(['List of devices attached', ...serials.map((s) => `${s}\tdevice`)].join('\n'));
   if (args[0] !== '-s') return appOnDevice(args); // the capture of an Android app, which has ANDROID_SERIAL
   const [, serial, command, ...rest] = args; // -s <serial>
+  if (rest.join(' ') === 'getprop ro.product.model') return say(read(`running/${serial}`));
   if (command === 'shell') return shell(rest.join(' '));
   if (command === 'wait-for-device') return shell(rest.slice(1).join(' '));
   if (command === 'emu' && rest[0] === 'avd') return say(`${read(`running/${serial}`)}\r\nOK\r`);
@@ -241,7 +248,7 @@ function listen(server: http.Server, port: number): void {
 
 function app(): void {
   listen(
-    http.createServer((_req, res) => res.end()),
+    http.createServer((_req, res) => res.end('{"launchAsset":{"key":"bundle"}}')),
     Number(process.env.RCT_METRO_PORT),
   );
   listen(

@@ -163,17 +163,20 @@ export const ensureExpoGo = Effect.fnUntraced(function* (udid: string, appDir: s
 const OLDEST_ON_ANDROID = '58.0.7';
 
 /**
- * Make sure the emulator has the Expo Go that runs the app's Expo SDK: the APK that Expo CLI and the
- * action install too. It stays on the virtual device, so it is downloaded once for each.
+ * Make sure the device has the Expo Go that runs the app's Expo SDK: the APK that Expo CLI and the
+ * action install too. It stays there, so it is downloaded once for each device. Another version is
+ * replaced, with its data, but on a phone.
  */
 export const ensureExpoGoOnAndroid = Effect.fnUntraced(function* ({
   adb,
   serial,
+  isPhone,
   appDir,
   log,
 }: {
   adb: string;
   serial: string;
+  isPhone: boolean;
   appDir: string;
   log: (message: string) => void;
 }) {
@@ -182,13 +185,17 @@ export const ensureExpoGoOnAndroid = Effect.fnUntraced(function* ({
   const oldestSdk = Number.parseInt(OLDEST_ON_ANDROID, 10);
   if (sdk < oldestSdk) {
     return yield* new Failure({
-      message: `This app uses Expo SDK ${sdk}, whose Expo Go for Android shows its developer menu over every story. An Android emulator needs Expo SDK ${oldestSdk} or newer; an iPhone simulator works.`,
+      message: `This app uses Expo SDK ${sdk}, whose Expo Go for Android shows its developer menu over every story. An Android device needs Expo SDK ${oldestSdk} or newer; an iPhone simulator works.`,
     });
   }
   const have = /versionName=(\S+)/.exec(yield* run('shell', 'dumpsys', 'package', 'host.exp.exponent'))?.[1];
   if (have && Number.parseInt(have, 10) === sdk && have.localeCompare(OLDEST_ON_ANDROID, 'en', { numeric: true }) >= 0) return;
+  if (have && isPhone)
+    return yield* new Failure({
+      message: `The phone has Expo Go ${have}, and this app needs one for Expo SDK ${sdk}, ${OLDEST_ON_ANDROID} or newer. storydiff does not replace it, because that deletes its data (a login, the data of projects). Update or uninstall it, and run storydiff again.`,
+    });
   const url = yield* expoGoUrl(sdk, 'android');
-  log(`${have ? `Replacing Expo Go ${have}` : 'Installing Expo Go'} on the emulator for SDK ${sdk} (once): ${url}`);
+  log(`${have ? `Replacing Expo Go ${have}` : 'Installing Expo Go'} on the device for SDK ${sdk} (once): ${url}`);
   const apk = path.join(yield* (yield* FileSystem).makeTempDirectoryScoped({ prefix: 'storydiff-expo-go-' }), 'expo-go.apk');
   yield* Effect.catchTag(downloadTo(apk, url), 'Failure', offline(sdk, 'android'));
   if (have) yield* run('uninstall', 'host.exp.exponent'); // Android does not install an older version over a newer one
