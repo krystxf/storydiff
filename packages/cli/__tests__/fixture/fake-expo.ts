@@ -39,6 +39,8 @@ export type FakeScenario = {
   goneAt?: string;
   /** What starting an Android emulator comes to: it boots (the default), it never gets there, or it stops with an error. */
   boot?: 'ok' | 'never' | 'fails';
+  /** The emulator's status bar never starts: what waits for it writes its process id to the file pinning-pid. */
+  hasNoStatusBar?: boolean;
   /** Android restarts the emulator's status bar when the app opens. */
   losesStatusBar?: boolean;
 };
@@ -98,7 +100,10 @@ const say = (text: string): void => void process.stdout.write(`${text}\n`);
 /** A command line in the emulator's shell. */
 function shell(command: string): void {
   if (command.includes('sys.boot_completed')) return scenario.boot === 'never' ? hang() : undefined;
-  if (command.includes('until dumpsys')) return fs.writeFileSync(file('demo-mode'), '');
+  if (command.includes('until dumpsys')) {
+    fs.writeFileSync(file(scenario.hasNoStatusBar ? 'pinning-pid' : 'demo-mode'), String(process.pid));
+    return scenario.hasNoStatusBar ? hang() : undefined;
+  }
   if (command.startsWith('dumpsys activity service')) return fs.existsSync(file('demo-mode')) ? say('isInDemoMode=true') : undefined;
   if (command.endsWith('-e command exit')) return fs.rmSync(file('demo-mode'), { force: true });
   const settings: Record<string, string> = JSON.parse(read('settings.json') || '{}');

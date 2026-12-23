@@ -658,6 +658,15 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
     assertPutBack(capturing, []);
   });
 
+  it('stops waiting for the status bar of an emulator that goes on running', async () => {
+    const dev = await androidProject({ running: true, hasNoStatusBar: true });
+    const isPinning = (): boolean => dev.read('pinning-pid') !== '';
+    const r = await storydiff(dev, ['--device', AVD], {}, signalWhen(isPinning, 'SIGTERM'));
+    assert.equal(r.status, 143, log(r));
+    assert.equal(isRunning(Number(dev.read('pinning-pid'))), false, 'or it turns demo mode on again');
+    assertPutBack(dev, [SERIAL]);
+  });
+
   it('does not compare or keep screenshots that lost the pinned status bar', async () => {
     const dev = await androidProject({ losesStatusBar: true });
     const r = await storydiff(dev, ['--device', AVD]);

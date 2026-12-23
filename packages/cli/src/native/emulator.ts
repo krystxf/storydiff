@@ -125,6 +125,8 @@ export async function prepareEmulator(name: string, { log, undo, lockDir }: Emul
   if (Number(shell('getprop ro.build.version.sdk')) < OLDEST_API)
     throw new Error(`${name} has Android ${version}. storydiff needs a virtual device with Android 12 or newer.`);
   undo.push(saveScreen(shell));
+  const stopping = new AbortController();
+  undo.push(() => stopping.abort()); // or adb goes on asking for demo mode, also after the screen was put back
 
   const density = shell('wm density');
   const renderer = /^GLES: .*$/m.exec(shell('dumpsys SurfaceFlinger'))?.[0] ?? '';
@@ -135,12 +137,14 @@ export async function prepareEmulator(name: string, { log, undo, lockDir }: Emul
     scale: Number(density.match(/\d+/g)?.at(-1) ?? 160) / 160,
     screen: [shell('getprop ro.build.fingerprint'), shell('wm size'), density, renderer].join('\n'),
     async pin() {
-      await run(sdk.adb, ['-s', serial, 'shell', ENTER_DEMO_MODE], { timeout: DEMO_MODE_TIMEOUT_MS }).catch((e: unknown) => {
-        throw new Error(
-          `The status bar of ${name} did not start within ${DEMO_MODE_TIMEOUT_MS / 60_000} minutes. Android stops it when the machine is too busy for the emulator: close other programs and run storydiff again.`,
-          { cause: e },
-        );
-      });
+      await run(sdk.adb, ['-s', serial, 'shell', ENTER_DEMO_MODE], { timeout: DEMO_MODE_TIMEOUT_MS, signal: stopping.signal }).catch(
+        (e: unknown) => {
+          throw new Error(
+            `The status bar of ${name} did not start within ${DEMO_MODE_TIMEOUT_MS / 60_000} minutes. Android stops it when the machine is too busy for the emulator: close other programs and run storydiff again.`,
+            { cause: e },
+          );
+        },
+      );
       pinScreen(shell, log);
     },
     isPinned: () => shell(`${DEMO_MODE} || true`) !== '',
