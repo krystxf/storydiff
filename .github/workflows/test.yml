@@ -64,12 +64,16 @@ jobs:
     # case-insensitive. Its own job, so the required check above keeps its name. Only on main:
     # GitHub gives few macOS machines at once, and pull requests filled the queue.
     name: e2e (web, macos)
-    # One runs and the newest waits. The suite is always run in full, so the newest covers the rest.
+    # One runs and one waits; the last to enter the queue replaces the one waiting, and that is not
+    # always the newest push. So the job tests the newest main, and its result can show on an older
+    # commit than the one it tested.
     concurrency:
       group: e2e-macos
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6: the pnpm of package.json's packageManager
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:

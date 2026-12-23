@@ -95,8 +95,9 @@ The checks that allow the merge must have run on code that behaves like what wil
 4. Merge with a squash, the only method the repository allows:
    `gh pr merge <n> --squash --subject "<title> (#<n>)" --body ""`. Add `--auto` to let GitHub
    merge as soon as the required checks pass.
-5. After a merge without a sync, watch the run on `main`. If it fails, fix it or revert the merge
-   at once: nothing else merges on a red `main`.
+5. After a merge without a sync, or one that touches the CLI (its macOS suite runs only on `main`),
+   watch the run on `main`. If it fails, fix it or revert the merge at once:
+   nothing else merges on a red `main`.
 
 ## Stacked pull requests
 

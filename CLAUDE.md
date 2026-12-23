@@ -37,8 +37,9 @@ when `main` has changed a file the pull request changes, a lockfile, or the lint
 configuration since the checks ran; otherwise the green checks of the branch count. Merge with a
 squash, the only method the repository allows:
 `gh pr merge <n> --squash --subject "<title> (#<n>)" --body ""`, with `--auto` to let GitHub merge
-when the required checks pass. Watch the run on `main` after a merge without a sync: if it fails,
-fix or revert at once. The `pr` skill has the steps.
+when the required checks pass. Watch the run on `main` after a merge without a sync, or one that
+touches the CLI (its macOS suite runs only on `main`): if it fails, fix or revert at once.
+The `pr` skill has the steps.
 
 ## Releases
 
