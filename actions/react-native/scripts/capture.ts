@@ -40,21 +40,19 @@
 // <out>/failure.png, the device screen, and any Expo Go crash logs as <out>/crash-*, when the
 // capture fails). A failed capture writes no manifest.json.
 
-import { execFile, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { promisify, stripVTControlCharacters } from 'node:util';
+import { stripVTControlCharacters } from 'node:util';
 
 import * as Effect from 'effect/Effect';
 
 import { freePort } from '../../../packages/cli/src/free-port.ts';
 import { nativeA11yRun } from '../../../packages/cli/src/native-a11y/story.ts';
 import { storyFiles } from '../../../packages/cli/src/story-file.ts';
-import { adbExecutable } from '../../../packages/native-core/scripts/android.ts';
 import { parseThemes, THEMES } from '../../../packages/native-core/scripts/capture-common.ts';
 import {
   listStories,
@@ -76,9 +74,8 @@ import {
   stuckScreenMessage,
   STUCK_SCREEN_FILE,
 } from '../../../packages/native-core/scripts/same-screen.ts';
+import { androidDriver, iosDriver, statusBarHeight } from './driver.ts';
 
-const run = promisify(execFile);
-const adbPath = await Effect.runPromise(Effect.provide(adbExecutable(), nodeServices));
 /** Reopen the app when no story rendered this long after the start command opened it. */
 const RELAUNCH_AFTER_MS = 180_000;
 const MAX_RELAUNCHES = 3;
@@ -138,139 +135,6 @@ try {
 }
 const startCommand = process.env.STORYDIFF_START_COMMAND || `npx expo start --${platform} --localhost --no-dev --minify`;
 
-/** The few device operations capture needs, per platform. */
-type Driver = {
-  /** Called before Metro starts. */
-  prepare(): Promise<void>;
-  /** Stop the app and drop anything that would let it skip loading this pass's bundle. */
-  resetApp(): Promise<void>;
-  stopApp(): Promise<void>;
-  /** Open the app on a URL (the one the start command opened it with). */
-  openUrl(url: string): Promise<void>;
-  screenshot(): Promise<Buffer>;
-  /** Copy the app's crash logs written since `since` (ms) into `dir`; returns the files. */
-  saveCrashLogs(dir: string, since: number): Promise<string[]>;
-  getAppearance(): Promise<string>;
-  setAppearance(theme: string): Promise<void>;
-};
-
-function iosDriver(udid: string): Driver {
-  const simctl = (...a: string[]) => run('xcrun', ['simctl', ...a], { encoding: 'utf8' });
-  const shotFile = path.join(outDir, '.screen.png');
-  // "black" paints the screen's mask (round corners, the Dynamic Island) into every screenshot. Without
-  // it the island shows up in one now and then, when the system happens to draw it.
-  const screenshotMask = [`--mask=${process.env.STORYDIFF_SCREENSHOT_MASK || 'black'}`];
-  return {
-    async prepare() {},
-    async resetApp() {
-      await this.stopApp();
-    },
-    async stopApp() {
-      await simctl('terminate', udid, 'host.exp.Exponent').catch(() => {});
-    },
-    // `simctl openurl` asks "Open in Expo Go?" on a simulator where nothing approved the exp scheme
-    // (Expo CLI approves it when it opens the app). Expo Go's launch argument needs no approval; the
-    // other arguments set its preferences for this launch only: no introduction to the developer
-    // menu (a newly installed Expo Go shows it over the story) and no floating tools button.
-    async openUrl(url) {
-      if (appUrl) {
-        await simctl(
-          'launch',
-          '--terminate-running-process',
-          udid,
-          'host.exp.Exponent',
-          '-EXDevMenuIsOnboardingFinished',
-          'YES',
-          '-EXDevMenuShowFloatingActionButton',
-          'NO',
-          '-EXDevMenuShowsAtLaunch',
-          'NO',
-          '--initialUrl',
-          url,
-        );
-      } else {
-        await simctl('openurl', udid, url);
-      }
-    },
-    async screenshot() {
-      await simctl('io', udid, 'screenshot', '--type=png', ...screenshotMask, shotFile);
-      const buf = fs.readFileSync(shotFile);
-      fs.rmSync(shotFile, { force: true });
-      return buf;
-    },
-    // Simulator app crashes are reported on the host, as "Expo Go-<date>.ips".
-    async saveCrashLogs(dir, since) {
-      const reports = path.join(os.homedir(), 'Library/Logs/DiagnosticReports');
-      if (!fs.existsSync(reports)) return [];
-      const saved: string[] = [];
-      for (const name of fs.readdirSync(reports)) {
-        const file = path.join(reports, name);
-        if (!/^(Expo ?Go|Exponent)/i.test(name) || fs.statSync(file).mtimeMs < since) continue;
-        const to = path.join(dir, `crash-${name.replace(/[^\w.-]+/g, '_')}`);
-        fs.copyFileSync(file, to);
-        saved.push(to);
-      }
-      return saved;
-    },
-    async getAppearance() {
-      return (await simctl('ui', udid, 'appearance')).stdout.trim();
-    },
-    async setAppearance(theme) {
-      await simctl('ui', udid, 'appearance', theme);
-    },
-  };
-}
-
-function androidDriver(serial: string): Driver {
-  const adb = (...a: string[]) => run(adbPath, ['-s', serial, ...a], { encoding: 'utf8' });
-  return {
-    // The app reaches the channel server through the emulator's loopback.
-    async prepare() {
-      await adb('reverse', `tcp:${wsPort}`, `tcp:${wsPort}`);
-    },
-    // Expo Go on Android relaunches its cached production bundle instead of fetching the new one,
-    // so a base pass would silently re-run the head bundle. Clearing its data forces a download;
-    // it also revokes runtime permissions, so grant notifications again to keep dialogs away.
-    async resetApp() {
-      await adb('shell', 'pm', 'clear', 'host.exp.exponent').catch(() => {});
-      await adb('shell', 'pm', 'grant', 'host.exp.exponent', 'android.permission.POST_NOTIFICATIONS').catch(() => {});
-    },
-    async stopApp() {
-      await adb('shell', 'am', 'force-stop', 'host.exp.exponent').catch(() => {});
-      if (!appUrl) return;
-      // The storydiff CLI: the emulator can be one that goes on running.
-      for (const port of [wsPort, metroPort]) await adb('reverse', '--remove', `tcp:${port}`).catch(() => {});
-    },
-    // adb shell joins its arguments into one device shell command line: quote the URL's "&"s.
-    async openUrl(url) {
-      if (appUrl) await adb('reverse', `tcp:${metroPort}`, `tcp:${metroPort}`); // Expo CLI does it when it opens the app
-      await adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', `'${url.replaceAll("'", '')}'`, 'host.exp.exponent');
-    },
-    async screenshot() {
-      const { stdout } = await run(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p'], {
-        encoding: 'buffer',
-        maxBuffer: 64 * 1024 * 1024,
-      });
-      return stdout;
-    },
-    // The crash buffer holds Java crashes since boot (the emulator is fresh for each job).
-    async saveCrashLogs(dir) {
-      const { stdout } = await adb('logcat', '-d', '-b', 'crash');
-      if (!stdout.trim()) return [];
-      const to = path.join(dir, 'crash-logcat.txt');
-      fs.writeFileSync(to, stdout);
-      return [to];
-    },
-    async getAppearance() {
-      const { stdout } = await adb('shell', 'cmd', 'uimode', 'night');
-      return stdout.includes('yes') ? 'dark' : 'light';
-    },
-    async setAppearance(theme) {
-      await adb('shell', 'cmd', 'uimode', 'night', theme === 'dark' ? 'yes' : 'no');
-    },
-  };
-}
-
 ensureDir(outDir);
 const manifestPath = path.join(outDir, 'manifest.json');
 const stuckScreenFile = path.join(outDir, STUCK_SCREEN_FILE);
@@ -284,7 +148,10 @@ if (!fs.existsSync(path.join(appDir, configPath))) {
   process.exit(0);
 }
 
-const device = platform === 'ios' ? iosDriver(deviceId) : androidDriver(deviceId);
+// A fresh Metro port per pass, so it never clashes with the previous pass's server shutting down.
+const metroPort = await freePort();
+const appUrl = process.env.STORYDIFF_APP_URL?.replaceAll('{port}', String(metroPort)) || null;
+const device = (platform === 'ios' ? iosDriver : androidDriver)({ deviceId, outDir, wsPort, metroPort, opensApp: Boolean(appUrl) });
 const server = `http://127.0.0.1:${wsPort}`;
 
 async function request(method: 'GET' | 'POST', pathname: string, timeoutMs = 5000): Promise<Response | null> {
@@ -319,9 +186,6 @@ await device.resetApp();
 const initialAppearance = await device.getAppearance().catch(() => '');
 await device.setAppearance(themes[0]);
 
-// A fresh Metro port per pass, so it never clashes with the previous pass's server shutting down.
-const metroPort = await freePort();
-const appUrl = process.env.STORYDIFF_APP_URL?.replaceAll('{port}', String(metroPort)) || null;
 let isAppOpened = !appUrl; // otherwise the start command opens the app
 
 const logFile = path.join(outDir, 'metro.log');
@@ -445,13 +309,6 @@ type StoryOnScreen = {
   /** The PNG that was just saved for the story, in outDir. */
   file: string;
 };
-
-/** The height of Android's status bar in screenshot pixels: "@17105767 -> 136.0px". 0 when the device does not say. */
-async function statusBarHeight(serial: string): Promise<number> {
-  const lookup = ['cmd', 'overlay', 'lookup', 'android', 'android:dimen/status_bar_height'];
-  const said = await run(adbPath, ['-s', serial, 'shell', ...lookup], { encoding: 'utf8' }).catch(() => null);
-  return Number(/([\d.]+)px/.exec(said?.stdout ?? '')?.[1] ?? 0);
-}
 
 // The app answers over the Storybook channel when it has storydiff's decorator
 // (packages/cli/src/native-a11y/probe.ts); without it no story gets results, and a11y.json says why.
