@@ -1,4 +1,4 @@
-// Finds the built report viewer (packages/viewer, built by `pnpm --filter @storydiff/viewer run build`) and
+// Finds the built report viewer (packages/cli/viewer, built by `pnpm run build:viewer`) and
 // fills its page. From a checkout (packages/cli/src/*.ts, the GitHub Action) it is what that build
 // left in packages/cli/viewer-dist, which is not in git; in the npm package (dist/*.js) the package's
 // build (prepack) copied it to dist/viewer.
@@ -17,7 +17,7 @@ const folder = [path.join(import.meta.dirname, 'viewer'), path.join(import.meta.
 function viewerFile(name: ViewerFile): string {
   if (!folder)
     throw new Error(
-      'The report viewer is not built (neither dist/viewer nor viewer-dist next to src): pnpm --filter @storydiff/viewer run build',
+      'The report viewer is not built (neither dist/viewer nor viewer-dist next to src): pnpm --filter storydiff-cli run build:viewer',
     );
   return fs.readFileSync(path.join(folder, name), 'utf8');
 }
