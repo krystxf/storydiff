@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Local preview: screenshot the Storybook of your working tree and of a base commit, diff them,
 // and open a standalone HTML report. Nothing is uploaded and nothing is posted anywhere.
 //

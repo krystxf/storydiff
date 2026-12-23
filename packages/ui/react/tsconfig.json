@@ -1,0 +1,6 @@
+{
+  // For the linter and the editor, which read the nearest tsconfig.json: the components belong to
+  // the first project, the stories to the second.
+  "files": [],
+  "references": [{ "path": ".." }, { "path": "../../../apps/storybook" }]
+}

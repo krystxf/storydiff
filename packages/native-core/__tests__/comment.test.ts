@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-assignment, typescript/no-unsafe-type-assertion */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';

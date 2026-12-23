@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The viewer's dev loop: Vite's dev server, with hot reload, on the data of a real report.
 //
 //   pnpm report:dev                                  the website's sample report

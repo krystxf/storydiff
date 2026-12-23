@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Capturing React Native stories for the CLI: one device and one Expo Go for the whole run, and
 // one pass of the action's capture script (Metro, the Storybook channel server, the screenshots)
 // per side.

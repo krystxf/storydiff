@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Every keyboard shortcut of the viewer, once. The page's key handler (app/useShortcuts.ts) matches
 // keys against it, the tooltips show its key chips, the command menu its hints, and the sheet that
 // `?` opens lists it. What a shortcut does is bound by id in app/shortcutActions.ts.

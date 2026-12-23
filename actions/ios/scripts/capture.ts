@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Run the Storydiff XCTest for the checked-out commit and check the screenshots it wrote.
 //
 //   node capture.ts --device-id <udid> --out <dir> --scheme <scheme>

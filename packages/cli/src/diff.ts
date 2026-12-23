@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Compare two capture dirs (base vs head) and emit before/after/diff images + report.json.
 //
 //   node diff.ts --base <dir> --head <dir> --out <dir> [--unchanged-screenshots]

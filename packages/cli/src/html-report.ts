@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Build a self-contained HTML report (images, styles and script inlined) from report.json: a
 // workflow artifact in CI, a local file for the CLI. The page is the built viewer (packages/cli/viewer).
 //

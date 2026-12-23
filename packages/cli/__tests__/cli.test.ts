@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-assignment, typescript/no-unsafe-type-assertion */
 // The storydiff CLI end to end, on a git repository with the fixture Storybook (base on main,
 // the changes uncommitted on a feature branch), and the npm package it is published as.
 //

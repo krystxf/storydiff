@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The cache of base screenshots: a folder for each base commit and set of options, <commit>-<themes>-….
 
 import crypto from 'node:crypto';

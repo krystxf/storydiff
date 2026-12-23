@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The report and the website share packages/ui: the report gets it through the viewer's bundle
 // (packages/cli/viewer, built into packages/cli/viewer-dist), and the npm package ships that bundle.
 

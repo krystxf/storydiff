@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The stage's touch gestures, driven with pointer events on a stand-in for the stage: which touches
 // make a double tap (that zooms) and which do not (pans, pinches, three fingers).
 

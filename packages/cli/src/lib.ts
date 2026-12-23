@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';

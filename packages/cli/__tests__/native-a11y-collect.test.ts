@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-argument */
 // The host half of the probe (src/native-a11y/collect.ts) against a fake Storybook channel: request
 // ids, answers matched to their request, timeouts, and answers that come too late.
 

@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-assignment, typescript/no-unsafe-member-access, typescript/no-unsafe-type-assertion */
 // `storydiff --review` beyond the decisions: the --json result, the built Storybooks served each on
 // a port of its own and run live in the compare view, a partial submit and the line that closes it,
 // the server refusing requests without its token or from another host, --timeout, SIGTERM and Ctrl+C.

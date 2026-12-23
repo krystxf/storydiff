@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Screenshot every React Native Storybook story (per appearance) on a prepared device.
 //
 //   node capture.ts --platform ios|android --device-id <udid|serial> --out <dir>

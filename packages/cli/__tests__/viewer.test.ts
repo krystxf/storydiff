@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The HTML report in a browser: the viewer (packages/cli/viewer) on the report of the fixture
 // Storybook, on a desktop and on a phone. The report's data is checked in scripts.test.ts.
 //

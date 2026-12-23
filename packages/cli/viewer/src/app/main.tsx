@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 import type { ReportData } from '@storydiff/report-data';
 import { shapes } from '@storydiff/ui/shapes.ts';
 import { StrictMode } from 'react';

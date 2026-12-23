@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The scripts the GitHub Action runs, on a fixture Storybook with known components: capture
 // (Chromium screenshots, snapshots, accessibility), diff, the data in the HTML report, the PR
 // comment and status (dry run) and the cleanup of upload comments. The results are compared

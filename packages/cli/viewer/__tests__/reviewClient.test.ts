@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Following a review (src/features/review/api/reviewClient.ts): the page asks for the state and follows
 // the events at the same time, and either can come first. Node has no EventSource, so the test plays it.
 import assert from 'node:assert/strict';

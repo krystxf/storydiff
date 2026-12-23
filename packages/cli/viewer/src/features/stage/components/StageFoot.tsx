@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Under the stage: the overlay's opacity, the button to hold for the old version, and (in a report for
 // a pull request) the comment that approves the change.
 
