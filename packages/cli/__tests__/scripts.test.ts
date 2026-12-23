@@ -29,6 +29,8 @@ import {
   ok,
   readJson,
   readPng,
+  root,
+  run,
   runEffect,
   script,
   tempDir,
@@ -709,6 +711,17 @@ describe('capture → diff → reports', () => {
       const { meta } = dataOf(fs.readFileSync(local, 'utf8'));
       assert.equal(meta.approvals, false);
       assert.equal(meta.label, 'working tree vs main');
+    });
+
+    it('has few files open at once, however many stories changed', { skip: process.platform === 'win32' }, () => {
+      const report = readJson<Report>(path.join(out, 'report.json'));
+      const card = report.items.find((i) => i.key === 'card--default__light')!;
+      const items = Array.from({ length: 300 }, (_, i) => ({ ...card, key: `${card.key}-${i}` }));
+      const [json, many] = [path.join(out, 'many.json'), path.join(work, 'many.html')];
+      fs.writeFileSync(json, JSON.stringify({ ...report, items }));
+      const limited = ['-c', 'ulimit -n 128 && exec "$@"', 'sh', process.execPath, path.join(root, 'src', 'html-report.ts')];
+      ok(run('sh', [...limited, '--report', json, '--out', many], work, PR_ENV));
+      assert.equal(dataOf(fs.readFileSync(many, 'utf8')).items.length, items.length);
     });
 
     it('embeds the same images when it runs again on the WebP files of a local run', () => {

@@ -172,7 +172,7 @@ const writeReport = Effect.gen(function* () {
           snapshots: i.snapshots && { before: yield* snapshot(i.snapshots.before), after: yield* snapshot(i.snapshots.after) },
         } satisfies ReportDataItem;
       }),
-      { concurrency: 'unbounded' },
+      { concurrency: 8 }, // each has a file open, and a system limits those
     ),
     ...(report.errors?.length && { errors: report.errors }),
     styles,
