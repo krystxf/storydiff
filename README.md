@@ -381,7 +381,7 @@ npx storydiff-cli --test com.example.StorydiffTest
 ```
 
 storydiff builds the app of your working tree and runs the test on a simulator (macOS with Xcode) or an
-emulator (the Android SDK, and a JDK for Gradle), does the same for the base commit in a temporary git
+emulator (the Android SDK, and a JDK for Gradle; on macOS or Linux), does the same for the base commit in a temporary git
 worktree, and opens the report. The branch argument, `--review`, `--json`, the approvals and
 [the device](#which-device) are as for React Native, except that an Android app runs on the emulator that
 runs, else the first virtual device, on macOS too.
