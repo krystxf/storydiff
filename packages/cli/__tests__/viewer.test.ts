@@ -1854,7 +1854,7 @@ describe('HTML report viewer', () => {
       }
     });
 
-    it('shows the same report with review data in it, and warns in the console when it cannot read them', async () => {
+    it('is a review with review data in it, and without what it cannot read, which the console says', async () => {
       const comment = { login: 'ann', editedAt: 1, url: 'https://x.test/1', avatar: 'https://x.test/a.png', profile: 'https://x.test/ann' };
       const reviewData: ReviewData = {
         build: { run: 1, attempt: 1, at: 1 },
@@ -1893,7 +1893,9 @@ describe('HTML report viewer', () => {
       const plain = await open('review-none');
       assert.match(plain.shown, /Primary/);
       assert.deepEqual(plain.warnings, []);
-      assert.deepEqual(await open('review-good', reviewData), plain);
+      const good = await open('review-good', reviewData);
+      assert.match(good.shown, /Submit review/);
+      assert.deepEqual(good.warnings, []);
       const bad = await open('review-bad', { ...reviewData, build: 1 });
       assert.equal(bad.shown, plain.shown);
       assert.equal(bad.warnings.length, 1);

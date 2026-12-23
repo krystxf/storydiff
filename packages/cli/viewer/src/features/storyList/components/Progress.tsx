@@ -5,6 +5,7 @@ import { formatNumber, formatReviewEnd } from '../../../lib/format.ts';
 import {
   askApproveAll,
   askSubmit,
+  canSubmit,
   clearViewed,
   getModel,
   getProgress,
@@ -18,11 +19,14 @@ const FILE_NOTE_UNSAVED =
   'This browser does not let the page save your marks, so they last until you close it. They do not approve anything.';
 const REVIEW_NOTE =
   'Decisions are saved on this computer. A decision is for the whole story, in every theme. When every story is approved the command that opened this report continues. Otherwise press Submit review to send your decisions.';
+const COMMENT_NOTE =
+  'Your decisions stay on this page until you post them. A decision is for the whole story, in every theme. Submit review gives you a comment to post on the pull request.';
 const WAITING_NOTE = 'Saving… The command that opened this report has not answered yet.';
 
 const formatNote = (state: ViewerState): string => {
   const { review } = state;
   if (!review) return state.canKeepViewed ? FILE_NOTE : FILE_NOTE_UNSAVED;
+  if (review.kind === 'comment') return COMMENT_NOTE;
   if (review.error) return review.error;
   if (!review.ended) return review.isWaiting ? WAITING_NOTE : REVIEW_NOTE;
   const { done, rejected, total } = getProgress(state);
@@ -36,6 +40,7 @@ const selectProgress = (state: ViewerState) => ({
   hasError: !!state.review?.error,
   hasUndecided: hasUndecided(state),
   isOver: isReviewOver(state),
+  canSubmit: canSubmit(state),
 });
 
 const formatWidth = (count: number, total: number): string => `${total ? (count / total) * 100 : 0}%`;
@@ -68,7 +73,7 @@ export const Progress = () => {
         <Button id="approve-all" disabled={!progress.hasUndecided || progress.isOver} onClick={askApproveAll}>
           Approve all
         </Button>
-        <Button variant="primary" className="submit-button" id="submit-review" disabled={progress.isOver} onClick={askSubmit}>
+        <Button variant="primary" className="submit-button" id="submit-review" disabled={!progress.canSubmit} onClick={askSubmit}>
           Submit review
         </Button>
       </div>

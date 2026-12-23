@@ -9,8 +9,10 @@ import { Hint } from '../components/Hint.tsx';
 import { A11yPanel } from '../features/a11y/components/A11yPanel.tsx';
 import { CaptureNotice } from '../features/captureErrors/components/CaptureNotice.tsx';
 import { CommandMenu } from '../features/commandMenu/components/CommandMenu.tsx';
+import { startCommentReview } from '../features/review/api/commentReview.ts';
 import { startReview } from '../features/review/api/reviewClient.ts';
 import { ApproveAllDialog } from '../features/review/components/ApproveAllDialog.tsx';
+import { CommentDialog } from '../features/review/components/CommentDialog.tsx';
 import { RejectDialog } from '../features/review/components/RejectDialog.tsx';
 import { ReviewEnd } from '../features/review/components/ReviewEnd.tsx';
 import { SaveFailure } from '../features/review/components/SaveFailure.tsx';
@@ -23,7 +25,7 @@ import { StoryHeader } from '../features/storyHeader/components/StoryHeader.tsx'
 import { Sidebar } from '../features/storyList/components/Sidebar.tsx';
 import { Toolbar } from '../features/toolbar/components/Toolbar.tsx';
 import { useViewer } from '../hooks/useViewer.ts';
-import { followLink, getCurrent, setListOpen, syncFromStorage, type ViewerState } from '../stores/viewer.ts';
+import { followLink, getCurrent, setListOpen, syncFromStorage, viewerStore, type ViewerState } from '../stores/viewer.ts';
 import { useShortcuts } from './useShortcuts.ts';
 
 /** The open story in the link: its key, and the compare mode when it is not the default. */
@@ -69,7 +71,7 @@ export const App = () => {
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
-  useEffect(() => startReview(), []);
+  useEffect(() => (viewerStore.get().review?.kind === 'comment' ? startCommentReview() : startReview()), []);
   // NOTE: the same report open in two tabs: what one marks or collapses shows in the other.
   useEffect(() => {
     window.addEventListener('storage', syncFromStorage);
@@ -103,6 +105,7 @@ export const App = () => {
       <RejectDialog />
       <SubmitDialog />
       <ApproveAllDialog />
+      <CommentDialog />
       <ShortcutsSheet />
       <Hint />
     </TooltipProvider>

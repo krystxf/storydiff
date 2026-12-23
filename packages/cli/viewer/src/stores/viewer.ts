@@ -6,7 +6,9 @@
 // nothing, and remembered by how a story looks, so a mark carries over to the next report until the
 // story changes again. When the CLI opened the report (`storydiff --review`), "viewed" is
 // "approved": the CLI's server keeps the decisions (features/review/api/reviewClient.ts), a story
-// is decided as a whole in all its themes, and `review` holds the state of that conversation.
+// is decided as a whole in all its themes, and `review` holds the state of that conversation. In a
+// report of a pull request the page itself keeps the decisions (features/review/api/commentReview.ts),
+// until the reviewer posts them as a comment.
 
 import { createStore } from 'zustand';
 
@@ -22,6 +24,7 @@ import {
   getStoryStatus,
   getToReview,
   getVariants,
+  getVisualVariants,
   getWorst,
   hasSnapshots,
   type DiffStatus,
@@ -55,6 +58,8 @@ const isFilter = (value: string): value is Filter => value === 'all' || value ==
 type SaveFailure = { what: string; error: string; retry: () => void };
 
 export type ReviewView = {
+  /** Where the decisions go: to the CLI that opened the report, or into a comment on the pull request. */
+  kind: 'cli' | 'comment';
   /** The reasons of the rejected captures, by look. */
   rejected: Readonly<Record<string, string>>;
   /** Captures approved before at other pixels: their story changed since it was approved. */
@@ -106,6 +111,10 @@ export type ViewerState = {
   rejectingKey: string | null;
   isSubmitAskOpen: boolean;
   isApproveAllAskOpen: boolean;
+  /** The comment to post is on the page. */
+  isCommentOpen: boolean;
+  /** The comments the reviewer has copied. */
+  copied: ReadonlySet<string>;
   isShortcutsOpen: boolean;
   isThemeMenuOpen: boolean;
   /** A live story has the focus: the page's shortcuts do not reach the page. */
@@ -147,6 +156,8 @@ const createInitialState = (): ViewerState => ({
   rejectingKey: null,
   isSubmitAskOpen: false,
   isApproveAllAskOpen: false,
+  isCommentOpen: false,
+  copied: new Set(),
   isShortcutsOpen: false,
   isThemeMenuOpen: false,
   isKeyboardInStory: false,
@@ -211,9 +222,11 @@ let isStarting = false;
 
 /** Read the report and the reader's saved settings, and open the story in the link (or the first). */
 export const initViewer = (data: ReportData, reviewData: ReviewDataResult, hash: string): void => {
-  model = createModel(data);
+  // NOTE: added and removed stories never hold up a pull request, so only the changed ones are decided there.
+  const isComment = !data.meta.review && reviewData.kind === 'data' && data.items.some((item) => item.status === 'changed' && item.look);
+  model = createModel(data, isComment ? ['changed'] : undefined);
   collapsedKey = `collapsed:${getReportName(model)}`;
-  const isReview = !!model.meta.review;
+  const isReview = isComment || !!model.meta.review;
   set({
     ...createInitialState(),
     reviewData,
@@ -223,7 +236,17 @@ export const initViewer = (data: ReportData, reviewData: ReviewDataResult, hash:
     isLiveOn: !!model.meta.live && getStored('live') !== '0',
     collapsed: readCollapsed(),
     viewed: isReview ? new Set() : getStoredSet('viewed'),
-    review: isReview ? { rejected: {}, changedSince: new Set(), ended: null, error: '', failure: null, isWaiting: false } : null,
+    review: isReview
+      ? {
+          kind: isComment ? 'comment' : 'cli',
+          rejected: {},
+          changedSince: new Set(),
+          ended: null,
+          error: '',
+          failure: null,
+          isWaiting: false,
+        }
+      : null,
   });
   const link = readLink(hash);
   // NOTE: with no link, the first story, in the theme the reader last looked at when it has one.
@@ -233,7 +256,7 @@ export const initViewer = (data: ReportData, reviewData: ReviewDataResult, hash:
   // NOTE: the old Differences view.
   if (link.isOldDiff) set({ isDiffOn: true });
   openCapture(start?.key ?? null);
-  isStarting = isReview && !link.item;
+  isStarting = !!model.meta.review && !link.item;
 };
 
 /** What a link asks for: its story, and the compare mode when it says one. */
@@ -319,10 +342,10 @@ const formatReopened = (state: ViewerState, item: Item): string => {
 /** A row's second line: the themes that need a look (when there are several), then what changed in the shown one. */
 export const formatRowSub = (state: ViewerState, item: Item): string => {
   const worst = getWorst(model, item);
-  const toReview = getToReview(model, item);
   const reopened = state.review && getStoryState(state, item) === 'open' ? formatReopened(state, item) : '';
   if (reopened) return `${reopened} · ${formatFact(worst)}`;
-  const themes = model.themes.length > 1 && toReview.length ? `${toReview.map((v) => v.theme).join(' + ')} · ` : '';
+  const visual = getVisualVariants(model, item);
+  const themes = model.themes.length > 1 && visual.length ? `${visual.map((v) => v.theme).join(' + ')} · ` : '';
   const mark = isStoryViewed(state, item)
     ? state.review
       ? 'Approved · '
@@ -524,7 +547,7 @@ export const syncFromStorage = (event: StorageEvent): void => {
 };
 
 /** What a reviewer decided about a story; null takes the decision back. */
-type Decision = { verdict: 'approved' } | { verdict: 'rejected'; reason: string } | null;
+export type Decision = { verdict: 'approved' } | { verdict: 'rejected'; reason: string } | null;
 /** Who keeps the decisions. Each call applies the state that follows from it (applyReview()), and resolves to why
  *  it failed, or to null. */
 export type ReviewBackend = {
@@ -721,10 +744,21 @@ export const withdrawReject = (): void => {
     what: `The rejection of ${formatStoryName(item)} was not withdrawn`,
   });
 };
-/** Send the decisions. With stories still undecided the reviewer is asked first. */
+/** Whether there is something to submit: the CLI takes a review without decisions, a comment needs one. */
+export const canSubmit = (state: ViewerState): boolean => {
+  const { done, rejected } = getProgress(state);
+  return !!state.review && !state.review.ended && (state.review.kind === 'cli' || done + rejected > 0);
+};
+/** Send the decisions. With stories still undecided the reviewer is asked first, when there is no going back. */
 export const askSubmit = (): void => {
   const state = get();
-  if (!state.review || state.review.ended) return;
+  if (state.review?.kind === 'comment') {
+    set({ isPaletteOpen: false });
+    if (canSubmit(state)) submitReview();
+    else showHint('Approve or reject a story first: there is nothing to submit yet.');
+    return;
+  }
+  if (!canSubmit(state)) return;
   if (hasUndecided(state)) set({ isSubmitAskOpen: true, isPaletteOpen: false });
   else submitReview();
 };
@@ -737,6 +771,13 @@ export const submitReview = (): void => {
 export const askApproveAll = (): void => {
   const state = get();
   if (state.review && !state.review.ended && hasUndecided(state)) set({ isApproveAllAskOpen: true, isPaletteOpen: false });
+};
+export const setCommentOpen = (isOpen: boolean): void => set({ isCommentOpen: isOpen });
+/** Says whether the comment is copied: the browser can refuse it. */
+export const copyComment = async (comment: string): Promise<boolean> => {
+  const isCopied = await copyText(comment);
+  if (isCopied) set({ copied: new Set([...get().copied, comment]) });
+  return isCopied;
 };
 export const closeApproveAllAsk = (): void => set({ isApproveAllAskOpen: false });
 export const approveAll = (): void => {
@@ -800,6 +841,7 @@ export const isOverlayOpen = (state: ViewerState = get()): boolean =>
   !!state.rejectingKey ||
   state.isSubmitAskOpen ||
   state.isApproveAllAskOpen ||
+  state.isCommentOpen ||
   state.isShortcutsOpen ||
   state.isThemeMenuOpen;
 
@@ -829,18 +871,20 @@ export const setSeed = (hue: number): void => {
 
 export const formatApproval = (item: Item): string => `approve changes ${formatStoryName(item)}`;
 
-const copyText = async (text: string): Promise<void> => {
+const copyText = async (text: string): Promise<boolean> => {
   try {
     await navigator.clipboard.writeText(text);
+    return true;
   } catch {
-    // NOTE: a page opened from disk may have no clipboard API.
-    const area = document.createElement('textarea');
-    area.value = text;
-    Object.assign(area.style, { position: 'fixed', opacity: '0' });
-    document.body.append(area);
-    area.select();
-    document.execCommand('copy');
-    area.remove();
+    // NOTE: a page opened from disk may have no clipboard API. The event needs no focus, which a dialog keeps.
+    const handleCopy = (event: ClipboardEvent): void => {
+      event.clipboardData?.setData('text/plain', text);
+      event.preventDefault();
+    };
+    document.addEventListener('copy', handleCopy);
+    const isCopied = document.execCommand('copy');
+    document.removeEventListener('copy', handleCopy);
+    return isCopied;
   }
 };
 
@@ -848,7 +892,7 @@ let copiedTimer = 0;
 export const copyApproval = async (): Promise<void> => {
   const item = getCurrent();
   if (!item) return;
-  await copyText(formatApproval(item));
+  if (!(await copyText(formatApproval(item)))) return showHint('The browser did not copy it: select the line and copy it by hand.');
   clearTimeout(copiedTimer);
   set({ isCopied: true });
   copiedTimer = window.setTimeout(() => set({ isCopied: false }), 1600);
