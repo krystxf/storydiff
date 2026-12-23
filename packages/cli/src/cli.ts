@@ -518,19 +518,13 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
 
   /** Wait for other runs that write to `folder`, saying so, and keep them out until the scope closes. */
   const lockOut = (folder: string, doing: string) =>
-    Effect.acquireRelease(
-      attemptPromise(() =>
-        lockFolder(folder, {
-          doing,
-          onWait: ({ pid, file }) =>
-            console.log(
-              `Another storydiff run (pid ${pid}) ${doing}: waiting for that, ${MAX_WAIT_MINUTES} minutes at most (lock file: ${file}).`,
-            ),
-        }),
-      ),
-      (unlock) => Effect.sync(unlock),
-      { interruptible: true },
-    );
+    lockFolder(folder, {
+      doing,
+      onWait: ({ pid, file }) =>
+        console.log(
+          `Another storydiff run (pid ${pid}) ${doing}: waiting for that, ${MAX_WAIT_MINUTES} minutes at most (lock file: ${file}).`,
+        ),
+    });
 
   /**
    * Take the base screenshots that the cache has; false when it has none that can be used. A copy:

@@ -14,8 +14,9 @@ import * as Scope from 'effect/Scope';
 import * as TestClock from 'effect/testing/TestClock';
 
 import { fakeCommands } from '../../native-core/__tests__/fake-commands.ts';
-import { takeLock } from '../src/lock.ts';
+import { takeLock, type LockHeld } from '../src/lock.ts';
 import { prepareDevice, type Device } from '../src/native/simulator.ts';
+import type { Failure } from '../src/runtime.ts';
 import { tempDir } from './helpers.ts';
 
 const sims = { STATUS_BAR_OVERRIDE: ['--time', '9:41'] };
@@ -154,12 +155,12 @@ describe('the lock of a simulator', () => {
   });
 
   it('goes to one of two runs that find the same stale one', async (t) => {
-    let rival: unknown;
+    let rival: LockHeld | Failure | undefined;
     const { dir, own, prepareAs } = runs(t, (pid) => {
       // While the second run looks at the stale lock, the third finds it too and tries to take the simulator.
       if (pid === FIRST && !rival) {
         own.pid = THIRD;
-        rival = takeLock(path.join(dir, `storydiff-simulator-${UDID}`));
+        rival = Effect.runSync(takeLock(path.join(dir, `storydiff-simulator-${UDID}`)).pipe(Effect.scoped, Effect.flip));
         own.pid = SECOND;
       }
       return pid !== FIRST;
@@ -168,7 +169,7 @@ describe('the lock of a simulator', () => {
     await run(
       Effect.gen(function* () {
         yield* prepareAs(SECOND);
-        assert.partialDeepStrictEqual(rival, { pid: SECOND });
+        assert.ok(rival?._tag === 'LockHeld' && rival.pid === SECOND, String(rival));
         assert.deepEqual(fs.readdirSync(dir), [lockOf(SECOND)]);
       }),
     );

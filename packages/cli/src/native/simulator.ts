@@ -6,12 +6,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import * as Random from 'effect/Random';
 import * as Schedule from 'effect/Schedule';
 
-import { takeLock, type Holder } from '../lock.ts';
+import { takeLock } from '../lock.ts';
 import { attempt, Failure, output } from '../runtime.ts';
 import type { SimDevice, Simulator, SimulatorsModule } from './shared.ts';
 
@@ -223,23 +222,12 @@ export const deviceScale = Effect.fnUntraced(
   Effect.orElseSucceed(() => 3),
 );
 
-class LockHeld extends Data.TaggedError('LockHeld')<Holder> {}
-
-/** takeLock() for as long as the scope is open. */
-const holdLock = Effect.fnUntraced(function* (name: string) {
-  const lock = yield* Effect.acquireRelease(
-    attempt(() => takeLock(name)),
-    (taken) => Effect.sync(() => typeof taken === 'function' && taken()),
-  );
-  if (typeof lock !== 'function') return yield* new LockHeld(lock);
-});
-
 /**
  * One storydiff run per device, until the scope closes: two would fight (each relaunches Expo Go, and
  * the one that booted it shuts it down under the other).
  */
 export const lockDevice = (key: string, label: string) =>
-  holdLock(path.join(os.tmpdir(), `storydiff-${key}`)).pipe(
+  takeLock(path.join(os.tmpdir(), `storydiff-${key}`)).pipe(
     Effect.retry({
       while: (e) => e._tag === 'LockHeld',
       // Both may have stepped back: try again, not at the same moment.

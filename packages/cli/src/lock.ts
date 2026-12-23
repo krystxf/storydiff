@@ -5,15 +5,15 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { isRunning as pidRuns } from './signals.ts';
+import * as Data from 'effect/Data';
+import * as Effect from 'effect/Effect';
+
+import { attempt } from './runtime.ts';
+import { isRunning } from './signals.ts';
 
 export type Holder = { pid: number; started: string; file: string };
-type LockDeps = {
-  /** This run's process id. */
-  pid?: number;
-  /** Whether a process is running. */
-  isRunning?: (pid: number) => boolean;
-};
+/** Another run has the lock. */
+export class LockHeld extends Data.TaggedError('LockHeld')<Holder> {}
 
 /** What tells process `pid` from an earlier or later one with that pid; undefined where nothing does (Windows). */
 export function identityOf(pid: number): string | undefined {
@@ -55,38 +55,19 @@ function removeLock(file: string): void {
   }
 }
 
-/**
- * Try to take the lock `name` (a path): what releases it (the end of the process does too), or
- * another run that has it. Each run writes a file of its own, `<name>.<pid>.lock`, and only then
- * looks for others: of two that start together at least one sees the other and steps back. Both may,
- * so the caller tries again, after a time that is not the same for both. Throws when the file cannot
- * be written. The file of a run that is gone (killed, crashed) belongs to nobody, so any run removes
- * it when it can, also when another program has its pid by now.
- */
-export function takeLock(name: string, { pid = process.pid, isRunning = pidRuns }: LockDeps = {}): (() => void) | Holder {
+/** Write this run's lock file and look for others: the run that has the lock already, else undefined. */
+function claim(name: string, file: string): Holder | undefined {
   const folder = path.dirname(name);
   const prefix = `${path.basename(name)}.`;
-  const file = `${name}.${pid}.lock`;
-  const release = (): void => {
-    process.removeListener('exit', release);
-    removeLock(file);
-  };
-  process.on('exit', release);
   try {
-    fs.writeFileSync(
-      file,
-      JSON.stringify({
-        started: new Date().toISOString(),
-        identity: pid === process.pid ? (ownIdentity ??= identityOf(pid)) : identityOf(pid),
-      }),
-    );
+    fs.writeFileSync(file, JSON.stringify({ started: new Date().toISOString(), identity: (ownIdentity ??= identityOf(process.pid)) }));
   } catch (e) {
-    release();
+    removeLock(file);
     throw new Error(`The lock file ${file} cannot be written: ${(e as Error).message}`, { cause: e });
   }
   const others = fs.readdirSync(folder).flatMap((entry) => {
     const other = entry.startsWith(prefix) ? Number(/^(\d+)\.lock$/.exec(entry.slice(prefix.length))?.[1]) : NaN;
-    if (Number.isNaN(other) || other === pid) return [];
+    if (Number.isNaN(other) || other === process.pid) return [];
     const theirs = path.join(folder, entry);
     const lock = readLock(theirs);
     return lock ? [{ pid: other, file: theirs, ...lock }] : [];
@@ -95,10 +76,29 @@ export function takeLock(name: string, { pid = process.pid, isRunning = pidRuns 
   for (const other of others.toSorted((a, b) => Date.parse(a.started) - Date.parse(b.started))) {
     const isSame = (): boolean => !other.identity || other.identity === (identityOf(other.pid) ?? other.identity);
     if (isRunning(other.pid) && isSame()) {
-      release();
+      removeLock(file);
       return { pid: other.pid, started: other.started, file: other.file };
     }
     removeLock(other.file);
   }
-  return release;
+  return undefined;
 }
+
+/**
+ * Take the lock `name` (a path) until the scope closes; fails with LockHeld when another run has it.
+ * Each run writes a file of its own, `<name>.<pid>.lock`, and only then looks for others: of two that
+ * start together at least one sees the other and steps back. Both may, so the caller tries again,
+ * after a time that is not the same for both. The file of a run that is gone (killed, crashed) belongs
+ * to nobody, so any run removes it when it can, also when another program has its pid by now.
+ */
+export const takeLock = Effect.fnUntraced(function* (name: string) {
+  const file = `${name}.${process.pid}.lock`;
+  yield* Effect.acquireRelease(
+    // One step: nothing else of this run can come between the file and the look for others.
+    Effect.flatMap(
+      attempt(() => claim(name, file)),
+      (holder) => (holder ? new LockHeld(holder) : Effect.void),
+    ),
+    () => Effect.sync(() => removeLock(file)),
+  );
+});
