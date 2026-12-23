@@ -1,7 +1,7 @@
 // Where the newest report of a pull request is: a hidden line of the action's own comment, which an open
-// report asks GitHub for. The page reads it, so nothing here is from npm or Node.
+// report asks GitHub for. evaluate.ts writes it and the page reads it, so nothing here is from npm or Node.
 
-type LatestBuild = {
+export type LatestBuild = {
   run: number;
   attempt: number;
   /** When it was built, in milliseconds. A run with a lower id can finish later, so this says which is newer. */
@@ -20,6 +20,9 @@ const parseJson = (text: string): unknown => {
     return undefined;
   }
 };
+
+/** The line for the comment. */
+export const latestBuildLine = (build: LatestBuild): string => `<!-- storydiff-report ${JSON.stringify(build)} -->`;
 
 /** The newest build a comment names. The page goes to its address, so only an artifact of this repository will do. */
 export function readLatestBuild(body: string, { server, repository }: { server: string; repository: string }): LatestBuild | null {

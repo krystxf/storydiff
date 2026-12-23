@@ -12,6 +12,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
+import { readLatestBuild } from '../../src/latest-build.ts';
 import type { Report } from '../../src/lib.ts';
 import { type Artifact, newestArtifact } from './newest-artifact.ts';
 
@@ -94,6 +95,8 @@ await check('one sticky comment asks for approval and links the HTML report', ()
   assert.match(body, /\*\*2 visual changes need approval\*\*/);
   assert.ok(body.includes('```\napprove changes UI/Button\n```'));
   assert.ok(body.includes(`<a href="${report.htmlReportUrl}">Open the HTML report</a>`));
+  const [server, repository] = ['https://github.com', repo];
+  assert.equal(readLatestBuild(body, { server, repository })?.url, report.htmlReportUrl);
   for (const url of Object.values(report.imageUrls ?? {})) assert.ok(body.includes(url), `${url} is not in the comment`);
 });
 
