@@ -30,7 +30,7 @@ import type { ReadyDevice } from './native/device.ts';
 import { captureNative, completeCapture, nativeA11yNote, nativeCaptureFailure } from './native/run.ts';
 import { nativeCacheName } from './native/simulator.ts';
 import { parseOptions } from './options.ts';
-import { openInBrowser, runChild, runGit } from './processes.ts';
+import { openInBrowser, runChild, runGit, runScript } from './processes.ts';
 import { approvalsPath, readApprovals, resetRejections } from './review/approvals.ts';
 import {
   closingLine,
@@ -150,7 +150,6 @@ type ReviewOutcome = {
 const NOTHING: ReviewResult = { approved: [], rejected: [], undecided: [], stories: { approved: [], rejected: [], undecided: [] } };
 
 const scripts = import.meta.dirname;
-const ext = path.extname(import.meta.filename); // .ts from a checkout, .js from the npm package
 
 const megabytes = (bytes: number): string => `${(bytes / 1e6).toFixed(1)} MB`;
 
@@ -163,23 +162,18 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
   const disk = yield* FileSystem;
   /** What makes this run's result less sure than it looks: printed as it comes up, and in the JSON. */
   const warnings: string[] = [];
-  const run = (command: string, commandArgs: string[], options: Parameters<typeof runChild>[2] = {}) =>
-    runChild(command, commandArgs, { env, stdout, stderr: 'inherit', ...options });
-  /** Run one of the storydiff scripts; false if it failed. */
-  const script = (name: string, scriptArgs: string[], extraEnv: NodeJS.ProcessEnv = {}) =>
-    run(process.execPath, [path.join(scripts, name + ext), ...scriptArgs], { env: { ...env, ...extraEnv } });
 
   /** Playwright ships without browsers; fetch Chromium the first time (and after Playwright updates). */
   const ensureBrowser = Effect.fnUntraced(function* () {
     if (fs.existsSync(chromium.executablePath())) return;
     step('Downloading Chromium for screenshots (once per Playwright version)');
     const playwrightCli = path.join(path.dirname(createRequire(import.meta.url).resolve('playwright/package.json')), 'cli.js');
-    if (!(yield* run(process.execPath, [playwrightCli, 'install', 'chromium'])))
+    if (!(yield* runChild(settings, process.execPath, [playwrightCli, 'install', 'chromium'])))
       return yield* fail('Downloading Chromium failed. Try: npx playwright install chromium');
   });
 
   /** Run a Storybook build that must leave a new build in `staticPath`; fails with `failure` when the command fails. */
-  const buildStorybook = (staticPath: string, build: ReturnType<typeof run>, failure: string) =>
+  const buildStorybook = (staticPath: string, build: ReturnType<typeof runChild>, failure: string) =>
     Effect.acquireUseRelease(
       setAsideEarlierBuild(staticPath),
       Effect.fnUntraced(function* (earlier) {
@@ -211,7 +205,7 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
   /** Take the screenshots of a build of `checkout` into `out`; `side` names it in the warnings. */
   const capture = Effect.fnUntraced(function* (staticPath: string, out: string, side: string, checkout: string) {
     yield* resetFolder(out);
-    const didSucceed = yield* script('capture', [
+    const didSucceed = yield* runScript(settings, 'capture', [
       '--static',
       staticPath,
       '--out',
@@ -360,7 +354,8 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
           `! The submodule ${at} could not be checked out for ${shortBase}, unless the --base-install command gets it: ${reason}`,
         );
       step(`Installing base dependencies: ${baseInstall}`);
-      if (!(yield* run(baseInstall, [], { cwd: treeCwd, shell: true }))) return yield* fail('Installing base dependencies failed.');
+      if (!(yield* runChild(settings, baseInstall, [], { cwd: treeCwd, shell: true })))
+        return yield* fail('Installing base dependencies failed.');
     } else {
       // Your installed dependencies, with workspace packages taken from the base checkout.
       const linked = yield* linkDependencies(repoRoot, tree);
@@ -494,7 +489,7 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
     const buildHead = Effect.fnUntraced(function* (folder: string) {
       // Every run in this folder builds to the same place: one at a time, and each takes a copy of its own.
       yield* lockOut(folder, `is building into ${folder}`);
-      yield* buildStorybook(folder, run(buildCommand, [], { shell: true }), 'The Storybook build failed.');
+      yield* buildStorybook(folder, runChild(settings, buildCommand, [], { shell: true }), 'The Storybook build failed.');
       yield* requireStories(folder);
       yield* copyFolder(folder, headBuild);
     }, Effect.scoped);
@@ -510,7 +505,7 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
       step(`Building Storybook for ${shortBase}`);
       yield* buildStorybook(
         build,
-        run(buildCommand, [], { cwd: treeCwd, shell: true }),
+        runChild(settings, buildCommand, [], { cwd: treeCwd, shell: true }),
         'The base Storybook build failed. If the base has different dependencies, or workspace packages that must be built first, pass --base-install "<install command>".',
       );
       step(`Taking screenshots of ${shortBase}`);
@@ -641,7 +636,8 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
     madeDir,
     ...(args['no-unchanged-screenshots'] ? [] : ['--unchanged-screenshots']),
   ];
-  if (!(yield* script('diff', diffArgs, { STORYDIFF_CAPTURE: JSON.stringify(captureInfo) }))) return yield* fail('Diffing failed.');
+  if (!(yield* runScript(settings, 'diff', diffArgs, { STORYDIFF_CAPTURE: JSON.stringify(captureInfo) })))
+    return yield* fail('Diffing failed.');
   const reportJson = path.join(outDir, 'report.json');
   const reportHtml = path.join(outDir, 'storydiff-report.html');
   const branch = (yield* git(['rev-parse', '--abbrev-ref', 'HEAD'])) ?? 'HEAD';
@@ -664,7 +660,8 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
   const liveHead = args.review && platform === 'web' ? yield* startStatic(headBuild) : null;
   const liveBase = liveHead && fs.existsSync(baseBuild) ? yield* startStatic(baseBuild) : null;
   const live = liveHead && { head: liveHead, base: liveBase };
-  const isReportWritten = yield* script(
+  const isReportWritten = yield* runScript(
+    settings,
     'html-report',
     ['--report', path.join(madeDir, 'report.json'), '--out', path.join(madeDir, 'storydiff-report.html')],
     {
