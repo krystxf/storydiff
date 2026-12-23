@@ -93,8 +93,8 @@ export class CommandFailed extends Data.TaggedError('CommandFailed')<{
   readonly cause?: unknown;
 }> {}
 
-/** What a command prints. It gets no keyboard input, and ends with the effect: after a timeout too. */
-export const output = Effect.fnUntraced(
+/** The bytes a command prints, such as a screenshot. It gets no keyboard input, and ends with the effect: after a timeout too. */
+export const outputBytes = Effect.fnUntraced(
   function* (command: string, args: readonly string[], options: ChildProcess.CommandOptions = {}) {
     // In this process's group, so that Ctrl+C in a terminal reaches it, and what it leaves running stays.
     const child = yield* ChildProcess.make(command, args, {
@@ -104,14 +104,18 @@ export const output = Effect.fnUntraced(
       ...options,
     });
     const [stdout, stderr, status] = yield* Effect.all(
-      [Stream.mkString(Stream.decodeText(child.stdout)), Stream.mkString(Stream.decodeText(child.stderr)), child.exitStatus],
+      [Stream.mkUint8Array(child.stdout), Stream.mkString(Stream.decodeText(child.stderr)), child.exitStatus],
       { concurrency: 'unbounded' },
     );
     if (status._tag === 'Exited' && status.code === 0) return stdout;
     const how = status._tag === 'Exited' ? `exit code ${status.code}` : status.signal;
     const message = `Command failed (${how}): ${[command, ...args].join(' ')}\n${stderr}`.trimEnd();
-    return yield* new CommandFailed({ message, stdout, stderr });
+    return yield* new CommandFailed({ message, stdout: new TextDecoder().decode(stdout), stderr });
   },
   Effect.scoped,
   Effect.catchTag('PlatformError', (cause) => new CommandFailed({ message: cause.message, stdout: '', stderr: '', cause })),
 );
+
+/** What a command prints, as text: otherwise as outputBytes(). */
+export const output = (...command: Parameters<typeof outputBytes>) =>
+  Effect.map(outputBytes(...command), (bytes) => new TextDecoder().decode(bytes));

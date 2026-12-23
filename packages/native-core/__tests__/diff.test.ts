@@ -290,6 +290,15 @@ test('diff.ts: a manifest may only name a PNG in its own folder', () => {
   );
 });
 
+test('diff.ts: a manifest that is cut off is named', () => {
+  const dir = tempDir();
+  writeScenario(path.join(dir, 'captures'), ['ios']);
+  fs.writeFileSync(path.join(dir, 'captures/ios/head/manifest.json'), '[{"id":');
+  const res = runScript('diff.ts', ['--captures', 'captures', '--out', 'out'], { STORYDIFF_FLAVOR: 'ios' }, dir);
+  assert.equal(res.code, 1);
+  assert.match(res.stderr, /^captures\/ios\/head\/manifest\.json is not valid JSON \(/);
+});
+
 test("diff.ts: only the flavor's platforms are compared", () => {
   const dir = tempDir();
   writeScenario(path.join(dir, 'captures'), ['android']);

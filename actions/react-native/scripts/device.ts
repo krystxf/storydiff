@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unsafe-member-access, typescript/no-unsafe-type-assertion */
 // Prepare a device for stable screenshots and print its id (simulator UDID / adb serial) on stdout.
 //
 //   node device.ts --platform ios [--device "iPhone 16"]
@@ -11,39 +10,22 @@
 //      so no permission dialog covers a story.
 // Both pin the status bar (clock 9:41, full battery and signal). Logs go to stderr.
 
-import { execFileSync } from 'node:child_process';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
-
 import * as Effect from 'effect/Effect';
 
-import { adbExecutable, pinScreen, readyDevices } from '../../../packages/native-core/scripts/android.ts';
-import { scriptArgs, isPlatform } from '../../../packages/native-core/scripts/lib.ts';
+import { adbExecutable, pinScreen, readyDevices, waitForBoot } from '../../../packages/native-core/scripts/android.ts';
+import { isPlatform, parseJson, scriptArgs } from '../../../packages/native-core/scripts/lib.ts';
+import { Failure, output, runMain } from '../../../packages/native-core/scripts/runtime.ts';
 import { iosSimulators, STATUS_BAR_OVERRIDE, type SimDevice } from '../../../packages/native-core/scripts/simulators.ts';
+import { installExpoGo } from './expo-go.ts';
 
 const USAGE = 'Usage: device.ts --platform ios|android [--device <name|serial>] [--app-dir .]';
-const args = scriptArgs({ platform: { type: 'string' }, device: { type: 'string' }, 'app-dir': { type: 'string' } }, USAGE);
-const platform = args.platform;
-const wanted = args.device?.trim() ?? '';
-/** The Expo app's folder, whose installed `expo` decides which Expo Go to install. */
-const appDir = args['app-dir'] || '.';
 const log = (msg: string): void => console.error(msg);
 
-if (!isPlatform(platform)) {
-  log(USAGE);
-  process.exit(1);
-}
+const simctl = (...a: string[]) => output('xcrun', ['simctl', ...a], { stderr: 'inherit' });
 
-const id = platform === 'ios' ? bootSimulator() : await prepareEmulator();
-process.stdout.write(`${id}\n`);
-
-function bootSimulator(): string {
-  const simctl = (...a: string[]): string => execFileSync('xcrun', ['simctl', ...a], { encoding: 'utf8' });
-  const { devices } = JSON.parse(simctl('list', 'devices', 'available', '-j')) as {
-    devices: Record<string, SimDevice[]>;
-  };
+const bootSimulator = Effect.fnUntraced(function* (wanted: string) {
+  const list = yield* simctl('list', 'devices', 'available', '-j');
+  const { devices } = yield* parseJson<{ devices: Record<string, SimDevice[]> }>(list, 'The list of simulators');
 
   // Newest runtime first. Unlike ios/, any runtime will do: Expo Go needs no build for the SDK.
   const candidates = iosSimulators(devices);
@@ -52,77 +34,58 @@ function bootSimulator(): string {
 
   if (!device) {
     const names = [...new Set(candidates.map((d) => d.name))].join(', ');
-    log(wanted ? `No available simulator named "${wanted}". Available: ${names}` : 'No available iPhone simulator.');
-    process.exit(1);
+    return yield* new Failure({
+      message: wanted ? `No available simulator named "${wanted}". Available: ${names}` : 'No available iPhone simulator.',
+    });
   }
   if (device.state !== 'Booted') {
     log(`Booting ${device.name} (${device.runtime.split('.').pop()}, ${device.udid})…`);
-    simctl('boot', device.udid);
+    yield* simctl('boot', device.udid);
   }
-  simctl('bootstatus', device.udid, '-b');
+  yield* simctl('bootstatus', device.udid, '-b');
 
   // Expo CLI otherwise opens the simulator window itself and can time out waiting for it on a
   // cold runner. Newer Xcode versions replace Simulator.app with DeviceHub.
-  const wasOpened = ['com.apple.iphonesimulator', 'com.apple.dt.Devices'].some((bundleId) => {
-    try {
-      execFileSync('open', ['-g', '-b', bundleId, '--args', '-CurrentDeviceUDID', device.udid], { stdio: 'ignore' });
-      return true;
-    } catch {
-      return false;
-    }
-  });
-  if (!wasOpened) log('Could not open Simulator.app or DeviceHub; Expo CLI will try again.');
+  const open = (bundleId: string) => output('open', ['-g', '-b', bundleId, '--args', '-CurrentDeviceUDID', device.udid]);
+  yield* open('com.apple.iphonesimulator').pipe(
+    Effect.catch(() => open('com.apple.dt.Devices')),
+    Effect.catch(() => Effect.sync(() => log('Could not open Simulator.app or DeviceHub; Expo CLI will try again.'))),
+  );
 
-  simctl('status_bar', device.udid, 'override', ...STATUS_BAR_OVERRIDE);
+  yield* simctl('status_bar', device.udid, 'override', ...STATUS_BAR_OVERRIDE);
   log(`Using ${device.name} (${device.udid})`);
   return device.udid;
-}
+});
 
-async function prepareEmulator(): Promise<string> {
-  const adbPath = adbExecutable();
-  const adb = (...a: string[]): string => execFileSync(adbPath, a, { encoding: 'utf8' }).trim();
-  const serials = readyDevices(adb('devices'));
+const prepareEmulator = Effect.fnUntraced(function* (wanted: string, appDir: string) {
+  const adbPath = yield* adbExecutable();
+  const adb = (...a: string[]) => Effect.map(output(adbPath, a, { stderr: 'inherit' }), (said) => said.trim());
+  const serials = readyDevices(yield* adb('devices'));
   const serial = wanted || serials[0];
   if (!serial || !serials.includes(serial)) {
-    log(wanted ? `No running Android device "${wanted}". Running: ${serials.join(', ') || 'none'}` : 'No running Android emulator.');
-    process.exit(1);
+    return yield* new Failure({
+      message: wanted ? `No running Android device "${wanted}". Running: ${serials.join(', ') || 'none'}` : 'No running Android emulator.',
+    });
   }
-  const shell = (cmd: string): string => adb('-s', serial, 'shell', cmd);
+  const onDevice = (...a: string[]) => adb('-s', serial, ...a);
+  const shell = (command: string) => onDevice('shell', command);
 
-  for (let i = 0; shell('getprop sys.boot_completed') !== '1'; i++) {
-    if (i > 300) throw new Error(`${serial} did not finish booting`);
-    await sleep(1000);
-  }
-  Effect.runSync(pinScreen((command) => Effect.sync(() => shell(command)), log));
+  yield* waitForBoot(shell, serial, 300);
+  yield* pinScreen(shell, log);
 
-  await installExpoGo(serial, adb);
-  log(`Using ${shell('getprop ro.product.model')} (Android ${shell('getprop ro.build.version.release')}, ${serial})`);
+  yield* installExpoGo(onDevice, appDir, log);
+  const model = yield* shell('getprop ro.product.model');
+  log(`Using ${model} (Android ${yield* shell('getprop ro.build.version.release')}, ${serial})`);
   return serial;
-}
+});
 
-/** Install the Expo Go build Expo CLI would pick for this SDK, granting all runtime permissions (-g). */
-async function installExpoGo(serial: string, adb: (...a: string[]) => string): Promise<void> {
-  const expoVersion = JSON.parse(fs.readFileSync(path.resolve(appDir, 'node_modules/expo/package.json'), 'utf8')).version as string;
-  const sdk = `${expoVersion.split('.')[0]}.0.0`;
-  const res = await fetch('https://api.expo.dev/v2/versions/latest', { signal: AbortSignal.timeout(30_000) });
-  if (!res.ok) throw new Error(`Cannot read Expo versions: ${res.status}`);
-  const { data } = (await res.json()) as {
-    data: { sdkVersions: Record<string, { androidClientUrl?: string; androidClientVersion?: string }> };
-  };
-  const entry = data.sdkVersions[sdk];
-  if (!entry?.androidClientUrl) throw new Error(`No Expo Go build for SDK ${sdk}`);
+const prepareDevice = Effect.gen(function* () {
+  const args = yield* scriptArgs({ platform: { type: 'string' }, device: { type: 'string' }, 'app-dir': { type: 'string' } }, USAGE);
+  if (!isPlatform(args.platform)) return yield* new Failure({ message: USAGE });
+  const wanted = args.device?.trim() ?? '';
+  // The Expo app's folder: its installed `expo` decides which Expo Go to install.
+  const id = args.platform === 'ios' ? yield* bootSimulator(wanted) : yield* prepareEmulator(wanted, args['app-dir'] || '.');
+  process.stdout.write(`${id}\n`);
+});
 
-  const installed = adb('-s', serial, 'shell', 'dumpsys package host.exp.exponent').match(/versionName=(\S+)/)?.[1];
-  if (installed && installed === entry.androidClientVersion) {
-    log(`Expo Go ${installed} already installed`);
-    return;
-  }
-  log(`Installing Expo Go ${entry.androidClientVersion ?? '(unknown version)'} for SDK ${sdk}…`);
-  const apk = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'expo-go-')), 'expo-go.apk');
-  // About 100 MB: a download that takes longer than 10 minutes is stuck.
-  const download = await fetch(entry.androidClientUrl, { signal: AbortSignal.timeout(10 * 60_000) });
-  if (!download.ok) throw new Error(`Cannot download Expo Go: ${download.status}`);
-  fs.writeFileSync(apk, Buffer.from(await download.arrayBuffer()));
-  // -d: the app's SDK can need an older Expo Go than the installed one.
-  adb('-s', serial, 'install', '-r', '-d', '-g', apk);
-}
+runMain(Effect.mapError(prepareDevice, (cause) => new Failure({ message: cause.message, cause })));

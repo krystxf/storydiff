@@ -6,47 +6,46 @@
 // reactivecircus/android-emulator-runner started). Waits for sys.boot_completed, then turns off
 // animations, so screenshots never catch a transition. Logs go to stderr.
 
-import { execFileSync } from 'node:child_process';
+import * as Effect from 'effect/Effect';
 
-import { adbExecutable, readyDevices, ANIMATION_SCALES } from '../../../packages/native-core/scripts/android.ts';
+import { adbExecutable, ANIMATION_SCALES, readyDevices, waitForBoot } from '../../../packages/native-core/scripts/android.ts';
 import { scriptArgs } from '../../../packages/native-core/scripts/lib.ts';
+import { Failure, output, runMain } from '../../../packages/native-core/scripts/runtime.ts';
 
-const args = scriptArgs({ timeout: { type: 'string' } }, 'Usage: device.ts [--timeout <seconds>]');
-const timeout = Number(args.timeout || 300);
+const USAGE = 'Usage: device.ts [--timeout <seconds>]';
 const log = (msg: string): void => console.error(msg);
 
-const adbPath = adbExecutable();
-const adb = (...a: string[]): string => execFileSync(adbPath, a, { encoding: 'utf8' }).trim();
+const prepareDevice = Effect.gen(function* () {
+  const args = yield* scriptArgs({ timeout: { type: 'string' } }, USAGE);
+  const timeout = Number(args.timeout || 300);
+  if (!(timeout > 0)) return yield* new Failure({ message: USAGE });
 
-let serial = process.env.ANDROID_SERIAL?.trim() || '';
-if (!serial) {
-  const devices = readyDevices(adb('devices'));
-  if (devices.length !== 1) {
-    log(
-      devices.length
-        ? `Several Android devices are connected (${devices.join(', ')}): set ANDROID_SERIAL to the one to capture on.`
-        : 'No Android device is connected: start an emulator first.',
-    );
-    process.exit(1);
-  }
-  serial = devices[0];
-}
-const shell = (...a: string[]): string => adb('-s', serial, 'shell', ...a);
+  const adbPath = yield* adbExecutable();
+  const adb = (...a: string[]) => Effect.map(output(adbPath, a, { stderr: 'inherit' }), (said) => said.trim());
 
-log(`Waiting for ${serial} to boot…`);
-adb('-s', serial, 'wait-for-device');
-const deadline = Date.now() + timeout * 1000;
-while (shell('getprop', 'sys.boot_completed') !== '1') {
-  if (Date.now() > deadline) {
-    log(`${serial} didn't finish booting within ${timeout} s.`);
-    process.exit(1);
+  let serial = process.env.ANDROID_SERIAL?.trim() || '';
+  if (!serial) {
+    const devices = readyDevices(yield* adb('devices'));
+    if (devices.length !== 1) {
+      return yield* new Failure({
+        message: devices.length
+          ? `Several Android devices are connected (${devices.join(', ')}): set ANDROID_SERIAL to the one to capture on.`
+          : 'No Android device is connected: start an emulator first.',
+      });
+    }
+    serial = devices[0];
   }
-  execFileSync('sleep', ['2']);
-}
-for (const setting of ANIMATION_SCALES) {
-  shell('settings', 'put', 'global', setting, '0');
-}
-log(
-  `Using ${serial} (${shell('getprop', 'ro.product.model')}, Android ${shell('getprop', 'ro.build.version.release')}, API ${shell('getprop', 'ro.build.version.sdk')})`,
-);
-process.stdout.write(`${serial}\n`);
+  const shell = (command: string) => adb('-s', serial, 'shell', command);
+
+  log(`Waiting for ${serial} to boot…`);
+  yield* adb('-s', serial, 'wait-for-device');
+  yield* waitForBoot(shell, serial, timeout);
+  for (const setting of ANIMATION_SCALES) yield* shell(`settings put global ${setting} 0`);
+  const [model, release, api] = yield* Effect.forEach(['product.model', 'build.version.release', 'build.version.sdk'], (name) =>
+    shell(`getprop ro.${name}`),
+  );
+  log(`Using ${serial} (${model}, Android ${release}, API ${api})`);
+  process.stdout.write(`${serial}\n`);
+});
+
+runMain(Effect.mapError(prepareDevice, (cause) => new Failure({ message: cause.message, cause })));

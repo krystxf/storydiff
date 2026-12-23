@@ -12,7 +12,7 @@
       "outputs": ["dist/**", ".astro/**"]
     },
     "@storydiff/native-core#test": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/test.mjs", "$TURBO_ROOT$/actions/*/action.yml"]
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/test.mjs", "$TURBO_ROOT$/actions/*/{action.yml,scripts/**}"]
     },
     "storydiff-cli#test": {
       "dependsOn": ["build"],
