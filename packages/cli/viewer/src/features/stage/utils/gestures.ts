@@ -36,7 +36,7 @@ const PAN_KEYS: Readonly<Record<string, Point>> = {
 
 // NOTE: the wheel is the page's unless it zooms or moves the story: a story that fits, or one at its edge,
 // lets the page around it scroll (the report embedded in another page, a phone's list).
-const moveByWheel = (stage: HTMLElement, event: WheelEvent): void => {
+const zoomOrMoveByWheel = (stage: HTMLElement, event: WheelEvent): void => {
   if (event.ctrlKey || event.metaKey) {
     event.preventDefault();
     const pane = event.target instanceof Element ? event.target.closest('.pane') : null;
@@ -94,7 +94,7 @@ export const listenToGestures = (stage: HTMLElement, hasStory: () => boolean): (
   };
 
   const handleWheel = (event: WheelEvent): void => {
-    if (hasStory()) moveByWheel(stage, event);
+    if (hasStory()) zoomOrMoveByWheel(stage, event);
   };
   const handleKeyDown = (event: KeyboardEvent): void => moveByKey(stage, event);
   const handleAnyPointer = (event: PointerEvent): void => viewport.notePointer(event.pointerType);
