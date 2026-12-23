@@ -661,6 +661,19 @@ describe('capture → diff → reports', () => {
       assert.ok(data.items.filter((i) => !i.images).every((i) => i.look === undefined));
     });
 
+    it('has the look that the approval check recorded', () => {
+      const dir = path.join(work, 'recorded');
+      fs.cpSync(out, dir, { recursive: true });
+      const recorded = path.join(dir, 'report.json');
+      ok(script('evaluate.ts', ['--record-looks'], work, { REPORT: recorded }));
+      ok(script('html-report.ts', ['--report', recorded], work, PR_ENV));
+      const looksOf = (items: { key: string; status: string; look?: string }[]) =>
+        items.filter((i) => i.status === 'changed').map((i) => [i.key, i.look]);
+      const { items } = JSON.parse(fs.readFileSync(recorded, 'utf8')) as Report;
+      assert.equal(looksOf(items).filter(([, look]) => look).length, 5);
+      assert.deepEqual(looksOf(dataOf(fs.readFileSync(path.join(dir, 'storydiff-report.html'), 'utf8')).items), looksOf(items));
+    });
+
     it('embeds the accessibility results as they are', () => {
       assert.deepEqual(data.a11yTotals, { stories: 6, violations: 6, new: 4 });
       const card = data.items.find((i) => i.key === 'card--default__dark')!;

@@ -155,7 +155,8 @@ const writeReport = Effect.gen(function* () {
         return {
           key: i.key,
           id: i.id,
-          look: i.images && i.status !== 'unchanged' ? yield* look(i.key, i.images) : undefined,
+          // The recorded look, when there is one: a review made in the page then names the look the approval check knows.
+          look: i.images && i.status !== 'unchanged' ? (i.look ?? (yield* look(i.key, i.images))) : undefined,
           title: i.title,
           name: i.name,
           theme: i.theme,
