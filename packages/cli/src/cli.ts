@@ -962,7 +962,10 @@ if (args.review) {
       return 0;
     }
     const failed = `${plural(notCaptured.length, 'story', 'stories')} could not be captured`;
-    const fix = `Fix the ${notCaptured.length === 1 ? 'story' : 'stories'} that could not be captured and run again. Approved stories stay approved.`;
+    const which = `the ${notCaptured.length === 1 ? 'story' : 'stories'} that could not be captured`;
+    const fix = errors.every((e) => e.side === 'base')
+      ? `Only the base fails to show ${which}, so there is nothing to fix here: the review can pass once the base has the fix.`
+      : `Fix ${which} and run again. Approved stories stay approved.`;
     const text = [`${said[0].toLowerCase()}${said.slice(1)}, but ${failed}`, details, formatErrors(errors, hasManyThemes), fix];
     console.error(`\nstorydiff: ${text.filter(Boolean).join('\n\n')}`);
     return 1;

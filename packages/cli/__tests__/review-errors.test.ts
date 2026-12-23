@@ -10,7 +10,7 @@ import { after, before, describe, it } from 'node:test';
 
 import type { Page } from 'playwright';
 
-import { BASE, HEAD, ok, reviewSession, tempDir, type FixtureStory } from './helpers.ts';
+import { BASE, gitIn, HEAD, ok, reviewSession, tempDir, type FixtureStory } from './helpers.ts';
 
 const tmp = tempDir('storydiff-review-errors-');
 const breakCard = (stories: FixtureStory[]): FixtureStory[] => stories.map((s) => (s.id === 'card--default' ? { ...s, broken: true } : s));
@@ -115,5 +115,17 @@ describe('storydiff --review with a story that cannot be captured', () => {
     assert.match(cli.err(), /Could not be captured:\n {2}! UI\/Card › Default/);
     const { review } = JSON.parse(cli.out()) as Json;
     assert.deepEqual([review.result, review.storyCounts.notCaptured], ['incomplete', 1]);
+  });
+
+  it('does not ask to fix a story that fails only on the base', () => {
+    write(BASE);
+    ok(gitIn(app)('commit', '-qam', 'a broken card'));
+    fs.writeFileSync(path.join(app, 'stories.json'), JSON.stringify(BASE, null, 2));
+    const r = sync('--review');
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(
+      r.stderr,
+      /\n\nOnly the base fails to show the story that could not be captured, so there is nothing to fix here: the review can pass once the base has the fix\.\n$/,
+    );
   });
 });
