@@ -32,9 +32,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { messageOf } from './errors.ts';
+import * as Cause from 'effect/Cause';
+import * as Effect from 'effect/Effect';
+import { FileSystem } from 'effect/FileSystem';
+
 import { github, type GhComment } from './github.ts';
 import { isRecord, parseReport, type CheckedError, type CheckedItem, type CheckedReport } from './report-check.ts';
+import { attempt, Failure, runMain, wordsOf } from './runtime.ts';
 
 const MARKER = '<!-- storydiff-bot -->';
 // Reports over GitHub's comment limit continue in extra comments, each tagged with its part number.
@@ -545,19 +549,18 @@ function addLooks(report: CheckedReport, dir: string): number {
   return added;
 }
 
-async function main(): Promise<void> {
+const main = Effect.gen(function* () {
+  const files = yield* FileSystem;
   const reportPath = process.env.REPORT || '.storydiff/out/report.json';
+  const readReport = Effect.flatMap(files.readFileString(reportPath), (json) => attempt(() => parseReport(json)));
   if (process.argv.includes('--record-looks')) {
-    let report: CheckedReport;
-    try {
-      report = parseReport(fs.readFileSync(reportPath, 'utf8'));
-    } catch (err) {
-      // The next step runs evaluate.ts on this same file: it stops there, and can set the status.
-      console.log(`left ${reportPath} as it is: ${String(err)}`);
-      return;
-    }
-    const added = addLooks(report, path.dirname(reportPath));
-    fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
+    // The next step runs evaluate.ts on this same file: it stops there, and can set the status.
+    const report = yield* readReport.pipe(
+      Effect.catch((error) => Effect.sync(() => console.log(`left ${reportPath} as it is: ${error.message}`))),
+    );
+    if (!report) return;
+    const added = yield* attempt(() => addLooks(report, path.dirname(reportPath)));
+    yield* files.writeFileString(reportPath, JSON.stringify(report, null, 2));
     console.log(`recorded the look of ${added} changed stor${added === 1 ? 'y' : 'ies'} in ${reportPath}`);
     return;
   }
@@ -567,47 +570,47 @@ async function main(): Promise<void> {
   const pr = process.env.PR_NUMBER;
   const server = process.env.GITHUB_SERVER_URL || 'https://github.com';
   const headSha = process.env.HEAD_SHA || process.env.COMMIT_SHA || '';
-  if (!token || !repo || !pr) {
-    console.error('Missing GITHUB_TOKEN / GITHUB_REPOSITORY / PR_NUMBER');
-    process.exit(1);
-  }
+  if (!token || !repo || !pr) return yield* new Failure({ message: 'Missing GITHUB_TOKEN / GITHUB_REPOSITORY / PR_NUMBER' });
 
   const gh = github({ token, repo, pr, headSha });
 
   /**
    * The approvals whose authors may approve now: write access or more to the repository, checked
    * with the API once per person. With a token that may not ask, no one approves. Any other failure
-   * throws: an approval that may be valid is not dropped without a word.
+   * ends the run: an approval that may be valid is not dropped without a word.
    */
-  async function byWriters(approvals: Approval[]): Promise<Approval[]> {
+  const byWriters = Effect.fnUntraced(function* (approvals: Approval[]) {
     const logins = [...new Set(approvals.map((a) => a.login))];
     const writers = new Set<string>();
     for (const login of logins) {
-      let permission: string | undefined;
-      try {
-        permission = await gh.permissionOf(login);
-      } catch (err) {
-        if (!MAY_NOT_ASK.test(messageOf(err))) throw err;
-        console.log(`Ignoring the approvals of ${login}: cannot check their access to ${repo} (${messageOf(err).split('\n')[0]}).`);
-        continue;
-      }
-      if (canApprove(permission)) writers.add(login);
-      else if (permission === undefined) console.log(`Ignoring the approvals of ${login}: not a collaborator of ${repo}.`);
-      else console.log(`Ignoring the approvals of ${login}: ${permission} access to ${repo}; approving needs write access.`);
+      yield* gh.permissionOf(login).pipe(
+        Effect.map((permission) => {
+          if (canApprove(permission)) writers.add(login);
+          else if (permission === undefined) console.log(`Ignoring the approvals of ${login}: not a collaborator of ${repo}.`);
+          else console.log(`Ignoring the approvals of ${login}: ${permission} access to ${repo}; approving needs write access.`);
+        }),
+        Effect.catchIf(
+          ({ message }) => MAY_NOT_ASK.test(message),
+          ({ message }) =>
+            Effect.sync(() =>
+              console.log(`Ignoring the approvals of ${login}: cannot check their access to ${repo} (${message.split('\n')[0]}).`),
+            ),
+        ),
+      );
     }
     return approvals.filter((a) => writers.has(a.login));
-  }
+  });
 
   // Update the report's own comments in place, create missing parts, and delete the rest: parts no
   // longer needed, and the other copies of a part, which two overlapping first runs leave.
   // A long report writes the parts with the record of looks first, so that a failure in between
   // never leaves it without the record: then the others, then the record's new looks, last. With
   // no record to keep, as the first time, the parts are posted in the order they are read in.
-  async function upsert(parts: string[], own: GhComment[], login: string): Promise<string | undefined> {
+  const upsert = Effect.fnUntraced(function* (parts: string[], own: GhComment[], login: string) {
     let firstUrl: string | undefined;
     const kept = new Set<number>();
     const written = new Map<number, GhComment>();
-    async function write(n: number, body: string): Promise<void> {
+    const write = Effect.fnUntraced(function* (n: number, body: string) {
       const oldest = written.get(n) ?? own.find((c) => reportPart(c.body) === n); // the same one for every run
       // An edit that changes nothing may not move the comment's time: then post it again, and delete this one.
       const existing = oldest?.body === body && startsLooks(body) ? undefined : oldest;
@@ -619,39 +622,39 @@ async function main(): Promise<void> {
         written.set(n, existing);
         return;
       }
-      const c = existing ? await gh.editComment(existing.id, body) : await gh.createComment(body);
+      const c = yield* existing ? gh.editComment(existing.id, body) : gh.createComment(body);
       console.log(`${existing ? 'updated' : 'created'} comment ${c.id} (part ${n}/${parts.length})`);
       if (c.user?.login && !sameLogin(c.user.login, login)) {
         console.log(`::warning::The comment was written as ${c.user.login}, not ${login}: the next run will not find it.`);
       }
       if (n === 1) firstUrl = c.html_url;
       written.set(n, c);
-    }
+    });
     const isKept = parts.length > 1 && readLooks(own).size > 0;
     const all = parts.map((body, i) => ({ n: i + 1, body }));
     const record = isKept ? all.filter(({ body }) => /^<!-- storydiff-looks 1 /m.test(body)) : [];
-    for (const { n, body } of record) await write(n, withoutNewLooks(body));
-    for (const part of all) if (!record.includes(part)) await write(part.n, part.body);
-    for (const { n, body } of record) if (withoutNewLooks(body) !== body) await write(n, body);
+    for (const { n, body } of record) yield* write(n, withoutNewLooks(body));
+    for (const part of all) if (!record.includes(part)) yield* write(part.n, part.body);
+    for (const { n, body } of record) if (withoutNewLooks(body) !== body) yield* write(n, body);
     for (const c of own) {
       if (kept.has(c.id)) continue;
-      await gh.deleteComment(c.id); // another run may have deleted it already
+      yield* gh.deleteComment(c.id); // another run may have deleted it already
       const n = reportPart(c.body);
       console.log(`deleted ${n > parts.length ? 'stale' : 'duplicate'} comment ${c.id} (part ${n})`);
     }
     return firstUrl;
-  }
+  });
 
   // DRY_RUN avoids the network; APPROVALS lets a local dry-run simulate approval comments, which
   // then approve whatever the stories look like.
   const isDryRun = Boolean(process.env.DRY_RUN);
 
   /** Read the report and the approvals, write the comment and set the status. */
-  async function decide(): Promise<void> {
-    const report = parseReport(fs.readFileSync(reportPath, 'utf8'));
-    addLooks(report, path.dirname(reportPath)); // a report from before --record-looks, with its screenshots
-    const comments = isDryRun ? [] : await gh.fetchComments();
-    const me = isDryRun ? '' : await gh.whoAmI();
+  const decide = Effect.gen(function* () {
+    const report = yield* readReport;
+    yield* attempt(() => addLooks(report, path.dirname(reportPath))); // a report from before --record-looks, with its screenshots
+    const comments = isDryRun ? [] : yield* gh.fetchComments;
+    const me = isDryRun ? '' : yield* gh.whoAmI;
     const own = reportComments(comments, me);
     const looks = nextLooks(readLooks(own), report.items);
     const unknown = report.items.filter((i) => i.status === 'changed' && !hasLook(i)).length;
@@ -668,45 +671,47 @@ async function main(): Promise<void> {
       // Only the authors of lines that name a changed story need their access checked.
       const changed = report.items.filter((i) => i.status === 'changed');
       const targets = new Set(changed.flatMap((i) => [norm(i.title), norm(`${i.title} › ${i.name}`)]));
-      check = approvalCheck(await byWriters(parseApprovals(comments).filter((a) => targets.has(a.target))), looks);
+      check = approvalCheck(yield* byWriters(parseApprovals(comments).filter((a) => targets.has(a.target))), looks);
     }
 
-    const { bodies, blocking, description } = renderComment(report, {
-      ...check,
-      looks: looksBlocks(looks),
-      headSha,
-      maxOpen: parseInt(process.env.MAX_OPEN || '8', 10),
-      isFork: Boolean(process.env.STORYDIFF_FORK),
-      runsUrl: `${server}/${repo}/actions/runs/`,
-      imgUrl: (f) => {
-        const url = isRecord(report.imageUrls) ? report.imageUrls[f] : undefined;
-        if (typeof url === 'string' && url) return url;
-        if (!isDryRun) throw new Error(`Missing attachment URL: ${f}`);
-        return f;
-      },
-    });
+    const { bodies, blocking, description } = yield* attempt(() =>
+      renderComment(report, {
+        ...check,
+        looks: looksBlocks(looks),
+        headSha,
+        maxOpen: parseInt(process.env.MAX_OPEN || '8', 10),
+        isFork: Boolean(process.env.STORYDIFF_FORK),
+        runsUrl: `${server}/${repo}/actions/runs/`,
+        imgUrl: (f) => {
+          const url = isRecord(report.imageUrls) ? report.imageUrls[f] : undefined;
+          if (typeof url === 'string' && url) return url;
+          if (!isDryRun) throw new Error(`Missing attachment URL: ${f}`);
+          return f;
+        },
+      }),
+    );
 
     if (isDryRun) {
       console.log(bodies.join('\n\n===== next comment =====\n\n'));
       console.log(`\n---\nstatus=${blocking ? 'failure' : 'success'} · ${description}`);
-      process.exit(0);
+      return;
     }
 
-    const htmlUrl = await upsert(bodies, own, me);
-    await gh.setStatus(blocking ? 'failure' : 'success', description, htmlUrl || `${server}/${repo}/pull/${pr}`);
-  }
+    const htmlUrl = yield* upsert(bodies, own, me);
+    yield* gh.setStatus(blocking ? 'failure' : 'success', description, htmlUrl || `${server}/${repo}/pull/${pr}`);
+  });
 
-  try {
-    await decide();
-  } catch (err) {
-    // Whatever went wrong, a status from an earlier run must not stay: it may be a green one.
-    const [reason = ''] = messageOf(err).split('\n');
-    const runId = process.env.GITHUB_RUN_ID;
-    if (!isDryRun) {
-      await gh.setStatus('error', reason, runId && `${server}/${repo}/actions/runs/${runId}`).catch((e) => console.error(e));
-    }
-    throw err;
-  }
-}
+  yield* decide.pipe(
+    Effect.tapCause((cause) => {
+      // Whatever went wrong, a status from an earlier run must not stay: it may be a green one.
+      const [reason = ''] = wordsOf(Cause.squash(cause)).split('\n');
+      const runId = process.env.GITHUB_RUN_ID;
+      if (isDryRun) return Effect.void;
+      return gh
+        .setStatus('error', reason, runId && `${server}/${repo}/actions/runs/${runId}`)
+        .pipe(Effect.catch((error) => Effect.sync(() => console.error(error.message))));
+    }),
+  );
+});
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) runMain(main);

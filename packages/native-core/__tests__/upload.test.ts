@@ -87,7 +87,7 @@ describe('reading an upload comment back', () => {
   it('gives up after 5 tries, and says which comment GitHub did not return', () => {
     const r = upload(99);
     assert.equal(r.code, 1);
-    assert.match(r.stderr, /Error: GitHub did not return the upload comment 101 after 5 tries/);
+    assert.match(r.stderr, /^GitHub did not return the upload comment 101 after 5 tries$/m);
     assert.equal(r.reads.length, 5);
     assert.deepEqual(r.pauses, [1000, 2000, 3000, 4000]);
   });
@@ -96,7 +96,7 @@ describe('reading an upload comment back', () => {
     for (const status of [403, 500]) {
       const r = upload(99, { status });
       assert.equal(r.code, 1);
-      assert.match(r.stderr, new RegExp(`Command failed: gh api [^]*HTTP ${status}`));
+      assert.match(r.stderr, new RegExp(`Command failed \\(exit code 1\\): gh api [^]*HTTP ${status}`));
       assert.equal(r.reads.length, 1);
       assert.deepEqual(r.pauses, []);
     }
@@ -112,7 +112,7 @@ describe('reading an upload comment back', () => {
     ]) {
       const r = upload(0, { answer });
       assert.equal(r.code, 1);
-      assert.ok(r.stderr.includes(`Error: GitHub's answer for the upload comment 101 is not a comment: ${end}\n`), r.stderr);
+      assert.ok(r.stderr.endsWith(`GitHub's answer for the upload comment 101 is not a comment: ${end}\n`), r.stderr);
       assert.ok(!r.stderr.includes('user-token'));
       assert.equal(r.reads.length, 1);
       assert.deepEqual(r.pauses, []);

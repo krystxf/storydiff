@@ -62,7 +62,7 @@ jobs:
       - name: oxlint
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         # The findings as annotations on the pull request.
-        run: pnpm exec oxlint --format github
+        run: pnpm exec effect-tsgo oxlint --format github
       - name: ESLint
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: pnpm exec eslint --max-warnings 0

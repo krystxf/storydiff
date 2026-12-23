@@ -15,8 +15,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 
 import { safeId as nativeSafeId, storyKey as nativeStoryKey } from '../../native-core/scripts/story-key.ts';
-import { readJson, readPng, safeId, storyKey, type ManifestEntry, type Report } from '../src/lib.ts';
-import { buildStorybook, descendants, ok, root, script, tempDir, type FixtureStory } from './helpers.ts';
+import { safeId, storyKey, type ManifestEntry, type Report } from '../src/lib.ts';
+import { buildStorybook, descendants, ok, readJson, readPng, root, script, tempDir, type FixtureStory } from './helpers.ts';
 
 const tmp = tempDir('storydiff-capture-');
 const manifestOf = (dir: string): ManifestEntry[] => readJson<ManifestEntry[]>(path.join(dir, 'manifest.json'));
@@ -305,6 +305,57 @@ describe('a story that freezes or crashes its page', () => {
     for (const id of ['gone--browser', 'gone--after']) assert.match(errors[id] ?? '', /closed/, id);
     assert.match(output, /! crashed--snapshot \[light\]: no snapshot: .*crashed/);
     for (const id of ['fine--one', 'fine--two', 'crashed--snapshot', 'fine--three', 'fine--four']) assert.equal(errors[id], undefined, id);
+  });
+});
+
+describe('a browser that dies while a page opens', () => {
+  it('ends the capture, and the stories before are kept', () => {
+    const dir = path.join(tmp, 'dies');
+    const box = { title: 'Box', width: 100, height: 20, color: '#ff0000' };
+    buildStorybook(
+      dir,
+      ['one', 'two', 'three'].map((name) => ({ ...box, id: `box--${name}`, name })),
+    );
+    // Playwright never answers for a page that was being opened, so the moment has to be right: kill it as the second one opens.
+    const preload = path.join(dir, 'preload.mjs');
+    fs.writeFileSync(
+      preload,
+      `import { execFileSync } from 'node:child_process';
+      import { createRequire } from 'node:module';
+      const { chromium } = createRequire(${JSON.stringify(import.meta.filename)})('playwright');
+      const launch = chromium.launch.bind(chromium);
+      let pages = 0;
+      chromium.launch = async (options) => {
+        const browser = await launch(options);
+        const newContext = browser.newContext.bind(browser);
+        browser.newContext = async (settings) => {
+          const context = await newContext(settings);
+          const newPage = context.newPage.bind(context);
+          context.newPage = () => {
+            const page = newPage();
+            if (++pages === 2)
+              for (const row of execFileSync('ps', ['-Ao', 'pid=,ppid=,comm='], { encoding: 'utf8' }).split('\\n')) {
+                const [pid, parent, ...name] = row.trim().split(/\\s+/);
+                if (Number(parent) === process.pid && name.at(-1) !== 'ps') process.kill(Number(pid), 'SIGKILL');
+              }
+            return page;
+          };
+          return context;
+        };
+        return browser;
+      };`,
+    );
+    const shots = path.join(dir, 'shots');
+    const args = ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--no-a11y', '--concurrency', '1'];
+    const NODE_OPTIONS = `--disable-warning=ExperimentalWarning --import=${preload}`;
+    const r = script('capture.ts', args, dir, { NODE_OPTIONS });
+    assert.equal(r.status, 1, `${r.stdout}\n${r.stderr}`);
+    const [first, ...others] = manifestOf(shots);
+    assert.equal(first?.file, 'box--one__light.png');
+    assert.deepEqual(
+      others.map((m) => m.error),
+      ['The browser was closed', 'The browser was closed'],
+    );
   });
 });
 
