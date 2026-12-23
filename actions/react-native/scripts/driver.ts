@@ -1,5 +1,7 @@
 // The simulator or the emulator that capture.ts takes its screenshots on.
 
+import crypto from 'node:crypto';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -103,11 +105,42 @@ export const iosDriver = Effect.fnUntraced(function* ({ deviceId: udid, outDir, 
   return driver;
 });
 
+/**
+ * A server on a free port that gives Metro's manifest with a bundle key of its own. Expo CLI gives every
+ * bundle the same key, and Expo Go downloads none whose key it has: with the data of an earlier pass
+ * it would run that pass's bundle. It is not asked for a signature, which the new key would break.
+ */
+const manifestServer = Effect.fnUntraced(function* (metroPort: number) {
+  const server = http.createServer((req, res) => {
+    const accept = 'application/expo+json';
+    fetch(`http://127.0.0.1:${metroPort}${req.url}`, { headers: { accept, 'expo-platform': 'android' } })
+      .then(async (manifest) => {
+        const text = await manifest.text();
+        res.writeHead(manifest.status, { 'content-type': accept, 'expo-protocol-version': '0' });
+        res.end(text.replace('"key":"bundle"', `"key":"${crypto.randomUUID()}"`));
+      })
+      .catch(() => res.destroy()); // Expo Go says so, and the capture opens it again
+  });
+  return yield* Effect.acquireRelease(
+    Effect.callback<number>((resume) => {
+      server.listen(0, '127.0.0.1', () => {
+        const address = server.address();
+        resume(Effect.succeed(typeof address === 'object' && address ? address.port : 0));
+      });
+    }),
+    () => Effect.sync(() => server.close()),
+  );
+});
+
 export const androidDriver = Effect.fnUntraced(function* ({ deviceId: serial, wsPort, metroPort, opensApp }: DriverOptions) {
   const fs = yield* FileSystem;
   const adbPath = yield* adbExecutable();
   const adb = (...a: string[]) => output(adbPath, ['-s', serial, ...a]);
   const forward = (port: number) => adb('reverse', `tcp:${port}`, `tcp:${port}`);
+  // A phone (the storydiff CLI): what Expo Go has on it is its owner's.
+  const isDataKept = process.env.STORYDIFF_KEEP_APP === 'true';
+  const appPort = isDataKept ? yield* manifestServer(metroPort) : metroPort;
+  const appPorts = new Set([metroPort, appPort]);
   const driver: Driver = {
     // The app reaches the channel server through the emulator's loopback.
     prepare: forward(wsPort),
@@ -115,19 +148,21 @@ export const androidDriver = Effect.fnUntraced(function* ({ deviceId: serial, ws
     // so a base pass would silently re-run the head bundle. Clearing its data forces a download;
     // it also revokes runtime permissions, so grant notifications again to keep dialogs away.
     resetApp: Effect.gen(function* () {
-      yield* Effect.ignore(adb('shell', 'pm', 'clear', 'host.exp.exponent'));
+      yield* Effect.ignore(
+        isDataKept ? adb('shell', 'am', 'force-stop', 'host.exp.exponent') : adb('shell', 'pm', 'clear', 'host.exp.exponent'),
+      );
       yield* Effect.ignore(adb('shell', 'pm', 'grant', 'host.exp.exponent', 'android.permission.POST_NOTIFICATIONS'));
     }),
     stopApp: Effect.gen(function* () {
       yield* Effect.ignore(adb('shell', 'am', 'force-stop', 'host.exp.exponent'));
       if (!opensApp) return;
       // The storydiff CLI: the emulator can be one that goes on running.
-      for (const port of [wsPort, metroPort]) yield* Effect.ignore(adb('reverse', '--remove', `tcp:${port}`));
+      for (const port of [wsPort, ...appPorts]) yield* Effect.ignore(adb('reverse', '--remove', `tcp:${port}`));
     }),
     openUrl: Effect.fnUntraced(function* (url) {
-      if (opensApp) yield* forward(metroPort); // Expo CLI does it when it opens the app
+      if (opensApp) for (const port of appPorts) yield* forward(port); // Expo CLI does it when it opens the app
       // adb shell joins its arguments into one device shell command line: quote the URL's "&"s.
-      const quoted = `'${url.replaceAll("'", '')}'`;
+      const quoted = `'${url.replaceAll("'", '').replace(`:${metroPort}`, `:${appPort}`)}'`;
       yield* adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', quoted, 'host.exp.exponent');
     }),
     screenshot: outputBytes(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p']),

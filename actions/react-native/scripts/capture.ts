@@ -15,6 +15,8 @@
 //      STORYDIFF_APP_URL        open the app on this URL once Metro listens ("{port}" is Metro's port),
 //                         for a start command that does not open it (the storydiff CLI: Expo CLI
 //                         would pick the simulator itself)
+//      STORYDIFF_KEEP_APP       true: leave the data of Expo Go on the Android device alone (with
+//                         STORYDIFF_APP_URL; see manifestServer in driver.ts)
 //      STORYDIFF_IGNORE_STORY_NAMES
 //      STORYDIFF_SAME_SCREEN_CHECK  false: never stop a capture whose stories all look the same
 //                         (see "The app stopped rendering" below)
