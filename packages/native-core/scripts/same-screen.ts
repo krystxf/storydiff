@@ -77,9 +77,10 @@ export function sameScreenCheck(
   const titles = new Set(stories.slice(start, end).map((s) => s.title));
   const others: number[] = [];
   const rest: number[] = [];
-  for (let i = end; i < stories.length; i++) {
-    (titles.has(stories[i].title) ? rest : others).push(i);
-    titles.add(stories[i].title);
+  for (const [i, { title }] of stories.entries()) {
+    if (i < end) continue;
+    (titles.has(title) ? rest : others).push(i);
+    titles.add(title);
   }
   const probes = [...others, ...rest].slice(0, MAX_PROBES);
   if (probes.length) return { kind: 'probe', start, count, probes };

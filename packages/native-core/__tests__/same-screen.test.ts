@@ -13,7 +13,7 @@ import {
 
 const stories = (spec: string): ScreenStory[] =>
   spec.split(' ').map((s) => {
-    const [title, name] = s.split('/');
+    const [title = '', name = ''] = s.split('/');
     return { id: `${title}--${name}`.toLowerCase(), title, name };
   });
 const PASS = stories('Avatar/Small Avatar/Large Button/Primary Button/Secondary Button/Ghost Card/Default');

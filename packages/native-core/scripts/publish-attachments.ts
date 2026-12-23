@@ -110,10 +110,10 @@ for (let start = 0; start < files.length; start += 50) {
   commentIds.push(id);
   fs.writeFileSync(commentsPath, JSON.stringify(commentIds));
   const body = await readUploadComment(id);
-  for (let i = 0; i < batch.length; i++) {
+  for (const [i, file] of batch.entries()) {
     const uploaded = body.match(new RegExp(`!\\[storydiff-${i}\\]\\((https://[^\\s)]+)\\)`))?.[1];
-    if (!uploaded) throw new Error(`Missing attachment URL for ${batch[i]}`);
-    imageUrls[batch[i]] = uploaded;
+    if (!uploaded) throw new Error(`Missing attachment URL for ${file}`);
+    imageUrls[file] = uploaded;
   }
   // Keep uploads referenced until the sticky report has been published.
   fs.writeFileSync(reportPath, JSON.stringify({ ...report, imageUrls }, null, 2));

@@ -30,7 +30,7 @@ const DEVICE_TOOLS = [
       *show-sdk-version) echo 18.2 ;;
     esac`,
   ],
-];
+] as const;
 
 for (const [platform, tool, body] of DEVICE_TOOLS) {
   test(`${platform}: capture-pr.sh runs with every optional input empty`, () => {

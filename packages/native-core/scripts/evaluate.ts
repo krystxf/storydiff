@@ -195,10 +195,11 @@ async function upsert(parts: string[], own: GhComment[], login: string): Promise
     written.set(n, c);
   }
   const isKept = parts.length > 1 && readLooks(own).size > 0;
-  const record = isKept ? parts.flatMap((body, i) => (/^<!-- storydiff-looks 1 /m.test(body) ? [i + 1] : [])) : [];
-  for (const n of record) await write(n, withoutNewLooks(parts[n - 1]));
-  for (let n = 1; n <= parts.length; n++) if (!record.includes(n)) await write(n, parts[n - 1]);
-  for (const n of record) if (withoutNewLooks(parts[n - 1]) !== parts[n - 1]) await write(n, parts[n - 1]);
+  const all = parts.map((body, i) => ({ n: i + 1, body }));
+  const record = isKept ? all.filter(({ body }) => /^<!-- storydiff-looks 1 /m.test(body)) : [];
+  for (const { n, body } of record) await write(n, withoutNewLooks(body));
+  for (const part of all) if (!record.includes(part)) await write(part.n, part.body);
+  for (const { n, body } of record) if (withoutNewLooks(body) !== body) await write(n, body);
   for (const c of own) {
     if (kept.has(c.id)) continue;
     try {
@@ -287,7 +288,7 @@ try {
   await decide();
 } catch (err) {
   // Whatever went wrong, a status from an earlier run must not stay: it may be a green one.
-  const [reason] = (err instanceof Error ? err.message : String(err)).split('\n');
+  const [reason = ''] = (err instanceof Error ? err.message : String(err)).split('\n');
   const runId = process.env.GITHUB_RUN_ID;
   if (!isDryRun) {
     await setStatus('error', reason, runId && `${server}/${repo}/actions/runs/${runId}`).catch((e) => console.error(e));

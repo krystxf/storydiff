@@ -23,8 +23,7 @@ export function readyDevices(adbDevicesOutput: string): string[] {
     .split('\n')
     .slice(1) // "List of devices attached"
     .map((line) => line.trim().split(/\s+/))
-    .filter((parts) => parts[1] === 'device')
-    .map((parts) => parts[0]);
+    .flatMap(([serial, state]) => (serial && state === 'device' ? [serial] : []));
 }
 
 /** Global settings that, set to 0, turn animations off so no screenshot catches a transition. */

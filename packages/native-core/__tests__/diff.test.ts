@@ -77,7 +77,7 @@ for (const name of Object.keys(FLAVORS) as FlavorName[]) {
 
 test('diff.ts: stories whose ids differ only in non-ASCII letters keep their own key and images', () => {
   const dir = tempDir();
-  const [red, green, blue]: Rgba[] = [
+  const [red, green, blue]: [Rgba, Rgba, Rgba] = [
     [255, 0, 0, 255],
     [0, 255, 0, 255],
     [0, 0, 255, 255],
@@ -137,7 +137,7 @@ test('diff.ts: a React Native story has its file, the one of the base when the b
     removed: 'pay/B.tsx',
     unnamed: null, // not known, which iOS and Android stories do not even say
   });
-  assert.ok(errors?.length === 1 && !('file' in errors[0]));
+  assert.ok(errors?.length === 1 && errors.every((e) => !('file' in e)));
   // The app's own test writes the manifest there: nobody looked the file up.
   assert.ok(report('ios').items.every((i) => !('file' in i)));
 });

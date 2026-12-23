@@ -122,9 +122,10 @@ test('android: what pins the screen is put back', () => {
   let isDemo = false;
   const shell = (command: string): string => {
     const [program, ...args] = command.split(' ');
-    if (command.startsWith('settings get')) return settings.get(args[2]) ?? 'null';
-    if (command.startsWith('settings put')) settings.set(args[2], args[3]);
-    if (command.startsWith('settings delete')) settings.delete(args[2]);
+    const [, , key = '', value = ''] = args;
+    if (command.startsWith('settings get')) return settings.get(key) ?? 'null';
+    if (command.startsWith('settings put')) settings.set(key, value);
+    if (command.startsWith('settings delete')) settings.delete(key);
     if (command === 'svc power stayon true') settings.set('stay_on_while_plugged_in', '15');
     if (command.startsWith('cmd uimode night')) night = args[2] ?? night;
     if (program === 'am' && args.includes('enter')) isDemo = true;

@@ -224,7 +224,8 @@ if (gradleCode !== 0) failWithLog(`Gradle failed (exit code ${gradleCode}).`, gr
 const apkRoot = path.join(appDir, ...module.split(':'), 'build', 'outputs', 'apk');
 const appApks = variantApks(apkRoot, variant);
 const testApks = variantApks(apkRoot, `${variant}AndroidTest`);
-if (testApks.length !== 1) {
+const [testApk] = testApks;
+if (!testApk || testApks.length > 1) {
   fail(
     `Expected one test APK of ${variant} in ${apkRoot}, found ${testApks.length ? testApks.map((f) => path.basename(f)).join(', ') : 'none'}. Check the module and variant inputs.`,
   );
@@ -245,12 +246,12 @@ function packageName(apk: string): string {
           .filter((v) => fs.existsSync(path.join(buildTools, v, 'aapt2')))
           .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
       : [];
-  if (!versions.length)
-    fail(`No aapt2 in ${buildTools || '$ANDROID_HOME/build-tools'}: set ANDROID_HOME to an Android SDK with build-tools.`);
-  return execFileSync(path.join(buildTools, versions.at(-1)!, 'aapt2'), ['dump', 'packagename', apk], { encoding: 'utf8' }).trim();
+  const newest = versions.at(-1);
+  if (!newest) fail(`No aapt2 in ${buildTools || '$ANDROID_HOME/build-tools'}: set ANDROID_HOME to an Android SDK with build-tools.`);
+  return execFileSync(path.join(buildTools, newest, 'aapt2'), ['dump', 'packagename', apk], { encoding: 'utf8' }).trim();
 }
-const testPackage = packageName(testApks[0]);
-const appPackage = appApks.length ? packageName(appApks[0]) : null;
+const testPackage = packageName(testApk);
+const appPackage = appApks[0] ? packageName(appApks[0]) : null;
 
 // ---- Install and run the test ----
 
@@ -271,13 +272,13 @@ for (const apk of [...appApks, ...testApks]) {
   }
 }
 
-const instrumentation = adb('shell', 'pm', 'list', 'instrumentation')
-  .split('\n')
-  .map((l) => l.trim().match(/^instrumentation:([^/\s]+)\/(\S+) \(target=([^)]+)\)$/))
-  .find((m) => m?.[1] === testPackage);
-if (!instrumentation)
+const [, , runner, targetPackage] =
+  adb('shell', 'pm', 'list', 'instrumentation')
+    .split('\n')
+    .map((l) => l.trim().match(/^instrumentation:([^/\s]+)\/(\S+) \(target=([^)]+)\)$/))
+    .find((m) => m?.[1] === testPackage) ?? [];
+if (!runner || !targetPackage)
   fail(`${testPackage} has no instrumentation after installing it. Set testInstrumentationRunner in the module's defaultConfig.`);
-const [, , runner, targetPackage] = instrumentation;
 
 const instrumentArgs = [
   'am',
