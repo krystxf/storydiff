@@ -1,5 +1,5 @@
 // The contrast check of the React Native accessibility checks (check.ts), WCAG 1.4.3: the colors measured
-// in the screenshot (measure.ts), told apart from what the text declares.
+// in the screenshot (measure.ts), next to the ones the text declares.
 
 import { node, toPixels } from './a11y-node.ts';
 import { composite, contrastRatio, distance, hex, parseColor, type Rgb, type Rgba } from './color.ts';
