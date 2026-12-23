@@ -124,6 +124,7 @@ runs:
     # From the lockfile, the production dependencies of native-core (the runner, the PNG diff) and of
     # the root, storydiff-monorepo (effect, for the scripts outside a package).
     - name: Install screenshot deps
+      id: install
       if: github.event_name == 'pull_request'
       shell: bash
       run: bash "${{ steps.action.outputs.core }}/install.sh" --prod --filter @storydiff/native-core --filter storydiff-monorepo
@@ -273,7 +274,8 @@ runs:
       run: node "${{ steps.action.outputs.core }}/evaluate.ts"
 
     - name: Remove temporary upload comments
-      if: always() && inputs.mode == 'report' && github.event_name == 'pull_request' # also after a failed or cancelled upload
+      # Also after a failed or cancelled upload, but not without the packages that the script needs.
+      if: always() && inputs.mode == 'report' && github.event_name == 'pull_request' && steps.install.outcome == 'success'
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.attachment-token }}
@@ -363,4 +365,11 @@ runs:
         gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > .storydiff-android/report.zip
         # report.json only, as data: no other path or link from the zip reaches the disk.
         unzip -p .storydiff-android/report.zip report.json > .storydiff-android/out/report.json
+        # The comment may have taken an approval back: a green status must not stay when this job is
+        # stopped, or cannot install effect for evaluate.ts. What installs it does not get the tokens.
+        STATUS_TOKEN="$GITHUB_TOKEN" node "${{ steps.action.outputs.core }}/status.ts" pending "Checking the approvals…"
+        if ! env -u GH_TOKEN -u GITHUB_TOKEN bash "${{ steps.action.outputs.core }}/install.sh" --prod --ignore-scripts --filter @storydiff/native-core; then
+          STATUS_TOKEN="$GITHUB_TOKEN" node "${{ steps.action.outputs.core }}/status.ts" error "Cannot check the approvals: installing effect failed. Re-run the job."
+          exit 1
+        fi
         HEAD_SHA="$HEAD_SHA" node "${{ steps.action.outputs.core }}/evaluate.ts"

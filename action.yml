@@ -47,6 +47,7 @@ runs:
       run: node "${{ github.action_path }}/packages/cli/src/status.ts" pending "Building Storybook and taking screenshots…"
 
     - name: Install screenshot deps
+      id: install
       if: github.event_name == 'pull_request'
       shell: bash
       env:
@@ -179,7 +180,8 @@ runs:
       run: node "${{ github.action_path }}/packages/cli/src/evaluate.ts"
 
     - name: Remove temporary upload comments
-      if: always() && github.event_name == 'pull_request' # also clean up after a failed or cancelled upload
+      # Also after a failed or cancelled upload, but not without the packages that the script needs.
+      if: always() && github.event_name == 'pull_request' && steps.install.outcome == 'success'
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.attachment-token }}
@@ -270,4 +272,11 @@ runs:
         gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > .storydiff/report.zip
         # report.json only, as data: no other path or link from the zip reaches the disk.
         unzip -p .storydiff/report.zip report.json > .storydiff/out/report.json
+        # The comment may have taken an approval back: a green status must not stay when this job is
+        # stopped, or cannot install effect for evaluate.ts. What installs it does not get the tokens.
+        STATUS_TOKEN="$GITHUB_TOKEN" node "${{ github.action_path }}/packages/cli/src/status.ts" pending "Checking the approvals…"
+        if ! env -u GH_TOKEN -u GITHUB_TOKEN bash "${{ github.action_path }}/packages/native-core/scripts/install.sh" --prod --ignore-scripts --filter storydiff-cli; then
+          STATUS_TOKEN="$GITHUB_TOKEN" node "${{ github.action_path }}/packages/cli/src/status.ts" error "Cannot check the approvals: installing effect failed. Re-run the job."
+          exit 1
+        fi
         HEAD_SHA="$HEAD_SHA" node "${{ github.action_path }}/packages/cli/src/evaluate.ts"

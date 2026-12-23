@@ -131,12 +131,12 @@ describe('the GitHub Actions', () => {
   });
 
   /**
-   * Runs the "Re-evaluate approvals" step of an action with stand-ins for gh, unzip and node, and
-   * returns the scripts it called with node.
+   * Runs the "Re-evaluate approvals" step of an action with stand-ins for gh, unzip, node and bash,
+   * and returns the scripts it called with node and bash.
    */
   const reEvaluate = (
     file: string,
-    env: { AUTHOR_ASSOCIATION: string; PERMISSION: string; ARTIFACT?: string; HAS_STATUS?: string },
+    env: { AUTHOR_ASSOCIATION: string; PERMISSION: string; ARTIFACT?: string; HAS_STATUS?: string; INSTALL_EXIT?: string },
   ): string[] => {
     const dir = fs.mkdtempSync(path.join(tmp, 're-evaluate-'));
     const bin = path.join(dir, 'bin');
@@ -155,30 +155,37 @@ describe('the GitHub Actions', () => {
       esac`,
     );
     stub('unzip', "echo '{}'");
-    stub('node', 'script="$1"; shift; echo "node ${script##*/} $*"');
+    stub('node', 'script="$1"; shift; echo "node ${script##*/}${STATUS_TOKEN:+ with a token}${HEAD_SHA:+ for $HEAD_SHA} $*"');
+    stub('bash', 'echo "bash ${1##*/}${GH_TOKEN:+ with a token}${GITHUB_TOKEN:+ with a token}"; exit $INSTALL_EXIT');
     const step = stepScript(file, 'Re-evaluate approvals');
     // As GitHub starts bash, but for -c.
-    const res = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', step.replaceAll(/\$\{\{.+?\}\}/g, '/action')], {
+    const res = spawnSync('/bin/bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', step.replaceAll(/\$\{\{.+?\}\}/g, '/action')], {
       cwd: dir,
       encoding: 'utf8',
       env: {
         PATH: `${bin}:${process.env.PATH}`,
         GITHUB_REPOSITORY: 'o/r',
         GITHUB_WORKFLOW_REF: 'o/r/.github/workflows/storydiff.yml@refs/heads/main',
+        GH_TOKEN: 'token',
         GITHUB_TOKEN: 'token',
         PR_NUMBER: '7',
         SENDER: 'someone',
         ARTIFACT: '5 6',
+        INSTALL_EXIT: '0',
         ...env,
       },
     });
-    assert.equal(res.status, 0, `${file}: ${res.stderr}`);
-    return res.stdout.split('\n').filter((line) => line.startsWith('node '));
+    assert.equal(res.status, Number(env.INSTALL_EXIT ?? 0), `${file}: ${res.stderr}`);
+    return res.stdout.split('\n').filter((line) => /^(node|bash) /.test(line));
   };
 
   it('re-evaluate for everyone whose comment can cancel a waiting run, and for who may approve', () => {
     for (const file of ['action.yml', ...['ios', 'android', 'react-native'].map((name) => `actions/${name}/action.yml`)]) {
-      const evaluated = ['node evaluate.ts '];
+      const evaluated = [
+        'node status.ts with a token for abc pending Checking the approvals…',
+        'bash install.sh',
+        'node evaluate.ts for abc ',
+      ];
       for (const AUTHOR_ASSOCIATION of ['OWNER', 'MEMBER', 'COLLABORATOR'])
         assert.deepEqual(reEvaluate(file, { AUTHOR_ASSOCIATION, PERMISSION: 'read' }), evaluated, `${file}: ${AUTHOR_ASSOCIATION}`);
       assert.deepEqual(reEvaluate(file, { AUTHOR_ASSOCIATION: 'NONE', PERMISSION: 'write' }), evaluated, file);
@@ -186,11 +193,20 @@ describe('the GitHub Actions', () => {
     }
   });
 
+  it('set an error status when the packages for the approval check cannot be installed', () => {
+    for (const file of ['action.yml', ...['ios', 'android', 'react-native'].map((name) => `actions/${name}/action.yml`)]) {
+      const [, install, status, ...others] = reEvaluate(file, { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', INSTALL_EXIT: '1' });
+      assert.equal(install, 'bash install.sh', file);
+      assert.match(status, /^node status\.ts with a token for abc error Cannot check the approvals/, file);
+      assert.deepEqual(others, [], file);
+    }
+  });
+
   it('give a commit whose waiting run a comment replaced an error status, and keep any other status', () => {
     for (const file of ['action.yml', ...['ios', 'android', 'react-native'].map((name) => `actions/${name}/action.yml`)]) {
       const comment = { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', ARTIFACT: '' };
       const [call, ...others] = reEvaluate(file, { ...comment, HAS_STATUS: 'false' });
-      assert.match(call, /^node status\.ts error No report for this commit/, file);
+      assert.match(call, /^node status\.ts with a token for abc error No report for this commit/, file);
       assert.deepEqual(others, [], file);
       assert.deepEqual(reEvaluate(file, { ...comment, HAS_STATUS: 'true' }), [], file);
     }
