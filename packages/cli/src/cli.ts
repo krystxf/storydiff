@@ -957,7 +957,7 @@ function outcome(result: ReviewOutcome['result'], r: ReviewResult): ReviewOutcom
 const NOTHING: ReviewResult = { approved: [], rejected: [], undecided: [], stories: { approved: [], rejected: [], undecided: [] } };
 /** With --json: the result as the last line of stdout. Then exit. */
 let wasReviewOpened = false;
-function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING)): never {
+async function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING)): Promise<never> {
   if (args.json) {
     const abs = (f?: string): string | undefined => (f ? path.join(outDir, f) : undefined);
     const changes = reportData.items
@@ -989,8 +989,10 @@ function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING
       warnings,
       review,
     };
-    fs.writeSync(1, `${JSON.stringify(json)}\n`);
+    process.stdout.write(`${JSON.stringify(json)}\n`);
   }
+  // process.exit() drops what a pipe has not taken yet, and a pipe takes 64 KB at a time.
+  await Promise.all([process.stdout, process.stderr].map((stream) => new Promise((resolve) => stream.write('', resolve))));
   if (wasReviewOpened) focusTerminal({ json: Boolean(args.json), disabled: Boolean(args['no-focus']) });
   process.exit(code);
 }
@@ -1023,7 +1025,7 @@ if (!isReportWritten) {
   const isLarger = !args['no-unchanged-screenshots'] && reportData.items.some((i) => i.status === 'unchanged' && i.images);
   const hint = isLarger ? ' If it is too large, pass --no-unchanged-screenshots.' : '';
   warn(`Writing the HTML report failed; the results are in ${reportJson}.${hint}`);
-  finish(1);
+  await finish(1);
 }
 
 if (args.review) {
@@ -1058,7 +1060,7 @@ if (args.review) {
     return 1;
   };
   const passed = errors.length ? 'errors' : 'approved';
-  if (!items.length) finish(printEnd(errors.length ? 'No story changed' : 'Nothing to review', NOTHING), outcome(passed, NOTHING));
+  if (!items.length) await finish(printEnd(errors.length ? 'No story changed' : 'Nothing to review', NOTHING), outcome(passed, NOTHING));
   console.log(`Approvals are saved in ${approvalsFile}`);
   const savedNow = (): ReviewResult => {
     const saved = savedApprovals();
@@ -1077,7 +1079,7 @@ if (args.review) {
   if (savedNow().undecided.length === 0) {
     resetRejections(approvalsFile);
     const code = printEnd(`All ${storiesText} were already approved`, errors.length ? savedNow() : NOTHING);
-    finish(code, outcome(passed, savedNow()));
+    await finish(code, outcome(passed, savedNow()));
   }
   const wantedPort = typeof args.port === 'string' ? Number(args.port) : 0;
   /** The server, once it runs: a signal can come before. */
@@ -1093,7 +1095,7 @@ if (args.review) {
     console.error(`\nstorydiff: ${text.filter(Boolean).join('\n\n')}`);
     await started.review?.close();
     // Signals and timeouts leave the review incomplete; a submission is rejected when anything was rejected.
-    finish(1, outcome(isSubmitted && result.rejected.length ? 'rejected' : 'incomplete', result));
+    return finish(1, outcome(isSubmitted && result.rejected.length ? 'rejected' : 'incomplete', result));
   };
   const notFinished = (why: string): string => `${why}: ${summary(started.review?.result() ?? savedNow())}`;
   // Before the server starts, and so before the URL is printed: whoever reads it (a person, a hook, a
@@ -1127,11 +1129,11 @@ if (args.review) {
   if (!errors.length) console.log();
   const code = printEnd(`All ${storiesText} approved`, result);
   await review.close();
-  finish(code, outcome(passed, result));
+  await finish(code, outcome(passed, result));
 }
 
 console.log(`Report: ${reportHtml}`);
 if (!args['no-open']) openInBrowser(reportHtml);
 // A story that could not be compared may have changed: it fails the check too.
 const isDifferent = totals.changed + totals.added + totals.removed + errors.length > 0;
-finish(args['fail-on-changes'] && isDifferent ? 1 : 0);
+await finish(args['fail-on-changes'] && isDifferent ? 1 : 0);
