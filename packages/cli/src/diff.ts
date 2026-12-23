@@ -109,7 +109,7 @@ function compare(bFile: string, hFile: string): { diff?: PNG; diffPixels: number
   const [bBytes, hBytes] = [fs.readFileSync(bFile), fs.readFileSync(hFile)];
   // Chromium writes the same bytes for an unchanged story: skip decoding them (0.1 s or more for a full window).
   // Files that are empty or cut short on both sides are not "unchanged": the decoder stops the diff for them.
-  if (bBytes.equals(hBytes) && isWholePng(hFile)) return { diffPixels: 0, ratio: 0, didSizeChange: false };
+  if (bBytes.equals(hBytes) && isWholePng(hBytes)) return { diffPixels: 0, ratio: 0, didSizeChange: false };
   const bp = PNG.sync.read(bBytes);
   const hp = PNG.sync.read(hBytes);
   const w = Math.max(bp.width, hp.width);

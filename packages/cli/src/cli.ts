@@ -273,7 +273,7 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
   /** Run a Storybook build that must leave a new build in `staticPath`; fails with `failure` when the command fails. */
   const buildStorybook = (staticPath: string, build: ReturnType<typeof run>, failure: string) =>
     Effect.acquireUseRelease(
-      attempt(() => setAsideEarlierBuild(staticPath)),
+      setAsideEarlierBuild(staticPath),
       Effect.fnUntraced(function* (earlier) {
         if (!(yield* build)) return yield* fail(failure);
         if (fs.existsSync(path.join(staticPath, 'index.json'))) return;
@@ -283,7 +283,7 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
             `--static-dir must name the folder that --build-command (${buildCommand}) writes to.`,
         );
       }),
-      (earlier, exit) => (Exit.isSuccess(exit) ? Effect.void : Effect.ignore(attempt(earlier.restore))),
+      (earlier, exit) => (Exit.isSuccess(exit) ? Effect.void : Effect.ignore(earlier.restore)),
     );
 
   /** Fail when the build in `staticPath` has no story to compare: a wrong stories glob must not pass as "nothing changed". */
@@ -300,7 +300,7 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
   const readManifest = (dir: string) => attempt(() => readJson<ManifestEntry[]>(path.join(dir, 'manifest.json')));
   /** Take the screenshots of a build of `checkout` into `out`; `side` names it in the warnings. */
   const capture = Effect.fnUntraced(function* (staticPath: string, out: string, side: string, checkout: string) {
-    yield* attempt(() => resetFolder(out));
+    yield* resetFolder(out);
     const didSucceed = yield* script('capture', [
       '--static',
       staticPath,
@@ -340,7 +340,7 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
     if (left.length) console.log(`Left in ${cacheFolder}, as this version of storydiff did not make them: ${left.toSorted().join(', ')}`);
   }
   if (args['clear-cache']) {
-    const { freed, left } = yield* attempt(() => clearCache(cacheFolder)).pipe(because('Cannot clear the cache'));
+    const { freed, left } = yield* clearCache(cacheFolder).pipe(because('Cannot clear the cache'));
     console.log(`Cleared the cache of base screenshots: ${megabytes(freed)} freed (${cacheFolder})`);
     sayLeft(left);
     return;
@@ -406,17 +406,15 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
     fail(`The temp folder ${os.tmpdir()} does not exist, or cannot be written to. Set TMPDIR to one that can.`),
   );
   // Now, not after the builds: they are checked again just before anything in them is removed.
-  yield* attempt(() => {
-    for (const dir of [lastHead, outDir, ...(platform === 'web' ? [] : [nativeBase])]) checkFolder(dir);
-    checkCache(cacheFolder);
-  });
+  for (const dir of [lastHead, outDir, ...(platform === 'web' ? [] : [nativeBase])]) yield* checkFolder(dir);
+  yield* checkCache(cacheFolder);
   if (path.relative(cacheFolder, work).split(path.sep)[0] !== '..' && !path.isAbsolute(path.relative(cacheFolder, work)))
     return yield* fail(
       `--out ${work} is in the cache of base screenshots (${cacheFolder}), whose oldest folders are removed. Pass another folder.`,
     );
   // What this run makes goes to a folder of its own, and takes the place of the last run's when it is
   // complete. (A device has one run at a time, whose errors name files in head/: that stays in place.)
-  const runDir = yield* attempt(() => makeRunFolder(work));
+  const runDir = yield* makeRunFolder(work);
   const headBuild = path.join(runDir, 'storybook');
   const headDir = platform === 'web' ? path.join(runDir, 'head') : lastHead;
   const baseDir = path.join(runDir, 'base');
@@ -527,36 +525,34 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
    * Take the base screenshots that the cache has; false when it has none that can be used. A copy:
    * another run can replace or remove them at any time.
    */
-  function takeCached(entry: string): boolean {
+  const takeCached = Effect.fnUntraced(function* (entry: string) {
     const needsBuild = platform === 'web' && Boolean(args.review); // the base build, which --review serves too
-    try {
-      checkCache(cacheFolder); // again: the builds ran since
-      if (!isEntry(entry) || (needsBuild && !fs.existsSync(path.join(entry, 'storybook')))) return false;
-      const cachedBuild = path.join(fs.realpathSync(entry), 'storybook');
-      resetFolder(baseDir);
-      copyFolder(entry, baseDir, (file) => needsBuild || file !== cachedBuild);
-    } catch {
-      return false; // replaced or removed while it was copied
-    }
-    const damage = cacheDamage(baseDir);
+    const isCopied = yield* Effect.gen(function* () {
+      yield* checkCache(cacheFolder); // again: the builds ran since
+      if (!(yield* isEntry(entry)) || (needsBuild && !fs.existsSync(path.join(entry, 'storybook')))) return false;
+      const cachedBuild = path.join(yield* disk.realPath(entry), 'storybook');
+      yield* resetFolder(baseDir);
+      yield* copyFolder(entry, baseDir, (file) => needsBuild || file !== cachedBuild);
+      return true;
+    }).pipe(Effect.orElseSucceed(() => false)); // replaced or removed while it was copied
+    if (!isCopied) return false;
+    const damage = yield* cacheDamage(baseDir);
     if (damage) console.warn(`\n! The cached screenshots of ${shortBase} are damaged (${damage}): taking them again.`);
     return !damage;
-  }
+  });
 
   /** Keep the base screenshots for the next runs: complete, or not at all. */
-  const keepCached = (entry: string) =>
-    attempt(() => {
+  const keepCached = Effect.fnUntraced(
+    function* (entry: string) {
       const kept = path.join(runDir, 'cache');
-      copyFolder(baseDir, kept);
-      checkCache(cacheFolder);
-      refuseLink(entry);
-      makeWorkFolder(path.dirname(cacheFolder));
-      replaceFolder(kept, entry);
-    }).pipe(
-      Effect.catch((e) =>
-        Effect.sync(() => console.warn(`\n! The screenshots of ${shortBase} are not kept for the next run: ${e.message}`)),
-      ),
-    );
+      yield* copyFolder(baseDir, kept);
+      yield* checkCache(cacheFolder);
+      yield* refuseLink(entry);
+      yield* makeWorkFolder(path.dirname(cacheFolder));
+      yield* replaceFolder(kept, entry);
+    },
+    Effect.catch((e) => Effect.sync(() => console.warn(`\n! The screenshots of ${shortBase} are not kept for the next run: ${e.message}`))),
+  );
 
   /**
    * Fill `baseDir` from the cache, or else with `take`, which says whether its screenshots can be kept.
@@ -569,11 +565,12 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
         yield* Effect.catch(lockOut(entry, `is taking the screenshots of ${shortBase}`), (e) =>
           Effect.sync(() => console.warn(`\n! ${e.message}\nGoing on without waiting.`)),
         );
-      if (!args['no-cache'] && takeCached(entry)) step(`Reusing the cached screenshots of ${shortBase} (--no-cache takes them again)`);
+      if (!args['no-cache'] && (yield* takeCached(entry)))
+        step(`Reusing the cached screenshots of ${shortBase} (--no-cache takes them again)`);
       else if (yield* take) yield* keepCached(entry);
     }, Effect.scoped);
     yield* fill();
-    yield* attempt(() => trimCache(cacheFolder, { used: entry, maxBytes: settings.cacheLimit })).pipe(
+    yield* trimCache(cacheFolder, { used: entry, maxBytes: settings.cacheLimit }).pipe(
       Effect.match({
         onSuccess: ({ freed, left }) => {
           if (freed)
@@ -595,7 +592,7 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
       yield* lockOut(folder, `is building into ${folder}`);
       yield* buildStorybook(folder, run(buildCommand, [], { shell: true }), 'The Storybook build failed.');
       yield* requireStories(folder);
-      yield* attempt(() => copyFolder(folder, headBuild));
+      yield* copyFolder(folder, headBuild);
     }, Effect.scoped);
     yield* buildHead(path.resolve(staticDir));
     yield* ensureBrowser();
@@ -614,7 +611,7 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
       );
       step(`Taking screenshots of ${shortBase}`);
       yield* capture(build, baseDir, `on ${shortBase}`, treeCwd);
-      if (args.review) yield* attempt(() => copyFolder(build, path.join(baseDir, 'storybook')));
+      if (args.review) yield* copyFolder(build, path.join(baseDir, 'storybook'));
     }, Effect.scoped);
     const takeBase = Effect.fnUntraced(function* () {
       yield* captureBase();
@@ -626,7 +623,7 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
       return isCaptured && isBaseWhole;
     });
     if (missing) {
-      yield* attempt(() => resetFolder(baseDir));
+      yield* resetFolder(baseDir);
       yield* disk.writeFileString(path.join(baseDir, 'manifest.json'), '[]\n');
     } else {
       yield* provideBase(cached.name, takeBase());
@@ -706,7 +703,7 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
             `! ${shortBase} listed no stories: every story will show as added. If its dependencies differ, pass --base-install "<install command>".`,
           );
         }
-        yield* attempt(() => replaceFolder(nativeBase, baseDir));
+        yield* replaceFolder(nativeBase, baseDir);
         // A later run would show the missing stories as added: compare with this capture once, then drop it.
         if (!base.complete) console.warn(`! Not all of ${shortBase} was captured: its screenshots are used for this run only, not cached.`);
         return base.complete && isBaseWhole;
@@ -722,7 +719,7 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
   // ---- diff + report ----
   step('Comparing');
   const madeDir = path.join(runDir, 'out');
-  yield* attempt(() => resetFolder(madeDir));
+  yield* resetFolder(madeDir);
   const captureInfo = {
     platform,
     ...(device && { device: { name: device.name, os: device.os, udid: device.udid, scale: device.scale } }),
@@ -776,11 +773,9 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
     // What it left can be cut short (a full disk), and with --review the page holds the run's token.
     for (const file of ['storydiff-report.html', 'review.json']) yield* disk.remove(path.join(madeDir, file), { force: true });
   }
-  yield* attempt(() => {
-    if (headDir !== lastHead) replaceFolder(headDir, lastHead);
-    replaceFolder(madeDir, outDir);
-    if (args.review) removeOldReviews(work);
-  });
+  if (headDir !== lastHead) yield* replaceFolder(headDir, lastHead);
+  yield* replaceFolder(madeDir, outDir);
+  if (args.review) yield* removeOldReviews(work);
 
   const reportData = yield* attempt(() => readJson<Report>(reportJson));
   const { totals } = reportData;

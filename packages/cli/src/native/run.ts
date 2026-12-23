@@ -123,7 +123,7 @@ export const captureNative = Effect.fnUntraced(function* (run: CaptureRun) {
   for (const ext of ['ts', 'js']) yield* keepFile(path.join(run.appDir, options.configPath, `storybook.requires.${ext}`));
   const wsPort = options.wsPort || (yield* freePort);
   const sdk = device.platform === 'android' && (yield* findSdk());
-  yield* attempt(() => resetFolder(run.out));
+  yield* resetFolder(run.out);
   const script = yield* attempt(() => sharedFile('actions/react-native/scripts/capture'));
   const child = yield* ChildProcess.make(
     process.execPath,

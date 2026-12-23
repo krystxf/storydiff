@@ -5,52 +5,56 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
+import * as Effect from 'effect/Effect';
+import * as Option from 'effect/Option';
+
 import { readJson, type ManifestEntry } from './lib.ts';
+import { attempt, type Failure } from './runtime.ts';
 import { MARKER, refuseLink } from './work-folder.ts';
 
 /** The last chunk of every PNG: a file that was cut short does not end with it. */
 const PNG_END = Buffer.from('0000000049454e44ae426082', 'hex');
 
-export function isWholePng(file: string): boolean {
-  try {
-    return fs.readFileSync(file).subarray(-PNG_END.length).equals(PNG_END);
-  } catch {
-    return false;
-  }
-}
+export const isWholePng = (bytes: Buffer): boolean => bytes.subarray(-PNG_END.length).equals(PNG_END);
+
+const isWhole = (file: string) =>
+  Effect.orElseSucceed(
+    attempt(() => isWholePng(fs.readFileSync(file))),
+    () => false,
+  );
 
 /** What is wrong with the screenshots in `dir` (a full disk or a cleaner took some), or null when they are all there. */
-export function cacheDamage(dir: string): string | null {
-  let manifest: ManifestEntry[];
-  try {
-    manifest = readJson<ManifestEntry[]>(path.join(dir, 'manifest.json'));
-  } catch {
-    return 'manifest.json cannot be read';
-  }
-  if (!Array.isArray(manifest)) return 'manifest.json is not a list';
-  for (const { file, snapshot } of manifest) {
-    if (file && !isWholePng(path.join(dir, file))) return `${file} is missing or cut short`;
+export const cacheDamage = Effect.fnUntraced(function* (dir: string) {
+  const manifest = yield* Effect.option(attempt(() => readJson<ManifestEntry[]>(path.join(dir, 'manifest.json'))));
+  if (Option.isNone(manifest)) return 'manifest.json cannot be read';
+  if (!Array.isArray(manifest.value)) return 'manifest.json is not a list';
+  for (const { file, snapshot } of manifest.value) {
+    if (file && !(yield* isWhole(path.join(dir, file)))) return `${file} is missing or cut short`;
     if (snapshot && !fs.existsSync(path.join(dir, snapshot))) return `${snapshot} is missing`;
   }
   return null;
-}
+});
 
 /**
- * Throws when the cache is not in the main checkout itself: a commit can have a link at `.storydiff`
+ * Fails when the cache is not in the main checkout itself: a commit can have a link at `.storydiff`
  * or `.storydiff/cache` that leads to any folder of the user's.
  */
-export function checkCache(cache: string): void {
+export const checkCache = Effect.fnUntraced(function* (cache: string) {
   const work = path.dirname(cache);
-  refuseLink(work);
-  refuseLink(cache);
-  if (!fs.existsSync(cache)) return;
-  const main = fs.realpathSync(path.dirname(work));
-  if (!fs.realpathSync(cache).startsWith(path.join(main, path.sep))) throw new Error(`${cache} leads out of ${main}.`);
-}
+  yield* refuseLink(work);
+  yield* refuseLink(cache);
+  yield* attempt(() => {
+    if (!fs.existsSync(cache)) return;
+    const main = fs.realpathSync(path.dirname(work));
+    if (!fs.realpathSync(cache).startsWith(path.join(main, path.sep))) throw new Error(`${cache} leads out of ${main}.`);
+  });
+});
 
 /** Whether `dir` is a folder that storydiff made: by its marker, never by its name, and no link to one. */
-export const isEntry = (dir: string): boolean =>
-  Boolean(fs.lstatSync(dir, { throwIfNoEntry: false })?.isDirectory() && fs.lstatSync(path.join(dir, MARKER), { throwIfNoEntry: false }));
+export const isEntry = (dir: string) =>
+  attempt(() =>
+    Boolean(fs.lstatSync(dir, { throwIfNoEntry: false })?.isDirectory() && fs.lstatSync(path.join(dir, MARKER), { throwIfNoEntry: false })),
+  );
 
 /** The bytes of the files in `dir`. (With `recursive`, readdir also goes into the folders that links lead to.) */
 function sizeOf(dir: string): number {
@@ -65,69 +69,69 @@ function sizeOf(dir: string): number {
 
 type Entry = { dir: string; bytes: number; used: number };
 
+/** Another run removed what this one looked at. */
+const isGone = (e: Failure): boolean => (e.cause as NodeJS.ErrnoException | undefined)?.code === 'ENOENT';
+
 /** The folders in the cache with the size of their files and when they were last used, and the names of the links and folders that are not storydiff's. */
-function entriesOf(cache: string): { entries: Entry[]; left: string[] } {
-  checkCache(cache);
+const entriesOf = Effect.fnUntraced(function* (cache: string) {
+  yield* checkCache(cache);
   const [entries, left]: [Entry[], string[]] = [[], []];
-  for (const found of fs.existsSync(cache) ? fs.readdirSync(cache, { withFileTypes: true }) : []) {
+  for (const found of yield* attempt(() => (fs.existsSync(cache) ? fs.readdirSync(cache, { withFileTypes: true }) : []))) {
     const dir = path.join(cache, found.name);
     if (found.isFile()) continue;
-    if (!isEntry(dir)) {
+    if (!(yield* isEntry(dir))) {
       left.push(found.name);
       continue;
     }
-    try {
-      entries.push({ dir, bytes: sizeOf(dir), used: fs.statSync(dir).mtimeMs });
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; // another run removed it
-    }
+    yield* attempt(() => entries.push({ dir, bytes: sizeOf(dir), used: fs.statSync(dir).mtimeMs })).pipe(
+      Effect.catchIf(isGone, () => Effect.void),
+    );
   }
   return { entries, left };
-}
+});
 
 /** Remove a folder of the cache, in one step for a run that reads it. */
-function removeEntry(dir: string): void {
-  const removed = `${dir}.removed-${crypto.randomBytes(4).toString('hex')}`;
-  try {
-    fs.renameSync(dir, removed);
+const removeEntry = Effect.fnUntraced(
+  function* (dir: string) {
+    const removed = `${dir}.removed-${crypto.randomBytes(4).toString('hex')}`;
+    yield* attempt(() => fs.renameSync(dir, removed));
     // Looked at again under a name that no other process knows: a link can have taken the place of the
     // entry since the first look, and what follows would empty the folder that it leads to.
-    refuseLink(removed);
-    // The marker last: when this is stopped halfway, what is left is still storydiff's to remove.
-    for (const name of fs.readdirSync(removed)) if (name !== MARKER) fs.rmSync(path.join(removed, name), { recursive: true, force: true });
-    fs.rmSync(removed, { recursive: true, force: true });
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; // another run removed it
-  }
-}
-
-/** How many bytes were freed, and the names of what is not storydiff's, which stays. */
-type Freed = { freed: number; left: string[] };
+    yield* refuseLink(removed);
+    yield* attempt(() => {
+      // The marker last: when this is stopped halfway, what is left is still storydiff's to remove.
+      for (const name of fs.readdirSync(removed))
+        if (name !== MARKER) fs.rmSync(path.join(removed, name), { recursive: true, force: true });
+      fs.rmSync(removed, { recursive: true, force: true });
+    });
+  },
+  Effect.catchIf(isGone, () => Effect.void),
+);
 
 /**
  * Note that `used` is in use now, and remove what was not used for the longest time until the rest
- * fits in `maxBytes`. `used` stays, also when it alone is larger.
+ * fits in `maxBytes`. `used` stays, also when it alone is larger. Returns how many bytes were freed,
+ * and the names of what is not storydiff's, which stays.
  */
-export function trimCache(cache: string, { used, maxBytes }: { used: string; maxBytes: number }): Freed {
-  checkCache(cache);
-  const now = new Date();
-  if (isEntry(used)) fs.utimesSync(used, now, now);
-  const { entries, left } = entriesOf(cache);
+export const trimCache = Effect.fnUntraced(function* (cache: string, { used, maxBytes }: { used: string; maxBytes: number }) {
+  yield* checkCache(cache);
+  if (yield* isEntry(used)) yield* attempt(() => fs.utimesSync(used, new Date(), new Date()));
+  const { entries, left } = yield* entriesOf(cache);
   let [kept, freed] = [0, 0];
   for (const { dir, bytes } of entries.toSorted((a, b) => b.used - a.used)) {
     if (dir === used || kept + bytes <= maxBytes) {
       kept += bytes;
       continue;
     }
-    removeEntry(dir);
+    yield* removeEntry(dir);
     freed += bytes;
   }
   return { freed, left };
-}
+});
 
-/** Remove all that storydiff has in the cache. */
-export function clearCache(cache: string): Freed {
-  const { entries, left } = entriesOf(cache);
-  for (const { dir } of entries) removeEntry(dir);
+/** Remove all that storydiff has in the cache; returns the same as trimCache(). */
+export const clearCache = Effect.fnUntraced(function* (cache: string) {
+  const { entries, left } = yield* entriesOf(cache);
+  for (const { dir } of entries) yield* removeEntry(dir);
   return { freed: entries.reduce((sum, { bytes }) => sum + bytes, 0), left };
-}
+});

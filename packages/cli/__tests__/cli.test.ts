@@ -14,6 +14,7 @@ import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { pathToFileURL } from 'node:url';
 
+import * as Effect from 'effect/Effect';
 import { chromium } from 'playwright';
 
 import { cacheDamage } from '../src/base-cache.ts';
@@ -123,9 +124,9 @@ describe('storydiff CLI', () => {
     const r = ok(cli('main'));
     assert.equal(r.stderr.split(`are damaged (${png} is missing or cut short): taking them again.`).length, 2, r.stderr);
     assert.ok(r.stdout.includes(SUMMARY), r.stdout);
-    assert.equal(cacheDamage(dir), null);
+    assert.equal(Effect.runSync(cacheDamage(dir)), null);
     fs.writeFileSync(path.join(dir, 'manifest.json'), '[{"id"');
-    assert.equal(cacheDamage(dir), 'manifest.json cannot be read');
+    assert.equal(Effect.runSync(cacheDamage(dir)), 'manifest.json cannot be read');
     fs.rmSync(dir, { recursive: true });
   });
 

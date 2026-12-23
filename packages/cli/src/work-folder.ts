@@ -3,11 +3,16 @@
 // <out>/cache. --out can name any folder of the user's, the project's own included, where `out/`
 // is what Next.js exports to. So nothing is removed by its name alone: a folder is emptied only when
 // it carries storydiff's marker, or has the manifest or report of an older version, and only its files.
+//
+// node:fs in attempt(), not FileSystem, which has no lstat and no copy that skips files or links.
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
+import * as Effect from 'effect/Effect';
+
+import { attempt, Failure } from './runtime.ts';
 import { isRunning } from './signals.ts';
 
 /** Storydiff's own folder: in the project for the output of a run, and in the repository for the cache. */
@@ -60,128 +65,140 @@ function isOldOutput(dir: string, names: string[]): boolean {
   return stories.some((story) => typeof story === 'object' && story !== null && 'id' in story && 'theme' in story);
 }
 
-/** Throws when `dir` is a link, also one that leads nowhere: a commit can have it, and it can lead to any folder of the user's. */
-export function refuseLink(dir: string): void {
-  if (fs.lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink())
+/** Fails when `dir` is a link, also one that leads nowhere: a commit can have it, and it can lead to any folder of the user's. */
+export const refuseLink = (dir: string) =>
+  attempt(() => {
+    if (fs.lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink())
+      throw new Error(
+        `${dir} is a symbolic link, which storydiff does not follow: it writes to that folder and removes from it. Remove the link.`,
+      );
+  });
+
+/** Fails when `dir` holds something that storydiff did not put there. */
+export const checkFolder = (dir: string) =>
+  attempt(() => {
+    const stat = fs.statSync(dir, { throwIfNoEntry: false });
+    if (!stat) return;
+    if (!stat.isDirectory()) throw new Error(`${dir} is a file, and storydiff needs a folder there. Pass another --out folder.`);
+    const names = fs.readdirSync(dir);
+    if (!names.length || names.includes(MARKER) || isOldOutput(dir, names)) return;
+    const listed = names.slice(0, 3).join(', ') + (names.length > 3 ? ', …' : '');
+    const unfinished = areNamedLikeOutput(names)
+      ? ' They can also be what a run of an older version of storydiff left when it was killed: then remove the folder.'
+      : '';
     throw new Error(
-      `${dir} is a symbolic link, which storydiff does not follow: it writes to that folder and removes from it. Remove the link.`,
+      `${dir} has files that storydiff did not write (${listed}). storydiff replaces that folder on every run, so it stops here ` +
+        `instead of deleting them. Pass another --out folder (the default is .storydiff), or move the files away.${unfinished}`,
     );
-}
+  });
 
-/** Throws when `dir` holds something that storydiff did not put there. */
-export function checkFolder(dir: string): void {
-  const stat = fs.statSync(dir, { throwIfNoEntry: false });
-  if (!stat) return;
-  if (!stat.isDirectory()) throw new Error(`${dir} is a file, and storydiff needs a folder there. Pass another --out folder.`);
-  const names = fs.readdirSync(dir);
-  if (!names.length || names.includes(MARKER) || isOldOutput(dir, names)) return;
-  const listed = names.slice(0, 3).join(', ') + (names.length > 3 ? ', …' : '');
-  const unfinished = areNamedLikeOutput(names)
-    ? ' They can also be what a run of an older version of storydiff left when it was killed: then remove the folder.'
-    : '';
-  throw new Error(
-    `${dir} has files that storydiff did not write (${listed}). storydiff replaces that folder on every run, so it stops here ` +
-      `instead of deleting them. Pass another --out folder (the default is .storydiff), or move the files away.${unfinished}`,
-  );
-}
+const remove = (dir: string) => attempt(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-/** Remove a folder that storydiff made; throws, and removes nothing, when it holds anything else. */
-export function removeFolder(dir: string): void {
-  checkFolder(dir);
-  fs.rmSync(dir, { recursive: true, force: true });
-}
+/** Remove a folder that storydiff made; fails, and removes nothing, when it holds anything else. */
+export const removeFolder = (dir: string) => Effect.andThen(checkFolder(dir), remove(dir));
 
 /** The error for a folder that nothing can be written to. */
-const cannotWrite = (dir: string, e: unknown): Error =>
-  new Error(`storydiff cannot write to ${dir}: ${(e as Error).message}. Pass another --out folder.`, { cause: e });
+const cannotWrite = (dir: string) => (e: Failure) =>
+  new Failure({ message: `storydiff cannot write to ${dir}: ${e.message}. Pass another --out folder.`, cause: e });
+
+/** The error code of node:fs, when that is what failed. */
+const codeOf = (e: Failure): string | undefined => (e.cause as NodeJS.ErrnoException | undefined)?.code;
 
 /** Write a file unless something has that name: a link that leads nowhere counts too, and is not followed. */
-function writeNew(file: string, text: string): void {
-  try {
-    fs.writeFileSync(file, text, { flag: 'wx' });
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
-  }
-}
+const writeNew = (file: string, text: string) =>
+  Effect.catchIf(
+    attempt(() => fs.writeFileSync(file, text, { flag: 'wx' })),
+    (e) => codeOf(e) === 'EEXIST',
+    () => Effect.void,
+  );
 
 /**
  * Make `dir` when it is not there, and have git ignore all of it, so that no project has to: with a
  * .gitignore inside it, as pytest and ruff do. A folder of the user's (`--out .`) gets none.
  */
-export function makeWorkFolder(dir: string): void {
-  const isNew = fs.mkdirSync(dir, { recursive: true }) !== undefined;
-  if (isNew || path.basename(dir) === WORK_FOLDER) writeNew(path.join(dir, '.gitignore'), '*\n');
-}
+export const makeWorkFolder = Effect.fnUntraced(function* (dir: string) {
+  const isNew = yield* attempt(() => fs.mkdirSync(dir, { recursive: true }) !== undefined);
+  if (isNew || path.basename(dir) === WORK_FOLDER) yield* writeNew(path.join(dir, '.gitignore'), '*\n');
+});
+
+const mark = (dir: string): void => fs.writeFileSync(path.join(dir, MARKER), MARKER_TEXT);
 
 /** An empty folder at `dir`, marked as storydiff's, in place of the one an earlier run left there. */
-export function resetFolder(dir: string): void {
-  checkFolder(dir);
-  try {
-    fs.rmSync(dir, { recursive: true, force: true });
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, MARKER), MARKER_TEXT);
-  } catch (e) {
-    throw cannotWrite(dir, e);
-  }
-}
+export const resetFolder = (dir: string) =>
+  Effect.andThen(
+    checkFolder(dir),
+    attempt(() => {
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(dir, { recursive: true });
+      mark(dir);
+    }).pipe(Effect.mapError(cannotWrite(dir))),
+  );
+
+/** One try of replaceFolder(): it fails when another run moves `to` in the middle of it. */
+const swapIn = Effect.fnUntraced(function* (from: string, to: string) {
+  const old = `${from}.old-${crypto.randomBytes(4).toString('hex')}`; // nobody's: it is removed below
+  yield* checkFolder(to);
+  yield* attempt(() => {
+    if (fs.existsSync(to)) fs.renameSync(to, old);
+    fs.renameSync(from, to);
+  }).pipe(Effect.tapError(() => remove(old)));
+  yield* remove(old);
+});
+/** What that fails with. The errors of checkFolder itself have no code. */
+const isRace = (e: Failure): boolean => ['ENOENT', 'ENOTEMPTY', 'EEXIST', 'EPERM'].includes(codeOf(e) ?? '');
 
 /**
  * Move `from` to where the result of an earlier run is, in one step for whoever reads there. Another
  * run can do the same at the same moment: the last one stays.
  */
-export function replaceFolder(from: string, to: string): void {
-  fs.mkdirSync(path.dirname(to), { recursive: true });
-  for (let attempt = 1; ; attempt++) {
-    const old = `${from}.old-${crypto.randomBytes(4).toString('hex')}`; // nobody's: it is removed below
-    try {
-      checkFolder(to); // reads it, while another run may be moving it: its own errors have no code
-      if (fs.existsSync(to)) fs.renameSync(to, old);
-      fs.renameSync(from, to);
-      fs.rmSync(old, { recursive: true, force: true });
-      return;
-    } catch (e) {
-      fs.rmSync(old, { recursive: true, force: true });
-      if ((e as NodeJS.ErrnoException).code === 'EXDEV') {
+export const replaceFolder = (from: string, to: string): Effect.Effect<void, Failure> =>
+  attempt(() => fs.mkdirSync(path.dirname(to), { recursive: true })).pipe(
+    Effect.andThen(Effect.retry(swapIn(from, to), { times: 99, while: isRace })),
+    Effect.catchIf(
+      (e) => codeOf(e) === 'EXDEV',
+      Effect.fnUntraced(function* () {
         // On another volume (a mounted cache folder, say): moved there first, then into place in one step.
         const near = `${to}.new-${crypto.randomBytes(4).toString('hex')}`;
-        // The marker first: when this is stopped halfway, what is left is still storydiff's to remove.
-        fs.mkdirSync(near);
-        fs.writeFileSync(path.join(near, MARKER), MARKER_TEXT);
-        fs.cpSync(from, near, { recursive: true });
-        fs.rmSync(from, { recursive: true, force: true });
-        replaceFolder(near, to);
-        return;
-      }
-      const isRace = ['ENOENT', 'ENOTEMPTY', 'EEXIST', 'EPERM'].includes((e as NodeJS.ErrnoException).code ?? '');
-      if (!isRace || attempt === 100) throw e;
-    }
-  }
-}
+        yield* attempt(() => {
+          // The marker first: when this is stopped halfway, what is left is still storydiff's to remove.
+          fs.mkdirSync(near);
+          mark(near);
+          fs.cpSync(from, near, { recursive: true });
+        });
+        yield* remove(from);
+        yield* replaceFolder(near, to);
+      }),
+    ),
+    Effect.uninterruptible,
+  );
 
 const RUN_FOLDER = /^run-(\d+)-[0-9a-f]{8}$/;
 
+/** The folders in `dir` whose process, as `pattern` finds it in their names, has ended. */
+const leftFolders = (dir: string, pattern: RegExp) =>
+  attempt(() =>
+    fs.readdirSync(dir).filter((name) => {
+      const pid = Number(pattern.exec(name)?.[1]);
+      return pid && !isRunning(pid) && fs.existsSync(path.join(dir, name, MARKER));
+    }),
+  );
+
 /**
  * A folder in `work` for this run alone, so that two at once do not write over each other. It is
- * removed when the process exits; those of runs that were killed before that are removed here.
+ * removed when the scope closes; those of runs that were killed before that are removed here.
  */
-export function makeRunFolder(work: string): string {
-  if (path.basename(work) === WORK_FOLDER) refuseLink(work); // a link with another name is there because --out names it
-  if (fs.statSync(work, { throwIfNoEntry: false })?.isDirectory() === false)
-    throw new Error(`${work} is a file, and storydiff needs a folder there. Move it away, or pass another --out folder.`);
-  try {
-    makeWorkFolder(work);
-  } catch (e) {
-    throw cannotWrite(work, e);
-  }
+export const makeRunFolder = Effect.fnUntraced(function* (work: string) {
+  if (path.basename(work) === WORK_FOLDER) yield* refuseLink(work); // a link with another name is there because --out names it
+  if (yield* attempt(() => fs.statSync(work, { throwIfNoEntry: false })?.isDirectory() === false))
+    return yield* new Failure({
+      message: `${work} is a file, and storydiff needs a folder there. Move it away, or pass another --out folder.`,
+    });
+  yield* Effect.mapError(makeWorkFolder(work), cannotWrite(work));
   const dir = path.join(work, `run-${process.pid}-${crypto.randomBytes(4).toString('hex')}`);
-  resetFolder(dir);
-  process.once('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
-  for (const name of fs.readdirSync(work)) {
-    const pid = Number(RUN_FOLDER.exec(name)?.[1]);
-    if (pid && !isRunning(pid) && fs.existsSync(path.join(work, name, MARKER))) removeFolder(path.join(work, name));
-  }
+  yield* Effect.acquireRelease(resetFolder(dir), () => Effect.ignore(remove(dir)));
+  for (const name of yield* leftFolders(work, RUN_FOLDER)) yield* removeFolder(path.join(work, name));
   return dir;
-}
+});
 
 /** How many reports of ended reviews stay: whoever reads the `--json` result still finds its pictures. */
 const KEPT_REVIEWS = 3;
@@ -193,34 +210,32 @@ export const reviewFolder = (work: string): string =>
   path.join(work, 'reviews', `${new Date().toISOString().slice(0, 19).replaceAll(':', '-')}-${process.pid}`);
 
 /** Remove the reports of the reviews that have ended, but the newest. */
-export function removeOldReviews(work: string): void {
+export const removeOldReviews = Effect.fnUntraced(function* (work: string) {
   const reviews = path.join(work, 'reviews');
-  const ended = fs.readdirSync(reviews).filter((name) => {
-    const pid = Number(REVIEW_FOLDER.exec(name)?.[1]);
-    return pid && !isRunning(pid) && fs.existsSync(path.join(reviews, name, MARKER));
-  });
-  for (const name of ended.toSorted().slice(0, -KEPT_REVIEWS)) removeFolder(path.join(reviews, name));
-}
+  const ended = yield* leftFolders(reviews, REVIEW_FOLDER);
+  for (const name of ended.toSorted().slice(0, -KEPT_REVIEWS)) yield* removeFolder(path.join(reviews, name));
+});
 
 /**
  * Copy a folder into this run's own, where no other run changes it. (Where the disk can, the copies share their blocks.)
  * Links in it, or `from` itself when it is one, must not lead back to the original: one to a file of the folder leads
  * to the copy of that file. Any other leads where it did, and the servers refuse it as they do in the original.
  */
-export function copyFolder(from: string, to: string, isWanted: (file: string) => boolean = () => true): void {
-  const root = fs.realpathSync(from);
-  fs.cpSync(root, to, {
-    recursive: true,
-    mode: fs.constants.COPYFILE_FICLONE,
-    filter: (source, copy) => {
-      if (!isWanted(source)) return false;
-      if (!fs.lstatSync(source).isSymbolicLink()) return true;
-      if (!fs.existsSync(source)) return false; // it leads nowhere
-      const target = fs.realpathSync(source);
-      const inFolder = path.relative(root, target);
-      const isInFolder = inFolder !== '..' && !inFolder.startsWith(`..${path.sep}`) && !path.isAbsolute(inFolder);
-      fs.symlinkSync(isInFolder ? path.relative(path.dirname(copy), path.join(to, inFolder)) || '.' : target, copy);
-      return false;
-    },
+export const copyFolder = (from: string, to: string, isWanted: (file: string) => boolean = () => true) =>
+  attempt(() => {
+    const root = fs.realpathSync(from);
+    fs.cpSync(root, to, {
+      recursive: true,
+      mode: fs.constants.COPYFILE_FICLONE,
+      filter: (source, copy) => {
+        if (!isWanted(source)) return false;
+        if (!fs.lstatSync(source).isSymbolicLink()) return true;
+        if (!fs.existsSync(source)) return false; // it leads nowhere
+        const target = fs.realpathSync(source);
+        const inFolder = path.relative(root, target);
+        const isInFolder = inFolder !== '..' && !inFolder.startsWith(`..${path.sep}`) && !path.isAbsolute(inFolder);
+        fs.symlinkSync(isInFolder ? path.relative(path.dirname(copy), path.join(to, inFolder)) || '.' : target, copy);
+        return false;
+      },
+    });
   });
-}

@@ -5,10 +5,22 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
 
-import { checkFolder, makeRunFolder, makeWorkFolder, removeFolder, replaceFolder, resetFolder } from '../src/work-folder.ts';
+import * as Effect from 'effect/Effect';
+import * as Scope from 'effect/Scope';
+
+import {
+  checkFolder,
+  makeRunFolder as makeScopedFolder,
+  makeWorkFolder,
+  removeFolder,
+  replaceFolder,
+  resetFolder,
+} from '../src/work-folder.ts';
 import { HEAD, fixtureRepo, gitIn, ok, root, script, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-work-folder-');
+/** The folder of a run that goes on until the tests end. */
+const makeRunFolder = (work: string): string => Effect.runSync(Scope.provide(makeScopedFolder(work), Scope.makeUnsafe()));
 /** A folder with these files in it (each with its own name as the content). */
 function folder(name: string, files: string[]): string {
   const dir = path.join(tmp, name);
@@ -20,20 +32,20 @@ function folder(name: string, files: string[]): string {
 describe('a folder of --out', () => {
   it('is made, and emptied again on the next run', () => {
     const dir = path.join(tmp, 'new', 'head');
-    resetFolder(dir);
+    Effect.runSync(resetFolder(dir));
     fs.writeFileSync(path.join(dir, 'anything.txt'), '');
-    resetFolder(dir);
+    Effect.runSync(resetFolder(dir));
     assert.ok(!fs.existsSync(path.join(dir, 'anything.txt')));
-    removeFolder(dir);
+    Effect.runSync(removeFolder(dir));
     assert.ok(!fs.existsSync(dir));
-    removeFolder(dir); // nothing there is fine
+    Effect.runSync(removeFolder(dir)); // nothing there is fine
   });
 
   it('is never emptied when it has files that storydiff did not write', () => {
     for (const files of [['index.html', '404.html'], ['manifest.json'], ['button--primary__light.png', 'notes.md'], ['hero__dark.png']]) {
       const dir = folder(`foreign-${files[0]}`, files);
       for (const change of [checkFolder, removeFolder, resetFolder]) {
-        assert.throws(() => change(dir), /has files that storydiff did not write \(.*Pass another --out folder/);
+        assert.throws(() => Effect.runSync(change(dir)), /has files that storydiff did not write \(.*Pass another --out folder/);
       }
       assert.deepEqual(fs.readdirSync(dir).toSorted(), files.toSorted());
     }
@@ -52,25 +64,25 @@ describe('a folder of --out', () => {
         ['report.json', { items: [story] }],
       ] as const)
         if (files.includes(name)) fs.writeFileSync(path.join(dir, name), JSON.stringify(content));
-      resetFolder(dir);
+      Effect.runSync(resetFolder(dir));
       assert.ok(!fs.existsSync(path.join(dir, files[0])));
     }
   });
 
   it('with only screenshots can be of a run that was killed, and the message says so', () => {
     assert.throws(
-      () => checkFolder(folder('unfinished', ['button--primary__light.png'])),
+      () => Effect.runSync(checkFolder(folder('unfinished', ['button--primary__light.png']))),
       /older version .* was killed: then remove the folder\./,
     );
     assert.throws(
-      () => checkFolder(folder('someone', ['index.html'])),
+      () => Effect.runSync(checkFolder(folder('someone', ['index.html']))),
       (e: Error) => !e.message.includes('older version'),
     );
   });
 
   it('cannot be a file', () => {
     folder('files', ['out']);
-    assert.throws(() => checkFolder(path.join(tmp, 'files', 'out')), /out is a file, and storydiff needs a folder there/);
+    assert.throws(() => Effect.runSync(checkFolder(path.join(tmp, 'files', 'out'))), /out is a file, and storydiff needs a folder there/);
   });
 });
 
@@ -80,17 +92,17 @@ describe('the folder of one run', () => {
     const run = makeRunFolder(work);
     const make = (text: string): string => {
       const dir = path.join(run, 'out');
-      resetFolder(dir);
+      Effect.runSync(resetFolder(dir));
       fs.writeFileSync(path.join(dir, 'report.json'), text);
       return dir;
     };
     const out = path.join(work, 'out');
     for (const text of ['first', 'second']) {
-      replaceFolder(make(text), out);
+      Effect.runSync(replaceFolder(make(text), out));
       assert.equal(fs.readFileSync(path.join(out, 'report.json'), 'utf8'), text);
     }
     const mine = folder('mine', ['index.html']);
-    assert.throws(() => replaceFolder(make('third'), mine), /has files that storydiff did not write/);
+    assert.throws(() => Effect.runSync(replaceFolder(make('third'), mine)), /has files that storydiff did not write/);
     assert.deepEqual(fs.readdirSync(mine), ['index.html']);
     assert.deepEqual(fs.readdirSync(run).toSorted(), ['.storydiff-folder', 'out']);
   });
@@ -98,8 +110,8 @@ describe('the folder of one run', () => {
   it('leaves a folder of the user beside it alone, whatever its name', () => {
     const work = path.join(tmp, 'work of a simulator');
     const mine = folder('work of a simulator/base.old-1', ['photo.jpg']);
-    resetFolder(path.join(work, 'base'));
-    replaceFolder(path.join(work, 'base'), path.join(work, 'run', 'base'));
+    Effect.runSync(resetFolder(path.join(work, 'base')));
+    Effect.runSync(replaceFolder(path.join(work, 'base'), path.join(work, 'run', 'base')));
     assert.deepEqual(fs.readdirSync(mine), ['photo.jpg']);
   });
 
@@ -114,9 +126,9 @@ describe('the folder of one run', () => {
     });
     for (const text of ['first', 'second']) {
       const dir = path.join(run, 'base');
-      resetFolder(dir);
+      Effect.runSync(resetFolder(dir));
       fs.writeFileSync(path.join(dir, 'manifest.json'), text);
-      replaceFolder(dir, path.join(volume, 'base'));
+      Effect.runSync(replaceFolder(dir, path.join(volume, 'base')));
       assert.equal(fs.readFileSync(path.join(volume, 'base', 'manifest.json'), 'utf8'), text);
     }
     assert.deepEqual(fs.readdirSync(volume), ['base']);
@@ -126,12 +138,16 @@ describe('the folder of one run', () => {
   it('takes that place also while other runs do the same', async () => {
     const to = path.join(tmp, 'raced', 'out');
     const code = `
+      import * as Effect from ${JSON.stringify(import.meta.resolve('effect/Effect'))};
       import { makeRunFolder, replaceFolder, resetFolder } from ${JSON.stringify(path.join(root, 'src', 'work-folder.ts'))};
-      const run = makeRunFolder(${JSON.stringify(path.dirname(to))});
-      for (let n = 0; n < 400; n++) {
-        resetFolder(run + '/out');
-        replaceFolder(run + '/out', ${JSON.stringify(to)});
-      }`;
+      const program = Effect.gen(function* () {
+        const run = yield* makeRunFolder(${JSON.stringify(path.dirname(to))});
+        for (let n = 0; n < 400; n++) {
+          yield* resetFolder(run + '/out');
+          yield* replaceFolder(run + '/out', ${JSON.stringify(to)});
+        }
+      });
+      await Effect.runPromise(Effect.scoped(program));`;
     const args = ['--disable-warning=ExperimentalWarning', '--input-type=module', '--eval', code];
     const errors = await Promise.all(
       [1, 2, 3].map(
@@ -161,8 +177,8 @@ describe('the folder of one run', () => {
     const [killed, running, notOurs] = ['run-999999999-00000000', `run-${process.pid}-00000000`, 'run-999999998-00000000'].map((name) =>
       path.join(work, name),
     );
-    resetFolder(killed);
-    resetFolder(running);
+    Effect.runSync(resetFolder(killed));
+    Effect.runSync(resetFolder(running));
     fs.mkdirSync(notOurs);
     makeRunFolder(work);
     assert.deepEqual([killed, running, notOurs].map(fs.existsSync), [false, true, true]);
@@ -174,7 +190,7 @@ describe('the .gitignore of a work folder', () => {
 
   it('is written into a folder that storydiff makes, and into any .storydiff', () => {
     for (const dir of [path.join(tmp, 'made', 'report'), folder('older/.storydiff', ['kept'])]) {
-      makeWorkFolder(dir);
+      Effect.runSync(makeWorkFolder(dir));
       assert.equal(fs.readFileSync(ignoreIn(dir), 'utf8'), '*\n', dir);
     }
     assert.ok(!fs.existsSync(ignoreIn(path.join(tmp, 'made'))));
@@ -182,10 +198,10 @@ describe('the .gitignore of a work folder', () => {
 
   it('is not written into a folder of the user, nor over one that is there', () => {
     const project = folder('project', ['package.json']);
-    makeWorkFolder(project);
+    Effect.runSync(makeWorkFolder(project));
     assert.deepEqual(fs.readdirSync(project), ['package.json']);
     const changed = folder('changed/.storydiff', ['.gitignore']);
-    makeWorkFolder(changed);
+    Effect.runSync(makeWorkFolder(changed));
     assert.equal(fs.readFileSync(ignoreIn(changed), 'utf8'), '.gitignore');
   });
 
@@ -193,7 +209,7 @@ describe('the .gitignore of a work folder', () => {
     const locked = path.join(folder('locked main checkout', []), '.storydiff');
     fs.mkdirSync(locked, { mode: 0o555 });
     assert.throws(
-      () => makeWorkFolder(locked),
+      () => Effect.runSync(makeWorkFolder(locked)),
       (e: Error) => e.message.includes('EACCES') && !e.message.includes('--out'),
     );
   });
@@ -202,7 +218,7 @@ describe('the .gitignore of a work folder', () => {
     const linked = folder('linked ignore/.storydiff', []);
     const target = path.join(tmp, 'not there');
     fs.symlinkSync(target, ignoreIn(linked));
-    makeWorkFolder(linked);
+    Effect.runSync(makeWorkFolder(linked));
     assert.ok(!fs.existsSync(target));
   });
 

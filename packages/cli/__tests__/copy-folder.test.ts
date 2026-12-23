@@ -6,6 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 
+import * as Effect from 'effect/Effect';
+
 import { startStatic } from '../src/review/static.ts';
 import { copyFolder } from '../src/work-folder.ts';
 import { tempDir } from './helpers.ts';
@@ -28,7 +30,7 @@ describe('the copy of a build', () => {
     fs.symlinkSync(path.join(from, 'assets', 'app.js'), path.join(real, 'through-the-link.js'));
 
     const to = path.join(tmp, 'review', 'storybook');
-    copyFolder(from, to);
+    Effect.runSync(copyFolder(from, to));
     fs.writeFileSync(path.join(real, 'assets', 'app.js'), 'second'); // built again
 
     const server = await startStatic(to);

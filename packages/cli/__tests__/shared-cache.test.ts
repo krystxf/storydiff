@@ -6,6 +6,8 @@ import path from 'node:path';
 import { before, describe, it } from 'node:test';
 import { pathToFileURL } from 'node:url';
 
+import * as Effect from 'effect/Effect';
+
 import { checkCache, clearCache, trimCache } from '../src/base-cache.ts';
 import { mainCheckout } from '../src/git.ts';
 import { BASE, HEAD, fixtureRepo, gitIn, ok, root, runEffect, script, tempDir } from './helpers.ts';
@@ -203,7 +205,7 @@ describe('what storydiff did not make in the cache', () => {
     fs.symlinkSync(outside('target of swapped'), path.join(main, '.storydiff'));
     fs.mkdirSync(inTmp('target of swapped', 'cache'));
     t.mock.method(fs, 'lstatSync', () => fs.statSync(main), { times: 2 });
-    assert.throws(() => checkCache(path.join(main, '.storydiff', 'cache')), /leads out of/);
+    assert.throws(() => Effect.runSync(checkCache(path.join(main, '.storydiff', 'cache'))), /leads out of/);
   });
 
   it('is safe when a link takes the place of a folder that is about to be removed', (t) => {
@@ -215,7 +217,7 @@ describe('what storydiff did not make in the cache', () => {
       fs.symlinkSync(target, from);
       renameSync(from, to);
     });
-    assert.throws(() => clearCache(cache), /is a symbolic link/);
+    assert.throws(() => Effect.runSync(clearCache(cache)), /is a symbolic link/);
     assert.deepEqual(namesIn(target), UNTOUCHED);
   });
 
@@ -265,7 +267,7 @@ describe('the cache of a repository at the root of the disk', () => {
     const cache = cacheWith('root of the disk/.storydiff/cache', ['a']);
     const { realpathSync } = fs;
     t.mock.method(fs, 'realpathSync', (file: string) => realpathSync(file).replace(inTmp('root of the disk'), '') || path.sep);
-    assert.doesNotThrow(() => checkCache(cache));
+    assert.doesNotThrow(() => Effect.runSync(checkCache(cache)));
   });
 });
 
@@ -300,10 +302,10 @@ describe('a cache that cannot be used', () => {
 describe('the size of the cache', () => {
   it('is kept by removing what was not used for the longest time', () => {
     const cache = cacheWith('trimmed', ['a', 'b', 'c', 'd']);
-    assert.equal(trimCache(cache, { used: path.join(cache, 'a'), maxBytes: 400 }).freed, 0);
-    assert.equal(trimCache(cache, { used: path.join(cache, 'b'), maxBytes: 399 }).freed, 100);
+    assert.equal(Effect.runSync(trimCache(cache, { used: path.join(cache, 'a'), maxBytes: 400 })).freed, 0);
+    assert.equal(Effect.runSync(trimCache(cache, { used: path.join(cache, 'b'), maxBytes: 399 })).freed, 100);
     assert.deepEqual(fs.readdirSync(cache).toSorted(), ['a', 'b', 'd']);
-    assert.equal(trimCache(cache, { used: path.join(cache, 'not kept'), maxBytes: 200 }).freed, 100);
+    assert.equal(Effect.runSync(trimCache(cache, { used: path.join(cache, 'not kept'), maxBytes: 200 })).freed, 100);
     assert.deepEqual(fs.readdirSync(cache).toSorted(), ['a', 'b']);
   });
 
@@ -312,13 +314,13 @@ describe('the size of the cache', () => {
     fs.writeFileSync(path.join(cache, 'large', 'b.png'), 'x'.repeat(500));
     const used = new Date(2026, 0, 1, 1); // the write is no use
     fs.utimesSync(path.join(cache, 'large'), used, used);
-    assert.equal(trimCache(cache, { used: path.join(cache, 'own'), maxBytes: 200 }).freed, 600);
+    assert.equal(Effect.runSync(trimCache(cache, { used: path.join(cache, 'own'), maxBytes: 200 })).freed, 600);
     assert.deepEqual(fs.readdirSync(cache).toSorted(), ['own', 'small']);
   });
 
   it('may be more for the screenshots of this run alone', () => {
     const cache = cacheWith('small', ['a', 'b']);
-    assert.equal(trimCache(cache, { used: path.join(cache, 'a'), maxBytes: 10 }).freed, 100);
+    assert.equal(Effect.runSync(trimCache(cache, { used: path.join(cache, 'a'), maxBytes: 10 })).freed, 100);
     assert.deepEqual(fs.readdirSync(cache), ['a']);
   });
 
@@ -327,15 +329,15 @@ describe('the size of the cache', () => {
     fs.mkdirSync(inTmp('assets'));
     fs.writeFileSync(inTmp('assets', 'video.mp4'), 'x'.repeat(5000));
     fs.symlinkSync(inTmp('assets'), path.join(cache, 'a', 'storybook', 'assets'));
-    assert.equal(clearCache(cache).freed, 100);
+    assert.equal(Effect.runSync(clearCache(cache)).freed, 100);
     assert.deepEqual(fs.readdirSync(inTmp('assets')), ['video.mp4']);
   });
 
   it('is what clearing it frees', () => {
     const cache = cacheWith('cleared', ['a', 'b']);
-    assert.equal(clearCache(cache).freed, 200);
+    assert.equal(Effect.runSync(clearCache(cache)).freed, 200);
     assert.deepEqual(fs.readdirSync(cache), []);
-    assert.equal(clearCache(inTmp('no cache')).freed, 0);
+    assert.equal(Effect.runSync(clearCache(inTmp('no cache'))).freed, 0);
   });
 });
 
@@ -347,7 +349,7 @@ describe('another run', () => {
       fs.rmSync(from, { recursive: true });
       renameSync(from, to);
     });
-    clearCache(cache);
+    Effect.runSync(clearCache(cache));
     assert.deepEqual(fs.readdirSync(cache), []);
   });
 
