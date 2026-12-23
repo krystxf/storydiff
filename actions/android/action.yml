@@ -122,19 +122,11 @@ runs:
         echo "STORYDIFF_FLAVOR=android" >> "$GITHUB_ENV"
 
     # From the lockfile, the production dependencies of native-core (the runner, the PNG diff) and of
-    # the root, storydiff-monorepo (effect, for the scripts outside a package). With the pnpm that
-    # package.json pins, run through npx, so the runner's own pnpm (or none), PATH, store and settings
-    # stay as they were; its home, store, cache and state are in $RUNNER_TEMP. A frozen lockfile was
-    # checked against pnpm's minimum release age when it was written: no need to ask the registry again.
+    # the root, storydiff-monorepo (effect, for the scripts outside a package).
     - name: Install screenshot deps
       if: github.event_name == 'pull_request'
       shell: bash
-      run: |
-        cd "${{ steps.action.outputs.dir }}"
-        pnpm="$(node -p 'require("./package.json").packageManager.split("+")[0]')"
-        tmp="$RUNNER_TEMP/storydiff-pnpm"
-        PNPM_HOME="$tmp/home" npx --yes "$pnpm" install --frozen-lockfile --prod --filter @storydiff/native-core --filter storydiff-monorepo \
-          --store-dir "$tmp/store" --cache-dir "$tmp/cache" --state-dir "$tmp/state" --config.minimum-release-age=0
+      run: bash "${{ steps.action.outputs.core }}/install.sh" --prod --filter @storydiff/native-core --filter storydiff-monorepo
 
     # ---- capture: head + base on one emulator ----
     - name: Mark check as running
