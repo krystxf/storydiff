@@ -38,7 +38,7 @@ export const ANIMATION_SCALES = ['window_animation_scale', 'transition_animation
 /** Runs a command line in the device's shell: what it printed, trimmed. */
 type DeviceShell<E, R> = (command: string) => Effect.Effect<string, E, R>;
 
-/** Wait until Android has booted: "adb wait-for-device" waits only until the device answers. */
+/** Wait until Android has booted, for at most `seconds`: "adb wait-for-device" has no limit, and waits only until the device answers. */
 export const waitForBoot = <E, R>(shell: DeviceShell<E, R>, serial: string, seconds: number) =>
   shell('getprop sys.boot_completed').pipe(
     Effect.repeat({ until: (booted) => booted === '1', schedule: Schedule.spaced('1 second') }),
