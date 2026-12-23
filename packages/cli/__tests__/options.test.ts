@@ -2,9 +2,8 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 
-import { readJson } from '../src/lib.ts';
 import { parseOptions } from '../src/options.ts';
-import { ok, root, script } from './helpers.ts';
+import { ok, readJson, root, script } from './helpers.ts';
 
 describe('the command line', () => {
   it('takes =true and =false for a flag, and nothing else', () => {

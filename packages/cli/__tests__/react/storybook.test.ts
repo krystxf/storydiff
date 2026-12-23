@@ -12,7 +12,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 
-import { readPng, type ManifestEntry, type Report, type ReportItem } from '../../src/lib.ts';
+import type { ManifestEntry, Report, ReportItem } from '../../src/lib.ts';
+import { readPng } from '../helpers.ts';
 
 const fixture = import.meta.dirname;
 const scripts = path.resolve(fixture, '..', '..', 'src');

@@ -5,6 +5,8 @@
 // the events stop, the review has ended only if the CLI does not answer either.
 
 import type { ReviewState } from '@storydiff/report-data';
+import * as Data from 'effect/Data';
+import * as Effect from 'effect/Effect';
 
 import { applyReview, getModel, setReviewBackend, viewerStore, type ReviewBackend } from '../../../stores/viewer.ts';
 
@@ -22,28 +24,48 @@ const applyState = (state: ReviewState): void => {
   );
 };
 
-const formatError = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+const hasEnded = (): boolean => !!viewerStore.get().review?.ended;
 
-/** Ask the CLI's server to change something, and apply its answer. Resolves to null, or to why it failed: the old
- *  state stays then. */
-const post = async (endpoint: string, body: object = {}): Promise<string | null> => {
+/** The server does not answer: the CLI is gone. */
+class Unreachable extends Data.TaggedError('Unreachable') {}
+/** The server answered with an error, or with something that is no state. */
+class Refused extends Data.TaggedError('Refused')<{ readonly reason: string | undefined; readonly status: number }> {}
+
+/** Ask the server for something, and apply the state it answers with. */
+const ask = (url: string, init: RequestInit): Effect.Effect<void, Unreachable | Refused> =>
+  Effect.tryPromise({
+    try: async (signal) => {
+      // oxlint-disable-next-line effecttsgo/global-fetch-in-effect -- Effect's HTTP client would add 45 kB to every report
+      const response = await fetch(url, { ...init, signal });
+      const reply = (await response.json().catch(() => null)) as (ReviewState & { error?: string }) | null;
+      return { response, reply };
+    },
+    catch: () => new Unreachable(),
+  }).pipe(
+    Effect.flatMap(({ response: { ok, status }, reply }) =>
+      ok && Array.isArray(reply?.approved) ? Effect.sync(() => applyState(reply)) : new Refused({ reason: reply?.error, status }),
+    ),
+  );
+
+/** Ask the CLI's server to change something. Resolves to null, or to why it failed: the old state stays then. */
+const post = (endpoint: string, body: object = {}): Promise<string | null> => {
   const { review } = getModel().meta;
-  if (!review || viewerStore.get().review?.ended) return null;
-  try {
-    const response = await fetch(`${review.api}${endpoint}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-storydiff-token': review.token },
-      body: JSON.stringify(body),
-    });
-    const reply = (await response.json().catch(() => ({}))) as ReviewState & { error?: string };
-    if (!response.ok) throw new Error(reply.error || `The server answered ${response.status}`);
-    applyState(reply);
-    return null;
-  } catch (error) {
-    if (viewerStore.get().review?.ended) return null;
-    // NOTE: a TypeError is fetch getting no answer; its own words differ from browser to browser.
-    return error instanceof TypeError ? 'The command that opened this report does not answer.' : formatError(error);
-  }
+  if (!review || hasEnded()) return Promise.resolve(null);
+  return ask(`${review.api}${endpoint}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-storydiff-token': review.token },
+    body: JSON.stringify(body),
+  }).pipe(
+    Effect.match({
+      onSuccess: () => null,
+      onFailure: (error) => {
+        if (hasEnded()) return null;
+        if (error._tag === 'Unreachable') return 'The command that opened this report does not answer.';
+        return error.reason || `The server answered ${error.status}`;
+      },
+    }),
+    Effect.runPromise,
+  );
 };
 
 /** The CLI's server keeps the decisions. */
@@ -58,34 +80,62 @@ const cliBackend: ReviewBackend = {
   submit: () => post('/submit'),
 };
 
-/** How a request for the state went: applied, answered with an error, or no answer (the CLI is gone). */
-type LoadResult = 'loaded' | 'refused' | 'unreachable';
+/** Ask for the state. A failure is said in the progress line, unless the state came another way meanwhile. */
+const load = (api: string): Effect.Effect<void, Unreachable> =>
+  Effect.suspend(() => {
+    const revisionBefore = revision;
+    const say = (error: string) => Effect.sync(() => applyReview({ error }));
+    return ask(`${api}/state`, { cache: 'no-store' }).pipe(
+      Effect.catchIf(
+        () => revision !== revisionBefore,
+        () => Effect.void,
+      ),
+      Effect.tapErrorTag('Unreachable', () => say('Could not reach the command that opened this report.')),
+      Effect.catchTag('Refused', ({ reason, status }) => say(`Could not load the review: ${reason || `the server answered ${status}`}`)),
+    );
+  });
 
-/** Ask for the state and apply it; a server that answers with an error says so in the progress line,
- *  unless the state came another way meanwhile. */
-const loadState = async (api: string): Promise<LoadResult> => {
-  const revisionBefore = revision;
-  const isLoaded = (): boolean => revision !== revisionBefore;
-  let response: Response;
-  try {
-    response = await fetch(`${api}/state`, { cache: 'no-store' });
-  } catch {
-    if (isLoaded()) return 'loaded';
-    applyReview({ error: 'Could not reach the command that opened this report.' });
-    return 'unreachable';
-  }
-  const reply = (await response.json().catch(() => null)) as (ReviewState & { error?: string }) | null;
-  if (!response.ok || !reply || !Array.isArray(reply.approved)) {
-    if (isLoaded()) return 'loaded';
-    applyReview({ error: `Could not load the review: ${reply?.error || `the server answered ${response.status}`}` });
-    return 'refused';
-  }
-  applyState(reply);
-  return 'loaded';
-};
+/** Apply each state that the server sends, until the events stop or the review has ended. */
+const listen = (api: string, onOpen: () => void): Effect.Effect<void> =>
+  Effect.callback((resume) => {
+    const source = new EventSource(`${api}/events`);
+    source.addEventListener('open', onOpen);
+    source.addEventListener('state', (event: MessageEvent<string>) => {
+      applyState(JSON.parse(event.data) as ReviewState);
+      if (!hasEnded()) return;
+      source.close();
+      resume(Effect.void);
+    });
+    source.addEventListener('error', () => {
+      source.close();
+      resume(Effect.void);
+    });
+    return Effect.sync(() => source.close());
+  });
 
-/** The waits before following the state again after the events stopped: longer each time, up to 5 seconds. */
-const RETRY_MS = [500, 1000, 2000, 5000] as const;
+/** The waits before following the state again after the events stopped: longer each time, then always 5 seconds. */
+const RETRY_MS = [500, 1000, 2000];
+
+// NOTE: the events can stop for a moment (a sleeping laptop, a dropped connection): the review has ended only
+// when the CLI does not answer either. Otherwise the page follows it again, a little later each time.
+const follow = Effect.fnUntraced(
+  function* (api: string) {
+    for (let retries = 0; ; retries++) {
+      yield* listen(api, () => {
+        retries = 0;
+      });
+      if (hasEnded()) return;
+      yield* load(api);
+      if (hasEnded()) return;
+      yield* Effect.sleep(RETRY_MS[retries] ?? 5000);
+    }
+  },
+  Effect.catchTag('Unreachable', () => Effect.sync(() => applyReview({ ended: 'stopped', error: '' }))),
+);
+
+/** Take the state, and every change of it, until the review has ended. */
+export const followReview = (api: string): Effect.Effect<void> =>
+  Effect.all([Effect.ignore(load(api)), follow(api)], { concurrency: 'unbounded', discard: true });
 
 /** Connect to the review server. Returns a function that disconnects. */
 export const startReview = (): (() => void) => {
@@ -93,44 +143,6 @@ export const startReview = (): (() => void) => {
   if (!review) return () => {};
   revision = -1;
   setReviewBackend(cliBackend);
-  void loadState(review.api);
-  let events: EventSource | null = null;
-  let retries = 0;
-  let timer = 0;
-  let isClosed = false;
-
-  const follow = (): void => {
-    const source = new EventSource(`${review.api}/events`);
-    events = source;
-    source.addEventListener('open', () => {
-      retries = 0;
-    });
-    source.addEventListener('state', (event) => {
-      const state = JSON.parse((event as MessageEvent<string>).data) as ReviewState;
-      applyState(state);
-      if (state.ended) source.close();
-    });
-    // NOTE: the events can stop for a moment (a sleeping laptop, a dropped connection): the review has ended only
-    // when the CLI does not answer either. Otherwise the page follows it again, a little later each time.
-    source.addEventListener('error', () => {
-      source.close();
-      void recover();
-    });
-  };
-  const recover = async (): Promise<void> => {
-    const result = await loadState(review.api);
-    if (isClosed || viewerStore.get().review?.ended) return;
-    if (result === 'unreachable') {
-      applyReview({ ended: 'stopped', error: '' });
-      return;
-    }
-    timer = window.setTimeout(follow, RETRY_MS[Math.min(retries++, RETRY_MS.length - 1)]);
-  };
-
-  follow();
-  return () => {
-    isClosed = true;
-    clearTimeout(timer);
-    events?.close();
-  };
+  const connection = Effect.runFork(followReview(review.api));
+  return () => connection.interruptUnsafe();
 };
