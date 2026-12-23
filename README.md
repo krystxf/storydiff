@@ -405,7 +405,8 @@ runs, else the first virtual device, on macOS too.
 - **Your app on the device** is replaced by the one that was built last, often the one of the base. Its
   data is not deleted, but both builds and the tests use it: an older build that opens the database of a
   newer one can crash or drop its tables, and without `--test` the module's other tests run on it too. If
-  that data matters, keep a device for storydiff (`--device`). If Android refuses to install over an app
+  that data matters, keep a device for storydiff (`--device`). On such a device, `STORYDIFF_KEEP_APP=false`
+  removes the Android app and its data before each side, so that neither opens what the other left. If Android refuses to install over an app
   that was signed with another key, remove that app.
 - **The base screenshots** are used again while these are the same: the commit, the themes, the device and
   its system, the options above, the two variables with build arguments, `--ignore-story-names`,

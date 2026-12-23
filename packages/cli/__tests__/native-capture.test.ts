@@ -1048,6 +1048,10 @@ describe('storydiff on an Android app', { concurrency: true, skip: process.platf
     );
     assert.doesNotMatch(dev.read('adb'), /uninstall|expo/, 'the data of the app stays');
     assertPutBack(dev, [SERIAL]);
+
+    const clean = await storydiff(dev, ['--no-cache'], { STORYDIFF_KEEP_APP: 'false' });
+    assert.equal(clean.status, 0, log(clean));
+    assert.equal(dev.read('adb').match(/^uninstall com\.app$/gm)?.length, 2, 'before each side, when asked for');
   });
 
   it('does not take the screenshots of one side for those of the other, whose app crashed', async () => {
