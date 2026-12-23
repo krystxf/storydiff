@@ -5,7 +5,9 @@
 //   (needs Chromium: cd packages/cli && pnpm exec playwright install chromium)
 
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import fs from 'node:fs';
+import { createServer } from 'node:http';
 import path from 'node:path';
 import { after, before, beforeEach, describe, it } from 'node:test';
 
@@ -359,6 +361,54 @@ describe('a review in the report of a pull request', () => {
       await comeBack(2);
       await page.waitForURL(`${ARTIFACT}*`);
       assert.equal(await text('#progress-text'), '0 of 3 decided: 0 approved, 0 rejected');
+    });
+
+    it('leaves the decisions safe when the reader goes back, to a page that the browser kept', async () => {
+      // NOTE: only the whole browser keeps pages, not Playwright's headless shell, and only those of a server.
+      let older = '';
+      let answer = (): void => {};
+      const loaded = new Promise<void>((resolve) => (answer = resolve)); // Back goes only to a page that had loaded
+      const server = createServer((request, response) => {
+        if (request.url === '/older') return void response.setHeader('content-type', 'text/html').end(fs.readFileSync(older));
+        if (!request.url?.startsWith('/repos/')) return void response.writeHead(404).end('Expired');
+        const url = `${home}/acme/app/actions/runs/9/artifacts/5`;
+        const body = `<!-- storydiff-report ${JSON.stringify({ run: 9, attempt: 1, at: 2000, url })} -->`;
+        void loaded.then(() => response.end(JSON.stringify({ body })));
+      });
+      server.listen(0, '127.0.0.1');
+      await once(server, 'listening');
+      const address = server.address();
+      const home = `http://127.0.0.1:${typeof address === 'object' ? address?.port : ''}`;
+      older = reportWith('older', { ...buildAt(1000), api: home, server: home }).slice('file://'.length);
+      const kept = await chromium.launch({ channel: 'chromium', ignoreDefaultArgs: ['--disable-back-forward-cache'] });
+      try {
+        page = await kept.newPage();
+        page.setDefaultTimeout(10_000);
+        await page.addInitScript(() => window.addEventListener('pageshow', (event) => console.log(`kept: ${event.persisted}`)));
+        await page.goto(link(`${home}/older`, { approved: ['dark', 'light'].map((theme) => lookOf(`button--primary__${theme}`)) }));
+        answer();
+        await page.waitForURL(`${home}/acme/**`);
+        let isKept = false;
+        const reloaded = page.waitForEvent('console', {
+          predicate: (message) => {
+            isKept ||= message.text() === 'kept: true';
+            return isKept && message.text() === 'kept: false';
+          },
+        });
+        await page.evaluate(() => history.back());
+        await reloaded;
+        assert.equal(await text('#progress-text'), '1 of 3 decided: 1 approved, 0 rejected');
+        await page.keyboard.press('v'); // the browser asks only after the reader did something
+        const asked = page.waitForEvent('dialog');
+        const leaving = page.goto('about:blank');
+        const dialog = await asked;
+        assert.equal(dialog.type(), 'beforeunload');
+        await dialog.accept();
+        await leaving;
+      } finally {
+        await kept.close();
+        server.close();
+      }
     });
 
     it('is not asked for in a private repository, which has the link', async () => {

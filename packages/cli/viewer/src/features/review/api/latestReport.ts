@@ -23,6 +23,10 @@ const goTo = ({ url, at }: { url: string; at: number }): void => {
   const isPosted = getReviewComments(state).comments.every((comment) => copied.has(comment));
   const hash = formatDraft(location.hash, isPosted ? { to: at, approved: [], rejected: {}, messages: {} } : draft);
   stopGuard();
+  // NOTE: Back can bring this page as it was left, with that question off: load it again.
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) location.reload();
+  });
   // NOTE: for Back: this report then has the decisions again, and stays.
   history.replaceState(null, '', hash);
   location.assign(`${url}${hash}`);
