@@ -7,6 +7,8 @@
 // larger (zoomed in), it moves only as far as its edge plus the margin a fitted story keeps
 // (lib/zoom.ts).
 
+import { shallow } from 'zustand/vanilla/shallow';
+
 import {
   EPS,
   MAX_ZOOM,
@@ -82,8 +84,8 @@ const createViewport = () => {
     getPanes().forEach((pane) =>
       AXES.forEach((axis) => {
         const bar = pane.querySelector<HTMLElement>(`:scope > .scrollbar.${axis}`);
-        const thumb = bar?.firstElementChild as HTMLElement | null;
-        if (!bar || !thumb) return;
+        const thumb = bar?.firstElementChild;
+        if (!bar || !(thumb instanceof HTMLElement)) return;
         const geometry = getGeometry(pane, axis);
         bar.hidden = geometry.range <= 0.5;
         if (bar.hidden) return;
@@ -112,8 +114,7 @@ const createViewport = () => {
       canZoomIn: zoom < MAX_ZOOM - EPS,
       isFitOffered: isFitOffered(fit),
     };
-    const isSame = (Object.keys(next) as (keyof ZoomView)[]).every((key) => next[key] === view[key]);
-    if (isSame) return;
+    if (shallow(next, view)) return;
     view = next;
     viewListeners.forEach((listener) => listener());
   };

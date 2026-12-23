@@ -135,7 +135,7 @@ runs:
       with:
         path: .storydiff/out/storydiff-report.html
         archive: false # a single unzipped file, named after the file
-        overwrite: true
+        # No `overwrite`: it deletes the artifact called `name` (default `artifact`), not this file's.
 
     - name: Link HTML report
       if: github.event_name == 'pull_request' && steps.html-artifact.outputs.artifact-url != ''
