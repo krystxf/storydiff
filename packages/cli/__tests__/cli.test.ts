@@ -166,10 +166,10 @@ describe('storydiff CLI', () => {
           write(file, text.slice(0, 20));
           throw new Error('ENOSPC: no space left on device, write');
         };`)}`;
-    const out = path.join(app, '.storydiff', 'out');
-    fs.rmSync(out, { recursive: true, force: true });
     const r = script('cli.ts', ['--review', '--build-command', 'node build.ts', '--no-open'], app, { NODE_OPTIONS: fullDisk });
     assert.equal(r.status, 1, r.stderr);
+    const reviews = path.join(app, '.storydiff', 'reviews');
+    const out = path.join(reviews, fs.readdirSync(reviews)[0]);
     assert.match(r.stderr, /ENOSPC[^]*Writing the HTML report failed; the results are in /);
     assert.deepEqual(readJson<Report>(path.join(out, 'report.json')).totals, { changed: 5, added: 2, removed: 2, unchanged: 5 });
     assert.deepEqual(
