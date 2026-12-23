@@ -55,7 +55,7 @@ type StoriesOptions = {
 
 /** Capture every story in every theme. */
 export const captureStories = Effect.fnUntraced(function* (index: StorybookIndex, c: StoriesOptions) {
-  const { platform, themes, appUrl, device, metro } = c;
+  const { platform, outDir, themes, appUrl, device, metro, a11y } = c;
   const manifest: ManifestEntry[] = [];
   const stories = yield* attempt(() => listStories(index));
   // From this folder, not appDir: an app in a submodule would give paths from the submodule's root.
@@ -68,7 +68,7 @@ export const captureStories = Effect.fnUntraced(function* (index: StorybookIndex
   const app = storybookApp({ device, metro, appUrl, firstStory, launchTheme: themes[0] });
   yield* app.launch;
 
-  const pass = { ...c, stories, files, app };
+  const pass = { platform, outDir, device, metro, a11y, stories, files, app };
   const state = { lostInARow: 0, wasReopenedWhenStuck: false };
   /** Each theme's screenshots (frameKey) by story id, to tell whether switching the appearance changed anything. */
   const framesByTheme = new Map<string, Map<string, string>>();
@@ -90,7 +90,7 @@ export const captureStories = Effect.fnUntraced(function* (index: StorybookIndex
   return { manifest, total };
 });
 
-type StoryPass = StoriesOptions & {
+type StoryPass = Pick<StoriesOptions, 'platform' | 'outDir' | 'device' | 'metro' | 'a11y'> & {
   stories: Story[];
   /** The file of each story, by its id. */
   files: ReadonlyMap<string, string>;
@@ -178,7 +178,7 @@ const captureTheme = Effect.fnUntraced(function* (pass: StoryPass, state: PassSt
       continue;
     }
     const probes = check.probes.flatMap((p) => stories[p] ?? []);
-    previous = yield* checkRendering(pass, state, { theme, run, probes, screen: previous });
+    previous = yield* checkRendering({ platform, outDir, device, metro, app }, state, { theme, run, probes, screen: previous });
     if (previous) {
       alike.add(check.start);
       continue;
@@ -197,8 +197,8 @@ const captureTheme = Effect.fnUntraced(function* (pass: StoryPass, state: PassSt
  * Whether the app still renders: select `story` and wait for the screen to move off `frame`.
  * Gives the new screen, or null when it stayed on `frame` (or the story did not render).
  */
-const screenMoves = Effect.fnUntraced(function* ({ device, metro }: StoryPass, story: Story, frame: Uint8Array) {
-  if (Option.isNone(yield* selectStory(metro.server, story.id, 15))) return null;
+const screenMoves = Effect.fnUntraced(function* (device: Driver, server: Metro['server'], story: Story, frame: Uint8Array) {
+  if (Option.isNone(yield* selectStory(server, story.id, 15))) return null;
   const png = yield* storyScreenshot(device, frame);
   return isSameFrame(png, frame) ? null : png;
 });
@@ -216,14 +216,17 @@ type SameScreen = {
  * Tell stories that look alike from an app that stopped rendering: ask it for other stories, until
  * the screen moves. Gives the new screen, or null when it did not move and the app was reopened.
  */
-const checkRendering = Effect.fnUntraced(function* (pass: StoryPass, state: PassState, { theme, run, probes, screen }: SameScreen) {
-  const { platform, outDir, metro, app } = pass;
+const checkRendering = Effect.fnUntraced(function* (
+  { platform, outDir, device, metro, app }: Pick<StoryPass, 'platform' | 'outDir' | 'device' | 'metro' | 'app'>,
+  state: PassState,
+  { theme, run, probes, screen }: SameScreen,
+) {
   const isAlike = run.length > 1; // one story: the last of the pass, which every pass checks
   for (const probe of probes) {
     if (isAlike) {
       console.warn(`  ! ${run.length} stories in a row look the same (${storyList(run)}); does the screen change for ${probe.id}?`);
     }
-    const moved = yield* screenMoves(pass, probe, screen);
+    const moved = yield* screenMoves(device, metro.server, probe, screen);
     if (!moved) continue;
     if (isAlike) console.warn('    it does: they look alike');
     return moved;
