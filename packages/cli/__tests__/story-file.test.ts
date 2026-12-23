@@ -8,6 +8,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { before, describe, it, type TestContext } from 'node:test';
 
+import { PNG } from 'pngjs';
+
 import { readJson, type ManifestEntry, type Report } from '../src/lib.ts';
 import { parseReport } from '../src/report-check.ts';
 import { storyFiles } from '../src/story-file.ts';
@@ -223,14 +225,12 @@ describe('the file in report.json', () => {
 
   it('is not taken from the head when the base names no file', () => {
     const dir = path.join(tmp, 'diff');
-    const png = report.items.find((i) => i.images?.before)?.images?.before;
-    assert.ok(png);
     for (const [side, storyFile] of [
       ['base', undefined],
       ['head', 'mine/A.stories.tsx'],
     ] as const) {
       fs.mkdirSync(path.join(dir, side), { recursive: true });
-      fs.copyFileSync(path.join(out, png), path.join(dir, side, 'a.png'));
+      fs.writeFileSync(path.join(dir, side, 'a.png'), PNG.sync.write(new PNG({ width: 1, height: 1 })));
       const entry: ManifestEntry = { id: 'a--a', title: 'A', name: 'A', theme: 'light', file: 'a.png', storyFile };
       fs.writeFileSync(path.join(dir, side, 'manifest.json'), JSON.stringify([entry]));
     }
