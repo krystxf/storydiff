@@ -76,8 +76,8 @@ export type ReportItem = {
   theme: string;
   key: string;
   status: DiffStatus;
-  /** react-native: the file that defines the story, as in packages/cli/src/lib.ts. */
-  file?: string;
+  /** react-native: the file that defines the story, as in packages/cli/src/lib.ts. iOS and Android have none. */
+  file?: string | null;
   diffPixels?: number;
   ratio?: number;
   sizeChanged?: boolean;

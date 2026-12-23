@@ -420,10 +420,10 @@ and `review.notReviewed` are the same decisions per capture, kept for tools writ
 `reportJson` lists every story, unchanged ones too, in its `items`. There, `file` is the file that
 defines the story, from the root of the repository (`apps/web/src/Button.stories.tsx`), as
 CODEOWNERS names files. For a story that the base has it is the base's file, also when your change
-moves it; for an added story it is the new one. It is left out when it is not known: Storybook's index names none, or
-one that is not in the commit (a generated story, or one you have not committed yet), or files of
-the same names in two folders leave open which is meant. The capture warns about those that the
-index names.
+moves it; for an added story it is the new one. It is `null` when it is not known: Storybook's index
+names no file, or one that is not in the commit (a generated story, or one you have not committed
+yet), or files of the same names in two folders leave open which is meant. The capture warns about
+those that the index names.
 
 `errors` lists the captures that failed on a side, so nothing is known about those stories: they are
 in neither `totals` nor `changes`. With `--fail-on-changes` they make the exit code 1. `--review`

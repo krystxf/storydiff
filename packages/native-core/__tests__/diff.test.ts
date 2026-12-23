@@ -134,7 +134,7 @@ test('diff.ts: a React Native story has its file, the one of the base when the b
     added: 'mine/D.tsx',
     both: 'pay/A.tsx',
     removed: 'pay/B.tsx',
-    unnamed: undefined,
+    unnamed: null, // not known, which iOS and Android stories do not even say
   });
   assert.ok(errors?.length === 1 && !('file' in errors[0]));
   // The app's own test writes the manifest there: nobody looked the file up.

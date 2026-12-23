@@ -16,8 +16,12 @@ export type CheckedItem = Names & {
   key: string;
   status: DiffStatus;
   images?: Images;
-  /** The file that defines it (isRepositoryPath()). Absent: no file is known, which is not the same as one that nobody owns. */
-  file?: string;
+  /**
+   * The file that defines it (isRepositoryPath()), as the pull request's run found it. null: the run looked
+   * for it and does not know it, and a pull request can bring that about. Absent: the capture looks for none
+   * (iOS, Android, older versions). Neither says that nobody owns the story.
+   */
+  file?: string | null;
 };
 /** A story that could not be captured. */
 export type CheckedError = Names & { side: CaptureError['side']; error: string };
@@ -93,7 +97,7 @@ function checkItem(field: string, value: unknown): CheckedItem {
     key: text(`${field}.key`, item.key),
     status,
     ...checkImages(`${field}.images`, item.images, IMAGES[status]),
-    ...(item.file !== undefined && { file: repositoryPath(`${field}.file`, item.file) }),
+    ...(item.file != null && { file: repositoryPath(`${field}.file`, item.file) }),
   };
 }
 

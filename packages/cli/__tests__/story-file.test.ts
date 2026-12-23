@@ -171,7 +171,9 @@ describe('the file in report.json', () => {
   const at = (story: FixtureStory, importPath: string): FixtureStory => ({ ...story, importPath });
   let report: Report;
   let stderr = '';
-  const fileOf = (id: string): (string | undefined)[] => [...new Set(report.items.filter((i) => i.id === id).map((i) => i.file))];
+  const fileOf = (id: string): Report['items'][number]['file'][] => [
+    ...new Set(report.items.filter((i) => i.id === id).map((i) => i.file)),
+  ];
 
   before(() => {
     fixtureRepo(cli, app);
@@ -213,9 +215,9 @@ describe('the file in report.json', () => {
     assert.deepEqual(fileOf(removed.id), ['apps/web/pay/Removed.stories.tsx']);
   });
 
-  it("is the head's for an added story, and absent when no file is known", () => {
+  it("is the head's for an added story, and null when no file is known", () => {
     assert.deepEqual(fileOf(added.id), ['apps/web/mine/Added.stories.tsx']);
-    assert.deepEqual(fileOf(rest[0].id), [undefined]);
+    assert.deepEqual(fileOf(rest[0].id), [null]);
     assert.match(stderr, /no file is recorded for the stories of "..\/..\/..\/etc\/passwd"/);
   });
 
@@ -235,7 +237,7 @@ describe('the file in report.json', () => {
     ok(script('diff.ts', ['--base', path.join(dir, 'base'), '--head', path.join(dir, 'head'), '--out', path.join(dir, 'out')], dir));
     const [item] = readJson<Report>(path.join(dir, 'out', 'report.json')).items;
     assert.equal(item.status, 'unchanged');
-    assert.ok(!('file' in item));
+    assert.equal(item.file, null);
   });
 
   it('changes no look, page or comment: a report without it gives the same', () => {
@@ -245,7 +247,7 @@ describe('the file in report.json', () => {
       const dir = path.join(tmp, name);
       fs.cpSync(out, dir, { recursive: true });
       const json = path.join(dir, 'report.json');
-      const items = report.items.map(({ file, ...item }) => (isWithFiles && file ? { ...item, file } : item));
+      const items = report.items.map(({ file, ...item }) => (isWithFiles ? { ...item, file } : item));
       fs.writeFileSync(json, JSON.stringify({ ...report, items }));
       const html = path.join(dir, 'page.html');
       ok(script('html-report.ts', ['--report', json, '--out', html], dir, PR_ENV));

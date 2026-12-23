@@ -30,13 +30,13 @@ export const GOOD_REPORTS: { name: string; json: string }[] = [
   { name: 'removed', json: withItem({ status: 'removed', images: { before: 'b.png' } }, { removed: 1 }) },
   { name: 'a failed capture', json: withError({}) },
   { name: 'a story with its file', json: withItem({ file: 'apps/web/src/[id]/Käse Button.stories.tsx' }) },
+  { name: 'a story whose file is not known', json: withItem({ file: null }) },
   { name: 'a removed story with its file', json: withItem({ status: 'removed', file: 'Button.stories.tsx' }, { removed: 1 }) },
   { name: 'fields of a newer version', json: JSON.stringify({ ...report, items: [{ ...unchanged, new: 1 }], new: { a: [1] } }) },
 ];
 
 /** Values that are no path from the repository's root, with how the error shows them. */
 const BAD_FILES: [string, unknown, string?][] = [
-  ['null', null],
   ['a list', ['a.tsx']],
   ['empty', ''],
   ['a path with ./', './src/a.tsx'],

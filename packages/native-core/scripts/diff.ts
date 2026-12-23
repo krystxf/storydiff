@@ -142,8 +142,8 @@ for (const platform of platforms) {
     const names = { id: meta.id, title: meta.title, name: meta.name, platform, theme: meta.theme, key: slug };
     // The base's file when the base has the story, as in packages/cli/src/diff.ts. Only the React Native
     // capture looks a file up; the iOS and Android manifests are written by the app's own test.
-    const file = currentFlavor().name === 'react-native' && (b ?? h)?.storyFile;
-    const stub = { ...names, ...(file && { file }) };
+    const file = currentFlavor().name === 'react-native' && { file: (b ?? h)?.storyFile ?? null };
+    const stub = { ...names, ...file };
 
     // A capture that failed on either side says nothing about the story: it is an error of its own,
     // never "added" or "removed", which do not block.

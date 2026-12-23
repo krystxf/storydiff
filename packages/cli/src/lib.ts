@@ -88,9 +88,9 @@ export type ReportItem = {
   /**
    * The file that defines the story, from the repository's root: `apps/web/src/Button.stories.tsx`. The
    * base's, for a story that the base has: the head's index cannot change it. The workflow of the pull
-   * request and the code it runs can, as they can change all of this report. Absent when no file is known.
+   * request and the code it runs can, as they can change all of this report. null when it is not known; reports of older versions have none.
    */
-  file?: string;
+  file?: string | null;
   diffPixels?: number;
   ratio?: number;
   sizeChanged?: boolean;
