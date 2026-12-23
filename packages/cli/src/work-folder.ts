@@ -16,8 +16,8 @@ export const WORK_FOLDER = '.storydiff';
 export const MARKER = '.storydiff-folder';
 const MARKER_TEXT = 'storydiff made this folder, and empties it on its next run.\n';
 
-/** A screenshot, a diff image or a snapshot: `<story id>__<theme>[.before].png` (or .webp). */
-const STORY_FILE = /__[A-Za-z0-9_-]+(\.(before|after|diff))?\.(png|webp|snapshot\.json)$/;
+/** A screenshot, a diff image or a snapshot: `<story id>__<theme>[.before].png` (or .webp). 0.7.0 took any theme name. */
+const STORY_FILE = /__.+\.(png|webp|snapshot\.json)$/;
 const OTHER_FILES = new Set([
   'manifest.json',
   'cache.json',
@@ -89,6 +89,15 @@ export function checkFolder(dir: string): void {
 export function removeFolder(dir: string): void {
   checkFolder(dir);
   fs.rmSync(dir, { recursive: true, force: true });
+}
+
+/** Remove what an ended run left. That is no reason to stop this one: another run can be removing it at the same moment. */
+function removeLeftover(dir: string): void {
+  try {
+    removeFolder(dir);
+  } catch {
+    // The next run tries again.
+  }
 }
 
 /** The error for a folder that nothing can be written to. */
@@ -178,7 +187,7 @@ export function makeRunFolder(work: string): string {
   process.once('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
   for (const name of fs.readdirSync(work)) {
     const pid = Number(RUN_FOLDER.exec(name)?.[1]);
-    if (pid && !isRunning(pid) && fs.existsSync(path.join(work, name, MARKER))) removeFolder(path.join(work, name));
+    if (pid && !isRunning(pid) && fs.existsSync(path.join(work, name, MARKER))) removeLeftover(path.join(work, name));
   }
   return dir;
 }
@@ -199,7 +208,7 @@ export function removeOldReviews(work: string): void {
     const pid = Number(REVIEW_FOLDER.exec(name)?.[1]);
     return pid && !isRunning(pid) && fs.existsSync(path.join(reviews, name, MARKER));
   });
-  for (const name of ended.toSorted().slice(0, -KEPT_REVIEWS)) removeFolder(path.join(reviews, name));
+  for (const name of ended.toSorted().slice(0, -KEPT_REVIEWS)) removeLeftover(path.join(reviews, name));
 }
 
 /**
