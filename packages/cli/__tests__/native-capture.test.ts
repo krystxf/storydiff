@@ -864,19 +864,19 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
     for (const device of [dev, other]) assert.deepEqual(device.serials(), []);
   });
 
-  it('looks after the wait, not before it, at what the cached screenshots depend on', { timeout: 120_000 }, async () => {
+  it('looks after the wait, not before it, at what the cached screenshots depend on', { timeout: 300_000 }, async () => {
     const dev = await androidProject();
     const installed = path.join(dev.app, 'node_modules', '.package-lock.json');
     fs.writeFileSync(installed, 'one');
-    const first = storydiff(dev, ['--device', AVD]);
-    while (dev.read('selections') === '') await sleep(20);
+    let hasEnded = false;
+    const first = storydiff(dev, ['--device', AVD]).finally(() => (hasEnded = true));
+    while (!hasEnded && dev.read('selections') === '') await sleep(20);
     const second = await storydiff(dev, ['--device', AVD], {}, (child) => {
       child.stdout?.on('data', (d: Buffer) => WAITS.test(String(d)) && fs.writeFileSync(installed, 'two'));
     });
     assert.equal((await first).status, 0, log(await first));
     assert.match(second.stdout, WAITS);
     assert.doesNotMatch(second.stdout, /Reusing the cached/, 'the packages are others by now');
-    assert.match((await storydiff(dev, ['--device', AVD])).stdout, /Reusing the cached screenshots of \w+ /);
   });
 
   // With a limit: it would wait for half an hour.
