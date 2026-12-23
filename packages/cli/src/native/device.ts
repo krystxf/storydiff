@@ -4,7 +4,6 @@
 import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
 
-import { messageOf } from '../errors.ts';
 import { attempt, Failure } from '../runtime.ts';
 import { listEmulators, findSdk, prepareEmulator, type Emulators, type ReadyEmulator } from './emulator.ts';
 import { ensureExpoGo, ensureExpoGoOnAndroid } from './expo-go.ts';
@@ -71,10 +70,6 @@ export const chooseDevice = Effect.fnUntraced(function* (options: Wanted, platfo
   return choice;
 });
 
-/** Until Expo Go is an effect too. */
-const attemptPromise = (use: () => Promise<void>) =>
-  Effect.tryPromise({ try: use, catch: (cause) => new Failure({ message: messageOf(cause), cause }) });
-
 /**
  * Get the device ready: locked to this run, booted, and with the Expo Go that runs the app. An
  * iPhone's status bar is pinned too; an emulator's has to be before each capture (`pin`). All of it
@@ -84,13 +79,13 @@ export const prepareDevice = Effect.fnUntraced(function* (device: ChosenDevice, 
   if (device.platform === 'android') {
     const emulator = yield* prepareEmulator(device.name, log);
     const { adb } = yield* findSdk();
-    yield* attemptPromise(() => ensureExpoGoOnAndroid({ adb, serial: emulator.udid, appDir, log }));
+    yield* ensureExpoGoOnAndroid({ adb, serial: emulator.udid, appDir, log });
     const ready: ReadyDevice = { platform: 'android', name: device.name, ...emulator };
     return ready;
   }
   const { name, udid, os } = device;
   yield* prepareSimulator(device, yield* loadSimulators, log);
-  yield* attemptPromise(() => ensureExpoGo(udid, appDir, log));
+  yield* ensureExpoGo(udid, appDir, log);
   const ready: ReadyDevice = {
     platform: 'ios',
     name,

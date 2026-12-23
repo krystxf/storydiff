@@ -646,7 +646,7 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
       return yield* fail(`React Native stories are captured in the device's light and dark appearance: --themes ${themes} cannot be used.`);
     const chosen = yield* chooseDevice(native);
     if (chosen.warning) console.warn(`\n! ${chosen.warning}`);
-    const sdk = yield* attempt(() => expoSdk(appDir));
+    const sdk = yield* expoSdk(appDir);
 
     /** The stories captured into `out`, and whether every one of them was (only then may a base be cached). */
     const captureSide = Effect.fnUntraced(function* (picked: ReadyDevice, dir: string, out: string, what: string) {

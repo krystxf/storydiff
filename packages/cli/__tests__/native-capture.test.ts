@@ -969,15 +969,17 @@ describe('the Android side of the choice and of Expo Go', { skip: process.platfo
     const dev = await androidProject({ running: true });
     const asked: string[] = [];
     const url = 'https://example.com/Expo-Go-59.0.2.apk';
-    t.mock.method(globalThis, 'fetch', (from: string) => {
-      asked.push(from);
+    t.mock.method(globalThis, 'fetch', (from: URL) => {
+      asked.push(from.href);
       return Promise.resolve(
-        from === url ? new Response('59.0.2') : Response.json({ data: { sdkVersions: { '59.0.0': { androidClientUrl: url } } } }),
+        from.href === url ? new Response('59.0.2') : Response.json({ data: { sdkVersions: { '59.0.0': { androidClientUrl: url } } } }),
       );
     });
     const ensure = (): Promise<void> =>
       inside(dev, () =>
-        ensureExpoGoOnAndroid({ adb: path.join(dev.sdk, 'platform-tools', 'adb'), serial: SERIAL, appDir: dev.app, log: () => {} }),
+        runEffect(
+          ensureExpoGoOnAndroid({ adb: path.join(dev.sdk, 'platform-tools', 'adb'), serial: SERIAL, appDir: dev.app, log: () => {} }),
+        ),
       );
     await ensure();
     assert.deepEqual([asked, dev.read('expo-go')], [[], '58.0.7'], 'nothing is downloaded for the same SDK');
@@ -994,14 +996,16 @@ describe('the Android side of the choice and of Expo Go', { skip: process.platfo
   it('does not use an Expo Go whose developer menu would cover the stories', async (t) => {
     const dev = await androidProject({ running: true });
     const url = 'https://example.com/Expo-Go-58.0.10.apk';
-    t.mock.method(globalThis, 'fetch', (from: string) =>
+    t.mock.method(globalThis, 'fetch', (from: URL) =>
       Promise.resolve(
-        from === url ? new Response('58.0.10') : Response.json({ data: { sdkVersions: { '58.0.0': { androidClientUrl: url } } } }),
+        from.href === url ? new Response('58.0.10') : Response.json({ data: { sdkVersions: { '58.0.0': { androidClientUrl: url } } } }),
       ),
     );
     const ensure = (): Promise<void> =>
       inside(dev, () =>
-        ensureExpoGoOnAndroid({ adb: path.join(dev.sdk, 'platform-tools', 'adb'), serial: SERIAL, appDir: dev.app, log: () => {} }),
+        runEffect(
+          ensureExpoGoOnAndroid({ adb: path.join(dev.sdk, 'platform-tools', 'adb'), serial: SERIAL, appDir: dev.app, log: () => {} }),
+        ),
       );
     fs.writeFileSync(path.join(dev.state, 'expo-go'), '58.0.2');
     await ensure();
