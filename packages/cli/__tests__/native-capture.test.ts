@@ -91,13 +91,20 @@ type Pass = Result & {
   shot(file: string): Buffer;
 };
 
-type Scenario = Omit<FakeScenario, 'stories'> & { stories?: Story[]; alike?: string[][]; sameInDark?: boolean; files?: string[] };
+type Scenario = Omit<FakeScenario, 'stories'> & {
+  stories?: Story[];
+  alike?: string[][];
+  sameInDark?: boolean;
+  files?: string[];
+  isSubmodule?: boolean;
+};
 
 let passes = 0;
 /**
  * A fake app with `stories` on a fake simulator, in a folder of its own, and the environment the
  * capture script needs to use them. `alike` lists groups of story ids that render the same screen;
- * `sameInDark` gives the dark appearance the light one's screens. `files` (of the app) are committed to a repository.
+ * `sameInDark` gives the dark appearance the light one's screens. `files` (of the app) are committed to a repository,
+ * which has the app as a submodule with `isSubmodule`.
  */
 async function fakeDevice(scenario: Scenario) {
   const dir = path.join(tmp, `pass-${++passes}`);
@@ -113,10 +120,18 @@ async function fakeDevice(scenario: Scenario) {
     fs.writeFileSync(path.join(app, name), '');
   }
   if (scenario.files) {
-    const git = gitIn(dir);
-    git('init', '-q');
-    git('add', 'app');
-    git('commit', '-q', '-m', 'app');
+    // Git adds a folder that is a repository of its own as a submodule.
+    for (const [repo, added] of scenario.isSubmodule
+      ? [
+          [app, '.'],
+          [dir, 'app'],
+        ]
+      : [[dir, 'app']]) {
+      const git = gitIn(repo);
+      git('init', '-q');
+      git('add', added);
+      git('commit', '-q', '-m', 'app');
+    }
   }
   const frames = path.join(state, 'frames');
   fs.writeFileSync(path.join(frames, 'home.png'), png([0, 0, 0]));
@@ -231,6 +246,21 @@ describe('capturing React Native stories', { concurrency: true }, () => {
       ['app/components/Avatar.stories.tsx', undefined],
     );
     assert.match(r.stderr, /no file is recorded for the stories of "\.\.\/\.\.\/\.\.\/etc\/passwd"/);
+  });
+
+  it('knows no file for an app in a submodule: a path from there would be another file here', async () => {
+    const importPath = './components/Avatar.stories.tsx';
+    const r = await capturePass({
+      stories: [{ ...story('Avatar', 'Small'), importPath }],
+      files: ['components/Avatar.stories.tsx'],
+      isSubmodule: true,
+      crash: 'never',
+    });
+    assert.equal(r.status, 0, log(r));
+    assert.deepEqual(
+      r.manifest!.map((m) => m.storyFile),
+      [undefined],
+    );
   });
 
   it('captures stories whose ids differ only in non-ASCII letters into files of their own', async () => {

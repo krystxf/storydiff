@@ -482,7 +482,8 @@ try {
     return res?.ok ? ((await res.json()) as StorybookIndex) : null;
   });
   const stories = listStories(index);
-  const files = storyFiles(listStories(index, []), appDir);
+  // From this folder, not appDir: an app in a submodule would give paths from the submodule's root.
+  const files = storyFiles(listStories(index, []), '.');
   total = stories.length * themes.length;
   console.log(`${platform}: ${stories.length} stories × ${themes.length} themes`);
 
