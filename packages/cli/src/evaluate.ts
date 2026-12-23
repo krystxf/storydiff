@@ -208,6 +208,14 @@ export const startsLooks = (body: string): boolean =>
   [...body.matchAll(LOOKS_LINE)].some(([, entries]) => entries.split(' ').some((entry) => entry.endsWith(':-')));
 
 /**
+ * A part with the record as it is written before the other parts: each look without a time yet is
+ * one that no story has, of the same length. A write that fails after it then keeps the times on
+ * record, and gives no new look a time while its story may not be shown yet.
+ */
+export const withoutNewLooks = (body: string): string =>
+  body.replace(LOOKS_LINE, (line) => line.replace(/:[0-9a-f]{16}:-(?= )/g, `:${'0'.repeat(16)}:-`));
+
+/**
  * The record for this report: each changed story with its look, which keeps the time it was
  * first shown when it is the look on record, and has none yet when it is new.
  */
@@ -552,12 +560,14 @@ async function main(): Promise<void> {
 
   // Update the report's own comments in place, create missing parts, and delete the rest: parts no
   // longer needed, and the other copies of a part, which two overlapping first runs leave.
+  // A long report writes the parts with the record of looks first, so that a failure in between
+  // never leaves it without the record: then the others, then the record's new looks, last.
   async function upsert(parts: string[], own: GhComment[], login: string): Promise<string | undefined> {
     let firstUrl: string | undefined;
     const kept = new Set<number>();
-    for (let n = 1; n <= parts.length; n++) {
-      const body = parts[n - 1];
-      const oldest = own.find((c) => reportPart(c.body) === n); // the same one for every run
+    const written = new Map<number, GhComment>();
+    async function write(n: number, body: string): Promise<void> {
+      const oldest = written.get(n) ?? own.find((c) => reportPart(c.body) === n); // the same one for every run
       // An edit that changes nothing may not move the comment's time: then post it again, and delete this one.
       const existing = oldest?.body === body && startsLooks(body) ? undefined : oldest;
       if (existing) kept.add(existing.id);
@@ -565,7 +575,8 @@ async function main(): Promise<void> {
         // Unchanged: leave it, so that GitHub keeps its time and no edit event starts another run.
         console.log(`comment ${existing.id} (part ${n}/${parts.length}) is up to date`);
         if (n === 1) firstUrl = existing.html_url;
-        continue;
+        written.set(n, existing);
+        return;
       }
       const c = existing ? await gh.editComment(existing.id, body) : await gh.createComment(body);
       console.log(`${existing ? 'updated' : 'created'} comment ${c.id} (part ${n}/${parts.length})`);
@@ -573,7 +584,12 @@ async function main(): Promise<void> {
         console.log(`::warning::The comment was written as ${c.user.login}, not ${login}: the next run will not find it.`);
       }
       if (n === 1) firstUrl = c.html_url;
+      written.set(n, c);
     }
+    const record = parts.length > 1 ? parts.flatMap((body, i) => (/^<!-- storydiff-looks 1 /m.test(body) ? [i + 1] : [])) : [];
+    for (const n of record) await write(n, withoutNewLooks(parts[n - 1]));
+    for (let n = 1; n <= parts.length; n++) if (!record.includes(n)) await write(n, parts[n - 1]);
+    for (const n of record) if (withoutNewLooks(parts[n - 1]) !== parts[n - 1]) await write(n, parts[n - 1]);
     for (const c of own) {
       if (kept.has(c.id)) continue;
       await gh.deleteComment(c.id); // another run may have deleted it already
