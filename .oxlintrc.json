@@ -29,19 +29,19 @@
     { "files": ["**/__tests__/**"], "rules": { "typescript/require-array-sort-compare": "off" } }, // strings, typed `any`
     {
       // The report is a web page. Its hooks are checked here only: elsewhere `use…` is no hook.
-      "files": ["packages/viewer/src/**", "packages/ui/**"],
+      "files": ["packages/cli/viewer/src/**", "packages/ui/**"],
       "rules": { "import/no-nodejs-modules": "error", "react/rules-of-hooks": "error" }
     },
     {
-      // The report (a web page) and the approval path share these: they import each other and nothing else.
-      "files": ["packages/cli/src/{review-block,codeowners,review-decision}.ts"],
+      // The report (a web page) and the approval path share these: they import each other and report-check.ts, which imports types only.
+      "files": ["packages/cli/src/{review-block,codeowners,review-decision,review-data}.ts"],
       "rules": {
         "no-restricted-imports": [
           "error",
           {
             "patterns": [
               {
-                "group": ["*", "!./review-block.ts", "!./codeowners.ts", "!./review-decision.ts"],
+                "group": ["*", "!./review-block.ts", "!./codeowners.ts", "!./review-decision.ts", "!./report-check.ts"],
                 "message": "Only the pure files of the review, which import nothing else."
               }
             ]
@@ -53,8 +53,9 @@
       // Security: what decides if a pull request is approved runs with a token that can write, some
       // of it before anything is installed. No code from npm, and none from lib.ts (it imports pngjs).
       "files": [
-        "packages/cli/src/{evaluate,github,status,publish-attachments,report-check}.ts",
-        "packages/native-core/scripts/{evaluate,status,publish-attachments,comment,platforms,same-screen,a11y,report-check}.ts"
+        "packages/cli/src/{evaluate,github,status,publish-attachments,report-check,review-slot}.ts",
+        "packages/native-core/scripts/{evaluate,status,publish-attachments,comment,platforms,same-screen,a11y,report-check}.ts",
+        "packages/{cli/src,native-core/scripts}/errors.ts"
       ],
       "rules": {
         "no-restricted-imports": [

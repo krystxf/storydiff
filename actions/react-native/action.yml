@@ -94,8 +94,8 @@ runs:
     # The action may live in the workspace (uses: ./actions/react-native), which the base capture
     # checks out to another commit (where these scripts may differ or not exist yet). Run a copy from
     # outside it, laid out like the repository: actions/react-native/scripts next to packages/native-
-    # core, the scripts every native action shares (and the only package to install), and
-    # packages/cli/src/native-a11y, the accessibility checks.
+    # core, the scripts every native action shares (and the only package to install), and the files of
+    # packages/cli/src that capture imports: the accessibility checks and the lookup of a story's file.
     # scripts/package.json and native-core's package.json both say "type": "module", so Node loads
     # every copied .ts file as an ES module (no syntax detection), installed or not. The workspace's
     # package.json, pnpm-workspace.yaml and pnpm-lock.yaml come along, to install native-core as
@@ -113,10 +113,10 @@ runs:
         mkdir -p "$dir/actions/react-native" "$dir/packages/native-core" "$dir/packages/cli/src"
         cp -R "$GITHUB_ACTION_PATH/scripts" "$dir/actions/react-native/"
         cp -R "$core/scripts" "$core/package.json" "$dir/packages/native-core/"
-        # The accessibility checks capture runs (no dependencies), as ES modules like the rest. Without
-        # packages/cli/package.json, pnpm does not take packages/cli for a workspace package.
-        cp -R "$root/packages/cli/src/native-a11y" "$dir/packages/cli/src/"
-        echo '{ "private": true, "type": "module" }' > "$dir/packages/cli/src/native-a11y/package.json"
+        # They have no dependencies, and are ES modules like the rest. Without packages/cli/package.json,
+        # pnpm does not take packages/cli for a workspace package.
+        cp -R "$root/packages/cli/src/"{native-a11y,story-file.ts,git.ts,report-check.ts} "$dir/packages/cli/src/"
+        echo '{ "private": true, "type": "module" }' > "$dir/packages/cli/src/package.json"
         cp "$root/package.json" "$root/pnpm-workspace.yaml" "$root/pnpm-lock.yaml" "$dir/"
         echo "dir=$dir" >> "$GITHUB_OUTPUT"
         echo "core=$dir/packages/native-core/scripts" >> "$GITHUB_OUTPUT"

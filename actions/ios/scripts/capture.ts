@@ -38,14 +38,28 @@ import {
   shellQuote as quote,
   stringArg,
 } from '../../../packages/native-core/scripts/capture-common.ts';
-import { ensureDir, parseArgs, splitArgs } from '../../../packages/native-core/scripts/lib.ts';
+import { ensureDir, scriptArgs, splitArgs } from '../../../packages/native-core/scripts/lib.ts';
 
 /** Print a "still running" line when the console has been quiet this long. */
 const HEARTBEAT_MS = 120_000;
 /** At most this many distinct error lines are echoed to the console (all are in the log). */
 const MAX_ERROR_LINES = 25;
 
-const args = parseArgs(process.argv.slice(2));
+const USAGE =
+  'Usage: capture.ts --device-id <udid> --out <dir> --scheme <scheme> [--app-dir .] [--project <p> | --workspace <w>] [--test <Target/Class>] [--themes light,dark]';
+const args = scriptArgs(
+  {
+    'device-id': { type: 'string' },
+    out: { type: 'string' },
+    scheme: { type: 'string' },
+    'app-dir': { type: 'string' },
+    project: { type: 'string' },
+    workspace: { type: 'string' },
+    test: { type: 'string' },
+    themes: { type: 'string' },
+  },
+  USAGE,
+);
 const str = (key: string): string => stringArg(args, key);
 const deviceId = str('device-id');
 const outArg = str('out');
@@ -66,9 +80,7 @@ function fail(message: string): never {
 }
 
 if (!deviceId || !outArg || !scheme) {
-  fail(
-    'Usage: capture.ts --device-id <udid> --out <dir> --scheme <scheme> [--app-dir .] [--project <p> | --workspace <w>] [--test <Target/Class>] [--themes light,dark]',
-  );
+  fail(USAGE);
 }
 let themes: string[];
 try {

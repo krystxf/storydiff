@@ -16,8 +16,8 @@ test('parseThemes: light and dark only, default both', () => {
 });
 
 test('stringArg and shellQuote', () => {
-  assert.equal(stringArg({ a: ' x ', b: true }, 'a'), 'x');
-  assert.equal(stringArg({ a: ' x ', b: true }, 'b'), '');
+  assert.equal(stringArg({ a: ' x ', b: '' }, 'a'), 'x');
+  assert.equal(stringArg({ a: ' x ', b: '' }, 'b'), '');
   assert.equal(stringArg({}, 'c'), '');
   assert.equal(shellQuote('platform=iOS'), 'platform=iOS');
   assert.equal(shellQuote("it's here"), `'it'\\''s here'`);

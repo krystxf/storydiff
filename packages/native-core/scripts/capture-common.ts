@@ -22,9 +22,8 @@ export function parseThemes(arg: string | undefined): string[] {
   return themes;
 }
 
-/** A trimmed string argument from parseArgs(), or '' when missing or given without a value. */
-export const stringArg = (args: Record<string, string | boolean>, key: string): string =>
-  typeof args[key] === 'string' ? args[key].trim() : '';
+/** A trimmed string option from scriptArgs(), or '' when missing. */
+export const stringArg = (args: Record<string, string | undefined>, key: string): string => args[key]?.trim() ?? '';
 
 /** Delete `names` and every *.png in `dir`, so nothing stale from an earlier run is validated or uploaded. */
 export function clearOutputs(dir: string, names: string[]): void {

@@ -137,7 +137,13 @@ export type CaptureSettings = {
   emptySubmodules: string[];
   /** The Expo SDK in the app's node_modules: the base runs in its Expo Go, and with those node_modules without --base-install. */
   expoSdk: number;
-  /** The app's folder in the repository (two apps can share one --out). */
+  /** Android: what else decides the pixels (ReadyEmulator). An iPhone's name and iOS version say it all. */
+  screen: string;
+  /** What is installed in the working tree, without --base-install: worktrees can have other versions. */
+  dependencies: string | null;
+  /** NODE_ENV and the STORYBOOK_* variables, as a hash. */
+  environment: string;
+  /** The app's folder in the repository, whose apps share one cache. */
   folder: string;
 };
 
@@ -152,19 +158,19 @@ function storydiffVersion(): string {
 }
 
 /**
- * The folder name of the cached base screenshots, `<sha>-<themes>-ios-<device>-<os>-<hash8>`: they
+ * The folder name of the cached base screenshots, `<sha>-<themes>-<platform>-<device>-<os>-<hash8>`: they
  * are only good for the same commit, themes, device and OS, and the hash covers what else changes
  * them: the settings and storydiff's version.
  */
 export function nativeCacheName(
   shortSha: string,
   themes: string,
-  device: Pick<Device, 'name' | 'os'> & { settings: CaptureSettings },
+  device: Pick<Device, 'name' | 'os'> & { platform: 'ios' | 'android'; settings: CaptureSettings },
 ): string {
   const slug = (s: string): string => s.replace(/[^a-zA-Z0-9._-]+/g, '-');
   const settings = Object.entries({ ...device.settings, storydiff: storydiffVersion() }).sort(([a], [b]) => a.localeCompare(b));
   const hash = createHash('sha256').update(JSON.stringify(settings)).digest('hex').slice(0, 8);
-  return `${shortSha}-${slug(themes)}-ios-${slug(device.name)}-${slug(device.os)}-${hash}`;
+  return `${shortSha}-${slug(themes)}-${device.platform}-${slug(device.name)}-${slug(device.os)}-${hash}`;
 }
 
 // ---- the simulator itself (macOS only) ----
@@ -175,7 +181,7 @@ const simctl = (...args: string[]): string =>
 /** Why simulators cannot be used on this machine, with what to do about it; null when they can. */
 export function simulatorProblem(platform: NodeJS.Platform = process.platform): string | null {
   if (platform !== 'darwin') {
-    return 'React Native stories are captured on an iOS simulator, which needs macOS with Xcode. Run storydiff on a Mac, or use the React Native GitHub Action: https://krystxf.github.io/storydiff/docs/react-native/';
+    return 'An iPhone simulator needs macOS with Xcode.';
   }
   try {
     simctl('help');
@@ -239,18 +245,16 @@ type DeviceDeps = {
 const LOCK_ATTEMPTS = 3;
 
 /**
- * One storydiff run per simulator: two would fight (each relaunches Expo Go, and the one that
+ * One storydiff run per device: two would fight (each relaunches Expo Go, and the one that
  * booted it shuts it down under the other). Returns what releases the lock.
  */
-function lockDevice(device: Device, { lockDir = os.tmpdir(), pid, isRunning }: DeviceDeps): () => void {
+export function lockDevice(key: string, label: string, { lockDir = os.tmpdir(), pid, isRunning }: Omit<DeviceDeps, 'simctl'>): () => void {
   for (let attempt = 1; ; attempt++) {
-    const lock = takeLock(path.join(lockDir, `storydiff-simulator-${device.udid}`), { pid, isRunning });
+    const lock = takeLock(path.join(lockDir, `storydiff-${key}`), { pid, isRunning });
     if (typeof lock === 'function') return lock;
     if (attempt === LOCK_ATTEMPTS) {
       const since = new Date(lock.started).toLocaleTimeString();
-      throw new Error(
-        `The simulator ${device.name} (${device.os}) is in use by another storydiff run (pid ${lock.pid}, since ${since}); pass --device to use another one.`,
-      );
+      throw new Error(`${label} is in use by another storydiff run (pid ${lock.pid}, since ${since}); pass --device to use another one.`);
     }
     // Both may have stepped back: try again, not at the same moment.
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20 + Math.random() * 80);
@@ -270,7 +274,7 @@ export function devicePreparer(deps: DeviceDeps = {}) {
   const run = deps.simctl ?? simctl;
   /** Lock the simulator, boot it if it is not running and pin its status bar (9:41, full battery and signal). */
   return function prepare(device: Device, sims: Pick<SimulatorsModule, 'STATUS_BAR_OVERRIDE'>, log: (message: string) => void): Prepared {
-    const unlock = lockDevice(device, deps);
+    const unlock = lockDevice(`simulator-${device.udid}`, `The simulator ${device.name} (${device.os})`, deps);
     /** This run booted it, so it shuts it down: never one that was running already. */
     let wasBootedHere = false;
     try {

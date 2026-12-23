@@ -57,10 +57,11 @@ function fits<P, T>(pattern: (P | typeof MANY)[], items: ArrayLike<T>, isFit: (p
   let from = 0;
   for (let i = 0; i < items.length;) {
     const part = pattern[at];
+    const item = items[i];
     if (part === MANY) {
       many = at++;
       from = i;
-    } else if (at < pattern.length && isFit(part, items[i])) {
+    } else if (part !== undefined && item !== undefined && isFit(part, item)) {
       at++;
       i++;
     } else if (many >= 0) {

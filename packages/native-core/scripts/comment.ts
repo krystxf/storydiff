@@ -168,8 +168,12 @@ export const hasLook = (i: CheckedItem): i is CheckedItem & { look: string } => 
 // nothing from the report can start a line of the comment.
 const LOOKS_LINE = /^<!-- storydiff-looks 1 ([-0-9a-z: ]*) -->$/gm;
 const LOOKS_ENTRY = /^([0-9a-f]{12}):([0-9a-f]{16}):([0-9a-z]{1,9}|-)$/;
-/** Characters of record per line, so that a line fits in a comment with room to spare. */
-const LOOKS_CHUNK = 16000;
+/**
+ * Characters of record per line: about as many as fit in a comment. The looks of up to 1,600 stories
+ * are then in one comment, written in one go. With more, a write that fails between two such
+ * comments can lose some looks: their stories need approval again.
+ */
+const LOOKS_CHUNK = 60000;
 
 /**
  * The record that the report's own comments (reportComments()) carry. Two first runs that overlap
@@ -204,6 +208,15 @@ export const startsLooks = (body: string): boolean =>
   [...body.matchAll(LOOKS_LINE)].some(([, entries]) => entries.split(' ').some((entry) => entry.endsWith(':-')));
 
 /**
+ * A part with the record as it is written before the other parts: each look without a time yet is
+ * one that no story has, of the same length. A write that fails after it then keeps the times on
+ * record, and gives no new look a time while its story may not be shown yet. The time of such a
+ * look is 0, not `-`, so that a second try finds the part up to date and does not post it again.
+ */
+export const withoutNewLooks = (body: string): string =>
+  body.replace(LOOKS_LINE, (line) => line.replace(/:[0-9a-f]{16}:-(?= )/g, `:${'0'.repeat(16)}:0`));
+
+/**
  * The record for this report: each changed story with its look, which keeps the time it was
  * first shown when it is the look on record, and has none yet when it is new.
  */
@@ -235,9 +248,8 @@ export function looksBlocks(looks: Looks, chunk = LOOKS_CHUNK): string[] {
 }
 
 /** The approval lines that name a story: its component, or the story itself. */
-function naming(approvals: Approval[], i: CheckedItem): Approval[] {
-  const targets = [norm(i.title), norm(`${i.title} › ${i.name}`)];
-  return approvals.filter((a) => targets.includes(a.target));
+function naming(byTarget: Map<string, Approval[]>, i: CheckedItem): Approval[] {
+  return [norm(i.title), norm(`${i.title} › ${i.name}`)].flatMap((target) => byTarget.get(target) ?? []);
 }
 
 /**
@@ -245,12 +257,18 @@ function naming(approvals: Approval[], i: CheckedItem): Approval[] {
  * first showed its current look. The approvals must already be checked (canApprove).
  */
 export function approvalCheck(approvals: Approval[], looks: Looks): Pick<RenderOptions, 'isApproved' | 'wasApproved'> {
+  const byTarget = new Map<string, Approval[]>();
+  for (const a of approvals) {
+    const named = byTarget.get(a.target) ?? [];
+    byTarget.set(a.target, named);
+    named.push(a);
+  }
   return {
     isApproved: (i) => {
       const since = looks.get(storyHash(i.key))?.since;
-      return since !== undefined && naming(approvals, i).some((a) => a.at > since);
+      return since !== undefined && naming(byTarget, i).some((a) => a.at > since);
     },
-    wasApproved: (i) => naming(approvals, i).length > 0,
+    wasApproved: (i) => naming(byTarget, i).length > 0,
   };
 }
 
@@ -307,16 +325,19 @@ function approvalList(components: string[]): string {
 // of the pull request's own code: every string from it is escaped, kept on one line (so nothing
 // from it starts a line of the comment), and every number is checked.
 
-/** Markdown-safe text: no HTML, no code spans or table cells broken, no line breaks, no @mentions. */
+/** Markdown-safe text: no HTML, no links or images, no code spans or table cells broken, no line breaks, no @mentions. */
 const plain = (text: unknown): string =>
   String(text)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/[`|]/g, "'")
+    // A word joiner: @org/team, a@b.c, a/b#1 and a/b/issues/1 are shown, but no one is notified and GitHub links nothing.
+    .replace(/@|(?<=#|GH-|\/(?:issues|pull|discussions)\/)(?=\d)/gi, '$&\u2060')
+    // The characters that make a link, only shown: [x](y), https://x, www.x. And \, which would break the escape after it.
+    .replace(/[[\]\\]|:(?=\/\/)|(?<=www)\./gi, (c) => `&#${c.charCodeAt(0)};`)
     .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/@(?=\w)/g, '@\u2060'); // a word joiner: @org/team is shown, but no one is notified
+    .trim();
 /** Text for a code span, where GitHub shows entities as they are written. */
 const code = (text: unknown): string => `\`${String(text).replace(/`/g, "'").replace(/\s+/g, ' ').trim()}\``;
 /** A code span that shows `text` exactly as written (on one line), backticks included, to copy. */
@@ -505,6 +526,11 @@ export function renderComment(report: CheckedReport, flavor: Flavor, opts: Rende
 }
 
 const NODES_SHOWN = 5;
+/**
+ * Where the rules of packages/cli/src/native-a11y have their help: a report can name any address, and only these are linked.
+ * No `..` and no `%2e`, which would lead out of the folder.
+ */
+const HELP_URL = /^https:\/\/(?:www\.w3\.org\/WAI|developer\.apple\.com\/design)\/(?:[\w/#-]|\.\w)+$/;
 
 type Node = Pick<A11yRule['nodes'][number], 'target' | 'failureSummary'>;
 type Rule = Pick<A11yRule, 'id' | 'impact' | 'help' | 'helpUrl' | 'allTargets'> & { nodes: Node[] };
@@ -544,7 +570,7 @@ function a11yBlocks(items: CheckedItem[], titleOf: (i: CheckedItem) => string): 
       });
       const rest = elementTargets(r).length - nodes.length;
       const more = rest > 0 ? `  - and ${rest} more\n` : '';
-      const help = /^https?:\/\//i.test(String(r.helpUrl)) ? `[${plain(r.help)}](${url(r.helpUrl)})` : plain(r.help);
+      const help = HELP_URL.test(r.helpUrl) ? `[${plain(r.help)}](${url(r.helpUrl)})` : plain(r.help);
       return `- ${isNew ? '**New** · ' : ''}${plain(r.impact ?? 'unknown')} · ${help} (${code(r.id)})\n${nodes.join('')}${more}`;
     });
     const summary = `${count} issue${count === 1 ? '' : 's'}${a11y.newNodes ? `, ${num(a11y.newNodes)} new` : ''}`;

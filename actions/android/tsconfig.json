@@ -3,8 +3,5 @@
   // TypeScript and @types of packages/native-core: run `pnpm install`, then
   // `../../packages/native-core/node_modules/.bin/tsc -p .` here.
   "extends": "../../packages/native-core/tsconfig.json",
-  "compilerOptions": {
-    "typeRoots": ["../../packages/native-core/node_modules/@types"]
-  },
   "include": ["scripts/**/*.ts"]
 }

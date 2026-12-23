@@ -66,8 +66,8 @@ jobs:
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' # tsc doesn't need browsers
         # The native actions have no dependencies of their own: only native-core's. The web check
-        # types the viewer too (pnpm run typecheck).
-        run: pnpm install --frozen-lockfile --filter ${{ matrix.action == 'web' && '"storydiff-cli..." --filter "@storydiff/viewer..."' || '@storydiff/native-core' }}
+        # types packages/ui too (pnpm run typecheck), a devDependency of the CLI package.
+        run: pnpm install --frozen-lockfile --filter ${{ matrix.action == 'web' && 'storydiff-cli...' || '@storydiff/native-core' }}
       - name: tsc
         if: env.RUN == 'true'
         run: |
