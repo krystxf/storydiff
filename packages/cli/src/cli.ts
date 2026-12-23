@@ -24,23 +24,12 @@ import { setAsideEarlierBuild } from './earlier-build.ts';
 import { messageOf } from './errors.ts';
 import { MAX_WAIT_MINUTES, lockFolder } from './folder-lock.ts';
 import { git, mainCheckout } from './git.ts';
-import {
-  a11yIssues,
-  listStories,
-  minDiffPixelsOf,
-  readJson,
-  safe,
-  themesProblem,
-  thresholdOf,
-  type ManifestEntry,
-  type Report,
-} from './lib.ts';
+import { a11yIssues, listStories, readJson, safe, type ManifestEntry, type Report } from './lib.ts';
 import { because, fail, step, warn } from './messages.ts';
 import type { ReadyDevice } from './native/device.ts';
-import { choosePlatform } from './native/platform.ts';
-import { captureNative, completeCapture, nativeA11yNote, nativeCaptureFailure, nativeOptions } from './native/run.ts';
+import { captureNative, completeCapture, nativeA11yNote, nativeCaptureFailure } from './native/run.ts';
 import { nativeCacheName } from './native/simulator.ts';
-import { parseOptions, type Options } from './options.ts';
+import { parseOptions } from './options.ts';
 import { openInBrowser, runChild, runGit } from './processes.ts';
 import { approvalsPath, readApprovals, resetRejections } from './review/approvals.ts';
 import {
@@ -58,6 +47,7 @@ import {
 import { checkPort, startReview, type ReviewServer } from './review/server.ts';
 import { focusTerminal } from './review/terminal.ts';
 import { attempt, Failure, runMain, wordsOf } from './runtime.ts';
+import { readOption, readSettings, type Settings } from './settings.ts';
 import { checkOutSubmodules, emptySubmodules, isEmptySubmodule, missingSubmoduleWarning } from './submodules.ts';
 import {
   WORK_FOLDER,
@@ -140,68 +130,6 @@ emulator (the Android SDK):
   --ws-port <n>           Port of the Storybook channel server. Default: a free one.
 `;
 
-const badOption = (message: string): Failure => fail(`storydiff: ${message} See storydiff --help.`);
-const readOption = <A>(read: () => A): Effect.Effect<A, Failure> => Effect.mapError(attempt(read), (e) => badOption(e.message));
-
-/**
- * Both sides come from one machine and one browser, so unchanged stories match exactly, and a low
- * tolerance is safe. At pixelmatch's own 0.1 (still the web action's default) a box that goes from
- * white to #e5e5e5, or an outline button that loses its round corners, is unchanged.
- */
-const DEFAULT_THRESHOLD = 0.03;
-
-/** What the options and the environment ask for. Fails on one that cannot be used. */
-const readSettings = Effect.fnUntraced(function* ({ args, ref }: Options) {
-  const opt = (name: string, fallback: string): string => (typeof args[name] === 'string' ? args[name] : fallback);
-  /** A number option from its flag, else its environment variable, else the default. */
-  const numberOption = (flag: string, envName: string, parse: typeof minDiffPixelsOf, fallback: number) => {
-    const given = args[flag];
-    const isFromFlag = typeof given === 'string';
-    return Effect.mapError(
-      attempt(() => String(parse(isFromFlag ? given : process.env[envName], isFromFlag ? `--${flag}` : envName, fallback))),
-      (e) => badOption(`${e.message}.`),
-    );
-  };
-
-  const native = yield* readOption(() => nativeOptions(args));
-  const { platform, reactNative, note } = yield* choosePlatform(
-    typeof args.platform === 'string' ? args.platform : args.platform === undefined ? undefined : '',
-    process.cwd(),
-    native.configPath,
-  ).pipe(Effect.mapError((e) => badOption(e.message)));
-  if (platform === 'web') {
-    const used = ['device', 'os', 'config-path', 'start-command', 'ws-port'].filter((name) => args[name] !== undefined);
-    if (used.length)
-      return yield* fail(
-        `storydiff: --${used.join(', --')} only appl${used.length === 1 ? 'ies' : 'y'} to React Native stories` +
-          `${reactNative ? ': add --platform react-native' : ', and no React Native Storybook was found here (.rnstorybook or @storybook/react-native)'}.`,
-      );
-  }
-  const themes = opt('themes', 'light,dark');
-  const problem = themesProblem(themes);
-  if (problem) return yield* badOption(`--themes: ${problem}.`);
-  return {
-    args,
-    ref,
-    native,
-    platform,
-    note,
-    themes,
-    buildCommand: opt('build-command', 'npx storybook build'),
-    staticDir: opt('static-dir', 'storybook-static'),
-    baseInstall: opt('base-install', ''),
-    cacheLimit: Number(opt('cache-limit', '1000')) * 1e6,
-    work: path.resolve(opt('out', WORK_FOLDER)),
-    env: {
-      ...process.env,
-      NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --disable-warning=ExperimentalWarning`.trim(),
-      MIN_DIFF_PIXELS: yield* numberOption('min-diff-pixels', 'MIN_DIFF_PIXELS', minDiffPixelsOf, 20),
-      PIXELMATCH_THRESHOLD: yield* numberOption('threshold', 'PIXELMATCH_THRESHOLD', thresholdOf, DEFAULT_THRESHOLD),
-      STORYDIFF_IGNORE_STORY_NAMES: opt('ignore-story-names', process.env.STORYDIFF_IGNORE_STORY_NAMES ?? 'All Variants'),
-    },
-  };
-});
-
 type ReviewOutcome = {
   // `errors`: nothing is rejected or left open, but a story could not be captured, so the review did not pass.
   result: 'approved' | 'rejected' | 'incomplete' | 'errors' | 'not-run';
@@ -230,13 +158,11 @@ const megabytes = (bytes: number): string => `${(bytes / 1e6).toFixed(1)} MB`;
 let isReviewing = false;
 
 /** Compare the working tree with the base, and review the changes. */
-const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType<typeof readSettings>>) {
-  const { args, native, platform, themes, buildCommand, staticDir, work, env } = settings;
+const compare = Effect.fnUntraced(function* (settings: Settings) {
+  const { args, native, platform, themes, buildCommand, staticDir, work, env, stdout } = settings;
   const disk = yield* FileSystem;
   /** What makes this run's result less sure than it looks: printed as it comes up, and in the JSON. */
   const warnings: string[] = [];
-  /** With --json stdout holds only the result. */
-  const stdout = args.json ? 2 : 'inherit';
   const run = (command: string, commandArgs: string[], options: Parameters<typeof runChild>[2] = {}) =>
     runChild(command, commandArgs, { env, stdout, stderr: 'inherit', ...options });
   /** Run one of the storydiff scripts; false if it failed. */
