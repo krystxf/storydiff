@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { describe, it } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 import { PNG } from 'pngjs';
 
@@ -608,6 +609,13 @@ const signalWhen = (isTime: () => boolean, signal: NodeJS.Signals) => (child: Ch
   child.once('exit', () => clearInterval(poll));
 };
 
+/** Whether a process ends: one that was stopped is still there for a moment, until the system has collected it. */
+async function ends(pid: number): Promise<boolean> {
+  const giveUpAt = Date.now() + 5000;
+  while (isRunning(pid) && Date.now() < giveUpAt) await sleep(20);
+  return !isRunning(pid);
+}
+
 describe('storydiff on a fake Android emulator', { concurrency: true, skip: process.platform === 'win32' }, () => {
   it('boots the virtual device without a window, captures both sides, and stops it', async () => {
     const dev = await androidProject();
@@ -650,7 +658,7 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
     const r = await storydiff(booting, ['--device', AVD], {}, signalWhen(isBooting, 'SIGINT'));
     assert.equal(r.status, 130, log(r));
     assert.deepEqual([booting.serials(), booting.locks()], [[], []]);
-    assert.equal(isRunning(Number(booting.read('emulator-pid'))), false);
+    assert.ok(await ends(Number(booting.read('emulator-pid'))));
 
     const capturing = await androidProject();
     const isCapturing = (): boolean => capturing.read('selections') !== '';
@@ -664,7 +672,7 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
     const isPinning = (): boolean => dev.read('pinning-pid') !== '';
     const r = await storydiff(dev, ['--device', AVD], {}, signalWhen(isPinning, 'SIGTERM'));
     assert.equal(r.status, 143, log(r));
-    assert.equal(isRunning(Number(dev.read('pinning-pid'))), false, 'or it turns demo mode on again');
+    assert.ok(await ends(Number(dev.read('pinning-pid'))), 'or it turns demo mode on again');
     assertPutBack(dev, [SERIAL]);
   });
 
