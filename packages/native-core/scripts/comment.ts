@@ -314,11 +314,12 @@ const plain = (text: unknown): string =>
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/[`|]/g, "'")
-    // The characters that make a link, written so that they are only shown: [x](y), https://x, www.x
-    .replace(/[[\]]|:(?=\/\/)|(?<=www)\./gi, (c) => `&#${c.charCodeAt(0)};`)
+    // A word joiner: @org/team, a@b.c, a/b#1 and a/b/issues/1 are shown, but no one is notified and GitHub links nothing.
+    .replace(/@|(?<=#|GH-|\/(?:issues|pull|discussions)\/)(?=\d)/gi, '$&\u2060')
+    // The characters that make a link, only shown: [x](y), https://x, www.x. And \, which would break the escape after it.
+    .replace(/[[\]\\]|:(?=\/\/)|(?<=www)\./gi, (c) => `&#${c.charCodeAt(0)};`)
     .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/@(?=\w)/g, '@\u2060'); // a word joiner: @org/team is shown, but no one is notified
+    .trim();
 /** Text for a code span, where GitHub shows entities as they are written. */
 const code = (text: unknown): string => `\`${String(text).replace(/`/g, "'").replace(/\s+/g, ' ').trim()}\``;
 /** A code span that shows `text` exactly as written (on one line), backticks included, to copy. */
@@ -507,8 +508,11 @@ export function renderComment(report: CheckedReport, flavor: Flavor, opts: Rende
 }
 
 const NODES_SHOWN = 5;
-/** Where the rules of packages/cli/src/native-a11y have their help: a report can name any address, and only these are linked. */
-const HELP_URL = /^https:\/\/(?:www\.w3\.org\/WAI|developer\.apple\.com\/design)\//;
+/**
+ * Where the rules of packages/cli/src/native-a11y have their help: a report can name any address, and only these are linked.
+ * No `..` and no `%2e`, which would lead out of the folder.
+ */
+const HELP_URL = /^https:\/\/(?:www\.w3\.org\/WAI|developer\.apple\.com\/design)\/(?:[\w/#-]|\.\w)+$/;
 
 type Node = Pick<A11yRule['nodes'][number], 'target' | 'failureSummary'>;
 type Rule = Pick<A11yRule, 'id' | 'impact' | 'help' | 'helpUrl' | 'allTargets'> & { nodes: Node[] };

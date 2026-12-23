@@ -324,11 +324,12 @@ const plain = (text: unknown): string =>
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/[`|]/g, "'")
-    // The characters that make a link, written so that they are only shown: [x](y), https://x, www.x
-    .replace(/[[\]]|:(?=\/\/)|(?<=www)\./gi, (c) => `&#${c.charCodeAt(0)};`)
+    // A word joiner: @org/team, a@b.c, a/b#1 and a/b/issues/1 are shown, but no one is notified and GitHub links nothing.
+    .replace(/@|(?<=#|GH-|\/(?:issues|pull|discussions)\/)(?=\d)/gi, '$&\u2060')
+    // The characters that make a link, only shown: [x](y), https://x, www.x. And \, which would break the escape after it.
+    .replace(/[[\]\\]|:(?=\/\/)|(?<=www)\./gi, (c) => `&#${c.charCodeAt(0)};`)
     .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/@(?=\w)/g, '@\u2060'); // a word joiner: @org/team is shown, but no one is notified
+    .trim();
 /** A code span that shows `text` exactly as written (on one line), backticks included, to copy. */
 const literal = (text: string): string => {
   const line = text.replace(/\s+/g, ' ').trim();

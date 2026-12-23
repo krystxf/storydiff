@@ -140,6 +140,7 @@ test('approvalTargets: a note after two spaces or a tab is not part of the name'
     'approve changes Pages/Issue #13  # and a note',
     'approve changes UI/Tag #1 # one space: part of the name',
     'approve changes   # nothing but a note',
+    'approve changes UI/Last  # a note\r', // half of a Windows line end
   ].join('\n');
   assert.deepEqual(approvalTargets(body), [
     'ui/button',
@@ -147,6 +148,7 @@ test('approvalTargets: a note after two spaces or a tab is not part of the name'
     'pages/issue #12',
     'pages/issue #13',
     'ui/tag #1 # one space: part of the name',
+    'ui/last',
   ]);
 });
 
@@ -442,15 +444,28 @@ test('renderComment: React Native accessibility issues are listed, and never blo
 test("renderComment: links only the help of storydiff's own accessibility rules", () => {
   // A fork's pull request brings its own report, and the comment is the action's.
   const bodyFor = (helpUrl: string) => {
-    const nodes = [{ target: ['t'], html: '', failureSummary: 'see [s](https://evil.example) www.evil.example' }];
+    const nodes = [
+      {
+        target: ['t'],
+        html: '',
+        failureSummary: 'see [s](https://evil.example) www.evil.example \\[a\\] x@-evil.example e/x#1 e/x/pull/1',
+      },
+    ];
     const a11y = { violations: [{ id: 'r', impact: 'minor', help: 'h', helpUrl, nodes }], incomplete: [], newViolations: [], newNodes: 0 };
     return render(reportOf([item({ status: 'unchanged', images: undefined, a11y })]), [], FLAVORS['react-native']).bodies[0];
   };
   for (const { helpUrl } of Object.values(RULES)) assert.ok(bodyFor(helpUrl).includes(`[h](${helpUrl})`), helpUrl);
-  for (const other of ['https://evil.example/', 'https://www.w3.org.evil.example/WAI/', 'https://www.w3.org@evil.example/WAI/']) {
+  for (const other of [
+    'https://evil.example/',
+    'https://www.w3.org.evil.example/WAI/',
+    'https://www.w3.org@evil.example/WAI/',
+    'https://www.w3.org/WAI/../2005/',
+    'https://www.w3.org/WAI/%2E%2e/2005/',
+    'https://www.w3.org/WAI/x/.%2e/../2005/',
+  ]) {
     assert.match(
       bodyFor(other),
-      /- minor · h \(`r`\)\n {2}- `t`: see &#91;s&#93;\(https&#58;\/\/evil\.example\) www&#46;evil\.example\n/,
+      /- minor · h \(`r`\)\n {2}- `t`: see &#91;s&#93;\(https&#58;\/\/evil\.example\) www&#46;evil\.example &#92;&#91;a&#92;&#93; x@\u2060-evil\.example e\/x#\u20601 e\/x\/pull\/\u20601\n/,
       other,
     );
   }

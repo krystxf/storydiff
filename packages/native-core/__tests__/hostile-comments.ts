@@ -3,7 +3,8 @@
 
 import vm from 'node:vm';
 
-const SIZE = 200_000; // GitHub's own limit is 65,536 characters
+// GitHub's own limit is 65,536 characters. At 200,000 the slow search for <!-- took only three seconds.
+const SIZE = 500_000;
 const fill = (unit: string): string => unit.repeat(SIZE / unit.length);
 
 export const HOSTILE_COMMENTS: Record<string, string> = {
