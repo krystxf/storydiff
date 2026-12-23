@@ -69,45 +69,52 @@ const project = (name: string, files: Record<string, string>): string => {
 const pkg = (deps: Record<string, string>): string => JSON.stringify({ dependencies: deps });
 
 describe('the platform of a project', () => {
-  it('is React Native with a .rnstorybook folder or the @storybook/react-native package', () => {
+  it('is React Native with a .rnstorybook folder or the @storybook/react-native package', async () => {
     assert.equal(
-      detectPlatform(project('rn-folder', { '.rnstorybook/main.ts': '', 'package.json': pkg({ expo: '58' }) })).platform,
+      (await runEffect(detectPlatform(project('rn-folder', { '.rnstorybook/main.ts': '', 'package.json': pkg({ expo: '58' }) })))).platform,
       'react-native',
     );
-    const byPackage = detectPlatform(project('rn-package', { 'package.json': pkg({ '@storybook/react-native': '11', storybook: '11' }) }));
+    const byPackage = await runEffect(
+      detectPlatform(project('rn-package', { 'package.json': pkg({ '@storybook/react-native': '11', storybook: '11' }) })),
+    );
     assert.deepEqual([byPackage.platform, byPackage.note], ['react-native', undefined]);
-    assert.equal(detectPlatform(project('rn-config', { 'sb/main.ts': '', 'package.json': pkg({}) }), 'sb').platform, 'react-native');
+    assert.equal(
+      (await runEffect(detectPlatform(project('rn-config', { 'sb/main.ts': '', 'package.json': pkg({}) }), 'sb'))).platform,
+      'react-native',
+    );
   });
 
-  it('is web otherwise, also when nothing says so', () => {
+  it('is web otherwise, also when nothing says so', async () => {
     assert.equal(
-      detectPlatform(project('web', { '.storybook/main.ts': '', 'package.json': pkg({ '@storybook/react-vite': '10' }) })).platform,
+      (
+        await runEffect(
+          detectPlatform(project('web', { '.storybook/main.ts': '', 'package.json': pkg({ '@storybook/react-vite': '10' }) })),
+        )
+      ).platform,
       'web',
     );
-    assert.equal(detectPlatform(project('none', { 'README.md': '' })).platform, 'web');
+    assert.equal((await runEffect(detectPlatform(project('none', { 'README.md': '' })))).platform, 'web');
   });
 
-  it('is web in a project with both, and says how to get the other', () => {
+  it('is web in a project with both, and says how to get the other', async () => {
     const both = project('both', {
       '.storybook/main.ts': '',
       '.rnstorybook/main.ts': '',
       'package.json': pkg({ '@storybook/react-native': '11' }),
     });
-    const d = detectPlatform(both);
+    const d = await runEffect(detectPlatform(both));
     assert.equal(d.platform, 'web');
     assert.match(d.note!, /comparing the web one\. Pass --platform react-native/);
-    assert.deepEqual(
-      [choosePlatform('react-native', both).platform, choosePlatform('react-native', both).note],
-      ['react-native', undefined],
-    );
-    assert.equal(choosePlatform('web', both).note, undefined);
+    const native = await runEffect(choosePlatform('react-native', both));
+    assert.deepEqual([native.platform, native.note], ['react-native', undefined]);
+    assert.equal((await runEffect(choosePlatform('web', both))).note, undefined);
   });
 
-  it('takes --platform over what it finds and refuses an unknown one', () => {
+  it('takes --platform over what it finds and refuses an unknown one', async () => {
     const web = project('web-forced', { '.storybook/main.ts': '' });
-    assert.equal(choosePlatform('react-native', web).platform, 'react-native');
-    assert.equal(choosePlatform('rn', web).platform, 'react-native');
-    assert.throws(() => choosePlatform('android', web), /--platform must be web or react-native, not "android"/);
+    assert.equal((await runEffect(choosePlatform('react-native', web))).platform, 'react-native');
+    assert.equal((await runEffect(choosePlatform('rn', web))).platform, 'react-native');
+    await assert.rejects(runEffect(choosePlatform('android', web)), /--platform must be web or react-native, not "android"/);
   });
 });
 
@@ -321,18 +328,18 @@ describe('the React Native options', () => {
 });
 
 describe('a React Native capture that failed', () => {
-  it("points at Metro's output", () => {
+  it("points at Metro's output", async () => {
     const out = project('capture-failed', { 'metro.log': '' });
     assert.equal(
-      nativeCaptureFailure(out, 'your working tree'),
+      await runEffect(nativeCaptureFailure(out, 'your working tree')),
       `Capturing your working tree on the device failed (see above). Metro's output is in ${path.join(out, 'metro.log')}`,
     );
   });
 
-  it('says when the app did not render the stories, and that this is no visual change', () => {
+  it('says when the app did not render the stories, and that this is no visual change', async () => {
     const out = project('capture-stuck', { 'metro.log': '', 'stuck-screen.png': '' });
     assert.equal(
-      nativeCaptureFailure(out, '001d632'),
+      await runEffect(nativeCaptureFailure(out, '001d632')),
       'The app did not render the stories of 001d632: the device showed the same screen from story to story (see above; ' +
         `the screen is saved as ${path.join(out, 'stuck-screen.png')}). This is not a visual change, so there is no report. ` +
         `Run storydiff again; if it happens again, look for the app's error in ${path.join(out, 'metro.log')}`,

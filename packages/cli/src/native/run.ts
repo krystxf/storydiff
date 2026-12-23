@@ -3,14 +3,14 @@
 // one pass of the action's capture script (Metro, the Storybook channel server, the screenshots)
 // per side.
 
-import { spawn, type ChildProcess, type StdioOptions } from 'node:child_process';
-import fs from 'node:fs';
 import path from 'node:path';
 
 import * as Effect from 'effect/Effect';
+import { FileSystem } from 'effect/FileSystem';
+import * as ChildProcess from 'effect/process/ChildProcess';
 
 import { freePort } from '../free-port.ts';
-import { nodeServices } from '../runtime.ts';
+import { attempt } from '../runtime.ts';
 import { resetFolder } from '../work-folder.ts';
 import { findSdk } from './emulator.ts';
 import { sharedFile } from './shared.ts';
@@ -23,30 +23,30 @@ const APP_URL = {
   android: 'exp://127.0.0.1:{port}?__expo_disable_fab=1&__expo_disable_auto_launch=1&__expo_disable_onboarding=1',
 };
 /** Why the stories of a React Native run have no accessibility results, from the head capture's a11y.json. */
-export function nativeA11yNote(out: string, isTurnedOff: boolean): string | undefined {
+export const nativeA11yNote = Effect.fnUntraced(function* (out: string, isTurnedOff: boolean) {
   if (isTurnedOff) return 'Accessibility checks were turned off (--no-a11y).';
-  try {
-    const status = JSON.parse(fs.readFileSync(path.join(out, 'a11y.json'), 'utf8')) as { checked?: boolean; reason?: string };
+  const text = yield* Effect.orElseSucceed((yield* FileSystem).readFileString(path.join(out, 'a11y.json')), () => '');
+  return yield* attempt(() => {
+    const status = JSON.parse(text) as { checked?: boolean; reason?: string };
     return status.checked ? undefined : status.reason || 'No story could be checked.';
-  } catch {
-    return 'The capture did not say whether the accessibility checks ran.';
-  }
-}
+  }).pipe(Effect.orElseSucceed(() => 'The capture did not say whether the accessibility checks ran.'));
+});
 
 /** Where the capture script saves the screen when the app did not render the stories (STUCK_SCREEN_FILE in native-core's same-screen.ts). */
 const STUCK_SCREEN_FILE = 'stuck-screen.png';
 
 /** Why a capture into `out` left no manifest.json, in words for the CLI's error. */
-export function nativeCaptureFailure(out: string, what: string): string {
+export const nativeCaptureFailure = Effect.fnUntraced(function* (out: string, what: string) {
   const log = path.join(out, 'metro.log');
   const stuck = path.join(out, STUCK_SCREEN_FILE);
-  if (!fs.existsSync(stuck)) return `Capturing ${what} on the device failed (see above). Metro's output is in ${log}`;
+  if (!(yield* Effect.orElseSucceed((yield* FileSystem).exists(stuck), () => false)))
+    return `Capturing ${what} on the device failed (see above). Metro's output is in ${log}`;
   return (
     `The app did not render the stories of ${what}: the device showed the same screen from story to story (see above; ` +
     `the screen is saved as ${stuck}). This is not a visual change, so there is no report. Run storydiff again; if it ` +
     `happens again, look for the app's error in ${log}`
   );
-}
+});
 
 /** Whether a capture may be kept as the cached base: the capture process succeeded and no story failed. */
 export function completeCapture(capture: { exitedOk: boolean; manifest: readonly { file: string | null }[] }): boolean {
@@ -95,42 +95,40 @@ export type CaptureRun = {
   themes: string;
   options: NativeOptions;
   env: NodeJS.ProcessEnv;
-  stdio: StdioOptions;
+  /** Where the capture prints. Its errors go to stderr. */
+  stdout: 'inherit' | number;
   /** Run the accessibility checks (the app answers when it has storydiff's decorator). */
   a11y: boolean;
-  /** Told about the capture process while it runs, so that a signal can stop it. */
-  onChild?(child: ChildProcess | null): void;
-  /** What the caller undoes when the run ends early; the capture adds its own part while it runs. */
-  cleanups?: (() => void)[];
 };
+
+/** Metro (withStorybook) rewrites this file with the channel port and options of the run: put it back when the scope closes. */
+const keepFile = Effect.fnUntraced(function* (file: string) {
+  const fs = yield* FileSystem;
+  const read = Effect.catchReason(fs.readFile(file), 'PlatformError', 'NotFound', () => Effect.succeed(null));
+  yield* Effect.acquireRelease(read, (before) =>
+    Effect.gen(function* () {
+      if (!before) return yield* fs.remove(file, { force: true });
+      const now = yield* read;
+      if (!now || Buffer.compare(now, before)) yield* fs.writeFile(file, before);
+    }).pipe(Effect.orDie),
+  );
+});
 
 /**
  * Capture every story of the app in `appDir` into `out` (screenshots and manifest.json).
- * Resolves to false when the capture process failed; some stories may still have been captured.
+ * False when the capture process failed; some stories may still have been captured.
  */
-export async function captureNative(run: CaptureRun): Promise<boolean> {
+export const captureNative = Effect.fnUntraced(function* (run: CaptureRun) {
   const { options, device } = run;
-  // Metro (withStorybook) rewrites this file with the channel port and options of the run: put it back.
-  const requires = ['ts', 'js'].map((ext) => path.join(run.appDir, options.configPath, `storybook.requires.${ext}`));
-  const before = requires.map((file) => (fs.existsSync(file) ? fs.readFileSync(file) : null));
-  let isRestored = false;
-  const restore = (): void => {
-    if (isRestored) return;
-    isRestored = true;
-    requires.forEach((file, i) => {
-      const was = before[i];
-      if (was && (!fs.existsSync(file) || !fs.readFileSync(file).equals(was))) fs.writeFileSync(file, was);
-      else if (!was) fs.rmSync(file, { force: true });
-    });
-  };
-  run.cleanups?.push(restore);
-  const wsPort = options.wsPort || (await Effect.runPromise(freePort));
-  const sdk = device.platform === 'android' && (await Effect.runPromise(Effect.provide(findSdk(), nodeServices)));
-  resetFolder(run.out);
-  const child = spawn(
+  for (const ext of ['ts', 'js']) yield* keepFile(path.join(run.appDir, options.configPath, `storybook.requires.${ext}`));
+  const wsPort = options.wsPort || (yield* freePort);
+  const sdk = device.platform === 'android' && (yield* findSdk());
+  yield* attempt(() => resetFolder(run.out));
+  const script = yield* attempt(() => sharedFile('actions/react-native/scripts/capture'));
+  const child = yield* ChildProcess.make(
     process.execPath,
     [
-      sharedFile('actions/react-native/scripts/capture'),
+      script,
       '--platform',
       device.platform,
       '--device-id',
@@ -146,10 +144,13 @@ export async function captureNative(run: CaptureRun): Promise<boolean> {
     ],
     {
       cwd: run.appDir,
-      stdio: run.stdio,
+      stdin: 'ignore',
+      stdout: run.stdout,
+      stderr: 'inherit',
       // A process group of its own: the terminal's Ctrl+C reaches only storydiff, which stops the
-      // capture (onChild), once, and the capture then stops Metro and the app.
+      // capture, once, and the capture then stops Metro and the app.
       detached: true,
+      forceKillAfter: '1 minute',
       env: {
         ...run.env,
         ...(sdk && { ANDROID_HOME: sdk.home }), // where the script finds adb
@@ -161,16 +162,6 @@ export async function captureNative(run: CaptureRun): Promise<boolean> {
       },
     },
   );
-  run.onChild?.(child);
-  try {
-    const code = await new Promise<number | null>((resolve) => {
-      child.once('error', () => resolve(1));
-      child.once('exit', resolve);
-    });
-    return code === 0;
-  } finally {
-    run.onChild?.(null);
-    if (run.cleanups?.includes(restore)) run.cleanups.splice(run.cleanups.indexOf(restore), 1);
-    restore();
-  }
-}
+  const ended = yield* child.exitStatus;
+  return ended._tag === 'Exited' && ended.code === 0;
+}, Effect.scoped);

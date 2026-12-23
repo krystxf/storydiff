@@ -375,7 +375,10 @@ describe('capturing React Native stories', { concurrency: true }, () => {
     assert.ok(r.stderr.includes(`look for the app's error in ${path.join(r.out, 'metro.log')}`));
     assert.doesNotMatch(r.stdout, /captured \d+\/\d+/);
     // What the CLI then says, instead of comparing.
-    assert.match(nativeCaptureFailure(r.out, 'your working tree'), /^The app did not render the stories of your working tree/);
+    assert.match(
+      await runEffect(nativeCaptureFailure(r.out, 'your working tree')),
+      /^The app did not render the stories of your working tree/,
+    );
   });
 
   it('stops once stories keep not rendering and the app cannot be reopened any more', async () => {
@@ -460,27 +463,34 @@ describe('capturing React Native stories', { concurrency: true }, () => {
 
   it('runs in a process group of its own for the CLI, so that a Ctrl+C in the terminal reaches only storydiff', async () => {
     const dev = await fakeDevice({ crash: 'never', stories: STORIES.slice(0, 2) });
-    let group = 0;
-    let pid = 0;
     const logFile = path.join(dev.dir, 'capture.log');
     const output = fs.openSync(logFile, 'w');
-    const hasCaptured = await captureNative({
-      appDir: dev.app,
-      out: dev.out,
-      device: { platform: 'ios', udid: 'FAKE-UDID', scale: 3 },
-      themes: 'light',
-      options: { configPath: '.rnstorybook', startCommand: dev.env.STORYDIFF_START_COMMAND, wsPort: Number(dev.env.STORYDIFF_WS_PORT) },
-      env: { ...process.env, ...dev.env },
-      stdio: ['ignore', output, output],
-      a11y: false,
-      onChild(child) {
-        if (!child) return;
-        pid = child.pid!;
-        group = Number(execFileSync('ps', ['-o', 'pgid=', '-p', String(pid)], { encoding: 'utf8' }));
-      },
-    });
+    const capturing = runEffect(
+      captureNative({
+        appDir: dev.app,
+        out: dev.out,
+        device: { platform: 'ios', udid: 'FAKE-UDID', scale: 3 },
+        themes: 'light',
+        options: { configPath: '.rnstorybook', startCommand: dev.env.STORYDIFF_START_COMMAND, wsPort: Number(dev.env.STORYDIFF_WS_PORT) },
+        env: { ...process.env, ...dev.env },
+        stdout: output,
+        a11y: false,
+      }),
+    );
+    let hasEnded = false;
+    const end = (): void => void (hasEnded = true);
+    void capturing.then(end, end);
+    while (!hasEnded && !fs.existsSync(path.join(dev.state, 'selections'))) await sleep(20);
+    const processes = execFileSync('ps', ['-axo', 'pid=,pgid=,command='], { encoding: 'utf8' }).split('\n');
+    const [pid, group] =
+      processes
+        .find((line) => line.includes(`--out ${dev.out}`))
+        ?.trim()
+        .split(/ +/) ?? [];
+    const hasCaptured = await capturing;
     fs.closeSync(output);
     assert.equal(hasCaptured, true, fs.readFileSync(logFile, 'utf8'));
+    assert.ok(pid);
     assert.equal(group, pid, 'the leader of a group of its own');
   });
 

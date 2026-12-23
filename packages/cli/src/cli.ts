@@ -6,7 +6,6 @@
 //
 // Run it from the directory you build Storybook in. `storydiff --help` lists every option.
 
-import type { ChildProcess } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -178,13 +177,11 @@ const readSettings = Effect.fnUntraced(function* ({ args, ref }: Options) {
   };
 
   const native = yield* readOption(() => nativeOptions(args));
-  const { platform, reactNative, note } = yield* readOption(() =>
-    choosePlatform(
-      typeof args.platform === 'string' ? args.platform : args.platform === undefined ? undefined : '',
-      process.cwd(),
-      native.configPath,
-    ),
-  );
+  const { platform, reactNative, note } = yield* choosePlatform(
+    typeof args.platform === 'string' ? args.platform : args.platform === undefined ? undefined : '',
+    process.cwd(),
+    native.configPath,
+  ).pipe(Effect.mapError((e) => badOption(e.message)));
   if (platform === 'web') {
     const used = ['device', 'os', 'config-path', 'start-command', 'ws-port'].filter((name) => args[name] !== undefined);
     if (used.length)
@@ -651,8 +648,7 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
     /** The stories captured into `out`, and whether every one of them was (only then may a base be cached). */
     const captureSide = Effect.fnUntraced(function* (picked: ReadyDevice, dir: string, out: string, what: string) {
       yield* picked.pin;
-      let capturing: ChildProcess | null = null;
-      const captured = captureNative({
+      const didSucceed = yield* captureNative({
         appDir: dir,
         out,
         device: picked,
@@ -660,19 +656,9 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
         options: native,
         env,
         a11y: !args['no-a11y'],
-        stdio: ['ignore', stdout, 'inherit'],
-        onChild: (child) => {
-          capturing = child;
-        },
+        stdout,
       });
-      const didSucceed = yield* Effect.onInterrupt(
-        attemptPromise(() => captured),
-        () => {
-          capturing?.kill('SIGTERM'); // it stops Metro and Expo Go itself, however long that takes
-          return Effect.ignore(attemptPromise(() => captured));
-        },
-      );
-      if (!fs.existsSync(path.join(out, 'manifest.json'))) return yield* fail(nativeCaptureFailure(out, what));
+      if (!fs.existsSync(path.join(out, 'manifest.json'))) return yield* fail(yield* nativeCaptureFailure(out, what));
       if (!(yield* picked.isPinned))
         return yield* fail(
           `Android restarted the status bar of ${picked.name} during the capture, so its screenshots cannot be compared. Run storydiff again.`,
@@ -729,7 +715,7 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
     }, Effect.scoped);
     yield* captureBoth();
     // Never "no issues" for a run that checked nothing: the report and --json say why instead.
-    a11yNote = nativeA11yNote(headDir, Boolean(args['no-a11y']));
+    a11yNote = yield* nativeA11yNote(headDir, Boolean(args['no-a11y']));
     if (a11yNote && !args['no-a11y']) console.warn(`\n! Accessibility not checked: ${a11yNote}`);
   }
 
