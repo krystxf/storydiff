@@ -10,9 +10,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import * as Effect from 'effect/Effect';
-import * as Exit from 'effect/Exit';
-import { FileSystem } from 'effect/FileSystem';
-import * as Option from 'effect/Option';
 
 import { clearCache, megabytes, sayLeft } from './base-cache.ts';
 import { findBase, missingAtBase } from './base-commit.ts';
@@ -24,22 +21,10 @@ import { because, fail, warn } from './messages.ts';
 import { captureNativeSides } from './native/sides.ts';
 import { parseOptions } from './options.ts';
 import { openInBrowser } from './processes.ts';
-import { approvalsPath, readApprovals, resetRejections } from './review/approvals.ts';
-import {
-  closingLine,
-  decideStories,
-  formatErrors,
-  formatResult,
-  groupStories,
-  plural,
-  summary,
-  type ReviewItem,
-  type ReviewResult,
-} from './review/result.ts';
-import { checkPort, startReview, type ReviewServer } from './review/server.ts';
-import { focusTerminal } from './review/terminal.ts';
+import { approvalsPath } from './review/approvals.ts';
+import { isReviewing, prepareReview, runReview } from './review/run.ts';
 import { makeRunFolders } from './run-folders.ts';
-import { NOTHING, jsonResult, outcome, printTotals, storiesNotCaptured, type ReviewOutcome } from './run-result.ts';
+import { NOTHING, jsonResult, outcome, printTotals, type ReviewOutcome } from './run-result.ts';
 import { attempt, Failure, runMain, wordsOf } from './runtime.ts';
 import { readOption, readSettings, type Settings } from './settings.ts';
 import { captureWebSides } from './web/sides.ts';
@@ -115,13 +100,9 @@ emulator (the Android SDK):
 
 const scripts = import.meta.dirname;
 
-/** Whether a signal ends a review, which then says itself how far it came. */
-let isReviewing = false;
-
 /** Compare the working tree with the base, and review the changes. */
 const compare = Effect.fnUntraced(function* (settings: Settings) {
-  const { args, platform, themes } = settings;
-  const disk = yield* FileSystem;
+  const { args, platform } = settings;
   /** What makes this run's result less sure than it looks: printed as it comes up, and in the JSON. */
   const warnings: string[] = [];
 
@@ -149,14 +130,8 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
   const base = yield* findBase(settings.ref);
   const { baseSha, shortBase } = base;
 
-  // Now, not after the builds and the screenshots, which take minutes.
-  if (args.review && typeof args.port === 'string') yield* checkPort(Number(args.port));
-
   /** Where the approvals are kept, for --review. */
-  const approvalsFile = args.review ? yield* approvalsPath(repoRoot).pipe(because('Cannot keep approvals')) : '';
-  /** The saved approvals, for --review. A file that cannot be read stops the review. */
-  const savedApprovals = readApprovals(approvalsFile).pipe(because('Cannot keep approvals'));
-  if (args.review) yield* savedApprovals; // now too, not only after the builds
+  const approvalsFile = args.review ? yield* prepareReview(args.port, repoRoot) : '';
 
   const missing = yield* missingAtBase(base, prefix, platform);
   if (missing && platform === 'web') warn(warnings, `${missing}, so there is nothing to compare with: every story shows as added.`);
@@ -175,9 +150,8 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
   else captured = yield* captureNativeSides(settings, sides, warnings);
 
   const made = yield* makeReport(settings, sides, captured);
-  const { outDir, reportJson, reportHtml, report: reportData, isWritten: isReportWritten, token: reviewToken, live } = made;
+  const { reportJson, reportHtml, report: reportData, isWritten: isReportWritten } = made;
   const { totals, errors = [] } = reportData;
-  const notCaptured = storiesNotCaptured(reportData);
   /** The exit code, and with --json the result as the last line of stdout. */
   function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING, reportData)): void {
     process.exitCode = code;
@@ -200,113 +174,7 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
     return finish(args['fail-on-changes'] && isDifferent ? 1 : 0);
   }
 
-  // ---- review ----
-  // The page with the run's token is served from memory only. The report left on disk is a plain one:
-  // whoever can read the file later (a backup, a tool that uploads .storydiff/) finds no token in it. Nor
-  // does it look for live stories: their servers stop with the review, and another program can take the ports.
-  const reviewPage = yield* disk.readFileString(reportHtml);
-  const plain = reviewPage
-    .replace(`,"review":${JSON.stringify({ api: '/api', token: reviewToken })}`, '')
-    .replace(`,"live":${JSON.stringify(live)}`, '');
-  yield* disk.writeFileString(reportHtml, plain.replaceAll(reviewToken, ''));
-  console.log(`The report is in ${reportHtml}`);
-  const { items } = yield* readJson<{ items: ReviewItem[] }>(path.join(outDir, 'review.json'));
-  // The reviewer decides stories (each in all its themes); approvals are kept per capture, by its pixels.
-  const stories = groupStories(items).length;
-  const storiesText = plural(stories, 'story', 'stories');
-  const hasManyThemes = themes.split(',').filter((t) => t.trim()).length > 1;
-  /** Ends a review that has nothing left to decide: it passes, unless a story could not be captured. */
-  const printEnd = (said: string, result: ReviewResult): number => {
-    const details = formatResult(result, hasManyThemes);
-    if (!errors.length) {
-      console.log(`${said}${details ? `\n\n${details}` : ''}`);
-      return 0;
-    }
-    const failed = `${plural(notCaptured.length, 'story', 'stories')} could not be captured`;
-    const which = `the ${notCaptured.length === 1 ? 'story' : 'stories'} that could not be captured`;
-    const fix = errors.every((e) => e.side === 'base')
-      ? `Only the base fails to show ${which}, so there is nothing to fix here: the review can pass once the base has the fix.`
-      : `Fix ${which} and run again. Approved stories stay approved.`;
-    const text = [`${said.charAt(0).toLowerCase()}${said.slice(1)}, but ${failed}`, details, formatErrors(errors, hasManyThemes), fix];
-    console.error(`\nstorydiff: ${text.filter(Boolean).join('\n\n')}`);
-    return 1;
-  };
-  const passed = errors.length ? 'errors' : 'approved';
-  if (!items.length)
-    return finish(printEnd(errors.length ? 'No story changed' : 'Nothing to review', NOTHING), outcome(passed, NOTHING, reportData));
-  console.log(`Approvals are saved in ${approvalsFile}`);
-  const savedNow = Effect.map(savedApprovals, (saved): ReviewResult => {
-    const approved = items.filter((i) => i.look in saved);
-    return {
-      approved,
-      rejected: [],
-      undecided: items.filter((i) => !(i.look in saved)),
-      stories: decideStories(
-        items,
-        (i) => i.look in saved,
-        () => undefined,
-      ),
-    };
-  });
-  const before = yield* savedNow;
-  if (before.undecided.length === 0) {
-    yield* resetRejections(approvalsFile);
-    const code = printEnd(`All ${storiesText} were already approved`, errors.length ? before : NOTHING);
-    return finish(code, outcome(passed, before, reportData));
-  }
-
-  /** The server, once it runs: a signal can come before. */
-  let review: ReviewServer | undefined;
-  const resultNow = Effect.suspend(() => (review ? Effect.succeed(review.result()) : savedNow));
-  let wasReviewOpened = false;
-  /** Serve the report until the review ends; undefined when --timeout does that. */
-  const serveReview = Effect.fnUntraced(function* () {
-    review = yield* startReview({ html: reviewPage, items, token: reviewToken, file: approvalsFile, port: Number(args.port ?? 0) }).pipe(
-      because('Cannot start the review server'),
-    );
-    const { url, ended } = review;
-    console.log(`\nReview ${storiesText} (${before.stories.approved.length} approved already): ${url}`);
-    console.log('Waiting until every story is approved, or you press Submit review. Ctrl+C stops without approving.');
-    if (!args['no-open']) {
-      yield* openInBrowser(url);
-      wasReviewOpened = true; // the browser took the focus: take it back at the end
-    }
-    const minutes = Number(args.timeout ?? 0);
-    return minutes > 0 ? Option.getOrUndefined(yield* Effect.timeoutOption(ended, `${minutes} minutes`)) : yield* ended;
-  });
-  /** Print how the review ended (approved, submitted, by --timeout or by a signal), once: nothing ends it a second time. */
-  const endReview = Effect.fnUntraced(function* (how: Effect.Success<ReturnType<typeof serveReview>> | 'stopped') {
-    const result = yield* resultNow;
-    if (how === 'approved') {
-      if (!errors.length) console.log();
-      return { code: printEnd(`All ${storiesText} approved`, result), outcome: outcome(passed, result, reportData) };
-    }
-    const isSubmitted = how === 'submitted';
-    const why = how === 'stopped' ? 'Review not finished' : `Review not finished after ${args.timeout} minutes`;
-    const text = [
-      `${isSubmitted ? 'review submitted' : why}: ${summary(result)}`,
-      formatResult(result, hasManyThemes),
-      formatErrors(errors, hasManyThemes),
-      isSubmitted ? closingLine(result) : '',
-    ];
-    // On stderr, as the exit code is 1: a failed hook or tool shows that.
-    console.error(`\nstorydiff: ${text.filter(Boolean).join('\n\n')}`);
-    // Signals and timeouts leave the review incomplete; a submission is rejected when anything was rejected.
-    return { code: 1, outcome: outcome(isSubmitted && result.rejected.length ? 'rejected' : 'incomplete', result, reportData) };
-  });
-  // From before the server starts, and so before the URL is printed: whoever reads it (a person, a hook, a
-  // test) may stop the review at once.
-  isReviewing = true;
-  yield* Effect.uninterruptibleMask(
-    Effect.fnUntraced(function* (restore) {
-      const served = Effect.exit(restore(serveReview()));
-      const end = yield* Effect.scoped(
-        Effect.flatMap(served, (exit) => (Exit.hasInterrupts(exit) ? endReview('stopped') : Effect.flatMap(exit, endReview))),
-      );
-      finish(end.code, end.outcome);
-      if (wasReviewOpened) yield* focusTerminal({ json: Boolean(args.json), disabled: Boolean(args['no-focus']) });
-    }),
-  );
+  yield* runReview(settings, made, approvalsFile, finish);
 });
 
 const program = Effect.gen(function* () {
@@ -323,5 +191,5 @@ const program = Effect.gen(function* () {
   yield* Effect.mapError(compare(settings), (cause) => new Failure({ message: `\nstorydiff: ${wordsOf(cause)}`, cause }));
 });
 runMain(program, (signal) => {
-  if (!isReviewing) console.error(`\nstorydiff: stopped (${signal})`);
+  if (!isReviewing()) console.error(`\nstorydiff: stopped (${signal})`);
 });
