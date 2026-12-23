@@ -17,6 +17,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
+import * as Effect from 'effect/Effect';
+
 import { adbExecutable, pinScreen, readyDevices } from '../../../packages/native-core/scripts/android.ts';
 import { scriptArgs, isPlatform } from '../../../packages/native-core/scripts/lib.ts';
 import { iosSimulators, STATUS_BAR_OVERRIDE, type SimDevice } from '../../../packages/native-core/scripts/simulators.ts';
@@ -91,7 +93,7 @@ async function prepareEmulator(): Promise<string> {
     if (i > 300) throw new Error(`${serial} did not finish booting`);
     await sleep(1000);
   }
-  pinScreen(shell, log);
+  Effect.runSync(pinScreen((command) => Effect.sync(() => shell(command)), log));
 
   await installExpoGo(serial, adb);
   log(`Using ${shell('getprop ro.product.model')} (Android ${shell('getprop ro.build.version.release')}, ${serial})`);

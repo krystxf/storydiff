@@ -3,9 +3,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Scope from 'effect/Scope';
 import { PNG } from 'pngjs';
 
-import { ANIMATION_SCALES, adbExecutable, pinScreen, readyDevices, saveScreen, variantApks } from '../scripts/android.ts';
+import { ANIMATION_SCALES, adbExecutable, keepScreen, pinScreen, readyDevices, variantApks } from '../scripts/android.ts';
 import { ignoredStoryNames, listStories, pad, safe, safeId, splitArgs, storyKey } from '../scripts/lib.ts';
 import { currentFlavor, FLAVORS, isPlatform } from '../scripts/platforms.ts';
 import { iosSimulators, runtimeName, version } from '../scripts/simulators.ts';
@@ -131,27 +134,36 @@ test('android: what pins the screen is put back', () => {
     if (program === 'am' && args.includes('exit')) isDemo = false;
     return command === 'cmd uimode night' ? `Night mode: ${night}` : '';
   };
-  const restore = saveScreen(shell);
-  pinScreen(shell, () => {});
+  const run = (command: string) => Effect.sync(() => shell(command));
+  const screen = Scope.makeUnsafe();
+  Effect.runSync(Scope.provide(screen)(keepScreen(run)));
+  Effect.runSync(pinScreen(run, () => {}));
   shell('cmd uimode night no');
   assert.ok(isDemo);
   assert.deepEqual(
     ANIMATION_SCALES.map((key) => settings.get(key)),
     ['0', '0', '0'],
   );
-  restore();
+  Effect.runSync(Scope.close(screen, Exit.void));
   assert.deepEqual([Object.fromEntries(settings), night, isDemo], [before, 'yes', false]);
 });
 
 test('android: a command that is stopped keeps no other setting from being put back', () => {
   let ran: string[] = [];
-  const restore = saveScreen((command) => {
-    ran.push(command);
-    if (command.endsWith('command exit')) throw new Error('SIGINT'); // a second Ctrl+C reaches adb too
-    return command === 'cmd uimode night' ? 'Night mode: no' : '1';
-  });
-  ran = [];
-  restore();
+  const shell = (command: string) =>
+    Effect.suspend(() => {
+      ran.push(command);
+      if (command.endsWith('command exit')) return Effect.fail('SIGINT'); // a second Ctrl+C reaches adb too
+      return Effect.succeed(command === 'cmd uimode night' ? 'Night mode: no' : '1');
+    });
+  Effect.runSync(
+    Effect.scoped(
+      Effect.andThen(
+        keepScreen(shell),
+        Effect.sync(() => (ran = [])),
+      ),
+    ),
+  );
   assert.deepEqual([ran.length, ran.at(-1)], [8, 'cmd uimode night no']);
 });
 

@@ -8,6 +8,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import type * as Effect from 'effect/Effect';
+import type { Scope } from 'effect/Scope';
+
 export type SimDevice = {
   udid: string;
   name: string;
@@ -33,8 +36,8 @@ export type SimulatorsModule = {
 /** What packages/native-core/scripts/android exports for a device that has booted. */
 type AndroidModule = {
   readyDevices: (adbDevicesOutput: string) => string[];
-  pinScreen: (shell: (command: string) => string, log: (message: string) => void) => void;
-  saveScreen: (shell: (command: string) => string) => () => void;
+  pinScreen: <E, R>(shell: (command: string) => Effect.Effect<string, E, R>, log: (message: string) => void) => Effect.Effect<void, E, R>;
+  keepScreen: <E, R>(shell: (command: string) => Effect.Effect<string, E, R>) => Effect.Effect<void, E, R | Scope>;
 };
 
 /** The repository root from a checkout (src/native), dist/native in the npm package. */

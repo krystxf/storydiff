@@ -10,6 +10,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Scope from 'effect/Scope';
+
+import { messageOf } from '../errors.ts';
+import { Failure } from '../runtime.ts';
 import { loadAndroid } from './shared.ts';
 import { lockDevice } from './simulator.ts';
 
@@ -112,7 +118,7 @@ type EmulatorDeps = {
  */
 export async function prepareEmulator(name: string, { log, undo, lockDir }: EmulatorDeps): Promise<ReadyEmulator> {
   const sdk = findSdk();
-  const { pinScreen, saveScreen } = await loadAndroid();
+  const { pinScreen, keepScreen } = await loadAndroid();
   undo.push(lockDevice(`emulator-${name}`, `The emulator ${name}`, { lockDir }));
   // Once it is locked: another run may have been about to stop it.
   const running = (await listEmulators(sdk)).running.get(name);
@@ -125,9 +131,12 @@ export async function prepareEmulator(name: string, { log, undo, lockDir }: Emul
   const version = shell('getprop ro.build.version.release');
   if (Number(shell('getprop ro.build.version.sdk')) < OLDEST_API)
     throw new Error(`${name} has Android ${version}. storydiff needs a virtual device with Android 12 or newer.`);
-  const putBack = saveScreen(shell);
+  const runShell = (command: string) =>
+    Effect.try({ try: () => shell(command), catch: (cause) => new Failure({ message: messageOf(cause), cause }) });
+  const screen = Scope.makeUnsafe();
+  Effect.runSync(Scope.provide(screen)(keepScreen(runShell)));
   undo.push(() => {
-    putBack();
+    Effect.runSync(Scope.close(screen, Exit.void));
     // Android writes its settings to disk a moment after they change: stopped before that, it would keep storydiff's.
     if (!running) shell('sleep 2');
   });
@@ -151,7 +160,7 @@ export async function prepareEmulator(name: string, { log, undo, lockDir }: Emul
           );
         },
       );
-      pinScreen(shell, log);
+      Effect.runSync(pinScreen(runShell, log));
     },
     isPinned: () => shell(`${DEMO_MODE} || true`) !== '',
   };
