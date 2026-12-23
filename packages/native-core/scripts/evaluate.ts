@@ -28,22 +28,9 @@ import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
 
-import {
-  approvalCheck,
-  canApprove,
-  hasLook,
-  looksBlocks,
-  nextLooks,
-  readLooks,
-  startsLooks,
-  withoutNewLooks,
-  norm,
-  parseApprovals,
-  renderComment,
-  type Approval,
-  type RenderOptions,
-} from './comment.ts';
+import { approvalCheck, canApprove, norm, parseApprovals, renderComment, type Approval, type RenderOptions } from './comment.ts';
 import { messageOf } from './errors.ts';
+import { hasLook, looksBlocks, nextLooks, readLooks, startsLooks, withoutNewLooks } from './looks.ts';
 import { currentFlavor } from './platforms.ts';
 import { isRecord, parseReport } from './report-check.ts';
 import { markers, reportComments, reportPart, type GhComment } from './report-comments.ts';
