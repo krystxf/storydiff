@@ -358,6 +358,25 @@ describe('a review in the report of a pull request', () => {
       await page.waitForURL(`${ARTIFACT}*`);
     });
 
+    it('does not wait for a typed reason after Approve all', async () => {
+      await github({ report: '', at: 1000 });
+      await page.clock.install();
+      await page.goto(`${reportWith('older', buildAt(1000))}#button--primary__dark`);
+      await page.keyboard.press('r');
+      await page.locator('#reject-reason').fill('Too tall');
+      await page.keyboard.press('Escape');
+      await page.locator('#approve-all').click();
+      await page
+        .getByRole('dialog')
+        .getByRole('button', { name: /^Approve/ })
+        .click();
+      assert.match(await text('#progress-text'), /^3 of 3 decided/);
+      await page.unrouteAll();
+      await github({ report: reportWith('current', buildAt(2000)) });
+      await comeBack(2);
+      await page.waitForURL(`${ARTIFACT}*`);
+    });
+
     it('opens without the decisions that were copied to be posted', async () => {
       await github({ report: '', at: 1000 });
       await page.clock.install();
