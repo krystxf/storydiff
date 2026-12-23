@@ -11,6 +11,9 @@
     "typescript/no-misused-promises": "error",
     "typescript/no-explicit-any": "error",
     "typescript/ban-ts-comment": "error", // no @ts-ignore; an @ts-expect-error says why
+    "typescript/no-unnecessary-type-assertion": "error",
+    "typescript/only-throw-error": "error",
+    "typescript/switch-exhaustiveness-check": "error",
     "unicorn/prefer-node-protocol": "error",
     "preserve-caught-error": "error", // a rethrow without `cause` loses the first error
     "react/iframe-missing-sandbox": "error", // an iframe gets only what it is allowed
