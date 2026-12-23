@@ -16,7 +16,8 @@ import { chromium, type Browser, type Page } from 'playwright';
 import { PNG } from 'pngjs';
 
 import { a11yIssues, type ManifestEntry, type Report } from '../src/lib.ts';
-import { RULES, type NativeA11yNode, type NativeA11yResults } from '../src/native-a11y/check.ts';
+import { RULES } from '../src/native-a11y/rules.ts';
+import type { NativeA11yNode, NativeA11yResults } from '../src/native-a11y/types.ts';
 import { ok, script, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-native-a11y-');

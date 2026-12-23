@@ -12,12 +12,12 @@ import * as TestClock from 'effect/testing/TestClock';
 import { PNG } from 'pngjs';
 
 import type { A11yResults } from '../src/lib.ts';
-import { checkNativeA11y, isLargeText, type NativeA11yResults } from '../src/native-a11y/check.ts';
+import { checkNativeA11y, isLargeText } from '../src/native-a11y/check.ts';
 import { contrastRatio, parseColor } from '../src/native-a11y/color.ts';
 import { measureTextColors, type Image } from '../src/native-a11y/measure.ts';
 import { RESULT_EVENT } from '../src/native-a11y/probe.ts';
 import { A11Y_OFF_REASON, nativeA11yRun, PROBE_MISSING_REASON } from '../src/native-a11y/story.ts';
-import type { NativeElement, NativeTextElement, NativeTree } from '../src/native-a11y/types.ts';
+import type { NativeA11yResults, NativeElement, NativeTextElement, NativeTree } from '../src/native-a11y/types.ts';
 
 type Rgb = [number, number, number];
 const SCALE = 3;
