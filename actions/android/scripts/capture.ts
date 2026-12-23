@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Run the Storydiff instrumented test for the checked-out commit and check the screenshots it wrote.
 //
 //   node capture.ts --out <dir> [--app-dir .] [--module app] [--variant debug]

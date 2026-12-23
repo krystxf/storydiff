@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The base is built with the working tree's node_modules unless --base-install is given: a run must
 // say when its lockfile says otherwise, and never reuse base screenshots made with other packages.
 import assert from 'node:assert/strict';

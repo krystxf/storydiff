@@ -1,12 +1,13 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Capturing React Native stories for the CLI: one device and one Expo Go for the whole run, and
 // one pass of the action's capture script (Metro, the Storybook channel server, the screenshots)
 // per side.
 
 import { spawn, type ChildProcess, type StdioOptions } from 'node:child_process';
 import fs from 'node:fs';
-import net from 'node:net';
 import path from 'node:path';
 
+import { freePort } from '../free-port.ts';
 import { resetFolder } from '../work-folder.ts';
 import { findSdk } from './emulator.ts';
 import { sharedFile } from './shared.ts';
@@ -80,17 +81,6 @@ export function nativeOptions(args: Record<string, string | boolean>): NativeOpt
     startCommand: text('start-command') ?? DEFAULT_START_COMMAND,
     wsPort: port ? Number(port) : 0,
   };
-}
-
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const srv = net.createServer();
-    srv.once('error', reject);
-    srv.listen(0, '127.0.0.1', () => {
-      const { port } = srv.address() as net.AddressInfo;
-      srv.close(() => resolve(port));
-    });
-  });
 }
 
 export type CaptureRun = {

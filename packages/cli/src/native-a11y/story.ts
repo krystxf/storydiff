@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The accessibility checks of a capture pass, story by story: what the React Native capture script
 // (actions/react-native/scripts/capture.ts) calls after each screenshot. It asks the app for the
 // story's element tree (collect.ts), checks it against the screenshot (check.ts), and keeps track

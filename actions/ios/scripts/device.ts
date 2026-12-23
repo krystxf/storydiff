@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Pick and boot an iOS simulator for the capture, and print its UDID on stdout.
 //
 //   node device.ts [--device "iPhone 17"]

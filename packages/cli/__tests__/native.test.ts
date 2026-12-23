@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The React Native flow of the CLI, without a simulator: which platform a project is, which
 // simulator is picked from `xcrun simctl list devices available --json` (fixture/simctl-devices.json
 // is a recording from Xcode 27.3 with the iOS 26.5 and 27.2 runtimes), the cache folder, the

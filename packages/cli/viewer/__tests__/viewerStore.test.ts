@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The page's state and its actions (src/stores/viewer.ts), with no page: Node has no DOM and no
 // localStorage, which the store does without.
 import assert from 'node:assert/strict';

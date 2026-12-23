@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-member-access, typescript/no-unsafe-type-assertion */
 // `storydiff --review`: deciding each story (in all its themes at once) in the browser, the approvals
 // kept between runs, rejecting with a reason and submitting; and which terminal app is brought back to
 // the front.

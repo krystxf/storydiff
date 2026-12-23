@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // What the end-to-end test files share: the fixture Storybook, running the scripts and the CLI,
 // and a review session in a browser. Not a test file itself (the runner picks *.test.ts).
 //

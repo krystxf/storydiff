@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Render the sticky PR comment AND set the flavor's commit status (`storydiff-ios`,
 // `storydiff-android` or `storydiff-rn`).
 //

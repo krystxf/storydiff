@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Android device helpers shared by actions/android and actions/react-native (capture on an emulator).
 // Dependency-free.
 

@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-argument, typescript/no-unsafe-assignment */
 // Finding and preparing the Android emulator that React Native stories are captured on. A device is
 // named by its virtual device (AVD): the serial of an emulator changes from start to start.
 

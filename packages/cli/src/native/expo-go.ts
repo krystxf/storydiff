@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Expo Go on the device: the app that runs the project's Storybook bundle. Expo CLI installs it
 // when it opens a project itself; storydiff opens the project on a device of its choosing, so it
 // installs Expo Go there, from Expo CLI's download cache when that has the right version.

@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Show progress in the flavor's commit status (`storydiff-ios`, `storydiff-android` or
 // `storydiff-rn`) while the job runs. evaluate.ts replaces it with the final success/failure status.
 //

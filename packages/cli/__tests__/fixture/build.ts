@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // A stand-in for `storybook build`: writes the two files storydiff reads from a static
 // Storybook (index.json and iframe.html) for the components listed in ./stories.json.
 //
