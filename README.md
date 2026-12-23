@@ -737,7 +737,8 @@ To release `storydiff-cli`, merge the pull request titled `chore(main): release 
 [release-please](https://github.com/googleapis/release-please) keeps it up to date with the version
 and the changelog, from the `feat`, `fix`, `perf` and breaking commits on `main`; merging it publishes to npm
 and tags the commit `storydiff-cli-v0.x.y`. Before merging, press "Approve workflows to run" on it so
-that its checks run. Leave its branch to release-please: no "Update branch" and no edits by hand, which the
+that its checks run, and check that the newest `e2e (web, macos)` on `main` passed.
+Leave its branch to release-please: no "Update branch" and no edits by hand, which the
 next push to `main` overwrites. The GitHub Actions are not part of it: their `v2` tags and releases are made by hand.
 If publishing fails after the merge, the tag and the GitHub release exist but npm lacks the version: run
 the `Publish to npm` workflow by hand on `main`.
