@@ -44,7 +44,7 @@ export function checkCache(cache: string): void {
   refuseLink(cache);
   if (!fs.existsSync(cache)) return;
   const main = fs.realpathSync(path.dirname(work));
-  if (!fs.realpathSync(cache).startsWith(main + path.sep)) throw new Error(`${cache} leads out of ${main}.`);
+  if (!fs.realpathSync(cache).startsWith(path.join(main, path.sep))) throw new Error(`${cache} leads out of ${main}.`);
 }
 
 /** Whether `dir` is a folder that storydiff made: by its marker, never by its name, and no link to one. */

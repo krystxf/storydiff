@@ -260,6 +260,15 @@ describe('what storydiff did not make in the cache', () => {
   });
 });
 
+describe('the cache of a repository at the root of the disk', () => {
+  it('is in that repository', (t) => {
+    const cache = cacheWith('root of the disk/.storydiff/cache', ['a']);
+    const { realpathSync } = fs;
+    t.mock.method(fs, 'realpathSync', (file: string) => realpathSync(file).replace(inTmp('root of the disk'), '') || path.sep);
+    assert.doesNotThrow(() => checkCache(cache));
+  });
+});
+
 describe('a cache that cannot be used', () => {
   it('for the output of a run, which it would remove, stops the run', () => {
     const own = emptyRepo('out in the cache');
