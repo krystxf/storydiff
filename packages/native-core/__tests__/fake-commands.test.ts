@@ -8,7 +8,7 @@ import * as Fiber from 'effect/Fiber';
 import * as Schedule from 'effect/Schedule';
 import * as TestClock from 'effect/testing/TestClock';
 
-import { output } from '../scripts/runtime.ts';
+import { output, outputBytes } from '../scripts/runtime.ts';
 import { fakeCommands } from './fake-commands.ts';
 
 const booted = output('adb', ['shell', 'getprop', 'sys.boot_completed']).pipe(
@@ -41,4 +41,10 @@ it('a command that fails says why', async () => {
   const commands = fakeCommands(() => ({ stderr: 'no devices found', code: 1 }));
   const error = await booted.pipe(Effect.flip, Effect.provide(commands), Effect.runPromise);
   assert.equal(error.message, 'Command failed (exit code 1): adb shell getprop sys.boot_completed\nno devices found');
+});
+
+it('a screenshot keeps its bytes', async () => {
+  const png = Uint8Array.of(0x89, 0x50, 0xff, 0x00);
+  const read = outputBytes('adb', ['exec-out', 'screencap', '-p']);
+  assert.deepEqual(await read.pipe(Effect.provide(fakeCommands(() => ({ stdout: png }))), Effect.runPromise), png);
 });
