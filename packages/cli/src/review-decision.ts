@@ -11,6 +11,7 @@
 // The same goes for a review that cannot be read: it may have been a rejection.
 
 import { parseCodeowners, type Codeowners, type Owners, type UnreadableLine } from './codeowners.ts';
+import { isRepositoryPath } from './report-check.ts';
 import { read, type ReviewEntry } from './review-block.ts';
 
 type ChangedStory = {
@@ -119,9 +120,6 @@ const loginKey = (login: string): string => login.toLowerCase();
 const isEditedByOther = ({ login, editor }: ReviewComment): boolean => editor !== undefined && loginKey(editor) !== loginKey(login);
 
 const isBot = (login: string): boolean => /\[bot\]$/i.test(login);
-
-/** Whether a path is in the one form CODEOWNERS patterns are matched against. */
-const isRepositoryPath = (path: string): boolean => !path.includes('\\') && !path.split('/').some((name) => ['', '.', '..'].includes(name));
 
 /** Who owns the story's file, and the rule that follows from it. */
 function ownershipOf(file: string, { ownersOf }: Codeowners, canWrite: (login: string) => boolean): { rule: Rule; owners: Owners } {

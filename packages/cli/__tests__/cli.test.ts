@@ -55,6 +55,11 @@ describe('storydiff CLI', () => {
     assert.ok(r.stdout.includes(SUMMARY), r.stdout);
     const report = JSON.parse(fs.readFileSync(path.join(app, '.storydiff', 'out', 'report.json'), 'utf8')) as Report;
     assert.deepEqual(report.totals, { changed: 5, added: 2, removed: 2, unchanged: 5 });
+    // A web story is shown from its snapshot: no screenshot is kept for it.
+    assert.deepEqual(
+      report.items.filter((i) => i.status === 'unchanged' && i.images),
+      [],
+    );
     const html = fs.readFileSync(path.join(app, '.storydiff', 'out', 'storydiff-report.html'), 'utf8');
     assert.match(html, /"label":"working tree \(feature\) vs main @ [0-9a-f]{7}"/);
   });
@@ -134,6 +139,45 @@ describe('storydiff CLI', () => {
     assert.ok(ok(cli('main')).stdout.includes(SUMMARY));
   });
 
+  it('keeps the results when the report is too large for one HTML file', () => {
+    // What a page over V8's string limit does: building it throws, here at once.
+    const tooLarge = `--disable-warning=ExperimentalWarning --import=data:text/javascript,${encodeURIComponent(`
+      const stringify = JSON.stringify;
+      if (process.argv[1].endsWith('html-report.ts'))
+        JSON.stringify = (v, ...rest) => (v && v.styles ? (() => { throw new RangeError('Invalid string length'); })() : stringify(v, ...rest));`)}`;
+    const out = path.join(app, '.storydiff', 'out');
+    fs.rmSync(out, { recursive: true, force: true });
+    const r = script('cli.ts', ['--build-command', 'node build.ts', '--no-open'], app, { NODE_OPTIONS: tooLarge });
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, /The report is too large for one HTML file \(14 stories\)/);
+    assert.match(r.stderr, /Writing the HTML report failed; the results are in \S+\/apps\/web\/\.storydiff\/out\/report\.json\./);
+    assert.deepEqual(readJson<Report>(path.join(out, 'report.json')).totals, { changed: 5, added: 2, removed: 2, unchanged: 5 });
+    assert.ok(!fs.existsSync(path.join(out, 'storydiff-report.html')));
+  });
+
+  it('keeps the results, and nothing half-written, when the disk fills up during the report', () => {
+    // The page is written with the review's token in it, then review.json is cut short.
+    const fullDisk = `--disable-warning=ExperimentalWarning --import=data:text/javascript,${encodeURIComponent(`
+      import fs from 'node:fs';
+      const write = fs.writeFileSync;
+      if (process.argv[1].endsWith('html-report.ts'))
+        fs.writeFileSync = (file, text) => {
+          if (!file.endsWith('review.json')) return write(file, text);
+          write(file, text.slice(0, 20));
+          throw new Error('ENOSPC: no space left on device, write');
+        };`)}`;
+    const out = path.join(app, '.storydiff', 'out');
+    fs.rmSync(out, { recursive: true, force: true });
+    const r = script('cli.ts', ['--review', '--build-command', 'node build.ts', '--no-open'], app, { NODE_OPTIONS: fullDisk });
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, /ENOSPC[^]*Writing the HTML report failed; the results are in /);
+    assert.deepEqual(readJson<Report>(path.join(out, 'report.json')).totals, { changed: 5, added: 2, removed: 2, unchanged: 5 });
+    assert.deepEqual(
+      fs.readdirSync(out).filter((f) => /report\.html|review/.test(f)),
+      [],
+    );
+  });
+
   it('exits 1 with --fail-on-changes when stories changed', () => {
     const r = cli('--fail-on-changes');
     assert.equal(r.status, 1);
@@ -183,7 +227,12 @@ describe('storydiff CLI', () => {
     const primary = json.changes.find((c) => c.key === 'button--primary__light')!;
     assert.deepEqual(Object.keys(primary), ['key', 'title', 'name', 'theme', 'status', 'diffPixels', 'ratio', 'images']);
     assert.equal(primary.status, 'changed');
-    for (const which of ['before', 'after', 'diff']) assert.ok(fs.existsSync(primary.images[which]!), which);
+    // Saved as WebP in place of the PNGs that were compared.
+    for (const which of ['before', 'after', 'diff']) {
+      assert.match(primary.images[which]!, /\.webp$/);
+      assert.ok(fs.existsSync(primary.images[which]!), which);
+      assert.ok(!fs.existsSync(primary.images[which]!.replace(/webp$/, 'png')), which);
+    }
     assert.deepEqual(
       [json.a11y.stories, json.a11y.violations, json.a11y.new, json.a11y.issues.length],
       [6, 6, 4, 8], // the issues list the removed story's too
@@ -208,6 +257,12 @@ describe('storydiff CLI', () => {
 
   it('prints help', () => {
     assert.match(ok(cli('--help')).stdout, /Usage: storydiff \[branch\] \[options\]/);
+  });
+
+  it('says in --help when a review exits with what', () => {
+    const help = ok(cli('--help')).stdout.replace(/\s+/g, ' ');
+    assert.match(help, /exit 1 when any is rejected \(the reasons are printed\), not reviewed or could not be captured/);
+    assert.match(help, /before the review is open exits with its own code \(Ctrl\+C 130, SIGTERM 143, SIGHUP 129\)/);
   });
 
   describe('hono, which only a review needs', () => {
@@ -333,7 +388,7 @@ describe('a story that cannot be captured', () => {
     assert.ok(r.stderr.includes('0 changed · 0 added · 0 removed · 10 unchanged · 2 not captured'), r.stderr);
     assert.match(r.stderr, /could not be captured \(see above\): they are not compared, and are listed again below the totals\.\n/);
     // The escape sequence in the story's name (it would clear the screen) does not reach the terminal.
-    assert.match(r.stderr, /✗ UI\/Card › Default \[2J \[light\], in your working tree: .*Content Security Policy/);
+    assert.match(r.stderr, /✗ UI\/Card › Default \[light\], in your working tree: .*Content Security Policy/);
     const json: { totals: unknown; errors: { key: string; side: string; error: string }[] } = JSON.parse(r.stdout);
     assert.deepEqual(json.totals, { changed: 0, added: 0, removed: 0, unchanged: 10 });
     assert.deepEqual(

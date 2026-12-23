@@ -107,7 +107,7 @@ describe('storydiff --review', () => {
     for (let n = 1; n <= 4; n++) {
       await page.keyboard.press('v');
       await count(n);
-      await page.waitForFunction((s) => !decodeURIComponent(location.hash.slice(1)).startsWith(`${s}__`), seen[seen.length - 1]);
+      await movedFrom(seen[seen.length - 1]);
       seen.push(storyOf(await openKey()));
       if (n === 1) {
         // One approval approves the story in all its themes: its row is approved at once.
@@ -279,9 +279,8 @@ describe('storydiff --review', () => {
     // An approvals file written by 0.3.0, which decided each theme on its own: a story with one theme
     // approved there is undecided, and one approval approves the rest.
     ok(sync('--clear-approvals'));
-    const items = (
-      JSON.parse(fs.readFileSync(path.join(app, '.storydiff', 'out', 'review.json'), 'utf8')) as { items: { look: string; key: string }[] }
-    ).items;
+    const items = (JSON.parse(fs.readFileSync(path.join(cli.outDir, 'review.json'), 'utf8')) as { items: { look: string; key: string }[] })
+      .items;
     const look = (key: string): string => items.find((i) => i.key === key)!.look;
     fs.mkdirSync(path.dirname(approvalsFile()), { recursive: true });
     fs.writeFileSync(
@@ -369,6 +368,8 @@ describe('storydiff --review', () => {
 
     // Deciding the last undecided story, with rejections among them, does not end the review.
     await page.locator('#approve-all').click();
+    assert.equal(await text('#approve-all-title'), 'Approve all 3 undecided stories?');
+    await page.locator('#approve-all-yes').click();
     await page.waitForFunction(() => document.querySelector('#progress-text')?.textContent === '5 of 5 decided: 3 approved, 2 rejected');
     await page.waitForTimeout(500);
     assert.equal(cli.running(), true, 'waits for Submit');
@@ -414,9 +415,28 @@ describe('storydiff --review', () => {
     await page.goto(cli.url);
     await progress('3 of 5 decided: 3 approved, 0 rejected');
     await page.locator('#approve-all').click();
+    await page.locator('#approve-all-yes').click();
     assert.equal(await cli.exited, 0, `${cli.out()}\n${cli.err()}`);
     assert.match(cli.out(), /All 5 stories approved\n\nApproved:\n {2}✓ /);
     assert.equal((cli.out().match(/^ {2}✓ /gm) ?? []).length, 5, 'lists the approvals on stdout, each story once');
     assert.deepEqual(JSON.parse(fs.readFileSync(approvalsFile(), 'utf8')).lastRejected, []);
+  });
+
+  it("shows the keys of the reviewer's own platform in the reject dialog", async () => {
+    ok(sync('--clear-approvals'));
+    const cli = await start('--review');
+    for (const [platform, keys] of [
+      ['Win32', 'Ctrl↵'],
+      ['MacIntel', '⌘↵'],
+    ]) {
+      const tab = await browser.newPage();
+      await tab.addInitScript((name) => Object.defineProperty(navigator, 'platform', { get: () => name }), platform);
+      await tab.goto(cli.url);
+      await tab.keyboard.press('r');
+      assert.equal(await tab.locator('#reject-submit kbd').innerText(), keys, platform);
+      await tab.close();
+    }
+    cli.child.kill('SIGTERM');
+    assert.equal(await cli.exited, 1);
   });
 });

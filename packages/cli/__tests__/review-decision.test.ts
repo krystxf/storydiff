@@ -234,7 +234,18 @@ it('a bot is a bot on a blocked story too', () => {
 });
 
 describe('a path in another form', () => {
-  const paths = ['', './src/a.tsx', '/src/a.tsx', '../src/a.tsx', 'src/./a.tsx', 'docs/../src/a.tsx', 'src//a.tsx', 'src/', 'src\\a.tsx'];
+  const paths = [
+    '',
+    './src/a.tsx',
+    '/src/a.tsx',
+    '../src/a.tsx',
+    'src/./a.tsx',
+    'docs/../src/a.tsx',
+    'src//a.tsx',
+    'src/',
+    'src\\a.tsx',
+    'src/\na.tsx',
+  ];
   for (const file of paths) {
     it(`${JSON.stringify(file)}: nobody can approve`, () => {
       const comments = commentsOf([['ann', 'approved']]);

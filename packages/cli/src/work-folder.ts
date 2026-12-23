@@ -12,8 +12,8 @@ import { isRunning } from './signals.ts';
 const MARKER = '.storydiff-folder';
 const MARKER_TEXT = 'storydiff made this folder, and empties it on its next run.\n';
 
-/** A screenshot, a diff image or a snapshot: `<story id>__<theme>[.before].png`. */
-const STORY_FILE = /__[A-Za-z0-9_-]+(\.(before|after|diff))?\.(png|snapshot\.json)$/;
+/** A screenshot, a diff image or a snapshot: `<story id>__<theme>[.before].png` (or .webp). */
+const STORY_FILE = /__[A-Za-z0-9_-]+(\.(before|after|diff))?\.(png|webp|snapshot\.json)$/;
 const OTHER_FILES = new Set([
   'manifest.json',
   'cache.json',
@@ -138,4 +138,46 @@ export function makeRunFolder(work: string): string {
     if (pid && !isRunning(pid) && fs.existsSync(path.join(work, name, MARKER))) removeFolder(path.join(work, name));
   }
   return dir;
+}
+
+/** How many reports of ended reviews stay: whoever reads the `--json` result still finds its pictures. */
+const KEPT_REVIEWS = 3;
+/** When the review started, and its process: 2026-12-22T14-01-22-4711. */
+const REVIEW_FOLDER = /^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-(\d+)$/;
+
+/** Where this run, a review, puts its report. */
+export const reviewFolder = (work: string): string =>
+  path.join(work, 'reviews', `${new Date().toISOString().slice(0, 19).replaceAll(':', '-')}-${process.pid}`);
+
+/** Remove the reports of the reviews that have ended, but the newest. */
+export function removeOldReviews(work: string): void {
+  const reviews = path.join(work, 'reviews');
+  const ended = fs.readdirSync(reviews).filter((name) => {
+    const pid = Number(REVIEW_FOLDER.exec(name)?.[1]);
+    return pid && !isRunning(pid) && fs.existsSync(path.join(reviews, name, MARKER));
+  });
+  for (const name of ended.toSorted().slice(0, -KEPT_REVIEWS)) removeFolder(path.join(reviews, name));
+}
+
+/**
+ * Copy a folder into this run's own, where no other run changes it. (Where the disk can, the copies share their blocks.)
+ * Links in it, or `from` itself when it is one, must not lead back to the original: one to a file of the folder leads
+ * to the copy of that file. Any other leads where it did, and the servers refuse it as they do in the original.
+ */
+export function copyFolder(from: string, to: string, isWanted: (file: string) => boolean = () => true): void {
+  const root = fs.realpathSync(from);
+  fs.cpSync(root, to, {
+    recursive: true,
+    mode: fs.constants.COPYFILE_FICLONE,
+    filter: (source, copy) => {
+      if (!isWanted(source)) return false;
+      if (!fs.lstatSync(source).isSymbolicLink()) return true;
+      if (!fs.existsSync(source)) return false; // it leads nowhere
+      const target = fs.realpathSync(source);
+      const inFolder = path.relative(root, target);
+      const isInFolder = inFolder !== '..' && !inFolder.startsWith(`..${path.sep}`) && !path.isAbsolute(inFolder);
+      fs.symlinkSync(isInFolder ? path.relative(path.dirname(copy), path.join(to, inFolder)) || '.' : target, copy);
+      return false;
+    },
+  });
 }

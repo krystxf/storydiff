@@ -101,3 +101,14 @@ export const ComponentIcon = (props: Props) => (
     <path d="M8 2.25v11.5M2.25 8h11.5" />
   </Svg>
 );
+export const CommentIcon = (props: Props) => (
+  <Svg {...props}>
+    <path d="M2 3.5h12v8H7.5L4 14v-2.5H2z" />
+  </Svg>
+);
+export const ClockIcon = (props: Props) => (
+  <Svg {...props}>
+    <circle cx="8" cy="8" r="6.2" />
+    <path d="M8 4.5V8l2.4 1.6" />
+  </Svg>
+);

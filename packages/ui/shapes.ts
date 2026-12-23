@@ -1,5 +1,5 @@
 // Material's shapes as CSS polygons with the same number of points, so that one can morph into
-// another. No dependencies: the website and the report viewer (packages/viewer) import it. Keep
+// another. No dependencies: the website and the report viewer (packages/cli/viewer) import it. Keep
 // its types erasable (no enums or namespaces: the TypeScript config sets erasableSyntaxOnly).
 
 /** A shape as its radius (0 to 1) for every angle around the center, in radians. */
