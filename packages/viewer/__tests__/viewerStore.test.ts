@@ -4,7 +4,17 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 
 import type { Item, ReportData } from '../src/lib/model.ts';
-import { followLink, initViewer, setMode, stepStory, viewerStore } from '../src/stores/viewer.ts';
+import {
+  applyReview,
+  followLink,
+  goToNextUnviewed,
+  initViewer,
+  markViewed,
+  setFilter,
+  setMode,
+  stepStory,
+  viewerStore,
+} from '../src/stores/viewer.ts';
 
 const capture = (name: string, theme: string, status: Item['status']): Item => ({
   key: `ui-${name.toLowerCase()}__${theme}`,
@@ -49,5 +59,33 @@ describe('the compare mode', () => {
     assert.deepEqual([get().key, get().mode], ['ui-c__dark', 'overlay']);
     followLink('#ui-a__dark');
     assert.equal(get().mode, '2up');
+  });
+});
+
+describe('N with nowhere to go', () => {
+  const items = [capture('A', 'dark', 'changed'), capture('A', 'light', 'changed'), capture('B', 'dark', 'added')];
+  const press = (): string => {
+    goToNextUnviewed();
+    return get().hint;
+  };
+
+  it('does not say that all is decided in a review while the open story is not', () => {
+    const data = createData(items);
+    initViewer({ ...data, meta: { ...data.meta, review: { api: '/api', token: 'token' } } }, '#ui-b__dark');
+    applyReview({}, new Set(['A-dark', 'A-light']));
+    assert.equal(press(), 'Every other story is decided.');
+    applyReview({}, new Set(['A-dark']));
+    setFilter('added');
+    assert.equal(press(), 'Every other story shown here is decided. The filter hides one undecided story.');
+    applyReview({}, new Set(['A-dark', 'A-light', 'B-dark']));
+    assert.equal(press(), 'Every story is decided. Press Submit review to send your decisions.');
+  });
+
+  it('does not say that all is viewed in a file while the open story is not, and counts stories, not themes', () => {
+    initViewer(createData(items), '#ui-b__dark');
+    setFilter('added');
+    assert.equal(press(), 'Every other story shown here is viewed. The filter hides one unviewed story.');
+    markViewed();
+    assert.equal(press(), 'Every story shown here is viewed. The filter hides one unviewed story.');
   });
 });

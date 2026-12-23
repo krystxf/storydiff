@@ -13,6 +13,7 @@ import { createStore } from 'zustand';
 import { formatFact, formatStoryName } from '../lib/format.ts';
 import {
   STATUSES,
+  countStoriesOf,
   createModel,
   getFolders,
   getIssueCount,
@@ -633,17 +634,22 @@ const goToNextUnviewedCapture = (): void => {
   const isOpen = (v: Item): boolean => v.status !== 'unchanged' && !isDecided(state, v) && v !== item && isPassing(state, v);
   const all = getShown().flatMap((story) => sortByTheme(getVariants(model, story)));
   const next = rotateAfter(all, item ? all.indexOf(item) : -1).find(isOpen);
-  if (next) openCapture(next.key);
-  else showNothingOpen(model.visual.filter((v) => !isDecided(state, v) && !isPassing(state, v)).length);
+  if (next) return openCapture(next.key);
+  showNothingOpen({
+    isCurrentOpen: !!item && item.status !== 'unchanged' && !isDecided(state, item),
+    hidden: countStoriesOf(model.visual.filter((v) => !isDecided(state, v) && !isPassing(state, v))),
+  });
 };
 
-const showNothingOpen = (hidden: number): void => {
+/** Why N stays: no story but the open one (`isCurrentOpen`) and those the filter hides (`hidden`) is left. */
+const showNothingOpen = ({ isCurrentOpen, hidden }: { isCurrentOpen: boolean; hidden: number }): void => {
   const { review } = get();
   if (review?.ended) return;
   const [done, open] = review ? ['decided', 'undecided'] : ['viewed', 'unviewed'];
+  const every = isCurrentOpen ? 'Every other story' : 'Every story';
   if (hidden)
-    showHint(`Every story shown here is ${done}. The filter hides ${hidden === 1 ? `one ${open} story` : `${hidden} ${open} stories`}.`);
-  else showHint(`Every story is ${done}.${review ? ' Press Submit review to send your decisions.' : ''}`);
+    showHint(`${every} shown here is ${done}. The filter hides ${hidden === 1 ? `one ${open} story` : `${hidden} ${open} stories`}.`);
+  else showHint(`${every} is ${done}.${review && !isCurrentOpen ? ' Press Submit review to send your decisions.' : ''}`);
 };
 
 /** Review mode: the next story in the list's order that still needs a decision, after the open one. It opens in a
@@ -661,7 +667,7 @@ const openFirstUndecided = (): void => {
 const openUndecided = (order: readonly Item[]): void => {
   const state = get();
   const next = order.find((i) => getStoryState(state, i) === 'open');
-  if (!next) return showNothingOpen(countUndecided(state).hidden);
+  if (!next) return showNothingOpen({ isCurrentOpen: getStoryState(state, getCurrent()) === 'open', hidden: countUndecided(state).hidden });
   const open = getToReview(model, next).filter((v) => !isDecided(state, v));
   const pick = open.find((v) => v.theme === state.theme) ?? sortByTheme(open)[0] ?? next;
   openCapture(pick.key);
