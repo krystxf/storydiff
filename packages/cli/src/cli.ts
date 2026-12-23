@@ -835,7 +835,7 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
       warnings,
       review,
     };
-    fs.writeSync(1, `${JSON.stringify(json)}\n`);
+    process.stdout.write(`${JSON.stringify(json)}\n`);
   }
   console.log(
     `\n${totals.changed} changed · ${totals.added} added · ${totals.removed} removed · ${totals.unchanged} unchanged` +

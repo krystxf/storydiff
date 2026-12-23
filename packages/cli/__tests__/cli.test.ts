@@ -199,6 +199,22 @@ describe('storydiff CLI', () => {
     }
   });
 
+  it('prints all of a result that a pipe does not take at once', () => {
+    const file = path.join(app, 'stories.json');
+    const before = fs.readFileSync(file, 'utf8');
+    const name = 'x'.repeat(200_000); // a pipe holds 64 KB
+    const added = { id: 'long--name', title: 'UI/Long', name, width: 40, height: 20, color: '#00aaaa' };
+    fs.writeFileSync(file, JSON.stringify([...(JSON.parse(before) as object[]), added]));
+    try {
+      const r = ok(cli('--json', '--themes', 'light'));
+      const json: { changes: { name: string }[]; review: { result: string } } = JSON.parse(r.stdout);
+      assert.ok(json.changes.some((c) => c.name === name));
+      assert.equal(json.review.result, 'not-run');
+    } finally {
+      fs.writeFileSync(file, before);
+    }
+  });
+
   it('prints the result as one JSON object, and nothing else, on stdout with --json', () => {
     const r = ok(cli('main', '--json'));
     const lines = r.stdout.trim().split('\n');
