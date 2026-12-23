@@ -15,10 +15,13 @@ SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # build_and_capture <head|base>: fails when the build leaves no new index.json. An earlier one is
 # deleted first: with a build that writes to another folder, the head would be compared with itself.
 # (Only that file: Turborepo and Nx bring a cached build back when it is gone.)
+# A build in Docker can leave the folder to root. Then the file cannot be deleted, and has to be newer
+# than the mark "kept" instead. (sleep: bash 3.2, on macOS, compares whole seconds.)
 build_and_capture() {
-  rm -f -- "$STATIC_DIR/index.json"
+  rm -f -- "$SCRIPTS/kept"
+  rm -f -- "$STATIC_DIR/index.json" || { touch "$SCRIPTS/kept"; sleep 1; }
   eval "$BUILD_COMMAND"
-  if [ ! -f "$STATIC_DIR/index.json" ]; then
+  if [ ! "$STATIC_DIR/index.json" -nt "$SCRIPTS/kept" ]; then # without "kept", any index.json is newer
     echo "::error title=Storydiff found no new Storybook::The build of the $1 wrote no index.json to static-dir ($STATIC_DIR). build-command must write there for both the head and the base (with Turborepo or Nx, name that folder in the task's outputs). It is: ${BUILD_COMMAND//$'\n'/%0A}"
     exit 1
   fi

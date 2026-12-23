@@ -315,6 +315,31 @@ node "${fixture}" "$(if grep -q ${side} story.txt; then echo elsewhere; else ech
     });
   }
 
+  // As a build in Docker that runs as root does: it can write to the static folder, the step cannot.
+  const BUILD_AS_ROOT = `chmod u+w static; ${BUILD}; chmod a-w static`;
+
+  it('compares the two builds when it cannot delete the earlier one', async (t) => {
+    const ws = workspace('undeletable');
+    t.after(() => fs.chmodSync(path.join(ws.app, 'static'), 0o755));
+    const r = await ws.run(BUILD_AS_ROOT);
+    assert.equal(r.status, 0, r.output);
+    assert.deepEqual(ws.calls(), [
+      'capture .storydiff/head on head: head',
+      'capture .storydiff/base on base: base',
+      'diff .storydiff/out on head: base',
+    ]);
+  });
+
+  it('compares no earlier build that it cannot delete', async (t) => {
+    const ws = workspace('undeletable-elsewhere');
+    t.after(() => fs.chmodSync(path.join(ws.app, 'static'), 0o755));
+    const r = await ws.run(`if grep -q head story.txt; then ${BUILD_AS_ROOT}; else cp story.txt elsewhere.json; fi`);
+    assert.equal(r.status, 1, r.output);
+    assert.match(r.output, /^::error .*The build of the base wrote no index\.json to static-dir \(static\)/m);
+    assert.deepEqual(ws.calls(), ['capture .storydiff/head on head: head']);
+    assert.equal(ws.state().commit, 'head');
+  });
+
   it('goes back to the head when the build of the base fails', async () => {
     const ws = workspace('failing');
     const r = await ws.run(`${BUILD}; grep -q head story.txt`);
