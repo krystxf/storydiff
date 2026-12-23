@@ -131,6 +131,18 @@ describe('a review in the report of a pull request', () => {
     assert.equal(dialogs.length, 1, 'copied: nothing is lost');
   });
 
+  it('numbers the comments of a long review, and their buttons', async () => {
+    await page.goto(`${reportWith('long', REVIEW)}#card--default__dark`);
+    await page.keyboard.press('r');
+    await page.locator('#reject-reason').evaluate((area) => area.removeAttribute('maxlength'));
+    await page.locator('#reject-reason').fill('a'.repeat(40_000)); // in both themes: too much for one comment
+    await page.keyboard.press('Control+Enter');
+    await page.locator('#submit-review').click();
+    await page.getByRole('button', { name: 'Copy comment 2' }).click();
+    await page.getByRole('button', { name: 'Copied comment 2' }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Copy comment 1' }).count(), 1);
+  });
+
   it('copies without the clipboard API, and says so when the browser refuses that too', async () => {
     const dialogs: string[] = [];
     page.on('dialog', (dialog) => {

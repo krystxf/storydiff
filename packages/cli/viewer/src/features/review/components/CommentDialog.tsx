@@ -41,7 +41,7 @@ const CommentForm = () => {
             onFocus={(event) => event.target.select()}
           />
           <Button variant={copied.has(comment) ? 'secondary' : 'primary'} data-copy onClick={() => void handleCopy(comment)}>
-            {copied.has(comment) ? 'Copied' : 'Copy'}
+            {`${copied.has(comment) ? 'Copied' : 'Copy'}${comments.length === 1 ? '' : ` comment ${n + 1}`}`}
           </Button>
         </div>
       ))}
