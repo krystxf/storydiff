@@ -220,6 +220,7 @@ describe('the GitHub Actions', () => {
   it('leave no green status when the report of the web action cannot be downloaded', () => {
     assert.deepEqual(reEvaluate('action.yml', { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', ZIP_EXIT: '1' }), [
       'node status.ts with a token for abc pending Checking the approvals…',
+      'node status.ts with a token for abc error Cannot check the approvals: downloading the report failed. Re-run the job.',
     ]);
   });
 
