@@ -21,3 +21,8 @@ minimumReleaseAgeExclude:
 # checks and links its platform binary.
 allowBuilds:
   esbuild: true
+
+# One @types/node for everything, the dependencies of dependencies included (@types/pngjs asks for
+# any): the major of .nvmrc, so that no newer API type-checks.
+overrides:
+  '@types/node': ^24.19.5

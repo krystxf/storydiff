@@ -53,7 +53,7 @@
     "@storydiff/typescript-config": "workspace:*",
     "@storydiff/ui": "*",
     "@tailwindcss/vite": "^4.3.5",
-    "@types/node": "^25.9.13",
+    "@types/node": "^24.19.5",
     "@types/pngjs": "^6.0.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
