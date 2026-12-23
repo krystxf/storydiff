@@ -37,19 +37,16 @@ import {
   readLooks,
   startsLooks,
   withoutNewLooks,
-  markers,
   norm,
   parseApprovals,
   renderComment,
-  reportComments,
-  reportPart,
   type Approval,
-  type GhComment,
   type RenderOptions,
 } from './comment.ts';
 import { messageOf } from './errors.ts';
 import { currentFlavor } from './platforms.ts';
 import { isRecord, parseReport } from './report-check.ts';
+import { markers, reportComments, reportPart, type GhComment } from './report-comments.ts';
 import { attempt, Failure, runMain, wordsOf } from './runtime.ts';
 import { API, send } from './status.ts';
 

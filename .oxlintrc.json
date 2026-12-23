@@ -106,7 +106,7 @@
       // the only code from npm there, so none from lib.ts (it imports pngjs) either.
       "files": [
         "packages/cli/src/{evaluate,github,publish-attachments,review-slot}.ts",
-        "packages/native-core/scripts/{evaluate,publish-attachments,comment,markdown,a11y}.ts",
+        "packages/native-core/scripts/{evaluate,publish-attachments,comment,report-comments,markdown,a11y}.ts",
         "packages/{cli/src,native-core/scripts}/runtime.ts"
       ],
       "rules": {

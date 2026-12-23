@@ -12,16 +12,13 @@ import {
   looksBlocks,
   nextLooks,
   readLooks,
-  markers,
   norm,
-  paginate,
   parseApprovals,
   renderComment,
-  reportComments,
-  type GhComment,
 } from '../scripts/comment.ts';
 import type { CaptureError, Report, ReportItem } from '../scripts/lib.ts';
 import { FLAVORS } from '../scripts/platforms.ts';
+import { markers, paginate, reportComments, type GhComment } from '../scripts/report-comments.ts';
 import { runScript, tempDir, writeScenario } from './helpers.ts';
 import { HOSTILE_COMMENTS, inFiveSeconds } from './hostile-comments.ts';
 
