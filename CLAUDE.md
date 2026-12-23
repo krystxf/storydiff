@@ -48,3 +48,30 @@ The npm package `storydiff-cli` stays on `0.x.x` until the owner says otherwise.
 A release is the merge of the pull request that release-please keeps open. Never bump the version by
 hand. The titles of the merged pull requests decide the version and the changelog: mark a breaking
 change with `!` in the title (`feat(cli)!: …`), because the squash with `--body ""` drops footers.
+
+## Effect
+
+What touches files, processes, the network or a browser is written with
+[Effect](https://effect.website) 4. Before writing any Effect code, first read
+`node_modules/effect/AGENTS.md` **completely**, and follow its links when required. For what it does
+not cover, search `node_modules/effect/src`; what you remember of Effect can be version 3.
+
+This repository differs from that guide, and has traps of its own:
+
+- Plain TypeScript stays plain: functions without side effects, React components, code that runs
+  inside a page (`page.evaluate`) or in the app (`native-a11y/probe.ts`), and `status.ts`, which
+  reports that an install failed.
+- Import submodules (`effect/Effect`), never `effect`: the CLI starts in half the time.
+- No service or layer of our own while there is one implementation: pass arguments.
+- A script starts with `runMain()` of `runtime.ts`. It fails with a `Failure`, whose message is for
+  the user, or sets `process.exitCode`. Never `process.exit()`: it skips every cleanup.
+- An error that a caller can handle is a tagged error in the type. What throws (`JSON.parse`,
+  `node:fs`) goes into `Effect.try`: outside of it no `catch` sees the error. Files go through
+  `FileSystem`, where it can do the same.
+- `Effect.acquireRelease` cannot be interrupted while it acquires. A wait in there (for a lock, a
+  device, a page) needs `{ interruptible: true }`, or Ctrl+C and time limits do nothing.
+- A child process gets a `forceKillAfter`. Without one, a command that ignores the signal is waited
+  for without a limit. `output()` of `runtime.ts` has it.
+- A library that wants a function returning a promise gets one from `FiberSet.makeRuntimePromise`:
+  what `Effect.runPromise` starts there goes on after the program was stopped.
+- Print with `console`. Effect's logger prints to stdout, where `--json` puts the result.
