@@ -996,6 +996,21 @@ describe('storydiff on a fake Android phone', { concurrency: true, skip: process
     assert.doesNotMatch((await storydiff(dev, ['--device', PHONE])).stdout, /Reusing the cached/);
   });
 
+  it('is put back when the run is stopped, with the ports it was given', async () => {
+    const dev = await androidProject({ phone: true });
+    const r = await storydiff(
+      dev,
+      ['--device', PHONE],
+      {},
+      signalWhen(() => dev.read('selections') !== '', 'SIGINT'),
+    );
+    assert.equal(r.status, 130, log(r));
+    const ports = [...dev.read('adb').matchAll(/ reverse tcp:(\d+) /g)].map((m) => m[1]);
+    assert.equal(ports.length, 3, 'the channel, Metro and the manifest');
+    for (const port of ports) assert.ok(dev.read('adb').includes(`reverse --remove tcp:${port}\n`), port);
+    assertPutBack(dev, [PHONE]);
+  });
+
   it('is refused when it has not allowed USB debugging, or has no power', async () => {
     const dev = await androidProject();
     fs.writeFileSync(path.join(dev.state, 'unusable'), `${PHONE}\tunauthorized\n`);
