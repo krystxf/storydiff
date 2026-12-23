@@ -210,6 +210,7 @@ function gradlew(args: string[]): void {
 function appOnDevice([command, ...rest]: string[]): void {
   const asked = rest.join(' ');
   if (command === 'install') fs.copyFileSync(rest.at(-1) ?? '', file('app.apk'));
+  if (asked === 'date +%s') say('1700000000');
   if (asked === 'pm list instrumentation') say('instrumentation:com.app.test/androidx.Runner (target=com.app)');
   if (asked.startsWith("'am' 'instrument'")) {
     if (scenario.hasEndlessTest) return hang();

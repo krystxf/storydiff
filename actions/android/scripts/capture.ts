@@ -7,7 +7,8 @@
 //      STORYDIFF_IGNORE_STORY_NAMES  comma-separated story-name substrings the test skips
 //                                    (default "All Variants")
 //      STORYDIFF_GRADLE_ARGS         extra Gradle arguments, split like a shell would
-//      STORYDIFF_KEEP_APP            true: install over the app that is there, which keeps its data
+//      STORYDIFF_KEEP_APP            true: install over the app that is there, which keeps its data.
+//                                    With any value, only the app's part of the device log is saved
 //
 // From --app-dir (the folder with gradlew) it runs:
 //   ./gradlew :<module>:assemble<Variant> :<module>:assemble<Variant>AndroidTest [extra args]
@@ -248,7 +249,9 @@ const capture = Effect.gen(function* () {
   ];
   // adb shell joins its arguments and the device's shell splits them again: quote each one.
   const deviceCommand = instrumentArgs.map((a) => `'${a.replaceAll("'", `'\\''`)}'`).join(' ');
-  yield* Effect.ignore(adb('logcat', '-c')); // some devices don't allow clearing the log
+  // The CLI sets it, true or false, and its device can be somebody's own: of its log only the app's part is saved, and nothing is cleared.
+  const since = process.env.STORYDIFF_KEEP_APP ? (yield* adb('shell', 'date', '+%s')).trim() : '';
+  if (!since) yield* Effect.ignore(adb('logcat', '-c')); // some devices don't allow clearing the log
   say(`Running: adb shell ${instrumentArgs.map(quote).join(' ')}`);
   say(`  full output: ${instrumentLog}`);
   let isInstrumentOk = false;
@@ -278,7 +281,10 @@ const capture = Effect.gen(function* () {
   ).pipe(Effect.onInterrupt(() => Effect.ignore(adb('shell', 'am', 'force-stop', targetPackage)))); // or the test goes on in the device
   // The device's log is a nice-to-have.
   yield* Effect.ignore(
-    Effect.flatMap(outputBytes(adbPath, ['logcat', '-d'], { stderr: 'inherit' }), (log) => fs.writeFile(logcatFile, log)),
+    Effect.gen(function* () {
+      const ofApp = since ? ['-T', `${since}.0`, `--uid=${(yield* adb('shell', 'run-as', targetPackage, 'id', '-u')).trim()}`] : [];
+      yield* fs.writeFile(logcatFile, yield* outputBytes(adbPath, ['logcat', '-d', ...ofApp], { stderr: 'inherit' }));
+    }),
   );
 
   // ---- Copy what the test wrote ----
