@@ -24,7 +24,7 @@ import * as areaCode from './capture/in-page/story-area.ts';
 import { storyArea, type StoryArea } from './capture/in-page/story-area.ts';
 import * as snapshotCode from './capture/in-page/story-snapshot.ts';
 import { snapshotStory } from './capture/in-page/story-snapshot.ts';
-import { LATE_TIMEOUT, NETWORK_TIMEOUT, settle, storyFailure } from './capture/settle.ts';
+import { LATE_TIMEOUT, NETWORK_TIMEOUT, settle } from './capture/settle.ts';
 import { serveStatic } from './capture/static-server.ts';
 import { listStories, safeId, scriptArgs, themesProblem, type ManifestEntry, type A11yRule, type A11yResults } from './lib.ts';
 import { startProgress } from './progress.ts';
@@ -68,6 +68,19 @@ async function checkA11y(page: Page): Promise<A11yResults> {
       })),
     }));
   return { violations: slim(results.violations), incomplete: slim(results.incomplete) };
+}
+
+/**
+ * Runs inside the story page: why Storybook shows one of its own screens instead of the story, or
+ * null. The error screen prints a stack trace with the URL of this run, so its screenshot is never
+ * the same twice.
+ */
+function storyFailure(): string | null {
+  const shows = (screen: string): boolean => document.body.classList.contains(`sb-show-${screen}`);
+  if (shows('nopreview')) return 'Storybook has no preview for the story';
+  if (!shows('errordisplay')) return null;
+  const message = document.getElementById('error-message')?.textContent?.trim().replaceAll(location.origin, '');
+  return `The story threw an error: ${message || '(no message)'}`;
 }
 
 /** The root of the story and what it draws outside it (a dialog, a popover, a toast, a child that sticks out). */

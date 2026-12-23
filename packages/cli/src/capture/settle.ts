@@ -23,19 +23,6 @@ function storyRendered(): boolean {
   return !!phase && ['completed', 'afterEach', 'finished', 'errored', 'aborted'].includes(phase);
 }
 
-/**
- * Runs inside the story page: why Storybook shows one of its own screens instead of the story, or
- * null. The error screen prints a stack trace with the URL of this run, so its screenshot is never
- * the same twice.
- */
-export function storyFailure(): string | null {
-  const shows = (screen: string): boolean => document.body.classList.contains(`sb-show-${screen}`);
-  if (shows('nopreview')) return 'Storybook has no preview for the story';
-  if (!shows('errordisplay')) return null;
-  const message = document.getElementById('error-message')?.textContent?.trim().replaceAll(location.origin, '');
-  return `The story threw an error: ${message || '(no message)'}`;
-}
-
 /** Follows what a page loads from now on. */
 function followRequests(page: Page) {
   const open = new Set<Request>();
