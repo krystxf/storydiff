@@ -29,9 +29,9 @@ describe('the story tree', () => {
       '    - Default',
     ]);
     const button = lines[1];
-    assert.ok(button.type === 'group' && button.isComponent && button.count === 2);
+    assert.ok(button?.type === 'group' && button.isComponent && button.count === 2);
     const forms = lines[4];
-    assert.ok(forms.type === 'group' && !forms.isComponent && forms.count === 1);
+    assert.ok(forms?.type === 'group' && !forms.isComponent && forms.count === 1);
   });
 
   it('hides what is inside a closed section', () => {

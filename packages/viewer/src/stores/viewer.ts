@@ -159,7 +159,7 @@ const hashText = (text: string): string => {
 const getReportName = (report: Model): string => {
   const repo = /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\//.exec(report.meta.prUrl)?.[1];
   if (repo) return repo;
-  const tops = new Set([...report.browsable, ...report.textOnly].map((item) => getFolders(item.title)[0]));
+  const tops = new Set([...report.browsable, ...report.textOnly].map((item) => getFolders(item.title)[0] ?? ''));
   return hashText([...tops].sort().join('\n'));
 };
 /** The collapsed folders are kept per Storybook (every report opened from disk shares the page's storage). */
@@ -246,8 +246,9 @@ export const getShown = (state: ViewerState = get()): Item[] => {
   return stories.flatMap((story) => {
     const all = model.variants.get(story) ?? [];
     const passing = all.filter((v) => isPassing(state, v));
-    if (!passing.length) return [];
-    return [all.find((v) => v.key === state.key) ?? passing.find((v) => v.theme === state.theme) ?? passing[0]];
+    const [first] = passing;
+    if (!first) return [];
+    return [all.find((v) => v.key === state.key) ?? passing.find((v) => v.theme === state.theme) ?? first];
   });
 };
 /** The text-only unchanged stories the list shows under the tree. */
@@ -440,7 +441,8 @@ export const showNextTheme = (): void => {
   const item = getCurrent();
   if (!item) return;
   const all = getVariants(model, item);
-  setTheme(all[(all.indexOf(item) + 1) % all.length].theme);
+  const next = all[(all.indexOf(item) + 1) % all.length];
+  if (next) setTheme(next.theme);
 };
 
 export const isCollapsed = (state: ViewerState, path: string): boolean => !state.query && state.collapsed.has(path);

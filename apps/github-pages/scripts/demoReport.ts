@@ -35,7 +35,7 @@ try {
   for (const [side, variant] of [
     ['base', 'base'],
     ['head', 'demo'],
-  ]) {
+  ] as const) {
     const built = path.join(tmp, `static-${side}`);
     run('npx', ['storybook', 'build', '--output-dir', built], { cwd: fixture, env: { STORYBOOK_VARIANT: variant } });
     script('capture.ts', ['--static', built, '--out', path.join(tmp, side), '--themes', 'light,dark']);

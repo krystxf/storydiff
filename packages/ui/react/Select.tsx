@@ -50,7 +50,7 @@ const handleContentKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
   if (!options.length) return;
   event.preventDefault();
   const at = options.findIndex((option) => option === document.activeElement);
-  options[move(at < 0 ? 0 : at, options.length)].focus({ preventScroll: true });
+  options[move(at < 0 ? 0 : at, options.length)]?.focus({ preventScroll: true });
 };
 
 const SelectContent = ({ className, children, viewportId, ...props }: ContentProps) => (

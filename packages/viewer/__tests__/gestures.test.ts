@@ -48,7 +48,7 @@ describe('stage gestures', () => {
     clock += ms;
   };
   /** A finger down, along a path, and up, `ms` later. */
-  const stroke = (id: number, path: readonly [number, number][], ms = 50): void => {
+  const stroke = (id: number, path: readonly [[number, number], ...[number, number][]], ms = 50): void => {
     const [[x0, y0], ...rest] = path;
     send('pointerdown', { id, x: x0, y: y0 });
     rest.forEach(([x, y]) => {
@@ -56,7 +56,7 @@ describe('stage gestures', () => {
       send('pointermove', { id, x, y });
     });
     if (!rest.length) wait(ms);
-    const [x, y] = path[path.length - 1];
+    const [x, y] = rest.at(-1) ?? [x0, y0];
     send('pointerup', { id, x, y });
   };
   const tap = (x: number, y: number, id = 1): void => stroke(id, [[x, y]]);

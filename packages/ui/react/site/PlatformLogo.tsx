@@ -16,7 +16,7 @@ const DARK_GLYPH = '#20232a';
 
 /** The relative luminance of a "rrggbb" color (WCAG 2.2). */
 const getLuminance = (hex: string): number => {
-  const [r, g, b] = (hex.match(/../g) ?? []).map((pair) => {
+  const [r = 0, g = 0, b = 0] = (hex.match(/../g) ?? []).map((pair) => {
     const value = Number.parseInt(pair, 16) / 255;
     return value <= 0.039_28 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
   });

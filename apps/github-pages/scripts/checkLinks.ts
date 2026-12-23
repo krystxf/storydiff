@@ -38,7 +38,7 @@ const getIds = (file: string): ReadonlySet<string> => {
   let ids = idsCache.get(file);
   if (!ids) {
     const html = fs.readFileSync(file, 'utf8');
-    ids = new Set([...html.matchAll(/\s(?:id|name)="([^"]*)"/g)].map((m) => decodeEntities(m[1])));
+    ids = new Set([...html.matchAll(/\s(?:id|name)="([^"]*)"/g)].map(([, id = '']) => decodeEntities(id)));
     idsCache.set(file, ids);
   }
   return ids;
@@ -63,8 +63,8 @@ const checkLink = (link: string, { dist, site, page }: Source): string | undefin
   const siteRoot = `${site.origin}${site.base}/`;
   if (url.startsWith(siteRoot)) url = url.slice(site.origin.length);
   else if (/^([a-z][a-z\d+.-]*:|\/\/)/i.test(url)) return undefined; // another site, mailto:, data:
-  const [withoutHash, rawHash] = url.split('#', 2);
-  const target = withoutHash.split('?')[0];
+  const [withoutHash = '', rawHash] = url.split('#', 2);
+  const [target] = withoutHash.split('?');
   const pageUrl = `/${path.relative(dist, page).split(path.sep).join('/')}`;
   let file: string | undefined = page;
   if (target) {
@@ -88,7 +88,7 @@ export const findBrokenLinks = (dist: string, site: Site): string[] => {
     const relative = path.relative(dist, page).split(path.sep).join('/');
     if (UNCHECKED_SOURCES.some((prefix) => relative.startsWith(prefix))) continue;
     const html = fs.readFileSync(page, 'utf8');
-    for (const [, attribute] of html.matchAll(/\s(?:href|src)="([^"]*)"/g)) {
+    for (const [, attribute = ''] of html.matchAll(/\s(?:href|src)="([^"]*)"/g)) {
       const link = decodeEntities(attribute);
       const problem = checkLink(link, { dist, site, page });
       if (problem) problems.push(`${relative}: ${link} (${problem})`);

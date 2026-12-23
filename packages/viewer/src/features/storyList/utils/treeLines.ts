@@ -76,11 +76,11 @@ export const getTreeMove = (lines: readonly TreeLine[], { at, key }: { at: numbe
   }
 };
 
-/** The 1-based position of each line among its siblings, and their number (aria-posinset, aria-setsize). */
-export const getSiblingPositions = (lines: readonly TreeLine[]): { position: number; size: number }[] => {
+/** Each line with its 1-based position among its siblings, and their number (aria-posinset, aria-setsize). */
+export const getSiblingPositions = (lines: readonly TreeLine[]): { line: TreeLine; position: number; size: number }[] => {
   const siblings = lines.reduce((map, line, n) => map.set(line.parent, [...(map.get(line.parent) ?? []), n]), new Map<number, number[]>());
   return lines.map((line, n) => {
     const group = siblings.get(line.parent) ?? [n];
-    return { position: group.indexOf(n) + 1, size: group.length };
+    return { line, position: group.indexOf(n) + 1, size: group.length };
   });
 };

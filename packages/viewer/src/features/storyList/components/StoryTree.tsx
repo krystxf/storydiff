@@ -76,9 +76,11 @@ export const StoryTree = () => {
 
   const focusLine = (at: number): void => {
     const line = lines[at];
-    const el = listRef.current?.querySelector<HTMLElement>(`[data-line="${CSS.escape(ids[at])}"]`);
-    if (!line || !el || !listRef.current) return;
-    setFocusedId(ids[at]);
+    if (!line || !listRef.current) return;
+    const id = getLineId(line);
+    const el = listRef.current.querySelector<HTMLElement>(`[data-line="${CSS.escape(id)}"]`);
+    if (!el) return;
+    setFocusedId(id);
     el.focus({ preventScroll: true });
     revealIn(listRef.current, el);
     // NOTE: the selection follows the focus, as J and K.
@@ -146,11 +148,12 @@ export const StoryTree = () => {
       {lines.length > 0 ? (
         // oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- a tree takes focus through its items (roving tabindex), not itself.
         <div role="tree" aria-label="Stories" onKeyDown={handleKeyDown} onFocus={handleFocus}>
-          {lines.map((line, n) => {
-            const place = { lineId: ids[n], isTabbable: ids[n] === tabbableId, level: line.depth + 1, ...positions[n] };
+          {positions.map(({ line, position, size }) => {
+            const lineId = getLineId(line);
+            const place = { lineId, isTabbable: lineId === tabbableId, level: line.depth + 1, position, size };
             return line.type === 'group' ? (
               <GroupRow
-                key={ids[n]}
+                key={lineId}
                 {...place}
                 path={line.path}
                 name={line.name}
@@ -161,7 +164,7 @@ export const StoryTree = () => {
               />
             ) : (
               <StoryRow
-                key={ids[n]}
+                key={lineId}
                 {...place}
                 item={line.item}
                 depth={line.depth}
