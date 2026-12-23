@@ -14,7 +14,7 @@ import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
 import { AxeBuilder } from '@axe-core/playwright';
-import { chromium, errors, type Browser, type Page, type Request } from 'playwright';
+import { chromium, errors, type Browser, type BrowserContext, type Page, type Request } from 'playwright';
 
 import {
   listStories,
@@ -661,32 +661,21 @@ const say = (line: string): void => {
 };
 
 const VIEWPORT = { width: 1280, height: 900 };
-/** Whether a screenshot of `area` reaches beyond the window. */
-const isBeyondWindow = (area: Area): boolean => area.x + area.width > VIEWPORT.width || area.y + area.height > VIEWPORT.height;
 
 async function worker(): Promise<void> {
-  const ctx = await browser.newContext({
-    viewport: VIEWPORT,
-    deviceScaleFactor: 2,
-    reducedMotion: 'reduce',
-  });
-  let page = await ctx.newPage();
-  // Chromium lays text out a little differently in a page that had a screenshot beyond the window: the
-  // story that comes next, which is another one on each run, would differ by a few pixels. It gets a new
-  // page, and so does the one after a story, a snapshot or an accessibility check that failed.
-  let isPageUsed = false;
   for (;;) {
     const t = tasks[cursor++];
     if (!t) break;
     const { story, theme } = t;
     const url = `http://127.0.0.1:${port}/iframe.html?id=${encodeURIComponent(story.id)}&viewMode=story&globals=theme:${theme}`;
     const file = `${safeId(story.id)}__${theme}.png`;
+    // A browser profile of its own: a story must not see what an earlier one saved (localStorage, cookies,
+    // IndexedDB…), nor get a page that froze or crashed. Chromium also lays text out a little differently
+    // in a page that had a screenshot beyond the window.
+    let ctx: BrowserContext | undefined;
     try {
-      if (isPageUsed) {
-        await page.close();
-        page = await ctx.newPage();
-        isPageUsed = false;
-      }
+      ctx = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 2, reducedMotion: 'reduce' });
+      const page = await ctx.newPage();
       const loading = await settle(page, url);
       const failure = isErrorScreenFailure && (await page.evaluate(storyFailure));
       if (failure) throw new Error(failure);
@@ -697,13 +686,10 @@ async function worker(): Promise<void> {
       let buf: Buffer;
       if (outside.area && outside.area.width >= 1 && outside.area.height >= 1) {
         // The root and what the story draws outside it (a dialog, a popover, a toast, a child that sticks out).
-        isPageUsed = isBeyondWindow(outside.area);
         buf = await page.screenshot({ animations: 'disabled', fullPage: true, clip: outside.area });
       } else if (root && box && box.width > 1 && box.height > 1) {
-        isPageUsed = isBeyondWindow(box);
         buf = await root.screenshot({ animations: 'disabled' });
       } else {
-        isPageUsed = true;
         buf = await page.screenshot({ animations: 'disabled', fullPage: true });
       }
       fs.writeFileSync(path.join(outDir!, file), buf);
@@ -726,7 +712,6 @@ async function worker(): Promise<void> {
         }
       } catch (e) {
         if (isStopping) return;
-        isPageUsed = true;
         say(`  ! ${story.id} [${theme}]: no snapshot: ${(e as Error).message}`);
       }
       if (isA11yOn) {
@@ -734,21 +719,20 @@ async function worker(): Promise<void> {
           entry.a11y = await checkA11y(page);
         } catch (e) {
           if (isStopping) return;
-          isPageUsed = true;
           say(`  ! ${story.id} [${theme}]: accessibility not checked: ${(e as Error).message}`);
         }
       }
       manifest.push(entry);
     } catch (e) {
       if (isStopping) return;
-      isPageUsed = true; // it can be frozen or crashed
       const error = stripVTControlCharacters((e as Error).message); // Playwright colors its call log
       say(`  ✗ ${story.id} [${theme}]: ${error}`);
       manifest.push({ id: story.id, title: story.title, name: story.name, theme, file: null, error });
+    } finally {
+      await ctx?.close();
     }
     progress.step();
   }
-  await ctx.close();
 }
 
 const workers = Array.from({ length: Math.min(concurrency, tasks.length) || 1 }, worker);
