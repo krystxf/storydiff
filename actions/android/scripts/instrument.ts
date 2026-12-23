@@ -12,6 +12,9 @@ import { Failure, output, outputBytes } from '../../../packages/native-core/scri
 /** Where StoryCapture writes, relative to the app's data folder. */
 const DEVICE_DIR = 'files/storydiff';
 
+/** Run adb, with its own errors on the console. Gives what it printed. */
+const adb = (adbPath: string, args: string[]) => output(adbPath, args, { stderr: 'inherit' });
+
 /** Install the APKs of `packages`, after what is left of them on the device is gone. */
 export const installApks = Effect.fnUntraced(function* (
   adbPath: string,
@@ -22,7 +25,7 @@ export const installApks = Effect.fnUntraced(function* (
   say(`Installing ${apks.map((f) => path.basename(f)).join(' and ')} on ${process.env.ANDROID_SERIAL || 'the device'}…`);
   for (const pkg of packages) {
     // A clean slate: no data or files from the other commit's run. Fails when it is not installed.
-    if (pkg) yield* Effect.ignore(output(adbPath, ['uninstall', pkg], { stderr: 'inherit' }));
+    if (pkg) yield* Effect.ignore(adb(adbPath, ['uninstall', pkg]));
   }
   for (const apk of apks) {
     yield* Effect.mapError(
@@ -35,7 +38,7 @@ export const installApks = Effect.fnUntraced(function* (
 /** What runs the tests of `testPackage`, and the package whose process they run in. */
 export const testRunner = Effect.fnUntraced(function* (adbPath: string, testPackage: string) {
   const [, , runner, targetPackage] =
-    (yield* output(adbPath, ['shell', 'pm', 'list', 'instrumentation'], { stderr: 'inherit' }))
+    (yield* adb(adbPath, ['shell', 'pm', 'list', 'instrumentation']))
       .split('\n')
       .map((l) => l.trim().match(/^instrumentation:([^/\s]+)\/(\S+) \(target=([^)]+)\)$/))
       .find((m) => m?.[1] === testPackage) ?? [];
@@ -113,7 +116,7 @@ export const runTest = Effect.fnUntraced(function* ({
   ];
   // adb shell joins its arguments and the device's shell splits them again: quote each one.
   const deviceCommand = instrumentArgs.map((a) => `'${a.replaceAll("'", `'\\''`)}'`).join(' ');
-  yield* Effect.ignore(output(adbPath, ['logcat', '-c'], { stderr: 'inherit' })); // some devices don't allow clearing the log
+  yield* Effect.ignore(adb(adbPath, ['logcat', '-c'])); // some devices don't allow clearing the log
   say(`Running: adb shell ${instrumentArgs.map(quote).join(' ')}`);
   say(`  full output: ${logFile}`);
   const { onLine, isOk } = testSummary(say);
