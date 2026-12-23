@@ -547,7 +547,7 @@ async function project(scenario: Partial<FakeScenario> = {}): Promise<FakeDevice
     JSON.stringify({ devices: { 'com.apple.CoreSimulator.SimRuntime.iOS-26-5': [device] } }),
   );
   installExpo(dev, 58);
-  fs.writeFileSync(path.join(dev.app, '.gitignore'), 'node_modules\n.storydiff\n');
+  fs.writeFileSync(path.join(dev.app, '.gitignore'), 'node_modules\n.storydiff\n.env\n');
   fs.writeFileSync(path.join(dev.app, '.rnstorybook', 'main.ts'), '');
   const git = gitIn(dev.app);
   git('init', '-q', '-b', 'main');
@@ -675,6 +675,7 @@ setInterval(() => {}, 1000);`,
         58,
         (app) => void gitIn(app)('-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'update', '--init'),
       ],
+      ['a .env file', [], {}, 58, (app) => fs.writeFileSync(path.join(app, '.env'), '')],
       ['another dependency', [], {}, 58, (app) => fs.writeFileSync(path.join(app, 'node_modules', '.package-lock.json'), '{}')],
     ];
     const [same, ...others] = await Promise.all([again([]), ...runs.map(([, ...run]) => again(...run))]);

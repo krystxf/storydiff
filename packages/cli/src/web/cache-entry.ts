@@ -33,7 +33,7 @@ export const webCacheEntry = Effect.fnUntraced(function* (
     a11y: !args['no-a11y'] && String(process.env.STORYDIFF_A11Y ?? 'true').toLowerCase() !== 'false',
     baseInstall: baseInstall || null,
     dependencies: baseInstall ? null : yield* installedDependencies(place),
-    environment: buildEnvironment(),
+    environment: yield* buildEnvironment(place),
     emptySubmodules: yield* emptySubmodules(place.repoRoot),
     storydiff: yield* version(path.join(import.meta.dirname, '../../package.json')),
     playwright: yield* version(requireHere.resolve('playwright/package.json')),

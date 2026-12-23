@@ -201,6 +201,10 @@ tree. Pass `--base-install` when the base needs other dependencies, or when it u
 package whose build output is not committed (a warning names it):
 `--base-install "pnpm install --frozen-lockfile && pnpm -r build"`.
 
+The base also gets a copy of your `.env` files (`.env`, `.env.local`, …) that git ignores, from the
+folder you run in and those above it, except where the base commit has a file of its own. The copy is
+removed with the worktree.
+
 The build and `--base-install` commands get no keyboard input. A question they ask gets no answer,
 and `npx` installs a missing package without asking.
 
@@ -208,15 +212,16 @@ Base screenshots are kept, so later runs only rebuild your working tree. They
 are used again as long as everything that decides them is the same: the commit, the folder you run
 in, `--build-command`, `--static-dir`, `--themes`, `--ignore-story-names`, `--no-a11y`,
 `--base-install`, your installed dependencies (without `--base-install`), the variables `NODE_ENV` and
-`STORYBOOK_*`, which git submodules are empty in your checkout, and the versions of storydiff and
-Playwright. A base with a screenshot that could not be taken, or without a submodule that git could not
-get, is not kept.
+`STORYBOOK_*`, the `.env` files that the base gets, which git submodules are empty in your checkout, and
+the versions of storydiff and Playwright. A base with a screenshot that could not be taken, or without a
+submodule that git could not get, is not kept.
 
-What storydiff does not notice, in any worktree: other environment variables that your build reads, a
-package in `node_modules` that changed while your lockfile and what the package manager wrote down about
-the install did not (one you linked or edited by hand, or any install with Bun, which writes nothing
-down there), another version of Node, other fonts, and files outside the repository. Pass `--no-cache`
-after such a change: it takes the base screenshots again and keeps the new ones.
+What storydiff does not notice, in any worktree: other environment variables that your build reads,
+`.env` files in other folders, a package in `node_modules` that changed while your lockfile and what the
+package manager wrote down about the install did not (one you linked or edited by hand, or any install
+with Bun, which writes nothing down there), another version of Node, other fonts, and files outside the
+repository. Pass `--no-cache` after such a change: it takes the base screenshots again and keeps the new
+ones.
 
 They are in `.storydiff/cache` in the root of the repository's main checkout. All its git worktrees
 share that one cache, so a new worktree starts with what the others captured, and when two need the

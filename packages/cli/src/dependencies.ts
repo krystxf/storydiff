@@ -94,12 +94,47 @@ export const installedDependencies = Effect.fnUntraced(function* ({ repoRoot, pr
   return hash.digest('hex').slice(0, 16);
 });
 
-/** A hash of the environment variables that decide what a build of Storybook makes: their values can be secret. */
-export function buildEnvironment(env = process.env): string {
+/**
+ * The .env files that git ignores, in the current folder and those above it, as repository paths. A build
+ * reads them, and no commit has them. (Others are a change of the user's, or come with the commit.)
+ */
+const envFiles = Effect.fnUntraced(function* ({ repoRoot, prefix }: Place) {
+  const files = yield* attempt(() =>
+    foldersUp(prefix)
+      .flatMap((folder) => fs.readdirSync(path.join(repoRoot, folder)).map((name) => folder + name))
+      .filter((file) => /(^|\/)\.env(\.[^/]+)?$/.test(file))
+      .filter((file) => fs.statSync(path.join(repoRoot, file), { throwIfNoEntry: false })?.isFile()) // Python makes folders with that name
+      .toSorted(),
+  );
+  return yield* Effect.filter(files, (file) => Effect.map(git(['check-ignore', '--quiet', file], repoRoot), (ignored) => ignored !== null));
+});
+
+/**
+ * Give `tree`, the checkout of the base, a copy of those files. Not over a file that the base has itself,
+ * and not through a link in it, which can lead anywhere: they can hold secrets, and go away with `tree`.
+ */
+export const copyEnvFiles = Effect.fnUntraced(function* (place: Place, tree: string) {
+  const files = yield* envFiles(place);
+  yield* attempt(() => {
+    const root = fs.realpathSync(tree);
+    for (const file of files) {
+      const to = path.join(root, file);
+      const folder = path.dirname(to);
+      if (fs.realpathSync(folder) !== folder || fs.lstatSync(to, { throwIfNoEntry: false })) continue;
+      fs.copyFileSync(path.join(place.repoRoot, file), to);
+    }
+  });
+});
+
+/** A hash of what else decides what a build of Storybook makes, environment variables and .env files: their values can be secret. */
+export const buildEnvironment = Effect.fnUntraced(function* (place: Place, env: NodeJS.ProcessEnv = process.env) {
+  const disk = yield* FileSystem;
   const names = Object.keys(env).filter((name) => /^(NODE_ENV$|STORYBOOK_)/.test(name));
   const values = names.toSorted().map((name) => [name, env[name]]);
-  return crypto.createHash('sha256').update(JSON.stringify(values)).digest('hex').slice(0, 16);
-}
+  const hash = crypto.createHash('sha256').update(JSON.stringify(values));
+  for (const file of yield* envFiles(place)) hash.update(`\0${file}\0`).update(yield* disk.readFile(path.join(place.repoRoot, file)));
+  return hash.digest('hex').slice(0, 16);
+});
 
 /** Directories named node_modules in the repo, outside other node_modules, relative to `root`. */
 function findNodeModules(root: string, rel = '', depth = 0): string[] {
