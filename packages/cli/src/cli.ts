@@ -8,30 +8,26 @@
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import { createRequire } from 'node:module';
 import path from 'node:path';
 
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import { FileSystem } from 'effect/FileSystem';
 import * as Option from 'effect/Option';
-import { chromium } from 'playwright';
 
 import { clearCache, megabytes, provideBase, sayLeft } from './base-cache.ts';
 import { checkOutBase } from './base-checkout.ts';
 import { findBase, missingAtBase } from './base-commit.ts';
 import { buildEnvironment, changedLockfiles, dependencyWarning, installedDependencies } from './dependencies.ts';
-import { setAsideEarlierBuild } from './earlier-build.ts';
 import { messageOf } from './errors.ts';
-import { lockOut } from './folder-lock.ts';
 import { git, mainCheckout } from './git.ts';
-import { a11yIssues, listStories, readJson, safe, type ManifestEntry, type Report } from './lib.ts';
+import { a11yIssues, readJson, type ManifestEntry, type Report } from './lib.ts';
 import { because, fail, step, warn } from './messages.ts';
 import type { ReadyDevice } from './native/device.ts';
 import { captureNative, completeCapture, nativeA11yNote, nativeCaptureFailure } from './native/run.ts';
 import { nativeCacheName } from './native/simulator.ts';
 import { parseOptions } from './options.ts';
-import { openInBrowser, runChild, runScript } from './processes.ts';
+import { openInBrowser, runScript } from './processes.ts';
 import { approvalsPath, readApprovals, resetRejections } from './review/approvals.ts';
 import {
   closingLine,
@@ -51,7 +47,8 @@ import { makeRunFolders } from './run-folders.ts';
 import { attempt, Failure, runMain, wordsOf } from './runtime.ts';
 import { readOption, readSettings, type Settings } from './settings.ts';
 import { emptySubmodules } from './submodules.ts';
-import { WORK_FOLDER, copyFolder, removeOldReviews, replaceFolder, resetFolder } from './work-folder.ts';
+import { captureWebSides } from './web/sides.ts';
+import { WORK_FOLDER, removeOldReviews, replaceFolder, resetFolder } from './work-folder.ts';
 
 const HELP = `storydiff — local visual diff of your Storybook against a base commit
 
@@ -147,72 +144,10 @@ let isReviewing = false;
 
 /** Compare the working tree with the base, and review the changes. */
 const compare = Effect.fnUntraced(function* (settings: Settings) {
-  const { args, native, platform, themes, buildCommand, staticDir, work, env, stdout } = settings;
+  const { args, native, platform, themes, work, env, stdout } = settings;
   const disk = yield* FileSystem;
   /** What makes this run's result less sure than it looks: printed as it comes up, and in the JSON. */
   const warnings: string[] = [];
-
-  /** Playwright ships without browsers; fetch Chromium the first time (and after Playwright updates). */
-  const ensureBrowser = Effect.fnUntraced(function* () {
-    if (fs.existsSync(chromium.executablePath())) return;
-    step('Downloading Chromium for screenshots (once per Playwright version)');
-    const playwrightCli = path.join(path.dirname(createRequire(import.meta.url).resolve('playwright/package.json')), 'cli.js');
-    if (!(yield* runChild(settings, process.execPath, [playwrightCli, 'install', 'chromium'])))
-      return yield* fail('Downloading Chromium failed. Try: npx playwright install chromium');
-  });
-
-  /** Run a Storybook build that must leave a new build in `staticPath`; fails with `failure` when the command fails. */
-  const buildStorybook = (staticPath: string, build: ReturnType<typeof runChild>, failure: string) =>
-    Effect.acquireUseRelease(
-      setAsideEarlierBuild(staticPath),
-      Effect.fnUntraced(function* (earlier) {
-        if (!(yield* build)) return yield* fail(failure);
-        if (fs.existsSync(path.join(staticPath, 'index.json'))) return;
-        const old = earlier.from && ` The Storybook there is an earlier one (${earlier.from.toLocaleString()}), and is not compared.`;
-        return yield* fail(
-          `The build command left no Storybook build in ${staticPath} (no new index.json).${old ?? ''} ` +
-            `--static-dir must name the folder that --build-command (${buildCommand}) writes to.`,
-        );
-      }),
-      (earlier, exit) => (Exit.isSuccess(exit) ? Effect.void : Effect.ignore(earlier.restore)),
-    );
-
-  /** Fail when the build in `staticPath` has no story to compare: a wrong stories glob must not pass as "nothing changed". */
-  const requireStories = Effect.fnUntraced(function* (staticPath: string) {
-    const count = (ignored: string) =>
-      Effect.map(listStories(staticPath, ignored), (stories) => stories.length).pipe(
-        because(`${path.join(staticPath, 'index.json')} cannot be read`),
-      );
-    const ignored = env.STORYDIFF_IGNORE_STORY_NAMES;
-    if (yield* count(ignored)) return;
-    const all = yield* count('');
-    if (all) return yield* fail(`No stories to compare: --ignore-story-names (${ignored}) skips all ${all} of them.`);
-    return yield* fail('No stories found: the Storybook of your working tree is empty. Check the `stories` globs in .storybook/main.');
-  });
-
-  const readManifest = (dir: string) => readJson<ManifestEntry[]>(path.join(dir, 'manifest.json'));
-  /** Take the screenshots of a build of `checkout` into `out`; `side` names it in the warnings. */
-  const capture = Effect.fnUntraced(function* (staticPath: string, out: string, side: string, checkout: string) {
-    yield* resetFolder(out);
-    const didSucceed = yield* runScript(settings, 'capture', [
-      '--static',
-      staticPath,
-      '--out',
-      out,
-      '--themes',
-      themes,
-      '--story-errors',
-      '--checkout',
-      checkout,
-      ...(args['no-a11y'] ? ['--no-a11y'] : []),
-    ]);
-    if (!fs.existsSync(path.join(out, 'manifest.json'))) return yield* fail('Taking screenshots failed (see above).');
-    // Printed already, by the capture.
-    for (const m of yield* readManifest(out))
-      if (m.unsettled) warnings.push(`${m.title} › ${m.name} [${m.theme}], ${side}: ${m.unsettled}`);
-    if (!didSucceed)
-      console.warn('Some stories could not be captured (see above): they are not compared, and are listed again below the totals.');
-  });
 
   // ---- resolve what to compare ----
   const repoRoot = yield* git(['rev-parse', '--show-toplevel']);
@@ -263,86 +198,12 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
   /** Why a React Native run has no accessibility results. */
   let a11yNote: string | undefined;
 
-  /** What the base is built with, unless --base-install gives it dependencies of its own. */
-  const dependencies = baseInstall === null ? yield* installedDependencies(place) : null;
-
-  /**
-   * Everything that decides what the base screenshots look like, and the name in the cache that says
-   * so: changing any of them (or updating storydiff or Playwright) takes the screenshots again.
-   */
-  const webCacheEntry = Effect.fnUntraced(function* () {
-    const requireHere = createRequire(import.meta.url);
-    const version = (file: string) => Effect.map(readJson<{ version: string }>(file), (pkg) => pkg.version);
-    const inputs = {
-      base: baseSha,
-      folder: prefix,
-      buildCommand,
-      staticDir,
-      themes,
-      ignoreStoryNames: env.STORYDIFF_IGNORE_STORY_NAMES,
-      a11y: !args['no-a11y'] && String(process.env.STORYDIFF_A11Y ?? 'true').toLowerCase() !== 'false',
-      baseInstall,
-      dependencies,
-      environment: buildEnvironment(),
-      emptySubmodules: yield* emptySubmodules(repoRoot),
-      storydiff: yield* version(path.join(scripts, '..', 'package.json')),
-      playwright: yield* version(requireHere.resolve('playwright/package.json')),
-    };
-    const key = crypto.createHash('sha256').update(JSON.stringify(inputs)).digest('hex').slice(0, 16);
-    return { name: `${shortBase}-${safe(themes)}-${key}`, inputs };
-  });
-
   if (platform === 'web') {
-    const cached = yield* webCacheEntry(); // before the build, which can change what it is made of
-
-    // ---- head: the working tree as it is, uncommitted changes included ----
-    step(`Building Storybook for your working tree: ${buildCommand}`);
-    const buildHead = Effect.fnUntraced(function* (folder: string) {
-      // Every run in this folder builds to the same place: one at a time, and each takes a copy of its own.
-      yield* lockOut(folder, `is building into ${folder}`);
-      yield* buildStorybook(folder, runChild(settings, buildCommand, [], { shell: true }), 'The Storybook build failed.');
-      yield* requireStories(folder);
-      yield* copyFolder(folder, headBuild);
-    }, Effect.scoped);
-    yield* buildHead(path.resolve(staticDir));
-    yield* ensureBrowser();
-    step('Taking screenshots of your working tree');
-    yield* capture(headBuild, headDir, 'in your working tree', process.cwd());
-
-    // ---- base ----
-    const captureBase = Effect.fnUntraced(function* () {
-      const { treeCwd, isWhole } = yield* checkOutBase(settings, place, base, warnings);
-      const build = path.resolve(treeCwd, staticDir);
-      step(`Building Storybook for ${shortBase}`);
-      yield* buildStorybook(
-        build,
-        runChild(settings, buildCommand, [], { cwd: treeCwd, shell: true }),
-        'The base Storybook build failed. If the base has different dependencies, or workspace packages that must be built first, pass --base-install "<install command>".',
-      );
-      step(`Taking screenshots of ${shortBase}`);
-      yield* capture(build, baseDir, `on ${shortBase}`, treeCwd);
-      if (args.review) yield* copyFolder(build, path.join(baseDir, 'storybook'));
-      return isWhole;
-    }, Effect.scoped);
-    const takeBase = Effect.fnUntraced(function* () {
-      const isWhole = yield* captureBase();
-      const isCaptured = (yield* readManifest(baseDir)).every((m) => m.file && !m.unsettled);
-      if (!isCaptured)
-        console.warn(`Some screenshots of ${shortBase} could not be taken, or not of a loaded story: they are not kept for the next run.`);
-      // For whoever wonders why a run did not reuse them.
-      yield* disk.writeFileString(path.join(baseDir, 'cache.json'), `${JSON.stringify(cached.inputs, null, 2)}\n`);
-      return isCaptured && isWhole;
-    });
-    if (missing) {
-      yield* resetFolder(baseDir);
-      yield* disk.writeFileString(path.join(baseDir, 'manifest.json'), '[]\n');
-    } else {
-      yield* provideBase(settings, folders, { name: cached.name, shortBase }, takeBase());
-      if (!(yield* readManifest(baseDir)).length) warn(warnings, `${shortBase} has no stories: all of yours show as added.`);
-    }
+    yield* captureWebSides(settings, { place, base, folders, isBaseMissing: missing !== null }, warnings);
   } else {
     // ---- React Native: Expo Go on an iPhone simulator or an Android emulator ----
     const appDir = process.cwd();
+    const dependencies = settings.baseInstall ? null : yield* installedDependencies(place);
     if (!fs.existsSync(path.join(appDir, native.configPath)))
       return yield* fail(
         `There is no ${native.configPath} folder in ${appDir}. Run storydiff in the Expo app's folder, or pass --config-path <dir>.`,
@@ -376,7 +237,7 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
         );
       if (!didSucceed)
         console.warn('Some stories could not be captured (see above): they are not compared, and are listed again below the totals.');
-      const entries = yield* readManifest(out);
+      const entries = yield* readJson<ManifestEntry[]>(path.join(out, 'manifest.json'));
       return { entries, complete: completeCapture({ exitedOk: didSucceed, manifest: entries }) };
     });
 
