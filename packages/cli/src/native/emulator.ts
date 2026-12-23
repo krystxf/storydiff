@@ -1,29 +1,23 @@
-/* oxlint-disable typescript/no-unsafe-argument, typescript/no-unsafe-assignment */
 // Finding and preparing the Android emulator that React Native stories are captured on. A device is
 // named by its virtual device (AVD): the serial of an emulator changes from start to start.
 
-import { execFile, execFileSync, spawn } from 'node:child_process';
-import { once } from 'node:events';
-import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify } from 'node:util';
 
+import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
-import * as Exit from 'effect/Exit';
-import * as Scope from 'effect/Scope';
+import { FileSystem } from 'effect/FileSystem';
+import * as ChildProcess from 'effect/process/ChildProcess';
+import * as Stream from 'effect/Stream';
 
-import { messageOf } from '../errors.ts';
-import { Failure } from '../runtime.ts';
+import { type CommandFailed, Failure, type NodeServices, output, STOP_TIMEOUT } from '../runtime.ts';
 import { loadAndroid } from './shared.ts';
 import { lockDevice } from './simulator.ts';
 
-const run = promisify(execFile);
-
 /** A cold boot takes from 20 s to a few minutes on a busy machine: one that takes longer than this is stuck. */
-const BOOT_TIMEOUT_MS = 10 * 60_000;
-const STOP_TIMEOUT_MS = 30_000;
+const BOOT_MINUTES = 10;
+const DISCONNECT_TIMEOUT = '30 seconds';
 /** Runs on the device, so that nothing here has to ask again and again. */
 const WAIT_FOR_BOOT = 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 0.5; done';
 
@@ -40,30 +34,38 @@ const DEMO_MODE = 'dumpsys activity service com.android.systemui/.SystemUIServic
  * Android may restart it.
  */
 const ENTER_DEMO_MODE = `settings put global sysui_demo_allowed 1; until ${DEMO_MODE}; do am broadcast -a com.android.systemui.demo -e command enter; sleep 1; done`;
-const DEMO_MODE_TIMEOUT_MS = 5 * 60_000;
+const DEMO_MODE_MINUTES = 5;
 /** Android 12, the oldest whose status bar says whether it is in demo mode. */
 const OLDEST_API = 31;
 
 export type AndroidSdk = { home: string; adb: string; emulator: string };
 
-/** The Android SDK of ANDROID_HOME or ANDROID_SDK_ROOT, else the one in the default folder. Throws when it cannot run an emulator. */
-export function findSdk(): AndroidSdk {
+/** The Android SDK of ANDROID_HOME or ANDROID_SDK_ROOT, else the one in the default folder. Fails when it cannot run an emulator. */
+export const findSdk = Effect.fnUntraced(function* () {
+  const fs = yield* FileSystem;
+  const isThere = (file: string) => Effect.orElseSucceed(fs.exists(file), () => false);
   const home = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || defaultSdk();
   const exe = process.platform === 'win32' ? '.exe' : '';
-  const sdk = { home, adb: path.join(home, 'platform-tools', `adb${exe}`), emulator: path.join(home, 'emulator', `emulator${exe}`) };
-  if (!fs.existsSync(home))
-    throw new Error(`There is no Android SDK in ${home}. Install Android Studio, or set ANDROID_HOME to the folder of the SDK.`);
+  const sdk: AndroidSdk = {
+    home,
+    adb: path.join(home, 'platform-tools', `adb${exe}`),
+    emulator: path.join(home, 'emulator', `emulator${exe}`),
+  };
+  if (!(yield* isThere(home)))
+    return yield* new Failure({
+      message: `There is no Android SDK in ${home}. Install Android Studio, or set ANDROID_HOME to the folder of the SDK.`,
+    });
   for (const [name, file] of [
     ['Platform-Tools', sdk.adb],
     ['Emulator', sdk.emulator],
   ]) {
-    if (!fs.existsSync(file))
-      throw new Error(
-        `The Android SDK in ${home} has no ${path.basename(file)}. Install "Android ${name}" with Android Studio's SDK Manager.`,
-      );
+    if (!(yield* isThere(file)))
+      return yield* new Failure({
+        message: `The Android SDK in ${home} has no ${path.basename(file)}. Install "Android ${name}" with Android Studio's SDK Manager.`,
+      });
   }
   return sdk;
-}
+});
 
 export type Emulators = {
   /** The names of all virtual devices. */
@@ -73,21 +75,22 @@ export type Emulators = {
 };
 
 /** The Android virtual devices of this machine. */
-export async function listEmulators({ adb, emulator }: AndroidSdk): Promise<Emulators> {
-  const { readyDevices } = await loadAndroid();
-  const installed = (await run(emulator, ['-list-avds'])).stdout
+export const listEmulators = Effect.fnUntraced(function* ({ adb, emulator }: AndroidSdk) {
+  const { readyDevices } = yield* loadAndroid;
+  const installed = (yield* output(emulator, ['-list-avds']))
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => /^[\w.-]+$/.test(line)); // it can print log lines too
   const running = new Map<string, string>();
-  for (const serial of readyDevices((await run(adb, ['devices'])).stdout)) {
+  for (const serial of readyDevices(yield* output(adb, ['devices']))) {
     if (!serial.startsWith('emulator-')) continue; // a phone: storydiff would change its settings
-    const answer = await run(adb, ['-s', serial, 'emu', 'avd', 'name']).catch(() => null); // null: it stopped just now
-    const name = answer?.stdout.split('\n')[0].trim();
+    const answer = yield* Effect.orElseSucceed(output(adb, ['-s', serial, 'emu', 'avd', 'name']), () => ''); // it stopped just now
+    const name = answer.split('\n')[0].trim();
     if (name) running.set(name, serial);
   }
-  return { names: [...new Set([...installed, ...running.keys()])], running };
-}
+  const emulators: Emulators = { names: [...new Set([...installed, ...running.keys()])], running };
+  return emulators;
+});
 
 export type ReadyEmulator = {
   /** The adb serial, e.g. emulator-5554. */
@@ -99,113 +102,107 @@ export type ReadyEmulator = {
   /** What else decides its pixels: the system image, the size and density of the screen, and what renders it. */
   screen: string;
   /** Pin the screen: before each capture, as Android may have restarted the status bar since. */
-  pin: () => Promise<void>;
+  pin: Effect.Effect<void, Failure | CommandFailed, NodeServices>;
   /** Whether the status bar stayed pinned. */
-  isPinned: () => boolean;
-};
-
-type EmulatorDeps = {
-  log: (message: string) => void;
-  /** What to undo when the run ends, newest last: added to as soon as there is something to undo. */
-  undo: (() => void)[];
-  /** Where the lock files are. Default: the user's temporary folder. */
-  lockDir?: string;
+  isPinned: Effect.Effect<boolean, CommandFailed, NodeServices>;
 };
 
 /**
- * Lock the emulator to this run (it throws when another storydiff run has it), start it without a
- * window if it is not running, and wait until it has booted.
+ * Lock the emulator to this run (it fails when another storydiff run has it), start it without a
+ * window if it is not running, and wait until it has booted. All of it is undone when the scope closes.
  */
-export async function prepareEmulator(name: string, { log, undo, lockDir }: EmulatorDeps): Promise<ReadyEmulator> {
-  const sdk = findSdk();
-  const { pinScreen, keepScreen } = await loadAndroid();
-  undo.push(lockDevice(`emulator-${name}`, `The emulator ${name}`, { lockDir }));
+export const prepareEmulator = Effect.fnUntraced(function* (name: string, log: (message: string) => void) {
+  const sdk = yield* findSdk();
+  const { pinScreen, keepScreen } = yield* loadAndroid;
+  yield* lockDevice(`emulator-${name}`, `The emulator ${name}`);
   // Once it is locked: another run may have been about to stop it.
-  const running = (await listEmulators(sdk)).running.get(name);
+  const running = (yield* listEmulators(sdk)).running.get(name);
   if (!running) log(`Booting ${name}`);
-  const serial = running ?? (await boot(name, { sdk, undo }));
-  if (running) await run(sdk.adb, ['-s', serial, 'shell', WAIT_FOR_BOOT], { timeout: BOOT_TIMEOUT_MS });
-
-  const shell = (command: string): string =>
-    execFileSync(sdk.adb, ['-s', serial, 'shell', command], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-  const version = shell('getprop ro.build.version.release');
-  if (Number(shell('getprop ro.build.version.sdk')) < OLDEST_API)
-    throw new Error(`${name} has Android ${version}. storydiff needs a virtual device with Android 12 or newer.`);
-  const runShell = (command: string) =>
-    Effect.try({ try: () => shell(command), catch: (cause) => new Failure({ message: messageOf(cause), cause }) });
-  const screen = Scope.makeUnsafe();
-  Effect.runSync(Scope.provide(screen)(keepScreen(runShell)));
-  undo.push(() => {
-    Effect.runSync(Scope.close(screen, Exit.void));
-    // Android writes its settings to disk a moment after they change: stopped before that, it would keep storydiff's.
-    if (!running) shell('sleep 2');
+  const boot = running ? Effect.as(output(sdk.adb, ['-s', running, 'shell', WAIT_FOR_BOOT]), running) : start(name, sdk);
+  const serial = yield* Effect.timeoutOrElse(boot, {
+    duration: `${BOOT_MINUTES} minutes`,
+    orElse: () => new Failure({ message: `The emulator ${name} did not boot within ${BOOT_MINUTES} minutes.` }),
   });
-  const stopping = new AbortController();
-  undo.push(() => stopping.abort()); // or adb goes on asking for demo mode, also after the screen was put back
 
-  const density = shell('wm density');
-  const renderer = /^GLES: .*$/m.exec(shell('dumpsys SurfaceFlinger'))?.[0] ?? '';
-  return {
+  const shell = (command: string) => Effect.map(output(sdk.adb, ['-s', serial, 'shell', command]), (said) => said.trim());
+  const version = yield* shell('getprop ro.build.version.release');
+  if (Number(yield* shell('getprop ro.build.version.sdk')) < OLDEST_API)
+    return yield* new Failure({ message: `${name} has Android ${version}. storydiff needs a virtual device with Android 12 or newer.` });
+  // Android writes its settings to disk a moment after they change: stopped before that, it would keep storydiff's.
+  if (!running) yield* Effect.addFinalizer(() => Effect.ignore(shell('sleep 2')));
+  yield* keepScreen(shell);
+
+  const density = yield* shell('wm density');
+  const renderer = /^GLES: .*$/m.exec(yield* shell('dumpsys SurfaceFlinger'))?.[0] ?? '';
+  const ready: ReadyEmulator = {
     udid: serial,
     os: `Android ${version}`,
     // "Physical density: 420", then "Override density: 320" when someone changed it.
     scale: Number(density.match(/\d+/g)?.at(-1) ?? 160) / 160,
-    screen: [shell('getprop ro.build.fingerprint'), shell('wm size'), density, renderer].join('\n'),
-    async pin() {
-      await run(sdk.adb, ['-s', serial, 'shell', ENTER_DEMO_MODE], { timeout: DEMO_MODE_TIMEOUT_MS, signal: stopping.signal }).catch(
-        (e: unknown) => {
-          throw new Error(
-            `The status bar of ${name} did not start within ${DEMO_MODE_TIMEOUT_MS / 60_000} minutes. Android stops it when the machine is too busy for the emulator: close other programs and run storydiff again.`,
-            { cause: e },
-          );
-        },
-      );
-      Effect.runSync(pinScreen(runShell, log));
-    },
-    isPinned: () => shell(`${DEMO_MODE} || true`) !== '',
+    screen: [yield* shell('getprop ro.build.fingerprint'), yield* shell('wm size'), density, renderer].join('\n'),
+    pin: shell(ENTER_DEMO_MODE).pipe(
+      Effect.timeout(`${DEMO_MODE_MINUTES} minutes`),
+      Effect.mapError(
+        (cause) =>
+          new Failure({
+            message: `The status bar of ${name} did not start within ${DEMO_MODE_MINUTES} minutes. Android stops it when the machine is too busy for the emulator: close other programs and run storydiff again.`,
+            cause,
+          }),
+      ),
+      Effect.andThen(pinScreen(shell, log)),
+    ),
+    isPinned: Effect.map(shell(`${DEMO_MODE} || true`), (said) => said !== ''),
   };
-}
+  return ready;
+});
 
-/** Start a virtual device and wait until it has booted: its adb serial. What is left to undo stops it. */
-async function boot(name: string, { sdk, undo }: { sdk: AndroidSdk; undo: (() => void)[] }): Promise<string> {
+/** Start a virtual device and wait until it has booted: its adb serial. It is stopped when the scope closes. */
+const start = Effect.fnUntraced(function* (name: string, sdk: AndroidSdk) {
   // The emulator connects here to tell the port it took, which its serial is made of.
-  const server = net.createServer().listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const address = server.address();
-  const port = typeof address === 'object' && address ? address.port : 0;
+  const told = yield* Deferred.make<string>();
+  const server = net.createServer((socket) => {
+    socket.once('data', (port) => Deferred.doneUnsafe(told, Effect.succeed(`emulator-${String(port).trim()}`)));
+  });
+  yield* Effect.addFinalizer(() => Effect.sync(() => server.close()));
+  const port = yield* Effect.callback<number>((resume) => {
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      resume(Effect.succeed(typeof address === 'object' && address ? address.port : 0));
+    });
+  });
 
-  let serial = '';
-  let said = '';
-  const waiting = new AbortController();
-  const child = spawn(
+  // In a process group of its own: the terminal's Ctrl+C must not reach it, it is stopped from here.
+  const child = yield* ChildProcess.make(
     sdk.emulator,
     // As in the action: no snapshot, so the boot is the same each time and the user's snapshot stays.
     `-no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -report-console tcp:${port} -avd ${name}`.split(' '),
-    { detached: true, stdio: ['ignore', 'pipe', 'pipe'] }, // the terminal's Ctrl+C must not reach it: it is stopped from here
+    { stdin: 'ignore', forceKillAfter: STOP_TIMEOUT },
   );
-  undo.push(() => {
-    waiting.abort();
-    if (!serial) return void child.kill();
-    execFileSync(sdk.adb, ['-s', serial, 'emu', 'kill'], { stdio: 'ignore' });
-    execFileSync(sdk.adb, ['-s', serial, 'wait-for-disconnect'], { stdio: 'ignore', timeout: STOP_TIMEOUT_MS });
-  });
-  for (const stream of [child.stdout, child.stderr]) stream.on('data', (data: Buffer) => (said = (said + String(data)).slice(-10_000)));
-
-  const stopped = once(child, 'exit').then(() => {
+  let said = '';
+  yield* child.all.pipe(
+    Stream.decodeText,
+    Stream.runForEach((text) => Effect.sync(() => (said = (said + text).slice(-10_000)))),
+    Effect.forkScoped,
+  );
+  let serial = '';
+  // Before the scope sends it a signal: asked to, it stops as a device does.
+  yield* Effect.addFinalizer(() =>
+    serial
+      ? output(sdk.adb, ['-s', serial, 'emu', 'kill']).pipe(
+          Effect.andThen(output(sdk.adb, ['-s', serial, 'wait-for-disconnect'])),
+          Effect.andThen(child.exitCode),
+          Effect.interruptible,
+          Effect.timeout(DISCONNECT_TIMEOUT),
+          Effect.ignore,
+        )
+      : Effect.void,
+  );
+  const stopped = Effect.flatMap(child.exitStatus, () => {
     const lines = said.trim().split('\n');
-    throw new Error(`The emulator ${name} did not start: ${lines.findLast((l) => /ERROR|FATAL|PANIC/.test(l)) ?? lines.at(-1)}`);
+    const why = lines.findLast((l) => /ERROR|FATAL|PANIC/.test(l)) ?? lines.at(-1);
+    return new Failure({ message: `The emulator ${name} did not start: ${why}` });
   });
-  try {
-    const [socket] = await Promise.race([once(server, 'connection'), stopped]);
-    serial = `emulator-${String((await once(socket, 'data'))[0]).trim()}`;
-    const signal = AbortSignal.any([waiting.signal, AbortSignal.timeout(BOOT_TIMEOUT_MS)]);
-    await Promise.race([run(sdk.adb, ['-s', serial, 'wait-for-device', 'shell', WAIT_FOR_BOOT], { signal }), stopped]);
-  } catch (e) {
-    if (e instanceof Error && e.name === 'AbortError')
-      throw new Error(`The emulator ${name} did not boot within ${BOOT_TIMEOUT_MS / 60_000} minutes.`, { cause: e });
-    throw e;
-  } finally {
-    server.close();
-  }
+  serial = yield* Effect.raceFirst(Deferred.await(told), stopped);
+  yield* Effect.raceFirst(output(sdk.adb, ['-s', serial, 'wait-for-device', 'shell', WAIT_FOR_BOOT]), stopped);
   return serial;
-}
+});

@@ -27,7 +27,7 @@ import {
   type CaptureSettings,
   type SimctlDevices,
 } from '../src/native/simulator.ts';
-import { PR_ENV, fixtureRepo, ok, script, tempDir } from './helpers.ts';
+import { PR_ENV, fixtureRepo, ok, runEffect, script, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-native-');
 const recorded = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'fixture', 'simctl-devices.json'), 'utf8')) as SimctlDevices;
@@ -110,7 +110,7 @@ describe('the platform of a project', () => {
 describe('the simulator', () => {
   let sims: SimulatorsModule;
   before(async () => {
-    sims = await loadSimulators();
+    sims = await runEffect(loadSimulators);
   });
   const pick = (list: SimctlDevices, wanted?: string, os?: string) => resolveDevice(list, sims, wanted, os);
 
@@ -219,9 +219,9 @@ describe('the simulator', () => {
     assert.throws(() => pick({ devices: {} }, 'iPhone 17'), /No iPhone simulator is installed/);
   });
 
-  it('cannot be used off macOS, and says what to use', () => {
-    assert.equal(simulatorProblem('linux'), 'An iPhone simulator needs macOS with Xcode.');
-    assert.equal(simulatorProblem('win32'), simulatorProblem('linux'));
+  it('cannot be used off macOS, and says what to use', async () => {
+    for (const platform of ['linux', 'win32'] as const)
+      assert.equal(await runEffect(simulatorProblem(platform)), 'An iPhone simulator needs macOS with Xcode.');
   });
 
   it('keys the cached base screenshots by commit, themes, device, OS, settings and version', () => {

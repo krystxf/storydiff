@@ -10,6 +10,7 @@ import path from 'node:path';
 import * as Effect from 'effect/Effect';
 
 import { freePort } from '../free-port.ts';
+import { nodeServices } from '../runtime.ts';
 import { resetFolder } from '../work-folder.ts';
 import { findSdk } from './emulator.ts';
 import { sharedFile } from './shared.ts';
@@ -124,6 +125,7 @@ export async function captureNative(run: CaptureRun): Promise<boolean> {
   };
   run.cleanups?.push(restore);
   const wsPort = options.wsPort || (await Effect.runPromise(freePort));
+  const sdk = device.platform === 'android' && (await Effect.runPromise(Effect.provide(findSdk(), nodeServices)));
   resetFolder(run.out);
   const child = spawn(
     process.execPath,
@@ -150,7 +152,7 @@ export async function captureNative(run: CaptureRun): Promise<boolean> {
       detached: true,
       env: {
         ...run.env,
-        ...(device.platform === 'android' && { ANDROID_HOME: findSdk().home }), // where the script finds adb
+        ...(sdk && { ANDROID_HOME: sdk.home }), // where the script finds adb
         STORYDIFF_START_COMMAND: options.startCommand,
         STORYDIFF_APP_URL: APP_URL[device.platform],
         STORYDIFF_WS_PORT: String(wsPort),

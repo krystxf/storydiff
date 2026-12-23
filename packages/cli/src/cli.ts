@@ -650,13 +650,13 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
       );
     if (themes.split(',').some((t) => !['light', 'dark'].includes(t.trim())))
       return yield* fail(`React Native stories are captured in the device's light and dark appearance: --themes ${themes} cannot be used.`);
-    const chosen = yield* attemptPromise(() => chooseDevice(native));
+    const chosen = yield* chooseDevice(native);
     if (chosen.warning) console.warn(`\n! ${chosen.warning}`);
     const sdk = yield* attempt(() => expoSdk(appDir));
 
     /** The stories captured into `out`, and whether every one of them was (only then may a base be cached). */
     const captureSide = Effect.fnUntraced(function* (picked: ReadyDevice, dir: string, out: string, what: string) {
-      yield* attemptPromise(async () => picked.pin?.());
+      yield* picked.pin;
       let capturing: ChildProcess | null = null;
       const captured = captureNative({
         appDir: dir,
@@ -679,7 +679,7 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
         },
       );
       if (!fs.existsSync(path.join(out, 'manifest.json'))) return yield* fail(nativeCaptureFailure(out, what));
-      if (picked.isPinned?.() === false)
+      if (!(yield* picked.isPinned))
         return yield* fail(
           `Android restarted the status bar of ${picked.name} during the capture, so its screenshots cannot be compared. Run storydiff again.`,
         );
@@ -690,10 +690,8 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
     });
 
     const captureBoth = Effect.fnUntraced(function* () {
-      const undo: (() => void)[] = [];
-      yield* Effect.addFinalizer(() => Effect.forEach(undo.toReversed(), (step) => Effect.ignore(attempt(step)), { discard: true }));
       step(`Preparing ${chosen.device.name}${chosen.device.platform === 'ios' ? ` (${chosen.device.os})` : ''}`);
-      const picked = yield* attemptPromise(() => prepareDevice(chosen.device, { appDir, log: (m) => console.log(m), undo }));
+      const picked = yield* prepareDevice(chosen.device, appDir, (m) => console.log(m));
       device = picked;
       const deviceSettings = {
         a11y: !args['no-a11y'],

@@ -21,7 +21,7 @@ import { chooseDevice } from '../src/native/device.ts';
 import { ensureExpoGoOnAndroid } from '../src/native/expo-go.ts';
 import { captureNative, nativeCaptureFailure } from '../src/native/run.ts';
 import type { FakeScenario } from './fixture/fake-expo.ts';
-import { gitIn, isRunning, root, tempDir, type Result } from './helpers.ts';
+import { gitIn, isRunning, root, runEffect, tempDir, type Result } from './helpers.ts';
 
 const tmp = tempDir('storydiff-native-capture-');
 const capture = path.resolve(import.meta.dirname, '../../../actions/react-native/scripts/capture.ts');
@@ -903,17 +903,17 @@ describe('the Android side of the choice and of Expo Go', { skip: process.platfo
 
   it('takes an Android emulator by default only where there are no iPhones: the one that runs, else the first', async () => {
     const dev = await androidProject();
-    const first = await inside(dev, () => chooseDevice({}, 'linux'));
+    const first = await inside(dev, () => runEffect(chooseDevice({}, 'linux')));
     assert.deepEqual(first.device, { platform: 'android', name: AVD });
     assert.match(first.warning ?? '', /Using the Android emulator Pixel_9_API_36\. Choose one with --device/);
     fs.mkdirSync(path.join(dev.state, 'running'));
     fs.writeFileSync(path.join(dev.state, 'running', SERIAL), 'Tablet');
-    assert.equal((await inside(dev, () => chooseDevice({}, 'win32'))).device.name, 'Tablet');
-    if (process.platform === 'darwin') assert.equal((await inside(dev, () => chooseDevice({}))).device.platform, 'ios');
+    assert.equal((await inside(dev, () => runEffect(chooseDevice({}, 'win32')))).device.name, 'Tablet');
+    if (process.platform === 'darwin') assert.equal((await inside(dev, () => runEffect(chooseDevice({})))).device.platform, 'ios');
     fs.rmSync(path.join(dev.state, 'running'), { recursive: true });
     fs.writeFileSync(path.join(dev.state, 'avds'), '');
     await assert.rejects(
-      inside(dev, () => chooseDevice({}, 'linux')),
+      inside(dev, () => runEffect(chooseDevice({}, 'linux'))),
       /No Android virtual device exists/,
     );
   });
@@ -923,7 +923,7 @@ describe('the Android side of the choice and of Expo Go', { skip: process.platfo
     fs.mkdirSync(path.join(dev.state, 'running'));
     fs.writeFileSync(path.join(dev.state, 'running', 'R58M123'), 'Galaxy');
     await assert.rejects(
-      inside(dev, () => chooseDevice({ device: 'R58M123' }, 'linux')),
+      inside(dev, () => runEffect(chooseDevice({ device: 'R58M123' }, 'linux'))),
       (e: Error) => !e.message.includes('Galaxy'),
     );
   });

@@ -1,13 +1,18 @@
 /* oxlint-disable typescript/no-unsafe-type-assertion */
 // Choosing and preparing the iPhone simulator that React Native stories are captured on.
 
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { takeLock } from '../lock.ts';
+import * as Data from 'effect/Data';
+import * as Effect from 'effect/Effect';
+import * as Random from 'effect/Random';
+import * as Schedule from 'effect/Schedule';
+
+import { takeLock, type Holder } from '../lock.ts';
+import { attempt, Failure, output } from '../runtime.ts';
 import type { SimDevice, Simulator, SimulatorsModule } from './shared.ts';
 
 export const DEFAULT_DEVICE = 'iPhone 18 Pro Max';
@@ -176,150 +181,100 @@ export function nativeCacheName(
 
 // ---- the simulator itself (macOS only) ----
 
-const simctl = (...args: string[]): string =>
-  execFileSync('xcrun', ['simctl', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+const simctl = (...args: string[]) => output('xcrun', ['simctl', ...args]);
 
 /** Why simulators cannot be used on this machine, with what to do about it; null when they can. */
-export function simulatorProblem(platform: NodeJS.Platform = process.platform): string | null {
-  if (platform !== 'darwin') {
-    return 'An iPhone simulator needs macOS with Xcode.';
-  }
-  try {
-    simctl('help');
-    return null;
-  } catch {
-    return 'Xcode is missing (xcrun simctl does not run). Install Xcode from the App Store, open it once, then run: sudo xcode-select -s /Applications/Xcode.app';
-  }
-}
+export const simulatorProblem = Effect.fnUntraced(function* (platform: NodeJS.Platform = process.platform) {
+  if (platform !== 'darwin') return 'An iPhone simulator needs macOS with Xcode.';
+  return yield* Effect.match(simctl('help'), {
+    onSuccess: () => null,
+    onFailure: () =>
+      'Xcode is missing (xcrun simctl does not run). Install Xcode from the App Store, open it once, then run: sudo xcode-select -s /Applications/Xcode.app',
+  });
+});
 
-export function listDevices(): SimctlDevices {
-  return JSON.parse(simctl('list', 'devices', 'available', '--json')) as SimctlDevices;
-}
+export const listDevices = Effect.fnUntraced(function* () {
+  const list = yield* simctl('list', 'devices', 'available', '--json');
+  return yield* attempt(() => JSON.parse(list) as SimctlDevices);
+});
 
 /** Pixels per point of the device's screen (3 on current iPhones), from its device type. */
-export function deviceScale(udid: string): number {
-  try {
-    const { devices } = JSON.parse(simctl('list', 'devices', '--json')) as SimctlDevices;
-    const type = Object.values(devices)
-      .flat()
-      .find((d) => d.udid === udid)?.deviceTypeIdentifier;
-    const { devicetypes } = JSON.parse(simctl('list', 'devicetypes', '--json')) as {
-      devicetypes: { identifier: string; bundlePath: string }[];
-    };
-    const bundle = devicetypes.find((t) => t.identifier === type)?.bundlePath;
+export const deviceScale = Effect.fnUntraced(
+  function* (udid: string) {
+    const list = yield* simctl('list', 'devices', '--json');
+    const types = yield* simctl('list', 'devicetypes', '--json');
+    const bundle = yield* attempt(() => {
+      const type = Object.values((JSON.parse(list) as SimctlDevices).devices)
+        .flat()
+        .find((d) => d.udid === udid)?.deviceTypeIdentifier;
+      const { devicetypes } = JSON.parse(types) as { devicetypes: { identifier: string; bundlePath: string }[] };
+      return devicetypes.find((t) => t.identifier === type)?.bundlePath;
+    });
     const scale = Number(
-      execFileSync(
-        'plutil',
-        ['-extract', 'capabilities.ScreenDimensionsCapability.main-screen-scale', 'raw', `${bundle}/Contents/Resources/capabilities.plist`],
-        {
-          encoding: 'utf8',
-          stdio: ['ignore', 'pipe', 'ignore'],
-        },
-      ).trim(),
+      yield* output('plutil', [
+        '-extract',
+        'capabilities.ScreenDimensionsCapability.main-screen-scale',
+        'raw',
+        `${bundle}/Contents/Resources/capabilities.plist`,
+      ]),
     );
     return scale >= 1 && scale <= 4 ? scale : 3;
-  } catch {
-    return 3;
-  }
-}
+  },
+  Effect.orElseSucceed(() => 3),
+);
 
-export type Prepared = {
-  /** Clear the status bar, shut the simulator down if this run booted it, and let other runs use it. */
-  restore(): void;
-};
+class LockHeld extends Data.TaggedError('LockHeld')<Holder> {}
 
-/** Runs `xcrun simctl <args>`: its output, or it throws (the error's `stderr` says why). */
-type Simctl = (...args: string[]) => string;
-
-type DeviceDeps = {
-  /** Default: the real `xcrun simctl`. */
-  simctl?: Simctl;
-  /** Where the lock files are. Default: the user's temporary folder. */
-  lockDir?: string;
-  /** This run's process id. */
-  pid?: number;
-  /** Whether a process is running. Default: `process.kill(pid, 0)`. */
-  isRunning?: (pid: number) => boolean;
-};
-
-/** How often a run tries before it gives up on a simulator that another run has, or is about to take. */
-const LOCK_ATTEMPTS = 3;
+/** takeLock() for as long as the scope is open. */
+const holdLock = Effect.fnUntraced(function* (name: string) {
+  const lock = yield* Effect.acquireRelease(
+    attempt(() => takeLock(name)),
+    (taken) => Effect.sync(() => typeof taken === 'function' && taken()),
+  );
+  if (typeof lock !== 'function') return yield* new LockHeld(lock);
+});
 
 /**
- * One storydiff run per device: two would fight (each relaunches Expo Go, and the one that
- * booted it shuts it down under the other). Returns what releases the lock.
+ * One storydiff run per device, until the scope closes: two would fight (each relaunches Expo Go, and
+ * the one that booted it shuts it down under the other).
  */
-export function lockDevice(key: string, label: string, { lockDir = os.tmpdir(), pid, isRunning }: Omit<DeviceDeps, 'simctl'>): () => void {
-  for (let attempt = 1; ; attempt++) {
-    const lock = takeLock(path.join(lockDir, `storydiff-${key}`), { pid, isRunning });
-    if (typeof lock === 'function') return lock;
-    if (attempt === LOCK_ATTEMPTS) {
-      const since = new Date(lock.started).toLocaleTimeString();
-      throw new Error(`${label} is in use by another storydiff run (pid ${lock.pid}, since ${since}); pass --device to use another one.`);
-    }
-    // Both may have stepped back: try again, not at the same moment.
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20 + Math.random() * 80);
-  }
-}
-
-function shutDown(run: Simctl, udid: string): void {
-  try {
-    run('shutdown', udid);
-  } catch {
-    // shut down already, or never booted
-  }
-}
-
-/** `prepareDevice` with what it runs passed in: tests give it a fake simctl. */
-export function devicePreparer(deps: DeviceDeps = {}) {
-  const run = deps.simctl ?? simctl;
-  /** Lock the simulator, boot it if it is not running and pin its status bar (9:41, full battery and signal). */
-  return function prepare(device: Device, sims: Pick<SimulatorsModule, 'STATUS_BAR_OVERRIDE'>, log: (message: string) => void): Prepared {
-    const unlock = lockDevice(`simulator-${device.udid}`, `The simulator ${device.name} (${device.os})`, deps);
-    /** This run booted it, so it shuts it down: never one that was running already. */
-    let wasBootedHere = false;
-    try {
-      if (!device.booted) {
-        log(`Booting ${device.name} (${device.os})`);
-        try {
-          run('boot', device.udid);
-          wasBootedHere = true;
-        } catch (e) {
-          // Booted meanwhile by someone else: theirs. Any other failure (Ctrl+C among them) may have
-          // left a boot under way, which is ours to stop.
-          if (!/current state: Booted/.test(String((e as { stderr?: string }).stderr))) {
-            wasBootedHere = true;
-            throw e;
-          }
-        }
-      }
-      run('bootstatus', device.udid, '-b');
-      run('status_bar', device.udid, 'override', ...sims.STATUS_BAR_OVERRIDE);
-    } catch (e) {
-      // Nothing is returned to restore: a simulator this run booted must not stay booted, headless.
-      if (wasBootedHere) shutDown(run, device.udid);
-      unlock();
-      throw e;
-    }
-    let isRestored = false;
-    return {
-      restore() {
-        if (isRestored) return;
-        isRestored = true;
-        try {
-          run('status_bar', device.udid, 'clear');
-        } catch {
-          // the simulator is gone already
-        }
-        if (wasBootedHere) shutDown(run, device.udid);
-        unlock();
-      },
-    };
-  };
-}
+export const lockDevice = (key: string, label: string) =>
+  holdLock(path.join(os.tmpdir(), `storydiff-${key}`)).pipe(
+    Effect.retry({
+      while: (e) => e._tag === 'LockHeld',
+      // Both may have stepped back: try again, not at the same moment.
+      schedule: Schedule.recurs(2).pipe(Schedule.addDelay(() => Random.nextBetween(20, 100))),
+    }),
+    Effect.catchTag('LockHeld', ({ pid, started }) => {
+      const since = new Date(started).toLocaleTimeString();
+      return new Failure({
+        message: `${label} is in use by another storydiff run (pid ${pid}, since ${since}); pass --device to use another one.`,
+      });
+    }),
+  );
 
 /**
- * Lock the simulator to this run (it throws when another storydiff run has it), boot it if it is
- * not running and pin its status bar (9:41, full battery and signal).
+ * Lock the simulator to this run (it fails when another storydiff run has it), boot it if it is not
+ * running and pin its status bar (9:41, full battery and signal), until the scope closes.
  */
-export const prepareDevice = devicePreparer();
+export const prepareDevice = Effect.fnUntraced(function* (
+  device: Device,
+  sims: Pick<SimulatorsModule, 'STATUS_BAR_OVERRIDE'>,
+  log: (message: string) => void,
+) {
+  yield* lockDevice(`simulator-${device.udid}`, `The simulator ${device.name} (${device.os})`);
+  if (!device.booted) {
+    log(`Booting ${device.name} (${device.os})`);
+    /** Booted meanwhile by someone else. A boot that fails otherwise, or is cut short, may still be under way: ours to stop. */
+    let isTheirs = false;
+    yield* Effect.addFinalizer(() => (isTheirs ? Effect.void : Effect.ignore(simctl('shutdown', device.udid))));
+    yield* Effect.catchIf(
+      simctl('boot', device.udid),
+      (e) => /current state: Booted/.test(e.stderr),
+      () => Effect.sync(() => (isTheirs = true)),
+    );
+  }
+  yield* simctl('bootstatus', device.udid, '-b');
+  yield* Effect.addFinalizer(() => Effect.ignore(simctl('status_bar', device.udid, 'clear')));
+  yield* simctl('status_bar', device.udid, 'override', ...sims.STATUS_BAR_OVERRIDE);
+});
