@@ -51,6 +51,8 @@ export class FakeGitHub {
   statusError = 0;
   /** What deleting a comment answers instead of doing it: an HTTP status, or 0 to delete. */
   deleteError = 0;
+  /** How many more comments can be created: past them, creating one answers 502. */
+  createsLeft = Infinity;
   /** GitHub's clock, in milliseconds: every comment written moves it on by a second. */
   now = Date.parse('2026-06-01T12:00:00Z');
   private nextId = 1;
@@ -127,6 +129,7 @@ export class FakeGitHub {
       return { status: 200, body: this.comments.slice((page - 1) * perPage, page * perPage) };
     }
     if (/^POST \/repos\/[^/]+\/[^/]+\/issues\/\d+\/comments$/.test(route)) {
+      if (this.createsLeft-- <= 0) return { status: 502, body: { message: 'Bad Gateway' } };
       return { status: 201, body: this.comment(this.me, (body as { body: string }).body) };
     }
     if ((m = route.match(/^(PATCH|DELETE) \/repos\/[^/]+\/[^/]+\/issues\/comments\/(\d+)$/))) {

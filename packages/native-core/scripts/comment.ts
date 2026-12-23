@@ -168,8 +168,12 @@ export const hasLook = (i: CheckedItem): i is CheckedItem & { look: string } => 
 // nothing from the report can start a line of the comment.
 const LOOKS_LINE = /^<!-- storydiff-looks 1 ([-0-9a-z: ]*) -->$/gm;
 const LOOKS_ENTRY = /^([0-9a-f]{12}):([0-9a-f]{16}):([0-9a-z]{1,9}|-)$/;
-/** Characters of record per line, so that a line fits in a comment with room to spare. */
-const LOOKS_CHUNK = 16000;
+/**
+ * Characters of record per line: about as many as fit in a comment. The looks of up to 1,600 stories
+ * are then in one comment, written in one go. With more, a write that fails between two such
+ * comments can lose some looks: their stories need approval again.
+ */
+const LOOKS_CHUNK = 60000;
 
 /**
  * The record that the report's own comments (reportComments()) carry. Two first runs that overlap
@@ -202,6 +206,15 @@ export function readLooks(own: GhComment[]): Looks {
  */
 export const startsLooks = (body: string): boolean =>
   [...body.matchAll(LOOKS_LINE)].some(([, entries]) => entries.split(' ').some((entry) => entry.endsWith(':-')));
+
+/**
+ * A part with the record as it is written before the other parts: each look without a time yet is
+ * one that no story has, of the same length. A write that fails after it then keeps the times on
+ * record, and gives no new look a time while its story may not be shown yet. The time of such a
+ * look is 0, not `-`, so that a second try finds the part up to date and does not post it again.
+ */
+export const withoutNewLooks = (body: string): string =>
+  body.replace(LOOKS_LINE, (line) => line.replace(/:[0-9a-f]{16}:-(?= )/g, `:${'0'.repeat(16)}:0`));
 
 /**
  * The record for this report: each changed story with its look, which keeps the time it was

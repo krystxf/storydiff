@@ -606,12 +606,15 @@ test('looks: only whole record lines count; a story recorded twice keeps its lat
   const other = entry.replace(look, 'bbbbbbbbbbbbbbbb');
   assert.deepEqual(twice(`${entry}:1`, `${other}:2`), [], 'twice with two looks: dropped');
   assert.deepEqual(twice(`${entry}:1 ${other}:2`, `${entry}:3`), [], 'also when the first look comes back');
-  const many = looksBlocks(
-    nextLooks(
-      new Map(),
-      Array.from({ length: 2000 }, (_, n) => story(n)),
-    ),
-  );
-  assert.ok(many.length > 1 && many.every((l) => l.length <= 16000 + 40));
+  const record = (n: number) =>
+    looksBlocks(
+      nextLooks(
+        new Map(),
+        Array.from({ length: n }, (_, k) => story(k)),
+      ),
+    );
+  assert.equal(record(1600).length, 1, 'in one line, a write that fails between two comments cannot lose a half');
+  const many = record(2000);
+  assert.ok(many.length > 1 && many.every((l) => l.length <= 60000 + 40));
   assert.equal(readLooks([comment(many.join(''), { updated_at: '2026-06-01T12:00:00Z' })]).size, 2000);
 });
