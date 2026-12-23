@@ -2,7 +2,7 @@
 // <script type="application/json" id="review-data">, written by the action when it builds the report
 // and again after every review (review-slot.ts), and shown by the viewer, which decides nothing itself.
 //
-// The approval path writes it, so there is no zod here. The viewer reads it with a schema
+// The approval path writes it, so nothing from npm checks it here. The viewer reads it with a schema
 // (packages/cli/viewer/src/lib/reviewData.ts) that does not compile when it differs from these types.
 
 import type { Decision, ReviewComment } from './review-decision.ts';
