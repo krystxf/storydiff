@@ -20,8 +20,12 @@ type Decided = Decision<ReviewComment>;
 type Story = Decided['stories'][number];
 type Feedback = Story['feedback'][number];
 type Unreadable = Decided['unreadable'][number];
-/** What was decided about one capture: a story in one theme. */
-export type DecidedCapture = Omit<Story, 'feedback'> & { feedback: (Omit<Feedback, 'comment'> & { comment: ReportComment })[] };
+/** What was decided about one capture: a story in one theme. Readonly, as the viewer's schema reads it. */
+export type DecidedCapture = Omit<Story, 'feedback' | 'owners' | 'awaited'> & {
+  owners: { [K in keyof Story['owners']]: readonly string[] };
+  awaited: readonly string[];
+  feedback: readonly (Omit<Feedback, 'comment'> & { comment: ReportComment })[];
+};
 
 /**
  * A Decision whose comments are ReportComments. Only forReport() makes one: what decide() returns is
@@ -80,7 +84,7 @@ export type Reviewer = Pick<ReportComment, 'login' | 'avatar' | 'profile'> & {
 };
 
 /** Who said something in a review, in the order in which they first did. `storyOf` names a capture's story. */
-export function reviewersOf(captures: DecidedCapture[], storyOf: (key: string) => string): Reviewer[] {
+export function reviewersOf(captures: readonly DecidedCapture[], storyOf: (key: string) => string): Reviewer[] {
   const people = new Map<string, Reviewer & { verdicts: Map<string, 'approved' | 'rejected'> }>();
   const all = captures.flatMap(({ key, feedback }) => feedback.map((one) => ({ ...one, story: storyOf(key) })));
   for (const { comment, entry, story, isCounting, isDeciding } of all.toSorted((a, b) => a.comment.editedAt - b.comment.editedAt)) {
