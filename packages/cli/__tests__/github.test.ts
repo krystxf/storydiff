@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-assignment, typescript/no-unsafe-member-access, typescript/no-unsafe-type-assertion */
 // The scripts that call GitHub (status.ts, evaluate.ts), against a fake API (github.ts), and the
 // pure half of evaluate.ts. No browser and no Storybook: the reports are written by hand.
 

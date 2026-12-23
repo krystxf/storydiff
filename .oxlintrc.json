@@ -14,6 +14,14 @@
     "typescript/no-unnecessary-type-assertion": "error",
     "typescript/only-throw-error": "error",
     "typescript/switch-exhaustiveness-check": "error",
+    // No value of unknown shape is used as if it were checked. A file still to clean says so in its first lines
+    // (`oxlint-disable`); the lint fails for a line of those that is no longer needed.
+    "typescript/no-unsafe-argument": "error",
+    "typescript/no-unsafe-assignment": "error",
+    "typescript/no-unsafe-call": "error",
+    "typescript/no-unsafe-member-access": "error",
+    "typescript/no-unsafe-return": "error",
+    "typescript/no-unsafe-type-assertion": "error",
     "unicorn/prefer-node-protocol": "error",
     "preserve-caught-error": "error", // a rethrow without `cause` loses the first error
     "react/iframe-missing-sandbox": "error", // an iframe gets only what it is allowed
@@ -29,22 +37,34 @@
     "jsx-a11y/prefer-tag-over-role": "off" // the slider, the badge and the button groups have no tag that fits
   },
   "overrides": [
+    {
+      // Without types: what the linter knows of them depends on which files it is given.
+      "files": ["**/*.mjs"],
+      "rules": {
+        "typescript/no-unsafe-argument": "off",
+        "typescript/no-unsafe-assignment": "off",
+        "typescript/no-unsafe-call": "off",
+        "typescript/no-unsafe-member-access": "off",
+        "typescript/no-unsafe-return": "off",
+        "typescript/no-unsafe-type-assertion": "off"
+      }
+    },
     { "files": ["**/__tests__/**"], "rules": { "typescript/require-array-sort-compare": "off" } }, // strings, typed `any`
     {
       // The report is a web page. Its hooks are checked here only: elsewhere `use…` is no hook.
-      "files": ["packages/viewer/src/**", "packages/ui/**"],
+      "files": ["packages/cli/viewer/src/**", "packages/ui/**"],
       "rules": { "import/no-nodejs-modules": "error", "react/rules-of-hooks": "error" }
     },
     {
-      // The report (a web page) and the approval path share these: they import each other and nothing else.
-      "files": ["packages/cli/src/{review-block,codeowners,review-decision}.ts"],
+      // The report (a web page) and the approval path share these: they import each other and report-check.ts, which imports types only.
+      "files": ["packages/cli/src/{review-block,codeowners,review-decision,review-data}.ts"],
       "rules": {
         "no-restricted-imports": [
           "error",
           {
             "patterns": [
               {
-                "group": ["*", "!./review-block.ts", "!./codeowners.ts", "!./review-decision.ts"],
+                "group": ["*", "!./review-block.ts", "!./codeowners.ts", "!./review-decision.ts", "!./report-check.ts"],
                 "message": "Only the pure files of the review, which import nothing else."
               }
             ]
@@ -56,7 +76,7 @@
       // Security: what decides if a pull request is approved runs with a token that can write, some
       // of it before anything is installed. No code from npm, and none from lib.ts (it imports pngjs).
       "files": [
-        "packages/cli/src/{evaluate,github,status,publish-attachments,report-check}.ts",
+        "packages/cli/src/{evaluate,github,status,publish-attachments,report-check,review-slot}.ts",
         "packages/native-core/scripts/{evaluate,status,publish-attachments,comment,platforms,same-screen,a11y,report-check}.ts",
         "packages/{cli/src,native-core/scripts}/errors.ts"
       ],

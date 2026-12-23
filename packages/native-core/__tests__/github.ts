@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // A stand-in for the GitHub REST API on a free local port: the scripts call it when
 // GITHUB_API_URL points at it. It answers the endpoints they use from memory and records every
 // request. The scripts run as child processes (run()), never with spawnSync: the fake answers from
@@ -116,7 +117,7 @@ export class FakeGitHub {
       return { status: 200, body: { data: { viewer: { login: this.me.login.replace(/\[bot\]$/, ''), __typename: this.me.type } } } };
     }
     if ((m = route.match(/^GET \/repos\/[^/]+\/[^/]+\/collaborators\/([^/]+)\/permission$/))) {
-      const permission = this.permissions[decodeURIComponent(m[1])] ?? 404;
+      const permission = this.permissions[decodeURIComponent(m[1] ?? '')] ?? 404;
       if (typeof permission === 'object') return permission;
       return typeof permission === 'number'
         ? { status: permission, body: { message: `HTTP ${permission}` } }
@@ -154,7 +155,7 @@ export class FakeGitHub {
         return { status: 422, body: { message: 'Validation failed: Description is too long (maximum is 140 characters)' } };
       }
       if (this.statusError) return { status: this.statusError, body: { message: `HTTP ${this.statusError}` } };
-      this.statuses.push({ sha: m[1], ...(body as Omit<FakeGitHub['statuses'][number], 'sha'>) });
+      this.statuses.push({ sha: m[1] ?? '', ...(body as Omit<FakeGitHub['statuses'][number], 'sha'>) });
       return { status: 201, body: {} };
     }
     return { status: 404, body: { message: `Not Found: ${route}` } };

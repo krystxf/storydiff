@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // What the end-to-end test files share: the fixture Storybook, running the scripts and the CLI,
 // and a review session in a browser. Not a test file itself (the runner picks *.test.ts).
 //
@@ -48,6 +49,8 @@ export type FixtureStory = {
   id: string;
   title: string;
   name: string;
+  /** The story's file, as Storybook's index names it. */
+  importPath?: string;
   width: number;
   height: number;
   color: string;
@@ -68,6 +71,7 @@ export type FixtureStory = {
   loads?: string[];
   image?: string;
   freezes?: number;
+  saves?: boolean;
   text?: string;
   child?: string;
   around?: string;
@@ -281,7 +285,9 @@ export function reviewSession(tmp: string) {
       if (!url && (code !== undefined || Date.now() > deadline)) assert.fail(`no review URL\n${stdout}\n${stderr}`);
       if (!url) await new Promise((r) => setTimeout(r, 50));
     }
-    return { child, url, exited, out: () => stdout, err: () => stderr, running: () => code === undefined };
+    /** The folder this run keeps its report in. */
+    const outDir = path.dirname((stdout + stderr).match(/^The report is in (.*)$/m)![1]);
+    return { child, url, exited, outDir, out: () => stdout, err: () => stderr, running: () => code === undefined };
   }
   const post = (
     url: string,
@@ -324,6 +330,8 @@ export function reviewSession(tmp: string) {
     page.waitForFunction((want) => document.querySelector('#progress-text')?.textContent === want, t);
   /** Open the review page on a capture. */
   const openAt = async (url: string, key: string): Promise<void> => {
+    // Until the link has followed the open story it can be this very one, which would load the page anew.
+    if (page.url().startsWith(url)) await page.waitForFunction((k) => location.hash.slice(1).split(':')[0] === k, await openKey());
     await page.goto(`${url}#${key}`);
     await page.waitForFunction(
       (k) =>

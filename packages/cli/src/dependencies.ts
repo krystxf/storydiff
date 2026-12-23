@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { git } from './git.ts';
+import { findNodeModules } from './lib.ts';
 
 /** The lockfiles of the package managers, and the command that installs exactly what they say. */
 const LOCKFILES: Record<string, string> = {
@@ -59,14 +60,29 @@ export function dependencyWarning(changed: string[], shortBase: string): string 
   );
 }
 
-/** A hash that changes with the dependencies installed in the working tree: of the lockfiles, and of what node_modules says it holds. */
+/**
+ * A hash that changes with the dependencies installed in the working tree: of the lockfiles, and of
+ * what each node_modules that the base is given says it holds, those of other packages included.
+ */
 export function installedDependencies({ repoRoot, prefix }: Place): string {
   const hash = crypto.createHash('sha256');
-  for (const folder of foldersUp(prefix)) {
-    for (const name of [...Object.keys(LOCKFILES), ...INSTALLED.map((file) => `node_modules/${file}`)]) {
-      const file = path.join(repoRoot, folder, name);
-      if (fs.existsSync(file)) hash.update(`${folder}${name}\0`).update(fs.readFileSync(file)).update('\0');
-    }
+  const above = foldersUp(prefix);
+  const modules = new Set([...above.map((folder) => path.join(folder, 'node_modules')), ...findNodeModules(repoRoot)]);
+  const files = [
+    ...above.flatMap((folder) => Object.keys(LOCKFILES).map((name) => path.join(folder, name))),
+    ...[...modules].flatMap((folder) => INSTALLED.map((name) => path.join(folder, name))),
+  ];
+  // Sorted: no two disks list a folder in the same order.
+  for (const name of files.toSorted()) {
+    const file = path.join(repoRoot, name);
+    if (fs.existsSync(file)) hash.update(`${name}\0`).update(fs.readFileSync(file)).update('\0');
   }
   return hash.digest('hex').slice(0, 16);
+}
+
+/** A hash of the environment variables that decide what a build of Storybook makes: their values can be secret. */
+export function buildEnvironment(env = process.env): string {
+  const names = Object.keys(env).filter((name) => /^(NODE_ENV$|STORYBOOK_)/.test(name));
+  const values = names.toSorted().map((name) => [name, env[name]]);
+  return crypto.createHash('sha256').update(JSON.stringify(values)).digest('hex').slice(0, 16);
 }

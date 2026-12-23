@@ -1,5 +1,6 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The report and the website share packages/ui: the report gets it through the viewer's bundle
-// (packages/viewer, built into packages/cli/viewer-dist), and the npm package ships that bundle.
+// (packages/cli/viewer, built into packages/cli/viewer-dist), and the npm package ships that bundle.
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -98,7 +99,7 @@ describe('packages/ui', () => {
     const { dependencies = {} } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')) as {
       dependencies?: Record<string, string>;
     };
-    for (const name of ['react', 'react-dom', '@storydiff/viewer', '@storydiff/ui']) assert.equal(dependencies[name], undefined, name);
+    for (const name of ['react', 'react-dom', '@storydiff/ui']) assert.equal(dependencies[name], undefined, name);
     // The package's report makes the same shapes as the source.
     assert.deepEqual(await pageShapes(html), shapes);
   });

@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // What the platforms' capture.ts scripts share: theme arguments, finding out whether a commit has
 // stories, clearing an earlier run's outputs, console progress, and checking the manifest.json a
 // native test wrote. Dependency-free.
@@ -11,20 +12,20 @@ import { PLATFORM_LABEL, type Platform } from './platforms.ts';
 export const THEMES: ReadonlySet<string> = new Set(['light', 'dark']);
 
 /** "light, dark" -> ['light', 'dark'] (default both); throws for anything but light and dark. */
-export function parseThemes(arg: string | undefined): string[] {
+export function parseThemes(arg: string | undefined): [string, ...string[]] {
   const themes = (arg || 'light,dark')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
-  if (!themes.length || themes.some((t) => !THEMES.has(t))) {
+  const [first, ...rest] = themes;
+  if (!first || themes.some((t) => !THEMES.has(t))) {
     throw new Error(`Unsupported themes "${themes.join(',')}": use light, dark or both.`);
   }
-  return themes;
+  return [first, ...rest];
 }
 
-/** A trimmed string argument from parseArgs(), or '' when missing or given without a value. */
-export const stringArg = (args: Record<string, string | boolean>, key: string): string =>
-  typeof args[key] === 'string' ? args[key].trim() : '';
+/** A trimmed string option from scriptArgs(), or '' when missing. */
+export const stringArg = (args: Record<string, string | undefined>, key: string): string => args[key]?.trim() ?? '';
 
 /** Delete `names` and every *.png in `dir`, so nothing stale from an earlier run is validated or uploaded. */
 export function clearOutputs(dir: string, names: string[]): void {

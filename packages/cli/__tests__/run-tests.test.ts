@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-assignment */
 // scripts/test.mjs, which runs the `test` script of every package.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';

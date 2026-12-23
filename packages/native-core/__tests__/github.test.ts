@@ -156,7 +156,7 @@ describe('evaluate.ts against the API', () => {
     const report = reportOf([item({})]);
     await evaluate(report);
     assert.equal(gh.bodiesBy().length, 1);
-    assert.match(gh.bodiesBy()[0], /^<!-- storydiff-ios-bot -->\n## 🍎 Storydiff · SwiftUI\n/);
+    assert.match(gh.bodiesBy()[0] ?? '', /^<!-- storydiff-ios-bot -->\n## 🍎 Storydiff · SwiftUI\n/);
     assert.deepEqual(
       gh.statuses.map((s) => [s.sha, s.state, s.context, s.description]),
       [['abcdef1234', 'failure', 'storydiff-ios', '1 visual change(s) need approval']],
@@ -164,7 +164,7 @@ describe('evaluate.ts against the API', () => {
     gh.comment('maintainer', 'approve changes UI/Button');
     await evaluate(report);
     assert.equal(gh.bodiesBy().length, 1, 'the same comment, updated');
-    assert.match(gh.bodiesBy()[0], /✅ All 1 visual change approved\./);
+    assert.match(gh.bodiesBy()[0] ?? '', /✅ All 1 visual change approved\./);
     assert.equal(gh.statuses.at(-1)!.state, 'success');
   });
 
@@ -189,7 +189,7 @@ describe('evaluate.ts against the API', () => {
     // Primary is back with the look of the first report, which that approval did not see.
     await evaluate(reportOf([primary, secondary]));
     assert.deepEqual(last(), ['failure', '1 visual change(s) need approval']);
-    assert.match(gh.bodiesBy()[0], /UI\/Button › Primary .*its approval is older than these screenshots/);
+    assert.match(gh.bodiesBy()[0] ?? '', /UI\/Button › Primary .*its approval is older than these screenshots/);
   });
 
   it('never lets two stories with one key share an approval', async () => {
@@ -229,7 +229,7 @@ describe('evaluate.ts against the API', () => {
       );
       const last = steps.filter((s) => s.includes('Storydiff did not finish'));
       assert.equal(last.length, 1);
-      assert.match(last[0], /if: .* && steps\.evaluate\.outputs\.status-set != 'true'\n/);
+      assert.match(last[0] ?? '', /if: .* && steps\.evaluate\.outputs\.status-set != 'true'\n/);
     });
   }
 
@@ -495,10 +495,10 @@ describe('evaluate.ts against the API', () => {
   it('warns in the comment when the pull request comes from a fork', async () => {
     const report = reportOf([item({})]);
     await evaluate(report);
-    assert.ok(!gh.bodiesBy()[0].includes(FORK_NOTE));
+    assert.equal(gh.bodiesBy()[0]?.includes(FORK_NOTE), false);
     await evaluate(report, { STORYDIFF_FORK: '1' });
-    assert.ok(gh.bodiesBy()[0].includes(FORK_NOTE));
-    assert.match(gh.bodiesBy()[0], /^> \[!WARNING\]\n> This pull request comes from a fork\./m);
+    assert.equal(gh.bodiesBy()[0]?.includes(FORK_NOTE), true);
+    assert.match(gh.bodiesBy()[0] ?? '', /^> \[!WARNING\]\n> This pull request comes from a fork\./m);
   });
 
   describe('two first runs overlapped and both posted the report', () => {
@@ -508,7 +508,7 @@ describe('evaluate.ts against the API', () => {
       const later = gh.comments.pop()!;
       await evaluate(first);
       const earlier = gh.comments.at(-1)!;
-      return [earlier, gh.comment(gh.me, later.body)];
+      return [earlier, gh.comment(gh.me, later.body)] as const;
     };
 
     it('an approval after both counts, and the later copy of each part is deleted', async () => {
@@ -615,7 +615,10 @@ describe('evaluate.ts against the API', () => {
 
       await evaluate(button(LOOK_B)); // a later push changes the button again
       assert.equal(state(), '1 visual change(s) need approval', 'the card keeps its approval');
-      assert.match(gh.bodiesBy()[0], /UI\/Button › Primary · <i>iOS · light<\/i><\/b> — its approval is older than these screenshots/);
+      assert.match(
+        gh.bodiesBy()[0] ?? '',
+        /UI\/Button › Primary · <i>iOS · light<\/i><\/b> — its approval is older than these screenshots/,
+      );
       await evaluate(button(LOOK_B)); // re-evaluating does not make the old approval newer
       assert.equal(state(), '1 visual change(s) need approval');
 
@@ -666,7 +669,8 @@ describe('evaluate.ts against the API', () => {
 
     it('trusts only the record in its own comments, on lines of their own', async () => {
       await evaluate(button(LOOK_A));
-      const record = gh.bodiesBy()[0].match(/^<!-- storydiff-looks 1 .* -->$/m)![0];
+      const record = gh.bodiesBy()[0]?.match(/^<!-- storydiff-looks 1 .* -->$/m)?.[0];
+      assert.ok(record);
       // Someone else's copy of the record, dated long ago, next to an old approval.
       const old = gh.comment('maintainer', 'approve changes UI/Button');
       old.updated_at = '2020-01-01T00:00:00Z';

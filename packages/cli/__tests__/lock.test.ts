@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The lock that one run at a time holds: in the temp folder, a file per run.
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -6,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 
-import { lockBuild } from '../src/build-lock.ts';
+import { lockFolder } from '../src/folder-lock.ts';
 import { identityOf, takeLock, type Holder } from '../src/lock.ts';
 import { tempDir } from './helpers.ts';
 
@@ -120,15 +121,19 @@ describe('a lock', () => {
 
   it('is waited for only so long, and the error names its file', async (t) => {
     t.mock.method(os, 'tmpdir', () => tmp);
-    const release = await lockBuild(path.join(tmp, 'static'), { onWait: () => assert.fail('nobody has it') });
-    const mine = fs.readdirSync(tmp).find((f) => f.startsWith('storydiff-static-'))!;
+    const doing = 'is building there';
+    const release = await lockFolder(path.join(tmp, 'static'), { doing, onWait: () => assert.fail('nobody has it') });
+    const mine = fs.readdirSync(tmp).find((f) => f.startsWith('storydiff-folder-'))!;
     release();
     const file = leave(path.join(tmp, mine.replace(`.${process.pid}.lock`, '')));
     const waited: Holder[] = [];
-    await assert.rejects(lockBuild(path.join(tmp, 'static'), { onWait: (holder) => waited.push(holder), minutes: 0.02 }), (e: Error) => {
-      assert.ok(e.message.includes(`pid ${other.pid}`) && e.message.includes(file), e.message);
-      return true;
-    });
+    await assert.rejects(
+      lockFolder(path.join(tmp, 'static'), { doing, onWait: (holder) => waited.push(holder), minutes: 0.02 }),
+      (e: Error) => {
+        assert.ok(e.message.includes(`(pid ${other.pid}) that is building there.`) && e.message.includes(file), e.message);
+        return true;
+      },
+    );
     assert.deepEqual(
       waited.map((holder) => holder.file),
       [file],
@@ -136,13 +141,14 @@ describe('a lock', () => {
 
     // Two that start together can both step back once: nobody builds, so there is nothing to say.
     setTimeout(() => fs.rmSync(file), 150);
-    (await lockBuild(path.join(tmp, 'static'), { onWait: () => assert.fail('said that it waits') }))();
+    (await lockFolder(path.join(tmp, 'static'), { doing, onWait: () => assert.fail('said that it waits') }))();
   });
 
   it('is not said to be held by a run that only tries to have it', async (t) => {
+    const doing = 'is building there';
     t.mock.method(os, 'tmpdir', () => tmp);
-    const release = await lockBuild(path.join(tmp, 'tried'), { onWait: () => assert.fail('nobody has it') });
-    const mine = fs.readdirSync(tmp).find((f) => f.startsWith('storydiff-static-') && f.endsWith(`.${process.pid}.lock`))!;
+    const release = await lockFolder(path.join(tmp, 'tried'), { doing, onWait: () => assert.fail('nobody has it') });
+    const mine = fs.readdirSync(tmp).find((f) => f.startsWith('storydiff-folder-') && f.endsWith(`.${process.pid}.lock`))!;
     release();
     const name = path.join(tmp, mine.replace(`.${process.pid}.lock`, ''));
     const identity = identityOf(other.pid!);
@@ -153,6 +159,6 @@ describe('a lock', () => {
       clearInterval(tries);
       fs.rmSync(`${name}.${other.pid}.lock`);
     }, 1200);
-    (await lockBuild(path.join(tmp, 'tried'), { onWait: () => assert.fail('named a run that only tries') }))();
+    (await lockFolder(path.join(tmp, 'tried'), { doing, onWait: () => assert.fail('named a run that only tries') }))();
   });
 });

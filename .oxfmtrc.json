@@ -7,7 +7,7 @@
   "sortImports": true,
   // What .gitignore lists is skipped too.
   "ignorePatterns": [
-    "packages/viewer/report.html", // the scripts that fill it in look for its exact text
+    "packages/cli/viewer/report.html", // the scripts that fill it in look for its exact text
     "packages/cli/CHANGELOG.md" // release-please writes it
   ],
   "overrides": [
@@ -16,8 +16,8 @@
     { "files": ["*.md"], "options": { "embeddedLanguageFormatting": "off" } },
     // Tailwind classes in Tailwind's order.
     {
-      "files": ["packages/viewer/src/**", "packages/ui/react/**"],
-      "options": { "sortTailwindcss": { "stylesheet": "./packages/viewer/src/app/styles.css", "functions": ["cn", "cva"] } }
+      "files": ["packages/cli/viewer/src/**", "packages/ui/react/**"],
+      "options": { "sortTailwindcss": { "stylesheet": "./packages/cli/viewer/src/app/styles.css", "functions": ["cn", "cva"] } }
     },
     {
       "files": ["apps/github-pages/src/**"],

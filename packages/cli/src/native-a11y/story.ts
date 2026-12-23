@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The accessibility checks of a capture pass, story by story: what the React Native capture script
 // (actions/react-native/scripts/capture.ts) calls after each screenshot. It asks the app for the
 // story's element tree (collect.ts), checks it against the screenshot (check.ts), and keeps track
@@ -45,6 +46,8 @@ export type RunOptions = {
   enabled: boolean;
   /** Screenshot pixels per point; else from the screenshot's width over the app's root view. */
   scale?: number;
+  /** Screenshot pixels above the app's coordinates: Android's status bar, which its measureInWindow leaves out. */
+  top?: number;
   log?: (line: string) => void;
   /** How long to wait for the app's answer, in ms. */
   timeoutMs?: number;
@@ -57,7 +60,7 @@ const UNANSWERED_LIMIT = 2;
 
 const median = (xs: number[]): number => {
   const s = [...xs].sort((a, b) => a - b);
-  return s.length ? Math.round(s[Math.floor(s.length / 2)]) : 0;
+  return Math.round(s[Math.floor(s.length / 2)] ?? 0);
 };
 
 export function nativeA11yRun(opts: RunOptions): NativeA11yRun {
@@ -123,7 +126,11 @@ export function nativeA11yRun(opts: RunOptions): NativeA11yRun {
         return undefined;
       }
       const checkStart = performance.now();
-      const results = checkNativeA11y(tree, screenshot, { scale, platformTarget: opts.platform });
+      const results = checkNativeA11y(tree, screenshot, {
+        scale,
+        origin: { x: 0, y: (opts.top ?? 0) / scale },
+        platformTarget: opts.platform,
+      });
       checkMs.push(performance.now() - checkStart);
       stories++;
       return results;

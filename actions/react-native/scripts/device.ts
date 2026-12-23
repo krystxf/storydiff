@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-member-access, typescript/no-unsafe-type-assertion */
 // Prepare a device for stable screenshots and print its id (simulator UDID / adb serial) on stdout.
 //
 //   node device.ts --platform ios [--device "iPhone 16"]
@@ -16,19 +17,20 @@ import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { adbExecutable, readyDevices, ANIMATION_SCALES } from '../../../packages/native-core/scripts/android.ts';
-import { parseArgs, isPlatform } from '../../../packages/native-core/scripts/lib.ts';
+import { adbExecutable, pinScreen, readyDevices } from '../../../packages/native-core/scripts/android.ts';
+import { scriptArgs, isPlatform } from '../../../packages/native-core/scripts/lib.ts';
 import { iosSimulators, STATUS_BAR_OVERRIDE, type SimDevice } from '../../../packages/native-core/scripts/simulators.ts';
 
-const args = parseArgs(process.argv.slice(2));
+const USAGE = 'Usage: device.ts --platform ios|android [--device <name|serial>] [--app-dir .]';
+const args = scriptArgs({ platform: { type: 'string' }, device: { type: 'string' }, 'app-dir': { type: 'string' } }, USAGE);
 const platform = args.platform;
-const wanted = typeof args.device === 'string' ? args.device.trim() : '';
+const wanted = args.device?.trim() ?? '';
 /** The Expo app's folder, whose installed `expo` decides which Expo Go to install. */
-const appDir = String(args['app-dir'] ?? '.');
+const appDir = args['app-dir'] || '.';
 const log = (msg: string): void => console.error(msg);
 
 if (!isPlatform(platform)) {
-  log('Usage: device.ts --platform ios|android [--device <name|serial>]');
+  log(USAGE);
   process.exit(1);
 }
 
@@ -89,33 +91,7 @@ async function prepareEmulator(): Promise<string> {
     if (i > 300) throw new Error(`${serial} did not finish booting`);
     await sleep(1000);
   }
-  shell('svc power stayon true');
-  shell('input keyevent KEYCODE_WAKEUP');
-  shell('wm dismiss-keyguard');
-  for (const key of ANIMATION_SCALES) {
-    shell(`settings put global ${key} 0`);
-  }
-
-  // No crash or "isn't responding" dialogs. On a slow CI emulator the launcher can stop
-  // responding while Metro bundles, and its dialog then dims every later screenshot. With
-  // dialogs hidden, Android kills the stuck app instead. A dialog that is already open closes
-  // when its app is stopped.
-  shell('settings put global hide_error_dialogs 1');
-  const windows = shell('dumpsys window windows');
-  for (const [, proc] of windows.matchAll(/Application (?:Not Responding|Error): ([\w.]+)/g)) {
-    log(`Closing the error dialog of ${proc}`);
-    shell(`am force-stop ${proc}`);
-  }
-
-  // System UI demo mode: fixed clock and icons, no notifications.
-  shell('settings put global sysui_demo_allowed 1');
-  const demo = (extras: string): string => shell(`am broadcast -a com.android.systemui.demo -e command ${extras}`);
-  demo('enter');
-  demo('clock -e hhmm 0941');
-  demo('battery -e level 100 -e plugged false');
-  demo('network -e wifi show -e level 4');
-  demo('network -e mobile show -e datatype none -e level 4');
-  demo('notifications -e visible false');
+  pinScreen(shell, log);
 
   await installExpoGo(serial, adb);
   log(`Using ${shell('getprop ro.product.model')} (Android ${shell('getprop ro.build.version.release')}, ${serial})`);

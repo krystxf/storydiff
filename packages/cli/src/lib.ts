@@ -1,7 +1,9 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
 
 import { PNG } from 'pngjs';
 
@@ -13,7 +15,10 @@ export type Story = {
 
 export type ManifestEntry = {
   theme: string;
+  /** The screenshot. */
   file: string | null;
+  /** The file that defines the story (storyFiles()), when one is known. */
+  storyFile?: string;
   /** The static snapshot of the rendered story (<basename>.snapshot.json), when one was saved. */
   snapshot?: string;
   /** What axe-core found in the story (absent when it was not checked or axe failed). */
@@ -82,6 +87,12 @@ export type ReportItem = {
   theme: string;
   key: string;
   status: DiffStatus;
+  /**
+   * The file that defines the story, from the repository's root: `apps/web/src/Button.stories.tsx`. The
+   * base's, for a story that the base has: the head's index cannot change it. The workflow of the pull
+   * request and the code it runs can, as they can change all of this report. null when it is not known; reports of older versions have none.
+   */
+  file?: string | null;
   diffPixels?: number;
   ratio?: number;
   sizeChanged?: boolean;
@@ -122,11 +133,12 @@ export type A11yTotals = {
   new: number;
 };
 
-/** The simulator a React Native run captured on. */
+/** The device a React Native run captured on. */
 export type CaptureDevice = {
   name: string;
-  /** "iOS 26.5" */
+  /** "iOS 26.5", "Android 16" */
   os: string;
+  /** A simulator's UDID, an Android emulator's adb serial. */
   udid: string;
   /** Screenshot pixels per point. */
   scale: number;
@@ -145,7 +157,7 @@ export type CaptureError = {
 };
 
 export type Report = {
-  /** What was captured: a web Storybook in Chromium (also when absent) or React Native stories on a simulator. */
+  /** What was captured: a web Storybook in Chromium (also when absent) or React Native stories on a device. */
   platform?: 'web' | 'react-native';
   device?: CaptureDevice;
   imageUrls?: Record<string, string>;
@@ -175,6 +187,8 @@ type StorybookIndexEntry = {
   id: string;
   title: string;
   name: string;
+  /** The story's file, from the folder Storybook ran in. */
+  importPath?: unknown;
 };
 
 // Story names to skip (case-insensitive substring match). Composite stories like
@@ -182,7 +196,7 @@ type StorybookIndexEntry = {
 const IGNORE_STORY_NAMES = process.env.STORYDIFF_IGNORE_STORY_NAMES ?? 'All Variants';
 
 /** Read Storybook's built index.json and return the playable (non-docs) stories, without those whose name is in `ignored`. */
-export function listStories(staticDir: string, ignored = IGNORE_STORY_NAMES): Story[] {
+export function listStories(staticDir: string, ignored = IGNORE_STORY_NAMES): (Story & Pick<StorybookIndexEntry, 'importPath'>)[] {
   const names = ignored
     .split(',')
     .map((s) => s.trim().toLowerCase())
@@ -191,7 +205,7 @@ export function listStories(staticDir: string, ignored = IGNORE_STORY_NAMES): St
   return Object.values(idx.entries)
     .filter((e) => e.type === 'story')
     .filter((e) => !names.some((p) => e.name.toLowerCase().includes(p)))
-    .map((e) => ({ id: e.id, title: e.title, name: e.name }));
+    .map((e) => ({ id: e.id, title: e.title, name: e.name, importPath: e.importPath }));
 }
 
 export function readPng(file: string): PNG {
@@ -214,14 +228,8 @@ export function pad(src: PNG, w: number, h: number, fill: [number, number, numbe
   const rows = Math.min(src.height, h);
   const cols = Math.min(src.width, w);
   for (let y = 0; y < rows; y++) {
-    for (let x = 0; x < cols; x++) {
-      const si = (src.width * y + x) << 2;
-      const di = (w * y + x) << 2;
-      out.data[di] = src.data[si];
-      out.data[di + 1] = src.data[si + 1];
-      out.data[di + 2] = src.data[si + 2];
-      out.data[di + 3] = src.data[si + 3];
-    }
+    const from = src.width * y * 4;
+    out.data.set(src.data.subarray(from, from + cols * 4), w * y * 4);
   }
   return out;
 }
@@ -268,7 +276,7 @@ export function themesProblem(list: string): string | null {
 }
 
 /** Directories named node_modules in the repo, outside other node_modules, relative to `root`. */
-function findNodeModules(root: string, rel = '', depth = 0): string[] {
+export function findNodeModules(root: string, rel = '', depth = 0): string[] {
   const found: string[] = [];
   for (const e of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
     if (!e.isDirectory() && !e.isSymbolicLink()) continue;
@@ -413,21 +421,17 @@ export function safeId(id: string): string {
 /** The report key of a story in one theme: `<safeId>__<theme>` (the report groups themes by that suffix). */
 export const storyKey = (id: string, theme: string): string => `${safeId(id)}__${safe(theme)}`;
 
-export function parseArgs(argv: string[]): Record<string, string | boolean> {
-  const a: Record<string, string | boolean> = {};
-  for (let i = 0; i < argv.length; i++) {
-    if (argv[i].startsWith('--')) {
-      const key = argv[i].slice(2);
-      const next = argv[i + 1];
-      if (next && !next.startsWith('--')) {
-        a[key] = next;
-        i++;
-      } else {
-        a[key] = true;
-      }
-    }
+/**
+ * The options a script was started with. An option it does not know, or one without its value, stops
+ * it with `usage`. An empty value (an unset input of the action) stays ''.
+ */
+export function scriptArgs<T extends ParseArgsOptionsConfig>(options: T, usage: string) {
+  try {
+    return parseArgs({ options }).values;
+  } catch (e) {
+    console.error(`${(e as Error).message}\n${usage}`);
+    process.exit(1);
   }
-  return a;
 }
 
 const MIME: Record<string, string> = {
@@ -461,7 +465,8 @@ export function serveStatic(root: string): Promise<http.Server> {
   return new Promise((resolve) => {
     const server = http.createServer((req, res) => {
       try {
-        let p = decodeURIComponent((req.url ?? '/').split('?')[0]);
+        const [pathname = ''] = (req.url ?? '/').split('?');
+        let p = decodeURIComponent(pathname);
         if (p === '/' || p === '') p = '/index.html';
         const file = path.join(resolvedRoot, p);
         const real = fs.existsSync(file) ? fs.realpathSync(file) : file;

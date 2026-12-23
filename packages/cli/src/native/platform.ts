@@ -1,5 +1,6 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Which Storybook a folder has: a web one (built to static files, captured in Chromium) or a
-// React Native one (run on a simulator).
+// React Native one (run on a simulator or an emulator).
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -44,7 +45,7 @@ export function detectPlatform(dir: string, configPath = '.rnstorybook'): Detect
       platform: 'web',
       web: hasWeb,
       reactNative: hasReactNative,
-      note: 'This project has a web Storybook and a React Native one: comparing the web one. Pass --platform react-native for the iOS simulator.',
+      note: 'This project has a web Storybook and a React Native one: comparing the web one. Pass --platform react-native for the other one.',
     };
   }
   return { platform: hasReactNative ? 'react-native' : 'web', web: hasWeb, reactNative: hasReactNative };

@@ -1,17 +1,24 @@
-// Capturing React Native stories for the CLI: one simulator and one Expo Go for the whole run, and
+/* oxlint-disable typescript/no-unsafe-type-assertion */
+// Capturing React Native stories for the CLI: one device and one Expo Go for the whole run, and
 // one pass of the action's capture script (Metro, the Storybook channel server, the screenshots)
 // per side.
 
 import { spawn, type ChildProcess, type StdioOptions } from 'node:child_process';
 import fs from 'node:fs';
-import net from 'node:net';
 import path from 'node:path';
 
+import { freePort } from '../free-port.ts';
 import { resetFolder } from '../work-folder.ts';
+import { findSdk } from './emulator.ts';
 import { sharedFile } from './shared.ts';
 
-/** Starts Metro without opening the app: storydiff opens it on the simulator it chose. */
+/** Starts Metro without opening the app: storydiff opens it on the device it chose. */
 export const DEFAULT_START_COMMAND = 'npx expo start --localhost --no-dev --minify';
+/** Expo Go opens the app on this. On Android the parameters that Expo CLI adds in CI keep the developer menu, its introduction and its floating button off the stories. */
+const APP_URL = {
+  ios: 'exp://127.0.0.1:{port}', // the capture script passes launch arguments for it
+  android: 'exp://127.0.0.1:{port}?__expo_disable_fab=1&__expo_disable_auto_launch=1&__expo_disable_onboarding=1',
+};
 /** Why the stories of a React Native run have no accessibility results, from the head capture's a11y.json. */
 export function nativeA11yNote(out: string, isTurnedOff: boolean): string | undefined {
   if (isTurnedOff) return 'Accessibility checks were turned off (--no-a11y).';
@@ -30,9 +37,9 @@ const STUCK_SCREEN_FILE = 'stuck-screen.png';
 export function nativeCaptureFailure(out: string, what: string): string {
   const log = path.join(out, 'metro.log');
   const stuck = path.join(out, STUCK_SCREEN_FILE);
-  if (!fs.existsSync(stuck)) return `Capturing ${what} on the simulator failed (see above). Metro's output is in ${log}`;
+  if (!fs.existsSync(stuck)) return `Capturing ${what} on the device failed (see above). Metro's output is in ${log}`;
   return (
-    `The app did not render the stories of ${what}: the simulator showed the same screen from story to story (see above; ` +
+    `The app did not render the stories of ${what}: the device showed the same screen from story to story (see above; ` +
     `the screen is saved as ${stuck}). This is not a visual change, so there is no report. Run storydiff again; if it ` +
     `happens again, look for the app's error in ${log}`
   );
@@ -76,24 +83,12 @@ export function nativeOptions(args: Record<string, string | boolean>): NativeOpt
   };
 }
 
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const srv = net.createServer();
-    srv.once('error', reject);
-    srv.listen(0, '127.0.0.1', () => {
-      const { port } = srv.address() as net.AddressInfo;
-      srv.close(() => resolve(port));
-    });
-  });
-}
-
 export type CaptureRun = {
   /** The folder of the Expo app (in the working tree or in the base checkout). */
   appDir: string;
   out: string;
-  udid: string;
-  /** Screenshot pixels per point. */
-  scale: number;
+  /** Its UDID or adb serial, and the screenshot pixels per point. */
+  device: { platform: 'ios' | 'android'; udid: string; scale: number };
   themes: string;
   options: NativeOptions;
   env: NodeJS.ProcessEnv;
@@ -111,7 +106,7 @@ export type CaptureRun = {
  * Resolves to false when the capture process failed; some stories may still have been captured.
  */
 export async function captureNative(run: CaptureRun): Promise<boolean> {
-  const { options } = run;
+  const { options, device } = run;
   // Metro (withStorybook) rewrites this file with the channel port and options of the run: put it back.
   const requires = ['ts', 'js'].map((ext) => path.join(run.appDir, options.configPath, `storybook.requires.${ext}`));
   const before = requires.map((file) => (fs.existsSync(file) ? fs.readFileSync(file) : null));
@@ -133,9 +128,9 @@ export async function captureNative(run: CaptureRun): Promise<boolean> {
     [
       sharedFile('actions/react-native/scripts/capture'),
       '--platform',
-      'ios',
+      device.platform,
       '--device-id',
-      run.udid,
+      device.udid,
       '--out',
       run.out,
       '--themes',
@@ -153,10 +148,11 @@ export async function captureNative(run: CaptureRun): Promise<boolean> {
       detached: true,
       env: {
         ...run.env,
+        ...(device.platform === 'android' && { ANDROID_HOME: findSdk().home }), // where the script finds adb
         STORYDIFF_START_COMMAND: options.startCommand,
-        STORYDIFF_APP_URL: 'exp://127.0.0.1:{port}',
+        STORYDIFF_APP_URL: APP_URL[device.platform],
         STORYDIFF_WS_PORT: String(wsPort),
-        STORYDIFF_SCREEN_SCALE: String(run.scale),
+        STORYDIFF_SCREEN_SCALE: String(device.scale),
         STORYDIFF_A11Y: String(run.a11y),
       },
     },

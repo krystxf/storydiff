@@ -160,7 +160,8 @@ npx storydiff-cli --build-command "pnpm build-storybook"
 ```
 
 Your working tree is compared with the commit it forked from that branch, like a pull request.
-The first run downloads Chromium. Add `.storydiff/` to your `.gitignore`.
+The first run downloads Chromium. Nothing has to be added to your `.gitignore`: the `.storydiff` folders
+that storydiff makes ignore themselves.
 
 The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on npm; installed
 (`npm i -D storydiff-cli`), the command is `storydiff`. It needs Node 22.12 or newer.
@@ -174,15 +175,18 @@ The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on
 | `--ignore-story-names <list>` | `All Variants`        | Story-name substrings to skip.                                                                                                                                                               |
 | `--min-diff-pixels <n>`       | `20`                  | Ignore diffs smaller than this: a whole number, 0 or more.                                                                                                                                   |
 | `--threshold <0-1>`           | `0.03`                | How different a pixel's color must be, from 0 to 1, lower is stricter (see below). Like `--min-diff-pixels`, another value is an error before anything is built.                             |
-| `--out <dir>`                 | `.storydiff`          | Work and output directory.                                                                                                                                                                   |
+| `--out <dir>`                 | `.storydiff`          | Work and output directory. The cache of base screenshots is not in it (see below).                                                                                                           |
 | `--base-install <cmd>`        | —                     | Install dependencies in the base checkout instead of reusing your `node_modules`.                                                                                                            |
 | `--no-a11y`                   |                       | Skip the accessibility checks: axe-core on the web, the `storydiffA11y` decorator's checks for React Native. See [Accessibility](#accessibility).                                            |
+| `--no-unchanged-screenshots`  |                       | React Native: leave the screenshots of unchanged stories out of the report. See [React Native stories](#react-native-stories).                                                               |
 | `--no-cache`                  |                       | Rebuild the base screenshots even if that commit was captured before.                                                                                                                        |
+| `--cache-limit <MB>`          | `1000`                | Size of the base screenshots that are kept, for all worktrees together. The least recently used go first; those of the current run always stay.                                              |
+| `--clear-cache`               |                       | Remove the base screenshots that are kept, say how much that freed, and exit.                                                                                                                |
 | `--no-open`                   |                       | Do not open the report in the browser.                                                                                                                                                       |
-| `--fail-on-changes`           |                       | Exit with code 1 when a story changed, was added or removed, or could not be captured.                                                                                                       |
+| `--fail-on-changes`           |                       | Exit with code 1 when a story changed, was added or removed, or could not be captured. Not with `--review`, whose exit code says if they were approved.                                      |
 | `--review`                    |                       | Wait until every change is approved or rejected in the report; exit 0 if all are approved, 1 otherwise. See [Review before you open a pull request](#review-before-you-open-a-pull-request). |
 | `--port <n>`                  | a free port           | Port of the `--review` server (127.0.0.1 only).                                                                                                                                              |
-| `--timeout <minutes>`         | none                  | With `--review`: exit 1 when this long has passed.                                                                                                                                           |
+| `--timeout <minutes>`         | `0`                   | With `--review`: exit 1 when this long has passed. `0` is no limit.                                                                                                                          |
 | `--clear-approvals`           |                       | Forget the saved approvals of this repository and exit.                                                                                                                                      |
 | `--version`                   |                       | Print the version and exit.                                                                                                                                                                  |
 | `--json`                      |                       | Print one JSON object with the result as the last line of stdout; everything else goes to stderr. See [For coding agents](#for-coding-agents).                                               |
@@ -200,13 +204,35 @@ package whose build output is not committed (a warning names it):
 The build and `--base-install` commands get no keyboard input. A question they ask gets no answer,
 and `npx` installs a missing package without asking.
 
-Base screenshots are kept in `.storydiff/cache`, so later runs only rebuild your working tree. They
+Base screenshots are kept, so later runs only rebuild your working tree. They
 are used again as long as everything that decides them is the same: the commit, the folder you run
 in, `--build-command`, `--static-dir`, `--themes`, `--ignore-story-names`, `--no-a11y`,
-`--base-install`, your installed dependencies (without `--base-install`), which git submodules are
-empty in your checkout, and the versions of storydiff and Playwright. A base with a screenshot that
-could not be taken, or without a submodule that git could not get, is not kept. `--no-cache` takes
-them again.
+`--base-install`, your installed dependencies (without `--base-install`), the variables `NODE_ENV` and
+`STORYBOOK_*`, which git submodules are empty in your checkout, and the versions of storydiff and
+Playwright. A base with a screenshot that could not be taken, or without a submodule that git could not
+get, is not kept.
+
+What storydiff does not notice, in any worktree: other environment variables that your build reads, a
+package in `node_modules` that changed while your lockfile and what the package manager wrote down about
+the install did not (one you linked or edited by hand, or any install with Bun, which writes nothing
+down there), another version of Node, other fonts, and files outside the repository. Pass `--no-cache`
+after such a change: it takes the base screenshots again and keeps the new ones.
+
+They are in `.storydiff/cache` in the root of the repository's main checkout. All its git worktrees
+share that one cache, so a new worktree starts with what the others captured, and when two need the
+same base at the same time, one takes the screenshots and the other waits for them. In a monorepo the
+cache is in the root too, and keeps the Storybooks apart. `--out` does not move it. Only where there is
+no main checkout that git can name (a bare repository, or one made with `--separate-git-dir`) does each
+worktree have a cache of its own.
+
+storydiff removes only what it made itself from the cache, and names the folders and links it leaves
+there. Screenshots of storydiff 0.7 and older are among them: they are not used and do not count for
+`--cache-limit`, so delete them by hand. When `.storydiff` or `.storydiff/cache` is a symbolic link,
+storydiff stops: it could lead to a folder of yours.
+
+A CI job that saves the cache between runs saves `.storydiff/cache` in the root of the repository. It has
+to change its path if it saved `apps/web/.storydiff/cache`, or the `cache/` of an `--out` folder: nothing
+reads those any more, and you can delete them. (The GitHub Actions of this repository keep no cache.)
 
 Local screenshots can differ slightly from the ones
 CI takes on Linux (fonts, antialiasing), so compare local runs with local runs.
@@ -227,37 +253,56 @@ not captured with the reason, in the terminal and in the report, and is neither 
 storydiff waits up to 30 seconds for what a story loads; one that still loads then is captured as it
 is, with a warning that names it. A story that only polls is not waited for that long.
 
-storydiff keeps everything in the `--out` folder: `head/` and `out/` (the report), which every run
-replaces, and `cache/`. It only ever empties folders it made itself. When `--out` names a folder that
-has a `head/` or `out/` of yours (`--out .` in a Next.js app, say), it stops before the build.
+storydiff keeps the output of a run in the `--out` folder, `.storydiff` in the folder you run it in, so
+each worktree has a report of its own: `head/` and `out/` (the report), and `base/` when a React Native
+capture of the base failed. Every run replaces them. `reviews/` has the reports of `--review`. A
+`.gitignore` in the folder has git ignore it, unless `--out` names a folder that was there before.
+storydiff only ever empties folders it made itself. When `--out` names a folder that has a `head/` or
+`out/` of yours (`--out .` in a Next.js app, say), or one inside the cache, it stops before the build.
 
 ### React Native stories
 
 In an Expo app with [React Native Storybook](https://storybookjs.github.io/react-native/docs/intro/)
-the same command captures the stories on an iOS simulator instead of in Chromium:
+the same command captures the stories on an iPhone simulator or an Android emulator instead of in
+Chromium:
 
 ```sh
 cd ~/code/my-app/apps/native     # the Expo app: the folder with .rnstorybook
 npx storydiff-cli                # on the iPhone 18 Pro Max simulator
 npx storydiff-cli --device "iPhone 17"
+npx storydiff-cli --device Pixel_9_API_36   # on an Android virtual device
 npx storydiff-cli --review --json
 ```
 
 The rest is as for web: the same branch argument, base checkout, cache, report, `--review`,
-`--json` and approvals. It needs macOS with Xcode and an iPhone simulator, an app that runs in
+`--json` and approvals. It needs a device (macOS with Xcode and an iPhone simulator, or the
+Android SDK with its Emulator and a virtual device), an app that runs in
 Expo Go with Metro wrapped in `withStorybook`, and the app's dependencies installed (the same
 requirements as the [React Native action](actions/react-native/README.md), whose capture script it runs).
 
-| Option                  | Default                                        | Description                                                                                                                                                                                                                           |
-| ----------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--platform <name>`     | detected                                       | `web` or `react-native`. A `.rnstorybook` folder or the `@storybook/react-native` package means React Native. A project that also has a web Storybook (`.storybook`) runs web, and says so: pass `--platform react-native`.           |
-| `--device <name\|udid>` | `iPhone 18 Pro Max`                            | The iPhone simulator, by its exact name or UDID. A device you name must exist: the error lists the iPhones you have. When the default is not installed, the newest Pro Max is used, else the newest iPhone, and a warning says which. |
-| `--os <version>`        | the newest                                     | The iOS version, when the device exists with several (`26.5`, or `26`).                                                                                                                                                               |
-| `--config-path <dir>`   | `.rnstorybook`                                 | The Storybook config folder, relative to the app.                                                                                                                                                                                     |
-| `--start-command <cmd>` | `npx expo start --localhost --no-dev --minify` | Starts Metro. It must not open the app (no `--ios`): storydiff opens it on the simulator it chose.                                                                                                                                    |
-| `--ws-port <n>`         | a free port                                    | Port of the Storybook channel server. Metro always gets a free port.                                                                                                                                                                  |
+| Option                  | Default                                        | Description                                                                                                                                                                                                                 |
+| ----------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--platform <name>`     | detected                                       | `web` or `react-native`. A `.rnstorybook` folder or the `@storybook/react-native` package means React Native. A project that also has a web Storybook (`.storybook`) runs web, and says so: pass `--platform react-native`. |
+| `--device <name\|id>`   | `iPhone 18 Pro Max`                            | An iPhone simulator, by its exact name or UDID, or an Android virtual device, by its name (as `emulator -list-avds` prints it) or by the adb serial of a running one. See [Which device](#which-device).                    |
+| `--os <version>`        | the newest                                     | The iOS version, when the iPhone exists with several (`26.5`, or `26`). Not for Android: a virtual device has one version.                                                                                                  |
+| `--config-path <dir>`   | `.rnstorybook`                                 | The Storybook config folder, relative to the app.                                                                                                                                                                           |
+| `--start-command <cmd>` | `npx expo start --localhost --no-dev --minify` | Starts Metro. It must not open the app (no `--ios`): storydiff opens it on the device it chose.                                                                                                                             |
+| `--ws-port <n>`         | a free port                                    | Port of the Storybook channel server. Metro always gets a free port.                                                                                                                                                        |
 
-How a run goes:
+#### Which device
+
+The name says whether it is an iPhone or an Android device. If both have the same name, the iPhone is
+used; the serial (`emulator-5554`) then names the Android one.
+
+- **Without `--device`** it is the iPhone 18 Pro Max on macOS. When that is not installed, it is the
+  newest Pro Max, else the newest iPhone, and a warning says which. On Linux and Windows, which have no
+  iPhone simulators, it is the Android emulator that runs, else the first virtual device.
+- **A device you name must exist.** The error lists the iPhones and the Android virtual devices you
+  have. storydiff never creates, wipes or deletes one, and never uses a phone that is plugged in.
+- **The Android SDK** is the one in `ANDROID_HOME` or `ANDROID_SDK_ROOT`, else the one where Android
+  Studio puts it (`~/Library/Android/sdk`, `~/Android/Sdk`, `%LOCALAPPDATA%\Android\Sdk`).
+
+How a run goes (what is different on Android is [below](#on-an-android-emulator)):
 
 1. The simulator is booted if it is not running, and its status bar is pinned (9:41, full battery
    and signal). Expo Go for the app's Expo SDK is installed on it if it is missing, from Expo CLI's
@@ -269,9 +314,9 @@ How a run goes:
    symlinked in (`--base-install` when the base needs other dependencies). The base screenshots
    are cached per commit, themes, device and iOS version, and used again only while these are the
    same: `--no-a11y`, `--config-path`, `--start-command`, `--ignore-story-names`,
-   `--base-install`, the screenshot mask (`STORYDIFF_SCREENSHOT_MASK`), which git submodules
-   are empty in your checkout, the app's folder in the repository, its Expo SDK and the version of
-   storydiff. Nothing else is noticed, such as another dependency in your `node_modules` or an
+   `--base-install`, your installed dependencies (without `--base-install`), the screenshot mask
+   (`STORYDIFF_SCREENSHOT_MASK`), which git submodules are empty in your checkout, the app's folder in
+   the repository, its Expo SDK and the version of storydiff. Nothing else is noticed, such as an
    `EXPO_PUBLIC_*` variable: take the base again with `--no-cache` after such a change.
 4. Metro and Expo Go are stopped, the status bar and the appearance are put back, and a simulator
    that storydiff booted is shut down. One that was running already keeps running.
@@ -282,6 +327,13 @@ What differs from web:
   view shows the images (2 up, 1 up, swipe, overlay, the diff highlight and zoom all work). The
   report's first line names the device and iOS version, and images are sized by the device's
   scale (3 on current iPhones). Every screenshot has the screen's round corners and Dynamic Island.
+- **Unchanged stories keep one screenshot**, so that you can look at them too. With a snapshot a
+  web story needs none. It makes the report larger: with 32 unchanged screenshots of an iPhone 18
+  Pro Max (copies of 6 screens of a small Expo app) it was 1.49 MB instead of 0.50 MB, about 31 KB
+  and about 0.1 s of CPU a screenshot; with 500 stories in two themes (generated app-like screens)
+  the report was 28 MB and took 96 s of CPU to write. `--no-unchanged-screenshots` leaves them out,
+  and such a story is then only named, unless it has accessibility issues. The GitHub actions, which
+  store a report per run, leave them out.
 - **Its own accessibility checks**, when the app includes storydiff's probe (one decorator, see
   [Accessibility of React Native stories](#accessibility-of-react-native-stories)): text
   contrast, accessible names and touch target size, with the issues outlined on the screenshot.
@@ -295,8 +347,23 @@ Measured on a MacBook Pro (M4 Pro) with a 16-story app in two themes (32 screens
 simulator's disk warm, and 1 min 15 s once the base is cached. About 45 s of each side is Metro
 bundling and Expo Go starting; a screenshot takes about half a second.
 
-Android emulators are not supported by the CLI yet; the
-[React Native action](actions/react-native/README.md) captures both platforms in CI.
+#### On an Android emulator
+
+- **The virtual device** needs Android 12 or newer.
+- **The emulator** is started without a window, with software rendering and without a snapshot, and is
+  stopped at the end. One that runs already is used as it is, and keeps running.
+- **For stable screenshots** the status bar goes into Android's demo mode (9:41, full battery and
+  signal, no notifications), and animations and error dialogs are turned off. All of it, and the
+  appearance, is put back. The screenshot has the navigation bar in it.
+- **Expo Go** must be the one for Expo SDK 58 or newer: older ones show their developer menu over
+  every story. The one for the app's Expo SDK is installed if it is missing (about 220 MB, downloaded once for
+  each virtual device), in place of one for another SDK. Its data is cleared before each side, or it
+  would open the bundle it has instead of the new one: a login or project list in it is lost.
+- **The base screenshots** are used again only on the same virtual device, system image, screen size,
+  density and renderer. An emulator you started with your graphics card has another renderer than one
+  storydiff starts, so its base is taken anew.
+- **In `--json`** the `udid` of the device is its adb serial, and `scale` is its density over 160
+  (2.625 on a Pixel 7).
 
 ### Review before you open a pull request
 
@@ -313,11 +380,11 @@ Decide each changed, added and removed story. A story is captured once per theme
 covers all the themes it changed in: the theme menu is there to look at each of them.
 
 - **Approve** (key `V`) accepts the story in every theme. "Approve all" approves every story that is
-  still undecided.
+  still undecided, also those a filter or a search hides: it asks first and says how many.
 - **Reject** (key `R`) opens a dialog for what is wrong, once for the story. The reason is optional.
   Pressing the button again on a rejected story lets you edit the reason or withdraw the rejection,
-  and pressing Approve again on an approved one withdraws the approval.
-- After each decision the report moves on to the next undecided story. `N` goes to the next
+  and **Withdraw** next to an approved one takes the approval back (pressing `V` again does not).
+- The report opens on the first story that needs a decision. After each decision the report moves on to the next undecided story. `N` goes to the next
   undecided story at any time.
 - In the list a story reads **Approved** or **Rejected**. The counts (`3 of 7 decided: 2 approved, 1
   rejected`) are of stories.
@@ -355,7 +422,13 @@ stories stay approved.`
 When the review is over, the page turns into a plain "you can close this tab" screen. On macOS the
 terminal is brought back to the front (`--no-focus` or `STORYDIFF_NO_FOCUS=1` turns that off).
 Ctrl+C, SIGTERM or `--timeout <minutes>` while stories are undecided also exit 1, with the same
-sections. With nothing to review it prints `Nothing to review` and exits 0. It needs no terminal.
+sections; before the review is open, while the stories are built and captured, a signal ends the command
+with its own code and no result: 130 for Ctrl+C, 143 for SIGTERM, 129 for SIGHUP. With nothing to review it prints `Nothing to review` and exits 0. It needs no terminal.
+
+A story that could not be captured cannot be reviewed, so the review does not pass without it: the
+page names it above the story list, and even with every other story approved (or none changed) the
+command exits 1 and lists it under `Could not be captured:` with the reason. Your approvals are
+kept: fix the story and run again.
 
 Approvals are saved in `<state folder>/<id of the repository>/approvals.json` (the path is printed),
 one entry per theme of a story. The state folder is one only you can open:
@@ -367,7 +440,14 @@ already approved`); a story that looks different again in any of its themes need
 and its row says which theme changed since you approved it. Rejections are not carried over, but the
 last run's are written to `lastRejected` in that file (`key`, `title`, `name`, `theme`, `reason`,
 `at`; a rejected story has an entry per theme, with the same reason) for tools to read. `npx
-storydiff-cli --clear-approvals` forgets everything.
+storydiff-cli --clear-approvals` forgets everything. A file that cannot be read, or that another
+version wrote in a form this one does not know, stops the review and is left as it is.
+
+A review keeps its pictures and report in a folder of its own, `.storydiff/reviews/<start>-<process
+id>/` (the path is printed, and is in the `--json` result), so a second review in the same
+repository, or a run without `--review`, does not change what an open one shows. Its interactive
+stories come from copies of both builds that are there until the review ends, so you can build
+Storybook again meanwhile. The reports of the last three reviews are kept.
 
 The server only answers requests for its own address and only changes decisions for requests that
 carry a random token of that run, so other websites open in your browser cannot approve anything.
@@ -382,8 +462,13 @@ of accessibility issues need the snapshot too. The built Storybooks of your work
 base commit are each served at the root of a local port of their own, as they are when the
 screenshots are taken, so files a story loads by an absolute URL (`/fonts/…`) are found; they are
 other origins than the report, so story code cannot reach the review. The base build is kept next
-to the cached screenshots (`.storydiff/cache/<commit>-<themes>/storybook`), which adds the size of
+to the cached screenshots (`.storydiff/cache/<commit>-<themes>-<hash>/storybook`), which adds the size of
 one Storybook build per cached commit. In CI the report is a file and its stories stay static.
+
+While a live story has the keyboard (you clicked in it), the stage says so and the report's shortcuts
+wait. `Esc`, a click on that note, or moving the pointer out of the story gives the keyboard back; in a
+text field, a menu or a dialog of the story only the first two do, so that you can type in it. A story
+that focuses a field as it loads does not get the keyboard.
 
 ### For coding agents
 
@@ -394,7 +479,7 @@ Run `npx storydiff-cli --review --json` and wait for it (it blocks until a perso
 {
   "version": 1,
   "platform": "web" | "react-native",
-  "device": { "name": "iPhone 18 Pro Max", "os": "iOS 27.2", "udid", "scale": 3 },   // React Native only
+  "device": { "name": "iPhone 18 Pro Max", "os": "iOS 27.2" | "Android 16", "udid", "scale": 3 },   // React Native only
   "base": "<ref>@<sha>", "report": "<abs path>/storydiff-report.html", "reportJson": "<abs path>/report.json",
   "totals": { "changed": 5, "added": 2, "removed": 2, "unchanged": 5 },
   "changes": [ { "key", "title", "name", "theme", "status", "diffPixels", "ratio",
@@ -403,11 +488,12 @@ Run `npx storydiff-cli --review --json` and wait for it (it blocks until a perso
   "a11y": { "stories": n, "violations": n, "new": n,
             "issues": [ { "key", "title", "name", "theme", "rule", "impact", "help", "helpUrl", "isNew", "targets": [] } ] },
   "warnings": [ "pnpm-lock.yaml is not the same at …" ],   // what makes the result less sure than it looks
-  "review": { "result": "approved" | "rejected" | "incomplete" | "not-run",
+  "review": { "result": "approved" | "rejected" | "incomplete" | "errors" | "not-run",
               "stories": { "approved": [story ids],
                            "rejected": [ { "id", "title", "name", "themes": ["dark", "light"], "reason" } ],
-                           "notReviewed": [story ids] },
-              "storyCounts": { "total", "approved", "rejected", "notReviewed" },
+                           "notReviewed": [story ids],
+                           "notCaptured": [story ids] },   // nobody could decide these; not in "total"
+              "storyCounts": { "total", "approved", "rejected", "notReviewed", "notCaptured" },
               // the same per capture (story and theme), as before:
               "approved": [keys], "rejected": [ { "key", "title", "name", "theme", "reason" } ], "notReviewed": [keys] }
 }
@@ -418,19 +504,33 @@ story id is the Storybook id (`ui-card--default`), and a capture's key is that i
 (`ui-card--default__dark`), which is how `changes` are listed. `review.approved`, `review.rejected`
 and `review.notReviewed` are the same decisions per capture, kept for tools written for 0.3.0.
 
+`reportJson` lists every story, unchanged ones too, in its `items`. There, `file` is the file that
+defines the story, from the root of the repository (`apps/web/src/Button.stories.tsx`), as
+CODEOWNERS names files. For a story that the base has it is the base's file, also when your change
+moves it; for an added story it is the new one. It is `null` when it is not known: Storybook's index
+names no file, or one that is not in the commit (a generated story, or one you have not committed
+yet), or files of the same names in two folders leave open which is meant. The capture warns about
+those that the index names.
+
 `errors` lists the captures that failed on a side, so nothing is known about those stories: they are
-in neither `totals` nor `changes`. With `--fail-on-changes` they make the exit code 1. `--review`
-does not ask about them, and they do not change `review.result`: look at `errors` also when it says
-`approved`.
+in neither `totals` nor `changes`. `--review` does not ask about them, and does not pass without them:
+the exit code is 1, and `review.result` is `errors` where it would be `approved`. With
+`--fail-on-changes` they make the exit code 1 too.
+
+When the HTML report cannot be written, the exit code is 1, the JSON has no `report` and
+`warnings` says why; `report.json` and the images are still there.
 
 `a11y` is left out with `--no-a11y`. For React Native stories it is there when the app answered
 storydiff's probe (its rules are `native-*`, see
 [Accessibility of React Native stories](#accessibility-of-react-native-stories)); when nothing was
 checked, `"accessibility": { "checked": false, "reason" }` says why, also with `--no-a11y`. `review.result` is `not-run` without `--review`, `approved` when
-everything is approved, `rejected` when a submitted review has rejections, and `incomplete` when it
-ended by a signal or timeout, or was submitted with stories not reviewed and none rejected. Exit
-codes: **0** all approved (or nothing to review); **1** rejected, incomplete, or `--fail-on-changes`
-with a story that changed, was added or removed, or is in `errors`; other failures (a broken build,
+everything is approved, `rejected` when a submitted review has rejections, `incomplete` when it
+ended by a signal or timeout, or was submitted with stories not reviewed and none rejected, and
+`errors` when nothing was left to decide but a story could not be captured (`errors` at the top level
+says why; the other results can have such stories too, in `review.stories.notCaptured`). Exit
+codes: **0** all approved (or nothing to review); **1** rejected, incomplete, errors, or `--fail-on-changes`
+with a story that changed, was added or removed, or is in `errors`; **130**, **143** or **129** stopped
+by Ctrl+C, SIGTERM or SIGHUP before the review was open, with no JSON; other failures (a broken build,
 no git repository) exit 1 with a message on stderr and no JSON.
 
 On exit 1, read `review.stories.rejected`, fix those stories and run again: approved stories stay
@@ -548,7 +648,7 @@ It is informational only: accessibility never changes the check's result. Automa
 
 ### Accessibility of React Native stories
 
-A React Native story is a screenshot of a simulator, with no DOM for axe to read. storydiff checks
+A React Native story is a screenshot of a device, with no DOM for axe to read. storydiff checks
 it with what the app itself knows about each element, which a small Storybook decorator reports
 over the channel the capture already uses, plus the screenshot for the colors:
 
@@ -607,6 +707,21 @@ reason) say so rather than showing zero issues.
 | `github-token`         | `${{ github.token }}` | Token with `pull-requests`/`statuses` write, `actions` read.                                                                       |
 
 ## Upgrading
+
+### The web action: `build-command` must write a new Storybook
+
+> **On main, coming in v3.**
+
+The action now deletes `index.json` in `static-dir` before it builds the head and before it builds
+the base, and fails when `build-command` does not write a new one. (Where it may not delete the
+file, because a build in Docker ran as root, the file needs a new date.) These setups need a change:
+
+- Turborepo or Nx caches the Storybook task without naming its folder in `outputs`: add the folder,
+  so that a cache hit writes the files.
+- Your built Storybook is committed and `build-command` does nothing: set it to
+  `git checkout -- <static-dir>`.
+- An earlier step builds your Storybook and `build-command` does nothing: run that build in
+  `build-command`. Until now the head was compared with itself, so no change was ever found.
 
 ### From v2: the native actions moved to `actions/`
 
@@ -688,20 +803,19 @@ with those addresses blocked, the report works the same with a fallback font.
 The repository is a [pnpm](https://pnpm.io) workspace run with [Turborepo](https://turborepo.com).
 pnpm 10 or later switches by itself to the version that `packageManager` in `package.json` pins:
 
-| Path                                                     | What                                                                                                                                                                                                                                                                                                                                                                                                  |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/` (`action.yml`)                                       | The web action. It runs the scripts of `packages/cli` from the checkout and installs only that package's dependencies.                                                                                                                                                                                                                                                                                |
-| `actions/ios`, `actions/android`, `actions/react-native` | The other actions: `action.yml`, the native libraries, and each platform's own `device.ts`, `capture.ts` and `capture-pr.sh` in `scripts/` (whose `package.json` only marks them as ES modules).                                                                                                                                                                                                      |
-| `packages/native-core`                                   | The scripts the three native actions share: diff, the PR comment and status, image uploads, the head/base checkout and capture helpers. The actions install only its two runtime packages at run time: `pnpm --filter @storydiff/native-core test`.                                                                                                                                                   |
-| `apps/github-pages`                                      | The website (Astro, Tailwind CSS), published to GitHub Pages.                                                                                                                                                                                                                                                                                                                                         |
-| `packages/cli`                                           | The `storydiff-cli` npm package and the web action's scripts (`src/`; `src/native/` is the CLI's React Native flow, which runs `actions/react-native/scripts/capture.ts` and is built with a compiled copy of it in `dist/native`), its end-to-end tests (`__tests__/`; `__tests__/react` is a real React Storybook used as a fixture) and the built report viewer (`viewer-dist/`, kept out of git). |
-| `packages/viewer`                                        | The report viewer: a React and TypeScript app, built into one script and one stylesheet that every HTML report inlines.                                                                                                                                                                                                                                                                               |
-| `packages/ui`                                            | The design shared by the report and the website: color tokens, film grain, shapes, and the React components (`@storydiff/ui/react`).                                                                                                                                                                                                                                                                  |
-| `apps/storybook`                                         | A Storybook of those components.                                                                                                                                                                                                                                                                                                                                                                      |
+| Path                                                     | What                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/` (`action.yml`)                                       | The web action. It runs the scripts of `packages/cli` from the checkout and installs only that package's dependencies.                                                                                                                                                                                                                                                                                                                                                                                           |
+| `actions/ios`, `actions/android`, `actions/react-native` | The other actions: `action.yml`, the native libraries, and each platform's own `device.ts`, `capture.ts` and `capture-pr.sh` in `scripts/` (whose `package.json` only marks them as ES modules).                                                                                                                                                                                                                                                                                                                 |
+| `packages/native-core`                                   | The scripts the three native actions share: diff, the PR comment and status, image uploads, the head/base checkout and capture helpers. The actions install only its two runtime packages at run time: `pnpm --filter @storydiff/native-core test`.                                                                                                                                                                                                                                                              |
+| `apps/github-pages`                                      | The website (Astro, Tailwind CSS), published to GitHub Pages.                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `packages/cli`                                           | The `storydiff-cli` npm package and the web action's scripts (`src/`; `src/native/` is the CLI's React Native flow, which runs `actions/react-native/scripts/capture.ts` and is built with a compiled copy of it in `dist/native`), its end-to-end tests (`__tests__/`; `__tests__/react` is a real React Storybook used as a fixture) and the report viewer (`viewer/`): a React and TypeScript app, built into one script and one stylesheet that every HTML report inlines (`viewer-dist/`, kept out of git). |
+| `packages/ui`                                            | The design shared by the report and the website: color tokens, film grain, shapes, and the React components (`@storydiff/ui/react`).                                                                                                                                                                                                                                                                                                                                                                             |
+| `apps/storybook`                                         | A Storybook of those components.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 ```sh
 pnpm install && (cd packages/cli && pnpm exec playwright install chromium)
-pnpm check          # type check, test and build everything, cached by Turborepo
+pnpm check          # type check, test and build everything; Turborepo caches the tests and builds
 pnpm test           # the viewer's unit tests, then end-to-end: a fixture Storybook through capture, diff, the reports and the CLI
 pnpm test:react     # the same scripts on a real React Storybook (packages/cli/__tests__/react)
 STORYDIFF_RN_APP=<expo app> pnpm --filter storydiff-cli run test:native   # opt-in: the React Native flow on an iOS simulator (macOS)
@@ -725,13 +839,13 @@ The TypeScript compiler options the packages share are in
 [`packages/typescript-config`](packages/typescript-config): each `tsconfig.json` extends one of its
 files and keeps only what is its own. The website extends Astro's preset too.
 
-The report viewer is a React app in [`packages/viewer`](packages/viewer). Vite builds it into one
+The report viewer is a React app in [`packages/cli/viewer`](packages/cli/viewer). Vite builds it into one
 script and one stylesheet in [`packages/cli/viewer-dist/`](packages/cli/viewer-dist), and
 `packages/cli/src/html-report.ts` inlines them, with the report's data, into one HTML file. The
 built viewer is not in git: `pnpm test`, `pnpm check` and the site's build make it first, and
-`pnpm --filter @storydiff/viewer run build` makes it alone, for running the scripts by hand. The npm
+`pnpm --filter storydiff-cli run build:viewer` makes it alone, for running the scripts by hand. The npm
 package is published with a fresh build of it. The web action runs the CLI from source, so it builds
-the viewer on the runner. See [`packages/viewer/README.md`](packages/viewer/README.md) for the dev
+the viewer on the runner. See [`packages/cli/viewer/README.md`](packages/cli/viewer/README.md) for the dev
 loop, also on a review.
 
 To release `storydiff-cli`, merge the pull request titled `chore(main): release storydiff-cli 0.x.y`.

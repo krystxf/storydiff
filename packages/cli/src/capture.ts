@@ -1,9 +1,12 @@
+/* oxlint-disable typescript/no-unsafe-argument, typescript/no-unsafe-type-assertion */
 // Screenshot every Storybook story (per theme) from a built `storybook-static` dir.
 //
 //   node capture.ts --static <storybook-static> --out <dir> [--themes light,dark] [--concurrency 4] [--no-a11y]
-//                   [--story-errors]
+//                   [--story-errors] [--checkout <dir>]
 //
 // Writes <out>/<storyId>__<theme>.png and <out>/manifest.json.
+// --checkout is a folder of the commit that was built (default: this one), where storyFiles() looks for
+// the file of each story.
 // A story that throws shows Storybook's error screen. With --story-errors (the CLI) it is recorded as
 // not captured, with its message; without it (the action, where one story that is not captured fails
 // the whole job) the error screen is screenshotted like any other story.
@@ -14,14 +17,14 @@ import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
 import { AxeBuilder } from '@axe-core/playwright';
-import { chromium, errors, type Browser, type Page, type Request } from 'playwright';
+import { chromium, errors, type Browser, type BrowserContext, type Page, type Request } from 'playwright';
 
 import {
   listStories,
   ensureDir,
   serveStatic,
   safeId,
-  parseArgs,
+  scriptArgs,
   themesProblem,
   type ManifestEntry,
   type Snapshot,
@@ -30,6 +33,7 @@ import {
 } from './lib.ts';
 import { startProgress } from './progress.ts';
 import { SIGNAL_EXIT, onStopSignals } from './signals.ts';
+import { storyFiles } from './story-file.ts';
 
 // A snapshot above this size is skipped: the report embeds every snapshot.
 const MAX_SNAPSHOT_BYTES = 3 * 1024 * 1024;
@@ -603,22 +607,33 @@ async function checkA11y(page: Page): Promise<A11yResults> {
   return { violations: slim(results.violations), incomplete: slim(results.incomplete) };
 }
 
-const args = parseArgs(process.argv.slice(2));
-const staticDir = args.static as string | undefined;
-const outDir = args.out as string | undefined;
-const themes = String(args.themes ?? 'light')
+const USAGE = 'Usage: capture.ts --static <dir> --out <dir> [--themes light,dark]';
+const args = scriptArgs(
+  {
+    static: { type: 'string' },
+    out: { type: 'string' },
+    themes: { type: 'string', default: 'light' },
+    'no-a11y': { type: 'boolean' },
+    'story-errors': { type: 'boolean' },
+    concurrency: { type: 'string', default: '4' },
+    checkout: { type: 'string', default: '.' },
+  },
+  USAGE,
+);
+const { static: staticDir, out: outDir } = args;
+const themes = args.themes
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean);
 const isA11yOn = !args['no-a11y'] && String(process.env.STORYDIFF_A11Y ?? 'true').toLowerCase() !== 'false';
 const isErrorScreenFailure = Boolean(args['story-errors']);
-const concurrency = parseInt(String(args.concurrency ?? '4'), 10);
+const concurrency = parseInt(args.concurrency, 10);
 
 if (!staticDir || !outDir) {
-  console.error('Usage: capture.ts --static <dir> --out <dir> [--themes light,dark]');
+  console.error(USAGE);
   process.exit(1);
 }
-const themeProblem = themesProblem(String(args.themes ?? 'light'));
+const themeProblem = themesProblem(args.themes);
 if (themeProblem) {
   console.error(`capture.ts: ${themeProblem}`);
   process.exit(1);
@@ -626,6 +641,7 @@ if (themeProblem) {
 
 ensureDir(outDir);
 const stories = listStories(staticDir);
+const files = storyFiles(listStories(staticDir, ''), args.checkout);
 const server = await serveStatic(staticDir);
 const { port } = server.address() as AddressInfo;
 let isStopping = false;
@@ -661,32 +677,21 @@ const say = (line: string): void => {
 };
 
 const VIEWPORT = { width: 1280, height: 900 };
-/** Whether a screenshot of `area` reaches beyond the window. */
-const isBeyondWindow = (area: Area): boolean => area.x + area.width > VIEWPORT.width || area.y + area.height > VIEWPORT.height;
 
 async function worker(): Promise<void> {
-  const ctx = await browser.newContext({
-    viewport: VIEWPORT,
-    deviceScaleFactor: 2,
-    reducedMotion: 'reduce',
-  });
-  let page = await ctx.newPage();
-  // Chromium lays text out a little differently in a page that had a screenshot beyond the window: the
-  // story that comes next, which is another one on each run, would differ by a few pixels. It gets a new
-  // page, and so does the one after a story, a snapshot or an accessibility check that failed.
-  let isPageUsed = false;
   for (;;) {
     const t = tasks[cursor++];
     if (!t) break;
     const { story, theme } = t;
     const url = `http://127.0.0.1:${port}/iframe.html?id=${encodeURIComponent(story.id)}&viewMode=story&globals=theme:${theme}`;
     const file = `${safeId(story.id)}__${theme}.png`;
+    // A browser profile of its own: a story must not see what an earlier one saved (localStorage, cookies,
+    // IndexedDB…), nor get a page that froze or crashed. Chromium also lays text out a little differently
+    // in a page that had a screenshot beyond the window.
+    let ctx: BrowserContext | undefined;
     try {
-      if (isPageUsed) {
-        await page.close();
-        page = await ctx.newPage();
-        isPageUsed = false;
-      }
+      ctx = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 2, reducedMotion: 'reduce' });
+      const page = await ctx.newPage();
       const loading = await settle(page, url);
       const failure = isErrorScreenFailure && (await page.evaluate(storyFailure));
       if (failure) throw new Error(failure);
@@ -697,17 +702,14 @@ async function worker(): Promise<void> {
       let buf: Buffer;
       if (outside.area && outside.area.width >= 1 && outside.area.height >= 1) {
         // The root and what the story draws outside it (a dialog, a popover, a toast, a child that sticks out).
-        isPageUsed = isBeyondWindow(outside.area);
         buf = await page.screenshot({ animations: 'disabled', fullPage: true, clip: outside.area });
       } else if (root && box && box.width > 1 && box.height > 1) {
-        isPageUsed = isBeyondWindow(box);
         buf = await root.screenshot({ animations: 'disabled' });
       } else {
-        isPageUsed = true;
         buf = await page.screenshot({ animations: 'disabled', fullPage: true });
       }
       fs.writeFileSync(path.join(outDir!, file), buf);
-      const entry: ManifestEntry = { id: story.id, title: story.title, name: story.name, theme, file };
+      const entry: ManifestEntry = { id: story.id, title: story.title, name: story.name, theme, file, storyFile: files.get(story.id) };
       if (loading) {
         entry.unsettled = `captured while it was still loading, after ${NETWORK_TIMEOUT / 1000} seconds: ${loading.replace(new URL(url).origin, '')}`;
         say(`  ! ${story.id} [${theme}]: ${entry.unsettled}`);
@@ -726,7 +728,6 @@ async function worker(): Promise<void> {
         }
       } catch (e) {
         if (isStopping) return;
-        isPageUsed = true;
         say(`  ! ${story.id} [${theme}]: no snapshot: ${(e as Error).message}`);
       }
       if (isA11yOn) {
@@ -734,21 +735,20 @@ async function worker(): Promise<void> {
           entry.a11y = await checkA11y(page);
         } catch (e) {
           if (isStopping) return;
-          isPageUsed = true;
           say(`  ! ${story.id} [${theme}]: accessibility not checked: ${(e as Error).message}`);
         }
       }
       manifest.push(entry);
     } catch (e) {
       if (isStopping) return;
-      isPageUsed = true; // it can be frozen or crashed
       const error = stripVTControlCharacters((e as Error).message); // Playwright colors its call log
       say(`  ✗ ${story.id} [${theme}]: ${error}`);
-      manifest.push({ id: story.id, title: story.title, name: story.name, theme, file: null, error });
+      manifest.push({ id: story.id, title: story.title, name: story.name, theme, file: null, storyFile: files.get(story.id), error });
+    } finally {
+      await ctx?.close();
     }
     progress.step();
   }
-  await ctx.close();
 }
 
 const workers = Array.from({ length: Math.min(concurrency, tasks.length) || 1 }, worker);

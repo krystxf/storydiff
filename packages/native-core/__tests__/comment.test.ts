@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-assignment, typescript/no-unsafe-type-assertion */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -170,7 +171,7 @@ test('paginate: blocks are never split; parts carry markers and navigation', () 
   assert.equal(parts.length, 2);
   assert.ok(parts[0].startsWith('HEAD\n' + 'x'.repeat(40) + 'y'.repeat(40)));
   assert.ok(parts[0].endsWith('<sub>Continued in the next comment (part 2/2).</sub>\n'));
-  assert.ok(parts[1].startsWith(`${m.partMarker(2)}\n${ios.heading} · part 2/2\n\n${'z'.repeat(40)}\nFOOT`));
+  assert.ok(parts[1]?.startsWith(`${m.partMarker(2)}\n${ios.heading} · part 2/2\n\n${'z'.repeat(40)}\nFOOT`));
 });
 
 const item = (over: Partial<ReportItem>): ReportItem => ({
@@ -311,7 +312,7 @@ test('renderComment: a long report continues in more comments', () => {
   const r = render(reportOf(items));
   assert.ok(r.bodies.length > 1);
   assert.ok(r.bodies.every((b) => b.length <= 65536));
-  assert.ok(r.bodies[1].startsWith(m.partMarker(2)));
+  assert.ok(r.bodies[1]?.startsWith(m.partMarker(2)));
   assert.equal((r.bodies[0].match(/<details open>/g) ?? []).length, 8); // MAX_OPEN
 });
 
@@ -340,6 +341,14 @@ test('evaluate.ts: DRY_RUN prints the comment and the status, APPROVALS approves
     const notTaken = `${2 * platforms.length} screenshot\\(s\\) could not be taken`;
     assert.match(blocked.stdout, new RegExp(`status=failure · ${notTaken}, ${4 * platforms.length} visual change\\(s\\) need approval`));
     assert.match(blocked.stdout, /<img src="ios__|<img src="android__/); // dry runs show file names
+
+    // The file a story comes from changes nothing here.
+    const file = path.join(dir, `.${id}`, 'out', 'report.json');
+    const report: Report = JSON.parse(fs.readFileSync(file, 'utf8'));
+    for (const other of [undefined, null, 'src/A.stories.tsx']) {
+      fs.writeFileSync(file, JSON.stringify({ ...report, items: report.items.map((i) => ({ ...i, file: other })) }));
+      assert.equal(runScript('evaluate.ts', [], env, dir).stdout, blocked.stdout);
+    }
 
     // Approving the changes is not enough while a story could not be captured.
     const approvals = { ...env, APPROVALS: 'UI/Button,ui/card › default' };
@@ -596,7 +605,7 @@ test('looks: the record round-trips, keeps the time of a look it knows, and star
 test('looks: only whole record lines count; a story recorded twice keeps its later time; lines stay short', () => {
   const story = (n: number) => item({ key: `k${n}`, look: 'aaaaaaaaaaaaaaaa' });
   const lines = looksBlocks(nextLooks(new Map(), [story(1)]));
-  const entry = lines[0].match(/ ([0-9a-f]{12}:[0-9a-f]{16}):- /)![1];
+  const [, entry = ''] = lines[0]?.match(/ ([0-9a-f]{12}:[0-9a-f]{16}):- /) ?? [];
   const read = (body: string) => readLooks([comment(body, { updated_at: '2026-06-01T12:00:00Z' })]);
   assert.equal(read(`x <!-- storydiff-looks 1 ${entry}:1 -->`).size, 0, 'not at the start of a line');
   assert.equal(read(`<!-- storydiff-looks 1 ${entry}:1 --> x`).size, 0, 'not the whole line');

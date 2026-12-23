@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // React Native accessibility results through the report: capture folders as the React Native capture
 // script leaves them (manifest entries with `a11y` from src/native-a11y), diffed and written into an
 // HTML report, then opened in a browser to check the panel and the boxes over the screenshot. No

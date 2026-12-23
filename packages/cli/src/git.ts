@@ -6,7 +6,20 @@ import { Socket } from 'node:net';
 /** What a git command that only reads printed, or null when it failed. */
 export function git(args: string[], cwd = process.cwd()): string | null {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 2 ** 30 });
-  return r.status === 0 ? r.stdout.trim() : null;
+  return r.status === 0 ? r.stdout.replace(/\r?\n$/, '') : null; // a path can begin or end with a space
+}
+
+/**
+ * The root of the repository's main checkout, from any of its worktrees (`checkout` is the root of
+ * one). `checkout` itself when there is none: a bare repository, or a git folder kept elsewhere
+ * (`--separate-git-dir`) that does not say what it belongs to.
+ */
+export function mainCheckout(checkout: string): string {
+  // Git lists the main one first: for a submodule by its git folder, which knows its checkout.
+  const list = ['worktree', 'list', '--porcelain'];
+  // Before git 2.36 there is no -z, and a path with a newline in it is cut.
+  const first = /^worktree ([^\0]+)/.exec(git([...list, '-z'], checkout) ?? git(list, checkout)?.replaceAll('\n', '\0') ?? '')?.[1];
+  return (first && git(['rev-parse', '--show-toplevel'], first)) || checkout;
 }
 
 /** Runs a git command that can take long (a checkout with its hooks, a clone, a fetch): whether it worked, and what it said. */

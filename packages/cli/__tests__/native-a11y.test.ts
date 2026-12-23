@@ -752,6 +752,12 @@ describe('native-a11y: a capture pass', () => {
     assert.deepEqual({ ...run.status(), ms: undefined }, { checked: true, stories: 1, ms: undefined });
   });
 
+  it("finds an element below Android's status bar, which the app's coordinates leave out", async () => {
+    const run = nativeA11yRun({ ...quiet, scale: 2, top: 40, connect: app(() => ({ ...tree([unnamed]), storyId: 's' })) });
+    const r = await run.check({ storyId: 's', screenshot });
+    assert.deepEqual(r!.violations[0].nodes[0].rect, { x: 20, y: 60, width: 100, height: 100 });
+  });
+
   it('stops after two stories the app did not answer, and says how to add the probe', async () => {
     const asked: number[] = [];
     const run = nativeA11yRun({ ...quiet, connect: app((n) => (asked.push(n), new ProbeTimeout('the app did not answer in 4 s'))) });

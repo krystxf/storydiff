@@ -1,11 +1,13 @@
-// A fake Expo app on a fake iOS simulator, for running the React Native capture script without
-// Xcode (native-capture.test.ts):
+/* oxlint-disable typescript/no-unsafe-assignment */
+// A fake Expo app on a fake iOS simulator or Android emulator, for running the React Native capture
+// script without Xcode and the Android SDK (native-capture.test.ts):
 //
 //   node fake-expo.ts app        the start command: something on Metro's port (RCT_METRO_PORT) and
 //                                the Storybook channel server (STORYBOOK_WS_PORT)
 //   node fake-expo.ts xcrun …    `xcrun simctl …`: a shim named xcrun, first on PATH, runs this
+//   node fake-expo.ts adb|emulator …   the Android SDK's programs: shims in a fake SDK folder run this
 //
-// Both keep their state in the folder FAKE_EXPO_STATE. The test writes scenario.json there, and
+// All keep their state in the folder FAKE_EXPO_STATE. The test writes scenario.json there, and
 // the screens: frames/<story id>__<appearance>.png, frames/crash.png (Expo Go's error page) and
 // frames/home.png (before the app opens). These files record what happened:
 //   launches     how often the app was opened
@@ -13,17 +15,21 @@
 //   screenshots  one line per screenshot: "<screen> <its --mask option>"
 //
 // For a run of the whole CLI, the test also writes devices.json (what `simctl list devices` prints)
-// and ExpoGo.app/Info.plist (the Expo Go that is installed).
+// and ExpoGo.app/Info.plist (the Expo Go that is installed). For Android it writes avds (the names of
+// the virtual devices), settings.json (the emulator's global settings), expo-go (the version that is
+// installed), running/<serial> (the name of a virtual device that runs already), and api (the API
+// level of an old Android). The file adb records every adb command.
 //
 // Like React Native Storybook's channel server, this one answers every selected story with "ok"
 // once the app is open, whatever the screen shows.
 
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import path from 'node:path';
 
 export type FakeScenario = {
-  stories: { id: string; title: string; name: string }[];
+  stories: { id: string; title: string; name: string; importPath?: string }[];
   /**
    * When the screen shows frames/crash.png instead of the story: never, while the app is open for
    * the first time, every time, or in the first launch once story `crashAt` was selected.
@@ -32,6 +38,12 @@ export type FakeScenario = {
   crashAt?: string;
   /** Once this story was selected, the channel server never again answers for any story but the first. */
   goneAt?: string;
+  /** What starting an Android emulator comes to: it boots (the default), it never gets there, or it stops with an error. */
+  boot?: 'ok' | 'never' | 'fails';
+  /** The emulator's status bar never starts: what waits for it writes its process id to the file pinning-pid. */
+  hasNoStatusBar?: boolean;
+  /** Android restarts the emulator's status bar when the app opens. */
+  losesStatusBar?: boolean;
 };
 
 const state = process.env.FAKE_EXPO_STATE ?? '';
@@ -67,8 +79,7 @@ function simctl(args: string[]): void {
   if (args[0] === 'get_app_container') return void process.stdout.write(`${file('ExpoGo.app')}\n`);
   const [command, , ...rest] = args; // the second argument is the UDID
   if (command === 'launch' || command === 'openurl') {
-    fs.writeFileSync(file('launches'), String(launches() + 1));
-    fs.rmSync(file('selected'), { force: true });
+    launch();
   } else if (command === 'ui' && rest[0] === 'appearance') {
     if (rest[1]) fs.writeFileSync(file('appearance'), rest[1]);
     else process.stdout.write(`${read('appearance') || 'light'}\n`);
@@ -77,6 +88,74 @@ function simctl(args: string[]): void {
     fs.appendFileSync(file('screenshots'), `${screen()} ${rest.find((a) => a.startsWith('--mask')) ?? ''}\n`);
   }
   // terminate, status_bar …: nothing to do
+}
+
+function launch(): void {
+  fs.writeFileSync(file('launches'), String(launches() + 1));
+  fs.rmSync(file('selected'), { force: true });
+}
+
+const hang = (): void => void setInterval(() => {}, 1000);
+const say = (text: string): void => void process.stdout.write(`${text}\n`);
+
+/** A command line in the emulator's shell. */
+function shell(command: string): void {
+  if (command.includes('sys.boot_completed')) return scenario.boot === 'never' ? hang() : undefined;
+  if (command.includes('until dumpsys')) {
+    fs.writeFileSync(file(scenario.hasNoStatusBar ? 'pinning-pid' : 'demo-mode'), String(process.pid));
+    return scenario.hasNoStatusBar ? hang() : undefined;
+  }
+  if (command.startsWith('dumpsys activity service')) return fs.existsSync(file('demo-mode')) ? say('isInDemoMode=true') : undefined;
+  if (command.endsWith('-e command exit')) return fs.rmSync(file('demo-mode'), { force: true });
+  const settings: Record<string, string> = JSON.parse(read('settings.json') || '{}');
+  const [, action, key, value] = /^settings (get|put|delete) global (\S+) ?(\S*)$/.exec(command) ?? [];
+  if (action === 'get') return say(settings[key] ?? 'null');
+  if (action === 'put') settings[key] = value;
+  if (action === 'delete') delete settings[key];
+  if (action) return fs.writeFileSync(file('settings.json'), JSON.stringify(settings));
+  const [, night] = /^cmd uimode night ?(\w*)$/.exec(command) ?? [];
+  if (night) return fs.writeFileSync(file('appearance'), night === 'yes' ? 'dark' : 'light');
+  if (night === '') return say(`Night mode: ${read('appearance') === 'dark' ? 'yes' : 'no'}`);
+  if (command.startsWith('am start ')) {
+    if (scenario.losesStatusBar) fs.rmSync(file('demo-mode'));
+    return launch();
+  }
+  if (command.startsWith('pm clear ')) return fs.rmSync(file('launches'), { force: true }); // stops the app too
+  if (command === 'wm density') return say(`Physical density: 420${read('density') && `\nOverride density: ${read('density')}`}`);
+  if (command === 'getprop ro.build.version.release') return say(read('api') ? '11' : '16');
+  if (command === 'getprop ro.build.version.sdk') return say(read('api') || '36');
+  if (command === 'dumpsys package host.exp.exponent' && read('expo-go')) return say(`    versionName=${read('expo-go')}`);
+}
+
+function adb(args: string[]): void {
+  fs.appendFileSync(file('adb'), `${args.join(' ')}\n`);
+  const serials = fs.existsSync(file('running')) ? fs.readdirSync(file('running')) : [];
+  if (args[0] === 'devices') return say(['List of devices attached', ...serials.map((s) => `${s}\tdevice`)].join('\n'));
+  const [, serial, command, ...rest] = args; // -s <serial>
+  if (command === 'shell') return shell(rest.join(' '));
+  if (command === 'wait-for-device') return shell(rest.slice(1).join(' '));
+  if (command === 'emu' && rest[0] === 'avd') return say(`${read(`running/${serial}`)}\r\nOK\r`);
+  if (command === 'emu' && rest[0] === 'kill') {
+    fs.rmSync(file(`running/${serial}`));
+    process.kill(Number(read('emulator-pid')));
+  }
+  if (command === 'uninstall') fs.rmSync(file('expo-go'));
+  if (command === 'install') fs.writeFileSync(file('expo-go'), fs.readFileSync(rest.at(-1) ?? ''));
+  if (command === 'exec-out') process.stdout.write(fs.readFileSync(path.join(state, 'frames', `${screen()}.png`)));
+}
+
+function emulator(args: string[]): void {
+  if (args[0] === '-list-avds') return say(`INFO    | Storing crashdata in: /tmp\n${read('avds')}`);
+  if (scenario.boot === 'fails') {
+    console.error('FATAL        | Not enough space to create userdata partition.');
+    process.exit(1);
+  }
+  fs.writeFileSync(file('emulator-pid'), String(process.pid));
+  fs.writeFileSync(file('emulator-args'), args.join(' '));
+  fs.mkdirSync(file('running'), { recursive: true });
+  fs.writeFileSync(file('running/emulator-5558'), args[args.indexOf('-avd') + 1]);
+  net.connect(Number(args[args.indexOf('-report-console') + 1].replace('tcp:', '')), '127.0.0.1').end('5558');
+  hang();
 }
 
 /**
@@ -131,4 +210,6 @@ function app(): void {
 const [role, ...args] = process.argv.slice(2);
 if (role === 'app') app();
 else if (role === 'xcrun' && args[0] === 'simctl') simctl(args.slice(1));
-else throw new Error(`Usage: fake-expo.ts app | xcrun simctl …`);
+else if (role === 'adb') adb(args);
+else if (role === 'emulator') emulator(args);
+else throw new Error(`Usage: fake-expo.ts app | xcrun simctl … | adb … | emulator …`);

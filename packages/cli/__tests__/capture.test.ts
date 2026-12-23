@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // capture.ts and diff.ts on stories that the shared fixture does not have: ids that are not ASCII.
 //
 //   npm test        (needs Chromium: npx playwright install chromium)
@@ -255,8 +256,9 @@ describe('a story that takes long to load', () => {
 describe('a story that freezes or crashes its page', () => {
   it('is the only one that is not captured', { timeout: 180_000 }, async () => {
     const dir = path.join(tmp, 'frozen');
-    // A story that asks for this has its page killed.
-    const server = http.createServer(() => {
+    // A story that asks for this has its page killed, or the whole browser.
+    const server = http.createServer(({ url }) => {
+      if (url === '/quit') return void process.kill(descendants(child.pid ?? 0)[0], 'SIGKILL');
       const commands = descendants(child.pid ?? 0).map((pid) => ({
         pid,
         command: execFileSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8' }),
@@ -264,7 +266,8 @@ describe('a story that freezes or crashes its page', () => {
       for (const { pid, command } of commands) if (command.includes('--type=renderer')) process.kill(pid, 'SIGKILL');
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-    const crash = `http://127.0.0.1:${(server.address() as AddressInfo).port}/crash`;
+    const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const crash = `${origin}/crash`;
     const box = { title: 'Box', width: 100, height: 20, color: '#ff0000' };
     buildStorybook(dir, [
       { ...box, id: 'frozen--loading', name: 'Loading', freezes: 0 },
@@ -276,6 +279,9 @@ describe('a story that freezes or crashes its page', () => {
       { ...box, id: 'fine--three', name: 'Three' },
       { ...box, id: 'frozen--rendered', name: 'Rendered', freezes: 300 },
       { ...box, id: 'fine--four', name: 'Four' },
+      // Without a browser no story after it can be captured, but the ones before it are kept.
+      { ...box, id: 'gone--browser', name: 'Browser', loads: [`${origin}/quit`] },
+      { ...box, id: 'gone--after', name: 'After' },
     ]);
     const shots = path.join(dir, 'shots');
     const args = ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--no-a11y', '--concurrency', '1'];
@@ -292,8 +298,23 @@ describe('a story that freezes or crashes its page', () => {
     assert.match(errors['frozen--loading'] ?? '', /^Waited 30 seconds for the story's page/);
     assert.match(errors['crashed--story'] ?? '', /crashed/);
     assert.match(errors['frozen--rendered'] ?? '', /^Waited \d+ seconds for/);
+    for (const id of ['gone--browser', 'gone--after']) assert.match(errors[id] ?? '', /closed/, id);
     assert.match(output, /! crashed--snapshot \[light\]: no snapshot: .*crashed/);
     for (const id of ['fine--one', 'fine--two', 'crashed--snapshot', 'fine--three', 'fine--four']) assert.equal(errors[id], undefined, id);
+  });
+});
+
+describe('a story that saves something in the browser', () => {
+  it('does not change the ones after it', () => {
+    const dir = path.join(tmp, 'saves');
+    const box = { title: 'Box', width: 100, height: 20, color: '#ff0000', saves: true };
+    buildStorybook(dir, [
+      { ...box, id: 'saves--one', name: 'One' },
+      { ...box, id: 'saves--two', name: 'Two' },
+    ]);
+    const shots = path.join(dir, 'shots');
+    ok(script('capture.ts', ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--no-a11y', '--concurrency', '1'], dir));
+    for (const { id, file } of manifestOf(shots)) assert.deepEqual(corner(path.join(shots, file ?? '')), [255, 0, 0], id);
   });
 });
 

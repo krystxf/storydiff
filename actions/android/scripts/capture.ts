@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Run the Storydiff instrumented test for the checked-out commit and check the screenshots it wrote.
 //
 //   node capture.ts --out <dir> [--app-dir .] [--module app] [--variant debug]
@@ -37,7 +38,7 @@ import {
   shellQuote as quote,
   stringArg,
 } from '../../../packages/native-core/scripts/capture-common.ts';
-import { ensureDir, parseArgs, splitArgs } from '../../../packages/native-core/scripts/lib.ts';
+import { ensureDir, scriptArgs, splitArgs } from '../../../packages/native-core/scripts/lib.ts';
 
 /** Print a "still running" line when the console has been quiet this long. */
 const HEARTBEAT_MS = 120_000;
@@ -46,7 +47,18 @@ const MAX_ERROR_LINES = 25;
 /** Where StoryCapture writes, relative to the app's data folder. */
 const DEVICE_DIR = 'files/storydiff';
 
-const args = parseArgs(process.argv.slice(2));
+const USAGE = 'Usage: capture.ts --out <dir> [--app-dir .] [--module app] [--variant debug] [--test <class>] [--themes light,dark]';
+const args = scriptArgs(
+  {
+    out: { type: 'string' },
+    'app-dir': { type: 'string' },
+    module: { type: 'string' },
+    variant: { type: 'string' },
+    test: { type: 'string' },
+    themes: { type: 'string' },
+  },
+  USAGE,
+);
 const str = (key: string): string => stringArg(args, key);
 const outArg = str('out');
 const appDir = path.resolve(str('app-dir') || '.');
@@ -62,7 +74,7 @@ function fail(message: string): never {
 }
 
 if (!outArg) {
-  fail('Usage: capture.ts --out <dir> [--app-dir .] [--module app] [--variant debug] [--test <class>] [--themes light,dark]');
+  fail(USAGE);
 }
 let themes: string[];
 try {
@@ -212,7 +224,8 @@ if (gradleCode !== 0) failWithLog(`Gradle failed (exit code ${gradleCode}).`, gr
 const apkRoot = path.join(appDir, ...module.split(':'), 'build', 'outputs', 'apk');
 const appApks = variantApks(apkRoot, variant);
 const testApks = variantApks(apkRoot, `${variant}AndroidTest`);
-if (testApks.length !== 1) {
+const [testApk] = testApks;
+if (!testApk || testApks.length > 1) {
   fail(
     `Expected one test APK of ${variant} in ${apkRoot}, found ${testApks.length ? testApks.map((f) => path.basename(f)).join(', ') : 'none'}. Check the module and variant inputs.`,
   );
@@ -233,12 +246,12 @@ function packageName(apk: string): string {
           .filter((v) => fs.existsSync(path.join(buildTools, v, 'aapt2')))
           .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
       : [];
-  if (!versions.length)
-    fail(`No aapt2 in ${buildTools || '$ANDROID_HOME/build-tools'}: set ANDROID_HOME to an Android SDK with build-tools.`);
-  return execFileSync(path.join(buildTools, versions.at(-1)!, 'aapt2'), ['dump', 'packagename', apk], { encoding: 'utf8' }).trim();
+  const newest = versions.at(-1);
+  if (!newest) fail(`No aapt2 in ${buildTools || '$ANDROID_HOME/build-tools'}: set ANDROID_HOME to an Android SDK with build-tools.`);
+  return execFileSync(path.join(buildTools, newest, 'aapt2'), ['dump', 'packagename', apk], { encoding: 'utf8' }).trim();
 }
-const testPackage = packageName(testApks[0]);
-const appPackage = appApks.length ? packageName(appApks[0]) : null;
+const testPackage = packageName(testApk);
+const appPackage = appApks[0] ? packageName(appApks[0]) : null;
 
 // ---- Install and run the test ----
 
@@ -259,13 +272,13 @@ for (const apk of [...appApks, ...testApks]) {
   }
 }
 
-const instrumentation = adb('shell', 'pm', 'list', 'instrumentation')
-  .split('\n')
-  .map((l) => l.trim().match(/^instrumentation:([^/\s]+)\/(\S+) \(target=([^)]+)\)$/))
-  .find((m) => m?.[1] === testPackage);
-if (!instrumentation)
+const [, , runner, targetPackage] =
+  adb('shell', 'pm', 'list', 'instrumentation')
+    .split('\n')
+    .map((l) => l.trim().match(/^instrumentation:([^/\s]+)\/(\S+) \(target=([^)]+)\)$/))
+    .find((m) => m?.[1] === testPackage) ?? [];
+if (!runner || !targetPackage)
   fail(`${testPackage} has no instrumentation after installing it. Set testInstrumentationRunner in the module's defaultConfig.`);
-const [, , runner, targetPackage] = instrumentation;
 
 const instrumentArgs = [
   'am',

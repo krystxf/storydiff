@@ -3,5 +3,10 @@
   // `.ts` import extensions (allowImportingTsExtensions) and never emit. The platforms'
   // tsconfig.json (actions/ios, actions/android, actions/react-native) extend this one.
   "extends": "@storydiff/typescript-config/node.json",
+  "compilerOptions": {
+    "noUncheckedIndexedAccess": true,
+    // For the files outside this package too: CI installs only this one's dependencies.
+    "typeRoots": ["node_modules/@types"]
+  },
   "include": ["scripts/**/*.ts", "__tests__/**/*.ts", "../../actions/*/scripts/**/*.ts"]
 }

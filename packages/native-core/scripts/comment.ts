@@ -116,9 +116,9 @@ export function approvalTargets(body: string): string[] {
       continue;
     }
     let line = raw;
-    const opening = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    const [, opening] = /^ {0,3}(`{3,}|~{3,})/.exec(line) ?? [];
     if (opening) {
-      fence = opening[1];
+      fence = opening;
       continue;
     }
     // Only as far as the last -->: each <!-- after it would be searched to the end of the line.
@@ -129,10 +129,10 @@ export function approvalTargets(body: string): string[] {
       line = line.slice(0, line.indexOf('<!--'));
     }
     // One space only: the workflows in the READMEs look for `approve change` in the comment.
-    const match = /^ {0,3}approve changes?(\s.*)$/i.exec(line.trimEnd());
+    const [, name] = /^ {0,3}approve changes?(\s.*)$/i.exec(line.trimEnd()) ?? [];
     // A note after the name, as the README shows: `approve changes UI/Button    # every variant`.
     // It takes two spaces or a tab before the #, so a title such as "Pages/Issue #12" stays whole.
-    const target = match && norm(match[1].replace(/(?<![ \t])(?:[ \t]{2,}|\t)#.*$/, ''));
+    const target = name && norm(name.replace(/(?<![ \t])(?:[ \t]{2,}|\t)#.*$/, ''));
     if (target) targets.push(target);
   }
   return targets;
@@ -185,14 +185,15 @@ export function readLooks(own: GhComment[]): Looks {
   const unclear = new Set<string>();
   for (const c of own) {
     const written = Date.parse(c.updated_at);
-    for (const [, entries] of (c.body ?? '').matchAll(LOOKS_LINE)) {
+    for (const [, entries = ''] of (c.body ?? '').matchAll(LOOKS_LINE)) {
       for (const entry of entries.split(' ')) {
-        const e = LOOKS_ENTRY.exec(entry);
-        const since = e && (e[3] === '-' ? written : parseInt(e[3], 36) * 1000);
-        if (!e || !Number.isFinite(since)) continue;
-        const seen = looks.get(e[1]);
-        if (seen && seen.look !== e[2]) unclear.add(e[1]);
-        looks.set(e[1], { look: e[2], since: Math.max(since!, seen?.since ?? 0) });
+        const [, story, look, time] = LOOKS_ENTRY.exec(entry) ?? [];
+        if (!story || !look || !time) continue;
+        const since = time === '-' ? written : parseInt(time, 36) * 1000;
+        if (!Number.isFinite(since)) continue;
+        const seen = looks.get(story);
+        if (seen && seen.look !== look) unclear.add(story);
+        looks.set(story, { look, since: Math.max(since, seen?.since ?? 0) });
       }
     }
   }
@@ -205,7 +206,7 @@ export function readLooks(own: GhComment[]): Looks {
  * for a look to start over: a comment that says so already must be posted again, for a new time.
  */
 export const startsLooks = (body: string): boolean =>
-  [...body.matchAll(LOOKS_LINE)].some(([, entries]) => entries.split(' ').some((entry) => entry.endsWith(':-')));
+  [...body.matchAll(LOOKS_LINE)].some(([, entries = '']) => entries.split(' ').some((entry) => entry.endsWith(':-')));
 
 /**
  * A part with the record as it is written before the other parts: each look without a time yet is
@@ -279,7 +280,7 @@ export type Content = { head: string; blocks: string[]; footer: string };
  * Split the report into comment-sized parts; blocks are never cut in half. A block too long for any
  * comment (a story with an enormous title) is left out with a note: GitHub would refuse the comment.
  */
-export function paginate({ head, blocks, footer }: Content, opts: { m: Markers; heading: string; limit?: number }): string[] {
+export function paginate({ head, blocks, footer }: Content, opts: { m: Markers; heading: string; limit?: number }): [string, ...string[]] {
   const limit = opts.limit ?? COMMENT_LIMIT;
   const parts: string[] = [];
   let cur = head;
@@ -295,12 +296,15 @@ export function paginate({ head, blocks, footer }: Content, opts: { m: Markers; 
     cur += b;
   }
   parts.push(cur + footer);
-  if (parts.length === 1) return parts;
-  return parts.map((p, idx) => {
-    const n = idx + 1;
-    const nav = n < parts.length ? `\n<sub>Continued in the next comment (part ${n + 1}/${parts.length}).</sub>\n` : '';
-    return n === 1 ? p + nav : `${opts.m.partMarker(n)}\n${opts.heading} · part ${n}/${parts.length}\n\n${p}${nav}`;
-  });
+  const nav = (n: number) => (n < parts.length ? `\n<sub>Continued in the next comment (part ${n + 1}/${parts.length}).</sub>\n` : '');
+  const [first = '', ...rest] = parts;
+  return [
+    first + nav(1),
+    ...rest.map((p, idx) => {
+      const n = idx + 2;
+      return `${opts.m.partMarker(n)}\n${opts.heading} · part ${n}/${parts.length}\n\n${p}${nav(n)}`;
+    }),
+  ];
 }
 
 /**
@@ -381,7 +385,7 @@ export type RenderOptions = {
 
 export type Rendered = {
   /** The comment bodies: the first is the sticky report, the rest its continuations. */
-  bodies: string[];
+  bodies: [string, ...string[]];
   blocking: boolean;
   /** The commit status description. */
   description: string;
@@ -473,7 +477,8 @@ export function renderComment(report: CheckedReport, flavor: Flavor, opts: Rende
     section(
       '### ⚠️ Not captured',
       errors.map((e, idx) => {
-        const reason = plain(String(e.error).split('\n')[0].slice(0, 300));
+        const [firstLine = ''] = String(e.error).split('\n');
+        const reason = plain(firstLine.slice(0, 300));
         return `- <b>${titleOf(e)}</b>, ${where[e.side]}: ${reason}\n${idx === errors.length - 1 ? '\n' : ''}`;
       }),
     );

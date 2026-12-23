@@ -7,13 +7,12 @@ on:
   push:
     branches: [main]
     paths:
-      # What the site is built from: its own app, the shared styles, the CLI and the viewer (the
+      # What the site is built from: its own app, the shared styles, the CLI with its viewer (the
       # sample report is made by the real scripts) and the READMEs the docs pages render.
       - 'apps/github-pages/**'
       - 'packages/cn/**' # the shared components' cn
       - 'packages/ui/**'
       - 'packages/cli/**'
-      - 'packages/viewer/**'
       - 'packages/typescript-config/**' # the compiler options Vite builds the viewer with
       - '**/README.md'
       - 'package.json'
@@ -24,13 +23,12 @@ on:
       - '.github/workflows/site.yml'
   pull_request:
     paths: # the same list as for push
-      # What the site is built from: its own app, the shared styles, the CLI and the viewer (the
+      # What the site is built from: its own app, the shared styles, the CLI with its viewer (the
       # sample report is made by the real scripts) and the READMEs the docs pages render.
       - 'apps/github-pages/**'
       - 'packages/cn/**' # the shared components' cn
       - 'packages/ui/**'
       - 'packages/cli/**'
-      - 'packages/viewer/**'
       - 'packages/typescript-config/**' # the compiler options Vite builds the viewer with
       - '**/README.md'
       - 'package.json'

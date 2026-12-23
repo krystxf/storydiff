@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Android device helpers shared by actions/android and actions/react-native (capture on an emulator).
 // Dependency-free.
 
@@ -22,12 +23,72 @@ export function readyDevices(adbDevicesOutput: string): string[] {
     .split('\n')
     .slice(1) // "List of devices attached"
     .map((line) => line.trim().split(/\s+/))
-    .filter((parts) => parts[1] === 'device')
-    .map((parts) => parts[0]);
+    .flatMap(([serial, state]) => (serial && state === 'device' ? [serial] : []));
 }
 
 /** Global settings that, set to 0, turn animations off so no screenshot catches a transition. */
 export const ANIMATION_SCALES = ['window_animation_scale', 'transition_animation_scale', 'animator_duration_scale'] as const;
+
+/** Runs a command line in the device's shell: what it printed, trimmed. */
+type DeviceShell = (command: string) => string;
+
+const demo = (shell: DeviceShell, command: string): string => shell(`am broadcast -a com.android.systemui.demo -e command ${command}`);
+
+/**
+ * Make a booted device's screen the same for every screenshot: awake, no animations, no error
+ * dialogs, and a status bar with a fixed clock (9:41), full battery and signal, and no notifications.
+ */
+export function pinScreen(shell: DeviceShell, log: (message: string) => void): void {
+  shell('svc power stayon true');
+  shell('input keyevent KEYCODE_WAKEUP');
+  shell('wm dismiss-keyguard');
+  for (const key of ANIMATION_SCALES) {
+    shell(`settings put global ${key} 0`);
+  }
+
+  // No crash or "isn't responding" dialogs. On a slow CI emulator the launcher can stop
+  // responding while Metro bundles, and its dialog then dims every later screenshot. With
+  // dialogs hidden, Android kills the stuck app instead. A dialog that is already open closes
+  // when its app is stopped.
+  shell('settings put global hide_error_dialogs 1');
+  const windows = shell('dumpsys window windows');
+  for (const [, proc] of windows.matchAll(/Application (?:Not Responding|Error): ([\w.]+)/g)) {
+    log(`Closing the error dialog of ${proc}`);
+    shell(`am force-stop ${proc}`);
+  }
+
+  // System UI demo mode: fixed clock and icons, no notifications.
+  shell('settings put global sysui_demo_allowed 1');
+  demo(shell, 'enter');
+  demo(shell, 'clock -e hhmm 0941');
+  demo(shell, 'battery -e level 100 -e plugged false');
+  demo(shell, 'network -e wifi show -e level 4');
+  demo(shell, 'network -e mobile show -e datatype none -e level 4');
+  demo(shell, 'notifications -e visible false');
+}
+
+/** Keep what pinScreen changes: returns what puts it back, the appearance too. */
+export function saveScreen(shell: DeviceShell): () => void {
+  const settings = [...ANIMATION_SCALES, 'hide_error_dialogs', 'sysui_demo_allowed', 'stay_on_while_plugged_in'].map((key) => ({
+    key,
+    value: shell(`settings get global ${key}`),
+  }));
+  const night = /Night mode: (\w+)/.exec(shell('cmd uimode night'))?.[1];
+  /** On its own: one that fails (a second Ctrl+C stops adb too) must not keep the others from being put back. */
+  const tryShell: DeviceShell = (command) => {
+    try {
+      return shell(command);
+    } catch {
+      return '';
+    }
+  };
+  return () => {
+    demo(tryShell, 'exit');
+    for (const { key, value } of settings)
+      tryShell(value === 'null' ? `settings delete global ${key}` : `settings put global ${key} ${value}`);
+    if (night) tryShell(`cmd uimode night ${night}`);
+  };
+}
 
 /**
  * The APKs Gradle built for a variant ("freeDebug", "freeDebugAndroidTest"), found through the

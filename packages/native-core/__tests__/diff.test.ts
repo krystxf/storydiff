@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-assignment, typescript/no-unsafe-return, typescript/no-unsafe-type-assertion */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -76,7 +77,7 @@ for (const name of Object.keys(FLAVORS) as FlavorName[]) {
 
 test('diff.ts: stories whose ids differ only in non-ASCII letters keep their own key and images', () => {
   const dir = tempDir();
-  const [red, green, blue]: Rgba[] = [
+  const [red, green, blue]: [Rgba, Rgba, Rgba] = [
     [255, 0, 0, 255],
     [0, 255, 0, 255],
     [0, 0, 255, 255],
@@ -99,6 +100,46 @@ test('diff.ts: stories whose ids differ only in non-ASCII letters keep their own
     const after = report.items.find((i) => i.id === id)!.images!.after!;
     assert.deepEqual(fs.readFileSync(path.join(dir, 'out', after)), png(20, 20, color), `${id} shows its own screenshot`);
   }
+});
+
+test('diff.ts: a React Native story has its file, the one of the base when the base has the story', () => {
+  const dir = tempDir();
+  const shot = (id: string, storyFile?: string, image?: Buffer) => ({
+    id,
+    title: id,
+    name: 'Story',
+    theme: 'light',
+    storyFile,
+    png: image,
+  });
+  const image = png(20, 20, [0, 0, 255, 255]);
+  writeCapture(path.join(dir, 'captures/ios/base'), 'ios', [
+    shot('both', 'pay/A.tsx', image),
+    shot('removed', 'pay/B.tsx', image),
+    shot('unnamed', undefined, image),
+    shot('failed', 'pay/C.tsx', image),
+  ]);
+  writeCapture(path.join(dir, 'captures/ios/head'), 'ios', [
+    shot('both', 'mine/A.tsx', image),
+    shot('added', 'mine/D.tsx', image),
+    shot('unnamed', 'mine/E.tsx', image),
+    shot('failed', 'pay/C.tsx'),
+  ]);
+  const report = (flavor: FlavorName): Report => {
+    const res = runScript('diff.ts', ['--captures', 'captures', '--out', 'out'], { STORYDIFF_FLAVOR: flavor }, dir);
+    assert.equal(res.code, 0, res.stderr);
+    return JSON.parse(fs.readFileSync(path.join(dir, 'out', 'report.json'), 'utf8'));
+  };
+  const { items, errors } = report('react-native');
+  assert.deepEqual(Object.fromEntries(items.map((i) => [i.id, i.file])), {
+    added: 'mine/D.tsx',
+    both: 'pay/A.tsx',
+    removed: 'pay/B.tsx',
+    unnamed: null, // not known, which iOS and Android stories do not even say
+  });
+  assert.ok(errors?.length === 1 && errors.every((e) => !('file' in e)));
+  // The app's own test writes the manifest there: nobody looked the file up.
+  assert.ok(report('ios').items.every((i) => !('file' in i)));
 });
 
 test('diff.ts: a failed capture is an error on whichever side, and a report without one has no errors', () => {
