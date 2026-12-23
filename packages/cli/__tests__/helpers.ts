@@ -17,7 +17,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, mock } from 'node:test';
 
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Scope from 'effect/Scope';
 import { chromium, type Browser, type Page } from 'playwright';
+import { PNG } from 'pngjs';
+
+import { nodeServices, type NodeServices } from '../src/runtime.ts';
 
 /** packages/cli */
 export const root = path.resolve(import.meta.dirname, '..');
@@ -37,6 +43,9 @@ export async function listeningOn(start: () => Promise<unknown>): Promise<string
     listen.mock.restore();
   }
 }
+
+export const readJson = <T>(file: string): T => JSON.parse(fs.readFileSync(file, 'utf8')) as T;
+export const readPng = (file: string): PNG => PNG.sync.read(fs.readFileSync(file));
 
 /** A new temporary directory for one test file, removed when the file is done. */
 export function tempDir(prefix: string): string {
@@ -168,6 +177,19 @@ export const PR_ENV: NodeJS.ProcessEnv = {
   HEAD_SHA: 'abcdef1234567890',
   GITHUB_STEP_SUMMARY: '',
 };
+
+/** Run an effect with real files and commands. As with runMain(), Node does not end while it waits. */
+export const runEffect = <A, E>(effect: Effect.Effect<A, E, NodeServices | Scope.Scope>): Promise<A> => {
+  const keepAlive = setInterval(() => {}, 60_000);
+  return effect.pipe(Effect.scoped, Effect.provide(nodeServices), Effect.runPromise).finally(() => clearInterval(keepAlive));
+};
+
+/** Starts servers that run until the test file is done. */
+export function untilDone(): <A, E>(start: Effect.Effect<A, E, Scope.Scope>) => Promise<A> {
+  const scope = Scope.makeUnsafe('parallel');
+  after(() => Effect.runPromise(Scope.close(scope, Exit.void)));
+  return (start) => Effect.runPromise(Scope.provide(start, scope));
+}
 
 /** Whether a process is still there. */
 export function isRunning(pid: number): boolean {

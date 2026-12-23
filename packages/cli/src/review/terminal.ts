@@ -1,6 +1,8 @@
 // ---- bringing the terminal back to the front once the review is over (macOS, best effort) ----
 
-import { spawnSync } from 'node:child_process';
+import * as Effect from 'effect/Effect';
+
+import { output } from '../runtime.ts';
 
 const TERMINAL_APPS: Record<string, string> = {
   Apple_Terminal: 'Terminal',
@@ -19,18 +21,14 @@ export function terminalApp(termProgram?: string, lcTerminal?: string): string |
 }
 
 /** Activate the terminal that started the command. Every failure is ignored. */
-export function focusTerminal(opts: { json: boolean; disabled: boolean }): void {
-  try {
-    if (process.platform !== 'darwin' || opts.disabled || process.env.STORYDIFF_NO_FOCUS === '1') return;
-    if (!process.stdout.isTTY || (opts.json && !process.stdin.isTTY)) return;
-    let program = process.env.TERM_PROGRAM;
-    if (program === 'tmux') {
-      const r = spawnSync('tmux', ['show-environment', 'TERM_PROGRAM'], { encoding: 'utf8', timeout: 2000 });
-      program = r.status === 0 ? r.stdout.trim().replace(/^TERM_PROGRAM=/, '') : undefined;
-    }
-    const app = terminalApp(program, process.env.LC_TERMINAL);
-    if (app) spawnSync('osascript', ['-e', `tell application "${app}" to activate`], { stdio: 'ignore', timeout: 2000 });
-  } catch {
-    // best effort
+export const focusTerminal = Effect.fnUntraced(function* (opts: { json: boolean; disabled: boolean }) {
+  if (process.platform !== 'darwin' || opts.disabled || process.env.STORYDIFF_NO_FOCUS === '1') return;
+  if (!process.stdout.isTTY || (opts.json && !process.stdin.isTTY)) return;
+  let program = process.env.TERM_PROGRAM;
+  if (program === 'tmux') {
+    const shown = output('tmux', ['show-environment', 'TERM_PROGRAM']).pipe(Effect.timeout('2 seconds'));
+    program = (yield* Effect.orElseSucceed(shown, () => '')).trim().replace(/^TERM_PROGRAM=/, '');
   }
-}
+  const app = terminalApp(program, process.env.LC_TERMINAL);
+  if (app) yield* output('osascript', ['-e', `tell application "${app}" to activate`]).pipe(Effect.timeout('2 seconds'), Effect.ignore);
+});

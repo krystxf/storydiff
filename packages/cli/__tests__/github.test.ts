@@ -609,7 +609,7 @@ describe('evaluate.ts against the API', () => {
     fs.writeFileSync(reportFile, broken.json);
     const res = await run('evaluate.ts', { REPORT: reportFile }, { cwd: tmp, args: ['--record-looks'] });
     assert.equal(res.code, 0, res.stderr);
-    assert.match(res.stdout, /report\.json as it is: Error: report\.json: not valid JSON/);
+    assert.match(res.stdout, /report\.json as it is: report\.json: not valid JSON/);
     assert.equal(fs.readFileSync(reportFile, 'utf8'), broken.json);
   });
 
@@ -701,7 +701,7 @@ describe('evaluate.ts against the API', () => {
         gh.comment('maintainer', 'approve changes UI/Button');
         const res = await evaluate(json, { GITHUB_RUN_ID: '9', GITHUB_SERVER_URL: 'https://ghe.example' }, { ok: false });
         assert.equal(res.code, 1);
-        assert.ok(res.stderr.includes(`Error: report.json: ${message}`), res.stderr);
+        assert.equal(res.stderr, `report.json: ${message}\n`);
         assert.deepEqual(gh.statuses, [
           {
             sha: 'abcdef1234',

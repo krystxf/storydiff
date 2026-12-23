@@ -17,7 +17,7 @@ npx storydiff-cli --review       # approve or reject each changed story; exit 0 
 npx storydiff-cli --review --json   # the same, with one JSON result on stdout (for coding agents)
 ```
 
-It needs Node 22.12 or newer. Installed (`npm i -D storydiff-cli`), the command is `storydiff`. The
+It needs Node 22.19 or newer. Installed (`npm i -D storydiff-cli`), the command is `storydiff`. The
 first run downloads Chromium. The `.storydiff` folders it makes ignore themselves, so your `.gitignore`
 stays as it is, and all git worktrees of a repository share one cache of base screenshots.
 `storydiff --help` lists every option.

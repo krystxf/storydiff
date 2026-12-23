@@ -5,12 +5,18 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Scope from 'effect/Scope';
+import { WebSocketConstructor } from 'effect/socket/Socket';
+
 import { connectProbe, ProbeTimeout } from '../src/native-a11y/collect.ts';
 import { REQUEST_EVENT, RESULT_EVENT } from '../src/native-a11y/probe.ts';
 import type { NativeTree } from '../src/native-a11y/types.ts';
 
 /** A fake channel server connection: records what is sent, and delivers what the "app" answers. */
 class FakeChannel extends EventTarget {
+  readyState = 0;
   sent: { type: string; args: [{ requestId: string }] }[] = [];
   closed = false;
   send(data: string) {
@@ -38,12 +44,21 @@ const treeFor = (storyId: string): NativeTree => ({ source: 'rn-fiber-probe', pl
 async function connect(opening: 'open' | 'error' = 'open') {
   const channel = new FakeChannel();
   const urls: string[] = [];
-  const pending = connectProbe('ws://127.0.0.1:7007', (url) => {
-    urls.push(url);
-    queueMicrotask(() => channel.dispatchEvent(new Event(opening)));
-    return channel;
-  });
-  return { channel, urls, client: await pending };
+  const scope = Scope.makeUnsafe();
+  const probe = await connectProbe('ws://127.0.0.1:7007').pipe(
+    Effect.provideService(WebSocketConstructor, (url) => {
+      urls.push(url);
+      queueMicrotask(() => channel.dispatchEvent(new Event(opening)));
+      return channel;
+    }),
+    Scope.provide(scope),
+    Effect.runPromise,
+  );
+  const client = {
+    tree: (timeoutMs: number) => Effect.runPromise(probe.tree(timeoutMs)),
+    close: () => Effect.runPromise(Scope.close(scope, Exit.void)),
+  };
+  return { channel, urls, client };
 }
 
 describe('native-a11y: asking the app over the channel', () => {
@@ -101,7 +116,7 @@ describe('native-a11y: asking the app over the channel', () => {
   it('says where it could not connect, and closes the socket when done', async () => {
     await assert.rejects(connect('error'), /cannot connect to the Storybook channel server at ws:\/\/127\.0\.0\.1:7007/);
     const { channel, client } = await connect();
-    client.close();
+    await client.close();
     assert.equal(channel.closed, true);
   });
 });

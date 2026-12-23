@@ -94,7 +94,7 @@ jobs:
       - uses: pnpm/action-setup@v4 # your toolchain (or setup-node alone for npm/yarn)
       - uses: actions/setup-node@v7
         with:
-          node-version: 24         # >= 24 (or >= 22.18) for native TS type stripping
+          node-version: 24         # >= 24 (or >= 22.19) for native TS type stripping
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - uses: krystxf/storydiff@v2
@@ -164,7 +164,7 @@ The first run downloads Chromium. Nothing has to be added to your `.gitignore`: 
 that storydiff makes ignore themselves.
 
 The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on npm; installed
-(`npm i -D storydiff-cli`), the command is `storydiff`. It needs Node 22.12 or newer.
+(`npm i -D storydiff-cli`), the command is `storydiff`. It needs Node 22.19 or newer.
 
 | Option                        | Default               | Description                                                                                                                                                                                  |
 | ----------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -777,7 +777,7 @@ it asks GitHub's API, without a key, whether there is a newer report.
 
 ## Requirements & notes
 
-- **Node ≥ 24** (or ≥ 22.18) in the caller — the action runs TypeScript scripts via Node's
+- **Node ≥ 24** (or ≥ 22.19) in the caller — the action runs TypeScript scripts via Node's
   native type stripping.
 - **`fetch-depth: 0`** in `actions/checkout` so the base commit can be built.
 - Changes that earlier steps make to tracked files are in both builds and still there afterwards,
@@ -813,7 +813,7 @@ pnpm 10 or later switches by itself to the version that `packageManager` in `pac
 | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/` (`action.yml`)                                       | The web action. It runs the scripts of `packages/cli` from the checkout and installs only that package's dependencies.                                                                                                                                                                                                                                                                                                                                                                                           |
 | `actions/ios`, `actions/android`, `actions/react-native` | The other actions: `action.yml`, the native libraries, and each platform's own `device.ts`, `capture.ts` and `capture-pr.sh` in `scripts/` (whose `package.json` only marks them as ES modules).                                                                                                                                                                                                                                                                                                                 |
-| `packages/native-core`                                   | The scripts the three native actions share: diff, the PR comment and status, image uploads, the head/base checkout and capture helpers. The actions install only its two runtime packages at run time: `pnpm --filter @storydiff/native-core test`.                                                                                                                                                                                                                                                              |
+| `packages/native-core`                                   | The scripts the three native actions share: diff, the PR comment and status, image uploads, the head/base checkout and capture helpers. The actions install only its runtime packages at run time: `pnpm --filter @storydiff/native-core test`.                                                                                                                                                                                                                                                                  |
 | `apps/github-pages`                                      | The website (Astro, Tailwind CSS), published to GitHub Pages.                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `packages/cli`                                           | The `storydiff-cli` npm package and the web action's scripts (`src/`; `src/native/` is the CLI's React Native flow, which runs `actions/react-native/scripts/capture.ts` and is built with a compiled copy of it in `dist/native`), its end-to-end tests (`__tests__/`; `__tests__/react` is a real React Storybook used as a fixture) and the report viewer (`viewer/`): a React and TypeScript app, built into one script and one stylesheet that every HTML report inlines (`viewer-dist/`, kept out of git). |
 | `packages/ui`                                            | The design shared by the report and the website: color tokens, film grain, shapes, and the React components (`@storydiff/ui/react`).                                                                                                                                                                                                                                                                                                                                                                             |

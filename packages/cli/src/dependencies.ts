@@ -5,8 +5,12 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
+import * as Effect from 'effect/Effect';
+import { FileSystem } from 'effect/FileSystem';
+
 import { git } from './git.ts';
 import { findNodeModules } from './lib.ts';
+import { attempt } from './runtime.ts';
 
 /** The lockfiles of the package managers, and the command that installs exactly what they say. */
 const LOCKFILES: Record<string, string> = {
@@ -38,16 +42,17 @@ function foldersUp(prefix: string): string[] {
 }
 
 /** The lockfiles that are not the same at `baseSha` as in the working tree, as repository paths. */
-export function changedLockfiles({ repoRoot, prefix, baseSha }: Place & { baseSha: string }): string[] {
+export const changedLockfiles = Effect.fnUntraced(function* ({ repoRoot, prefix, baseSha }: Place & { baseSha: string }) {
   const paths = foldersUp(prefix).flatMap((folder) => Object.keys(LOCKFILES).map((name) => folder + name));
-  return paths.filter((file) => {
+  const isChanged = Effect.fnUntraced(function* (file: string) {
     const isHere = fs.existsSync(path.join(repoRoot, file));
-    const atBase = git(['rev-parse', '--verify', '--quiet', `${baseSha}:${file}`], repoRoot);
-    if (!atBase) return isHere && git(['check-ignore', '--quiet', file], repoRoot) === null; // an ignored one is on no commit
+    const atBase = yield* git(['rev-parse', '--verify', '--quiet', `${baseSha}:${file}`], repoRoot);
+    if (!atBase) return isHere && (yield* git(['check-ignore', '--quiet', file], repoRoot)) === null; // an ignored one is on no commit
     // As git would store it, so that a checkout's line endings are no difference.
-    return !isHere || git(['hash-object', '--', file], repoRoot) !== atBase;
+    return !isHere || (yield* git(['hash-object', '--', file], repoRoot)) !== atBase;
   });
-}
+  return yield* Effect.filter(paths, isChanged);
+});
 
 /** What to say about lockfiles that changed since the base commit; null when none did. */
 export function dependencyWarning(changed: string[], shortBase: string): string | null {
@@ -65,10 +70,14 @@ export function dependencyWarning(changed: string[], shortBase: string): string 
  * A hash that changes with the dependencies installed in the working tree: of the lockfiles, and of
  * what each node_modules that the base is given says it holds, those of other packages included.
  */
-export function installedDependencies({ repoRoot, prefix }: Place): string {
+export const installedDependencies = Effect.fnUntraced(function* ({ repoRoot, prefix }: Place) {
+  const disk = yield* FileSystem;
   const hash = crypto.createHash('sha256');
   const above = foldersUp(prefix);
-  const modules = new Set([...above.map((folder) => path.join(folder, 'node_modules')), ...findNodeModules(repoRoot)]);
+  const modules = new Set([
+    ...above.map((folder) => path.join(folder, 'node_modules')),
+    ...(yield* attempt(() => findNodeModules(repoRoot))),
+  ]);
   const files = [
     ...above.flatMap((folder) => Object.keys(LOCKFILES).map((name) => path.join(folder, name))),
     ...[...modules].flatMap((folder) => INSTALLED.map((name) => path.join(folder, name))),
@@ -76,10 +85,14 @@ export function installedDependencies({ repoRoot, prefix }: Place): string {
   // Sorted: no two disks list a folder in the same order.
   for (const name of files.toSorted()) {
     const file = path.join(repoRoot, name);
-    if (fs.existsSync(file)) hash.update(`${name}\0`).update(fs.readFileSync(file)).update('\0');
+    if (fs.existsSync(file))
+      hash
+        .update(`${name}\0`)
+        .update(yield* disk.readFile(file))
+        .update('\0');
   }
   return hash.digest('hex').slice(0, 16);
-}
+});
 
 /** A hash of the environment variables that decide what a build of Storybook makes: their values can be secret. */
 export function buildEnvironment(env = process.env): string {

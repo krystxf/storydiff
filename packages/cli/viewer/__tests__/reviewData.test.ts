@@ -81,16 +81,16 @@ describe('readReviewData()', () => {
   });
 
   const bad: [what: string, json: string, where: RegExp][] = [
-    ['text that is not JSON', '{"build":', /expected object/],
-    ['null', 'null', /expected object/],
-    ['a missing field', edited('"commentId":42,', ''), /at commentId/],
-    ['a field of another type', edited('"run":123', '"run":"123"'), /at build\.run/],
-    ['a verdict it does not know', edited('"verdict":"comment"', '"verdict":"maybe"'), /feedback\[1\]\.entry\.verdict/],
-    ['a script as the profile link', edited(comment.profile, 'javascript:alert(1)'), /comment\.profile/],
-    ['a script as the comment link', edited(comment.url, 'javascript:alert(1)'), /comment\.url/],
-    ['a script as the avatar', edited(comment.avatar, 'javascript:alert(1)'), /comment\.avatar/],
-    ['a script as the API address', edited(DATA.api, 'javascript:alert(1)'), /at api/],
-    ['a script as the server address', edited(`"${DATA.server}"`, '"javascript:alert(1)"'), /at server/],
+    ['text that is not JSON', '{"build":', /JSON/],
+    ['null', 'null', /Expected object/],
+    ['a missing field', edited('"commentId":42,', ''), /at \["commentId"\]/],
+    ['a field of another type', edited('"run":123', '"run":"123"'), /at \["build"\]\["run"\]/],
+    ['a verdict it does not know', edited('"verdict":"comment"', '"verdict":"maybe"'), /\["feedback"\]\[1\]\["entry"\]\["verdict"\]/],
+    ['a script as the profile link', edited(comment.profile, 'javascript:alert(1)'), /\["comment"\]\["profile"\]/],
+    ['a script as the comment link', edited(comment.url, 'javascript:alert(1)'), /\["comment"\]\["url"\]/],
+    ['a script as the avatar', edited(comment.avatar, 'javascript:alert(1)'), /\["comment"\]\["avatar"\]/],
+    ['a script as the API address', edited(DATA.api, 'javascript:alert(1)'), /at \["api"\]/],
+    ['a script as the server address', edited(`"${DATA.server}"`, '"javascript:alert(1)"'), /at \["server"\]/],
   ];
   for (const [what, json, where] of bad) {
     it(`cannot read ${what}, and says where`, () => {

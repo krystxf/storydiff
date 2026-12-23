@@ -9,15 +9,19 @@
 
 import path from 'node:path';
 
+import * as Effect from 'effect/Effect';
+
 import { git } from './git.ts';
 import { isRepositoryPath } from './report-check.ts';
 
 /** The regular files of the commit that `checkout` is on. No links: who owns one need not own the file behind it. */
-const filesOfCommit = (checkout: string): string[] =>
-  (git(['ls-tree', '-r', '-z', '--full-tree', 'HEAD'], checkout) ?? '')
-    .split('\0')
-    .flatMap((line) => /^100\d+ blob \w+\t(.+)$/s.exec(line)?.[1] ?? [])
-    .filter(isRepositoryPath);
+const filesOfCommit = (checkout: string) =>
+  Effect.map(git(['ls-tree', '-r', '-z', '--full-tree', 'HEAD'], checkout), (printed) =>
+    (printed ?? '')
+      .split('\0')
+      .flatMap((line) => /^100\d+ blob \w+\t(.+)$/s.exec(line)?.[1] ?? [])
+      .filter(isRepositoryPath),
+  );
 
 /** A folder and those above it, up to the root. */
 const upFrom = (folder: string): string[] => (folder === '.' ? [folder] : [folder, ...upFrom(path.posix.dirname(folder))]);
@@ -33,12 +37,12 @@ const quoted = (value: unknown): string =>
  * Takes every story of the index, ignored ones too: the more it knows, the surer the folder. A story
  * whose file is not known is left out, with a warning when the index names one.
  */
-export function storyFiles(stories: readonly { id: string; importPath?: unknown }[], checkout: string): Map<string, string> {
+export const storyFiles = Effect.fnUntraced(function* (stories: readonly { id: string; importPath?: unknown }[], checkout: string) {
   const claims = [...new Set(stories.map((s) => s.importPath).filter((claim) => claim !== undefined))];
   const paths = claims.filter(
     (claim): claim is string => typeof claim === 'string' && claim.length <= 4096 && !path.posix.isAbsolute(claim),
   );
-  const tracked = new Set(paths.length ? filesOfCommit(checkout) : []);
+  const tracked = new Set(paths.length ? yield* filesOfCommit(checkout) : []);
   let best: Map<unknown, string>[] = [];
   let most = 1;
   for (const folder of new Set([...tracked].map((file) => path.posix.dirname(file)).flatMap(upFrom))) {
@@ -61,10 +65,10 @@ export function storyFiles(stories: readonly { id: string; importPath?: unknown 
         'not a file of the commit, or several folders have one of that name',
     );
   }
-  return new Map(
+  return new Map<string, string>(
     stories.flatMap(({ id, importPath }) => {
       const file = files.get(importPath);
       return file === undefined ? [] : [[id, file]];
     }),
   );
-}
+});
