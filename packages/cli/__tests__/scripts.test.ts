@@ -143,6 +143,7 @@ describe('the GitHub Actions', () => {
       HAS_STATUS?: string;
       INSTALL_EXIT?: string;
       ZIP_EXIT?: string;
+      RUN_EXIT?: string;
     },
   ): string[] => {
     const dir = fs.mkdtempSync(path.join(tmp, 're-evaluate-'));
@@ -156,7 +157,7 @@ describe('the GitHub Actions', () => {
         */pulls/7) printf 'abc\\t1\\t1\\n' ;;
         */artifacts\\?*) echo "$ARTIFACT" ;;
         */commits/abc/status*) echo "$HAS_STATUS" ;;
-        */runs/6) echo true ;;
+        */runs/6) echo true; exit $RUN_EXIT ;;
         */zip) echo zip; exit $ZIP_EXIT ;;
         *) echo "unexpected: $2" >&2; exit 1 ;;
       esac`,
@@ -183,10 +184,11 @@ describe('the GitHub Actions', () => {
         ARTIFACT: '5 6',
         INSTALL_EXIT: '0',
         ZIP_EXIT: '0',
+        RUN_EXIT: '0',
         ...env,
       },
     });
-    assert.equal(res.status, Number(env.INSTALL_EXIT ?? env.ZIP_EXIT ?? 0), `${file}: ${res.stderr}`);
+    assert.equal(res.status, Number(env.INSTALL_EXIT ?? env.ZIP_EXIT ?? env.RUN_EXIT ?? 0), `${file}: ${res.stderr}`);
     return res.stdout.split('\n').filter((line) => /^(node|bash) /.test(line));
   };
 
@@ -218,6 +220,12 @@ describe('the GitHub Actions', () => {
   it('leave no green status when the report of the web action cannot be downloaded', () => {
     assert.deepEqual(reEvaluate('action.yml', { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', ZIP_EXIT: '1' }), [
       'node status.ts with a token for abc pending Checking the approvals…',
+    ]);
+  });
+
+  it('leave no green status when GitHub does not say which run made the report of the web action', () => {
+    assert.deepEqual(reEvaluate('action.yml', { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', RUN_EXIT: '1' }), [
+      'node status.ts with a token for abc error Cannot check the approvals: GitHub did not answer. Re-run the job.',
     ]);
   });
 
