@@ -311,16 +311,19 @@ function approvalList(components: string[]): string {
 // of the pull request's own code: every string from it is escaped, kept on one line (so nothing
 // from it starts a line of the comment), and every number is checked.
 
-/** Markdown-safe text: no HTML, no code spans or table cells broken, no line breaks, no @mentions. */
+/** Markdown-safe text: no HTML, no links or images, no code spans or table cells broken, no line breaks, no @mentions. */
 const plain = (text: unknown): string =>
   String(text)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/[`|]/g, "'")
+    // A word joiner: @org/team, a@b.c, a/b#1 and a/b/issues/1 are shown, but no one is notified and GitHub links nothing.
+    .replace(/@|(?<=#|GH-|\/(?:issues|pull|discussions)\/)(?=\d)/gi, '$&\u2060')
+    // The characters that make a link, only shown: [x](y), https://x, www.x. And \, which would break the escape after it.
+    .replace(/[[\]\\]|:(?=\/\/)|(?<=www)\./gi, (c) => `&#${c.charCodeAt(0)};`)
     .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/@(?=\w)/g, '@\u2060'); // a word joiner: @org/team is shown, but no one is notified
+    .trim();
 /** A code span that shows `text` exactly as written (on one line), backticks included, to copy. */
 const literal = (text: string): string => {
   const line = text.replace(/\s+/g, ' ').trim();
@@ -335,6 +338,9 @@ const url = (href: unknown): string =>
   String(href)
     .replace(/[\s"'<>()[\]\\`|]/g, (c) => encodeURIComponent(c).replace(/'/g, '%27').replace(/\(/g, '%28').replace(/\)/g, '%29'))
     .replace(/&/g, '&amp;');
+/** The address of an artifact of this repository, as actions/upload-artifact gives it, or undefined for any other. */
+const artifactUrl = (href: unknown, runsUrl: string): string | undefined =>
+  typeof href === 'string' && href.startsWith(runsUrl) && /^\d+\/artifacts\/\d+$/.test(href.slice(runsUrl.length)) ? href : undefined;
 /** A count from the report, or 0. */
 const num = (n: unknown): number => (Number.isFinite(Number(n)) ? Number(n) : 0);
 
@@ -355,6 +361,8 @@ export type RenderOptions = {
   maxOpen?: number;
   /** Whether the pull request comes from a fork, whose run took the screenshots (FORK_NOTE). */
   isFork?: boolean;
+  /** The address of this repository's workflow runs, up to a run's number: the HTML report is linked only there. */
+  runsUrl?: string;
   /** An image file's hosted URL (throws for a missing one outside dry runs). */
   imgUrl(file: string): string;
   limit?: number;
@@ -471,7 +479,8 @@ export function renderComment(report: CheckedReport, opts: RenderOptions): Rende
     );
   }
   blocks.push(...(opts.looks ?? [])); // last, so a new look's time is that of the last part written
-  const htmlReport = report.htmlReportUrl ? ` · <a href="${url(report.htmlReportUrl)}">Open the HTML report</a>` : '';
+  const reportUrl = opts.runsUrl && artifactUrl(report.htmlReportUrl, opts.runsUrl);
+  const htmlReport = reportUrl ? ` · <a href="${url(reportUrl)}">Open the HTML report</a>` : '';
   const footer = `\n<sub>🤖 Storydiff · compares against the base branch · updates on every push. Approve with <code>approve changes &lt;Component&gt;</code>.${htmlReport}</sub>`;
   const bodies = paginate({ head, blocks, footer }, opts.limit);
 
@@ -619,6 +628,7 @@ async function main(): Promise<void> {
       headSha,
       maxOpen: parseInt(process.env.MAX_OPEN || '8', 10),
       isFork: Boolean(process.env.STORYDIFF_FORK),
+      runsUrl: `${server}/${repo}/actions/runs/`,
       imgUrl: (f) => {
         const url = isRecord(report.imageUrls) ? report.imageUrls[f] : undefined;
         if (typeof url === 'string' && url) return url;

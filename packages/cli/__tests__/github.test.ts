@@ -247,6 +247,43 @@ describe('evaluate.ts: the pure half', () => {
     assert.ok(tick.bodies[0].includes('Approve this story: ``approve changes UI/`Code` › A``'));
   });
 
+  it('renderComment: links only the HTML report that a run of this repository uploaded', () => {
+    // A fork's pull request brings its own report, and the comment is the action's.
+    const runsUrl = 'https://ghe.example/acme/app/actions/runs/';
+    const bodyFor = (htmlReportUrl: string, name = 'Primary') =>
+      renderComment({ ...reportOf([item({ name })]), htmlReportUrl }, { isApproved: () => false, imgUrl: (f) => f, runsUrl }).bodies[0];
+    const own = `${runsUrl}12/artifacts/34`;
+    assert.ok(bodyFor(own).includes(`<a href="${own}">Open the HTML report</a>`));
+    for (const other of [
+      'https://evil.example/login',
+      'https://github.com/acme/app/actions/runs/12/artifacts/34', // another host than the run's
+      'https://ghe.example/acme/other/actions/runs/12/artifacts/34',
+      `${runsUrl}../../../../evil/app`,
+      `${own}/../../../../../../evil/app`,
+      `${own}?x`,
+      `x${own}`,
+      '',
+    ]) {
+      assert.doesNotMatch(bodyFor(other), /href|Open the HTML report/, other);
+    }
+    const errors: CaptureError[] = [
+      {
+        id: 'x',
+        key: 'k',
+        title: '[t](https://evil.example)',
+        name: 'n',
+        theme: 'light',
+        side: 'head',
+        error: '![i](HTTPS://evil.example/i) WWW.evil.example \\[a\\] x@-evil.example e/x#1 e/x/issues/1 e/xGH-1',
+      },
+    ];
+    const { bodies } = renderComment({ ...reportOf([]), errors }, { isApproved: () => false, imgUrl: (f) => f });
+    assert.match(
+      bodies[0],
+      /<b>&#91;t&#93;\(https&#58;\/\/evil\.example\) › n .*: !&#91;i&#93;\(HTTPS&#58;\/\/evil\.example\/i\) WWW&#46;evil\.example &#92;&#91;a&#92;&#93; x@\u2060-evil\.example e\/x#\u20601 e\/x\/issues\/\u20601 e\/xGH-\u20601\n/,
+    );
+  });
+
   it('approvalTargets: a note after two spaces or a tab is not part of the name', () => {
     const body = [
       'approve changes UI/Button            # every variant of the component',
@@ -663,6 +700,15 @@ describe('evaluate.ts against the API', () => {
         assert.deepEqual(gh.bodiesBy(), [], 'no report comment');
       });
     }
+  });
+
+  it('links the HTML report on the GitHub that the run is on', async () => {
+    const ghe = { GITHUB_SERVER_URL: 'https://ghe.example' };
+    const htmlReportUrl = 'https://ghe.example/o/r/actions/runs/12/artifacts/34';
+    await evaluate({ ...reportOf([item({})]), htmlReportUrl }, ghe);
+    assert.ok(gh.bodiesBy()[0].includes(`<a href="${htmlReportUrl}">Open the HTML report</a>`));
+    await evaluate({ ...reportOf([item({})]), htmlReportUrl });
+    assert.ok(!gh.bodiesBy()[0].includes('Open the HTML report'), 'the run is on github.com');
   });
 
   it('leaves a report comment that has not changed as it is', async () => {
