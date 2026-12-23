@@ -608,8 +608,11 @@ report. A comment that says nothing about a review changes nothing.
   when it is back at the look that was reviewed, the review counts again.
 - **When people disagree:** the latest review of each person counts, and one rejection is enough to block.
 - **Revoking:** delete the comment, or post a new review.
-- **Editing:** a review that somebody other than its author edited does not count, and the stories wait
-  for a new one.
+- **Editing:** when somebody else edits a comment of a reviewer, also one without a review, what the
+  reviewer said before it does not count any more: their stories wait for a new review.
+- **The check trusts everyone with write access:** it does not notice when one of them deletes the
+  rejection of somebody else. After you change the base branch of a pull request, push again: its
+  `CODEOWNERS` may name others. Where that is not enough, require GitHub's own review from code owners.
 - **The report must come from the same workflow file:** a review is checked against the report that a
   `pull_request` run of that file made for the pull request's latest commit. Keep both triggers in one
   file. When there is no such report, run the workflow again.

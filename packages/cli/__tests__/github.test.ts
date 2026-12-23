@@ -58,13 +58,14 @@ const entry = (i: Item, verdict: ReviewEntry['verdict'] = 'approved', message?: 
   verdict,
   ...(message !== undefined && { message }),
 });
-type Said = { login: string; entries: ReviewEntry[] };
+type Said = { login: string; entries: ReviewEntry[]; editor?: string };
 /** What the reviews of these writers decide; `ann` owns every story when CODEOWNERS says so. */
 const decisionOf = (items: Item[], said: Said[] = [], codeowners?: string) =>
   decide({
     stories: items.filter((i) => i.status === 'changed').map((i) => ({ key: i.key, look: i.look ?? '', file: 'src/a.stories.tsx' })),
-    comments: said.map(({ login, entries }, n) => ({
+    comments: said.map(({ login, entries, editor }, n) => ({
       login,
+      ...(editor && { editor }),
       body: write({ commit: COMMIT, stories: entries }),
       editedAt: n,
       url: `https://github.example/o/r/pull/1#issuecomment-${n}`,
@@ -72,7 +73,7 @@ const decisionOf = (items: Item[], said: Said[] = [], codeowners?: string) =>
       profile: `https://github.example/${login}`,
     })),
     codeowners,
-    canWrite: new Map(['ann', 'ben', 'cat'].map((login) => [login, true])),
+    canWrite: new Map([...said.map(({ login }) => login), 'ann', 'ben', 'cat'].map((login) => [login, true])),
   });
 const imgUrl = (f: string): string => `https://x/${f}`;
 const render = (report: Report, said: Said[] = [], codeowners?: string) =>
@@ -296,6 +297,15 @@ describe('evaluate.ts: the pure half', () => {
     assert.match(r.bodies[0], />cat<\/a> ➖ does not count\n/);
     assert.match(r.bodies[0], /> ⚠️ Line 2 of CODEOWNERS on the base branch cannot be read: `\[x\] @ann`\n/);
   });
+  it('renderComment: many reviews that do not count push none that does out of the comment', () => {
+    const button = item({});
+    const guests = Array.from({ length: 31 }, (_, n) => ({ login: `guest${n}`, entries: [entry(button)] }));
+    const { bodies } = render(reportOf([button]), [...guests, { login: 'ann', entries: [entry(button)] }], '* @ann');
+    assert.match(bodies[0], /\*\*Reviewers\*\*\n\n[^\n]*>ann<\/a> ✅ 1 approved<br>\n[^\n]*>guest0</);
+    const edited = [...guests.slice(0, 5), { login: 'ann', entries: [entry(button)] }].map((said) => ({ ...said, editor: 'cat' }));
+    assert.match(render(reportOf([button]), edited, '* @ann').bodies[0], /A review by ann<\/a> does not count/);
+  });
+
   it('renderComment: a failed capture blocks, whatever is approved', () => {
     const error = (over: Partial<CaptureError> = {}): CaptureError => ({
       key: 'ui-chart--default__light',

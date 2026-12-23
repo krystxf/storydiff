@@ -187,7 +187,10 @@ const [MAX_REVIEWERS, MAX_PROBLEMS] = [30, 5];
 /** Who reviewed, with what stands of it; then what does not count although it was meant to. */
 function reviewLines({ stories, unreadable, unreadableLines }: PullDecision, items: CheckedItem[]): string {
   const names = new Map(items.map((i) => [i.key, `${i.title}\0${i.name}`]));
-  const reviewers = reviewersOf(stories, (key) => names.get(key) ?? key);
+  // Those whose word counts first: any number of others can write a review, and the lists are cut.
+  const reviewers = reviewersOf(stories, (key) => names.get(key) ?? key).toSorted((a, b) => Number(b.isCounting) - Number(a.isCounting));
+  const awaited = new Set(stories.flatMap((story) => story.awaited));
+  const isAwaited = ({ comment }: PullDecision['unreadable'][number]): number => Number(awaited.has(comment.login));
   const shown = reviewers.slice(0, MAX_REVIEWERS).map((reviewer) => {
     const { login, avatar, profile, approved, rejected } = reviewer;
     const mark = rejected ? '❌' : approved ? '✅' : '➖';
@@ -196,6 +199,7 @@ function reviewLines({ stories, unreadable, unreadableLines }: PullDecision, ite
   if (reviewers.length > shown.length) shown.push(`…and ${reviewers.length - shown.length} more, in the report`);
   const problems = [
     ...unreadable
+      .toSorted((a, b) => isAwaited(b) - isAwaited(a))
       .slice(0, MAX_PROBLEMS)
       .map(
         ({ comment, reason }) => `> ⚠️ <a href="${url(comment.url)}">A review by ${plain(comment.login)}</a> does not count: ${reason}.\n`,
