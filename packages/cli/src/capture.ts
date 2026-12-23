@@ -22,6 +22,7 @@ import type { Page } from 'playwright';
 import { browserCall, openBrowser, openPage, runInPage } from './capture/browser.ts';
 import * as areaCode from './capture/in-page/story-area.ts';
 import { storyArea, type StoryArea } from './capture/in-page/story-area.ts';
+import * as snapshotCode from './capture/in-page/story-snapshot.ts';
 import { snapshotStory } from './capture/in-page/story-snapshot.ts';
 import { LATE_TIMEOUT, NETWORK_TIMEOUT, settle, storyFailure } from './capture/settle.ts';
 import { listStories, serveStatic, safeId, scriptArgs, themesProblem, type ManifestEntry, type A11yRule, type A11yResults } from './lib.ts';
@@ -138,7 +139,7 @@ const captureStories = Effect.gen(function* () {
     }
     // The screenshot is what is checked; a snapshot or an accessibility check that fails is only a missing extra.
     const saveSnapshot = Effect.gen(function* () {
-      const { snapshot, late } = yield* browserCall(() => page.evaluate(snapshotStory, { ...outside, timeout: LATE_TIMEOUT }));
+      const { snapshot, late } = yield* runInPage(page, snapshotCode, snapshotStory, { ...outside, timeout: LATE_TIMEOUT });
       if (late.length) say('!', task, `snapshot without what did not load in ${LATE_TIMEOUT / 1000} seconds: ${late.join(', ')}`);
       const json = JSON.stringify(snapshot);
       const size = Buffer.byteLength(json);
