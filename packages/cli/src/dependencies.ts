@@ -94,6 +94,16 @@ export const installedDependencies = Effect.fnUntraced(function* ({ repoRoot, pr
   return hash.digest('hex').slice(0, 16);
 });
 
+/** False for what the user may not read either: no build of theirs does. */
+function isReadableFile(file: string): boolean {
+  try {
+    fs.accessSync(file, fs.constants.R_OK);
+    return fs.statSync(file).isFile();
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The .env files that git ignores, in the current folder and those above it, as repository paths. A build
  * reads them, and no commit has them. (Others are a change of the user's, or come with the commit.)
@@ -103,7 +113,7 @@ const envFiles = Effect.fnUntraced(function* ({ repoRoot, prefix }: Place) {
     foldersUp(prefix)
       .flatMap((folder) => fs.readdirSync(path.join(repoRoot, folder)).map((name) => folder + name))
       .filter((file) => /(^|\/)\.env(\.[^/]+)?$/.test(file))
-      .filter((file) => fs.statSync(path.join(repoRoot, file), { throwIfNoEntry: false })?.isFile()) // Python makes folders with that name
+      .filter((file) => isReadableFile(path.join(repoRoot, file))) // Python makes folders with that name
       .toSorted(),
   );
   return yield* Effect.filter(files, (file) => Effect.map(git(['check-ignore', '--quiet', file], repoRoot), (ignored) => ignored !== null));

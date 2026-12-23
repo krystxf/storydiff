@@ -80,7 +80,7 @@ describe('the environment of a build', () => {
     fs.writeFileSync(path.join(repo, file), text);
   };
   before(() => {
-    write('.gitignore', '.env\n.env.local\n.envrc\n');
+    write('.gitignore', '.env\n.env.local\n.env.staging\n.envrc\n');
     write('apps/web/index.js', '');
     gitIn(repo)('init', '-q', '-b', 'main');
   });
@@ -115,6 +115,8 @@ describe('the environment of a build', () => {
     write('.envrc', ''); // of the shell
     write('.env.production', ''); // not ignored: a change of the user's
     write('apps/web/.env/bin/python', ''); // a virtual environment
+    write('.env.staging', 'A=3');
+    fs.chmodSync(path.join(repo, '.env.staging'), 0); // of another user
     assert.ok(!(await isNew()));
 
     const tree = path.join(tmp, 'env-tree');
