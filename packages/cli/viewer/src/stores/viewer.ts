@@ -338,7 +338,9 @@ export const isStoryRejected = (state: ViewerState, item: Item): boolean => getT
 export const getMessage = (state: ViewerState, item: Item): string | null => {
   const [look = ''] = getToReview(model, item).flatMap((v) => (v.look && isRejected(state, v) ? [v.look] : []));
   if (look) return state.review?.rejected[look] ?? null;
-  return getStoryLooks(model, item).map((other) => state.review?.messages[other])[0] ?? null;
+  // NOTE: one theme alone can have it, when the others changed since it was written.
+  const messages = getStoryLooks(model, item).map((other) => state.review?.messages[other]);
+  return messages.find(Boolean) ?? null;
 };
 
 export type StoryState = 'rejected' | 'approved' | 'open';

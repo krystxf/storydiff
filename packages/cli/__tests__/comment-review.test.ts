@@ -264,6 +264,10 @@ describe('a review in the report of a pull request', () => {
       return asked;
     };
     const buildAt = (at: number): ReviewData => ({ ...REVIEW, build: { run: 1, attempt: 1, at } });
+    /** A link that carries decisions. Anyone can write one. */
+    const link = (address: string, draft: { to?: number; approved?: string[]; messages?: Record<string, string> }): string =>
+      `${address}#&review=${encodeURIComponent(JSON.stringify({ to: 1000, approved: [], rejected: {}, messages: {}, ...draft }))}`;
+    const lookOf = (story: string): string => entry(story, 'approved').look;
     /** The page lost the focus and got it again, `minutes` after it opened. */
     const comeBack = async (minutes: number): Promise<void> => {
       await page.clock.runFor(minutes * 60_000);
@@ -313,6 +317,12 @@ describe('a review in the report of a pull request', () => {
         assert.equal(others.length, 1);
         assert.equal(page.url().split('#')[0], older);
       }
+    });
+
+    it('shows a comment that came along for one theme only', async () => {
+      await github({ report: '', at: 1000 });
+      await page.goto(link(reportWith('one-theme', buildAt(1000)), { messages: { [lookOf('card--default__light')]: 'Old note' } }));
+      assert.match(await text('.row[data-story="card--default"]'), /Commented/);
     });
 
     it('is not asked for in a private repository, which has the link', async () => {
