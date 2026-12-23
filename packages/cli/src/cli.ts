@@ -36,8 +36,7 @@ import {
   type ManifestEntry,
   type Report,
 } from './lib.ts';
-import { chooseDevice, prepareDevice, type ReadyDevice } from './native/device.ts';
-import { expoSdk } from './native/expo-go.ts';
+import type { ReadyDevice } from './native/device.ts';
 import { choosePlatform } from './native/platform.ts';
 import { captureNative, completeCapture, nativeA11yNote, nativeCaptureFailure, nativeOptions } from './native/run.ts';
 import { nativeCacheName } from './native/simulator.ts';
@@ -631,6 +630,9 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
       );
     if (themes.split(',').some((t) => !['light', 'dark'].includes(t.trim())))
       return yield* fail(`React Native stories are captured in the device's light and dark appearance: --themes ${themes} cannot be used.`);
+    // Loaded here: Effect's HTTP client, which gets Expo Go, would slow down the start of every other run.
+    const { chooseDevice, prepareDevice } = yield* Effect.promise(() => import('./native/device.ts'));
+    const { expoSdk } = yield* Effect.promise(() => import('./native/expo-go.ts'));
     const chosen = yield* chooseDevice(native);
     if (chosen.warning) console.warn(`\n! ${chosen.warning}`);
     const sdk = yield* expoSdk(appDir);
