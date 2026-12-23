@@ -80,7 +80,8 @@ async function screenshot(page: Page, { area }: StoryArea): Promise<Buffer> {
 
 const USAGE = 'Usage: capture.ts --static <dir> --out <dir> [--themes light,dark]';
 
-const captureStories = Effect.gen(function* () {
+/** What the run was asked for. */
+const readOptions = Effect.gen(function* () {
   const args = yield* scriptArgs(
     {
       static: { type: 'string' },
@@ -93,7 +94,7 @@ const captureStories = Effect.gen(function* () {
     },
     USAGE,
   );
-  const { static: staticDir, out: outDir } = args;
+  const { static: staticDir, out: outDir, checkout } = args;
   const themes = args.themes
     .split(',')
     .map((s) => s.trim())
@@ -103,11 +104,15 @@ const captureStories = Effect.gen(function* () {
   if (!staticDir || !outDir) return yield* new Failure({ message: USAGE });
   const themeProblem = themesProblem(args.themes);
   if (themeProblem) return yield* new Failure({ message: `capture.ts: ${themeProblem}` });
+  return { staticDir, outDir, checkout, themes, isA11yOn, isErrorScreenFailure, concurrency: parseInt(args.concurrency, 10) || 1 };
+});
 
+const captureStories = Effect.gen(function* () {
+  const { staticDir, outDir, checkout, themes, isA11yOn, isErrorScreenFailure, concurrency } = yield* readOptions;
   const fs = yield* FileSystem;
   yield* fs.makeDirectory(outDir, { recursive: true });
   const stories = yield* listStories(staticDir);
-  const files = yield* storyFiles(yield* listStories(staticDir, ''), args.checkout);
+  const files = yield* storyFiles(yield* listStories(staticDir, ''), checkout);
   const origin = `http://127.0.0.1:${yield* serveStatic(staticDir)}`;
   const browser = yield* openBrowser;
   // Playwright leaves a page unanswered that was being opened when the browser went away.
@@ -171,7 +176,7 @@ const captureStories = Effect.gen(function* () {
         }),
         Effect.tap(() => Effect.sync(progress.step)),
       ),
-    { concurrency: parseInt(args.concurrency, 10) || 1 },
+    { concurrency },
   );
   progress.clear();
   yield* fs.writeFileString(path.join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
