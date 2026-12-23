@@ -62,7 +62,14 @@ This repository differs from that guide, and has traps of its own:
   inside a page (`page.evaluate`) or in the app (`native-a11y/probe.ts`), and `status.ts`, which
   reports that an install failed.
 - Import submodules (`effect/Effect`), never `effect`: the CLI starts in half the time.
-- No service or layer of our own while there is one implementation: pass arguments.
+- A function that returns an effect is an `Effect.fnUntraced`: nothing here reads the traces of
+  `Effect.fn`.
+- Commands, files and time are Effect's own services, used where they are needed (`output()`,
+  `FileSystem`, `Effect.sleep`) and provided once, by `runMain()`. So a test can replace them, and
+  no parameter is there for a test. A service of our own is for what a test has to replace that is
+  larger than those.
+- What makes requests provides `FetchHttpClient.layer` itself: in `runMain()` it would slow down the
+  start of every script.
 - A script starts with `runMain()` of `runtime.ts`. It fails with a `Failure`, whose message is for
   the user, or sets `process.exitCode`. Never `process.exit()`: it skips every cleanup.
 - An error that a caller can handle is a tagged error in the type. What throws (`JSON.parse`,
@@ -75,3 +82,16 @@ This repository differs from that guide, and has traps of its own:
 - A library that wants a function returning a promise gets one from `FiberSet.makeRuntimePromise`:
   what `Effect.runPromise` starts there goes on after the program was stopped.
 - Print with `console`. Effect's logger prints to stdout, where `--json` puts the result.
+
+Tests run with `node --test`, not with the vitest of the guide: a test runs its effect with
+`Effect.runPromise`. It provides what it replaces, new for each test, and checks what came of it more
+than which calls were made:
+
+- commands: `fakeCommands` of `packages/native-core/__tests__/fake-commands.ts`, whose test is the
+  example to follow;
+- time: `TestClock.layer()`. Fork the effect, `TestClock.adjust`, join it: no test waits for real;
+- files: a temporary directory and `nodeServices`. `FileSystem.layerNoop({ remove: … })` is for an
+  error that a real disk does not give;
+- requests: `Effect.provideService(FetchHttpClient.Fetch, …)`.
+
+Signals, git, the browser and whole runs of a script stay tests of the real thing.
