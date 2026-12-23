@@ -868,6 +868,72 @@ if (process.env.SLOW_SIDE === 'comparison' && /[\\\\/]diff\\.ts$/.test(process.a
   }
 });
 
+describe('a run that cannot go on as planned', { skip: process.platform === 'win32' }, () => {
+  const isolated = path.join(tmp, 'broken-tmp'); // the CLI's os.tmpdir(), where the base checkout goes
+  const pidFile = path.join(tmp, 'broken.pid');
+  const broken = (name: string, build: string): { repo: string; args: string[] } => {
+    const repo = path.join(tmp, name);
+    fixtureRepo(repo, repo);
+    const script = path.join(tmp, `${name}.sh`);
+    fs.writeFileSync(script, build);
+    fs.mkdirSync(isolated, { recursive: true });
+    fs.rmSync(pidFile, { force: true });
+    const args = [
+      path.join(root, 'src', 'cli.ts'),
+      'HEAD',
+      '--build-command',
+      `sh ${script}`,
+      '--themes',
+      'light',
+      '--no-a11y',
+      '--no-open',
+    ];
+    return { repo, args };
+  };
+
+  it('stops what a failed build left running', () => {
+    const { repo, args } = broken('failed-repo', `sleep 61 > /dev/null 2>&1 &\necho $! > ${pidFile}\nexit 1\n`);
+    const r = run(process.execPath, args, repo);
+    const pid = Number(fs.readFileSync(pidFile, 'utf8'));
+    const isLeft = isRunning(pid);
+    if (isLeft) process.kill(pid, 'SIGKILL');
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /storydiff: The Storybook build failed\.\n$/);
+    assert.ok(!isLeft);
+  });
+
+  it('is undone to the end when a part of that fails', async () => {
+    // The base has a build in it, whose place the slow one gives to a file: the earlier index.json cannot be put back.
+    const { repo, args } = broken(
+      'undone-repo',
+      `case "$PWD" in
+  *storydiff-base-*) rm -rf storybook-static; touch storybook-static; echo $$ > ${pidFile}; exec sleep 60;;
+  *) node build.ts;;
+esac
+`,
+    );
+    const git = gitIn(repo);
+    fs.mkdirSync(path.join(repo, 'storybook-static'));
+    fs.writeFileSync(path.join(repo, 'storybook-static', 'index.json'), '{}');
+    git('add', '--force', 'storybook-static');
+    git('commit', '-q', '-m', 'a build');
+    const child = spawn(process.execPath, args, { cwd: repo, env: { ...process.env, TMPDIR: isolated } });
+    let output = '';
+    child.stdout.on('data', (c: Buffer) => (output += c));
+    child.stderr.on('data', (c: Buffer) => (output += c));
+    const ended = new Promise<number | null>((resolve) => child.on('close', resolve));
+    while (!fs.existsSync(pidFile) && child.exitCode === null) await new Promise((r) => setTimeout(r, 50));
+    child.kill('SIGTERM');
+    assert.equal(await ended, 143, output);
+    assert.doesNotMatch(output, /\n +at /);
+    assert.deepEqual(
+      fs.readdirSync(isolated).filter((d) => d.startsWith('storydiff-base-')),
+      [],
+    );
+    assert.equal(git('worktree', 'list').stdout.trim().split('\n').length, 1);
+  });
+});
+
 describe('keyboard input', () => {
   it('is not there for a build: reading it ends at once', async () => {
     const repo = path.join(tmp, 'input-repo');

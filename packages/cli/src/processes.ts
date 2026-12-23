@@ -47,3 +47,36 @@ export const runGit = Effect.fnUntraced(
   Effect.scoped,
   Effect.catch(({ message }) => Effect.succeed({ ok: false, said: message })),
 );
+
+/**
+ * Run a command; false if it failed, and then nothing that it started is left. It runs in a session of
+ * its own, so also in a process group of its own: what it starts (`a && b` runs in a shell) can be
+ * stopped with it, except a process that leaves the group. The session has no terminal, so there is no
+ * keyboard input, and a question on /dev/tty fails too.
+ */
+export const runChild = Effect.fnUntraced(
+  function* (command: string, args: string[], options: ChildProcess.CommandOptions) {
+    const child = yield* ChildProcess.make(command, args, { stdin: 'ignore', forceKillAfter: STOP_TIMEOUT, ...options });
+    const didSucceed = yield* succeeds(child);
+    if (didSucceed) yield* Effect.asVoid(child.unref); // what it leaves running stays, such as the daemon of a build tool
+    return didSucceed;
+  },
+  Effect.scoped,
+  Effect.orElseSucceed(() => false),
+);
+
+/** Open a file or a page in the browser. Every failure is ignored. */
+export const openInBrowser = Effect.fnUntraced(
+  function* (target: string) {
+    const [command, args] =
+      process.platform === 'darwin'
+        ? ['open', [target]]
+        : process.platform === 'win32'
+          ? ['cmd', ['/c', 'start', '', target]]
+          : ['xdg-open', [target]];
+    const child = yield* ChildProcess.make(command, args, { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' });
+    yield* Effect.asVoid(child.unref);
+  },
+  Effect.scoped,
+  Effect.orElseSucceed(() => {}),
+);
