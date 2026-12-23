@@ -121,7 +121,8 @@ const downloadTo = Effect.fnUntraced(function* (file: string, url: string) {
 const download = Effect.fnUntraced(function* (sdk: number, log: (message: string) => void) {
   const fs = yield* FileSystem;
   const url = yield* expoGoUrl(sdk, 'ios');
-  const name = path.basename(new URL(url).pathname).replace(/\.gz$/, ''); // Expo-Go-58.0.9.tar
+  const { pathname } = yield* attempt(() => new URL(url));
+  const name = path.basename(pathname).replace(/\.gz$/, ''); // Expo-Go-58.0.9.tar
   const app = path.join(ownCache(), `${name}.app`);
   log(`Downloading Expo Go for SDK ${sdk} (once): ${url}`);
   const tmp = yield* fs.makeTempDirectoryScoped({ prefix: 'storydiff-expo-go-' });
