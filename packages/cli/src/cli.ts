@@ -149,8 +149,6 @@ const fail = (message: string): Failure => new Failure({ message });
 /** Say before what went wrong what could not be done. */
 const because = (what: string) =>
   Effect.mapError((cause: { message: string }) => new Failure({ message: `${what}: ${wordsOf(cause)}`, cause }));
-const attemptPromise = <A>(use: () => Promise<A>): Effect.Effect<A, Failure> =>
-  Effect.tryPromise({ try: use, catch: (cause) => new Failure({ message: messageOf(cause), cause }) });
 
 const badOption = (message: string): Failure => fail(`storydiff: ${message} See storydiff --help.`);
 const readOption = <A>(read: () => A): Effect.Effect<A, Failure> => Effect.mapError(attempt(read), (e) => badOption(e.message));
@@ -326,12 +324,11 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
   const repoRoot = yield* git(['rev-parse', '--show-toplevel']);
   if (repoRoot === null) return yield* fail('Run storydiff inside a git repository.');
   if (args['clear-approvals']) {
-    yield* attempt(() => {
-      const file = approvalsPath(repoRoot);
-      const didExist = fs.existsSync(file);
-      fs.rmSync(file, { force: true });
-      console.log(didExist ? `Cleared the approvals (${file})` : `No saved approvals (${file})`);
-    }).pipe(because('Cannot clear the approvals'));
+    const cannotClear = because('Cannot clear the approvals');
+    const file = yield* approvalsPath(repoRoot).pipe(cannotClear);
+    const didExist = fs.existsSync(file);
+    yield* attempt(() => fs.rmSync(file, { force: true })).pipe(cannotClear);
+    console.log(didExist ? `Cleared the approvals (${file})` : `No saved approvals (${file})`);
     return;
   }
   /** One for the repository, whichever of its worktrees this is and whatever --out says. */
@@ -373,15 +370,12 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
   const shortBase = baseSha.slice(0, 7);
 
   // Now, not after the builds and the screenshots, which take minutes.
-  if (args.review && typeof args.port === 'string') yield* attemptPromise(() => checkPort(Number(args.port)));
+  if (args.review && typeof args.port === 'string') yield* checkPort(Number(args.port));
 
   /** Where the approvals are kept, for --review. */
-  let approvalsFile = '';
+  const approvalsFile = args.review ? yield* approvalsPath(repoRoot).pipe(because('Cannot keep approvals')) : '';
   /** The saved approvals, for --review. A file that cannot be read stops the review. */
-  const savedApprovals = attempt(() => {
-    approvalsFile ||= approvalsPath(repoRoot);
-    return readApprovals(approvalsFile);
-  }).pipe(because('Cannot keep approvals'));
+  const savedApprovals = readApprovals(approvalsFile).pipe(because('Cannot keep approvals'));
   if (args.review) yield* savedApprovals; // now too, not only after the builds
 
   /** Why there is nothing at the base to build (this folder, or its Storybook, is new since then), or null. */
@@ -738,24 +732,24 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
   const reportHtml = path.join(outDir, 'storydiff-report.html');
   const branch = (yield* git(['rev-parse', '--abbrev-ref', 'HEAD'])) ?? 'HEAD';
   const reviewToken = crypto.randomBytes(24).toString('hex');
-  /** Null when it cannot be served. */
+  /** The URL of a served build. Null when it cannot be served. */
   const startStatic = Effect.fnUntraced(function* (dir: string) {
     // Loaded here: Hono, which serves the files, would slow down the start of every other run.
-    const server = yield* attemptPromise(() => import('./review/static.ts')).pipe(because('Cannot load the server of the live stories'));
-    return yield* Effect.acquireRelease(
-      attemptPromise(() => server.startStatic(dir)),
-      (served) => Effect.sync(() => served.close()),
-    ).pipe(Effect.orElseSucceed(() => null));
+    const server = yield* Effect.tryPromise({
+      try: () => import('./review/static.ts'),
+      catch: (cause) => fail(`Cannot load the server of the live stories: ${messageOf(cause)}`),
+    });
+    return yield* server.startStatic(dir).pipe(
+      Effect.map((port) => `http://127.0.0.1:${port}`),
+      Effect.orElseSucceed(() => null),
+    );
   });
   // With --review the built Storybooks are served, each at the root of a port of its own (as capture serves
   // them, so that absolute URLs such as /fonts/x.woff2 work), and stories can be used live in the report.
   const baseBuild = path.join(baseDir, 'storybook');
   const liveHead = args.review && platform === 'web' ? yield* startStatic(headBuild) : null;
   const liveBase = liveHead && fs.existsSync(baseBuild) ? yield* startStatic(baseBuild) : null;
-  const live = liveHead && {
-    head: `http://127.0.0.1:${liveHead.port}`,
-    base: liveBase && `http://127.0.0.1:${liveBase.port}`,
-  };
+  const live = liveHead && { head: liveHead, base: liveBase };
   const isReportWritten = yield* script(
     'html-report',
     ['--report', path.join(madeDir, 'report.json'), '--out', path.join(madeDir, 'storydiff-report.html')],
@@ -901,7 +895,6 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
   };
   const passed = errors.length ? 'errors' : 'approved';
   if (!items.length) return finish(printEnd(errors.length ? 'No story changed' : 'Nothing to review', NOTHING), outcome(passed, NOTHING));
-  yield* savedApprovals; // so that `approvalsFile` is known
   console.log(`Approvals are saved in ${approvalsFile}`);
   const savedNow = Effect.map(savedApprovals, (saved): ReviewResult => {
     const approved = items.filter((i) => i.look in saved);
@@ -918,7 +911,7 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
   });
   const before = yield* savedNow;
   if (before.undecided.length === 0) {
-    yield* attempt(() => resetRejections(approvalsFile));
+    yield* resetRejections(approvalsFile);
     const code = printEnd(`All ${storiesText} were already approved`, errors.length ? before : NOTHING);
     return finish(code, outcome(passed, before));
   }
@@ -929,11 +922,8 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
   let wasReviewOpened = false;
   /** Serve the report until the review ends; undefined when --timeout does that. */
   const serveReview = Effect.fnUntraced(function* () {
-    review = yield* Effect.acquireRelease(
-      attemptPromise(() =>
-        startReview({ html: reviewPage, items, token: reviewToken, file: approvalsFile, port: Number(args.port ?? 0) }),
-      ).pipe(because('Cannot start the review server')),
-      (server) => Effect.promise(() => server.close()),
+    review = yield* startReview({ html: reviewPage, items, token: reviewToken, file: approvalsFile, port: Number(args.port ?? 0) }).pipe(
+      because('Cannot start the review server'),
     );
     const { url, ended } = review;
     console.log(`\nReview ${storiesText} (${before.stories.approved.length} approved already): ${url}`);
@@ -943,8 +933,7 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
       wasReviewOpened = true; // the browser took the focus: take it back at the end
     }
     const minutes = Number(args.timeout ?? 0);
-    const how = Effect.promise(() => ended);
-    return minutes > 0 ? Option.getOrUndefined(yield* Effect.timeoutOption(how, `${minutes} minutes`)) : yield* how;
+    return minutes > 0 ? Option.getOrUndefined(yield* Effect.timeoutOption(ended, `${minutes} minutes`)) : yield* ended;
   });
   /** Print how the review ended (approved, submitted, by --timeout or by a signal), once: nothing ends it a second time. */
   const endReview = Effect.fnUntraced(function* (how: Effect.Success<ReturnType<typeof serveReview>> | 'stopped') {
@@ -976,7 +965,7 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
         Effect.flatMap(served, (exit) => (Exit.hasInterrupts(exit) ? endReview('stopped') : Effect.flatMap(exit, endReview))),
       );
       finish(end.code, end.outcome);
-      if (wasReviewOpened) focusTerminal({ json: Boolean(args.json), disabled: Boolean(args['no-focus']) });
+      if (wasReviewOpened) yield* focusTerminal({ json: Boolean(args.json), disabled: Boolean(args['no-focus']) });
     }),
   );
 });

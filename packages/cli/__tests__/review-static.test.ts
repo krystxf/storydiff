@@ -7,16 +7,17 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { after, before, describe, it } from 'node:test';
+import { before, describe, it } from 'node:test';
 
-import { startStatic, type StaticServer } from '../src/review/static.ts';
-import { listeningOn, tempDir } from './helpers.ts';
+import { startStatic } from '../src/review/static.ts';
+import { listeningOn, tempDir, untilDone } from './helpers.ts';
 
 const tmp = tempDir('storydiff-review-static-');
+const start = untilDone();
 
 describe('a built Storybook served live', () => {
   const build = path.join(tmp, 'build');
-  let server: StaticServer;
+  let port: number;
   let addresses: string[];
 
   before(async () => {
@@ -37,16 +38,15 @@ describe('a built Storybook served live', () => {
     fs.symlinkSync(path.join(tmp, 'outside'), path.join(build, 'linked'));
     fs.symlinkSync(path.join(build, 'assets', 'app.js'), path.join(build, 'inside.js')); // a link within the build is fine
     fs.symlinkSync(path.join(tmp, 'missing'), path.join(build, 'dangling.txt'));
-    addresses = await listeningOn(async () => (server = await startStatic(build)));
+    addresses = await listeningOn(async () => (port = await start(startStatic(build))));
   });
-  after(() => server.close());
 
   type Answer = { status: number; headers: http.IncomingHttpHeaders; body: string };
   /** The path is sent as it is written: fetch() would resolve its `..` first, and set the Host itself. */
   const get = (route: string, headers: Record<string, string> = {}, method = 'GET'): Promise<Answer> =>
     new Promise((resolve, reject) => {
       http
-        .request({ host: '127.0.0.1', port: server.port, path: route, headers, method }, (res) => {
+        .request({ host: '127.0.0.1', port, path: route, headers, method }, (res) => {
           let body = '';
           res.setEncoding('utf8');
           res.on('data', (chunk: string) => (body += chunk));
@@ -91,8 +91,8 @@ describe('a built Storybook served live', () => {
   });
 
   it('answers only requests addressed to this computer', async () => {
-    assert.equal((await get('/index.html', { host: `localhost:${server.port}` })).status, 200);
-    for (const host of ['evil.example', `evil.example:${server.port}`, '127.0.0.1', '127.0.0.1:1'])
+    assert.equal((await get('/index.html', { host: `localhost:${port}` })).status, 200);
+    for (const host of ['evil.example', `evil.example:${port}`, '127.0.0.1', '127.0.0.1:1'])
       assert.equal((await get('/index.html', { host })).status, 403, host);
   });
 
