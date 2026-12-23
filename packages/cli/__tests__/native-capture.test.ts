@@ -15,6 +15,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { PNG } from 'pngjs';
 
+import type { Report } from '../src/lib.ts';
 import { chooseDevice } from '../src/native/device.ts';
 import { ensureExpoGoOnAndroid } from '../src/native/expo-go.ts';
 import { captureNative, nativeCaptureFailure } from '../src/native/run.ts';
@@ -82,7 +83,7 @@ function runNode(r: { args: string[]; cwd: string; env: NodeJS.ProcessEnv; onSpa
 
 type Pass = Result & {
   out: string;
-  manifest: { id: string; theme: string; file: string | null }[] | null;
+  manifest: { id: string; theme: string; file: string | null; storyFile?: string }[] | null;
   launches: number;
   screenshots: number;
   /** The --mask options the screenshots were taken with. */
@@ -94,13 +95,20 @@ type Pass = Result & {
   shot(file: string): Buffer;
 };
 
-type Scenario = Omit<FakeScenario, 'stories'> & { stories?: Story[]; alike?: string[][]; sameInDark?: boolean };
+type Scenario = Omit<FakeScenario, 'stories'> & {
+  stories?: Story[];
+  alike?: string[][];
+  sameInDark?: boolean;
+  files?: string[];
+  isSubmodule?: boolean;
+};
 
 let passes = 0;
 /**
  * A fake app with `stories` on a fake simulator, in a folder of its own, and the environment the
  * capture script needs to use them. `alike` lists groups of story ids that render the same screen;
- * `sameInDark` gives the dark appearance the light one's screens.
+ * `sameInDark` gives the dark appearance the light one's screens. `files` (of the app) are committed to a repository,
+ * which has the app as a submodule with `isSubmodule`.
  */
 async function fakeDevice(scenario: Scenario) {
   const dir = path.join(tmp, `pass-${++passes}`);
@@ -111,6 +119,24 @@ async function fakeDevice(scenario: Scenario) {
   fs.mkdirSync(path.join(state, 'frames'), { recursive: true });
   fs.mkdirSync(path.join(app, '.rnstorybook'), { recursive: true });
   fs.writeFileSync(path.join(state, 'scenario.json'), JSON.stringify({ ...scenario, stories }));
+  for (const name of scenario.files ?? []) {
+    fs.mkdirSync(path.dirname(path.join(app, name)), { recursive: true });
+    fs.writeFileSync(path.join(app, name), '');
+  }
+  if (scenario.files) {
+    // Git adds a folder that is a repository of its own as a submodule.
+    for (const [repo, added] of scenario.isSubmodule
+      ? [
+          [app, '.'],
+          [dir, 'app'],
+        ]
+      : [[dir, 'app']]) {
+      const git = gitIn(repo);
+      git('init', '-q');
+      git('add', added);
+      git('commit', '-q', '-m', 'app');
+    }
+  }
   const frames = path.join(state, 'frames');
   fs.writeFileSync(path.join(frames, 'home.png'), png([0, 0, 0]));
   fs.writeFileSync(path.join(frames, 'crash.png'), png([30, 60, 200]));
@@ -206,6 +232,39 @@ describe('capturing React Native stories', { concurrency: true }, () => {
     assert.equal(r.screenshots, 2 * (STORIES.length + 1) * 2, 'one to see the story, one to see it settled');
     assert.deepEqual(r.masks, ['--mask=black'], 'the Dynamic Island in none of them');
     assert.doesNotMatch(log(r), /look the same|did not reach the app/);
+  });
+
+  it('records the file of each story, from the root of the repository', async () => {
+    const [known, foreign] = [story('Avatar', 'Small'), story('Avatar', 'Large')];
+    const r = await capturePass({
+      stories: [
+        { ...known, importPath: './components/Avatar.stories.tsx' },
+        { ...foreign, importPath: '../../../etc/passwd' },
+      ],
+      files: ['components/Avatar.stories.tsx'],
+      crash: 'never',
+    });
+    assert.equal(r.status, 0, log(r));
+    assert.deepEqual(
+      r.manifest!.map((m) => m.storyFile),
+      ['app/components/Avatar.stories.tsx', undefined],
+    );
+    assert.match(r.stderr, /no file is recorded for the stories of "\.\.\/\.\.\/\.\.\/etc\/passwd"/);
+  });
+
+  it('knows no file for an app in a submodule: a path from there would be another file here', async () => {
+    const importPath = './components/Avatar.stories.tsx';
+    const r = await capturePass({
+      stories: [{ ...story('Avatar', 'Small'), importPath }],
+      files: ['components/Avatar.stories.tsx'],
+      isSubmodule: true,
+      crash: 'never',
+    });
+    assert.equal(r.status, 0, log(r));
+    assert.deepEqual(
+      r.manifest!.map((m) => m.storyFile),
+      [undefined],
+    );
   });
 
   it('captures stories whose ids differ only in non-ASCII letters into files of their own', async () => {
@@ -479,6 +538,14 @@ setInterval(() => {}, 1000);`,
     });
   }
 
+  it("keeps Metro's log of a review whose capture failed: the error names it", async () => {
+    const r = await storydiff(await project(), ['--review', '--start-command', 'echo no such bundle; exit 3']);
+    assert.equal(r.status, 1, log(r));
+    const file = /Metro's output is in (.*metro\.log)/.exec(r.stderr)?.[1];
+    assert.ok(file, log(r));
+    assert.match(fs.readFileSync(file, 'utf8'), /no such bundle/);
+  });
+
   it('exits 143 on SIGTERM during a capture too', async () => {
     const dev = await project();
     const r = await storydiff(dev, [], {}, (child) => {
@@ -511,17 +578,17 @@ setInterval(() => {}, 1000);`,
     assert.doesNotMatch(r.stdout, REUSED);
 
     /** Another run with that cache at hand, on a device of its own. */
-    const again = async (args: string[], env: NodeJS.ProcessEnv = {}, sdk = 58, isFilled = false): Promise<Result> => {
+    const again = async (args: string[], env: NodeJS.ProcessEnv = {}, sdk = 58, change?: (app: string) => void): Promise<Result> => {
       const dev = await project();
       fs.rmSync(dev.app, { recursive: true });
       fs.cpSync(first.app, dev.app, { recursive: true });
       installExpo(dev, sdk);
-      if (isFilled) gitIn(dev.app)('-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'update', '--init');
+      change?.(dev.app);
       const next = await storydiff(dev, args, env);
       assert.equal(next.status, 0, log(next));
       return next;
     };
-    const runs: [string, string[], NodeJS.ProcessEnv?, number?, boolean?][] = [
+    const runs: [string, string[], NodeJS.ProcessEnv?, number?, ((app: string) => void)?][] = [
       ['--no-a11y', ['--no-a11y']],
       ['--config-path', ['--config-path', 'other-storybook']],
       ['--start-command', ['--start-command', `${first.env.STORYDIFF_START_COMMAND} --clear`]],
@@ -529,11 +596,56 @@ setInterval(() => {}, 1000);`,
       ['--base-install', ['--base-install', 'true']],
       ['STORYDIFF_SCREENSHOT_MASK', [], { STORYDIFF_SCREENSHOT_MASK: 'alpha' }],
       ['the Expo SDK', [], {}, 59],
-      ['a submodule that is no longer empty', [], {}, 58, true],
+      [
+        'a submodule that is no longer empty',
+        [],
+        {},
+        58,
+        (app) => void gitIn(app)('-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'update', '--init'),
+      ],
+      ['another dependency', [], {}, 58, (app) => fs.writeFileSync(path.join(app, 'node_modules', '.package-lock.json'), '{}')],
     ];
     const [same, ...others] = await Promise.all([again([]), ...runs.map(([, ...run]) => again(...run))]);
     assert.match(same.stdout, REUSED);
     others.forEach((other, i) => assert.doesNotMatch(other.stdout, REUSED, runs[i][0]));
+  });
+
+  it('keeps a screenshot of each unchanged story, unless --no-unchanged-screenshots', async () => {
+    for (const [args, images] of [
+      [[], stories.map((s) => ({ after: `${s.id}__light.after.webp` }))],
+      [['--no-unchanged-screenshots'], stories.map(() => undefined)],
+    ] as const) {
+      const dev = await project();
+      const r = await storydiff(dev, [...args]);
+      assert.equal(r.status, 0, log(r));
+      const report = JSON.parse(fs.readFileSync(path.join(dev.app, '.storydiff', 'out', 'report.json'), 'utf8')) as Report;
+      assert.equal(report.totals.unchanged, stories.length);
+      assert.deepEqual(
+        report.items.map((i) => i.images),
+        images,
+      );
+    }
+  });
+
+  it('keeps the results when the HTML report cannot be written, and names the flag that makes it smaller', async () => {
+    for (const [args, isHinted] of [
+      [[], true],
+      [['--no-unchanged-screenshots'], false],
+    ] as const) {
+      const dev = await project();
+      // What a report too large for one string does: html-report.ts throws.
+      const broken = path.join(dev.dir, 'broken.mjs');
+      fs.writeFileSync(broken, "if (process.argv[1].endsWith('html-report.ts')) throw new RangeError('Invalid string length');");
+      const r = await storydiff(dev, ['--json', ...args], { NODE_OPTIONS: `--import ${broken}` });
+      assert.equal(r.status, 1, log(r));
+      assert.match(r.stderr, /Writing the HTML report failed/);
+      assert.equal(r.stderr.includes('pass --no-unchanged-screenshots'), isHinted, r.stderr);
+      const json = JSON.parse(r.stdout) as { report?: string; reportJson: string; totals: Report['totals']; warnings: string[] };
+      assert.equal(json.report, undefined);
+      assert.equal(json.totals.unchanged, stories.length);
+      assert.ok(fs.existsSync(json.reportJson));
+      assert.match(json.warnings.join(), /Writing the HTML report failed/);
+    }
   });
 
   it('says that the stories it could not capture are not compared, and lists them', async () => {

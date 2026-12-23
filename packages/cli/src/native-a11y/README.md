@@ -210,7 +210,7 @@ A rule keeps its first 20 nodes, as capture does for axe's. When it has more, th
 make the 21st look new. The report still shows `nodes`.
 
 The report outlines web nodes by selector in the DOM snapshot. Native stories have none, so it
-draws each `rect` as a box over the screenshot (`packages/viewer/src/features/a11y`).
+draws each `rect` as a box over the screenshot (`packages/cli/viewer/src/features/a11y`).
 
 Rule ids are storydiff's own (`native-*`), not axe's. Each `helpUrl` links the WCAG 2.2
 Understanding page, or the Apple HIG for the platform minimum. Impacts follow axe's scale:
@@ -402,7 +402,7 @@ measured here). Like XCUITest, it is only worth adding later to confirm names.
   (request ids, answers out of order, errors, timeouts, late answers).
 - `packages/cli/__tests__/native-a11y-report.test.ts`: native results through the CLI's diff and HTML
   report, and in Chromium the panel and the boxes, at any zoom and in every compare mode.
-- `packages/viewer/__tests__/boxes.test.ts`: the boxes' geometry.
+- `packages/cli/viewer/__tests__/boxes.test.ts`: the boxes' geometry.
 - `packages/native-core/__tests__/{diff,comment}.test.ts`: the action's diff and PR comment.
 - `packages/cli/__tests__/native/simulator.test.ts` (opt-in, `pnpm --filter storydiff-cli run test:native` with
   `STORYDIFF_RN_APP`): end to end on a simulator, checking the results when the app has the probe.

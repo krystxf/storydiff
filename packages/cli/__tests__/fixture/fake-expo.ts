@@ -28,7 +28,7 @@ import net from 'node:net';
 import path from 'node:path';
 
 export type FakeScenario = {
-  stories: { id: string; title: string; name: string }[];
+  stories: { id: string; title: string; name: string; importPath?: string }[];
   /**
    * When the screen shows frames/crash.png instead of the story: never, while the app is open for
    * the first time, every time, or in the first launch once story `crashAt` was selected.

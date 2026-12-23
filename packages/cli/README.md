@@ -18,7 +18,9 @@ npx storydiff-cli --review --json   # the same, with one JSON result on stdout (
 ```
 
 It needs Node 22.12 or newer. Installed (`npm i -D storydiff-cli`), the command is `storydiff`. The
-first run downloads Chromium. Add `.storydiff/` to your `.gitignore`. `storydiff --help` lists every option.
+first run downloads Chromium. The `.storydiff` folders it makes ignore themselves, so your `.gitignore`
+stays as it is, and all git worktrees of a repository share one cache of base screenshots.
+`storydiff --help` lists every option.
 
 ## React Native
 
@@ -40,7 +42,8 @@ npx storydiff-cli --platform react-native   # in a project that has a web Storyb
 - **Device:** when the iPhone 18 Pro Max is not installed, the newest Pro Max (else the newest
   iPhone) is used and a warning names it. A device you ask for with `--device` must exist.
   Without macOS it is the Android emulator that runs, else the first virtual device.
-- **Only screenshots:** the report has no rendered or live stories for React Native.
+- **Only screenshots:** the report has no rendered or live stories for React Native. An
+  unchanged story keeps one screenshot; `--no-unchanged-screenshots` leaves it out.
 - **Accessibility checks:** text contrast, accessible names and touch target size, once the app
   includes storydiff's probe: `storydiffA11y` from `storydiff-cli/react-native` in the decorators
   of `.rnstorybook/preview.tsx`
@@ -68,7 +71,8 @@ runs (`action.yml` at the repository root runs `src/*.ts` directly with Node).
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/`        | The CLI (`cli.ts`) and the scripts it shares with the action (capture, diff, the HTML report, the PR comment and status).                                                                                             |
 | `src/native/` | The React Native flow: platform detection, the simulator, the emulator, Expo Go. The capture itself is the React Native action's `actions/react-native/scripts/capture.ts`, used in place from a checkout.            |
-| `viewer-dist` | The report viewer, built from `packages/viewer` (generated: `pnpm --filter @storydiff/viewer run build`). The HTML report inlines it.                                                                                 |
+| `viewer/`     | The report viewer, a React app ([README](viewer/README.md)). Not in the npm package, which ships it built.                                                                                                            |
+| `viewer-dist` | The built viewer (generated: `pnpm run build:viewer`). The HTML report inlines it.                                                                                                                                    |
 | `__tests__/`  | End-to-end tests on a fixture Storybook; `__tests__/react` is a real React Storybook. `__tests__/native` runs the React Native flow on an iOS simulator (opt-in: `STORYDIFF_RN_APP=<expo app> pnpm run test:native`). |
 
 `pnpm run build` compiles `src/` to `dist/` and copies the built viewer to `dist/viewer/`, so the

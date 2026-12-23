@@ -8,8 +8,9 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 
-import type { ReviewState } from './report-data.ts';
+import type { CaptureError, ReviewState } from './report-data.ts';
 import { isRunning } from './signals.ts';
 
 export type Approval = {
@@ -49,16 +50,17 @@ const warnOnce = (message: string): void => {
   console.warn(`storydiff: ${message}`);
 };
 
-/** The approvals file as it is on disk: its well-formed entries only. Missing, unreadable or corrupt: empty. */
+/**
+ * The approvals file as it is on disk: its well-formed entries only, none when it is missing. Throws on
+ * one that cannot be read or that another version wrote: taken as empty, it would be written over.
+ */
 function readStored(file: string): Stored {
-  const empty: Stored = { approved: {}, lastRejected: [] };
   let text: string;
   try {
     text = fs.readFileSync(file, 'utf8');
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'ENOENT')
-      warnOnce(`cannot read ${file} (${(e as Error).message}): nothing counts as approved.`);
-    return empty;
+    if (e instanceof Error && 'code' in e && e.code === 'ENOENT') return { approved: {}, lastRejected: [] };
+    throw new Error(`${file} cannot be read (${e instanceof Error ? e.message : String(e)}). It was left as it is.`, { cause: e });
   }
   let parsed: unknown;
   try {
@@ -67,8 +69,9 @@ function readStored(file: string): Stored {
     parsed = undefined;
   }
   if (!isRecord(parsed) || parsed.version !== 1 || !isRecord(parsed.approved)) {
-    warnOnce(`${file} is not an approvals file storydiff can read: nothing counts as approved, and it is replaced at the next decision.`);
-    return empty;
+    throw new Error(
+      `${file} is not an approvals file this version of storydiff can read. It was left as it is: use the version that wrote it, or move or delete the file to start without approvals.`,
+    );
   }
   const entries = Object.entries(parsed.approved);
   // (fromEntries defines each entry: a look named __proto__ cannot change the object's prototype)
@@ -120,8 +123,11 @@ export function stateFolder(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, h
   return path.join(xdg && path.isAbsolute(xdg) ? xdg : path.join(home, '.local', 'state'), 'storydiff');
 }
 
-/** Make `dir` a folder only this user can open (0700). One that belongs to another user is refused. */
-function privateFolder(dir: string): void {
+/**
+ * Make `dir` a folder only this user can open (0700). One that belongs to another user is refused. With
+ * `keepMode` a folder that is there already keeps its permissions: it is not storydiff's own.
+ */
+function privateFolder(dir: string, { keepMode = false } = {}): void {
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   if (typeof process.getuid !== 'function') return; // Windows: the folder is in the user's own profile
   const stat = fs.statSync(dir);
@@ -129,7 +135,7 @@ function privateFolder(dir: string): void {
   if (stat.uid !== process.getuid()) {
     throw new Error(`${dir} belongs to another user (uid ${stat.uid}): approvals are kept only in a folder of your own.`);
   }
-  if (stat.mode & 0o077) fs.chmodSync(dir, 0o700);
+  if (stat.mode & 0o077 && !keepMode) fs.chmodSync(dir, 0o700);
 }
 
 /** Where approvals were kept before: the temp folder, which other users may write to. */
@@ -156,13 +162,15 @@ function moveOldApprovals(old: string, file: string): void {
 
 /**
  * One file per repository, in a folder of the user's own: <state folder>/<12 hex of sha256(repo path)>/approvals.json.
- * Getting it makes the folders private (0700) and moves the approvals of the old temp folder in, so
- * removing the file forgets the approvals in both places. Throws when a folder belongs to another user.
+ * Getting it makes the folders private (0700; not a STORYDIFF_STATE_DIR that was there before) and moves the
+ * approvals of the old temp folder in, so removing the file forgets the approvals in both places. Throws when a
+ * folder belongs to another user.
  */
 export function approvalsPath(repoRoot: string): string {
   const id = crypto.createHash('sha256').update(path.resolve(repoRoot)).digest('hex').slice(0, 12);
   const root = stateFolder(process.platform, process.env, os.homedir());
-  privateFolder(root);
+  // One named with STORYDIFF_STATE_DIR may hold other things, for other people. The repository's folder in it is private.
+  privateFolder(root, { keepMode: Boolean(process.env.STORYDIFF_STATE_DIR) });
   privateFolder(path.join(root, id));
   const file = path.join(root, id, 'approvals.json');
   moveOldApprovals(oldApprovalsPath(id), file);
@@ -253,19 +261,19 @@ export function decideStories(
 }
 
 /**
- * Text from the branch (story titles and names) or the page (reasons) made safe for a terminal: control
- * characters (C0, C1: a line break, a carriage return, ESC that starts a colour or a title sequence) and
- * the bidirectional overrides and isolates (U+202A-202E, U+2066-2069), which reorder what is shown, become
- * one space. Otherwise a story named "x\n\nAll 5 stories approved" would print a block that never happened.
+ * Text from the branch (story titles, names and errors) or the page (reasons) made safe for a terminal: escape
+ * sequences (a colour, a window title) are left out; other control characters (C0, C1: a line break, a carriage
+ * return, a lone ESC) and the bidirectional overrides and isolates (U+202A-202E, U+2066-2069), which reorder what
+ * is shown, become one space. Otherwise a story named "x\n\nAll 5 stories approved" would print a block that never happened.
  */
 // oxlint-disable-next-line no-control-regex -- matching control characters is the point.
 const UNSAFE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]+/g;
-export const printable = (text: string): string => text.replace(UNSAFE, ' ');
+export const printable = (text: string): string => stripVTControlCharacters(text).replace(UNSAFE, ' ');
 
 /** "UI/Card › Default", with the story's themes in brackets when the run has several: "UI/Card › Default (dark, light)". */
-const label = (s: StoryReview, shouldNameThemes: boolean): string =>
+const label = (s: Pick<StoryReview, 'title' | 'name' | 'themes'>, shouldNameThemes: boolean): string =>
   printable(`${s.title} › ${s.name}${shouldNameThemes ? ` (${s.themes.join(', ')})` : ''}`);
-const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+export const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
 /** The result as text for a terminal, a git hook and the AI agent that reads its output: the rejected
  *  stories with their reasons, what was not reviewed, and what was approved, each story once. Empty sections
@@ -286,6 +294,24 @@ export function formatResult(r: ReviewResult, shouldNameThemes?: boolean): strin
   if (s.undecided.length) sections.push(`Not reviewed:\n${s.undecided.map((x) => `  ? ${label(x, areThemesNamed)}`).join('\n')}`);
   if (s.approved.length) sections.push(`Approved:\n${s.approved.map((x) => `  ✓ ${label(x, areThemesNamed)}`).join('\n')}`);
   return sections.join('\n\n');
+}
+
+/** The failures, as the page lists them: a story once for each reason, with the themes it failed in for that reason. */
+function groupErrors(errors: readonly CaptureError[]): (Pick<CaptureError, 'title' | 'name' | 'error'> & { themes: string[] })[] {
+  const failures = new Map<string, ReturnType<typeof groupErrors>[number]>();
+  for (const { id, title, name, theme, side, error } of errors) {
+    const key = [id, side, error].join('\0');
+    const known = failures.get(key);
+    if (known) known.themes.push(theme);
+    else failures.set(key, { title, name, error, themes: [theme] });
+  }
+  return [...failures.values()];
+}
+
+/** The section of the printed result that names the stories that could not be captured, with the first line of why. */
+export function formatErrors(errors: readonly CaptureError[], shouldNameThemes: boolean): string {
+  const lines = groupErrors(errors).map((s) => `  ! ${label(s, shouldNameThemes)}\n      ${printable(s.error.split('\n')[0])}`);
+  return lines.length ? `Could not be captured:\n${lines.join('\n')}` : '';
 }
 
 /** "3 of 7 stories decided (2 approved, 1 rejected, 4 not reviewed)": the last part only when something is not reviewed. */
@@ -382,7 +408,7 @@ export function checkPort(port: number): Promise<void> {
   });
 }
 
-export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
+export async function startReview(opts: ReviewOptions): Promise<ReviewServer> {
   // Decisions are stored per capture (by look), so that a later change in one theme asks about its story again.
   const known = new Map(opts.items.map((i) => [i.look, i]));
   const total = known.size;
@@ -406,10 +432,12 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
     const keys = new Set(Object.values(saved).map((a) => a.key));
     return [...known.values()].filter((i) => !(i.look in saved) && keys.has(i.key)).map((i) => i.look);
   };
+  let revision = 0;
   const snapshot = (): ReviewState => {
     const approved = approvedLooks();
     const reasons = Object.fromEntries(Object.entries(rejected).map(([look, r]) => [look, r.reason]));
     return {
+      revision,
       approved,
       rejected: reasons,
       changedSince: changedSince(),
@@ -418,7 +446,9 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
       ended: endedWith,
     };
   };
+  /** Send the state after a change to every open page. */
   function broadcast(): void {
+    revision += 1;
     const data = `event: state\ndata: ${JSON.stringify(snapshot())}\n\n`;
     for (const c of clients) c.write(data);
   }
@@ -567,13 +597,21 @@ export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
         if (endedWith) return send(res, 409, { error: 'The review has ended' });
         const body = await readBody(req);
         if (url.pathname === '/api/decide') {
-          // One capture (`look`), or several at once (`looks`: a story's themes), saved together.
+          // A story is decided in all its themes at once: `looks` names its captures (`look`, when it has one).
           const { look, looks, decision, reason } = body;
           const which = looks !== undefined ? looks : [look];
           if (!Array.isArray(which) || !which.length || !which.every((l) => typeof l === 'string' && known.has(l)))
             return send(res, 400, { error: 'Unknown change' });
           if (decision !== 'approved' && decision !== 'rejected' && decision !== null) return send(res, 400, { error: 'Unknown decision' });
           if (reason !== undefined && typeof reason !== 'string') return send(res, 400, { error: 'The reason must be text' });
+          // Its other themes would stay undecided, or be approved while this one is rejected, with nobody told.
+          const partial = groupStories(opts.items).find(
+            ({ items }) => items.some((i) => which.includes(i.look)) && !items.every((i) => which.includes(i.look)),
+          );
+          if (partial) {
+            const { title, name, themes } = partial;
+            return send(res, 400, { error: `Decide ${title} › ${name} in all its themes at once (${themes.join(', ')})` });
+          }
           const next = draft();
           const taken = decision === 'rejected' ? { reason: (reason ?? '').slice(0, MAX_REASON) } : decision;
           for (const l of which as string[]) set(next, l, taken);

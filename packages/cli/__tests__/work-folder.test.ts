@@ -5,8 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
 
-import { checkFolder, makeRunFolder, removeFolder, replaceFolder, resetFolder } from '../src/work-folder.ts';
-import { HEAD, fixtureRepo, gitIn, root, script, tempDir } from './helpers.ts';
+import { checkFolder, makeRunFolder, makeWorkFolder, removeFolder, replaceFolder, resetFolder } from '../src/work-folder.ts';
+import { HEAD, fixtureRepo, gitIn, ok, root, script, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-work-folder-');
 /** A folder with these files in it (each with its own name as the content). */
@@ -95,6 +95,14 @@ describe('the folder of one run', () => {
     assert.deepEqual(fs.readdirSync(run).toSorted(), ['.storydiff-folder', 'out']);
   });
 
+  it('leaves a folder of the user beside it alone, whatever its name', () => {
+    const work = path.join(tmp, 'work of a simulator');
+    const mine = folder('work of a simulator/base.old-1', ['photo.jpg']);
+    resetFolder(path.join(work, 'base'));
+    replaceFolder(path.join(work, 'base'), path.join(work, 'run', 'base'));
+    assert.deepEqual(fs.readdirSync(mine), ['photo.jpg']);
+  });
+
   it('takes that place also on another volume', (t) => {
     const volume = path.join(tmp, 'volume');
     const run = makeRunFolder(path.join(tmp, 'near'));
@@ -140,6 +148,14 @@ describe('the folder of one run', () => {
     assert.deepEqual(fs.readdirSync(to), ['.storydiff-folder']);
   });
 
+  it('is not made where a link at .storydiff leads', () => {
+    const target = folder('target of .storydiff', ['notes.md']);
+    const project = folder('linked project', []);
+    fs.symlinkSync(target, path.join(project, '.storydiff'));
+    assert.throws(() => makeRunFolder(path.join(project, '.storydiff')), /linked project\/\.storydiff is a symbolic link/);
+    assert.deepEqual(fs.readdirSync(target), ['notes.md']);
+  });
+
   it('is removed by the next run when its own was killed', () => {
     const work = path.join(tmp, 'killed');
     const [killed, running, notOurs] = ['run-999999999-00000000', `run-${process.pid}-00000000`, 'run-999999998-00000000'].map((name) =>
@@ -153,10 +169,63 @@ describe('the folder of one run', () => {
   });
 });
 
+describe('the .gitignore of a work folder', () => {
+  const ignoreIn = (dir: string): string => path.join(dir, '.gitignore');
+
+  it('is written into a folder that storydiff makes, and into any .storydiff', () => {
+    for (const dir of [path.join(tmp, 'made', 'report'), folder('older/.storydiff', ['kept'])]) {
+      makeWorkFolder(dir);
+      assert.equal(fs.readFileSync(ignoreIn(dir), 'utf8'), '*\n', dir);
+    }
+    assert.ok(!fs.existsSync(ignoreIn(path.join(tmp, 'made'))));
+  });
+
+  it('is not written into a folder of the user, nor over one that is there', () => {
+    const project = folder('project', ['package.json']);
+    makeWorkFolder(project);
+    assert.deepEqual(fs.readdirSync(project), ['package.json']);
+    const changed = folder('changed/.storydiff', ['.gitignore']);
+    makeWorkFolder(changed);
+    assert.equal(fs.readFileSync(ignoreIn(changed), 'utf8'), '.gitignore');
+  });
+
+  it('that cannot be written says why, and not to pass --out: the cache is not in that folder', () => {
+    const locked = path.join(folder('locked main checkout', []), '.storydiff');
+    fs.mkdirSync(locked, { mode: 0o555 });
+    assert.throws(
+      () => makeWorkFolder(locked),
+      (e: Error) => e.message.includes('EACCES') && !e.message.includes('--out'),
+    );
+  });
+
+  it('is not written where a link leads', () => {
+    const linked = folder('linked ignore/.storydiff', []);
+    const target = path.join(tmp, 'not there');
+    fs.symlinkSync(target, ignoreIn(linked));
+    makeWorkFolder(linked);
+    assert.ok(!fs.existsSync(target));
+  });
+
+  it('keeps git status clean after a run in a fresh clone that ignores nothing', () => {
+    const origin = path.join(tmp, 'origin');
+    fixtureRepo(origin, path.join(origin, 'apps', 'web'));
+    gitIn(origin)('rm', '-q', '.gitignore');
+    gitIn(origin)('commit', '-q', '-m', 'ignore nothing');
+    const clone = path.join(tmp, 'clone');
+    gitIn(tmp)('clone', '-q', origin, clone);
+    // The build of Storybook is the project's own: here it goes elsewhere.
+    const build = path.join(tmp, 'clone-build');
+    const args = ['HEAD', '--build-command', `node build.ts "${build}"`, '--static-dir', build, '--no-open', '--no-a11y'];
+    ok(script('cli.ts', args, path.join(clone, 'apps', 'web')));
+    assert.ok(fs.existsSync(path.join(clone, 'apps', 'web', '.storydiff', 'out', 'report.json')));
+    assert.equal(gitIn(clone)('status', '--porcelain').stdout, '');
+  });
+});
+
 describe('runs at once in one repository', () => {
   const RUNS = 3;
 
-  it('all give the right result, and leave one cache and one report', async () => {
+  it('all give the right result, and leave one report', async () => {
     const repo = path.join(tmp, 'two');
     fixtureRepo(repo, repo);
     // Like a real build: it empties its folder first, and takes a while. The first one lasts until all
@@ -192,15 +261,17 @@ await import('./build.ts');
         }),
     );
     const outputs = await Promise.all(runs);
-    const waiting = /Another storydiff run \(pid \d+\) is building it here: waiting for that, 30 minutes at most \(lock file: .+\.lock\)\./;
+    const waiting =
+      /Another storydiff run \(pid \d+\) is building into \S+storybook-static: waiting for that, 30 minutes at most \(lock file: .+\.lock\)\./;
     assert.equal(outputs.filter((output) => waiting.test(output)).length, RUNS - 1, outputs.join('\n\n'));
     for (const output of outputs) {
       assert.match(output, /^exit 0\n/);
       assert.ok(output.includes('5 changed · 2 added · 2 removed · 5 unchanged'), output);
     }
     const work = path.join(repo, '.storydiff');
-    assert.deepEqual(fs.readdirSync(work).toSorted(), ['cache', 'head', 'out']);
-    assert.equal(fs.readdirSync(path.join(work, 'cache')).length, 1);
+    assert.deepEqual(fs.readdirSync(work).toSorted(), ['.gitignore', 'cache', 'head', 'out']);
+    // The screenshots of the runs with the same options, and those of the one with --no-a11y.
+    assert.equal(fs.readdirSync(path.join(work, 'cache')).length, 2);
   });
 });
 

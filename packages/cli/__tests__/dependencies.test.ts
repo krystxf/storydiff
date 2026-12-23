@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
 
-import { changedLockfiles, dependencyWarning, installedDependencies } from '../src/dependencies.ts';
+import { buildEnvironment, changedLockfiles, dependencyWarning, installedDependencies } from '../src/dependencies.ts';
 import { fixtureRepo, gitIn, ok, script, tempDir, type Result } from './helpers.ts';
 
 const tmp = tempDir('storydiff-dependencies-');
@@ -58,6 +58,30 @@ describe('the lockfiles', () => {
     assert.notEqual(second, first);
     write('package-lock.json', '{"react":"20"}');
     assert.notEqual(installedDependencies(place), second);
+  });
+
+  it('name what is installed for another package too: the base gets its node_modules as well', () => {
+    const first = installedDependencies(place);
+    write('packages/ui/node_modules/.yarn-state.yml', 'tokens: 1.0.0');
+    const second = installedDependencies(place);
+    assert.notEqual(second, first);
+    write('packages/ui/node_modules/.yarn-state.yml', 'tokens: 2.0.0');
+    assert.notEqual(installedDependencies(place), second);
+  });
+});
+
+describe('the environment of a build', () => {
+  it('is NODE_ENV and STORYBOOK_*, and nothing else, without their values', () => {
+    const env = { NODE_ENV: 'test', STORYBOOK_THEME: 'a', PATH: '/bin' };
+    const hash = buildEnvironment(env);
+    assert.match(hash, /^[0-9a-f]{16}$/);
+    assert.equal(buildEnvironment({ PATH: '/usr/bin', NODE_ENV_FILE: '.env', STORYBOOK_THEME: 'a', NODE_ENV: 'test' }), hash);
+    for (const other of [
+      { ...env, NODE_ENV: 'production' },
+      { ...env, STORYBOOK_THEME: 'b' },
+      { ...env, STORYBOOK_X: '' },
+    ])
+      assert.notEqual(buildEnvironment(other), hash);
   });
 });
 

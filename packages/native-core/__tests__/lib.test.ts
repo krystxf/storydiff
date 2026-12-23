@@ -6,17 +6,10 @@ import { test } from 'node:test';
 import { PNG } from 'pngjs';
 
 import { ANIMATION_SCALES, adbExecutable, pinScreen, readyDevices, saveScreen, variantApks } from '../scripts/android.ts';
-import { ignoredStoryNames, listStories, pad, parseArgs, safe, safeId, splitArgs, storyKey } from '../scripts/lib.ts';
+import { ignoredStoryNames, listStories, pad, safe, safeId, splitArgs, storyKey } from '../scripts/lib.ts';
 import { currentFlavor, FLAVORS, isPlatform } from '../scripts/platforms.ts';
 import { iosSimulators, runtimeName, version } from '../scripts/simulators.ts';
 import { tempDir } from './helpers.ts';
-
-test('parseArgs: values, flags and empty values', () => {
-  assert.deepEqual(parseArgs(['--out', 'dir', '--cleanup', '--themes', 'light,dark']), { out: 'dir', cleanup: true, themes: 'light,dark' });
-  // An empty value (an unset input) reads as a flag, so stringArg() turns it into ''.
-  assert.deepEqual(parseArgs(['--project', '', '--scheme', 'App']), { project: true, scheme: 'App' });
-  assert.deepEqual(parseArgs(['--a', '--b', 'x', 'stray']), { a: true, b: 'x' });
-});
 
 test('splitArgs: splits like a POSIX shell without expanding', () => {
   assert.deepEqual(splitArgs(''), []);

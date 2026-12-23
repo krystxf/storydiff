@@ -9,10 +9,10 @@
 import { execFileSync } from 'node:child_process';
 
 import { adbExecutable, readyDevices, ANIMATION_SCALES } from '../../../packages/native-core/scripts/android.ts';
-import { parseArgs } from '../../../packages/native-core/scripts/lib.ts';
+import { scriptArgs } from '../../../packages/native-core/scripts/lib.ts';
 
-const args = parseArgs(process.argv.slice(2));
-const timeout = Number(typeof args.timeout === 'string' ? args.timeout : 300);
+const args = scriptArgs({ timeout: { type: 'string' } }, 'Usage: device.ts [--timeout <seconds>]');
+const timeout = Number(args.timeout || 300);
 const log = (msg: string): void => console.error(msg);
 
 const adbPath = adbExecutable();

@@ -139,7 +139,11 @@ export type CaptureSettings = {
   expoSdk: number;
   /** Android: what else decides the pixels (ReadyEmulator). An iPhone's name and iOS version say it all. */
   screen: string;
-  /** The app's folder in the repository (two apps can share one --out). */
+  /** What is installed in the working tree, without --base-install: worktrees can have other versions. */
+  dependencies: string | null;
+  /** NODE_ENV and the STORYBOOK_* variables, as a hash. */
+  environment: string;
+  /** The app's folder in the repository, whose apps share one cache. */
   folder: string;
 };
 
