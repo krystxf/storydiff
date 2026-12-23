@@ -1,6 +1,8 @@
 // A review as the comments to post on the pull request: the block that the action reads
 // (packages/cli/src/review-block.ts), and the way back to the report.
 
+import type { ReviewData } from '@storydiff/review-data';
+
 import { write, type ReviewEntry } from '../../../../../src/review-block.ts';
 
 /** GitHub takes 65,536 characters in a comment. */
@@ -12,6 +14,15 @@ type Review = {
   /** The action's comment, which links to the latest report. */
   reportLink: string;
 };
+
+/** The action's comment on the pull request, which links to the latest report. */
+export const getReportLink = ({
+  server,
+  repository,
+  pullRequest,
+  commentId,
+}: Pick<ReviewData, 'server' | 'repository' | 'pullRequest' | 'commentId'>): string =>
+  `${server}/${repository}/pull/${pullRequest}#issuecomment-${commentId}`;
 
 /** One comment, or as many as the entries need: each holds a review of its own. */
 export const formatComments = ({ commit, entries, reportLink }: Review, limit = LIMIT): string[] => {

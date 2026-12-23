@@ -33,6 +33,7 @@ import {
   type ReportData,
 } from '../lib/model.ts';
 import type { ReviewDataResult } from '../lib/reviewData.ts';
+import { getPlainHash, keepLooks, readDraft, type ReviewDraft } from '../lib/reviewDraft.ts';
 import type { ShortcutId } from '../lib/shortcuts.ts';
 import { getStored, getStoredKey, getStoredSet, setStored, updateStoredSet } from '../lib/storage.ts';
 import { clearA11yFocus } from './a11yFocus.ts';
@@ -106,6 +107,8 @@ export type ViewerState = {
   /** The browser lets the page save the marks. */
   canKeepViewed: boolean;
   review: ReviewView | null;
+  /** The decisions that came with the link, until the reader drops them. Anyone can write a link. */
+  carried: ReviewDraft | null;
   /** What was said and decided on the pull request, when the action wrote it into the report. */
   reviewData: ReviewDataResult;
   isPaletteOpen: boolean;
@@ -155,6 +158,7 @@ const createInitialState = (): ViewerState => ({
   viewed: new Set(),
   canKeepViewed: true,
   review: null,
+  carried: null,
   reviewData: { kind: 'none' },
   isPaletteOpen: false,
   rejectingKey: null,
@@ -214,9 +218,9 @@ const readCollapsed = (): Set<string> => {
   return new Set([...getStoredSet('collapsed')].filter((path) => own.has(path)));
 };
 
-/** The link's story and mode, as written in it. A link cut short (#story%) is read as it is. */
+/** The link's story and mode, as written in it, without the decisions it may carry (lib/reviewDraft.ts). A link cut short (#story%) is read as it is. */
 const decodeHash = (hash: string): string => {
-  const text = hash.replace(/^#/, '');
+  const text = getPlainHash(hash).replace(/^#/, '');
   try {
     return decodeURIComponent(text);
   } catch {
@@ -235,20 +239,23 @@ export const initViewer = (data: ReportData, reviewData: ReviewDataResult, hash:
   posted = new Map(reviewData.kind === 'data' ? reviewData.data.decision.stories.map(({ key, state }) => [key, state]) : []);
   collapsedKey = `collapsed:${getReportName(model)}`;
   const isReview = isComment || !!model.meta.review;
+  const carried = isComment ? readDraft(hash) : null;
+  const draft = carried && keepLooks(carried, new Set(model.reviewStories.flatMap((item) => getStoryLooks(model, item))));
   set({
     ...createInitialState(),
+    carried: draft,
     reviewData,
     theme: getStored('theme') || model.themes[0] || '',
     isA11yOpen: getStored('a11y') === '1',
     isDiffOn: getStored('diff') !== '0',
     isLiveOn: !!model.meta.live && getStored('live') !== '0',
     collapsed: readCollapsed(),
-    viewed: isReview ? new Set() : getStoredSet('viewed'),
+    viewed: isReview ? new Set(draft?.approved) : getStoredSet('viewed'),
     review: isReview
       ? {
           kind: isComment ? 'comment' : 'cli',
-          rejected: {},
-          messages: {},
+          rejected: draft?.rejected ?? {},
+          messages: draft?.messages ?? {},
           changedSince: new Set(),
           ended: null,
           error: '',
@@ -334,7 +341,9 @@ export const isStoryRejected = (state: ViewerState, item: Item): boolean => getT
 export const getMessage = (state: ViewerState, item: Item): string | null => {
   const [look = ''] = getToReview(model, item).flatMap((v) => (v.look && isRejected(state, v) ? [v.look] : []));
   if (look) return state.review?.rejected[look] ?? null;
-  return getStoryLooks(model, item).map((other) => state.review?.messages[other])[0] ?? null;
+  // NOTE: one theme alone can have it, when the others changed since it was written.
+  const messages = getStoryLooks(model, item).map((other) => state.review?.messages[other]);
+  return messages.find(Boolean) ?? null;
 };
 
 export type StoryState = 'rejected' | 'approved' | 'open';
@@ -613,6 +622,20 @@ export const applyReview = (patch: Partial<ReviewView>, viewed?: ReadonlySet<str
   moveOnWhenSaved();
 };
 
+/** Take back the decisions that came with the link, but none the reader changed since. */
+export const dropCarried = (): void => {
+  const { carried, review, viewed } = get();
+  if (!carried || !review) return;
+  const approved = new Set(carried.approved);
+  const without = (now: ReviewView['messages'], came: ReviewView['messages']): Record<string, string> =>
+    Object.fromEntries(Object.entries(now).filter(([look, text]) => came[look] !== text));
+  set({
+    carried: null,
+    viewed: new Set([...viewed].filter((look) => !approved.has(look))),
+    review: { ...review, rejected: without(review.rejected, carried.rejected), messages: without(review.messages, carried.messages) },
+  });
+};
+
 /** The story just decided on this page. The next one opens once the CLI's state has the decision, not before: when
  *  it cannot be saved, the page stays on the story. */
 let deciding: { item: Item; wanted: StoryState } | null = null;
@@ -770,6 +793,8 @@ export const getRejecting = (state: ViewerState): Item | null =>
 /** Reasons typed and not sent, by story: closing the dialog (Esc, by habit) keeps them until the story is decided. */
 const rejectDrafts = new Map<string, string>();
 export const getRejectDraft = (item: Item): string | undefined => rejectDrafts.get(getStoryId(item));
+/** A reason is typed and not sent, in a dialog that may be closed. */
+export const hasRejectDraft = (): boolean => [...rejectDrafts.values()].some((reason) => reason.trim());
 export const keepRejectDraft = (item: Item, reason: string): void => void rejectDrafts.set(getStoryId(item), reason);
 export const closeReject = (): void => set({ rejectingKey: null });
 export const submitReject = (reason: string): void => {
@@ -849,7 +874,14 @@ export const copyComment = async (comment: string): Promise<boolean> => {
 export const closeApproveAllAsk = (): void => set({ isApproveAllAskOpen: false });
 export const approveAll = (): void => {
   closeApproveAllAsk();
-  void requestReview({ send: (to) => to.approveAll(), what: 'The stories were not approved' });
+  void requestReview({
+    send: async (to) => {
+      const error = await to.approveAll();
+      if (error === null) rejectDrafts.clear();
+      return error;
+    },
+    what: 'The stories were not approved',
+  });
 };
 
 // ---- compare and view -------------------------------------------------------------------------------

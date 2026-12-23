@@ -1858,7 +1858,7 @@ describe('HTML report viewer', () => {
       const comment = { login: 'ann', editedAt: 1, url: 'https://x.test/1', avatar: 'https://x.test/a.png', profile: 'https://x.test/ann' };
       const reviewData: ReviewData = {
         build: { run: 1, attempt: 1, at: 1 },
-        api: 'https://api.github.com',
+        api: 'https://api.github.test',
         server: 'https://github.com',
         repository: 'acme/app',
         isPrivate: false,
