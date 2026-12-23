@@ -65,10 +65,12 @@ describe('stage gestures', () => {
     clock = 1000;
     mock.method(performance, 'now', () => clock);
     stage = new FakeStage();
-    viewport.setStage(stage as unknown as HTMLElement, { isSide: false });
+    // NOTE: the one cast: the stand-in has only the part of an element that is used.
+    const element = stage as unknown as HTMLElement;
+    viewport.setStage(element, { isSide: false });
     viewport.setCanvas({ w: 400, h: 300 });
     toggles = mock.method(viewport, 'toggleZoomAt', () => {});
-    stop = listenToGestures(stage as unknown as HTMLElement, () => true);
+    stop = listenToGestures(element, () => true);
   });
   afterEach(() => {
     stop();

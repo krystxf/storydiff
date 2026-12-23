@@ -71,7 +71,7 @@ describe('the GitHub Actions', () => {
     for (const file of files) {
       const uses = [...fs.readFileSync(path.join(repo, file), 'utf8').matchAll(/^\s*(?:- )?uses: (.+)$/gm)].map((m) => m[1]);
       assert.ok(uses.length > 0, file);
-      for (const action of uses) assert.match(action, /^[\w-]+\/[\w./-]+@[0-9a-f]{40} # v\d+$/, file);
+      for (const action of uses) assert.match(action, /^[\w-]+\/[\w./-]+@[0-9a-f]{40} # v\d+(\.\d+)*$/, file);
     }
   });
 
@@ -370,6 +370,30 @@ describe('capture → diff → reports', () => {
     const blankReport = readJson<Report>(path.join(blank, 'report.json'));
     assert.deepEqual(blankReport.totals, report.totals);
     assert.deepEqual([blankReport.minPixels, blankReport.threshold], [20, 0.1]);
+  });
+
+  it('tells near colors apart at the default threshold as pixelmatch 8 does', () => {
+    const dir = path.join(work, 'near-colors');
+    const pairs = [
+      ['#ffffff', '#e5e5e5', 'unchanged'],
+      ['#ef4444', '#dc2626', 'unchanged'],
+      ['#1d4ed8', '#1e40af', 'changed'],
+    ];
+    for (const [n, side] of ['base', 'head'].entries()) {
+      fs.mkdirSync(path.join(dir, side), { recursive: true });
+      const manifest = pairs.map((pair) => {
+        const image = new PNG({ width: 20, height: 20 });
+        image.data.fill(Buffer.from(`${pair[n].slice(1)}ff`, 'hex'));
+        const id = pair[0].slice(1);
+        fs.writeFileSync(path.join(dir, side, `${id}.png`), PNG.sync.write(image));
+        return { id, title: 'Box', name: id, theme: 'light', file: `${id}.png` };
+      });
+      fs.writeFileSync(path.join(dir, side, 'manifest.json'), JSON.stringify(manifest));
+    }
+    ok(script('diff.ts', ['--base', 'base', '--head', 'head', '--out', 'out'], dir));
+    const { items } = readJson<Report>(path.join(dir, 'out', 'report.json'));
+    for (const [before, after, status] of pairs)
+      assert.equal(items.find((i) => i.id === before.slice(1))?.status, status, `${before} to ${after}`);
   });
 
   it('stops for a MIN_DIFF_PIXELS or PIXELMATCH_THRESHOLD that is not a number in range', () => {

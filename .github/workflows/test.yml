@@ -38,6 +38,7 @@ jobs:
     # compares the results with known values (packages/cli/__tests__/*.test.ts).
     name: e2e (web)
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6: the pnpm of package.json's packageManager
@@ -70,6 +71,7 @@ jobs:
     concurrency:
       group: e2e-macos
     runs-on: macos-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -97,6 +99,7 @@ jobs:
     # parsing, the PNG diff, approvals and the PR comment (packages/native-core/__tests__).
     name: test (native-core)
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6: the pnpm of package.json's packageManager
@@ -116,6 +119,7 @@ jobs:
     # (packages/cli/__tests__/react/storybook.test.ts).
     name: e2e (react storybook)
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6: the pnpm of package.json's packageManager
@@ -140,6 +144,7 @@ jobs:
     # packages/ui, type-check. Nothing is published and no screenshot is taken.
     name: storybook build
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6: the pnpm of package.json's packageManager

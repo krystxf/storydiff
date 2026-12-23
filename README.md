@@ -87,12 +87,12 @@ jobs:
       pull-requests: write # upsert the sticky comment
       statuses: write      # set the blocking commit status
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0              # needed to build the base commit
           persist-credentials: false  # nothing pushes: keep the token out of .git/config
       - uses: pnpm/action-setup@v4 # your toolchain (or setup-node alone for npm/yarn)
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24         # >= 24 (or >= 22.18) for native TS type stripping
           cache: pnpm
@@ -626,7 +626,9 @@ at `ios/`, `android/` and `react-native/`, so existing workflows run as they did
 changes of v3. Inputs, statuses and artifacts carry over to v3, which adds:
 
 - the HTML report artifact of the web action, linked from its comment;
-- accessibility checks, with an `a11y` input, in the web and React Native actions.
+- accessibility checks, with an `a11y` input, in the web and React Native actions;
+- a new way to measure color differences, in every action and the CLI: the same screenshots and
+  `pixelmatch-threshold` can give another result, so check it again if you set it yourself.
 
 v3 is stricter about approvals (see [Approving / revoking](#approving--revoking)): they need write
 access and cover only the look they were written for. The comments are written the same way, but
