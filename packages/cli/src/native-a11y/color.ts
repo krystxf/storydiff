@@ -48,23 +48,19 @@ export function parseColor(input: string | undefined | null): Rgba | null {
   if (!input) return null;
   const s = input.trim().toLowerCase();
   if (NAMED[s]) return parseColor(NAMED[s]);
-  let m = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/.exec(s);
-  if (m) {
-    let hex = m[1];
-    if (hex.length <= 4) hex = hex.replace(/./g, '$&$&');
+  const [, digits] = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/.exec(s) ?? [];
+  if (digits) {
+    const hex = digits.length <= 4 ? digits.replace(/./g, '$&$&') : digits;
     const n = (i: number) => parseInt(hex.slice(i, i + 2), 16);
     return { r: n(0), g: n(2), b: n(4), a: hex.length === 8 ? n(6) / 255 : 1 };
   }
-  m = /^rgba?\(([^)]+)\)$/.exec(s);
-  if (m) {
-    const parts = m[1].split(/[\s,/]+/).filter(Boolean);
-    if (parts.length < 3) return null;
-    const ch = (p: string) => (p.endsWith('%') ? (parseFloat(p) * 255) / 100 : parseFloat(p));
-    const a = parts[3] === undefined ? 1 : parts[3].endsWith('%') ? parseFloat(parts[3]) / 100 : parseFloat(parts[3]);
-    const out = { r: ch(parts[0]), g: ch(parts[1]), b: ch(parts[2]), a };
-    return Object.values(out).every(Number.isFinite) ? out : null;
-  }
-  return null;
+  const [, list = ''] = /^rgba?\(([^)]+)\)$/.exec(s) ?? [];
+  const [r, g, b, alpha = '1'] = list.split(/[\s,/]+/).filter(Boolean);
+  if (!r || !g || !b) return null;
+  const ch = (p: string) => (p.endsWith('%') ? (parseFloat(p) * 255) / 100 : parseFloat(p));
+  const a = alpha.endsWith('%') ? parseFloat(alpha) / 100 : parseFloat(alpha);
+  const out = { r: ch(r), g: ch(g), b: ch(b), a };
+  return Object.values(out).every(Number.isFinite) ? out : null;
 }
 
 /** `fg` with alpha (and an extra opacity) painted over an opaque `bg`. */
@@ -85,8 +81,8 @@ function luminance(c: Rgb): number {
 
 /** WCAG 2.x contrast ratio, 1..21. */
 export function contrastRatio(a: Rgb, b: Rgb): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
+  const [la, lb] = [luminance(a), luminance(b)];
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 }
 
 export function distance(a: Rgb, b: Rgb): number {

@@ -59,7 +59,7 @@ const UNANSWERED_LIMIT = 2;
 
 const median = (xs: number[]): number => {
   const s = [...xs].sort((a, b) => a - b);
-  return s.length ? Math.round(s[Math.floor(s.length / 2)]) : 0;
+  return Math.round(s[Math.floor(s.length / 2)] ?? 0);
 };
 
 export function nativeA11yRun(opts: RunOptions): NativeA11yRun {

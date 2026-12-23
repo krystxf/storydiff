@@ -340,13 +340,13 @@ function circleHitsRect(cx: number, cy: number, radius: number, r: NativeFrame):
 
 function checkTargets(targets: Target[], o: CheckOptions, platform: 'ios' | 'android', out: Collector) {
   const areas = targets.map(touchArea);
-  const undersized = areas.map((a) => a.width < 24 || a.height < 24);
+  const isUndersized = (a: NativeFrame) => a.width < 24 || a.height < 24;
   const hig = platform === 'android' ? 48 : 44;
   const unit = platform === 'android' ? 'dp' : 'pt';
   targets.forEach((e, i) => {
-    const a = areas[i];
+    const a = touchArea(e);
     const size = `${round(a.width)}×${round(a.height)} ${unit}${e.hitSlop ? ' with hitSlop' : ''}`;
-    if (undersized[i]) {
+    if (isUndersized(a)) {
       // WCAG 2.5.8 spacing exception: a 24-diameter circle on the target's center must not
       // intersect another target, nor the circle of another undersized target.
       const cx = a.x + a.width / 2;
@@ -354,7 +354,7 @@ function checkTargets(targets: Target[], o: CheckOptions, platform: 'ios' | 'and
       const isCrowded = areas.some((b, j) => {
         if (j === i) return false;
         if (circleHitsRect(cx, cy, 12, b)) return true;
-        return undersized[j] && Math.hypot(cx - (b.x + b.width / 2), cy - (b.y + b.height / 2)) < 24;
+        return isUndersized(b) && Math.hypot(cx - (b.x + b.width / 2), cy - (b.y + b.height / 2)) < 24;
       });
       if (isCrowded) {
         out.add('violations', 'native-target-size', node(e, o, `Touch area ${size}: under 24×24 and too close to another target.`));
