@@ -150,6 +150,18 @@ test('android: what pins the screen is put back', () => {
   assert.deepEqual([Object.fromEntries(settings), night, isDemo], [before, 'yes', false]);
 });
 
+test('android: a command that is stopped keeps no other setting from being put back', () => {
+  let ran: string[] = [];
+  const restore = saveScreen((command) => {
+    ran.push(command);
+    if (command.endsWith('command exit')) throw new Error('SIGINT'); // a second Ctrl+C reaches adb too
+    return command === 'cmd uimode night' ? 'Night mode: no' : '1';
+  });
+  ran = [];
+  restore();
+  assert.deepEqual([ran.length, ran.at(-1)], [8, 'cmd uimode night no']);
+});
+
 test('android: the APKs of a variant, with any number of flavor dimensions', () => {
   const root = tempDir();
   const build = (dir: string, variantName: string, apk: string): string => {

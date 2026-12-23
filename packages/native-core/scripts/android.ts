@@ -74,11 +74,19 @@ export function saveScreen(shell: DeviceShell): () => void {
     value: shell(`settings get global ${key}`),
   }));
   const night = /Night mode: (\w+)/.exec(shell('cmd uimode night'))?.[1];
+  /** On its own: one that fails (a second Ctrl+C stops adb too) must not keep the others from being put back. */
+  const tryShell: DeviceShell = (command) => {
+    try {
+      return shell(command);
+    } catch {
+      return '';
+    }
+  };
   return () => {
-    demo(shell, 'exit');
+    demo(tryShell, 'exit');
     for (const { key, value } of settings)
-      shell(value === 'null' ? `settings delete global ${key}` : `settings put global ${key} ${value}`);
-    if (night) shell(`cmd uimode night ${night}`);
+      tryShell(value === 'null' ? `settings delete global ${key}` : `settings put global ${key} ${value}`);
+    if (night) tryShell(`cmd uimode night ${night}`);
   };
 }
 
