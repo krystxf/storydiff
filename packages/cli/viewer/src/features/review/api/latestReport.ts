@@ -9,16 +9,19 @@ import { readLatestBuild } from '../../../../../src/latest-build.ts';
 import { isTyping } from '../../../lib/keyEvents.ts';
 import { formatDraft, readDraft } from '../../../lib/reviewDraft.ts';
 import { hasRejectDraft, isOverlayOpen, viewerStore } from '../../../stores/viewer.ts';
-import { stopGuard } from './commentReview.ts';
+import { getReviewComments, stopGuard } from './commentReview.ts';
 
 const readComment = Schema.decodeUnknownEffect(Schema.Struct({ body: Schema.String }));
 /** GitHub gives the same answer for a minute, and answers 60 questions an hour. */
 const PAUSE_MS = 60_000;
 
 const goTo = ({ url, at }: { url: string; at: number }): void => {
-  const { viewed, review } = viewerStore.get();
+  const state = viewerStore.get();
+  const { viewed, review, copied } = state;
   const draft = { to: at, approved: [...viewed], rejected: { ...review?.rejected }, messages: { ...review?.messages } };
-  const hash = formatDraft(location.hash, review ? draft : { to: at, approved: [], rejected: {}, messages: {} });
+  // NOTE: what was copied is posted, as for the question before the page is left.
+  const isPosted = getReviewComments(state).comments.every((comment) => copied.has(comment));
+  const hash = formatDraft(location.hash, isPosted ? { to: at, approved: [], rejected: {}, messages: {} } : draft);
   stopGuard();
   // NOTE: for Back: this report then has the decisions again, and stays.
   history.replaceState(null, '', hash);

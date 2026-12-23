@@ -345,6 +345,22 @@ describe('a review in the report of a pull request', () => {
       await page.waitForURL(`${ARTIFACT}*`);
     });
 
+    it('opens without the decisions that were copied to be posted', async () => {
+      await github({ report: '', at: 1000 });
+      await page.clock.install();
+      await page.goto(reportWith('older', buildAt(1000)));
+      await page.keyboard.press('v');
+      await page.locator('#submit-review').click();
+      await page.getByRole('button', { name: 'Copy' }).click();
+      await page.getByRole('button', { name: 'Copied' }).waitFor();
+      await page.keyboard.press('Escape');
+      await page.unrouteAll();
+      await github({ report: reportWith('current', buildAt(2000)) });
+      await comeBack(2);
+      await page.waitForURL(`${ARTIFACT}*`);
+      assert.equal(await text('#progress-text'), '0 of 3 decided: 0 approved, 0 rejected');
+    });
+
     it('is not asked for in a private repository, which has the link', async () => {
       const asked = await github({ report: '' });
       await page.goto(reportWith('private', { ...buildAt(1000), isPrivate: true }));
