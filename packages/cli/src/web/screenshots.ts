@@ -7,7 +7,7 @@ import path from 'node:path';
 import * as Effect from 'effect/Effect';
 import { chromium } from 'playwright';
 
-import { readJson, type ManifestEntry } from '../lib.ts';
+import { readManifest } from '../lib.ts';
 import { fail, step } from '../messages.ts';
 import { runChild, runScript } from '../processes.ts';
 import type { Settings } from '../settings.ts';
@@ -21,8 +21,6 @@ export const ensureBrowser = Effect.fnUntraced(function* (settings: Settings) {
   if (!(yield* runChild(settings, process.execPath, [playwrightCli, 'install', 'chromium'])))
     return yield* fail('Downloading Chromium failed. Try: npx playwright install chromium');
 });
-
-export const readManifest = (dir: string) => readJson<ManifestEntry[]>(path.join(dir, 'manifest.json'));
 
 /** Take the screenshots of a build of `checkout` into `out`; `side` names it in the warnings. */
 export const captureStories = Effect.fnUntraced(function* (

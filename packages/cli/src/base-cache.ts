@@ -10,7 +10,7 @@ import { FileSystem } from 'effect/FileSystem';
 import * as Option from 'effect/Option';
 
 import { lockOut } from './folder-lock.ts';
-import { readJson, type ManifestEntry } from './lib.ts';
+import { readManifest } from './lib.ts';
 import { step } from './messages.ts';
 import type { RunFolders } from './run-folders.ts';
 import { attempt, wordsOf, type Failure } from './runtime.ts';
@@ -30,7 +30,7 @@ const isWhole = (file: string) =>
 
 /** What is wrong with the screenshots in `dir` (a full disk or a cleaner took some), or null when they are all there. */
 export const cacheDamage = Effect.fnUntraced(function* (dir: string) {
-  const manifest = yield* Effect.option(readJson<ManifestEntry[]>(path.join(dir, 'manifest.json')));
+  const manifest = yield* Effect.option(readManifest(dir));
   if (Option.isNone(manifest)) return 'manifest.json cannot be read';
   if (!Array.isArray(manifest.value)) return 'manifest.json is not a list';
   for (const { file, snapshot } of manifest.value) {
