@@ -27,8 +27,8 @@ const goTo = ({ url, at }: { url: string; at: number }): void => {
   window.addEventListener('pageshow', (event) => {
     if (event.persisted) location.reload();
   });
-  // NOTE: for Back: this report then has the decisions again, and stays.
-  history.replaceState(null, '', hash);
+  // NOTE: for Back: this report then has the decisions again, the copied ones too, and stays.
+  history.replaceState(null, '', formatDraft(location.hash, draft));
   location.assign(`${url}${hash}`);
 };
 

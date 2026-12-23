@@ -372,6 +372,8 @@ describe('a review in the report of a pull request', () => {
       await comeBack(2);
       await page.waitForURL(`${ARTIFACT}*`);
       assert.equal(await text('#progress-text'), '0 of 3 decided: 0 approved, 0 rejected');
+      await page.goBack();
+      assert.equal(await text('#progress-text'), '1 of 3 decided: 1 approved, 0 rejected', 'copied, but maybe not posted');
     });
 
     it('leaves the decisions safe when the reader goes back, to a page that the browser kept', async () => {
