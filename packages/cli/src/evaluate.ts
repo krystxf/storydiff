@@ -172,8 +172,12 @@ export const hasLook = (i: CheckedItem): i is CheckedItem & { look: string } => 
 // nothing from the report can start a line of the comment.
 const LOOKS_LINE = /^<!-- storydiff-looks 1 ([-0-9a-z: ]*) -->$/gm;
 const LOOKS_ENTRY = /^([0-9a-f]{12}):([0-9a-f]{16}):([0-9a-z]{1,9}|-)$/;
-/** Characters of record per line, so that a line fits in a comment with room to spare. */
-const LOOKS_CHUNK = 16000;
+/**
+ * Characters of record per line: about as many as fit in a comment. The looks of up to 1,600 stories
+ * are then in one comment, written in one go. With more, a write that fails between two such
+ * comments can lose some looks: their stories need approval again.
+ */
+const LOOKS_CHUNK = 60000;
 
 /**
  * The record that the report's own comments (reportComments()) carry. Two first runs that overlap
