@@ -11,6 +11,7 @@ import { after, before, beforeEach, describe, it } from 'node:test';
 
 import { chromium, type Browser, type Page } from 'playwright';
 
+import { latestBuildLine } from '../src/latest-build.ts';
 import { hasLook } from '../src/pull-review.ts';
 import { parseReport } from '../src/report-check.ts';
 import { read, write, type ReviewEntry } from '../src/review-block.ts';
@@ -258,7 +259,7 @@ describe('a review in the report of a pull request', () => {
         const address = route.request().url();
         asked.push(address);
         if (!address.startsWith('https://api.')) return route.fulfill({ contentType: 'text/html', path: report.slice('file://'.length) });
-        const line = `<!-- storydiff-report ${JSON.stringify({ run: 9, attempt: 1, at, url })} -->`;
+        const line = latestBuildLine({ run: 9, attempt: 1, at, commit: 'abc', review: 'def', url });
         return route.fulfill({ json: { body: `<!-- marker -->\n${line}\nText` }, headers: { 'access-control-allow-origin': '*' } });
       });
       return asked;
