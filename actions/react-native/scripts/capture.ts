@@ -56,6 +56,7 @@ import * as HttpClientResponse from 'effect/http/HttpClientResponse';
 import * as Option from 'effect/Option';
 import * as ChildProcess from 'effect/process/ChildProcess';
 import * as Schedule from 'effect/Schedule';
+import { layerWebSocketConstructorGlobal } from 'effect/socket/Socket';
 
 import { freePort } from '../../../packages/cli/src/free-port.ts';
 import { nativeA11yRun } from '../../../packages/cli/src/native-a11y/story.ts';
@@ -101,8 +102,6 @@ const CHANGE_TIMEOUT_MS = Number(process.env.STORYDIFF_CHANGE_TIMEOUT_MS) || 600
 
 const USAGE =
   'Usage: capture.ts --platform ios|android --device-id <udid|serial> --out <dir> [--themes light,dark] [--app-dir .] [--config-path .rnstorybook]';
-
-const failure = (cause: unknown): Failure => new Failure({ message: messageOf(cause), cause });
 
 /** The last line of an error, e.g. "Operation timed out" from a failed simctl command. */
 const lastLine = (e: unknown): string => messageOf(e).trim().split('\n').at(-1)?.trim() ?? '';
@@ -279,18 +278,13 @@ const capturePass = Effect.fnUntraced(function* (pass: Pass) {
   // The app answers over the Storybook channel when it has storydiff's decorator
   // (packages/cli/src/native-a11y/probe.ts); without it no story gets results, and a11y.json says why.
   const top = yield* device.statusBarHeight;
-  const a11y = yield* Effect.acquireRelease(
-    Effect.sync(() =>
-      nativeA11yRun({
-        channel: server,
-        platform,
-        enabled: process.env.STORYDIFF_A11Y !== 'false',
-        scale: Number(process.env.STORYDIFF_SCREEN_SCALE) || undefined,
-        top,
-      }),
-    ),
-    (run) => Effect.sync(() => run.close()),
-  );
+  const a11y = yield* nativeA11yRun({
+    channel: server,
+    platform,
+    enabled: process.env.STORYDIFF_A11Y !== 'false',
+    scale: Number(process.env.STORYDIFF_SCREEN_SCALE) || undefined,
+    top,
+  });
 
   const manifest: ManifestEntry[] = [];
 
@@ -413,7 +407,7 @@ const capturePass = Effect.fnUntraced(function* (pass: Pass) {
         themeFrames.set(story.id, frame);
         const screenshot = yield* readPng(path.join(outDir, file));
         // Results in the shape the web capture saves (see A11yResults in packages/cli/src/lib.ts).
-        const results = yield* Effect.tryPromise({ try: () => a11y.check({ storyId: story.id, screenshot }), catch: failure });
+        const results = yield* a11y.check({ storyId: story.id, screenshot });
         return { frame, results };
       });
 
@@ -559,7 +553,7 @@ const capture = Effect.gen(function* () {
   }
 
   const pass = { platform, deviceId, outDir, appDir, themes, wsPort, readyTimeoutMs, startCommand };
-  const { manifest, total, a11yStatus } = yield* capturePass(pass);
+  const { manifest, total, a11yStatus } = yield* Effect.provide(capturePass(pass), layerWebSocketConstructorGlobal);
   yield* fs.writeFileString(manifestPath, JSON.stringify(manifest, null, 2));
   yield* fs.writeFileString(path.join(outDir, 'a11y.json'), JSON.stringify(a11yStatus, null, 2));
   if (a11yStatus.checked) {
