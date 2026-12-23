@@ -56,6 +56,8 @@ describe('a review next to other work in the repository', () => {
   });
 
   it('removes the folders of old reviews, but none of a review still running', async () => {
+    // Another process can have the id of a review that has ended. No process has the ids below.
+    fs.rmSync(reviews, { recursive: true });
     const old = [
       '2026-01-01T00-00-00-4194305',
       '2026-01-02T00-00-00-4194305',
@@ -71,8 +73,8 @@ describe('a review next to other work in the repository', () => {
     const left = fs.readdirSync(reviews);
     assert.deepEqual(
       old.filter((name) => left.includes(name)),
-      ['2026-01-04T00-00-00-4194305'],
-      'the newest three stay: this one, and the two reviews of the test before',
+      old.slice(1),
+      'the newest three stay',
     );
     assert.ok(left.includes(running));
     assert.ok(left.includes('mine') && left.includes('2025-01-01T00-00-00-4194305'), 'storydiff did not make them');
