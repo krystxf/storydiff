@@ -190,8 +190,14 @@ describe('a story that takes long to load', () => {
       { ...box, id: 'slow--image', name: 'Image', image: at(7001), polls: true },
       { ...box, id: 'slow--never', name: 'Never', loads: [at('never')] },
       { ...box, id: 'slow--image-never', name: 'Image Never', image: at('never') },
-      // Not shown, so that only the snapshot asks for it.
-      { ...box, id: 'slow--unseen', name: 'Unseen', child: `display:none;background:url(${at('never')})` },
+      // Not shown, so that only the snapshot asks for them: the one that never comes first, in a stylesheet with another.
+      {
+        ...box,
+        id: 'slow--unseen',
+        name: 'Unseen',
+        child: `display:none;background:url(${at(1)})`,
+        after: `background:url(${at('never')})}.other{background:url(${at(2)})`,
+      },
       { ...box, id: 'live--polling', name: 'Live', polls: true },
       { ...box, id: 'live--events', name: 'Events', events: at('events') },
     ]);
@@ -225,11 +231,17 @@ describe('a story that takes long to load', () => {
     }
   });
 
-  it('is not one whose snapshot asks for a file that never comes: the snapshot goes without it, with a warning', () => {
+  it('is not one whose snapshot asks for a file that never comes: the snapshot goes without that one, with a warning', () => {
     assert.deepEqual(color('slow--unseen'), RED);
     assert.equal(entry('slow--unseen').unsettled, undefined);
-    assert.ok(entry('slow--unseen').snapshot);
-    assert.match(output, /! slow--unseen \[light\]: snapshot without what did not load in 10 seconds: http.*\/never/);
+    assert.deepEqual(
+      fs
+        .readFileSync(path.join(shots, entry('slow--unseen').snapshot!), 'utf8')
+        .match(/http:[^)"\\]*/g)
+        ?.map((url) => path.basename(url)),
+      ['never'],
+    );
+    assert.match(output, /! slow--unseen \[light\]: snapshot without what did not load in 10 seconds: \S*\/never$/m);
   });
 
   it('is not one that only polls, or listens to events', () => {
