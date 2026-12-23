@@ -15,33 +15,8 @@
 //   - React's fiber internals, and measuring a host component (probe-fiber.ts).
 //   - The names of host components (probe-props.ts).
 
-import {
-  asFiber,
-  currentFiberOf,
-  HOST_COMPONENT,
-  isObject,
-  measure,
-  numberOf,
-  propsOf,
-  read,
-  rootHostOf,
-  textOf,
-  type Fiber,
-} from './probe-fiber.ts';
-import {
-  colorValue,
-  flatten,
-  hitSlopOf,
-  IMAGE_TYPE,
-  INPUT_TYPES,
-  isHiddenFromA11y,
-  isTouchable,
-  isTransparent,
-  labelOf,
-  TEXT_TYPES,
-  VIRTUAL_TEXT_TYPES,
-} from './probe-props.ts';
-import { accessibleName, fontSizeOf, hasNestedColor, textBelow } from './probe-text.ts';
+import { elementsOf } from './probe-elements.ts';
+import { currentFiberOf, measure, read, rootHostOf } from './probe-fiber.ts';
 import type { NativeElement, NativeTree } from './types.ts';
 
 export const REQUEST_EVENT = 'storydiff/a11y-request';
@@ -60,113 +35,10 @@ export type ChannelLike = {
   emit(event: string, answer: unknown): void;
 };
 
-const MAX_ELEMENTS = 2000;
-
-type Unmeasured<T> = T extends unknown ? Omit<T, 'frame'> : never;
-type Pending = {
-  fiber: Fiber;
-  element: Unmeasured<NativeElement>;
-};
-
 /** Walk the story's tree and measure the elements the checks need. */
 export async function collect(instance: unknown, storyId: string, platform: string): Promise<NativeTree> {
   const probe = currentFiberOf(instance);
-  const pending: Pending[] = [];
-  let seq = 0;
-
-  type Ctx = {
-    path: string;
-    opacity: number;
-    background?: string;
-    hidden: boolean;
-    inText: boolean;
-    /** Below an accessible element: iOS does not focus it on its own. */
-    inAccessible: boolean;
-    disabled: boolean;
-  };
-  const visit = (fiber: unknown, ctx: Ctx) => {
-    for (let f = asFiber(fiber); f; f = asFiber(f.sibling)) {
-      if (f.tag !== HOST_COMPONENT) {
-        visit(f.child, ctx);
-        continue;
-      }
-      const type = String(f.type);
-      const props = propsOf(f);
-      const style = flatten(props.style);
-      if (style.display === 'none') continue;
-      const testID = textOf(props.testID) || undefined;
-      const nativeID = textOf(props.nativeID) || undefined;
-      const path = `${ctx.path} > ${type}${testID || nativeID ? `#${testID ?? nativeID}` : ''}`;
-      const opacity = ctx.opacity * (typeof style.opacity === 'number' ? style.opacity : 1);
-      const bg = colorValue(style.backgroundColor);
-      const next: Ctx = {
-        path,
-        opacity,
-        background: !isTransparent(bg) ? bg : ctx.background,
-        hidden: ctx.hidden || isHiddenFromA11y(props),
-        inText: ctx.inText || TEXT_TYPES.has(type),
-        inAccessible: ctx.inAccessible || props.accessible === true,
-        disabled:
-          ctx.disabled || props.disabled === true || read(props.accessibilityState, 'disabled') === true || props['aria-disabled'] === true,
-      };
-      const base = {
-        id: `e${seq++}`,
-        hostType: type,
-        path,
-        hidden: next.hidden || undefined,
-        insideAccessible: ctx.inAccessible || undefined,
-        disabled: next.disabled || undefined,
-        opacity: opacity !== 1 ? opacity : undefined,
-        testID,
-        nativeID,
-      };
-      const a11y = {
-        accessible: typeof props.accessible === 'boolean' ? props.accessible : undefined,
-        label: labelOf(props),
-        role: textOf(props.accessibilityRole ?? props.role),
-        hint: textOf(props.accessibilityHint),
-        state: isObject(props.accessibilityState) ? props.accessibilityState : undefined,
-        hitSlop: hitSlopOf(props.hitSlop),
-      };
-      if (TEXT_TYPES.has(type) && !ctx.inText) {
-        pending.push({
-          fiber: f,
-          element: {
-            ...base,
-            kind: 'text',
-            text: textBelow(f.child).join(''),
-            color: colorValue(style.color),
-            fontSize: fontSizeOf(style, f.child),
-            fontWeight: textOf(style.fontWeight) ?? numberOf(style.fontWeight)?.toString(),
-            backgroundColor: next.background, // its own, else the nearest ancestor's
-            mixedColors: hasNestedColor(f.child) || undefined,
-          },
-        });
-      }
-      if (INPUT_TYPES.test(type)) {
-        const by = props.accessibilityLabelledBy ?? props['aria-labelledby'];
-        pending.push({
-          fiber: f,
-          element: {
-            ...base,
-            ...a11y,
-            kind: 'input',
-            name: (a11y.label ?? '').trim(),
-            placeholder: typeof props.placeholder === 'string' && props.placeholder.trim() ? props.placeholder : undefined,
-            labelledBy: typeof by === 'string' ? [by] : Array.isArray(by) ? by.filter((x: unknown) => typeof x === 'string') : undefined,
-          },
-        });
-      } else if (isTouchable(type, props) && props.accessible !== false && !VIRTUAL_TEXT_TYPES.has(type)) {
-        pending.push({ fiber: f, element: { ...base, ...a11y, kind: 'touchable', ...accessibleName(f) } });
-      } else if (IMAGE_TYPE.test(type)) {
-        pending.push({ fiber: f, element: { ...base, ...a11y, kind: 'image', ...accessibleName(f) } });
-      }
-      visit(f.child, next);
-    }
-  };
-  visit(probe?.child, { path: 'Story', opacity: 1, hidden: false, inText: false, inAccessible: false, disabled: false });
-  pending.splice(MAX_ELEMENTS);
-
+  const pending = elementsOf(probe?.child);
   const appRoot = rootHostOf(probe);
   const [window, ...frames] = await Promise.all([appRoot ? measure(appRoot) : null, ...pending.map((p) => measure(p.fiber))]);
   const elements: NativeElement[] = [];

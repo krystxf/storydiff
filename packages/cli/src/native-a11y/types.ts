@@ -17,7 +17,7 @@ type Insets = {
   right?: number;
 };
 
-type ElementBase = {
+export type ElementBase = {
   /** Unique within the tree. */
   id: string;
   /** The host component, e.g. RCTView, RCTText, RCTImageView. */
