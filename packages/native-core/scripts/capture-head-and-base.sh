@@ -8,7 +8,7 @@
 # dir>/base`, and restores the checkout, also when the base capture fails. The platforms'
 # capture-pr.sh prepare the device and call this.
 #
-# Env: STORYDIFF_BASE_SHA (required)
+# Env: STORYDIFF_BASE_SHA (required), GITHUB_SHA
 set -euo pipefail
 
 if [ "$#" -lt 2 ] || [ -z "${STORYDIFF_BASE_SHA:-}" ]; then
@@ -24,6 +24,11 @@ echo "Capturing the PR head…"
 # BASE: flip the working tree to base, capture, restore. --force also drops anything the head
 # capture changed in tracked files (build outputs, Metro's regenerated storybook.requires).
 orig="$(git rev-parse HEAD)"
+# GitHub can name an older base than the one it merged the pull request into (GITHUB_SHA is that merge).
+# What others changed in between is in the head, so it has to be in the base too.
+if [ "$orig" = "${GITHUB_SHA:-}" ] && git rev-parse -q --verify "$orig^2" > /dev/null; then
+  STORYDIFF_BASE_SHA="$(git rev-parse "$orig^1")"
+fi
 git checkout -q --force --detach "$STORYDIFF_BASE_SHA"
 trap 'git checkout -q --force --detach "$orig"' EXIT
 echo "Capturing the base commit ${STORYDIFF_BASE_SHA:0:7}…"

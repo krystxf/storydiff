@@ -58,7 +58,7 @@ if (themes > 0) fs.appendFileSync(${JSON.stringify(path.join(dir, 'themes'))}, p
     git('commit', '-q', '-m', side);
   }
   const line = (...args: string[]): string => git(...args).stdout.trim();
-  const child = (buildCommand: string, cwd: string) =>
+  const child = (buildCommand: string, cwd: string, env: Record<string, string>) =>
     spawn('bash', ['-c', stepScript('Screenshot & diff')], {
       cwd,
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -72,11 +72,13 @@ if (themes > 0) fs.appendFileSync(${JSON.stringify(path.join(dir, 'themes'))}, p
         STATIC_DIR: 'static',
         THEMES: '',
         BASE_SHA: line('rev-parse', 'HEAD~1'),
+        ...env,
       },
     });
   return {
     app,
     git,
+    line,
     write,
     calls: (): string[] => fs.readFileSync(path.join(dir, 'calls'), 'utf8').trim().split('\n'),
     /** What each capture got as `--themes`. */
@@ -84,8 +86,8 @@ if (themes > 0) fs.appendFileSync(${JSON.stringify(path.join(dir, 'themes'))}, p
     /** The commit the workspace is on, and its changed files. */
     state: () => ({ commit: line('log', '-1', '--format=%s'), changed: line('status', '--porcelain') }),
     /** Run the step; `onStart` gets the process. */
-    async run(buildCommand: string, onStart?: (step: ReturnType<typeof child>) => void, cwd = app) {
-      const step = child(buildCommand, cwd);
+    async run(buildCommand: string, onStart?: (step: ReturnType<typeof child>) => void, cwd = app, env = {}) {
+      const step = child(buildCommand, cwd, env);
       let output = '';
       step.stdout.on('data', (c: Buffer) => (output += c.toString()));
       step.stderr.on('data', (c: Buffer) => (output += c.toString()));
@@ -126,6 +128,26 @@ describe('the Screenshot & diff step of action.yml', { concurrency: true }, () =
     assert.deepEqual(ws.state(), { commit: 'head', changed: '' });
     // Once for each build.
     assert.deepEqual(dropped(r.output), ['generated.txt', 'generated.txt']);
+  });
+
+  it('compares with the base that GitHub merged the pull request into, not with an older one', async () => {
+    const ws = workspace('merge');
+    const BASE_SHA = ws.line('rev-parse', 'HEAD~1');
+    ws.git('checkout', '-q', '--detach', BASE_SHA);
+    ws.write('config.txt', 'changed on main by somebody else\n');
+    ws.git('commit', '-q', '-a', '-m', 'newer base');
+    ws.git('merge', '-q', '-m', 'merge', 'main');
+    const merge = ws.line('rev-parse', 'HEAD');
+    const baseOf = async (GITHUB_SHA: string) => {
+      const r = await ws.run(BUILD, undefined, undefined, { BASE_SHA, GITHUB_SHA });
+      assert.equal(r.status, 0, r.output);
+      return ws.calls().at(-2);
+    };
+    assert.equal(await baseOf(merge), 'capture .storydiff/base on newer base: base');
+    // The workflow checked out something else: the base of the event stays.
+    assert.equal(await baseOf(''), 'capture .storydiff/base on base: base');
+    ws.git('checkout', '-q', 'main');
+    assert.equal(await baseOf(merge), 'capture .storydiff/base on base: base');
   });
 
   it('captures light and dark when the themes input is empty', async () => {
