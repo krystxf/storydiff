@@ -93,6 +93,9 @@ Usage: storydiff [branch] [options]      (run where you build Storybook; for Rea
                           gets no answer, and npx installs a missing package without asking.
   --no-a11y               Skip the accessibility checks (axe-core on the web; for React Native, the
                           checks of the storydiffA11y decorator, which the app must include).
+  --no-unchanged-screenshots
+                          React Native: leave the screenshots of unchanged stories out of the
+                          report, which makes it smaller.
   --no-cache              Rebuild the base screenshots even if this commit was captured before.
   --no-open               Do not open the report in the browser.
   --fail-on-changes       Exit with code 1 when a story changed, was added or removed, or could not be
@@ -794,8 +797,16 @@ const captureInfo = {
   ...(device && { device: { name: device.name, os: device.os, udid: device.udid, scale: device.scale } }),
   ...(a11yNote && { a11yNote }),
 };
-if (!(await script('diff', ['--base', baseDir, '--head', headDir, '--out', madeDir], { STORYDIFF_CAPTURE: JSON.stringify(captureInfo) })))
-  fail('Diffing failed.');
+const diffArgs = [
+  '--base',
+  baseDir,
+  '--head',
+  headDir,
+  '--out',
+  madeDir,
+  ...(args['no-unchanged-screenshots'] ? [] : ['--unchanged-screenshots']),
+];
+if (!(await script('diff', diffArgs, { STORYDIFF_CAPTURE: JSON.stringify(captureInfo) }))) fail('Diffing failed.');
 const reportJson = path.join(outDir, 'report.json');
 const reportHtml = path.join(outDir, 'storydiff-report.html');
 const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']) ?? 'HEAD';
@@ -827,7 +838,6 @@ const isReportWritten = await script(
     HEAD_SHA: '',
   },
 );
-if (!isReportWritten) fail('Writing the HTML report failed.');
 ownFolder(() => {
   if (headDir !== lastHead) replaceFolder(headDir, lastHead);
   replaceFolder(madeDir, outDir);
@@ -898,7 +908,7 @@ function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING
       platform,
       ...(captureInfo.device && { device: captureInfo.device }),
       base: `${baseLabel}@${baseSha}`,
-      report: reportHtml,
+      report: isReportWritten ? reportHtml : undefined,
       reportJson,
       totals,
       changes,
@@ -936,6 +946,14 @@ function openInBrowser(target: string): void {
   spawn(cmd, cmdArgs, { stdio: 'ignore', detached: true })
     .on('error', () => {})
     .unref();
+}
+
+// The comparison is done and kept: only the page is missing.
+if (!isReportWritten) {
+  const isLarger = !args['no-unchanged-screenshots'] && reportData.items.some((i) => i.status === 'unchanged' && i.images);
+  const hint = isLarger ? ' If it is too large, pass --no-unchanged-screenshots.' : '';
+  warn(`Writing the HTML report failed; the results are in ${reportJson}.${hint}`);
+  finish(1);
 }
 
 if (args.review) {

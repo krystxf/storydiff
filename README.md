@@ -177,6 +177,7 @@ The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on
 | `--out <dir>`                 | `.storydiff`          | Work and output directory.                                                                                                                                                                   |
 | `--base-install <cmd>`        | —                     | Install dependencies in the base checkout instead of reusing your `node_modules`.                                                                                                            |
 | `--no-a11y`                   |                       | Skip the accessibility checks: axe-core on the web, the `storydiffA11y` decorator's checks for React Native. See [Accessibility](#accessibility).                                            |
+| `--no-unchanged-screenshots`  |                       | React Native: leave the screenshots of unchanged stories out of the report. See [React Native stories](#react-native-stories).                                                               |
 | `--no-cache`                  |                       | Rebuild the base screenshots even if that commit was captured before.                                                                                                                        |
 | `--no-open`                   |                       | Do not open the report in the browser.                                                                                                                                                       |
 | `--fail-on-changes`           |                       | Exit with code 1 when a story changed, was added or removed, or could not be captured.                                                                                                       |
@@ -282,6 +283,13 @@ What differs from web:
   view shows the images (2 up, 1 up, swipe, overlay, the diff highlight and zoom all work). The
   report's first line names the device and iOS version, and images are sized by the device's
   scale (3 on current iPhones). Every screenshot has the screen's round corners and Dynamic Island.
+- **Unchanged stories keep one screenshot**, so that you can look at them too. With a snapshot a
+  web story needs none. It makes the report larger: with 32 unchanged screenshots of an iPhone 18
+  Pro Max (copies of 6 screens of a small Expo app) it was 1.49 MB instead of 0.50 MB, about 31 KB
+  and about 0.1 s of CPU a screenshot; with 500 stories in two themes (generated app-like screens)
+  the report was 28 MB and took 96 s of CPU to write. `--no-unchanged-screenshots` leaves them out,
+  and such a story is then only named, unless it has accessibility issues. The GitHub actions, which
+  store a report per run, leave them out.
 - **Its own accessibility checks**, when the app includes storydiff's probe (one decorator, see
   [Accessibility of React Native stories](#accessibility-of-react-native-stories)): text
   contrast, accessible names and touch target size, with the issues outlined on the screenshot.
@@ -423,6 +431,9 @@ and `review.notReviewed` are the same decisions per capture, kept for tools writ
 in neither `totals` nor `changes`. With `--fail-on-changes` they make the exit code 1. `--review`
 does not ask about them, and they do not change `review.result`: look at `errors` also when it says
 `approved`.
+
+When the HTML report cannot be written, the exit code is 1, the JSON has no `report` and
+`warnings` says why; `report.json` and the images are still there.
 
 `a11y` is left out with `--no-a11y`. For React Native stories it is there when the app answered
 storydiff's probe (its rules are `native-*`, see

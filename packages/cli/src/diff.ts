@@ -1,6 +1,6 @@
 // Compare two capture dirs (base vs head) and emit before/after/diff images + report.json.
 //
-//   node diff.ts --base <dir> --head <dir> --out <dir>
+//   node diff.ts --base <dir> --head <dir> --out <dir> [--unchanged-screenshots]
 //
 // Env: MIN_DIFF_PIXELS (default 20), PIXELMATCH_THRESHOLD (default 0.1); empty means the default
 //      and anything else that is not a number in range stops the diff
@@ -52,6 +52,7 @@ try {
   process.exit(1);
 }
 ensureDir(outDir);
+const shouldKeepUnchanged = args['unchanged-screenshots'] === true;
 
 const baseAll = readJson<ManifestEntry[]>(path.join(baseDir, 'manifest.json'));
 const headAll = readJson<ManifestEntry[]>(path.join(headDir, 'manifest.json'));
@@ -180,10 +181,11 @@ for (const k of keys) {
     });
   } else {
     // No images, which is the size saved; the snapshot is small (its CSS is shared) and lets the report show the story.
-    // Without a snapshot (React Native), a story with accessibility issues keeps its screenshot, to outline them on.
+    // Without a snapshot (React Native) only a screenshot can show it: the head's, if asked for, and always for a
+    // story with accessibility issues, to outline them on.
     const snapshots = snapshotsOf(slug, undefined, h);
     let images: { images?: { after: string } } = {};
-    if (!snapshots.snapshots && h!.a11y?.violations.length) {
+    if (!snapshots.snapshots && (shouldKeepUnchanged || h!.a11y?.violations.length)) {
       images = { images: { after: `${slug}.after.png` } };
       fs.copyFileSync(path.join(headDir, h!.file!), path.join(outDir, images.images!.after));
     }
