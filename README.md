@@ -632,6 +632,8 @@ report. A comment that says nothing about a review changes nothing.
   - When GitHub does not report someone with write access as an owner, member or collaborator, their
     comment runs outside the group, at the same time as other runs. The one that ends last sets the
     status, so it can be out of date, also green after a review was withdrawn, until the next run.
+  - The run of a reviewer without write access is outside the group too. It leaves the status alone, but
+    it can put an older comment back, which then says less than the status until the next run.
   - A fork's pull request runs its own workflow file, which can name any group and so cancel or
     replace the runs of another pull request. Check that the latest commit has a finished run.
 - **Pull requests from forks:** a fork's run uses the fork's own code and workflow, so its
