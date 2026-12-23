@@ -4,8 +4,23 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { checkManifest, clearOutputs, findStoryImport, parseThemes, shellQuote, stringArg } from '../scripts/capture-common.ts';
-import { SCRIPTS, png, tempDir, writeCapture } from './helpers.ts';
+import * as Effect from 'effect/Effect';
+import * as Fiber from 'effect/Fiber';
+import * as Latch from 'effect/Latch';
+import * as TestClock from 'effect/testing/TestClock';
+
+import {
+  checkManifest,
+  clearOutputs,
+  findStoryImport,
+  parseThemes,
+  progress,
+  runLogged,
+  shellQuote,
+  stringArg,
+} from '../scripts/capture-common.ts';
+import { fakeCommands } from './fake-commands.ts';
+import { SCRIPTS, png, run, tempDir, writeCapture } from './helpers.ts';
 
 test('parseThemes: light and dark only, default both', () => {
   assert.deepEqual(parseThemes(undefined), ['light', 'dark']);
@@ -23,7 +38,7 @@ test('stringArg and shellQuote', () => {
   assert.equal(shellQuote("it's here"), `'it'\\''s here'`);
 });
 
-test('findStoryImport: sources first, skipping build output and hidden folders', () => {
+test('findStoryImport: sources first, skipping build output and hidden folders', async () => {
   const dir = tempDir();
   const write = (rel: string, text: string) => {
     fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
@@ -34,30 +49,32 @@ test('findStoryImport: sources first, skipping build output and hidden folders',
   write('build/gen/A.kt', 'import dev.storydiff.Story');
   write('.gradle/B.kt', 'import dev.storydiff.Story');
   write('app/src/Other.kt', 'import dev.other.Thing\n// import dev.storydiff');
-  assert.equal(findStoryImport(dir, '.kt', re, skip), null);
+  assert.equal(await run(findStoryImport(dir, '.kt', re, skip)), null);
   write('app/src/main/Stories.kt', 'package x\n\nimport dev.storydiff.Story\n');
   write('app/src/main/Stories.java', 'import dev.storydiff.Story');
-  assert.equal(findStoryImport(dir, '.kt', re, skip), path.join(dir, 'app/src/main/Stories.kt'));
-  assert.equal(findStoryImport(path.join(dir, 'missing'), '.kt', re, skip), null);
+  assert.equal(await run(findStoryImport(dir, '.kt', re, skip)), path.join(dir, 'app/src/main/Stories.kt'));
+  assert.equal(await run(findStoryImport(path.join(dir, 'missing'), '.kt', re, skip)), null);
 });
 
-test('clearOutputs: only the named files and PNGs', () => {
+test('clearOutputs: only the named files and PNGs', async () => {
   const dir = tempDir();
   for (const f of ['manifest.json', 'a.png', 'gradle.log', 'keep.txt']) fs.writeFileSync(path.join(dir, f), '');
   fs.mkdirSync(path.join(dir, 'result.xcresult'));
-  clearOutputs(dir, ['manifest.json', 'gradle.log', 'result.xcresult']);
+  await run(clearOutputs(dir, ['manifest.json', 'gradle.log', 'result.xcresult']));
   assert.deepEqual(fs.readdirSync(dir), ['keep.txt']);
 });
 
 /** checkManifest's problems, with its console output captured. */
-function check(dir: string, problems: string[] = []): { problems: string[]; out: string } {
+async function check(dir: string, problems: string[] = []): Promise<{ problems: string[]; out: string }> {
   const lines: string[] = [];
   const orig = { log: console.log, error: console.error, warn: console.warn };
   console.log = console.error = console.warn = (msg: string) => lines.push(msg);
   try {
-    checkManifest(
-      { outDir: dir, platform: 'android', themes: ['light'], missingHint: ' (hint)', noStoriesWarning: 'no stories!' },
-      problems,
+    await run(
+      checkManifest(
+        { outDir: dir, platform: 'android', themes: ['light'], missingHint: ' (hint)', noStoriesWarning: 'no stories!' },
+        problems,
+      ),
     );
   } finally {
     Object.assign(console, orig);
@@ -65,28 +82,28 @@ function check(dir: string, problems: string[] = []): { problems: string[]; out:
   return { problems, out: lines.join('\n') };
 }
 
-test('checkManifest: a good capture', () => {
+test('checkManifest: a good capture', async () => {
   const dir = tempDir();
   writeCapture(dir, 'android', [{ id: 'a--b', title: 'A', name: 'B', theme: 'light', png: png(2, 2, [0, 0, 0, 255]) }]);
-  const r = check(dir);
+  const r = await check(dir);
   assert.deepEqual(r.problems, []);
   assert.match(r.out, /^Captured 1\/1 Android screenshots \(themes: light\), 0 failed -> /);
 });
 
-test('checkManifest: every kind of problem', () => {
+test('checkManifest: every kind of problem', async () => {
   const dir = tempDir();
-  assert.deepEqual(check(dir).problems, ['The test wrote no manifest.json (hint)']);
+  assert.deepEqual((await check(dir)).problems, ['The test wrote no manifest.json (hint)']);
 
   fs.writeFileSync(path.join(dir, 'manifest.json'), '{}');
-  assert.deepEqual(check(dir).problems, ['manifest.json is not a valid manifest: not a JSON array']);
+  assert.deepEqual((await check(dir)).problems, ['manifest.json is not a valid manifest: not a JSON array']);
 
   fs.writeFileSync(path.join(dir, 'manifest.json'), '[]');
-  assert.deepEqual(check(dir), {
+  assert.deepEqual(await check(dir), {
     problems: [],
     out: 'Captured 0/0 Android screenshots (themes: light), 0 failed -> ' + dir + '\nno stories!',
   });
   // An earlier problem (e.g. a failed test run) silences the "no stories" warning.
-  assert.doesNotMatch(check(dir, ['build failed']).out, /no stories!/);
+  assert.doesNotMatch((await check(dir, ['build failed'])).out, /no stories!/);
 
   fs.writeFileSync(path.join(dir, 'ok.png'), '');
   fs.writeFileSync(
@@ -100,7 +117,7 @@ test('checkManifest: every kind of problem', () => {
       { id: '', title: 'E', name: 'E', platform: 'android', file: 'ok.png' },
     ]),
   );
-  const r = check(dir);
+  const r = await check(dir);
   assert.deepEqual(r.problems, [
     'manifest.json[1]: "A › A" and "Aボタン › A" have the same story id, a (light). An id keeps only the letters a-z and the digits of the title and the name: rename one of them so that these differ.',
     'manifest.json[2] (b) has platform "ios", expected "android".',
@@ -110,6 +127,33 @@ test('checkManifest: every kind of problem', () => {
   ]);
   assert.match(r.out, /Captured 5\/6 Android screenshots/);
   assert.match(r.out, / {2}✗ D › D \[light\]: boom/);
+});
+
+test('runLogged: says that a command which prints nothing still runs, and keeps all it prints', async (t) => {
+  const said: string[] = [];
+  t.mock.method(console, 'log', (message: string) => said.push(message));
+  const logFile = path.join(tempDir(), 'build.log');
+  const started = Latch.makeUnsafe();
+  const commands = fakeCommands(() => {
+    started.openUnsafe();
+    return Effect.as(Effect.sleep('5 minutes'), { stdout: 'compiled \n', stderr: '\u001B[31mno license\u001B[0m\r\n', code: 3 });
+  });
+  const code = await Effect.gen(function* () {
+    const summary = yield* progress;
+    const onLine = (line: string): void => summary.say(line);
+    const running = yield* Effect.forkChild(runLogged('gradlew', [], {}, { logFile, summary, onLine, what: () => 'building' }));
+    yield* started.await;
+    yield* TestClock.adjust('5 minutes');
+    return yield* Fiber.join(running);
+  }).pipe(Effect.provide([commands, TestClock.layer()]), run);
+  assert.equal(code, 3);
+  assert.deepEqual(said, [
+    '  [2m00s] still building… (0 lines of output so far)',
+    '  [4m00s] still building… (0 lines of output so far)',
+    '  [5m00s] compiled',
+    '  [5m00s] no license',
+  ]);
+  assert.equal(fs.readFileSync(logFile, 'utf8'), 'compiled \n\u001B[31mno license\u001B[0m\r\n');
 });
 
 test('capture-head-and-base.sh: head, then base, then the checkout is restored', () => {
@@ -132,14 +176,14 @@ test('capture-head-and-base.sh: head, then base, then the checkout is restored',
     fake,
     '#!/usr/bin/env bash\nset -eu\nmkdir -p "$3"\necho "$1:$(cat version.txt)" > "$3/seen"\n[ "$(cat version.txt)" != "${FAIL_ON:-}" ]\n',
   );
-  const run = (env: Record<string, string> = {}) =>
+  const capture = (env: Record<string, string> = {}) =>
     spawnSync('bash', [path.join(SCRIPTS, 'capture-head-and-base.sh'), 'caps', 'bash', fake, 'arg'], {
       cwd: repo,
       encoding: 'utf8',
       env: { PATH: process.env.PATH ?? '', STORYDIFF_BASE_SHA: base, ...env },
     });
 
-  let res = run();
+  let res = capture();
   assert.equal(res.status, 0, res.stderr);
   assert.equal(fs.readFileSync(path.join(repo, 'caps/head/seen'), 'utf8'), 'arg:head\n');
   assert.equal(fs.readFileSync(path.join(repo, 'caps/base/seen'), 'utf8'), 'arg:base\n');
@@ -148,11 +192,11 @@ test('capture-head-and-base.sh: head, then base, then the checkout is restored',
   assert.equal(fs.readFileSync(path.join(repo, 'version.txt'), 'utf8'), 'head');
 
   // A failing base capture fails the script and still restores the checkout.
-  res = run({ FAIL_ON: 'base' });
+  res = capture({ FAIL_ON: 'base' });
   assert.notEqual(res.status, 0);
   assert.equal(git('rev-parse', 'HEAD'), head);
 
-  res = run({ STORYDIFF_BASE_SHA: '' });
+  res = capture({ STORYDIFF_BASE_SHA: '' });
   assert.equal(res.status, 1);
   assert.match(res.stderr, /Usage: /);
 });

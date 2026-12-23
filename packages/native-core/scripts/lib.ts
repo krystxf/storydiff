@@ -1,10 +1,12 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
-import fs from 'node:fs';
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
 
+import * as Effect from 'effect/Effect';
+import { FileSystem } from 'effect/FileSystem';
 import { PNG } from 'pngjs';
 
+import { messageOf } from './errors.ts';
 import type { Platform } from './platforms.ts';
+import { attempt, Failure } from './runtime.ts';
 
 export * from './platforms.ts';
 export * from './story-key.ts';
@@ -50,7 +52,7 @@ export type A11yRule = {
   allTargets?: string[];
 };
 
-export type A11yResults = {
+type A11yResults = {
   violations: A11yRule[];
   /** Needs review: the checks could not decide. */
   incomplete: A11yRule[];
@@ -157,21 +159,18 @@ export function listStories(
     .map((e) => ({ id: e.id, title: e.title, name: e.name, importPath: e.importPath }));
 }
 
-export function readJson<T = unknown>(file: string): T {
-  return JSON.parse(fs.readFileSync(file, 'utf8')) as T;
-}
+/** What a JSON text holds; `what` names it when it is not one. */
+export const parseJson = <T>(text: string, what: string) =>
+  Effect.try({
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    try: () => JSON.parse(text) as T,
+    catch: (cause) => new Failure({ message: `${what} is not valid JSON (${messageOf(cause)})`, cause }),
+  });
 
-export function ensureDir(dir: string): void {
-  fs.mkdirSync(dir, { recursive: true });
-}
-
-export function readPng(file: string): PNG {
-  return PNG.sync.read(fs.readFileSync(file));
-}
-
-export function writePng(png: PNG, file: string): void {
-  fs.writeFileSync(file, PNG.sync.write(png));
-}
+export const readPng = Effect.fnUntraced(function* (file: string) {
+  const bytes = yield* (yield* FileSystem).readFile(file);
+  return yield* attempt(() => PNG.sync.read(Buffer.from(bytes)));
+});
 
 /** Copy `src` into a fresh w×h canvas (top-left aligned), filling the rest with `fill` rgba. */
 export function pad(src: PNG, w: number, h: number, fill: [number, number, number, number] = [255, 255, 255, 0]): PNG {
@@ -195,14 +194,11 @@ export function pad(src: PNG, w: number, h: number, fill: [number, number, numbe
  * The options a script was started with. An option it does not know, or one without its value, stops
  * it with `usage`. An empty value (an unset input of the action) stays ''.
  */
-export function scriptArgs<T extends ParseArgsOptionsConfig>(options: T, usage: string) {
-  try {
-    return parseArgs({ options }).values;
-  } catch (e) {
-    console.error(`${(e as Error).message}\n${usage}`);
-    process.exit(1);
-  }
-}
+export const scriptArgs = <T extends ParseArgsOptionsConfig>(options: T, usage: string) =>
+  Effect.try({
+    try: () => parseArgs({ options }).values,
+    catch: (cause) => new Failure({ message: `${messageOf(cause)}\n${usage}`, cause }),
+  });
 
 /**
  * Split a command-line string into arguments the way a POSIX shell would, without expanding

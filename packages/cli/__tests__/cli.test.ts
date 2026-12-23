@@ -14,10 +14,11 @@ import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { pathToFileURL } from 'node:url';
 
+import * as Effect from 'effect/Effect';
 import { chromium } from 'playwright';
 
 import { cacheDamage } from '../src/base-cache.ts';
-import { readJson, type Report } from '../src/lib.ts';
+import type { Report } from '../src/lib.ts';
 import {
   BASE,
   HEAD,
@@ -26,6 +27,7 @@ import {
   gitIn,
   isRunning,
   ok,
+  readJson,
   root,
   run,
   script,
@@ -123,9 +125,9 @@ describe('storydiff CLI', () => {
     const r = ok(cli('main'));
     assert.equal(r.stderr.split(`are damaged (${png} is missing or cut short): taking them again.`).length, 2, r.stderr);
     assert.ok(r.stdout.includes(SUMMARY), r.stdout);
-    assert.equal(cacheDamage(dir), null);
+    assert.equal(Effect.runSync(cacheDamage(dir)), null);
     fs.writeFileSync(path.join(dir, 'manifest.json'), '[{"id"');
-    assert.equal(cacheDamage(dir), 'manifest.json cannot be read');
+    assert.equal(Effect.runSync(cacheDamage(dir)), 'manifest.json cannot be read');
     fs.rmSync(dir, { recursive: true });
   });
 
@@ -160,13 +162,15 @@ describe('storydiff CLI', () => {
     // The page is written with the review's token in it, then review.json is cut short.
     const fullDisk = `--disable-warning=ExperimentalWarning --import=data:text/javascript,${encodeURIComponent(`
       import fs from 'node:fs';
-      const write = fs.writeFileSync;
+      import { syncBuiltinESMExports } from 'node:module';
+      const write = fs.writeFile;
       if (process.argv[1].endsWith('html-report.ts'))
-        fs.writeFileSync = (file, text) => {
-          if (!file.endsWith('review.json')) return write(file, text);
-          write(file, text.slice(0, 20));
-          throw new Error('ENOSPC: no space left on device, write');
-        };`)}`;
+        fs.writeFile = (file, data, options, done) => {
+          if (!file.endsWith('review.json')) return write(file, data, options, done);
+          const full = Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
+          write(file, data.slice(0, 20), options, () => done(full));
+        };
+      syncBuiltinESMExports();`)}`;
     const r = script('cli.ts', ['--review', '--build-command', 'node build.ts', '--no-open'], app, { NODE_OPTIONS: fullDisk });
     assert.equal(r.status, 1, r.stderr);
     const reviews = path.join(app, '.storydiff', 'reviews');
@@ -882,6 +886,72 @@ if (process.env.SLOW_SIDE === 'comparison' && /[\\\\/]diff\\.ts$/.test(process.a
       }
     });
   }
+});
+
+describe('a run that cannot go on as planned', { skip: process.platform === 'win32' }, () => {
+  const isolated = path.join(tmp, 'broken-tmp'); // the CLI's os.tmpdir(), where the base checkout goes
+  const pidFile = path.join(tmp, 'broken.pid');
+  const broken = (name: string, build: string): { repo: string; args: string[] } => {
+    const repo = path.join(tmp, name);
+    fixtureRepo(repo, repo);
+    const script = path.join(tmp, `${name}.sh`);
+    fs.writeFileSync(script, build);
+    fs.mkdirSync(isolated, { recursive: true });
+    fs.rmSync(pidFile, { force: true });
+    const args = [
+      path.join(root, 'src', 'cli.ts'),
+      'HEAD',
+      '--build-command',
+      `sh ${script}`,
+      '--themes',
+      'light',
+      '--no-a11y',
+      '--no-open',
+    ];
+    return { repo, args };
+  };
+
+  it('stops what a failed build left running', () => {
+    const { repo, args } = broken('failed-repo', `sleep 61 > /dev/null 2>&1 &\necho $! > ${pidFile}\nexit 1\n`);
+    const r = run(process.execPath, args, repo);
+    const pid = Number(fs.readFileSync(pidFile, 'utf8'));
+    const isLeft = isRunning(pid);
+    if (isLeft) process.kill(pid, 'SIGKILL');
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /storydiff: The Storybook build failed\.\n$/);
+    assert.ok(!isLeft);
+  });
+
+  it('is undone to the end when a part of that fails', async () => {
+    // The base has a build in it, whose place the slow one gives to a file: the earlier index.json cannot be put back.
+    const { repo, args } = broken(
+      'undone-repo',
+      `case "$PWD" in
+  *storydiff-base-*) rm -rf storybook-static; touch storybook-static; echo $$ > ${pidFile}; exec sleep 60;;
+  *) node build.ts;;
+esac
+`,
+    );
+    const git = gitIn(repo);
+    fs.mkdirSync(path.join(repo, 'storybook-static'));
+    fs.writeFileSync(path.join(repo, 'storybook-static', 'index.json'), '{}');
+    git('add', '--force', 'storybook-static');
+    git('commit', '-q', '-m', 'a build');
+    const child = spawn(process.execPath, args, { cwd: repo, env: { ...process.env, TMPDIR: isolated } });
+    let output = '';
+    child.stdout.on('data', (c: Buffer) => (output += c));
+    child.stderr.on('data', (c: Buffer) => (output += c));
+    const ended = new Promise<number | null>((resolve) => child.on('close', resolve));
+    while (!fs.existsSync(pidFile) && child.exitCode === null) await new Promise((r) => setTimeout(r, 50));
+    child.kill('SIGTERM');
+    assert.equal(await ended, 143, output);
+    assert.doesNotMatch(output, /\n +at /);
+    assert.deepEqual(
+      fs.readdirSync(isolated).filter((d) => d.startsWith('storydiff-base-')),
+      [],
+    );
+    assert.equal(git('worktree', 'list').stdout.trim().split('\n').length, 1);
+  });
 });
 
 describe('keyboard input', () => {

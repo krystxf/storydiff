@@ -307,7 +307,7 @@ describe('evaluate.ts against the API', () => {
         gh.comment('maintainer', 'approve changes UI/Button');
         const res = await evaluate(json, { GITHUB_RUN_ID: '9', GITHUB_SERVER_URL: 'https://ghe.example' }, { ok: false });
         assert.equal(res.code, 1);
-        assert.ok(res.stderr.includes(`Error: report.json: ${message}`), res.stderr);
+        assert.equal(res.stderr, `report.json: ${message}\n`);
         assert.deepEqual(gh.statuses, [
           {
             sha: 'abcdef1234',

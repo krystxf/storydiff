@@ -1,6 +1,5 @@
 /* oxlint-disable typescript/no-unsafe-type-assertion */
-// Dependency-free, so evaluate.ts and status.ts can use it on the approval path without
-// installing packages.
+// Dependency-free, so status.ts can use it before the packages are installed.
 //
 // A *platform* is the device family a screenshot comes from (ios, android). A *flavor* is one of
 // the three native actions: it decides which platforms a report holds and how the action names

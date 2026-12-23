@@ -361,33 +361,17 @@ test('evaluate.ts: DRY_RUN prints the comment and the status, APPROVALS approves
   }
 });
 
-test('evaluate.ts: runs without installed packages (the approval path)', () => {
-  // Copy the scripts somewhere without node_modules: only type imports may reach pngjs.
+test('status.ts: runs before the packages are installed', () => {
+  // Somewhere without node_modules, laid out like the action: package.json's "type": "module" makes the .ts files ES modules.
   const dir = tempDir();
-  const scripts = path.join(dir, 'scripts');
-  // Like the action: scripts/ and package.json (its "type": "module" makes the .ts files ES modules).
-  fs.cpSync(path.join(import.meta.dirname, '..', 'scripts'), scripts, { recursive: true });
+  fs.cpSync(path.join(import.meta.dirname, '..', 'scripts'), path.join(dir, 'scripts'), { recursive: true });
   fs.copyFileSync(path.join(import.meta.dirname, '..', 'package.json'), path.join(dir, 'package.json'));
-  fs.mkdirSync(path.join(dir, '.storydiff-ios', 'out'), { recursive: true });
-  fs.writeFileSync(path.join(dir, '.storydiff-ios', 'out', 'report.json'), JSON.stringify(reportOf([])));
   const { spawnSync } = process.getBuiltinModule('node:child_process');
-  const env = {
-    PATH: process.env.PATH ?? '',
-    STORYDIFF_FLAVOR: 'ios',
-    DRY_RUN: '1',
-    GITHUB_TOKEN: 'x',
-    GITHUB_REPOSITORY: 'o/r',
-    PR_NUMBER: '1',
-  };
-  for (const script of ['evaluate.ts', 'status.ts']) {
-    const args = script === 'status.ts' ? ['pending', 'x'] : [];
-    const res = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(scripts, script), ...args], {
-      cwd: dir,
-      env,
-      encoding: 'utf8',
-    });
-    assert.equal(res.status, 0, `${script}: ${res.stderr}`);
-  }
+  const res = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(dir, 'scripts/status.ts'), 'pending', 'x'], {
+    env: { PATH: process.env.PATH ?? '', STORYDIFF_FLAVOR: 'ios' },
+    encoding: 'utf8',
+  });
+  assert.equal(res.status, 0, res.stderr);
 });
 
 test('renderComment: React Native accessibility issues are listed, and never block', () => {
