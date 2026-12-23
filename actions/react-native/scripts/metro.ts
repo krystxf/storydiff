@@ -83,5 +83,5 @@ export const startMetro = Effect.fnUntraced(function* (c: MetroOptions) {
       }),
     );
 
-  return { logFile, waitFor };
+  return { metroPort, server: `http://127.0.0.1:${wsPort}`, logFile, waitFor };
 });
