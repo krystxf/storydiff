@@ -19,6 +19,7 @@ import * as Option from 'effect/Option';
 import { chromium } from 'playwright';
 
 import { cacheDamage, checkCache, clearCache, isEntry, trimCache } from './base-cache.ts';
+import { findBase, missingAtBase } from './base-commit.ts';
 import { buildEnvironment, changedLockfiles, dependencyWarning, installedDependencies, linkDependencies } from './dependencies.ts';
 import { setAsideEarlierBuild } from './earlier-build.ts';
 import { messageOf } from './errors.ts';
@@ -249,30 +250,8 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
     return;
   }
   const prefix = (yield* git(['rev-parse', '--show-prefix'])) ?? ''; // cwd relative to the repo root
-  const isCommit = (ref: string) => Effect.map(git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]), (sha) => sha !== null);
-  if (!(yield* isCommit('HEAD')))
-    return yield* fail('This repository has no commits yet, so there is nothing to compare with. Commit your work first.');
-  /** Why a commit is not here, in a clone that has only the newest ones (what CI makes by default). */
-  const shallowHint =
-    (yield* git(['rev-parse', '--is-shallow-repository'])) === 'true'
-      ? '\nThis is a shallow clone, which lacks older commits. Get them with "git fetch --unshallow" (in actions/checkout: fetch-depth: 0).'
-      : '';
-  const wanted = settings.ref;
-  const refs = wanted
-    ? [wanted, `origin/${wanted}`] // a branch that only exists on the remote works by its short name too
-    : [(yield* git(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'])) ?? '', 'origin/main', 'origin/master', 'main', 'master'];
-  const baseLabel = Option.getOrUndefined(yield* Effect.findFirst(refs.filter(Boolean), isCommit));
-  if (baseLabel === undefined)
-    return yield* fail(
-      wanted
-        ? `Unknown branch or ref: ${wanted}${shallowHint}`
-        : `Cannot find the default branch. Pass it: storydiff <branch>${shallowHint}`,
-    );
-  // Compare with where this branch forked off, like a pull request does. For a commit that is
-  // already an ancestor (a tag, HEAD~3) this is that commit itself.
-  const baseSha = yield* git(['merge-base', 'HEAD', baseLabel]);
-  if (baseSha === null) return yield* fail(`No common ancestor with ${baseLabel}.${shallowHint}`);
-  const shortBase = baseSha.slice(0, 7);
+  const base = yield* findBase(settings.ref);
+  const { baseLabel, baseSha, shortBase } = base;
 
   // Now, not after the builds and the screenshots, which take minutes.
   if (args.review && typeof args.port === 'string') yield* checkPort(Number(args.port));
@@ -283,17 +262,7 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
   const savedApprovals = readApprovals(approvalsFile).pipe(because('Cannot keep approvals'));
   if (args.review) yield* savedApprovals; // now too, not only after the builds
 
-  /** Why there is nothing at the base to build (this folder, or its Storybook, is new since then), or null. */
-  const missingAtBase = Effect.fnUntraced(function* () {
-    const isFolderNew = prefix !== '' && (yield* git(['cat-file', '-e', `${baseSha}:${prefix.replace(/\/$/, '')}`])) === null;
-    if (isFolderNew) return `${prefix} does not exist at ${shortBase}`;
-    if (platform !== 'web' || !fs.existsSync('.storybook')) return null;
-    // A config folder of another name, or a script of package.json, can be the Storybook of the base.
-    const files = (yield* git(['ls-tree', '-r', '--name-only', baseSha])) ?? '';
-    const isThere = /storybook/i.test(files) || /storybook/i.test((yield* git(['show', `${baseSha}:./package.json`])) ?? '');
-    return isThere ? null : `There is no Storybook at ${shortBase}`;
-  });
-  const missing = yield* missingAtBase();
+  const missing = yield* missingAtBase(base, prefix, platform);
   if (missing && platform === 'web') warn(warnings, `${missing}, so there is nothing to compare with: every story shows as added.`);
   else if (missing) return yield* fail(`${missing}, so there is nothing to compare with.`);
 
