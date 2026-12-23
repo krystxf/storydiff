@@ -32,6 +32,7 @@ import {
   nextLooks,
   readLooks,
   startsLooks,
+  withoutNewLooks,
   markers,
   norm,
   parseApprovals,
@@ -112,15 +113,26 @@ async function fetchComments(): Promise<GhComment[]> {
   const all: GhComment[] = [];
   for (let page = 1; ; page++) {
     const batch = await gh<GhComment[]>('GET', `${api}/repos/${repo}/issues/${pr}/comments?per_page=100&page=${page}`);
+    if (page > MAX_PAGES && batch.length) {
+      throw new Error(
+        `#${pr} has more than ${MAX_PAGES * 100} comments: too many to read them all. Delete some, or open a new pull request.`,
+      );
+    }
     all.push(...batch);
     if (batch.length < 100) return all;
-    if (page === MAX_PAGES) throw new Error(`#${pr} has more than ${MAX_PAGES * 100} comments: too many to read them all.`);
   }
 }
 
 /**
+ * The answers that say this token may not read who has access (GitHub's words): they are the same on
+ * every run. A rate limit is a 403 too, but it passes.
+ */
+const MAY_NOT_ASK = /^GET \S+ -> 403 [^]*(?:Must have push access|Resource not accessible by)/;
+
+/**
  * The approvals whose authors may approve now: write access or more to the repository, checked
- * with the API once per person. An author whose access cannot be checked does not approve.
+ * with the API once per person. With a token that may not ask, no one approves. Any other failure
+ * throws: an approval that may be valid is not dropped without a word.
  */
 async function byWriters(approvals: Approval[]): Promise<Approval[]> {
   const logins = [...new Set(approvals.map((a) => a.login))];
@@ -133,28 +145,34 @@ async function byWriters(approvals: Approval[]): Promise<Approval[]> {
         `${api}/repos/${repo}/collaborators/${encodeURIComponent(login)}/permission`,
       ));
     } catch (err) {
-      const status = /-> (\d{3})/.exec((err as Error).message)?.[1];
+      const message = err instanceof Error ? err.message : String(err);
+      const isMissing = /^GET \S+ -> 404 /.test(message);
+      if (!isMissing && !MAY_NOT_ASK.test(message)) throw err;
       console.log(
-        status === '404'
+        isMissing
           ? `Ignoring the approvals of ${login}: not a collaborator of ${repo}.`
-          : `Ignoring the approvals of ${login}: cannot check their access to ${repo} (${(err as Error).message.split('\n')[0]}).`,
+          : `Ignoring the approvals of ${login}: cannot check their access to ${repo} (${message.split('\n')[0]}).`,
       );
       continue;
     }
+    if (permission === undefined) throw new Error("GitHub's answer has no permission");
     if (canApprove(permission)) writers.add(login);
-    else console.log(`Ignoring the approvals of ${login}: ${permission ?? 'no'} access to ${repo}; approving needs write access.`);
+    else console.log(`Ignoring the approvals of ${login}: ${permission} access to ${repo}; approving needs write access.`);
   }
   return approvals.filter((a) => writers.has(a.login));
 }
 
 // Update the report's own comments in place, create missing parts, and delete the rest: parts no
 // longer needed, and the other copies of a part, which two overlapping first runs leave.
+// A long report writes the parts with the record of looks first, so that a failure in between
+// never leaves it without the record: then the others, then the record's new looks, last. With
+// no record to keep, as the first time, the parts are posted in the order they are read in.
 async function upsert(parts: string[], own: GhComment[], login: string): Promise<string | undefined> {
   let firstUrl: string | undefined;
   const kept = new Set<number>();
-  for (let n = 1; n <= parts.length; n++) {
-    const body = parts[n - 1];
-    const oldest = own.find((c) => reportPart(c.body, m) === n); // the same one for every run
+  const written = new Map<number, GhComment>();
+  async function write(n: number, body: string): Promise<void> {
+    const oldest = written.get(n) ?? own.find((c) => reportPart(c.body, m) === n); // the same one for every run
     // An edit that changes nothing may not move the comment's time: then post it again, and delete this one.
     const existing = oldest?.body === body && startsLooks(body) ? undefined : oldest;
     if (existing) kept.add(existing.id);
@@ -162,7 +180,8 @@ async function upsert(parts: string[], own: GhComment[], login: string): Promise
       // Unchanged: leave it, so that GitHub keeps its time and no edit event starts another run.
       console.log(`comment ${existing.id} (part ${n}/${parts.length}) is up to date`);
       if (n === 1) firstUrl = existing.html_url;
-      continue;
+      written.set(n, existing);
+      return;
     }
     const c = existing
       ? await gh<GhComment>('PATCH', `${api}/repos/${repo}/issues/comments/${existing.id}`, { body })
@@ -172,7 +191,13 @@ async function upsert(parts: string[], own: GhComment[], login: string): Promise
       console.log(`::warning::The comment was written as ${c.user.login}, not ${login}: the next run will not find it.`);
     }
     if (n === 1) firstUrl = c.html_url;
+    written.set(n, c);
   }
+  const isKept = parts.length > 1 && readLooks(own).size > 0;
+  const record = isKept ? parts.flatMap((body, i) => (/^<!-- storydiff-looks 1 /m.test(body) ? [i + 1] : [])) : [];
+  for (const n of record) await write(n, withoutNewLooks(parts[n - 1]));
+  for (let n = 1; n <= parts.length; n++) if (!record.includes(n)) await write(n, parts[n - 1]);
+  for (const n of record) if (withoutNewLooks(parts[n - 1]) !== parts[n - 1]) await write(n, parts[n - 1]);
   for (const c of own) {
     if (kept.has(c.id)) continue;
     try {
@@ -227,7 +252,10 @@ async function decide(): Promise<void> {
     const named = new Set(process.env.APPROVALS.split(/[\n,]/).map(norm).filter(Boolean));
     check = { isApproved: (i) => named.has(norm(i.title)) || named.has(norm(`${i.title} › ${i.name}`)) };
   } else {
-    check = approvalCheck(await byWriters(parseApprovals(comments)), looks);
+    // Only the authors of lines that name a changed story need their access checked.
+    const changed = report.items.filter((i) => i.status === 'changed');
+    const targets = new Set(changed.flatMap((i) => [norm(i.title), norm(`${i.title} › ${i.name}`)]));
+    check = approvalCheck(await byWriters(parseApprovals(comments).filter((a) => targets.has(a.target))), looks);
   }
 
   const { bodies, blocking, description } = renderComment(report, flavor, {
