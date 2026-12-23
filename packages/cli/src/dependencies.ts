@@ -24,7 +24,7 @@ const LOCKFILES: Record<string, string> = {
 /** What the package managers write into node_modules about what they installed there. */
 const INSTALLED = ['.package-lock.json', '.pnpm/lock.yaml', '.yarn-state.yml', '.yarn-integrity'];
 
-type Place = {
+export type Place = {
   repoRoot: string;
   /** The current folder in the repository ('' or 'apps/web/'). */
   prefix: string;

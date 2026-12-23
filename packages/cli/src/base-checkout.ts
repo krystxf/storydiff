@@ -1,0 +1,72 @@
+// The base commit in a folder of its own, ready to build.
+
+import path from 'node:path';
+
+import * as Effect from 'effect/Effect';
+import { FileSystem } from 'effect/FileSystem';
+
+import type { BaseCommit } from './base-commit.ts';
+import { linkDependencies, type Place } from './dependencies.ts';
+import { git } from './git.ts';
+import { fail, step, warn } from './messages.ts';
+import { runChild, runGit } from './processes.ts';
+import type { Settings } from './settings.ts';
+import { checkOutSubmodules, isEmptySubmodule, missingSubmoduleWarning } from './submodules.ts';
+
+/** An empty folder for a worktree, which git forgets again at the end. */
+const baseTree = Effect.gen(function* () {
+  const disk = yield* FileSystem;
+  return yield* Effect.acquireRelease(
+    disk.makeTempDirectory({ prefix: 'storydiff-base-' }),
+    Effect.fnUntraced(function* (tree) {
+      yield* git(['worktree', 'remove', '--force', '--force', tree]); // twice: a checkout that was stopped is locked
+      yield* Effect.ignore(disk.remove(tree, { recursive: true, force: true }));
+      yield* git(['worktree', 'prune']);
+    }),
+  );
+});
+
+/**
+ * Check the base commit out into a throwaway worktree (your files are never touched) and give it
+ * dependencies: the folder in it that matches the current one.
+ */
+export const checkOutBase = Effect.fnUntraced(function* (
+  settings: Settings,
+  { repoRoot, prefix }: Place,
+  { baseLabel, baseSha, shortBase }: BaseCommit,
+  warnings: string[],
+) {
+  const { baseInstall } = settings;
+  const tree = yield* baseTree;
+  step(`Checking out ${baseLabel} (${shortBase}) into a temporary worktree`);
+  const added = yield* runGit(['worktree', 'add', '--quiet', '--detach', '--force', tree, baseSha], process.cwd());
+  if (!added.ok) return yield* fail(`The base could not be checked out: git worktree add failed.\n${added.said}`);
+  if (added.said) console.warn(added.said); // of a hook
+  const submodules = yield* checkOutSubmodules({ repo: repoRoot, tree, sha: baseSha });
+  if (submodules.filled.length) console.log(`Submodules at ${shortBase}: ${submodules.filled.join(', ')}`);
+  const treeCwd = path.join(tree, prefix);
+  if (baseInstall) {
+    for (const { at, reason } of submodules.missing)
+      console.warn(`! The submodule ${at} could not be checked out for ${shortBase}, unless the --base-install command gets it: ${reason}`);
+    step(`Installing base dependencies: ${baseInstall}`);
+    if (!(yield* runChild(settings, baseInstall, [], { cwd: treeCwd, shell: true })))
+      return yield* fail('Installing base dependencies failed.');
+  } else {
+    // Your installed dependencies, with workspace packages taken from the base checkout.
+    const linked = yield* linkDependencies(repoRoot, tree);
+    if (linked.workspace.length) console.log(`Workspace packages from ${shortBase}: ${linked.workspace.join(', ')}`);
+    for (const { dir, entry } of linked.unbuilt) {
+      console.warn(
+        `! ${dir} at ${shortBase} has no ${entry} (it is built, not committed). If the base build fails, pass --base-install "<command that installs and builds>".`,
+      );
+    }
+  }
+  /** False when the base was built without a submodule: its screenshots are not kept, as the submodule may be there next time. */
+  let isWhole = true;
+  for (const submodule of submodules.missing) {
+    if (!(yield* isEmptySubmodule(tree, submodule.at))) continue; // the command got it
+    isWhole = false;
+    warn(warnings, missingSubmoduleWarning(submodule, { shortBase, isInstalled: Boolean(baseInstall) }));
+  }
+  return { treeCwd, isWhole };
+});

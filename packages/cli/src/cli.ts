@@ -18,8 +18,9 @@ import * as Option from 'effect/Option';
 import { chromium } from 'playwright';
 
 import { cacheDamage, checkCache, clearCache, isEntry, trimCache } from './base-cache.ts';
+import { checkOutBase } from './base-checkout.ts';
 import { findBase, missingAtBase } from './base-commit.ts';
-import { buildEnvironment, changedLockfiles, dependencyWarning, installedDependencies, linkDependencies } from './dependencies.ts';
+import { buildEnvironment, changedLockfiles, dependencyWarning, installedDependencies } from './dependencies.ts';
 import { setAsideEarlierBuild } from './earlier-build.ts';
 import { messageOf } from './errors.ts';
 import { MAX_WAIT_MINUTES, lockFolder } from './folder-lock.ts';
@@ -30,7 +31,7 @@ import type { ReadyDevice } from './native/device.ts';
 import { captureNative, completeCapture, nativeA11yNote, nativeCaptureFailure } from './native/run.ts';
 import { nativeCacheName } from './native/simulator.ts';
 import { parseOptions } from './options.ts';
-import { openInBrowser, runChild, runGit, runScript } from './processes.ts';
+import { openInBrowser, runChild, runScript } from './processes.ts';
 import { approvalsPath, readApprovals, resetRejections } from './review/approvals.ts';
 import {
   closingLine,
@@ -49,7 +50,7 @@ import { focusTerminal } from './review/terminal.ts';
 import { makeRunFolders } from './run-folders.ts';
 import { attempt, Failure, runMain, wordsOf } from './runtime.ts';
 import { readOption, readSettings, type Settings } from './settings.ts';
-import { checkOutSubmodules, emptySubmodules, isEmptySubmodule, missingSubmoduleWarning } from './submodules.ts';
+import { emptySubmodules } from './submodules.ts';
 import { WORK_FOLDER, copyFolder, makeWorkFolder, refuseLink, removeOldReviews, replaceFolder, resetFolder } from './work-folder.ts';
 
 const HELP = `storydiff — local visual diff of your Storybook against a base commit
@@ -239,6 +240,7 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
     return;
   }
   const prefix = (yield* git(['rev-parse', '--show-prefix'])) ?? ''; // cwd relative to the repo root
+  const place = { repoRoot, prefix };
   const base = yield* findBase(settings.ref);
   const { baseLabel, baseSha, shortBase } = base;
 
@@ -259,59 +261,8 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
   const { lastHead, nativeBase, outDir, runDir, headBuild, headDir, baseDir } = folders;
   if (settings.note) console.log(`\n${settings.note}`);
   const baseInstall = settings.baseInstall || null;
-  const outdated =
-    baseInstall === null && !missing ? dependencyWarning(yield* changedLockfiles({ repoRoot, prefix, baseSha }), shortBase) : null;
+  const outdated = baseInstall === null && !missing ? dependencyWarning(yield* changedLockfiles({ ...place, baseSha }), shortBase) : null;
   if (outdated) warn(warnings, outdated);
-
-  /** False when the base was built without a submodule: its screenshots are not kept, as the submodule may be there next time. */
-  let isBaseWhole = true;
-  /** An empty folder for a worktree, which git forgets again at the end. */
-  const baseTree = Effect.acquireRelease(
-    disk.makeTempDirectory({ prefix: 'storydiff-base-' }),
-    Effect.fnUntraced(function* (tree) {
-      yield* git(['worktree', 'remove', '--force', '--force', tree]); // twice: a checkout that was stopped is locked
-      yield* Effect.ignore(disk.remove(tree, { recursive: true, force: true }));
-      yield* git(['worktree', 'prune']);
-    }),
-  );
-  /**
-   * Check the base commit out into a throwaway worktree (your files are never touched) and give it
-   * dependencies: the folder in it that matches the current one.
-   */
-  const checkOutBase = Effect.fnUntraced(function* () {
-    const tree = yield* baseTree;
-    step(`Checking out ${baseLabel} (${shortBase}) into a temporary worktree`);
-    const added = yield* runGit(['worktree', 'add', '--quiet', '--detach', '--force', tree, baseSha], process.cwd());
-    if (!added.ok) return yield* fail(`The base could not be checked out: git worktree add failed.\n${added.said}`);
-    if (added.said) console.warn(added.said); // of a hook
-    const submodules = yield* checkOutSubmodules({ repo: repoRoot, tree, sha: baseSha });
-    if (submodules.filled.length) console.log(`Submodules at ${shortBase}: ${submodules.filled.join(', ')}`);
-    const treeCwd = path.join(tree, prefix);
-    if (baseInstall !== null) {
-      for (const { at, reason } of submodules.missing)
-        console.warn(
-          `! The submodule ${at} could not be checked out for ${shortBase}, unless the --base-install command gets it: ${reason}`,
-        );
-      step(`Installing base dependencies: ${baseInstall}`);
-      if (!(yield* runChild(settings, baseInstall, [], { cwd: treeCwd, shell: true })))
-        return yield* fail('Installing base dependencies failed.');
-    } else {
-      // Your installed dependencies, with workspace packages taken from the base checkout.
-      const linked = yield* linkDependencies(repoRoot, tree);
-      if (linked.workspace.length) console.log(`Workspace packages from ${shortBase}: ${linked.workspace.join(', ')}`);
-      for (const { dir, entry } of linked.unbuilt) {
-        console.warn(
-          `! ${dir} at ${shortBase} has no ${entry} (it is built, not committed). If the base build fails, pass --base-install "<command that installs and builds>".`,
-        );
-      }
-    }
-    for (const submodule of submodules.missing) {
-      if (!(yield* isEmptySubmodule(tree, submodule.at))) continue; // the command got it
-      isBaseWhole = false;
-      warn(warnings, missingSubmoduleWarning(submodule, { shortBase, isInstalled: baseInstall !== null }));
-    }
-    return treeCwd;
-  });
 
   /** The device the stories were captured on (React Native). */
   let device: ReadyDevice | undefined;
@@ -319,7 +270,7 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
   let a11yNote: string | undefined;
 
   /** What the base is built with, unless --base-install gives it dependencies of its own. */
-  const dependencies = baseInstall === null ? yield* installedDependencies({ repoRoot, prefix }) : null;
+  const dependencies = baseInstall === null ? yield* installedDependencies(place) : null;
 
   /**
    * Everything that decides what the base screenshots look like, and the name in the cache that says
@@ -439,7 +390,7 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
 
     // ---- base ----
     const captureBase = Effect.fnUntraced(function* () {
-      const treeCwd = yield* checkOutBase();
+      const { treeCwd, isWhole } = yield* checkOutBase(settings, place, base, warnings);
       const build = path.resolve(treeCwd, staticDir);
       step(`Building Storybook for ${shortBase}`);
       yield* buildStorybook(
@@ -450,15 +401,16 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
       step(`Taking screenshots of ${shortBase}`);
       yield* capture(build, baseDir, `on ${shortBase}`, treeCwd);
       if (args.review) yield* copyFolder(build, path.join(baseDir, 'storybook'));
+      return isWhole;
     }, Effect.scoped);
     const takeBase = Effect.fnUntraced(function* () {
-      yield* captureBase();
+      const isWhole = yield* captureBase();
       const isCaptured = (yield* readManifest(baseDir)).every((m) => m.file && !m.unsettled);
       if (!isCaptured)
         console.warn(`Some screenshots of ${shortBase} could not be taken, or not of a loaded story: they are not kept for the next run.`);
       // For whoever wonders why a run did not reuse them.
       yield* disk.writeFileString(path.join(baseDir, 'cache.json'), `${JSON.stringify(cached.inputs, null, 2)}\n`);
-      return isCaptured && isBaseWhole;
+      return isCaptured && isWhole;
     });
     if (missing) {
       yield* resetFolder(baseDir);
@@ -536,18 +488,18 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
 
       // ---- base ----
       const takeBase = Effect.fnUntraced(function* () {
-        const treeCwd = yield* checkOutBase();
+        const { treeCwd, isWhole } = yield* checkOutBase(settings, place, base, warnings);
         step(`Taking screenshots of ${shortBase} on ${picked.name}`);
-        const base = yield* captureSide(picked, treeCwd, nativeBase, shortBase);
-        if (!base.entries.length && fs.existsSync(path.join(treeCwd, native.configPath))) {
+        const side = yield* captureSide(picked, treeCwd, nativeBase, shortBase);
+        if (!side.entries.length && fs.existsSync(path.join(treeCwd, native.configPath))) {
           console.warn(
             `! ${shortBase} listed no stories: every story will show as added. If its dependencies differ, pass --base-install "<install command>".`,
           );
         }
         yield* replaceFolder(nativeBase, baseDir);
         // A later run would show the missing stories as added: compare with this capture once, then drop it.
-        if (!base.complete) console.warn(`! Not all of ${shortBase} was captured: its screenshots are used for this run only, not cached.`);
-        return base.complete && isBaseWhole;
+        if (!side.complete) console.warn(`! Not all of ${shortBase} was captured: its screenshots are used for this run only, not cached.`);
+        return side.complete && isWhole;
       }, Effect.scoped);
       yield* provideBase(nativeCacheName(shortBase, themes, { ...picked, settings: deviceSettings }), takeBase());
     }, Effect.scoped);
