@@ -297,14 +297,17 @@ function storyFailure(): string | null {
 /**
  * Runs inside the story page (Playwright serializes it, so it must not use anything from this
  * file). Returns the rendered story as static HTML plus the CSS that applies to it, with
- * fonts and images inlined as data URIs and no script anywhere.
+ * fonts and images inlined as data URIs and no script anywhere, and the addresses of those that did
+ * not load in `timeout` ms (for all of them together).
  */
-async function snapshotStory({ portals, area }: StoryArea): Promise<Snapshot> {
+async function snapshotStory({ portals, area, timeout }: StoryArea & { timeout: number }): Promise<{ snapshot: Snapshot; late: string[] }> {
+  const signal = AbortSignal.timeout(timeout);
+  const late: string[] = [];
   const dataUrls = new Map<string, Promise<string | null>>();
   const toDataUrl = (url: string): Promise<string | null> => {
     let found = dataUrls.get(url);
     if (!found) {
-      found = fetch(url)
+      found = fetch(url, { signal })
         .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
         .then(
           (blob) =>
@@ -316,7 +319,10 @@ async function snapshotStory({ portals, area }: StoryArea): Promise<Snapshot> {
               reader.readAsDataURL(blob);
             }),
         )
-        .catch(() => null);
+        .catch(() => {
+          if (signal.aborted) late.push(url);
+          return null;
+        });
       dataUrls.set(url, found);
     }
     return found;
@@ -367,25 +373,18 @@ async function snapshotStory({ portals, area }: StoryArea): Promise<Snapshot> {
       return null; // cross-origin sheet: its rules cannot be read
     }
     const base = sheet.href || document.baseURI;
-    const parts: string[] = [];
-    for (const rule of Array.from(rules)) {
-      if (rule instanceof CSSImportRule && rule.styleSheet) {
-        const imported = await sheetCss(rule.styleSheet);
-        if (imported) parts.push(imported);
-      } else if (rule instanceof CSSFontFaceRule && !usedFamilies.has(familyName(rule.style.getPropertyValue('font-family')))) {
-        continue; // a font the story does not use
-      } else {
-        parts.push(await inlineUrls(rule.cssText, base));
-      }
-    }
-    return parts.join('\n');
+    const parts = await Promise.all(
+      Array.from(rules).map(async (rule) => {
+        if (rule instanceof CSSImportRule && rule.styleSheet) return sheetCss(rule.styleSheet);
+        if (rule instanceof CSSFontFaceRule && !usedFamilies.has(familyName(rule.style.getPropertyValue('font-family')))) return null; // a font the story does not use
+        return inlineUrls(rule.cssText, base);
+      }),
+    );
+    return parts.filter(Boolean).join('\n');
   };
 
-  const css: string[] = [];
-  for (const sheet of [...Array.from(document.styleSheets), ...document.adoptedStyleSheets]) {
-    const text = await sheetCss(sheet);
-    if (text && text.trim()) css.push(text);
-  }
+  // Not awaited yet: all files share one time limit, so one that never comes must not hold up the others.
+  const sheets = Promise.all([...Array.from(document.styleSheets), ...document.adoptedStyleSheets].map(sheetCss));
 
   const root = document.getElementById('storybook-root');
   const source: Element = root ?? document.body;
@@ -451,6 +450,7 @@ async function snapshotStory({ portals, area }: StoryArea): Promise<Snapshot> {
   });
   for (const el of drop) el.remove();
   await Promise.all(jobs);
+  const css = (await sheets).flatMap((text) => (text?.trim() ? text : []));
 
   const attrs = (el: Element): Record<string, string> => {
     const out: Record<string, string> = {};
@@ -460,7 +460,7 @@ async function snapshotStory({ portals, area }: StoryArea): Promise<Snapshot> {
   const rect = source.getBoundingClientRect();
   const isFallback = !root;
   const size = root && area ? { w: area.width, h: area.height } : null;
-  return {
+  const snapshot = {
     html: root ? clones.map((el) => el.outerHTML).join('') : clone.innerHTML,
     css,
     htmlAttrs: attrs(document.documentElement),
@@ -468,12 +468,14 @@ async function snapshotStory({ portals, area }: StoryArea): Promise<Snapshot> {
     w: size ? size.w : Math.ceil(isFallback ? document.documentElement.scrollWidth : rect.width),
     h: size ? size.h : Math.ceil(isFallback ? document.documentElement.scrollHeight : rect.height),
   };
+  return { snapshot, late };
 }
 
 // How long a story may take, in ms.
 const PAGE_TIMEOUT = 30_000; // its HTML and scripts
 const RENDER_TIMEOUT = 15_000; // Storybook's root, and then its word that the story rendered
 const NETWORK_TIMEOUT = 30_000; // after that, until nothing was loading for half a second
+const LATE_TIMEOUT = 10_000; // after that, for the fonts, and for the files of the snapshot: most are there by now
 const POLLING_AFTER = 5_000; // into that wait: from when on requests that only repeat do not count
 const POLLS = 3; // a request that was answered this often is a poll
 
@@ -546,7 +548,7 @@ async function settle(page: Page, url: string): Promise<string | null> {
     );
     // Storybook's own signal, where the build has it; a story that never gives it is captured as it is.
     const isRendered = await isInTime(page.waitForFunction(storyRendered, undefined, { timeout: RENDER_TIMEOUT }));
-    const loading = await loaded(page, requests);
+    let loading = await loaded(page, requests);
     // Kill animations/transitions and the blinking caret for stable pixels.
     await page.addStyleTag({
       content:
@@ -554,7 +556,12 @@ async function settle(page: Page, url: string): Promise<string | null> {
     });
     // Again: what loaded in between can have rendered the story anew.
     if (isRendered) await isInTime(page.waitForFunction(storyRendered, undefined, { timeout: RENDER_TIMEOUT }));
-    await page.evaluate(() => document.fonts && document.fonts.ready).catch(() => {});
+    // Never ready while an image is loading, and the screenshot waits for them too: give up on what does not come.
+    const timeout = loading ? LATE_TIMEOUT : NETWORK_TIMEOUT;
+    if (!(await isInTime(page.waitForFunction(() => document.fonts.ready.then(() => true), undefined, { timeout })))) {
+      loading ??= requests.pending()?.url() ?? 'its fonts'; // before the stop, which ends the request
+      await page.evaluate(() => window.stop()).catch(() => {});
+    }
     await page.waitForTimeout(150);
     return loading;
   } finally {
@@ -700,7 +707,10 @@ async function worker(): Promise<void> {
       }
       // The screenshot is what is checked; a snapshot that fails is only a missing extra.
       try {
-        const json = JSON.stringify(await page.evaluate(snapshotStory, outside));
+        const { snapshot, late } = await page.evaluate(snapshotStory, { ...outside, timeout: LATE_TIMEOUT });
+        if (late.length)
+          say(`  ! ${story.id} [${theme}]: snapshot without what did not load in ${LATE_TIMEOUT / 1000} seconds: ${late.join(', ')}`);
+        const json = JSON.stringify(snapshot);
         if (Buffer.byteLength(json) > MAX_SNAPSHOT_BYTES) {
           say(`  ! ${story.id} [${theme}]: snapshot is ${(Buffer.byteLength(json) / 1024 / 1024).toFixed(1)} MB (over 3 MB), skipped`);
         } else {

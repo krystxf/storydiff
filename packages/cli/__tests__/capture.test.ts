@@ -189,12 +189,23 @@ describe('a story that takes long to load', () => {
       { ...box, id: 'slow--polling', name: 'Polling', loads: [at(7000)], polls: true },
       { ...box, id: 'slow--image', name: 'Image', image: at(7001), polls: true },
       { ...box, id: 'slow--never', name: 'Never', loads: [at('never')] },
+      { ...box, id: 'slow--image-never', name: 'Image Never', image: at('never') },
+      // Not shown, so that only the snapshot asks for them: the one that never comes first, in a stylesheet with another.
+      {
+        ...box,
+        id: 'slow--unseen',
+        name: 'Unseen',
+        child: `display:none;background:url(${at(1)})`,
+        after: `background:url(${at('never')})}.other{background:url(${at(2)})`,
+      },
       { ...box, id: 'live--polling', name: 'Live', polls: true },
       { ...box, id: 'live--events', name: 'Events', events: at('events') },
     ]);
-    const args = ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--no-a11y', '--concurrency', '7'];
+    const args = ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--no-a11y', '--concurrency', '9'];
     // Not with spawnSync: the server runs here.
-    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(root, 'src', 'capture.ts'), ...args]);
+    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(root, 'src', 'capture.ts'), ...args], {
+      timeout: 120_000,
+    });
     for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk: Buffer) => (output += chunk.toString()));
     assert.equal(await new Promise((resolve) => child.on('close', resolve)), 0, output);
   });
@@ -212,8 +223,25 @@ describe('a story that takes long to load', () => {
 
   it('is captured as it is after 30 seconds, with a warning that names it', () => {
     assert.deepEqual(color('slow--never'), RED);
-    assert.match(entry('slow--never').unsettled ?? '', /^captured while it was still loading, after 30 seconds: http.*\/never$/);
-    assert.match(output, /! slow--never \[light\]: captured while it was still loading/);
+    for (const id of ['slow--never', 'slow--image-never']) {
+      assert.ok(entry(id).file, id);
+      assert.match(entry(id).unsettled ?? '', /^captured while it was still loading, after 30 seconds: http.*\/never$/, id);
+      assert.match(output, new RegExp(`! ${id} \\[light\\]: captured while it was still loading`));
+      assert.ok(entry(id).snapshot, id);
+    }
+  });
+
+  it('is not one whose snapshot asks for a file that never comes: the snapshot goes without that one, with a warning', () => {
+    assert.deepEqual(color('slow--unseen'), RED);
+    assert.equal(entry('slow--unseen').unsettled, undefined);
+    assert.deepEqual(
+      fs
+        .readFileSync(path.join(shots, entry('slow--unseen').snapshot!), 'utf8')
+        .match(/http:[^)"\\]*/g)
+        ?.map((url) => path.basename(url)),
+      ['never'],
+    );
+    assert.match(output, /! slow--unseen \[light\]: snapshot without what did not load in 10 seconds: \S*\/never$/m);
   });
 
   it('is not one that only polls, or listens to events', () => {
