@@ -17,18 +17,19 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { adbExecutable, readyDevices, ANIMATION_SCALES } from '../../../packages/native-core/scripts/android.ts';
-import { parseArgs, isPlatform } from '../../../packages/native-core/scripts/lib.ts';
+import { scriptArgs, isPlatform } from '../../../packages/native-core/scripts/lib.ts';
 import { iosSimulators, STATUS_BAR_OVERRIDE, type SimDevice } from '../../../packages/native-core/scripts/simulators.ts';
 
-const args = parseArgs(process.argv.slice(2));
+const USAGE = 'Usage: device.ts --platform ios|android [--device <name|serial>] [--app-dir .]';
+const args = scriptArgs({ platform: { type: 'string' }, device: { type: 'string' }, 'app-dir': { type: 'string' } }, USAGE);
 const platform = args.platform;
-const wanted = typeof args.device === 'string' ? args.device.trim() : '';
+const wanted = args.device?.trim() ?? '';
 /** The Expo app's folder, whose installed `expo` decides which Expo Go to install. */
-const appDir = String(args['app-dir'] ?? '.');
+const appDir = args['app-dir'] || '.';
 const log = (msg: string): void => console.error(msg);
 
 if (!isPlatform(platform)) {
-  log('Usage: device.ts --platform ios|android [--device <name|serial>]');
+  log(USAGE);
   process.exit(1);
 }
 

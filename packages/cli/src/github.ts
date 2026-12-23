@@ -3,6 +3,7 @@
 
 import fs from 'node:fs';
 
+import { messageOf } from './errors.ts';
 import { isRecord } from './report-check.ts';
 
 /** GitHub Enterprise Server has its own. */
@@ -43,9 +44,6 @@ export const send = async (token: string, method: string, url: string, body?: un
     },
     body: body ? JSON.stringify(body) : undefined,
   });
-
-/** The message of whatever was thrown. */
-export const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 // What is read of GitHub's answers is checked here, so that nothing is decided from another shape.
 
@@ -125,9 +123,13 @@ export function github({ token, repo, pr, headSha }: Target) {
     for (let page = 1; ; page++) {
       const batch = await gh('GET', `${API}/repos/${repo}/issues/${pr}/comments?per_page=100&page=${page}`);
       if (!Array.isArray(batch)) throw new Error("GitHub's answer is not a list of comments");
+      if (page > MAX_PAGES && batch.length) {
+        throw new Error(
+          `#${pr} has more than ${MAX_PAGES * 100} comments: too many to read them all. Delete some, or open a new pull request.`,
+        );
+      }
       all.push(...batch.map(checkComment));
       if (batch.length < 100) return all;
-      if (page === MAX_PAGES) throw new Error(`#${pr} has more than ${MAX_PAGES * 100} comments: too many to read them all.`);
     }
   }
 

@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
 
 import { PNG } from 'pngjs';
 
@@ -20,7 +21,10 @@ export type Story = {
 export type ManifestEntry = {
   platform: Platform;
   theme: string;
+  /** The screenshot. */
   file: string | null;
+  /** react-native: the file that defines the story (storyFiles() in packages/cli/src), when one is known. */
+  storyFile?: string;
   error?: string;
   /** react-native: the story's accessibility results (packages/cli/src/native-a11y), when checked. */
   a11y?: A11yResults;
@@ -73,6 +77,8 @@ export type ReportItem = {
   theme: string;
   key: string;
   status: DiffStatus;
+  /** react-native: the file that defines the story, as in packages/cli/src/lib.ts. iOS and Android have none. */
+  file?: string | null;
   diffPixels?: number;
   ratio?: number;
   sizeChanged?: boolean;
@@ -117,6 +123,8 @@ type StorybookIndexEntry = {
   id: string;
   title: string;
   name: string;
+  /** The story's file, from the folder Metro ran in. */
+  importPath?: unknown;
 };
 
 export type StorybookIndex = {
@@ -138,11 +146,14 @@ export function ignoredStoryNames(env: NodeJS.ProcessEnv = process.env): string[
  * Return the playable (non-docs) stories from a Storybook index — the `/index.json`
  * the React Native Storybook channel server builds from the story files.
  */
-export function listStories(idx: StorybookIndex, ignore: string[] = ignoredStoryNames()): Story[] {
+export function listStories(
+  idx: StorybookIndex,
+  ignore: string[] = ignoredStoryNames(),
+): (Story & Pick<StorybookIndexEntry, 'importPath'>)[] {
   return Object.values(idx.entries)
     .filter((e) => e.type === 'story')
     .filter((e) => !ignore.some((p) => e.name.toLowerCase().includes(p)))
-    .map((e) => ({ id: e.id, title: e.title, name: e.name }));
+    .map((e) => ({ id: e.id, title: e.title, name: e.name, importPath: e.importPath }));
 }
 
 export function readJson<T = unknown>(file: string): T {
@@ -185,21 +196,17 @@ export function pad(src: PNG, w: number, h: number, fill: [number, number, numbe
   return out;
 }
 
-export function parseArgs(argv: string[]): Record<string, string | boolean> {
-  const a: Record<string, string | boolean> = {};
-  for (let i = 0; i < argv.length; i++) {
-    if (argv[i].startsWith('--')) {
-      const key = argv[i].slice(2);
-      const next = argv[i + 1];
-      if (next && !next.startsWith('--')) {
-        a[key] = next;
-        i++;
-      } else {
-        a[key] = true;
-      }
-    }
+/**
+ * The options a script was started with. An option it does not know, or one without its value, stops
+ * it with `usage`. An empty value (an unset input of the action) stays ''.
+ */
+export function scriptArgs<T extends ParseArgsOptionsConfig>(options: T, usage: string) {
+  try {
+    return parseArgs({ options }).values;
+  } catch (e) {
+    console.error(`${(e as Error).message}\n${usage}`);
+    process.exit(1);
   }
-  return a;
 }
 
 /**

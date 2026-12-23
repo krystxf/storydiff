@@ -48,6 +48,8 @@ export type FixtureStory = {
   id: string;
   title: string;
   name: string;
+  /** The story's file, as Storybook's index names it. */
+  importPath?: string;
   width: number;
   height: number;
   color: string;
@@ -67,6 +69,8 @@ export type FixtureStory = {
   events?: string;
   loads?: string[];
   image?: string;
+  freezes?: number;
+  saves?: boolean;
   text?: string;
   child?: string;
   around?: string;

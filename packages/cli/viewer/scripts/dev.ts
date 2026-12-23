@@ -20,12 +20,12 @@ import { parseArgs } from 'node:util';
 
 import { createServer, type ProxyOptions } from 'vite';
 
-import type { ReportData } from '../../cli/src/report-data.ts';
-import { startReview, type ReviewItem } from '../../cli/src/review.ts';
+import type { ReportData } from '../../src/report-data.ts';
+import { startReview, type ReviewItem } from '../../src/review.ts';
 
 const viewer = path.resolve(import.meta.dirname, '..');
-const repo = path.resolve(viewer, '..', '..');
-// Relative paths are taken from where `pnpm report:dev` was typed (pnpm runs this from packages/viewer).
+const repo = path.resolve(viewer, '..', '..', '..');
+// Relative paths are taken from where `pnpm report:dev` was typed (pnpm runs this from packages/cli).
 const cwd = process.env.INIT_CWD ?? process.cwd();
 const { values } = parseArgs({
   options: {

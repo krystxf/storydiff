@@ -49,13 +49,14 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify, stripVTControlCharacters } from 'node:util';
 
 import { nativeA11yRun } from '../../../packages/cli/src/native-a11y/story.ts';
+import { storyFiles } from '../../../packages/cli/src/story-file.ts';
 import { adbExecutable } from '../../../packages/native-core/scripts/android.ts';
 import { parseThemes, THEMES } from '../../../packages/native-core/scripts/capture-common.ts';
 import {
   listStories,
   ensureDir,
   safeId,
-  parseArgs,
+  scriptArgs,
   isPlatform,
   readPng,
   type A11yResults,
@@ -88,21 +89,31 @@ const startedAt = Date.now();
 /** How long to wait for the screen to move off the previous story (two stories may look alike). */
 const CHANGE_TIMEOUT_MS = Number(process.env.STORYDIFF_CHANGE_TIMEOUT_MS) || 6000;
 
-const args = parseArgs(process.argv.slice(2));
+const USAGE =
+  'Usage: capture.ts --platform ios|android --device-id <udid|serial> --out <dir> [--themes light,dark] [--app-dir .] [--config-path .rnstorybook]';
+const args = scriptArgs(
+  {
+    platform: { type: 'string' },
+    'device-id': { type: 'string' },
+    out: { type: 'string' },
+    themes: { type: 'string' },
+    'app-dir': { type: 'string' },
+    'config-path': { type: 'string' },
+  },
+  USAGE,
+);
 const platform = args.platform;
-const deviceId = typeof args['device-id'] === 'string' ? args['device-id'] : '';
-const outDir = typeof args.out === 'string' ? args.out : '';
+const deviceId = args['device-id'] ?? '';
+const outDir = args.out ?? '';
 /** The Expo app's folder: Metro starts there, and configPath is relative to it. */
-const appDir = String(args['app-dir'] ?? '.');
-const configPath = String(args['config-path'] ?? '.rnstorybook');
+const appDir = args['app-dir'] || '.';
+const configPath = args['config-path'] || '.rnstorybook';
 const wsPort = parseInt(process.env.STORYDIFF_WS_PORT || '7007', 10);
 const readyTimeout = process.env.STORYDIFF_READY_TIMEOUT?.trim() || '600';
 const readyTimeoutMs = Number(readyTimeout) * 1000;
 
 if (!isPlatform(platform) || !deviceId || !outDir) {
-  console.error(
-    'Usage: capture.ts --platform ios|android --device-id <udid|serial> --out <dir> [--themes light,dark] [--app-dir .] [--config-path .rnstorybook]',
-  );
+  console.error(USAGE);
   process.exit(1);
 }
 // parseInt read "10m" as 10 s, and a word as NaN: no timeout at all.
@@ -112,7 +123,7 @@ if (!/^\d+$/.test(readyTimeout) || !readyTimeoutMs) {
 }
 let themes: string[];
 try {
-  themes = parseThemes(typeof args.themes === 'string' ? args.themes : undefined); // device appearances
+  themes = parseThemes(args.themes); // device appearances
 } catch (e) {
   console.error((e as Error).message);
   process.exit(1);
@@ -481,6 +492,8 @@ try {
     return res?.ok ? ((await res.json()) as StorybookIndex) : null;
   });
   const stories = listStories(index);
+  // From this folder, not appDir: an app in a submodule would give paths from the submodule's root.
+  const files = storyFiles(listStories(index, []), '.');
   total = stories.length * themes.length;
   console.log(`${platform}: ${stories.length} stories × ${themes.length} themes`);
 
@@ -574,7 +587,7 @@ try {
       framesByTheme.set(theme, themeFrames);
       for (let i = 0; i < stories.length; i++) {
         const story = stories[i];
-        const entry = { id: story.id, title: story.title, name: story.name, platform: platform, theme };
+        const entry = { id: story.id, title: story.title, name: story.name, platform: platform, theme, storyFile: files.get(story.id) };
         const file = `${safeId(story.id)}__${theme}.png`;
         let frame: string | null = null;
         try {

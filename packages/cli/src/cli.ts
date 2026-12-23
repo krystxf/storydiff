@@ -104,6 +104,9 @@ Usage: storydiff [branch] [options]      (run where you build Storybook; for Rea
                           gets no answer, and npx installs a missing package without asking.
   --no-a11y               Skip the accessibility checks (axe-core on the web; for React Native, the
                           checks of the storydiffA11y decorator, which the app must include).
+  --no-unchanged-screenshots
+                          React Native: leave the screenshots of unchanged stories out of the
+                          report, which makes it smaller.
   --no-cache              Rebuild the base screenshots even if this commit was captured before.
   --no-open               Do not open the report in the browser.
   --fail-on-changes       Exit with code 1 when a story changed, was added or removed, or could not be
@@ -394,8 +397,8 @@ function requireStories(staticPath: string): void {
   fail('No stories found: the Storybook of your working tree is empty. Check the `stories` globs in .storybook/main.');
 }
 
-/** Take the screenshots of a build into `out`; `side` names it in the warnings. */
-async function capture(staticPath: string, out: string, side: string): Promise<void> {
+/** Take the screenshots of a build of `checkout` into `out`; `side` names it in the warnings. */
+async function capture(staticPath: string, out: string, side: string, checkout: string): Promise<void> {
   ownFolder(() => resetFolder(out));
   const didSucceed = await script('capture', [
     '--static',
@@ -405,6 +408,8 @@ async function capture(staticPath: string, out: string, side: string): Promise<v
     '--themes',
     themes,
     '--story-errors',
+    '--checkout',
+    checkout,
     ...(args['no-a11y'] ? ['--no-a11y'] : []),
   ]);
   if (!fs.existsSync(path.join(out, 'manifest.json'))) {
@@ -456,6 +461,19 @@ const shortBase = baseSha.slice(0, 7);
 
 // Now, not after the builds and the screenshots, which take minutes.
 if (args.review && typeof args.port === 'string') await checkPort(Number(args.port)).catch((e: unknown) => fail((e as Error).message));
+
+/** Where the approvals are kept, for --review. */
+let approvalsFile = '';
+/** The saved approvals, for --review. A file that cannot be read stops the review. */
+function savedApprovals(): ReturnType<typeof readApprovals> {
+  try {
+    approvalsFile ||= approvalsPath(repoRoot);
+    return readApprovals(approvalsFile);
+  } catch (e) {
+    fail(`Cannot keep approvals: ${(e as Error).message}`);
+  }
+}
+if (args.review) savedApprovals(); // now too, not only after the builds
 
 /** Why there is nothing at the base to build (this folder, or its Storybook, is new since then), or null. */
 function missingAtBase(): string | null {
@@ -611,7 +629,7 @@ if (platform === 'web') {
   unlock();
   await ensureBrowser();
   step('Taking screenshots of your working tree');
-  await capture(headBuild, headDir, 'in your working tree');
+  await capture(headBuild, headDir, 'in your working tree', process.cwd());
 
   // ---- base ----
   const storybook = path.join(baseDir, 'storybook'); // the base build, which --review serves too
@@ -645,7 +663,7 @@ if (platform === 'web') {
         'The base Storybook build failed. If the base has different dependencies, or workspace packages that must be built first, pass --base-install "<install command>".',
       );
       step(`Taking screenshots of ${shortBase}`);
-      await capture(path.resolve(treeCwd, staticDir), baseDir, `on ${shortBase}`);
+      await capture(path.resolve(treeCwd, staticDir), baseDir, `on ${shortBase}`, treeCwd);
       if (args.review) copyFolder(path.resolve(treeCwd, staticDir), storybook);
     });
     const isCaptured = readJson<ManifestEntry[]>(path.join(baseDir, 'manifest.json')).every((m) => m.file && !m.unsettled);
@@ -789,8 +807,16 @@ const captureInfo = {
   ...(device && { device: { name: device.name, os: device.os, udid: device.udid, scale: device.scale } }),
   ...(a11yNote && { a11yNote }),
 };
-if (!(await script('diff', ['--base', baseDir, '--head', headDir, '--out', madeDir], { STORYDIFF_CAPTURE: JSON.stringify(captureInfo) })))
-  fail('Diffing failed.');
+const diffArgs = [
+  '--base',
+  baseDir,
+  '--head',
+  headDir,
+  '--out',
+  madeDir,
+  ...(args['no-unchanged-screenshots'] ? [] : ['--unchanged-screenshots']),
+];
+if (!(await script('diff', diffArgs, { STORYDIFF_CAPTURE: JSON.stringify(captureInfo) }))) fail('Diffing failed.');
 const reportJson = path.join(outDir, 'report.json');
 const reportHtml = path.join(outDir, 'storydiff-report.html');
 const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']) ?? 'HEAD';
@@ -821,8 +847,11 @@ const isReportWritten = await script(
     HEAD_SHA: '',
   },
 );
-if (!isReportWritten) fail('Writing the HTML report failed.');
 ownFolder(() => {
+  if (!isReportWritten) {
+    // What it left can be cut short (a full disk), and with --review the page holds the run's token.
+    for (const file of ['storydiff-report.html', 'review.json']) fs.rmSync(path.join(madeDir, file), { force: true });
+  }
   if (headDir !== lastHead) replaceFolder(headDir, lastHead);
   replaceFolder(madeDir, outDir);
   if (args.review) removeOldReviews(work);
@@ -899,7 +928,7 @@ function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING
       platform,
       ...(captureInfo.device && { device: captureInfo.device }),
       base: `${baseLabel}@${baseSha}`,
-      report: reportHtml,
+      report: isReportWritten ? reportHtml : undefined,
       reportJson,
       totals,
       changes,
@@ -939,6 +968,14 @@ function openInBrowser(target: string): void {
     .unref();
 }
 
+// The comparison is done and kept: only the page is missing.
+if (!isReportWritten) {
+  const isLarger = !args['no-unchanged-screenshots'] && reportData.items.some((i) => i.status === 'unchanged' && i.images);
+  const hint = isLarger ? ' If it is too large, pass --no-unchanged-screenshots.' : '';
+  warn(`Writing the HTML report failed; the results are in ${reportJson}.${hint}`);
+  finish(1);
+}
+
 if (args.review) {
   // The page with the run's token is served from memory only. The report left on disk is a plain one:
   // whoever can read the file later (a backup, a tool that uploads .storydiff/) finds no token in it. Nor
@@ -972,15 +1009,9 @@ if (args.review) {
   };
   const passed = errors.length ? 'errors' : 'approved';
   if (!items.length) finish(printEnd(errors.length ? 'No story changed' : 'Nothing to review', NOTHING), outcome(passed, NOTHING));
-  let file: string;
-  try {
-    file = approvalsPath(repoRoot);
-  } catch (e) {
-    fail(`Cannot keep approvals: ${(e as Error).message}`);
-  }
-  console.log(`Approvals are saved in ${file}`);
+  console.log(`Approvals are saved in ${approvalsFile}`);
   const savedNow = (): ReviewResult => {
-    const saved = readApprovals(file);
+    const saved = savedApprovals();
     const approved = items.filter((i) => i.look in saved);
     return {
       approved,
@@ -994,7 +1025,7 @@ if (args.review) {
     };
   };
   if (savedNow().undecided.length === 0) {
-    resetRejections(file);
+    resetRejections(approvalsFile);
     const code = printEnd(`All ${storiesText} were already approved`, errors.length ? savedNow() : NOTHING);
     finish(code, outcome(passed, savedNow()));
   }
@@ -1019,8 +1050,8 @@ if (args.review) {
   // test) may stop the review at once, and a signal that comes before its handler would kill the
   // process without the summary.
   onStopSignals(() => void stop(notFinished('Review not finished')));
-  const review = await startReview({ html: reviewPage, items, token: reviewToken, file, port: wantedPort }).catch((e: Error) =>
-    fail(`Cannot start the review server: ${e.message}`),
+  const review = await startReview({ html: reviewPage, items, token: reviewToken, file: approvalsFile, port: wantedPort }).catch(
+    (e: Error) => fail(`Cannot start the review server: ${e.message}`),
   );
   started.review = review;
   const timeout = typeof args.timeout === 'string' ? Number(args.timeout) : 0;

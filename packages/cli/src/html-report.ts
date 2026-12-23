@@ -1,5 +1,5 @@
 // Build a self-contained HTML report (images, styles and script inlined) from report.json: a
-// workflow artifact in CI, a local file for the CLI. The page is the built viewer (packages/viewer).
+// workflow artifact in CI, a local file for the CLI. The page is the built viewer (packages/cli/viewer).
 //
 //   node html-report.ts [--report <report.json>] [--out <file.html>]
 //   node html-report.ts --record-url <artifact-url>   -> remember the uploaded report's URL
@@ -16,17 +16,20 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { parseArgs, type DiffImages, type Report, type Snapshot } from './lib.ts';
+import { scriptArgs, type DiffImages, type Report, type Snapshot } from './lib.ts';
 import type { ReportData, ReportDataItem, Shot, SnapshotRef } from './report-data.ts';
 import { reportPage } from './report-page.ts';
 
-const args = parseArgs(process.argv.slice(2));
-const reportPath = (args.report as string) || process.env.REPORT || '.storydiff/out/report.json';
+const args = scriptArgs(
+  { report: { type: 'string' }, out: { type: 'string' }, 'record-url': { type: 'string' } },
+  'Usage: html-report.ts [--report <report.json>] [--out <file>] [--record-url <url>]',
+);
+const reportPath = args.report || process.env.REPORT || '.storydiff/out/report.json';
 const dir = path.dirname(reportPath);
 const report = JSON.parse(fs.readFileSync(reportPath, 'utf8')) as Report;
 
 // The comment and the approval re-runs read the link from report.json.
-if (typeof args['record-url'] === 'string') {
+if (args['record-url']) {
   report.htmlReportUrl = args['record-url'];
   fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
   if (process.env.GITHUB_STEP_SUMMARY) {
@@ -35,7 +38,7 @@ if (typeof args['record-url'] === 'string') {
   process.exit(0);
 }
 
-const outPath = (args.out as string) || path.join(dir, 'storydiff-report.html');
+const outPath = args.out || path.join(dir, 'storydiff-report.html');
 const repo = process.env.GITHUB_REPOSITORY ?? '';
 const pr = process.env.PR_NUMBER ?? '';
 const server = process.env.GITHUB_SERVER_URL || 'https://github.com';
@@ -116,7 +119,7 @@ function look(key: string, images?: { before?: string; after?: string }): string
   return hash.digest('hex').slice(0, 16);
 }
 
-// What the page (packages/viewer) reads.
+// What the page (packages/cli/viewer) reads.
 const data: ReportData = {
   meta: {
     label: process.env.STORYDIFF_LABEL || '',
@@ -162,7 +165,15 @@ const data: ReportData = {
   styles,
 };
 
-const html = reportPage({ title: `Storydiff report${pr ? ` #${pr}` : ''}`, json: JSON.stringify(data) });
+let html: string;
+try {
+  html = reportPage({ title: `Storydiff report${pr ? ` #${pr}` : ''}`, json: JSON.stringify(data) });
+} catch (e) {
+  // The page holds every image, and a string cannot pass V8's limit (about 512 MB).
+  if (!(e instanceof RangeError && e.message === 'Invalid string length')) throw e;
+  console.error(`The report is too large for one HTML file (${data.items.length} stories); report.json and its images keep the results.`);
+  process.exit(1);
+}
 
 fs.writeFileSync(outPath, html);
 if (replaced.length) {

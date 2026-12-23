@@ -1,4 +1,4 @@
-// What an HTML report carries for its viewer (packages/viewer): the JSON in its
+// What an HTML report carries for its viewer (packages/cli/viewer): the JSON in its
 // <script type="application/json" id="report-data">, written by html-report.ts, and the state the
 // review server (review.ts) sends the page. One definition for the writer and the reader, so they
 // cannot drift. Types only: nothing here exists at run time.
