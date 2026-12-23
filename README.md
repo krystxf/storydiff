@@ -611,12 +611,14 @@ reason) say so rather than showing zero issues.
 > **On main, coming in v3.**
 
 The action now deletes `index.json` in `static-dir` before it builds the head and before it builds
-the base, and fails when `build-command` does not write a new one. Two setups need a change:
+the base, and fails when `build-command` does not write a new one. These setups need a change:
 
 - Turborepo or Nx caches the Storybook task without naming its folder in `outputs`: add the folder,
   so that a cache hit writes the files.
 - Your built Storybook is committed and `build-command` does nothing: set it to
   `git checkout -- <static-dir>`.
+- An earlier step builds your Storybook and `build-command` does nothing: run that build in
+  `build-command`. Until now the head was compared with itself, so no change was ever found.
 
 ### From v2: the native actions moved to `actions/`
 
