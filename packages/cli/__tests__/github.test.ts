@@ -811,14 +811,56 @@ describe('evaluate.ts against the API', () => {
     gh.permissions = { maintainer: 'write', mallory: 'write' };
     for (let i = 0; i < 100; i++) gh.comment('chatter', 'hello');
     const comment = review('maintainer', entry(item({})));
-    comment.editor = { login: 'mallory', type: 'User' };
+    gh.edit(comment, comment.body, { login: 'mallory', type: 'User' });
     await evaluate(report);
     assert.equal(last()[0], 'pending');
     assert.match(gh.bodiesBy()[0] ?? '', /A review by maintainer<\/a> does not count: the comment was last edited by someone other/);
     assert.match(gh.bodiesBy()[0] ?? '', /It waits for a new review by maintainer/);
-    comment.editor = { login: 'Maintainer', type: 'User' };
+    gh.edit(comment, comment.body, { login: 'Maintainer', type: 'User' });
     await evaluate(report);
     assert.equal(last()[0], 'success');
+  });
+
+  describe('a review is as old as its text', () => {
+    const report = reportOf([item({})]);
+    const statusNow = async () => {
+      await evaluate(report);
+      return last()[0];
+    };
+    beforeEach(() => (gh.permissions = { maintainer: 'write', other: 'write' }));
+
+    it('hiding or showing an old approval does not put it above the rejection after it', async () => {
+      const approval = review('maintainer', entry(item({})));
+      review('maintainer', entry(item({}), 'rejected'));
+      gh.hide(approval);
+      assert.equal(await statusNow(), 'failure');
+      // The same for one that its author edited before the rejection.
+      const edited = review('maintainer', entry(item({}), 'rejected'));
+      gh.edit(edited, approval.body);
+      assert.equal(await statusNow(), 'success', 'an edit by its author is new');
+      review('maintainer', entry(item({}), 'rejected'));
+      gh.hide(edited);
+      assert.equal(await statusNow(), 'failure');
+    });
+
+    it('a hidden rejection counts as before', async () => {
+      const rejection = review('maintainer', entry(item({}), 'rejected'));
+      review('other', entry(item({})));
+      assert.equal(await statusNow(), 'failure');
+      gh.hide(rejection);
+      assert.equal(await statusNow(), 'failure');
+      review('maintainer', entry(item({})));
+      gh.hide(rejection);
+      assert.equal(await statusNow(), 'success', 'the later approval of the same person stays the later one');
+    });
+
+    it('an edit made after the comments were read does not make their old text new', async () => {
+      const approval = review('maintainer', entry(item({})));
+      review('maintainer', entry(item({}), 'rejected'));
+      // Only GraphQL, which is asked second, knows of it.
+      Object.assign(approval, { editor: approval.user, edited_at: new Date(gh.now + 1000).toISOString() });
+      assert.equal(await statusNow(), 'failure');
+    });
   });
 
   it('leaves the status alone for a review of someone who may not set it', async () => {

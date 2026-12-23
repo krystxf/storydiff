@@ -24,6 +24,8 @@ export type FakeComment = {
   updated_at: string;
   /** Who last edited it, when someone did: only GraphQL says so. */
   editor?: FakeUser;
+  /** When they did. `updated_at` is not that time: it also moves when somebody hides the comment. */
+  edited_at?: string;
 };
 
 const iso = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
@@ -32,6 +34,7 @@ const iso = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z
 const asSent = ({ user, ...comment }: FakeComment): object => ({
   ...comment,
   editor: undefined,
+  edited_at: undefined,
   user: user.type
     ? { ...user, avatar_url: `https://avatars.example/${user.login}`, html_url: `https://github.example/${user.login}` }
     : user,
@@ -114,17 +117,29 @@ export class FakeGitHub {
     return c;
   }
 
+  /** Write a comment anew, as `editor` does now. */
+  edit(comment: FakeComment, body: string, editor = comment.user): void {
+    const at = iso((this.now += 1000));
+    Object.assign(comment, { body, editor, edited_at: at, updated_at: at });
+  }
+
+  /** Hide a comment, or show it again: that is no edit, but `updated_at` moves (seen on 2026-12-23). */
+  hide(comment: FakeComment): void {
+    comment.updated_at = iso((this.now += 1000));
+  }
+
   /** The bodies of the comments `login` wrote. */
   bodiesBy(login = this.me.login): string[] {
     return this.comments.filter((c) => c.user.login === login).map((c) => c.body);
   }
 
-  /** GraphQL's answer to who edited the comments, from the one at `from`. */
+  /** GraphQL's answer to who edited the comments and when, from the one at `from`. */
   private editors(from: number): object {
     const name = ({ login, type }: FakeUser) => ({ login: login.replace(/\[bot\]$/, ''), __typename: type });
-    const nodes = this.comments.slice(from, from + 100).map(({ html_url, editor, updated_at }) => ({
+    const nodes = this.comments.slice(from, from + 100).map(({ html_url, editor, created_at, edited_at }) => ({
       url: html_url,
-      lastEditedAt: editor ? updated_at : null,
+      createdAt: created_at,
+      lastEditedAt: edited_at ?? null,
       editor: editor ? name(editor) : null,
     }));
     const pageInfo = { hasNextPage: this.comments.length > from + 100, endCursor: String(from + 100) };
@@ -178,8 +193,7 @@ export class FakeGitHub {
         this.comments = this.comments.filter((x) => x !== c);
         return { status: 204 };
       }
-      c.body = (body as { body: string }).body;
-      c.updated_at = iso((this.now += 1000));
+      this.edit(c, (body as { body: string }).body, this.me);
       return { status: 200, body: asSent(c) };
     }
     if ((m = route.match(/^POST \/repos\/[^/]+\/[^/]+\/statuses\/(\w+)$/))) {
