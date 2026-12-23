@@ -606,6 +606,14 @@ reason) say so rather than showing zero issues.
 
 ## Upgrading
 
+### The web action: `build-command` must write a new Storybook
+
+> **On main, coming in v3.**
+
+The action now deletes `index.json` in `static-dir` before it builds the head and before it builds
+the base, and fails when `build-command` does not write a new one. If your built Storybook is
+committed and `build-command` does nothing, set it to `git checkout -- <static-dir>`.
+
 ### From v2: the native actions moved to `actions/`
 
 > **On main, coming in v3.** v3 is not released yet, so this section describes `main`. Until v3,
