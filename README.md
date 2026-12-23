@@ -378,12 +378,12 @@ React Native stories and for those of an [Android app](#ios-and-android-apps).
   appearance, notifications that pop up, and the screen that stays on. If it is disconnected before that,
   storydiff prints the commands that put them back.
 - **Expo Go keeps its data.** The one for the app's Expo SDK is installed when the phone has none. storydiff
-  does not replace another version, as that would delete the data: it says so and stops. Expo Go is allowed
-  to send notifications, or its question could cover a story.
+  does not replace another version, as that would delete the data: it says so and stops. The app of each
+  side gets an empty storage of its own, so your own project's is not touched.
 - **The status bar** has to know Android's demo mode, or its clock would be in the screenshots. storydiff
   says so when a phone's does not.
-- **The base screenshots** are taken anew when the size of the text or the navigation bar has changed, and
-  after an update of the phone's Android.
+- **The base screenshots** are taken anew when the phone's text size, bold text, language, clock format or
+  navigation bar has changed, and after an update of its Android or of Expo Go.
 
 ### iOS and Android apps
 

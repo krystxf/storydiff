@@ -251,7 +251,7 @@ function listen(server: http.Server, port: number): void {
 
 function app(): void {
   listen(
-    http.createServer((_req, res) => res.end('{"launchAsset":{"key":"bundle"}}')),
+    http.createServer((_req, res) => res.end('{"launchAsset":{"key":"bundle"},"extra":{"scopeKey":"@anonymous/app"}}')),
     Number(process.env.RCT_METRO_PORT),
   );
   listen(

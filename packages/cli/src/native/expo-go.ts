@@ -165,7 +165,7 @@ const OLDEST_ON_ANDROID = '58.0.7';
 /**
  * Make sure the device has the Expo Go that runs the app's Expo SDK: the APK that Expo CLI and the
  * action install too. It stays there, so it is downloaded once for each device. Another version is
- * replaced, with its data, but on a phone.
+ * replaced, with its data, but on a phone. Returns the version.
  */
 export const ensureExpoGoOnAndroid = Effect.fnUntraced(function* ({
   adb,
@@ -188,8 +188,9 @@ export const ensureExpoGoOnAndroid = Effect.fnUntraced(function* ({
       message: `This app uses Expo SDK ${sdk}, whose Expo Go for Android shows its developer menu over every story. An Android device needs Expo SDK ${oldestSdk} or newer; an iPhone simulator works.`,
     });
   }
-  const have = /versionName=(\S+)/.exec(yield* run('shell', 'dumpsys', 'package', 'host.exp.exponent'))?.[1];
-  if (have && Number.parseInt(have, 10) === sdk && have.localeCompare(OLDEST_ON_ANDROID, 'en', { numeric: true }) >= 0) return;
+  const installed = Effect.map(run('shell', 'dumpsys', 'package', 'host.exp.exponent'), (said) => /versionName=(\S+)/.exec(said)?.[1]);
+  const have = yield* installed;
+  if (have && Number.parseInt(have, 10) === sdk && have.localeCompare(OLDEST_ON_ANDROID, 'en', { numeric: true }) >= 0) return have;
   if (have && isPhone)
     return yield* new Failure({
       message: `The phone has Expo Go ${have}, and this app needs one for Expo SDK ${sdk}, ${OLDEST_ON_ANDROID} or newer. storydiff does not replace it, because that deletes its data (a login, the data of projects). Update or uninstall it, and run storydiff again.`,
@@ -199,5 +200,7 @@ export const ensureExpoGoOnAndroid = Effect.fnUntraced(function* ({
   const apk = path.join(yield* (yield* FileSystem).makeTempDirectoryScoped({ prefix: 'storydiff-expo-go-' }), 'expo-go.apk');
   yield* Effect.catchTag(downloadTo(apk, url), 'Failure', offline(sdk, 'android'));
   if (have) yield* run('uninstall', 'host.exp.exponent'); // Android does not install an older version over a newer one
-  yield* run('install', '-g', apk); // -g: with every permission, so that no dialog covers a story
+  // -g: with every permission, so that no dialog covers a story. On a phone its owner decides.
+  yield* run('install', ...(isPhone ? [] : ['-g']), apk);
+  return yield* installed;
 }, Effect.scoped);

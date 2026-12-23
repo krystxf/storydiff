@@ -960,11 +960,20 @@ describe('storydiff on a fake Android phone', { concurrency: true, skip: process
     assert.deepEqual(json.device, { name: MODEL, os: 'Android 16', udid: PHONE, scale: 2.625 });
     assert.deepEqual(json.totals, { changed: 0, added: 0, removed: 0, unchanged: stories.length });
     assert.match(r.stderr, /Changing the screen settings of SM-S931B until the end of the run\. Keep it connected, and do not use it\./);
-    assert.doesNotMatch(dev.read('adb'), /pm clear|uninstall|emu kill/);
+    assert.doesNotMatch(dev.read('adb'), /pm clear|pm grant|uninstall|emu kill/);
     assert.match(dev.read('adb'), /am force-stop host\.exp\.exponent/);
-    const keys = [...dev.read('manifests').matchAll(/"key":"([^"]+)"/g)].map((m) => m[1]);
-    assert.equal(keys.length, 2);
-    assert.ok(!keys.includes('bundle') && keys[0] !== keys[1], 'or Expo Go would run the bundle it has');
+    const manifests = dev
+      .read('manifests')
+      .trim()
+      .split('\n')
+      .map((text) => JSON.parse(text) as Record<string, Record<string, string>>);
+    for (const names of [manifests.map((m) => m.launchAsset?.key), manifests.map((m) => m.extra?.scopeKey)]) {
+      assert.deepEqual(
+        [names.length, new Set([...names, 'bundle', '@anonymous/app']).size],
+        [2, 4],
+        'a bundle and a storage for each side',
+      );
+    }
     assertPutBack(dev, [PHONE, SERIAL]);
   });
 
@@ -1185,7 +1194,7 @@ describe('the Android side of the choice and of Expo Go', { skip: process.platfo
         from.href === url ? new Response('59.0.2') : Response.json({ data: { sdkVersions: { '59.0.0': { androidClientUrl: url } } } }),
       );
     });
-    const ensure = (): Promise<void> =>
+    const ensure = (): Promise<string | undefined> =>
       inside(dev, () =>
         runEffect(
           ensureExpoGoOnAndroid({
@@ -1217,7 +1226,7 @@ describe('the Android side of the choice and of Expo Go', { skip: process.platfo
         from.href === url ? new Response('58.0.10') : Response.json({ data: { sdkVersions: { '58.0.0': { androidClientUrl: url } } } }),
       ),
     );
-    const ensure = (): Promise<void> =>
+    const ensure = (): Promise<string | undefined> =>
       inside(dev, () =>
         runEffect(
           ensureExpoGoOnAndroid({

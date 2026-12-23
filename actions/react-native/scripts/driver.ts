@@ -105,19 +105,26 @@ export const iosDriver = Effect.fnUntraced(function* ({ deviceId: udid, outDir, 
   return driver;
 });
 
+const isManifest = (value: unknown): value is { launchAsset: object; extra: object } =>
+  value instanceof Object && 'launchAsset' in value && 'extra' in value;
+
 /**
- * A server on a free port that gives Metro's manifest with a bundle key of its own. Expo CLI gives every
- * bundle the same key, and Expo Go downloads none whose key it has: with the data of an earlier pass
- * it would run that pass's bundle. It is not asked for a signature, which the new key would break.
+ * A server on a free port that gives Metro's manifest with a bundle key and a scope of its own. Expo CLI
+ * gives every bundle the same key, and Expo Go downloads none whose key it has: with the data of an
+ * earlier pass it would run that pass's bundle. The scope is where the app's storage is: the other pass
+ * and the owner's own project have another. Metro is not asked for a signature, which this would break.
  */
 const manifestServer = Effect.fnUntraced(function* (metroPort: number) {
   const server = http.createServer((req, res) => {
     const accept = 'application/expo+json';
     fetch(`http://127.0.0.1:${metroPort}${req.url}`, { headers: { accept, 'expo-platform': 'android' } })
-      .then(async (manifest) => {
-        const text = await manifest.text();
-        res.writeHead(manifest.status, { 'content-type': accept, 'expo-protocol-version': '0' });
-        res.end(text.replace('"key":"bundle"', `"key":"${crypto.randomUUID()}"`));
+      .then(async (answer) => {
+        const manifest: unknown = await answer.json();
+        if (!isManifest(manifest)) return res.destroy();
+        const id = `storydiff-${crypto.randomUUID()}`;
+        res.writeHead(answer.status, { 'content-type': accept, 'expo-protocol-version': '0' });
+        const launchAsset = { ...manifest.launchAsset, key: id };
+        return res.end(JSON.stringify({ ...manifest, launchAsset, extra: { ...manifest.extra, scopeKey: `@anonymous/${id}` } }));
       })
       .catch(() => res.destroy()); // Expo Go says so, and the capture opens it again
   });
@@ -148,9 +155,8 @@ export const androidDriver = Effect.fnUntraced(function* ({ deviceId: serial, ws
     // so a base pass would silently re-run the head bundle. Clearing its data forces a download;
     // it also revokes runtime permissions, so grant notifications again to keep dialogs away.
     resetApp: Effect.gen(function* () {
-      yield* Effect.ignore(
-        isDataKept ? adb('shell', 'am', 'force-stop', 'host.exp.exponent') : adb('shell', 'pm', 'clear', 'host.exp.exponent'),
-      );
+      if (isDataKept) return yield* Effect.ignore(adb('shell', 'am', 'force-stop', 'host.exp.exponent'));
+      yield* Effect.ignore(adb('shell', 'pm', 'clear', 'host.exp.exponent'));
       yield* Effect.ignore(adb('shell', 'pm', 'grant', 'host.exp.exponent', 'android.permission.POST_NOTIFICATIONS'));
     }),
     stopApp: Effect.gen(function* () {
