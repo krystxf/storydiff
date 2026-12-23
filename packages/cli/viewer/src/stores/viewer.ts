@@ -33,7 +33,7 @@ import {
   type ReportData,
 } from '../lib/model.ts';
 import type { ReviewDataResult } from '../lib/reviewData.ts';
-import { getPlainHash, keepLooks, readDraft } from '../lib/reviewDraft.ts';
+import { getPlainHash, keepLooks, readDraft, type ReviewDraft } from '../lib/reviewDraft.ts';
 import type { ShortcutId } from '../lib/shortcuts.ts';
 import { getStored, getStoredKey, getStoredSet, setStored, updateStoredSet } from '../lib/storage.ts';
 import { clearA11yFocus } from './a11yFocus.ts';
@@ -107,6 +107,8 @@ export type ViewerState = {
   /** The browser lets the page save the marks. */
   canKeepViewed: boolean;
   review: ReviewView | null;
+  /** The decisions that came with the link, until the reader drops them. Anyone can write a link. */
+  carried: ReviewDraft | null;
   /** What was said and decided on the pull request, when the action wrote it into the report. */
   reviewData: ReviewDataResult;
   isPaletteOpen: boolean;
@@ -156,6 +158,7 @@ const createInitialState = (): ViewerState => ({
   viewed: new Set(),
   canKeepViewed: true,
   review: null,
+  carried: null,
   reviewData: { kind: 'none' },
   isPaletteOpen: false,
   rejectingKey: null,
@@ -240,6 +243,7 @@ export const initViewer = (data: ReportData, reviewData: ReviewDataResult, hash:
   const draft = carried && keepLooks(carried, new Set(model.reviewStories.flatMap((item) => getStoryLooks(model, item))));
   set({
     ...createInitialState(),
+    carried: draft,
     reviewData,
     theme: getStored('theme') || model.themes[0] || '',
     isA11yOpen: getStored('a11y') === '1',
@@ -269,7 +273,6 @@ export const initViewer = (data: ReportData, reviewData: ReviewDataResult, hash:
   if (link.isOldDiff) set({ isDiffOn: true });
   openCapture(start?.key ?? null);
   isStarting = !!model.meta.review && !link.item;
-  if (draft && canSubmit(get())) showHint('This is a newer report of the pull request. Your decisions that are not posted yet came along.');
   if (isComment && !link.item && hasUndecided(get())) openFirstUndecided();
 };
 
@@ -617,6 +620,20 @@ export const applyReview = (patch: Partial<ReviewView>, viewed?: ReadonlySet<str
     openFirstUndecided();
   }
   moveOnWhenSaved();
+};
+
+/** Take back the decisions that came with the link, but none the reader changed since. */
+export const dropCarried = (): void => {
+  const { carried, review, viewed } = get();
+  if (!carried || !review) return;
+  const approved = new Set(carried.approved);
+  const without = (now: ReviewView['messages'], came: ReviewView['messages']): Record<string, string> =>
+    Object.fromEntries(Object.entries(now).filter(([look, text]) => came[look] !== text));
+  set({
+    carried: null,
+    viewed: new Set([...viewed].filter((look) => !approved.has(look))),
+    review: { ...review, rejected: without(review.rejected, carried.rejected), messages: without(review.messages, carried.messages) },
+  });
 };
 
 /** The story just decided on this page. The next one opens once the CLI's state has the decision, not before: when

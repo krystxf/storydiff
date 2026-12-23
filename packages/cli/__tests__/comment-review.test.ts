@@ -296,7 +296,7 @@ describe('a review in the report of a pull request', () => {
       await page.waitForURL(`${ARTIFACT}*`);
       await page.locator('.row[aria-current="true"][data-story="switch--on"]').waitFor();
       assert.equal(await text('#progress-text'), '2 of 3 decided: 1 approved, 1 rejected');
-      assert.match(await text('#hint'), /came along/);
+      assert.match(await text('#carried-notice'), /^Decisions on 2 stories came with the link/);
       await page.locator('#submit-review').click();
       assert.equal((await posted())[2]?.message, 'Too "tall" ž & <b>');
       await page.clock.runFor(1000);
@@ -409,6 +409,26 @@ describe('a review in the report of a pull request', () => {
         await kept.close();
         server.close();
       }
+    });
+
+    it('says which decisions came with the link, and drops them', async () => {
+      await github({ report: '', at: 1000 });
+      const approved = ['dark', 'light'].map((theme) => lookOf(`button--primary__${theme}`));
+      await page.goto(link(reportWith('older', buildAt(1000)), { approved }));
+      await page.locator('.row[aria-current="true"][data-story="card--default"]').waitFor();
+      assert.match(await text('#carried-notice'), /^Decisions on 1 story came with the link you opened\./);
+      await page.keyboard.press('v');
+      assert.equal(await text('#progress-text'), '2 of 3 decided: 2 approved, 0 rejected');
+      await page.locator('#drop-carried').click();
+      assert.equal(await text('#progress-text'), '1 of 3 decided: 1 approved, 0 rejected', "the reader's own stays");
+      assert.equal(await page.locator('#carried-notice').count(), 0);
+      assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('role')), 'treeitem');
+    });
+
+    it('is gone to whatever the link says was the newest', async () => {
+      await github({ report: reportWith('current', buildAt(2000)) });
+      await page.goto(link(reportWith('older', buildAt(1000)), { to: 8e15 }));
+      await page.waitForURL(`${ARTIFACT}*`);
     });
 
     it('is not asked for in a private repository, which has the link', async () => {

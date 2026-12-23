@@ -37,7 +37,8 @@ export const startLatestReport = (): (() => void) => {
   const { reviewData } = viewerStore.get();
   if (reviewData.kind !== 'data' || reviewData.data.isPrivate) return () => {};
   const { api, repository, commentId, build } = reviewData.data;
-  const newest = Math.max(build.at, readDraft(location.hash)?.to ?? 0);
+  // NOTE: from the link, which anyone can write: it names one build, and says nothing about later ones.
+  const wentTo = readDraft(location.hash)?.to;
   let askedAt = -Infinity;
   let isStopped = false;
 
@@ -53,7 +54,7 @@ export const startLatestReport = (): (() => void) => {
     });
     const { body } = yield* readComment(answer);
     const latest = readLatestBuild(body, reviewData.data);
-    if (!latest || latest.at <= newest) return;
+    if (!latest || latest.at <= build.at || latest.at === wentTo) return;
     if (isBusy()) askedAt = -Infinity;
     else goTo(latest);
   }).pipe(Effect.ignore); // Offline, over the limit, or no such comment: this report goes on as it is.
