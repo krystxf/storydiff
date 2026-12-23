@@ -206,6 +206,19 @@ describe('what storydiff did not make in the cache', () => {
     assert.throws(() => checkCache(path.join(main, '.storydiff', 'cache')), /leads out of/);
   });
 
+  it('is safe when a link takes the place of a folder that is about to be removed', (t) => {
+    const cache = cacheWith('swapped entry', ['a']);
+    const target = outside('target of a swapped entry');
+    const { renameSync } = fs;
+    t.mock.method(fs, 'renameSync', (from: string, to: string) => {
+      fs.rmSync(from, { recursive: true });
+      fs.symlinkSync(target, from);
+      renameSync(from, to);
+    });
+    assert.throws(() => clearCache(cache), /is a symbolic link/);
+    assert.deepEqual(namesIn(target), UNTOUCHED);
+  });
+
   it('stays, whether a commit has it or a link leads to it, and is named', () => {
     const repo = inTmp('foreign');
     fixtureRepo(repo, repo);

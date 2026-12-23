@@ -1,5 +1,6 @@
 // The cache of base screenshots: a folder for each base commit and set of options, <commit>-<themes>-….
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -76,16 +77,18 @@ function entriesOf(cache: string): { entries: Entry[]; left: string[] } {
 
 /** Remove a folder of the cache, in one step for a run that reads it. */
 function removeEntry(dir: string): void {
-  const removed = `${dir}.removed-${process.pid}`;
+  const removed = `${dir}.removed-${crypto.randomBytes(4).toString('hex')}`;
   try {
     fs.renameSync(dir, removed);
+    // Looked at again under a name that no other process knows: a link can have taken the place of the
+    // entry since the first look, and what follows would empty the folder that it leads to.
+    refuseLink(removed);
+    // The marker last: when this is stopped halfway, what is left is still storydiff's to remove.
+    for (const name of fs.readdirSync(removed)) if (name !== MARKER) fs.rmSync(path.join(removed, name), { recursive: true, force: true });
+    fs.rmSync(removed, { recursive: true, force: true });
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return; // another run did
-    throw e;
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; // another run removed it
   }
-  // The marker last: when this is stopped halfway, what is left is still storydiff's to remove.
-  for (const name of fs.readdirSync(removed)) if (name !== MARKER) fs.rmSync(path.join(removed, name), { recursive: true, force: true });
-  fs.rmSync(removed, { recursive: true, force: true });
 }
 
 /** How many bytes were freed, and the names of what is not storydiff's, which stays. */
