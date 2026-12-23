@@ -14,9 +14,9 @@ import { stripVTControlCharacters } from 'node:util';
 import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 
+import { isRunning } from './processes.ts';
 import type { CaptureError, ReviewState } from './report-data.ts';
 import { attempt, Failure } from './runtime.ts';
-import { isRunning } from './signals.ts';
 
 export type Approval = {
   key: string;

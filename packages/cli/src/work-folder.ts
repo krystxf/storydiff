@@ -12,8 +12,8 @@ import path from 'node:path';
 
 import * as Effect from 'effect/Effect';
 
+import { isRunning } from './processes.ts';
 import { attempt, Failure } from './runtime.ts';
-import { isRunning } from './signals.ts';
 
 /** Storydiff's own folder: in the project for the output of a run, and in the repository for the cache. */
 export const WORK_FOLDER = '.storydiff';

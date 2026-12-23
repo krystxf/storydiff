@@ -80,3 +80,14 @@ export const openInBrowser = Effect.fnUntraced(
   Effect.scoped,
   Effect.orElseSucceed(() => {}),
 );
+
+/** Whether a process is running. */
+export function isRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    return (e as NodeJS.ErrnoException).code === 'EPERM'; // it is, as another user's
+  }
+}

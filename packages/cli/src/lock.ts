@@ -8,8 +8,8 @@ import path from 'node:path';
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 
+import { isRunning } from './processes.ts';
 import { attempt } from './runtime.ts';
-import { isRunning } from './signals.ts';
 
 export type Holder = { pid: number; started: string; file: string };
 /** Another run has the lock. */
