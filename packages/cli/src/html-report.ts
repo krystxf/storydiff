@@ -23,37 +23,23 @@ import { FileSystem } from 'effect/FileSystem';
 
 import { messageOf } from './errors.ts';
 import { readJson, scriptArgs, type DiffImages, type Report, type Snapshot } from './lib.ts';
-import type { ReportData, ReportDataItem, Shot, SnapshotRef } from './report-data.ts';
+import type { ReportData, ReportDataItem, ReportMeta, Shot, SnapshotRef } from './report-data.ts';
 import { reportPage } from './report-page.ts';
 import { attempt, Failure, runMain } from './runtime.ts';
 
-const writeReport = Effect.gen(function* () {
-  const args = yield* scriptArgs(
-    { report: { type: 'string' }, out: { type: 'string' }, 'record-url': { type: 'string' } },
-    'Usage: html-report.ts [--report <report.json>] [--out <file>] [--record-url <url>]',
-  );
-  const reportPath = args.report || process.env.REPORT || '.storydiff/out/report.json';
-  const dir = path.dirname(reportPath);
-  const report = yield* readJson<Report>(reportPath);
+/** The comment and the approval re-runs read the link from report.json. */
+const recordUrl = Effect.fnUntraced(function* (reportPath: string, report: Report, url: string) {
   const fs = yield* FileSystem;
+  report.htmlReportUrl = url;
+  yield* fs.writeFileString(reportPath, JSON.stringify(report, null, 2));
+  const summary = process.env.GITHUB_STEP_SUMMARY;
+  if (!summary) return;
+  yield* fs.writeFileString(summary, `📄 [Open the Storydiff HTML report](${report.htmlReportUrl})\n`, { flag: 'a' });
+});
 
-  // The comment and the approval re-runs read the link from report.json.
-  if (args['record-url']) {
-    report.htmlReportUrl = args['record-url'];
-    yield* fs.writeFileString(reportPath, JSON.stringify(report, null, 2));
-    const summary = process.env.GITHUB_STEP_SUMMARY;
-    if (!summary) return;
-    return yield* fs.writeFileString(summary, `📄 [Open the Storydiff HTML report](${report.htmlReportUrl})\n`, { flag: 'a' });
-  }
-
-  const outPath = args.out || path.join(dir, 'storydiff-report.html');
-  const repo = process.env.GITHUB_REPOSITORY ?? '';
-  const pr = process.env.PR_NUMBER ?? '';
-  const server = process.env.GITHUB_SERVER_URL || 'https://github.com';
-  const reviewToken = process.env.STORYDIFF_REVIEW_TOKEN ?? '';
-  const liveHead = process.env.STORYDIFF_LIVE_HEAD ?? '';
-  const liveBase = process.env.STORYDIFF_LIVE_BASE ?? '';
-
+/** Reads the images next to report.json for the page. For a local run (without `pr`), it writes their WebP files too. */
+const imageReader = Effect.fnUntraced(function* (dir: string, pr: string) {
+  const fs = yield* FileSystem;
   // Every image is inside the one file, so its size is the report's size. Lossless WebP is about
   // half the size of the PNG screenshots and shows the same pixels. sharp is an optional
   // dependency: where it is not installed, the report keeps the PNGs.
@@ -103,6 +89,11 @@ const writeReport = Effect.gen(function* () {
     } satisfies Shot;
   });
 
+  return { shot, saved, replaced };
+});
+
+/** Reads the snapshots next to report.json for the page. */
+function snapshotReader(dir: string) {
   // Every story of a Storybook shares its stylesheets, so each distinct CSS block is stored once,
   // under a short hash, and a snapshot lists the hashes it uses.
   const styles: Record<string, string> = {};
@@ -119,6 +110,74 @@ const writeReport = Effect.gen(function* () {
       return { ...rest, css: refs };
     }).pipe(Effect.orElseSucceed(() => undefined)); // one that is missing or unreadable is only a missing extra
 
+  return { snapshot, styles };
+}
+
+/** What the page says of the run itself. */
+const metaOf = Effect.fnUntraced(function* (report: Report, pr: string, reviewToken: string) {
+  const repo = process.env.GITHUB_REPOSITORY ?? '';
+  const server = process.env.GITHUB_SERVER_URL || 'https://github.com';
+  const liveHead = process.env.STORYDIFF_LIVE_HEAD ?? '';
+  const liveBase = process.env.STORYDIFF_LIVE_BASE ?? '';
+  return {
+    label: process.env.STORYDIFF_LABEL || '',
+    prLabel: repo && pr ? `${repo} #${pr}` : '',
+    prUrl: repo && pr ? `${server}/${repo}/pull/${pr}` : '',
+    sha: (process.env.HEAD_SHA ?? '').slice(0, 7),
+    generated: `${DateTime.formatIso(yield* DateTime.now)
+      .slice(0, 16)
+      .replace('T', ' ')} UTC`,
+    approvals: Boolean(pr), // approving by comment only exists on a pull request
+    scale: report.device?.scale ?? 2, // capture.ts screenshots at 2x; a device at its screen's scale
+    // A React Native run: where it was captured, and why its stories have no accessibility results.
+    ...(report.platform && { platform: report.platform }),
+    ...(report.device && { device: { name: report.device.name, os: report.device.os } }),
+    ...(report.platform === 'react-native' &&
+      !report.a11yTotals && { a11yNote: report.a11yNote || 'Accessibility was not checked for these React Native stories.' }),
+    ...(reviewToken && { review: { api: '/api', token: reviewToken } }),
+    // Where the built Storybooks are served (storydiff --review): the compare view can show them live.
+    ...(liveHead && { live: { head: liveHead, base: liveBase || null } }),
+  } satisfies ReportMeta;
+});
+
+/** The page itself, or a failure that says why it cannot be written. */
+const pageOf = (title: string, data: ReportData) =>
+  Effect.mapError(
+    attempt(() => reportPage({ title, json: JSON.stringify(data) })),
+    (failure) => {
+      // The page holds every image, and a string cannot pass V8's limit (about 512 MB).
+      if (!(failure.cause instanceof RangeError && failure.message === 'Invalid string length')) return failure;
+      const message = `The report is too large for one HTML file (${data.items.length} stories); report.json and its images keep the results.`;
+      return new Failure({ message, cause: failure.cause });
+    },
+  );
+
+/** What there is to approve: every changed, added or removed capture, by look, and the story (id) it belongs to. */
+const writeReviewList = Effect.fnUntraced(function* (file: string, items: ReportDataItem[]) {
+  const toReview = items
+    .filter((i) => i.status !== 'unchanged' && i.look)
+    .map((i) => ({ look: i.look, key: i.key, id: i.id, title: i.title, name: i.name, theme: i.theme }));
+  yield* (yield* FileSystem).writeFileString(file, JSON.stringify({ items: toReview }));
+});
+
+const writeReport = Effect.gen(function* () {
+  const args = yield* scriptArgs(
+    { report: { type: 'string' }, out: { type: 'string' }, 'record-url': { type: 'string' } },
+    'Usage: html-report.ts [--report <report.json>] [--out <file>] [--record-url <url>]',
+  );
+  const reportPath = args.report || process.env.REPORT || '.storydiff/out/report.json';
+  const dir = path.dirname(reportPath);
+  const report = yield* readJson<Report>(reportPath);
+  const fs = yield* FileSystem;
+
+  if (args['record-url']) return yield* recordUrl(reportPath, report, args['record-url']);
+
+  const outPath = args.out || path.join(dir, 'storydiff-report.html');
+  const pr = process.env.PR_NUMBER ?? '';
+  const reviewToken = process.env.STORYDIFF_REVIEW_TOKEN ?? '';
+  const { shot, saved, replaced } = yield* imageReader(dir, pr);
+  const { snapshot, styles } = snapshotReader(dir);
+
   /** Names what a story looks like, so that a "viewed" mark made in the page ends when it changes. */
   const look = Effect.fnUntraced(function* (key: string, images: DiffImages) {
     const hash = crypto.createHash('sha256').update(key);
@@ -128,25 +187,7 @@ const writeReport = Effect.gen(function* () {
 
   // What the page (packages/cli/viewer) reads.
   const data: ReportData = {
-    meta: {
-      label: process.env.STORYDIFF_LABEL || '',
-      prLabel: repo && pr ? `${repo} #${pr}` : '',
-      prUrl: repo && pr ? `${server}/${repo}/pull/${pr}` : '',
-      sha: (process.env.HEAD_SHA ?? '').slice(0, 7),
-      generated: `${DateTime.formatIso(yield* DateTime.now)
-        .slice(0, 16)
-        .replace('T', ' ')} UTC`,
-      approvals: Boolean(pr), // approving by comment only exists on a pull request
-      scale: report.device?.scale ?? 2, // capture.ts screenshots at 2x; a device at its screen's scale
-      // A React Native run: where it was captured, and why its stories have no accessibility results.
-      ...(report.platform && { platform: report.platform }),
-      ...(report.device && { device: { name: report.device.name, os: report.device.os } }),
-      ...(report.platform === 'react-native' &&
-        !report.a11yTotals && { a11yNote: report.a11yNote || 'Accessibility was not checked for these React Native stories.' }),
-      ...(reviewToken && { review: { api: '/api', token: reviewToken } }),
-      // Where the built Storybooks are served (storydiff --review): the compare view can show them live.
-      ...(liveHead && { live: { head: liveHead, base: liveBase || null } }),
-    },
+    meta: yield* metaOf(report, pr, reviewToken),
     totals: report.totals,
     a11yTotals: report.a11yTotals,
     items: yield* Effect.forEach(
@@ -178,29 +219,13 @@ const writeReport = Effect.gen(function* () {
     styles,
   };
 
-  const title = `Storydiff report${pr ? ` #${pr}` : ''}`;
-  const html = yield* Effect.mapError(
-    attempt(() => reportPage({ title, json: JSON.stringify(data) })),
-    (failure) => {
-      // The page holds every image, and a string cannot pass V8's limit (about 512 MB).
-      if (!(failure.cause instanceof RangeError && failure.message === 'Invalid string length')) return failure;
-      const message = `The report is too large for one HTML file (${data.items.length} stories); report.json and its images keep the results.`;
-      return new Failure({ message, cause: failure.cause });
-    },
-  );
-
+  const html = yield* pageOf(`Storydiff report${pr ? ` #${pr}` : ''}`, data);
   yield* fs.writeFileString(outPath, html);
   if (replaced.length) {
     yield* fs.writeFileString(reportPath, JSON.stringify(report, null, 2));
     for (const file of replaced) yield* fs.remove(path.join(dir, file));
   }
-  if (reviewToken) {
-    // What there is to approve: every changed, added or removed capture, by look, and the story (id) it belongs to.
-    const toReview = data.items
-      .filter((i) => i.status !== 'unchanged' && i.look)
-      .map((i) => ({ look: i.look, key: i.key, id: i.id, title: i.title, name: i.name, theme: i.theme }));
-    yield* fs.writeFileString(path.join(path.dirname(outPath), 'review.json'), JSON.stringify({ items: toReview }));
-  }
+  if (reviewToken) yield* writeReviewList(path.join(path.dirname(outPath), 'review.json'), data.items);
   const withImages = data.items.filter((i) => i.images).length;
   const smaller = saved.png ? Math.round((1 - saved.embedded / saved.png) * 100) : 0;
   console.log(
