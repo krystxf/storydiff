@@ -969,6 +969,7 @@ describe('HTML report viewer', () => {
 
     describe('diff controls', () => {
       const open = async (hash: string): Promise<void> => {
+        await page.goto('about:blank'); // the page writes its link late: it could write the last story over this one
         await page.goto(`file://${file}${hash}`);
         await page.evaluate(() => localStorage.clear());
         await page.reload();
@@ -1192,6 +1193,7 @@ describe('HTML report viewer', () => {
 
     describe('accessibility', () => {
       const open = async (hash: string): Promise<void> => {
+        await page.goto('about:blank'); // the page writes its link late: it could write the last story over this one
         await page.goto(`file://${file}${hash}`);
         await page.reload();
       };
@@ -1379,6 +1381,7 @@ describe('HTML report viewer', () => {
 
     describe('sidebar tree, themes and header', () => {
       const open = async (hash: string): Promise<void> => {
+        await page.goto('about:blank'); // the page writes its link late: it could write the last story over this one
         await page.goto(`file://${file}${hash}`);
         await page.evaluate(() => localStorage.clear());
         await page.reload();
