@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Which Storybook a folder has: a web one (built to static files, captured in Chromium) or a
 // React Native one (run on a simulator or an emulator).
 

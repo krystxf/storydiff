@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // What the platforms' capture.ts scripts share: theme arguments, finding out whether a commit has
 // stories, clearing an earlier run's outputs, console progress, and checking the manifest.json a
 // native test wrote. Dependency-free.

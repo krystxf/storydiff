@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // A review waits for minutes, and the repository does not stand still meanwhile: another review can
 // run, and Storybook can be built again. Neither may change what an open review shows.
 //

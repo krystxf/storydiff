@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-assignment */
 // The host half of the probe: ask the app, over the React Native Storybook channel server that
 // capture already runs (STORYBOOK_WS_PORT), for the element tree of the story on screen. The
 // channel server relays every message to every other client, so a plain WebSocket client is

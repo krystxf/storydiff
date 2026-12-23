@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // capture.ts and diff.ts on stories that the shared fixture does not have: ids that are not ASCII.
 //
 //   npm test        (needs Chromium: npx playwright install chromium)

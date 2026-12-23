@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The folders storydiff writes to and replaces on the next run: <out>/head, <out>/out and those in
 // <out>/cache. --out can name any folder of the user's, the project's own included, where `out/`
 // is what Next.js exports to. So nothing is removed by its name alone: a folder is emptied only when

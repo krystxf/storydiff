@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The stories as a tree, as in Storybook's sidebar: folders, components, and one line per story (its
 // themes are a switch in the toolbar). It is a WAI-ARIA tree: one line takes the Tab stop, the arrow
 // keys move between lines and open or close sections, Home and End go to the ends, and moving onto a

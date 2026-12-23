@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Dependency-free, so evaluate.ts and status.ts can use it on the approval path without
 // installing packages.
 //

@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-call */
 // A rendered snapshot's frame is a document of its own: same origin, no script, but its events stay
 // in it. A click there gives it the keyboard, so the page listens in it and passes on what is the
 // page's: the keys (to the stage, as if it had the focus); Ctrl or ⌘ with the wheel (a trackpad's

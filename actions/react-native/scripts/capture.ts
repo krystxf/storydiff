@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Screenshot every React Native Storybook story (per appearance) on a prepared device.
 //
 //   node capture.ts --platform ios|android --device-id <udid|serial> --out <dir>
@@ -48,6 +49,7 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify, stripVTControlCharacters } from 'node:util';
 
+import { freePort } from '../../../packages/cli/src/free-port.ts';
 import { nativeA11yRun } from '../../../packages/cli/src/native-a11y/story.ts';
 import { storyFiles } from '../../../packages/cli/src/story-file.ts';
 import { adbExecutable } from '../../../packages/native-core/scripts/android.ts';
@@ -302,18 +304,6 @@ function portInUse(port: number): Promise<boolean> {
 if (await portInUse(wsPort)) {
   console.error(`Port ${wsPort} is already in use. Stop any running Storybook/Metro or set STORYDIFF_WS_PORT.`);
   process.exit(1);
-}
-
-/** A port nothing listens on right now. */
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const srv = net.createServer();
-    srv.once('error', reject);
-    srv.listen(0, '127.0.0.1', () => {
-      const { port } = srv.address() as net.AddressInfo;
-      srv.close(() => resolve(port));
-    });
-  });
 }
 
 await device.prepare();

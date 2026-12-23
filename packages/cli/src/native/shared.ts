@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-assignment, typescript/no-unsafe-type-assertion */
 // The code the React Native flow shares with the React Native GitHub Action: the capture script
 // (actions/react-native/scripts/capture) and the simulator helpers (packages/native-core/scripts/simulators).
 // They are not copied here. From a checkout they are used where they are; the npm package's build

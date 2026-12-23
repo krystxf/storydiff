@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The React Native flow end to end, on a real iOS simulator with a real Expo app. Opt-in, and not
 // part of the required CI jobs: it needs macOS with Xcode, an iPhone simulator, and an app.
 //

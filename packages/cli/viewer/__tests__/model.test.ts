@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The report's data as the viewer reads it.
 
 import assert from 'node:assert/strict';

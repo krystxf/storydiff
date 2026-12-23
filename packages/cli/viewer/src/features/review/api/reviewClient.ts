@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Review mode: the decisions live in the CLI that opened the report (`storydiff --review`, see
 // packages/cli/src/review.ts). The page asks for the state once, follows it over server-sent events
 // (another tab deciding, the review ending), and posts each decision with the session's token. When

@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-member-access, typescript/no-unsafe-type-assertion */
 // Prepare a device for stable screenshots and print its id (simulator UDID / adb serial) on stdout.
 //
 //   node device.ts --platform ios [--device "iPhone 16"]
