@@ -143,6 +143,7 @@ describe('the GitHub Actions', () => {
       HAS_STATUS?: string;
       INSTALL_EXIT?: string;
       ZIP_EXIT?: string;
+      RUN_EXIT?: string;
       HTML?: string;
       IS_NEW?: string;
     },
@@ -159,7 +160,7 @@ describe('the GitHub Actions', () => {
         */runs/6/artifacts\\?*) echo "$HTML" ;;
         */artifacts\\?*) echo "$ARTIFACT" ;;
         */commits/abc/status*) echo "$HAS_STATUS" ;;
-        */runs/6) echo true ;;
+        */runs/6) echo true; exit $RUN_EXIT ;;
         */77/zip) echo html ;;
         */zip) echo zip; exit $ZIP_EXIT ;;
         *) echo "unexpected: $2" >&2; exit 1 ;;
@@ -192,11 +193,12 @@ describe('the GitHub Actions', () => {
           ARTIFACT: '5 6',
           INSTALL_EXIT: '0',
           ZIP_EXIT: '0',
+          RUN_EXIT: '0',
           ...env,
           ...more,
         },
       });
-      assert.equal(res.status, Number(env.INSTALL_EXIT ?? env.ZIP_EXIT ?? 0), `${file}: ${res.stderr}`);
+      assert.equal(res.status, Number(env.INSTALL_EXIT ?? env.ZIP_EXIT ?? env.RUN_EXIT ?? 0), `${file}: ${res.stderr}`);
       return res.stdout.split('\n').filter((line) => /^(node|bash) /.test(line));
     };
     const calls = runStep('Re-evaluate approvals');
@@ -263,6 +265,13 @@ describe('the GitHub Actions', () => {
   it('leave no green status when the report of the web action cannot be downloaded', () => {
     assert.deepEqual(reEvaluate('action.yml', { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', ZIP_EXIT: '1' }), [
       'node status.ts with a token for abc pending Checking the approvals…',
+      'node status.ts with a token for abc error Cannot check the approvals: downloading the report failed. Re-run the job.',
+    ]);
+  });
+
+  it('leave no green status when GitHub does not say which run made the report of the web action', () => {
+    assert.deepEqual(reEvaluate('action.yml', { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', RUN_EXIT: '1' }), [
+      'node status.ts with a token for abc error Cannot check the approvals: GitHub did not answer. Re-run the job.',
     ]);
   });
 
