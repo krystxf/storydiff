@@ -19,14 +19,13 @@ import * as Option from 'effect/Option';
 import { chromium } from 'playwright';
 
 import { cacheDamage, checkCache, clearCache, isEntry, trimCache } from './base-cache.ts';
-import { buildEnvironment, changedLockfiles, dependencyWarning, installedDependencies } from './dependencies.ts';
+import { buildEnvironment, changedLockfiles, dependencyWarning, installedDependencies, linkDependencies } from './dependencies.ts';
 import { setAsideEarlierBuild } from './earlier-build.ts';
 import { messageOf } from './errors.ts';
 import { MAX_WAIT_MINUTES, lockFolder } from './folder-lock.ts';
 import { git, mainCheckout } from './git.ts';
 import {
   a11yIssues,
-  linkDependencies,
   listStories,
   minDiffPixelsOf,
   readJson,
