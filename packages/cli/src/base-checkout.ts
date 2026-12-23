@@ -1,6 +1,5 @@
 // The base commit in a folder of its own, ready to build.
 
-import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -24,8 +23,8 @@ const removeTree = Effect.fnUntraced(function* (tree: string) {
   yield* git(['worktree', 'remove', '--force', '--force', tree]); // twice: a checkout that was stopped is locked
 });
 
-/** The checkouts of the runs, in what git lists. The names of older versions have no pid. */
-const CHECKOUTS = /^worktree (.*[\\/]storydiff-base-(?:(\d+)-)?[A-Za-z0-9]{6})$/gm;
+/** The checkouts of the runs, in what git lists. "pid" is for a name that nobody gives a worktree of their own. */
+const CHECKOUTS = /^worktree (.*[\\/]storydiff-base-pid(\d+)-[A-Za-z0-9]{6})$/gm;
 
 /**
  * Remove the checkouts of runs that were killed, also when only git still knows of them. One whose
@@ -34,17 +33,15 @@ const CHECKOUTS = /^worktree (.*[\\/]storydiff-base-(?:(\d+)-)?[A-Za-z0-9]{6})$/
 export const removeLeftTrees = Effect.gen(function* () {
   const temp = yield* (yield* FileSystem).realPath(os.tmpdir()); // as git lists it: on a Mac there is a link in it
   for (const [, tree = '', pid] of ((yield* git(['worktree', 'list', '--porcelain'])) ?? '').matchAll(CHECKOUTS)) {
-    if (path.resolve(path.dirname(tree)) !== temp) continue; // a worktree of the user's, whatever its name
-    // Without a pid nothing says whether the run has ended, but one that goes on has its folder.
-    const isLeft = pid ? Number(pid) === process.pid || !isRunning(Number(pid)) : !fs.existsSync(tree);
-    if (isLeft) yield* removeTree(tree);
+    if (path.resolve(path.dirname(tree)) !== temp) continue;
+    if (Number(pid) === process.pid || !isRunning(Number(pid))) yield* removeTree(tree);
   }
 });
 
 /** An empty folder for a worktree, which git forgets again at the end. */
 const baseTree = Effect.gen(function* () {
   const disk = yield* FileSystem;
-  return yield* Effect.acquireRelease(disk.makeTempDirectory({ prefix: `storydiff-base-${process.pid}-` }), removeTree);
+  return yield* Effect.acquireRelease(disk.makeTempDirectory({ prefix: `storydiff-base-pid${process.pid}-` }), removeTree);
 });
 
 /**
