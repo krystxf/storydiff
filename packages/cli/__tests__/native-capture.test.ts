@@ -424,6 +424,19 @@ describe('capturing React Native stories', { concurrency: true }, () => {
     assert.ok(r.stderr.endsWith(`No Expo Go crash logs.\n--- last lines of ${logFile} ---\nbundling\n\n`), r.stderr);
   });
 
+  it('says what it waited for when Metro stops, or never gets ready', async () => {
+    for (const [command, reason] of [
+      ['echo no such bundle; exit 3', 'Metro exited (3) while waiting for the Storybook channel server'],
+      ['echo no such bundle; sleep 60', 'Timed out after 2s waiting for the Storybook channel server'],
+    ]) {
+      const r = await capturePass({ crash: 'never' }, 'light', { STORYDIFF_START_COMMAND: command, STORYDIFF_READY_TIMEOUT: '2' });
+      assert.equal(r.status, 1, log(r));
+      assert.ok(r.stderr.startsWith(`${reason}\n`), r.stderr);
+      assert.ok(r.stderr.endsWith('metro.log ---\nno such bundle\n\n'), r.stderr);
+      assert.equal(r.manifest, null);
+    }
+  });
+
   it('runs in a process group of its own for the CLI, so that a Ctrl+C in the terminal reaches only storydiff', async () => {
     const dev = await fakeDevice({ crash: 'never', stories: STORIES.slice(0, 2) });
     let group = 0;

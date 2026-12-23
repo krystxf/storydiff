@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Screenshot every React Native Storybook story (per appearance) on a prepared device.
 //
 //   node capture.ts --platform ios|android --device-id <udid|serial> --out <dir>
@@ -40,33 +39,42 @@
 // <out>/failure.png, the device screen, and any Expo Go crash logs as <out>/crash-*, when the
 // capture fails). A failed capture writes no manifest.json.
 
-import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import { closeSync, openSync } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { stripVTControlCharacters } from 'node:util';
 
+import * as Clock from 'effect/Clock';
+import type * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
+import { FileSystem } from 'effect/FileSystem';
+import * as FetchHttpClient from 'effect/http/FetchHttpClient';
+import * as HttpClient from 'effect/http/HttpClient';
+import * as HttpClientRequest from 'effect/http/HttpClientRequest';
+import * as HttpClientResponse from 'effect/http/HttpClientResponse';
+import * as Option from 'effect/Option';
+import * as ChildProcess from 'effect/process/ChildProcess';
+import * as Schedule from 'effect/Schedule';
 
 import { freePort } from '../../../packages/cli/src/free-port.ts';
 import { nativeA11yRun } from '../../../packages/cli/src/native-a11y/story.ts';
 import { storyFiles } from '../../../packages/cli/src/story-file.ts';
-import { parseThemes, THEMES } from '../../../packages/native-core/scripts/capture-common.ts';
+import { lastLines, parseThemes, THEMES } from '../../../packages/native-core/scripts/capture-common.ts';
+import { messageOf } from '../../../packages/native-core/scripts/errors.ts';
 import {
+  isPlatform,
   listStories,
-  ensureDir,
+  parseJson,
+  readPng,
   safeId,
   scriptArgs,
-  isPlatform,
-  readPng,
-  type A11yResults,
   type ManifestEntry,
+  type Platform,
   type Story,
   type StorybookIndex,
 } from '../../../packages/native-core/scripts/lib.ts';
-import { nodeServices } from '../../../packages/native-core/scripts/runtime.ts';
+import { Failure, runMain } from '../../../packages/native-core/scripts/runtime.ts';
 import {
   appearanceUnchanged,
   sameScreenCheck,
@@ -74,7 +82,7 @@ import {
   stuckScreenMessage,
   STUCK_SCREEN_FILE,
 } from '../../../packages/native-core/scripts/same-screen.ts';
-import { androidDriver, iosDriver, statusBarHeight } from './driver.ts';
+import { androidDriver, iosDriver } from './driver.ts';
 
 /** Reopen the app when no story rendered this long after the start command opened it. */
 const RELAUNCH_AFTER_MS = 180_000;
@@ -88,285 +96,208 @@ const MAX_RECOVERIES = 3;
 const MAX_LOST_IN_A_ROW = 2;
 /** A slow simulator can time out opening the app; then try again this soon. */
 const REOPEN_RETRY_MS = 30_000;
-const startedAt = Date.now();
 /** How long to wait for the screen to move off the previous story (two stories may look alike). */
 const CHANGE_TIMEOUT_MS = Number(process.env.STORYDIFF_CHANGE_TIMEOUT_MS) || 6000;
 
 const USAGE =
   'Usage: capture.ts --platform ios|android --device-id <udid|serial> --out <dir> [--themes light,dark] [--app-dir .] [--config-path .rnstorybook]';
-const args = Effect.runSync(
-  scriptArgs(
-    {
-      platform: { type: 'string' },
-      'device-id': { type: 'string' },
-      out: { type: 'string' },
-      themes: { type: 'string' },
-      'app-dir': { type: 'string' },
-      'config-path': { type: 'string' },
-    },
-    USAGE,
-  ),
-);
-const platform = args.platform;
-const deviceId = args['device-id'] ?? '';
-const outDir = args.out ?? '';
-/** The Expo app's folder: Metro starts there, and configPath is relative to it. */
-const appDir = args['app-dir'] || '.';
-const configPath = args['config-path'] || '.rnstorybook';
-const wsPort = parseInt(process.env.STORYDIFF_WS_PORT || '7007', 10);
-const readyTimeout = process.env.STORYDIFF_READY_TIMEOUT?.trim() || '600';
-const readyTimeoutMs = Number(readyTimeout) * 1000;
 
-if (!isPlatform(platform) || !deviceId || !outDir) {
-  console.error(USAGE);
-  process.exit(1);
-}
-// parseInt read "10m" as 10 s, and a word as NaN: no timeout at all.
-if (!/^\d+$/.test(readyTimeout) || !readyTimeoutMs) {
-  console.error(`STORYDIFF_READY_TIMEOUT (the ready-timeout input) must be a number of seconds, like 600, not "${readyTimeout}".`);
-  process.exit(1);
-}
-let themes: string[];
-try {
-  themes = parseThemes(args.themes); // device appearances
-} catch (e) {
-  console.error((e as Error).message);
-  process.exit(1);
-}
-const startCommand = process.env.STORYDIFF_START_COMMAND || `npx expo start --${platform} --localhost --no-dev --minify`;
+const failure = (cause: unknown): Failure => new Failure({ message: messageOf(cause), cause });
 
-ensureDir(outDir);
-const manifestPath = path.join(outDir, 'manifest.json');
-const stuckScreenFile = path.join(outDir, STUCK_SCREEN_FILE);
-// Nothing from an earlier run into this folder may pass for this run's result.
-for (const file of [manifestPath, stuckScreenFile]) fs.rmSync(file, { force: true });
+/** The last line of an error, e.g. "Operation timed out" from a failed simctl command. */
+const lastLine = (e: unknown): string => messageOf(e).trim().split('\n').at(-1)?.trim() ?? '';
 
-// The base commit may predate Storybook: every head story then reports as added.
-if (!fs.existsSync(path.join(appDir, configPath))) {
-  console.log(`No ${path.join(appDir, configPath)} in this commit; recording no stories.`);
-  fs.writeFileSync(manifestPath, '[]');
-  process.exit(0);
-}
+const isSameFrame = (a: Uint8Array, b: Uint8Array): boolean => Buffer.compare(a, b) === 0;
+/** A short key of a screenshot: equal for byte-identical ones. */
+const frameKey = (png: Uint8Array): string => crypto.createHash('sha1').update(png).digest('hex');
 
-// A fresh Metro port per pass, so it never clashes with the previous pass's server shutting down.
-const metroPort = await freePort();
-const appUrl = process.env.STORYDIFF_APP_URL?.replaceAll('{port}', String(metroPort)) || null;
-const device = (platform === 'ios' ? iosDriver : androidDriver)({ deviceId, outDir, wsPort, metroPort, opensApp: Boolean(appUrl) });
-const server = `http://127.0.0.1:${wsPort}`;
-
-async function request(method: 'GET' | 'POST', pathname: string, timeoutMs = 5000): Promise<Response | null> {
-  try {
-    return await fetch(server + pathname, { method, signal: AbortSignal.timeout(timeoutMs) });
-  } catch {
-    return null;
-  }
-}
-
-function portInUse(port: number): Promise<boolean> {
-  return new Promise((resolve) => {
+const portInUse = (port: number): Effect.Effect<boolean> =>
+  Effect.callback((resume) => {
     const socket = net.connect(port, '127.0.0.1');
     socket.once('connect', () => {
       socket.destroy();
-      resolve(true);
+      resume(Effect.succeed(true));
     });
-    socket.once('error', () => resolve(false));
+    socket.once('error', () => resume(Effect.succeed(false)));
   });
-}
 
-if (await portInUse(wsPort)) {
-  console.error(`Port ${wsPort} is already in use. Stop any running Storybook/Metro or set STORYDIFF_WS_PORT.`);
-  process.exit(1);
-}
-
-await device.prepare();
-await device.resetApp();
-// The app takes some styling from the appearance it launches in (iOS and Android paint the
-// system-bar areas in it), so always launch in the first theme: every pass, and every reopen
-// below, then starts from the same state.
-const initialAppearance = await device.getAppearance().catch(() => '');
-await device.setAppearance(themes[0]);
-
-let isAppOpened = !appUrl; // otherwise the start command opens the app
-
-const logFile = path.join(outDir, 'metro.log');
-const logFd = fs.openSync(logFile, 'w');
-const metro = spawn('bash', ['-c', startCommand], {
-  cwd: appDir,
-  detached: true, // own process group, so the whole Metro tree can be stopped at once
-  stdio: ['ignore', logFd, logFd],
-  env: {
-    ...process.env,
-    CI: '1',
-    RCT_METRO_PORT: String(metroPort),
-    STORYBOOK_ENABLED: 'true',
-    STORYBOOK_DISABLE_UI: 'true',
-    STORYBOOK_WS_HOST: '127.0.0.1',
-    STORYBOOK_WS_PORT: String(wsPort),
-    STORYBOOK_DISABLE_TELEMETRY: 'true',
-    EXPO_NO_TELEMETRY: '1',
-  },
-});
-let metroExit: string | null = null;
-metro.on('exit', (code, signal) => {
-  metroExit = `exited (${signal ?? code})`;
-});
-
-async function stopMetro(): Promise<void> {
-  const kill = (signal: NodeJS.Signals) => {
-    try {
-      process.kill(-metro.pid!, signal);
-    } catch {
-      /* already gone */
-    }
-  };
-  kill('SIGTERM');
-  for (let i = 0; i < 50 && !metroExit; i++) await sleep(200);
-  kill('SIGKILL');
-  // The next pass binds the same ports.
-  for (let i = 0; i < 50 && (await portInUse(wsPort)); i++) await sleep(200);
-}
-
-async function waitFor<T>(what: string, attempt: () => Promise<T | null>, timeoutMs = readyTimeoutMs): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    if (metroExit) throw new Error(`Metro ${metroExit} while waiting for ${what}`);
-    const result = await attempt();
-    if (result) return result;
-    if (Date.now() > deadline) throw new Error(`Timed out after ${timeoutMs / 1000}s waiting for ${what}`);
-    await sleep(1000);
-  }
-}
-
-/** Stop the app, drop its cached bundle and open it again on the start command's URL. */
-async function reopenApp(url: string): Promise<void> {
-  await device.resetApp();
-  await device.openUrl(url);
-}
-
-/** The last line of an error, e.g. "Operation timed out" from a failed simctl command. */
-function lastLine(e: unknown): string {
-  return ((e as Error).message ?? String(e)).trim().split('\n').at(-1)?.trim() ?? '';
-}
-
-/** The URL the start command opened the app with (Expo CLI logs "› Opening <url> on <device>"). */
-function openedUrl(): string | null {
-  if (appUrl) return isAppOpened ? appUrl : null;
-  const log = stripVTControlCharacters(fs.readFileSync(logFile, 'utf8'));
-  return log.match(/\u203A Opening (\S+) on /)?.[1] ?? null;
-}
-
-/** Select a story; the channel server answers once the app reports it rendered (1 s budget per try). */
-async function selectStory(id: string, tries: number): Promise<boolean> {
-  for (let i = 0; i < tries; i++) {
-    const res = await request('POST', `/select-story-sync/${encodeURIComponent(id)}`, 10000);
-    if (res?.ok) return true;
-    await sleep(250);
-  }
-  return false;
-}
-
-/**
- * Capture the selected story once it is on screen and settled. The app reports a story rendered
- * before the device has necessarily painted it (a slow CI simulator showed the previous story for
- * two whole frames), so first wait for the screen to differ from the previous story's capture,
- * then until two consecutive frames match, so late images and animations have settled too.
- */
-async function storyScreenshot(previous: Buffer | null): Promise<Buffer> {
-  await sleep(200);
-  let frame = await device.screenshot();
-  const changeDeadline = Date.now() + CHANGE_TIMEOUT_MS;
-  while (previous && frame.equals(previous) && Date.now() < changeDeadline) {
-    await sleep(300);
-    frame = await device.screenshot();
-  }
-  for (let i = 0; i < 10; i++) {
-    await sleep(300);
-    const next = await device.screenshot();
-    if (next.equals(frame)) return next;
-    frame = next;
-  }
-  console.warn('  ! screen never settled; keeping the last frame');
-  return frame;
-}
-
-/**
- * Whether the app still renders: select `story` and wait for the screen to move off `frame`.
- * Resolves to the new screen, or null when it stayed on `frame` (or the story did not render).
- */
-async function screenMoves(story: Story, frame: Buffer): Promise<Buffer | null> {
-  if (!(await selectStory(story.id, 15))) return null;
-  const png = await storyScreenshot(frame);
-  return png.equals(frame) ? null : png;
-}
-
-/** A short key of a screenshot: equal for byte-identical ones. */
-const frameKey = (png: Buffer): string => crypto.createHash('sha1').update(png).digest('hex');
-
-/** What an accessibility check of the story on screen has to work with. */
-type StoryOnScreen = {
-  story: Story;
-  theme: string;
-  /** The PNG that was just saved for the story, in outDir. */
-  file: string;
+type Pass = {
+  platform: Platform;
+  deviceId: string;
+  outDir: string;
+  /** The Expo app's folder: Metro starts there. */
+  appDir: string;
+  /** Device appearances. */
+  themes: string[];
+  wsPort: number;
+  readyTimeoutMs: number;
+  startCommand: string;
 };
 
-// The app answers over the Storybook channel when it has storydiff's decorator
-// (packages/cli/src/native-a11y/probe.ts); without it no story gets results, and a11y.json says why.
-const a11y = nativeA11yRun({
-  channel: server,
-  platform,
-  enabled: process.env.STORYDIFF_A11Y !== 'false',
-  scale: Number(process.env.STORYDIFF_SCREEN_SCALE) || undefined,
-  top: platform === 'android' ? await statusBarHeight(deviceId) : 0,
-});
-
-/**
- * Accessibility results for the story on screen, in the shape the web capture saves
- * (`{ violations, incomplete }`, see A11yResults in packages/cli/src/lib.ts); they go into the
- * story's manifest entry as `a11y` and from there into the report.
- */
-async function storyA11y(on: StoryOnScreen): Promise<A11yResults | undefined> {
-  return a11y.check({
-    storyId: on.story.id,
-    screenshot: await Effect.runPromise(Effect.provide(readPng(path.join(outDir, on.file)), nodeServices)),
+/** Start Metro and the app on the device, capture every story in every theme, and put everything back. */
+const capturePass = Effect.fnUntraced(function* (pass: Pass) {
+  const { platform, deviceId, outDir, themes, wsPort } = pass;
+  const fs = yield* FileSystem;
+  const startedAt = yield* Clock.currentTimeMillis;
+  // A fresh Metro port per pass, so it never clashes with the previous pass's server shutting down.
+  const metroPort = yield* Effect.tryPromise({ try: freePort, catch: failure });
+  const appUrl = process.env.STORYDIFF_APP_URL?.replaceAll('{port}', String(metroPort)) || null;
+  let isAppOpened = !appUrl; // otherwise the start command opens the app
+  const device = yield* (platform === 'ios' ? iosDriver : androidDriver)({
+    deviceId,
+    outDir,
+    wsPort,
+    metroPort,
+    opensApp: Boolean(appUrl),
   });
-}
 
-const manifest: ManifestEntry[] = [];
-let total = 0;
+  // What is set up here is undone in the opposite order: Metro stops, then the app, and the
+  // appearance is put back last.
+  yield* Effect.acquireRelease(
+    Effect.orElseSucceed(device.getAppearance, () => ''),
+    (appearance) => (THEMES.has(appearance) ? Effect.ignore(device.setAppearance(appearance)) : Effect.void),
+    { interruptible: true },
+  );
+  yield* Effect.addFinalizer(() => device.stopApp);
+  yield* device.prepare;
+  yield* device.resetApp;
+  // The app takes some styling from the appearance it launches in (iOS and Android paint the
+  // system-bar areas in it), so always launch in the first theme: every pass, and every reopen
+  // below, then starts from the same state.
+  yield* device.setAppearance(themes[0]);
 
-/** Stop Metro and the app, and put the appearance back. */
-async function cleanUp(): Promise<void> {
-  await stopMetro();
-  await device.stopApp();
-  if (THEMES.has(initialAppearance)) await device.setAppearance(initialAppearance).catch(() => {});
-}
-// Metro runs in a process group of its own: a Ctrl+C in the terminal would leave it running. A
-// second signal while cleaning up (an impatient Ctrl+C, or the terminal's and the CLI's at once)
-// must not cut the cleanup short.
-let isStopping = false;
-for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
-  process.on(signal, () => {
-    if (isStopping) return;
-    isStopping = true;
-    void cleanUp().finally(() => process.exit(130));
+  // The next pass binds the same port.
+  yield* Effect.addFinalizer(() =>
+    Effect.repeat(portInUse(wsPort), { while: (isInUse) => isInUse, schedule: Schedule.spaced('200 millis'), times: 50 }),
+  );
+  const logFile = path.join(outDir, 'metro.log');
+  // Metro writes to it itself, so it needs the descriptor, which Effect's files do not give.
+  const logFd = yield* Effect.acquireRelease(Effect.try({ try: () => openSync(logFile, 'w'), catch: failure }), (fd) =>
+    Effect.sync(() => closeSync(fd)),
+  );
+  // A process group of its own (Effect's default), so the whole Metro tree is stopped at once.
+  const metro = yield* ChildProcess.make('bash', ['-c', pass.startCommand], {
+    cwd: pass.appDir,
+    stdin: 'ignore',
+    stdout: logFd,
+    stderr: logFd,
+    forceKillAfter: '10 seconds',
+    extendEnv: true,
+    env: {
+      CI: '1',
+      RCT_METRO_PORT: String(metroPort),
+      STORYBOOK_ENABLED: 'true',
+      STORYBOOK_DISABLE_UI: 'true',
+      STORYBOOK_WS_HOST: '127.0.0.1',
+      STORYBOOK_WS_PORT: String(wsPort),
+      STORYBOOK_DISABLE_TELEMETRY: 'true',
+      EXPO_NO_TELEMETRY: '1',
+    },
   });
-}
 
-try {
-  const index = await waitFor('the Storybook channel server', async () => {
-    const res = await request('GET', '/index.json');
-    return res?.ok ? ((await res.json()) as StorybookIndex) : null;
+  const server = `http://127.0.0.1:${wsPort}`;
+  /** What the Storybook channel server answers: none when it says no, or nothing in time. */
+  const ask = (method: 'GET' | 'POST', pathname: string, limit: Duration.Input) =>
+    HttpClient.execute(HttpClientRequest.make(method)(server + pathname)).pipe(
+      Effect.flatMap(HttpClientResponse.filterStatusOk),
+      Effect.flatMap((res) => res.text),
+      Effect.timeout(limit),
+      Effect.option,
+      Effect.provide(FetchHttpClient.layer),
+    );
+
+  /** Try once a second until there is something, for as long as Metro runs. */
+  const waitFor = <A, E, R>(what: string, attempt: Effect.Effect<Option.Option<A>, E, R>, timeoutMs = pass.readyTimeoutMs) =>
+    attempt.pipe(
+      Effect.repeat({ until: Option.isSome, schedule: Schedule.spaced('1 second') }),
+      Effect.map(Option.getOrThrow),
+      Effect.raceFirst(
+        Effect.flatMap(metro.exitStatus, (status) => {
+          const how = status._tag === 'Exited' ? status.code : status.signal;
+          return new Failure({ message: `Metro exited (${how}) while waiting for ${what}` });
+        }),
+      ),
+      Effect.timeoutOrElse({
+        duration: timeoutMs,
+        orElse: () => new Failure({ message: `Timed out after ${timeoutMs / 1000}s waiting for ${what}` }),
+      }),
+    );
+
+  /** Stop the app, drop its cached bundle and open it again on the start command's URL. */
+  const reopenApp = (url: string) => Effect.andThen(device.resetApp, device.openUrl(url));
+
+  /** The URL the start command opened the app with (Expo CLI logs "› Opening <url> on <device>"). */
+  const openedUrl = Effect.gen(function* () {
+    if (appUrl) return isAppOpened ? appUrl : null;
+    const log = stripVTControlCharacters(yield* fs.readFileString(logFile));
+    return log.match(/\u203A Opening (\S+) on /)?.[1] ?? null;
   });
-  const stories = listStories(index);
-  // From this folder, not appDir: an app in a submodule would give paths from the submodule's root.
-  const files = storyFiles(listStories(index, []), '.');
-  total = stories.length * themes.length;
-  console.log(`${platform}: ${stories.length} stories × ${themes.length} themes`);
 
-  if (stories.length) {
-    const appReady = (timeoutMs?: number) =>
-      waitFor('the app to connect and render a story', async () => (await selectStory(stories[0].id, 1)) || null, timeoutMs);
+  /** Select a story; the channel server answers once the app reports it rendered (1 s budget per try). */
+  const selectStory = (id: string, tries: number) =>
+    ask('POST', `/select-story-sync/${encodeURIComponent(id)}`, '10 seconds').pipe(
+      Effect.repeat({ until: Option.isSome, schedule: Schedule.spaced('250 millis'), times: tries - 1 }),
+    );
+
+  /**
+   * Capture the selected story once it is on screen and settled. The app reports a story rendered
+   * before the device has necessarily painted it (a slow CI simulator showed the previous story for
+   * two whole frames), so first wait for the screen to differ from the previous story's capture,
+   * then until two consecutive frames match, so late images and animations have settled too.
+   */
+  const storyScreenshot = Effect.fnUntraced(function* (previous: Uint8Array | null) {
+    yield* Effect.sleep('200 millis');
+    let frame = yield* Effect.repeat(device.screenshot, {
+      until: (png) => !previous || !isSameFrame(png, previous),
+      schedule: Schedule.spaced('300 millis').pipe(Schedule.upTo({ duration: CHANGE_TIMEOUT_MS })),
+    });
+    for (let i = 0; i < 10; i++) {
+      yield* Effect.sleep('300 millis');
+      const next = yield* device.screenshot;
+      if (isSameFrame(next, frame)) return next;
+      frame = next;
+    }
+    console.warn('  ! screen never settled; keeping the last frame');
+    return frame;
+  });
+
+  /**
+   * Whether the app still renders: select `story` and wait for the screen to move off `frame`.
+   * Gives the new screen, or null when it stayed on `frame` (or the story did not render).
+   */
+  const screenMoves = Effect.fnUntraced(function* (story: Story, frame: Uint8Array) {
+    if (Option.isNone(yield* selectStory(story.id, 15))) return null;
+    const png = yield* storyScreenshot(frame);
+    return isSameFrame(png, frame) ? null : png;
+  });
+
+  // The app answers over the Storybook channel when it has storydiff's decorator
+  // (packages/cli/src/native-a11y/probe.ts); without it no story gets results, and a11y.json says why.
+  const top = yield* device.statusBarHeight;
+  const a11y = yield* Effect.acquireRelease(
+    Effect.sync(() =>
+      nativeA11yRun({
+        channel: server,
+        platform,
+        enabled: process.env.STORYDIFF_A11Y !== 'false',
+        scale: Number(process.env.STORYDIFF_SCREEN_SCALE) || undefined,
+        top,
+      }),
+    ),
+    (run) => Effect.sync(() => run.close()),
+  );
+
+  const manifest: ManifestEntry[] = [];
+
+  const captureStories = Effect.fnUntraced(function* (index: StorybookIndex) {
+    const stories = listStories(index);
+    // From this folder, not appDir: an app in a submodule would give paths from the submodule's root.
+    const files = yield* Effect.try({ try: () => storyFiles(listStories(index, []), '.'), catch: failure });
+    const total = stories.length * themes.length;
+    console.log(`${platform}: ${stories.length} stories × ${themes.length} themes`);
+    if (!stories.length) return total;
+
+    const appReady = (timeoutMs: number) => waitFor('the app to connect and render a story', selectStory(stories[0].id, 1), timeoutMs);
 
     // The first launch may install Expo Go, then bundle: allow the full ready timeout. Expo Go
     // sometimes fails to download the bundle Metro is still building ("Failed to download asset
@@ -374,60 +305,62 @@ try {
     // when no story rendered in time.
     let reopenAt = 0;
     let relaunches = 0;
-    await waitFor('the app to connect and render a story', async () => {
-      if (await selectStory(stories[0].id, 1)) return true;
-      if (appUrl && !isAppOpened && (await portInUse(metroPort))) {
-        await device.openUrl(appUrl).then(
-          () => {
+    const openAndSelect = Effect.gen(function* () {
+      const rendered = yield* selectStory(stories[0].id, 1);
+      if (Option.isSome(rendered)) return rendered;
+      if (appUrl && !isAppOpened && (yield* portInUse(metroPort))) {
+        yield* Effect.match(device.openUrl(appUrl), {
+          onSuccess: () => {
             isAppOpened = true;
           },
-          (e) => console.warn(`  ! opening the app failed (${lastLine(e)}); trying again`),
-        );
+          onFailure: (e) => console.warn(`  ! opening the app failed (${lastLine(e)}); trying again`),
+        });
       }
-      const url = openedUrl();
-      if (url && !reopenAt) reopenAt = Date.now() + RELAUNCH_AFTER_MS;
-      if (url && relaunches < MAX_RELAUNCHES && Date.now() > reopenAt) {
+      const url = yield* openedUrl;
+      if (url && !reopenAt) reopenAt = (yield* Clock.currentTimeMillis) + RELAUNCH_AFTER_MS;
+      if (url && relaunches < MAX_RELAUNCHES && (yield* Clock.currentTimeMillis) > reopenAt) {
         relaunches++;
         console.warn(`  ! no story rendered yet; reopening the app (${relaunches}/${MAX_RELAUNCHES})`);
-        reopenAt = Date.now() + RELAUNCH_AFTER_MS;
-        try {
-          await reopenApp(url);
-        } catch (e) {
+        const retryAfter = yield* Effect.match(reopenApp(url), {
+          onSuccess: () => RELAUNCH_AFTER_MS,
           // e.g. simctl openurl: "Operation timed out". Not fatal: try again soon.
-          console.warn(`  ! reopening failed (${lastLine(e)}); trying again in ${REOPEN_RETRY_MS / 1000}s`);
-          reopenAt = Date.now() + REOPEN_RETRY_MS;
-        }
+          onFailure: (e) => {
+            console.warn(`  ! reopening failed (${lastLine(e)}); trying again in ${REOPEN_RETRY_MS / 1000}s`);
+            return REOPEN_RETRY_MS;
+          },
+        });
+        reopenAt = (yield* Clock.currentTimeMillis) + retryAfter;
       }
-      return null;
+      return Option.none<string>();
     });
+    yield* waitFor('the app to connect and render a story', openAndSelect);
 
     // Expo Go can crash mid-capture (seen: SIGSEGV in React Native's Scheduler while stories
     // switch). Then reopen it, wait for a story, and carry on, a few times per pass.
     let recoveries = 0;
-    const recover = async (why: string, theme: string): Promise<boolean> => {
-      const url = openedUrl();
+    const recover = Effect.fnUntraced(function* (why: string, theme: string) {
+      const url = yield* openedUrl;
       if (!url || recoveries >= MAX_RECOVERIES) return false;
       recoveries++;
       console.warn(`  ! ${why}; reopening the app (${recoveries}/${MAX_RECOVERIES})`);
-      await device.setAppearance(themes[0]); // launch as the start command did
-      for (let attempt = 1; ; attempt++) {
-        try {
-          await reopenApp(url);
-          break;
-        } catch (e) {
-          if (attempt >= 3) throw e;
-          console.warn(`  ! reopening failed (${lastLine(e)}); trying again in ${REOPEN_RETRY_MS / 1000}s`);
-          await sleep(REOPEN_RETRY_MS);
-        }
-      }
-      await appReady(RELAUNCH_AFTER_MS);
+      yield* device.setAppearance(themes[0]); // launch as the start command did
+      yield* Effect.retry(
+        reopenApp(url),
+        Schedule.spaced(REOPEN_RETRY_MS).pipe(
+          Schedule.upTo({ times: 2 }),
+          Schedule.tap(({ input }) =>
+            Effect.sync(() => console.warn(`  ! reopening failed (${lastLine(input)}); trying again in ${REOPEN_RETRY_MS / 1000}s`)),
+          ),
+        ),
+      );
+      yield* appReady(RELAUNCH_AFTER_MS);
       if (theme !== themes[0]) {
-        await device.setAppearance(theme);
-        await sleep(1000);
-        await appReady(120_000);
+        yield* device.setAppearance(theme);
+        yield* Effect.sleep('1 second');
+        yield* appReady(120_000);
       }
       return true;
-    };
+    });
 
     const shouldCheckSameScreen = process.env.STORYDIFF_SAME_SCREEN_CHECK !== 'false';
     /** Whether the app was reopened because it stopped rendering: the second time, the capture fails. */
@@ -439,54 +372,68 @@ try {
     let lostInARow = 0;
 
     for (const theme of themes) {
-      await device.setAppearance(theme);
+      yield* device.setAppearance(theme);
       // Some apps restart their activity on a dark-mode switch; wait until stories render again.
-      await sleep(1000);
-      await appReady(120_000).catch(async (e: Error) => {
-        if (!(await recover(`no story rendered after switching to ${theme}`, theme))) throw e;
-      });
-      let previous: Buffer | null = null; // the first story is already on screen (appReady)
+      yield* Effect.sleep('1 second');
+      yield* Effect.catch(appReady(120_000), (e) =>
+        Effect.flatMap(recover(`no story rendered after switching to ${theme}`, theme), (isBack) =>
+          isBack ? Effect.void : Effect.fail(e),
+        ),
+      );
+      let previous: Uint8Array | null = null; // the first story is already on screen (appReady)
       /** One frameKey per story of this pass so far (null: the story failed), for sameScreenCheck. */
       const frames: (string | null)[] = [];
       /** Runs of alike stories (by their first story) that were found not to be a stuck app. */
       const alike = new Set<number>();
       const themeFrames = new Map<string, string>();
       framesByTheme.set(theme, themeFrames);
+
+      /** Take the screenshot of a story, in `file`, and check it: its accessibility results, when there are any. */
+      const captureStory = Effect.fnUntraced(function* (story: Story, file: string) {
+        let rendered = yield* selectStory(story.id, 15);
+        if (Option.isNone(rendered)) {
+          if (yield* recover(`${story.id} did not render`, theme)) {
+            previous = null; // the screen now shows the first story, not the previous capture
+            rendered = yield* selectStory(story.id, 15);
+          } else {
+            lostInARow++;
+          }
+        }
+        if (Option.isNone(rendered)) return yield* new Failure({ message: 'story did not render' });
+        lostInARow = 0;
+        const png = yield* storyScreenshot(previous);
+        yield* fs.writeFile(path.join(outDir, file), png);
+        previous = png;
+        const frame = frameKey(png);
+        themeFrames.set(story.id, frame);
+        const screenshot = yield* readPng(path.join(outDir, file));
+        // Results in the shape the web capture saves (see A11yResults in packages/cli/src/lib.ts).
+        const results = yield* Effect.tryPromise({ try: () => a11y.check({ storyId: story.id, screenshot }), catch: failure });
+        return { frame, results };
+      });
+
       for (let i = 0; i < stories.length; i++) {
         const story = stories[i];
-        const entry = { id: story.id, title: story.title, name: story.name, platform: platform, theme, storyFile: files.get(story.id) };
+        const entry = { id: story.id, title: story.title, name: story.name, platform, theme, storyFile: files.get(story.id) };
         const file = `${safeId(story.id)}__${theme}.png`;
-        let frame: string | null = null;
-        try {
-          let isRendered = await selectStory(story.id, 15);
-          if (!isRendered) {
-            if (await recover(`${story.id} did not render`, theme)) {
-              previous = null; // the screen now shows the first story, not the previous capture
-              isRendered = await selectStory(story.id, 15);
-            } else {
-              lostInARow++;
-            }
-          }
-          if (!isRendered) throw new Error('story did not render');
-          lostInARow = 0;
-          const png = await storyScreenshot(previous);
-          fs.writeFileSync(path.join(outDir, file), png);
-          previous = png;
-          frame = frameKey(png);
-          themeFrames.set(story.id, frame);
-          const results = await storyA11y({ story, theme, file });
-          manifest.push({ ...entry, file, ...(results && { a11y: results }) });
-        } catch (e) {
-          console.error(`  ✗ ${story.id} [${platform}, ${theme}]: ${(e as Error).message}`);
-          manifest.push({ ...entry, file: null, error: (e as Error).message });
-        }
+        frames[i] = yield* Effect.match(captureStory(story, file), {
+          onSuccess: ({ frame, results }) => {
+            manifest.push({ ...entry, file, ...(results && { a11y: results }) });
+            return frame;
+          },
+          onFailure: (e) => {
+            console.error(`  ✗ ${story.id} [${platform}, ${theme}]: ${e.message}`);
+            manifest.push({ ...entry, file: null, error: e.message });
+            return themeFrames.get(story.id) ?? null;
+          },
+        });
         if (lostInARow >= MAX_LOST_IN_A_ROW) {
-          throw new Error(
-            `${lostInARow} stories in a row did not render, and the app was reopened ${MAX_RECOVERIES} times already: ` +
+          return yield* new Failure({
+            message:
+              `${lostInARow} stories in a row did not render, and the app was reopened ${MAX_RECOVERIES} times already: ` +
               `stopping instead of trying each of the stories left. Look for the app's error in ${logFile}.`,
-          );
+          });
         }
-        frames[i] = frame;
 
         if (!shouldCheckSameScreen || !previous) continue;
         const check = sameScreenCheck(frames, stories, alike);
@@ -500,12 +447,12 @@ try {
           continue;
         }
         const isAlike = check.count > 1; // one story: the last of the pass, which every pass checks
-        let moved: Buffer | null = null;
+        let moved: Uint8Array | null = null;
         for (const probe of check.probes.map((p) => stories[p])) {
           if (isAlike) {
             console.warn(`  ! ${check.count} stories in a row look the same (${storyList(run)}); does the screen change for ${probe.id}?`);
           }
-          moved = await screenMoves(probe, previous);
+          moved = yield* screenMoves(probe, previous);
           if (moved) break;
         }
         if (moved) {
@@ -514,7 +461,7 @@ try {
           alike.add(check.start);
           continue;
         }
-        if (!wasReopenedWhenStuck && (await recover('it does not: the app stopped rendering stories', theme))) {
+        if (!wasReopenedWhenStuck && (yield* recover('it does not: the app stopped rendering stories', theme))) {
           wasReopenedWhenStuck = true;
           // Those stories were not rendered: take them again.
           console.warn(`  ! capturing ${storyList(run)} again`);
@@ -525,10 +472,11 @@ try {
           i = check.start - 1;
           continue;
         }
-        fs.writeFileSync(stuckScreenFile, previous);
-        throw new Error(
-          stuckScreenMessage({ stories: run, platform, theme, reopened: wasReopenedWhenStuck, screenFile: stuckScreenFile, logFile }),
-        );
+        const screenFile = path.join(outDir, STUCK_SCREEN_FILE);
+        yield* fs.writeFile(screenFile, previous);
+        return yield* new Failure({
+          message: stuckScreenMessage({ stories: run, platform, theme, reopened: wasReopenedWhenStuck, screenFile, logFile }),
+        });
       }
     }
 
@@ -541,33 +489,82 @@ try {
         );
       }
     }
-  }
-} catch (e) {
-  console.error((e as Error).message);
-  await device.screenshot().then(
-    (png) => fs.writeFileSync(path.join(outDir, 'failure.png'), png),
-    () => {},
-  );
-  const crashes = await device.saveCrashLogs(outDir, startedAt).catch((): string[] => []);
-  console.error(crashes.length ? `Expo Go crash logs: ${crashes.map((f) => path.basename(f)).join(', ')}` : 'No Expo Go crash logs.');
-  const tail = fs.readFileSync(logFile, 'utf8').split('\n').slice(-40).join('\n');
-  console.error(`--- last lines of ${logFile} ---\n${tail}`);
-  process.exitCode = 1;
-} finally {
-  a11y.close();
-  await cleanUp();
-  fs.closeSync(logFd);
-}
+    return total;
+  });
 
-if (process.exitCode) process.exit();
-fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
-const a11yStatus = a11y.status();
-fs.writeFileSync(path.join(outDir, 'a11y.json'), JSON.stringify(a11yStatus, null, 2));
-if (a11yStatus.checked) {
-  console.log(
-    `accessibility: checked ${a11yStatus.stories} screenshots (median ${a11yStatus.ms!.probe} ms asking the app, ${a11yStatus.ms!.check} ms checking)`,
+  const total = yield* waitFor('the Storybook channel server', ask('GET', '/index.json', '5 seconds')).pipe(
+    Effect.flatMap((text) => parseJson<StorybookIndex>(text, 'The index of the Storybook channel server')),
+    Effect.flatMap(captureStories),
+    Effect.catch((cause) =>
+      Effect.gen(function* () {
+        yield* Effect.ignore(Effect.flatMap(device.screenshot, (png) => fs.writeFile(path.join(outDir, 'failure.png'), png)));
+        const crashes = yield* Effect.orElseSucceed(device.saveCrashLogs(outDir, startedAt), () => []);
+        const crashLogs = crashes.length
+          ? `Expo Go crash logs: ${crashes.map((f) => path.basename(f)).join(', ')}`
+          : 'No Expo Go crash logs.';
+        return yield* new Failure({ message: [cause.message, crashLogs, yield* lastLines(logFile, 40)].join('\n'), cause });
+      }),
+    ),
   );
-}
-const ok = manifest.filter((m) => m.file).length;
-console.log(`captured ${ok}/${total} ${platform} screenshots (themes: ${themes.join(', ')}) -> ${outDir}`);
-if (ok < total) process.exitCode = 1;
+  return { manifest, total, a11yStatus: a11y.status() };
+}, Effect.scoped);
+
+const capture = Effect.gen(function* () {
+  const args = yield* scriptArgs(
+    {
+      platform: { type: 'string' },
+      'device-id': { type: 'string' },
+      out: { type: 'string' },
+      themes: { type: 'string' },
+      'app-dir': { type: 'string' },
+      'config-path': { type: 'string' },
+    },
+    USAGE,
+  );
+  const { platform, 'device-id': deviceId, out: outDir } = args;
+  const appDir = args['app-dir'] || '.';
+  const configPath = args['config-path'] || '.rnstorybook'; // in appDir
+  const wsPort = parseInt(process.env.STORYDIFF_WS_PORT || '7007', 10);
+  const readyTimeout = process.env.STORYDIFF_READY_TIMEOUT?.trim() || '600';
+  const readyTimeoutMs = Number(readyTimeout) * 1000;
+
+  if (!isPlatform(platform) || !deviceId || !outDir) return yield* new Failure({ message: USAGE });
+  // parseInt read "10m" as 10 s, and a word as NaN: no timeout at all.
+  if (!/^\d+$/.test(readyTimeout) || !readyTimeoutMs) {
+    return yield* new Failure({
+      message: `STORYDIFF_READY_TIMEOUT (the ready-timeout input) must be a number of seconds, like 600, not "${readyTimeout}".`,
+    });
+  }
+  const themes = yield* Effect.try({ try: () => parseThemes(args.themes), catch: failure });
+  const startCommand = process.env.STORYDIFF_START_COMMAND || `npx expo start --${platform} --localhost --no-dev --minify`;
+
+  const fs = yield* FileSystem;
+  yield* fs.makeDirectory(outDir, { recursive: true });
+  const manifestPath = path.join(outDir, 'manifest.json');
+  // Nothing from an earlier run into this folder may pass for this run's result.
+  for (const file of [manifestPath, path.join(outDir, STUCK_SCREEN_FILE)]) yield* fs.remove(file, { force: true });
+
+  // The base commit may predate Storybook: every head story then reports as added.
+  if (!(yield* fs.exists(path.join(appDir, configPath)))) {
+    console.log(`No ${path.join(appDir, configPath)} in this commit; recording no stories.`);
+    return yield* fs.writeFileString(manifestPath, '[]');
+  }
+  if (yield* portInUse(wsPort)) {
+    return yield* new Failure({ message: `Port ${wsPort} is already in use. Stop any running Storybook/Metro or set STORYDIFF_WS_PORT.` });
+  }
+
+  const pass = { platform, deviceId, outDir, appDir, themes, wsPort, readyTimeoutMs, startCommand };
+  const { manifest, total, a11yStatus } = yield* capturePass(pass);
+  yield* fs.writeFileString(manifestPath, JSON.stringify(manifest, null, 2));
+  yield* fs.writeFileString(path.join(outDir, 'a11y.json'), JSON.stringify(a11yStatus, null, 2));
+  if (a11yStatus.checked) {
+    console.log(
+      `accessibility: checked ${a11yStatus.stories} screenshots (median ${a11yStatus.ms!.probe} ms asking the app, ${a11yStatus.ms!.check} ms checking)`,
+    );
+  }
+  const ok = manifest.filter((m) => m.file).length;
+  console.log(`captured ${ok}/${total} ${platform} screenshots (themes: ${themes.join(', ')}) -> ${outDir}`);
+  if (ok < total) process.exitCode = 1;
+});
+
+runMain(Effect.mapError(capture, failure));

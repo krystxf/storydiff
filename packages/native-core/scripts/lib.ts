@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
 
 import * as Effect from 'effect/Effect';
@@ -53,7 +52,7 @@ export type A11yRule = {
   allTargets?: string[];
 };
 
-export type A11yResults = {
+type A11yResults = {
   violations: A11yRule[];
   /** Needs review: the checks could not decide. */
   incomplete: A11yRule[];
@@ -158,10 +157,6 @@ export function listStories(
     .filter((e) => e.type === 'story')
     .filter((e) => !ignore.some((p) => e.name.toLowerCase().includes(p)))
     .map((e) => ({ id: e.id, title: e.title, name: e.name, importPath: e.importPath }));
-}
-
-export function ensureDir(dir: string): void {
-  fs.mkdirSync(dir, { recursive: true });
 }
 
 /** What a JSON text holds; `what` names it when it is not one. */
