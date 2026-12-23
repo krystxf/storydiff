@@ -1088,6 +1088,10 @@ describe('storydiff on an Android app', { concurrency: true, skip: process.platf
     );
     assert.doesNotMatch(dev.read('adb'), /uninstall|expo/, 'the data of the app stays');
     assertPutBack(dev, [SERIAL]);
+
+    const clean = await storydiff(dev, ['--no-cache'], { STORYDIFF_KEEP_APP: 'false' });
+    assert.equal(clean.status, 0, log(clean));
+    assert.equal(dev.read('adb').match(/^uninstall com\.app$/gm)?.length, 2, 'before each side, when asked for');
   });
 
   it('does not take the screenshots of one side for those of the other, whose app crashed', async () => {
@@ -1101,6 +1105,16 @@ describe('storydiff on an Android app', { concurrency: true, skip: process.platf
     const r = await storydiff(dev, []);
     assert.equal(r.status, 1, log(r));
     assert.match(r.stderr, /wrote no manifest\.json[\s\S]*Capturing \w+ on the device failed/);
+  });
+
+  it('stops the app when it is stopped during the test, which would go on in the device', async () => {
+    const dev = await androidProject({ running: true, hasEndlessTest: true });
+    becomeApp(dev, ANDROID_APP);
+    const isTesting = (): boolean => dev.read('adb').includes("'am' 'instrument'");
+    const r = await storydiff(dev, [], {}, signalWhen(isTesting, 'SIGINT'));
+    assert.equal(r.status, 130, log(r));
+    assert.match(dev.read('adb'), /^shell am force-stop com\.app$/m);
+    assertPutBack(dev, [SERIAL]);
   });
 
   it('names the virtual devices for one that is not there', async () => {

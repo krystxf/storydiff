@@ -107,7 +107,7 @@ const capture = Effect.gen(function* () {
     return yield* new Failure({ message: `variant "${variant}" isn't a build variant name like debug or freeDebug.` });
   const extraArgs = yield* Effect.try({
     try: () => splitArgs(process.env.STORYDIFF_GRADLE_ARGS ?? ''),
-    catch: (cause) => new Failure({ message: `Cannot read gradle-args: ${messageOf(cause)}`, cause }),
+    catch: (cause) => new Failure({ message: `Cannot read gradle-args (STORYDIFF_GRADLE_ARGS): ${messageOf(cause)}`, cause }),
   });
 
   const fs = yield* FileSystem;
@@ -275,7 +275,7 @@ const capture = Effect.gen(function* () {
     ['shell', deviceCommand],
     { cwd: appDir },
     { logFile: instrumentLog, summary, onLine: onTestLine, what: () => 'running the test' },
-  );
+  ).pipe(Effect.onInterrupt(() => Effect.ignore(adb('shell', 'am', 'force-stop', targetPackage)))); // or the test goes on in the device
   // The device's log is a nice-to-have.
   yield* Effect.ignore(
     Effect.flatMap(outputBytes(adbPath, ['logcat', '-d'], { stderr: 'inherit' }), (log) => fs.writeFile(logcatFile, log)),

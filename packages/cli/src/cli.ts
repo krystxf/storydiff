@@ -90,7 +90,7 @@ Usage: storydiff [branch] [options]      (run where you build Storybook; for Rea
 
 Stories on a device are captured on an iPhone simulator (macOS with Xcode), or on an Android emulator or
 phone (the Android SDK): React Native ones in Expo Go, on any; those of an iOS or Android app by a test of
-the app:
+the app (an Android app on macOS or Linux only):
   --device <name|id>      An iPhone simulator (name or UDID), an Android virtual device (the name that
                           "emulator -list-avds" prints, or the adb serial of a running one), or an
                           Android phone (the serial that "adb devices" prints).

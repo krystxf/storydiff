@@ -32,8 +32,8 @@ export const captureApp = Effect.fnUntraced(function* (
     env: {
       ...env,
       STORYDIFF_DERIVED_DATA: derivedData,
-      // The app on this device can be the user's own, with their data in it.
-      ...(sdk && { ANDROID_HOME: sdk.home, ANDROID_SERIAL: udid, STORYDIFF_KEEP_APP: 'true' }),
+      // The app on this device can be the user's own, with their data in it: removed only when they say so.
+      ...(sdk && { ANDROID_HOME: sdk.home, ANDROID_SERIAL: udid, STORYDIFF_KEEP_APP: process.env.STORYDIFF_KEEP_APP ?? 'true' }),
     },
   });
 });
