@@ -24,6 +24,10 @@ the script or the stylesheet (React, Radix, cmdk, Tailwind CSS and the rest), wh
 points to in its first line. The CLI's build copies the folder whole, so the npm package ships it.
 
 The report's data types are `packages/cli/src/report-data.ts`, shared with the CLI that writes them.
+The review of the pull request is a second element of the page, `review-data`, which the action can
+replace in a finished report (`packages/cli/src/review-slot.ts`). A newer action than the viewer can
+write it, so `src/lib/reviewData.ts` parses it with a zod schema, checked against the type in
+`packages/cli/src/review-data.ts`.
 
 ## Dev loop
 

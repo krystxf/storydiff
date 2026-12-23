@@ -7,7 +7,7 @@ const STYLE = '<style id="storydiff-live">html,body{margin:0!important;padding:0
 /**
  * Which of the two has the keyboard. A frame of another origin keeps every key while it has the focus, and
  * the report's page can see neither the keys nor what they are typed into: only the story's own page can say
- * when it needs them no more. It says so with a message; the report decides (packages/viewer, liveKeyboard.ts).
+ * when it needs them no more. It says so with a message; the report decides (packages/cli/viewer, liveKeyboard.ts).
  * No key is ever passed on, so nothing typed in a story can approve one.
  *
  * - `focus`: the story's page took the focus; `isOwn` when nobody had clicked or typed in it (autofocus).

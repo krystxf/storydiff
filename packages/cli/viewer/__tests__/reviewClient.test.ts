@@ -40,6 +40,7 @@ describe('following a review', () => {
         styles: {},
         items: [],
       },
+      { kind: 'none' },
       '',
     );
     stop = startReview();

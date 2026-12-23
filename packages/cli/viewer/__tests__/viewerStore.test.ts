@@ -37,6 +37,7 @@ describe('the compare mode', () => {
   beforeEach(() =>
     initViewer(
       createData([capture('A', 'dark', 'changed'), capture('B', 'dark', 'added'), capture('C', 'dark', 'changed')]),
+      { kind: 'none' },
       '#ui-a__dark',
     ),
   );
@@ -71,7 +72,7 @@ describe('N with nowhere to go', () => {
 
   it('does not say that all is decided in a review while the open story is not', () => {
     const data = createData(items);
-    initViewer({ ...data, meta: { ...data.meta, review: { api: '/api', token: 'token' } } }, '#ui-b__dark');
+    initViewer({ ...data, meta: { ...data.meta, review: { api: '/api', token: 'token' } } }, { kind: 'none' }, '#ui-b__dark');
     applyReview({}, new Set(['A-dark', 'A-light']));
     assert.equal(press(), 'Every other story is decided.');
     applyReview({}, new Set(['A-dark']));
@@ -82,7 +83,7 @@ describe('N with nowhere to go', () => {
   });
 
   it('does not say that all is viewed in a file while the open story is not, and counts stories, not themes', () => {
-    initViewer(createData(items), '#ui-b__dark');
+    initViewer(createData(items), { kind: 'none' }, '#ui-b__dark');
     setFilter('added');
     assert.equal(press(), 'Every other story shown here is viewed. The filter hides one unviewed story.');
     markViewed();
