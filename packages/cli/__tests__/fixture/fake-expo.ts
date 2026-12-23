@@ -170,6 +170,7 @@ function adb(args: string[]): void {
   if (command === 'uninstall') fs.rmSync(file('expo-go'));
   if (command === 'logcat') process.stdout.write(read('crashes'));
   if (command === 'install') fs.writeFileSync(file('expo-go'), fs.readFileSync(rest.at(-1) ?? ''));
+  if (command === 'exec-out' && !rest.join(' ').endsWith(' 2>/dev/null')) process.stdout.write('[Warning] Multiple displays were found');
   if (command === 'exec-out') process.stdout.write(fs.readFileSync(path.join(state, 'frames', `${screen()}.png`)));
 }
 
