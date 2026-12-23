@@ -174,6 +174,26 @@ test('diff.ts: a failed capture is an error on whichever side, and a report with
   assert.ok(!('errors' in run('clean')));
 });
 
+test('diff.ts: tells near colors apart at the default threshold as pixelmatch 8 does', () => {
+  const dir = tempDir();
+  const shots = (white: Rgba, yellow: Rgba) => [
+    { id: 'white', title: 'Box', name: 'White', theme: 'light', png: png(20, 20, white) },
+    { id: 'yellow', title: 'Box', name: 'Yellow', theme: 'light', png: png(20, 20, yellow) },
+  ];
+  writeCapture(path.join(dir, 'captures/ios/base'), 'ios', shots([255, 255, 255, 255], [255, 204, 0, 255]));
+  writeCapture(path.join(dir, 'captures/ios/head'), 'ios', shots([229, 229, 229, 255], [255, 204, 51, 255]));
+  const res = runScript('diff.ts', ['--captures', 'captures', '--out', 'out'], { STORYDIFF_FLAVOR: 'ios' }, dir);
+  assert.equal(res.code, 0, res.stderr);
+  const report: Report = JSON.parse(fs.readFileSync(path.join(dir, 'out', 'report.json'), 'utf8'));
+  assert.deepEqual(
+    report.items.map((i) => [i.id, i.status]),
+    [
+      ['white', 'changed'],
+      ['yellow', 'unchanged'],
+    ],
+  );
+});
+
 test('diff.ts: MIN_DIFF_PIXELS decides what counts as changed', () => {
   const dir = tempDir();
   writeScenario(path.join(dir, 'captures'), ['ios']);

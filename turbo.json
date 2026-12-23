@@ -2,7 +2,7 @@
   "$schema": "https://turborepo.com/schema.json",
   "tasks": {
     "typecheck": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/typescript-config/*.json"]
+      "cache": false
     },
     "test": {
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/test.mjs"]
@@ -10,53 +10,6 @@
     "build": {
       "dependsOn": ["demo"],
       "outputs": ["dist/**", ".astro/**"]
-    },
-    "@storydiff/ui#typecheck": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/typescript-config/*.json", "$TURBO_ROOT$/packages/cn/*"]
-    },
-    "@storydiff/viewer#typecheck": {
-      "inputs": [
-        "src/**",
-        "__tests__/**",
-        "scripts/**",
-        "vite.config.ts",
-        "tsconfig.json",
-        "package.json",
-        "$TURBO_ROOT$/packages/typescript-config/*.json",
-        "$TURBO_ROOT$/packages/cli/src/report-data.ts",
-        "$TURBO_ROOT$/packages/cli/src/lib.ts",
-        "$TURBO_ROOT$/packages/cli/src/review.ts",
-        "$TURBO_ROOT$/packages/cn/*",
-        "$TURBO_ROOT$/packages/ui/**",
-        "!$TURBO_ROOT$/packages/ui/{.turbo,node_modules}/**"
-      ]
-    },
-    "@storydiff/viewer#test": {
-      "inputs": ["src/**", "__tests__/**", "package.json", "$TURBO_ROOT$/scripts/test.mjs"]
-    },
-    "@storydiff/viewer#build": {
-      "inputs": [
-        "src/**",
-        "report.html",
-        "vite.config.ts",
-        "tsconfig.json",
-        "package.json",
-        "$TURBO_ROOT$/packages/typescript-config/*.json",
-        "$TURBO_ROOT$/packages/cn/*",
-        "$TURBO_ROOT$/packages/ui/**",
-        "!$TURBO_ROOT$/packages/ui/{.turbo,node_modules}/**"
-      ],
-      "outputs": ["$TURBO_ROOT$/packages/cli/viewer-dist/**"]
-    },
-    "storydiff-cli#typecheck": {
-      "inputs": [
-        "src/**",
-        "__tests__/**/*.ts",
-        "tsconfig*.json",
-        "package.json",
-        "$TURBO_ROOT$/packages/typescript-config/*.json",
-        "$TURBO_ROOT$/packages/ui/shapes.ts"
-      ]
     },
     "@storydiff/native-core#test": {
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/test.mjs", "$TURBO_ROOT$/actions/*/action.yml"]
@@ -67,6 +20,7 @@
         "src/**",
         "__tests__/**/*.ts",
         "__tests__/fixture/**",
+        "viewer/{src,__tests__}/**",
         "tsconfig*.json",
         "package.json",
         "$TURBO_ROOT$/.release-please-manifest.json",
@@ -76,11 +30,24 @@
         "$TURBO_ROOT$/actions/react-native/scripts/**",
         "$TURBO_ROOT$/packages/native-core/scripts/**",
         "$TURBO_ROOT$/packages/native-core/__tests__/reports.ts",
-        "$TURBO_ROOT$/action.yml"
+        "$TURBO_ROOT$/README.md",
+        "$TURBO_ROOT$/action.yml",
+        "$TURBO_ROOT$/actions/*/{README.md,action.yml}"
       ]
     },
+    "storydiff-cli#build:viewer": {
+      "inputs": [
+        "viewer/{src/**,report.html,vite.config.ts,tsconfig.json}",
+        "package.json",
+        "$TURBO_ROOT$/packages/typescript-config/*.json",
+        "$TURBO_ROOT$/packages/cn/*",
+        "$TURBO_ROOT$/packages/ui/**",
+        "!$TURBO_ROOT$/packages/ui/{.turbo,node_modules}/**"
+      ],
+      "outputs": ["viewer-dist/**"]
+    },
     "storydiff-cli#build": {
-      "dependsOn": ["@storydiff/viewer#build"],
+      "dependsOn": ["build:viewer"],
       "inputs": [
         "src/**",
         "tsconfig*.json",
@@ -103,14 +70,6 @@
       ],
       "outputs": ["dist/**", ".astro/**"]
     },
-    "@storydiff/storybook#typecheck": {
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/typescript-config/*.json",
-        "$TURBO_ROOT$/packages/cn/*",
-        "$TURBO_ROOT$/packages/ui/**"
-      ]
-    },
     "@storydiff/storybook#build": {
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -121,7 +80,7 @@
       "outputs": ["storybook-static/**"]
     },
     "demo": {
-      "dependsOn": ["@storydiff/viewer#build"],
+      "dependsOn": ["storydiff-cli#build:viewer"],
       "inputs": ["scripts/**", "$TURBO_ROOT$/packages/cli/src/**", "$TURBO_ROOT$/packages/cli/__tests__/react/**"],
       "outputs": ["public/demo/**"]
     },

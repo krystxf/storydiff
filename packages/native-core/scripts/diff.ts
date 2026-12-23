@@ -25,7 +25,7 @@ import {
   writePng,
   pad,
   storyKey,
-  parseArgs,
+  scriptArgs,
   currentFlavor,
   type A11yRule,
   type A11yTotals,
@@ -36,12 +36,11 @@ import {
   type DiffStatus,
 } from './lib.ts';
 
-const args = parseArgs(process.argv.slice(2));
-const capturesDir = args.captures as string | undefined;
-const outDir = args.out as string | undefined;
+const USAGE = 'Usage: diff.ts --captures <dir> --out <dir>';
+const { captures: capturesDir, out: outDir } = scriptArgs({ captures: { type: 'string' }, out: { type: 'string' } }, USAGE);
 
 if (!capturesDir || !outDir) {
-  console.error('Usage: diff.ts --captures <dir> --out <dir>');
+  console.error(USAGE);
   process.exit(1);
 }
 

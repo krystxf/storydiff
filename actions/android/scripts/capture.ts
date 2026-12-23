@@ -37,7 +37,7 @@ import {
   shellQuote as quote,
   stringArg,
 } from '../../../packages/native-core/scripts/capture-common.ts';
-import { ensureDir, parseArgs, splitArgs } from '../../../packages/native-core/scripts/lib.ts';
+import { ensureDir, scriptArgs, splitArgs } from '../../../packages/native-core/scripts/lib.ts';
 
 /** Print a "still running" line when the console has been quiet this long. */
 const HEARTBEAT_MS = 120_000;
@@ -46,7 +46,18 @@ const MAX_ERROR_LINES = 25;
 /** Where StoryCapture writes, relative to the app's data folder. */
 const DEVICE_DIR = 'files/storydiff';
 
-const args = parseArgs(process.argv.slice(2));
+const USAGE = 'Usage: capture.ts --out <dir> [--app-dir .] [--module app] [--variant debug] [--test <class>] [--themes light,dark]';
+const args = scriptArgs(
+  {
+    out: { type: 'string' },
+    'app-dir': { type: 'string' },
+    module: { type: 'string' },
+    variant: { type: 'string' },
+    test: { type: 'string' },
+    themes: { type: 'string' },
+  },
+  USAGE,
+);
 const str = (key: string): string => stringArg(args, key);
 const outArg = str('out');
 const appDir = path.resolve(str('app-dir') || '.');
@@ -62,7 +73,7 @@ function fail(message: string): never {
 }
 
 if (!outArg) {
-  fail('Usage: capture.ts --out <dir> [--app-dir .] [--module app] [--variant debug] [--test <class>] [--themes light,dark]');
+  fail(USAGE);
 }
 let themes: string[];
 try {

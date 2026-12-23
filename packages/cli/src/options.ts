@@ -13,6 +13,7 @@ const FLAGS = new Set([
   'clear-approvals',
   'json',
   'no-focus',
+  'no-unchanged-screenshots',
 ]);
 // Options that take one (the next argument, or --name=value).
 const VALUED = new Set([

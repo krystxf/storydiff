@@ -3,7 +3,7 @@
 //
 // Each story is a solid box, so screenshots are identical on every OS and the expected
 // pixel counts in the tests are exact:
-//   { id, title, name, importPath?, width, height, color, darkColor?, page?, darkPage?, dot?, overflow?, a11y?, broken?, portal?, portalClips?, liveRegion?, throws?, noPreview?, polls?, events?, loads?, image?, text?, child?, around?, after? }
+//   { id, title, name, importPath?, width, height, color, darkColor?, page?, darkPage?, dot?, overflow?, a11y?, broken?, portal?, portalClips?, liveRegion?, throws?, noPreview?, polls?, events?, loads?, image?, freezes?, saves?, text?, child?, around?, after? }
 // `page` (and `darkPage`) is the background of the page itself, behind the box; the report adopts it for the canvas.
 // `dot` adds a dot×dot px mark in the corner (a change too small to report).
 // `a11y` adds an invisible element with a known accessibility violation (it does not move a pixel):
@@ -23,6 +23,8 @@
 // `polls` fetches a file every 200 ms, so that the network is never quiet.
 // `loads` (addresses) fetches them one after the other, and turns the box green when it has them all.
 // `image` (an address) shows that image, 20×20px, in the corner of the box.
+// `freezes` (ms) runs an endless loop that long after the box is there; with 0 before the page has loaded.
+// `saves` keeps something in each storage of the browser, and turns the box green when there was something before.
 // `events` (an address) listens to a stream of events, which never ends.
 // `text` is written in the box, in the system's font: the one thing here that no two systems draw the same.
 //
@@ -150,6 +152,15 @@ if (story.loads) {
     box.style.background = '#00ff00';
   })();
 }
+if (story.saves) {
+  (async () => {
+    const saved = [localStorage.length, sessionStorage.length, document.cookie.length, (await indexedDB.databases()).length, (await caches.keys()).length];
+    if (saved.some(Boolean)) box.style.background = '#00ff00';
+    localStorage.saved = sessionStorage.saved = document.cookie = 'saved=1';
+    indexedDB.open('saved');
+    await caches.open('saved');
+  })();
+}
 if (story.noPreview) document.body.classList.add('sb-show-nopreview');
 if (story.throws) {
   document.body.classList.add('sb-show-errordisplay');
@@ -157,6 +168,9 @@ if (story.throws) {
   document.getElementById('error-stack').textContent = 'at render (' + location.href + ')';
   document.querySelector('.sb-errordisplay').hidden = false;
 } else document.getElementById('storybook-root').append(box);
+const freeze = () => { for (;;); };
+if (story.freezes) setTimeout(freeze, story.freezes);
+else if (story.freezes === 0) freeze();
 </script>
 </body>
 `,
