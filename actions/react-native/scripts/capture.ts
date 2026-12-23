@@ -40,8 +40,6 @@
 // capture fails). A failed capture writes no manifest.json.
 
 import crypto from 'node:crypto';
-import { closeSync, openSync } from 'node:fs';
-import net from 'node:net';
 import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
@@ -54,7 +52,6 @@ import * as HttpClient from 'effect/http/HttpClient';
 import * as HttpClientRequest from 'effect/http/HttpClientRequest';
 import * as HttpClientResponse from 'effect/http/HttpClientResponse';
 import * as Option from 'effect/Option';
-import * as ChildProcess from 'effect/process/ChildProcess';
 import * as Schedule from 'effect/Schedule';
 import { layerWebSocketConstructorGlobal } from 'effect/socket/Socket';
 
@@ -84,6 +81,7 @@ import {
   STUCK_SCREEN_FILE,
 } from '../../../packages/native-core/scripts/same-screen.ts';
 import { androidDriver, iosDriver } from './driver.ts';
+import { portInUse, startMetro } from './metro.ts';
 
 /** Reopen the app when no story rendered this long after the start command opened it. */
 const RELAUNCH_AFTER_MS = 180_000;
@@ -110,16 +108,6 @@ const isSameFrame = (a: Uint8Array, b: Uint8Array): boolean => Buffer.compare(a,
 /** A short key of a screenshot: equal for byte-identical ones. */
 const frameKey = (png: Uint8Array): string => crypto.createHash('sha1').update(png).digest('hex');
 
-const portInUse = (port: number): Effect.Effect<boolean> =>
-  Effect.callback((resume) => {
-    const socket = net.connect(port, '127.0.0.1');
-    socket.once('connect', () => {
-      socket.destroy();
-      resume(Effect.succeed(true));
-    });
-    socket.once('error', () => resume(Effect.succeed(false)));
-  });
-
 type Pass = {
   platform: Platform;
   deviceId: string;
@@ -135,7 +123,7 @@ type Pass = {
 
 /** Start Metro and the app on the device, capture every story in every theme, and put everything back. */
 const capturePass = Effect.fnUntraced(function* (pass: Pass) {
-  const { platform, deviceId, outDir, themes, wsPort } = pass;
+  const { platform, deviceId, outDir, appDir, themes, wsPort, readyTimeoutMs, startCommand } = pass;
   const fs = yield* FileSystem;
   const startedAt = yield* Clock.currentTimeMillis;
   // A fresh Metro port per pass, so it never clashes with the previous pass's server shutting down.
@@ -169,35 +157,7 @@ const capturePass = Effect.fnUntraced(function* (pass: Pass) {
   // below, then starts from the same state.
   yield* device.setAppearance(themes[0]);
 
-  // The next pass binds the same port.
-  yield* Effect.addFinalizer(() =>
-    Effect.repeat(portInUse(wsPort), { while: (isInUse) => isInUse, schedule: Schedule.spaced('200 millis'), times: 50 }),
-  );
-  const logFile = path.join(outDir, 'metro.log');
-  // Metro writes to it itself, so it needs the descriptor, which Effect's files do not give.
-  const logFd = yield* Effect.acquireRelease(
-    attempt(() => openSync(logFile, 'w')),
-    (fd) => Effect.sync(() => closeSync(fd)),
-  );
-  // A process group of its own (Effect's default), so the whole Metro tree is stopped at once.
-  const metro = yield* ChildProcess.make('bash', ['-c', pass.startCommand], {
-    cwd: pass.appDir,
-    stdin: 'ignore',
-    stdout: logFd,
-    stderr: logFd,
-    forceKillAfter: '10 seconds',
-    extendEnv: true,
-    env: {
-      CI: '1',
-      RCT_METRO_PORT: String(metroPort),
-      STORYBOOK_ENABLED: 'true',
-      STORYBOOK_DISABLE_UI: 'true',
-      STORYBOOK_WS_HOST: '127.0.0.1',
-      STORYBOOK_WS_PORT: String(wsPort),
-      STORYBOOK_DISABLE_TELEMETRY: 'true',
-      EXPO_NO_TELEMETRY: '1',
-    },
-  });
+  const { logFile, waitFor } = yield* startMetro({ startCommand, appDir, outDir, metroPort, wsPort, readyTimeoutMs });
 
   const server = `http://127.0.0.1:${wsPort}`;
   /** What the Storybook channel server answers: none when it says no, or nothing in time. */
@@ -208,23 +168,6 @@ const capturePass = Effect.fnUntraced(function* (pass: Pass) {
       Effect.timeout(limit),
       Effect.option,
       Effect.provide(FetchHttpClient.layer),
-    );
-
-  /** Try once a second until there is something, for as long as Metro runs. */
-  const waitFor = <A, E, R>(what: string, attempt: Effect.Effect<Option.Option<A>, E, R>, timeoutMs = pass.readyTimeoutMs) =>
-    attempt.pipe(
-      Effect.repeat({ until: Option.isSome, schedule: Schedule.spaced('1 second') }),
-      Effect.map(Option.getOrThrow),
-      Effect.raceFirst(
-        Effect.flatMap(metro.exitStatus, (status) => {
-          const how = status._tag === 'Exited' ? status.code : status.signal;
-          return new Failure({ message: `Metro exited (${how}) while waiting for ${what}` });
-        }),
-      ),
-      Effect.timeoutOrElse({
-        duration: timeoutMs,
-        orElse: () => new Failure({ message: `Timed out after ${timeoutMs / 1000}s waiting for ${what}` }),
-      }),
     );
 
   /** Stop the app, drop its cached bundle and open it again on the start command's URL. */
