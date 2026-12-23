@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto';
 
 import { elementTargets } from './a11y.ts';
 import type { A11yRule } from './lib.ts';
+import { code, literal, num, oneLine, plain, url } from './markdown.ts';
 import { isPlatform, PLATFORM_LABEL, type Flavor } from './platforms.ts';
 import { isRecord, type CheckedError, type CheckedItem, type CheckedReport } from './report-check.ts';
 
@@ -323,42 +324,6 @@ function approvalList(components: string[]): string {
   const fence = lines.length ? '```\n' + lines.join('\n') + '\n```\n\n' : '';
   return fence + (more ? `…and ${more} more component${more === 1 ? '' : 's'}: each story below has its approval line.\n\n` : '');
 }
-
-// What the report says goes into Markdown that GitHub renders, and the report can come from a run
-// of the pull request's own code: every string from it is escaped, kept on one line (so nothing
-// from it starts a line of the comment), and every number is checked.
-
-/** Markdown-safe text: no HTML, no links or images, no code spans or table cells broken, no line breaks, no @mentions. */
-const plain = (text: unknown): string =>
-  String(text)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/[`|]/g, "'")
-    // A word joiner: @org/team, a@b.c, a/b#1 and a/b/issues/1 are shown, but no one is notified and GitHub links nothing.
-    .replace(/@|(?<=#|GH-|\/(?:issues|pull|discussions)\/)(?=\d)/gi, '$&\u2060')
-    // The characters that make a link, only shown: [x](y), https://x, www.x. And \, which would break the escape after it.
-    .replace(/[[\]\\]|:(?=\/\/)|(?<=www)\./gi, (c) => `&#${c.charCodeAt(0)};`)
-    .replace(/\s+/g, ' ')
-    .trim();
-/** Text for a code span, where GitHub shows entities as they are written. */
-const code = (text: unknown): string => `\`${String(text).replace(/`/g, "'").replace(/\s+/g, ' ').trim()}\``;
-/** A code span that shows `text` exactly as written (on one line), backticks included, to copy. */
-const literal = (text: string): string => {
-  const line = text.replace(/\s+/g, ' ').trim();
-  const ticks = '`'.repeat(Math.max(0, ...(line.match(/`+/g) ?? []).map((run) => run.length)) + 1);
-  const pad = line.startsWith('`') || line.endsWith('`') ? ' ' : '';
-  return `${ticks}${pad}${line}${pad}${ticks}`;
-};
-/** One line of a ``` fence: shown as written; it cannot close the fence, which needs a line of its own. */
-const oneLine = (text: unknown): string => String(text).replace(/\s+/g, ' ').trim();
-/** A URL in an HTML attribute, a Markdown link or a table cell: nothing in it ends any of them early. */
-const url = (href: unknown): string =>
-  String(href)
-    .replace(/[\s"'<>()[\]\\`|]/g, (c) => encodeURIComponent(c).replace(/'/g, '%27').replace(/\(/g, '%28').replace(/\)/g, '%29'))
-    .replace(/&/g, '&amp;');
-/** A count from the report, or 0. */
-const num = (n: unknown): number => (Number.isFinite(Number(n)) ? Number(n) : 0);
 
 /** What the comment says when the pull request comes from a fork (STORYDIFF_FORK). */
 export const FORK_NOTE =
