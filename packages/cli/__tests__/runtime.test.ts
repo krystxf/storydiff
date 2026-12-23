@@ -49,6 +49,11 @@ describe('runtime.ts', { concurrency: true }, () => {
     });
   });
 
+  it('prints why a file could not be read', async () => {
+    const program = `import { FileSystem } from 'effect/FileSystem'; runMain(Effect.flatMap(FileSystem, (fs) => fs.readFile('nowhere')));`;
+    assert.deepEqual(await runProgram(program), { code: 1, said: "ENOENT: no such file or directory, open 'nowhere'\n" });
+  });
+
   it('exits with 0, or with the code that the program sets', async () => {
     assert.equal((await runProgram(withCleanup('Effect.void'))).code, 0);
     assert.equal((await runProgram(withCleanup('Effect.sync(() => { process.exitCode = 3; })'))).code, 3);

@@ -14,6 +14,7 @@ import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import type { FileSystem } from 'effect/FileSystem';
 import * as Layer from 'effect/Layer';
+import { isPlatformError } from 'effect/PlatformError';
 import * as ChildProcess from 'effect/process/ChildProcess';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import * as Runtime from 'effect/Runtime';
@@ -35,6 +36,13 @@ export class Failure extends Data.TaggedError('Failure')<{ readonly message: str
 /** What `run` returns. What it throws becomes a Failure with the same message. */
 export const attempt = <A>(run: () => A): Effect.Effect<A, Failure> =>
   Effect.try({ try: run, catch: (cause) => new Failure({ message: messageOf(cause), cause }) });
+
+/**
+ * What an error says. For a file that is what Node says: the message of Effect's own error leaves out
+ * the reason ("Unknown: FileSystem.writeFile" for a full disk).
+ */
+export const wordsOf = (error: { readonly message: string }): string =>
+  isPlatformError(error) && error.cause instanceof Error ? error.cause.message : error.message;
 
 /** The signals that stop a run, with the exit code that says so. */
 export const SIGNAL_EXIT = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129, SIGQUIT: 131 } as const;
@@ -75,7 +83,7 @@ export function runMain(
     });
   });
   program.pipe(
-    Effect.tapError(({ message }) => Effect.sync(() => console.error(message))),
+    Effect.tapError((error) => Effect.sync(() => console.error(wordsOf(error)))),
     Effect.scoped,
     Effect.provide(nodeServices),
     run({ disableErrorReporting: true }),
