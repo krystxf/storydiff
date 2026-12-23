@@ -25,6 +25,8 @@ const DEFAULT_THRESHOLD = 0.03;
 
 /** The options that not every kind of stories has. */
 const ONLY_FOR = Object.entries<Platform[]>({
+  'build-command': ['web'],
+  'static-dir': ['web'],
   device: ['react-native', 'ios', 'android'],
   os: ['react-native', 'ios'],
   'config-path': ['react-native'],
@@ -57,6 +59,7 @@ export const readSettings = Effect.fnUntraced(function* ({ args, ref }: Options)
     typeof args.platform === 'string' ? args.platform : args.platform === undefined ? undefined : '',
     process.cwd(),
     native.configPath,
+    args['build-command'] !== undefined || args['static-dir'] !== undefined,
   ).pipe(Effect.mapError((e) => badOption(e.message)));
   for (const [name, platforms] of ONLY_FOR) {
     if (args[name] !== undefined && !platforms.includes(platform))

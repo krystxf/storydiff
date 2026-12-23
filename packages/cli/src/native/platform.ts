@@ -38,9 +38,10 @@ const isDir = (dir: string) =>
  * A React Native Storybook is a `.rnstorybook` folder (or `configPath`) or the @storybook/react-native
  * package; a web one is a `.storybook` folder or any other Storybook framework package. With both,
  * web runs, as it did before React Native was supported. With neither, an Xcode project or workspace
- * in the folder makes it an iOS app, and Gradle's wrapper an Android one.
+ * in the folder makes it an iOS app, and Gradle's wrapper an Android one, unless `isWebBuild`: the
+ * options say how a web Storybook is built, which can be in a subfolder.
  */
-export const detectPlatform = Effect.fnUntraced(function* (dir: string, configPath: string = '.rnstorybook') {
+export const detectPlatform = Effect.fnUntraced(function* (dir: string, configPath: string = '.rnstorybook', isWebBuild: boolean = false) {
   const deps = yield* dependencies(dir);
   const hasReactNative = (yield* isDir(path.join(dir, configPath))) || '@storybook/react-native' in deps;
   const hasWeb =
@@ -56,7 +57,7 @@ export const detectPlatform = Effect.fnUntraced(function* (dir: string, configPa
     return both;
   }
   const detected: Detected = { platform: hasReactNative ? 'react-native' : 'web' };
-  if (hasReactNative || hasWeb) return detected;
+  if (hasReactNative || hasWeb || isWebBuild) return detected;
   const files = yield* Effect.orElseSucceed((yield* FileSystem).readDirectory(dir), (): string[] => []);
   const isAndroid = files.includes('gradlew');
   if (files.some((name) => /\.xc(odeproj|workspace)$/.test(name))) {
@@ -69,8 +70,13 @@ export const detectPlatform = Effect.fnUntraced(function* (dir: string, configPa
 });
 
 /** The platform to run: the one asked for, else the detected one. Fails for an unknown name. */
-export const choosePlatform = Effect.fnUntraced(function* (wanted: string | undefined, dir: string, configPath?: string) {
-  if (wanted === undefined) return yield* detectPlatform(dir, configPath);
+export const choosePlatform = Effect.fnUntraced(function* (
+  wanted: string | undefined,
+  dir: string,
+  configPath?: string,
+  isWebBuild?: boolean,
+) {
+  if (wanted === undefined) return yield* detectPlatform(dir, configPath, isWebBuild);
   const name = wanted === 'rn' || wanted === 'native' ? 'react-native' : wanted;
   const platform = PLATFORMS.find((known) => known === name);
   if (!platform) return yield* new Failure({ message: `--platform must be web, react-native, ios or android, not "${wanted}".` });

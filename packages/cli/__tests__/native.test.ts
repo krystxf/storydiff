@@ -508,6 +508,7 @@ describe('storydiff CLI for React Native', () => {
   it('refuses the options of another platform', () => {
     for (const [args, said] of [
       [['--device', 'iPhone 17'], '--device is for --platform react-native, ios or android, and this run is --platform web.'],
+      [['--platform', 'ios', '--build-command', 'make'], '--build-command is for --platform web, and this run is --platform ios.'],
       [['--platform', 'ios', '--module', 'app'], '--module is for --platform android, and this run is --platform ios.'],
       [['--platform', 'android', '--os', '26.5'], '--os is for --platform react-native or ios, and this run is --platform android.'],
     ] as const) {
@@ -515,6 +516,11 @@ describe('storydiff CLI for React Native', () => {
       assert.equal(r.status, 1);
       assert.ok(r.stderr.includes(said), r.stderr);
     }
+  });
+
+  it('stays with the web when the options build a Storybook, whatever app is in the folder', () => {
+    const r = cli(project('web-below-android', { gradlew: '' }), '--static-dir', 'web/storybook-static', '--device', 'x');
+    assert.match(r.stderr, /--device is for .* this run is --platform web\./);
   });
 
   it('says what a React Native run needs before doing anything', () => {
