@@ -20,8 +20,8 @@ import {
   getFitZoom,
   getNextStop,
   getZoomView,
-  getZoomedView,
   isFitOffered,
+  zoomViewTo,
   type Axis,
   type Fit,
   type Point,
@@ -89,7 +89,7 @@ const createViewport = () => {
   };
   const zoomTo = (next: number, around?: Point): void => {
     const fit = getFit();
-    if (fit) show(getZoomedView(view, fit, { next, around }));
+    if (fit) show(zoomViewTo(view, fit, { next, around }));
   };
   const moveTo = (at: Point): void => show({ ...view, at, isFollowingBase: false });
 

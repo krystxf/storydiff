@@ -14,9 +14,9 @@ import {
   getScrollGeometry,
   getStops,
   getThumb,
-  getZoomedView,
   isFitOffered,
   zoomAround,
+  zoomViewTo,
 } from '../src/lib/zoom.ts';
 
 const PANE = { w: 1000, h: 600 };
@@ -62,9 +62,9 @@ describe('zoom', () => {
   });
 
   it('goes back to Fit when the pane changes, if it was zoomed out to the Fit stop', () => {
-    const { zoom, isAtFit } = getZoomedView(ACTUAL_SIZE, WIDE, { next: 0.1 });
+    const { zoom, isAtFit } = zoomViewTo(ACTUAL_SIZE, WIDE, { next: 0.1 });
     assert.deepEqual({ zoom, isAtFit }, { zoom: 0.5, isAtFit: true }); // no further out than Fit
-    assert.equal(getZoomedView(ACTUAL_SIZE, WIDE, { next: 0.8 }).isAtFit, false);
+    assert.equal(zoomViewTo(ACTUAL_SIZE, WIDE, { next: 0.8 }).isAtFit, false);
     assert.equal(getBaseView(WIDE, true).zoom, 0.5);
     assert.equal(getBaseView(WIDE, false).zoom, 1);
     assert.equal(getBaseView(SMALL, true).zoom, 1, 'the story fits at 100%');

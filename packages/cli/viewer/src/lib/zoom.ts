@@ -137,7 +137,7 @@ export const getBaseView = (fit: Fit | null, isAtFit: boolean): View =>
   isAtFit && fit && isFitOffered(fit) ? getFitView(fit) : { ...ACTUAL_SIZE, isAtFit };
 
 /** The view zoomed to `next`, keeping a point of the pane where it is (the middle by default). */
-export const getZoomedView = (view: View, fit: Fit, { next, around }: { next: number; around?: Point }): View => {
+export const zoomViewTo = (view: View, fit: Fit, { next, around }: { next: number; around?: Point }): View => {
   const zoom = clampZoom(fit, next);
   const at = zoomAround({ at: view.at, from: view.zoom, to: zoom, around: around ?? { x: fit.pane.w / 2, y: fit.pane.h / 2 } });
   return { zoom, at, isFollowingBase: false, isAtFit: isFitOffered(fit) && Math.abs(zoom - getFitZoom(fit)) < EPS };
