@@ -15,17 +15,14 @@ import * as Exit from 'effect/Exit';
 import { FileSystem } from 'effect/FileSystem';
 import * as Option from 'effect/Option';
 
-import { clearCache, megabytes, provideBase, sayLeft } from './base-cache.ts';
-import { checkOutBase } from './base-checkout.ts';
+import { clearCache, megabytes, sayLeft } from './base-cache.ts';
 import { findBase, missingAtBase } from './base-commit.ts';
-import { buildEnvironment, changedLockfiles, dependencyWarning, installedDependencies } from './dependencies.ts';
+import { changedLockfiles, dependencyWarning } from './dependencies.ts';
 import { messageOf } from './errors.ts';
 import { git, mainCheckout } from './git.ts';
-import { a11yIssues, readJson, type ManifestEntry, type Report } from './lib.ts';
+import { a11yIssues, readJson, type CaptureDevice, type Report } from './lib.ts';
 import { because, fail, step, warn } from './messages.ts';
-import type { ReadyDevice } from './native/device.ts';
-import { captureNative, completeCapture, nativeA11yNote, nativeCaptureFailure } from './native/run.ts';
-import { nativeCacheName } from './native/simulator.ts';
+import { captureNativeSides } from './native/sides.ts';
 import { parseOptions } from './options.ts';
 import { openInBrowser, runScript } from './processes.ts';
 import { approvalsPath, readApprovals, resetRejections } from './review/approvals.ts';
@@ -46,7 +43,6 @@ import { focusTerminal } from './review/terminal.ts';
 import { makeRunFolders } from './run-folders.ts';
 import { attempt, Failure, runMain, wordsOf } from './runtime.ts';
 import { readOption, readSettings, type Settings } from './settings.ts';
-import { emptySubmodules } from './submodules.ts';
 import { captureWebSides } from './web/sides.ts';
 import { WORK_FOLDER, removeOldReviews, replaceFolder, resetFolder } from './work-folder.ts';
 
@@ -144,7 +140,7 @@ let isReviewing = false;
 
 /** Compare the working tree with the base, and review the changes. */
 const compare = Effect.fnUntraced(function* (settings: Settings) {
-  const { args, native, platform, themes, work, env, stdout } = settings;
+  const { args, platform, themes, work } = settings;
   const disk = yield* FileSystem;
   /** What makes this run's result less sure than it looks: printed as it comes up, and in the JSON. */
   const warnings: string[] = [];
@@ -187,110 +183,18 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
   else if (missing) return yield* fail(`${missing}, so there is nothing to compare with.`);
 
   const folders = yield* makeRunFolders(settings, cacheFolder);
-  const { lastHead, nativeBase, outDir, runDir, headBuild, headDir, baseDir } = folders;
+  const { lastHead, outDir, runDir, headBuild, headDir, baseDir } = folders;
   if (settings.note) console.log(`\n${settings.note}`);
   const baseInstall = settings.baseInstall || null;
   const outdated = baseInstall === null && !missing ? dependencyWarning(yield* changedLockfiles({ ...place, baseSha }), shortBase) : null;
   if (outdated) warn(warnings, outdated);
 
-  /** The device the stories were captured on (React Native). */
-  let device: ReadyDevice | undefined;
-  /** Why a React Native run has no accessibility results. */
-  let a11yNote: string | undefined;
-
-  if (platform === 'web') {
-    yield* captureWebSides(settings, { place, base, folders, isBaseMissing: missing !== null }, warnings);
-  } else {
-    // ---- React Native: Expo Go on an iPhone simulator or an Android emulator ----
-    const appDir = process.cwd();
-    const dependencies = settings.baseInstall ? null : yield* installedDependencies(place);
-    if (!fs.existsSync(path.join(appDir, native.configPath)))
-      return yield* fail(
-        `There is no ${native.configPath} folder in ${appDir}. Run storydiff in the Expo app's folder, or pass --config-path <dir>.`,
-      );
-    if (themes.split(',').some((t) => !['light', 'dark'].includes(t.trim())))
-      return yield* fail(`React Native stories are captured in the device's light and dark appearance: --themes ${themes} cannot be used.`);
-    // Loaded here: Effect's HTTP client, which gets Expo Go, would slow down the start of every other run.
-    const { chooseDevice, prepareDevice } = yield* Effect.promise(() => import('./native/device.ts'));
-    const { expoSdk } = yield* Effect.promise(() => import('./native/expo-go.ts'));
-    const chosen = yield* chooseDevice(native);
-    if (chosen.warning) console.warn(`\n! ${chosen.warning}`);
-    const sdk = yield* expoSdk(appDir);
-
-    /** The stories captured into `out`, and whether every one of them was (only then may a base be cached). */
-    const captureSide = Effect.fnUntraced(function* (picked: ReadyDevice, dir: string, out: string, what: string) {
-      yield* picked.pin;
-      const didSucceed = yield* captureNative({
-        appDir: dir,
-        out,
-        device: picked,
-        themes,
-        options: native,
-        env,
-        a11y: !args['no-a11y'],
-        stdout,
-      });
-      if (!fs.existsSync(path.join(out, 'manifest.json'))) return yield* fail(yield* nativeCaptureFailure(out, what));
-      if (!(yield* picked.isPinned))
-        return yield* fail(
-          `Android restarted the status bar of ${picked.name} during the capture, so its screenshots cannot be compared. Run storydiff again.`,
-        );
-      if (!didSucceed)
-        console.warn('Some stories could not be captured (see above): they are not compared, and are listed again below the totals.');
-      const entries = yield* readJson<ManifestEntry[]>(path.join(out, 'manifest.json'));
-      return { entries, complete: completeCapture({ exitedOk: didSucceed, manifest: entries }) };
-    });
-
-    const captureBoth = Effect.fnUntraced(function* () {
-      step(`Preparing ${chosen.device.name}${chosen.device.platform === 'ios' ? ` (${chosen.device.os})` : ''}`);
-      const picked = yield* prepareDevice(chosen.device, appDir, (m) => console.log(m));
-      device = picked;
-      const deviceSettings = {
-        a11y: !args['no-a11y'],
-        configPath: native.configPath,
-        startCommand: native.startCommand,
-        ignoreStoryNames: env.STORYDIFF_IGNORE_STORY_NAMES,
-        mask: process.env.STORYDIFF_SCREENSHOT_MASK || 'black', // the capture script's default
-        baseInstall: settings.baseInstall,
-        emptySubmodules: yield* emptySubmodules(repoRoot),
-        dependencies,
-        environment: buildEnvironment(),
-        expoSdk: sdk,
-        screen: picked.screen,
-        folder: prefix,
-      };
-
-      // ---- head: the working tree as it is, uncommitted changes included ----
-      step(`Taking screenshots of your working tree on ${picked.name} (Metro bundles the stories first: about a minute)`);
-      const head = (yield* captureSide(picked, appDir, headDir, 'your working tree')).entries;
-      if (!head.length)
-        return yield* fail(
-          `Storybook listed no stories. Check the stories globs in ${native.configPath}/main.ts and --ignore-story-names.`,
-        );
-
-      // ---- base ----
-      const takeBase = Effect.fnUntraced(function* () {
-        const { treeCwd, isWhole } = yield* checkOutBase(settings, place, base, warnings);
-        step(`Taking screenshots of ${shortBase} on ${picked.name}`);
-        const side = yield* captureSide(picked, treeCwd, nativeBase, shortBase);
-        if (!side.entries.length && fs.existsSync(path.join(treeCwd, native.configPath))) {
-          console.warn(
-            `! ${shortBase} listed no stories: every story will show as added. If its dependencies differ, pass --base-install "<install command>".`,
-          );
-        }
-        yield* replaceFolder(nativeBase, baseDir);
-        // A later run would show the missing stories as added: compare with this capture once, then drop it.
-        if (!side.complete) console.warn(`! Not all of ${shortBase} was captured: its screenshots are used for this run only, not cached.`);
-        return side.complete && isWhole;
-      }, Effect.scoped);
-      const name = nativeCacheName(shortBase, themes, { ...picked, settings: deviceSettings });
-      yield* provideBase(settings, folders, { name, shortBase }, takeBase());
-    }, Effect.scoped);
-    yield* captureBoth();
-    // Never "no issues" for a run that checked nothing: the report and --json say why instead.
-    a11yNote = yield* nativeA11yNote(headDir, Boolean(args['no-a11y']));
-    if (a11yNote && !args['no-a11y']) console.warn(`\n! Accessibility not checked: ${a11yNote}`);
-  }
+  const sides = { place, base, folders };
+  /** The device the stories were captured on, and why they have no accessibility results (React Native). */
+  let captured: { device?: CaptureDevice; a11yNote?: string } = {};
+  if (platform === 'web') yield* captureWebSides(settings, { ...sides, isBaseMissing: missing !== null }, warnings);
+  else captured = yield* captureNativeSides(settings, sides, warnings);
+  const { device, a11yNote } = captured;
 
   // ---- diff + report ----
   step('Comparing');
@@ -298,7 +202,7 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
   yield* resetFolder(madeDir);
   const captureInfo = {
     platform,
-    ...(device && { device: { name: device.name, os: device.os, udid: device.udid, scale: device.scale } }),
+    ...(device && { device }),
     ...(a11yNote && { a11yNote }),
   };
   const diffArgs = [
