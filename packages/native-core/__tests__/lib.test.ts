@@ -13,11 +13,8 @@ import { PNG } from 'pngjs';
 import { ANIMATION_SCALES, adbExecutable, keepScreen, pinScreen, readyDevices, variantApks, waitForBoot } from '../scripts/android.ts';
 import { ignoredStoryNames, listStories, pad, safe, safeId, splitArgs, storyKey } from '../scripts/lib.ts';
 import { currentFlavor, FLAVORS, isPlatform } from '../scripts/platforms.ts';
-import { nodeServices, type NodeServices } from '../scripts/runtime.ts';
 import { iosSimulators, runtimeName, version } from '../scripts/simulators.ts';
-import { tempDir } from './helpers.ts';
-
-const run = <A, E>(effect: Effect.Effect<A, E, NodeServices>): Promise<A> => Effect.runPromise(Effect.provide(effect, nodeServices));
+import { run, tempDir } from './helpers.ts';
 
 test('splitArgs: splits like a POSIX shell without expanding', () => {
   assert.deepEqual(splitArgs(''), []);

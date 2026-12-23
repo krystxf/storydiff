@@ -103,7 +103,9 @@ const gradleLog = path.join(outDir, 'gradle.log');
 const instrumentLog = path.join(outDir, 'instrument.log');
 const logcatFile = path.join(outDir, 'logcat.txt');
 // Drop the outputs of an earlier run into the same folder, so nothing stale gets validated or uploaded.
-clearOutputs(outDir, ['manifest.json', 'gradle.log', 'instrument.log', 'logcat.txt']);
+await Effect.runPromise(
+  Effect.provide(clearOutputs(outDir, ['manifest.json', 'gradle.log', 'instrument.log', 'logcat.txt']), nodeServices),
+);
 
 // ---- Does this commit have stories? ----
 
@@ -111,7 +113,7 @@ const IMPORT_RE = /^[ \t]*import[ \t]+dev\.storydiff\b/m;
 /** Build output, caches and dependencies, never the app's own sources. */
 const SKIP_DIRS = new Set(['build', 'node_modules', 'Pods']);
 
-const storyFile = findStoryImport(appDir, '.kt', IMPORT_RE, SKIP_DIRS);
+const storyFile = await Effect.runPromise(Effect.provide(findStoryImport(appDir, '.kt', IMPORT_RE, SKIP_DIRS), nodeServices));
 if (!storyFile) {
   console.log(
     `No Storydiff stories in this commit (no *.kt under ${path.relative(process.cwd(), appDir) || '.'} imports dev.storydiff); recording none.`,
@@ -125,7 +127,7 @@ if (!fs.existsSync(gradlew))
 
 // ---- Helpers ----
 
-const { say, quietFor } = progress();
+const { say, quietFor } = Effect.runSync(progress);
 
 const sdk = androidSdk();
 const adbPath = await Effect.runPromise(Effect.provide(adbExecutable(), nodeServices));
@@ -367,15 +369,20 @@ if (instrumentCode !== 0 || !isInstrumentOk) {
   );
 }
 
-checkManifest(
-  {
-    outDir,
-    platform,
-    themes,
-    missingHint: `. Check that ${test || `the ${module} module's instrumented tests`} include a test that calls StoryCapture.run().`,
-    noStoriesWarning: `The test found no stories, although ${path.relative(appDir, storyFile)} imports dev.storydiff. Add the collections to the StoryCatalog.`,
-  },
-  problems,
+await Effect.runPromise(
+  Effect.provide(
+    checkManifest(
+      {
+        outDir,
+        platform,
+        themes,
+        missingHint: `. Check that ${test || `the ${module} module's instrumented tests`} include a test that calls StoryCapture.run().`,
+        noStoriesWarning: `The test found no stories, although ${path.relative(appDir, storyFile)} imports dev.storydiff. Add the collections to the StoryCatalog.`,
+      },
+      problems,
+    ),
+    nodeServices,
+  ),
 );
 
 if (problems.length) {

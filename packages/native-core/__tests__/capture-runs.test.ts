@@ -3,7 +3,8 @@
 // and how they fail.
 
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
@@ -125,6 +126,20 @@ echo 'Testing failed:'; echo '	App.swift: no such module'; echo '** TEST FAILED 
     assert.equal(res.code, 1);
     assert.equal(res.stderr[0], 'Cannot run xcodebuild (spawn xcodebuild ENOENT). Capture needs macOS with Xcode.');
     assert.equal(res.stderr[1], '✗ xcodebuild test failed (exit code 127).');
+  });
+
+  it('stops xcodebuild when it is stopped', async () => {
+    const app = iosApp(`trap 'echo stopped > "$0.log"; exit 1' TERM
+echo 'Testing started'; while :; do sleep 0.1; done`);
+    const script = path.join(import.meta.dirname, '../../../actions/ios/scripts/capture.ts');
+    const args = ['--app-dir', app.dir, '--out', app.out, '--device-id', 'UDID', '--scheme', 'App'];
+    const capturing = spawn(process.execPath, [script, ...args], { env: { PATH: app.bin }, stdio: ['ignore', 'pipe', 'ignore'] });
+    for await (const chunk of capturing.stdout.setEncoding('utf8')) {
+      if (String(chunk).includes('Running the test…')) capturing.kill('SIGTERM');
+    }
+    if (capturing.exitCode === null) await once(capturing, 'exit');
+    assert.equal(capturing.exitCode, 143);
+    assert.equal(fs.readFileSync(path.join(app.bin, 'xcodebuild.log'), 'utf8'), 'stopped\n');
   });
 
   it('counts an xcodebuild that a signal ended as failed', () => {
