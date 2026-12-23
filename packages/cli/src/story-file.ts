@@ -4,8 +4,8 @@
 // The folder is found from the files of the checked-out commit alone, as the pull request controls all
 // else that could tell: the workflow's static-dir and build-command, and what the builds write. When
 // two folders fit equally well, no file is recorded. So files of the same names elsewhere can hide a
-// story's file and not replace it, unless the index has stories without a file in the commit
-// (generated ones) and another folder has files for more of the index than the right one.
+// story's file and not replace it, unless the index has stories without a regular file in the commit
+// (generated ones, links, submodules) and another folder has files for more of the index than the right one.
 
 import path from 'node:path';
 
