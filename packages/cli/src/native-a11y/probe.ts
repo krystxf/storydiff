@@ -2,8 +2,8 @@
 // `storydiff-cli/react-native`: a Storybook decorator that, when storydiff asks over the Storybook
 // channel, walks the rendered story's React tree and sends back what each text, touchable and image
 // element really is (frame, text, declared colors and font, accessibility props). It runs in the
-// app's JS bundle, so it imports nothing: React and the channel are passed in, and this file
-// type-checks without react or react-native types.
+// app's JS bundle, so it and the other probe-*.ts files import only each other and types.ts: React and
+// the channel are passed in, and they type-check without react or react-native types.
 //
 //   // .rnstorybook/preview.tsx
 //   import React from 'react';
@@ -12,19 +12,30 @@
 //   const preview = { decorators: [storydiffA11y({ React, getChannel: () => addons.getChannel() })] };
 //
 // What it relies on (see README.md):
-//   - React's fiber internals: a class instance's `_reactInternals` (React >= 17), fiber
-//     `tag`/`type`/`memoizedProps`/`stateNode`/`child`/`sibling`/`return`/`alternate`. The same fields
-//     React DevTools reads; stable since React 16, but not a public API.
-//   - Measuring a host component: Fabric's global `nativeFabricUIManager.measureInWindow(node)` on
-//     `stateNode.node`, else the Paper host instance's own `measureInWindow`.
+//   - React's fiber internals, and measuring a host component (probe-fiber.ts).
 //   - Host component names: RCTText/RCTVirtualText (text), RCTImageView and Expo Image (images).
 
-import type { NativeElement, NativeFrame, NativeTouchableElement, NativeTree } from './types.ts';
+import {
+  asFiber,
+  currentFiberOf,
+  HOST_COMPONENT,
+  HOST_TEXT,
+  isObject,
+  measure,
+  numberOf,
+  propsOf,
+  read,
+  rootHostOf,
+  textOf,
+  type Fiber,
+  type Fields,
+} from './probe-fiber.ts';
+import type { NativeElement, NativeTouchableElement, NativeTree } from './types.ts';
 
 export const REQUEST_EVENT = 'storydiff/a11y-request';
 export const RESULT_EVENT = 'storydiff/a11y-result';
 
-/** The bits of React the probe needs (passed in so this file has no imports). `Rendered` is what createElement makes. */
+/** The bits of React the probe needs (passed in so the probe imports nothing from npm). `Rendered` is what createElement makes. */
 export type ReactLike<Rendered = unknown> = {
   Component: new <Props>(props: Props) => { readonly props: Readonly<Props> };
   // NOTE: a method, not a property: only then may React's own, which takes fewer types than `unknown`, stand for it.
@@ -36,31 +47,6 @@ export type ChannelLike = {
   on(event: string, listener: (request?: unknown) => void): void;
   emit(event: string, answer: unknown): void;
 };
-
-/** The fields of a fiber the probe reads. What React and the app put in them is checked where it is used. */
-type Fiber = {
-  tag: number;
-  type: unknown;
-  memoizedProps: unknown;
-  stateNode: unknown;
-  child: unknown;
-  sibling: unknown;
-  return: unknown;
-};
-type Fields = Record<string, unknown>;
-
-const isObject = (value: unknown): value is Fields => typeof value === 'object' && value !== null;
-/** A field of a value that may be anything. */
-const read = (value: unknown, field: string): unknown => (isObject(value) ? value[field] : undefined);
-const isFiber = (value: unknown): value is Fiber => typeof read(value, 'tag') === 'number';
-const asFiber = (value: unknown): Fiber | null => (isFiber(value) ? value : null);
-const propsOf = (fiber: Fiber): Fields => (isObject(fiber.memoizedProps) ? fiber.memoizedProps : {});
-const textOf = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
-const numberOf = (value: unknown): number | undefined => (typeof value === 'number' ? value : undefined);
-
-const HOST_ROOT = 3;
-const HOST_COMPONENT = 5;
-const HOST_TEXT = 6;
 
 const TEXT_TYPES = new Set(['RCTText', 'AndroidTextView']);
 const VIRTUAL_TEXT_TYPES = new Set(['RCTVirtualText']);
@@ -167,51 +153,6 @@ function accessibleName(fiber: Fiber): { name: string; nativeChildren?: string[]
   walk(fiber.child);
   const name = parts.join(' ').replace(/\s+/g, ' ').trim();
   return natives.size ? { name, nativeChildren: [...natives] } : { name };
-}
-
-type Measurer = { measureInWindow(...args: unknown[]): void };
-const isMeasurer = (value: unknown): value is Measurer => typeof read(value, 'measureInWindow') === 'function';
-
-function measure(fiber: Fiber): Promise<NativeFrame | null> {
-  return new Promise((resolve) => {
-    const done = (x: number, y: number, width: number, height: number) =>
-      resolve(Number.isFinite(x) && Number.isFinite(width) ? { x, y, width, height } : null);
-    const timer = setTimeout(() => resolve(null), 1000);
-    const finish = (x: number, y: number, w: number, h: number) => {
-      clearTimeout(timer);
-      done(x, y, w, h);
-    };
-    try {
-      const fabric = read(globalThis, 'nativeFabricUIManager');
-      const node = read(fiber.stateNode, 'node');
-      if (node && isMeasurer(fabric)) fabric.measureInWindow(node, finish);
-      else if (isMeasurer(fiber.stateNode)) fiber.stateNode.measureInWindow(finish);
-      else {
-        clearTimeout(timer);
-        resolve(null);
-      }
-    } catch {
-      clearTimeout(timer);
-      resolve(null);
-    }
-  });
-}
-
-/** The committed (current) fiber of a mounted class instance. */
-function currentFiberOf(instance: unknown): Fiber | null {
-  const fiber = read(instance, '_reactInternals') ?? read(instance, '_reactInternalFiber');
-  if (!isFiber(fiber)) return null;
-  let root = fiber;
-  for (let up = asFiber(root.return); up; up = asFiber(up.return)) root = up;
-  const current = root.tag === HOST_ROOT ? read(root.stateNode, 'current') : undefined;
-  if (!isFiber(current)) return fiber;
-  // The instance is shared by a fiber and its alternate; find the one in the committed tree.
-  const stack = [current];
-  for (let f = stack.pop(); f; f = stack.pop()) {
-    if (f.stateNode === instance) return f;
-    stack.push(...[f.sibling, f.child].filter(isFiber));
-  }
-  return fiber;
 }
 
 type Unmeasured<T> = T extends unknown ? Omit<T, 'frame'> : never;
@@ -333,18 +274,6 @@ export async function collect(instance: unknown, storyId: string, platform: stri
     ...(window && { window: { width: window.width, height: window.height } }),
     elements,
   };
-}
-
-/** The app's outermost native view, which fills the window: its size gives the screenshot's scale. */
-function rootHostOf(fiber: Fiber | null): Fiber | null {
-  if (!fiber) return null;
-  let root: Fiber = fiber;
-  for (let up = asFiber(root.return); up; up = asFiber(up.return)) root = up;
-  const current = read(root.stateNode, 'current');
-  for (let f: Fiber | null = isFiber(current) ? current : root; f; f = asFiber(f.child)) {
-    if (f.tag === HOST_COMPONENT) return f;
-  }
-  return null;
 }
 
 /** React Native's text size when no style sets one (TextAttributes::defaultTextAttributes). */
