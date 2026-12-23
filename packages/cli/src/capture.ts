@@ -14,7 +14,7 @@ import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
 import { AxeBuilder } from '@axe-core/playwright';
-import { chromium, errors, type Browser, type Page, type Request } from 'playwright';
+import { chromium, errors, type Browser, type BrowserContext, type Page, type Request } from 'playwright';
 
 import {
   listStories,
@@ -687,8 +687,9 @@ async function worker(): Promise<void> {
     // A browser profile of its own: a story must not see what an earlier one saved (localStorage, cookies,
     // IndexedDB…), nor get a page that froze or crashed. Chromium also lays text out a little differently
     // in a page that had a screenshot beyond the window.
-    const ctx = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 2, reducedMotion: 'reduce' });
+    let ctx: BrowserContext | undefined;
     try {
+      ctx = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 2, reducedMotion: 'reduce' });
       const page = await ctx.newPage();
       const loading = await settle(page, url);
       const failure = isErrorScreenFailure && (await page.evaluate(storyFailure));
@@ -743,7 +744,7 @@ async function worker(): Promise<void> {
       say(`  ✗ ${story.id} [${theme}]: ${error}`);
       manifest.push({ id: story.id, title: story.title, name: story.name, theme, file: null, error });
     } finally {
-      await ctx.close();
+      await ctx?.close();
     }
     progress.step();
   }
