@@ -215,14 +215,14 @@ runs:
     - name: Clear earlier captures
       if: inputs.mode == 'report' && github.event_name == 'pull_request'
       shell: bash
-      run: rm -rf .storydiff-ios/downloads .storydiff-ios/captures
+      run: rm -rf .storydiff-ios/captures
 
     - name: Download captures
       if: inputs.mode == 'report' && github.event_name == 'pull_request'
       uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
       with:
-        pattern: storydiff-ios-captures-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-*
-        path: .storydiff-ios/downloads
+        name: storydiff-ios-captures-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-ios
+        path: .storydiff-ios/captures/ios
 
     - name: Diff
       if: inputs.mode == 'report' && github.event_name == 'pull_request'
@@ -231,18 +231,7 @@ runs:
         MIN_DIFF_PIXELS: ${{ inputs.min-diff-pixels }}
         PIXELMATCH_THRESHOLD: ${{ inputs.pixelmatch-threshold }}
         NODE_OPTIONS: --disable-warning=ExperimentalWarning
-      run: |
-        set -euo pipefail
-        shopt -s nullglob
-        dirs=(.storydiff-ios/downloads/storydiff-ios-captures-*)
-        if [ "${#dirs[@]}" -eq 0 ]; then
-          echo "::error::No storydiff-ios-captures-* artifact for this PR head; run the capture job (mode: capture) first, in the same workflow run."
-          exit 1
-        fi
-        mkdir -p .storydiff-ios/captures
-        # storydiff-ios-captures-<pr>-<sha>-<platform> -> .storydiff-ios/captures/<platform>
-        for dir in "${dirs[@]}"; do mv "$dir" ".storydiff-ios/captures/${dir##*-}"; done
-        node "${{ steps.action.outputs.core }}/diff.ts" --captures .storydiff-ios/captures --out .storydiff-ios/out
+      run: node "${{ steps.action.outputs.core }}/diff.ts" --captures .storydiff-ios/captures --out .storydiff-ios/out
 
     - name: Upload screenshot attachments
       if: inputs.mode == 'report' && github.event_name == 'pull_request'

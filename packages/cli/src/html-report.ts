@@ -4,6 +4,8 @@
 //   node html-report.ts [--report <report.json>] [--out <file.html>]
 //   node html-report.ts --record-url <artifact-url>   -> remember the uploaded report's URL
 //
+// Without PR_NUMBER (a local run) it also replaces the PNGs next to report.json with WebP files.
+//
 // Env: REPORT, GITHUB_REPOSITORY, PR_NUMBER, HEAD_SHA, GITHUB_SERVER_URL, GITHUB_STEP_SUMMARY,
 //      STORYDIFF_LABEL (what was compared, shown under the title)
 //      STORYDIFF_LIVE_HEAD, STORYDIFF_LIVE_BASE (URLs of the served Storybook builds; base may be empty)
@@ -14,7 +16,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { scriptArgs, type Report, type Snapshot } from './lib.ts';
+import { scriptArgs, type DiffImages, type Report, type Snapshot } from './lib.ts';
 import type { ReportData, ReportDataItem, Shot, SnapshotRef } from './report-data.ts';
 import { reportPage } from './report-page.ts';
 
@@ -55,19 +57,35 @@ try {
   console.warn('sharp is not installed; the report keeps its screenshots as PNG');
 }
 const saved = { png: 0, embedded: 0 };
+/** The PNGs that a WebP file takes the place of. */
+const replaced: string[] = [];
 
-async function shot(file?: string): Promise<Shot | undefined> {
+async function shot(images: DiffImages, side: keyof DiffImages): Promise<Shot | undefined> {
+  const file = images[side];
   if (!file) return undefined;
   const png = fs.readFileSync(path.join(dir, file));
+  if (file.endsWith('.webp')) {
+    // Left by an earlier local run on this folder (see below).
+    const { width, height } = await sharp!(png).metadata();
+    return { src: `data:image/webp;base64,${png.toString('base64')}`, w: width, h: height };
+  }
   let bytes: Buffer = png;
   let type = 'png';
   if (sharp) {
     try {
-      const webp = await sharp(png).webp({ lossless: true, effort: 4 }).toBuffer();
+      // The profile is kept: without that, sharp converts the colors to sRGB, and they are no longer the same.
+      const webp = await sharp(png).keepIccProfile().webp({ lossless: true, effort: 4 }).toBuffer();
       if (webp.length < png.length) [bytes, type] = [webp, 'webp'];
     } catch {
       // keep the PNG
     }
+  }
+  // Only for a local run: the images of a pull request are uploaded to its comment, and GitHub does
+  // not list WebP among the files that a comment takes.
+  if (type === 'webp' && !pr) {
+    images[side] = file.replace(/png$/, 'webp');
+    fs.writeFileSync(path.join(dir, images[side]), bytes);
+    replaced.push(file);
   }
   saved.png += png.length;
   saved.embedded += bytes.length;
@@ -134,7 +152,11 @@ const data: ReportData = {
       diffPixels: i.diffPixels,
       ratio: i.ratio,
       sizeChanged: i.sizeChanged,
-      images: i.images && { before: await shot(i.images.before), after: await shot(i.images.after), diff: await shot(i.images.diff) },
+      images: i.images && {
+        before: await shot(i.images, 'before'),
+        after: await shot(i.images, 'after'),
+        diff: await shot(i.images, 'diff'),
+      },
       a11y: i.a11y,
       snapshots: i.snapshots && { before: snapshot(i.snapshots.before), after: snapshot(i.snapshots.after) },
     })),
@@ -146,6 +168,10 @@ const data: ReportData = {
 const html = reportPage({ title: `Storydiff report${pr ? ` #${pr}` : ''}`, json: JSON.stringify(data) });
 
 fs.writeFileSync(outPath, html);
+if (replaced.length) {
+  fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
+  for (const file of replaced) fs.rmSync(path.join(dir, file));
+}
 if (reviewToken) {
   // What there is to approve: every changed, added or removed capture, by look, and the story (id) it belongs to.
   const toReview = data.items
