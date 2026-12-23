@@ -21,7 +21,7 @@ import {
   pad,
   storyKey,
   elementTargets,
-  parseArgs,
+  scriptArgs,
   minDiffPixelsOf,
   thresholdOf,
   type CaptureError,
@@ -34,12 +34,14 @@ import {
   type DiffStatus,
 } from './lib.ts';
 
-const args = parseArgs(process.argv.slice(2));
-const baseDir = args.base as string | undefined;
-const headDir = args.head as string | undefined;
-const outDir = args.out as string | undefined;
+const USAGE = 'Usage: diff.ts --base <dir> --head <dir> --out <dir> [--unchanged-screenshots]';
+const args = scriptArgs(
+  { base: { type: 'string' }, head: { type: 'string' }, out: { type: 'string' }, 'unchanged-screenshots': { type: 'boolean' } },
+  USAGE,
+);
+const { base: baseDir, head: headDir, out: outDir } = args;
 if (!baseDir || !headDir || !outDir) {
-  console.error('Usage: diff.ts --base <dir> --head <dir> --out <dir>');
+  console.error(USAGE);
   process.exit(1);
 }
 let minPixels: number;

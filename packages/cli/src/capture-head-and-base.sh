@@ -5,12 +5,14 @@
 # The checkout of the base can swap the files of the action itself, so this has to run from a copy
 # outside the workspace; action.yml makes it.
 #
-# Env: BUILD_COMMAND, STATIC_DIR, THEMES, BASE_SHA (all required), and what capture.ts
+# Env: BUILD_COMMAND, STATIC_DIR, BASE_SHA (all required), THEMES, and what capture.ts
 # and diff.ts read.
 set -euo pipefail
 exec 3>&1 # the step's own output, for the trap below
 
 SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Empty when a workflow passes a variable that is not set.
+THEMES="${THEMES:-light,dark}"
 
 # build_and_capture <head|base>: fails when the build leaves no new index.json. An earlier one is
 # deleted first: with a build that writes to another folder, the head would be compared with itself.

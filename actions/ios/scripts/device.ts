@@ -9,7 +9,7 @@
 
 import { execFileSync } from 'node:child_process';
 
-import { parseArgs } from '../../../packages/native-core/scripts/lib.ts';
+import { scriptArgs } from '../../../packages/native-core/scripts/lib.ts';
 import {
   compareVersions as compare,
   iosSimulators,
@@ -20,8 +20,8 @@ import {
   type SimDevice,
 } from '../../../packages/native-core/scripts/simulators.ts';
 
-const args = parseArgs(process.argv.slice(2));
-const wanted = typeof args.device === 'string' ? args.device.trim() : '';
+const args = scriptArgs({ device: { type: 'string' } }, 'Usage: device.ts [--device <name|udid>]');
+const wanted = args.device?.trim() ?? '';
 const log = (msg: string): void => console.error(msg);
 
 const xcrun = (...a: string[]): string => execFileSync('xcrun', a, { encoding: 'utf8' });

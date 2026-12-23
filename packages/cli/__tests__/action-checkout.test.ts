@@ -37,6 +37,8 @@ import fs from 'node:fs';
 const out = process.argv[process.argv.indexOf('--out') + 1];
 const commit = execSync('git log -1 --format=%s', { encoding: 'utf8' }).trim();
 fs.appendFileSync(${JSON.stringify(path.join(dir, 'calls'))}, \`${script} \${out} on \${commit}: \${fs.readFileSync('static/index.json', 'utf8')}\`);
+const themes = process.argv.indexOf('--themes');
+if (themes > 0) fs.appendFileSync(${JSON.stringify(path.join(dir, 'themes'))}, process.argv[themes + 1] + ' ');
 `;
   for (const script of ['capture', 'diff']) fs.writeFileSync(path.join(action, 'src', `${script}.ts`), stub(script));
 
@@ -68,7 +70,7 @@ fs.appendFileSync(${JSON.stringify(path.join(dir, 'calls'))}, \`${script} \${out
         RUNNER_TEMP: path.join(dir, 'runner'),
         BUILD_COMMAND: buildCommand,
         STATIC_DIR: 'static',
-        THEMES: 'light',
+        THEMES: '',
         BASE_SHA: line('rev-parse', 'HEAD~1'),
       },
     });
@@ -77,6 +79,8 @@ fs.appendFileSync(${JSON.stringify(path.join(dir, 'calls'))}, \`${script} \${out
     git,
     write,
     calls: (): string[] => fs.readFileSync(path.join(dir, 'calls'), 'utf8').trim().split('\n'),
+    /** What each capture got as `--themes`. */
+    themes: (): string => fs.readFileSync(path.join(dir, 'themes'), 'utf8').trim(),
     /** The commit the workspace is on, and its changed files. */
     state: () => ({ commit: line('log', '-1', '--format=%s'), changed: line('status', '--porcelain') }),
     /** Run the step; `onStart` gets the process. */
@@ -122,6 +126,13 @@ describe('the Screenshot & diff step of action.yml', { concurrency: true }, () =
     assert.deepEqual(ws.state(), { commit: 'head', changed: '' });
     // Once for each build.
     assert.deepEqual(dropped(r.output), ['generated.txt', 'generated.txt']);
+  });
+
+  it('captures light and dark when the themes input is empty', async () => {
+    const ws = workspace('themes');
+    const r = await ws.run(BUILD);
+    assert.equal(r.status, 0, r.output);
+    assert.equal(ws.themes(), 'light,dark light,dark');
   });
 
   it('builds both commits with what an earlier step changed in a tracked file', async () => {

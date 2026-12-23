@@ -20,7 +20,6 @@ import sharp from 'sharp';
 
 import {
   pad,
-  parseArgs,
   readJson,
   readPng,
   safe,
@@ -47,13 +46,6 @@ describe('lib', () => {
     assert.match(themesProblem('../dark mode/') ?? '', /\(for example dark-mode\)/);
     assert.doesNotMatch(themesProblem('ダーク') ?? '', /for example/);
     assert.equal(themesProblem(' , '), 'themes needs at least one theme name');
-  });
-  it('parseArgs() reads values and bare flags', () => {
-    assert.deepEqual(parseArgs(['--out', 'dir', '--cleanup', '--themes', 'light,dark']), {
-      out: 'dir',
-      cleanup: true,
-      themes: 'light,dark',
-    });
   });
   it('pad() keeps the image top-left and fills the rest', () => {
     const src = new PNG({ width: 1, height: 1 });
