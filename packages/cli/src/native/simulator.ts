@@ -139,6 +139,8 @@ export type CaptureSettings = {
   expoSdk: number;
   /** What is installed in the working tree, without --base-install: worktrees can have other versions. */
   dependencies: string | null;
+  /** NODE_ENV and the STORYBOOK_* variables, as a hash. */
+  environment: string;
   /** The app's folder in the repository, whose apps share one cache. */
   folder: string;
 };

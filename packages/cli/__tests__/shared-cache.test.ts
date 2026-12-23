@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 
 import { checkCache, clearCache, trimCache } from '../src/base-cache.ts';
 import { mainCheckout } from '../src/git.ts';
-import { HEAD, fixtureRepo, gitIn, ok, root, script, tempDir } from './helpers.ts';
+import { BASE, HEAD, fixtureRepo, gitIn, ok, root, script, tempDir } from './helpers.ts';
 
 const tmp = fs.realpathSync(tempDir('storydiff-shared-cache-')); // git resolves links
 const inTmp = (...parts: string[]): string => path.join(tmp, ...parts);
@@ -338,6 +338,33 @@ fs.writeFileSync = (file, ...rest) => {
     const r = ok(script('cli.ts', ARGS, repo, { NODE_OPTIONS: `--import=${pathToFileURL(preload).href}` }));
     assert.match(r.stderr, /! The lock file .* cannot be written: ENOSPC.*\nGoing on without waiting\./);
     assert.match(r.stdout, /\n0 changed · 0 added · 0 removed · 6 unchanged/);
+  });
+});
+
+describe('a variable that the build reads', () => {
+  it('in one worktree does not hide a change in another', () => {
+    const repo = inTmp('colored');
+    fixtureRepo(repo, repo);
+    const [button, ...others] = BASE;
+    fs.writeFileSync(
+      path.join(repo, 'colored.ts'),
+      `import fs from 'node:fs';
+const [button, ...others] = JSON.parse(fs.readFileSync('stories.json', 'utf8'));
+const color = process.env.STORYBOOK_COLOR ?? button.color;
+const committed = fs.readFileSync('stories.json');
+fs.writeFileSync('stories.json', JSON.stringify([{ ...button, color }, ...others]));
+await import('./build.ts');
+fs.writeFileSync('stories.json', committed);
+`,
+    );
+    gitIn(repo)('add', 'colored.ts');
+    gitIn(repo)('commit', '-q', '-m', 'a build that reads a variable');
+    const args = [...ARGS, '--build-command', 'node colored.ts'];
+    const GREEN = '#00ff00';
+    ok(script('cli.ts', args, repo, { STORYBOOK_COLOR: GREEN })); // keeps a base with a green button
+    const other = worktreeOf(repo, 'colored worktree');
+    fs.writeFileSync(path.join(other, 'stories.json'), JSON.stringify([{ ...button, color: GREEN }, ...others]));
+    assert.match(ok(script('cli.ts', args, other)).stdout, /\n1 changed · 0 added · 0 removed · 5 unchanged/);
   });
 });
 

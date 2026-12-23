@@ -17,7 +17,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium } from 'playwright';
 
 import { cacheDamage, checkCache, clearCache, isEntry, trimCache } from './base-cache.ts';
-import { changedLockfiles, dependencyWarning, installedDependencies } from './dependencies.ts';
+import { buildEnvironment, changedLockfiles, dependencyWarning, installedDependencies } from './dependencies.ts';
 import { setAsideEarlierBuild } from './earlier-build.ts';
 import { MAX_WAIT_MINUTES, lockFolder } from './folder-lock.ts';
 import { git, mainCheckout, runGit, type RunGit } from './git.ts';
@@ -587,6 +587,7 @@ function webCacheEntry(): { name: string; inputs: Record<string, unknown> } {
     a11y: !args['no-a11y'] && String(process.env.STORYDIFF_A11Y ?? 'true').toLowerCase() !== 'false',
     baseInstall,
     dependencies,
+    environment: buildEnvironment(),
     emptySubmodules: emptySubmodules(repoRoot),
     storydiff: version(path.join(scripts, '..', 'package.json')),
     playwright: version(requireHere.resolve('playwright/package.json')),
@@ -747,6 +748,7 @@ if (platform === 'web') {
     baseInstall: opt('base-install', ''),
     emptySubmodules: emptySubmodules(repoRoot),
     dependencies,
+    environment: buildEnvironment(),
     expoSdk: sdk,
     folder: prefix,
   };

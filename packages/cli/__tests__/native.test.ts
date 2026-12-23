@@ -235,6 +235,7 @@ describe('the simulator', () => {
       baseInstall: '',
       emptySubmodules: [],
       dependencies: 'a hash',
+      environment: 'a hash',
       expoSdk: 58,
       folder: '',
     };
@@ -250,6 +251,7 @@ describe('the simulator', () => {
       baseInstall: 'pnpm install',
       emptySubmodules: ['library'],
       dependencies: 'another hash',
+      environment: 'another hash',
       expoSdk: 59,
       folder: 'apps/native/',
     };
