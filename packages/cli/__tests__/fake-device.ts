@@ -1,0 +1,202 @@
+// A fake Expo app on a fake device (fixture/fake-expo.ts), for the tests of the React Native capture
+// and of the CLI around it: stories that look alike, and an app that stops rendering stories while the
+// channel server still answers for each. No Xcode and no Android SDK needed: shims named xcrun, adb
+// and emulator play the devices.
+
+import { spawn, type ChildProcess } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import net from 'node:net';
+import path from 'node:path';
+
+import { PNG } from 'pngjs';
+
+import type { FakeScenario } from './fixture/fake-expo.ts';
+import { gitIn, root, tempDir, type Result } from './helpers.ts';
+
+const tmp = tempDir('storydiff-native-capture-');
+export const fakeExpo = path.join(import.meta.dirname, 'fixture', 'fake-expo.ts');
+const bin = path.join(tmp, 'bin');
+fs.mkdirSync(bin);
+fs.writeFileSync(path.join(bin, 'xcrun'), `#!/bin/sh\nexec "${process.execPath}" "${fakeExpo}" xcrun "$@"\n`, { mode: 0o755 });
+
+export type Story = FakeScenario['stories'][number];
+export const story = (title: string, name: string): Story => ({
+  id: `${title.toLowerCase()}--${name.toLowerCase()}`,
+  title,
+  name,
+});
+export const STORIES = [
+  story('Avatar', 'Small'),
+  story('Avatar', 'Large'),
+  story('Button', 'Primary'),
+  story('Button', 'Secondary'),
+  story('Button', 'Ghost'),
+  story('Card', 'Default'),
+];
+
+function png(rgb: [number, number, number]): Buffer {
+  const image = new PNG({ width: 4, height: 8 });
+  for (let i = 0; i < image.data.length; i += 4) image.data.set([...rgb, 255], i);
+  return PNG.sync.write(image);
+}
+
+// From a random one on, for two runs of this file at once.
+let lastPort = 20_000 + crypto.randomInt(10_000);
+/**
+ * A free port, below those that systems give to connections and to servers that ask for any: the
+ * capture finds out whether it is free, long before the fake app listens on it.
+ */
+async function freePort(): Promise<number> {
+  const port = ++lastPort;
+  const isFree = await new Promise<boolean>((resolve) => {
+    const srv = net.createServer().once('error', () => resolve(false));
+    srv.listen(port, '127.0.0.1', () => srv.close(() => resolve(true)));
+  });
+  return isFree ? port : freePort();
+}
+
+/** Run a script with Node without blocking, so that passes run side by side. */
+export function runNode(r: {
+  args: string[];
+  cwd: string;
+  env: NodeJS.ProcessEnv;
+  /** Give the script a process group of its own, as a terminal does. */
+  detached?: boolean;
+  onSpawn?(child: ChildProcess): void;
+}): Promise<Result> {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, r.args, {
+      cwd: r.cwd,
+      env: { ...process.env, NODE_OPTIONS: '--disable-warning=ExperimentalWarning', ...r.env },
+      detached: r.detached,
+    });
+    r.onSpawn?.(child);
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (d: Buffer) => (stdout += d));
+    child.stderr.on('data', (d: Buffer) => (stderr += d));
+    child.once('close', (status) => resolve({ status, stdout, stderr }));
+  });
+}
+
+export type Scenario = Omit<FakeScenario, 'stories'> & {
+  stories?: Story[];
+  alike?: string[][];
+  sameInDark?: boolean;
+  files?: string[];
+  isSubmodule?: boolean;
+};
+
+let passes = 0;
+/**
+ * A fake app with `stories` on a fake simulator, in a folder of its own, and the environment the
+ * capture script needs to use them. `alike` lists groups of story ids that render the same screen;
+ * `sameInDark` gives the dark appearance the light one's screens. `files` (of the app) are committed to a repository,
+ * which has the app as a submodule with `isSubmodule`.
+ */
+export async function fakeDevice(scenario: Scenario) {
+  const dir = path.join(tmp, `pass-${++passes}`);
+  const state = path.join(dir, 'state');
+  const app = path.join(dir, 'app');
+  const out = path.join(dir, 'out');
+  const stories = scenario.stories ?? STORIES;
+  fs.mkdirSync(path.join(state, 'frames'), { recursive: true });
+  fs.mkdirSync(path.join(app, '.rnstorybook'), { recursive: true });
+  fs.writeFileSync(path.join(state, 'scenario.json'), JSON.stringify({ ...scenario, stories }));
+  for (const name of scenario.files ?? []) {
+    fs.mkdirSync(path.dirname(path.join(app, name)), { recursive: true });
+    fs.writeFileSync(path.join(app, name), '');
+  }
+  if (scenario.files) {
+    // Git adds a folder that is a repository of its own as a submodule.
+    for (const [repo, added] of scenario.isSubmodule
+      ? ([
+          [app, '.'],
+          [dir, 'app'],
+        ] as const)
+      : ([[dir, 'app']] as const)) {
+      const git = gitIn(repo);
+      git('init', '-q');
+      git('add', added);
+      git('commit', '-q', '-m', 'app');
+    }
+  }
+  const frames = path.join(state, 'frames');
+  fs.writeFileSync(path.join(frames, 'home.png'), png([0, 0, 0]));
+  fs.writeFileSync(path.join(frames, 'crash.png'), png([30, 60, 200]));
+  stories.forEach((s, i) => {
+    const group = scenario.alike?.findIndex((ids) => ids.includes(s.id)) ?? -1;
+    const shade = group >= 0 ? 100 + group : 10 + i;
+    fs.writeFileSync(path.join(frames, `${s.id}__light.png`), png([shade, 250, 250]));
+    fs.writeFileSync(path.join(frames, `${s.id}__dark.png`), png(scenario.sameInDark ? [shade, 250, 250] : [shade, 20, 20]));
+  });
+
+  const env = {
+    PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+    HOME: dir, // no crash logs of a real Expo Go
+    FAKE_EXPO_STATE: state,
+    STORYDIFF_START_COMMAND: `"${process.execPath}" "${fakeExpo}" app`,
+    STORYDIFF_APP_URL: 'exp://127.0.0.1:{port}',
+    STORYDIFF_WS_PORT: String(await freePort()),
+    STORYDIFF_A11Y: 'false',
+    STORYDIFF_CHANGE_TIMEOUT_MS: '600',
+  };
+  return { dir, state, app, out, frames, env };
+}
+export type FakeDevice = Awaited<ReturnType<typeof fakeDevice>>;
+
+export const log = (r: Result): string => `${r.stdout}\n${r.stderr}`;
+
+/** The stories of the app that the CLI runs on. */
+export const stories = STORIES.slice(1, 3);
+
+/** The Expo SDK in the app's node_modules, and its Expo Go on the simulator. */
+export function installExpo(dev: FakeDevice, sdk: number): void {
+  const expo = path.join(dev.app, 'node_modules', 'expo');
+  fs.mkdirSync(expo, { recursive: true });
+  fs.writeFileSync(path.join(expo, 'package.json'), JSON.stringify({ name: 'expo', version: `${sdk}.1.3` }));
+  const expoGo = path.join(dev.state, 'ExpoGo.app');
+  fs.mkdirSync(expoGo, { recursive: true });
+  fs.writeFileSync(
+    path.join(expoGo, 'Info.plist'),
+    `<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>${sdk}.0.9</string></dict></plist>`,
+  );
+}
+
+/** A fake device whose app is a git repository with everything committed, ready for the CLI. */
+export async function project(scenario: Partial<FakeScenario> = {}): Promise<FakeDevice> {
+  const dev = await fakeDevice({ crash: 'never', stories, ...scenario });
+  const device = { udid: '29B0C565-4251-4E2B-AC29-7354674E3C12', name: 'iPhone 18 Pro Max', state: 'Booted', isAvailable: true };
+  fs.writeFileSync(
+    path.join(dev.state, 'devices.json'),
+    JSON.stringify({ devices: { 'com.apple.CoreSimulator.SimRuntime.iOS-26-5': [device] } }),
+  );
+  installExpo(dev, 58);
+  fs.writeFileSync(path.join(dev.app, '.gitignore'), 'node_modules\n.storydiff\n');
+  fs.writeFileSync(path.join(dev.app, '.rnstorybook', 'main.ts'), '');
+  const git = gitIn(dev.app);
+  git('init', '-q', '-b', 'main');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'base');
+  return dev;
+}
+
+/** `storydiff HEAD` in the app; `args` come last, so they win over the ones here. */
+export function storydiff(
+  dev: FakeDevice,
+  args: string[],
+  env: NodeJS.ProcessEnv = {},
+  onSpawn?: (child: ChildProcess) => void,
+): Promise<Result> {
+  const temp = path.join(dev.dir, 'tmp'); // of its own: the base checkout goes there, and the simulator's lock
+  fs.mkdirSync(temp, { recursive: true });
+  const cli = path.join(root, 'src', 'cli.ts');
+  return runNode({
+    args: [cli, 'HEAD', '--no-open', '--themes', 'light', '--start-command', dev.env.STORYDIFF_START_COMMAND, ...args],
+    cwd: dev.app,
+    env: { ...dev.env, STORYDIFF_A11Y: undefined, TMPDIR: temp, ...env },
+    detached: true, // in a terminal it has a process group of its own too
+    onSpawn,
+  });
+}
