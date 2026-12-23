@@ -6,7 +6,7 @@
 
 import type { ReviewState } from '@storydiff/report-data';
 
-import { applyReview, getModel, setReviewSender, viewerStore } from '../../../stores/viewer.ts';
+import { applyReview, getModel, setReviewBackend, viewerStore, type ReviewBackend } from '../../../stores/viewer.ts';
 
 /** The revision of the state on the page; -1 before there is one. */
 let revision = -1;
@@ -26,7 +26,7 @@ const formatError = (error: unknown): string => (error instanceof Error ? error.
 
 /** Ask the CLI's server to change something, and apply its answer. Resolves to null, or to why it failed: the old
  *  state stays then. */
-const sendDecision = async (endpoint: string, body: object = {}): Promise<string | null> => {
+const post = async (endpoint: string, body: object = {}): Promise<string | null> => {
   const { review } = getModel().meta;
   if (!review || viewerStore.get().review?.ended) return null;
   try {
@@ -44,6 +44,18 @@ const sendDecision = async (endpoint: string, body: object = {}): Promise<string
     // NOTE: a TypeError is fetch getting no answer; its own words differ from browser to browser.
     return error instanceof TypeError ? 'The command that opened this report does not answer.' : formatError(error);
   }
+};
+
+/** The CLI's server keeps the decisions. */
+const cliBackend: ReviewBackend = {
+  decide: (looks, decision) =>
+    post('/decide', {
+      looks,
+      decision: decision?.verdict ?? null,
+      ...(decision?.verdict === 'rejected' && { reason: decision.reason }),
+    }),
+  approveAll: () => post('/approve-all'),
+  submit: () => post('/submit'),
 };
 
 /** How a request for the state went: applied, answered with an error, or no answer (the CLI is gone). */
@@ -80,7 +92,7 @@ export const startReview = (): (() => void) => {
   const { review } = getModel().meta;
   if (!review) return () => {};
   revision = -1;
-  setReviewSender(sendDecision);
+  setReviewBackend(cliBackend);
   void loadState(review.api);
   let events: EventSource | null = null;
   let retries = 0;

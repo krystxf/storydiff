@@ -523,12 +523,20 @@ export const syncFromStorage = (event: StorageEvent): void => {
   if (key === collapsedKey) set({ collapsed: getStoredSet(collapsedKey) });
 };
 
-/** Sends a request and applies the state it answers with. Resolves to why it failed, or to null. */
-type ReviewSender = (endpoint: string, body?: object) => Promise<string | null>;
-let sendReview: ReviewSender = () => Promise.resolve(null);
-/** The review client (features/review/api/reviewClient.ts) sends the decisions to the CLI's server. */
-export const setReviewSender = (sender: ReviewSender): void => {
-  sendReview = sender;
+/** What a reviewer decided about a story; null takes the decision back. */
+type Decision = { verdict: 'approved' } | { verdict: 'rejected'; reason: string } | null;
+/** Who keeps the decisions. Each call applies the state that follows from it (applyReview()), and resolves to why
+ *  it failed, or to null. */
+export type ReviewBackend = {
+  /** Decide a story, by the looks of its captures. */
+  decide: (looks: readonly string[], decision: Decision) => Promise<string | null>;
+  /** Approve every story that is undecided. */
+  approveAll: () => Promise<string | null>;
+  submit: () => Promise<string | null>;
+};
+let backend: ReviewBackend | null = null;
+export const setReviewBackend = (next: ReviewBackend): void => {
+  backend = next;
 };
 export const applyReview = (patch: Partial<ReviewView>, viewed?: ReadonlySet<string>): void => {
   const review = get().review;
@@ -553,8 +561,7 @@ const moveOnWhenSaved = (): void => {
 };
 
 type ReviewRequest = {
-  endpoint: string;
-  body?: object;
+  send: (backend: ReviewBackend) => Promise<string | null>;
   /** What has not happened when it fails, for the reviewer. */
   what: string;
   /** The page moves on from `item` once it is `wanted`. */
@@ -567,7 +574,7 @@ const requestReview = async (request: ReviewRequest): Promise<void> => {
   deciding = request.moveOn ?? null;
   unanswered += 1;
   const timer = setTimeout(() => applyReview({ isWaiting: true }), WAIT_MS);
-  const error = await sendReview(request.endpoint, request.body);
+  const error = backend ? await request.send(backend) : null;
   clearTimeout(timer);
   unanswered -= 1;
   if (!unanswered) applyReview({ isWaiting: false });
@@ -597,8 +604,7 @@ const setViewed = (item: Item | null, isOn: boolean): void => {
     const looks = getStoryLooks(model, item);
     if (!looks.length) return;
     void requestReview({
-      endpoint: '/decide',
-      body: { looks, decision: isOn ? 'approved' : null },
+      send: ({ decide }) => decide(looks, isOn ? { verdict: 'approved' } : null),
       what: isOn ? `${formatStoryName(item)} was not approved` : `The approval of ${formatStoryName(item)} was not withdrawn`,
       ...(isOn && { moveOn: { item, wanted: 'approved' } }),
     });
@@ -700,8 +706,7 @@ export const submitReject = (reason: string): void => {
   if (!item) return;
   // NOTE: the reason is kept on each of the story's captures.
   void requestReview({
-    endpoint: '/decide',
-    body: { looks: getStoryLooks(model, item), decision: 'rejected', reason: reason.trim() },
+    send: ({ decide }) => decide(getStoryLooks(model, item), { verdict: 'rejected', reason: reason.trim() }),
     what: `${formatStoryName(item)} was not rejected`,
     moveOn: { item, wanted: 'rejected' },
   });
@@ -712,8 +717,7 @@ export const withdrawReject = (): void => {
   if (!item) return;
   rejectDrafts.delete(getStoryId(item));
   void requestReview({
-    endpoint: '/decide',
-    body: { looks: getStoryLooks(model, item), decision: null },
+    send: ({ decide }) => decide(getStoryLooks(model, item), null),
     what: `The rejection of ${formatStoryName(item)} was not withdrawn`,
   });
 };
@@ -727,7 +731,7 @@ export const askSubmit = (): void => {
 export const closeSubmitAsk = (): void => set({ isSubmitAskOpen: false });
 export const submitReview = (): void => {
   closeSubmitAsk();
-  void requestReview({ endpoint: '/submit', what: 'The review was not submitted' });
+  void requestReview({ send: ({ submit }) => submit(), what: 'The review was not submitted' });
 };
 /** Approve what is undecided, the stories that the filter or the search hides too: the reviewer is asked first. */
 export const askApproveAll = (): void => {
@@ -737,7 +741,7 @@ export const askApproveAll = (): void => {
 export const closeApproveAllAsk = (): void => set({ isApproveAllAskOpen: false });
 export const approveAll = (): void => {
   closeApproveAllAsk();
-  void requestReview({ endpoint: '/approve-all', what: 'The stories were not approved' });
+  void requestReview({ send: (to) => to.approveAll(), what: 'The stories were not approved' });
 };
 
 // ---- compare and view -------------------------------------------------------------------------------
