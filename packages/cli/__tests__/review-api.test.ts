@@ -353,7 +353,7 @@ describe('approvals file', () => {
     const content = '{"version":2,"approved":{}}';
     fs.mkdirSync(path.dirname(server.file), { recursive: true });
     fs.writeFileSync(server.file, content);
-    const answer = await post(server, 'api/decide', { look: 'look-1', decision: 'approved' });
+    const answer = await post(server, 'api/decide', { looks: BUTTON, decision: 'approved' });
     assert.equal(answer.status, 500);
     assert.ok((await answer.text()).includes(server.file));
     assert.equal(fs.readFileSync(server.file, 'utf8'), content);
