@@ -12,13 +12,11 @@ import { shallow } from 'zustand/vanilla/shallow';
 import { measureFit, measurePane, paintCanvases, paintFrameZoom, paintScrollbars, paintSwipe, sizeCanvases } from '../lib/stageDom.ts';
 import {
   EPS,
-  MAX_ZOOM,
-  clampAxis,
-  formatZoom,
+  clampPosition,
+  clampZoom,
   getFitZoom,
-  getMinZoom,
   getNextStop,
-  getPad,
+  getZoomView,
   isFitOffered,
   zoomAround,
   type Axis,
@@ -26,9 +24,8 @@ import {
   type Point,
   type ScrollGeometry,
   type Size,
+  type ZoomView,
 } from '../lib/zoom.ts';
-
-type ZoomView = { label: string; canZoomIn: boolean; canZoomOut: boolean; isFitOffered: boolean };
 
 const createViewport = () => {
   let zoom = 1;
@@ -52,25 +49,10 @@ const createViewport = () => {
 
   const getFit = (): Fit | null => (stage ? measureFit(stage, canvas) : null);
 
-  const clampPosition = (): void => {
-    const fit = getFit();
-    if (!fit) return;
-    const pad = getPad(fit.pane.w);
-    const x = clampAxis({ at: at.x, size: canvas.w * zoom, room: fit.pane.w, pad });
-    const y = clampAxis({ at: at.y, size: canvas.h * zoom, room: fit.pane.h, pad });
-    at = { x: x.at, y: y.at };
-    isPannable = x.isPannable || y.isPannable;
-  };
-
   const updateView = (): void => {
     const fit = getFit();
     if (!fit) return;
-    const next: ZoomView = {
-      label: formatZoom(fit, zoom),
-      canZoomOut: zoom > getMinZoom(fit) + EPS,
-      canZoomIn: zoom < MAX_ZOOM - EPS,
-      isFitOffered: isFitOffered(fit),
-    };
+    const next = getZoomView(fit, zoom);
     if (shallow(next, view)) return;
     view = next;
     viewListeners.forEach((listener) => listener());
@@ -84,7 +66,8 @@ const createViewport = () => {
   /** Put the view on the DOM: the canvases' transform, the scrollbars, the swipe, the zoom label. */
   const apply = (): void => {
     if (!stage) return;
-    clampPosition();
+    const fit = getFit();
+    if (fit) ({ at, isPannable } = clampPosition(fit, { at, zoom }));
     paintCanvases(stage, { at, zoom, isPannable });
     if (zoom !== frameZoom) setFrameZoom();
     paintScrollbars(stage, { at, zoom, canvas });
@@ -121,7 +104,7 @@ const createViewport = () => {
   const zoomTo = (next: number, around?: Point): void => {
     const fit = getFit();
     if (!fit) return;
-    const to = Math.min(Math.max(next, getMinZoom(fit)), MAX_ZOOM);
+    const to = clampZoom(fit, next);
     at = zoomAround({ at, from: zoom, to, around: around ?? { x: fit.pane.w / 2, y: fit.pane.h / 2 } });
     zoom = to;
     isFollowingBase = false;
@@ -207,7 +190,7 @@ const createViewport = () => {
       const fit = getFit();
       if (isFollowingBase || isAtFit) showBase();
       else if (fit) {
-        zoom = Math.min(Math.max(zoom, getMinZoom(fit)), MAX_ZOOM);
+        zoom = clampZoom(fit, zoom);
         apply();
       }
     },

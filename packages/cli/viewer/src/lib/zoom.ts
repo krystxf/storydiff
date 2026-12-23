@@ -4,7 +4,7 @@
 // 400%; nothing is zoomed out further than Fit, or than 100% where the story fits. A story never
 // roams freely: along an axis where it fits it stays centred, and where it is larger it moves only
 // as far as its edge plus a margin.
-export const MAX_ZOOM = 4;
+const MAX_ZOOM = 4;
 export const EPS = 0.002;
 
 export type Axis = 'x' | 'y';
@@ -24,7 +24,9 @@ export const getFitZoom = ({ pane, canvas }: Fit): number => {
 };
 /** The Fit stop exists: the story is larger than the pane at 100%. */
 export const isFitOffered = (fit: Fit): boolean => getFitZoom(fit) < 1 - EPS;
-export const getMinZoom = (fit: Fit): number => (isFitOffered(fit) ? getFitZoom(fit) : 1);
+const getMinZoom = (fit: Fit): number => (isFitOffered(fit) ? getFitZoom(fit) : 1);
+/** The zoom, kept between the first stop and the last. */
+export const clampZoom = (fit: Fit, zoom: number): number => Math.min(Math.max(zoom, getMinZoom(fit)), MAX_ZOOM);
 export const getStops = (fit: Fit): number[] => [...(isFitOffered(fit) ? [getFitZoom(fit)] : []), 1, 2, MAX_ZOOM];
 
 /** The next stop up (direction > 0) or down from `zoom`, or null at the end. */
@@ -49,6 +51,14 @@ export const clampAxis = ({
   size + pad * 2 <= room + 0.5
     ? { at: (room - size) / 2, isPannable: false }
     : { at: Math.min(Math.max(at, room - size - pad), pad), isPannable: true };
+
+/** Where the story sits in its pane, asked to be at `at`, and whether it can move from there. */
+export const clampPosition = ({ pane, canvas }: Fit, { at, zoom }: { at: Point; zoom: number }): { at: Point; isPannable: boolean } => {
+  const pad = getPad(pane.w);
+  const x = clampAxis({ at: at.x, size: canvas.w * zoom, room: pane.w, pad });
+  const y = clampAxis({ at: at.y, size: canvas.h * zoom, room: pane.h, pad });
+  return { at: { x: x.at, y: y.at }, isPannable: x.isPannable || y.isPannable };
+};
 
 /** The position that keeps the point `around` of the pane where it is while the zoom goes from `from` to `to`. */
 export const zoomAround = ({ at, from, to, around }: { at: Point; from: number; to: number; around: Point }): Point => ({
@@ -84,3 +94,12 @@ export const formatZoom = (fit: Fit, zoom: number): string => {
   const isAtFit = isFitOffered(fit) && Math.abs(zoom - getFitZoom(fit)) < 0.005;
   return isAtFit ? 'Fit' : `${Math.round(zoom * 100)}%`;
 };
+
+/** The zoom as the toolbar shows it, and which of its steps there are. */
+export type ZoomView = { label: string; canZoomIn: boolean; canZoomOut: boolean; isFitOffered: boolean };
+export const getZoomView = (fit: Fit, zoom: number): ZoomView => ({
+  label: formatZoom(fit, zoom),
+  canZoomOut: zoom > getMinZoom(fit) + EPS,
+  canZoomIn: zoom < MAX_ZOOM - EPS,
+  isFitOffered: isFitOffered(fit),
+});
