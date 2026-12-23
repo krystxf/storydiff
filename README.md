@@ -637,7 +637,9 @@ at `ios/`, `android/` and `react-native/`, so existing workflows run as they did
 changes of v3. Inputs, statuses and artifacts carry over to v3, which adds:
 
 - the HTML report artifact of the web action, linked from its comment;
-- accessibility checks, with an `a11y` input, in the web and React Native actions.
+- accessibility checks, with an `a11y` input, in the web and React Native actions;
+- a new way to measure color differences, in every action and the CLI: the same screenshots and
+  `pixelmatch-threshold` can give another result, so check it again if you set it yourself.
 
 v3 is stricter about approvals (see [Approving / revoking](#approving--revoking)): they need write
 access and cover only the look they were written for. The comments are written the same way, but
