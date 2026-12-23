@@ -7,6 +7,8 @@
 export const MAX_ZOOM = 4;
 export const EPS = 0.002;
 
+export type Axis = 'x' | 'y';
+export type Point = { x: number; y: number };
 export type Size = { w: number; h: number };
 /** A pane and the story's canvas in it, at 100%. */
 export type Fit = { pane: Size; canvas: Size };
@@ -49,17 +51,7 @@ export const clampAxis = ({
     : { at: Math.min(Math.max(at, room - size - pad), pad), isPannable: true };
 
 /** The position that keeps the point `around` of the pane where it is while the zoom goes from `from` to `to`. */
-export const zoomAround = ({
-  at,
-  from,
-  to,
-  around,
-}: {
-  at: { x: number; y: number };
-  from: number;
-  to: number;
-  around: { x: number; y: number };
-}): { x: number; y: number } => ({
+export const zoomAround = ({ at, from, to, around }: { at: Point; from: number; to: number; around: Point }): Point => ({
   x: around.x - ((around.x - at.x) * to) / from,
   y: around.y - ((around.y - at.y) * to) / from,
 });

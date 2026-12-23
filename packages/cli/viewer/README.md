@@ -65,7 +65,8 @@ src/
     commandMenu/  the ⌘K menu and its commands
     shortcuts/    the sheet ? opens
   hooks/          useViewer (the store, by selector), useMediaQuery
-  lib/            the model of the report's data, formatting, storage, zoom maths, the shortcut registry
+  lib/            the model of the report's data, formatting, storage, zoom maths, the stage's elements, the
+                  shortcut registry
   stores/         the page's state (viewer.ts) and the a11y focus, in zustand; the stage's view (viewport.ts)
 ```
 

@@ -9,6 +9,7 @@
 
 import { shallow } from 'zustand/vanilla/shallow';
 
+import { measureFit, measurePane, paintCanvases, paintFrameZoom, paintScrollbars, paintSwipe, sizeCanvases } from '../lib/stageDom.ts';
 import {
   EPS,
   MAX_ZOOM,
@@ -18,20 +19,16 @@ import {
   getMinZoom,
   getNextStop,
   getPad,
-  getScrollGeometry,
-  getThumb,
   isFitOffered,
   zoomAround,
+  type Axis,
   type Fit,
+  type Point,
   type ScrollGeometry,
   type Size,
 } from '../lib/zoom.ts';
 
 type ZoomView = { label: string; canZoomIn: boolean; canZoomOut: boolean; isFitOffered: boolean };
-export type Axis = 'x' | 'y';
-type Point = { x: number; y: number };
-
-const AXES = ['x', 'y'] as const satisfies readonly Axis[];
 
 const createViewport = () => {
   let zoom = 1;
@@ -53,12 +50,7 @@ const createViewport = () => {
   const canvasListeners = new Set<() => void>();
   const frameListeners = new Set<() => void>();
 
-  const getPanes = (): HTMLElement[] => (stage ? [...stage.querySelectorAll<HTMLElement>(':scope > .pane')] : []);
-  const getFirstPane = (): HTMLElement | null => getPanes()[0] ?? null;
-  const getFit = (): Fit | null => {
-    const pane = getFirstPane();
-    return pane ? { pane: { w: pane.clientWidth, h: pane.clientHeight }, canvas } : null;
-  };
+  const getFit = (): Fit | null => (stage ? measureFit(stage, canvas) : null);
 
   const clampPosition = (): void => {
     const fit = getFit();
@@ -68,41 +60,6 @@ const createViewport = () => {
     const y = clampAxis({ at: at.y, size: canvas.h * zoom, room: fit.pane.h, pad });
     at = { x: x.at, y: y.at };
     isPannable = x.isPannable || y.isPannable;
-  };
-
-  const getGeometry = (pane: HTMLElement, axis: Axis): ScrollGeometry =>
-    getScrollGeometry({
-      room: axis === 'x' ? pane.clientWidth : pane.clientHeight,
-      canvasSize: axis === 'x' ? canvas.w : canvas.h,
-      zoom,
-      pad: getPad(pane.clientWidth),
-    });
-
-  // NOTE: drawn over each pane while the story is zoomed in beyond the pane on an axis. The story still moves
-  // by its transform; the thumb stands for where it is within the range the clamp allows.
-  const updateScrollbars = (): void => {
-    getPanes().forEach((pane) =>
-      AXES.forEach((axis) => {
-        const bar = pane.querySelector<HTMLElement>(`:scope > .scrollbar.${axis}`);
-        const thumb = bar?.firstElementChild;
-        if (!bar || !(thumb instanceof HTMLElement)) return;
-        const geometry = getGeometry(pane, axis);
-        bar.hidden = geometry.range <= 0.5;
-        if (bar.hidden) return;
-        const { length, offset } = getThumb(geometry, { track: axis === 'x' ? bar.clientWidth : bar.clientHeight, at: at[axis] });
-        thumb.style[axis === 'x' ? 'width' : 'height'] = `${length}px`;
-        thumb.style.transform = axis === 'x' ? `translateX(${offset}px)` : `translateY(${offset}px)`;
-      }),
-    );
-  };
-
-  /** The swipe shows the new version, and with it the overlays, from the divider on. */
-  const applyClip = (): void => {
-    if (!stage) return;
-    const clip = stage.querySelector('.divider') ? `inset(0 0 0 ${split * canvas.w}px)` : '';
-    stage.querySelectorAll<HTMLElement>('.layer-after, .layer-diff, .layer-alt, .layer-focus, .a11y-boxes').forEach((el) => {
-      el.style.clipPath = clip;
-    });
   };
 
   const updateView = (): void => {
@@ -119,35 +76,19 @@ const createViewport = () => {
     viewListeners.forEach((listener) => listener());
   };
 
-  /** The zoom, into the rendered snapshots' frames: what is drawn there at a constant width on screen (the
-   *  accessibility outlines, features/a11y/utils/outlines.ts) divides by it. A live story's frame is another
-   *  origin, out of reach. */
   const setFrameZoom = (): void => {
     frameZoom = zoom;
-    stage?.querySelectorAll<HTMLIFrameElement>('.canvas iframe:not(.live)').forEach((frame) => {
-      frame.contentDocument?.documentElement?.style.setProperty('--storydiff-zoom', String(zoom));
-    });
+    if (stage) paintFrameZoom(stage, zoom);
   };
 
   /** Put the view on the DOM: the canvases' transform, the scrollbars, the swipe, the zoom label. */
   const apply = (): void => {
     if (!stage) return;
     clampPosition();
-    stage.classList.toggle('pannable', isPannable);
-    stage.querySelectorAll<HTMLElement>('.canvas').forEach((el) => {
-      // NOTE: on whole pixels; a story on a half pixel gets blurred edges.
-      el.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px) scale(${zoom})`;
-      el.style.setProperty('--zoom', String(zoom));
-    });
-    stage.classList.toggle('crisp', zoom >= 3);
+    paintCanvases(stage, { at, zoom, isPannable });
     if (zoom !== frameZoom) setFrameZoom();
-    updateScrollbars();
-    const divider = stage.querySelector<HTMLElement>('.divider');
-    if (divider) {
-      divider.style.left = `${at.x + split * canvas.w * zoom}px`;
-      divider.setAttribute('aria-valuenow', String(Math.round(split * 100)));
-    }
-    applyClip();
+    paintScrollbars(stage, { at, zoom, canvas });
+    paintSwipe(stage, { at, zoom, canvas, split });
     updateView();
   };
 
@@ -218,7 +159,7 @@ const createViewport = () => {
     getPosition: (): Point => at,
     getSplit: (): number => split,
     isPannable: (): boolean => isPannable,
-    getGeometry,
+    getGeometry: (pane: HTMLElement, axis: Axis): ScrollGeometry => measurePane(pane, { axis, canvas, zoom }),
     fitView,
     /** A story or mode opened: open at its base view (Fit or 100%). */
     resetToBase: (): void => {
@@ -274,11 +215,7 @@ const createViewport = () => {
     setCanvas: (size: Size): void => {
       canvas = size;
       if (!stage) return;
-      stage.querySelectorAll<HTMLElement>('.canvas').forEach((el) => {
-        el.style.width = `${size.w}px`;
-        el.style.height = `${size.h}px`;
-      });
-      stage.classList.toggle('stacked', isSideBySide && size.w > size.h * 2);
+      sizeCanvases(stage, { size, isSideBySide });
       canvasListeners.forEach((listener) => listener());
       if (isFollowingBase) showBase();
       else apply();

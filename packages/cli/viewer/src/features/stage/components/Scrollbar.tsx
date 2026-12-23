@@ -4,7 +4,8 @@
 
 import { useRef, type PointerEvent } from 'react';
 
-import { viewport, type Axis } from '../../../stores/viewport.ts';
+import type { Axis } from '../../../lib/zoom.ts';
+import { viewport } from '../../../stores/viewport.ts';
 
 type Props = { axis: Axis };
 type ThumbDrag = { from: number; at: number; range: number };
