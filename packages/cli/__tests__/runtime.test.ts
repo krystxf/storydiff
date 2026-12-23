@@ -15,7 +15,7 @@ const packageRoot = path.join(import.meta.dirname, '..');
 async function runProgram(program: string, signal?: StopSignal): Promise<{ code: number | null; said: string }> {
   const script = `
     import * as Effect from 'effect/Effect';
-    import { Failure, runMain } from './src/runtime.ts';
+    import { attempt, Failure, runMain } from './src/runtime.ts';
     const say = (text) => Effect.sync(() => console.error(text));
     ${program}`;
   const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', '--input-type=module', '-e', script], {
@@ -40,6 +40,13 @@ describe('runtime.ts', { concurrency: true }, () => {
   it('prints a failure, undoes what was set up and exits with 1', async () => {
     const result = await runProgram(withCleanup(`new Failure({ message: 'No Storybook here.' })`));
     assert.deepEqual(result, { code: 1, said: 'ready\nNo Storybook here.\nundone\n' });
+  });
+
+  it('prints only the message of what a function threw', async () => {
+    assert.deepEqual(await runProgram(`runMain(attempt(() => JSON.parse('{')));`), {
+      code: 1,
+      said: "Expected property name or '}' in JSON at position 1 (line 1 column 2)\n",
+    });
   });
 
   it('exits with 0, or with the code that the program sets', async () => {

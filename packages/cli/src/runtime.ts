@@ -20,6 +20,8 @@ import * as Runtime from 'effect/Runtime';
 import type { Scope } from 'effect/Scope';
 import * as Stream from 'effect/Stream';
 
+import { messageOf } from './errors.ts';
+
 /** Files and child processes: what runMain() gives a program, and a test has to provide. */
 export type NodeServices = FileSystem | ChildProcessSpawner;
 export const nodeServices: Layer.Layer<NodeServices> = NodeChildProcessSpawner.layer.pipe(
@@ -27,8 +29,12 @@ export const nodeServices: Layer.Layer<NodeServices> = NodeChildProcessSpawner.l
   Layer.provide(NodePath.layer),
 );
 
-/** Why a script cannot go on, in words for the user: runMain() prints them and exits with code 1. */
+/** Why a script cannot go on, in words for the user. */
 export class Failure extends Data.TaggedError('Failure')<{ readonly message: string; readonly cause?: unknown }> {}
+
+/** What `run` returns. What it throws becomes a Failure with the same message. */
+export const attempt = <A>(run: () => A): Effect.Effect<A, Failure> =>
+  Effect.try({ try: run, catch: (cause) => new Failure({ message: messageOf(cause), cause }) });
 
 /** The signals that stop a run, with the exit code that says so. */
 export const SIGNAL_EXIT = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129, SIGQUIT: 131 } as const;
@@ -41,14 +47,14 @@ export const stopSignal = (): StopSignal | undefined => stoppedBy;
 
 /**
  * Run a script. A signal interrupts the program, and the process ends once everything is undone that
- * the program has set up; a second signal does not cut that short. An error other than Failure does
- * not compile. A program that ends with another exit code, and nothing to say, sets process.exitCode,
- * also when it was interrupted.
+ * the program has set up; a second signal does not cut that short. An error ends it with code 1 and is
+ * printed as its message only. A program that ends with another exit code, and nothing to say, sets
+ * process.exitCode, also when it was interrupted.
  *
  * Not NodeRuntime.runMain: that one handles SIGINT and SIGTERM only, and exits with 130 for both.
  */
 export function runMain(
-  program: Effect.Effect<unknown, Failure, NodeServices | Scope>,
+  program: Effect.Effect<unknown, { readonly message: string }, NodeServices | Scope>,
   onStop: (signal: StopSignal) => void = () => {},
 ): void {
   const run = Runtime.makeRunMain(({ fiber }) => {

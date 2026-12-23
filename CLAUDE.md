@@ -70,11 +70,12 @@ This repository differs from that guide, and has traps of its own:
   larger than those.
 - What makes requests provides `FetchHttpClient.layer` itself: in `runMain()` it would slow down the
   start of every script.
-- A script starts with `runMain()` of `runtime.ts`. It fails with a `Failure`, whose message is for
-  the user, or sets `process.exitCode`. Never `process.exit()`: it skips every cleanup.
+- A script starts with `runMain()` of `runtime.ts`, which prints the message of the error that ends
+  it and exits with 1. A `Failure` is for a message of our own. Another exit code goes into
+  `process.exitCode`. Never `process.exit()`: it skips every cleanup.
 - An error that a caller can handle is a tagged error in the type. What throws (`JSON.parse`,
-  `node:fs`) goes into `Effect.try`: outside of it no `catch` sees the error. Files go through
-  `FileSystem`, where it can do the same.
+  `node:fs`) goes into `attempt()` of `runtime.ts`, or `Effect.try`: outside of them no `catch` sees
+  the error. Files go through `FileSystem`, where it can do the same.
 - `Effect.acquireRelease` cannot be interrupted while it acquires. A wait in there (for a lock, a
   device, a page) needs `{ interruptible: true }`, or Ctrl+C and time limits do nothing.
 - A child process gets a `forceKillAfter`. Without one, a command that ignores the signal is waited

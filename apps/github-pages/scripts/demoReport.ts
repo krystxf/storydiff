@@ -58,4 +58,4 @@ const buildReport = Effect.gen(function* () {
   });
 });
 
-runMain(buildReport.pipe(Effect.catchTag('PlatformError', (cause) => new Failure({ message: cause.message, cause }))));
+runMain(buildReport);
