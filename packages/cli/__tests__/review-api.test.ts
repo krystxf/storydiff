@@ -448,6 +448,21 @@ describe('where approvals are kept', () => {
     });
   });
 
+  it('keeps a file in the temp folder that it cannot read, and saves nothing in its place', () => {
+    isolated(({ state, temp, id, repo }) => {
+      const old = path.join(temp, 'storydiff', id, 'approvals.json');
+      const content = '{"version":1,"approved":';
+      fs.mkdirSync(path.dirname(old), { recursive: true });
+      fs.writeFileSync(old, content);
+      assert.throws(
+        () => approvalsPath(repo),
+        (e: Error) => e.message.startsWith(`${old} is not an approvals file`),
+      );
+      assert.equal(fs.readFileSync(old, 'utf8'), content);
+      assert.equal(fs.existsSync(path.join(state, id, 'approvals.json')), false);
+    });
+  });
+
   it('refuses a folder that belongs to another user', () => {
     if (typeof process.getuid !== 'function') return; // Windows
     const uid = process.getuid();
