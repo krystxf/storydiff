@@ -405,6 +405,8 @@ describe('evaluate.ts: the pure half', () => {
     assert.equal(check.isApproved(a), false, 'written in the same second as the comment: not after it');
     assert.equal(check.wasApproved!(a), true);
     assert.equal(check.isApproved(card), true);
+    const edited = [approval('UI/Button', '2026-06-01T12:00:01Z'), approval('UI/Button', '2026-05-31T12:00:00Z')];
+    assert.equal(approvalCheck(edited, looks).isApproved(a), true, 'an earlier comment, edited after a later one was written');
     assert.equal(approvalCheck([approval('UI/Button', '2026-06-01T12:00:01Z')], next).isApproved(b), false, 'a new look');
   });
 
