@@ -44,7 +44,7 @@ const captureSide = Effect.fnUntraced(function* (
   const entries = yield* readManifest(out);
   if (!didSucceed)
     console.warn(
-      isApp && entries.every((entry) => entry.file)
+      isApp && entries.length && entries.every((entry) => entry.file && fs.existsSync(path.join(out, entry.file)))
         ? 'All stories were captured, but the test run failed (see above). If that was another test, choose the one that takes the screenshots with --test.'
         : 'Some stories could not be captured (see above): they are not compared, and are listed again below the totals.',
     );

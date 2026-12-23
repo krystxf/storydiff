@@ -107,7 +107,7 @@ const capture = Effect.gen(function* () {
     return yield* new Failure({ message: `variant "${variant}" isn't a build variant name like debug or freeDebug.` });
   const extraArgs = yield* Effect.try({
     try: () => splitArgs(process.env.STORYDIFF_GRADLE_ARGS ?? ''),
-    catch: (cause) => new Failure({ message: `Cannot read gradle-args: ${messageOf(cause)}`, cause }),
+    catch: (cause) => new Failure({ message: `Cannot read gradle-args (STORYDIFF_GRADLE_ARGS): ${messageOf(cause)}`, cause }),
   });
 
   const fs = yield* FileSystem;
