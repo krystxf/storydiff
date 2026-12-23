@@ -143,7 +143,8 @@ command menu (<kbd>⌘K</kbd> / <kbd>Ctrl K</kbd>) to filter, switch views and j
   selectable text and `:hover` styles. No JavaScript runs in it. The screenshots and the pixel
   diff are still what is checked and approved; the Diff button shows that diff over the new version.
 - **Size.** The screenshots are embedded as lossless WebP, about half the size of the PNGs with
-  the same pixels. This uses the optional `sharp` package; without it the report keeps PNG.
+  the same pixels. This uses the optional `sharp` package; without it the report keeps PNG. A local
+  run also saves them as WebP files next to the report; the ones in a pull request's comment are PNG.
 
 ## Local preview
 
@@ -414,7 +415,7 @@ Run `npx storydiff-cli --review --json` and wait for it (it blocks until a perso
   "base": "<ref>@<sha>", "report": "<abs path>/storydiff-report.html", "reportJson": "<abs path>/report.json",
   "totals": { "changed": 5, "added": 2, "removed": 2, "unchanged": 5 },
   "changes": [ { "key", "title", "name", "theme", "status", "diffPixels", "ratio",
-                 "images": { "before", "after", "diff" } } ],   // absolute paths; changed, added, removed only
+                 "images": { "before", "after", "diff" } } ],   // absolute paths, WebP or PNG; changed, added, removed only
   "errors": [ { "key", "title", "name", "theme", "side": "base" | "head" | "both", "error" } ],   // could not be captured
   "a11y": { "stories": n, "violations": n, "new": n,
             "issues": [ { "key", "title", "name", "theme", "rule", "impact", "help", "helpUrl", "isNew", "targets": [] } ] },
@@ -647,7 +648,9 @@ at `ios/`, `android/` and `react-native/`, so existing workflows run as they did
 changes of v3. Inputs, statuses and artifacts carry over to v3, which adds:
 
 - the HTML report artifact of the web action, linked from its comment;
-- accessibility checks, with an `a11y` input, in the web and React Native actions.
+- accessibility checks, with an `a11y` input, in the web and React Native actions;
+- a new way to measure color differences, in every action and the CLI: the same screenshots and
+  `pixelmatch-threshold` can give another result, so check it again if you set it yourself.
 
 v3 is stricter about approvals (see [Approving / revoking](#approving--revoking)): they need write
 access and cover only the look they were written for. The comments are written the same way, but

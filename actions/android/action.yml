@@ -229,14 +229,14 @@ runs:
     - name: Clear earlier captures
       if: inputs.mode == 'report' && github.event_name == 'pull_request'
       shell: bash
-      run: rm -rf .storydiff-android/downloads .storydiff-android/captures
+      run: rm -rf .storydiff-android/captures
 
     - name: Download captures
       if: inputs.mode == 'report' && github.event_name == 'pull_request'
       uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
       with:
-        pattern: storydiff-android-captures-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-*
-        path: .storydiff-android/downloads
+        name: storydiff-android-captures-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-android
+        path: .storydiff-android/captures/android
 
     - name: Diff
       if: inputs.mode == 'report' && github.event_name == 'pull_request'
@@ -245,18 +245,7 @@ runs:
         MIN_DIFF_PIXELS: ${{ inputs.min-diff-pixels }}
         PIXELMATCH_THRESHOLD: ${{ inputs.pixelmatch-threshold }}
         NODE_OPTIONS: --disable-warning=ExperimentalWarning
-      run: |
-        set -euo pipefail
-        shopt -s nullglob
-        dirs=(.storydiff-android/downloads/storydiff-android-captures-*)
-        if [ "${#dirs[@]}" -eq 0 ]; then
-          echo "::error::No storydiff-android-captures-* artifact for this PR head; run the capture job (mode: capture) first, in the same workflow run."
-          exit 1
-        fi
-        mkdir -p .storydiff-android/captures
-        # storydiff-android-captures-<pr>-<sha>-<platform> -> .storydiff-android/captures/<platform>
-        for dir in "${dirs[@]}"; do mv "$dir" ".storydiff-android/captures/${dir##*-}"; done
-        node "${{ steps.action.outputs.core }}/diff.ts" --captures .storydiff-android/captures --out .storydiff-android/out
+      run: node "${{ steps.action.outputs.core }}/diff.ts" --captures .storydiff-android/captures --out .storydiff-android/out
 
     - name: Upload screenshot attachments
       if: inputs.mode == 'report' && github.event_name == 'pull_request'

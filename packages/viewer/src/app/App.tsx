@@ -53,8 +53,14 @@ export const App = () => {
   const app = useViewer(selectApp);
   useShortcuts();
 
+  // NOTE: delayed, so that a held J writes once: Safari throws at more than 100 writes in 10 seconds.
+  // A link opened meanwhile stays: its hashchange comes after.
   useEffect(() => {
-    if (app.hash && location.hash !== app.hash) history.replaceState(null, '', app.hash);
+    const before = location.hash;
+    const timer = setTimeout(() => {
+      if (app.hash && before !== app.hash && location.hash === before) history.replaceState(null, '', app.hash);
+    }, 150);
+    return () => clearTimeout(timer);
   }, [app.hash]);
   // NOTE: a link pasted into the address bar (or Back and Forward) changes only the hash: the page stays.
   useEffect(() => {

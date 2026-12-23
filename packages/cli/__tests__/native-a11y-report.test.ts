@@ -155,7 +155,7 @@ describe('React Native accessibility results in the report', () => {
 
   it('keeps the screenshot of an unchanged story with issues, to outline them on, and of no other', () => {
     assert.equal(item('link--primary__light').status, 'unchanged');
-    assert.deepEqual(item('link--primary__light').images, { after: 'link--primary__light.after.png' });
+    assert.deepEqual(item('link--primary__light').images, { after: 'link--primary__light.after.webp' });
     assert.equal(item('card--default__light').images, undefined);
   });
 
