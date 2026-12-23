@@ -874,7 +874,14 @@ export const copyComment = async (comment: string): Promise<boolean> => {
 export const closeApproveAllAsk = (): void => set({ isApproveAllAskOpen: false });
 export const approveAll = (): void => {
   closeApproveAllAsk();
-  void requestReview({ send: (to) => to.approveAll(), what: 'The stories were not approved' });
+  void requestReview({
+    send: async (to) => {
+      const error = await to.approveAll();
+      if (error === null) rejectDrafts.clear();
+      return error;
+    },
+    what: 'The stories were not approved',
+  });
 };
 
 // ---- compare and view -------------------------------------------------------------------------------
