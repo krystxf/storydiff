@@ -132,7 +132,7 @@ const capture = Effect.gen(function* () {
   const gradlew = path.join(appDir, process.platform === 'win32' ? 'gradlew.bat' : 'gradlew');
   if (!(yield* fs.exists(gradlew)))
     return yield* new Failure({
-      message: `No Gradle wrapper (gradlew) in ${appDir} at this commit: set working-directory to the folder that has it.`,
+      message: `No Gradle wrapper (gradlew) in ${appDir} at this commit: set working-directory to the folder that has it (with the CLI: run it there).`,
     });
 
   // ---- Helpers ----
