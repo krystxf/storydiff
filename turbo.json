@@ -2,7 +2,7 @@
   "$schema": "https://turborepo.com/schema.json",
   "tasks": {
     "typecheck": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/typescript-config/*.json"]
+      "cache": false
     },
     "test": {
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/test.mjs"]
@@ -10,25 +10,6 @@
     "build": {
       "dependsOn": ["demo"],
       "outputs": ["dist/**", ".astro/**"]
-    },
-    "@storydiff/ui#typecheck": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/typescript-config/*.json", "$TURBO_ROOT$/packages/cn/*"]
-    },
-    "storydiff-cli#typecheck": {
-      "inputs": [
-        "src/**",
-        "__tests__/**/*.ts",
-        "viewer/**",
-        "tsconfig*.json",
-        "package.json",
-        "$TURBO_ROOT$/packages/typescript-config/*.json",
-        "$TURBO_ROOT$/packages/cn/*",
-        "$TURBO_ROOT$/packages/ui/**",
-        "!$TURBO_ROOT$/packages/ui/{.turbo,node_modules}/**"
-      ]
-    },
-    "@storydiff/native-core#typecheck": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/typescript-config/*.json", "$TURBO_ROOT$/actions/*/scripts/**/*.ts"]
     },
     "@storydiff/native-core#test": {
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/test.mjs", "$TURBO_ROOT$/actions/*/action.yml"]
@@ -49,7 +30,9 @@
         "$TURBO_ROOT$/actions/react-native/scripts/**",
         "$TURBO_ROOT$/packages/native-core/scripts/**",
         "$TURBO_ROOT$/packages/native-core/__tests__/reports.ts",
-        "$TURBO_ROOT$/action.yml"
+        "$TURBO_ROOT$/README.md",
+        "$TURBO_ROOT$/action.yml",
+        "$TURBO_ROOT$/actions/*/{README.md,action.yml}"
       ]
     },
     "storydiff-cli#build:viewer": {
@@ -86,14 +69,6 @@
         "!$TURBO_ROOT$/packages/ui/{.turbo,node_modules}/**"
       ],
       "outputs": ["dist/**", ".astro/**"]
-    },
-    "@storydiff/storybook#typecheck": {
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/typescript-config/*.json",
-        "$TURBO_ROOT$/packages/cn/*",
-        "$TURBO_ROOT$/packages/ui/**"
-      ]
     },
     "@storydiff/storybook#build": {
       "inputs": [
