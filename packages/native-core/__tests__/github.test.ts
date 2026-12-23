@@ -397,7 +397,7 @@ describe('evaluate.ts against the API', () => {
     );
   });
 
-  it('counts only the approvals of people with write access, asking once per person', async () => {
+  it('counts only the approvals of people with write access, asking once per person who names a changed story', async () => {
     const report = reportOf([
       item({}),
       item({ id: 'card', title: 'UI/Card', name: 'Default', key: 'k2' }),
@@ -409,6 +409,7 @@ describe('evaluate.ts against the API', () => {
     gh.comment('stranger', 'approve changes UI/Button');
     gh.comment('admin', 'approve changes UI/Chip');
     gh.comment('reader', 'approve changes UI/Chip');
+    gh.comment('bystander', 'approve changes UI/Gone\napprove changes UI/Button › Other'); // no changed story
     gh.sent = [];
     const res = await evaluate(report);
     assert.equal(gh.statuses.at(-1)!.description, '2 visual change(s) need approval');

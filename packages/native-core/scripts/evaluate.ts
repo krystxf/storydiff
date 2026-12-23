@@ -252,7 +252,10 @@ async function decide(): Promise<void> {
     const named = new Set(process.env.APPROVALS.split(/[\n,]/).map(norm).filter(Boolean));
     check = { isApproved: (i) => named.has(norm(i.title)) || named.has(norm(`${i.title} › ${i.name}`)) };
   } else {
-    check = approvalCheck(await byWriters(parseApprovals(comments)), looks);
+    // Only the authors of lines that name a changed story need their access checked.
+    const changed = report.items.filter((i) => i.status === 'changed');
+    const targets = new Set(changed.flatMap((i) => [norm(i.title), norm(`${i.title} › ${i.name}`)]));
+    check = approvalCheck(await byWriters(parseApprovals(comments).filter((a) => targets.has(a.target))), looks);
   }
 
   const { bodies, blocking, description } = renderComment(report, flavor, {
