@@ -16,8 +16,8 @@ import { FileSystem } from 'effect/FileSystem';
 import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
 
-import { isWholePng } from './base-cache.ts';
 import {
+  isWholePng,
   readJson,
   pad,
   storyKey,

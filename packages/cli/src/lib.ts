@@ -215,6 +215,11 @@ export const listStories = Effect.fnUntraced(function* (staticDir: string, ignor
   );
 });
 
+/** The last chunk of every PNG: a file that was cut short does not end with it. */
+const PNG_END = Buffer.from('0000000049454e44ae426082', 'hex');
+
+export const isWholePng = (bytes: Buffer): boolean => bytes.subarray(-PNG_END.length).equals(PNG_END);
+
 /** Copy `src` into a fresh w×h canvas (top-left aligned), filling the rest with `fill` rgba. */
 export function pad(src: PNG, w: number, h: number, fill: [number, number, number, number] = [255, 255, 255, 0]): PNG {
   const out = new PNG({ width: w, height: h });

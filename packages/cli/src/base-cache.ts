@@ -10,17 +10,12 @@ import { FileSystem } from 'effect/FileSystem';
 import * as Option from 'effect/Option';
 
 import { lockOut } from './folder-lock.ts';
-import { readManifest } from './lib.ts';
+import { isWholePng, readManifest } from './lib.ts';
 import { step } from './messages.ts';
 import type { RunFolders } from './run-folders.ts';
 import { attempt, wordsOf, type Failure } from './runtime.ts';
 import type { Settings } from './settings.ts';
 import { MARKER, copyFolder, makeWorkFolder, refuseLink, replaceFolder, resetFolder } from './work-folder.ts';
-
-/** The last chunk of every PNG: a file that was cut short does not end with it. */
-const PNG_END = Buffer.from('0000000049454e44ae426082', 'hex');
-
-export const isWholePng = (bytes: Buffer): boolean => bytes.subarray(-PNG_END.length).equals(PNG_END);
 
 const isWhole = (file: string) =>
   Effect.orElseSucceed(
