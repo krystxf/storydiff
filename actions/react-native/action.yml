@@ -203,7 +203,8 @@ runs:
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: storydiff-rn-captures-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-${{ inputs.platform }}
-        path: .storydiff-rn/captures/${{ inputs.platform }}
+        # The * keeps the platform's folder in the artifact.
+        path: .storydiff-rn/captures/${{ inputs.platform }}*
         retention-days: 1
         overwrite: true
 
@@ -237,14 +238,15 @@ runs:
     - name: Clear earlier captures
       if: inputs.mode == 'report' && github.event_name == 'pull_request'
       shell: bash
-      run: rm -rf .storydiff-rn/downloads .storydiff-rn/captures
+      run: rm -rf .storydiff-rn/captures
 
     - name: Download captures
       if: inputs.mode == 'report' && github.event_name == 'pull_request'
       uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
       with:
         pattern: storydiff-rn-captures-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-*
-        path: .storydiff-rn/downloads
+        path: .storydiff-rn/captures
+        merge-multiple: true
 
     - name: Diff
       if: inputs.mode == 'report' && github.event_name == 'pull_request'
@@ -255,15 +257,10 @@ runs:
         NODE_OPTIONS: --disable-warning=ExperimentalWarning
       run: |
         set -euo pipefail
-        shopt -s nullglob
-        dirs=(.storydiff-rn/downloads/storydiff-rn-captures-*)
-        if [ "${#dirs[@]}" -eq 0 ]; then
+        if [ ! -d .storydiff-rn/captures ]; then
           echo "::error::No storydiff-rn-captures-* artifact for this PR head; run the capture jobs (mode: capture) first, in the same workflow run."
           exit 1
         fi
-        mkdir -p .storydiff-rn/captures
-        # storydiff-rn-captures-<pr>-<sha>-<platform> -> .storydiff-rn/captures/<platform>
-        for dir in "${dirs[@]}"; do mv "$dir" ".storydiff-rn/captures/${dir##*-}"; done
         node "${{ steps.action.outputs.core }}/diff.ts" --captures .storydiff-rn/captures --out .storydiff-rn/out
 
     - name: Upload screenshot attachments

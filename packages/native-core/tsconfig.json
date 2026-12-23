@@ -3,5 +3,5 @@
   // `.ts` import extensions (allowImportingTsExtensions) and never emit. The platforms'
   // tsconfig.json (actions/ios, actions/android, actions/react-native) extend this one.
   "extends": "@storydiff/typescript-config/node.json",
-  "include": ["scripts/**/*.ts", "__tests__/**/*.ts"]
+  "include": ["scripts/**/*.ts", "__tests__/**/*.ts", "../../actions/*/scripts/**/*.ts"]
 }

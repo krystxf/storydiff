@@ -63,6 +63,12 @@ export type Approval = { login: string; target: string; at: number };
  */
 export const canApprove = (permission: string | undefined): boolean => permission === 'admin' || permission === 'write';
 
+/**
+ * The answers that say this token may not read who has access (GitHub's words): they are the same on
+ * every run. A rate limit is a 403 too, but it passes.
+ */
+const MAY_NOT_ASK = /^GET \S+ -> 403 [^]*(?:Must have push access|Resource not accessible by)/;
+
 /** Logins are case-insensitive. */
 const sameLogin = (a = '', b = ''): boolean => a.toLowerCase() === b.toLowerCase();
 
@@ -80,8 +86,8 @@ export function reportComments(comments: GhComment[], login: string): GhComment[
 export const norm = (s: string): string =>
   String(s)
     .toLowerCase()
-    .replace(/\s*[›>]\s*/g, '›')
     .replace(/\s+/g, ' ')
+    .replace(/ ?[›>] ?/g, '›')
     .trim();
 
 /**
@@ -96,6 +102,9 @@ const ANY_REPORT_MARKER = /<!-- (?:storydiff(?:-[a-z]+)?|visual-regression)-bot(
  * `approve changes` (or `approve change`), indented by at most three spaces, without a trailing
  * `  # note`. Lines that GitHub does not show as text are skipped: inside a ``` or ~~~ fence, or
  * inside an HTML comment.
+ *
+ * Anyone can write a comment, of 65,536 characters: every pattern here reads a line once, whatever
+ * is in it (hostile-comments.ts has the tests).
  */
 export function approvalTargets(body: string): string[] {
   const targets: string[] = [];
@@ -118,17 +127,18 @@ export function approvalTargets(body: string): string[] {
       fence = opening[1];
       continue;
     }
-    line = line.replace(/<!--[\s\S]*?-->/g, '');
+    // Only as far as the last -->: each <!-- after it would be searched to the end of the line.
+    const end = line.lastIndexOf('-->') + 3;
+    line = line.slice(0, end).replace(/<!--[\s\S]*?-->/g, '') + line.slice(end);
     if (line.includes('<!--')) {
       isInComment = true;
       line = line.slice(0, line.indexOf('<!--'));
     }
+    // One space only: the workflows in the READMEs look for `approve change` in the comment.
+    const match = /^ {0,3}approve changes?(\s.*)$/i.exec(line.trimEnd());
     // A note after the name, as the README shows: `approve changes UI/Button    # every variant`.
     // It takes two spaces or a tab before the #, so a title such as "Pages/Issue #12" stays whole.
-    line = line.replace(/(?:[ \t]{2,}|\t)#.*$/, '');
-    // One space only: the workflows in the READMEs look for `approve change` in the comment.
-    const match = /^ {0,3}approve changes?\s+(.+?)\s*$/i.exec(line);
-    const target = match && norm(match[1]);
+    const target = match && norm(match[1].replace(/(?<![ \t])(?:[ \t]{2,}|\t)#.*$/, ''));
     if (target) targets.push(target);
   }
   return targets;
@@ -140,8 +150,8 @@ export function approvalTargets(body: string): string[] {
  */
 export function parseApprovals(comments: GhComment[]): Approval[] {
   return comments.flatMap((c) => {
-    if (!c.body || ANY_REPORT_MARKER.test(c.body)) return []; // a report's own instructions
     if (!c.user?.login || c.user.type === 'Bot' || /\[bot\]$/i.test(c.user.login)) return []; // never trust bots
+    if (!c.body || ANY_REPORT_MARKER.test(c.body)) return []; // a report's own instructions
     const [login, at] = [c.user.login, Date.parse(c.updated_at)];
     return approvalTargets(c.body).map((target) => ({ login, target, at }));
   });
@@ -172,8 +182,12 @@ export const hasLook = (i: CheckedItem): i is CheckedItem & { look: string } => 
 // nothing from the report can start a line of the comment.
 const LOOKS_LINE = /^<!-- storydiff-looks 1 ([-0-9a-z: ]*) -->$/gm;
 const LOOKS_ENTRY = /^([0-9a-f]{12}):([0-9a-f]{16}):([0-9a-z]{1,9}|-)$/;
-/** Characters of record per line, so that a line fits in a comment with room to spare. */
-const LOOKS_CHUNK = 16000;
+/**
+ * Characters of record per line: about as many as fit in a comment. The looks of up to 1,600 stories
+ * are then in one comment, written in one go. With more, a write that fails between two such
+ * comments can lose some looks: their stories need approval again.
+ */
+const LOOKS_CHUNK = 60000;
 
 /**
  * The record that the report's own comments (reportComments()) carry. Two first runs that overlap
@@ -206,6 +220,15 @@ export function readLooks(own: GhComment[]): Looks {
  */
 export const startsLooks = (body: string): boolean =>
   [...body.matchAll(LOOKS_LINE)].some(([, entries]) => entries.split(' ').some((entry) => entry.endsWith(':-')));
+
+/**
+ * A part with the record as it is written before the other parts: each look without a time yet is
+ * one that no story has, of the same length. A write that fails after it then keeps the times on
+ * record, and gives no new look a time while its story may not be shown yet. The time of such a
+ * look is 0, not `-`, so that a second try finds the part up to date and does not post it again.
+ */
+export const withoutNewLooks = (body: string): string =>
+  body.replace(LOOKS_LINE, (line) => line.replace(/:[0-9a-f]{16}:-(?= )/g, `:${'0'.repeat(16)}:0`));
 
 /**
  * The record for this report: each changed story with its look, which keeps the time it was
@@ -312,16 +335,19 @@ function approvalList(components: string[]): string {
 // of the pull request's own code: every string from it is escaped, kept on one line (so nothing
 // from it starts a line of the comment), and every number is checked.
 
-/** Markdown-safe text: no HTML, no code spans or table cells broken, no line breaks, no @mentions. */
+/** Markdown-safe text: no HTML, no links or images, no code spans or table cells broken, no line breaks, no @mentions. */
 const plain = (text: unknown): string =>
   String(text)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/[`|]/g, "'")
+    // A word joiner: @org/team, a@b.c, a/b#1 and a/b/issues/1 are shown, but no one is notified and GitHub links nothing.
+    .replace(/@|(?<=#|GH-|\/(?:issues|pull|discussions)\/)(?=\d)/gi, '$&\u2060')
+    // The characters that make a link, only shown: [x](y), https://x, www.x. And \, which would break the escape after it.
+    .replace(/[[\]\\]|:(?=\/\/)|(?<=www)\./gi, (c) => `&#${c.charCodeAt(0)};`)
     .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/@(?=\w)/g, '@\u2060'); // a word joiner: @org/team is shown, but no one is notified
+    .trim();
 /** A code span that shows `text` exactly as written (on one line), backticks included, to copy. */
 const literal = (text: string): string => {
   const line = text.replace(/\s+/g, ' ').trim();
@@ -336,6 +362,9 @@ const url = (href: unknown): string =>
   String(href)
     .replace(/[\s"'<>()[\]\\`|]/g, (c) => encodeURIComponent(c).replace(/'/g, '%27').replace(/\(/g, '%28').replace(/\)/g, '%29'))
     .replace(/&/g, '&amp;');
+/** The address of an artifact of this repository, as actions/upload-artifact gives it, or undefined for any other. */
+const artifactUrl = (href: unknown, runsUrl: string): string | undefined =>
+  typeof href === 'string' && href.startsWith(runsUrl) && /^\d+\/artifacts\/\d+$/.test(href.slice(runsUrl.length)) ? href : undefined;
 /** A count from the report, or 0. */
 const num = (n: unknown): number => (Number.isFinite(Number(n)) ? Number(n) : 0);
 
@@ -356,6 +385,8 @@ export type RenderOptions = {
   maxOpen?: number;
   /** Whether the pull request comes from a fork, whose run took the screenshots (FORK_NOTE). */
   isFork?: boolean;
+  /** The address of this repository's workflow runs, up to a run's number: the HTML report is linked only there. */
+  runsUrl?: string;
   /** An image file's hosted URL (throws for a missing one outside dry runs). */
   imgUrl(file: string): string;
   limit?: number;
@@ -472,7 +503,8 @@ export function renderComment(report: CheckedReport, opts: RenderOptions): Rende
     );
   }
   blocks.push(...(opts.looks ?? [])); // last, so a new look's time is that of the last part written
-  const htmlReport = report.htmlReportUrl ? ` · <a href="${url(report.htmlReportUrl)}">Open the HTML report</a>` : '';
+  const reportUrl = opts.runsUrl && artifactUrl(report.htmlReportUrl, opts.runsUrl);
+  const htmlReport = reportUrl ? ` · <a href="${url(reportUrl)}">Open the HTML report</a>` : '';
   const footer = `\n<sub>🤖 Storydiff · compares against the base branch · updates on every push. Approve with <code>approve changes &lt;Component&gt;</code>.${htmlReport}</sub>`;
   const bodies = paginate({ head, blocks, footer }, opts.limit);
 
@@ -535,7 +567,8 @@ async function main(): Promise<void> {
 
   /**
    * The approvals whose authors may approve now: write access or more to the repository, checked
-   * with the API once per person. An author whose access cannot be checked does not approve.
+   * with the API once per person. With a token that may not ask, no one approves. Any other failure
+   * throws: an approval that may be valid is not dropped without a word.
    */
   async function byWriters(approvals: Approval[]): Promise<Approval[]> {
     const logins = [...new Set(approvals.map((a) => a.login))];
@@ -545,6 +578,7 @@ async function main(): Promise<void> {
       try {
         permission = await gh.permissionOf(login);
       } catch (err) {
+        if (!MAY_NOT_ASK.test(messageOf(err))) throw err;
         console.log(`Ignoring the approvals of ${login}: cannot check their access to ${repo} (${messageOf(err).split('\n')[0]}).`);
         continue;
       }
@@ -557,12 +591,15 @@ async function main(): Promise<void> {
 
   // Update the report's own comments in place, create missing parts, and delete the rest: parts no
   // longer needed, and the other copies of a part, which two overlapping first runs leave.
+  // A long report writes the parts with the record of looks first, so that a failure in between
+  // never leaves it without the record: then the others, then the record's new looks, last. With
+  // no record to keep, as the first time, the parts are posted in the order they are read in.
   async function upsert(parts: string[], own: GhComment[], login: string): Promise<string | undefined> {
     let firstUrl: string | undefined;
     const kept = new Set<number>();
-    for (let n = 1; n <= parts.length; n++) {
-      const body = parts[n - 1];
-      const oldest = own.find((c) => reportPart(c.body) === n); // the same one for every run
+    const written = new Map<number, GhComment>();
+    async function write(n: number, body: string): Promise<void> {
+      const oldest = written.get(n) ?? own.find((c) => reportPart(c.body) === n); // the same one for every run
       // An edit that changes nothing may not move the comment's time: then post it again, and delete this one.
       const existing = oldest?.body === body && startsLooks(body) ? undefined : oldest;
       if (existing) kept.add(existing.id);
@@ -570,7 +607,8 @@ async function main(): Promise<void> {
         // Unchanged: leave it, so that GitHub keeps its time and no edit event starts another run.
         console.log(`comment ${existing.id} (part ${n}/${parts.length}) is up to date`);
         if (n === 1) firstUrl = existing.html_url;
-        continue;
+        written.set(n, existing);
+        return;
       }
       const c = existing ? await gh.editComment(existing.id, body) : await gh.createComment(body);
       console.log(`${existing ? 'updated' : 'created'} comment ${c.id} (part ${n}/${parts.length})`);
@@ -578,7 +616,13 @@ async function main(): Promise<void> {
         console.log(`::warning::The comment was written as ${c.user.login}, not ${login}: the next run will not find it.`);
       }
       if (n === 1) firstUrl = c.html_url;
+      written.set(n, c);
     }
+    const isKept = parts.length > 1 && readLooks(own).size > 0;
+    const record = isKept ? parts.flatMap((body, i) => (/^<!-- storydiff-looks 1 /m.test(body) ? [i + 1] : [])) : [];
+    for (const n of record) await write(n, withoutNewLooks(parts[n - 1]));
+    for (let n = 1; n <= parts.length; n++) if (!record.includes(n)) await write(n, parts[n - 1]);
+    for (const n of record) if (withoutNewLooks(parts[n - 1]) !== parts[n - 1]) await write(n, parts[n - 1]);
     for (const c of own) {
       if (kept.has(c.id)) continue;
       await gh.deleteComment(c.id); // another run may have deleted it already
@@ -611,7 +655,10 @@ async function main(): Promise<void> {
       const named = new Set(process.env.APPROVALS.split(/[\n,]/).map(norm).filter(Boolean));
       check = { isApproved: (i) => named.has(norm(i.title)) || named.has(norm(`${i.title} › ${i.name}`)) };
     } else {
-      check = approvalCheck(await byWriters(parseApprovals(comments)), looks);
+      // Only the authors of lines that name a changed story need their access checked.
+      const changed = report.items.filter((i) => i.status === 'changed');
+      const targets = new Set(changed.flatMap((i) => [norm(i.title), norm(`${i.title} › ${i.name}`)]));
+      check = approvalCheck(await byWriters(parseApprovals(comments).filter((a) => targets.has(a.target))), looks);
     }
 
     const { bodies, blocking, description } = renderComment(report, {
@@ -620,6 +667,7 @@ async function main(): Promise<void> {
       headSha,
       maxOpen: parseInt(process.env.MAX_OPEN || '8', 10),
       isFork: Boolean(process.env.STORYDIFF_FORK),
+      runsUrl: `${server}/${repo}/actions/runs/`,
       imgUrl: (f) => {
         const url = isRecord(report.imageUrls) ? report.imageUrls[f] : undefined;
         if (typeof url === 'string' && url) return url;
