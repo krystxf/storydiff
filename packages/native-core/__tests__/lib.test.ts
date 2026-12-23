@@ -5,7 +5,7 @@ import { test } from 'node:test';
 
 import { PNG } from 'pngjs';
 
-import { ANIMATION_SCALES, adbExecutable, readyDevices, variantApks } from '../scripts/android.ts';
+import { ANIMATION_SCALES, adbExecutable, pinScreen, readyDevices, saveScreen, variantApks } from '../scripts/android.ts';
 import { ignoredStoryNames, listStories, pad, safe, safeId, splitArgs, storyKey } from '../scripts/lib.ts';
 import { currentFlavor, FLAVORS, isPlatform } from '../scripts/platforms.ts';
 import { iosSimulators, runtimeName, version } from '../scripts/simulators.ts';
@@ -108,6 +108,51 @@ test('android: ready devices from adb devices, adb from the SDK or PATH', () => 
   assert.equal(adbExecutable({ ANDROID_HOME: '/nonexistent' }), 'adb');
   assert.equal(adbExecutable({}), 'adb');
   assert.equal(ANIMATION_SCALES.length, 3);
+});
+
+test('android: what pins the screen is put back', () => {
+  const before = {
+    window_animation_scale: '1.0',
+    transition_animation_scale: '0.5',
+    animator_duration_scale: '1',
+    stay_on_while_plugged_in: '0',
+  };
+  const settings = new Map<string, string>(Object.entries(before));
+  let night = 'yes';
+  let isDemo = false;
+  const shell = (command: string): string => {
+    const [program, ...args] = command.split(' ');
+    if (command.startsWith('settings get')) return settings.get(args[2]) ?? 'null';
+    if (command.startsWith('settings put')) settings.set(args[2], args[3]);
+    if (command.startsWith('settings delete')) settings.delete(args[2]);
+    if (command === 'svc power stayon true') settings.set('stay_on_while_plugged_in', '15');
+    if (command.startsWith('cmd uimode night')) night = args[2] ?? night;
+    if (program === 'am' && args.includes('enter')) isDemo = true;
+    if (program === 'am' && args.includes('exit')) isDemo = false;
+    return command === 'cmd uimode night' ? `Night mode: ${night}` : '';
+  };
+  const restore = saveScreen(shell);
+  pinScreen(shell, () => {});
+  shell('cmd uimode night no');
+  assert.ok(isDemo);
+  assert.deepEqual(
+    ANIMATION_SCALES.map((key) => settings.get(key)),
+    ['0', '0', '0'],
+  );
+  restore();
+  assert.deepEqual([Object.fromEntries(settings), night, isDemo], [before, 'yes', false]);
+});
+
+test('android: a command that is stopped keeps no other setting from being put back', () => {
+  let ran: string[] = [];
+  const restore = saveScreen((command) => {
+    ran.push(command);
+    if (command.endsWith('command exit')) throw new Error('SIGINT'); // a second Ctrl+C reaches adb too
+    return command === 'cmd uimode night' ? 'Night mode: no' : '1';
+  });
+  ran = [];
+  restore();
+  assert.deepEqual([ran.length, ran.at(-1)], [8, 'cmd uimode night no']);
 });
 
 test('android: the APKs of a variant, with any number of flavor dimensions', () => {

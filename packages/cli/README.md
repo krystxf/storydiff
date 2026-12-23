@@ -25,20 +25,23 @@ stays as it is, and all git worktrees of a repository share one cache of base sc
 ## React Native
 
 In an Expo app with React Native Storybook (a `.rnstorybook` folder), the same command captures
-the stories in Expo Go on an iOS simulator, and everything after that is the same: the report,
-`--review`, `--json`.
+the stories in Expo Go on an iPhone simulator or an Android emulator, and everything after that is the
+same: the report, `--review`, `--json`.
 
 ```sh
 cd ~/code/my-app/apps/native            # the Expo app
 npx storydiff-cli                       # on the iPhone 18 Pro Max simulator
 npx storydiff-cli --device "iPhone 17"  # or another one, by name or UDID (--os 26.5 for its iOS version)
+npx storydiff-cli --device Pixel_9_API_36   # on an Android virtual device, by its name
 npx storydiff-cli --platform react-native   # in a project that has a web Storybook too
 ```
 
-- **Requirements:** macOS, Xcode with an iPhone simulator, an app that runs in Expo Go with Metro
+- **Requirements:** macOS and Xcode with an iPhone simulator, or (also on Linux) the Android SDK with
+  its Emulator and a virtual device; an app that runs in Expo Go with Metro
   wrapped in `withStorybook`, and its dependencies installed.
 - **Device:** when the iPhone 18 Pro Max is not installed, the newest Pro Max (else the newest
   iPhone) is used and a warning names it. A device you ask for with `--device` must exist.
+  Without macOS it is the Android emulator that runs, else the first virtual device.
 - **Only screenshots:** the report has no rendered or live stories for React Native. An
   unchanged story keeps one screenshot; `--no-unchanged-screenshots` leaves it out.
 - **Accessibility checks:** text contrast, accessible names and touch target size, once the app
@@ -67,7 +70,7 @@ runs (`action.yml` at the repository root runs `src/*.ts` directly with Node).
 | Path          | What                                                                                                                                                                                                                  |
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/`        | The CLI (`cli.ts`) and the scripts it shares with the action (capture, diff, the HTML report, the PR comment and status).                                                                                             |
-| `src/native/` | The React Native flow: platform detection, the simulator, Expo Go. The capture itself is the React Native action's `actions/react-native/scripts/capture.ts`, used in place from a checkout.                          |
+| `src/native/` | The React Native flow: platform detection, the simulator, the emulator, Expo Go. The capture itself is the React Native action's `actions/react-native/scripts/capture.ts`, used in place from a checkout.            |
 | `viewer/`     | The report viewer, a React app ([README](viewer/README.md)). Not in the npm package, which ships it built.                                                                                                            |
 | `viewer-dist` | The built viewer (generated: `pnpm run build:viewer`). The HTML report inlines it.                                                                                                                                    |
 | `__tests__/`  | End-to-end tests on a fixture Storybook; `__tests__/react` is a real React Storybook. `__tests__/native` runs the React Native flow on an iOS simulator (opt-in: `STORYDIFF_RN_APP=<expo app> pnpm run test:native`). |

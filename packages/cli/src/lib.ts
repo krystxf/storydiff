@@ -132,11 +132,12 @@ export type A11yTotals = {
   new: number;
 };
 
-/** The simulator a React Native run captured on. */
+/** The device a React Native run captured on. */
 export type CaptureDevice = {
   name: string;
-  /** "iOS 26.5" */
+  /** "iOS 26.5", "Android 16" */
   os: string;
+  /** A simulator's UDID, an Android emulator's adb serial. */
   udid: string;
   /** Screenshot pixels per point. */
   scale: number;
@@ -155,7 +156,7 @@ export type CaptureError = {
 };
 
 export type Report = {
-  /** What was captured: a web Storybook in Chromium (also when absent) or React Native stories on a simulator. */
+  /** What was captured: a web Storybook in Chromium (also when absent) or React Native stories on a device. */
   platform?: 'web' | 'react-native';
   device?: CaptureDevice;
   imageUrls?: Record<string, string>;

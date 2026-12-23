@@ -188,7 +188,9 @@ Sample tree (`ui-collapsible--default`, light):
   hook before the renderer loads, through a Metro prelude.
 - **Verified:** Fabric / bridgeless on RN 0.88.2, React 19.3, Expo Go 58, the minified production
   bundle, with React Compiler on.
-- **Not verified:** the Paper fallback, Android, Expo Image's host type (matched by `/Image/`),
+- **Verified on Android too:** an Android 16 emulator, Expo Go 58.0.7. `measureInWindow` leaves out
+  the height of the status bar there, so the capture adds it (`top` in `story.ts`).
+- **Not verified:** the Paper fallback, Expo Image's host type (matched by `/Image/`),
   and transforms inside `measureInWindow`.
 - **Declared colors.** They come from styles as written. `PlatformColor` and `DynamicColorIOS`
   cannot be resolved in JS, so their contrast rests on the pixels alone.
@@ -372,14 +374,13 @@ Recommendation:
 A runtime `native-touchable-role` check (no `accessibilityRole` on a Pressable) would be easy to
 add from the same probe data. I left it out of the "small honest set" asked for.
 
-## Android later
+## Android
 
-The probe is plain JS and should work unchanged on Android: the host names are the same on
-Fabric, and so are `measureInWindow` and the channel. I have not run it on Android. What would
-change:
+The probe runs unchanged on Android. On the demo's 16 stories (light) every text's contrast was
+measured, and an unlabelled 20 × 20 Pressable added to one story was reported as 2 new issues. What
+differs from iOS:
 
-- The scale comes from the screenshot width ÷ window width (or `wm density` / 160).
-- The platform minimum becomes 48 dp; the check already switches on `tree.platform`.
+- The scale is `wm density` / 160, and the platform minimum is 48 dp.
 - The native-children "needs review" probably becomes a violation there: Material icons have no
   built-in label. That needs checking with TalkBack.
 
@@ -408,8 +409,8 @@ measured here). Like XCUITest, it is only worth adding later to confirm names.
 
 ## What is not verified
 
-- Android, the Paper (old architecture) fallback, other RN and React versions, and development
-  builds as opposed to Expo Go. On Android in particular: the `AndroidTextInput`,
+- The Paper (old architecture) fallback, other RN and React versions, and development
+  builds as opposed to Expo Go. On Android in particular: dark mode, the `AndroidTextInput`,
   `AndroidHorizontalScrollView` and `AndroidHorizontalScrollContentView` host names (taken from
   React Native 0.88's sources), and `accessibilityLabelledBy` naming a text input.
 - Expo Image, react-native-svg and vector-icon host types, which are treated as native children.

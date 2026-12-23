@@ -230,9 +230,13 @@ function androidDriver(serial: string): Driver {
     },
     async stopApp() {
       await adb('shell', 'am', 'force-stop', 'host.exp.exponent').catch(() => {});
+      if (!appUrl) return;
+      // The storydiff CLI: the emulator can be one that goes on running.
+      for (const port of [wsPort, metroPort]) await adb('reverse', '--remove', `tcp:${port}`).catch(() => {});
     },
     // adb shell joins its arguments into one device shell command line: quote the URL's "&"s.
     async openUrl(url) {
+      if (appUrl) await adb('reverse', `tcp:${metroPort}`, `tcp:${metroPort}`); // Expo CLI does it when it opens the app
       await adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', `'${url.replaceAll("'", '')}'`, 'host.exp.exponent');
     },
     async screenshot() {
@@ -447,6 +451,13 @@ type StoryOnScreen = {
   file: string;
 };
 
+/** The height of Android's status bar in screenshot pixels: "@17105767 -> 136.0px". 0 when the device does not say. */
+async function statusBarHeight(serial: string): Promise<number> {
+  const lookup = ['cmd', 'overlay', 'lookup', 'android', 'android:dimen/status_bar_height'];
+  const said = await run(adbExecutable(), ['-s', serial, 'shell', ...lookup], { encoding: 'utf8' }).catch(() => null);
+  return Number(/([\d.]+)px/.exec(said?.stdout ?? '')?.[1] ?? 0);
+}
+
 // The app answers over the Storybook channel when it has storydiff's decorator
 // (packages/cli/src/native-a11y/probe.ts); without it no story gets results, and a11y.json says why.
 const a11y = nativeA11yRun({
@@ -454,6 +465,7 @@ const a11y = nativeA11yRun({
   platform,
   enabled: process.env.STORYDIFF_A11Y !== 'false',
   scale: Number(process.env.STORYDIFF_SCREEN_SCALE) || undefined,
+  top: platform === 'android' ? await statusBarHeight(deviceId) : 0,
 });
 
 /**
