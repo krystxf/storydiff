@@ -8,8 +8,8 @@ import type { ComponentProps } from 'react';
 
 const avatarVariants = cva('relative flex shrink-0 rounded-full select-none', {
   variants: {
-    /** small: a row of a list; default: an entry of a discussion. */
-    size: { small: 'size-6', default: 'size-8' },
+    /** small: a row of a list; default: an entry of a discussion. The text is the letter's. */
+    size: { small: 'size-6 text-xs', default: 'size-8 text-sm' },
   },
   defaultVariants: { size: 'default' },
 });
@@ -40,10 +40,7 @@ export const Avatar = ({ login, src, alt, size = 'default', className, ...props 
       data-slot="avatar-fallback"
       // It stands for the picture: named as that would be, or hidden like a decorative one.
       {...(alt ? { role: 'img', 'aria-label': alt } : { 'aria-hidden': true })}
-      className={cn(
-        'flex size-full items-center justify-center rounded-full bg-surface-highest font-medium text-on-surface-variant',
-        size === 'small' ? 'text-xs' : 'text-sm',
-      )}
+      className="flex size-full items-center justify-center rounded-full bg-surface-highest font-medium text-on-surface-variant"
     >
       {login.charAt(0).toUpperCase()}
     </AvatarPrimitive.Fallback>
