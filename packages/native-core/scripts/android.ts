@@ -97,7 +97,7 @@ export const keepScreen = <E, R>(shell: DeviceShell<E, R>, serial: string): Effe
     settings: Effect.forEach(keys, (key) => Effect.map(shell(`settings get global ${key}`), (value) => ({ key, value }))),
     night: Effect.map(shell('cmd uimode night'), (said) => /Night mode: (\w+)/.exec(said)?.[1]),
   });
-  // Each on its own: one that hangs or fails must not keep the others from being put back. Twice, as a second Ctrl+C stops adb too.
+  // Each on its own: one that hangs or fails must not keep the others from being put back. Twice, as a second Ctrl+C stops adb while it starts, also in a process group of its own.
   return Effect.asVoid(
     Effect.acquireRelease(read, ({ settings, night }) =>
       Effect.gen(function* () {

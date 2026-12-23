@@ -175,7 +175,7 @@ test('android: a command that is stopped is run again, and one that fails keeps 
       ran.push(command);
       if (command.endsWith('command exit')) return Effect.fail('offline');
       const isFirst = ran.filter((other) => other === command).length === 1;
-      if (command === 'cmd uimode night no' && isFirst) return Effect.fail('SIGINT'); // a second Ctrl+C reaches adb too
+      if (command === 'cmd uimode night no' && isFirst) return Effect.fail('SIGINT'); // a second Ctrl+C can reach adb while it starts
       return Effect.succeed(command === 'cmd uimode night' ? 'Night mode: no' : '1');
     });
   await Effect.runPromise(

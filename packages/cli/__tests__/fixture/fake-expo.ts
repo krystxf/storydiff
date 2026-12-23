@@ -127,7 +127,8 @@ function shell(command: string): void {
     return scenario.hasNoStatusBar ? hang() : undefined;
   }
   if (command.startsWith('dumpsys activity service')) return fs.existsSync(file('demo-mode')) ? say('isInDemoMode=true') : undefined;
-  if (command.endsWith('-e command exit')) return fs.rmSync(file('demo-mode'), { force: true });
+  // It takes a moment, in which a second Ctrl+C arrives.
+  if (command.endsWith('-e command exit')) return void setTimeout(() => fs.rmSync(file('demo-mode'), { force: true }), 100);
   const settings: Record<string, string> = JSON.parse(read('settings.json') || '{}');
   const [, action, key = '', value = ''] = /^settings (get|put|delete) global (\S+) ?(\S*)$/.exec(command) ?? [];
   if (action === 'get') return say(settings[key] ?? 'null');

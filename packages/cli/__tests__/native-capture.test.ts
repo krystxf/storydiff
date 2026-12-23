@@ -792,6 +792,7 @@ function assertPutBack(dev: AndroidProject, serials: string[]): void {
   assert.deepEqual(dev.serials(), serials);
   assert.deepEqual(JSON.parse(dev.read('settings.json')), SETTINGS);
   assert.match(dev.read('adb'), /command exit/, 'the status bar runs again');
+  assert.equal(dev.read('demo-mode'), '');
   assert.deepEqual(dev.locks(), []);
 }
 
