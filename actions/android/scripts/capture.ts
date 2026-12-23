@@ -40,7 +40,7 @@ import {
 } from '../../../packages/native-core/scripts/capture-common.ts';
 import { messageOf } from '../../../packages/native-core/scripts/errors.ts';
 import { scriptArgs, splitArgs } from '../../../packages/native-core/scripts/lib.ts';
-import { Failure, output, outputBytes, runMain } from '../../../packages/native-core/scripts/runtime.ts';
+import { attempt, Failure, output, outputBytes, runMain } from '../../../packages/native-core/scripts/runtime.ts';
 
 /** At most this many distinct error lines are echoed to the console (all are in the log). */
 const MAX_ERROR_LINES = 25;
@@ -99,10 +99,7 @@ const capture = Effect.gen(function* () {
   const platform = 'android';
 
   if (!outArg) return yield* new Failure({ message: USAGE });
-  const themes = yield* Effect.try({
-    try: () => parseThemes(str('themes')),
-    catch: (cause) => new Failure({ message: messageOf(cause), cause }),
-  });
+  const themes = yield* attempt(() => parseThemes(str('themes')));
   if (!/^[A-Za-z][\w-]*(:[A-Za-z][\w-]*)*$/.test(module))
     return yield* new Failure({ message: `module "${module}" isn't a Gradle project path like app or feature:catalog.` });
   if (!/^[a-z][A-Za-z0-9]*$/.test(variant))
@@ -318,4 +315,4 @@ const capture = Effect.gen(function* () {
   if (problems.length) return yield* failWithLog([...problems, 'Capture failed.'], instrumentLog);
 });
 
-runMain(Effect.mapError(capture, (cause) => new Failure({ message: cause.message, cause })));
+runMain(capture);

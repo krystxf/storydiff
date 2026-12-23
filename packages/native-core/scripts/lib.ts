@@ -6,7 +6,7 @@ import { PNG } from 'pngjs';
 
 import { messageOf } from './errors.ts';
 import type { Platform } from './platforms.ts';
-import { Failure } from './runtime.ts';
+import { attempt, Failure } from './runtime.ts';
 
 export * from './platforms.ts';
 export * from './story-key.ts';
@@ -169,10 +169,7 @@ export const parseJson = <T>(text: string, what: string) =>
 
 export const readPng = Effect.fnUntraced(function* (file: string) {
   const bytes = yield* (yield* FileSystem).readFile(file);
-  return yield* Effect.try({
-    try: () => PNG.sync.read(Buffer.from(bytes)),
-    catch: (cause) => new Failure({ message: messageOf(cause), cause }),
-  });
+  return yield* attempt(() => PNG.sync.read(Buffer.from(bytes)));
 });
 
 /** Copy `src` into a fresh w×h canvas (top-left aligned), filling the rest with `fill` rgba. */

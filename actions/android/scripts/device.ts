@@ -48,4 +48,4 @@ const prepareDevice = Effect.gen(function* () {
   process.stdout.write(`${serial}\n`);
 });
 
-runMain(Effect.mapError(prepareDevice, (cause) => new Failure({ message: cause.message, cause })));
+runMain(prepareDevice);

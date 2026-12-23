@@ -65,4 +65,4 @@ const prepareDevice = Effect.gen(function* () {
   process.stdout.write(`${device.udid}\n`);
 });
 
-runMain(Effect.mapError(prepareDevice, (cause) => new Failure({ message: cause.message, cause })));
+runMain(prepareDevice);

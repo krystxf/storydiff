@@ -19,7 +19,6 @@ import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
 
 import { elementTargets } from './a11y.ts';
-import { messageOf } from './errors.ts';
 import {
   parseJson,
   readPng,
@@ -35,7 +34,7 @@ import {
   type Report,
   type DiffStatus,
 } from './lib.ts';
-import { Failure, runMain } from './runtime.ts';
+import { attempt, Failure, runMain } from './runtime.ts';
 
 const USAGE = 'Usage: diff.ts --captures <dir> --out <dir>';
 
@@ -114,7 +113,7 @@ const compareCaptures = Effect.gen(function* () {
 
   const fs = yield* FileSystem;
   yield* fs.makeDirectory(outDir, { recursive: true });
-  const flavor = yield* Effect.try({ try: currentFlavor, catch: (cause) => new Failure({ message: messageOf(cause), cause }) });
+  const flavor = yield* attempt(currentFlavor);
   const platforms = yield* Effect.filter(flavor.platforms, (p) => fs.exists(path.join(capturesDir, p)));
   if (!platforms.length) return yield* new Failure({ message: `No platform captures in ${capturesDir}` });
 
@@ -241,4 +240,4 @@ const compareCaptures = Effect.gen(function* () {
   if (errors.length) console.log(`not captured: ${errors.length} (listed under "errors" in report.json)`);
 });
 
-runMain(Effect.mapError(compareCaptures, (cause) => new Failure({ message: cause.message, cause })));
+runMain(compareCaptures);

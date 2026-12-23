@@ -88,4 +88,4 @@ const prepareDevice = Effect.gen(function* () {
   process.stdout.write(`${id}\n`);
 });
 
-runMain(Effect.mapError(prepareDevice, (cause) => new Failure({ message: cause.message, cause })));
+runMain(prepareDevice);

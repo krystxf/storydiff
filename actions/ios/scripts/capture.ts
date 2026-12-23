@@ -41,7 +41,7 @@ import {
 } from '../../../packages/native-core/scripts/capture-common.ts';
 import { messageOf } from '../../../packages/native-core/scripts/errors.ts';
 import { scriptArgs, splitArgs } from '../../../packages/native-core/scripts/lib.ts';
-import { Failure, runMain } from '../../../packages/native-core/scripts/runtime.ts';
+import { attempt, Failure, runMain } from '../../../packages/native-core/scripts/runtime.ts';
 
 /** At most this many distinct error lines are echoed to the console (all are in the log). */
 const MAX_ERROR_LINES = 25;
@@ -108,10 +108,7 @@ const capture = Effect.gen(function* () {
   const platform = 'ios';
 
   if (!deviceId || !outArg || !scheme) return yield* new Failure({ message: USAGE });
-  const themes = yield* Effect.try({
-    try: () => parseThemes(str('themes')),
-    catch: (cause) => new Failure({ message: messageOf(cause), cause }),
-  });
+  const themes = yield* attempt(() => parseThemes(str('themes')));
   if (project && workspace) return yield* new Failure({ message: 'Set either the project or the workspace, not both.' });
   const extraArgs = yield* Effect.try({
     try: () => splitArgs(process.env.STORYDIFF_XCODEBUILD_ARGS ?? ''),
@@ -249,4 +246,4 @@ const capture = Effect.gen(function* () {
   }
 });
 
-runMain(Effect.mapError(capture, (cause) => new Failure({ message: cause.message, cause })));
+runMain(capture);

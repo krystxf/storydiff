@@ -74,7 +74,7 @@ import {
   type Story,
   type StorybookIndex,
 } from '../../../packages/native-core/scripts/lib.ts';
-import { Failure, runMain } from '../../../packages/native-core/scripts/runtime.ts';
+import { attempt, Failure, runMain } from '../../../packages/native-core/scripts/runtime.ts';
 import {
   appearanceUnchanged,
   sameScreenCheck,
@@ -172,8 +172,9 @@ const capturePass = Effect.fnUntraced(function* (pass: Pass) {
   );
   const logFile = path.join(outDir, 'metro.log');
   // Metro writes to it itself, so it needs the descriptor, which Effect's files do not give.
-  const logFd = yield* Effect.acquireRelease(Effect.try({ try: () => openSync(logFile, 'w'), catch: failure }), (fd) =>
-    Effect.sync(() => closeSync(fd)),
+  const logFd = yield* Effect.acquireRelease(
+    attempt(() => openSync(logFile, 'w')),
+    (fd) => Effect.sync(() => closeSync(fd)),
   );
   // A process group of its own (Effect's default), so the whole Metro tree is stopped at once.
   const metro = yield* ChildProcess.make('bash', ['-c', pass.startCommand], {
@@ -292,7 +293,7 @@ const capturePass = Effect.fnUntraced(function* (pass: Pass) {
   const captureStories = Effect.fnUntraced(function* (index: StorybookIndex) {
     const stories = listStories(index);
     // From this folder, not appDir: an app in a submodule would give paths from the submodule's root.
-    const files = yield* Effect.try({ try: () => storyFiles(listStories(index, []), '.'), catch: failure });
+    const files = yield* attempt(() => storyFiles(listStories(index, []), '.'));
     const total = stories.length * themes.length;
     console.log(`${platform}: ${stories.length} stories × ${themes.length} themes`);
     if (!stories.length) return total;
@@ -535,7 +536,7 @@ const capture = Effect.gen(function* () {
       message: `STORYDIFF_READY_TIMEOUT (the ready-timeout input) must be a number of seconds, like 600, not "${readyTimeout}".`,
     });
   }
-  const themes = yield* Effect.try({ try: () => parseThemes(args.themes), catch: failure });
+  const themes = yield* attempt(() => parseThemes(args.themes));
   const startCommand = process.env.STORYDIFF_START_COMMAND || `npx expo start --${platform} --localhost --no-dev --minify`;
 
   const fs = yield* FileSystem;
@@ -567,4 +568,4 @@ const capture = Effect.gen(function* () {
   if (ok < total) process.exitCode = 1;
 });
 
-runMain(Effect.mapError(capture, failure));
+runMain(capture);
