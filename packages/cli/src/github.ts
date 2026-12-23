@@ -125,9 +125,13 @@ export function github({ token, repo, pr, headSha }: Target) {
     for (let page = 1; ; page++) {
       const batch = await gh('GET', `${API}/repos/${repo}/issues/${pr}/comments?per_page=100&page=${page}`);
       if (!Array.isArray(batch)) throw new Error("GitHub's answer is not a list of comments");
+      if (page > MAX_PAGES && batch.length) {
+        throw new Error(
+          `#${pr} has more than ${MAX_PAGES * 100} comments: too many to read them all. Delete some, or open a new pull request.`,
+        );
+      }
       all.push(...batch.map(checkComment));
       if (batch.length < 100) return all;
-      if (page === MAX_PAGES) throw new Error(`#${pr} has more than ${MAX_PAGES * 100} comments: too many to read them all.`);
     }
   }
 
