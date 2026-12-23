@@ -26,7 +26,7 @@ import path from 'node:path';
 import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
 
-import { adbExecutable, androidSdk, variantApks } from '../../../packages/native-core/scripts/android.ts';
+import { adbExecutable } from '../../../packages/native-core/scripts/android.ts';
 import {
   checkManifest,
   clearOutputs,
@@ -41,9 +41,8 @@ import {
 import { messageOf } from '../../../packages/native-core/scripts/errors.ts';
 import { scriptArgs, splitArgs } from '../../../packages/native-core/scripts/lib.ts';
 import { attempt, Failure, output, outputBytes, runMain } from '../../../packages/native-core/scripts/runtime.ts';
+import { buildApks, findApks } from './apks.ts';
 
-/** At most this many distinct error lines are echoed to the console (all are in the log). */
-const MAX_ERROR_LINES = 25;
 /** Where StoryCapture writes, relative to the app's data folder. */
 const DEVICE_DIR = 'files/storydiff';
 
@@ -52,22 +51,6 @@ const USAGE = 'Usage: capture.ts --out <dir> [--app-dir .] [--module app] [--var
 const IMPORT_RE = /^[ \t]*import[ \t]+dev\.storydiff\b/m;
 /** Build output, caches and dependencies, never the app's own sources. */
 const SKIP_DIRS = new Set(['build', 'node_modules', 'Pods']);
-
-/** The package name of an APK, from aapt2 in the newest build-tools. */
-const packageName = Effect.fnUntraced(function* (apk: string) {
-  const fs = yield* FileSystem;
-  const sdk = androidSdk();
-  const buildTools = sdk ? path.join(sdk, 'build-tools') : '';
-  const all = buildTools ? yield* Effect.orElseSucceed(fs.readDirectory(buildTools), () => []) : [];
-  // exists() fails for a path through a file, such as macOS's .DS_Store.
-  const hasAapt2 = (v: string) => Effect.orElseSucceed(fs.exists(path.join(buildTools, v, 'aapt2')), () => false);
-  const newest = (yield* Effect.filter(all, hasAapt2)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).at(-1);
-  if (!newest)
-    return yield* new Failure({
-      message: `No aapt2 in ${buildTools || '$ANDROID_HOME/build-tools'}: set ANDROID_HOME to an Android SDK with build-tools.`,
-    });
-  return (yield* output(path.join(buildTools, newest, 'aapt2'), ['dump', 'packagename', apk], { stderr: 'inherit' })).trim();
-});
 
 /** Fail with what went wrong and the end of the log that says why. */
 const failWithLog = Effect.fnUntraced(function* (problems: string[], logFile: string) {
@@ -144,73 +127,22 @@ const capture = Effect.gen(function* () {
 
   // ---- Build the app and test APKs ----
 
-  const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
-  const tasks = [`:${module}:assemble${cap(variant)}`, `:${module}:assemble${cap(variant)}AndroidTest`];
-  const gradleArgs = [...tasks, '--console=plain', ...extraArgs];
   console.log(`Stories found (e.g. ${path.relative(appDir, storyFile)}). Running, in ${path.relative(process.cwd(), appDir) || '.'}:`);
-  console.log(`  ./gradlew ${gradleArgs.map(quote).join(' ')}`);
-  console.log(`  full output: ${gradleLog}`);
-
-  const gradleErrors = new Set<string>();
-  let isInWhatWentWrong = false;
-  const onGradleLine = (line: string): void => {
-    if (isInWhatWentWrong) {
-      if (line.startsWith('* ') || !line) {
-        isInWhatWentWrong = false;
-      } else {
-        return say(`  ${line}`);
-      }
-    }
-    if (line === '* What went wrong:') {
-      isInWhatWentWrong = true;
-      return say(line);
-    }
-    if (/^e: |^error: |FAILED$/.test(line)) {
-      if (!gradleErrors.has(line) && gradleErrors.size < MAX_ERROR_LINES) say(`✗ ${line}`);
-      gradleErrors.add(line);
-      return;
-    }
-    if (/^BUILD (SUCCESSFUL|FAILED)/.test(line)) return say(line);
-    if (/^> Task :.*:compile.*Kotlin/.test(line) && !line.includes('NO-SOURCE')) say(line.replace(/ (UP-TO-DATE|FROM-CACHE)$/, ' ($1)'));
-  };
-  const gradleCode = yield* runLogged(
-    gradlew,
-    gradleArgs,
-    { cwd: appDir },
-    { logFile: gradleLog, summary, onLine: onGradleLine, what: () => 'building' },
-  );
+  const gradleCode = yield* buildApks({ gradlew, appDir, module, variant, extraArgs, logFile: gradleLog, summary });
   if (gradleCode !== 0) return yield* failWithLog([`Gradle failed (exit code ${gradleCode}).`], gradleLog);
 
   // ---- Find the APKs ----
 
-  const apkRoot = path.join(appDir, ...module.split(':'), 'build', 'outputs', 'apk');
-  const appApks = yield* variantApks(apkRoot, variant);
-  const testApks = yield* variantApks(apkRoot, `${variant}AndroidTest`);
-  const [testApk] = testApks;
-  if (!testApk || testApks.length > 1) {
-    return yield* new Failure({
-      message: `Expected one test APK of ${variant} in ${apkRoot}, found ${testApks.length ? testApks.map((f) => path.basename(f)).join(', ') : 'none'}. Check the module and variant inputs.`,
-    });
-  }
-  // A library module's test APK instruments itself: there's no app APK.
-  if (appApks.length > 1)
-    return yield* new Failure({
-      message: `Found several APKs of ${variant} in ${apkRoot} (${appApks.map((f) => path.basename(f)).join(', ')}); ABI or density splits aren't supported.`,
-    });
-
-  const testPackage = yield* packageName(testApk);
-  const appPackage = appApks[0] ? yield* packageName(appApks[0]) : null;
+  const { apks, appPackage, testPackage } = yield* findApks(appDir, module, variant);
 
   // ---- Install and run the test ----
 
-  say(
-    `Installing ${[...appApks, ...testApks].map((f) => path.basename(f)).join(' and ')} on ${process.env.ANDROID_SERIAL || 'the device'}…`,
-  );
+  say(`Installing ${apks.map((f) => path.basename(f)).join(' and ')} on ${process.env.ANDROID_SERIAL || 'the device'}…`);
   for (const pkg of [testPackage, appPackage]) {
     // A clean slate: no data or files from the other commit's run. Fails when it is not installed.
     if (pkg) yield* Effect.ignore(adb('uninstall', pkg));
   }
-  for (const apk of [...appApks, ...testApks]) {
+  for (const apk of apks) {
     yield* Effect.mapError(
       output(adbPath, ['install', '-r', '-t', '-d', apk]),
       (cause) => new Failure({ message: `adb install ${path.basename(apk)} failed: ${(cause.stderr || cause.message).trim()}`, cause }),
