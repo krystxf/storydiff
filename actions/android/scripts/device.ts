@@ -21,7 +21,8 @@ const adb = (...a: string[]): string => execFileSync(adbPath, a, { encoding: 'ut
 let serial = process.env.ANDROID_SERIAL?.trim() || '';
 if (!serial) {
   const devices = readyDevices(adb('devices'));
-  if (devices.length !== 1) {
+  const [only] = devices;
+  if (!only || devices.length > 1) {
     log(
       devices.length
         ? `Several Android devices are connected (${devices.join(', ')}): set ANDROID_SERIAL to the one to capture on.`
@@ -29,7 +30,7 @@ if (!serial) {
     );
     process.exit(1);
   }
-  serial = devices[0];
+  serial = only;
 }
 const shell = (...a: string[]): string => adb('-s', serial, 'shell', ...a);
 

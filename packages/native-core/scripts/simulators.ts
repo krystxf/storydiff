@@ -36,10 +36,10 @@ export const runtimeName = (runtime: string): string =>
  * newest runtime first (in simctl's order within a runtime).
  */
 export function iosSimulators(devices: Record<string, SimDevice[]>): Simulator[] {
-  return Object.keys(devices)
-    .filter((runtime) => /SimRuntime\.iOS-/.test(runtime))
-    .sort((a, b) => compareVersions(version(b), version(a)))
-    .flatMap((runtime) => devices[runtime].map((d) => ({ ...d, runtime })))
+  return Object.entries(devices)
+    .filter(([runtime]) => /SimRuntime\.iOS-/.test(runtime))
+    .sort(([a], [b]) => compareVersions(version(b), version(a)))
+    .flatMap(([runtime, found]) => found.map((d) => ({ ...d, runtime })))
     .filter((d) => d.isAvailable !== false);
 }
 

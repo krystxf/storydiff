@@ -121,7 +121,7 @@ if (!/^\d+$/.test(readyTimeout) || !readyTimeoutMs) {
   console.error(`STORYDIFF_READY_TIMEOUT (the ready-timeout input) must be a number of seconds, like 600, not "${readyTimeout}".`);
   process.exit(1);
 }
-let themes: string[];
+let themes: ReturnType<typeof parseThemes>;
 try {
   themes = parseThemes(args.themes); // device appearances
 } catch (e) {
@@ -509,9 +509,10 @@ try {
   total = stories.length * themes.length;
   console.log(`${platform}: ${stories.length} stories × ${themes.length} themes`);
 
-  if (stories.length) {
+  const [firstStory] = stories;
+  if (firstStory) {
     const appReady = (timeoutMs?: number) =>
-      waitFor('the app to connect and render a story', async () => (await selectStory(stories[0].id, 1)) || null, timeoutMs);
+      waitFor('the app to connect and render a story', async () => (await selectStory(firstStory.id, 1)) || null, timeoutMs);
 
     // The first launch may install Expo Go, then bundle: allow the full ready timeout. Expo Go
     // sometimes fails to download the bundle Metro is still building ("Failed to download asset
@@ -520,7 +521,7 @@ try {
     let reopenAt = 0;
     let relaunches = 0;
     await waitFor('the app to connect and render a story', async () => {
-      if (await selectStory(stories[0].id, 1)) return true;
+      if (await selectStory(firstStory.id, 1)) return true;
       if (appUrl && !isAppOpened && (await portInUse(metroPort))) {
         await device.openUrl(appUrl).then(
           () => {
@@ -599,6 +600,7 @@ try {
       framesByTheme.set(theme, themeFrames);
       for (let i = 0; i < stories.length; i++) {
         const story = stories[i];
+        if (!story) break;
         const entry = { id: story.id, title: story.title, name: story.name, platform: platform, theme, storyFile: files.get(story.id) };
         const file = `${safeId(story.id)}__${theme}.png`;
         let frame: string | null = null;
@@ -646,7 +648,7 @@ try {
         }
         const isAlike = check.count > 1; // one story: the last of the pass, which every pass checks
         let moved: Buffer | null = null;
-        for (const probe of check.probes.map((p) => stories[p])) {
+        for (const probe of check.probes.flatMap((p) => stories[p] ?? [])) {
           if (isAlike) {
             console.warn(`  ! ${check.count} stories in a row look the same (${storyList(run)}); does the screen change for ${probe.id}?`);
           }

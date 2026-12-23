@@ -11,15 +11,16 @@ import { PLATFORM_LABEL, type Platform } from './platforms.ts';
 export const THEMES: ReadonlySet<string> = new Set(['light', 'dark']);
 
 /** "light, dark" -> ['light', 'dark'] (default both); throws for anything but light and dark. */
-export function parseThemes(arg: string | undefined): string[] {
+export function parseThemes(arg: string | undefined): [string, ...string[]] {
   const themes = (arg || 'light,dark')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
-  if (!themes.length || themes.some((t) => !THEMES.has(t))) {
+  const [first, ...rest] = themes;
+  if (!first || themes.some((t) => !THEMES.has(t))) {
     throw new Error(`Unsupported themes "${themes.join(',')}": use light, dark or both.`);
   }
-  return themes;
+  return [first, ...rest];
 }
 
 /** A trimmed string option from scriptArgs(), or '' when missing. */
