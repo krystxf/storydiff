@@ -313,6 +313,15 @@ describe('the size of the cache', () => {
     assert.deepEqual(fs.readdirSync(cache), ['a']);
   });
 
+  it('does not count the files that a link leads to', () => {
+    const cache = cacheWith('with a link', ['a']);
+    fs.mkdirSync(inTmp('assets'));
+    fs.writeFileSync(inTmp('assets', 'video.mp4'), 'x'.repeat(5000));
+    fs.symlinkSync(inTmp('assets'), path.join(cache, 'a', 'storybook', 'assets'));
+    assert.equal(clearCache(cache).freed, 100);
+    assert.deepEqual(fs.readdirSync(inTmp('assets')), ['video.mp4']);
+  });
+
   it('is what clearing it frees', () => {
     const cache = cacheWith('cleared', ['a', 'b']);
     assert.equal(clearCache(cache).freed, 200);

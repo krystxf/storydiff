@@ -51,6 +51,17 @@ export function checkCache(cache: string): void {
 export const isEntry = (dir: string): boolean =>
   Boolean(fs.lstatSync(dir, { throwIfNoEntry: false })?.isDirectory() && fs.lstatSync(path.join(dir, MARKER), { throwIfNoEntry: false }));
 
+/** The bytes of the files in `dir`. (With `recursive`, readdir also goes into the folders that links lead to.) */
+function sizeOf(dir: string): number {
+  let bytes = 0;
+  for (const found of fs.readdirSync(dir, { withFileTypes: true })) {
+    const at = path.join(dir, found.name);
+    if (found.isDirectory()) bytes += sizeOf(at);
+    else if (found.isFile()) bytes += fs.lstatSync(at).size;
+  }
+  return bytes;
+}
+
 type Entry = { dir: string; bytes: number; used: number };
 
 /** The folders in the cache with the size of their files and when they were last used, and the names of the links and folders that are not storydiff's. */
@@ -65,9 +76,7 @@ function entriesOf(cache: string): { entries: Entry[]; left: string[] } {
       continue;
     }
     try {
-      const stats = fs.readdirSync(dir, { recursive: true, encoding: 'utf8' }).map((file) => fs.lstatSync(path.join(dir, file)));
-      const bytes = stats.reduce((sum, stat) => sum + (stat.isFile() ? stat.size : 0), 0);
-      entries.push({ dir, bytes, used: fs.statSync(dir).mtimeMs });
+      entries.push({ dir, bytes: sizeOf(dir), used: fs.statSync(dir).mtimeMs });
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; // another run removed it
     }
