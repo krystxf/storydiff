@@ -125,12 +125,12 @@ describe('the GitHub Actions', () => {
   });
 
   /**
-   * Runs the "Re-evaluate approvals" step of an action with stand-ins for gh, unzip and node, and
-   * returns the scripts it called with node.
+   * Runs the "Re-evaluate approvals" step of an action with stand-ins for gh, unzip and node, then what the
+   * web action does after it, and returns the scripts they called with node.
    */
   const reEvaluate = (
     file: string,
-    env: { AUTHOR_ASSOCIATION: string; PERMISSION: string; ARTIFACT?: string; HAS_STATUS?: string },
+    env: { AUTHOR_ASSOCIATION: string; PERMISSION: string; ARTIFACT?: string; HAS_STATUS?: string; HTML?: string; IS_NEW?: string },
   ): string[] => {
     const dir = fs.mkdtempSync(path.join(tmp, 're-evaluate-'));
     const bin = path.join(dir, 'bin');
@@ -141,33 +141,53 @@ describe('the GitHub Actions', () => {
       `case "$2" in
         */permission) echo "$PERMISSION" ;;
         */pulls/7) printf 'abc\\t1\\t1\\n' ;;
+        */runs/6/artifacts\\?*) echo "$HTML" ;;
         */artifacts\\?*) echo "$ARTIFACT" ;;
         */commits/abc/status*) echo "$HAS_STATUS" ;;
         */runs/6) echo true ;;
+        */77/zip) echo html ;;
         */zip) echo zip ;;
         *) echo "unexpected: $2" >&2; exit 1 ;;
       esac`,
     );
     stub('unzip', "echo '{}'");
-    stub('node', 'script="$1"; shift; echo "node ${script##*/} $*${STORYDIFF_KEEP_STATUS:+(status kept)}"');
-    const step = stepScript(file, 'Re-evaluate approvals');
-    // As GitHub starts bash, but for -c.
-    const res = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', step.replaceAll(/\$\{\{.+?\}\}/g, '/action')], {
-      cwd: dir,
-      encoding: 'utf8',
-      env: {
-        PATH: `${bin}:${process.env.PATH}`,
-        GITHUB_REPOSITORY: 'o/r',
-        GITHUB_WORKFLOW_REF: 'o/r/.github/workflows/storydiff.yml@refs/heads/main',
-        GITHUB_TOKEN: 'token',
-        PR_NUMBER: '7',
-        SENDER: 'someone',
-        ARTIFACT: '5 6',
-        ...env,
-      },
-    });
-    assert.equal(res.status, 0, `${file}: ${res.stderr}`);
-    return res.stdout.split('\n').filter((line) => line.startsWith('node '));
+    stub(
+      'node',
+      `script="$1"; shift; echo "node \${script##*/} $*\${STORYDIFF_KEEP_STATUS:+(status kept)}\${HTML_REPORT_URL:+(new report)}"
+      if [ "$1" = --start ]; then echo changed > report.json; if [ -n "$IS_NEW" ]; then echo '{}' > review-data.json; fi; fi`,
+    );
+    const outputs = path.join(dir, 'outputs');
+    fs.writeFileSync(outputs, '');
+    const runStep = (name: string, more: Record<string, string> = {}): string[] => {
+      const step = stepScript(file, name).replaceAll(/\$\{\{.+?\}\}/g, '/action');
+      // As GitHub starts bash, but for -c.
+      const res = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', step], {
+        cwd: dir,
+        encoding: 'utf8',
+        env: {
+          PATH: `${bin}:${process.env.PATH}`,
+          GITHUB_REPOSITORY: 'o/r',
+          GITHUB_WORKFLOW_REF: 'o/r/.github/workflows/storydiff.yml@refs/heads/main',
+          GITHUB_TOKEN: 'token',
+          GITHUB_OUTPUT: outputs,
+          PR_NUMBER: '7',
+          SENDER: 'someone',
+          ARTIFACT: '5 6',
+          ...env,
+          ...more,
+        },
+      });
+      assert.equal(res.status, 0, `${file}: ${res.stderr}`);
+      return res.stdout.split('\n').filter((line) => line.startsWith('node '));
+    };
+    const calls = runStep('Re-evaluate approvals');
+    const output = (name: string): string => new RegExp(`^${name}=(.*)$`, 'm').exec(fs.readFileSync(outputs, 'utf8'))?.[1] ?? '';
+    if (!output('head-sha')) return calls;
+    const HTML_REPORT_URL = output('rebuilt') && 'https://github.com/o/r/actions/runs/8/artifacts/9';
+    calls.push(...runStep('Update comment & status', { STORYDIFF_KEEP_STATUS: output('keep-status'), HTML_REPORT_URL }));
+    const saved = fs.readFileSync(path.join(dir, '.storydiff/out/report.json'), 'utf8').trim();
+    assert.equal(saved, HTML_REPORT_URL ? 'changed' : '{}', 'the build it names is the one that is there');
+    return calls;
   };
 
   it('re-evaluate for everyone whose comment can cancel a waiting run, and for who may approve', () => {
@@ -180,6 +200,18 @@ describe('the GitHub Actions', () => {
       const shown = file === 'action.yml' ? ['node evaluate.ts (status kept)'] : [];
       assert.deepEqual(reEvaluate(file, { AUTHOR_ASSOCIATION: 'NONE', PERMISSION: 'read' }), shown, file);
     }
+  });
+
+  it('put a new review into the HTML report of the web action, and only a new one', () => {
+    const comment = { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write' };
+    const start = 'node evaluate.ts --start';
+    assert.deepEqual(reEvaluate('action.yml', { ...comment, HTML: '77', IS_NEW: '1' }), [
+      start,
+      'node review-slot.ts --report storydiff-report.html --data review-data.json',
+      'node evaluate.ts (new report)',
+    ]);
+    assert.deepEqual(reEvaluate('action.yml', { ...comment, HTML: '77' }), [start, 'node evaluate.ts ']);
+    assert.deepEqual(reEvaluate('action.yml', { ...comment, HTML: '' }), ['node evaluate.ts '], 'the HTML report has expired');
   });
 
   it('give a commit whose waiting run a comment replaced an error status, and keep any other status', () => {

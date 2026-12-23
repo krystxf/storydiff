@@ -227,7 +227,9 @@ runs:
       run: node "${{ github.action_path }}/packages/cli/src/status.ts" error "Storydiff did not finish. Open the run for details."
 
     # ---- issue_comment: read the reviews again (no re-screenshot) ----
+    # Its outputs are for the two steps after it, which run only when there is a report.
     - name: Re-evaluate approvals
+      id: review
       if: github.event_name == 'issue_comment'
       shell: bash
       env:
@@ -253,7 +255,7 @@ runs:
               admin | write) ;;
               *)
                 echo "$SENDER has $permission access to $GITHUB_REPOSITORY; only people with write access can approve. The status stays."
-                export STORYDIFF_KEEP_STATUS=1
+                echo "keep-status=1" >> "$GITHUB_OUTPUT"
                 ;;
             esac
             ;;
@@ -270,6 +272,7 @@ runs:
         candidates=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=storydiff-report-${PR_NUMBER}-${HEAD_SHA}&per_page=100" \
           --jq '[.artifacts[] | select(.expired == false and .workflow_run.head_sha == $ENV.HEAD_SHA)] | sort_by(.created_at) | reverse | .[] | "\(.id) \(.workflow_run.id)"')
         ARTIFACT_ID=""
+        RUN_ID=""
         while read -r artifact run; do
           [ -n "$artifact" ] || continue
           verified=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.event == "pull_request" and .head_sha == $ENV.HEAD_SHA
@@ -277,6 +280,7 @@ runs:
             and (.head_repository.id | tostring) == $ENV.HEAD_REPO_ID') || verified=false
           if [ "$verified" = true ]; then
             ARTIFACT_ID="$artifact"
+            RUN_ID="$run"
             break
           fi
           echo "Ignoring artifact $artifact: run $run is not a pull_request run of $WORKFLOW_PATH for $HEAD_SHA from the pull request's head repository."
@@ -293,11 +297,50 @@ runs:
         fi
         if [ "$HEAD_REPO_ID" != "$BASE_REPO_ID" ]; then
           echo "::warning::PR ${PR_NUMBER} comes from a fork: its report was made by a run of the fork's own code and workflow, so it cannot be trusted as a check."
-          export STORYDIFF_FORK=1
+          echo "fork=1" >> "$GITHUB_OUTPUT"
         fi
         rm -rf .storydiff/out
         mkdir -p .storydiff/out
         gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > .storydiff/report.zip
         # report.json only, as data: no other path or link from the zip reaches the disk.
         unzip -p .storydiff/report.zip report.json > .storydiff/out/report.json
-        HEAD_SHA="$HEAD_SHA" node "${{ github.action_path }}/packages/cli/src/evaluate.ts"
+        cp .storydiff/out/report.json .storydiff/report.json
+        echo "head-sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
+        # Put the reviews into the HTML report, when they say something new. Always into the one that the
+        # pull request's run made. Whatever fails here, the comment and the status still follow.
+        cd .storydiff/out
+        html=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?name=storydiff-report.html&per_page=100" \
+          --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | last | .id // empty') || html=""
+        if [ -z "$html" ]; then
+          echo "::notice::The HTML report of this commit is gone, so the reviews are only in the comment."
+        elif REPORT=report.json node "${{ github.action_path }}/packages/cli/src/evaluate.ts" --start && [ -f review-data.json ] \
+          && gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$html/zip" > storydiff-report.html \
+          && node "${{ github.action_path }}/packages/cli/src/review-slot.ts" --report storydiff-report.html --data review-data.json; then
+          echo "rebuilt=true" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Upload HTML report with the reviews
+      id: reviewed-html
+      if: github.event_name == 'issue_comment' && steps.review.outputs.rebuilt == 'true'
+      continue-on-error: true
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        path: .storydiff/out/storydiff-report.html
+        archive: false
+
+    - name: Update comment & status
+      if: github.event_name == 'issue_comment' && steps.review.outputs.head-sha != ''
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        STORYDIFF_DEFAULT_TOKEN: ${{ inputs.github-token == github.token }}
+        STORYDIFF_FORK: ${{ steps.review.outputs.fork }}
+        STORYDIFF_KEEP_STATUS: ${{ steps.review.outputs.keep-status }}
+        PR_NUMBER: ${{ github.event.issue.number }}
+        HEAD_SHA: ${{ steps.review.outputs.head-sha }}
+        HTML_REPORT_URL: ${{ steps.reviewed-html.outputs.artifact-url }}
+        NODE_OPTIONS: --disable-warning=ExperimentalWarning
+      run: |
+        # Without a new HTML report, report.json goes back to what the pull request's run saved.
+        if [ -z "$HTML_REPORT_URL" ]; then cp .storydiff/report.json .storydiff/out/report.json; fi
+        node "${{ github.action_path }}/packages/cli/src/evaluate.ts"
