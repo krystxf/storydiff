@@ -13,6 +13,7 @@ import {
   makeRunFolder as makeScopedFolder,
   makeWorkFolder,
   removeFolder,
+  removeOldReviews,
   replaceFolder,
   resetFolder,
 } from '../src/work-folder.ts';
@@ -56,6 +57,7 @@ describe('a folder of --out', () => {
       ['button--primary__light.png', 'button--primary__light.snapshot.json', 'manifest.json', 'cache.json'],
       ['button--primary__dark.before.png', 'button--primary__dark.after.snapshot.json', 'report.json', 'storydiff-report.html'],
       ['button--primary__dark.after.webp', 'report.json', 'storydiff-report.html'], // the scripts run by hand
+      ['button--primary__high contrast.png', 'manifest.json'], // 0.7.0 took any theme name
     ]) {
       const dir = folder(`old-${files[0]}`, files);
       const story = { id: 'button--primary', theme: 'light' };
@@ -201,15 +203,26 @@ describe('the folder of one run', () => {
     makeRunFolder(work);
     assert.deepEqual([killed, running, notOurs].map(fs.existsSync), [false, true, true]);
   });
+});
 
-  it('is made also when that one cannot be removed: another run that starts now is at it', (t) => {
-    const work = path.join(tmp, 'killed and raced');
+describe('what ended runs left', () => {
+  it('is removed, and does not stop the run when it cannot be', () => {
+    const work = path.join(tmp, 'ended');
+    const reviews = [1, 2, 3, 4, 5].map((day) => path.join(work, 'reviews', `2026-01-0${day}T00-00-00-999999999`));
     const killed = path.join(work, 'run-999999999-00000000');
-    Effect.runSync(resetFolder(killed));
-    const { readdirSync } = fs;
-    // As the other run has it halfway: without the marker, and with files.
-    t.mock.method(fs, 'readdirSync', (dir: string) => (dir === killed ? ['report.html'] : readdirSync(dir)));
-    assert.ok(fs.existsSync(makeRunFolder(work)));
+    for (const dir of [...reviews, killed]) Effect.runSync(resetFolder(dir));
+    const stuck = [reviews[0] ?? '', killed];
+    for (const dir of stuck) fs.chmodSync(dir, 0o500);
+    try {
+      makeRunFolder(work);
+      Effect.runSync(removeOldReviews(work));
+      assert.deepEqual(
+        [...reviews, killed].map((dir) => fs.existsSync(dir)),
+        [true, false, true, true, true, true],
+      );
+    } finally {
+      for (const dir of stuck) fs.chmodSync(dir, 0o700);
+    }
   });
 });
 
