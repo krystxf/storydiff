@@ -143,7 +143,8 @@ command menu (<kbd>⌘K</kbd> / <kbd>Ctrl K</kbd>) to filter, switch views and j
   selectable text and `:hover` styles. No JavaScript runs in it. The screenshots and the pixel
   diff are still what is checked and approved; the Diff button shows that diff over the new version.
 - **Size.** The screenshots are embedded as lossless WebP, about half the size of the PNGs with
-  the same pixels. This uses the optional `sharp` package; without it the report keeps PNG.
+  the same pixels. This uses the optional `sharp` package; without it the report keeps PNG. A local
+  run also saves them as WebP files next to the report; the ones in a pull request's comment are PNG.
 
 ## Local preview
 
@@ -374,7 +375,8 @@ already approved`); a story that looks different again in any of its themes need
 and its row says which theme changed since you approved it. Rejections are not carried over, but the
 last run's are written to `lastRejected` in that file (`key`, `title`, `name`, `theme`, `reason`,
 `at`; a rejected story has an entry per theme, with the same reason) for tools to read. `npx
-storydiff-cli --clear-approvals` forgets everything.
+storydiff-cli --clear-approvals` forgets everything. A file that cannot be read, or that another
+version wrote in a form this one does not know, stops the review and is left as it is.
 
 The server only answers requests for its own address and only changes decisions for requests that
 carry a random token of that run, so other websites open in your browser cannot approve anything.
@@ -405,7 +407,7 @@ Run `npx storydiff-cli --review --json` and wait for it (it blocks until a perso
   "base": "<ref>@<sha>", "report": "<abs path>/storydiff-report.html", "reportJson": "<abs path>/report.json",
   "totals": { "changed": 5, "added": 2, "removed": 2, "unchanged": 5 },
   "changes": [ { "key", "title", "name", "theme", "status", "diffPixels", "ratio",
-                 "images": { "before", "after", "diff" } } ],   // absolute paths; changed, added, removed only
+                 "images": { "before", "after", "diff" } } ],   // absolute paths, WebP or PNG; changed, added, removed only
   "errors": [ { "key", "title", "name", "theme", "side": "base" | "head" | "both", "error" } ],   // could not be captured
   "a11y": { "stories": n, "violations": n, "new": n,
             "issues": [ { "key", "title", "name", "theme", "rule", "impact", "help", "helpUrl", "isNew", "targets": [] } ] },
@@ -521,10 +523,11 @@ approve changes UI/Button › Default
 - **When the check itself fails:** run the workflow again for this commit.
   - The `storydiff` status becomes `error` with the reason, also when it was green before, if the
     report cannot be read (for example because another version of the action made it) or GitHub's API
-    fails while the comments are read or written.
+    fails while the comments are read or written, or while the access of an approver is read.
   - The status stays as it was, also a green one, if an approval comment's run cannot read the pull
     request or fetch and unpack the saved report, if the saved report has expired (that run passes),
-    or if GitHub does not accept the new status.
+    if the run cannot read the access of a commenter whom GitHub does not report as an owner, member
+    or collaborator (that run passes too), or if GitHub does not accept the new status.
 - **What the workflow's `concurrency` group cannot prevent:** GitHub keeps one waiting run per group,
   and a new one replaces it. None of these cases approves a change by itself:
   - An approval comment of an owner, member or collaborator, written just after a push while the run
@@ -616,6 +619,21 @@ reason) say so rather than showing zero issues.
 | `github-token`         | `${{ github.token }}` | Token with `pull-requests`/`statuses` write, `actions` read.                                                                       |
 
 ## Upgrading
+
+### The web action: `build-command` must write a new Storybook
+
+> **On main, coming in v3.**
+
+The action now deletes `index.json` in `static-dir` before it builds the head and before it builds
+the base, and fails when `build-command` does not write a new one. (Where it may not delete the
+file, because a build in Docker ran as root, the file needs a new date.) These setups need a change:
+
+- Turborepo or Nx caches the Storybook task without naming its folder in `outputs`: add the folder,
+  so that a cache hit writes the files.
+- Your built Storybook is committed and `build-command` does nothing: set it to
+  `git checkout -- <static-dir>`.
+- An earlier step builds your Storybook and `build-command` does nothing: run that build in
+  `build-command`. Until now the head was compared with itself, so no change was ever found.
 
 ### From v2: the native actions moved to `actions/`
 
@@ -747,7 +765,8 @@ To release `storydiff-cli`, merge the pull request titled `chore(main): release 
 [release-please](https://github.com/googleapis/release-please) keeps it up to date with the version
 and the changelog, from the `feat`, `fix`, `perf` and breaking commits on `main`; merging it publishes to npm
 and tags the commit `storydiff-cli-v0.x.y`. Before merging, press "Approve workflows to run" on it so
-that its checks run. Leave its branch to release-please: no "Update branch" and no edits by hand, which the
+that its checks run, and check that the newest `e2e (web, macos)` on `main` passed.
+Leave its branch to release-please: no "Update branch" and no edits by hand, which the
 next push to `main` overwrites. The GitHub Actions are not part of it: their `v2` tags and releases are made by hand.
 If publishing fails after the merge, the tag and the GitHub release exist but npm lacks the version: run
 the `Publish to npm` workflow by hand on `main`.
