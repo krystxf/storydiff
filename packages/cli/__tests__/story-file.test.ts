@@ -13,7 +13,7 @@ import { PNG } from 'pngjs';
 import { readJson, type ManifestEntry, type Report } from '../src/lib.ts';
 import { parseReport } from '../src/report-check.ts';
 import { storyFiles } from '../src/story-file.ts';
-import { BASE, HEAD, PR_ENV, buildStorybook, fixtureRepo, gitIn, ok, script, tempDir, type FixtureStory } from './helpers.ts';
+import { BASE, HEAD, PR_ENV, buildStorybook, fixtureRepo, gitIn, ok, runEffect, script, tempDir, type FixtureStory } from './helpers.ts';
 
 const tmp = tempDir('storydiff-story-file-');
 const repo = path.join(tmp, 'repo');
@@ -52,43 +52,41 @@ describe('storyFiles', () => {
   });
 
   /** The files of an index with these import paths, and the warnings. */
-  function find(t: TestContext, importPaths: unknown[], checkout = repo) {
+  async function find(t: TestContext, importPaths: unknown[], checkout = repo) {
     const warn = t.mock.method(console, 'warn', () => {});
-    const files = storyFiles(
-      importPaths.map((importPath, i) => ({ id: String(i), importPath })),
-      checkout,
-    );
+    const stories = importPaths.map((importPath, i) => ({ id: String(i), importPath }));
+    const files = await runEffect(storyFiles(stories, checkout));
     const warnings = warn.mock.calls.map((call) => String(call.arguments[0]));
     warn.mock.restore();
     return { files: importPaths.map((_, i) => files.get(String(i))), warnings };
   }
 
-  it("gives paths from the repository's root, for files next to the Storybook and in other packages", (t) => {
-    assert.deepEqual(find(t, ['./src/A.stories.tsx', '../../packages/ui/C.stories.tsx', './src/../src/B.stories.tsx']), {
+  it("gives paths from the repository's root, for files next to the Storybook and in other packages", async (t) => {
+    assert.deepEqual(await find(t, ['./src/A.stories.tsx', '../../packages/ui/C.stories.tsx', './src/../src/B.stories.tsx']), {
       files: ['apps/web/src/A.stories.tsx', 'packages/ui/C.stories.tsx', 'apps/web/src/B.stories.tsx'],
       warnings: [],
     });
     // The same file from every folder that is this deep: no doubt about it.
-    assert.deepEqual(find(t, ['../../packages/ui/C.stories.tsx']).files, ['packages/ui/C.stories.tsx']);
-    assert.deepEqual(find(t, ['./ first/Space.stories.tsx']).files, [' first/Space.stories.tsx']);
+    assert.deepEqual((await find(t, ['../../packages/ui/C.stories.tsx'])).files, ['packages/ui/C.stories.tsx']);
+    assert.deepEqual((await find(t, ['./ first/Space.stories.tsx'])).files, [' first/Space.stories.tsx']);
   });
 
-  it('gives the same from any folder of the checkout', (t) => {
+  it('gives the same from any folder of the checkout', async (t) => {
     const all = ['./src/A.stories.tsx', './src/B.stories.tsx'];
     for (const checkout of ['apps/web', 'apps/evil'])
-      assert.deepEqual(find(t, all, path.join(repo, checkout)).files, ['apps/web/src/A.stories.tsx', 'apps/web/src/B.stories.tsx']);
+      assert.deepEqual((await find(t, all, path.join(repo, checkout))).files, ['apps/web/src/A.stories.tsx', 'apps/web/src/B.stories.tsx']);
   });
 
-  it('takes the folder that has most of the files, and none for a file that two such folders have', (t) => {
-    assert.deepEqual(find(t, ['./src/A.stories.tsx', './src/B.stories.tsx']).files[0], 'apps/web/src/A.stories.tsx');
+  it('takes the folder that has most of the files, and none for a file that two such folders have', async (t) => {
+    assert.deepEqual((await find(t, ['./src/A.stories.tsx', './src/B.stories.tsx'])).files[0], 'apps/web/src/A.stories.tsx');
     // apps/evil and apps/pay have it: which one is meant, nobody can say.
-    assert.deepEqual(find(t, ['./pay/P.stories.tsx']).files, [undefined]);
+    assert.deepEqual((await find(t, ['./pay/P.stories.tsx'])).files, [undefined]);
     // apps/web has the one and packages/ui the other: each file is there once, and still either can be a look-alike.
-    assert.deepEqual(find(t, ['./src/B.stories.tsx', './C.stories.tsx']).files, [undefined, undefined]);
+    assert.deepEqual((await find(t, ['./src/B.stories.tsx', './C.stories.tsx'])).files, [undefined, undefined]);
   });
 
-  it('knows only the files of the commit, not what a build wrote or added', (t) => {
-    assert.deepEqual(find(t, ['./src/A.stories.tsx', './src/B.stories.tsx', './src/Staged.stories.tsx']).files, [
+  it('knows only the files of the commit, not what a build wrote or added', async (t) => {
+    assert.deepEqual((await find(t, ['./src/A.stories.tsx', './src/B.stories.tsx', './src/Staged.stories.tsx'])).files, [
       'apps/web/src/A.stories.tsx',
       'apps/web/src/B.stories.tsx',
       undefined,
@@ -115,22 +113,22 @@ describe('storyFiles', () => {
     'a number': 7,
     null: null,
   })) {
-    it(`drops ${name}, with a warning, and keeps the others`, (t) => {
-      const { files, warnings } = find(t, ['./src/A.stories.tsx', './src/B.stories.tsx', importPath]);
+    it(`drops ${name}, with a warning, and keeps the others`, async (t) => {
+      const { files, warnings } = await find(t, ['./src/A.stories.tsx', './src/B.stories.tsx', importPath]);
       assert.deepEqual(files, ['apps/web/src/A.stories.tsx', 'apps/web/src/B.stories.tsx', undefined]);
       assert.equal(warnings.length, 1);
       assert.ok(warnings[0].length < 250 && !/\p{Cc}/u.test(warnings[0]), warnings[0]);
     });
   }
 
-  it('says nothing about an index without import paths, and names three of many', (t) => {
-    assert.deepEqual(find(t, [undefined, undefined]), { files: [undefined, undefined], warnings: [] });
-    const [warning] = find(t, ['a', 'b', 'c', 'd', 'e']).warnings;
+  it('says nothing about an index without import paths, and names three of many', async (t) => {
+    assert.deepEqual(await find(t, [undefined, undefined]), { files: [undefined, undefined], warnings: [] });
+    const [warning] = (await find(t, ['a', 'b', 'c', 'd', 'e'])).warnings;
     assert.match(warning, /"a", "b", "c" and 2 more/);
   });
 
-  it('knows no file outside a repository', (t) => {
-    assert.deepEqual(find(t, ['./outside.stories.tsx'], tmp).files, [undefined]);
+  it('knows no file outside a repository', async (t) => {
+    assert.deepEqual((await find(t, ['./outside.stories.tsx'], tmp)).files, [undefined]);
   });
 });
 

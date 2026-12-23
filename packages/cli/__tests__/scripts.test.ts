@@ -121,7 +121,7 @@ describe('the GitHub Actions', () => {
     assert.equal(copy.status, 0, copy.stderr);
     const dir = path.join(runner, 'storydiff-react-native');
     // What the next step installs there.
-    fs.symlinkSync(path.join(repo, 'packages/native-core/node_modules'), path.join(dir, 'packages/native-core/node_modules'));
+    for (const at of ['node_modules', 'packages/native-core/node_modules']) fs.symlinkSync(path.join(repo, at), path.join(dir, at));
     const capture = spawnSync(process.execPath, [path.join(dir, 'actions/react-native/scripts/capture.ts')], { encoding: 'utf8' });
     assert.match(capture.stderr, /^Usage: /m); // it runs, and only its options are missing
   });

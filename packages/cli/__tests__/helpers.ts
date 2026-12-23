@@ -17,7 +17,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, mock } from 'node:test';
 
+import * as Effect from 'effect/Effect';
+import type { Scope } from 'effect/Scope';
 import { chromium, type Browser, type Page } from 'playwright';
+
+import { nodeServices, type NodeServices } from '../src/runtime.ts';
 
 /** packages/cli */
 export const root = path.resolve(import.meta.dirname, '..');
@@ -166,6 +170,12 @@ export const PR_ENV: NodeJS.ProcessEnv = {
   PR_NUMBER: '7',
   HEAD_SHA: 'abcdef1234567890',
   GITHUB_STEP_SUMMARY: '',
+};
+
+/** Run an effect with real files and commands. As with runMain(), Node does not end while it waits. */
+export const runEffect = <A, E>(effect: Effect.Effect<A, E, NodeServices | Scope>): Promise<A> => {
+  const keepAlive = setInterval(() => {}, 60_000);
+  return effect.pipe(Effect.scoped, Effect.provide(nodeServices), Effect.runPromise).finally(() => clearInterval(keepAlive));
 };
 
 /** Whether a process is still there. */

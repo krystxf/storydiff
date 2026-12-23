@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 
 import { checkCache, clearCache, trimCache } from '../src/base-cache.ts';
 import { mainCheckout } from '../src/git.ts';
-import { BASE, HEAD, fixtureRepo, gitIn, ok, root, script, tempDir } from './helpers.ts';
+import { BASE, HEAD, fixtureRepo, gitIn, ok, root, runEffect, script, tempDir } from './helpers.ts';
 
 const tmp = fs.realpathSync(tempDir('storydiff-shared-cache-')); // git resolves links
 const inTmp = (...parts: string[]): string => path.join(tmp, ...parts);
@@ -44,21 +44,21 @@ function cacheWith(name: string, entries: string[]): string {
 }
 
 describe('the main checkout', () => {
-  it('is found from a linked worktree, also in a folder with spaces', () => {
+  it('is found from a linked worktree, also in a folder with spaces', async () => {
     const repo = emptyRepo('a repo of mine');
-    assert.equal(mainCheckout(repo), repo);
-    assert.equal(mainCheckout(worktreeOf(repo, 'a worktree')), repo);
+    assert.equal(await runEffect(mainCheckout(repo)), repo);
+    assert.equal(await runEffect(mainCheckout(worktreeOf(repo, 'a worktree'))), repo);
   });
 
-  it('is found by its whole name, not that of a repository next to it', { skip: process.platform === 'win32' }, () => {
+  it('is found by its whole name, not that of a repository next to it', { skip: process.platform === 'win32' }, async () => {
     for (const [name, other] of [
       ['ends with a space ', 'ends with a space'],
       ['has a\nnewline', 'has a'],
     ]) {
       emptyRepo(other);
       const repo = emptyRepo(name);
-      assert.equal(mainCheckout(repo), repo);
-      assert.equal(mainCheckout(worktreeOf(repo, `${other}, a worktree`)), repo);
+      assert.equal(await runEffect(mainCheckout(repo)), repo);
+      assert.equal(await runEffect(mainCheckout(worktreeOf(repo, `${other}, a worktree`))), repo);
     }
   });
 
@@ -68,15 +68,15 @@ describe('the main checkout', () => {
     assert.ok(ok(script('cli.ts', ['--clear-cache'], repo, env)).stdout.includes(path.join(repo, '.storydiff', 'cache')));
   });
 
-  it('is the checkout of the submodule for a worktree of a submodule', () => {
+  it('is the checkout of the submodule for a worktree of a submodule', async () => {
     const outer = emptyRepo('outer');
     gitIn(outer)('-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', emptyRepo('library'), 'libs/ui');
     const submodule = path.join(outer, 'libs', 'ui');
-    assert.equal(mainCheckout(submodule), submodule);
-    assert.equal(mainCheckout(worktreeOf(submodule, 'library-worktree')), submodule);
+    assert.equal(await runEffect(mainCheckout(submodule)), submodule);
+    assert.equal(await runEffect(mainCheckout(worktreeOf(submodule, 'library-worktree'))), submodule);
   });
 
-  it('is the worktree itself where there is none', () => {
+  it('is the worktree itself where there is none', async () => {
     const repo = emptyRepo('source');
     gitIn(tmp)('clone', '-q', '--bare', repo, 'bare.git');
     gitIn(tmp)('clone', '-q', '--bare', repo, 'project/.git');
@@ -92,7 +92,7 @@ describe('the main checkout', () => {
       worktreeOf(apart, 'of-apart'),
       ofMoved,
     ])
-      assert.equal(mainCheckout(checkout), checkout);
+      assert.equal(await runEffect(mainCheckout(checkout)), checkout);
   });
 });
 
@@ -373,7 +373,7 @@ fs.writeFileSync = (file, ...rest) => {
 });
 
 describe('a variable that the build reads', () => {
-  it('in one worktree does not hide a change in another', () => {
+  it('in one worktree does not hide a change in another', async () => {
     const repo = inTmp('colored');
     fixtureRepo(repo, repo);
     const [button, ...others] = BASE;

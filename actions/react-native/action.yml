@@ -114,9 +114,11 @@ runs:
         mkdir -p "$dir/actions/react-native" "$dir/packages/native-core" "$dir/packages/cli/src"
         cp -R "$GITHUB_ACTION_PATH/scripts" "$dir/actions/react-native/"
         cp -R "$core/scripts" "$core/package.json" "$dir/packages/native-core/"
-        # They have no dependencies, and are ES modules like the rest. Without packages/cli/package.json,
-        # pnpm does not take packages/cli for a workspace package.
+        # They depend on effect only, which the root has, and are ES modules like the rest. Without
+        # packages/cli/package.json, pnpm does not take packages/cli for a workspace package. Their
+        # runtime.ts is the same file as native-core's, which has what that one depends on.
         cp -R "$root/packages/cli/src/"{native-a11y,free-port.ts,story-file.ts,git.ts,report-check.ts} "$dir/packages/cli/src/"
+        echo "export * from '../../native-core/scripts/runtime.ts';" > "$dir/packages/cli/src/runtime.ts"
         echo '{ "private": true, "type": "module" }' > "$dir/packages/cli/src/package.json"
         cp "$root/package.json" "$root/pnpm-workspace.yaml" "$root/pnpm-lock.yaml" "$dir/"
         echo "dir=$dir" >> "$GITHUB_OUTPUT"

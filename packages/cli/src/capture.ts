@@ -17,6 +17,7 @@ import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
 import { AxeBuilder } from '@axe-core/playwright';
+import * as Effect from 'effect/Effect';
 import { chromium, errors, type Browser, type BrowserContext, type Page, type Request } from 'playwright';
 
 import {
@@ -32,6 +33,7 @@ import {
   type A11yResults,
 } from './lib.ts';
 import { startProgress } from './progress.ts';
+import { nodeServices } from './runtime.ts';
 import { SIGNAL_EXIT, onStopSignals } from './signals.ts';
 import { storyFiles } from './story-file.ts';
 
@@ -641,7 +643,7 @@ if (themeProblem) {
 
 ensureDir(outDir);
 const stories = listStories(staticDir);
-const files = storyFiles(listStories(staticDir, ''), args.checkout);
+const files = await Effect.runPromise(Effect.provide(storyFiles(listStories(staticDir, ''), args.checkout), nodeServices));
 const server = await serveStatic(staticDir);
 const { port } = server.address() as AddressInfo;
 let isStopping = false;

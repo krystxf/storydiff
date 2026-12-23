@@ -15,13 +15,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
+import * as Effect from 'effect/Effect';
+import * as Fiber from 'effect/Fiber';
 import { chromium } from 'playwright';
 
 import { cacheDamage, checkCache, clearCache, isEntry, trimCache } from './base-cache.ts';
 import { buildEnvironment, changedLockfiles, dependencyWarning, installedDependencies } from './dependencies.ts';
 import { setAsideEarlierBuild } from './earlier-build.ts';
 import { MAX_WAIT_MINUTES, lockFolder } from './folder-lock.ts';
-import { git, mainCheckout, runGit, type RunGit } from './git.ts';
+import { git, mainCheckout } from './git.ts';
 import {
   a11yIssues,
   linkDependencies,
@@ -40,6 +42,7 @@ import { choosePlatform, type Detected } from './native/platform.ts';
 import { captureNative, completeCapture, nativeA11yNote, nativeCaptureFailure, nativeOptions, type NativeOptions } from './native/run.ts';
 import { nativeCacheName } from './native/simulator.ts';
 import { parseOptions, type Options } from './options.ts';
+import { runGit } from './processes.ts';
 import {
   approvalsPath,
   checkPort,
@@ -59,6 +62,7 @@ import {
 } from './review.ts';
 import type { StaticServer } from './review/static.ts';
 import { focusTerminal } from './review/terminal.ts';
+import { nodeServices, type NodeServices } from './runtime.ts';
 import { SIGNAL_EXIT, onStopSignals, type StopSignal } from './signals.ts';
 import { checkOutSubmodules, emptySubmodules, isEmptySubmodule, missingSubmoduleWarning } from './submodules.ts';
 import {
@@ -237,6 +241,9 @@ const env: NodeJS.ProcessEnv = {
   STORYDIFF_IGNORE_STORY_NAMES: opt('ignore-story-names', process.env.STORYDIFF_IGNORE_STORY_NAMES ?? 'All Variants'),
 };
 
+/** Until all of this script is an effect. */
+const run = <A, E>(effect: Effect.Effect<A, E, NodeServices>): Promise<A> => Effect.runPromise(Effect.provide(effect, nodeServices));
+
 /** What to undo before the process ends early (a failure, Ctrl+C), newest last. */
 const cleanups: (() => void)[] = [];
 /** Undo nothing any more: it is done, or no longer to be undone. False when it was undone already. */
@@ -268,6 +275,8 @@ function ownFolder(use: () => void): void {
 
 /** The command that is waited for: a signal stops it before the cleanups run. */
 let running: ChildProcess | null = null;
+/** The checkout of the base, while git makes it: a signal stops that too. */
+let checkingOut: Fiber.Fiber<unknown, unknown> | null = null;
 /** Set once a signal is being handled: a child that ends then is not reported as a failure. */
 let isStopping = false;
 /** The React Native capture under way: it stops Metro and Expo Go itself, however long that takes. */
@@ -297,7 +306,7 @@ function runChild(
     child.once('exit', ended);
   });
 }
-/** Signal the process group of a runChild() or runGit() child (Windows: its process tree); false when none of it is left. */
+/** Signal the process group of a runChild() child (Windows: its process tree); false when none of it is left. */
 function signalTree(child: ChildProcess, sig: NodeJS.Signals | 0): boolean {
   if (!child.pid) return false; // it never started
   if (isWindows) {
@@ -331,6 +340,7 @@ async function stopOnSignal(signal: StopSignal): Promise<void> {
     nativeCapture.kill('SIGTERM');
     return;
   }
+  if (checkingOut) await Effect.runPromise(Fiber.interrupt(checkingOut));
   const child = running;
   // SIGQUIT would end the capture before it closes the browser, whose temporary profile would stay.
   if (child && signalTree(child, signal === 'SIGQUIT' ? 'SIGTERM' : signal)) {
@@ -342,16 +352,22 @@ async function stopOnSignal(signal: StopSignal): Promise<void> {
   }
   exitOnSignal(signal);
 }
-/** Run a git command that can take long; it can be stopped as runChild's can. */
-const runStoppableGit: RunGit = (gitArgs, cwd) =>
-  new Promise((resolve) => {
-    const started = (child: ChildProcess): void => {
-      running = child;
-    };
-    void runGit(gitArgs, cwd, started).then((result) => {
-      running = null;
-      if (!isStopping) resolve(result);
-    });
+/** Run git commands that can take long; they can be stopped as runChild's can. */
+const runStoppable = <A, E>(effect: Effect.Effect<A, E, NodeServices>): Promise<A> =>
+  new Promise((resolve, reject) => {
+    const fiber = Effect.runFork(Effect.provide(effect, nodeServices));
+    checkingOut = fiber;
+    const keepAlive = setInterval(() => {}, 60_000); // as runMain() does
+    void Effect.runPromise(Fiber.join(fiber)).then(
+      (result) => {
+        clearInterval(keepAlive);
+        checkingOut = null;
+        resolve(result);
+      },
+      (e: unknown) => {
+        if (!isStopping) reject(e as Error);
+      },
+    );
   });
 /** Run one of the storydiff scripts; false if it failed. */
 const script = (name: string, scriptArgs: string[], extraEnv: NodeJS.ProcessEnv = {}): Promise<boolean> =>
@@ -424,7 +440,7 @@ async function capture(staticPath: string, out: string, side: string, checkout: 
 }
 
 // ---- resolve what to compare ----
-const repoRoot = git(['rev-parse', '--show-toplevel']) ?? fail('Run storydiff inside a git repository.');
+const repoRoot = (await run(git(['rev-parse', '--show-toplevel']))) ?? fail('Run storydiff inside a git repository.');
 if (args['clear-approvals']) {
   try {
     const file = approvalsPath(repoRoot);
@@ -437,7 +453,7 @@ if (args['clear-approvals']) {
   process.exit(0);
 }
 /** One for the repository, whichever of its worktrees this is and whatever --out says. */
-const cacheFolder = path.join(mainCheckout(repoRoot), WORK_FOLDER, 'cache');
+const cacheFolder = path.join(await run(mainCheckout(repoRoot)), WORK_FOLDER, 'cache');
 const megabytes = (bytes: number): string => `${(bytes / 1e6).toFixed(1)} MB`;
 /** Say what is in the cache and not storydiff's: it does not count, and is never removed. */
 function sayLeft(left: string[]): void {
@@ -453,28 +469,34 @@ if (args['clear-cache']) {
   }
   process.exit(0);
 }
-const prefix = git(['rev-parse', '--show-prefix']) ?? ''; // cwd relative to the repo root
-const commit = (ref: string): string | null => git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
-if (commit('HEAD') === null) fail('This repository has no commits yet, so there is nothing to compare with. Commit your work first.');
+const prefix = (await run(git(['rev-parse', '--show-prefix']))) ?? ''; // cwd relative to the repo root
+const isCommit = async (ref: string): Promise<boolean> =>
+  (await run(git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]))) !== null;
+if (!(await isCommit('HEAD'))) fail('This repository has no commits yet, so there is nothing to compare with. Commit your work first.');
 /** Why a commit is not here, in a clone that has only the newest ones (what CI makes by default). */
 const shallowHint =
-  git(['rev-parse', '--is-shallow-repository']) === 'true'
+  (await run(git(['rev-parse', '--is-shallow-repository']))) === 'true'
     ? '\nThis is a shallow clone, which lacks older commits. Get them with "git fetch --unshallow" (in actions/checkout: fetch-depth: 0).'
     : '';
 const wanted = options.ref;
-let baseLabel: string;
-if (wanted) {
-  // A branch that only exists on the remote works by its short name too.
-  baseLabel = [wanted, `origin/${wanted}`].find((r) => commit(r) !== null) ?? fail(`Unknown branch or ref: ${wanted}${shallowHint}`);
-} else {
-  const found = [git(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']), 'origin/main', 'origin/master', 'main', 'master'].find(
-    (r) => !!r && commit(r) !== null,
-  );
-  baseLabel = found ?? fail(`Cannot find the default branch. Pass it: storydiff <branch>${shallowHint}`);
+/** The first of these that is there. */
+async function firstCommit(refs: (string | null)[]): Promise<string | undefined> {
+  for (const ref of refs) if (ref && (await isCommit(ref))) return ref;
+  return undefined;
 }
+const baseLabel = wanted
+  ? // A branch that only exists on the remote works by its short name too.
+    ((await firstCommit([wanted, `origin/${wanted}`])) ?? fail(`Unknown branch or ref: ${wanted}${shallowHint}`))
+  : ((await firstCommit([
+      await run(git(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'])),
+      'origin/main',
+      'origin/master',
+      'main',
+      'master',
+    ])) ?? fail(`Cannot find the default branch. Pass it: storydiff <branch>${shallowHint}`));
 // Compare with where this branch forked off, like a pull request does. For a commit that is
 // already an ancestor (a tag, HEAD~3) this is that commit itself.
-const baseSha = git(['merge-base', 'HEAD', baseLabel]) ?? fail(`No common ancestor with ${baseLabel}.${shallowHint}`);
+const baseSha = (await run(git(['merge-base', 'HEAD', baseLabel]))) ?? fail(`No common ancestor with ${baseLabel}.${shallowHint}`);
 const shortBase = baseSha.slice(0, 7);
 
 // Now, not after the builds and the screenshots, which take minutes.
@@ -494,16 +516,16 @@ function savedApprovals(): ReturnType<typeof readApprovals> {
 if (args.review) savedApprovals(); // now too, not only after the builds
 
 /** Why there is nothing at the base to build (this folder, or its Storybook, is new since then), or null. */
-function missingAtBase(): string | null {
-  const isFolderNew = prefix !== '' && git(['cat-file', '-e', `${baseSha}:${prefix.replace(/\/$/, '')}`]) === null;
+async function missingAtBase(): Promise<string | null> {
+  const isFolderNew = prefix !== '' && (await run(git(['cat-file', '-e', `${baseSha}:${prefix.replace(/\/$/, '')}`]))) === null;
   if (isFolderNew) return `${prefix} does not exist at ${shortBase}`;
   if (platform !== 'web' || !fs.existsSync('.storybook')) return null;
   // A config folder of another name, or a script of package.json, can be the Storybook of the base.
-  const files = git(['ls-tree', '-r', '--name-only', baseSha]) ?? '';
-  const isThere = /storybook/i.test(files) || /storybook/i.test(git(['show', `${baseSha}:./package.json`]) ?? '');
+  const files = (await run(git(['ls-tree', '-r', '--name-only', baseSha]))) ?? '';
+  const isThere = /storybook/i.test(files) || /storybook/i.test((await run(git(['show', `${baseSha}:./package.json`]))) ?? '');
   return isThere ? null : `There is no Storybook at ${shortBase}`;
 }
-const missing = missingAtBase();
+const missing = await missingAtBase();
 if (missing && platform === 'web') warn(`${missing}, so there is nothing to compare with: every story shows as added.`);
 else if (missing) fail(`${missing}, so there is nothing to compare with.`);
 
@@ -536,7 +558,8 @@ const headDir = platform === 'web' ? path.join(runDir, 'head') : lastHead;
 const baseDir = path.join(runDir, 'base');
 if (detected.note) console.log(`\n${detected.note}`);
 const baseInstall = opt('base-install', '') || null;
-const outdated = baseInstall === null && !missing ? dependencyWarning(changedLockfiles({ repoRoot, prefix, baseSha }), shortBase) : null;
+const outdated =
+  baseInstall === null && !missing ? dependencyWarning(await run(changedLockfiles({ repoRoot, prefix, baseSha })), shortBase) : null;
 if (outdated) warn(outdated);
 
 /**
@@ -549,17 +572,18 @@ async function withBaseTree<T>(use: (treeCwd: string) => Promise<T>): Promise<T>
   const remove = (): void => {
     if (isRemoved) return;
     isRemoved = true;
-    git(['worktree', 'remove', '--force', '--force', tree]); // twice: a checkout that was stopped is locked
+    const git = (...gitArgs: string[]): unknown => spawnSync('git', gitArgs, { stdio: 'ignore' });
+    git('worktree', 'remove', '--force', '--force', tree); // twice: a checkout that was stopped is locked
     fs.rmSync(tree, { recursive: true, force: true });
-    git(['worktree', 'prune']);
+    git('worktree', 'prune');
   };
   cleanups.push(remove);
   try {
     step(`Checking out ${baseLabel} (${shortBase}) into a temporary worktree`);
-    const added = await runStoppableGit(['worktree', 'add', '--quiet', '--detach', '--force', tree, baseSha], process.cwd());
+    const added = await runStoppable(runGit(['worktree', 'add', '--quiet', '--detach', '--force', tree, baseSha], process.cwd()));
     if (!added.ok) fail(`The base could not be checked out: git worktree add failed.\n${added.said}`);
     if (added.said) console.warn(added.said); // of a hook
-    const submodules = await checkOutSubmodules({ repo: repoRoot, tree, sha: baseSha, run: runStoppableGit });
+    const submodules = await runStoppable(checkOutSubmodules({ repo: repoRoot, tree, sha: baseSha }));
     if (submodules.filled.length) console.log(`Submodules at ${shortBase}: ${submodules.filled.join(', ')}`);
     const treeCwd = path.join(tree, prefix);
     if (baseInstall !== null) {
@@ -580,7 +604,7 @@ async function withBaseTree<T>(use: (treeCwd: string) => Promise<T>): Promise<T>
       }
     }
     for (const submodule of submodules.missing) {
-      if (!isEmptySubmodule(tree, submodule.at)) continue; // the command got it
+      if (!(await run(isEmptySubmodule(tree, submodule.at)))) continue; // the command got it
       isBaseWhole = false;
       warn(missingSubmoduleWarning(submodule, { shortBase, isInstalled: baseInstall !== null }));
     }
@@ -598,13 +622,13 @@ let device: ReadyDevice | undefined;
 let a11yNote: string | undefined;
 
 /** What the base is built with, unless --base-install gives it dependencies of its own. */
-const dependencies = baseInstall === null ? installedDependencies({ repoRoot, prefix }) : null;
+const dependencies = baseInstall === null ? await run(installedDependencies({ repoRoot, prefix })) : null;
 
 /**
  * Everything that decides what the base screenshots look like, and the name in the cache that says
  * so: changing any of them (or updating storydiff or Playwright) takes the screenshots again.
  */
-function webCacheEntry(): { name: string; inputs: Record<string, unknown> } {
+async function webCacheEntry(): Promise<{ name: string; inputs: Record<string, unknown> }> {
   const requireHere = createRequire(import.meta.url);
   const version = (file: string): string => readJson<{ version: string }>(file).version;
   const inputs = {
@@ -618,7 +642,7 @@ function webCacheEntry(): { name: string; inputs: Record<string, unknown> } {
     baseInstall,
     dependencies,
     environment: buildEnvironment(),
-    emptySubmodules: emptySubmodules(repoRoot),
+    emptySubmodules: await run(emptySubmodules(repoRoot)),
     storydiff: version(path.join(scripts, '..', 'package.json')),
     playwright: version(requireHere.resolve('playwright/package.json')),
   };
@@ -693,7 +717,7 @@ async function provideBase(name: string, take: () => Promise<boolean>): Promise<
 }
 
 if (platform === 'web') {
-  const cached = webCacheEntry(); // before the build, which can change what it is made of
+  const cached = await webCacheEntry(); // before the build, which can change what it is made of
 
   // ---- head: the working tree as it is, uncommitted changes included ----
   step(`Building Storybook for your working tree: ${buildCommand}`);
@@ -777,7 +801,7 @@ if (platform === 'web') {
     ignoreStoryNames: env.STORYDIFF_IGNORE_STORY_NAMES ?? '',
     mask: process.env.STORYDIFF_SCREENSHOT_MASK || 'black', // the capture script's default
     baseInstall: opt('base-install', ''),
-    emptySubmodules: emptySubmodules(repoRoot),
+    emptySubmodules: await run(emptySubmodules(repoRoot)),
     dependencies,
     environment: buildEnvironment(),
     expoSdk: sdk,
@@ -869,7 +893,7 @@ const diffArgs = [
 if (!(await script('diff', diffArgs, { STORYDIFF_CAPTURE: JSON.stringify(captureInfo) }))) fail('Diffing failed.');
 const reportJson = path.join(outDir, 'report.json');
 const reportHtml = path.join(outDir, 'storydiff-report.html');
-const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']) ?? 'HEAD';
+const branch = (await run(git(['rev-parse', '--abbrev-ref', 'HEAD']))) ?? 'HEAD';
 const reviewToken = crypto.randomBytes(24).toString('hex');
 /** Loaded when it is called: Hono, which serves the files, would slow down the start of every other run. */
 const startStatic = async (dir: string): Promise<StaticServer> => {

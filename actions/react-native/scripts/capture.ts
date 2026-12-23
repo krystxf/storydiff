@@ -49,6 +49,8 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify, stripVTControlCharacters } from 'node:util';
 
+import * as Effect from 'effect/Effect';
+
 import { freePort } from '../../../packages/cli/src/free-port.ts';
 import { nativeA11yRun } from '../../../packages/cli/src/native-a11y/story.ts';
 import { storyFiles } from '../../../packages/cli/src/story-file.ts';
@@ -66,6 +68,7 @@ import {
   type Story,
   type StorybookIndex,
 } from '../../../packages/native-core/scripts/lib.ts';
+import { nodeServices } from '../../../packages/native-core/scripts/runtime.ts';
 import {
   appearanceUnchanged,
   sameScreenCheck,
@@ -495,7 +498,7 @@ try {
   });
   const stories = listStories(index);
   // From this folder, not appDir: an app in a submodule would give paths from the submodule's root.
-  const files = storyFiles(listStories(index, []), '.');
+  const files = await Effect.runPromise(Effect.provide(storyFiles(listStories(index, []), '.'), nodeServices));
   total = stories.length * themes.length;
   console.log(`${platform}: ${stories.length} stories × ${themes.length} themes`);
 

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { before, describe, it } from 'node:test';
 
 import { buildEnvironment, changedLockfiles, dependencyWarning, installedDependencies } from '../src/dependencies.ts';
-import { fixtureRepo, gitIn, ok, script, tempDir, type Result } from './helpers.ts';
+import { fixtureRepo, gitIn, ok, runEffect, script, tempDir, type Result } from './helpers.ts';
 
 const tmp = tempDir('storydiff-dependencies-');
 
@@ -20,7 +20,8 @@ describe('the lockfiles', () => {
     fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
     fs.writeFileSync(path.join(repo, file), text);
   };
-  const changed = (): string[] => changedLockfiles({ ...place, baseSha: git('rev-parse', 'main').stdout.trim() });
+  const changed = (): Promise<string[]> => runEffect(changedLockfiles({ ...place, baseSha: git('rev-parse', 'main').stdout.trim() }));
+  const installed = (): Promise<string> => runEffect(installedDependencies(place));
 
   before(() => {
     fs.mkdirSync(app, { recursive: true });
@@ -32,16 +33,16 @@ describe('the lockfiles', () => {
     git('commit', '-q', '-m', 'base');
   });
 
-  it('are compared with the base commit, from the current folder up to the root', () => {
-    assert.deepEqual(changed(), []);
+  it('are compared with the base commit, from the current folder up to the root', async () => {
+    assert.deepEqual(await changed(), []);
     write('packages/other/yarn.lock', 'v2\n');
     write('bun.lock', 'ignored by git, so no commit has it\n');
-    assert.deepEqual(changed(), []);
+    assert.deepEqual(await changed(), []);
     write('pnpm-lock.yaml', 'v2\n');
     write('apps/web/package-lock.json', '{}'); // only in the working tree
-    assert.deepEqual(changed(), ['apps/web/package-lock.json', 'pnpm-lock.yaml']);
+    assert.deepEqual(await changed(), ['apps/web/package-lock.json', 'pnpm-lock.yaml']);
     fs.rmSync(path.join(repo, 'pnpm-lock.yaml'));
-    assert.deepEqual(changed(), ['apps/web/package-lock.json', 'pnpm-lock.yaml']);
+    assert.deepEqual(await changed(), ['apps/web/package-lock.json', 'pnpm-lock.yaml']);
   });
 
   it('give a warning that has the command to pass', () => {
@@ -51,23 +52,23 @@ describe('the lockfiles', () => {
     assert.ok(text.includes('--base-install "pnpm install --frozen-lockfile"'), text);
   });
 
-  it('name what is installed, together with what node_modules says about itself', () => {
-    const first = installedDependencies(place);
-    assert.equal(installedDependencies(place), first);
+  it('name what is installed, together with what node_modules says about itself', async () => {
+    const first = await installed();
+    assert.equal(await installed(), first);
     write('node_modules/.package-lock.json', '{"react":"19"}');
-    const second = installedDependencies(place);
+    const second = await installed();
     assert.notEqual(second, first);
     write('package-lock.json', '{"react":"20"}');
-    assert.notEqual(installedDependencies(place), second);
+    assert.notEqual(await installed(), second);
   });
 
-  it('name what is installed for another package too: the base gets its node_modules as well', () => {
-    const first = installedDependencies(place);
+  it('name what is installed for another package too: the base gets its node_modules as well', async () => {
+    const first = await installed();
     write('packages/ui/node_modules/.yarn-state.yml', 'tokens: 1.0.0');
-    const second = installedDependencies(place);
+    const second = await installed();
     assert.notEqual(second, first);
     write('packages/ui/node_modules/.yarn-state.yml', 'tokens: 2.0.0');
-    assert.notEqual(installedDependencies(place), second);
+    assert.notEqual(await installed(), second);
   });
 });
 
