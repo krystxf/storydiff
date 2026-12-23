@@ -53,6 +53,8 @@ export type FakeScenario = {
   hasSharedHelper?: boolean;
   /** The emulator's status bar never starts: what waits for it writes its process id to the file pinning-pid. */
   hasNoStatusBar?: boolean;
+  /** The test of the Android app never ends. */
+  hasEndlessTest?: boolean;
   /** A test of the iOS app that takes no screenshots fails. */
   hasFailingTest?: boolean;
   /** Android restarts the emulator's status bar when the app opens. */
@@ -198,6 +200,7 @@ function appOnDevice([command, ...rest]: string[]): void {
   if (command === 'install') fs.copyFileSync(rest.at(-1) ?? '', file('app.apk'));
   if (asked === 'pm list instrumentation') say('instrumentation:com.app.test/androidx.Runner (target=com.app)');
   if (asked.startsWith("'am' 'instrument'")) {
+    if (scenario.hasEndlessTest) return hang();
     if (!read('app.apk')) return say('INSTRUMENTATION_ABORTED: System has crashed.');
     fs.mkdirSync(file('app-files'), { recursive: true });
     fs.copyFileSync(file('app.apk'), file(`app-files/${APP_SHOT}`));

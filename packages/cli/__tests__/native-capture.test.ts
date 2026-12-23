@@ -1063,6 +1063,16 @@ describe('storydiff on an Android app', { concurrency: true, skip: process.platf
     assert.match(r.stderr, /wrote no manifest\.json[\s\S]*Capturing \w+ on the device failed/);
   });
 
+  it('stops the app when it is stopped during the test, which would go on in the device', async () => {
+    const dev = await androidProject({ running: true, hasEndlessTest: true });
+    becomeApp(dev, ANDROID_APP);
+    const isTesting = (): boolean => dev.read('adb').includes("'am' 'instrument'");
+    const r = await storydiff(dev, [], {}, signalWhen(isTesting, 'SIGINT'));
+    assert.equal(r.status, 130, log(r));
+    assert.match(dev.read('adb'), /^shell am force-stop com\.app$/m);
+    assertPutBack(dev, [SERIAL]);
+  });
+
   it('names the virtual devices for one that is not there', async () => {
     const dev = await androidProject();
     becomeApp(dev, ANDROID_APP);

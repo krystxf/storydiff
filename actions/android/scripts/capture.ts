@@ -275,7 +275,7 @@ const capture = Effect.gen(function* () {
     ['shell', deviceCommand],
     { cwd: appDir },
     { logFile: instrumentLog, summary, onLine: onTestLine, what: () => 'running the test' },
-  );
+  ).pipe(Effect.onInterrupt(() => Effect.ignore(adb('shell', 'am', 'force-stop', targetPackage)))); // or the test goes on in the device
   // The device's log is a nice-to-have.
   yield* Effect.ignore(
     Effect.flatMap(outputBytes(adbPath, ['logcat', '-d'], { stderr: 'inherit' }), (log) => fs.writeFile(logcatFile, log)),
