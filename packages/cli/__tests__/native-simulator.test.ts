@@ -156,9 +156,11 @@ describe('the lock of a simulator', () => {
 
   it('goes to one of two runs that find the same stale one', async (t) => {
     let rival: LockHeld | Failure | undefined;
+    let didRace = false;
     const { dir, own, prepareAs } = runs(t, (pid) => {
       // While the second run looks at the stale lock, the third finds it too and tries to take the simulator.
-      if (pid === FIRST && !rival) {
+      if (pid === FIRST && !didRace) {
+        didRace = true; // first, as the third run looks at the stale lock too
         own.pid = THIRD;
         rival = Effect.runSync(takeLock(path.join(dir, `storydiff-simulator-${UDID}`)).pipe(Effect.scoped, Effect.flip));
         own.pid = SECOND;
