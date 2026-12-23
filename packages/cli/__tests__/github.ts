@@ -66,6 +66,8 @@ export class FakeGitHub {
   permissions: Record<string, string | number | Answer> = {};
   /** What reading the comments answers instead of them: an HTTP status, or 0 for the comments. */
   commentsError = 0;
+  /** What happens right after the comments were read. */
+  afterComments = (): void => {};
   /** What setting a commit status answers instead of doing it: an HTTP status, or 0 to set it. */
   statusError = 0;
   /** What deleting a comment answers instead of doing it: an HTTP status, or 0 to delete. */
@@ -123,7 +125,7 @@ export class FakeGitHub {
     Object.assign(comment, { body, editor, edited_at: at, updated_at: at });
   }
 
-  /** Hide a comment, or show it again: that is no edit, but `updated_at` moves (seen on 2026-12-23). */
+  /** Hide a comment: that is no edit, but `updated_at` moves (seen on 2026-12-23; for showing it again it is likely). */
   hide(comment: FakeComment): void {
     comment.updated_at = iso((this.now += 1000));
   }
@@ -136,8 +138,9 @@ export class FakeGitHub {
   /** GraphQL's answer to who edited the comments and when, from the one at `from`. */
   private editors(from: number): object {
     const name = ({ login, type }: FakeUser) => ({ login: login.replace(/\[bot\]$/, ''), __typename: type });
-    const nodes = this.comments.slice(from, from + 100).map(({ html_url, editor, created_at, edited_at }) => ({
+    const nodes = this.comments.slice(from, from + 100).map(({ html_url, body, editor, created_at, edited_at }) => ({
       url: html_url,
+      body: body ?? '', // GraphQL always sends one
       createdAt: created_at,
       lastEditedAt: edited_at ?? null,
       editor: editor ? name(editor) : null,
@@ -179,7 +182,9 @@ export class FakeGitHub {
       if (this.commentsError) return { status: this.commentsError, body: { message: `HTTP ${this.commentsError}` } };
       const perPage = Number(url.searchParams.get('per_page') ?? 30);
       const page = Number(url.searchParams.get('page') ?? 1);
-      return { status: 200, body: this.comments.slice((page - 1) * perPage, page * perPage).map(asSent) };
+      const sent = this.comments.slice((page - 1) * perPage, page * perPage).map(asSent);
+      this.afterComments();
+      return { status: 200, body: sent };
     }
     if (/^POST \/repos\/[^/]+\/[^/]+\/issues\/\d+\/comments$/.test(route)) {
       if (this.createsLeft-- <= 0) return { status: 502, body: { message: 'Bad Gateway' } };

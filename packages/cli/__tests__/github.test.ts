@@ -857,8 +857,8 @@ describe('evaluate.ts against the API', () => {
     it('an edit made after the comments were read does not make their old text new', async () => {
       const approval = review('maintainer', entry(item({})));
       review('maintainer', entry(item({}), 'rejected'));
-      // Only GraphQL, which is asked second, knows of it.
-      Object.assign(approval, { editor: approval.user, edited_at: new Date(gh.now + 1000).toISOString() });
+      gh.hide(approval);
+      gh.afterComments = () => gh.edit(approval, 'Never mind.');
       assert.equal(await statusNow(), 'failure');
     });
   });
