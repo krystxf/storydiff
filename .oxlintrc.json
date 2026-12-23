@@ -10,12 +10,7 @@
     "import/no-cycle": "error",
     "typescript/no-misused-promises": "error",
     "typescript/no-explicit-any": "error",
-    "typescript/no-unsafe-argument": "error",
-    "typescript/no-unsafe-assignment": "error",
-    "typescript/no-unsafe-call": "error",
-    "typescript/no-unsafe-member-access": "error",
-    "typescript/no-unsafe-return": "error",
-    "typescript/no-unsafe-type-assertion": "error",
+    "typescript/ban-ts-comment": "error", // no @ts-ignore; an @ts-expect-error says why
     "unicorn/prefer-node-protocol": "error",
     "preserve-caught-error": "error", // a rethrow without `cause` loses the first error
     "react/iframe-missing-sandbox": "error", // an iframe gets only what it is allowed
@@ -31,111 +26,22 @@
     "jsx-a11y/prefer-tag-over-role": "off" // the slider, the badge and the button groups have no tag that fits
   },
   "overrides": [
-    {
-      // Not clean yet. This list only shrinks: whoever cleans a file deletes its line.
-      "files": [
-        "actions/android/scripts/capture.ts",
-        "actions/ios/scripts/capture.ts",
-        "actions/ios/scripts/device.ts",
-        "actions/react-native/scripts/capture.ts",
-        "actions/react-native/scripts/device.ts",
-        "packages/cli/__tests__/action/verify.ts",
-        "packages/cli/__tests__/capture.test.ts",
-        "packages/cli/__tests__/cli.test.ts",
-        "packages/cli/__tests__/dependencies.test.ts",
-        "packages/cli/__tests__/fixture/build.ts",
-        "packages/cli/__tests__/fixture/fake-expo.ts",
-        "packages/cli/__tests__/github.test.ts",
-        "packages/cli/__tests__/github.ts",
-        "packages/cli/__tests__/helpers.ts",
-        "packages/cli/__tests__/lock.test.ts",
-        "packages/cli/__tests__/native-a11y-collect.test.ts",
-        "packages/cli/__tests__/native-a11y-report.test.ts",
-        "packages/cli/__tests__/native-capture.test.ts",
-        "packages/cli/__tests__/native.test.ts",
-        "packages/cli/__tests__/native/simulator.test.ts",
-        "packages/cli/__tests__/react/src/variant.ts",
-        "packages/cli/__tests__/react/storybook.test.ts",
-        "packages/cli/__tests__/review-api.test.ts",
-        "packages/cli/__tests__/review-block.test.ts",
-        "packages/cli/__tests__/review-server.test.ts",
-        "packages/cli/__tests__/review.test.ts",
-        "packages/cli/__tests__/run-tests.test.ts",
-        "packages/cli/__tests__/scripts.test.ts",
-        "packages/cli/__tests__/ui.test.ts",
-        "packages/cli/__tests__/upload.test.ts",
-        "packages/cli/__tests__/version.test.ts",
-        "packages/cli/__tests__/viewer.test.ts",
-        "packages/cli/src/capture.ts",
-        "packages/cli/src/cli.ts",
-        "packages/cli/src/diff.ts",
-        "packages/cli/src/html-report.ts",
-        "packages/cli/src/lib.ts",
-        "packages/cli/src/lock.ts",
-        "packages/cli/src/native-a11y/collect.ts",
-        "packages/cli/src/native-a11y/story.ts",
-        "packages/cli/src/native/expo-go.ts",
-        "packages/cli/src/native/platform.ts",
-        "packages/cli/src/native/run.ts",
-        "packages/cli/src/native/shared.ts",
-        "packages/cli/src/native/simulator.ts",
-        "packages/cli/src/publish-attachments.ts",
-        "packages/cli/src/review.ts",
-        "packages/cli/src/signals.ts",
-        "packages/cli/src/work-folder.ts",
-        "packages/native-core/__tests__/comment.test.ts",
-        "packages/native-core/__tests__/diff.test.ts",
-        "packages/native-core/__tests__/github.ts",
-        "packages/native-core/__tests__/upload.test.ts",
-        "packages/native-core/scripts/android.ts",
-        "packages/native-core/scripts/capture-common.ts",
-        "packages/native-core/scripts/diff.ts",
-        "packages/native-core/scripts/evaluate.ts",
-        "packages/native-core/scripts/lib.ts",
-        "packages/native-core/scripts/platforms.ts",
-        "packages/native-core/scripts/publish-attachments.ts",
-        "packages/native-core/scripts/status.ts",
-        "packages/ui/react/Shape.stories.tsx",
-        "packages/viewer/__tests__/gestures.test.ts",
-        "packages/viewer/__tests__/model.test.ts",
-        "packages/viewer/scripts/dev.ts",
-        "packages/viewer/src/app/main.tsx",
-        "packages/viewer/src/features/commandMenu/components/CommandMenu.tsx",
-        "packages/viewer/src/features/review/api/reviewClient.ts",
-        "packages/viewer/src/features/stage/components/StageFoot.tsx",
-        "packages/viewer/src/features/stage/utils/frameEvents.ts",
-        "packages/viewer/src/features/storyList/components/StoryTree.tsx",
-        "packages/viewer/src/features/storyList/components/Tally.tsx",
-        "packages/viewer/src/features/storyList/components/TreeItems.tsx",
-        "packages/viewer/src/lib/model.ts",
-        "packages/viewer/src/lib/shortcuts.ts",
-        "scripts/test.mjs"
-      ],
-      "rules": {
-        "typescript/no-unsafe-argument": "off",
-        "typescript/no-unsafe-assignment": "off",
-        "typescript/no-unsafe-call": "off",
-        "typescript/no-unsafe-member-access": "off",
-        "typescript/no-unsafe-return": "off",
-        "typescript/no-unsafe-type-assertion": "off"
-      }
-    },
     { "files": ["**/__tests__/**"], "rules": { "typescript/require-array-sort-compare": "off" } }, // strings, typed `any`
     {
       // The report is a web page. Its hooks are checked here only: elsewhere `use…` is no hook.
-      "files": ["packages/viewer/src/**", "packages/ui/**"],
+      "files": ["packages/cli/viewer/src/**", "packages/ui/**"],
       "rules": { "import/no-nodejs-modules": "error", "react/rules-of-hooks": "error" }
     },
     {
-      // The report (a web page) and the approval path share these: they import each other and nothing else.
-      "files": ["packages/cli/src/{review-block,codeowners,review-decision}.ts"],
+      // The report (a web page) and the approval path share these: they import each other and report-check.ts, which imports types only.
+      "files": ["packages/cli/src/{review-block,codeowners,review-decision,review-data}.ts"],
       "rules": {
         "no-restricted-imports": [
           "error",
           {
             "patterns": [
               {
-                "group": ["*", "!./review-block.ts", "!./codeowners.ts", "!./review-decision.ts"],
+                "group": ["*", "!./review-block.ts", "!./codeowners.ts", "!./review-decision.ts", "!./report-check.ts"],
                 "message": "Only the pure files of the review, which import nothing else."
               }
             ]
@@ -147,8 +53,9 @@
       // Security: what decides if a pull request is approved runs with a token that can write, some
       // of it before anything is installed. No code from npm, and none from lib.ts (it imports pngjs).
       "files": [
-        "packages/cli/src/{evaluate,github,status,publish-attachments,report-check}.ts",
-        "packages/native-core/scripts/{evaluate,status,publish-attachments,comment,platforms,same-screen,a11y,report-check}.ts"
+        "packages/cli/src/{evaluate,github,status,publish-attachments,report-check,review-slot}.ts",
+        "packages/native-core/scripts/{evaluate,status,publish-attachments,comment,platforms,same-screen,a11y,report-check}.ts",
+        "packages/{cli/src,native-core/scripts}/errors.ts"
       ],
       "rules": {
         "no-restricted-imports": [

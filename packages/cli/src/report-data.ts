@@ -1,4 +1,4 @@
-// What an HTML report carries for its viewer (packages/viewer): the JSON in its
+// What an HTML report carries for its viewer (packages/cli/viewer): the JSON in its
 // <script type="application/json" id="report-data">, written by html-report.ts, and the state the
 // review server (review.ts) sends the page. One definition for the writer and the reader, so they
 // cannot drift. Types only: nothing here exists at run time.
@@ -52,11 +52,11 @@ export type ReportMeta = {
   generated: string;
   /** Approving by comment exists: the report was made for a pull request. */
   approvals: boolean;
-  /** Screenshot pixels per CSS pixel: 2 for a web Storybook, the screen's scale for a simulator. */
+  /** Screenshot pixels per CSS pixel: 2 for a web Storybook, the screen's scale for a device. */
   scale: number;
   /** What was captured, for a React Native run (absent for the web). */
   platform?: Report['platform'];
-  /** The simulator a React Native run captured on. */
+  /** The device a React Native run captured on. */
   device?: Pick<CaptureDevice, 'name' | 'os'>;
   /** Why the stories have no accessibility results, when none were run. */
   a11yNote?: string;
@@ -82,6 +82,8 @@ type ReviewEnded = 'approved' | 'submitted';
 
 /** The review server's state, as GET /api/state, every POST and the SSE `state` event send it. */
 export type ReviewState = {
+  /** Goes up with every change. Answers and events can arrive out of order: a state with a lower one is older. */
+  revision: number;
   /** Looks approved now. */
   approved: string[];
   /** The reason of each rejected look (a rejected story's reason is on each of its themes). */

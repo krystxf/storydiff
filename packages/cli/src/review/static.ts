@@ -10,10 +10,8 @@ import { HTTPException } from 'hono/http-exception';
 import { methodNotAllowed } from 'hono/method-not-allowed';
 import { tryDecodeURIComponent } from 'hono/utils/url';
 
+import { LIVE_HEAD } from '../live-frame.ts';
 import { localHostOnly } from './guards.ts';
-
-/** Put into a build's iframe.html as it is served: the story's root at the page's top left, as in its snapshot. */
-const LIVE_STYLE = '<style id="storydiff-live">html,body{margin:0!important;padding:0!important}</style>';
 
 /**
  * The page a story runs in. The report shows a story at the size of its root, with no margin or
@@ -23,7 +21,7 @@ function livePage(file: string): string {
   const html = fs.readFileSync(file, 'utf8');
   const head = html.search(/<\/head>/i);
   const at = head >= 0 ? head : (/^\s*<!doctype[^>]*>/i.exec(html)?.[0].length ?? 0); // after the doctype: no quirks mode
-  return html.slice(0, at) + LIVE_STYLE + html.slice(at);
+  return html.slice(0, at) + LIVE_HEAD + html.slice(at);
 }
 
 /**

@@ -1,0 +1,16 @@
+{
+  // Type-check only: Vite builds the bundle, and the unit tests run the plain-TS modules of
+  // src/lib with Node's type stripping (hence the explicit .ts/.tsx import extensions).
+  "extends": "@storydiff/typescript-config/react.json",
+  "compilerOptions": {
+    // ES2024.String as in node.json: the types of the review data come with modules of the CLI that use it.
+    "lib": ["ES2023", "ES2024.String", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite/client"],
+    "paths": {
+      // The report's data types live with the CLI that writes them (one definition for both).
+      "@storydiff/report-data": ["../src/report-data.ts"],
+      "@storydiff/review-data": ["../src/review-data.ts"]
+    }
+  },
+  "include": ["src", "__tests__", "scripts", "vite.config.ts"]
+}

@@ -37,6 +37,7 @@ export type Shot = {
   theme: string;
   png?: Buffer;
   error?: string;
+  storyFile?: string;
 };
 
 /** Write `<dir>/<id>__<theme>.png` for each shot and the manifest.json listing them. */
@@ -45,7 +46,16 @@ export function writeCapture(dir: string, platform: Platform, shots: Shot[]): vo
   const manifest: ManifestEntry[] = shots.map((s) => {
     const file = s.png ? `${s.id}__${s.theme}.png` : null;
     if (s.png) fs.writeFileSync(path.join(dir, file!), s.png);
-    return { id: s.id, title: s.title, name: s.name, platform, theme: s.theme, file, ...(s.error && { error: s.error }) };
+    return {
+      id: s.id,
+      title: s.title,
+      name: s.name,
+      platform,
+      theme: s.theme,
+      file,
+      ...(s.error && { error: s.error }),
+      storyFile: s.storyFile,
+    };
   });
   fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2));
 }

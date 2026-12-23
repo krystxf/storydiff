@@ -1,6 +1,6 @@
 // Compare two capture dirs (base vs head) and emit before/after/diff images + report.json.
 //
-//   node diff.ts --base <dir> --head <dir> --out <dir>
+//   node diff.ts --base <dir> --head <dir> --out <dir> [--unchanged-screenshots]
 //
 // Env: MIN_DIFF_PIXELS (default 20), PIXELMATCH_THRESHOLD (default 0.1); empty means the default
 //      and anything else that is not a number in range stops the diff
@@ -9,19 +9,20 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 
 import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
 
+import { isWholePng } from './base-cache.ts';
 import {
   readJson,
   ensureDir,
-  readPng,
   writePng,
   pad,
   storyKey,
   elementTargets,
-  parseArgs,
+  scriptArgs,
   minDiffPixelsOf,
   thresholdOf,
   type CaptureError,
@@ -34,12 +35,14 @@ import {
   type DiffStatus,
 } from './lib.ts';
 
-const args = parseArgs(process.argv.slice(2));
-const baseDir = args.base as string | undefined;
-const headDir = args.head as string | undefined;
-const outDir = args.out as string | undefined;
+const USAGE = 'Usage: diff.ts --base <dir> --head <dir> --out <dir> [--unchanged-screenshots]';
+const args = scriptArgs(
+  { base: { type: 'string' }, head: { type: 'string' }, out: { type: 'string' }, 'unchanged-screenshots': { type: 'boolean' } },
+  USAGE,
+);
+const { base: baseDir, head: headDir, out: outDir } = args;
 if (!baseDir || !headDir || !outDir) {
-  console.error('Usage: diff.ts --base <dir> --head <dir> --out <dir>');
+  console.error(USAGE);
   process.exit(1);
 }
 let minPixels: number;
@@ -52,6 +55,7 @@ try {
   process.exit(1);
 }
 ensureDir(outDir);
+const shouldKeepUnchanged = args['unchanged-screenshots'] === true;
 
 const baseAll = readJson<ManifestEntry[]>(path.join(baseDir, 'manifest.json'));
 const headAll = readJson<ManifestEntry[]>(path.join(headDir, 'manifest.json'));
@@ -99,6 +103,27 @@ function a11yOf(b?: ManifestEntry, h?: ManifestEntry): { a11y?: ReportItem['a11y
   return { a11y: { violations: own.violations, incomplete: own.incomplete, newViolations, newNodes } };
 }
 
+/** The pixels that differ between two screenshots, padded to the larger size, and the diff image. */
+function compare(bFile: string, hFile: string): { diff?: PNG; diffPixels: number; ratio: number; didSizeChange: boolean } {
+  const [bBytes, hBytes] = [fs.readFileSync(bFile), fs.readFileSync(hFile)];
+  // Chromium writes the same bytes for an unchanged story: skip decoding them (0.1 s or more for a full window).
+  // Files that are empty or cut short on both sides are not "unchanged": the decoder stops the diff for them.
+  if (bBytes.equals(hBytes) && isWholePng(hFile)) return { diffPixels: 0, ratio: 0, didSizeChange: false };
+  const bp = PNG.sync.read(bBytes);
+  const hp = PNG.sync.read(hBytes);
+  const w = Math.max(bp.width, hp.width);
+  const ht = Math.max(bp.height, hp.height);
+  const bb = bp.width === w && bp.height === ht ? bp : pad(bp, w, ht);
+  const hh = hp.width === w && hp.height === ht ? hp : pad(hp, w, ht);
+  const diff = new PNG({ width: w, height: ht });
+  const diffPixels = pixelmatch(bb.data, hh.data, diff.data, w, ht, {
+    threshold,
+    includeAA: false,
+    alpha: 0.4,
+  });
+  return { diff, diffPixels, ratio: diffPixels / (w * ht), didSizeChange: bp.width !== hp.width || bp.height !== hp.height };
+}
+
 const items: ReportItem[] = [];
 const errors: CaptureError[] = [];
 for (const k of keys) {
@@ -113,7 +138,8 @@ for (const k of keys) {
       name: m.name,
       theme: m.theme,
       side: fb && fh ? 'both' : fb ? 'base' : 'head',
-      error: m.error || 'not captured',
+      // Playwright colours parts of its messages for a terminal.
+      error: stripVTControlCharacters(m.error || 'not captured'),
     });
     continue;
   }
@@ -122,7 +148,9 @@ for (const k of keys) {
   const meta = (h ?? b)!;
   // The key names the files and the report's link to the story: filename-safe, and still one per story and theme.
   const slug = storyKey(meta.id, meta.theme);
-  const stub = { id: meta.id, title: meta.title, name: meta.name, theme: meta.theme, key: slug };
+  // The base's file when the base has the story: the head's index is the pull request's own word.
+  const file = (b ?? h)?.storyFile ?? null;
+  const stub = { id: meta.id, title: meta.title, name: meta.name, theme: meta.theme, key: slug, file };
 
   if (b && !h) {
     const before = `${slug}.before.png`;
@@ -137,20 +165,7 @@ for (const k of keys) {
     continue;
   }
 
-  const bp = readPng(path.join(baseDir, b!.file!));
-  const hp = readPng(path.join(headDir, h!.file!));
-  const w = Math.max(bp.width, hp.width);
-  const ht = Math.max(bp.height, hp.height);
-  const bb = bp.width === w && bp.height === ht ? bp : pad(bp, w, ht);
-  const hh = hp.width === w && hp.height === ht ? hp : pad(hp, w, ht);
-  const diff = new PNG({ width: w, height: ht });
-  const diffPixels = pixelmatch(bb.data, hh.data, diff.data, w, ht, {
-    threshold,
-    includeAA: false,
-    alpha: 0.4,
-  });
-  const ratio = diffPixels / (w * ht);
-  const didSizeChange = bp.width !== hp.width || bp.height !== hp.height;
+  const { diff, diffPixels, ratio, didSizeChange } = compare(path.join(baseDir, b!.file!), path.join(headDir, h!.file!));
 
   // Some pixel must differ: with --min-diff-pixels 0, 0 >= 0 would make every story "changed".
   if ((diffPixels > 0 && diffPixels >= minPixels) || didSizeChange) {
@@ -159,7 +174,7 @@ for (const k of keys) {
     const dfile = `${slug}.diff.png`;
     fs.copyFileSync(path.join(baseDir, b!.file!), path.join(outDir, before));
     fs.copyFileSync(path.join(headDir, h!.file!), path.join(outDir, after));
-    writePng(diff, path.join(outDir, dfile));
+    writePng(diff!, path.join(outDir, dfile));
     items.push({
       ...stub,
       status: 'changed',
@@ -172,10 +187,11 @@ for (const k of keys) {
     });
   } else {
     // No images, which is the size saved; the snapshot is small (its CSS is shared) and lets the report show the story.
-    // Without a snapshot (React Native), a story with accessibility issues keeps its screenshot, to outline them on.
+    // Without a snapshot (React Native) only a screenshot can show it: the head's, if asked for, and always for a
+    // story with accessibility issues, to outline them on.
     const snapshots = snapshotsOf(slug, undefined, h);
     let images: { images?: { after: string } } = {};
-    if (!snapshots.snapshots && h!.a11y?.violations.length) {
+    if (!snapshots.snapshots && (shouldKeepUnchanged || h!.a11y?.violations.length)) {
       images = { images: { after: `${slug}.after.png` } };
       fs.copyFileSync(path.join(headDir, h!.file!), path.join(outDir, images.images!.after));
     }

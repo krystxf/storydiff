@@ -1,4 +1,4 @@
-// The HTML report in a browser: the viewer (packages/viewer) on the report of the fixture
+// The HTML report in a browser: the viewer (packages/cli/viewer) on the report of the fixture
 // Storybook, on a desktop and on a phone. The report's data is checked in scripts.test.ts.
 //
 //   pnpm --filter storydiff-cli test
@@ -14,6 +14,7 @@ import { after, before, describe, it } from 'node:test';
 import { chromium, type Browser, type Page } from 'playwright';
 
 import type { ReportData } from '../src/report-data.ts';
+import type { ReviewData } from '../src/review-data.ts';
 import { PAGE_WIDTH, PR_ENV, SCALE, captureAndDiff, ok, script, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-viewer-');
@@ -252,7 +253,53 @@ describe('HTML report viewer', () => {
       await page.keyboard.press('4');
       assert.equal(await checked('#modes [data-mode="overlay"]'), 'true');
       assert.equal(await page.locator('#stage .pane').count(), 1);
-      assert.match(page.url(), /#button--primary__dark:overlay$/);
+      await page.waitForURL(/#button--primary__dark:overlay$/);
+    });
+
+    // Safari throws at more than 100 history writes in 10 seconds, which took the whole report down.
+    it('writes the address once while a key is held, with the last story', async () => {
+      const held = await browser.newPage();
+      await held.clock.install();
+      await held.goto(`file://${file}#button--primary__dark`);
+      await held.clock.pauseAt(Date.now() + 60_000);
+      await held.evaluate(() => {
+        const replaceState = history.replaceState.bind(history);
+        history.replaceState = (...args) => {
+          document.body.dataset.writes = String(Number(document.body.dataset.writes ?? 0) + 1);
+          replaceState(...args);
+        };
+      });
+      const writes = (): Promise<string | null> => held.locator('body').getAttribute('data-writes');
+      for (let n = 0; n < 75; n++) {
+        await held.keyboard.press('j');
+        await held.keyboard.press('k');
+      }
+      await held.keyboard.press('j');
+      assert.equal(await writes(), null);
+      await held.clock.runFor(1000);
+      assert.equal(await writes(), '1');
+      assert.equal(await held.locator('#position').innerText(), '2 of 7');
+      assert.match(held.url(), /#button--ghost__dark$/);
+      await held.close();
+    });
+
+    it('opens a link that arrives while the address of the last story still waits', async () => {
+      await page.goto(`file://${file}#button--primary__dark`);
+      await page.reload();
+      await page.evaluate(async () => {
+        const setTimeout = window.setTimeout.bind(window);
+        const waiting: (() => void)[] = [];
+        Object.assign(window, { setTimeout: (run: () => void) => waiting.push(run) });
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }));
+        await new Promise((resolve) => setTimeout(resolve, 50)); // rendered
+        Object.assign(window, { setTimeout });
+        location.hash = '#switch--on__dark';
+        for (const run of waiting) run(); // the write is due before the page hears of the link
+      });
+      await page.waitForTimeout(300);
+      assert.equal(await text('#story-title'), 'UI / Switch › On');
+      assert.match(page.url(), /#switch--on__dark$/);
+      await page.goto(`file://${file}#button--primary__dark:overlay`); // as the test above left it
     });
 
     it('blends before and after with the opacity slider', async () => {
@@ -352,6 +399,15 @@ describe('HTML report viewer', () => {
         '1',
         '2',
       ]);
+      const outside = await page.locator('[cmdk-item] .hint').evaluateAll((hints) =>
+        hints
+          .filter((el) => {
+            const [own, item] = [el, el.closest('[cmdk-item]')!].map((x) => x.getBoundingClientRect());
+            return own.left < item.left || own.right > item.right || own.top < item.top || own.bottom > item.bottom;
+          })
+          .map((el) => el.textContent),
+      );
+      assert.deepEqual(outside, [], 'each hint is in the row of its command');
       await page.keyboard.press('Escape');
       await run('removed');
       assert.equal(await checked('#tally button[data-status="removed"]'), 'true');
@@ -447,6 +503,7 @@ describe('HTML report viewer', () => {
       assert.match(await text('.row[aria-current="true"] .sub'), /^Viewed · dark \+ light/);
       await page.keyboard.press('n'); // the next one that is not viewed: not Primary again
       assert.equal(await text('#story-title'), 'UI / Card › Default');
+      await page.waitForURL(/#card--default__/);
 
       await page.reload(); // the marks are still there
       assert.equal(await text('#progress-text'), '2 of 9 viewed');
@@ -637,6 +694,40 @@ describe('HTML report viewer', () => {
       await page.unroute('https://example.com/**');
     });
 
+    it("keeps its keys, and a story's links shut, where a frame without scripts runs no listeners (Safari)", async () => {
+      const safari = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      // The suite runs in Chromium: a listener added to a frame's document does nothing, as in WebKit.
+      await safari.addInitScript(() => {
+        const original = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentDocument')!;
+        Object.defineProperty(HTMLIFrameElement.prototype, 'contentDocument', {
+          get(this: HTMLIFrameElement) {
+            const doc = original.get!.call(this) as Document | null;
+            if (doc) Object.defineProperty(doc, 'addEventListener', { value: () => {}, configurable: true });
+            return doc;
+          },
+        });
+      });
+      const linked = variant('linked', (data) =>
+        data.items.forEach((item) =>
+          Object.values(item.snapshots ?? {}).forEach((snapshot) => {
+            const link = '<a href="https://example.com/pricing" style="position:absolute;z-index:9;inset:0">Pricing</a>';
+            snapshot.html = snapshot.html.replace('id="storybook-root">', `id="storybook-root">${link}`);
+          }),
+        ),
+      );
+      await safari.goto(`file://${linked}#card--default__light`);
+      const frame = safari.locator('#stage iframe.layer-after');
+      await safari.frameLocator('#stage iframe.layer-after').locator('a').waitFor();
+      await safari.waitForTimeout(300);
+      const box = (await frame.boundingBox())!;
+      await safari.mouse.click(box.x + 10, box.y + 10);
+      await safari.waitForTimeout(300);
+      assert.equal(await safari.frameLocator('#stage iframe.layer-after').locator('#storybook-root').count(), 1, 'still the story');
+      await safari.keyboard.press('4');
+      assert.equal(await safari.locator('#modes [data-mode="overlay"]').getAttribute('aria-checked'), 'true');
+      await safari.close();
+    });
+
     it('shows every unchanged story, rendered, without screenshots or a Viewed button', async () => {
       await page.goto(`file://${file}`);
       await page.reload();
@@ -650,10 +741,11 @@ describe('HTML report viewer', () => {
       assert.equal(await page.locator('#stage img').count(), 0);
       assert.equal(await page.locator('#viewed').isHidden(), true);
       assert.equal(await page.locator('#modes').isHidden(), true);
+      await page.waitForURL(/#button--ghost__/);
       const first = page.url();
       await page.keyboard.press('j');
       assert.equal(await text('#position'), '2 of 2');
-      assert.notEqual(page.url(), first);
+      await page.waitForURL((url) => url.href !== first);
       assert.equal(await page.locator('#stage iframe').count(), 1);
       assert.equal(await text('#progress-text'), '0 of 9 viewed'); // progress is for what changed
     });
@@ -1372,7 +1464,7 @@ describe('HTML report viewer', () => {
         assert.equal(await page.locator('.row').count(), 0);
         await page.fill('#search', '');
         assert.equal(await text('#story-title'), 'UI / Switch › On');
-        assert.equal(await page.evaluate(() => location.hash), '#switch--on__dark');
+        await page.waitForURL(/#switch--on__dark$/);
       });
 
       it("keeps each Storybook's collapsed sections apart, and only so many", async () => {
@@ -1487,7 +1579,7 @@ describe('HTML report viewer', () => {
         await page.keyboard.press('ArrowDown'); // the page's own keys wait while the menu is open
         await page.keyboard.press('Enter');
         assert.equal(await page.locator('#theme-menu').isVisible(), false);
-        assert.match(page.url(), /#switch--on__light/);
+        await page.waitForURL(/#switch--on__light/);
         assert.equal(await text('#story-title'), 'UI / Switch › On');
         assert.match(await text('#story-facts'), /^Unchanged$/);
         assert.equal(await page.locator('.row[aria-current="true"]').getAttribute('data-story'), 'switch--on');
@@ -1498,7 +1590,7 @@ describe('HTML report viewer', () => {
           `${(await page.locator('.row[aria-current="true"]').evaluate((el) => [...document.querySelectorAll('.row')].indexOf(el))) + 1} of 7`,
         );
         await page.keyboard.press('t');
-        assert.match(page.url(), /#switch--on__dark/);
+        await page.waitForURL(/#switch--on__dark/);
         assert.match(await text('#story-facts'), /^Changed/);
         assert.equal(await page.locator('#themes').getAttribute('data-value'), 'dark');
         assert.equal(await page.locator('.row[aria-current="true"]').getAttribute('data-story'), 'switch--on');
@@ -1512,7 +1604,7 @@ describe('HTML report viewer', () => {
         await page.keyboard.type('light theme');
         assert.equal(await page.locator('[data-slot="command-item-label"]').first().innerText(), 'Light theme');
         await page.keyboard.press('Enter');
-        assert.match(page.url(), /#switch--on__light/);
+        await page.waitForURL(/#switch--on__light/);
       });
 
       it('goes to the next story that is not viewed with N, switching theme where needed', async () => {
@@ -1707,7 +1799,7 @@ describe('HTML report viewer', () => {
         variant('review', (data) => (data.meta.review = { api: '/api', token: 'token' })),
         'utf8',
       );
-      const state = { approved: [], rejected: {}, changedSince: [], total: 5, remaining: 5, ended: null };
+      const state = { revision: 0, approved: [], rejected: {}, changedSince: [], total: 5, remaining: 5, ended: null };
       let followed = 0;
       let stateError = '';
       const sockets = new Set<Socket>();
@@ -1755,6 +1847,81 @@ describe('HTML report viewer', () => {
         server.close();
         sockets.forEach((socket) => socket.destroy());
       }
+    });
+
+    it('shows the same report with review data in it, and warns in the console when it cannot read them', async () => {
+      const comment = { login: 'ann', editedAt: 1, url: 'https://x.test/1', avatar: 'https://x.test/a.png', profile: 'https://x.test/ann' };
+      const reviewData: ReviewData = {
+        build: { run: 1, attempt: 1, at: 1 },
+        api: 'https://api.github.com',
+        server: 'https://github.com',
+        repository: 'acme/app',
+        isPrivate: false,
+        pullRequest: 7,
+        commit: 'c'.repeat(40),
+        commentId: 1,
+        decision: {
+          status: 'pending',
+          hasAllComments: true,
+          stories: [],
+          unreadable: [{ comment, reason: '</script><!--' }],
+          unreadableLines: [],
+        },
+      };
+      const open = async (name: string, value?: unknown): Promise<{ shown: string; warnings: string[] }> => {
+        const copy = path.join(out, `${name}.html`);
+        fs.copyFileSync(file, copy);
+        if (value !== undefined) {
+          const json = path.join(out, `${name}.json`);
+          fs.writeFileSync(json, JSON.stringify(value));
+          ok(script('review-slot.ts', ['--report', copy, '--data', json], out));
+        }
+        const tab = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+        const warnings: string[] = [];
+        tab.on('pageerror', (e) => warnings.push(String(e)));
+        tab.on('console', (m) => m.text().startsWith('storydiff') && warnings.push(m.text()));
+        await tab.goto(`file://${copy}`);
+        const shown = await tab.locator('.app').innerText();
+        await tab.close();
+        return { shown, warnings };
+      };
+      const plain = await open('review-none');
+      assert.match(plain.shown, /Primary/);
+      assert.deepEqual(plain.warnings, []);
+      assert.deepEqual(await open('review-good', reviewData), plain);
+      const bad = await open('review-bad', { ...reviewData, build: 1 });
+      assert.equal(bad.shown, plain.shown);
+      assert.equal(bad.warnings.length, 1);
+      assert.match(bad.warnings[0] ?? '', /cannot read this report's review data:.*at build/s);
+    });
+
+    it('names the stories that could not be captured, and why, above the list and the open story', async () => {
+      const reason = `page.screenshot: Timeout 30000ms exceeded. ${'/a/very/long/path'.repeat(12)}`;
+      const failure = { id: 'gauge--live', title: 'UI/Gauge', name: 'Live <i>', side: 'head' as const, error: reason };
+      const failures = ['dark', 'light'].map((theme) => ({ ...failure, key: `gauge--live__${theme}`, theme }));
+      const tab = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      await tab.goto(`file://${variant('failures', (data) => (data.errors = failures))}`);
+      const banner = tab.locator('#capture-notice');
+      assert.match(await banner.innerText(), /^1 story could not be captured, so it was not compared\./);
+      const list = tab.locator('#not-captured');
+      assert.match(await list.locator('summary').innerText(), /^2 not captured, so not compared$/);
+      assert.equal(await list.locator('li').count(), 2);
+      const entry = await list.locator('li').first().innerText();
+      assert.ok(entry.includes('UI/Gauge › Live <i> (dark)') && entry.includes(reason), entry);
+      const [box, item] = [(await tab.locator('#list').boundingBox())!, (await list.locator('li').first().boundingBox())!];
+      assert.ok(item.x + item.width <= box.x + box.width + 1, 'the reason wraps');
+      // The button brings the section back from a hidden list.
+      await tab.keyboard.press('f');
+      assert.equal(await list.isVisible(), false);
+      await banner.getByRole('button').click();
+      assert.equal(await list.isVisible(), true);
+      // Nothing else to show: the stage does not say that all is the same.
+      await tab.goto(`file://${variant('failures-only', (data) => Object.assign(data, { errors: failures, items: [] }))}`);
+      assert.match(await tab.locator('#stage').innerText(), /^Not everything was compared\n/);
+      assert.equal(await tab.locator('#not-captured li').count(), 2);
+      await tab.close();
+
+      assert.equal(await page.locator('#capture-notice, #not-captured').count(), 0, 'nothing of it in a report without errors');
     });
 
     it('shows the report while the wordmark font is still on its way', async () => {

@@ -1,9 +1,11 @@
 // Screenshot every Storybook story (per theme) from a built `storybook-static` dir.
 //
 //   node capture.ts --static <storybook-static> --out <dir> [--themes light,dark] [--concurrency 4] [--no-a11y]
-//                   [--story-errors]
+//                   [--story-errors] [--checkout <dir>]
 //
 // Writes <out>/<storyId>__<theme>.png and <out>/manifest.json.
+// --checkout is a folder of the commit that was built (default: this one), where storyFiles() looks for
+// the file of each story.
 // A story that throws shows Storybook's error screen. With --story-errors (the CLI) it is recorded as
 // not captured, with its message; without it (the action, where one story that is not captured fails
 // the whole job) the error screen is screenshotted like any other story.
@@ -14,14 +16,14 @@ import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
 import { AxeBuilder } from '@axe-core/playwright';
-import { chromium, errors, type Browser, type Page, type Request } from 'playwright';
+import { chromium, errors, type Browser, type BrowserContext, type Page, type Request } from 'playwright';
 
 import {
   listStories,
   ensureDir,
   serveStatic,
   safeId,
-  parseArgs,
+  scriptArgs,
   themesProblem,
   type ManifestEntry,
   type Snapshot,
@@ -30,6 +32,7 @@ import {
 } from './lib.ts';
 import { startProgress } from './progress.ts';
 import { SIGNAL_EXIT, onStopSignals } from './signals.ts';
+import { storyFiles } from './story-file.ts';
 
 // A snapshot above this size is skipped: the report embeds every snapshot.
 const MAX_SNAPSHOT_BYTES = 3 * 1024 * 1024;
@@ -297,14 +300,17 @@ function storyFailure(): string | null {
 /**
  * Runs inside the story page (Playwright serializes it, so it must not use anything from this
  * file). Returns the rendered story as static HTML plus the CSS that applies to it, with
- * fonts and images inlined as data URIs and no script anywhere.
+ * fonts and images inlined as data URIs and no script anywhere, and the addresses of those that did
+ * not load in `timeout` ms (for all of them together).
  */
-async function snapshotStory({ portals, area }: StoryArea): Promise<Snapshot> {
+async function snapshotStory({ portals, area, timeout }: StoryArea & { timeout: number }): Promise<{ snapshot: Snapshot; late: string[] }> {
+  const signal = AbortSignal.timeout(timeout);
+  const late: string[] = [];
   const dataUrls = new Map<string, Promise<string | null>>();
   const toDataUrl = (url: string): Promise<string | null> => {
     let found = dataUrls.get(url);
     if (!found) {
-      found = fetch(url)
+      found = fetch(url, { signal })
         .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
         .then(
           (blob) =>
@@ -316,7 +322,10 @@ async function snapshotStory({ portals, area }: StoryArea): Promise<Snapshot> {
               reader.readAsDataURL(blob);
             }),
         )
-        .catch(() => null);
+        .catch(() => {
+          if (signal.aborted) late.push(url);
+          return null;
+        });
       dataUrls.set(url, found);
     }
     return found;
@@ -367,25 +376,18 @@ async function snapshotStory({ portals, area }: StoryArea): Promise<Snapshot> {
       return null; // cross-origin sheet: its rules cannot be read
     }
     const base = sheet.href || document.baseURI;
-    const parts: string[] = [];
-    for (const rule of Array.from(rules)) {
-      if (rule instanceof CSSImportRule && rule.styleSheet) {
-        const imported = await sheetCss(rule.styleSheet);
-        if (imported) parts.push(imported);
-      } else if (rule instanceof CSSFontFaceRule && !usedFamilies.has(familyName(rule.style.getPropertyValue('font-family')))) {
-        continue; // a font the story does not use
-      } else {
-        parts.push(await inlineUrls(rule.cssText, base));
-      }
-    }
-    return parts.join('\n');
+    const parts = await Promise.all(
+      Array.from(rules).map(async (rule) => {
+        if (rule instanceof CSSImportRule && rule.styleSheet) return sheetCss(rule.styleSheet);
+        if (rule instanceof CSSFontFaceRule && !usedFamilies.has(familyName(rule.style.getPropertyValue('font-family')))) return null; // a font the story does not use
+        return inlineUrls(rule.cssText, base);
+      }),
+    );
+    return parts.filter(Boolean).join('\n');
   };
 
-  const css: string[] = [];
-  for (const sheet of [...Array.from(document.styleSheets), ...document.adoptedStyleSheets]) {
-    const text = await sheetCss(sheet);
-    if (text && text.trim()) css.push(text);
-  }
+  // Not awaited yet: all files share one time limit, so one that never comes must not hold up the others.
+  const sheets = Promise.all([...Array.from(document.styleSheets), ...document.adoptedStyleSheets].map(sheetCss));
 
   const root = document.getElementById('storybook-root');
   const source: Element = root ?? document.body;
@@ -451,6 +453,7 @@ async function snapshotStory({ portals, area }: StoryArea): Promise<Snapshot> {
   });
   for (const el of drop) el.remove();
   await Promise.all(jobs);
+  const css = (await sheets).flatMap((text) => (text?.trim() ? text : []));
 
   const attrs = (el: Element): Record<string, string> => {
     const out: Record<string, string> = {};
@@ -460,7 +463,7 @@ async function snapshotStory({ portals, area }: StoryArea): Promise<Snapshot> {
   const rect = source.getBoundingClientRect();
   const isFallback = !root;
   const size = root && area ? { w: area.width, h: area.height } : null;
-  return {
+  const snapshot = {
     html: root ? clones.map((el) => el.outerHTML).join('') : clone.innerHTML,
     css,
     htmlAttrs: attrs(document.documentElement),
@@ -468,12 +471,14 @@ async function snapshotStory({ portals, area }: StoryArea): Promise<Snapshot> {
     w: size ? size.w : Math.ceil(isFallback ? document.documentElement.scrollWidth : rect.width),
     h: size ? size.h : Math.ceil(isFallback ? document.documentElement.scrollHeight : rect.height),
   };
+  return { snapshot, late };
 }
 
 // How long a story may take, in ms.
 const PAGE_TIMEOUT = 30_000; // its HTML and scripts
 const RENDER_TIMEOUT = 15_000; // Storybook's root, and then its word that the story rendered
 const NETWORK_TIMEOUT = 30_000; // after that, until nothing was loading for half a second
+const LATE_TIMEOUT = 10_000; // after that, for the fonts, and for the files of the snapshot: most are there by now
 const POLLING_AFTER = 5_000; // into that wait: from when on requests that only repeat do not count
 const POLLS = 3; // a request that was answered this often is a poll
 
@@ -546,7 +551,13 @@ async function settle(page: Page, url: string): Promise<string | null> {
     );
     // Storybook's own signal, where the build has it; a story that never gives it is captured as it is.
     const isRendered = await isInTime(page.waitForFunction(storyRendered, undefined, { timeout: RENDER_TIMEOUT }));
-    const loading = await loaded(page, requests);
+    let loading = await loaded(page, requests);
+    // What comes next has no limit of its own, and a page in an endless loop never answers it.
+    await waitFor(
+      "the story's page to answer",
+      RENDER_TIMEOUT,
+      page.waitForSelector('html', { state: 'attached', timeout: RENDER_TIMEOUT }),
+    );
     // Kill animations/transitions and the blinking caret for stable pixels.
     await page.addStyleTag({
       content:
@@ -554,7 +565,12 @@ async function settle(page: Page, url: string): Promise<string | null> {
     });
     // Again: what loaded in between can have rendered the story anew.
     if (isRendered) await isInTime(page.waitForFunction(storyRendered, undefined, { timeout: RENDER_TIMEOUT }));
-    await page.evaluate(() => document.fonts && document.fonts.ready).catch(() => {});
+    // Never ready while an image is loading, and the screenshot waits for them too: give up on what does not come.
+    const timeout = loading ? LATE_TIMEOUT : NETWORK_TIMEOUT;
+    if (!(await isInTime(page.waitForFunction(() => document.fonts.ready.then(() => true), undefined, { timeout })))) {
+      loading ??= requests.pending()?.url() ?? 'its fonts'; // before the stop, which ends the request
+      await page.evaluate(() => window.stop()).catch(() => {});
+    }
     await page.waitForTimeout(150);
     return loading;
   } finally {
@@ -590,22 +606,33 @@ async function checkA11y(page: Page): Promise<A11yResults> {
   return { violations: slim(results.violations), incomplete: slim(results.incomplete) };
 }
 
-const args = parseArgs(process.argv.slice(2));
-const staticDir = args.static as string | undefined;
-const outDir = args.out as string | undefined;
-const themes = String(args.themes ?? 'light')
+const USAGE = 'Usage: capture.ts --static <dir> --out <dir> [--themes light,dark]';
+const args = scriptArgs(
+  {
+    static: { type: 'string' },
+    out: { type: 'string' },
+    themes: { type: 'string', default: 'light' },
+    'no-a11y': { type: 'boolean' },
+    'story-errors': { type: 'boolean' },
+    concurrency: { type: 'string', default: '4' },
+    checkout: { type: 'string', default: '.' },
+  },
+  USAGE,
+);
+const { static: staticDir, out: outDir } = args;
+const themes = args.themes
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean);
 const isA11yOn = !args['no-a11y'] && String(process.env.STORYDIFF_A11Y ?? 'true').toLowerCase() !== 'false';
 const isErrorScreenFailure = Boolean(args['story-errors']);
-const concurrency = parseInt(String(args.concurrency ?? '4'), 10);
+const concurrency = parseInt(args.concurrency, 10);
 
 if (!staticDir || !outDir) {
-  console.error('Usage: capture.ts --static <dir> --out <dir> [--themes light,dark]');
+  console.error(USAGE);
   process.exit(1);
 }
-const themeProblem = themesProblem(String(args.themes ?? 'light'));
+const themeProblem = themesProblem(args.themes);
 if (themeProblem) {
   console.error(`capture.ts: ${themeProblem}`);
   process.exit(1);
@@ -613,6 +640,7 @@ if (themeProblem) {
 
 ensureDir(outDir);
 const stories = listStories(staticDir);
+const files = storyFiles(listStories(staticDir, ''), args.checkout);
 const server = await serveStatic(staticDir);
 const { port } = server.address() as AddressInfo;
 let isStopping = false;
@@ -648,31 +676,21 @@ const say = (line: string): void => {
 };
 
 const VIEWPORT = { width: 1280, height: 900 };
-/** Whether a screenshot of `area` reaches beyond the window. */
-const isBeyondWindow = (area: Area): boolean => area.x + area.width > VIEWPORT.width || area.y + area.height > VIEWPORT.height;
 
 async function worker(): Promise<void> {
-  const ctx = await browser.newContext({
-    viewport: VIEWPORT,
-    deviceScaleFactor: 2,
-    reducedMotion: 'reduce',
-  });
-  let page = await ctx.newPage();
-  // Chromium lays text out a little differently in a page that had a screenshot beyond the window: the
-  // story that comes next, which is another one on each run, would differ by a few pixels. It gets a new page.
-  let isPageUsed = false;
   for (;;) {
     const t = tasks[cursor++];
     if (!t) break;
     const { story, theme } = t;
     const url = `http://127.0.0.1:${port}/iframe.html?id=${encodeURIComponent(story.id)}&viewMode=story&globals=theme:${theme}`;
     const file = `${safeId(story.id)}__${theme}.png`;
+    // A browser profile of its own: a story must not see what an earlier one saved (localStorage, cookies,
+    // IndexedDB…), nor get a page that froze or crashed. Chromium also lays text out a little differently
+    // in a page that had a screenshot beyond the window.
+    let ctx: BrowserContext | undefined;
     try {
-      if (isPageUsed) {
-        await page.close();
-        page = await ctx.newPage();
-        isPageUsed = false;
-      }
+      ctx = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 2, reducedMotion: 'reduce' });
+      const page = await ctx.newPage();
       const loading = await settle(page, url);
       const failure = isErrorScreenFailure && (await page.evaluate(storyFailure));
       if (failure) throw new Error(failure);
@@ -683,24 +701,24 @@ async function worker(): Promise<void> {
       let buf: Buffer;
       if (outside.area && outside.area.width >= 1 && outside.area.height >= 1) {
         // The root and what the story draws outside it (a dialog, a popover, a toast, a child that sticks out).
-        isPageUsed = isBeyondWindow(outside.area);
         buf = await page.screenshot({ animations: 'disabled', fullPage: true, clip: outside.area });
       } else if (root && box && box.width > 1 && box.height > 1) {
-        isPageUsed = isBeyondWindow(box);
         buf = await root.screenshot({ animations: 'disabled' });
       } else {
-        isPageUsed = true;
         buf = await page.screenshot({ animations: 'disabled', fullPage: true });
       }
       fs.writeFileSync(path.join(outDir!, file), buf);
-      const entry: ManifestEntry = { id: story.id, title: story.title, name: story.name, theme, file };
+      const entry: ManifestEntry = { id: story.id, title: story.title, name: story.name, theme, file, storyFile: files.get(story.id) };
       if (loading) {
         entry.unsettled = `captured while it was still loading, after ${NETWORK_TIMEOUT / 1000} seconds: ${loading.replace(new URL(url).origin, '')}`;
         say(`  ! ${story.id} [${theme}]: ${entry.unsettled}`);
       }
       // The screenshot is what is checked; a snapshot that fails is only a missing extra.
       try {
-        const json = JSON.stringify(await page.evaluate(snapshotStory, outside));
+        const { snapshot, late } = await page.evaluate(snapshotStory, { ...outside, timeout: LATE_TIMEOUT });
+        if (late.length)
+          say(`  ! ${story.id} [${theme}]: snapshot without what did not load in ${LATE_TIMEOUT / 1000} seconds: ${late.join(', ')}`);
+        const json = JSON.stringify(snapshot);
         if (Buffer.byteLength(json) > MAX_SNAPSHOT_BYTES) {
           say(`  ! ${story.id} [${theme}]: snapshot is ${(Buffer.byteLength(json) / 1024 / 1024).toFixed(1)} MB (over 3 MB), skipped`);
         } else {
@@ -724,11 +742,12 @@ async function worker(): Promise<void> {
       if (isStopping) return;
       const error = stripVTControlCharacters((e as Error).message); // Playwright colors its call log
       say(`  ✗ ${story.id} [${theme}]: ${error}`);
-      manifest.push({ id: story.id, title: story.title, name: story.name, theme, file: null, error });
+      manifest.push({ id: story.id, title: story.title, name: story.name, theme, file: null, storyFile: files.get(story.id), error });
+    } finally {
+      await ctx?.close();
     }
     progress.step();
   }
-  await ctx.close();
 }
 
 const workers = Array.from({ length: Math.min(concurrency, tasks.length) || 1 }, worker);

@@ -20,7 +20,6 @@ import sharp from 'sharp';
 
 import {
   pad,
-  parseArgs,
   readJson,
   readPng,
   safe,
@@ -47,13 +46,6 @@ describe('lib', () => {
     assert.match(themesProblem('../dark mode/') ?? '', /\(for example dark-mode\)/);
     assert.doesNotMatch(themesProblem('ダーク') ?? '', /for example/);
     assert.equal(themesProblem(' , '), 'themes needs at least one theme name');
-  });
-  it('parseArgs() reads values and bare flags', () => {
-    assert.deepEqual(parseArgs(['--out', 'dir', '--cleanup', '--themes', 'light,dark']), {
-      out: 'dir',
-      cleanup: true,
-      themes: 'light,dark',
-    });
   });
   it('pad() keeps the image top-left and fills the rest', () => {
     const src = new PNG({ width: 1, height: 1 });
@@ -107,6 +99,32 @@ describe('the GitHub Actions', () => {
     }
   });
 
+  /** The `run: |` block of a step of an action. */
+  const stepScript = (file: string, name: string): string => {
+    const source = fs.readFileSync(path.resolve(import.meta.dirname, '../../..', file), 'utf8');
+    const script = new RegExp(`- name: ${name}\\n.*?\\n {6}run: \\|\\n((?: {8}[^\\n]*\\n|\\n)+)`, 's').exec(source)?.[1];
+    assert.ok(script, `${file} has the step ${name}`);
+    return script;
+  };
+
+  it('copy all that the React Native capture imports out of the workspace', () => {
+    const runner = fs.mkdtempSync(path.join(tmp, 'copy-'));
+    const repo = path.resolve(import.meta.dirname, '../../..');
+    const env = { GITHUB_ACTION_PATH: path.join(repo, 'actions/react-native'), RUNNER_TEMP: runner, PLATFORM: 'ios' };
+    const files = { GITHUB_OUTPUT: path.join(runner, 'output'), GITHUB_ENV: path.join(runner, 'env') };
+    const script = stepScript('actions/react-native/action.yml', 'Copy action scripts');
+    const copy = spawnSync('bash', ['-eo', 'pipefail', '-c', script], {
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH, ...env, ...files },
+    });
+    assert.equal(copy.status, 0, copy.stderr);
+    const dir = path.join(runner, 'storydiff-react-native');
+    // What the next step installs there.
+    fs.symlinkSync(path.join(repo, 'packages/native-core/node_modules'), path.join(dir, 'packages/native-core/node_modules'));
+    const capture = spawnSync(process.execPath, [path.join(dir, 'actions/react-native/scripts/capture.ts')], { encoding: 'utf8' });
+    assert.match(capture.stderr, /^Usage: /m); // it runs, and only its options are missing
+  });
+
   /**
    * Runs the "Re-evaluate approvals" step of an action with stand-ins for gh, unzip and node, and
    * returns the scripts it called with node.
@@ -133,9 +151,7 @@ describe('the GitHub Actions', () => {
     );
     stub('unzip', "echo '{}'");
     stub('node', 'script="$1"; shift; echo "node ${script##*/} $*"');
-    const source = fs.readFileSync(path.resolve(import.meta.dirname, '../../..', file), 'utf8');
-    const step = /- name: Re-evaluate approvals\n.*?\n {6}run: \|\n((?: {8}.*\n|\n)+)/s.exec(source)?.[1];
-    assert.ok(step, `${file} has the step`);
+    const step = stepScript(file, 'Re-evaluate approvals');
     // As GitHub starts bash, but for -c.
     const res = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', step.replaceAll(/\$\{\{.+?\}\}/g, '/action')], {
       cwd: dir,
@@ -308,6 +324,25 @@ describe('capture → diff → reports', () => {
     assert.equal(i.images, undefined);
   });
 
+  it('stops for a screenshot that is empty or cut short, even when it is the same on both sides', () => {
+    const dir = path.join(work, 'shots-damaged');
+    fs.mkdirSync(dir);
+    fs.writeFileSync(
+      path.join(dir, 'manifest.json'),
+      JSON.stringify([{ id: 'button--ghost', title: 'UI/Button', name: 'Ghost', theme: 'light', file: 'ghost.png' }]),
+    );
+    const whole = fs.readFileSync(path.join(work, 'shots-base', 'button--ghost__light.png'));
+    for (const [size, status] of [
+      [whole.length, 0],
+      [whole.length - 1, 1],
+      [0, 1],
+    ]) {
+      fs.writeFileSync(path.join(dir, 'ghost.png'), whole.subarray(0, size));
+      const r = script('diff.ts', ['--base', dir, '--head', dir, '--out', path.join(work, 'out-damaged')], work);
+      assert.equal(r.status, status, `${size} bytes\n${r.stdout}\n${r.stderr}`);
+    }
+  });
+
   it('carries the head snapshot, and no images, for every unchanged story', () => {
     const same = report.items.filter((i) => i.status === 'unchanged');
     assert.equal(same.length, 5);
@@ -370,6 +405,30 @@ describe('capture → diff → reports', () => {
     const blankReport = readJson<Report>(path.join(blank, 'report.json'));
     assert.deepEqual(blankReport.totals, report.totals);
     assert.deepEqual([blankReport.minPixels, blankReport.threshold], [20, 0.1]);
+  });
+
+  it('tells near colors apart at the default threshold as pixelmatch 8 does', () => {
+    const dir = path.join(work, 'near-colors');
+    const pairs = [
+      ['#ffffff', '#e5e5e5', 'unchanged'],
+      ['#ef4444', '#dc2626', 'unchanged'],
+      ['#1d4ed8', '#1e40af', 'changed'],
+    ];
+    for (const [n, side] of ['base', 'head'].entries()) {
+      fs.mkdirSync(path.join(dir, side), { recursive: true });
+      const manifest = pairs.map((pair) => {
+        const image = new PNG({ width: 20, height: 20 });
+        image.data.fill(Buffer.from(`${pair[n].slice(1)}ff`, 'hex'));
+        const id = pair[0].slice(1);
+        fs.writeFileSync(path.join(dir, side, `${id}.png`), PNG.sync.write(image));
+        return { id, title: 'Box', name: id, theme: 'light', file: `${id}.png` };
+      });
+      fs.writeFileSync(path.join(dir, side, 'manifest.json'), JSON.stringify(manifest));
+    }
+    ok(script('diff.ts', ['--base', 'base', '--head', 'head', '--out', 'out'], dir));
+    const { items } = readJson<Report>(path.join(dir, 'out', 'report.json'));
+    for (const [before, after, status] of pairs)
+      assert.equal(items.find((i) => i.id === before.slice(1))?.status, status, `${before} to ${after}`);
   });
 
   it('stops for a MIN_DIFF_PIXELS or PIXELMATCH_THRESHOLD that is not a number in range', () => {
@@ -533,6 +592,7 @@ describe('capture → diff → reports', () => {
         const [type, base64] = item.images![which]!.src.match(/^data:image\/(\w+);base64,(.*)$/)!.slice(1);
         const embedded = Buffer.from(base64, 'base64');
         assert.equal(type, 'webp', which);
+        assert.match(source.images![which]!, /\.png$/); // what is uploaded to the pull request
         assert.ok(embedded.length < png.length, `${which}: ${embedded.length} < ${png.length}`);
         const pixels = (image: Buffer): Promise<Buffer> => sharp(image).ensureAlpha().raw().toBuffer();
         assert.ok((await pixels(embedded)).equals(await pixels(png)), `${which} has the same pixels`);
@@ -611,6 +671,21 @@ describe('capture → diff → reports', () => {
       const { meta } = dataOf(fs.readFileSync(local, 'utf8'));
       assert.equal(meta.approvals, false);
       assert.equal(meta.label, 'working tree vs main');
+    });
+
+    it('embeds the same images when it runs again on the WebP files of a local run', () => {
+      const images = ['once.html', 'twice.html'].map((name) => {
+        const local = path.join(work, name);
+        ok(script('html-report.ts', ['--report', path.join(out, 'report.json'), '--out', local], work, { PR_NUMBER: '' }));
+        return dataOf(fs.readFileSync(local, 'utf8')).items.map((i) => i.images);
+      });
+      const saved = JSON.parse(fs.readFileSync(path.join(out, 'report.json'), 'utf8')) as Report;
+      assert.match(saved.items.find((i) => i.key === 'card--default__light')!.images!.after!, /\.webp$/);
+      assert.deepEqual(images[1], images[0]);
+      assert.deepEqual(
+        images[0],
+        data.items.map((i) => i.images), // as on the pull request
+      );
     });
   });
 

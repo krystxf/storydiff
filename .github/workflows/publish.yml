@@ -27,6 +27,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     outputs:
       publish: ${{ steps.version.outputs.publish }}
     steps:
@@ -60,23 +61,21 @@ jobs:
         if: steps.version.outputs.publish == 'true'
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' # the test step installs Chromium only
-        # The package, the viewer it ships built, and native-core, whose scripts it compiles
-        # into dist/native.
-        run: pnpm install --frozen-lockfile --filter 'storydiff-cli...' --filter '@storydiff/viewer...' --filter @storydiff/native-core
+        # The package, with what its viewer is built from, and native-core, whose scripts it
+        # compiles into dist/native.
+        run: pnpm install --frozen-lockfile --filter 'storydiff-cli...' --filter @storydiff/native-core
       - name: Type check
         if: steps.version.outputs.publish == 'true'
         run: pnpm run typecheck
-      - name: Test the viewer and native-core
+      - name: Test native-core
         if: steps.version.outputs.publish == 'true'
-        run: |
-          pnpm --filter @storydiff/viewer test
-          pnpm --filter @storydiff/native-core test
+        run: pnpm --filter @storydiff/native-core test
       - name: Test the package
         if: steps.version.outputs.publish == 'true'
         working-directory: packages/cli
         run: |
           bash src/install-chromium.sh
-          pnpm --filter @storydiff/viewer run build # the reports inline it, and it is not in git
+          pnpm run build:viewer # the reports inline it, and it is not in git
           pnpm test
       # npm packs the package, not pnpm, and from packages/cli, the workspace package, not the private
       # repository root. prepack builds packages/cli/dist/, with the report viewer built above.

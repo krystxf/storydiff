@@ -11,6 +11,7 @@ import path from 'node:path';
 import { before, describe, it } from 'node:test';
 
 import { PNG } from 'pngjs';
+import sharp from 'sharp';
 
 import type { Report } from '../src/lib.ts';
 import { cachedExpoGo, expoSdk } from '../src/native/expo-go.ts';
@@ -25,7 +26,7 @@ import {
   type CaptureSettings,
   type SimctlDevices,
 } from '../src/native/simulator.ts';
-import { fixtureRepo, ok, script, tempDir } from './helpers.ts';
+import { PR_ENV, fixtureRepo, ok, script, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-native-');
 const recorded = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'fixture', 'simctl-devices.json'), 'utf8')) as SimctlDevices;
@@ -218,11 +219,8 @@ describe('the simulator', () => {
   });
 
   it('cannot be used off macOS, and says what to use', () => {
-    assert.equal(
-      simulatorProblem('linux'),
-      'React Native stories are captured on an iOS simulator, which needs macOS with Xcode. Run storydiff on a Mac, or use the React Native GitHub Action: https://krystxf.github.io/storydiff/docs/react-native/',
-    );
-    assert.match(simulatorProblem('win32')!, /needs macOS/);
+    assert.equal(simulatorProblem('linux'), 'An iPhone simulator needs macOS with Xcode.');
+    assert.equal(simulatorProblem('win32'), simulatorProblem('linux'));
   });
 
   it('keys the cached base screenshots by commit, themes, device, OS, settings and version', () => {
@@ -234,10 +232,13 @@ describe('the simulator', () => {
       mask: 'black',
       baseInstall: '',
       emptySubmodules: [],
+      dependencies: 'a hash',
+      environment: 'a hash',
       expoSdk: 58,
+      screen: '',
       folder: '',
     };
-    const device = { name: 'iPhone 17 Pro Max', os: 'iOS 26.5', settings };
+    const device = { platform: 'ios' as const, name: 'iPhone 17 Pro Max', os: 'iOS 26.5', settings };
     const name = nativeCacheName('001d632', 'light,dark', device);
     assert.match(name, /^001d632-light-dark-ios-iPhone-17-Pro-Max-iOS-26\.5-[0-9a-f]{8}$/);
     const others: CaptureSettings = {
@@ -248,7 +249,10 @@ describe('the simulator', () => {
       mask: 'alpha',
       baseInstall: 'pnpm install',
       emptySubmodules: ['library'],
+      dependencies: 'another hash',
+      environment: 'another hash',
       expoSdk: 59,
+      screen: 'Physical density: 420',
       folder: 'apps/native/',
     };
     const names = [
@@ -257,6 +261,7 @@ describe('the simulator', () => {
       nativeCacheName('001d632', 'light', device),
       nativeCacheName('001d632', 'light,dark', { ...device, name: 'iPhone 17' }),
       nativeCacheName('001d632', 'light,dark', { ...device, os: 'iOS 27.2' }),
+      nativeCacheName('001d632', 'light,dark', { ...device, platform: 'android' }),
       // Each setting on its own.
       ...Object.entries(others).map(([key, value]) =>
         nativeCacheName('001d632', 'light,dark', { ...device, settings: { ...settings, [key]: value } }),
@@ -315,7 +320,7 @@ describe('a React Native capture that failed', () => {
     const out = project('capture-failed', { 'metro.log': '' });
     assert.equal(
       nativeCaptureFailure(out, 'your working tree'),
-      `Capturing your working tree on the simulator failed (see above). Metro's output is in ${path.join(out, 'metro.log')}`,
+      `Capturing your working tree on the device failed (see above). Metro's output is in ${path.join(out, 'metro.log')}`,
     );
   });
 
@@ -323,7 +328,7 @@ describe('a React Native capture that failed', () => {
     const out = project('capture-stuck', { 'metro.log': '', 'stuck-screen.png': '' });
     assert.equal(
       nativeCaptureFailure(out, '001d632'),
-      'The app did not render the stories of 001d632: the simulator showed the same screen from story to story (see above; ' +
+      'The app did not render the stories of 001d632: the device showed the same screen from story to story (see above; ' +
         `the screen is saved as ${path.join(out, 'stuck-screen.png')}). This is not a visual change, so there is no report. ` +
         `Run storydiff again; if it happens again, look for the app's error in ${path.join(out, 'metro.log')}`,
     );
@@ -389,7 +394,7 @@ describe('storydiff CLI for React Native', () => {
     const help = ok(cli(app, '--help')).stdout;
     for (const option of [
       '--platform <name>',
-      '--device <name|udid>',
+      '--device <name|id>',
       '--os <version>',
       '--config-path <dir>',
       '--start-command <cmd>',
@@ -415,12 +420,7 @@ describe('storydiff CLI for React Native', () => {
   it('says what a React Native run needs before doing anything', () => {
     const r = cli(app, '--platform', 'react-native');
     assert.equal(r.status, 1);
-    if (process.platform === 'darwin')
-      assert.match(
-        r.stderr,
-        /Xcode is missing|There is no \.rnstorybook folder in .*Run storydiff in the Expo app's folder, or pass --config-path/,
-      );
-    else assert.match(r.stderr, /needs macOS with Xcode/);
+    assert.match(r.stderr, /There is no \.rnstorybook folder in .*Run storydiff in the Expo app's folder, or pass --config-path/);
     assert.doesNotMatch(r.stdout, /Building Storybook/);
   });
 });
@@ -483,6 +483,27 @@ describe('a React Native report', () => {
     );
     assert.doesNotMatch(html, /"snapshots":\{/); // only screenshots: nothing rendered, nothing live
     assert.doesNotMatch(html, new RegExp(PRO_MAX_17)); // the UDID stays out of a file that is shared
+  });
+
+  it('keeps the colors of a screenshot with a color profile (a simulator with a wide color display)', async () => {
+    const head = captures('p3', 200);
+    // With enough in it for the WebP to be the smaller file: otherwise the PNG is kept.
+    const pixels = Buffer.from(Array.from({ length: 200 * 200 * 3 }, (_, i) => (i * 7) % 256));
+    const png = await sharp(pixels, { raw: { width: 200, height: 200, channels: 3 } })
+      .withIccProfile('p3')
+      .png()
+      .toBuffer();
+    fs.writeFileSync(path.join(head, 'button--primary__light.png'), png);
+    const out = path.join(dir, 'p3-out');
+    ok(script('diff.ts', ['--base', path.join(dir, 'base'), '--head', head, '--out', out], dir));
+    ok(script('html-report.ts', ['--report', path.join(out, 'report.json'), '--out', path.join(out, 'report.html')], dir, PR_ENV));
+    const page = fs.readFileSync(path.join(out, 'report.html'), 'utf8');
+    const [, type, base64] = page.match(/"after":\{"src":"data:image\/(\w+);base64,([^"]+)"/)!;
+    assert.equal(type, 'webp');
+    const webp = Buffer.from(base64, 'base64');
+    const values = (image: Buffer): Promise<Buffer> => sharp(image, { ignoreIcc: true }).ensureAlpha().raw().toBuffer();
+    assert.ok((await values(webp)).equals(await values(png)), 'the same color values');
+    assert.deepEqual((await sharp(webp).metadata()).icc, (await sharp(png).metadata()).icc);
   });
 
   it('leaves a web report as it was', () => {

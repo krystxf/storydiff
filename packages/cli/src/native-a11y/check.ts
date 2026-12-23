@@ -35,7 +35,7 @@ export type { NativeA11yNode, NativeA11yResults };
 export type CheckOptions = {
   /** Screenshot pixels per point (3 on most iPhones). */
   scale: number;
-  /** Where the app's window starts on the screenshot, in points (0, 0 for a full-screen app). */
+  /** Where the app's coordinates start on the screenshot, in points (default 0, 0). */
   origin?: { x: number; y: number };
   /** Touch target guideline: Apple HIG (44 pt) or Material (48 dp). Default from tree.platform. */
   platformTarget?: 'ios' | 'android';

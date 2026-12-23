@@ -48,6 +48,8 @@ export type FixtureStory = {
   id: string;
   title: string;
   name: string;
+  /** The story's file, as Storybook's index names it. */
+  importPath?: string;
   width: number;
   height: number;
   color: string;
@@ -67,6 +69,8 @@ export type FixtureStory = {
   events?: string;
   loads?: string[];
   image?: string;
+  freezes?: number;
+  saves?: boolean;
   text?: string;
   child?: string;
   around?: string;
@@ -280,7 +284,9 @@ export function reviewSession(tmp: string) {
       if (!url && (code !== undefined || Date.now() > deadline)) assert.fail(`no review URL\n${stdout}\n${stderr}`);
       if (!url) await new Promise((r) => setTimeout(r, 50));
     }
-    return { child, url, exited, out: () => stdout, err: () => stderr, running: () => code === undefined };
+    /** The folder this run keeps its report in. */
+    const outDir = path.dirname((stdout + stderr).match(/^The report is in (.*)$/m)![1]);
+    return { child, url, exited, outDir, out: () => stdout, err: () => stderr, running: () => code === undefined };
   }
   const post = (
     url: string,
@@ -309,16 +315,22 @@ export function reviewSession(tmp: string) {
   let page: Page;
   const text = async (selector: string): Promise<string> => (await page.locator(selector).innerText()).trim();
   // A story's title is the same in both themes, and its list row is one for all of them: the open
-  // capture (story and theme) is the one in the link.
-  const openKey = (): Promise<string> => page.evaluate(() => decodeURIComponent(location.hash.slice(1)).split(':')[0]);
-  const movedFrom = (key: string): Promise<unknown> =>
-    page.waitForFunction((k) => decodeURIComponent(location.hash.slice(1)).split(':')[0] !== k, key);
+  // capture (story and theme) is the current row in the chosen theme. The link follows a moment later.
+  const openKey = async (): Promise<string> => {
+    const story = await page.locator('.row[aria-current="true"]').getAttribute('data-story');
+    return `${story}__${await page.locator('#themes').getAttribute('data-value')}`;
+  };
+  /** Wait until another story is open than the one of `key`. */
+  const movedFrom = (key: string): Promise<void> =>
+    page.locator(`.row[aria-current="true"]:not([data-story="${key.split('__')[0]}"])`).waitFor();
   /** The story title as the CLI prints it: "UI/Button › Primary", where the page shows "UI / Button › Primary". */
   const asPrinted = (title: string): string => title.replace(/ \/ /g, '/');
   const progress = (t: string): Promise<unknown> =>
     page.waitForFunction((want) => document.querySelector('#progress-text')?.textContent === want, t);
   /** Open the review page on a capture. */
   const openAt = async (url: string, key: string): Promise<void> => {
+    // Until the link has followed the open story it can be this very one, which would load the page anew.
+    if (page.url().startsWith(url)) await page.waitForFunction((k) => location.hash.slice(1).split(':')[0] === k, await openKey());
     await page.goto(`${url}#${key}`);
     await page.waitForFunction(
       (k) =>

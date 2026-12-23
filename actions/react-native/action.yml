@@ -94,8 +94,9 @@ runs:
     # The action may live in the workspace (uses: ./actions/react-native), which the base capture
     # checks out to another commit (where these scripts may differ or not exist yet). Run a copy from
     # outside it, laid out like the repository: actions/react-native/scripts next to packages/native-
-    # core, the scripts every native action shares (and the only package to install), and
-    # packages/cli/src/native-a11y, the accessibility checks.
+    # core, the scripts every native action shares (and the only package to install), and the files of
+    # packages/cli/src that capture imports: the accessibility checks, the lookup of a story's file and
+    # that of a free port.
     # scripts/package.json and native-core's package.json both say "type": "module", so Node loads
     # every copied .ts file as an ES module (no syntax detection), installed or not. The workspace's
     # package.json, pnpm-workspace.yaml and pnpm-lock.yaml come along, to install native-core as
@@ -113,10 +114,10 @@ runs:
         mkdir -p "$dir/actions/react-native" "$dir/packages/native-core" "$dir/packages/cli/src"
         cp -R "$GITHUB_ACTION_PATH/scripts" "$dir/actions/react-native/"
         cp -R "$core/scripts" "$core/package.json" "$dir/packages/native-core/"
-        # The accessibility checks capture runs (no dependencies), as ES modules like the rest. Without
-        # packages/cli/package.json, pnpm does not take packages/cli for a workspace package.
-        cp -R "$root/packages/cli/src/native-a11y" "$dir/packages/cli/src/"
-        echo '{ "private": true, "type": "module" }' > "$dir/packages/cli/src/native-a11y/package.json"
+        # They have no dependencies, and are ES modules like the rest. Without packages/cli/package.json,
+        # pnpm does not take packages/cli for a workspace package.
+        cp -R "$root/packages/cli/src/"{native-a11y,free-port.ts,story-file.ts,git.ts,report-check.ts} "$dir/packages/cli/src/"
+        echo '{ "private": true, "type": "module" }' > "$dir/packages/cli/src/package.json"
         cp "$root/package.json" "$root/pnpm-workspace.yaml" "$root/pnpm-lock.yaml" "$dir/"
         echo "dir=$dir" >> "$GITHUB_OUTPUT"
         echo "core=$dir/packages/native-core/scripts" >> "$GITHUB_OUTPUT"
@@ -203,7 +204,8 @@ runs:
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: storydiff-rn-captures-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-${{ inputs.platform }}
-        path: .storydiff-rn/captures/${{ inputs.platform }}
+        # The * keeps the platform's folder in the artifact.
+        path: .storydiff-rn/captures/${{ inputs.platform }}*
         retention-days: 1
         overwrite: true
 
@@ -237,14 +239,15 @@ runs:
     - name: Clear earlier captures
       if: inputs.mode == 'report' && github.event_name == 'pull_request'
       shell: bash
-      run: rm -rf .storydiff-rn/downloads .storydiff-rn/captures
+      run: rm -rf .storydiff-rn/captures
 
     - name: Download captures
       if: inputs.mode == 'report' && github.event_name == 'pull_request'
       uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
       with:
         pattern: storydiff-rn-captures-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-*
-        path: .storydiff-rn/downloads
+        path: .storydiff-rn/captures
+        merge-multiple: true
 
     - name: Diff
       if: inputs.mode == 'report' && github.event_name == 'pull_request'
@@ -255,15 +258,10 @@ runs:
         NODE_OPTIONS: --disable-warning=ExperimentalWarning
       run: |
         set -euo pipefail
-        shopt -s nullglob
-        dirs=(.storydiff-rn/downloads/storydiff-rn-captures-*)
-        if [ "${#dirs[@]}" -eq 0 ]; then
+        if [ ! -d .storydiff-rn/captures ]; then
           echo "::error::No storydiff-rn-captures-* artifact for this PR head; run the capture jobs (mode: capture) first, in the same workflow run."
           exit 1
         fi
-        mkdir -p .storydiff-rn/captures
-        # storydiff-rn-captures-<pr>-<sha>-<platform> -> .storydiff-rn/captures/<platform>
-        for dir in "${dirs[@]}"; do mv "$dir" ".storydiff-rn/captures/${dir##*-}"; done
         node "${{ steps.action.outputs.core }}/diff.ts" --captures .storydiff-rn/captures --out .storydiff-rn/out
 
     - name: Upload screenshot attachments

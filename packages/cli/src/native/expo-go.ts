@@ -1,12 +1,13 @@
-// Expo Go on the simulator: the app that runs the project's Storybook bundle. Expo CLI installs it
-// when it opens a project itself; storydiff opens the project on a simulator of its choosing, so it
+// Expo Go on the device: the app that runs the project's Storybook bundle. Expo CLI installs it
+// when it opens a project itself; storydiff opens the project on a device of its choosing, so it
 // installs Expo Go there, from Expo CLI's download cache when that has the right version.
 
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
 
 const BUNDLE_ID = 'host.exp.Exponent';
 const simctl = (...args: string[]): string =>
@@ -59,38 +60,50 @@ export function cachedExpoGo(sdk: number, dirs: string[] = cacheDirs()): string 
 const ownCache = (): string => path.join(os.homedir(), 'Library/Caches/storydiff/expo-go');
 const cacheDirs = (): string[] => [path.join(os.homedir(), '.expo/ios-simulator-app-cache'), ownCache()];
 
-/** Expo Go's simulator build is about 100 MB: a download that takes longer than this is stuck. */
+/** Expo Go is 160 MB for a simulator and 220 MB for Android: a download that takes longer than this is stuck. */
 const DOWNLOAD_TIMEOUT_MS = 10 * 60_000;
 
-async function download(sdk: number, log: (message: string) => void): Promise<string> {
-  const offline = (why: string): Error =>
-    new Error(
-      `Expo Go for SDK ${sdk} is not on this simulator and could not be downloaded (${why}). ` +
-        'Connect to the internet and run storydiff again, or install it once with: npx expo start --ios',
-    );
+const offline = (sdk: number, platform: 'ios' | 'android', e: unknown): Error => {
+  const why = e instanceof Error && e.name === 'TimeoutError' ? `it took over ${DOWNLOAD_TIMEOUT_MS / 60_000} minutes` : String(e);
+  return new Error(
+    `Expo Go for SDK ${sdk} is not on this device and could not be downloaded (${why.replace(/^Error: /, '')}). ` +
+      `Connect to the internet and run storydiff again, or install it once with: npx expo start --${platform}`,
+  );
+};
+
+/** Where Expo has the newest Expo Go for the SDK. */
+async function expoGoUrl(sdk: number, platform: 'ios' | 'android'): Promise<string> {
   let url: string | undefined;
   try {
     const res = await fetch('https://api.expo.dev/v2/versions/latest', { signal: AbortSignal.timeout(30_000) });
     if (!res.ok) throw new Error(`api.expo.dev answered ${res.status}`);
-    const { data } = (await res.json()) as { data: { sdkVersions: Record<string, { iosClientUrl?: string }> } };
-    url = data.sdkVersions[`${sdk}.0.0`]?.iosClientUrl;
+    const { data } = (await res.json()) as { data: { sdkVersions: Record<string, { iosClientUrl?: string; androidClientUrl?: string }> } };
+    url = data.sdkVersions[`${sdk}.0.0`]?.[`${platform}ClientUrl`];
   } catch (e) {
-    throw offline((e as Error).message);
+    throw offline(sdk, platform, e instanceof Error ? e.message : e);
   }
   if (!url)
     throw new Error(
       `There is no Expo Go for Expo SDK ${sdk}. Expo Go only runs current SDKs: upgrade expo, or capture with a development build in CI.`,
     );
+  return url;
+}
 
+async function downloadTo(file: string, url: string): Promise<void> {
+  const res = await fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
+  if (!res.ok || !res.body) throw new Error(`the download answered ${res.status}`);
+  await fs.promises.writeFile(file, res.body);
+}
+
+async function download(sdk: number, log: (message: string) => void): Promise<string> {
+  const url = await expoGoUrl(sdk, 'ios');
   const name = path.basename(new URL(url).pathname).replace(/\.gz$/, ''); // Expo-Go-58.0.9.tar
   const app = path.join(ownCache(), `${name}.app`);
   log(`Downloading Expo Go for SDK ${sdk} (once): ${url}`);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'storydiff-expo-go-'));
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
-    if (!res.ok) throw new Error(`the download answered ${res.status}`);
     const archive = path.join(tmp, 'expo-go.tar.gz');
-    fs.writeFileSync(archive, Buffer.from(await res.arrayBuffer()));
+    await downloadTo(archive, url);
     const unpacked = path.join(tmp, 'app');
     fs.mkdirSync(unpacked);
     execFileSync('tar', ['-xzf', archive, '-C', unpacked]);
@@ -98,7 +111,7 @@ async function download(sdk: number, log: (message: string) => void): Promise<st
     fs.rmSync(app, { recursive: true, force: true });
     fs.renameSync(unpacked, app);
   } catch (e) {
-    throw offline((e as Error).name === 'TimeoutError' ? `it took over ${DOWNLOAD_TIMEOUT_MS / 60_000} minutes` : (e as Error).message);
+    throw offline(sdk, 'ios', e);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -124,5 +137,51 @@ export async function ensureExpoGo(udid: string, appDir: string, log: (message: 
         .at(-1)}`,
       { cause: e },
     );
+  }
+}
+
+/**
+ * The oldest Expo Go for Android known to have the launch parameters (see run.ts) that keep its
+ * developer menu, its introduction and its floating button off the stories. SDK 57 has none of them.
+ */
+const OLDEST_ON_ANDROID = '58.0.7';
+
+/**
+ * Make sure the emulator has the Expo Go that runs the app's Expo SDK: the APK that Expo CLI and the
+ * action install too. It stays on the virtual device, so it is downloaded once for each.
+ */
+export async function ensureExpoGoOnAndroid({
+  adb,
+  serial,
+  appDir,
+  log,
+}: {
+  adb: string;
+  serial: string;
+  appDir: string;
+  log: (message: string) => void;
+}): Promise<void> {
+  const run = (...args: string[]): Promise<{ stdout: string }> => promisify(execFile)(adb, ['-s', serial, ...args]);
+  const sdk = expoSdk(appDir);
+  const oldestSdk = Number.parseInt(OLDEST_ON_ANDROID, 10);
+  if (sdk < oldestSdk) {
+    throw new Error(
+      `This app uses Expo SDK ${sdk}, whose Expo Go for Android shows its developer menu over every story. An Android emulator needs Expo SDK ${oldestSdk} or newer; an iPhone simulator works.`,
+    );
+  }
+  const have = /versionName=(\S+)/.exec((await run('shell', 'dumpsys', 'package', 'host.exp.exponent')).stdout)?.[1];
+  if (have && Number.parseInt(have, 10) === sdk && have.localeCompare(OLDEST_ON_ANDROID, 'en', { numeric: true }) >= 0) return;
+  const url = await expoGoUrl(sdk, 'android');
+  log(`${have ? `Replacing Expo Go ${have}` : 'Installing Expo Go'} on the emulator for SDK ${sdk} (once): ${url}`);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'storydiff-expo-go-'));
+  try {
+    const apk = path.join(tmp, 'expo-go.apk');
+    await downloadTo(apk, url).catch((e: unknown) => {
+      throw offline(sdk, 'android', e);
+    });
+    if (have) await run('uninstall', 'host.exp.exponent'); // Android does not install an older version over a newer one
+    await run('install', '-g', apk); // -g: with every permission, so that no dialog covers a story
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
   }
 }
