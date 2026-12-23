@@ -113,9 +113,13 @@ async function fetchComments(): Promise<GhComment[]> {
   const all: GhComment[] = [];
   for (let page = 1; ; page++) {
     const batch = await gh<GhComment[]>('GET', `${api}/repos/${repo}/issues/${pr}/comments?per_page=100&page=${page}`);
+    if (page > MAX_PAGES && batch.length) {
+      throw new Error(
+        `#${pr} has more than ${MAX_PAGES * 100} comments: too many to read them all. Delete some, or open a new pull request.`,
+      );
+    }
     all.push(...batch);
     if (batch.length < 100) return all;
-    if (page === MAX_PAGES) throw new Error(`#${pr} has more than ${MAX_PAGES * 100} comments: too many to read them all.`);
   }
 }
 

@@ -475,15 +475,20 @@ describe('evaluate.ts against the API', () => {
     assert.equal(gh.statuses.at(-1)!.state, 'success', 'the approval on page 4 counts');
   });
 
-  it('stops rather than read only some of more than 10,000 comments', async () => {
-    for (let i = 0; i < 10_001; i++) gh.comment('chatter', 'x');
-    const res = await evaluate(reportOf([item({})]), {}, { ok: false });
-    assert.notEqual(res.code, 0);
-    assert.match(res.stderr, /#1 has more than 10000 comments: too many to read them all\./);
+  it('reads 10,000 comments, and stops rather than read only some of more', async () => {
+    for (let i = 0; i < 10_000; i++) gh.comment('chatter', 'x');
+    await evaluate(reportOf([]));
     assert.deepEqual(
       gh.statuses.map((s) => s.state),
-      ['error'],
+      ['success'],
     );
+    const res = await evaluate(reportOf([]), {}, { ok: false }); // its own report is the 10,001st
+    assert.notEqual(res.code, 0);
+    assert.equal(
+      gh.statuses.at(-1)!.description,
+      '#1 has more than 10000 comments: too many to read them all. Delete some, or open a new pull request.',
+    );
+    assert.equal(gh.statuses.at(-1)!.state, 'error');
   });
 
   it('warns in the comment when the pull request comes from a fork', async () => {
