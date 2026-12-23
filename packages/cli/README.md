@@ -25,23 +25,26 @@ stays as it is, and all git worktrees of a repository share one cache of base sc
 ## React Native
 
 In an Expo app with React Native Storybook (a `.rnstorybook` folder), the same command captures
-the stories in Expo Go on an iPhone simulator or an Android emulator, and everything after that is the
-same: the report, `--review`, `--json`.
+the stories in Expo Go on an iPhone simulator, an Android emulator or an Android phone, and everything
+after that is the same: the report, `--review`, `--json`.
 
 ```sh
 cd ~/code/my-app/apps/native            # the Expo app
 npx storydiff-cli                       # on the iPhone 18 Pro Max simulator
 npx storydiff-cli --device "iPhone 17"  # or another one, by name or UDID (--os 26.5 for its iOS version)
 npx storydiff-cli --device Pixel_9_API_36   # on an Android virtual device, by its name
+npx storydiff-cli --device R58M123      # on an Android phone, by the serial that "adb devices" prints
 npx storydiff-cli --platform react-native   # in a project that has a web Storybook too
 ```
 
 - **Requirements:** macOS and Xcode with an iPhone simulator, or (also on Linux) the Android SDK with
-  its Emulator and a virtual device; an app that runs in Expo Go with Metro
+  its Emulator and a virtual device, or a phone with USB debugging
+  ([what a run does to it](https://github.com/krystxf/storydiff#on-an-android-phone)); an app that runs in Expo Go with Metro
   wrapped in `withStorybook`, and its dependencies installed.
 - **Device:** when the iPhone 18 Pro Max is not installed, the newest Pro Max (else the newest
   iPhone) is used and a warning names it. A device you ask for with `--device` must exist.
-  Without macOS it is the Android emulator that runs, else the first virtual device.
+  Without macOS it is the Android emulator that runs, else the first virtual device. A phone is only
+  used when you name it.
 - **Only screenshots:** the report has no rendered or live stories for React Native. An
   unchanged story keeps one screenshot; `--no-unchanged-screenshots` leaves it out.
 - **Accessibility checks:** text contrast, accessible names and touch target size, once the app
@@ -61,7 +64,7 @@ npx storydiff-cli --platform react-native   # in a project that has a web Storyb
 ## iOS and Android apps
 
 In the folder of an Xcode project or of `gradlew`, the same command compares the stories of a SwiftUI or
-a Jetpack Compose app, on an iPhone simulator or an Android emulator:
+a Jetpack Compose app, on an iPhone simulator, or an Android emulator or phone:
 
 ```sh
 npx storydiff-cli --test AppTests/StorydiffTests        # iOS: --project, --scheme
@@ -87,7 +90,7 @@ runs (`action.yml` at the repository root runs `src/*.ts` directly with Node).
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/`        | The CLI (`cli.ts`) and the scripts it shares with the action (capture, diff, the HTML report, the PR comment and status).                                                                                             |
 | `src/web/`    | The web flow: building Storybook, the screenshots in Chromium, the name of a base in the cache, the order of both sides.                                                                                              |
-| `src/native/` | The React Native flow: platform detection, the simulator, the emulator, Expo Go. The capture itself is the React Native action's `actions/react-native/scripts/capture.ts`, used in place from a checkout.            |
+| `src/native/` | The React Native flow: platform detection, the simulator, the emulator or phone, Expo Go. The capture itself is the React Native action's `actions/react-native/scripts/capture.ts`, used in place from a checkout.   |
 | `src/review/` | The review of `--review`: its server, the saved approvals, what was decided, and what is said at the end.                                                                                                             |
 | `viewer/`     | The report viewer, a React app ([README](viewer/README.md)). Not in the npm package, which ships it built.                                                                                                            |
 | `viewer-dist` | The built viewer (generated: `pnpm run build:viewer`). The HTML report inlines it.                                                                                                                                    |
