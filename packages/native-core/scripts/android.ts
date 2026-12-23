@@ -97,13 +97,15 @@ export const keepScreen = <E, R>(shell: DeviceShell<E, R>, serial: string): Effe
     settings: Effect.forEach(keys, (key) => Effect.map(shell(`settings get global ${key}`), (value) => ({ key, value }))),
     night: Effect.map(shell('cmd uimode night'), (said) => /Night mode: (\w+)/.exec(said)?.[1]),
   });
-  // Each on its own: one that fails (a second Ctrl+C stops adb too), or hangs, must not keep the others from being put back.
+  // Each on its own: one that hangs or fails must not keep the others from being put back. Twice, as a second Ctrl+C stops adb too.
   return Effect.asVoid(
     Effect.acquireRelease(read, ({ settings, night }) =>
       Effect.gen(function* () {
         const failed: string[] = [];
         const tryShell = (command: string) =>
-          Effect.catch(Effect.timeout(shell(command), '10 seconds'), () => Effect.sync(() => (failed.push(command), '')));
+          Effect.catch(Effect.timeout(Effect.retry(shell(command), { times: 1 }), '10 seconds'), () =>
+            Effect.sync(() => (failed.push(command), '')),
+          );
         yield* demo(tryShell, 'exit');
         for (const { key, value } of settings)
           yield* tryShell(value === 'null' ? `settings delete global ${key}` : `settings put global ${key} ${value}`);

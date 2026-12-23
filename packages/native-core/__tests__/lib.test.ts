@@ -167,16 +167,18 @@ test('android: what pins the screen is put back', () => {
   assert.deepEqual([Object.fromEntries(settings), night, isDemo], [before, 'yes', false]);
 });
 
-test('android: a command that is stopped keeps no other setting from being put back, and is named', (t) => {
+test('android: a command that is stopped is run again, and one that fails keeps no other setting from being put back and is named', async (t) => {
   const said = t.mock.method(console, 'error', () => {});
   let ran: string[] = [];
   const shell = (command: string) =>
     Effect.suspend(() => {
       ran.push(command);
-      if (command.endsWith('command exit')) return Effect.fail('SIGINT'); // a second Ctrl+C reaches adb too
+      if (command.endsWith('command exit')) return Effect.fail('offline');
+      const isFirst = ran.filter((other) => other === command).length === 1;
+      if (command === 'cmd uimode night no' && isFirst) return Effect.fail('SIGINT'); // a second Ctrl+C reaches adb too
       return Effect.succeed(command === 'cmd uimode night' ? 'Night mode: no' : '1');
     });
-  Effect.runSync(
+  await Effect.runPromise(
     Effect.scoped(
       Effect.andThen(
         keepScreen(shell, 'R58M123'),
@@ -184,7 +186,7 @@ test('android: a command that is stopped keeps no other setting from being put b
       ),
     ),
   );
-  assert.deepEqual([ran.length, ran.at(-1)], [9, 'cmd uimode night no']);
+  assert.deepEqual([ran.length, ran.at(-1)], [11, 'cmd uimode night no']);
   assert.match(String(said.mock.calls[0]?.arguments), /could be put back.*\n {2}adb -s R58M123 shell am broadcast .* -e command exit$/);
 });
 
