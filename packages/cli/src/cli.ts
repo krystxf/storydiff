@@ -93,6 +93,9 @@ Usage: storydiff [branch] [options]      (run where you build Storybook; for Rea
                           gets no answer, and npx installs a missing package without asking.
   --no-a11y               Skip the accessibility checks (axe-core on the web; for React Native, the
                           checks of the storydiffA11y decorator, which the app must include).
+  --no-unchanged-screenshots
+                          React Native: leave the screenshots of unchanged stories out of the
+                          report, which makes it smaller.
   --no-cache              Rebuild the base screenshots even if this commit was captured before.
   --no-open               Do not open the report in the browser.
   --fail-on-changes       Exit with code 1 when a story changed, was added or removed, or could not be
@@ -444,6 +447,19 @@ const shortBase = baseSha.slice(0, 7);
 // Now, not after the builds and the screenshots, which take minutes.
 if (args.review && typeof args.port === 'string') await checkPort(Number(args.port)).catch((e: unknown) => fail((e as Error).message));
 
+/** Where the approvals are kept, for --review. */
+let approvalsFile = '';
+/** The saved approvals, for --review. A file that cannot be read stops the review. */
+function savedApprovals(): ReturnType<typeof readApprovals> {
+  try {
+    approvalsFile ||= approvalsPath(repoRoot);
+    return readApprovals(approvalsFile);
+  } catch (e) {
+    fail(`Cannot keep approvals: ${(e as Error).message}`);
+  }
+}
+if (args.review) savedApprovals(); // now too, not only after the builds
+
 /** Why there is nothing at the base to build (this folder, or its Storybook, is new since then), or null. */
 function missingAtBase(): string | null {
   const isFolderNew = prefix !== '' && git(['cat-file', '-e', `${baseSha}:${prefix.replace(/\/$/, '')}`]) === null;
@@ -781,8 +797,16 @@ const captureInfo = {
   ...(device && { device: { name: device.name, os: device.os, udid: device.udid, scale: device.scale } }),
   ...(a11yNote && { a11yNote }),
 };
-if (!(await script('diff', ['--base', baseDir, '--head', headDir, '--out', madeDir], { STORYDIFF_CAPTURE: JSON.stringify(captureInfo) })))
-  fail('Diffing failed.');
+const diffArgs = [
+  '--base',
+  baseDir,
+  '--head',
+  headDir,
+  '--out',
+  madeDir,
+  ...(args['no-unchanged-screenshots'] ? [] : ['--unchanged-screenshots']),
+];
+if (!(await script('diff', diffArgs, { STORYDIFF_CAPTURE: JSON.stringify(captureInfo) }))) fail('Diffing failed.');
 const reportJson = path.join(outDir, 'report.json');
 const reportHtml = path.join(outDir, 'storydiff-report.html');
 const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']) ?? 'HEAD';
@@ -889,7 +913,7 @@ function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING
       platform,
       ...(captureInfo.device && { device: captureInfo.device }),
       base: `${baseLabel}@${baseSha}`,
-      report: reportHtml,
+      report: isReportWritten ? reportHtml : undefined,
       reportJson,
       totals,
       changes,
@@ -929,6 +953,14 @@ function openInBrowser(target: string): void {
     .unref();
 }
 
+// The comparison is done and kept: only the page is missing.
+if (!isReportWritten) {
+  const isLarger = !args['no-unchanged-screenshots'] && reportData.items.some((i) => i.status === 'unchanged' && i.images);
+  const hint = isLarger ? ' If it is too large, pass --no-unchanged-screenshots.' : '';
+  warn(`Writing the HTML report failed; the results are in ${reportJson}.${hint}`);
+  finish(1);
+}
+
 if (args.review) {
   // The page with the run's token is served from memory only. The report left on disk is a plain one:
   // whoever can read the file later (a backup, a tool that uploads .storydiff/) finds no token in it.
@@ -944,15 +976,9 @@ if (args.review) {
   const stories = groupStories(items).length;
   const storiesText = `${stories} ${stories === 1 ? 'story' : 'stories'}`;
   const hasManyThemes = themes.split(',').filter((t) => t.trim()).length > 1;
-  let file: string;
-  try {
-    file = approvalsPath(repoRoot);
-  } catch (e) {
-    fail(`Cannot keep approvals: ${(e as Error).message}`);
-  }
-  console.log(`Approvals are saved in ${file}`);
+  console.log(`Approvals are saved in ${approvalsFile}`);
   const savedNow = (): ReviewResult => {
-    const saved = readApprovals(file);
+    const saved = savedApprovals();
     const approved = items.filter((i) => i.look in saved);
     return {
       approved,
@@ -966,7 +992,7 @@ if (args.review) {
     };
   };
   if (savedNow().undecided.length === 0) {
-    resetRejections(file);
+    resetRejections(approvalsFile);
     console.log(`All ${storiesText} were already approved`);
     finish(0, outcome('approved', savedNow()));
   }
@@ -991,8 +1017,8 @@ if (args.review) {
   // test) may stop the review at once, and a signal that comes before its handler would kill the
   // process without the summary.
   onStopSignals(() => void stop(notFinished('Review not finished')));
-  const review = await startReview({ html: reviewPage, items, token: reviewToken, file, port: wantedPort }).catch((e: Error) =>
-    fail(`Cannot start the review server: ${e.message}`),
+  const review = await startReview({ html: reviewPage, items, token: reviewToken, file: approvalsFile, port: wantedPort }).catch(
+    (e: Error) => fail(`Cannot start the review server: ${e.message}`),
   );
   started.review = review;
   const timeout = typeof args.timeout === 'string' ? Number(args.timeout) : 0;

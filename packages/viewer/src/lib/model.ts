@@ -28,8 +28,7 @@ export const getFolders = (title: string | undefined): string[] => {
 export const getStoryId = (item: Item): string =>
   item.key.endsWith(`__${item.theme}`) ? item.key.slice(0, -(item.theme.length + 2)) : item.key;
 const hasSnapshot = (item: Item): boolean => !!(item.snapshots?.after || item.snapshots?.before);
-/** An unchanged story there is something to show of: rendered (web), or its screenshot, which a
- *  React Native report keeps for a story with accessibility issues to outline on it. */
+/** An unchanged story there is something to show of: rendered (web), or its screenshot (React Native). */
 const isBrowsable = (item: Item): boolean => hasSnapshot(item) || !!item.images?.after;
 /** How many elements violate the rules: a rule lists 20, and has every target when it found more (React Native). */
 export const countElements = (rules: readonly A11yRule[]): number =>

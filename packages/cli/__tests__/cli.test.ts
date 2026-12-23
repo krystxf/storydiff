@@ -55,6 +55,11 @@ describe('storydiff CLI', () => {
     assert.ok(r.stdout.includes(SUMMARY), r.stdout);
     const report = JSON.parse(fs.readFileSync(path.join(app, '.storydiff', 'out', 'report.json'), 'utf8')) as Report;
     assert.deepEqual(report.totals, { changed: 5, added: 2, removed: 2, unchanged: 5 });
+    // A web story is shown from its snapshot: no screenshot is kept for it.
+    assert.deepEqual(
+      report.items.filter((i) => i.status === 'unchanged' && i.images),
+      [],
+    );
     const html = fs.readFileSync(path.join(app, '.storydiff', 'out', 'storydiff-report.html'), 'utf8');
     assert.match(html, /"label":"working tree \(feature\) vs main @ [0-9a-f]{7}"/);
   });
@@ -222,7 +227,12 @@ describe('storydiff CLI', () => {
     const primary = json.changes.find((c) => c.key === 'button--primary__light')!;
     assert.deepEqual(Object.keys(primary), ['key', 'title', 'name', 'theme', 'status', 'diffPixels', 'ratio', 'images']);
     assert.equal(primary.status, 'changed');
-    for (const which of ['before', 'after', 'diff']) assert.ok(fs.existsSync(primary.images[which]!), which);
+    // Saved as WebP in place of the PNGs that were compared.
+    for (const which of ['before', 'after', 'diff']) {
+      assert.match(primary.images[which]!, /\.webp$/);
+      assert.ok(fs.existsSync(primary.images[which]!), which);
+      assert.ok(!fs.existsSync(primary.images[which]!.replace(/webp$/, 'png')), which);
+    }
     assert.deepEqual(
       [json.a11y.stories, json.a11y.violations, json.a11y.new, json.a11y.issues.length],
       [6, 6, 4, 8], // the issues list the removed story's too

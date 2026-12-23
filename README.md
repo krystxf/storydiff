@@ -143,7 +143,8 @@ command menu (<kbd>⌘K</kbd> / <kbd>Ctrl K</kbd>) to filter, switch views and j
   selectable text and `:hover` styles. No JavaScript runs in it. The screenshots and the pixel
   diff are still what is checked and approved; the Diff button shows that diff over the new version.
 - **Size.** The screenshots are embedded as lossless WebP, about half the size of the PNGs with
-  the same pixels. This uses the optional `sharp` package; without it the report keeps PNG.
+  the same pixels. This uses the optional `sharp` package; without it the report keeps PNG. A local
+  run also saves them as WebP files next to the report; the ones in a pull request's comment are PNG.
 
 ## Local preview
 
@@ -176,6 +177,7 @@ The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on
 | `--out <dir>`                 | `.storydiff`          | Work and output directory.                                                                                                                                                                   |
 | `--base-install <cmd>`        | —                     | Install dependencies in the base checkout instead of reusing your `node_modules`.                                                                                                            |
 | `--no-a11y`                   |                       | Skip the accessibility checks: axe-core on the web, the `storydiffA11y` decorator's checks for React Native. See [Accessibility](#accessibility).                                            |
+| `--no-unchanged-screenshots`  |                       | React Native: leave the screenshots of unchanged stories out of the report. See [React Native stories](#react-native-stories).                                                               |
 | `--no-cache`                  |                       | Rebuild the base screenshots even if that commit was captured before.                                                                                                                        |
 | `--no-open`                   |                       | Do not open the report in the browser.                                                                                                                                                       |
 | `--fail-on-changes`           |                       | Exit with code 1 when a story changed, was added or removed, or could not be captured.                                                                                                       |
@@ -281,6 +283,13 @@ What differs from web:
   view shows the images (2 up, 1 up, swipe, overlay, the diff highlight and zoom all work). The
   report's first line names the device and iOS version, and images are sized by the device's
   scale (3 on current iPhones). Every screenshot has the screen's round corners and Dynamic Island.
+- **Unchanged stories keep one screenshot**, so that you can look at them too. With a snapshot a
+  web story needs none. It makes the report larger: with 32 unchanged screenshots of an iPhone 18
+  Pro Max (copies of 6 screens of a small Expo app) it was 1.49 MB instead of 0.50 MB, about 31 KB
+  and about 0.1 s of CPU a screenshot; with 500 stories in two themes (generated app-like screens)
+  the report was 28 MB and took 96 s of CPU to write. `--no-unchanged-screenshots` leaves them out,
+  and such a story is then only named, unless it has accessibility issues. The GitHub actions, which
+  store a report per run, leave them out.
 - **Its own accessibility checks**, when the app includes storydiff's probe (one decorator, see
   [Accessibility of React Native stories](#accessibility-of-react-native-stories)): text
   contrast, accessible names and touch target size, with the issues outlined on the screenshot.
@@ -366,7 +375,8 @@ already approved`); a story that looks different again in any of its themes need
 and its row says which theme changed since you approved it. Rejections are not carried over, but the
 last run's are written to `lastRejected` in that file (`key`, `title`, `name`, `theme`, `reason`,
 `at`; a rejected story has an entry per theme, with the same reason) for tools to read. `npx
-storydiff-cli --clear-approvals` forgets everything.
+storydiff-cli --clear-approvals` forgets everything. A file that cannot be read, or that another
+version wrote in a form this one does not know, stops the review and is left as it is.
 
 The server only answers requests for its own address and only changes decisions for requests that
 carry a random token of that run, so other websites open in your browser cannot approve anything.
@@ -397,7 +407,7 @@ Run `npx storydiff-cli --review --json` and wait for it (it blocks until a perso
   "base": "<ref>@<sha>", "report": "<abs path>/storydiff-report.html", "reportJson": "<abs path>/report.json",
   "totals": { "changed": 5, "added": 2, "removed": 2, "unchanged": 5 },
   "changes": [ { "key", "title", "name", "theme", "status", "diffPixels", "ratio",
-                 "images": { "before", "after", "diff" } } ],   // absolute paths; changed, added, removed only
+                 "images": { "before", "after", "diff" } } ],   // absolute paths, WebP or PNG; changed, added, removed only
   "errors": [ { "key", "title", "name", "theme", "side": "base" | "head" | "both", "error" } ],   // could not be captured
   "a11y": { "stories": n, "violations": n, "new": n,
             "issues": [ { "key", "title", "name", "theme", "rule", "impact", "help", "helpUrl", "isNew", "targets": [] } ] },
@@ -421,6 +431,9 @@ and `review.notReviewed` are the same decisions per capture, kept for tools writ
 in neither `totals` nor `changes`. With `--fail-on-changes` they make the exit code 1. `--review`
 does not ask about them, and they do not change `review.result`: look at `errors` also when it says
 `approved`.
+
+When the HTML report cannot be written, the exit code is 1, the JSON has no `report` and
+`warnings` says why; `report.json` and the images are still there.
 
 `a11y` is left out with `--no-a11y`. For React Native stories it is there when the app answered
 storydiff's probe (its rules are `native-*`, see
@@ -510,10 +523,11 @@ approve changes UI/Button › Default
 - **When the check itself fails:** run the workflow again for this commit.
   - The `storydiff` status becomes `error` with the reason, also when it was green before, if the
     report cannot be read (for example because another version of the action made it) or GitHub's API
-    fails while the comments are read or written.
+    fails while the comments are read or written, or while the access of an approver is read.
   - The status stays as it was, also a green one, if an approval comment's run cannot read the pull
     request or fetch and unpack the saved report, if the saved report has expired (that run passes),
-    or if GitHub does not accept the new status.
+    if the run cannot read the access of a commenter whom GitHub does not report as an owner, member
+    or collaborator (that run passes too), or if GitHub does not accept the new status.
 - **What the workflow's `concurrency` group cannot prevent:** GitHub keeps one waiting run per group,
   and a new one replaces it. None of these cases approves a change by itself:
   - An approval comment of an owner, member or collaborator, written just after a push while the run
@@ -606,6 +620,21 @@ reason) say so rather than showing zero issues.
 
 ## Upgrading
 
+### The web action: `build-command` must write a new Storybook
+
+> **On main, coming in v3.**
+
+The action now deletes `index.json` in `static-dir` before it builds the head and before it builds
+the base, and fails when `build-command` does not write a new one. (Where it may not delete the
+file, because a build in Docker ran as root, the file needs a new date.) These setups need a change:
+
+- Turborepo or Nx caches the Storybook task without naming its folder in `outputs`: add the folder,
+  so that a cache hit writes the files.
+- Your built Storybook is committed and `build-command` does nothing: set it to
+  `git checkout -- <static-dir>`.
+- An earlier step builds your Storybook and `build-command` does nothing: run that build in
+  `build-command`. Until now the head was compared with itself, so no change was ever found.
+
 ### From v2: the native actions moved to `actions/`
 
 > **On main, coming in v3.** v3 is not released yet, so this section describes `main`. Until v3,
@@ -626,7 +655,9 @@ at `ios/`, `android/` and `react-native/`, so existing workflows run as they did
 changes of v3. Inputs, statuses and artifacts carry over to v3, which adds:
 
 - the HTML report artifact of the web action, linked from its comment;
-- accessibility checks, with an `a11y` input, in the web and React Native actions.
+- accessibility checks, with an `a11y` input, in the web and React Native actions;
+- a new way to measure color differences, in every action and the CLI: the same screenshots and
+  `pixelmatch-threshold` can give another result, so check it again if you set it yourself.
 
 v3 is stricter about approvals (see [Approving / revoking](#approving--revoking)): they need write
 access and cover only the look they were written for. The comments are written the same way, but
@@ -734,7 +765,8 @@ To release `storydiff-cli`, merge the pull request titled `chore(main): release 
 [release-please](https://github.com/googleapis/release-please) keeps it up to date with the version
 and the changelog, from the `feat`, `fix`, `perf` and breaking commits on `main`; merging it publishes to npm
 and tags the commit `storydiff-cli-v0.x.y`. Before merging, press "Approve workflows to run" on it so
-that its checks run. Leave its branch to release-please: no "Update branch" and no edits by hand, which the
+that its checks run, and check that the newest `e2e (web, macos)` on `main` passed.
+Leave its branch to release-please: no "Update branch" and no edits by hand, which the
 next push to `main` overwrites. The GitHub Actions are not part of it: their `v2` tags and releases are made by hand.
 If publishing fails after the merge, the tag and the GitHub release exist but npm lacks the version: run
 the `Publish to npm` workflow by hand on `main`.
