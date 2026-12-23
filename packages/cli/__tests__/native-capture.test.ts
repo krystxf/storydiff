@@ -67,11 +67,19 @@ async function freePort(): Promise<number> {
 }
 
 /** Run a script with Node without blocking, so that the passes below run side by side. */
-function runNode(r: { args: string[]; cwd: string; env: NodeJS.ProcessEnv; onSpawn?(child: ChildProcess): void }): Promise<Result> {
+function runNode(r: {
+  args: string[];
+  cwd: string;
+  env: NodeJS.ProcessEnv;
+  /** Give the script a process group of its own, as a terminal does. */
+  detached?: boolean;
+  onSpawn?(child: ChildProcess): void;
+}): Promise<Result> {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, r.args, {
       cwd: r.cwd,
       env: { ...process.env, NODE_OPTIONS: '--disable-warning=ExperimentalWarning', ...r.env },
+      detached: r.detached,
     });
     r.onSpawn?.(child);
     let stdout = '';
@@ -390,12 +398,17 @@ describe('capturing React Native stories', { concurrency: true }, () => {
       args: captureArgs(dev, 'light'),
       cwd: dev.dir,
       env: dev.env,
-      onSpawn(child) {
+      detached: true,
+      onSpawn({ pid = 0 }) {
+        // A terminal sends Ctrl+C to the commands that the script runs too, also to those that clean up.
+        const ctrlC = (): void => {
+          if (isRunning(pid)) process.kill(-pid, 'SIGINT');
+        };
         const poll = setInterval(() => {
           if (!fs.existsSync(path.join(dev.state, 'selections'))) return; // not capturing yet
           clearInterval(poll);
-          child.kill('SIGINT');
-          setTimeout(() => child.kill('SIGINT'), 50);
+          ctrlC();
+          setTimeout(ctrlC, 100);
         }, 50);
       },
     });
@@ -422,6 +435,14 @@ describe('capturing React Native stories', { concurrency: true }, () => {
     assert.ok(fs.readFileSync(path.join(dev.out, 'failure.png')).equals(fs.readFileSync(path.join(dev.frames, 'crash.png'))));
     const logFile = path.join(dev.out, 'metro.log');
     assert.ok(r.stderr.endsWith(`No Expo Go crash logs.\n--- last lines of ${logFile} ---\nbundling\n\n`), r.stderr);
+  });
+
+  it('saves what helps to find out why, also when the story index is not one it knows', async () => {
+    const dev = await fakeDevice({ crash: 'never', hasOldIndex: true });
+    const r = await runNode({ args: captureArgs(dev, 'light'), cwd: dev.dir, env: dev.env });
+    assert.equal(r.status, 1, log(r));
+    assert.ok(fs.existsSync(path.join(dev.out, 'failure.png')), log(r));
+    assert.match(r.stderr, /--- last lines of .*metro\.log ---/);
   });
 
   it('says what it waited for when Metro stops, or never gets ready', async () => {

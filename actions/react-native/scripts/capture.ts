@@ -8,7 +8,7 @@
 //      STORYDIFF_WS_PORT        Storybook channel server port (default 7007); Metro gets a free port
 //                         through RCT_METRO_PORT
 //      STORYDIFF_SCREENSHOT_MASK  iOS: `simctl io screenshot --mask` (ignored, alpha or black; default: black)
-//      STORYDIFF_A11Y           false: skip the accessibility checks (see storyA11y)
+//      STORYDIFF_A11Y           false: skip the accessibility checks (see nativeA11yRun)
 //      STORYDIFF_SCREEN_SCALE   screenshot pixels per point, for the accessibility checks (default:
 //                         the screenshot's width over the app's root view, as the app reports it)
 //      STORYDIFF_READY_TIMEOUT  seconds to wait for Metro + the app to come up (default 600)
@@ -152,13 +152,17 @@ const capturePass = Effect.fnUntraced(function* (pass: Pass) {
   });
 
   // What is set up here is undone in the opposite order: Metro stops, then the app, and the
-  // appearance is put back last.
+  // appearance is put back last. A second Ctrl+C reaches the command that does it, and a device can
+  // stop answering: so it gets another try and a time limit.
   yield* Effect.acquireRelease(
     Effect.orElseSucceed(device.getAppearance, () => ''),
-    (appearance) => (THEMES.has(appearance) ? Effect.ignore(device.setAppearance(appearance)) : Effect.void),
+    (appearance) =>
+      THEMES.has(appearance)
+        ? Effect.ignore(device.setAppearance(appearance).pipe(Effect.retry({ times: 1 }), Effect.timeout('10 seconds')))
+        : Effect.void,
     { interruptible: true },
   );
-  yield* Effect.addFinalizer(() => device.stopApp);
+  yield* Effect.addFinalizer(() => Effect.timeoutOption(device.stopApp, '10 seconds'));
   yield* device.prepare;
   yield* device.resetApp;
   // The app takes some styling from the appearance it launches in (iOS and Android paint the
@@ -291,7 +295,7 @@ const capturePass = Effect.fnUntraced(function* (pass: Pass) {
   const manifest: ManifestEntry[] = [];
 
   const captureStories = Effect.fnUntraced(function* (index: StorybookIndex) {
-    const stories = listStories(index);
+    const stories = yield* attempt(() => listStories(index));
     // From this folder, not appDir: an app in a submodule would give paths from the submodule's root.
     const files = yield* attempt(() => storyFiles(listStories(index, []), '.'));
     const total = stories.length * themes.length;
