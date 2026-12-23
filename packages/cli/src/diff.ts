@@ -13,10 +13,10 @@ import path from 'node:path';
 import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
 
+import { isWholePng } from './base-cache.ts';
 import {
   readJson,
   ensureDir,
-  readPng,
   writePng,
   pad,
   storyKey,
@@ -99,6 +99,27 @@ function a11yOf(b?: ManifestEntry, h?: ManifestEntry): { a11y?: ReportItem['a11y
   return { a11y: { violations: own.violations, incomplete: own.incomplete, newViolations, newNodes } };
 }
 
+/** The pixels that differ between two screenshots, padded to the larger size, and the diff image. */
+function compare(bFile: string, hFile: string): { diff?: PNG; diffPixels: number; ratio: number; didSizeChange: boolean } {
+  const [bBytes, hBytes] = [fs.readFileSync(bFile), fs.readFileSync(hFile)];
+  // Chromium writes the same bytes for an unchanged story: skip decoding them (0.1 s or more for a full window).
+  // Files that are empty or cut short on both sides are not "unchanged": the decoder stops the diff for them.
+  if (bBytes.equals(hBytes) && isWholePng(hFile)) return { diffPixels: 0, ratio: 0, didSizeChange: false };
+  const bp = PNG.sync.read(bBytes);
+  const hp = PNG.sync.read(hBytes);
+  const w = Math.max(bp.width, hp.width);
+  const ht = Math.max(bp.height, hp.height);
+  const bb = bp.width === w && bp.height === ht ? bp : pad(bp, w, ht);
+  const hh = hp.width === w && hp.height === ht ? hp : pad(hp, w, ht);
+  const diff = new PNG({ width: w, height: ht });
+  const diffPixels = pixelmatch(bb.data, hh.data, diff.data, w, ht, {
+    threshold,
+    includeAA: false,
+    alpha: 0.4,
+  });
+  return { diff, diffPixels, ratio: diffPixels / (w * ht), didSizeChange: bp.width !== hp.width || bp.height !== hp.height };
+}
+
 const items: ReportItem[] = [];
 const errors: CaptureError[] = [];
 for (const k of keys) {
@@ -137,20 +158,7 @@ for (const k of keys) {
     continue;
   }
 
-  const bp = readPng(path.join(baseDir, b!.file!));
-  const hp = readPng(path.join(headDir, h!.file!));
-  const w = Math.max(bp.width, hp.width);
-  const ht = Math.max(bp.height, hp.height);
-  const bb = bp.width === w && bp.height === ht ? bp : pad(bp, w, ht);
-  const hh = hp.width === w && hp.height === ht ? hp : pad(hp, w, ht);
-  const diff = new PNG({ width: w, height: ht });
-  const diffPixels = pixelmatch(bb.data, hh.data, diff.data, w, ht, {
-    threshold,
-    includeAA: false,
-    alpha: 0.4,
-  });
-  const ratio = diffPixels / (w * ht);
-  const didSizeChange = bp.width !== hp.width || bp.height !== hp.height;
+  const { diff, diffPixels, ratio, didSizeChange } = compare(path.join(baseDir, b!.file!), path.join(headDir, h!.file!));
 
   // Some pixel must differ: with --min-diff-pixels 0, 0 >= 0 would make every story "changed".
   if ((diffPixels > 0 && diffPixels >= minPixels) || didSizeChange) {
@@ -159,7 +167,7 @@ for (const k of keys) {
     const dfile = `${slug}.diff.png`;
     fs.copyFileSync(path.join(baseDir, b!.file!), path.join(outDir, before));
     fs.copyFileSync(path.join(headDir, h!.file!), path.join(outDir, after));
-    writePng(diff, path.join(outDir, dfile));
+    writePng(diff!, path.join(outDir, dfile));
     items.push({
       ...stub,
       status: 'changed',
