@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, beforeEach, describe, it } from 'node:test';
 
+import { HOSTILE_COMMENTS, inFiveSeconds } from '../../native-core/__tests__/hostile-comments.ts';
 import { BROKEN_REPORTS } from '../../native-core/__tests__/reports.ts';
 import {
   approvalCheck,
@@ -246,6 +247,43 @@ describe('evaluate.ts: the pure half', () => {
     assert.ok(tick.bodies[0].includes('Approve this story: ``approve changes UI/`Code` › A``'));
   });
 
+  it('renderComment: links only the HTML report that a run of this repository uploaded', () => {
+    // A fork's pull request brings its own report, and the comment is the action's.
+    const runsUrl = 'https://ghe.example/acme/app/actions/runs/';
+    const bodyFor = (htmlReportUrl: string, name = 'Primary') =>
+      renderComment({ ...reportOf([item({ name })]), htmlReportUrl }, { isApproved: () => false, imgUrl: (f) => f, runsUrl }).bodies[0];
+    const own = `${runsUrl}12/artifacts/34`;
+    assert.ok(bodyFor(own).includes(`<a href="${own}">Open the HTML report</a>`));
+    for (const other of [
+      'https://evil.example/login',
+      'https://github.com/acme/app/actions/runs/12/artifacts/34', // another host than the run's
+      'https://ghe.example/acme/other/actions/runs/12/artifacts/34',
+      `${runsUrl}../../../../evil/app`,
+      `${own}/../../../../../../evil/app`,
+      `${own}?x`,
+      `x${own}`,
+      '',
+    ]) {
+      assert.doesNotMatch(bodyFor(other), /href|Open the HTML report/, other);
+    }
+    const errors: CaptureError[] = [
+      {
+        id: 'x',
+        key: 'k',
+        title: '[t](https://evil.example)',
+        name: 'n',
+        theme: 'light',
+        side: 'head',
+        error: '![i](HTTPS://evil.example/i) WWW.evil.example \\[a\\] x@-evil.example e/x#1 e/x/issues/1 e/xGH-1',
+      },
+    ];
+    const { bodies } = renderComment({ ...reportOf([]), errors }, { isApproved: () => false, imgUrl: (f) => f });
+    assert.match(
+      bodies[0],
+      /<b>&#91;t&#93;\(https&#58;\/\/evil\.example\) › n .*: !&#91;i&#93;\(HTTPS&#58;\/\/evil\.example\/i\) WWW&#46;evil\.example &#92;&#91;a&#92;&#93; x@\u2060-evil\.example e\/x#\u20601 e\/x\/issues\/\u20601 e\/xGH-\u20601\n/,
+    );
+  });
+
   it('approvalTargets: a note after two spaces or a tab is not part of the name', () => {
     const body = [
       'approve changes UI/Button            # every variant of the component',
@@ -254,6 +292,7 @@ describe('evaluate.ts: the pure half', () => {
       'approve changes Pages/Issue #13  # and a note',
       'approve changes UI/Tag #1 # one space: part of the name',
       'approve changes   # nothing but a note',
+      'approve changes UI/Last  # a note\r', // half of a Windows line end
     ].join('\n');
     assert.deepEqual(approvalTargets(body), [
       'ui/button',
@@ -261,7 +300,17 @@ describe('evaluate.ts: the pure half', () => {
       'pages/issue #12',
       'pages/issue #13',
       'ui/tag #1 # one space: part of the name',
+      'ui/last',
     ]);
+  });
+
+  describe('a comment of any shape is read in linear time', () => {
+    for (const [name, body] of Object.entries(HOSTILE_COMMENTS)) {
+      it(name, () => {
+        const comments = [comment(body), comment(`<!-- storydiff-bot -->\n${body}`)];
+        inFiveSeconds(() => [parseApprovals(comments), readLooks(reportComments(comments, 'dev'))]);
+      });
+    }
   });
 
   it('canApprove: write access or more (maintain counts as write; triage as read)', () => {
@@ -657,6 +706,15 @@ describe('evaluate.ts against the API', () => {
     }
   });
 
+  it('links the HTML report on the GitHub that the run is on', async () => {
+    const ghe = { GITHUB_SERVER_URL: 'https://ghe.example' };
+    const htmlReportUrl = 'https://ghe.example/o/r/actions/runs/12/artifacts/34';
+    await evaluate({ ...reportOf([item({})]), htmlReportUrl }, ghe);
+    assert.ok(gh.bodiesBy()[0].includes(`<a href="${htmlReportUrl}">Open the HTML report</a>`));
+    await evaluate({ ...reportOf([item({})]), htmlReportUrl });
+    assert.ok(!gh.bodiesBy()[0].includes('Open the HTML report'), 'the run is on github.com');
+  });
+
   it('leaves a report comment that has not changed as it is', async () => {
     const report = reportOf([item({})]);
     await evaluate(report); // writes the comment, with the new look's time still to come
@@ -744,26 +802,65 @@ describe('evaluate.ts against the API', () => {
       item({ id: 'card', title: 'UI/Card', name: 'Default', key: 'k2' }),
       item({ id: 'chip', title: 'UI/Chip', name: 'Default', key: 'k3' }),
     ]);
-    gh.permissions = { reader: 'read', admin: 'admin', flaky: 500 };
+    gh.permissions = { reader: 'read', admin: 'admin' };
     await evaluate(report);
     gh.comment('reader', 'approve changes UI/Button\napprove changes UI/Card');
     gh.comment('stranger', 'approve changes UI/Button');
-    gh.comment('flaky', 'approve changes UI/Button');
     gh.comment('admin', 'approve changes UI/Chip');
     gh.comment('reader', 'approve changes UI/Chip');
     gh.sent = [];
     const res = await evaluate(report);
     assert.equal(gh.statuses.at(-1)!.description, '2 visual change(s) need approval');
     const asked = gh.sent.filter((r) => r.path.endsWith('/permission')).map((r) => r.path.split('/').at(-2));
-    assert.deepEqual(asked.sort(), ['admin', 'flaky', 'reader', 'stranger']);
+    assert.deepEqual(asked.sort(), ['admin', 'reader', 'stranger']);
     assert.match(res.stdout, /Ignoring the approvals of reader: read access to o\/r; approving needs write access\./);
     assert.match(res.stdout, /Ignoring the approvals of stranger: not a collaborator of o\/r\./);
-    assert.match(res.stdout, /Ignoring the approvals of flaky: cannot check their access to o\/r \(GET .* -> 500/);
 
     // Access given (maintain shows as write) or taken away counts from the next evaluation.
     gh.permissions = { reader: 'write', admin: 'read' };
     await evaluate(report);
     assert.equal(gh.statuses.at(-1)!.description, 'All 3 visual change(s) approved');
+  });
+
+  describe('GitHub does not say who has access', () => {
+    const report = reportOf([item({})]);
+    const approve = async () => {
+      gh.permissions = { maintainer: 'write' };
+      await evaluate(report);
+      gh.comment('maintainer', 'approve changes UI/Button');
+      await evaluate(report);
+      assert.equal(gh.statuses.at(-1)!.state, 'success');
+    };
+
+    for (const [name, answer] of Object.entries({
+      'a server error': 502,
+      'a rate limit': 429,
+      'a rate limit that is a 403': { status: 403, body: { message: 'You have exceeded a secondary rate limit.' } },
+      'a 403 without a known reason': 403,
+      'an answer without a permission': { status: 200, body: {} },
+    })) {
+      it(`${name} is an error, not a missing approval`, async () => {
+        await approve();
+        gh.permissions = { maintainer: answer };
+        const res = await evaluate(report, {}, { ok: false });
+        assert.equal(res.code, 1);
+        assert.equal(gh.statuses.at(-1)!.state, 'error');
+        assert.match(gh.statuses.at(-1)!.description, /^GET .*\/maintainer\/permission -> |^GitHub's answer has no permission$/);
+        gh.permissions = { maintainer: 'write' };
+        await evaluate(report);
+        assert.equal(gh.statuses.at(-1)!.state, 'success', 'the next run decides again');
+      });
+    }
+
+    for (const message of ['Must have push access to view collaborator permission.', 'Resource not accessible by integration']) {
+      it(`a token that may not ask approves nothing: ${message}`, async () => {
+        await approve();
+        gh.permissions = { maintainer: { status: 403, body: { message } } };
+        const res = await evaluate(report);
+        assert.equal(gh.statuses.at(-1)!.description, '1 visual change(s) need approval');
+        assert.match(res.stdout, /Ignoring the approvals of maintainer: cannot check their access to o\/r \(GET .* -> 403/);
+      });
+    }
   });
 
   it('reads every page of comments: the report and the approvals can be anywhere', async () => {

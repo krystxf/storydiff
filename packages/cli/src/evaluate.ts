@@ -63,6 +63,12 @@ export type Approval = { login: string; target: string; at: number };
  */
 export const canApprove = (permission: string | undefined): boolean => permission === 'admin' || permission === 'write';
 
+/**
+ * The answers that say this token may not read who has access (GitHub's words): they are the same on
+ * every run. A rate limit is a 403 too, but it passes.
+ */
+const MAY_NOT_ASK = /^GET \S+ -> 403 [^]*(?:Must have push access|Resource not accessible by)/;
+
 /** Logins are case-insensitive. */
 const sameLogin = (a = '', b = ''): boolean => a.toLowerCase() === b.toLowerCase();
 
@@ -80,8 +86,8 @@ export function reportComments(comments: GhComment[], login: string): GhComment[
 export const norm = (s: string): string =>
   String(s)
     .toLowerCase()
-    .replace(/\s*[›>]\s*/g, '›')
     .replace(/\s+/g, ' ')
+    .replace(/ ?[›>] ?/g, '›')
     .trim();
 
 /**
@@ -96,6 +102,9 @@ const ANY_REPORT_MARKER = /<!-- (?:storydiff(?:-[a-z]+)?|visual-regression)-bot(
  * `approve changes` (or `approve change`), indented by at most three spaces, without a trailing
  * `  # note`. Lines that GitHub does not show as text are skipped: inside a ``` or ~~~ fence, or
  * inside an HTML comment.
+ *
+ * Anyone can write a comment, of 65,536 characters: every pattern here reads a line once, whatever
+ * is in it (hostile-comments.ts has the tests).
  */
 export function approvalTargets(body: string): string[] {
   const targets: string[] = [];
@@ -118,17 +127,18 @@ export function approvalTargets(body: string): string[] {
       fence = opening[1];
       continue;
     }
-    line = line.replace(/<!--[\s\S]*?-->/g, '');
+    // Only as far as the last -->: each <!-- after it would be searched to the end of the line.
+    const end = line.lastIndexOf('-->') + 3;
+    line = line.slice(0, end).replace(/<!--[\s\S]*?-->/g, '') + line.slice(end);
     if (line.includes('<!--')) {
       isInComment = true;
       line = line.slice(0, line.indexOf('<!--'));
     }
+    // One space only: the workflows in the READMEs look for `approve change` in the comment.
+    const match = /^ {0,3}approve changes?(\s.*)$/i.exec(line.trimEnd());
     // A note after the name, as the README shows: `approve changes UI/Button    # every variant`.
     // It takes two spaces or a tab before the #, so a title such as "Pages/Issue #12" stays whole.
-    line = line.replace(/(?:[ \t]{2,}|\t)#.*$/, '');
-    // One space only: the workflows in the READMEs look for `approve change` in the comment.
-    const match = /^ {0,3}approve changes?\s+(.+?)\s*$/i.exec(line);
-    const target = match && norm(match[1]);
+    const target = match && norm(match[1].replace(/(?<![ \t])(?:[ \t]{2,}|\t)#.*$/, ''));
     if (target) targets.push(target);
   }
   return targets;
@@ -140,8 +150,8 @@ export function approvalTargets(body: string): string[] {
  */
 export function parseApprovals(comments: GhComment[]): Approval[] {
   return comments.flatMap((c) => {
-    if (!c.body || ANY_REPORT_MARKER.test(c.body)) return []; // a report's own instructions
     if (!c.user?.login || c.user.type === 'Bot' || /\[bot\]$/i.test(c.user.login)) return []; // never trust bots
+    if (!c.body || ANY_REPORT_MARKER.test(c.body)) return []; // a report's own instructions
     const [login, at] = [c.user.login, Date.parse(c.updated_at)];
     return approvalTargets(c.body).map((target) => ({ login, target, at }));
   });
@@ -320,16 +330,19 @@ function approvalList(components: string[]): string {
 // of the pull request's own code: every string from it is escaped, kept on one line (so nothing
 // from it starts a line of the comment), and every number is checked.
 
-/** Markdown-safe text: no HTML, no code spans or table cells broken, no line breaks, no @mentions. */
+/** Markdown-safe text: no HTML, no links or images, no code spans or table cells broken, no line breaks, no @mentions. */
 const plain = (text: unknown): string =>
   String(text)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/[`|]/g, "'")
+    // A word joiner: @org/team, a@b.c, a/b#1 and a/b/issues/1 are shown, but no one is notified and GitHub links nothing.
+    .replace(/@|(?<=#|GH-|\/(?:issues|pull|discussions)\/)(?=\d)/gi, '$&\u2060')
+    // The characters that make a link, only shown: [x](y), https://x, www.x. And \, which would break the escape after it.
+    .replace(/[[\]\\]|:(?=\/\/)|(?<=www)\./gi, (c) => `&#${c.charCodeAt(0)};`)
     .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/@(?=\w)/g, '@\u2060'); // a word joiner: @org/team is shown, but no one is notified
+    .trim();
 /** A code span that shows `text` exactly as written (on one line), backticks included, to copy. */
 const literal = (text: string): string => {
   const line = text.replace(/\s+/g, ' ').trim();
@@ -344,6 +357,9 @@ const url = (href: unknown): string =>
   String(href)
     .replace(/[\s"'<>()[\]\\`|]/g, (c) => encodeURIComponent(c).replace(/'/g, '%27').replace(/\(/g, '%28').replace(/\)/g, '%29'))
     .replace(/&/g, '&amp;');
+/** The address of an artifact of this repository, as actions/upload-artifact gives it, or undefined for any other. */
+const artifactUrl = (href: unknown, runsUrl: string): string | undefined =>
+  typeof href === 'string' && href.startsWith(runsUrl) && /^\d+\/artifacts\/\d+$/.test(href.slice(runsUrl.length)) ? href : undefined;
 /** A count from the report, or 0. */
 const num = (n: unknown): number => (Number.isFinite(Number(n)) ? Number(n) : 0);
 
@@ -364,6 +380,8 @@ export type RenderOptions = {
   maxOpen?: number;
   /** Whether the pull request comes from a fork, whose run took the screenshots (FORK_NOTE). */
   isFork?: boolean;
+  /** The address of this repository's workflow runs, up to a run's number: the HTML report is linked only there. */
+  runsUrl?: string;
   /** An image file's hosted URL (throws for a missing one outside dry runs). */
   imgUrl(file: string): string;
   limit?: number;
@@ -480,7 +498,8 @@ export function renderComment(report: CheckedReport, opts: RenderOptions): Rende
     );
   }
   blocks.push(...(opts.looks ?? [])); // last, so a new look's time is that of the last part written
-  const htmlReport = report.htmlReportUrl ? ` · <a href="${url(report.htmlReportUrl)}">Open the HTML report</a>` : '';
+  const reportUrl = opts.runsUrl && artifactUrl(report.htmlReportUrl, opts.runsUrl);
+  const htmlReport = reportUrl ? ` · <a href="${url(reportUrl)}">Open the HTML report</a>` : '';
   const footer = `\n<sub>🤖 Storydiff · compares against the base branch · updates on every push. Approve with <code>approve changes &lt;Component&gt;</code>.${htmlReport}</sub>`;
   const bodies = paginate({ head, blocks, footer }, opts.limit);
 
@@ -543,7 +562,8 @@ async function main(): Promise<void> {
 
   /**
    * The approvals whose authors may approve now: write access or more to the repository, checked
-   * with the API once per person. An author whose access cannot be checked does not approve.
+   * with the API once per person. With a token that may not ask, no one approves. Any other failure
+   * throws: an approval that may be valid is not dropped without a word.
    */
   async function byWriters(approvals: Approval[]): Promise<Approval[]> {
     const logins = [...new Set(approvals.map((a) => a.login))];
@@ -553,6 +573,7 @@ async function main(): Promise<void> {
       try {
         permission = await gh.permissionOf(login);
       } catch (err) {
+        if (!MAY_NOT_ASK.test(messageOf(err))) throw err;
         console.log(`Ignoring the approvals of ${login}: cannot check their access to ${repo} (${messageOf(err).split('\n')[0]}).`);
         continue;
       }
@@ -638,6 +659,7 @@ async function main(): Promise<void> {
       headSha,
       maxOpen: parseInt(process.env.MAX_OPEN || '8', 10),
       isFork: Boolean(process.env.STORYDIFF_FORK),
+      runsUrl: `${server}/${repo}/actions/runs/`,
       imgUrl: (f) => {
         const url = isRecord(report.imageUrls) ? report.imageUrls[f] : undefined;
         if (typeof url === 'string' && url) return url;

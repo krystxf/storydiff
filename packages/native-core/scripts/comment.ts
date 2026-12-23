@@ -80,8 +80,8 @@ export function reportComments(comments: GhComment[], m: Markers, login: string)
 export const norm = (s: string): string =>
   String(s)
     .toLowerCase()
-    .replace(/\s*[›>]\s*/g, '›')
     .replace(/\s+/g, ' ')
+    .replace(/ ?[›>] ?/g, '›')
     .trim();
 
 /**
@@ -96,6 +96,9 @@ const ANY_REPORT_MARKER = /<!-- (?:storydiff(?:-[a-z]+)?|visual-regression)-bot(
  * `approve changes` (or `approve change`), indented by at most three spaces, without a trailing
  * `  # note`. Lines that GitHub does not show as text are skipped: inside a ``` or ~~~ fence, or
  * inside an HTML comment.
+ *
+ * Anyone can write a comment, of 65,536 characters: every pattern here reads a line once, whatever
+ * is in it (hostile-comments.ts has the tests).
  */
 export function approvalTargets(body: string): string[] {
   const targets: string[] = [];
@@ -118,17 +121,18 @@ export function approvalTargets(body: string): string[] {
       fence = opening[1];
       continue;
     }
-    line = line.replace(/<!--[\s\S]*?-->/g, '');
+    // Only as far as the last -->: each <!-- after it would be searched to the end of the line.
+    const end = line.lastIndexOf('-->') + 3;
+    line = line.slice(0, end).replace(/<!--[\s\S]*?-->/g, '') + line.slice(end);
     if (line.includes('<!--')) {
       isInComment = true;
       line = line.slice(0, line.indexOf('<!--'));
     }
+    // One space only: the workflows in the READMEs look for `approve change` in the comment.
+    const match = /^ {0,3}approve changes?(\s.*)$/i.exec(line.trimEnd());
     // A note after the name, as the README shows: `approve changes UI/Button    # every variant`.
     // It takes two spaces or a tab before the #, so a title such as "Pages/Issue #12" stays whole.
-    line = line.replace(/(?:[ \t]{2,}|\t)#.*$/, '');
-    // One space only: the workflows in the READMEs look for `approve change` in the comment.
-    const match = /^ {0,3}approve changes?\s+(.+?)\s*$/i.exec(line);
-    const target = match && norm(match[1]);
+    const target = match && norm(match[1].replace(/(?<![ \t])(?:[ \t]{2,}|\t)#.*$/, ''));
     if (target) targets.push(target);
   }
   return targets;
@@ -140,8 +144,8 @@ export function approvalTargets(body: string): string[] {
  */
 export function parseApprovals(comments: GhComment[]): Approval[] {
   return comments.flatMap((c) => {
-    if (!c.body || ANY_REPORT_MARKER.test(c.body)) return []; // a report's own instructions
     if (!c.user?.login || c.user.type === 'Bot' || /\[bot\]$/i.test(c.user.login)) return []; // never trust bots
+    if (!c.body || ANY_REPORT_MARKER.test(c.body)) return []; // a report's own instructions
     const [login, at] = [c.user.login, Date.parse(c.updated_at)];
     return approvalTargets(c.body).map((target) => ({ login, target, at }));
   });
@@ -316,16 +320,19 @@ function approvalList(components: string[]): string {
 // of the pull request's own code: every string from it is escaped, kept on one line (so nothing
 // from it starts a line of the comment), and every number is checked.
 
-/** Markdown-safe text: no HTML, no code spans or table cells broken, no line breaks, no @mentions. */
+/** Markdown-safe text: no HTML, no links or images, no code spans or table cells broken, no line breaks, no @mentions. */
 const plain = (text: unknown): string =>
   String(text)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/[`|]/g, "'")
+    // A word joiner: @org/team, a@b.c, a/b#1 and a/b/issues/1 are shown, but no one is notified and GitHub links nothing.
+    .replace(/@|(?<=#|GH-|\/(?:issues|pull|discussions)\/)(?=\d)/gi, '$&\u2060')
+    // The characters that make a link, only shown: [x](y), https://x, www.x. And \, which would break the escape after it.
+    .replace(/[[\]\\]|:(?=\/\/)|(?<=www)\./gi, (c) => `&#${c.charCodeAt(0)};`)
     .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/@(?=\w)/g, '@\u2060'); // a word joiner: @org/team is shown, but no one is notified
+    .trim();
 /** Text for a code span, where GitHub shows entities as they are written. */
 const code = (text: unknown): string => `\`${String(text).replace(/`/g, "'").replace(/\s+/g, ' ').trim()}\``;
 /** A code span that shows `text` exactly as written (on one line), backticks included, to copy. */
@@ -514,6 +521,11 @@ export function renderComment(report: CheckedReport, flavor: Flavor, opts: Rende
 }
 
 const NODES_SHOWN = 5;
+/**
+ * Where the rules of packages/cli/src/native-a11y have their help: a report can name any address, and only these are linked.
+ * No `..` and no `%2e`, which would lead out of the folder.
+ */
+const HELP_URL = /^https:\/\/(?:www\.w3\.org\/WAI|developer\.apple\.com\/design)\/(?:[\w/#-]|\.\w)+$/;
 
 type Node = Pick<A11yRule['nodes'][number], 'target' | 'failureSummary'>;
 type Rule = Pick<A11yRule, 'id' | 'impact' | 'help' | 'helpUrl' | 'allTargets'> & { nodes: Node[] };
@@ -553,7 +565,7 @@ function a11yBlocks(items: CheckedItem[], titleOf: (i: CheckedItem) => string): 
       });
       const rest = elementTargets(r).length - nodes.length;
       const more = rest > 0 ? `  - and ${rest} more\n` : '';
-      const help = /^https?:\/\//i.test(String(r.helpUrl)) ? `[${plain(r.help)}](${url(r.helpUrl)})` : plain(r.help);
+      const help = HELP_URL.test(r.helpUrl) ? `[${plain(r.help)}](${url(r.helpUrl)})` : plain(r.help);
       return `- ${isNew ? '**New** · ' : ''}${plain(r.impact ?? 'unknown')} · ${help} (${code(r.id)})\n${nodes.join('')}${more}`;
     });
     const summary = `${count} issue${count === 1 ? '' : 's'}${a11y.newNodes ? `, ${num(a11y.newNodes)} new` : ''}`;

@@ -16,6 +16,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: actions/android
@@ -25,6 +26,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic # the open-source cache; the default one falls under Gradle's Terms of Use
       # What JitPack runs for a tag, so a broken release shows up here first.
       - run: ./gradlew :storydiff:publishToMavenLocal :storydiff-test:publishToMavenLocal --console=plain
