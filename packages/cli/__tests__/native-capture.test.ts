@@ -625,6 +625,7 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
     assert.equal(reversed.length, 4, 'the channel and Metro, for each side');
     for (const port of reversed) assert.ok(dev.read('adb').includes(`reverse --remove tcp:${port}\n`), port);
     assert.equal(dev.read('appearance'), 'dark');
+    assert.match(dev.read('adb'), /shell cmd uimode night yes\n.* shell sleep 2\n.* emu kill\n/, 'Android has saved its settings by then');
     assertPutBack(dev, []);
   });
 

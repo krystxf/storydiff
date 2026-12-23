@@ -124,7 +124,12 @@ export async function prepareEmulator(name: string, { log, undo, lockDir }: Emul
   const version = shell('getprop ro.build.version.release');
   if (Number(shell('getprop ro.build.version.sdk')) < OLDEST_API)
     throw new Error(`${name} has Android ${version}. storydiff needs a virtual device with Android 12 or newer.`);
-  undo.push(saveScreen(shell));
+  const putBack = saveScreen(shell);
+  undo.push(() => {
+    putBack();
+    // Android writes its settings to disk a moment after they change: stopped before that, it would keep storydiff's.
+    if (!running) shell('sleep 2');
+  });
   const stopping = new AbortController();
   undo.push(() => stopping.abort()); // or adb goes on asking for demo mode, also after the screen was put back
 
