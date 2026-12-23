@@ -11,6 +11,7 @@ import path from 'node:path';
 import { before, describe, it } from 'node:test';
 
 import { PNG } from 'pngjs';
+import sharp from 'sharp';
 
 import type { Report } from '../src/lib.ts';
 import { cachedExpoGo, expoSdk } from '../src/native/expo-go.ts';
@@ -25,7 +26,7 @@ import {
   type CaptureSettings,
   type SimctlDevices,
 } from '../src/native/simulator.ts';
-import { fixtureRepo, ok, script, tempDir } from './helpers.ts';
+import { PR_ENV, fixtureRepo, ok, script, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-native-');
 const recorded = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'fixture', 'simctl-devices.json'), 'utf8')) as SimctlDevices;
@@ -478,6 +479,27 @@ describe('a React Native report', () => {
     );
     assert.doesNotMatch(html, /"snapshots":\{/); // only screenshots: nothing rendered, nothing live
     assert.doesNotMatch(html, new RegExp(PRO_MAX_17)); // the UDID stays out of a file that is shared
+  });
+
+  it('keeps the colors of a screenshot with a color profile (a simulator with a wide color display)', async () => {
+    const head = captures('p3', 200);
+    // With enough in it for the WebP to be the smaller file: otherwise the PNG is kept.
+    const pixels = Buffer.from(Array.from({ length: 200 * 200 * 3 }, (_, i) => (i * 7) % 256));
+    const png = await sharp(pixels, { raw: { width: 200, height: 200, channels: 3 } })
+      .withIccProfile('p3')
+      .png()
+      .toBuffer();
+    fs.writeFileSync(path.join(head, 'button--primary__light.png'), png);
+    const out = path.join(dir, 'p3-out');
+    ok(script('diff.ts', ['--base', path.join(dir, 'base'), '--head', head, '--out', out], dir));
+    ok(script('html-report.ts', ['--report', path.join(out, 'report.json'), '--out', path.join(out, 'report.html')], dir, PR_ENV));
+    const page = fs.readFileSync(path.join(out, 'report.html'), 'utf8');
+    const [, type, base64] = page.match(/"after":\{"src":"data:image\/(\w+);base64,([^"]+)"/)!;
+    assert.equal(type, 'webp');
+    const webp = Buffer.from(base64, 'base64');
+    const values = (image: Buffer): Promise<Buffer> => sharp(image, { ignoreIcc: true }).ensureAlpha().raw().toBuffer();
+    assert.ok((await values(webp)).equals(await values(png)), 'the same color values');
+    assert.deepEqual((await sharp(webp).metadata()).icc, (await sharp(png).metadata()).icc);
   });
 
   it('leaves a web report as it was', () => {
