@@ -91,6 +91,15 @@ export function removeFolder(dir: string): void {
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
+/** Remove what an ended run left. That is no reason to stop this one: another run can be removing it at the same moment. */
+function removeLeftover(dir: string): void {
+  try {
+    removeFolder(dir);
+  } catch {
+    // The next run tries again.
+  }
+}
+
 /** The error for a folder that nothing can be written to. */
 const cannotWrite = (dir: string, e: unknown): Error =>
   new Error(`storydiff cannot write to ${dir}: ${(e as Error).message}. Pass another --out folder.`, { cause: e });
@@ -178,7 +187,7 @@ export function makeRunFolder(work: string): string {
   process.once('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
   for (const name of fs.readdirSync(work)) {
     const pid = Number(RUN_FOLDER.exec(name)?.[1]);
-    if (pid && !isRunning(pid) && fs.existsSync(path.join(work, name, MARKER))) removeFolder(path.join(work, name));
+    if (pid && !isRunning(pid) && fs.existsSync(path.join(work, name, MARKER))) removeLeftover(path.join(work, name));
   }
   return dir;
 }
@@ -199,7 +208,7 @@ export function removeOldReviews(work: string): void {
     const pid = Number(REVIEW_FOLDER.exec(name)?.[1]);
     return pid && !isRunning(pid) && fs.existsSync(path.join(reviews, name, MARKER));
   });
-  for (const name of ended.toSorted().slice(0, -KEPT_REVIEWS)) removeFolder(path.join(reviews, name));
+  for (const name of ended.toSorted().slice(0, -KEPT_REVIEWS)) removeLeftover(path.join(reviews, name));
 }
 
 /**
