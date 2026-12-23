@@ -834,7 +834,8 @@ oxlint checks it (`pnpm lint`, and `pnpm lint:fix`), with the rules in
 [`.oxlintrc.json`](.oxlintrc.json): every finding fails the CI. ESLint runs after it, in the same
 commands, for what oxlint has no rule for ([`eslint.config.mjs`](eslint.config.mjs)): the names of
 booleans (`isOpen`, `hasChanges`, `shouldRetry`, which needs type information), of types, of the React
-code's files and of the viewer's folders. The pre-commit hook runs them all on the staged files. The
+code's files and of the viewer's folders, and what the capture code that runs inside a page
+(`packages/cli/src/capture/in-page`) can use there. The pre-commit hook runs them all on the staged files. The
 commits that only formatted are listed in `.git-blame-ignore-revs`; run
 `git config blame.ignoreRevsFile .git-blame-ignore-revs` once so that
 `git blame` skips them (GitHub does by itself).
