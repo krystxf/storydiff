@@ -10,6 +10,10 @@
   "rules": {
     // The process and file modules are marked unstable: they can change in a minor version, so effect is pinned to a version.
     "effecttsgo/unstable-api-usage": "off",
+    // Time and requests that a test can replace: Effect.sleep, Clock and the HTTP client.
+    "effecttsgo/global-timers-in-effect": "error",
+    "effecttsgo/global-date-in-effect": "error",
+    "effecttsgo/global-fetch-in-effect": "error",
     "no-new": "error", // `new Failure(…)` on its own fails nothing: it is `return yield* new Failure(…)`
     "eqeqeq": ["error", "always", { "null": "ignore" }],
     "import/no-cycle": "error",
