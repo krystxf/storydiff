@@ -541,7 +541,7 @@ setInterval(() => {}, 1000);`,
 
   it('keeps a screenshot of each unchanged story, unless --no-unchanged-screenshots', async () => {
     for (const [args, images] of [
-      [[], stories.map((s) => ({ after: `${s.id}__light.after.png` }))],
+      [[], stories.map((s) => ({ after: `${s.id}__light.after.webp` }))],
       [['--no-unchanged-screenshots'], stories.map(() => undefined)],
     ] as const) {
       const dev = await project();
