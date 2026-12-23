@@ -14,6 +14,7 @@
       // The git hooks run lint-staged and commitlint. They are plain hooks, not husky's, so knip's
       // husky plugin is turned on by hand to read them.
       "husky": { "config": [".husky/pre-commit", ".husky/commit-msg"] },
+      "ignoreDependencies": ["oxlint", "oxlint-tsgolint"], // effect-tsgo runs them, with its own rules
     },
     "apps/github-pages": {
       // demoReport.ts is the `demo` script; ogImage.ts is run by hand (see its header).
