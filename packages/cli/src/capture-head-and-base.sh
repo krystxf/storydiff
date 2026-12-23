@@ -12,12 +12,21 @@ exec 3>&1 # the step's own output, for the trap below
 
 SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# HEAD (the checked-out ref, typically the PR merge result)
-# Without the index.json of an earlier build, capture.ts fails when this one writes to another folder.
+# build_and_capture <head|base>: fails when the build leaves no new index.json. An earlier one is
+# deleted first: with a build that writes to another folder, the head would be compared with itself.
 # (Only that file: Turborepo and Nx bring a cached build back when it is gone.)
-rm -f -- "$STATIC_DIR/index.json"
-eval "$BUILD_COMMAND"
-node "$SCRIPTS/capture.ts" --static "$STATIC_DIR" --out .storydiff/head --themes "$THEMES"
+build_and_capture() {
+  rm -f -- "$STATIC_DIR/index.json"
+  eval "$BUILD_COMMAND"
+  if [ ! -f "$STATIC_DIR/index.json" ]; then
+    echo "::error title=Storydiff found no new Storybook::The build of the $1 wrote no index.json to static-dir ($STATIC_DIR). build-command must write there for both the head and the base. It is: ${BUILD_COMMAND//$'\n'/%0A}"
+    exit 1
+  fi
+  node "$SCRIPTS/capture.ts" --static "$STATIC_DIR" --out ".storydiff/$1" --themes "$THEMES"
+}
+
+# HEAD (the checked-out ref, typically the PR merge result)
+build_and_capture head
 
 # BASE: flip the working tree to base, rebuild, restore. Reuses the workspace's
 # node_modules so the consumer's build-command resolves normally (no bin gymnastics).
@@ -120,11 +129,7 @@ trap 'exit 143' TERM
 checkout "$BASE_SHA"
 
 set -m
-(
-  rm -f -- "$STATIC_DIR/index.json" # the head's: it would be compared with itself
-  eval "$BUILD_COMMAND"
-  node "$SCRIPTS/capture.ts" --static "$STATIC_DIR" --out .storydiff/base --themes "$THEMES"
-) &
+build_and_capture base &
 set +m
 wait $!
 

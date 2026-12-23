@@ -36,7 +36,7 @@ function workspace(name: string) {
 import fs from 'node:fs';
 const out = process.argv[process.argv.indexOf('--out') + 1];
 const commit = execSync('git log -1 --format=%s', { encoding: 'utf8' }).trim();
-fs.appendFileSync(${JSON.stringify(path.join(dir, 'calls'))}, \`${script} \${out} on \${commit}: \${fs.readFileSync('static.txt', 'utf8')}\`);
+fs.appendFileSync(${JSON.stringify(path.join(dir, 'calls'))}, \`${script} \${out} on \${commit}: \${fs.readFileSync('static/index.json', 'utf8')}\`);
 `;
   for (const script of ['capture', 'diff']) fs.writeFileSync(path.join(action, 'src', `${script}.ts`), stub(script));
 
@@ -46,7 +46,8 @@ fs.appendFileSync(${JSON.stringify(path.join(dir, 'calls'))}, \`${script} \${out
   const git = gitIn(app);
   const write = (file: string, text: string): void => fs.writeFileSync(path.join(app, file), text);
   git('init', '-q', '-b', 'main');
-  write('.gitignore', 'static.txt\n');
+  write('.gitignore', 'static/\n');
+  fs.mkdirSync(path.join(app, 'static'));
   write('config.txt', 'committed\n');
   for (const side of ['base', 'head']) {
     write('story.txt', `${side}\n`);
@@ -106,7 +107,7 @@ function whenThere(file: string, step: ChildProcess, then: () => void): void {
 }
 
 /** Builds the story into the static folder. */
-const BUILD = 'cp story.txt static.txt';
+const BUILD = 'cp story.txt static/index.json';
 
 describe('the Screenshot & diff step of action.yml', { concurrency: true }, () => {
   it('builds the base also when the build of the head changed a tracked file', async () => {
@@ -126,7 +127,7 @@ describe('the Screenshot & diff step of action.yml', { concurrency: true }, () =
   it('builds both commits with what an earlier step changed in a tracked file', async () => {
     const ws = workspace('patched');
     ws.write('config.txt', 'patched\n');
-    const r = await ws.run('echo "$(cat story.txt) $(cat config.txt)" > static.txt');
+    const r = await ws.run('echo "$(cat story.txt) $(cat config.txt)" > static/index.json');
     assert.equal(r.status, 0, r.output);
     assert.deepEqual(ws.calls(), [
       'capture .storydiff/head on head: head patched',
@@ -143,7 +144,7 @@ describe('the Screenshot & diff step of action.yml', { concurrency: true }, () =
     ws.write('generated.txt', 'patched\n');
     ws.write('new.txt', 'added, and tracked in neither commit\n');
     ws.git('add', 'new.txt', 'generated.txt');
-    const r = await ws.run('echo "$(cat story.txt) $(cat config.txt)" > static.txt');
+    const r = await ws.run('echo "$(cat story.txt) $(cat config.txt)" > static/index.json');
     assert.equal(r.status, 0, r.output);
     assert.deepEqual(ws.calls(), [
       'capture .storydiff/head on head: head patched',
@@ -181,7 +182,7 @@ describe('the Screenshot & diff step of action.yml', { concurrency: true }, () =
     for (const file of ['q*', 'qkeep', 'staged.txt', 'untracked.txt', 'new.txt']) ws.write(file, 'patched\n');
     ws.git('add', 'staged.txt');
     ws.git('mv', 'generated.txt', 'moved.txt');
-    const r = await ws.run('cp ../story.txt static.txt', undefined, sub);
+    const r = await ws.run('mkdir -p static; cp ../story.txt static/index.json', undefined, sub);
     assert.equal(r.status, 0, r.output);
     assert.deepEqual(ws.state(), { commit: 'head', changed: 'A  moved.txt\n M qkeep' });
     assert.deepEqual(dropped(r.output), ['generated.txt new.txt q* staged.txt untracked.txt']);
@@ -297,7 +298,7 @@ describe('the Screenshot & diff step of action.yml', { concurrency: true }, () =
       fs.rmdirSync(path.join(action, 'node_modules'));
       fs.symlinkSync(path.join(root, 'node_modules'), path.join(action, 'node_modules'));
       buildStorybook(ws.app, [BASE[0]]);
-      fs.renameSync(path.join(ws.app, 'storybook-static'), path.join(ws.app, 'static')); // an earlier build
+      fs.cpSync(path.join(ws.app, 'storybook-static'), path.join(ws.app, 'static'), { recursive: true }); // an earlier build
       const fixture = path.join(root, '__tests__', 'fixture', 'build.ts');
       const stories = `[${JSON.stringify(BASE[0])}]`;
       const blue = stories.replace(BASE[0].color, '#0000ff');
@@ -307,7 +308,9 @@ node "${fixture}" "$(if grep -q ${side} story.txt; then echo elsewhere; else ech
       const report = path.join(ws.app, '.storydiff', 'out', 'report.json');
       assert.ok(!fs.existsSync(report), `compared: ${fs.existsSync(report) && fs.readFileSync(report, 'utf8')}`);
       assert.equal(r.status, 1, r.output);
-      assert.match(r.output, /ENOENT.*static\/index\.json/);
+      const message = `The build of the ${side} wrote no index.json to static-dir (static). build-command must write there`;
+      const line = r.output.split('\n').find((l) => l.startsWith('::error ') && l.includes(message));
+      assert.ok(line?.endsWith(build.replaceAll('\n', '%0A')), r.output);
       assert.equal(ws.state().commit, 'head');
     });
   }
