@@ -18,8 +18,8 @@ export type GhComment = {
   html_url: string;
   /** When the comment was last written (created or edited), by GitHub's clock. */
   updated_at: string;
-  /** Missing when the account is gone. */
-  user?: { type: string; login: string };
+  /** Missing when the account is gone. The addresses are of the picture and the profile. */
+  user?: { type: string; login: string; avatar_url: string; html_url: string };
 };
 
 /**
@@ -60,13 +60,34 @@ function checkComment(value: unknown): GhComment {
 /** Who wrote a comment: null in GitHub's answer when the account is gone. */
 function checkUser(user: unknown): GhComment['user'] {
   if (user === null || user === undefined) return undefined;
-  if (isRecord(user) && typeof user.login === 'string' && typeof user.type === 'string') return { login: user.login, type: user.type };
-  throw new Error("GitHub's answer has a comment whose author has no login or type");
+  if (isRecord(user)) {
+    const { login, type, avatar_url, html_url } = user;
+    if (typeof login === 'string' && typeof type === 'string' && typeof avatar_url === 'string' && typeof html_url === 'string') {
+      return { login, type, avatar_url, html_url };
+    }
+  }
+  throw new Error("GitHub's answer has a comment whose author has no login, type, picture or profile");
 }
+
+/** An account in a GraphQL answer, named as the REST API does: a bot with `[bot]`. */
+function actorLogin(actor: unknown): string | undefined {
+  if (!isRecord(actor) || typeof actor.login !== 'string' || !actor.login) return undefined;
+  return actor.__typename === 'Bot' && !actor.login.endsWith('[bot]') ? `${actor.login}[bot]` : actor.login;
+}
+
+const EDITORS = `query ($owner: String!, $name: String!, $pr: Int!, $after: String) {
+  repository(owner: $owner, name: $name) { pullRequest(number: $pr) { comments(first: 100, after: $after) {
+    nodes { url lastEditedAt editor { login __typename } }
+    pageInfo { hasNextPage endCursor }
+  } } }
+}`;
+/** GitHub takes a CODEOWNERS file from the first of these. */
+const CODEOWNERS_FILES = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
 
 /** What the calls are about: the pull request, and the commit its status attaches to (none: no status is set). */
 type Target = { token: string; repo: string; pr: string; headSha: string };
 
+export type GitHub = ReturnType<typeof github>;
 /** GitHub's API, for one pull request. */
 export function github({ token, repo, pr, headSha }: Target) {
   /** The answer to a request. An error status throws, but for a 404 with `isMissingOk`: then the answer is undefined. */
@@ -80,6 +101,13 @@ export function github({ token, repo, pr, headSha }: Target) {
     if (res.status === 204 || (isMissingOk && res.status === 404)) return undefined;
     if (!res.ok) throw new Error(`${method} ${url} -> ${res.status} ${text}`);
     return JSON.parse(text);
+  }
+
+  /** The `data` of a GraphQL answer. */
+  async function graphql(query: string, variables?: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const answer = await gh('POST', process.env.GITHUB_GRAPHQL_URL || `${API}/graphql`, { body: { query, variables } });
+    if (isRecord(answer) && isRecord(answer.data) && !answer.errors) return answer.data;
+    throw new Error(`GraphQL: ${JSON.stringify(isRecord(answer) ? answer.errors : answer)}`);
   }
 
   /**
@@ -99,12 +127,9 @@ export function github({ token, repo, pr, headSha }: Target) {
       errors.push(messageOf(err));
     }
     try {
-      const graphql = process.env.GITHUB_GRAPHQL_URL || `${API}/graphql`;
-      const answer = await gh('POST', graphql, { body: { query: '{ viewer { login __typename } }' } });
-      const viewer = isRecord(answer) && isRecord(answer.data) ? answer.data.viewer : undefined;
-      if (isRecord(viewer) && typeof viewer.login === 'string' && viewer.login) {
-        return viewer.__typename === 'Bot' && !viewer.login.endsWith('[bot]') ? `${viewer.login}[bot]` : viewer.login;
-      }
+      const { viewer } = await graphql('{ viewer { login __typename } }');
+      const login = actorLogin(viewer);
+      if (login) return login;
       errors.push('GraphQL viewer: no login');
     } catch (err) {
       errors.push(messageOf(err));
@@ -115,7 +140,7 @@ export function github({ token, repo, pr, headSha }: Target) {
   }
 
   /**
-   * Every comment of the pull request, page by page: the report's own comments and the approvals
+   * Every comment of the pull request, page by page: the report's own comments and the reviews
    * can be anywhere. Past MAX_PAGES pages (10,000 comments) it stops rather than miss some.
    */
   async function fetchComments(): Promise<GhComment[]> {
@@ -131,6 +156,60 @@ export function github({ token, repo, pr, headSha }: Target) {
       all.push(...batch.map(checkComment));
       if (batch.length < 100) return all;
     }
+  }
+
+  /**
+   * Who last edited each comment of the pull request, by the comment's address; undefined when nobody did.
+   * Only GraphQL knows. An editor whose account is gone is `ghost`, as GitHub shows them.
+   */
+  async function fetchEditors(): Promise<Map<string, string | undefined>> {
+    const editors = new Map<string, string | undefined>();
+    const [owner, name] = repo.split('/');
+    let after: string | undefined;
+    do {
+      const { repository } = await graphql(EDITORS, { owner, name, pr: Number(pr), after });
+      const pull = isRecord(repository) ? repository.pullRequest : undefined;
+      const comments = isRecord(pull) ? pull.comments : undefined;
+      if (!isRecord(comments) || !Array.isArray(comments.nodes) || !isRecord(comments.pageInfo)) {
+        throw new Error("GitHub's answer does not say who edited the comments");
+      }
+      for (const node of comments.nodes) {
+        if (!isRecord(node) || typeof node.url !== 'string') throw new Error("GitHub's answer has a comment without an address");
+        editors.set(node.url, actorLogin(node.editor) ?? (node.lastEditedAt ? 'ghost' : undefined));
+      }
+      const { hasNextPage, endCursor } = comments.pageInfo;
+      after = hasNextPage && typeof endCursor === 'string' ? endCursor : undefined;
+    } while (after);
+    return editors;
+  }
+
+  /** The branch the pull request goes into, and whether the repository is private. */
+  async function pullRequest(): Promise<{ baseRef: string; isPrivate: boolean }> {
+    const answer = await gh('GET', `${API}/repos/${repo}/pulls/${pr}`);
+    const base = isRecord(answer) ? answer.base : undefined;
+    if (isRecord(base) && typeof base.ref === 'string' && isRecord(base.repo) && typeof base.repo.private === 'boolean') {
+      return { baseRef: base.ref, isPrivate: base.repo.private };
+    }
+    throw new Error("GitHub's answer has no base branch of the pull request");
+  }
+
+  /** The text of the branch's CODEOWNERS; undefined when it has none. */
+  async function codeowners(ref: string): Promise<string | undefined> {
+    const contents = (path: string, isMissingOk: boolean): Promise<unknown> =>
+      gh('GET', `${API}/repos/${repo}/contents/${path}?ref=${encodeURIComponent(ref)}`, { isMissingOk });
+    for (const file of CODEOWNERS_FILES) {
+      const answer = await contents(file, true);
+      if (answer === undefined) continue;
+      if (isRecord(answer) && answer.encoding === 'base64' && typeof answer.content === 'string') {
+        return Buffer.from(answer.content, 'base64').toString('utf8');
+      }
+      throw new Error(`Cannot read ${file} of ${ref}`);
+    }
+    // A token that may not read files gets the same 404: then the owners are not known, not missing.
+    if (!Array.isArray(await contents('', true))) {
+      throw new Error('Cannot look for CODEOWNERS: github-token needs `contents: read` in the permissions of the job.');
+    }
+    return undefined;
   }
 
   const createComment = async (body: string): Promise<GhComment> =>
@@ -152,9 +231,9 @@ export function github({ token, repo, pr, headSha }: Target) {
     throw new Error("GitHub's answer has no permission");
   }
 
-  async function setStatus(state: 'success' | 'failure' | 'error', description: string, target_url?: string): Promise<void> {
+  async function setStatus(state: 'success' | 'failure' | 'pending' | 'error', description: string, target_url?: string): Promise<void> {
     if (!headSha) {
-      console.log('no HEAD_SHA; skipping commit status');
+      console.log('the commit status stays as it is');
       return;
     }
     // GitHub refuses a status with a 4-byte character, such as an emoji, or with more than 140 characters.
@@ -167,5 +246,16 @@ export function github({ token, repo, pr, headSha }: Target) {
     if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, 'status-set=true\n');
   }
 
-  return { whoAmI, fetchComments, createComment, editComment, deleteComment, permissionOf, setStatus };
+  return {
+    whoAmI,
+    fetchComments,
+    fetchEditors,
+    pullRequest,
+    codeowners,
+    createComment,
+    editComment,
+    deleteComment,
+    permissionOf,
+    setStatus,
+  };
 }

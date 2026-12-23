@@ -12,7 +12,6 @@ import {
   askReject,
   askSubmit,
   clearViewed,
-  copyApproval,
   getCurrent,
   getMessage,
   getModel,
@@ -225,7 +224,6 @@ const getReviewCommands = (state: ViewerState): Command[] => {
 };
 
 const getPageCommands = (state: ViewerState): Command[] => {
-  const item = getCurrent(state);
   const { meta } = getModel();
   return [
     ...(meta.live
@@ -248,17 +246,6 @@ const getPageCommands = (state: ViewerState): Command[] => {
       hint: getShortcutHint('sidebar'),
       keywords: 'focus fullscreen big sidebar',
     },
-    ...(item?.status === 'changed' && meta.approvals && !state.review
-      ? [
-          {
-            id: 'copy-approval',
-            group: 'View',
-            label: 'Copy the approval comment',
-            run: () => void copyApproval(),
-            keywords: 'approve',
-          } as const,
-        ]
-      : []),
     ...SEEDS.map((seed): Command => ({
       id: `seed:${seed.hue}`,
       group: 'Color',

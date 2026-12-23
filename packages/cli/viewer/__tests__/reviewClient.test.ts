@@ -33,7 +33,6 @@ describe('following a review', () => {
           prUrl: '',
           sha: '',
           generated: '',
-          approvals: false,
           scale: 2,
           review: { api: '/api', token: 'token' },
         },
