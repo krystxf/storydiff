@@ -127,11 +127,11 @@ async function fakeDevice(scenario: Scenario) {
   if (scenario.files) {
     // Git adds a folder that is a repository of its own as a submodule.
     for (const [repo, added] of scenario.isSubmodule
-      ? [
+      ? ([
           [app, '.'],
           [dir, 'app'],
-        ]
-      : [[dir, 'app']]) {
+        ] as const)
+      : ([[dir, 'app']] as const)) {
       const git = gitIn(repo);
       git('init', '-q');
       git('add', added);
@@ -197,7 +197,7 @@ async function capturePass(scenario: Scenario, themes = 'light', env: NodeJS.Pro
         read('screenshots')
           .trim()
           .split('\n')
-          .map((l) => l.split(' ')[1]),
+          .map((l) => l.split(' ')[1] ?? ''),
       ),
     ],
     selected: fs.existsSync(path.join(state, 'selections'))
@@ -205,7 +205,7 @@ async function capturePass(scenario: Scenario, themes = 'light', env: NodeJS.Pro
           .readFileSync(path.join(state, 'selections'), 'utf8')
           .trim()
           .split('\n')
-          .map((l) => l.split(' ')[1])
+          .map((l) => l.split(' ')[1] ?? '')
       : [],
     frame: (name) => fs.readFileSync(path.join(frames, `${name}.png`)),
     shot: (file) => fs.readFileSync(path.join(out, file)),
@@ -273,7 +273,7 @@ describe('capturing React Native stories', { concurrency: true }, () => {
     const r = await capturePass({ crash: 'never', stories });
     capturedAll(r, ['light'], stories);
     assert.equal(new Set(r.manifest!.map((m) => m.file)).size, 3);
-    assert.equal(r.manifest![2].file, 'button--primary__light.png', 'an ASCII id is the file name, as it always was');
+    assert.equal(r.manifest![2]?.file, 'button--primary__light.png', 'an ASCII id is the file name, as it always was');
   });
 
   it('tells stories that look alike from an app that stopped rendering, by asking for the one before them', async () => {
@@ -312,6 +312,7 @@ describe('capturing React Native stories', { concurrency: true }, () => {
 
   it('reopens an app that crashed at the last story of the pass, or the one before it', async () => {
     const [ghost, card] = STORIES.slice(-2);
+    assert.ok(ghost && card);
     // `after`: what is selected once the app is reopened, down to the story that checks the last one.
     for (const [at, again, after] of [
       [card, /capturing Card › Default again/, [card, ghost]],
@@ -364,7 +365,9 @@ describe('capturing React Native stories', { concurrency: true }, () => {
 
   it('stops once stories keep not rendering and the app cannot be reopened any more', async () => {
     const stories = 'ABCDEFGH'.split('').map((c) => story(`Component${c}`, 'Default'));
-    const r = await capturePass({ crash: 'never', stories, goneAt: stories[1].id });
+    const [gone, last] = [stories[1], stories.at(-1)];
+    assert.ok(gone && last);
+    const r = await capturePass({ crash: 'never', stories, goneAt: gone.id });
     assert.equal(r.status, 1, log(r));
     assert.equal(r.launches, 4, 'opened, then reopened 3 times');
     assert.equal(r.manifest, null);
@@ -372,7 +375,7 @@ describe('capturing React Native stories', { concurrency: true }, () => {
       r.stderr,
       /2 stories in a row did not render, and the app was reopened 3 times already: stopping instead of trying each of the stories left/,
     );
-    assert.ok(!r.selected.includes(stories[7].id) && !r.stderr.includes(stories[7].id), 'the last story was not tried');
+    assert.ok(!r.selected.includes(last.id) && !r.stderr.includes(last.id), 'the last story was not tried');
   });
 
   it('cleans up when stopped, also when a second Ctrl+C comes while it does', async () => {
@@ -608,7 +611,7 @@ setInterval(() => {}, 1000);`,
     ];
     const [same, ...others] = await Promise.all([again([]), ...runs.map(([, ...run]) => again(...run))]);
     assert.match(same.stdout, REUSED);
-    others.forEach((other, i) => assert.doesNotMatch(other.stdout, REUSED, runs[i][0]));
+    others.forEach((other, i) => assert.doesNotMatch(other.stdout, REUSED, runs[i]?.[0]));
   });
 
   it('keeps a screenshot of each unchanged story, unless --no-unchanged-screenshots', async () => {
@@ -650,7 +653,9 @@ setInterval(() => {}, 1000);`,
   });
 
   it('says that the stories it could not capture are not compared, and lists them', async () => {
-    const r = await storydiff(await project({ goneAt: stories[1].id }), ['--json', '--fail-on-changes']);
+    const gone = stories[1]?.id;
+    assert.ok(gone);
+    const r = await storydiff(await project({ goneAt: gone }), ['--json', '--fail-on-changes']);
     assert.equal(r.status, 1, log(r));
     assert.match(
       r.stderr,
@@ -660,7 +665,7 @@ setInterval(() => {}, 1000);`,
     const { errors } = JSON.parse(r.stdout) as { errors: { key: string }[] };
     assert.deepEqual(
       errors.map((e) => e.key),
-      [`${stories[1].id}__light`],
+      [`${gone}__light`],
     );
   });
 });
@@ -677,7 +682,7 @@ async function androidProject({ running = false, ...scenario }: Partial<FakeScen
   for (const [folder, name] of [
     ['platform-tools', 'adb'],
     ['emulator', 'emulator'],
-  ]) {
+  ] as const) {
     fs.mkdirSync(path.join(sdk, folder), { recursive: true });
     fs.writeFileSync(path.join(sdk, folder, name), `#!/bin/sh\nexec "${process.execPath}" "${fakeExpo}" ${name} "$@"\n`, { mode: 0o755 });
   }

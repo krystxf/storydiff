@@ -32,7 +32,7 @@ async function whyNot(): Promise<string | null> {
   try {
     resolveDevice(listDevices(), await loadSimulators(), wanted);
   } catch (e) {
-    return (e as Error).message.split('\n')[0];
+    return (e as Error).message.split('\n')[0] ?? '';
   }
   return null;
 }
@@ -48,7 +48,7 @@ const hasProbe = ['tsx', 'ts', 'jsx', 'js'].some((ext) => {
 type Run = {
   platform: string;
   device: { name: string; os: string; scale: number };
-  totals: Record<string, number>;
+  totals: Record<'changed' | 'added' | 'removed' | 'unchanged', number>;
   report: string;
   reportJson: string;
   accessibility?: { checked: boolean; reason: string };

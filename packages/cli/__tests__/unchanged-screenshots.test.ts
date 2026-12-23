@@ -88,7 +88,7 @@ describe('screenshots of unchanged stories', () => {
         STORYDIFF_REVIEW_TOKEN: 'token',
       }),
     );
-    const data = JSON.parse(/id="report-data"[^>]*>([^]*?)<\/script>/.exec(fs.readFileSync(html, 'utf8'))![1]) as ReportData;
+    const data = JSON.parse(/id="report-data"[^>]*>([^]*?)<\/script>/.exec(fs.readFileSync(html, 'utf8'))?.[1] ?? '') as ReportData;
     const plain = data.items.find((i) => i.name === 'plain')!;
     assert.match(plain.images!.after!.src, /^data:image\/(png|webp);base64,/);
     assert.equal(plain.look, undefined);

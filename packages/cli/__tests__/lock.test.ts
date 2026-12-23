@@ -73,7 +73,7 @@ describe('a lock', () => {
     for (const [holder, waiting] of [
       [999_999_997, 999_999_998],
       [999_999_998, 999_999_997],
-    ]) {
+    ] as const) {
       const write = (pid: number, ago: number): void =>
         fs.writeFileSync(`${name}.${pid}.lock`, JSON.stringify({ started: new Date(Date.now() - ago).toISOString() }));
       write(holder, 60_000);

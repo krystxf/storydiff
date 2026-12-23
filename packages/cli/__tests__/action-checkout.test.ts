@@ -98,7 +98,7 @@ if (themes > 0) fs.appendFileSync(${JSON.stringify(path.join(dir, 'themes'))}, p
 
 /** The files that each warning about dropped changes names. */
 const dropped = (output: string): string[] =>
-  [...output.matchAll(/^::warning .*dropped local changes::.* without the changes to: (.*?) *$/gm)].map((m) => m[1]);
+  [...output.matchAll(/^::warning .*dropped local changes::.* without the changes to: (.*?) *$/gm)].flatMap((m) => m[1] ?? []);
 
 /** Calls `then` as soon as the file exists, unless the step has ended. */
 function whenThere(file: string, step: ChildProcess, then: () => void): void {

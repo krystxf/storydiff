@@ -403,7 +403,8 @@ describe('HTML report viewer', () => {
       const outside = await page.locator('[cmdk-item] .hint').evaluateAll((hints) =>
         hints
           .filter((el) => {
-            const [own, item] = [el, el.closest('[cmdk-item]')!].map((x) => x.getBoundingClientRect());
+            const own = el.getBoundingClientRect();
+            const item = el.closest('[cmdk-item]')!.getBoundingClientRect();
             return own.left < item.left || own.right > item.right || own.top < item.top || own.bottom > item.bottom;
           })
           .map((el) => el.textContent),
@@ -1040,7 +1041,7 @@ describe('HTML report viewer', () => {
         const alphas = await page.locator('#stage .layer-focus').evaluate((el) => {
           const c = el as HTMLCanvasElement;
           const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
-          return { first: d[3], last: d[d.length - 1] };
+          return { first: d[3], last: d.at(-1) ?? 0 };
         });
         assert.equal(alphas.first, 0); // the 200px box on the left changed: clear
         assert.ok(alphas.last > 100, `the far right is dimmed: ${alphas.last}`);
@@ -1061,7 +1062,7 @@ describe('HTML report viewer', () => {
         for (let n = 0; n < 40; n++) {
           colors.add(
             await page.evaluate(() => {
-              const [a, b] = ['.layer-diff', '.layer-alt'].map((s) =>
+              const [a = 0, b = 0] = ['.layer-diff', '.layer-alt'].map((s) =>
                 Number(getComputedStyle(document.querySelector(`#stage ${s}`)!).opacity),
               );
               return a > 0 && b === 0 ? 'green' : b > 0 && a === 0 ? 'purple' : `mixed ${a} ${b}`;
@@ -1108,7 +1109,7 @@ describe('HTML report viewer', () => {
           ['#diff-toggle', 'D'],
           ['#diff-focus', 'X'],
           ['#diff-flash', 'S'],
-        ]) {
+        ] as const) {
           await page.locator(id).hover();
           await page.waitForFunction(
             (k) => document.querySelector('[role="tooltip"]')?.querySelector('[data-slot="kbd"]')?.textContent === k,

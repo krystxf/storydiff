@@ -131,7 +131,7 @@ describe('native-a11y: text contrast from the screenshot', () => {
       ['#000000', '#ffffff'],
       ['#ffffff', '#000000'],
       ['#B0B4BA', '#2E3135'],
-    ]) {
+    ] as const) {
       const r = checkText(fg, bg);
       assert.deepEqual(r.violations, [], `${fg} on ${bg}`);
       assert.deepEqual(r.incomplete, [], `${fg} on ${bg}`);
@@ -141,13 +141,13 @@ describe('native-a11y: text contrast from the screenshot', () => {
   it('fails gray on white with the measured ratio and both colors', () => {
     const r = checkText('#999999', '#ffffff');
     assert.deepEqual(ids(r.violations), ['native-text-contrast:1']);
-    const n = r.violations[0].nodes[0];
-    assert.match(n.failureSummary, /^Contrast 2\.84:1 \(text #999999 on #ffffff\), needs 4\.5:1 for normal text, 16pt/);
-    assert.match(n.failureSummary, /matches the declared color #999999/);
-    assert.deepEqual(n.rect, { x: 60, y: 60, width: 600, height: 72 });
-    assert.deepEqual(n.target, ['RCTText "Hello"'], 'the text: what tells a new issue from an old one');
-    assert.equal(r.violations[0].impact, 'serious');
-    assert.match(r.violations[0].helpUrl, /^https:\/\/www\.w3\.org\/WAI\/WCAG22\/Understanding\/contrast-minimum/);
+    const n = r.violations[0]?.nodes[0];
+    assert.match(n?.failureSummary ?? '', /^Contrast 2\.84:1 \(text #999999 on #ffffff\), needs 4\.5:1 for normal text, 16pt/);
+    assert.match(n?.failureSummary ?? '', /matches the declared color #999999/);
+    assert.deepEqual(n?.rect, { x: 60, y: 60, width: 600, height: 72 });
+    assert.deepEqual(n?.target, ['RCTText "Hello"'], 'the text: what tells a new issue from an old one');
+    assert.equal(r.violations[0]?.impact, 'serious');
+    assert.match(r.violations[0]?.helpUrl, /^https:\/\/www\.w3\.org\/WAI\/WCAG22\/Understanding\/contrast-minimum/);
   });
 
   it('applies the large-text threshold (3:1) from the declared font', () => {
@@ -161,7 +161,7 @@ describe('native-a11y: text contrast from the screenshot', () => {
     const r = checkText('#888888', '#ffffff', { fontSize: undefined });
     assert.deepEqual(r.violations, []);
     assert.deepEqual(ids(r.incomplete), ['native-text-contrast:1']);
-    assert.match(r.incomplete[0].nodes[0].failureSummary, /Passes if the text is large/);
+    assert.match(r.incomplete[0]?.nodes[0]?.failureSummary ?? '', /Passes if the text is large/);
   });
 
   it('reports "cannot determine" for text on a gradient or image, never a violation', () => {
@@ -175,7 +175,7 @@ describe('native-a11y: text contrast from the screenshot', () => {
     const r = checkNativeA11y(tree([text({ frame, color: '#ffffff' })]), img, { scale: SCALE });
     assert.deepEqual(r.violations, []);
     assert.deepEqual(ids(r.incomplete), ['native-text-contrast:1']);
-    assert.match(r.incomplete[0].nodes[0].failureSummary, /background around the text is not one color/);
+    assert.match(r.incomplete[0]?.nodes[0]?.failureSummary ?? '', /background around the text is not one color/);
   });
 
   it('reports "cannot determine" when a third color is in the frame (icon, emoji, colored span)', () => {
@@ -191,7 +191,7 @@ describe('native-a11y: text contrast from the screenshot', () => {
     ]); // a red span
     const r = checkNativeA11y(tree([text({ frame, color: '#000000' })]), img, { scale: SCALE });
     assert.deepEqual(r.violations, []);
-    assert.match(r.incomplete[0].nodes[0].failureSummary, /more than two colors/);
+    assert.match(r.incomplete[0]?.nodes[0]?.failureSummary ?? '', /more than two colors/);
   });
 
   it('uses the declared color when hairline strokes never reach it (thin text)', () => {
@@ -223,8 +223,8 @@ describe('native-a11y: text contrast from the screenshot', () => {
     drawBlocks(img, frame, hexRgb('#b3b3b3'));
     const r = checkNativeA11y(tree([text({ frame, color: '#000000' })]), img, { scale: SCALE });
     assert.deepEqual(ids(r.violations), ['native-text-contrast:1']);
-    assert.match(r.violations[0].nodes[0].failureSummary, /^Contrast 2\.09:1 \(text #b3b3b3 on #ffffff\)/);
-    assert.match(r.violations[0].nodes[0].failureSummary, /declared #000000 but the screen shows #b3b3b3/);
+    assert.match(r.violations[0]?.nodes[0]?.failureSummary ?? '', /^Contrast 2\.09:1 \(text #b3b3b3 on #ffffff\)/);
+    assert.match(r.violations[0]?.nodes[0]?.failureSummary ?? '', /declared #000000 but the screen shows #b3b3b3/);
     // 3 px stems that do not reach the declared color are not hairlines either.
     const stems = canvas(240, 64, [255, 255, 255]);
     drawText(
@@ -247,7 +247,7 @@ describe('native-a11y: text contrast from the screenshot', () => {
     drawText(img, frame, [blend([255, 255, 255], [0, 0, 0], 0.35), [255, 255, 255]]);
     const r = checkNativeA11y(tree([text({ frame, color: '#000000', opacity: 0.35 })]), img, { scale: SCALE });
     assert.deepEqual(ids(r.violations), ['native-text-contrast:1']);
-    assert.match(r.violations[0].nodes[0].failureSummary, /matches the declared color #000000 at opacity 0\.35/);
+    assert.match(r.violations[0]?.nodes[0]?.failureSummary ?? '', /matches the declared color #000000 at opacity 0\.35/);
   });
 
   it('fails text drawn in the background color (a dark-mode bug), 1:1', () => {
@@ -256,13 +256,13 @@ describe('native-a11y: text contrast from the screenshot', () => {
     const r = checkNativeA11y(tree([text({ frame, color: '#000000' })]), img, { scale: SCALE });
     assert.deepEqual(ids(r.violations), ['native-text-contrast:1']);
     assert.match(
-      r.violations[0].nodes[0].failureSummary,
+      r.violations[0]?.nodes[0]?.failureSummary ?? '',
       /^Contrast 1\.00:1: the text \(declared #000000\) is drawn in the background color/,
     );
     // Without a declared color an empty frame proves nothing.
     const unknown = checkNativeA11y(tree([text({ frame, color: undefined })]), img, { scale: SCALE });
     assert.deepEqual(unknown.violations, []);
-    assert.match(unknown.incomplete[0].nodes[0].failureSummary, /no text pixels/);
+    assert.match(unknown.incomplete[0]?.nodes[0]?.failureSummary ?? '', /no text pixels/);
   });
 
   it('skips invisible text: opacity 0 or a transparent color', () => {
@@ -283,7 +283,10 @@ describe('native-a11y: text contrast from the screenshot', () => {
   it('asks to review text that seems to be on the screen although its props say opacity 0 (a native fade-in)', () => {
     const faded = checkText('#cccccc', '#ffffff', { opacity: 0 });
     assert.deepEqual(ids(faded.incomplete), ['native-text-contrast:1']);
-    assert.match(faded.incomplete[0].nodes[0].failureSummary, /^Contrast 1\.60:1 \(text #cccccc on #ffffff\).* props say opacity 0/);
+    assert.match(
+      faded.incomplete[0]?.nodes[0]?.failureSummary ?? '',
+      /^Contrast 1\.60:1 \(text #cccccc on #ffffff\).* props say opacity 0/,
+    );
     // Not a violation: a loading button's hidden label has the color of the spinner over it.
     assert.deepEqual(faded.violations, []);
     assert.deepEqual(checkText('#333333', '#ffffff', { opacity: 0 }), { violations: [], incomplete: [] }, 'readable');
@@ -329,7 +332,7 @@ describe('native-a11y: text contrast from the screenshot', () => {
       [255, 255, 255],
     ]);
     const r = checkNativeA11y(tree([recorded]), img, { scale: SCALE });
-    assert.match(r.violations[0].nodes[0].failureSummary, /^Contrast 3\.49:1 \(text #3c87f7 on #ffffff\)/);
+    assert.match(r.violations[0]?.nodes[0]?.failureSummary ?? '', /^Contrast 3\.49:1 \(text #3c87f7 on #ffffff\)/);
   });
 });
 
@@ -441,7 +444,7 @@ describe('native-a11y: names and touch targets', () => {
     );
     const review = nodesOf(results.incomplete, 'native-touchable-name');
     assert.equal(review.length, 1);
-    assert.match(review[0].failureSummary, /ViewManagerAdapter_SymbolModule, which may supply a name natively/);
+    assert.match(review[0]?.failureSummary ?? '', /ViewManagerAdapter_SymbolModule, which may supply a name natively/);
   });
 
   it('names each element in its own target, so the report can tell which ones are new', () => {
@@ -582,8 +585,8 @@ describe('native-a11y: names and touch targets', () => {
     const img = canvas(400, 60, [255, 255, 255]);
     const ios = checkNativeA11y(tree([el(342, 24)]), img, { scale: SCALE });
     assert.deepEqual(ids(ios.violations), ['native-target-size-hig:1']);
-    assert.equal(ios.violations[0].impact, 'minor');
-    assert.match(ios.violations[0].nodes[0].failureSummary, /^Touch area 342×24 pt, under the 44×44 pt platform minimum/);
+    assert.equal(ios.violations[0]?.impact, 'minor');
+    assert.match(ios.violations[0]?.nodes[0]?.failureSummary ?? '', /^Touch area 342×24 pt, under the 44×44 pt platform minimum/);
     assert.deepEqual(checkNativeA11y(tree([el(46, 46)]), img, { scale: SCALE }).violations, []);
     assert.deepEqual(ids(checkNativeA11y(tree([el(46, 46)], 'android'), img, { scale: SCALE }).violations), ['native-target-size-hig:1']);
     // A lone 20×20 target meets WCAG's spacing exception: only the platform minimum is reported.
@@ -670,8 +673,8 @@ describe('native-a11y: names and touch targets', () => {
     );
     // The report's type: the panel, the diff and the JSON take native results as they are.
     const shaped: A11yResults = r;
-    assert.equal(shaped.violations[0].id, 'native-text-contrast');
-    assert.deepEqual(r.violations[0].nodes[0].rect, { x: 60, y: 60, width: 600, height: 72 });
+    assert.equal(shaped.violations[0]?.id, 'native-text-contrast');
+    assert.deepEqual(r.violations[0]?.nodes[0]?.rect, { x: 60, y: 60, width: 600, height: 72 });
   });
 });
 
@@ -748,14 +751,14 @@ describe('native-a11y: a capture pass', () => {
       connect: app(() => ({ ...tree([unnamed]), storyId: 's', window: { width: 100, height: 100 } })),
     });
     const r = await run.check({ storyId: 's', screenshot });
-    assert.deepEqual(r!.violations[0].nodes[0].rect, { x: 30, y: 30, width: 150, height: 150 });
+    assert.deepEqual(r!.violations[0]?.nodes[0]?.rect, { x: 30, y: 30, width: 150, height: 150 });
     assert.deepEqual({ ...run.status(), ms: undefined }, { checked: true, stories: 1, ms: undefined });
   });
 
   it("finds an element below Android's status bar, which the app's coordinates leave out", async () => {
     const run = nativeA11yRun({ ...quiet, scale: 2, top: 40, connect: app(() => ({ ...tree([unnamed]), storyId: 's' })) });
     const r = await run.check({ storyId: 's', screenshot });
-    assert.deepEqual(r!.violations[0].nodes[0].rect, { x: 20, y: 60, width: 100, height: 100 });
+    assert.deepEqual(r!.violations[0]?.nodes[0]?.rect, { x: 20, y: 60, width: 100, height: 100 });
   });
 
   it('stops after two stories the app did not answer, and says how to add the probe', async () => {

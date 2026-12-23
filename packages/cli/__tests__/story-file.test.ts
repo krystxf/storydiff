@@ -119,14 +119,14 @@ describe('storyFiles', () => {
       const { files, warnings } = find(t, ['./src/A.stories.tsx', './src/B.stories.tsx', importPath]);
       assert.deepEqual(files, ['apps/web/src/A.stories.tsx', 'apps/web/src/B.stories.tsx', undefined]);
       assert.equal(warnings.length, 1);
-      assert.ok(warnings[0].length < 250 && !/\p{Cc}/u.test(warnings[0]), warnings[0]);
+      assert.match(warnings[0] ?? '', /^\P{Cc}{1,249}$/u);
     });
   }
 
   it('says nothing about an index without import paths, and names three of many', (t) => {
     assert.deepEqual(find(t, [undefined, undefined]), { files: [undefined, undefined], warnings: [] });
     const [warning] = find(t, ['a', 'b', 'c', 'd', 'e']).warnings;
-    assert.match(warning, /"a", "b", "c" and 2 more/);
+    assert.match(warning ?? '', /"a", "b", "c" and 2 more/);
   });
 
   it('knows no file outside a repository', (t) => {
@@ -137,7 +137,7 @@ describe('storyFiles', () => {
 describe('capture.ts', () => {
   it('records the same file wherever the build writes to, with files of the same name elsewhere', () => {
     const root = path.join(tmp, 'static-dir');
-    const names = ['A', 'B'].map((name) => `pay/${name}.stories.tsx`);
+    const names = ['pay/A.stories.tsx', 'pay/B.stories.tsx'] as const;
     for (const file of [`apps/web/${names[0]}`, `apps/web/${names[1]}`, `apps/evil/${names[0]}`]) {
       fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
       fs.writeFileSync(path.join(root, file), '');
@@ -166,10 +166,10 @@ describe('the file in report.json', () => {
   const cli = path.join(tmp, 'cli');
   const app = path.join(cli, 'apps', 'web');
   const out = path.join(app, '.storydiff', 'out');
-  const [first, moved, ...rest] = BASE.filter(({ id, name }) => name !== 'All Variants' && HEAD.some((story) => story.id === id));
+  const [first, moved, last] = BASE.filter(({ id, name }) => name !== 'All Variants' && HEAD.some((story) => story.id === id));
   const removed = BASE.find((story) => !HEAD.some(({ id }) => id === story.id));
   const added = HEAD.find((story) => !BASE.some(({ id }) => id === story.id));
-  assert.ok(removed && added && rest.length);
+  assert.ok(removed && added && first && moved && last);
   const at = (story: FixtureStory, importPath: string): FixtureStory => ({ ...story, importPath });
   let report: Report;
   let stderr = '';
@@ -190,7 +190,7 @@ describe('the file in report.json', () => {
       at(first, './pay/First.stories.tsx'),
       at(moved, './pay/Moved.stories.tsx'),
       at(removed, './pay/Removed.stories.tsx'),
-      rest[0],
+      last,
     ]);
     git('add', '-A');
     git('commit', '-q', '-m', 'files');
@@ -202,7 +202,7 @@ describe('the file in report.json', () => {
       { ...at(first, './mine/Added.stories.tsx'), color: '#123456' },
       at(moved, './Moved.stories.tsx'),
       at(added, './mine/Added.stories.tsx'),
-      at(rest[0], '../../../etc/passwd'),
+      at(last, '../../../etc/passwd'),
     ]);
     git('add', '-A');
     git('commit', '-q', '-m', 'change');
@@ -219,7 +219,7 @@ describe('the file in report.json', () => {
 
   it("is the head's for an added story, and null when no file is known", () => {
     assert.deepEqual(fileOf(added.id), ['apps/web/mine/Added.stories.tsx']);
-    assert.deepEqual(fileOf(rest[0].id), [null]);
+    assert.deepEqual(fileOf(last.id), [null]);
     assert.match(stderr, /no file is recorded for the stories of "..\/..\/..\/etc\/passwd"/);
   });
 
@@ -236,8 +236,8 @@ describe('the file in report.json', () => {
     }
     ok(script('diff.ts', ['--base', path.join(dir, 'base'), '--head', path.join(dir, 'head'), '--out', path.join(dir, 'out')], dir));
     const [item] = readJson<Report>(path.join(dir, 'out', 'report.json')).items;
-    assert.equal(item.status, 'unchanged');
-    assert.equal(item.file, null);
+    assert.equal(item?.status, 'unchanged');
+    assert.equal(item?.file, null);
   });
 
   it('changes no look, page or comment: a report without it gives the same', () => {

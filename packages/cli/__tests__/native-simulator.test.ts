@@ -26,7 +26,8 @@ function fakeSimctl(fail: Record<string, string> = {}) {
   const calls: string[] = [];
   const simctl = (...args: string[]): string => {
     calls.push(args.join(' '));
-    if (fail[args[0]] !== undefined) throw Object.assign(new Error(`simctl ${args[0]} failed`), { stderr: fail[args[0]] });
+    const [command = ''] = args;
+    if (fail[command] !== undefined) throw Object.assign(new Error(`simctl ${command} failed`), { stderr: fail[command] });
     return '';
   };
   return { calls, simctl };

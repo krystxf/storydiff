@@ -108,7 +108,7 @@ describe('storydiff --review', () => {
     for (let n = 1; n <= 4; n++) {
       await page.keyboard.press('v');
       await count(n);
-      await movedFrom(seen[seen.length - 1]);
+      await movedFrom(seen.at(-1) ?? '');
       seen.push(storyOf(await openKey()));
       if (n === 1) {
         // One approval approves the story in all its themes: its row is approved at once.

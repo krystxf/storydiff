@@ -30,11 +30,11 @@ import { listeningOn, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-review-api-');
 const TOKEN = 'a'.repeat(48);
-const items: ReviewItem[] = [
+const items = [
   { look: 'look-1', key: 'button--primary__light', id: 'button--primary', title: 'UI/Button', name: 'Primary', theme: 'light' },
   { look: 'look-2', key: 'button--primary__dark', id: 'button--primary', title: 'UI/Button', name: 'Primary', theme: 'dark' },
   { look: 'look-3', key: 'card--default__light', id: 'card--default', title: 'UI/Card', name: 'Default', theme: 'light' },
-];
+] satisfies [ReviewItem, ...ReviewItem[]];
 
 /** The captures of UI/Button › Primary: a decision is on a story, in all its themes. */
 const BUTTON = ['look-1', 'look-2'];
@@ -42,7 +42,10 @@ const BUTTON = ['look-1', 'look-2'];
 let count = 0;
 /** A review server on `items`, its decisions in a file of its own (or the one given). */
 const servers: ReviewServer[] = [];
-async function serve(file = path.join(tmp, `store-${++count}`, 'approvals.json'), only = items): Promise<ReviewServer & { file: string }> {
+async function serve(
+  file = path.join(tmp, `store-${++count}`, 'approvals.json'),
+  only: ReviewItem[] = items,
+): Promise<ReviewServer & { file: string }> {
   const server = await startReview({ html: '<!doctype html><title>review</title>', items: only, token: TOKEN, file });
   servers.push(server);
   return { ...server, file };
@@ -212,7 +215,7 @@ describe('review server', () => {
 
 describe('formatResult', () => {
   it('prints story titles, names and reasons without control or bidi characters', () => {
-    const forged: ReviewItem[] = [
+    const forged: [ReviewItem, ReviewItem] = [
       {
         look: 'l1',
         key: 'evil--one__light',
@@ -223,15 +226,15 @@ describe('formatResult', () => {
       },
       { look: 'l2', key: 'evil--two__light', id: 'evil--two', title: 'UI/\u202eTwo', name: 'Two\u2066x\u2069\u0085', theme: 'light' },
     ];
-    const reasons: Record<string, string> = { l1: 'First line\r  fake: line\nSecond \u001b[31mred\u001b[0m\r\nThird\u009b2J' };
+    const reason = 'First line\r  fake: line\nSecond \u001b[31mred\u001b[0m\r\nThird\u009b2J';
     const result = {
       approved: [forged[1]],
-      rejected: [{ item: forged[0], reason: reasons.l1 }],
+      rejected: [{ item: forged[0], reason }],
       undecided: [],
       stories: decideStories(
         forged,
         (i) => i.look === 'l2',
-        (i) => reasons[i.look],
+        (i) => (i.look === 'l1' ? reason : undefined),
       ),
     };
     const text = formatResult(result);

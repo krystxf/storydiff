@@ -125,8 +125,7 @@ describe('native-a11y probe: the fiber walk', () => {
       ),
     );
     assert.equal(rest.length, 0, 'the nested span is not an element of its own');
-    assert.equal(t.kind, 'text');
-    if (t.kind !== 'text') return;
+    assert.ok(t?.kind === 'text');
     assert.deepEqual(
       [t.text, t.color, t.fontSize, t.fontWeight, t.backgroundColor, t.path],
       ['Hello world', '#333', 16, 'bold', '#fff', 'Story > RCTView > RCTText'],
@@ -158,7 +157,7 @@ describe('native-a11y probe: the fiber walk', () => {
         h('RCTText', { style: { opacity: 0.5 } }, 'a', h('RCTVirtualText', { style: { color: 'red' } }, 'b')),
       ),
     );
-    assert.ok(t.kind === 'text' && t.mixedColors);
+    assert.ok(t?.kind === 'text' && t.mixedColors);
     assert.equal(t.opacity, 0.25);
   });
 
@@ -170,10 +169,10 @@ describe('native-a11y probe: the fiber walk', () => {
         h('RCTView', { ...pressable, accessibilityRole: 'button' }, h('RCTText', {}, 'Save'), h('RCTView', {}, h('RCTText', {}, ' draft'))),
       ])
     ).filter((e) => e.kind === 'touchable');
-    assert.ok(labelled.kind === 'touchable');
+    assert.ok(labelled?.kind === 'touchable');
     assert.deepEqual([labelled.name, labelled.label, labelled.path], ['Close', 'Close', 'Story > RCTView#close']);
-    assert.ok(open.kind === 'touchable' && open.name === 'Open');
-    assert.ok(byText.kind === 'touchable');
+    assert.ok(open?.kind === 'touchable' && open.name === 'Open');
+    assert.ok(byText?.kind === 'touchable');
     assert.deepEqual([byText.name, byText.role, byText.label], ['Save draft', 'button', undefined]);
   });
 
@@ -184,7 +183,7 @@ describe('native-a11y probe: the fiber walk', () => {
         h('RCTView', pressable, h('RCTView', { accessibilityElementsHidden: true }, h('RCTText', {}, 'secret'))),
       ])
     ).filter((e) => e.kind === 'touchable');
-    assert.ok(icon.kind === 'touchable' && hiddenText.kind === 'touchable');
+    assert.ok(icon?.kind === 'touchable' && hiddenText?.kind === 'touchable');
     assert.deepEqual([icon.name, icon.nativeChildren], ['', ['ViewManagerAdapter_SymbolModule']]);
     assert.equal(hiddenText.name, '', 'hidden text does not name its touchable');
   });
@@ -228,7 +227,7 @@ describe('native-a11y probe: the fiber walk', () => {
       h('RCTView', { style: { display: 'none' } }, h('RCTText', {}, 'gone')),
     ]);
     assert.equal(els.length, 1);
-    assert.deepEqual([els[0].kind, els[0].frame], ['image', { x: 1, y: 2, width: 40, height: 40 }]);
+    assert.deepEqual([els[0]?.kind, els[0]?.frame], ['image', { x: 1, y: 2, width: 40, height: 40 }]);
   });
 
   it("measures through Fabric's manager in an app that has one", async (t) => {
@@ -241,12 +240,12 @@ describe('native-a11y probe: the fiber walk', () => {
     Object.assign(globalThis, { nativeFabricUIManager });
     t.after(() => Reflect.deleteProperty(globalThis, 'nativeFabricUIManager'));
     const [text] = await elementsOf(h('RCTText', { frame: { x: 1, y: 2, width: 30, height: 4 } }, 'Hi'));
-    assert.deepEqual(text.frame, { x: 1, y: 52, width: 30, height: 4 });
+    assert.deepEqual(text?.frame, { x: 1, y: 52, width: 30, height: 4 });
   });
 
   it('carries disabled state and hitSlop', async () => {
     const [t] = await elementsOf(h('RCTView', { ...pressable, accessibilityState: { disabled: true }, hitSlop: 10 }));
-    assert.ok(t.kind === 'touchable');
+    assert.ok(t?.kind === 'touchable');
     assert.equal(t.disabled, true);
     assert.deepEqual(t.hitSlop, { top: 10, left: 10, bottom: 10, right: 10 });
   });
@@ -291,7 +290,7 @@ describe('native-a11y probe: what counts as a touchable', () => {
     const button = h('RCTView', { ...pressable, accessibilityLabel: 'Close', frame: { x: 40, y: 80, width: 20, height: 20 } });
     const r = await check(list(button));
     assert.deepEqual(ruleIds(r), { violations: ['native-target-size-hig'], incomplete: [] });
-    assert.match(r.violations[0].nodes[0].failureSummary, /far enough from other targets for WCAG 2\.5\.8/);
+    assert.match(r.violations[0]?.nodes[0]?.failureSummary ?? '', /far enough from other targets for WCAG 2\.5\.8/);
   });
 
   it('is not a text input, which TextInput makes pressable to focus it', async () => {
@@ -320,21 +319,21 @@ describe('native-a11y probe: text inputs', () => {
       assert.deepEqual(ruleIds(await check(input({ ...props, placeholder: 'you@example.com' }))), { violations: [], incomplete: [] });
     }
     const [e] = await elementsOf(input({ accessibilityLabel: 'Email', placeholder: 'you@example.com' }));
-    assert.ok(e.kind === 'input');
+    assert.ok(e?.kind === 'input');
     assert.deepEqual([e.name, e.placeholder], ['Email', 'you@example.com']);
   });
 
   it('need review when only a placeholder names them', async () => {
     const r = await check(input({ placeholder: 'Email' }));
     assert.deepEqual(ruleIds(r), { violations: [], incomplete: ['native-input-name'] });
-    assert.match(r.incomplete[0].nodes[0].failureSummary, /only its placeholder "Email" names it: read while the field is empty/);
-    assert.match(r.incomplete[0].nodes[0].html, /placeholder="Email"/);
+    assert.match(r.incomplete[0]?.nodes[0]?.failureSummary ?? '', /only its placeholder "Email" names it: read while the field is empty/);
+    assert.match(r.incomplete[0]?.nodes[0]?.html ?? '', /placeholder="Email"/);
   });
 
   it('are a critical violation with no label and no placeholder', async () => {
     const r = await check(input({}));
     assert.deepEqual(ruleIds(r), { violations: ['native-input-name'], incomplete: [] });
-    assert.equal(r.violations[0].impact, 'critical');
+    assert.equal(r.violations[0]?.impact, 'critical');
     // Multiline and Android inputs too; a hidden one is left alone.
     assert.deepEqual(ruleIds(await check(h('RCTMultilineTextInputView', { frame: { x: 0, y: 0, width: 300, height: 90 } }))).violations, [
       'native-input-name',
@@ -353,7 +352,7 @@ describe('native-a11y probe: text inputs', () => {
     const ios = await check([label, input({ accessibilityLabelledBy: 'email-label' })]);
     assert.deepEqual(ruleIds(ios), { violations: [], incomplete: ['native-input-name'] });
     assert.match(
-      ios.incomplete.find((rule) => rule.id === 'native-input-name')!.nodes[0].failureSummary,
+      ios.incomplete.find((rule) => rule.id === 'native-input-name')!.nodes[0]?.failureSummary ?? '',
       /points at "Email", but it names a field on Android only/,
     );
     // A nativeID that labels nothing names nothing.

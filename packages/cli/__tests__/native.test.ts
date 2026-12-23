@@ -193,7 +193,7 @@ describe('the simulator', () => {
     assert.equal(pick(twins(['Shutdown', 'Shutdown']), 'iPhone 17').device.udid, '00000000-0000-4000-8000-0000000000a1');
     // A newer runtime still wins over a booted one on an older runtime.
     const older = withDevices(IOS_26, [{ name: 'iPhone 17', udid: '00000000-0000-4000-8000-0000000000b1', state: 'Booted' }], false);
-    older.devices[IOS_27] = twins(['Shutdown', 'Shutdown']).devices[IOS_27];
+    older.devices[IOS_27] = twins(['Shutdown', 'Shutdown']).devices[IOS_27] ?? [];
     assert.equal(pick(older, 'iPhone 17').device.udid, '00000000-0000-4000-8000-0000000000a1');
   });
 
@@ -214,7 +214,7 @@ describe('the simulator', () => {
   });
 
   it('says what to install when there is no iPhone', () => {
-    const list: SimctlDevices = { devices: { [IOS_26]: recorded.devices[IOS_26].filter((d) => d.name.startsWith('iPad')) } };
+    const list: SimctlDevices = { devices: { [IOS_26]: recorded.devices[IOS_26]?.filter((d) => d.name.startsWith('iPad')) ?? [] } };
     assert.throws(() => pick(list), /No iPhone simulator is installed\. Add one in Xcode .* or run: xcodebuild -downloadPlatform iOS/);
     assert.throws(() => pick({ devices: {} }, 'iPhone 17'), /No iPhone simulator is installed/);
   });
@@ -473,7 +473,10 @@ describe('a React Native report', () => {
 
   it('has no accessibility results, rather than none found', () => {
     assert.equal(report.a11yTotals, undefined);
-    assert.equal(report.items[0].a11y, undefined);
+    assert.deepEqual(
+      report.items.map((i) => i.a11y),
+      [undefined],
+    );
   });
 
   it('gives the page the device, its scale and the label', () => {
@@ -499,7 +502,7 @@ describe('a React Native report', () => {
     ok(script('diff.ts', ['--base', path.join(dir, 'base'), '--head', head, '--out', out], dir));
     ok(script('html-report.ts', ['--report', path.join(out, 'report.json'), '--out', path.join(out, 'report.html')], dir, PR_ENV));
     const page = fs.readFileSync(path.join(out, 'report.html'), 'utf8');
-    const [, type, base64] = page.match(/"after":\{"src":"data:image\/(\w+);base64,([^"]+)"/)!;
+    const [, type, base64 = ''] = page.match(/"after":\{"src":"data:image\/(\w+);base64,([^"]+)"/)!;
     assert.equal(type, 'webp');
     const webp = Buffer.from(base64, 'base64');
     const values = (image: Buffer): Promise<Buffer> => sharp(image, { ignoreIcc: true }).ensureAlpha().raw().toBuffer();
