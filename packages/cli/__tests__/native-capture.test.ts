@@ -1011,6 +1011,16 @@ describe('storydiff on an iOS app', { concurrency: true, skip: process.platform 
     assert.match(installed.stdout, /0 changed · 0 added · 0 removed · 1 unchanged/);
   });
 
+  it('says that no story is missing when only another test failed', async () => {
+    const dev = await project({ hasFailingTest: true });
+    becomeApp(dev, IOS_APP);
+    const r = await storydiff(dev, []);
+    assert.equal(r.status, 0, log(r));
+    assert.match(r.stderr, /All stories were captured, but the test run failed .* with --test\./);
+    assert.match(r.stderr, /The capture of \w+ failed in part: its screenshots are used for this run only, not cached/);
+    assert.doesNotMatch(r.stderr, /could not be captured/);
+  });
+
   it('says what an app without stories needs', async () => {
     const dev = await project();
     becomeApp(dev, { ...IOS_APP, 'App/Stories.swift': 'import SwiftUI\n' });

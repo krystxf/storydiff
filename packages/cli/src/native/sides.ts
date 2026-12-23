@@ -41,9 +41,13 @@ const captureSide = Effect.fnUntraced(function* (
     return yield* fail(
       `Android restarted the status bar of ${picked.name} during the capture, so its screenshots cannot be compared. Run storydiff again.`,
     );
-  if (!didSucceed)
-    console.warn('Some stories could not be captured (see above): they are not compared, and are listed again below the totals.');
   const entries = yield* readManifest(out);
+  if (!didSucceed)
+    console.warn(
+      isApp && entries.every((entry) => entry.file)
+        ? 'All stories were captured, but the test run failed (see above). If that was another test, choose the one that takes the screenshots with --test.'
+        : 'Some stories could not be captured (see above): they are not compared, and are listed again below the totals.',
+    );
   return { entries, complete: completeCapture({ exitedOk: didSucceed, manifest: entries }) };
 });
 
@@ -75,7 +79,7 @@ const takeBase = Effect.fnUntraced(function* (
   }
   yield* replaceFolder(nativeBase, baseDir);
   // A later run would show the missing stories as added: compare with this capture once, then drop it.
-  if (!side.complete) console.warn(`! Not all of ${shortBase} was captured: its screenshots are used for this run only, not cached.`);
+  if (!side.complete) console.warn(`! The capture of ${shortBase} failed in part: its screenshots are used for this run only, not cached.`);
   return side.complete && isWhole;
 }, Effect.scoped);
 

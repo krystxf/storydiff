@@ -53,6 +53,8 @@ export type FakeScenario = {
   hasSharedHelper?: boolean;
   /** The emulator's status bar never starts: what waits for it writes its process id to the file pinning-pid. */
   hasNoStatusBar?: boolean;
+  /** A test of the iOS app that takes no screenshots fails. */
+  hasFailingTest?: boolean;
   /** Android restarts the emulator's status bar when the app opens. */
   losesStatusBar?: boolean;
 };
@@ -171,6 +173,7 @@ function xcodebuild(args: string[]): void {
   const out = process.env.TEST_RUNNER_STORYDIFF_OUTPUT_DIR ?? '';
   fs.writeFileSync(path.join(out, APP_SHOT), shot);
   fs.writeFileSync(path.join(out, 'manifest.json'), appManifest('ios'));
+  if (scenario.hasFailingTest) process.exitCode = 65;
 }
 
 /** The app's APK is its screenshot. */
