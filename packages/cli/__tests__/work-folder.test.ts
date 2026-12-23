@@ -44,6 +44,7 @@ describe('a folder of --out', () => {
       ['button--primary__light.png', 'button--primary__light.snapshot.json', 'manifest.json', 'cache.json'],
       ['button--primary__dark.before.png', 'button--primary__dark.after.snapshot.json', 'report.json', 'storydiff-report.html'],
       ['button--primary__dark.after.webp', 'report.json', 'storydiff-report.html'], // the scripts run by hand
+      ['button--primary__high contrast.png', 'manifest.json'], // 0.7.0 took any theme name
     ]) {
       const dir = folder(`old-${files[0]}`, files);
       const story = { id: 'button--primary', theme: 'light' };
