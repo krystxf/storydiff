@@ -367,7 +367,8 @@ already approved`); a story that looks different again in any of its themes need
 and its row says which theme changed since you approved it. Rejections are not carried over, but the
 last run's are written to `lastRejected` in that file (`key`, `title`, `name`, `theme`, `reason`,
 `at`; a rejected story has an entry per theme, with the same reason) for tools to read. `npx
-storydiff-cli --clear-approvals` forgets everything.
+storydiff-cli --clear-approvals` forgets everything. A file that cannot be read, or that another
+version wrote in a form this one does not know, stops the review and is left as it is.
 
 The server only answers requests for its own address and only changes decisions for requests that
 carry a random token of that run, so other websites open in your browser cannot approve anything.
