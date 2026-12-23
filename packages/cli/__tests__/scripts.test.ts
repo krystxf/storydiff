@@ -120,8 +120,10 @@ describe('the GitHub Actions', () => {
     });
     assert.equal(copy.status, 0, copy.stderr);
     const dir = path.join(runner, 'storydiff-react-native');
-    // What the next step installs there.
-    for (const at of ['node_modules', 'packages/native-core/node_modules']) fs.symlinkSync(path.join(repo, at), path.join(dir, at));
+    // What the next step installs there: the dependencies of native-core, and effect at the root.
+    fs.mkdirSync(path.join(dir, 'node_modules'));
+    for (const installed of ['packages/native-core/node_modules', 'node_modules/effect'])
+      fs.symlinkSync(path.join(repo, installed), path.join(dir, installed));
     const capture = spawnSync(process.execPath, [path.join(dir, 'actions/react-native/scripts/capture.ts')], { encoding: 'utf8' });
     assert.match(capture.stderr, /^Usage: /m); // it runs, and only its options are missing
   });

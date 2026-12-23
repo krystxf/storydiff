@@ -64,7 +64,7 @@ import {
   type ReviewServer,
 } from './review.ts';
 import { focusTerminal } from './review/terminal.ts';
-import { Failure, runMain } from './runtime.ts';
+import { attempt, Failure, runMain } from './runtime.ts';
 import { checkOutSubmodules, emptySubmodules, isEmptySubmodule, missingSubmoduleWarning } from './submodules.ts';
 import {
   WORK_FOLDER,
@@ -148,11 +148,11 @@ emulator (the Android SDK):
 `;
 
 const fail = (message: string): Failure => new Failure({ message });
-/** For what throws an Error whose message is for the user; `why` goes before it. */
-const attempt = <A>(use: () => A, why = ''): Effect.Effect<A, Failure> =>
-  Effect.try({ try: use, catch: (cause) => new Failure({ message: why + messageOf(cause), cause }) });
-const attemptPromise = <A>(use: () => Promise<A>, why = ''): Effect.Effect<A, Failure> =>
-  Effect.tryPromise({ try: use, catch: (cause) => new Failure({ message: why + messageOf(cause), cause }) });
+/** Say before what went wrong what could not be done. */
+const because = (what: string) =>
+  Effect.mapError((cause: { message: string }) => new Failure({ message: `${what}: ${cause.message}`, cause }));
+const attemptPromise = <A>(use: () => Promise<A>): Effect.Effect<A, Failure> =>
+  Effect.tryPromise({ try: use, catch: (cause) => new Failure({ message: messageOf(cause), cause }) });
 
 const badOption = (message: string): Failure => fail(`storydiff: ${message} See storydiff --help.`);
 const readOption = <A>(read: () => A): Effect.Effect<A, Failure> => Effect.mapError(attempt(read), (e) => badOption(e.message));
@@ -292,7 +292,7 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
   /** Fail when the build in `staticPath` has no story to compare: a wrong stories glob must not pass as "nothing changed". */
   const requireStories = Effect.fnUntraced(function* (staticPath: string) {
     const count = (ignored: string) =>
-      attempt(() => listStories(staticPath, ignored).length, `${path.join(staticPath, 'index.json')} cannot be read: `);
+      attempt(() => listStories(staticPath, ignored).length).pipe(because(`${path.join(staticPath, 'index.json')} cannot be read`));
     const ignored = env.STORYDIFF_IGNORE_STORY_NAMES;
     if (yield* count(ignored)) return;
     const all = yield* count('');
@@ -333,7 +333,7 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
       const didExist = fs.existsSync(file);
       fs.rmSync(file, { force: true });
       console.log(didExist ? `Cleared the approvals (${file})` : `No saved approvals (${file})`);
-    }, 'Cannot clear the approvals: ');
+    }).pipe(because('Cannot clear the approvals'));
     return;
   }
   /** One for the repository, whichever of its worktrees this is and whatever --out says. */
@@ -343,7 +343,7 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
     if (left.length) console.log(`Left in ${cacheFolder}, as this version of storydiff did not make them: ${left.toSorted().join(', ')}`);
   }
   if (args['clear-cache']) {
-    const { freed, left } = yield* attempt(() => clearCache(cacheFolder), 'Cannot clear the cache: ');
+    const { freed, left } = yield* attempt(() => clearCache(cacheFolder)).pipe(because('Cannot clear the cache'));
     console.log(`Cleared the cache of base screenshots: ${megabytes(freed)} freed (${cacheFolder})`);
     sayLeft(left);
     return;
@@ -383,7 +383,7 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
   const savedApprovals = attempt(() => {
     approvalsFile ||= approvalsPath(repoRoot);
     return readApprovals(approvalsFile);
-  }, 'Cannot keep approvals: ');
+  }).pipe(because('Cannot keep approvals'));
   if (args.review) yield* savedApprovals; // now too, not only after the builds
 
   /** Why there is nothing at the base to build (this folder, or its Storybook, is new since then), or null. */
@@ -767,7 +767,7 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
   /** Null when it cannot be served. */
   const startStatic = Effect.fnUntraced(function* (dir: string) {
     // Loaded here: Hono, which serves the files, would slow down the start of every other run.
-    const server = yield* attemptPromise(() => import('./review/static.ts'), 'Cannot load the server of the live stories: ');
+    const server = yield* attemptPromise(() => import('./review/static.ts')).pipe(because('Cannot load the server of the live stories'));
     return yield* Effect.acquireRelease(
       attemptPromise(() => server.startStatic(dir)),
       (served) => Effect.sync(() => served.close()),
@@ -958,10 +958,9 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
   /** Serve the report until the review ends; undefined when --timeout does that. */
   const serveReview = Effect.fnUntraced(function* () {
     review = yield* Effect.acquireRelease(
-      attemptPromise(
-        () => startReview({ html: reviewPage, items, token: reviewToken, file: approvalsFile, port: Number(args.port ?? 0) }),
-        'Cannot start the review server: ',
-      ),
+      attemptPromise(() =>
+        startReview({ html: reviewPage, items, token: reviewToken, file: approvalsFile, port: Number(args.port ?? 0) }),
+      ).pipe(because('Cannot start the review server')),
       (server) => Effect.promise(() => server.close()),
     );
     const { url, ended } = review;

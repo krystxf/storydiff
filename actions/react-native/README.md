@@ -177,7 +177,7 @@ skip it by adding its name to `ignore-story-names`.
 
 ## How screenshots are taken
 
-**Where the scripts live:** this folder's [`scripts/`](scripts) holds what is React Native-specific: `device.ts`, `capture.ts` and `capture-pr.sh`, plus a `package.json` that marks them as ES modules for Node's type stripping. The diff, the PR comment and status, the image uploads and the head/base checkout (`diff.ts`, `evaluate.ts`, `publish-attachments.ts`, `status.ts`, `capture-head-and-base.sh`) are shared with the other native actions in [`packages/native-core`](../../packages/native-core). The accessibility checks come from [`packages/cli/src/native-a11y`](../../packages/cli/src/native-a11y), which has no dependencies. The action runs a copy of all three from `$RUNNER_TEMP` and installs only native-core's two runtime packages (pixelmatch and pngjs).
+**Where the scripts live:** this folder's [`scripts/`](scripts) holds what is React Native-specific: `device.ts` (with `expo-go.ts`), `capture.ts` (with `driver.ts`) and `capture-pr.sh`, plus a `package.json` that marks them as ES modules for Node's type stripping. The diff, the PR comment and status, the image uploads and the head/base checkout (`diff.ts`, `evaluate.ts`, `publish-attachments.ts`, `status.ts`, `capture-head-and-base.sh`) are shared with the other native actions in [`packages/native-core`](../../packages/native-core). The accessibility checks come from [`packages/cli/src/native-a11y`](../../packages/cli/src/native-a11y), which has no dependencies. The action runs a copy of all three from `$RUNNER_TEMP` and installs only what they need from npm (effect, pixelmatch and pngjs).
 
 1. `device.ts` prepares the device:
    - the status bar shows 9:41 with full battery

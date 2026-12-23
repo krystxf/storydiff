@@ -4,13 +4,38 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 
-import { startReview } from '../src/features/review/api/reviewClient.ts';
+import * as Effect from 'effect/Effect';
+import * as Fiber from 'effect/Fiber';
+import * as TestClock from 'effect/testing/TestClock';
+
+import { followReview, startReview } from '../src/features/review/api/reviewClient.ts';
 import { approveAll, initViewer, viewerStore } from '../src/stores/viewer.ts';
 
 const { fetch, EventSource } = globalThis;
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 5));
 /** A state of the server: each story approved is a change. */
 const state = (approved: string[]): object => ({ revision: approved.length, approved, rejected: {}, changedSince: [], ended: null });
+
+const openReview = (): void =>
+  initViewer(
+    {
+      meta: {
+        label: '',
+        prLabel: '',
+        prUrl: '',
+        sha: '',
+        generated: '',
+        approvals: false,
+        scale: 2,
+        review: { api: '/api', token: 'token' },
+      },
+      totals: { changed: 0, added: 0, removed: 0, unchanged: 0 },
+      styles: {},
+      items: [],
+    },
+    { kind: 'none' },
+    '',
+  );
 
 describe('following a review', () => {
   let answer: (status: number, body: object) => void;
@@ -25,25 +50,7 @@ describe('following a review', () => {
       }
       close(): void {}
     } as unknown as typeof EventSource;
-    initViewer(
-      {
-        meta: {
-          label: '',
-          prLabel: '',
-          prUrl: '',
-          sha: '',
-          generated: '',
-          approvals: false,
-          scale: 2,
-          review: { api: '/api', token: 'token' },
-        },
-        totals: { changed: 0, added: 0, removed: 0, unchanged: 0 },
-        styles: {},
-        items: [],
-      },
-      { kind: 'none' },
-      '',
-    );
+    openReview();
     stop = startReview();
   });
   afterEach(() => {
@@ -95,5 +102,48 @@ describe('following a review', () => {
     answer(200, state(['one', 'two', 'three']));
     await flush();
     assert.deepEqual([...viewerStore.get().viewed], ['one', 'two', 'three'], 'the answer to the last one is news');
+  });
+});
+
+describe('events that stop', () => {
+  afterEach(() => void Object.assign(globalThis, { fetch, EventSource }));
+
+  it('are followed again, later each time, until the command does not answer either', async () => {
+    let isGone = false;
+    globalThis.fetch = () => (isGone ? Promise.reject(new TypeError('gone')) : Promise.resolve(Response.json(state([]))));
+    const sources: EventTarget[] = [];
+    globalThis.EventSource = class extends EventTarget {
+      constructor() {
+        super();
+        sources.push(this);
+      }
+      close(): void {}
+    } as unknown as typeof EventSource;
+    openReview();
+
+    await Effect.gen(function* () {
+      const following = yield* Effect.forkChild(followReview('/api'));
+      /** The events stop. How long the page waits before it follows them again, in seconds. */
+      const waited = Effect.gen(function* () {
+        const { length } = sources;
+        sources.at(-1)!.dispatchEvent(new Event('error'));
+        yield* Effect.promise(flush);
+        for (let half = 1; ; half++) {
+          yield* TestClock.adjust('500 millis');
+          if (sources.length > length) return half / 2;
+        }
+      });
+      yield* Effect.yieldNow;
+      assert.deepEqual(yield* Effect.all([waited, waited, waited, waited, waited]), [0.5, 1, 2, 5, 5]);
+      sources.at(-1)!.dispatchEvent(new Event('open'));
+      assert.equal(yield* waited, 0.5, 'after they came again');
+      assert.equal(viewerStore.get().review?.ended, null);
+
+      isGone = true;
+      sources.at(-1)!.dispatchEvent(new Event('error'));
+      yield* Fiber.join(following);
+      assert.equal(viewerStore.get().review?.ended, 'stopped');
+      assert.equal(viewerStore.get().review?.error, '');
+    }).pipe(Effect.provide(TestClock.layer()), Effect.runPromise);
   });
 });

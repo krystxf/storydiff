@@ -1,11 +1,14 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Android device helpers shared by actions/android and actions/react-native (capture on an emulator).
 
-import fs from 'node:fs';
 import path from 'node:path';
 
 import * as Effect from 'effect/Effect';
+import { FileSystem } from 'effect/FileSystem';
+import * as Schedule from 'effect/Schedule';
 import type { Scope } from 'effect/Scope';
+
+import { parseJson } from './lib.ts';
+import { Failure } from './runtime.ts';
 
 /** The Android SDK folder (ANDROID_HOME, else ANDROID_SDK_ROOT), or '' when neither is set. */
 export function androidSdk(env: NodeJS.ProcessEnv = process.env): string {
@@ -13,11 +16,11 @@ export function androidSdk(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 /** The SDK's adb when there is one, else adb from PATH. */
-export function adbExecutable(env: NodeJS.ProcessEnv = process.env): string {
+export const adbExecutable = Effect.fnUntraced(function* (env: NodeJS.ProcessEnv = process.env) {
   const sdk = androidSdk(env);
   const adb = sdk ? path.join(sdk, 'platform-tools', 'adb') : '';
-  return adb && fs.existsSync(adb) ? adb : 'adb';
-}
+  return adb && (yield* (yield* FileSystem).exists(adb)) ? adb : 'adb';
+});
 
 /** The serials of the devices `adb devices` lists as ready (state "device", not offline or unauthorized). */
 export function readyDevices(adbDevicesOutput: string): string[] {
@@ -34,6 +37,16 @@ export const ANIMATION_SCALES = ['window_animation_scale', 'transition_animation
 
 /** Runs a command line in the device's shell: what it printed, trimmed. */
 type DeviceShell<E, R> = (command: string) => Effect.Effect<string, E, R>;
+
+/** Wait until Android has booted: "adb wait-for-device" waits only until the device answers. */
+export const waitForBoot = <E, R>(shell: DeviceShell<E, R>, serial: string, seconds: number) =>
+  shell('getprop sys.boot_completed').pipe(
+    Effect.repeat({ until: (booted) => booted === '1', schedule: Schedule.spaced('1 second') }),
+    Effect.timeoutOrElse({
+      duration: `${seconds} seconds`,
+      orElse: () => new Failure({ message: `${serial} didn't finish booting within ${seconds} s.` }),
+    }),
+  );
 
 const demo = <E, R>(shell: DeviceShell<E, R>, command: string): Effect.Effect<string, E, R> =>
   shell(`am broadcast -a com.android.systemui.demo -e command ${command}`);
@@ -95,17 +108,20 @@ export const keepScreen = <E, R>(shell: DeviceShell<E, R>): Effect.Effect<void, 
  * output-metadata.json it writes next to them: with two flavor dimensions the folder's name cannot
  * be told from the variant's (freeProdDebug is in freeProd/debug).
  */
-export function variantApks(apkRoot: string, variantName: string): string[] {
-  if (!fs.existsSync(apkRoot)) return [];
-  return fs
-    .readdirSync(apkRoot, { recursive: true, encoding: 'utf8' })
-    .filter((file) => path.basename(file) === 'output-metadata.json')
-    .flatMap((file) => {
-      const metadata = JSON.parse(fs.readFileSync(path.join(apkRoot, file), 'utf8')) as {
-        variantName?: string;
-        elements?: { outputFile: string }[];
-      };
+export const variantApks = Effect.fnUntraced(function* (apkRoot: string, variantName: string) {
+  const fs = yield* FileSystem;
+  if (!(yield* fs.exists(apkRoot))) return [];
+  const found = (yield* fs.readDirectory(apkRoot, { recursive: true })).filter((file) => path.basename(file) === 'output-metadata.json');
+  const apks = yield* Effect.forEach(found, (name) =>
+    Effect.gen(function* () {
+      const file = path.join(apkRoot, name);
+      const metadata = yield* parseJson<{ variantName?: string; elements?: { outputFile: string }[] }>(
+        yield* fs.readFileString(file),
+        file,
+      );
       if (metadata.variantName !== variantName) return [];
-      return (metadata.elements ?? []).map((e) => path.join(apkRoot, path.dirname(file), e.outputFile));
-    });
-}
+      return (metadata.elements ?? []).map((e) => path.join(path.dirname(file), e.outputFile));
+    }),
+  );
+  return apks.flat();
+});
