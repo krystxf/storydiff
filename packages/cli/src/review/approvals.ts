@@ -8,7 +8,7 @@ import path from 'node:path';
 import { isRunning } from '../processes.ts';
 import { attempt } from '../runtime.ts';
 
-type Approval = {
+export type Approval = {
   key: string;
   at: string;
 };

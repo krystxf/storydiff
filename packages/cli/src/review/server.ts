@@ -3,20 +3,17 @@
 // approvals. It listens on 127.0.0.1 only and nothing is sent anywhere; the page itself loads one
 // stylesheet and font from Google Fonts (the wordmark).
 
-import crypto from 'node:crypto';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 
 import type { ReviewState } from '../report-data.ts';
 import { Failure } from '../runtime.ts';
-import { readApprovals, readStored, resetRejections, writeApprovals } from './approvals.ts';
 import { checkPost, hostOk, readBody, RequestError } from './guards.ts';
-import { decideStories, groupStories, type ReviewItem, type ReviewResult } from './result.ts';
+import { groupStories, type ReviewItem, type ReviewResult } from './result.ts';
+import { startSession, type Decision, type Ended } from './session.ts';
 
-type Ended = 'approved' | 'submitted';
 type ReviewOptions = {
   html: string;
   items: ReviewItem[];
@@ -83,119 +80,51 @@ export const checkPort = Effect.fnUntraced(function* (port: number) {
   yield* Effect.callback<void>((resume) => void probe.close(() => resume(Effect.void)));
 });
 
+const send = (res: http.ServerResponse, status: number, body: unknown): void => {
+  res.writeHead(status, { ...API_HEADERS, 'content-type': 'application/json' });
+  res.end(JSON.stringify(body));
+};
+/** The state as the event that open pages follow. */
+const stateEvent = (state: ReviewState): string => `event: state\ndata: ${JSON.stringify(state)}\n\n`;
+
+/** The decision that a request asks for, and the looks it is on: whole stories of the review. Throws for anything else. */
+function readDecision(body: Record<string, unknown>, items: ReviewItem[]): { which: string[]; taken: Decision } {
+  const known = new Set(items.map((i) => i.look));
+  // A story is decided in all its themes at once: `looks` names its captures (`look`, when it has one).
+  const { look, looks, decision, reason } = body;
+  const which = looks !== undefined ? looks : [look];
+  if (!Array.isArray(which) || !which.length || !which.every((l): l is string => typeof l === 'string' && known.has(l)))
+    throw new RequestError(400, 'Unknown change');
+  if (decision !== 'approved' && decision !== 'rejected' && decision !== null) throw new RequestError(400, 'Unknown decision');
+  if (reason !== undefined && typeof reason !== 'string') throw new RequestError(400, 'The reason must be text');
+  // Its other themes would stay undecided, or be approved while this one is rejected, with nobody told.
+  const partial = groupStories(items).find(
+    (story) => story.items.some((i) => which.includes(i.look)) && !story.items.every((i) => which.includes(i.look)),
+  );
+  if (partial) {
+    const { title, name, themes } = partial;
+    throw new RequestError(400, `Decide ${title} › ${name} in all its themes at once (${themes.join(', ')})`);
+  }
+  return { which, taken: decision === 'rejected' ? { reason: (reason ?? '').slice(0, MAX_REASON) } : decision };
+}
+
 /** The review server, until the scope closes. */
 export const startReview = Effect.fnUntraced(function* (opts: ReviewOptions) {
-  // Decisions are stored per capture (by look), so that a later change in one theme asks about its story again.
-  const known = new Map(opts.items.map((i) => [i.look, i]));
-  const total = known.size;
-  let saved = yield* readApprovals(opts.file);
-  let rejected: Record<string, { reason: string; at: string }> = {};
-  const run = crypto.randomBytes(6).toString('hex');
-  yield* resetRejections(
-    opts.file,
-    opts.items.map((i) => i.key),
-    run,
-  );
-  let endedWith: Ended | null = null;
-  const ended = yield* Deferred.make<Ended>();
   const clients = new Set<http.ServerResponse>();
+  const { state, decide, approveRest, end, hasEnded, ended, result } = yield* startSession(opts.items, opts.file, (changed) => {
+    const event = stateEvent(changed);
+    for (const c of clients) c.write(event);
+  });
   let port = 0;
 
-  const approvedLooks = (): string[] => [...known.keys()].filter((l) => l in saved);
-  /** Captures not approved now that were approved at other pixels before: they changed since. */
-  const changedSince = (): string[] => {
-    const keys = new Set(Object.values(saved).map((a) => a.key));
-    return [...known.values()].filter((i) => !(i.look in saved) && keys.has(i.key)).map((i) => i.look);
-  };
-  let revision = 0;
-  const snapshot = (): ReviewState => {
-    const approved = approvedLooks();
-    const reasons = Object.fromEntries(Object.entries(rejected).map(([look, r]) => [look, r.reason]));
-    return {
-      revision,
-      approved,
-      rejected: reasons,
-      changedSince: changedSince(),
-      total,
-      remaining: total - approved.length - Object.keys(rejected).length,
-      ended: endedWith,
-    };
-  };
-  /** Send the state after a change to every open page. */
-  function broadcast(): void {
-    revision += 1;
-    const data = `event: state\ndata: ${JSON.stringify(snapshot())}\n\n`;
-    for (const c of clients) c.write(data);
-  }
-  function end(how: Ended): void {
-    if (endedWith) return;
-    endedWith = how;
-    broadcast();
-    Deferred.doneUnsafe(ended, Effect.succeed(how));
-  }
-  const result = (): ReviewResult => ({
-    approved: opts.items.filter((i) => i.look in saved),
-    rejected: opts.items.flatMap((item) => {
-      const rejection = rejected[item.look];
-      return rejection ? [{ item, reason: rejection.reason }] : [];
-    }),
-    undecided: opts.items.filter((i) => !(i.look in saved) && !(i.look in rejected)),
-    stories: decideStories(
-      opts.items,
-      (i) => i.look in saved,
-      (i) => rejected[i.look]?.reason,
-    ),
-  });
-  /** The decisions as they would be after a request: a copy, changed by `set` and taken by `save`. */
-  type Draft = { saved: typeof saved; rejected: typeof rejected };
-  const draft = (): Draft => ({ saved: { ...saved }, rejected: { ...rejected } });
-  /** Decide a capture in a draft: approve it, reject it with a reason, or take its decision back (null). */
-  function set(next: Draft, look: string, decision: 'approved' | { reason: string } | null): void {
-    const at = new Date().toISOString();
-    delete next.saved[look];
-    delete next.rejected[look];
-    if (decision === 'approved') next.saved[look] = { key: known.get(look)!.key, at };
-    else if (decision) next.rejected[look] = { reason: decision.reason, at };
-  }
-  /**
-   * Write the decisions on the captures a request changed (`touched`), then take them: when the file
-   * cannot be written (no permission, a full disk, the folder removed) this throws and nothing changed,
-   * here or in the open tabs. The file is read again first and only those captures change in it: another
-   * review on the same repository (a second terminal, a hook) keeps the decisions it saved meanwhile.
-   */
-  function save(next: Draft, touched: string[]): void {
-    const stored = readStored(opts.file);
-    const approved = { ...stored.approved };
-    for (const look of touched) {
-      delete approved[look];
-      const approval = next.saved[look];
-      if (approval) approved[look] = approval;
-    }
-    const keys = new Set(touched.map((look) => known.get(look)!.key));
-    const ours = opts.items.flatMap((item) => {
-      const rejection = next.rejected[item.look];
-      if (!rejection || !touched.includes(item.look)) return [];
-      const { key, title, name, theme } = item;
-      return [{ key, title, name, theme, reason: rejection.reason, at: rejection.at, pid: process.pid, run }];
-    });
-    writeApprovals(opts.file, approved, [...stored.lastRejected.filter((r) => !keys.has(r.key)), ...ours]);
-    ({ saved, rejected } = next);
-    broadcast();
-    // Everything approved: nothing left to say. Anything else waits for "Submit review".
-    if (total > 0 && approvedLooks().length === total) end('approved');
-  }
-  const send = (res: http.ServerResponse, status: number, body: unknown): void => {
-    res.writeHead(status, { ...API_HEADERS, 'content-type': 'application/json' });
-    res.end(JSON.stringify(body));
-  };
-  /** Save a request's decisions, and answer with the new state, or 500 with why they were not saved. */
-  const saveOr500 = (res: http.ServerResponse, next: Draft, touched: string[]): void => {
+  /** Take a request's decisions, and answer with the new state, or 500 with why they were not saved. */
+  const saveOr500 = (res: http.ServerResponse, save: () => void): void => {
     try {
-      save(next, touched);
+      save();
     } catch (e) {
       return send(res, 500, { error: `The decision could not be saved: ${(e as Error).message}` });
     }
-    send(res, 200, snapshot());
+    send(res, 200, state());
   };
 
   // Answers one request. It catches everything itself, so the server ignores the promise.
@@ -215,57 +144,27 @@ export const startReview = Effect.fnUntraced(function* (opts: ReviewOptions) {
         res.writeHead(200, PAGE_HEADERS);
         return void res.end(opts.html);
       }
-      if (!isPost && url.pathname === '/api/state') return send(res, 200, snapshot());
+      if (!isPost && url.pathname === '/api/state') return send(res, 200, state());
       if (!isPost && url.pathname === '/api/events') {
         res.writeHead(200, { ...API_HEADERS, 'content-type': 'text/event-stream', connection: 'keep-alive' });
         if (req.method === 'HEAD') return void res.end(); // (Node sends no body for HEAD: this one has no end)
-        res.write(`event: state\ndata: ${JSON.stringify(snapshot())}\n\n`);
+        res.write(stateEvent(state()));
         clients.add(res);
         req.on('close', () => clients.delete(res));
         return;
       }
       if (isPost && url.pathname.startsWith('/api/')) {
-        if (endedWith) return send(res, 409, { error: 'The review has ended' });
+        if (hasEnded()) return send(res, 409, { error: 'The review has ended' });
         const body = await readBody(req);
         if (url.pathname === '/api/decide') {
-          // A story is decided in all its themes at once: `looks` names its captures (`look`, when it has one).
-          const { look, looks, decision, reason } = body;
-          const which = looks !== undefined ? looks : [look];
-          if (!Array.isArray(which) || !which.length || !which.every((l) => typeof l === 'string' && known.has(l)))
-            return send(res, 400, { error: 'Unknown change' });
-          if (decision !== 'approved' && decision !== 'rejected' && decision !== null) return send(res, 400, { error: 'Unknown decision' });
-          if (reason !== undefined && typeof reason !== 'string') return send(res, 400, { error: 'The reason must be text' });
-          // Its other themes would stay undecided, or be approved while this one is rejected, with nobody told.
-          const partial = groupStories(opts.items).find(
-            ({ items }) => items.some((i) => which.includes(i.look)) && !items.every((i) => which.includes(i.look)),
-          );
-          if (partial) {
-            const { title, name, themes } = partial;
-            return send(res, 400, { error: `Decide ${title} › ${name} in all its themes at once (${themes.join(', ')})` });
-          }
-          const next = draft();
-          const taken = decision === 'rejected' ? { reason: (reason ?? '').slice(0, MAX_REASON) } : decision;
-          for (const l of which as string[]) set(next, l, taken);
-          return saveOr500(res, next, which as string[]);
+          const { which, taken } = readDecision(body, opts.items);
+          return saveOr500(res, () => decide(which, taken));
         }
         if (url.pathname === '/api/submit') {
           end('submitted');
-          return send(res, 200, snapshot());
+          return send(res, 200, state());
         }
-        if (url.pathname === '/api/approve-all') {
-          // Only the stories still undecided: a rejected story stays rejected, in all its themes.
-          const next = draft();
-          const touched: string[] = [];
-          for (const story of groupStories(opts.items)) {
-            if (story.items.some((i) => i.look in rejected)) continue;
-            for (const i of story.items) {
-              if (i.look in saved) continue;
-              set(next, i.look, 'approved');
-              touched.push(i.look);
-            }
-          }
-          return saveOr500(res, next, touched);
-        }
+        if (url.pathname === '/api/approve-all') return saveOr500(res, approveRest);
       }
       send(res, 404, { error: 'Not found' });
     } catch (e) {
@@ -289,5 +188,5 @@ export const startReview = Effect.fnUntraced(function* (opts: ReviewOptions) {
     }),
   );
   port = (server.address() as AddressInfo).port;
-  return { url: `http://127.0.0.1:${port}/`, ended: Deferred.await(ended), result } satisfies ReviewServer;
+  return { url: `http://127.0.0.1:${port}/`, ended, result } satisfies ReviewServer;
 });
