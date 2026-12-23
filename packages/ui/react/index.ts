@@ -2,6 +2,8 @@
 // renders them to HTML at build time) and the Storybook in apps/storybook. Their styles are Tailwind
 // utilities and ../react.css.
 export { cn } from 'cn';
+export { Avatar } from './Avatar.tsx';
+export { Badge } from './Badge.tsx';
 export { Button, ButtonLink, IconButton } from './Button.tsx';
 export {
   MenuIcon,
@@ -21,7 +23,10 @@ export {
   WarningIcon,
   FolderIcon,
   ComponentIcon,
+  CommentIcon,
+  ClockIcon,
 } from './Icons.tsx';
+export { Textarea } from './Textarea.tsx';
 export { Toggle } from './Toggle.tsx';
 export { ToggleGroup } from './ToggleGroup.tsx';
 export { TooltipProvider, Tooltip } from './Tooltip.tsx';
