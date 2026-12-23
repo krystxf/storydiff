@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 
-import { gitIn, root, tempDir } from './helpers.ts';
+import { BASE, buildStorybook, gitIn, root, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-action-checkout-');
 
@@ -36,7 +36,9 @@ function workspace(name: string) {
 import fs from 'node:fs';
 const out = process.argv[process.argv.indexOf('--out') + 1];
 const commit = execSync('git log -1 --format=%s', { encoding: 'utf8' }).trim();
-fs.appendFileSync(${JSON.stringify(path.join(dir, 'calls'))}, \`${script} \${out} on \${commit}: \${fs.readFileSync('static.txt', 'utf8')}\`);
+fs.appendFileSync(${JSON.stringify(path.join(dir, 'calls'))}, \`${script} \${out} on \${commit}: \${fs.readFileSync('static/index.json', 'utf8')}\`);
+const themes = process.argv.indexOf('--themes');
+if (themes > 0) fs.appendFileSync(${JSON.stringify(path.join(dir, 'themes'))}, process.argv[themes + 1] + ' ');
 `;
   for (const script of ['capture', 'diff']) fs.writeFileSync(path.join(action, 'src', `${script}.ts`), stub(script));
 
@@ -46,7 +48,8 @@ fs.appendFileSync(${JSON.stringify(path.join(dir, 'calls'))}, \`${script} \${out
   const git = gitIn(app);
   const write = (file: string, text: string): void => fs.writeFileSync(path.join(app, file), text);
   git('init', '-q', '-b', 'main');
-  write('.gitignore', 'static.txt\n');
+  write('.gitignore', 'static/\n');
+  fs.mkdirSync(path.join(app, 'static'));
   write('config.txt', 'committed\n');
   for (const side of ['base', 'head']) {
     write('story.txt', `${side}\n`);
@@ -67,7 +70,7 @@ fs.appendFileSync(${JSON.stringify(path.join(dir, 'calls'))}, \`${script} \${out
         RUNNER_TEMP: path.join(dir, 'runner'),
         BUILD_COMMAND: buildCommand,
         STATIC_DIR: 'static',
-        THEMES: 'light',
+        THEMES: '',
         BASE_SHA: line('rev-parse', 'HEAD~1'),
       },
     });
@@ -76,6 +79,8 @@ fs.appendFileSync(${JSON.stringify(path.join(dir, 'calls'))}, \`${script} \${out
     git,
     write,
     calls: (): string[] => fs.readFileSync(path.join(dir, 'calls'), 'utf8').trim().split('\n'),
+    /** What each capture got as `--themes`. */
+    themes: (): string => fs.readFileSync(path.join(dir, 'themes'), 'utf8').trim(),
     /** The commit the workspace is on, and its changed files. */
     state: () => ({ commit: line('log', '-1', '--format=%s'), changed: line('status', '--porcelain') }),
     /** Run the step; `onStart` gets the process. */
@@ -106,7 +111,7 @@ function whenThere(file: string, step: ChildProcess, then: () => void): void {
 }
 
 /** Builds the story into the static folder. */
-const BUILD = 'cp story.txt static.txt';
+const BUILD = 'cp story.txt static/index.json';
 
 describe('the Screenshot & diff step of action.yml', { concurrency: true }, () => {
   it('builds the base also when the build of the head changed a tracked file', async () => {
@@ -123,10 +128,17 @@ describe('the Screenshot & diff step of action.yml', { concurrency: true }, () =
     assert.deepEqual(dropped(r.output), ['generated.txt', 'generated.txt']);
   });
 
+  it('captures light and dark when the themes input is empty', async () => {
+    const ws = workspace('themes');
+    const r = await ws.run(BUILD);
+    assert.equal(r.status, 0, r.output);
+    assert.equal(ws.themes(), 'light,dark light,dark');
+  });
+
   it('builds both commits with what an earlier step changed in a tracked file', async () => {
     const ws = workspace('patched');
     ws.write('config.txt', 'patched\n');
-    const r = await ws.run('echo "$(cat story.txt) $(cat config.txt)" > static.txt');
+    const r = await ws.run('echo "$(cat story.txt) $(cat config.txt)" > static/index.json');
     assert.equal(r.status, 0, r.output);
     assert.deepEqual(ws.calls(), [
       'capture .storydiff/head on head: head patched',
@@ -143,7 +155,7 @@ describe('the Screenshot & diff step of action.yml', { concurrency: true }, () =
     ws.write('generated.txt', 'patched\n');
     ws.write('new.txt', 'added, and tracked in neither commit\n');
     ws.git('add', 'new.txt', 'generated.txt');
-    const r = await ws.run('echo "$(cat story.txt) $(cat config.txt)" > static.txt');
+    const r = await ws.run('echo "$(cat story.txt) $(cat config.txt)" > static/index.json');
     assert.equal(r.status, 0, r.output);
     assert.deepEqual(ws.calls(), [
       'capture .storydiff/head on head: head patched',
@@ -181,7 +193,7 @@ describe('the Screenshot & diff step of action.yml', { concurrency: true }, () =
     for (const file of ['q*', 'qkeep', 'staged.txt', 'untracked.txt', 'new.txt']) ws.write(file, 'patched\n');
     ws.git('add', 'staged.txt');
     ws.git('mv', 'generated.txt', 'moved.txt');
-    const r = await ws.run('cp ../story.txt static.txt', undefined, sub);
+    const r = await ws.run('mkdir -p static; cp ../story.txt static/index.json', undefined, sub);
     assert.equal(r.status, 0, r.output);
     assert.deepEqual(ws.state(), { commit: 'head', changed: 'A  moved.txt\n M qkeep' });
     assert.deepEqual(dropped(r.output), ['generated.txt new.txt q* staged.txt untracked.txt']);
@@ -286,6 +298,57 @@ describe('the Screenshot & diff step of action.yml', { concurrency: true }, () =
     assert.notEqual(r.status, 0, r.output);
     assert.deepEqual(ws.state(), { commit: 'head', changed: 'M config.txt' });
     assert.deepEqual(dropped(r.output), []);
+  });
+
+  // With the real scripts, on the fixture Storybook: a red box that the head turns blue.
+  for (const side of ['base', 'head']) {
+    it(`fails when the build of the ${side} writes to another folder, and compares no earlier build`, async () => {
+      const ws = workspace(`elsewhere-${side}`);
+      const action = path.join(ws.app, '..', 'action', 'packages', 'cli');
+      fs.cpSync(path.join(root, 'src'), path.join(action, 'src'), { recursive: true });
+      fs.rmdirSync(path.join(action, 'node_modules'));
+      fs.symlinkSync(path.join(root, 'node_modules'), path.join(action, 'node_modules'));
+      buildStorybook(ws.app, [BASE[0]]);
+      fs.cpSync(path.join(ws.app, 'storybook-static'), path.join(ws.app, 'static'), { recursive: true }); // an earlier build
+      const fixture = path.join(root, '__tests__', 'fixture', 'build.ts');
+      const stories = `[${JSON.stringify(BASE[0])}]`;
+      const blue = stories.replace(BASE[0].color, '#0000ff');
+      const build = `if grep -q head story.txt; then echo '${blue}'; else echo '${stories}'; fi > stories.json
+node "${fixture}" "$(if grep -q ${side} story.txt; then echo elsewhere; else echo static; fi)"`;
+      const r = await ws.run(build);
+      const report = path.join(ws.app, '.storydiff', 'out', 'report.json');
+      assert.ok(!fs.existsSync(report), `compared: ${fs.existsSync(report) && fs.readFileSync(report, 'utf8')}`);
+      assert.equal(r.status, 1, r.output);
+      const message = `The build of the ${side} wrote no index.json to static-dir (static). build-command must write there`;
+      const line = r.output.split('\n').find((l) => l.startsWith('::error ') && l.includes(message));
+      assert.ok(line?.endsWith(build.replaceAll('\n', '%0A')), r.output);
+      assert.equal(ws.state().commit, 'head');
+    });
+  }
+
+  // As a build in Docker that runs as root does: it can write to the static folder, the step cannot.
+  const BUILD_AS_ROOT = `chmod u+w static; ${BUILD}; chmod a-w static`;
+
+  it('compares the two builds when it cannot delete the earlier one', async (t) => {
+    const ws = workspace('undeletable');
+    t.after(() => fs.chmodSync(path.join(ws.app, 'static'), 0o755));
+    const r = await ws.run(BUILD_AS_ROOT);
+    assert.equal(r.status, 0, r.output);
+    assert.deepEqual(ws.calls(), [
+      'capture .storydiff/head on head: head',
+      'capture .storydiff/base on base: base',
+      'diff .storydiff/out on head: base',
+    ]);
+  });
+
+  it('compares no earlier build that it cannot delete', async (t) => {
+    const ws = workspace('undeletable-elsewhere');
+    t.after(() => fs.chmodSync(path.join(ws.app, 'static'), 0o755));
+    const r = await ws.run(`if grep -q head story.txt; then ${BUILD_AS_ROOT}; else cp story.txt elsewhere.json; fi`);
+    assert.equal(r.status, 1, r.output);
+    assert.match(r.output, /^::error .*The build of the base wrote no index\.json to static-dir \(static\)/m);
+    assert.deepEqual(ws.calls(), ['capture .storydiff/head on head: head']);
+    assert.equal(ws.state().commit, 'head');
   });
 
   it('goes back to the head when the build of the base fails', async () => {

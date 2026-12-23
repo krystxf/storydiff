@@ -1,8 +1,10 @@
 // Build a self-contained HTML report (images, styles and script inlined) from report.json: a
-// workflow artifact in CI, a local file for the CLI. The page is the built viewer (packages/viewer).
+// workflow artifact in CI, a local file for the CLI. The page is the built viewer (packages/cli/viewer).
 //
 //   node html-report.ts [--report <report.json>] [--out <file.html>]
 //   node html-report.ts --record-url <artifact-url>   -> remember the uploaded report's URL
+//
+// Without PR_NUMBER (a local run) it also replaces the PNGs next to report.json with WebP files.
 //
 // Env: REPORT, GITHUB_REPOSITORY, PR_NUMBER, HEAD_SHA, GITHUB_SERVER_URL, GITHUB_STEP_SUMMARY,
 //      STORYDIFF_LABEL (what was compared, shown under the title)
@@ -14,17 +16,20 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { parseArgs, type Report, type Snapshot } from './lib.ts';
+import { scriptArgs, type DiffImages, type Report, type Snapshot } from './lib.ts';
 import type { ReportData, ReportDataItem, Shot, SnapshotRef } from './report-data.ts';
 import { reportPage } from './report-page.ts';
 
-const args = parseArgs(process.argv.slice(2));
-const reportPath = (args.report as string) || process.env.REPORT || '.storydiff/out/report.json';
+const args = scriptArgs(
+  { report: { type: 'string' }, out: { type: 'string' }, 'record-url': { type: 'string' } },
+  'Usage: html-report.ts [--report <report.json>] [--out <file>] [--record-url <url>]',
+);
+const reportPath = args.report || process.env.REPORT || '.storydiff/out/report.json';
 const dir = path.dirname(reportPath);
 const report = JSON.parse(fs.readFileSync(reportPath, 'utf8')) as Report;
 
 // The comment and the approval re-runs read the link from report.json.
-if (typeof args['record-url'] === 'string') {
+if (args['record-url']) {
   report.htmlReportUrl = args['record-url'];
   fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
   if (process.env.GITHUB_STEP_SUMMARY) {
@@ -33,7 +38,7 @@ if (typeof args['record-url'] === 'string') {
   process.exit(0);
 }
 
-const outPath = (args.out as string) || path.join(dir, 'storydiff-report.html');
+const outPath = args.out || path.join(dir, 'storydiff-report.html');
 const repo = process.env.GITHUB_REPOSITORY ?? '';
 const pr = process.env.PR_NUMBER ?? '';
 const server = process.env.GITHUB_SERVER_URL || 'https://github.com';
@@ -52,19 +57,35 @@ try {
   console.warn('sharp is not installed; the report keeps its screenshots as PNG');
 }
 const saved = { png: 0, embedded: 0 };
+/** The PNGs that a WebP file takes the place of. */
+const replaced: string[] = [];
 
-async function shot(file?: string): Promise<Shot | undefined> {
+async function shot(images: DiffImages, side: keyof DiffImages): Promise<Shot | undefined> {
+  const file = images[side];
   if (!file) return undefined;
   const png = fs.readFileSync(path.join(dir, file));
+  if (file.endsWith('.webp')) {
+    // Left by an earlier local run on this folder (see below).
+    const { width, height } = await sharp!(png).metadata();
+    return { src: `data:image/webp;base64,${png.toString('base64')}`, w: width, h: height };
+  }
   let bytes: Buffer = png;
   let type = 'png';
   if (sharp) {
     try {
-      const webp = await sharp(png).webp({ lossless: true, effort: 4 }).toBuffer();
+      // The profile is kept: without that, sharp converts the colors to sRGB, and they are no longer the same.
+      const webp = await sharp(png).keepIccProfile().webp({ lossless: true, effort: 4 }).toBuffer();
       if (webp.length < png.length) [bytes, type] = [webp, 'webp'];
     } catch {
       // keep the PNG
     }
+  }
+  // Only for a local run: the images of a pull request are uploaded to its comment, and GitHub does
+  // not list WebP among the files that a comment takes.
+  if (type === 'webp' && !pr) {
+    images[side] = file.replace(/png$/, 'webp');
+    fs.writeFileSync(path.join(dir, images[side]), bytes);
+    replaced.push(file);
   }
   saved.png += png.length;
   saved.embedded += bytes.length;
@@ -98,7 +119,7 @@ function look(key: string, images?: { before?: string; after?: string }): string
   return hash.digest('hex').slice(0, 16);
 }
 
-// What the page (packages/viewer) reads.
+// What the page (packages/cli/viewer) reads.
 const data: ReportData = {
   meta: {
     label: process.env.STORYDIFF_LABEL || '',
@@ -131,7 +152,11 @@ const data: ReportData = {
       diffPixels: i.diffPixels,
       ratio: i.ratio,
       sizeChanged: i.sizeChanged,
-      images: i.images && { before: await shot(i.images.before), after: await shot(i.images.after), diff: await shot(i.images.diff) },
+      images: i.images && {
+        before: await shot(i.images, 'before'),
+        after: await shot(i.images, 'after'),
+        diff: await shot(i.images, 'diff'),
+      },
       a11y: i.a11y,
       snapshots: i.snapshots && { before: snapshot(i.snapshots.before), after: snapshot(i.snapshots.after) },
     })),
@@ -140,9 +165,21 @@ const data: ReportData = {
   styles,
 };
 
-const html = reportPage({ title: `Storydiff report${pr ? ` #${pr}` : ''}`, json: JSON.stringify(data) });
+let html: string;
+try {
+  html = reportPage({ title: `Storydiff report${pr ? ` #${pr}` : ''}`, json: JSON.stringify(data) });
+} catch (e) {
+  // The page holds every image, and a string cannot pass V8's limit (about 512 MB).
+  if (!(e instanceof RangeError && e.message === 'Invalid string length')) throw e;
+  console.error(`The report is too large for one HTML file (${data.items.length} stories); report.json and its images keep the results.`);
+  process.exit(1);
+}
 
 fs.writeFileSync(outPath, html);
+if (replaced.length) {
+  fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
+  for (const file of replaced) fs.rmSync(path.join(dir, file));
+}
 if (reviewToken) {
   // What there is to approve: every changed, added or removed capture, by look, and the story (id) it belongs to.
   const toReview = data.items
