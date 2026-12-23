@@ -308,6 +308,20 @@ describe('a story that freezes or crashes its page', () => {
   });
 });
 
+describe('a story whose copy lacks an element', () => {
+  it('is captured without a snapshot, which would show the styles of other elements', () => {
+    const dir = path.join(tmp, 'grows');
+    buildStorybook(dir, [{ id: 'grows--one', title: 'Grows', name: 'One', width: 100, height: 20, color: '#ff0000', grows: true }]);
+    const shots = path.join(dir, 'shots');
+    const args = ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--themes', 'light', '--no-a11y'];
+    const { stdout, stderr } = ok(script('capture.ts', args, dir));
+    assert.match(stdout + stderr, /! grows--one \[light\]: no snapshot: .*its copy lacks some of its elements/);
+    const [shot] = manifestOf(shots);
+    assert.ok(shot?.file);
+    assert.equal(shot.snapshot, undefined);
+  });
+});
+
 describe('a story that saves something in the browser', () => {
   it('does not change the ones after it', () => {
     const dir = path.join(tmp, 'saves');

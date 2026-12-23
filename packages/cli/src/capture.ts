@@ -414,7 +414,7 @@ async function snapshotStory({ portals, area, timeout }: StoryArea & { timeout: 
   const drop: Element[] = [];
   live.forEach((from, n) => {
     const to = copy[n];
-    if (!to) return; // never: a clone has the elements of its original
+    if (!to) throw new Error('its copy lacks some of its elements'); // a custom element is made anew in it
     const tag = from.tagName.toLowerCase();
     if (['script', 'noscript', 'style', 'link', 'iframe', 'object', 'embed'].includes(tag)) return void drop.push(to);
     for (const attr of Array.from(to.attributes)) if (/^on/i.test(attr.name)) to.removeAttribute(attr.name);
