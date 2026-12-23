@@ -13,6 +13,7 @@ import * as Effect from 'effect/Effect';
 import type { ReviewState } from '../report-data.ts';
 import { Failure } from '../runtime.ts';
 import { readApprovals, readStored, resetRejections, writeApprovals } from './approvals.ts';
+import { checkPost, hostOk, readBody, RequestError } from './guards.ts';
 import { decideStories, groupStories, type ReviewItem, type ReviewResult } from './result.ts';
 
 type Ended = 'approved' | 'submitted';
@@ -31,17 +32,7 @@ export type ReviewServer = {
   result(): ReviewResult;
 };
 
-const MAX_BODY = 16 * 1024;
 const MAX_REASON = 2000;
-
-/** A request the API refuses, with the status to answer. */
-class RequestError extends Error {
-  readonly status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
 
 /**
  * The review page. No other page may frame it: a live story or a website that knows the port could
@@ -207,55 +198,15 @@ export const startReview = Effect.fnUntraced(function* (opts: ReviewOptions) {
     send(res, 200, snapshot());
   };
 
-  const hostOk = (host: string | undefined): boolean => host === `127.0.0.1:${port}` || host === `localhost:${port}`;
-  const tokenOk = (given: string | string[] | undefined): boolean => {
-    if (typeof given !== 'string') return false;
-    const a = Buffer.from(given);
-    const b = Buffer.from(opts.token);
-    return a.length === b.length && crypto.timingSafeEqual(a, b);
-  };
-  /** The JSON body of a request: at most MAX_BODY bytes (413), and an object (400). */
-  function readBody(req: http.IncomingMessage): Promise<Record<string, unknown>> {
-    return new Promise((resolve, reject) => {
-      if (Number(req.headers['content-length'] ?? 0) > MAX_BODY) return reject(new RequestError(413, 'The request is too large'));
-      let size = 0;
-      const chunks: Buffer[] = [];
-      req.on('data', (c: Buffer) => {
-        size += c.length;
-        if (size <= MAX_BODY) return void chunks.push(c);
-        req.removeAllListeners('data');
-        req.pause(); // the rest is never read: the connection is closed after the answer
-        reject(new RequestError(413, 'The request is too large'));
-      });
-      req.on('end', () => {
-        let body: unknown;
-        try {
-          body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {};
-        } catch {
-          return reject(new RequestError(400, 'Send valid JSON'));
-        }
-        if (typeof body === 'object' && body !== null && !Array.isArray(body)) resolve(body as Record<string, unknown>);
-        else reject(new RequestError(400, 'Send a JSON object'));
-      });
-      req.on('error', reject);
-    });
-  }
-
   // Answers one request. It catches everything itself, so the server ignores the promise.
   const handleRequest = async (req: http.IncomingMessage, res: http.ServerResponse): Promise<void> => {
     try {
       // A page on another site can reach 127.0.0.1 too (and DNS can be pointed here): only our own origin is served.
-      if (!hostOk(req.headers.host)) return send(res, 403, { error: 'Forbidden host' });
+      if (!hostOk(req.headers.host, port)) return send(res, 403, { error: 'Forbidden host' });
       const url = new URL(req.url ?? '/', `http://127.0.0.1:${port}`);
       const isPost = req.method === 'POST';
-      if (isPost) {
-        if (req.headers.origin && !hostOk(req.headers.origin.replace(/^https?:\/\//, '')))
-          return send(res, 403, { error: 'Forbidden origin' });
-        if (!tokenOk(req.headers['x-storydiff-token'])) return send(res, 403, { error: 'Missing or wrong token' });
-        if (!String(req.headers['content-type'] ?? '').startsWith('application/json')) return send(res, 415, { error: 'Send JSON' });
-      } else if (req.method !== 'GET' && req.method !== 'HEAD') {
-        return send(res, 405, { error: 'Method not allowed' });
-      }
+      if (isPost) checkPost(req, port, opts.token);
+      else if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { error: 'Method not allowed' });
 
       if (!isPost && url.pathname === '/') {
         // The page holds the token. The boundary is the browser: other sites, and the live stories on
