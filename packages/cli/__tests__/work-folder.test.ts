@@ -43,6 +43,7 @@ describe('a folder of --out', () => {
     for (const files of [
       ['button--primary__light.png', 'button--primary__light.snapshot.json', 'manifest.json', 'cache.json'],
       ['button--primary__dark.before.png', 'button--primary__dark.after.snapshot.json', 'report.json', 'storydiff-report.html'],
+      ['button--primary__dark.after.webp', 'report.json', 'storydiff-report.html'], // the scripts run by hand
     ]) {
       const dir = folder(`old-${files[0]}`, files);
       const story = { id: 'button--primary', theme: 'light' };

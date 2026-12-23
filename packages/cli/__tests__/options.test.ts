@@ -54,6 +54,11 @@ describe('the command line', () => {
     assert.deepEqual(parseOptions(['--no-focus=false']).args, {});
   });
 
+  it('refuses --fail-on-changes with --review, whose exit code says if the changes were approved', () => {
+    assert.throws(() => parseOptions(['--review', '--fail-on-changes']), /^Error: --review and --fail-on-changes cannot be used together/);
+    assert.deepEqual(parseOptions(['--review', '--fail-on-changes=false']).args, { review: true });
+  });
+
   it('prints the version of the package', () => {
     const { version } = readJson<{ version: string }>(path.join(root, 'package.json'));
     assert.equal(ok(script('cli.ts', ['--version'], root)).stdout, `${version}\n`);

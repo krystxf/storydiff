@@ -1,6 +1,6 @@
 # @storydiff/ui
 
-The Storydiff design, defined once and used by the report viewer (`packages/viewer`) and the
+The Storydiff design, defined once and used by the report viewer (`packages/cli/viewer`) and the
 website (`apps/github-pages`).
 
 - `wordmark.css`: `--font-wordmark`, the font for the name "storydiff" (Libre Baskerville Bold; each page loads it from Google Fonts with a `<link>`).
@@ -26,7 +26,7 @@ Rules:
   import `@storydiff/ui/react` gets none of it. React is a peer dependency: whoever renders the
   components brings it.
 - There is no build step here. The report is one HTML file that works offline: the viewer's build
-  (`packages/viewer`, Vite) bundles these files into the stylesheet and the script every report
+  (`packages/cli/viewer`, Vite) bundles these files into the stylesheet and the script every report
   inlines. The syntax must stay erasable (no enums, namespaces or parameter properties;
   the shared TypeScript config sets `erasableSyntaxOnly`), as Node runs `shapes.ts` as it is.
 - A component here knows nothing of the report: no story, no store, no shortcut registry. What is

@@ -28,14 +28,19 @@
       // The package's bin and its ./react-native export (built to dist/, published from there);
       // action.yml runs the others by path; the tests copy fixture/build.ts into an app and run it.
       // The built viewer-dist/ is not in the project: it is generated.
+      // `!` marks what runs without the devDependencies. The second run of `pnpm knip` refuses there
+      // what npm does not install with the CLI, such as the viewer's React.
       "entry": [
-        "src/cli.ts",
-        "src/native-a11y/probe.ts",
-        "src/{status,capture,diff,html-report,publish-attachments,evaluate}.ts",
+        "src/cli.ts!",
+        "src/native-a11y/{probe,story}.ts!", // story.ts: the React Native capture, built to dist/native, imports it
+        "src/{status,capture,diff,html-report,publish-attachments,evaluate,review-slot}.ts!",
         "__tests__/**/*.test.ts",
         "__tests__/fixture/build.ts",
+        "viewer/{vite.config.ts,src/app/main.tsx,__tests__/*.test.ts}",
       ],
-      "project": ["src/**/*.ts", "__tests__/**/*.ts", "!__tests__/react/**"],
+      "project": ["src/**/*.ts!", "__tests__/**/*.ts", "!__tests__/react/**", "viewer/**/*.{ts,tsx,css}"],
+      "vite": false, // it would mark the viewer with `!` too
+      "ignoreDependencies": ["sharp!"], // optional: the report is made without it
     },
     "packages/cli/__tests__/react": {},
     "packages/native-core": {
@@ -50,11 +55,6 @@
       "project": ["*.ts", "react/**/*.{ts,tsx}"],
       // The stories' types and logos, which apps/storybook brings: here they would be installed with the viewer.
       "ignoreDependencies": ["@storybook/react-vite", "simple-icons"],
-    },
-    "packages/viewer": {
-      // knip finds src/app/main.tsx through vite.config.ts and scripts/dev.ts through the dev script.
-      "entry": ["__tests__/*.test.ts"],
-      "project": ["src/**/*.{ts,tsx,css}", "scripts/**/*.ts", "__tests__/**/*.ts"],
     },
   },
 }

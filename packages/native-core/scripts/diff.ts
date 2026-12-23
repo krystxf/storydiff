@@ -25,7 +25,7 @@ import {
   writePng,
   pad,
   storyKey,
-  parseArgs,
+  scriptArgs,
   currentFlavor,
   type A11yRule,
   type A11yTotals,
@@ -36,12 +36,11 @@ import {
   type DiffStatus,
 } from './lib.ts';
 
-const args = parseArgs(process.argv.slice(2));
-const capturesDir = args.captures as string | undefined;
-const outDir = args.out as string | undefined;
+const USAGE = 'Usage: diff.ts --captures <dir> --out <dir>';
+const { captures: capturesDir, out: outDir } = scriptArgs({ captures: { type: 'string' }, out: { type: 'string' } }, USAGE);
 
 if (!capturesDir || !outDir) {
-  console.error('Usage: diff.ts --captures <dir> --out <dir>');
+  console.error(USAGE);
   process.exit(1);
 }
 
@@ -139,7 +138,11 @@ for (const platform of platforms) {
     const meta = (h ?? b)!;
     // The key names the files and the approvals' record: filename-safe, and still one per story.
     const slug = storyKey(platform, meta.id, meta.theme);
-    const stub = { id: meta.id, title: meta.title, name: meta.name, platform, theme: meta.theme, key: slug };
+    const names = { id: meta.id, title: meta.title, name: meta.name, platform, theme: meta.theme, key: slug };
+    // The base's file when the base has the story, as in packages/cli/src/diff.ts. Only the React Native
+    // capture looks a file up; the iOS and Android manifests are written by the app's own test.
+    const file = currentFlavor().name === 'react-native' && { file: (b ?? h)?.storyFile ?? null };
+    const stub = { ...names, ...file };
 
     // A capture that failed on either side says nothing about the story: it is an error of its own,
     // never "added" or "removed", which do not block.
@@ -147,7 +150,7 @@ for (const platform of platforms) {
     if (failed.base || failed.head) {
       const oneSide = failed.base ? 'base' : 'head';
       const side = failed.base && failed.head ? 'both' : oneSide;
-      errors.push({ ...stub, side, error: (failed.head ? h : b)?.error || 'not captured' });
+      errors.push({ ...names, side, error: (failed.head ? h : b)?.error || 'not captured' });
       continue;
     }
 

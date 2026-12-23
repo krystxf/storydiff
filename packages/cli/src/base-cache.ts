@@ -10,7 +10,7 @@ import { MARKER, refuseLink } from './work-folder.ts';
 /** The last chunk of every PNG: a file that was cut short does not end with it. */
 const PNG_END = Buffer.from('0000000049454e44ae426082', 'hex');
 
-function isWholePng(file: string): boolean {
+export function isWholePng(file: string): boolean {
   try {
     return fs.readFileSync(file).subarray(-PNG_END.length).equals(PNG_END);
   } catch {

@@ -14,6 +14,7 @@ const FLAGS = new Set([
   'clear-approvals',
   'json',
   'no-focus',
+  'no-unchanged-screenshots',
 ]);
 // Options that take one (the next argument, or --name=value).
 const VALUED = new Set([
@@ -105,6 +106,11 @@ export function parseOptions(argv: string[]): Options {
   }
   for (const name of ['port', 'timeout', 'cache-limit'])
     if (args[name] !== undefined && !/^\d+(\.\d+)?$/.test(String(args[name]))) throw new Error(`--${name} needs a number.`);
+  // Both say what the exit code means: a review whose changes are all approved is a success, and --fail-on-changes would fail it.
+  if (args.review && args['fail-on-changes'])
+    throw new Error(
+      '--review and --fail-on-changes cannot be used together: with --review the exit code says whether the changes were approved (0) or not (1). Leave one out.',
+    );
   for (const name of ['port', 'timeout', 'no-focus'])
     if (args[name] !== undefined && !args.review) throw new Error(`--${name} only applies to --review.`);
   if (Number(args.timeout ?? 0) > MAX_TIMEOUT)
