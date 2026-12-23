@@ -325,6 +325,8 @@ export function reviewSession(tmp: string) {
     page.waitForFunction((want) => document.querySelector('#progress-text')?.textContent === want, t);
   /** Open the review page on a capture. */
   const openAt = async (url: string, key: string): Promise<void> => {
+    // Until the link has followed the open story it can be this very one, which would load the page anew.
+    if (page.url().startsWith(url)) await page.waitForFunction((k) => location.hash.slice(1).split(':')[0] === k, await openKey());
     await page.goto(`${url}#${key}`);
     await page.waitForFunction(
       (k) =>
