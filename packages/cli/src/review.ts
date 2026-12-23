@@ -49,16 +49,17 @@ const warnOnce = (message: string): void => {
   console.warn(`storydiff: ${message}`);
 };
 
-/** The approvals file as it is on disk: its well-formed entries only. Missing, unreadable or corrupt: empty. */
+/**
+ * The approvals file as it is on disk: its well-formed entries only, none when it is missing. Throws on
+ * one that cannot be read or that another version wrote: taken as empty, it would be written over.
+ */
 function readStored(file: string): Stored {
-  const empty: Stored = { approved: {}, lastRejected: [] };
   let text: string;
   try {
     text = fs.readFileSync(file, 'utf8');
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'ENOENT')
-      warnOnce(`cannot read ${file} (${(e as Error).message}): nothing counts as approved.`);
-    return empty;
+    if (e instanceof Error && 'code' in e && e.code === 'ENOENT') return { approved: {}, lastRejected: [] };
+    throw new Error(`${file} cannot be read (${e instanceof Error ? e.message : String(e)}). It was left as it is.`, { cause: e });
   }
   let parsed: unknown;
   try {
@@ -67,8 +68,9 @@ function readStored(file: string): Stored {
     parsed = undefined;
   }
   if (!isRecord(parsed) || parsed.version !== 1 || !isRecord(parsed.approved)) {
-    warnOnce(`${file} is not an approvals file storydiff can read: nothing counts as approved, and it is replaced at the next decision.`);
-    return empty;
+    throw new Error(
+      `${file} is not an approvals file this version of storydiff can read. It was left as it is: use the version that wrote it, or move or delete the file to start without approvals.`,
+    );
   }
   const entries = Object.entries(parsed.approved);
   // (fromEntries defines each entry: a look named __proto__ cannot change the object's prototype)
@@ -382,7 +384,7 @@ export function checkPort(port: number): Promise<void> {
   });
 }
 
-export function startReview(opts: ReviewOptions): Promise<ReviewServer> {
+export async function startReview(opts: ReviewOptions): Promise<ReviewServer> {
   // Decisions are stored per capture (by look), so that a later change in one theme asks about its story again.
   const known = new Map(opts.items.map((i) => [i.look, i]));
   const total = known.size;

@@ -3,7 +3,7 @@
 //   npm test        (needs Chromium: npx playwright install chromium)
 
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -15,7 +15,7 @@ import { PNG } from 'pngjs';
 
 import { safeId as nativeSafeId, storyKey as nativeStoryKey } from '../../native-core/scripts/story-key.ts';
 import { readJson, readPng, safeId, storyKey, type ManifestEntry, type Report } from '../src/lib.ts';
-import { buildStorybook, ok, root, script, tempDir, type FixtureStory } from './helpers.ts';
+import { buildStorybook, descendants, ok, root, script, tempDir, type FixtureStory } from './helpers.ts';
 
 const tmp = tempDir('storydiff-capture-');
 const manifestOf = (dir: string): ManifestEntry[] => readJson<ManifestEntry[]>(path.join(dir, 'manifest.json'));
@@ -189,12 +189,23 @@ describe('a story that takes long to load', () => {
       { ...box, id: 'slow--polling', name: 'Polling', loads: [at(7000)], polls: true },
       { ...box, id: 'slow--image', name: 'Image', image: at(7001), polls: true },
       { ...box, id: 'slow--never', name: 'Never', loads: [at('never')] },
+      { ...box, id: 'slow--image-never', name: 'Image Never', image: at('never') },
+      // Not shown, so that only the snapshot asks for them: the one that never comes first, in a stylesheet with another.
+      {
+        ...box,
+        id: 'slow--unseen',
+        name: 'Unseen',
+        child: `display:none;background:url(${at(1)})`,
+        after: `background:url(${at('never')})}.other{background:url(${at(2)})`,
+      },
       { ...box, id: 'live--polling', name: 'Live', polls: true },
       { ...box, id: 'live--events', name: 'Events', events: at('events') },
     ]);
-    const args = ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--no-a11y', '--concurrency', '7'];
+    const args = ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--no-a11y', '--concurrency', '9'];
     // Not with spawnSync: the server runs here.
-    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(root, 'src', 'capture.ts'), ...args]);
+    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(root, 'src', 'capture.ts'), ...args], {
+      timeout: 120_000,
+    });
     for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk: Buffer) => (output += chunk.toString()));
     assert.equal(await new Promise((resolve) => child.on('close', resolve)), 0, output);
   });
@@ -212,8 +223,25 @@ describe('a story that takes long to load', () => {
 
   it('is captured as it is after 30 seconds, with a warning that names it', () => {
     assert.deepEqual(color('slow--never'), RED);
-    assert.match(entry('slow--never').unsettled ?? '', /^captured while it was still loading, after 30 seconds: http.*\/never$/);
-    assert.match(output, /! slow--never \[light\]: captured while it was still loading/);
+    for (const id of ['slow--never', 'slow--image-never']) {
+      assert.ok(entry(id).file, id);
+      assert.match(entry(id).unsettled ?? '', /^captured while it was still loading, after 30 seconds: http.*\/never$/, id);
+      assert.match(output, new RegExp(`! ${id} \\[light\\]: captured while it was still loading`));
+      assert.ok(entry(id).snapshot, id);
+    }
+  });
+
+  it('is not one whose snapshot asks for a file that never comes: the snapshot goes without that one, with a warning', () => {
+    assert.deepEqual(color('slow--unseen'), RED);
+    assert.equal(entry('slow--unseen').unsettled, undefined);
+    assert.deepEqual(
+      fs
+        .readFileSync(path.join(shots, entry('slow--unseen').snapshot!), 'utf8')
+        .match(/http:[^)"\\]*/g)
+        ?.map((url) => path.basename(url)),
+      ['never'],
+    );
+    assert.match(output, /! slow--unseen \[light\]: snapshot without what did not load in 10 seconds: \S*\/never$/m);
   });
 
   it('is not one that only polls, or listens to events', () => {
@@ -221,6 +249,71 @@ describe('a story that takes long to load', () => {
       assert.deepEqual(color(id), RED, id);
       assert.equal(entry(id).unsettled, undefined, id);
     }
+  });
+});
+
+describe('a story that freezes or crashes its page', () => {
+  it('is the only one that is not captured', { timeout: 180_000 }, async () => {
+    const dir = path.join(tmp, 'frozen');
+    // A story that asks for this has its page killed, or the whole browser.
+    const server = http.createServer(({ url }) => {
+      if (url === '/quit') return void process.kill(descendants(child.pid ?? 0)[0], 'SIGKILL');
+      const commands = descendants(child.pid ?? 0).map((pid) => ({
+        pid,
+        command: execFileSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8' }),
+      }));
+      for (const { pid, command } of commands) if (command.includes('--type=renderer')) process.kill(pid, 'SIGKILL');
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const crash = `${origin}/crash`;
+    const box = { title: 'Box', width: 100, height: 20, color: '#ff0000' };
+    buildStorybook(dir, [
+      { ...box, id: 'frozen--loading', name: 'Loading', freezes: 0 },
+      { ...box, id: 'fine--one', name: 'One' },
+      { ...box, id: 'crashed--story', name: 'Crashed', loads: [crash] },
+      { ...box, id: 'fine--two', name: 'Two' },
+      // Not shown, so that only the snapshot asks for it: this one is captured, without a snapshot.
+      { ...box, id: 'crashed--snapshot', name: 'Snapshot', child: `display:none;background:url(${crash})` },
+      { ...box, id: 'fine--three', name: 'Three' },
+      { ...box, id: 'frozen--rendered', name: 'Rendered', freezes: 300 },
+      { ...box, id: 'fine--four', name: 'Four' },
+      // Without a browser no story after it can be captured, but the ones before it are kept.
+      { ...box, id: 'gone--browser', name: 'Browser', loads: [`${origin}/quit`] },
+      { ...box, id: 'gone--after', name: 'After' },
+    ]);
+    const shots = path.join(dir, 'shots');
+    const args = ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--no-a11y', '--concurrency', '1'];
+    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(root, 'src', 'capture.ts'), ...args], {
+      timeout: 170_000,
+    });
+    let output = '';
+    for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk: Buffer) => (output += chunk.toString()));
+    const status = await new Promise((resolve) => child.on('close', resolve));
+    server.closeAllConnections();
+    server.close();
+    assert.equal(status, 1, output);
+    const errors = Object.fromEntries(manifestOf(shots).map((m) => [m.id, m.error]));
+    assert.match(errors['frozen--loading'] ?? '', /^Waited 30 seconds for the story's page/);
+    assert.match(errors['crashed--story'] ?? '', /crashed/);
+    assert.match(errors['frozen--rendered'] ?? '', /^Waited \d+ seconds for/);
+    for (const id of ['gone--browser', 'gone--after']) assert.match(errors[id] ?? '', /closed/, id);
+    assert.match(output, /! crashed--snapshot \[light\]: no snapshot: .*crashed/);
+    for (const id of ['fine--one', 'fine--two', 'crashed--snapshot', 'fine--three', 'fine--four']) assert.equal(errors[id], undefined, id);
+  });
+});
+
+describe('a story that saves something in the browser', () => {
+  it('does not change the ones after it', () => {
+    const dir = path.join(tmp, 'saves');
+    const box = { title: 'Box', width: 100, height: 20, color: '#ff0000', saves: true };
+    buildStorybook(dir, [
+      { ...box, id: 'saves--one', name: 'One' },
+      { ...box, id: 'saves--two', name: 'Two' },
+    ]);
+    const shots = path.join(dir, 'shots');
+    ok(script('capture.ts', ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--no-a11y', '--concurrency', '1'], dir));
+    for (const { id, file } of manifestOf(shots)) assert.deepEqual(corner(path.join(shots, file ?? '')), [255, 0, 0], id);
   });
 });
 

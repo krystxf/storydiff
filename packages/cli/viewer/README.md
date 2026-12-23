@@ -1,4 +1,4 @@
-# @storydiff/viewer
+# Report viewer
 
 The report viewer: what a Storydiff HTML report shows, opened from disk, from a CI artifact, from
 `storydiff --review` (Approve and Reject), or embedded on the website. A React 19 and TypeScript
@@ -9,7 +9,7 @@ report's own look.
 ## Build
 
 ```sh
-pnpm --filter @storydiff/viewer run build
+pnpm --filter storydiff-cli run build:viewer
 ```
 
 Vite builds `src/app/main.tsx` into `packages/cli/viewer-dist/`: `viewer.js` (one script, no chunks),
@@ -67,5 +67,5 @@ src/
 
 Every keyboard shortcut is defined once, in `src/lib/shortcuts.ts`: the key handler, the tooltips'
 key chips, the command menu's hints and the `?` sheet read it. Unit tests (`pnpm --filter
-@storydiff/viewer test`) cover the registry, the tree, the zoom maths, the selector handling and the
+storydiff-cli run test:viewer`) cover the registry, the tree, the zoom maths, the selector handling and the
 command search; the browser tests are in `packages/cli/__tests__`.
