@@ -24,8 +24,9 @@ const parseJson = (text: string): unknown => {
   }
 };
 
-/** The line for the comment. */
-export const latestBuildLine = (build: LatestBuild): string => `<!-- storydiff-report ${JSON.stringify(build)} -->`;
+/** The line for the comment. Nothing in it can end the HTML comment early. */
+export const latestBuildLine = (build: LatestBuild): string =>
+  `<!-- storydiff-report ${JSON.stringify(build).replaceAll('<', '\\u003c').replaceAll('>', '\\u003e')} -->`;
 
 /** The newest build a comment names. The page goes to its address, so only an artifact of this repository will do. */
 export function readLatestBuild(body: string, { server, repository }: { server: string; repository: string }): LatestBuild | null {

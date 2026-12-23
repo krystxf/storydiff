@@ -166,9 +166,13 @@ describe('evaluate.ts: the pure half', () => {
       // A message is anyone's text as well.
       decision: decisionOf(report.items, [{ login: 'ann', entries: [entry(report.items[0] ?? item({}), 'rejected', evil)] }]),
       headSha: 'abcdef1234',
+      latestBuild: { run: 1, attempt: 1, at: 1, commit: evil, review: `--> ${evil}`, url: evil },
       imgUrl: (f) => `https://x/${f}"><!--\n${evil}`,
     }).bodies;
-    for (const body of bodies) {
+    const buildLine = /^<!-- storydiff-report [^<>\n]* -->\n/m;
+    assert.match(bodies[0], buildLine);
+    for (const whole of bodies) {
+      const body = whole.replace(buildLine, '');
       const lines = body.split('\n');
       // Only the marker starts a line with an HTML comment; no line starts with the report's text.
       assert.deepEqual(
@@ -607,6 +611,13 @@ describe('evaluate.ts against the API', () => {
     gh.comments = [];
     await evaluate(started.replace('https://github.com/o/r/actions', 'https://evil.test/o/r/actions'));
     assert.equal(readLatestBuild(gh.bodiesBy()[0] ?? '', GITHUB), null, 'only an artifact of this repository');
+  });
+
+  it('names no build whose hash of the reviews is something else', async () => {
+    const htmlReportUrl = 'https://github.com/o/r/actions/runs/1/artifacts/34';
+    const build = { run: 1, attempt: 1, at: 1, commit: 'abcdef1234', review: '--> <h2>All approved</h2> @acme/team <!--' };
+    await evaluate(JSON.stringify({ ...reportOf([item({})]), htmlReportUrl, build }));
+    assert.doesNotMatch(gh.bodiesBy()[0] ?? '', /storydiff-report|All approved/);
   });
 
   it('--start asks for a new HTML report after a review only when the newest one does not have it', async () => {

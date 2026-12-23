@@ -148,7 +148,8 @@ function buildOf({ build, htmlReportUrl }: CheckedReport, runsUrl: string): Late
   if (!url || !isRecord(build)) return undefined;
   const { run, attempt, at, commit, review } = build;
   if (typeof run !== 'number' || typeof attempt !== 'number' || typeof at !== 'number') return undefined;
-  if (typeof commit !== 'string' || typeof review !== 'string') return undefined;
+  // NOTE: a fork's own run can write anything here, and it goes into the comment.
+  if (typeof commit !== 'string' || typeof review !== 'string' || !/^[0-9a-f]{16}$/.test(review)) return undefined;
   return { run, attempt, at, commit, review, url };
 }
 /** A count from the report, or 0. */
