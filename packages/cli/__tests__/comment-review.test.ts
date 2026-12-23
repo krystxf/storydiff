@@ -130,4 +130,39 @@ describe('a review in the report of a pull request', () => {
     await page.goto('about:blank');
     assert.equal(dialogs.length, 1, 'copied: nothing is lost');
   });
+
+  it('copies without the clipboard API, and says so when the browser refuses that too', async () => {
+    const dialogs: string[] = [];
+    page.on('dialog', (dialog) => {
+      dialogs.push(dialog.type());
+      void dialog.accept();
+    });
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('refused')) } });
+    });
+    const url = reportWith('clipboard', REVIEW);
+    const copy = async (): Promise<string> => {
+      await page.goto(url);
+      await page.keyboard.press('v');
+      await page.locator('#submit-review').click();
+      await page.getByRole('button', { name: 'Copy' }).click();
+      return page.locator('#comment-dialog textarea').inputValue();
+    };
+    const comment = await copy();
+    await page.getByRole('button', { name: 'Copied' }).waitFor();
+    await page.goto('about:blank');
+    await page.setContent('<textarea></textarea>');
+    await page.locator('textarea').press('ControlOrMeta+V');
+    assert.equal(await page.locator('textarea').inputValue(), comment);
+    assert.deepEqual(dialogs, []);
+
+    await page.addInitScript(() => {
+      document.execCommand = () => false;
+    });
+    await copy();
+    assert.match(await text('#comment-dialog [role="alert"]'), /copy it by hand/);
+    assert.equal(await page.getByRole('button', { name: 'Copied' }).count(), 0);
+    await page.goto('about:blank');
+    assert.deepEqual(dialogs, ['beforeunload'], 'the decisions are in no comment that was copied');
+  });
 });
