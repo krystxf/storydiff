@@ -158,9 +158,9 @@ describe('the worktrees of the repository', () => {
     // An older version has no pid in the name.
     const older = add('storydiff-base-aB3dE6', true);
     add('storydiff-base-commit', false);
-    // Not in the temp folder: a worktree of the user's.
-    const own = add('storydiff-base-branch', false, tmp);
+    // Not in the temp folder: worktrees of the user's. No process has the number of the second one.
+    const own = [add('storydiff-base-branch', false, tmp), add('storydiff-base-99999999-before', true, tmp)];
     ok(cli('node build.ts'));
-    assert.deepEqual(worktrees(), [running, older, own, 'worktrees'].toSorted());
+    assert.deepEqual(worktrees(), [running, older, ...own, 'worktrees'].toSorted());
   });
 });
