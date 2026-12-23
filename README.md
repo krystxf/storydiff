@@ -187,7 +187,7 @@ The package is [`storydiff-cli`](https://www.npmjs.com/package/storydiff-cli) on
 | `--review`                    |                       | Wait until every change is approved or rejected in the report; exit 0 if all are approved, 1 otherwise. See [Review before you open a pull request](#review-before-you-open-a-pull-request). |
 | `--port <n>`                  | a free port           | Port of the `--review` server (127.0.0.1 only).                                                                                                                                              |
 | `--timeout <minutes>`         | `0`                   | With `--review`: exit 1 when this long has passed. `0` is no limit.                                                                                                                          |
-| `--clear-approvals`           |                       | Forget the saved approvals of this repository and exit.                                                                                                                                      |
+| `--clear-approvals`           |                       | Forget the saved approvals of this checkout and exit.                                                                                                                                        |
 | `--version`                   |                       | Print the version and exit.                                                                                                                                                                  |
 | `--json`                      |                       | Print one JSON object with the result as the last line of stdout; everything else goes to stderr. See [For coding agents](#for-coding-agents).                                               |
 | `--no-focus`                  |                       | With `--review` on macOS, do not bring the terminal back to the front at the end.                                                                                                            |
@@ -430,8 +430,9 @@ page names it above the story list, and even with every other story approved (or
 command exits 1 and lists it under `Could not be captured:` with the reason. Your approvals are
 kept: fix the story and run again.
 
-Approvals are saved in `<state folder>/<id of the repository>/approvals.json` (the path is printed),
-one entry per theme of a story. The state folder is one only you can open:
+Approvals are saved in `<state folder>/<id of the checkout>/approvals.json` (the path is printed),
+one entry per theme of a story. Each git worktree has its own. The state folder is one only you can
+open:
 `~/Library/Application Support/storydiff` on macOS, `$XDG_STATE_HOME/storydiff` or
 `~/.local/state/storydiff` on Linux, `%LOCALAPPDATA%\storydiff` on Windows, or the one that
 `STORYDIFF_STATE_DIR` names. An approval covers exactly the pixels that were approved:
@@ -501,8 +502,11 @@ Run `npx storydiff-cli --review --json` and wait for it (it blocks until a perso
 
 The reviewer decides stories, each in all the themes it changed in, so read `review.stories`: a
 story id is the Storybook id (`ui-card--default`), and a capture's key is that id and its theme
-(`ui-card--default__dark`), which is how `changes` are listed. `review.approved`, `review.rejected`
-and `review.notReviewed` are the same decisions per capture, kept for tools written for 0.3.0.
+(`ui-card--default__dark`), which is how `changes` are listed. Only an id with other characters than
+`A-Z`, `a-z`, `0-9`, `.`, `_` and `-` (accents, for example), or with more than 200, looks different
+in the key: look up the story's `id` in the `items` of `reportJson`, which have both.
+`review.approved`, `review.rejected` and `review.notReviewed` are the same decisions per capture,
+kept for tools written for 0.3.0.
 
 `reportJson` lists every story, unchanged ones too, in its `items`. There, `file` is the file that
 defines the story, from the root of the repository (`apps/web/src/Button.stories.tsx`), as

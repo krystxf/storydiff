@@ -36,7 +36,7 @@ Stdout holds exactly one JSON object as its last output; progress goes to stderr
 - `review.stories.notCaptured[]`: story ids that could not be captured, so nobody could review them. The reasons are in the top-level `errors[]` (`key`, `title`, `name`, `theme`, `side`: `base`, `head` or `both`, `error`).
 - `review.storyCounts`: `total`, `approved`, `rejected`, `notReviewed`, `notCaptured` (not part of `total`).
 
-Work from these story-level lists: the user decides stories, not themes. The `changes` of a story are the entries whose `key` is `<id>__<theme>`. (`review.approved`, `review.rejected` and `review.notReviewed` repeat the same decisions per story and theme, for older tools; do not report a story twice because it has two themes.)
+Work from these story-level lists: the user decides stories, not themes. The `changes` of a story are the entries whose `key` is `<id>__<theme>`. If there are none (an id with accents or other special characters is changed in the key), take the `key` of the `items` in `reportJson` that have that `id`. (`review.approved`, `review.rejected` and `review.notReviewed` repeat the same decisions per story and theme, for older tools; do not report a story twice because it has two themes.)
 
 - `approved` (exit 0): report the totals in one line, then continue with what the user asked (for example mark the pull request ready).
 - `rejected`: for each entry in `review.stories.rejected`, state the story and the user's reason. Open `images.after` and `images.diff` of its `changes` entries (one per theme in `themes`) if looking helps. Fix the component, then run the command again. Repeat until approved. An empty `reason` means the user gave none: look at the diff images, and ask the user what is wrong if it is not evident.
