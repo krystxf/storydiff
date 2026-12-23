@@ -225,7 +225,7 @@ describe('a review in the report of a pull request', () => {
     assert.equal(await text('#progress-text'), '0 of 3 decided: 0 approved, 0 rejected');
     const remarks = page.locator('#discussion article');
     assert.equal(await remarks.count(), 2, 'the same entry for two themes is there once');
-    assert.match(await remarks.nth(0).innerText(), /octocat\s+Approved[^]*Fine/);
+    assert.match(await remarks.nth(0).innerText(), /octocat\s+Approved\s+No longer counts[^]*Fine/);
     assert.match(await remarks.nth(1).innerText(), /guest\s+Rejected\s+Does not count: not an owner[^]*dark only[^]*<img src=x>\nNo/);
     assert.match(await text('#discussion'), /It waits for a new review by octocat/);
     assert.match(
