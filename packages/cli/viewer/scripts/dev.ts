@@ -14,15 +14,19 @@
 // the decisions reach that CLI. Nothing here is built: the report's HTML shell is filled with the
 // data and the viewer's source, as the built report is filled with the bundle.
 
-import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
+import * as Effect from 'effect/Effect';
+import { FileSystem } from 'effect/FileSystem';
+import * as FetchHttpClient from 'effect/http/FetchHttpClient';
+import * as HttpClient from 'effect/http/HttpClient';
 import { createServer, type ProxyOptions } from 'vite';
 
+import { messageOf } from '../../src/errors.ts';
 import type { ReportData } from '../../src/report-data.ts';
 import { startReview, type ReviewItem } from '../../src/review.ts';
+import { attempt, Failure, runMain } from '../../src/runtime.ts';
 
 const viewer = path.resolve(import.meta.dirname, '..');
 const repo = path.resolve(viewer, '..', '..', '..');
@@ -37,6 +41,11 @@ const { values } = parseArgs({
   },
 });
 
+/** The API of a review server. NOTE: it takes requests for its own host and origin only. */
+const proxyTo = (origin: string): Record<string, ProxyOptions> => ({
+  '/api': { target: origin, changeOrigin: true, headers: { origin } },
+});
+
 /** The JSON between the tags of <script id="report-data">, exactly as the report embeds it. */
 const getReportJson = (html: string, from: string): string => {
   const open = html.indexOf('>', html.indexOf('id="report-data"')) + 1;
@@ -45,78 +54,93 @@ const getReportJson = (html: string, from: string): string => {
   return html.slice(open, close);
 };
 
-const readReport = async (): Promise<{ json: string; proxy?: Record<string, ProxyOptions> }> => {
-  const reviewUrl = values['review-url'];
-  if (reviewUrl) {
-    const origin = new URL(reviewUrl).origin;
-    const html = await (await fetch(origin)).text();
-    // NOTE: the review server takes requests for its own host and origin only.
-    const proxy = { '/api': { target: origin, changeOrigin: true, headers: { origin } } };
-    return { json: getReportJson(html, reviewUrl), proxy };
-  }
-  const from = path.resolve(cwd, values.from ?? path.join(repo, 'apps', 'github-pages', 'public', 'demo', 'index.html'));
-  if (!fs.existsSync(from)) {
-    console.error(`No report at ${from}. Pass --from <storydiff-report.html>, or build the sample: pnpm exec turbo run demo`);
-    process.exit(1);
-  }
-  const json = getReportJson(fs.readFileSync(from, 'utf8'), from);
-  if (!values.review) return { json };
-  return startMockReview(json);
-};
-
 /** The CLI's review server on the report's own stories, its decisions in a temporary file. */
-const startMockReview = async (json: string): Promise<{ json: string; proxy: Record<string, ProxyOptions> }> => {
-  const data = JSON.parse(json.replace(/\\u003c/g, '<')) as ReportData;
+const startMockReview = Effect.fnUntraced(function* (json: string) {
+  const { makeTempDirectory } = yield* FileSystem;
+  const data = yield* attempt(() => JSON.parse(json.replace(/\\u003c/g, '<')) as ReportData);
   const token = 'dev';
   const items: ReviewItem[] = data.items
     .filter((item) => item.status !== 'unchanged' && item.look)
     .map(({ look, key, id, title, name, theme }) => ({ look: look ?? '', key, id, title, name, theme }));
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'storydiff-dev-review-')), 'approvals.json');
-  const server = await startReview({ html: '', items, token, file });
-  const origin = new URL(server.url).origin;
-  console.log(`review server ${server.url} (decisions in ${file})`);
-  void server.ended.then((how) => console.log(`review ${how}`));
+  const file = path.join(yield* makeTempDirectory({ prefix: 'storydiff-dev-review-' }), 'approvals.json');
+  const { url, ended } = yield* startReview({ html: '', items, token, file });
+  console.log(`review server ${url} (decisions in ${file})`);
+  yield* Effect.forkScoped(Effect.map(ended, (how) => console.log(`review ${how}`)));
   const review = { ...data, meta: { ...data.meta, review: { api: '/api', token } } };
-  return {
-    json: JSON.stringify(review).replace(/</g, '\\u003c'),
-    proxy: { '/api': { target: origin, changeOrigin: true, headers: { origin } } },
-  };
-};
-
-const { json, proxy } = await readReport();
-const shell = fs.readFileSync(path.join(viewer, 'report.html'), 'utf8');
-const page = shell
-  .replace('__TITLE__', () => 'Storydiff report (dev)')
-  .replace('<style>\n/*__CSS__*/\n</style>', () => '')
-  .replace('<script>\n/*__JS__*/\n</script>', () => '<script type="module" src="/src/app/main.tsx"></script>')
-  .replace('"__DATA__"', () => json);
-
-const server = await createServer({
-  root: viewer,
-  configFile: path.join(viewer, 'vite.config.ts'),
-  server: { port: Number(values.port), strictPort: true, proxy },
-  plugins: [
-    {
-      name: 'storydiff-report-page',
-      configureServer: (dev) => {
-        dev.middlewares.use((req, res, next) => {
-          const url = req.url ?? '';
-          if (url !== '/' && !url.startsWith('/?') && !url.startsWith('/#')) return next();
-          // Connect does not wait for a promise: a failure goes to Vite's error page, not nowhere.
-          const serve = async (): Promise<void> => {
-            try {
-              const html = await dev.transformIndexHtml(url, page);
-              res.setHeader('content-type', 'text/html; charset=utf-8');
-              res.end(html);
-            } catch (e) {
-              next(e);
-            }
-          };
-          void serve();
-        });
-      },
-    },
-  ],
+  return { json: JSON.stringify(review).replace(/</g, '\\u003c'), proxy: proxyTo(new URL(url).origin) };
 });
-await server.listen();
-server.printUrls();
+
+const readReport = Effect.fnUntraced(function* () {
+  const reviewUrl = values['review-url'];
+  if (reviewUrl) {
+    const { origin } = yield* attempt(() => new URL(reviewUrl));
+    const html = yield* HttpClient.get(origin).pipe(
+      Effect.flatMap((res) => res.text),
+      Effect.provide(FetchHttpClient.layer),
+    );
+    return { json: yield* attempt(() => getReportJson(html, reviewUrl)), proxy: proxyTo(origin) };
+  }
+  const { exists, readFileString } = yield* FileSystem;
+  const from = path.resolve(cwd, values.from ?? path.join(repo, 'apps', 'github-pages', 'public', 'demo', 'index.html'));
+  if (!(yield* exists(from))) {
+    return yield* new Failure({
+      message: `No report at ${from}. Pass --from <storydiff-report.html>, or build the sample: pnpm exec turbo run demo`,
+    });
+  }
+  const html = yield* readFileString(from);
+  const json = yield* attempt(() => getReportJson(html, from));
+  return values.review ? yield* startMockReview(json) : { json, proxy: undefined };
+});
+
+/** Vite's dev server, with the report's page in place of its own. */
+const makeServer = (page: string, proxy?: Record<string, ProxyOptions>) =>
+  createServer({
+    root: viewer,
+    configFile: path.join(viewer, 'vite.config.ts'),
+    server: { port: Number(values.port), strictPort: true, proxy },
+    plugins: [
+      {
+        name: 'storydiff-report-page',
+        configureServer: (dev) => {
+          dev.middlewares.use((req, res, next) => {
+            const url = req.url ?? '';
+            if (url !== '/' && !url.startsWith('/?') && !url.startsWith('/#')) return next();
+            // Connect does not wait for a promise: a failure goes to Vite's error page, not nowhere.
+            const serve = async (): Promise<void> => {
+              try {
+                const html = await dev.transformIndexHtml(url, page);
+                res.setHeader('content-type', 'text/html; charset=utf-8');
+                res.end(html);
+              } catch (e) {
+                next(e);
+              }
+            };
+            void serve();
+          });
+        },
+      },
+    ],
+  });
+const viteStep = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (cause) => new Failure({ message: messageOf(cause), cause }) });
+
+runMain(
+  Effect.gen(function* () {
+    const { json, proxy } = yield* readReport();
+    const { readFileString } = yield* FileSystem;
+    const shell = yield* readFileString(path.join(viewer, 'report.html'));
+    const page = shell
+      .replace('__TITLE__', () => 'Storydiff report (dev)')
+      .replace('<style>\n/*__CSS__*/\n</style>', () => '')
+      .replace('<script>\n/*__JS__*/\n</script>', () => '<script type="module" src="/src/app/main.tsx"></script>')
+      .replace('"__DATA__"', () => json);
+
+    const server = yield* Effect.acquireRelease(
+      viteStep(() => makeServer(page, proxy)),
+      (dev) => Effect.promise(() => dev.close()),
+    );
+    yield* viteStep(() => server.listen());
+    server.printUrls();
+    return yield* Effect.never;
+  }),
+);

@@ -11,17 +11,19 @@
 // not captured, with its message; without it (the action, where one story that is not captured fails
 // the whole job) the error screen is screenshotted like any other story.
 
-import fs from 'node:fs';
-import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
 import { AxeBuilder } from '@axe-core/playwright';
-import { chromium, errors, type Browser, type BrowserContext, type Page, type Request } from 'playwright';
+import * as Deferred from 'effect/Deferred';
+import * as Effect from 'effect/Effect';
+import { FileSystem } from 'effect/FileSystem';
+import * as Result from 'effect/Result';
+import { chromium, errors, type Browser, type Page, type Request } from 'playwright';
 
+import { messageOf } from './errors.ts';
 import {
   listStories,
-  ensureDir,
   serveStatic,
   safeId,
   scriptArgs,
@@ -32,7 +34,7 @@ import {
   type A11yResults,
 } from './lib.ts';
 import { startProgress } from './progress.ts';
-import { SIGNAL_EXIT, onStopSignals } from './signals.ts';
+import { Failure, runMain, stopSignal, wordsOf } from './runtime.ts';
 import { storyFiles } from './story-file.ts';
 
 // A snapshot above this size is skipped: the report embeds every snapshot.
@@ -487,15 +489,19 @@ const NETWORK_TIMEOUT = 30_000; // after that, until nothing was loading for hal
 const LATE_TIMEOUT = 10_000; // after that, for the fonts, and for the files of the snapshot: most are there by now
 const POLLING_AFTER = 5_000; // into that wait: from when on requests that only repeat do not count
 const POLLS = 3; // a request that was answered this often is a poll
+const EXTRA_TIMEOUT = 60_000; // the snapshot, and the accessibility check: a page that hangs there keeps its screenshot
+const STORY_TIMEOUT = 360_000; // all of it: more than its parts can take together, for a page that stops answering in between
 
-const isInTime = (ready: Promise<unknown>): Promise<boolean> =>
-  ready.then(
-    () => true,
-    () => false,
-  );
+/** Fails, as `what` it waited for, when the effect takes longer. */
+const within = (duration: number, what: string) =>
+  Effect.timeoutOrElse({ duration, orElse: () => Effect.fail(new Failure({ message: `Waited ${duration / 1000} seconds for ${what}` })) });
+
+/** One of Playwright's calls. Its messages have colors for a terminal. */
+const browserCall = <A>(call: () => Promise<A>) =>
+  Effect.tryPromise({ try: call, catch: (cause) => new Failure({ message: stripVTControlCharacters(messageOf(cause)), cause }) });
 
 /** Follows what a page loads from now on. */
-function followRequests(page: Page): { pending: () => Request | undefined; quietSince: () => number; stop: () => void } {
+function followRequests(page: Page) {
   const open = new Set<Request>();
   const answered = new Map<string, number>();
   let last = Date.now();
@@ -514,75 +520,72 @@ function followRequests(page: Page): { pending: () => Request | undefined; quiet
   page.on('request', onRequest).on('requestfinished', onEnd).on('requestfailed', onEnd);
   return {
     pending: () => [...open].find((request) => !isRepeated(request)),
-    quietSince: () => last,
+    isQuiet: () => ![...open].some((request) => !isRepeated(request)) && Date.now() - last > 500,
     stop: () => void page.off('request', onRequest).off('requestfinished', onEnd).off('requestfailed', onEnd),
   };
 }
 
 /** Wait for `ready`, and name what was waited for when it takes too long (Playwright's own message is about its call). */
-async function waitFor(what: string, ms: number, ready: Promise<unknown>): Promise<void> {
-  try {
-    await ready;
-  } catch (e) {
-    throw e instanceof errors.TimeoutError ? new Error(`Waited ${ms / 1000} seconds for ${what}`, { cause: e }) : e;
-  }
-}
+const waitFor = (what: string, ms: number, ready: () => Promise<unknown>) =>
+  Effect.mapError(browserCall(ready), (e) =>
+    e.cause instanceof errors.TimeoutError ? new Failure({ message: `Waited ${ms / 1000} seconds for ${what}`, cause: e.cause }) : e,
+  );
 
 /**
  * Wait until the story has loaded. A quiet network is the sign of that, but a story that polls never
- * has one: after a while requests that only repeat do not count. Returns what was still loading when
+ * has one: after a while requests that only repeat do not count. Gives what was still loading when
  * the time was over, or null.
  */
-async function loaded(page: Page, requests: ReturnType<typeof followRequests>): Promise<string | null> {
-  const started = Date.now();
-  let isQuiet: boolean | undefined;
-  void isInTime(page.waitForLoadState('networkidle', { timeout: NETWORK_TIMEOUT })).then((is) => (isQuiet = is));
-  while (isQuiet === undefined) {
-    const now = Date.now();
-    if (now - started > POLLING_AFTER && !requests.pending() && now - requests.quietSince() > 500) return null;
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  return isQuiet ? null : (requests.pending()?.url() ?? 'one request after the other');
-}
+const loaded = (page: Page, requests: ReturnType<typeof followRequests>) => {
+  const quiet = browserCall(() => page.waitForLoadState('networkidle', { timeout: NETWORK_TIMEOUT })).pipe(
+    Effect.as(null),
+    Effect.orElseSucceed(() => requests.pending()?.url() ?? 'one request after the other'),
+  );
+  const quietButForPolls = Effect.gen(function* () {
+    yield* Effect.sleep(POLLING_AFTER);
+    while (!requests.isQuiet()) yield* Effect.sleep(50);
+    return null;
+  });
+  return Effect.raceFirst(quiet, quietButForPolls);
+};
 
-/** Open a story and wait until it stands still. Returns what it was still loading when that took too long, or null. */
-async function settle(page: Page, url: string): Promise<string | null> {
-  const requests = followRequests(page);
-  try {
-    await waitFor("the story's page", PAGE_TIMEOUT, page.goto(url, { waitUntil: 'domcontentloaded', timeout: PAGE_TIMEOUT }));
-    await waitFor(
-      "Storybook's root element (#storybook-root)",
-      RENDER_TIMEOUT,
-      page.waitForSelector('#storybook-root', { state: 'attached', timeout: RENDER_TIMEOUT }),
-    );
-    // Storybook's own signal, where the build has it; a story that never gives it is captured as it is.
-    const isRendered = await isInTime(page.waitForFunction(storyRendered, undefined, { timeout: RENDER_TIMEOUT }));
-    let loading = await loaded(page, requests);
-    // What comes next has no limit of its own, and a page in an endless loop never answers it.
-    await waitFor(
-      "the story's page to answer",
-      RENDER_TIMEOUT,
-      page.waitForSelector('html', { state: 'attached', timeout: RENDER_TIMEOUT }),
-    );
-    // Kill animations/transitions and the blinking caret for stable pixels.
-    await page.addStyleTag({
+/** Open a story and wait until it stands still. Gives what it was still loading when that took too long, or null. */
+const settle = Effect.fnUntraced(function* (page: Page, url: string) {
+  const requests = yield* Effect.acquireRelease(
+    Effect.sync(() => followRequests(page)),
+    ({ stop }) => Effect.sync(stop),
+  );
+  yield* waitFor("the story's page", PAGE_TIMEOUT, () => page.goto(url, { waitUntil: 'domcontentloaded', timeout: PAGE_TIMEOUT }));
+  yield* waitFor("Storybook's root element (#storybook-root)", RENDER_TIMEOUT, () =>
+    page.waitForSelector('#storybook-root', { state: 'attached', timeout: RENDER_TIMEOUT }),
+  );
+  // Storybook's own signal, where the build has it; a story that never gives it is captured as it is.
+  const rendered = Effect.isSuccess(browserCall(() => page.waitForFunction(storyRendered, undefined, { timeout: RENDER_TIMEOUT })));
+  const isRendered = yield* rendered;
+  let loading = yield* loaded(page, requests);
+  // What comes next has no limit of its own, and a page in an endless loop never answers it.
+  yield* waitFor("the story's page to answer", RENDER_TIMEOUT, () =>
+    page.waitForSelector('html', { state: 'attached', timeout: RENDER_TIMEOUT }),
+  );
+  // Kill animations/transitions and the blinking caret for stable pixels.
+  yield* browserCall(() =>
+    page.addStyleTag({
       content:
         '*,*::before,*::after{animation:none!important;transition:none!important;animation-duration:0s!important;caret-color:transparent!important}',
-    });
-    // Again: what loaded in between can have rendered the story anew.
-    if (isRendered) await isInTime(page.waitForFunction(storyRendered, undefined, { timeout: RENDER_TIMEOUT }));
-    // Never ready while an image is loading, and the screenshot waits for them too: give up on what does not come.
-    const timeout = loading ? LATE_TIMEOUT : NETWORK_TIMEOUT;
-    if (!(await isInTime(page.waitForFunction(() => document.fonts.ready.then(() => true), undefined, { timeout })))) {
-      loading ??= requests.pending()?.url() ?? 'its fonts'; // before the stop, which ends the request
-      await page.evaluate(() => window.stop()).catch(() => {});
-    }
-    await page.waitForTimeout(150);
-    return loading;
-  } finally {
-    requests.stop();
+    }),
+  );
+  // Again: what loaded in between can have rendered the story anew.
+  if (isRendered) yield* rendered;
+  // Never ready while an image is loading, and the screenshot waits for them too: give up on what does not come.
+  const timeout = loading ? LATE_TIMEOUT : NETWORK_TIMEOUT;
+  const fonts = browserCall(() => page.waitForFunction(() => document.fonts.ready.then(() => true), undefined, { timeout }));
+  if (!(yield* Effect.isSuccess(fonts))) {
+    loading ??= requests.pending()?.url() ?? 'its fonts'; // before the stop, which ends the request
+    yield* Effect.ignore(browserCall(() => page.evaluate(() => window.stop())));
   }
-}
+  yield* Effect.sleep(150);
+  return loading;
+}, Effect.scoped);
 
 // The same setup as Storybook's a11y addon: the story's body without Storybook's own chrome,
 // the `region` rule off (a component rarely has landmarks), violations plus "needs review".
@@ -612,160 +615,147 @@ async function checkA11y(page: Page): Promise<A11yResults> {
   return { violations: slim(results.violations), incomplete: slim(results.incomplete) };
 }
 
-const USAGE = 'Usage: capture.ts --static <dir> --out <dir> [--themes light,dark]';
-const args = scriptArgs(
-  {
-    static: { type: 'string' },
-    out: { type: 'string' },
-    themes: { type: 'string', default: 'light' },
-    'no-a11y': { type: 'boolean' },
-    'story-errors': { type: 'boolean' },
-    concurrency: { type: 'string', default: '4' },
-    checkout: { type: 'string', default: '.' },
-  },
-  USAGE,
-);
-const { static: staticDir, out: outDir } = args;
-const themes = args.themes
-  .split(',')
-  .map((s) => s.trim())
-  .filter(Boolean);
-const isA11yOn = !args['no-a11y'] && String(process.env.STORYDIFF_A11Y ?? 'true').toLowerCase() !== 'false';
-const isErrorScreenFailure = Boolean(args['story-errors']);
-const concurrency = parseInt(args.concurrency, 10);
-
-if (!staticDir || !outDir) {
-  console.error(USAGE);
-  process.exit(1);
-}
-const themeProblem = themesProblem(args.themes);
-if (themeProblem) {
-  console.error(`capture.ts: ${themeProblem}`);
-  process.exit(1);
+/** The root of the story and what it draws outside it (a dialog, a popover, a toast, a child that sticks out). */
+async function screenshot(page: Page, { area }: StoryArea): Promise<Buffer> {
+  if (area && area.width >= 1 && area.height >= 1) return page.screenshot({ animations: 'disabled', fullPage: true, clip: area });
+  const root = await page.$('#storybook-root');
+  const box = root && (await root.boundingBox());
+  if (root && box && box.width > 1 && box.height > 1) return root.screenshot({ animations: 'disabled' });
+  return page.screenshot({ animations: 'disabled', fullPage: true });
 }
 
-ensureDir(outDir);
-const stories = listStories(staticDir);
-const files = storyFiles(listStories(staticDir, ''), args.checkout);
-const server = await serveStatic(staticDir);
-const { port } = server.address() as AddressInfo;
-let isStopping = false;
-let launched: Promise<Browser> | undefined;
 /** Less than the CLI waits for this process before it kills it. */
-const CLOSE_TIMEOUT_MS = 4000;
-// Before the launch: a browser that is only starting has a temporary profile already, which its close() removes.
-onStopSignals((signal) => {
-  if (isStopping) return;
-  isStopping = true;
-  const exit = (): never => process.exit(SIGNAL_EXIT[signal]);
-  Promise.resolve(launched)
-    .then((starting) => starting?.close())
-    .then(exit, exit);
-  setTimeout(exit, CLOSE_TIMEOUT_MS);
+const CLOSE_TIMEOUT = '4 seconds';
+
+/** The browser, until the scope closes. */
+const openBrowser = Effect.gen(function* () {
+  // The scope has it before it runs: a browser that is only starting has a temporary profile already, which its
+  // close() removes. Ctrl+C is ours: Playwright would close the browser, and each story that is left would fail.
+  const launching = yield* Effect.acquireRelease(
+    Effect.sync(() => ({ browser: chromium.launch({ handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false }) })),
+    ({ browser }) => browserCall(async () => (await browser).close()).pipe(Effect.timeout(CLOSE_TIMEOUT), Effect.ignore),
+  );
+  return yield* browserCall(() => launching.browser);
 });
-// Ctrl+C is handled above: Playwright would close the browser and leave the rest of the stories to
-// fail one by one, with an error each.
-launched = chromium.launch({ handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false });
-const browser = await launched;
-if (isStopping) await new Promise(() => {}); // until the handler exits
-
-const tasks: { story: (typeof stories)[number]; theme: string }[] = [];
-for (const story of stories) for (const theme of themes) tasks.push({ story, theme });
-
-const manifest: ManifestEntry[] = [];
-let cursor = 0;
-const progress = startProgress(tasks.length);
-/** Print a line about one story, in place of the progress. */
-const say = (line: string): void => {
-  progress.clear();
-  console.error(line);
-};
 
 const VIEWPORT = { width: 1280, height: 900 };
 
-async function worker(): Promise<void> {
-  for (;;) {
-    const t = tasks[cursor++];
-    if (!t) break;
-    const { story, theme } = t;
-    const url = `http://127.0.0.1:${port}/iframe.html?id=${encodeURIComponent(story.id)}&viewMode=story&globals=theme:${theme}`;
-    const file = `${safeId(story.id)}__${theme}.png`;
-    // A browser profile of its own: a story must not see what an earlier one saved (localStorage, cookies,
-    // IndexedDB…), nor get a page that froze or crashed. Chromium also lays text out a little differently
-    // in a page that had a screenshot beyond the window.
-    let ctx: BrowserContext | undefined;
-    try {
-      ctx = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 2, reducedMotion: 'reduce' });
-      const page = await ctx.newPage();
-      const loading = await settle(page, url);
-      const failure = isErrorScreenFailure && (await page.evaluate(storyFailure));
-      if (failure) throw new Error(failure);
-
-      const root = await page.$('#storybook-root');
-      const box = root && (await root.boundingBox());
-      const outside = await page.evaluate(storyArea);
-      let buf: Buffer;
-      if (outside.area && outside.area.width >= 1 && outside.area.height >= 1) {
-        // The root and what the story draws outside it (a dialog, a popover, a toast, a child that sticks out).
-        buf = await page.screenshot({ animations: 'disabled', fullPage: true, clip: outside.area });
-      } else if (root && box && box.width > 1 && box.height > 1) {
-        buf = await root.screenshot({ animations: 'disabled' });
-      } else {
-        buf = await page.screenshot({ animations: 'disabled', fullPage: true });
-      }
-      fs.writeFileSync(path.join(outDir!, file), buf);
-      const entry: ManifestEntry = { id: story.id, title: story.title, name: story.name, theme, file, storyFile: files.get(story.id) };
-      if (loading) {
-        entry.unsettled = `captured while it was still loading, after ${NETWORK_TIMEOUT / 1000} seconds: ${loading.replace(new URL(url).origin, '')}`;
-        say(`  ! ${story.id} [${theme}]: ${entry.unsettled}`);
-      }
-      // The screenshot is what is checked; a snapshot that fails is only a missing extra.
-      try {
-        const { snapshot, late } = await page.evaluate(snapshotStory, { ...outside, timeout: LATE_TIMEOUT });
-        if (late.length)
-          say(`  ! ${story.id} [${theme}]: snapshot without what did not load in ${LATE_TIMEOUT / 1000} seconds: ${late.join(', ')}`);
-        const json = JSON.stringify(snapshot);
-        if (Buffer.byteLength(json) > MAX_SNAPSHOT_BYTES) {
-          say(`  ! ${story.id} [${theme}]: snapshot is ${(Buffer.byteLength(json) / 1024 / 1024).toFixed(1)} MB (over 3 MB), skipped`);
-        } else {
-          entry.snapshot = file.replace(/\.png$/, '.snapshot.json');
-          fs.writeFileSync(path.join(outDir!, entry.snapshot), json);
-        }
-      } catch (e) {
-        if (isStopping) return;
-        say(`  ! ${story.id} [${theme}]: no snapshot: ${(e as Error).message}`);
-      }
-      if (isA11yOn) {
-        try {
-          entry.a11y = await checkA11y(page);
-        } catch (e) {
-          if (isStopping) return;
-          say(`  ! ${story.id} [${theme}]: accessibility not checked: ${(e as Error).message}`);
-        }
-      }
-      manifest.push(entry);
-    } catch (e) {
-      if (isStopping) return;
-      const error = stripVTControlCharacters((e as Error).message); // Playwright colors its call log
-      say(`  ✗ ${story.id} [${theme}]: ${error}`);
-      manifest.push({ id: story.id, title: story.title, name: story.name, theme, file: null, storyFile: files.get(story.id), error });
-    } finally {
-      await ctx?.close();
-    }
-    progress.step();
-  }
-}
-
-const workers = Array.from({ length: Math.min(concurrency, tasks.length) || 1 }, worker);
-await Promise.all(workers).catch((e: unknown) => {
-  if (!isStopping) throw e;
+/**
+ * A page in a browser profile of its own, until the scope closes: a story must not see what an earlier one saved
+ * (localStorage, cookies, IndexedDB…), nor get a page that froze or crashed. Chromium also lays text out a little
+ * differently in a page that had a screenshot beyond the window.
+ */
+const openPage = Effect.fnUntraced(function* (browser: Browser) {
+  const context = yield* Effect.acquireRelease(
+    browserCall(() => browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 2, reducedMotion: 'reduce' })),
+    // Not when the run is stopped: the browser closes then, with all its pages.
+    (opened) => (stopSignal() ? Effect.void : browserCall(() => opened.close()).pipe(Effect.timeout(CLOSE_TIMEOUT), Effect.ignore)),
+    { interruptible: true }, // or the story's time limit could not end it
+  );
+  return yield* browserCall(() => context.newPage());
 });
-if (isStopping) await new Promise(() => {}); // until the browser is closed: the signal's handler exits
-progress.clear();
-fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
-await browser.close();
-server.close();
 
-const ok = manifest.filter((m) => m.file).length;
-console.log(`captured ${ok}/${tasks.length} screenshots (themes: ${themes.join(', ')})`);
-if (ok < tasks.length) process.exitCode = 1;
+const USAGE = 'Usage: capture.ts --static <dir> --out <dir> [--themes light,dark]';
+
+const captureStories = Effect.gen(function* () {
+  const args = yield* scriptArgs(
+    {
+      static: { type: 'string' },
+      out: { type: 'string' },
+      themes: { type: 'string', default: 'light' },
+      'no-a11y': { type: 'boolean' },
+      'story-errors': { type: 'boolean' },
+      concurrency: { type: 'string', default: '4' },
+      checkout: { type: 'string', default: '.' },
+    },
+    USAGE,
+  );
+  const { static: staticDir, out: outDir } = args;
+  const themes = args.themes
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const isA11yOn = !args['no-a11y'] && String(process.env.STORYDIFF_A11Y ?? 'true').toLowerCase() !== 'false';
+  const isErrorScreenFailure = Boolean(args['story-errors']);
+  if (!staticDir || !outDir) return yield* new Failure({ message: USAGE });
+  const themeProblem = themesProblem(args.themes);
+  if (themeProblem) return yield* new Failure({ message: `capture.ts: ${themeProblem}` });
+
+  const fs = yield* FileSystem;
+  yield* fs.makeDirectory(outDir, { recursive: true });
+  const stories = yield* listStories(staticDir);
+  const files = yield* storyFiles(yield* listStories(staticDir, ''), args.checkout);
+  const origin = `http://127.0.0.1:${yield* serveStatic(staticDir)}`;
+  const browser = yield* openBrowser;
+  // Playwright leaves a page unanswered that was being opened when the browser went away.
+  const gone = yield* Deferred.make<never, Failure>();
+  browser.once('disconnected', () => Deferred.doneUnsafe(gone, Effect.fail(new Failure({ message: 'The browser was closed' }))));
+
+  const tasks = stories.flatMap((story) => themes.map((theme) => ({ story, theme })));
+  const progress = yield* startProgress(tasks.length);
+  /** Print a line about one story, in place of the progress. */
+  const say = (mark: string, { story, theme }: (typeof tasks)[number], line: string): void => {
+    progress.clear();
+    console.error(`  ${mark} ${story.id} [${theme}]: ${line}`);
+  };
+
+  const captureStory = Effect.fnUntraced(function* (task: (typeof tasks)[number]) {
+    const { story, theme } = task;
+    const page = yield* openPage(browser);
+    const loading = yield* settle(page, `${origin}/iframe.html?id=${encodeURIComponent(story.id)}&viewMode=story&globals=theme:${theme}`);
+    const failure = isErrorScreenFailure && (yield* browserCall(() => page.evaluate(storyFailure)));
+    if (failure) return yield* new Failure({ message: failure });
+
+    const outside = yield* browserCall(() => page.evaluate(storyArea));
+    const file = `${safeId(story.id)}__${theme}.png`;
+    yield* fs.writeFile(path.join(outDir, file), yield* browserCall(() => screenshot(page, outside)));
+    const entry: ManifestEntry = { id: story.id, title: story.title, name: story.name, theme, file, storyFile: files.get(story.id) };
+    if (loading) {
+      entry.unsettled = `captured while it was still loading, after ${NETWORK_TIMEOUT / 1000} seconds: ${loading.replace(origin, '')}`;
+      say('!', task, entry.unsettled);
+    }
+    // The screenshot is what is checked; a snapshot or an accessibility check that fails is only a missing extra.
+    const saveSnapshot = Effect.gen(function* () {
+      const { snapshot, late } = yield* browserCall(() => page.evaluate(snapshotStory, { ...outside, timeout: LATE_TIMEOUT }));
+      if (late.length) say('!', task, `snapshot without what did not load in ${LATE_TIMEOUT / 1000} seconds: ${late.join(', ')}`);
+      const json = JSON.stringify(snapshot);
+      const size = Buffer.byteLength(json);
+      if (size > MAX_SNAPSHOT_BYTES) return say('!', task, `snapshot is ${(size / 1024 / 1024).toFixed(1)} MB (over 3 MB), skipped`);
+      const snapshotFile = file.replace(/\.png$/, '.snapshot.json');
+      yield* fs.writeFileString(path.join(outDir, snapshotFile), json);
+      entry.snapshot = snapshotFile;
+    }).pipe(within(EXTRA_TIMEOUT, 'it'));
+    yield* Effect.catch(saveSnapshot, (e) => Effect.sync(() => say('!', task, `no snapshot: ${wordsOf(e)}`)));
+    if (isA11yOn) {
+      const results = yield* Effect.result(browserCall(() => checkA11y(page)).pipe(within(EXTRA_TIMEOUT, 'it')));
+      if (Result.isSuccess(results)) entry.a11y = results.success;
+      else say('!', task, `accessibility not checked: ${results.failure.message}`);
+    }
+    return entry;
+  }, Effect.scoped);
+
+  const manifest = yield* Effect.forEach(
+    tasks,
+    (task) =>
+      captureStory(task).pipe(
+        Effect.raceFirst(Deferred.await(gone)),
+        within(STORY_TIMEOUT, 'the story'),
+        Effect.catch((e) => {
+          const { id, title, name } = task.story;
+          const error = wordsOf(e);
+          say('✗', task, error);
+          return Effect.succeed<ManifestEntry>({ id, title, name, theme: task.theme, file: null, storyFile: files.get(id), error });
+        }),
+        Effect.tap(() => Effect.sync(progress.step)),
+      ),
+    { concurrency: parseInt(args.concurrency, 10) || 1 },
+  );
+  progress.clear();
+  yield* fs.writeFileString(path.join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
+
+  const ok = manifest.filter((m) => m.file).length;
+  console.log(`captured ${ok}/${tasks.length} screenshots (themes: ${themes.join(', ')})`);
+  if (ok < tasks.length) process.exitCode = 1;
+});
+
+runMain(captureStories);

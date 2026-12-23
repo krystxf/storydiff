@@ -8,14 +8,18 @@
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { before, describe, it } from 'node:test';
+import { before, describe, it, type TestContext } from 'node:test';
 
+import * as Effect from 'effect/Effect';
+import * as FetchHttpClient from 'effect/http/FetchHttpClient';
 import { PNG } from 'pngjs';
 import sharp from 'sharp';
 
+import { fakeCommands, type Answer } from '../../native-core/__tests__/fake-commands.ts';
 import type { Report } from '../src/lib.ts';
-import { cachedExpoGo, expoSdk } from '../src/native/expo-go.ts';
+import { cachedExpoGo, ensureExpoGo, expoSdk } from '../src/native/expo-go.ts';
 import { choosePlatform, detectPlatform } from '../src/native/platform.ts';
 import { completeCapture, DEFAULT_START_COMMAND, nativeCaptureFailure, nativeOptions } from '../src/native/run.ts';
 import { loadSimulators, sharedFile, type SimulatorsModule } from '../src/native/shared.ts';
@@ -27,7 +31,7 @@ import {
   type CaptureSettings,
   type SimctlDevices,
 } from '../src/native/simulator.ts';
-import { PR_ENV, fixtureRepo, ok, script, tempDir } from './helpers.ts';
+import { PR_ENV, fixtureRepo, ok, runEffect, script, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-native-');
 const recorded = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'fixture', 'simctl-devices.json'), 'utf8')) as SimctlDevices;
@@ -65,52 +69,59 @@ const project = (name: string, files: Record<string, string>): string => {
 const pkg = (deps: Record<string, string>): string => JSON.stringify({ dependencies: deps });
 
 describe('the platform of a project', () => {
-  it('is React Native with a .rnstorybook folder or the @storybook/react-native package', () => {
+  it('is React Native with a .rnstorybook folder or the @storybook/react-native package', async () => {
     assert.equal(
-      detectPlatform(project('rn-folder', { '.rnstorybook/main.ts': '', 'package.json': pkg({ expo: '58' }) })).platform,
+      (await runEffect(detectPlatform(project('rn-folder', { '.rnstorybook/main.ts': '', 'package.json': pkg({ expo: '58' }) })))).platform,
       'react-native',
     );
-    const byPackage = detectPlatform(project('rn-package', { 'package.json': pkg({ '@storybook/react-native': '11', storybook: '11' }) }));
+    const byPackage = await runEffect(
+      detectPlatform(project('rn-package', { 'package.json': pkg({ '@storybook/react-native': '11', storybook: '11' }) })),
+    );
     assert.deepEqual([byPackage.platform, byPackage.note], ['react-native', undefined]);
-    assert.equal(detectPlatform(project('rn-config', { 'sb/main.ts': '', 'package.json': pkg({}) }), 'sb').platform, 'react-native');
+    assert.equal(
+      (await runEffect(detectPlatform(project('rn-config', { 'sb/main.ts': '', 'package.json': pkg({}) }), 'sb'))).platform,
+      'react-native',
+    );
   });
 
-  it('is web otherwise, also when nothing says so', () => {
+  it('is web otherwise, also when nothing says so', async () => {
     assert.equal(
-      detectPlatform(project('web', { '.storybook/main.ts': '', 'package.json': pkg({ '@storybook/react-vite': '10' }) })).platform,
+      (
+        await runEffect(
+          detectPlatform(project('web', { '.storybook/main.ts': '', 'package.json': pkg({ '@storybook/react-vite': '10' }) })),
+        )
+      ).platform,
       'web',
     );
-    assert.equal(detectPlatform(project('none', { 'README.md': '' })).platform, 'web');
+    assert.equal((await runEffect(detectPlatform(project('none', { 'README.md': '' })))).platform, 'web');
   });
 
-  it('is web in a project with both, and says how to get the other', () => {
+  it('is web in a project with both, and says how to get the other', async () => {
     const both = project('both', {
       '.storybook/main.ts': '',
       '.rnstorybook/main.ts': '',
       'package.json': pkg({ '@storybook/react-native': '11' }),
     });
-    const d = detectPlatform(both);
+    const d = await runEffect(detectPlatform(both));
     assert.equal(d.platform, 'web');
     assert.match(d.note!, /comparing the web one\. Pass --platform react-native/);
-    assert.deepEqual(
-      [choosePlatform('react-native', both).platform, choosePlatform('react-native', both).note],
-      ['react-native', undefined],
-    );
-    assert.equal(choosePlatform('web', both).note, undefined);
+    const native = await runEffect(choosePlatform('react-native', both));
+    assert.deepEqual([native.platform, native.note], ['react-native', undefined]);
+    assert.equal((await runEffect(choosePlatform('web', both))).note, undefined);
   });
 
-  it('takes --platform over what it finds and refuses an unknown one', () => {
+  it('takes --platform over what it finds and refuses an unknown one', async () => {
     const web = project('web-forced', { '.storybook/main.ts': '' });
-    assert.equal(choosePlatform('react-native', web).platform, 'react-native');
-    assert.equal(choosePlatform('rn', web).platform, 'react-native');
-    assert.throws(() => choosePlatform('android', web), /--platform must be web or react-native, not "android"/);
+    assert.equal((await runEffect(choosePlatform('react-native', web))).platform, 'react-native');
+    assert.equal((await runEffect(choosePlatform('rn', web))).platform, 'react-native');
+    await assert.rejects(runEffect(choosePlatform('android', web)), /--platform must be web or react-native, not "android"/);
   });
 });
 
 describe('the simulator', () => {
   let sims: SimulatorsModule;
   before(async () => {
-    sims = await loadSimulators();
+    sims = await runEffect(loadSimulators);
   });
   const pick = (list: SimctlDevices, wanted?: string, os?: string) => resolveDevice(list, sims, wanted, os);
 
@@ -221,9 +232,9 @@ describe('the simulator', () => {
     assert.throws(() => pick({ devices: {} }, 'iPhone 17'), /No iPhone simulator is installed/);
   });
 
-  it('cannot be used off macOS, and says what to use', () => {
-    assert.equal(simulatorProblem('linux'), 'An iPhone simulator needs macOS with Xcode.');
-    assert.equal(simulatorProblem('win32'), simulatorProblem('linux'));
+  it('cannot be used off macOS, and says what to use', async () => {
+    for (const platform of ['linux', 'win32'] as const)
+      assert.equal(await runEffect(simulatorProblem(platform)), 'An iPhone simulator needs macOS with Xcode.');
   });
 
   it('keys the cached base screenshots by commit, themes, device, OS, settings and version', () => {
@@ -319,18 +330,18 @@ describe('the React Native options', () => {
 });
 
 describe('a React Native capture that failed', () => {
-  it("points at Metro's output", () => {
+  it("points at Metro's output", async () => {
     const out = project('capture-failed', { 'metro.log': '' });
     assert.equal(
-      nativeCaptureFailure(out, 'your working tree'),
+      await runEffect(nativeCaptureFailure(out, 'your working tree')),
       `Capturing your working tree on the device failed (see above). Metro's output is in ${path.join(out, 'metro.log')}`,
     );
   });
 
-  it('says when the app did not render the stories, and that this is no visual change', () => {
+  it('says when the app did not render the stories, and that this is no visual change', async () => {
     const out = project('capture-stuck', { 'metro.log': '', 'stuck-screen.png': '' });
     assert.equal(
-      nativeCaptureFailure(out, '001d632'),
+      await runEffect(nativeCaptureFailure(out, '001d632')),
       'The app did not render the stories of 001d632: the device showed the same screen from story to story (see above; ' +
         `the screen is saved as ${path.join(out, 'stuck-screen.png')}). This is not a visual change, so there is no report. ` +
         `Run storydiff again; if it happens again, look for the app's error in ${path.join(out, 'metro.log')}`,
@@ -353,26 +364,78 @@ describe('the cached base screenshots', () => {
 });
 
 describe('Expo Go', () => {
-  it('is looked for in the download caches, newest of the SDK first', () => {
-    const cache = path.join(tmp, 'expo-cache');
+  it('is looked for in the download caches, newest of the SDK first', async (t) => {
+    t.mock.method(os, 'homedir', () => path.join(tmp, 'home')); // without the cache of Expo CLI
+    const cache = path.join(tmp, 'home/Library/Caches/storydiff/expo-go');
     for (const name of ['Expo-Go-58.0.9.tar.app', 'Expo-Go-58.0.10.tar.app', 'Expo-Go-57.0.4.tar.app', 'Expo-Go-59.0.0.tar.app']) {
       fs.mkdirSync(path.join(cache, name), { recursive: true });
       if (!name.includes('59')) fs.writeFileSync(path.join(cache, name, 'Info.plist'), ''); // 59: a download that was cut short
     }
-    assert.equal(cachedExpoGo(58, [path.join(tmp, 'missing'), cache]), path.join(cache, 'Expo-Go-58.0.10.tar.app'));
-    assert.equal(cachedExpoGo(59, [cache]), null);
-    assert.equal(cachedExpoGo(56, [cache]), null);
+    assert.equal(await runEffect(cachedExpoGo(58)), path.join(cache, 'Expo-Go-58.0.10.tar.app'));
+    assert.equal(await runEffect(cachedExpoGo(59)), null);
+    assert.equal(await runEffect(cachedExpoGo(56)), null);
   });
 
-  it('is the one for the Expo SDK of the app', () => {
+  it('is the one for the Expo SDK of the app', async () => {
     const app = project('expo-app', {
       'package.json': pkg({ expo: '~58.1.3' }),
       'node_modules/expo/package.json': JSON.stringify({ name: 'expo', version: '58.1.3' }),
     });
-    assert.equal(expoSdk(app), 58);
-    assert.throws(
-      () => expoSdk(project('no-expo', { 'package.json': pkg({}) })),
+    assert.equal(await runEffect(expoSdk(app)), 58);
+    await assert.rejects(
+      runEffect(expoSdk(project('no-expo', { 'package.json': pkg({}) }))),
       /The expo package is not installed in .*no-expo\. Install the project's dependencies first/,
+    );
+  });
+});
+
+describe('Expo Go on a simulator that has none', () => {
+  const app = project('expo-app-58', {
+    'package.json': pkg({ expo: '~58.1.3' }),
+    'node_modules/expo/package.json': JSON.stringify({ name: 'expo', version: '58.1.3' }),
+  });
+  const url = 'https://example.com/Expo-Go-58.0.9.tar.gz';
+  const versions = () => Response.json({ data: { sdkVersions: { '58.0.0': { iosClientUrl: url } } } });
+
+  /** Install it, with `tar` and `answer` in place of the real unpacking and download: the folder that was installed. */
+  function install(t: TestContext, tar: (into: string) => Answer, answer: () => Response): Promise<string> {
+    const home = tempDir('storydiff-expo-home-');
+    t.mock.method(os, 'homedir', () => home);
+    let installed = '';
+    const commands = fakeCommands((command, ...args) => {
+      if (command === 'tar') return tar(args.at(-1)!);
+      if (args[1] === 'install') installed = args[3] ?? '';
+      return { code: args[1] === 'install' ? 0 : 1 };
+    });
+    const fetch = (from: unknown) => Promise.resolve(from instanceof URL && from.href === url ? answer() : versions());
+    return ensureExpoGo('UDID', app, () => {}).pipe(
+      Effect.provide(commands),
+      Effect.provideService(FetchHttpClient.Fetch, fetch),
+      Effect.andThen(Effect.sync(() => path.relative(home, installed))),
+      runEffect,
+    );
+  }
+
+  it('is downloaded and kept for the next one', async (t) => {
+    const unpack = (into: string): Answer => {
+      assert.equal(fs.readFileSync(path.join(into, '../expo-go.tar.gz'), 'utf8'), 'archive');
+      fs.writeFileSync(path.join(into, 'Info.plist'), '');
+      return {};
+    };
+    const installed = await install(t, unpack, () => new Response('archive'));
+    assert.equal(installed, 'Library/Caches/storydiff/expo-go/Expo-Go-58.0.9.tar.app');
+    assert.ok(fs.existsSync(path.join(os.homedir(), installed, 'Info.plist')));
+  });
+
+  it('blames the connection only for what the connection did', async (t) => {
+    const broken = (): Answer => ({ code: 1, stderr: 'tar: Truncated input file' });
+    await assert.rejects(
+      install(t, broken, () => new Response('archive')),
+      (e: Error) => e.message.includes('tar: Truncated input file') && !e.message.includes('Connect to the internet'),
+    );
+    await assert.rejects(
+      install(t, broken, () => new Response('', { status: 503 })),
+      /Expo Go for SDK 58 is not on this device and could not be downloaded \(the download answered 503\)\. Connect to the internet/,
     );
   });
 });

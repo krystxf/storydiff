@@ -6,11 +6,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 
+import * as Effect from 'effect/Effect';
+
 import { startStatic } from '../src/review/static.ts';
 import { copyFolder } from '../src/work-folder.ts';
-import { tempDir } from './helpers.ts';
+import { tempDir, untilDone } from './helpers.ts';
 
 const tmp = tempDir('storydiff-copy-folder-');
+const start = untilDone();
 
 describe('the copy of a build', () => {
   it('is of its own when the static folder and files in it are links', async () => {
@@ -28,21 +31,17 @@ describe('the copy of a build', () => {
     fs.symlinkSync(path.join(from, 'assets', 'app.js'), path.join(real, 'through-the-link.js'));
 
     const to = path.join(tmp, 'review', 'storybook');
-    copyFolder(from, to);
+    Effect.runSync(copyFolder(from, to));
     fs.writeFileSync(path.join(real, 'assets', 'app.js'), 'second'); // built again
 
-    const server = await startStatic(to);
+    const port = await start(startStatic(to));
     const get = async (route: string): Promise<[number, string]> => {
-      const response = await fetch(`http://127.0.0.1:${server.port}/${route}`);
+      const response = await fetch(`http://127.0.0.1:${port}/${route}`);
       return [response.status, await response.text()];
     };
-    try {
-      for (const route of ['assets/app.js', 'absolute.js', 'assets/deep/relative.js', 'folder/app.js', 'through-the-link.js'])
-        assert.deepEqual(await get(route), [200, 'first'], route);
-      assert.deepEqual(await get('outside.txt'), [403, 'Forbidden']);
-      assert.deepEqual(await get('dangling.txt'), [404, 'Not found']);
-    } finally {
-      server.close();
-    }
+    for (const route of ['assets/app.js', 'absolute.js', 'assets/deep/relative.js', 'folder/app.js', 'through-the-link.js'])
+      assert.deepEqual(await get(route), [200, 'first'], route);
+    assert.deepEqual(await get('outside.txt'), [403, 'Forbidden']);
+    assert.deepEqual(await get('dangling.txt'), [404, 'Not found']);
   });
 });

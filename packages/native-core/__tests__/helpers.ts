@@ -6,15 +6,20 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import * as Effect from 'effect/Effect';
 import { PNG } from 'pngjs';
 
 import type { ManifestEntry, Platform } from '../scripts/lib.ts';
+import { nodeServices, type NodeServices } from '../scripts/runtime.ts';
 
 export const SCRIPTS = fileURLToPath(new URL('../scripts/', import.meta.url));
 
 export function tempDir(prefix = 'native-core-'): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 }
+
+/** Run an effect on the real disk, with real commands. */
+export const run = <A, E>(effect: Effect.Effect<A, E, NodeServices>): Promise<A> => Effect.runPromise(Effect.provide(effect, nodeServices));
 
 export type Rgba = [number, number, number, number];
 

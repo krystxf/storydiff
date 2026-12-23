@@ -17,13 +17,17 @@
     "prepare": "[ -e .git ] && git config core.hooksPath .husky || true",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "lint": "oxlint --format default && eslint --max-warnings 0",
-    "lint:fix": "oxlint --format default --fix && eslint --max-warnings 0 --fix",
+    "lint": "effect-tsgo oxlint --format default && eslint --max-warnings 0",
+    "lint:fix": "effect-tsgo oxlint --format default --fix && eslint --max-warnings 0 --fix",
     "knip": "knip && knip --production --strict --include unlisted --workspace packages/cli"
+  },
+  "dependencies": {
+    "effect": "4.2.1"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
+    "@effect/tsgo": "0.79.0",
     "eslint": "^10.17.0",
     "eslint-plugin-check-file": "^3.3.2",
     "knip": "^6.57.0",

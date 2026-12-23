@@ -23,6 +23,7 @@
 // Like React Native Storybook's channel server, this one answers every selected story with "ok"
 // once the app is open, whatever the screen shows.
 
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
@@ -38,8 +39,12 @@ export type FakeScenario = {
   crashAt?: string;
   /** Once this story was selected, the channel server never again answers for any story but the first. */
   goneAt?: string;
+  /** The story index is one of Storybook 6, which has no entries. */
+  hasOldIndex?: boolean;
   /** What starting an Android emulator comes to: it boots (the default), it never gets there, or it stops with an error. */
   boot?: 'ok' | 'never' | 'fails';
+  /** The emulator starts a process that other emulators share, which goes on after it: its id is in the file helper-pid. */
+  hasSharedHelper?: boolean;
   /** The emulator's status bar never starts: what waits for it writes its process id to the file pinning-pid. */
   hasNoStatusBar?: boolean;
   /** Android restarts the emulator's status bar when the app opens. */
@@ -152,6 +157,7 @@ function emulator(args: string[]): void {
   }
   fs.writeFileSync(file('emulator-pid'), String(process.pid));
   fs.writeFileSync(file('emulator-args'), args.join(' '));
+  if (scenario.hasSharedHelper) fs.writeFileSync(file('helper-pid'), String(spawn('sleep', ['600'], { stdio: 'inherit' }).pid));
   fs.mkdirSync(file('running'), { recursive: true });
   const valueOf = (option: string): string => args[args.indexOf(option) + 1] ?? '';
   fs.writeFileSync(file('running/emulator-5558'), valueOf('-avd'));
@@ -185,6 +191,7 @@ function app(): void {
         res.end(JSON.stringify(body));
       };
       if (req.method === 'GET' && req.url === '/index.json') {
+        if (scenario.hasOldIndex) return reply(200, { v: 3, stories: {} });
         return reply(200, { entries: Object.fromEntries(scenario.stories.map((s) => [s.id, { ...s, type: 'story' }])) });
       }
       const id = req.url?.match(/^\/select-story-sync\/([^/]+)$/)?.[1];

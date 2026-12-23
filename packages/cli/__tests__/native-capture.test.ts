@@ -21,7 +21,7 @@ import { chooseDevice } from '../src/native/device.ts';
 import { ensureExpoGoOnAndroid } from '../src/native/expo-go.ts';
 import { captureNative, nativeCaptureFailure } from '../src/native/run.ts';
 import type { FakeScenario } from './fixture/fake-expo.ts';
-import { gitIn, isRunning, root, tempDir, type Result } from './helpers.ts';
+import { gitIn, isRunning, root, runEffect, tempDir, type Result } from './helpers.ts';
 
 const tmp = tempDir('storydiff-native-capture-');
 const capture = path.resolve(import.meta.dirname, '../../../actions/react-native/scripts/capture.ts');
@@ -67,11 +67,19 @@ async function freePort(): Promise<number> {
 }
 
 /** Run a script with Node without blocking, so that the passes below run side by side. */
-function runNode(r: { args: string[]; cwd: string; env: NodeJS.ProcessEnv; onSpawn?(child: ChildProcess): void }): Promise<Result> {
+function runNode(r: {
+  args: string[];
+  cwd: string;
+  env: NodeJS.ProcessEnv;
+  /** Give the script a process group of its own, as a terminal does. */
+  detached?: boolean;
+  onSpawn?(child: ChildProcess): void;
+}): Promise<Result> {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, r.args, {
       cwd: r.cwd,
       env: { ...process.env, NODE_OPTIONS: '--disable-warning=ExperimentalWarning', ...r.env },
+      detached: r.detached,
     });
     r.onSpawn?.(child);
     let stdout = '';
@@ -211,6 +219,14 @@ async function capturePass(scenario: Scenario, themes = 'light', env: NodeJS.Pro
     shot: (file) => fs.readFileSync(path.join(out, file)),
   };
 }
+
+/** Whether nothing listens on the channel server's port any more. */
+const isMetroGone = (dev: FakeDevice): Promise<boolean> =>
+  new Promise((resolve) => {
+    const socket = net.connect(Number(dev.env.STORYDIFF_WS_PORT), '127.0.0.1');
+    socket.once('connect', () => (socket.destroy(), resolve(false)));
+    socket.once('error', () => resolve(true));
+  });
 
 const log = (r: Result): string => `${r.stdout}\n${r.stderr}`;
 /** Every story captured once per theme, each showing its own screen. */
@@ -360,7 +376,10 @@ describe('capturing React Native stories', { concurrency: true }, () => {
     assert.ok(r.stderr.includes(`look for the app's error in ${path.join(r.out, 'metro.log')}`));
     assert.doesNotMatch(r.stdout, /captured \d+\/\d+/);
     // What the CLI then says, instead of comparing.
-    assert.match(nativeCaptureFailure(r.out, 'your working tree'), /^The app did not render the stories of your working tree/);
+    assert.match(
+      await runEffect(nativeCaptureFailure(r.out, 'your working tree')),
+      /^The app did not render the stories of your working tree/,
+    );
   });
 
   it('stops once stories keep not rendering and the app cannot be reopened any more', async () => {
@@ -385,48 +404,96 @@ describe('capturing React Native stories', { concurrency: true }, () => {
       args: captureArgs(dev, 'light'),
       cwd: dev.dir,
       env: dev.env,
-      onSpawn(child) {
+      detached: true,
+      onSpawn({ pid = 0 }) {
+        // A terminal sends Ctrl+C to the commands that the script runs too, also to those that clean up.
+        const ctrlC = (): void => {
+          if (isRunning(pid)) process.kill(-pid, 'SIGINT');
+        };
         const poll = setInterval(() => {
           if (!fs.existsSync(path.join(dev.state, 'selections'))) return; // not capturing yet
           clearInterval(poll);
-          child.kill('SIGINT');
-          setTimeout(() => child.kill('SIGINT'), 50);
+          ctrlC();
+          setTimeout(ctrlC, 100);
         }, 50);
       },
     });
     assert.equal(r.status, 130, log(r));
     assert.equal(fs.readFileSync(path.join(dev.state, 'appearance'), 'utf8'), 'dark', 'the appearance is put back');
-    const metroGone = await new Promise((resolve) => {
-      const socket = net.connect(Number(dev.env.STORYDIFF_WS_PORT), '127.0.0.1');
-      socket.once('connect', () => (socket.destroy(), resolve(false)));
-      socket.once('error', () => resolve(true));
+    assert.ok(await isMetroGone(dev), 'Metro and its channel server are stopped');
+  });
+
+  it('cleans up after a capture that failed, and saves what helps to find out why', async () => {
+    const dev = await fakeDevice({ crash: 'always' });
+    fs.writeFileSync(path.join(dev.state, 'appearance'), 'dark');
+    // A bundler that a polite signal does not stop, next to the app.
+    const pidFile = path.join(dev.dir, 'bundler.pid');
+    const bundler = `sh -c 'trap "" TERM; echo $$ > "${pidFile}"; echo bundling; while :; do sleep 1; done' &`;
+    const r = await runNode({
+      args: captureArgs(dev, 'light'),
+      cwd: dev.dir,
+      env: { ...dev.env, STORYDIFF_START_COMMAND: `${bundler} ${dev.env.STORYDIFF_START_COMMAND}` },
     });
-    assert.ok(metroGone, 'Metro and its channel server are stopped');
+    assert.equal(r.status, 1, log(r));
+    assert.equal(fs.readFileSync(path.join(dev.state, 'appearance'), 'utf8'), 'dark', 'the appearance is put back');
+    assert.ok(await isMetroGone(dev));
+    assert.equal(isRunning(Number(fs.readFileSync(pidFile, 'utf8'))), false, 'the bundler is still running');
+    assert.ok(fs.readFileSync(path.join(dev.out, 'failure.png')).equals(fs.readFileSync(path.join(dev.frames, 'crash.png'))));
+    const logFile = path.join(dev.out, 'metro.log');
+    assert.ok(r.stderr.endsWith(`No Expo Go crash logs.\n--- last lines of ${logFile} ---\nbundling\n\n`), r.stderr);
+  });
+
+  it('saves what helps to find out why, also when the story index is not one it knows', async () => {
+    const dev = await fakeDevice({ crash: 'never', hasOldIndex: true });
+    const r = await runNode({ args: captureArgs(dev, 'light'), cwd: dev.dir, env: dev.env });
+    assert.equal(r.status, 1, log(r));
+    assert.ok(fs.existsSync(path.join(dev.out, 'failure.png')), log(r));
+    assert.match(r.stderr, /--- last lines of .*metro\.log ---/);
+  });
+
+  it('says what it waited for when Metro stops, or never gets ready', async () => {
+    for (const [command, reason] of [
+      ['echo no such bundle; exit 3', 'Metro exited (3) while waiting for the Storybook channel server'],
+      ['echo no such bundle; sleep 60', 'Timed out after 2s waiting for the Storybook channel server'],
+    ]) {
+      const r = await capturePass({ crash: 'never' }, 'light', { STORYDIFF_START_COMMAND: command, STORYDIFF_READY_TIMEOUT: '2' });
+      assert.equal(r.status, 1, log(r));
+      assert.ok(r.stderr.startsWith(`${reason}\n`), r.stderr);
+      assert.ok(r.stderr.endsWith('metro.log ---\nno such bundle\n\n'), r.stderr);
+      assert.equal(r.manifest, null);
+    }
   });
 
   it('runs in a process group of its own for the CLI, so that a Ctrl+C in the terminal reaches only storydiff', async () => {
     const dev = await fakeDevice({ crash: 'never', stories: STORIES.slice(0, 2) });
-    let group = 0;
-    let pid = 0;
     const logFile = path.join(dev.dir, 'capture.log');
     const output = fs.openSync(logFile, 'w');
-    const hasCaptured = await captureNative({
-      appDir: dev.app,
-      out: dev.out,
-      device: { platform: 'ios', udid: 'FAKE-UDID', scale: 3 },
-      themes: 'light',
-      options: { configPath: '.rnstorybook', startCommand: dev.env.STORYDIFF_START_COMMAND, wsPort: Number(dev.env.STORYDIFF_WS_PORT) },
-      env: { ...process.env, ...dev.env },
-      stdio: ['ignore', output, output],
-      a11y: false,
-      onChild(child) {
-        if (!child) return;
-        pid = child.pid!;
-        group = Number(execFileSync('ps', ['-o', 'pgid=', '-p', String(pid)], { encoding: 'utf8' }));
-      },
-    });
+    const capturing = runEffect(
+      captureNative({
+        appDir: dev.app,
+        out: dev.out,
+        device: { platform: 'ios', udid: 'FAKE-UDID', scale: 3 },
+        themes: 'light',
+        options: { configPath: '.rnstorybook', startCommand: dev.env.STORYDIFF_START_COMMAND, wsPort: Number(dev.env.STORYDIFF_WS_PORT) },
+        env: { ...process.env, ...dev.env },
+        stdout: output,
+        a11y: false,
+      }),
+    );
+    let hasEnded = false;
+    const end = (): void => void (hasEnded = true);
+    void capturing.then(end, end);
+    while (!hasEnded && !fs.existsSync(path.join(dev.state, 'selections'))) await sleep(20);
+    const processes = execFileSync('ps', ['-axo', 'pid=,pgid=,command='], { encoding: 'utf8' }).split('\n');
+    const [pid, group] =
+      processes
+        .find((line) => line.includes(`--out ${dev.out}`))
+        ?.trim()
+        .split(/ +/) ?? [];
+    const hasCaptured = await capturing;
     fs.closeSync(output);
     assert.equal(hasCaptured, true, fs.readFileSync(logFile, 'utf8'));
+    assert.ok(pid);
     assert.equal(group, pid, 'the leader of a group of its own');
   });
 
@@ -498,6 +565,7 @@ function storydiff(dev: FakeDevice, args: string[], env: NodeJS.ProcessEnv = {},
     args: [cli, 'HEAD', '--no-open', '--themes', 'light', '--start-command', dev.env.STORYDIFF_START_COMMAND, ...args],
     cwd: dev.app,
     env: { ...dev.env, STORYDIFF_A11Y: undefined, TMPDIR: temp, ...env },
+    detached: true, // in a terminal it has a process group of its own too
     onSpawn,
   });
 }
@@ -718,14 +786,16 @@ function assertPutBack(dev: AndroidProject, serials: string[]): void {
 }
 
 /** Send `signal` to the CLI once `isTime`; when it never is, the run ends and the test says so. */
-const signalWhen = (isTime: () => boolean, signal: NodeJS.Signals) => (child: ChildProcess) => {
-  const poll = setInterval(() => {
-    if (!isTime()) return;
-    clearInterval(poll);
-    child.kill(signal);
-  }, 50);
-  child.once('exit', () => clearInterval(poll));
-};
+const signalWhen =
+  (isTime: () => boolean, signal: NodeJS.Signals) =>
+  (child: ChildProcess, to: { kill(signal: NodeJS.Signals): void } = child) => {
+    const poll = setInterval(() => {
+      if (!isTime()) return;
+      clearInterval(poll);
+      to.kill(signal);
+    }, 10);
+    child.once('exit', () => clearInterval(poll));
+  };
 
 /** Whether a process ends: one that was stopped is still there for a moment, until the system has collected it. */
 async function ends(pid: number): Promise<boolean> {
@@ -735,8 +805,8 @@ async function ends(pid: number): Promise<boolean> {
 }
 
 describe('storydiff on a fake Android emulator', { concurrency: true, skip: process.platform === 'win32' }, () => {
-  it('boots the virtual device without a window, captures both sides, and stops it', async () => {
-    const dev = await androidProject();
+  it('boots the virtual device without a window, captures both sides, and stops it', async (t) => {
+    const dev = await androidProject({ hasSharedHelper: true });
     fs.writeFileSync(path.join(dev.state, 'appearance'), 'dark');
     const r = await storydiff(dev, ['--device', AVD, '--json', '--themes', 'light,dark']);
     assert.equal(r.status, 0, log(r));
@@ -753,6 +823,10 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
     assert.equal(dev.read('appearance'), 'dark');
     assert.match(dev.read('adb'), /shell cmd uimode night yes\n.* shell sleep 2\n.* emu kill\n/, 'Android has saved its settings by then');
     assertPutBack(dev, []);
+    assert.ok(await ends(Number(dev.read('emulator-pid'))));
+    const helper = Number(dev.read('helper-pid'));
+    t.after(() => isRunning(helper) && process.kill(helper));
+    assert.ok(isRunning(helper), 'other emulators can be using it');
   });
 
   it('uses an emulator that runs, by name or serial, and leaves it running', async () => {
@@ -783,6 +857,19 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
     const s = await storydiff(capturing, ['--device', AVD], {}, signalWhen(isCapturing, 'SIGTERM'));
     assert.equal(s.status, 143, log(s));
     assertPutBack(capturing, []);
+  });
+
+  it('puts everything back when a second Ctrl+C reaches the commands that do it', async () => {
+    const dev = await androidProject();
+    const isCapturing = (): boolean => dev.read('selections') !== '';
+    const isPuttingBack = (): boolean => dev.read('adb').includes('command exit');
+    const r = await storydiff(dev, ['--device', AVD], {}, (child) => {
+      const group = { kill: (signal: NodeJS.Signals) => process.kill(-child.pid!, signal) };
+      signalWhen(isCapturing, 'SIGINT')(child, group);
+      signalWhen(isPuttingBack, 'SIGINT')(child, group);
+    });
+    assert.equal(r.status, 130, log(r));
+    assertPutBack(dev, []);
   });
 
   it('stops waiting for the status bar of an emulator that goes on running', async () => {
@@ -872,17 +959,17 @@ describe('the Android side of the choice and of Expo Go', { skip: process.platfo
 
   it('takes an Android emulator by default only where there are no iPhones: the one that runs, else the first', async () => {
     const dev = await androidProject();
-    const first = await inside(dev, () => chooseDevice({}, 'linux'));
+    const first = await inside(dev, () => runEffect(chooseDevice({}, 'linux')));
     assert.deepEqual(first.device, { platform: 'android', name: AVD });
     assert.match(first.warning ?? '', /Using the Android emulator Pixel_9_API_36\. Choose one with --device/);
     fs.mkdirSync(path.join(dev.state, 'running'));
     fs.writeFileSync(path.join(dev.state, 'running', SERIAL), 'Tablet');
-    assert.equal((await inside(dev, () => chooseDevice({}, 'win32'))).device.name, 'Tablet');
-    if (process.platform === 'darwin') assert.equal((await inside(dev, () => chooseDevice({}))).device.platform, 'ios');
+    assert.equal((await inside(dev, () => runEffect(chooseDevice({}, 'win32')))).device.name, 'Tablet');
+    if (process.platform === 'darwin') assert.equal((await inside(dev, () => runEffect(chooseDevice({})))).device.platform, 'ios');
     fs.rmSync(path.join(dev.state, 'running'), { recursive: true });
     fs.writeFileSync(path.join(dev.state, 'avds'), '');
     await assert.rejects(
-      inside(dev, () => chooseDevice({}, 'linux')),
+      inside(dev, () => runEffect(chooseDevice({}, 'linux'))),
       /No Android virtual device exists/,
     );
   });
@@ -892,7 +979,7 @@ describe('the Android side of the choice and of Expo Go', { skip: process.platfo
     fs.mkdirSync(path.join(dev.state, 'running'));
     fs.writeFileSync(path.join(dev.state, 'running', 'R58M123'), 'Galaxy');
     await assert.rejects(
-      inside(dev, () => chooseDevice({ device: 'R58M123' }, 'linux')),
+      inside(dev, () => runEffect(chooseDevice({ device: 'R58M123' }, 'linux'))),
       (e: Error) => !e.message.includes('Galaxy'),
     );
   });
@@ -901,15 +988,17 @@ describe('the Android side of the choice and of Expo Go', { skip: process.platfo
     const dev = await androidProject({ running: true });
     const asked: string[] = [];
     const url = 'https://example.com/Expo-Go-59.0.2.apk';
-    t.mock.method(globalThis, 'fetch', (from: string) => {
-      asked.push(from);
+    t.mock.method(globalThis, 'fetch', (from: URL) => {
+      asked.push(from.href);
       return Promise.resolve(
-        from === url ? new Response('59.0.2') : Response.json({ data: { sdkVersions: { '59.0.0': { androidClientUrl: url } } } }),
+        from.href === url ? new Response('59.0.2') : Response.json({ data: { sdkVersions: { '59.0.0': { androidClientUrl: url } } } }),
       );
     });
     const ensure = (): Promise<void> =>
       inside(dev, () =>
-        ensureExpoGoOnAndroid({ adb: path.join(dev.sdk, 'platform-tools', 'adb'), serial: SERIAL, appDir: dev.app, log: () => {} }),
+        runEffect(
+          ensureExpoGoOnAndroid({ adb: path.join(dev.sdk, 'platform-tools', 'adb'), serial: SERIAL, appDir: dev.app, log: () => {} }),
+        ),
       );
     await ensure();
     assert.deepEqual([asked, dev.read('expo-go')], [[], '58.0.7'], 'nothing is downloaded for the same SDK');
@@ -926,14 +1015,16 @@ describe('the Android side of the choice and of Expo Go', { skip: process.platfo
   it('does not use an Expo Go whose developer menu would cover the stories', async (t) => {
     const dev = await androidProject({ running: true });
     const url = 'https://example.com/Expo-Go-58.0.10.apk';
-    t.mock.method(globalThis, 'fetch', (from: string) =>
+    t.mock.method(globalThis, 'fetch', (from: URL) =>
       Promise.resolve(
-        from === url ? new Response('58.0.10') : Response.json({ data: { sdkVersions: { '58.0.0': { androidClientUrl: url } } } }),
+        from.href === url ? new Response('58.0.10') : Response.json({ data: { sdkVersions: { '58.0.0': { androidClientUrl: url } } } }),
       ),
     );
     const ensure = (): Promise<void> =>
       inside(dev, () =>
-        ensureExpoGoOnAndroid({ adb: path.join(dev.sdk, 'platform-tools', 'adb'), serial: SERIAL, appDir: dev.app, log: () => {} }),
+        runEffect(
+          ensureExpoGoOnAndroid({ adb: path.join(dev.sdk, 'platform-tools', 'adb'), serial: SERIAL, appDir: dev.app, log: () => {} }),
+        ),
       );
     fs.writeFileSync(path.join(dev.state, 'expo-go'), '58.0.2');
     await ensure();

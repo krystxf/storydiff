@@ -8,7 +8,7 @@
 //       STATUS_TOKEN, GITHUB_REPOSITORY, HEAD_SHA   (silently skipped when missing)
 //       GITHUB_SERVER_URL, GITHUB_RUN_ID            (link the status to the running job)
 //       GITHUB_API_URL                              (GitHub Enterprise Server; set by Actions)
-// No dependencies, so it can run before the action's npm install.
+// No dependencies, so it can run before the action's npm install, and report that it failed.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,14 +17,31 @@ import { pathToFileURL } from 'node:url';
 import { currentFlavor } from './platforms.ts';
 import { STUCK_SCREEN_FILE } from './same-screen.ts';
 
+/** GitHub Enterprise Server has its own. */
+export const API = process.env.GITHUB_API_URL || 'https://api.github.com';
+
 /**
  * The authorization header. fetch() repeats a header that it refuses in its error, token and all, so
  * a token it would refuse stops here. White space at the end is fine: fetch() leaves it out.
  */
-export function bearer(token: string): string {
+function bearer(token: string): string {
   if (/^[\x21-\x7e]+[\t\n\r ]*$/.test(token)) return `Bearer ${token}`;
   throw new Error('The GitHub token has a line break, a space or another character that no token has. Check the secret it comes from.');
 }
+
+/** Send one request, and give the response whatever its status. */
+export const send = async (token: string, method: string, url: string, body?: unknown): Promise<Response> =>
+  fetch(url, {
+    method,
+    headers: {
+      authorization: bearer(token),
+      accept: 'application/vnd.github+json',
+      'x-github-api-version': '2022-11-28',
+      'content-type': 'application/json',
+      'user-agent': currentFlavor().id,
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
 
 export async function setProgress(state: 'pending' | 'error', description: string): Promise<void> {
   const token = process.env.STATUS_TOKEN;
@@ -33,25 +50,14 @@ export async function setProgress(state: 'pending' | 'error', description: strin
   if (!token || !repo || !sha) return;
   const { id } = currentFlavor();
   const server = process.env.GITHUB_SERVER_URL || 'https://github.com';
-  const api = process.env.GITHUB_API_URL || 'https://api.github.com'; // GitHub Enterprise Server has its own
   const runId = process.env.GITHUB_RUN_ID;
   // Progress is cosmetic: never fail the job because the status could not be set.
   try {
-    const res = await fetch(`${api}/repos/${repo}/statuses/${sha}`, {
-      method: 'POST',
-      headers: {
-        authorization: bearer(token),
-        accept: 'application/vnd.github+json',
-        'x-github-api-version': '2022-11-28',
-        'content-type': 'application/json',
-        'user-agent': id,
-      },
-      body: JSON.stringify({
-        state,
-        context: id,
-        description: description.slice(0, 140),
-        target_url: runId ? `${server}/${repo}/actions/runs/${runId}` : undefined,
-      }),
+    const res = await send(token, 'POST', `${API}/repos/${repo}/statuses/${sha}`, {
+      state,
+      context: id,
+      description: description.slice(0, 140),
+      target_url: runId ? `${server}/${repo}/actions/runs/${runId}` : undefined,
     });
     if (!res.ok) console.warn(`Cannot set progress status: ${res.status} ${await res.text()}`);
     else console.log(`status=${state} · ${description}`);

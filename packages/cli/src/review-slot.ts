@@ -3,10 +3,14 @@
 //
 //   node review-slot.ts --report <file.html> --data <review-data.json>
 //
-// Part of the approval path: nothing from npm.
+// Part of the approval path: from npm only effect.
 
-import fs from 'node:fs';
 import { parseArgs } from 'node:util';
+
+import * as Effect from 'effect/Effect';
+import { FileSystem } from 'effect/FileSystem';
+
+import { attempt, Failure, runMain } from './runtime.ts';
 
 const OPEN = '<script type="application/json" id="review-data">';
 const CLOSE = '</script>';
@@ -64,11 +68,17 @@ function dataFor(data: unknown): string {
   return counting ?? escaped(jsonWith(data, () => false));
 }
 
-const { values } = parseArgs({ options: { report: { type: 'string' }, data: { type: 'string' } } });
-if (!values.report || !values.data) throw new Error('usage: review-slot.ts --report <file.html> --data <review-data.json>');
-const data: unknown = JSON.parse(fs.readFileSync(values.data, 'utf8'));
-const html = fill(fs.readFileSync(values.report), dataFor(data));
-// Renamed into place, so that a full disk or a stopped job never leaves half a report.
-const whole = `${values.report}.tmp`;
-fs.writeFileSync(whole, html);
-fs.renameSync(whole, values.report);
+const main = Effect.gen(function* () {
+  const fs = yield* FileSystem;
+  const { values } = yield* attempt(() => parseArgs({ options: { report: { type: 'string' }, data: { type: 'string' } } }));
+  const { report, data } = values;
+  if (!report || !data) return yield* new Failure({ message: 'usage: review-slot.ts --report <file.html> --data <review-data.json>' });
+  const [html, json] = [yield* fs.readFile(report), yield* fs.readFileString(data)];
+  const filled = yield* attempt(() => fill(Buffer.from(html.buffer, html.byteOffset, html.byteLength), dataFor(JSON.parse(json))));
+  // Renamed into place, so that a full disk or a stopped job never leaves half a report.
+  const whole = `${report}.tmp`;
+  yield* fs.writeFile(whole, filled);
+  yield* fs.rename(whole, report);
+});
+
+runMain(main);
