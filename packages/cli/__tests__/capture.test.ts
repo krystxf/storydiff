@@ -3,7 +3,7 @@
 //   npm test        (needs Chromium: npx playwright install chromium)
 
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -15,7 +15,7 @@ import { PNG } from 'pngjs';
 
 import { safeId as nativeSafeId, storyKey as nativeStoryKey } from '../../native-core/scripts/story-key.ts';
 import { readJson, readPng, safeId, storyKey, type ManifestEntry, type Report } from '../src/lib.ts';
-import { buildStorybook, ok, root, script, tempDir, type FixtureStory } from './helpers.ts';
+import { buildStorybook, descendants, ok, root, script, tempDir, type FixtureStory } from './helpers.ts';
 
 const tmp = tempDir('storydiff-capture-');
 const manifestOf = (dir: string): ManifestEntry[] => readJson<ManifestEntry[]>(path.join(dir, 'manifest.json'));
@@ -249,6 +249,51 @@ describe('a story that takes long to load', () => {
       assert.deepEqual(color(id), RED, id);
       assert.equal(entry(id).unsettled, undefined, id);
     }
+  });
+});
+
+describe('a story that freezes or crashes its page', () => {
+  it('is the only one that is not captured', { timeout: 180_000 }, async () => {
+    const dir = path.join(tmp, 'frozen');
+    // A story that asks for this has its page killed.
+    const server = http.createServer(() => {
+      const commands = descendants(child.pid ?? 0).map((pid) => ({
+        pid,
+        command: execFileSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8' }),
+      }));
+      for (const { pid, command } of commands) if (command.includes('--type=renderer')) process.kill(pid, 'SIGKILL');
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const crash = `http://127.0.0.1:${(server.address() as AddressInfo).port}/crash`;
+    const box = { title: 'Box', width: 100, height: 20, color: '#ff0000' };
+    buildStorybook(dir, [
+      { ...box, id: 'frozen--loading', name: 'Loading', freezes: 0 },
+      { ...box, id: 'fine--one', name: 'One' },
+      { ...box, id: 'crashed--story', name: 'Crashed', loads: [crash] },
+      { ...box, id: 'fine--two', name: 'Two' },
+      // Not shown, so that only the snapshot asks for it: this one is captured, without a snapshot.
+      { ...box, id: 'crashed--snapshot', name: 'Snapshot', child: `display:none;background:url(${crash})` },
+      { ...box, id: 'fine--three', name: 'Three' },
+      { ...box, id: 'frozen--rendered', name: 'Rendered', freezes: 300 },
+      { ...box, id: 'fine--four', name: 'Four' },
+    ]);
+    const shots = path.join(dir, 'shots');
+    const args = ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--no-a11y', '--concurrency', '1'];
+    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(root, 'src', 'capture.ts'), ...args], {
+      timeout: 170_000,
+    });
+    let output = '';
+    for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk: Buffer) => (output += chunk.toString()));
+    const status = await new Promise((resolve) => child.on('close', resolve));
+    server.closeAllConnections();
+    server.close();
+    assert.equal(status, 1, output);
+    const errors = Object.fromEntries(manifestOf(shots).map((m) => [m.id, m.error]));
+    assert.match(errors['frozen--loading'] ?? '', /^Waited 30 seconds for the story's page/);
+    assert.match(errors['crashed--story'] ?? '', /crashed/);
+    assert.match(errors['frozen--rendered'] ?? '', /^Waited \d+ seconds for/);
+    assert.match(output, /! crashed--snapshot \[light\]: no snapshot: .*crashed/);
+    for (const id of ['fine--one', 'fine--two', 'crashed--snapshot', 'fine--three', 'fine--four']) assert.equal(errors[id], undefined, id);
   });
 });
 

@@ -549,6 +549,12 @@ async function settle(page: Page, url: string): Promise<string | null> {
     // Storybook's own signal, where the build has it; a story that never gives it is captured as it is.
     const isRendered = await isInTime(page.waitForFunction(storyRendered, undefined, { timeout: RENDER_TIMEOUT }));
     let loading = await loaded(page, requests);
+    // What comes next has no limit of its own, and a page in an endless loop never answers it.
+    await waitFor(
+      "the story's page to answer",
+      RENDER_TIMEOUT,
+      page.waitForSelector('html', { state: 'attached', timeout: RENDER_TIMEOUT }),
+    );
     // Kill animations/transitions and the blinking caret for stable pixels.
     await page.addStyleTag({
       content:
@@ -666,7 +672,8 @@ async function worker(): Promise<void> {
   });
   let page = await ctx.newPage();
   // Chromium lays text out a little differently in a page that had a screenshot beyond the window: the
-  // story that comes next, which is another one on each run, would differ by a few pixels. It gets a new page.
+  // story that comes next, which is another one on each run, would differ by a few pixels. It gets a new
+  // page, and so does the one after a story, a snapshot or an accessibility check that failed.
   let isPageUsed = false;
   for (;;) {
     const t = tasks[cursor++];
@@ -719,6 +726,7 @@ async function worker(): Promise<void> {
         }
       } catch (e) {
         if (isStopping) return;
+        isPageUsed = true;
         say(`  ! ${story.id} [${theme}]: no snapshot: ${(e as Error).message}`);
       }
       if (isA11yOn) {
@@ -726,12 +734,14 @@ async function worker(): Promise<void> {
           entry.a11y = await checkA11y(page);
         } catch (e) {
           if (isStopping) return;
+          isPageUsed = true;
           say(`  ! ${story.id} [${theme}]: accessibility not checked: ${(e as Error).message}`);
         }
       }
       manifest.push(entry);
     } catch (e) {
       if (isStopping) return;
+      isPageUsed = true; // it can be frozen or crashed
       const error = stripVTControlCharacters((e as Error).message); // Playwright colors its call log
       say(`  ✗ ${story.id} [${theme}]: ${error}`);
       manifest.push({ id: story.id, title: story.title, name: story.name, theme, file: null, error });
