@@ -131,7 +131,7 @@ export function resetFolder(dir: string): void {
 export function replaceFolder(from: string, to: string): void {
   fs.mkdirSync(path.dirname(to), { recursive: true });
   for (let attempt = 1; ; attempt++) {
-    const old = `${from}.old-${attempt}`;
+    const old = `${from}.old-${crypto.randomBytes(4).toString('hex')}`; // nobody's: it is removed below
     try {
       checkFolder(to); // reads it, while another run may be moving it: its own errors have no code
       if (fs.existsSync(to)) fs.renameSync(to, old);

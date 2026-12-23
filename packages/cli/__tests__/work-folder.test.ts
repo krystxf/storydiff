@@ -94,6 +94,14 @@ describe('the folder of one run', () => {
     assert.deepEqual(fs.readdirSync(run).toSorted(), ['.storydiff-folder', 'out']);
   });
 
+  it('leaves a folder of the user beside it alone, whatever its name', () => {
+    const work = path.join(tmp, 'work of a simulator');
+    const mine = folder('work of a simulator/base.old-1', ['photo.jpg']);
+    resetFolder(path.join(work, 'base'));
+    replaceFolder(path.join(work, 'base'), path.join(work, 'run', 'base'));
+    assert.deepEqual(fs.readdirSync(mine), ['photo.jpg']);
+  });
+
   it('takes that place also on another volume', (t) => {
     const volume = path.join(tmp, 'volume');
     const run = makeRunFolder(path.join(tmp, 'near'));
