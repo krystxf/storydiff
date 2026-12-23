@@ -34,17 +34,13 @@ import {
   lastLines,
   parseThemes,
   progress,
-  runLogged,
-  shellQuote as quote,
   stringArg,
 } from '../../../packages/native-core/scripts/capture-common.ts';
 import { messageOf } from '../../../packages/native-core/scripts/errors.ts';
 import { scriptArgs, splitArgs } from '../../../packages/native-core/scripts/lib.ts';
-import { attempt, Failure, output, outputBytes, runMain } from '../../../packages/native-core/scripts/runtime.ts';
+import { attempt, Failure, runMain } from '../../../packages/native-core/scripts/runtime.ts';
 import { buildApks, findApks } from './apks.ts';
-
-/** Where StoryCapture writes, relative to the app's data folder. */
-const DEVICE_DIR = 'files/storydiff';
+import { copyScreenshots, installApks, runTest, testRunner } from './instrument.ts';
 
 const USAGE = 'Usage: capture.ts --out <dir> [--app-dir .] [--module app] [--variant debug] [--test <class>] [--themes light,dark]';
 
@@ -117,13 +113,8 @@ const capture = Effect.gen(function* () {
       message: `No Gradle wrapper (gradlew) in ${appDir} at this commit: set working-directory to the folder that has it.`,
     });
 
-  // ---- Helpers ----
-
   const summary = yield* progress;
-  const { say } = summary;
-
   const adbPath = yield* adbExecutable();
-  const adb = (...a: string[]) => output(adbPath, a, { stderr: 'inherit' });
 
   // ---- Build the app and test APKs ----
 
@@ -135,102 +126,29 @@ const capture = Effect.gen(function* () {
 
   const { apks, appPackage, testPackage } = yield* findApks(appDir, module, variant);
 
-  // ---- Install and run the test ----
+  // ---- Install and run the test, and copy what it wrote ----
 
-  say(`Installing ${apks.map((f) => path.basename(f)).join(' and ')} on ${process.env.ANDROID_SERIAL || 'the device'}…`);
-  for (const pkg of [testPackage, appPackage]) {
-    // A clean slate: no data or files from the other commit's run. Fails when it is not installed.
-    if (pkg) yield* Effect.ignore(adb('uninstall', pkg));
-  }
-  for (const apk of apks) {
-    yield* Effect.mapError(
-      output(adbPath, ['install', '-r', '-t', '-d', apk]),
-      (cause) => new Failure({ message: `adb install ${path.basename(apk)} failed: ${(cause.stderr || cause.message).trim()}`, cause }),
-    );
-  }
-
-  const [, , runner, targetPackage] =
-    (yield* adb('shell', 'pm', 'list', 'instrumentation'))
-      .split('\n')
-      .map((l) => l.trim().match(/^instrumentation:([^/\s]+)\/(\S+) \(target=([^)]+)\)$/))
-      .find((m) => m?.[1] === testPackage) ?? [];
-  if (!runner || !targetPackage)
-    return yield* new Failure({
-      message: `${testPackage} has no instrumentation after installing it. Set testInstrumentationRunner in the module's defaultConfig.`,
-    });
-
-  const instrumentArgs = [
-    'am',
-    'instrument',
-    '-w',
-    ...(test ? ['-e', 'class', test] : []),
-    '-e',
-    'storydiffThemes',
-    themes.join(','),
-    '-e',
-    'storydiffIgnoreStoryNames',
-    ignoreStoryNames,
-    `${testPackage}/${runner}`,
-  ];
-  // adb shell joins its arguments and the device's shell splits them again: quote each one.
-  const deviceCommand = instrumentArgs.map((a) => `'${a.replaceAll("'", `'\\''`)}'`).join(' ');
-  yield* Effect.ignore(adb('logcat', '-c')); // some devices don't allow clearing the log
-  say(`Running: adb shell ${instrumentArgs.map(quote).join(' ')}`);
-  say(`  full output: ${instrumentLog}`);
-  let isInstrumentOk = false;
-  let isInFailure = false;
-  const onTestLine = (line: string): void => {
-    if (/^OK \(\d+ tests?\)/.test(line)) {
-      isInstrumentOk = true;
-      return say(line);
-    }
-    if (/^(FAILURES!!!|Tests run: |INSTRUMENTATION_(RESULT|FAILED|ABORTED)|Process crashed)/.test(line)) return say(line);
-    if (/^\d+\) /.test(line) || line.startsWith('Error in ')) {
-      isInFailure = true;
-      return say(line);
-    }
-    if (isInFailure) {
-      if (/^\s+at /.test(line) || !line) return;
-      if (/^\S.*(Error|Exception)|^ {2}\S/.test(line)) return say(`  ${line}`);
-      isInFailure = false;
-    }
-    if (line.startsWith('Storydiff: ')) say(line);
-  };
-  const instrumentCode = yield* runLogged(
+  yield* installApks(adbPath, apks, [testPackage, appPackage], summary.say);
+  const { runner, targetPackage } = yield* testRunner(adbPath, testPackage);
+  const { exitCode, isOk } = yield* runTest({
     adbPath,
-    ['shell', deviceCommand],
-    { cwd: appDir },
-    { logFile: instrumentLog, summary, onLine: onTestLine, what: () => 'running the test' },
-  );
-  // The device's log is a nice-to-have.
-  yield* Effect.ignore(
-    Effect.flatMap(outputBytes(adbPath, ['logcat', '-d'], { stderr: 'inherit' }), (log) => fs.writeFile(logcatFile, log)),
-  );
-
-  // ---- Copy what the test wrote ----
-
-  const files = yield* output(adbPath, ['shell', 'run-as', targetPackage, 'ls', DEVICE_DIR]).pipe(
-    Effect.map((said) => said.split('\n').map((l) => l.trim())),
-    Effect.catch(({ stdout, stderr }) => {
-      const reason = (stdout || stderr).trim();
-      console.error(
-        `Couldn't list ${DEVICE_DIR} of ${targetPackage}${reason ? ` (${reason})` : ''}. run-as needs a debuggable variant, like debug.`,
-      );
-      return Effect.succeed([]);
-    }),
-  );
-  for (const f of files) {
-    if (f !== 'manifest.json' && !/^[\w.-]+\.png$/.test(f)) continue;
-    const bytes = yield* outputBytes(adbPath, ['exec-out', 'run-as', targetPackage, 'cat', `${DEVICE_DIR}/${f}`], { stderr: 'inherit' });
-    yield* fs.writeFile(path.join(outDir, f), bytes);
-  }
+    appDir,
+    runner,
+    test,
+    themes,
+    ignoreStoryNames,
+    logFile: instrumentLog,
+    logcatFile,
+    summary,
+  });
+  yield* copyScreenshots(adbPath, targetPackage, outDir);
 
   // ---- Check what the test wrote ----
 
   const problems: string[] = [];
-  if (instrumentCode !== 0 || !isInstrumentOk) {
+  if (exitCode !== 0 || !isOk) {
     problems.push(
-      `The instrumented test failed${instrumentCode !== 0 ? ` (adb exit code ${instrumentCode})` : ''}. See ${instrumentLog} and ${logcatFile}.`,
+      `The instrumented test failed${exitCode !== 0 ? ` (adb exit code ${exitCode})` : ''}. See ${instrumentLog} and ${logcatFile}.`,
     );
   }
 
