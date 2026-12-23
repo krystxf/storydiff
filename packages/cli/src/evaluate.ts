@@ -210,10 +210,11 @@ export const startsLooks = (body: string): boolean =>
 /**
  * A part with the record as it is written before the other parts: each look without a time yet is
  * one that no story has, of the same length. A write that fails after it then keeps the times on
- * record, and gives no new look a time while its story may not be shown yet.
+ * record, and gives no new look a time while its story may not be shown yet. The time of such a
+ * look is 0, not `-`, so that a second try finds the part up to date and does not post it again.
  */
 export const withoutNewLooks = (body: string): string =>
-  body.replace(LOOKS_LINE, (line) => line.replace(/:[0-9a-f]{16}:-(?= )/g, `:${'0'.repeat(16)}:-`));
+  body.replace(LOOKS_LINE, (line) => line.replace(/:[0-9a-f]{16}:-(?= )/g, `:${'0'.repeat(16)}:0`));
 
 /**
  * The record for this report: each changed story with its look, which keeps the time it was

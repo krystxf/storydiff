@@ -661,6 +661,10 @@ describe('evaluate.ts against the API', () => {
       await evaluate(reportOf(items(900)), {}, { ok: false });
       assert.equal(gh.statuses.at(-1)!.state, 'error');
       assert.ok(gh.bodiesBy().length > parts);
+      gh.createsLeft = 1; // and again: the part that is there already is not posted twice
+      await evaluate(reportOf(items(900)), {}, { ok: false });
+      const markers = gh.bodiesBy().map((body) => body.split('\n')[0]);
+      assert.equal(new Set(markers).size, markers.length, 'one comment per part');
       // A new story may not be shown yet: an approval written now is older than its look.
       gh.comment('maintainer', 'approve changes UI/C899');
       gh.createsLeft = Infinity;
