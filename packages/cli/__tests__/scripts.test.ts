@@ -11,27 +11,31 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
-import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
 import vm from 'node:vm';
 
+import * as Effect from 'effect/Effect';
 import { PNG } from 'pngjs';
 import sharp from 'sharp';
 
+import { pad, safe, serveStatic, themesProblem, type ManifestEntry, type Snapshot, type Report, type ReportItem } from '../src/lib.ts';
 import {
-  pad,
+  BASE,
+  PAGE_WIDTH,
+  PR_ENV,
+  SCALE,
+  captureAndDiff,
+  ok,
   readJson,
   readPng,
-  safe,
-  serveStatic,
-  themesProblem,
-  type ManifestEntry,
-  type Snapshot,
-  type Report,
-  type ReportItem,
-} from '../src/lib.ts';
-import { BASE, PAGE_WIDTH, PR_ENV, SCALE, captureAndDiff, ok, script, tempDir, type Result } from './helpers.ts';
+  root,
+  run,
+  runEffect,
+  script,
+  tempDir,
+  type Result,
+} from './helpers.ts';
 
 const tmp = tempDir('storydiff-scripts-');
 
@@ -118,19 +122,29 @@ describe('the GitHub Actions', () => {
     });
     assert.equal(copy.status, 0, copy.stderr);
     const dir = path.join(runner, 'storydiff-react-native');
-    // What the next step installs there.
-    fs.symlinkSync(path.join(repo, 'packages/native-core/node_modules'), path.join(dir, 'packages/native-core/node_modules'));
+    // What the next step installs there: the dependencies of native-core, and effect at the root.
+    fs.mkdirSync(path.join(dir, 'node_modules'));
+    for (const installed of ['packages/native-core/node_modules', 'node_modules/effect'])
+      fs.symlinkSync(path.join(repo, installed), path.join(dir, installed));
     const capture = spawnSync(process.execPath, [path.join(dir, 'actions/react-native/scripts/capture.ts')], { encoding: 'utf8' });
     assert.match(capture.stderr, /^Usage: /m); // it runs, and only its options are missing
   });
 
   /**
-   * Runs the "Re-evaluate approvals" step of an action with stand-ins for gh, unzip and node, then what the
-   * web action does after it, and returns the scripts they called with node.
+   * Runs the "Re-evaluate approvals" step of an action with stand-ins for gh, unzip, node and bash, then what
+   * the web action does after it, and returns the scripts they called with node and bash.
    */
   const reEvaluate = (
     file: string,
-    env: { AUTHOR_ASSOCIATION: string; PERMISSION: string; ARTIFACT?: string; HAS_STATUS?: string; HTML?: string; IS_NEW?: string },
+    env: {
+      AUTHOR_ASSOCIATION: string;
+      PERMISSION: string;
+      ARTIFACT?: string;
+      HAS_STATUS?: string;
+      INSTALL_EXIT?: string;
+      HTML?: string;
+      IS_NEW?: string;
+    },
   ): string[] => {
     const dir = fs.mkdtempSync(path.join(tmp, 're-evaluate-'));
     const bin = path.join(dir, 'bin');
@@ -153,38 +167,47 @@ describe('the GitHub Actions', () => {
     stub('unzip', "echo '{}'");
     stub(
       'node',
-      `script="$1"; shift; echo "node \${script##*/} $*\${STORYDIFF_KEEP_STATUS:+(status kept)}\${HTML_REPORT_URL:+(new report)}"
+      `script="$1"; shift; echo "node \${script##*/}\${STATUS_TOKEN:+ with a token}\${HEAD_SHA:+ for $HEAD_SHA} $*\${STORYDIFF_KEEP_STATUS:+(status kept)}\${HTML_REPORT_URL:+(new report)}"
       if [ "$1" = --start ]; then echo changed > report.json; if [ -n "$IS_NEW" ]; then echo '{}' > review-data.json; fi; fi`,
     );
+    stub('bash', 'echo "bash ${1##*/}${GH_TOKEN:+ with a token}${GITHUB_TOKEN:+ with a token}"; exit $INSTALL_EXIT');
     const outputs = path.join(dir, 'outputs');
     fs.writeFileSync(outputs, '');
     const runStep = (name: string, more: Record<string, string> = {}): string[] => {
       const step = stepScript(file, name).replaceAll(/\$\{\{.+?\}\}/g, '/action');
       // As GitHub starts bash, but for -c.
-      const res = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', step], {
+      const res = spawnSync('/bin/bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', step], {
         cwd: dir,
         encoding: 'utf8',
         env: {
           PATH: `${bin}:${process.env.PATH}`,
           GITHUB_REPOSITORY: 'o/r',
           GITHUB_WORKFLOW_REF: 'o/r/.github/workflows/storydiff.yml@refs/heads/main',
+          GH_TOKEN: 'token',
           GITHUB_TOKEN: 'token',
           GITHUB_OUTPUT: outputs,
           PR_NUMBER: '7',
           SENDER: 'someone',
           ARTIFACT: '5 6',
+          INSTALL_EXIT: '0',
           ...env,
           ...more,
         },
       });
-      assert.equal(res.status, 0, `${file}: ${res.stderr}`);
-      return res.stdout.split('\n').filter((line) => line.startsWith('node '));
+      assert.equal(res.status, Number(env.INSTALL_EXIT ?? 0), `${file}: ${res.stderr}`);
+      return res.stdout.split('\n').filter((line) => /^(node|bash) /.test(line));
     };
     const calls = runStep('Re-evaluate approvals');
     const output = (name: string): string => new RegExp(`^${name}=(.*)$`, 'm').exec(fs.readFileSync(outputs, 'utf8'))?.[1] ?? '';
     if (!output('head-sha')) return calls;
     const HTML_REPORT_URL = output('rebuilt') && 'https://github.com/o/r/actions/runs/8/artifacts/9';
-    calls.push(...runStep('Update comment & status', { STORYDIFF_KEEP_STATUS: output('keep-status'), HTML_REPORT_URL }));
+    calls.push(
+      ...runStep('Update comment & status', {
+        HEAD_SHA: output('head-sha'),
+        STORYDIFF_KEEP_STATUS: output('keep-status'),
+        HTML_REPORT_URL,
+      }),
+    );
     const saved = fs.readFileSync(path.join(dir, '.storydiff/out/report.json'), 'utf8').trim();
     assert.equal(saved, HTML_REPORT_URL ? 'changed' : '{}', 'the build it names is the one that is there');
     return calls;
@@ -192,33 +215,49 @@ describe('the GitHub Actions', () => {
 
   it('re-evaluate for everyone whose comment can cancel a waiting run, and for who may approve', () => {
     for (const file of ['action.yml', ...['ios', 'android', 'react-native'].map((name) => `actions/${name}/action.yml`)]) {
-      const evaluated = ['node evaluate.ts '];
+      const evaluated = [
+        'node status.ts with a token for abc pending Checking the approvals…',
+        'bash install.sh',
+        'node evaluate.ts for abc ',
+      ];
       for (const AUTHOR_ASSOCIATION of ['OWNER', 'MEMBER', 'COLLABORATOR'])
         assert.deepEqual(reEvaluate(file, { AUTHOR_ASSOCIATION, PERMISSION: 'read' }), evaluated, `${file}: ${AUTHOR_ASSOCIATION}`);
       assert.deepEqual(reEvaluate(file, { AUTHOR_ASSOCIATION: 'NONE', PERMISSION: 'write' }), evaluated, file);
       // The web action's comment shows their review, but their run is outside the group: it sets no status.
-      const shown = file === 'action.yml' ? ['node evaluate.ts (status kept)'] : [];
+      const shown = file === 'action.yml' ? ['bash install.sh', 'node evaluate.ts for abc (status kept)'] : [];
       assert.deepEqual(reEvaluate(file, { AUTHOR_ASSOCIATION: 'NONE', PERMISSION: 'read' }), shown, file);
     }
   });
 
   it('put a new review into the HTML report of the web action, and only a new one', () => {
     const comment = { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write' };
-    const start = 'node evaluate.ts --start';
+    const ready = ['node status.ts with a token for abc pending Checking the approvals…', 'bash install.sh'];
+    const start = 'node evaluate.ts for abc --start';
+    const evaluate = 'node evaluate.ts for abc ';
     assert.deepEqual(reEvaluate('action.yml', { ...comment, HTML: '77', IS_NEW: '1' }), [
+      ...ready,
       start,
-      'node review-slot.ts --report storydiff-report.html --data review-data.json',
-      'node evaluate.ts (new report)',
+      'node review-slot.ts for abc --report storydiff-report.html --data review-data.json',
+      `${evaluate}(new report)`,
     ]);
-    assert.deepEqual(reEvaluate('action.yml', { ...comment, HTML: '77' }), [start, 'node evaluate.ts ']);
-    assert.deepEqual(reEvaluate('action.yml', { ...comment, HTML: '' }), ['node evaluate.ts '], 'the HTML report has expired');
+    assert.deepEqual(reEvaluate('action.yml', { ...comment, HTML: '77' }), [...ready, start, evaluate]);
+    assert.deepEqual(reEvaluate('action.yml', { ...comment, HTML: '' }), [...ready, evaluate], 'the HTML report has expired');
+  });
+
+  it('set an error status when the packages for the approval check cannot be installed', () => {
+    for (const file of ['action.yml', ...['ios', 'android', 'react-native'].map((name) => `actions/${name}/action.yml`)]) {
+      const [, install, status, ...others] = reEvaluate(file, { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', INSTALL_EXIT: '1' });
+      assert.equal(install, 'bash install.sh', file);
+      assert.match(status ?? '', /^node status\.ts with a token for abc error Cannot check the approvals/, file);
+      assert.deepEqual(others, [], file);
+    }
   });
 
   it('give a commit whose waiting run a comment replaced an error status, and keep any other status', () => {
     for (const file of ['action.yml', ...['ios', 'android', 'react-native'].map((name) => `actions/${name}/action.yml`)]) {
       const comment = { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', ARTIFACT: '' };
       const [call, ...others] = reEvaluate(file, { ...comment, HAS_STATUS: 'false' });
-      assert.match(call ?? '', /^node status\.ts error No report for this commit/, file);
+      assert.match(call ?? '', /^node status\.ts with a token for abc error No report for this commit/, file);
       assert.deepEqual(others, [], file);
       assert.deepEqual(reEvaluate(file, { ...comment, HAS_STATUS: 'true' }), [], file);
     }
@@ -249,9 +288,7 @@ describe('static server', () => {
     fs.writeFileSync(path.join(dir, 'storybook-static-old', 'secret.txt'), 'old secret');
     fs.writeFileSync(path.join(dir, 'outside', 'secret.txt'), 'outside secret');
     fs.symlinkSync(path.join(dir, 'outside'), path.join(build, 'link'), 'junction');
-    const server = await serveStatic(build);
-    try {
-      const { port } = server.address() as AddressInfo;
+    const requests = async (port: number): Promise<void> => {
       assert.deepEqual(await get(port, '/'), { status: 200, body: 'index' });
       assert.deepEqual(await get(port, '/sub/ok.txt'), { status: 200, body: 'ok' });
       assert.equal((await get(port, '/sub/../sub/ok.txt')).status, 200);
@@ -266,9 +303,28 @@ describe('static server', () => {
         assert.doesNotMatch(r.body, /secret/, route);
       }
       assert.equal((await get(port, '/missing.txt')).status, 404);
-    } finally {
-      server.close();
-    }
+    };
+    await runEffect(Effect.flatMap(serveStatic(build), (port) => Effect.promise(() => requests(port))));
+  });
+
+  it('closes the file of a request that a page stops, and goes on after a file it cannot read', { timeout: 10_000 }, async (t) => {
+    const build = path.join(tmp, 'static-server-files');
+    fs.mkdirSync(build);
+    fs.writeFileSync(path.join(build, 'large.bin'), Buffer.alloc(20_000_000));
+    fs.writeFileSync(path.join(build, 'locked.txt'), 'locked');
+    fs.writeFileSync(path.join(build, 'ok.txt'), 'ok');
+    fs.chmodSync(path.join(build, 'locked.txt'), 0);
+    const open = t.mock.method(fs, 'createReadStream');
+    const requests = async (port: number): Promise<void> => {
+      await new Promise<void>((resolve) => {
+        http.get({ host: '127.0.0.1', port, path: '/large.bin' }, (res) => res.destroy()).once('close', resolve);
+      });
+      const file = open.mock.calls[0]!.result!;
+      if (!file.closed) await new Promise<void>((resolve) => void file.once('close', resolve));
+      assert.equal((await get(port, '/locked.txt')).status, 500);
+      assert.deepEqual(await get(port, '/ok.txt'), { status: 200, body: 'ok' });
+    };
+    await runEffect(Effect.flatMap(serveStatic(build), (port) => Effect.promise(() => requests(port))));
   });
 });
 
@@ -716,6 +772,17 @@ describe('capture → diff → reports', () => {
       );
       const { meta } = dataOf(fs.readFileSync(local, 'utf8'));
       assert.equal(meta.label, 'working tree vs main');
+    });
+
+    it('has few files open at once, however many stories changed', { skip: process.platform === 'win32' }, () => {
+      const report = readJson<Report>(path.join(out, 'report.json'));
+      const card = report.items.find((i) => i.key === 'card--default__light')!;
+      const items = Array.from({ length: 300 }, (_, i) => ({ ...card, key: `${card.key}-${i}` }));
+      const [json, many] = [path.join(out, 'many.json'), path.join(work, 'many.html')];
+      fs.writeFileSync(json, JSON.stringify({ ...report, items }));
+      const limited = ['-c', 'ulimit -n 128 && exec "$@"', 'sh', process.execPath, path.join(root, 'src', 'html-report.ts')];
+      ok(run('sh', [...limited, '--report', json, '--out', many], work, PR_ENV));
+      assert.equal(dataOf(fs.readFileSync(many, 'utf8')).items.length, items.length);
     });
 
     it('embeds the same images when it runs again on the WebP files of a local run', () => {

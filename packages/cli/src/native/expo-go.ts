@@ -3,52 +3,61 @@
 // when it opens a project itself; storydiff opens the project on a device of its choosing, so it
 // installs Expo Go there, from Expo CLI's download cache when that has the right version.
 
-import { execFile, execFileSync } from 'node:child_process';
-import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify } from 'node:util';
+
+import type * as Duration from 'effect/Duration';
+import * as Effect from 'effect/Effect';
+import { FileSystem } from 'effect/FileSystem';
+import * as FetchHttpClient from 'effect/http/FetchHttpClient';
+import * as HttpClient from 'effect/http/HttpClient';
+import type { HttpClientError } from 'effect/http/HttpClientError';
+import type { HttpClientResponse } from 'effect/http/HttpClientResponse';
+import type { PlatformError } from 'effect/PlatformError';
+import * as Stream from 'effect/Stream';
+
+import { messageOf } from '../errors.ts';
+import { attempt, Failure, output } from '../runtime.ts';
+import { simctl } from './simulator.ts';
 
 const BUNDLE_ID = 'host.exp.Exponent';
-const simctl = (...args: string[]): string =>
-  execFileSync('xcrun', ['simctl', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
-/** The Expo SDK of the app in `appDir` (58 for expo 58.1.3); throws when expo is not installed. */
-export function expoSdk(appDir: string): number {
-  let file: string;
-  try {
-    file = createRequire(path.join(path.resolve(appDir), 'package.json')).resolve('expo/package.json');
-  } catch {
-    throw new Error(
-      `The expo package is not installed in ${path.resolve(appDir)}. Install the project's dependencies first (storydiff runs the stories in Expo Go).`,
-    );
-  }
-  return Number((JSON.parse(fs.readFileSync(file, 'utf8')) as { version: string }).version.split('.')[0]);
-}
+/** The Expo SDK of the app in `appDir` (58 for expo 58.1.3); fails when expo is not installed. */
+export const expoSdk = Effect.fnUntraced(function* (appDir: string) {
+  const app = path.resolve(appDir);
+  const file = yield* Effect.try({
+    try: () => createRequire(path.join(app, 'package.json')).resolve('expo/package.json'),
+    catch: () =>
+      new Failure({
+        message: `The expo package is not installed in ${app}. Install the project's dependencies first (storydiff runs the stories in Expo Go).`,
+      }),
+  });
+  const expo = yield* (yield* FileSystem).readFileString(file);
+  return yield* attempt(() => Number((JSON.parse(expo) as { version: string }).version.split('.')[0]));
+});
 
 /** The version of the Expo Go on the simulator, or null when there is none. */
-function installedVersion(udid: string): string | null {
-  try {
-    const app = simctl('get_app_container', udid, BUNDLE_ID).trim();
-    return execFileSync('plutil', ['-extract', 'CFBundleShortVersionString', 'raw', path.join(app, 'Info.plist')], {
-      encoding: 'utf8',
-    }).trim();
-  } catch {
-    return null;
-  }
-}
+const installedVersion = Effect.fnUntraced(
+  function* (udid: string) {
+    const app = (yield* simctl('get_app_container', udid, BUNDLE_ID)).trim();
+    return (yield* output('plutil', ['-extract', 'CFBundleShortVersionString', 'raw', path.join(app, 'Info.plist')])).trim();
+  },
+  Effect.orElseSucceed(() => null),
+);
+
+const ownCache = (): string => path.join(os.homedir(), 'Library/Caches/storydiff/expo-go');
 
 /** The newest Expo Go for the SDK that Expo CLI or storydiff downloaded before, if any. */
-export function cachedExpoGo(sdk: number, dirs: string[] = cacheDirs()): string | null {
+export const cachedExpoGo = Effect.fnUntraced(function* (sdk: number) {
+  const fs = yield* FileSystem;
   const found: { file: string; version: number[] }[] = [];
-  for (const dir of dirs) {
-    if (!fs.existsSync(dir)) continue;
-    for (const name of fs.readdirSync(dir)) {
+  for (const dir of [path.join(os.homedir(), '.expo/ios-simulator-app-cache'), ownCache()]) {
+    for (const name of yield* Effect.orElseSucceed(fs.readDirectory(dir), () => [])) {
       const version = /^Expo-Go-(\d+(?:\.\d+)*)\.tar\.app$/.exec(name)?.[1]?.split('.').map(Number) ?? [];
-      if (version[0] === sdk && fs.existsSync(path.join(dir, name, 'Info.plist'))) {
-        found.push({ file: path.join(dir, name), version });
-      }
+      if (version[0] !== sdk) continue;
+      const isWhole = yield* Effect.orElseSucceed(fs.exists(path.join(dir, name, 'Info.plist')), () => false);
+      if (isWhole) found.push({ file: path.join(dir, name), version });
     }
   }
   found.sort((a, b) => {
@@ -56,90 +65,96 @@ export function cachedExpoGo(sdk: number, dirs: string[] = cacheDirs()): string 
     return 0;
   });
   return found[0]?.file ?? null;
-}
+});
 
-const ownCache = (): string => path.join(os.homedir(), 'Library/Caches/storydiff/expo-go');
-const cacheDirs = (): string[] => [path.join(os.homedir(), '.expo/ios-simulator-app-cache'), ownCache()];
-
-/** Expo Go is 160 MB for a simulator and 220 MB for Android: a download that takes longer than this is stuck. */
-const DOWNLOAD_TIMEOUT_MS = 10 * 60_000;
-
-const offline = (sdk: number, platform: 'ios' | 'android', e: unknown): Error => {
-  const why = e instanceof Error && e.name === 'TimeoutError' ? `it took over ${DOWNLOAD_TIMEOUT_MS / 60_000} minutes` : String(e);
-  return new Error(
-    `Expo Go for SDK ${sdk} is not on this device and could not be downloaded (${why.replace(/^Error: /, '')}). ` +
-      `Connect to the internet and run storydiff again, or install it once with: npx expo start --${platform}`,
+/** What `read` makes of the answer of a URL. Fails with a Failure that says why there is none, or with what `read` itself met on the disk. */
+const get = <A>(
+  what: string,
+  url: string,
+  limit: Duration.Input & string,
+  read: (res: HttpClientResponse) => Effect.Effect<A, HttpClientError | PlatformError>,
+) =>
+  HttpClient.get(url).pipe(
+    Effect.filterOrFail(
+      (res) => res.status >= 200 && res.status < 300,
+      (res) => new Failure({ message: `${what} answered ${res.status}` }),
+    ),
+    Effect.flatMap(read),
+    Effect.catchTag(
+      'HttpClientError',
+      (e) => new Failure({ message: 'cause' in e.reason && e.reason.cause ? messageOf(e.reason.cause) : e.message, cause: e }),
+    ),
+    Effect.timeoutOrElse({ duration: limit, orElse: () => new Failure({ message: `it took over ${limit}` }) }),
+    Effect.provide(FetchHttpClient.layer),
   );
-};
+
+const offline =
+  (sdk: number, platform: 'ios' | 'android') =>
+  (why: Failure): Failure =>
+    new Failure({
+      message:
+        `Expo Go for SDK ${sdk} is not on this device and could not be downloaded (${why.message}). ` +
+        `Connect to the internet and run storydiff again, or install it once with: npx expo start --${platform}`,
+      cause: why,
+    });
 
 /** Where Expo has the newest Expo Go for the SDK. */
-async function expoGoUrl(sdk: number, platform: 'ios' | 'android'): Promise<string> {
-  let url: string | undefined;
-  try {
-    const res = await fetch('https://api.expo.dev/v2/versions/latest', { signal: AbortSignal.timeout(30_000) });
-    if (!res.ok) throw new Error(`api.expo.dev answered ${res.status}`);
-    const { data } = (await res.json()) as { data: { sdkVersions: Record<string, { iosClientUrl?: string; androidClientUrl?: string }> } };
-    url = data.sdkVersions[`${sdk}.0.0`]?.[`${platform}ClientUrl`];
-  } catch (e) {
-    throw offline(sdk, platform, e instanceof Error ? e.message : e);
-  }
+const expoGoUrl = Effect.fnUntraced(function* (sdk: number, platform: 'ios' | 'android') {
+  type Versions = { data: { sdkVersions: Record<string, { iosClientUrl?: string; androidClientUrl?: string }> } };
+  const url = yield* get('api.expo.dev', 'https://api.expo.dev/v2/versions/latest', '30 seconds', (res) => res.json).pipe(
+    Effect.flatMap((versions) => attempt(() => (versions as Versions).data.sdkVersions[`${sdk}.0.0`]?.[`${platform}ClientUrl`])),
+    Effect.catchTag('Failure', offline(sdk, platform)),
+  );
   if (!url)
-    throw new Error(
-      `There is no Expo Go for Expo SDK ${sdk}. Expo Go only runs current SDKs: upgrade expo, or capture with a development build in CI.`,
-    );
+    return yield* new Failure({
+      message: `There is no Expo Go for Expo SDK ${sdk}. Expo Go only runs current SDKs: upgrade expo, or capture with a development build in CI.`,
+    });
   return url;
-}
+});
 
-async function downloadTo(file: string, url: string): Promise<void> {
-  const res = await fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
-  if (!res.ok || !res.body) throw new Error(`the download answered ${res.status}`);
-  await fs.promises.writeFile(file, res.body);
-}
+/** Expo Go is 160 MB for a simulator and 220 MB for Android: a download that takes longer than 10 minutes is stuck. */
+const downloadTo = Effect.fnUntraced(function* (file: string, url: string) {
+  const fs = yield* FileSystem;
+  yield* get('the download', url, '10 minutes', (res) => Stream.run(res.stream, fs.sink(file)));
+});
 
-async function download(sdk: number, log: (message: string) => void): Promise<string> {
-  const url = await expoGoUrl(sdk, 'ios');
-  const name = path.basename(new URL(url).pathname).replace(/\.gz$/, ''); // Expo-Go-58.0.9.tar
+const download = Effect.fnUntraced(function* (sdk: number, log: (message: string) => void) {
+  const fs = yield* FileSystem;
+  const url = yield* expoGoUrl(sdk, 'ios');
+  const { pathname } = yield* attempt(() => new URL(url));
+  const name = path.basename(pathname).replace(/\.gz$/, ''); // Expo-Go-58.0.9.tar
   const app = path.join(ownCache(), `${name}.app`);
   log(`Downloading Expo Go for SDK ${sdk} (once): ${url}`);
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'storydiff-expo-go-'));
-  try {
-    const archive = path.join(tmp, 'expo-go.tar.gz');
-    await downloadTo(archive, url);
-    const unpacked = path.join(tmp, 'app');
-    fs.mkdirSync(unpacked);
-    execFileSync('tar', ['-xzf', archive, '-C', unpacked]);
-    fs.mkdirSync(ownCache(), { recursive: true });
-    fs.rmSync(app, { recursive: true, force: true });
-    fs.renameSync(unpacked, app);
-  } catch (e) {
-    throw offline(sdk, 'ios', e);
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
-  }
+  const tmp = yield* fs.makeTempDirectoryScoped({ prefix: 'storydiff-expo-go-' });
+  const archive = path.join(tmp, 'expo-go.tar.gz');
+  yield* Effect.catchTag(downloadTo(archive, url), 'Failure', offline(sdk, 'ios'));
+  const unpacked = path.join(tmp, 'app');
+  yield* fs.makeDirectory(unpacked);
+  yield* output('tar', ['-xzf', archive, '-C', unpacked]);
+  yield* fs.makeDirectory(ownCache(), { recursive: true });
+  yield* fs.remove(app, { recursive: true, force: true });
+  yield* fs.rename(unpacked, app);
   return app;
-}
+}, Effect.scoped);
 
 /** Make sure the simulator has the Expo Go that runs the app's Expo SDK. */
-export async function ensureExpoGo(udid: string, appDir: string, log: (message: string) => void): Promise<void> {
-  const sdk = expoSdk(appDir);
-  const have = installedVersion(udid);
+export const ensureExpoGo = Effect.fnUntraced(function* (udid: string, appDir: string, log: (message: string) => void) {
+  const sdk = yield* expoSdk(appDir);
+  const have = yield* installedVersion(udid);
   if (have && Number(have.split('.')[0]) === sdk) return;
-  const app = cachedExpoGo(sdk) ?? (await download(sdk, log));
+  const app = (yield* cachedExpoGo(sdk)) ?? (yield* download(sdk, log));
   log(
     have ? `Replacing Expo Go ${have} on the simulator with the one for SDK ${sdk}` : `Installing Expo Go for SDK ${sdk} on the simulator`,
   );
-  try {
-    simctl('install', udid, app);
-  } catch (e) {
-    throw new Error(
-      `Installing Expo Go on the simulator failed: ${String((e as { stderr?: string }).stderr ?? e)
-        .trim()
-        .split('\n')
-        .at(-1)}`,
-      { cause: e },
-    );
-  }
-}
+  yield* Effect.mapError(
+    simctl('install', udid, app),
+    (e) =>
+      new Failure({
+        message: `Installing Expo Go on the simulator failed: ${(e.stderr || e.message).trim().split('\n').at(-1)}`,
+        cause: e,
+      }),
+  );
+});
 
 /**
  * The oldest Expo Go for Android known to have the launch parameters (see run.ts) that keep its
@@ -151,7 +166,7 @@ const OLDEST_ON_ANDROID = '58.0.7';
  * Make sure the emulator has the Expo Go that runs the app's Expo SDK: the APK that Expo CLI and the
  * action install too. It stays on the virtual device, so it is downloaded once for each.
  */
-export async function ensureExpoGoOnAndroid({
+export const ensureExpoGoOnAndroid = Effect.fnUntraced(function* ({
   adb,
   serial,
   appDir,
@@ -161,28 +176,21 @@ export async function ensureExpoGoOnAndroid({
   serial: string;
   appDir: string;
   log: (message: string) => void;
-}): Promise<void> {
-  const run = (...args: string[]): Promise<{ stdout: string }> => promisify(execFile)(adb, ['-s', serial, ...args]);
-  const sdk = expoSdk(appDir);
+}) {
+  const run = (...args: string[]) => output(adb, ['-s', serial, ...args]);
+  const sdk = yield* expoSdk(appDir);
   const oldestSdk = Number.parseInt(OLDEST_ON_ANDROID, 10);
   if (sdk < oldestSdk) {
-    throw new Error(
-      `This app uses Expo SDK ${sdk}, whose Expo Go for Android shows its developer menu over every story. An Android emulator needs Expo SDK ${oldestSdk} or newer; an iPhone simulator works.`,
-    );
-  }
-  const have = /versionName=(\S+)/.exec((await run('shell', 'dumpsys', 'package', 'host.exp.exponent')).stdout)?.[1];
-  if (have && Number.parseInt(have, 10) === sdk && have.localeCompare(OLDEST_ON_ANDROID, 'en', { numeric: true }) >= 0) return;
-  const url = await expoGoUrl(sdk, 'android');
-  log(`${have ? `Replacing Expo Go ${have}` : 'Installing Expo Go'} on the emulator for SDK ${sdk} (once): ${url}`);
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'storydiff-expo-go-'));
-  try {
-    const apk = path.join(tmp, 'expo-go.apk');
-    await downloadTo(apk, url).catch((e: unknown) => {
-      throw offline(sdk, 'android', e);
+    return yield* new Failure({
+      message: `This app uses Expo SDK ${sdk}, whose Expo Go for Android shows its developer menu over every story. An Android emulator needs Expo SDK ${oldestSdk} or newer; an iPhone simulator works.`,
     });
-    if (have) await run('uninstall', 'host.exp.exponent'); // Android does not install an older version over a newer one
-    await run('install', '-g', apk); // -g: with every permission, so that no dialog covers a story
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
   }
-}
+  const have = /versionName=(\S+)/.exec(yield* run('shell', 'dumpsys', 'package', 'host.exp.exponent'))?.[1];
+  if (have && Number.parseInt(have, 10) === sdk && have.localeCompare(OLDEST_ON_ANDROID, 'en', { numeric: true }) >= 0) return;
+  const url = yield* expoGoUrl(sdk, 'android');
+  log(`${have ? `Replacing Expo Go ${have}` : 'Installing Expo Go'} on the emulator for SDK ${sdk} (once): ${url}`);
+  const apk = path.join(yield* (yield* FileSystem).makeTempDirectoryScoped({ prefix: 'storydiff-expo-go-' }), 'expo-go.apk');
+  yield* Effect.catchTag(downloadTo(apk, url), 'Failure', offline(sdk, 'android'));
+  if (have) yield* run('uninstall', 'host.exp.exponent'); // Android does not install an older version over a newer one
+  yield* run('install', '-g', apk); // -g: with every permission, so that no dialog covers a story
+}, Effect.scoped);

@@ -14,183 +14,199 @@
 //      CLI's local server, and the looks to approve are listed in review.json next to the report)
 
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { scriptArgs, type DiffImages, type Report, type Snapshot } from './lib.ts';
+import * as DateTime from 'effect/DateTime';
+import * as Effect from 'effect/Effect';
+import { FileSystem } from 'effect/FileSystem';
+
+import { messageOf } from './errors.ts';
+import { readJson, scriptArgs, type DiffImages, type Report, type Snapshot } from './lib.ts';
 import type { ReportData, ReportDataItem, Shot, SnapshotRef } from './report-data.ts';
 import { reportPage } from './report-page.ts';
+import { attempt, Failure, runMain } from './runtime.ts';
 
-const args = scriptArgs(
-  { report: { type: 'string' }, out: { type: 'string' }, 'record-url': { type: 'string' } },
-  'Usage: html-report.ts [--report <report.json>] [--out <file>] [--record-url <url>]',
-);
-const reportPath = args.report || process.env.REPORT || '.storydiff/out/report.json';
-const dir = path.dirname(reportPath);
-const report = JSON.parse(fs.readFileSync(reportPath, 'utf8')) as Report;
+const writeReport = Effect.gen(function* () {
+  const args = yield* scriptArgs(
+    { report: { type: 'string' }, out: { type: 'string' }, 'record-url': { type: 'string' } },
+    'Usage: html-report.ts [--report <report.json>] [--out <file>] [--record-url <url>]',
+  );
+  const reportPath = args.report || process.env.REPORT || '.storydiff/out/report.json';
+  const dir = path.dirname(reportPath);
+  const report = yield* readJson<Report>(reportPath);
+  const fs = yield* FileSystem;
 
-// The comment and the approval re-runs read the link from report.json.
-if (args['record-url']) {
-  report.htmlReportUrl = args['record-url'];
-  fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
-  if (process.env.GITHUB_STEP_SUMMARY) {
-    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `📄 [Open the Storydiff HTML report](${report.htmlReportUrl})\n`);
+  // The comment and the approval re-runs read the link from report.json.
+  if (args['record-url']) {
+    report.htmlReportUrl = args['record-url'];
+    yield* fs.writeFileString(reportPath, JSON.stringify(report, null, 2));
+    const summary = process.env.GITHUB_STEP_SUMMARY;
+    if (!summary) return;
+    return yield* fs.writeFileString(summary, `📄 [Open the Storydiff HTML report](${report.htmlReportUrl})\n`, { flag: 'a' });
   }
-  process.exit(0);
-}
 
-const outPath = args.out || path.join(dir, 'storydiff-report.html');
-const repo = process.env.GITHUB_REPOSITORY ?? '';
-const pr = process.env.PR_NUMBER ?? '';
-const server = process.env.GITHUB_SERVER_URL || 'https://github.com';
-const reviewToken = process.env.STORYDIFF_REVIEW_TOKEN ?? '';
-const liveHead = process.env.STORYDIFF_LIVE_HEAD ?? '';
-const liveBase = process.env.STORYDIFF_LIVE_BASE ?? '';
+  const outPath = args.out || path.join(dir, 'storydiff-report.html');
+  const repo = process.env.GITHUB_REPOSITORY ?? '';
+  const pr = process.env.PR_NUMBER ?? '';
+  const server = process.env.GITHUB_SERVER_URL || 'https://github.com';
+  const reviewToken = process.env.STORYDIFF_REVIEW_TOKEN ?? '';
+  const liveHead = process.env.STORYDIFF_LIVE_HEAD ?? '';
+  const liveBase = process.env.STORYDIFF_LIVE_BASE ?? '';
 
-// Every image is inside the one file, so its size is the report's size. Lossless WebP is about
-// half the size of the PNG screenshots and shows the same pixels. sharp is an optional
-// dependency: where it is not installed, the report keeps the PNGs.
-type Sharp = (typeof import('sharp'))['default'];
-let sharp: Sharp | undefined;
-try {
-  sharp = (await import('sharp')).default;
-} catch {
-  console.warn('sharp is not installed; the report keeps its screenshots as PNG');
-}
-const saved = { png: 0, embedded: 0 };
-/** The PNGs that a WebP file takes the place of. */
-const replaced: string[] = [];
+  // Every image is inside the one file, so its size is the report's size. Lossless WebP is about
+  // half the size of the PNG screenshots and shows the same pixels. sharp is an optional
+  // dependency: where it is not installed, the report keeps the PNGs.
+  const sharp = yield* Effect.tryPromise(() => import('sharp')).pipe(
+    Effect.map((module) => module.default),
+    Effect.orElseSucceed(() => undefined),
+  );
+  if (!sharp) console.warn('sharp is not installed; the report keeps its screenshots as PNG');
+  const saved = { png: 0, embedded: 0 };
+  /** The PNGs that a WebP file takes the place of. */
+  const replaced: string[] = [];
 
-async function shot(images: DiffImages, side: keyof DiffImages): Promise<Shot | undefined> {
-  const file = images[side];
-  if (!file) return undefined;
-  const png = fs.readFileSync(path.join(dir, file));
-  if (file.endsWith('.webp')) {
-    // Left by an earlier local run on this folder (see below).
-    const { width, height } = await sharp!(png).metadata();
-    return { src: `data:image/webp;base64,${png.toString('base64')}`, w: width, h: height };
-  }
-  let bytes: Buffer = png;
-  let type = 'png';
-  if (sharp) {
-    try {
-      // The profile is kept: without that, sharp converts the colors to sRGB, and they are no longer the same.
-      const webp = await sharp(png).keepIccProfile().webp({ lossless: true, effort: 4 }).toBuffer();
-      if (webp.length < png.length) [bytes, type] = [webp, 'webp'];
-    } catch {
-      // keep the PNG
+  const shot = Effect.fnUntraced(function* (images: DiffImages, side: keyof DiffImages) {
+    const file = images[side];
+    if (!file) return undefined;
+    const png = Buffer.from(yield* fs.readFile(path.join(dir, file)));
+    if (file.endsWith('.webp')) {
+      // Left by an earlier local run on this folder (see below).
+      const { width, height } = yield* Effect.tryPromise({
+        try: () => sharp!(png).metadata(),
+        catch: (cause) => new Failure({ message: messageOf(cause), cause }),
+      });
+      return { src: `data:image/webp;base64,${png.toString('base64')}`, w: width, h: height } satisfies Shot;
     }
+    let bytes: Buffer = png;
+    let type = 'png';
+    if (sharp) {
+      // The profile is kept: without that, sharp converts the colors to sRGB, and they are no longer the same.
+      const toWebp = Effect.tryPromise(() => sharp(png).keepIccProfile().webp({ lossless: true, effort: 4 }).toBuffer());
+      const webp = yield* Effect.orElseSucceed(toWebp, () => png); // keep the PNG
+      if (webp.length < png.length) [bytes, type] = [webp, 'webp'];
+    }
+    // Only for a local run: the images of a pull request are uploaded to its comment, and GitHub does
+    // not list WebP among the files that a comment takes.
+    if (type === 'webp' && !pr) {
+      images[side] = file.replace(/png$/, 'webp');
+      yield* fs.writeFile(path.join(dir, images[side]), bytes);
+      replaced.push(file);
+    }
+    saved.png += png.length;
+    saved.embedded += bytes.length;
+    // Width and height sit at fixed offsets in the PNG header (IHDR).
+    return {
+      src: `data:image/${type};base64,${bytes.toString('base64')}`,
+      w: png.readUInt32BE(16),
+      h: png.readUInt32BE(20),
+    } satisfies Shot;
+  });
+
+  // Every story of a Storybook shares its stylesheets, so each distinct CSS block is stored once,
+  // under a short hash, and a snapshot lists the hashes it uses.
+  const styles: Record<string, string> = {};
+
+  const snapshot = (file?: string): Effect.Effect<SnapshotRef | undefined> =>
+    attempt(() => {
+      if (!file) return undefined;
+      const { css, ...rest } = JSON.parse(readFileSync(path.join(dir, file), 'utf8')) as Snapshot;
+      const refs = css.map((block) => {
+        const id = crypto.createHash('sha256').update(block).digest('hex').slice(0, 12);
+        styles[id] = block;
+        return id;
+      });
+      return { ...rest, css: refs };
+    }).pipe(Effect.orElseSucceed(() => undefined)); // one that is missing or unreadable is only a missing extra
+
+  /** Names what a story looks like, so that a "viewed" mark made in the page ends when it changes. */
+  const look = Effect.fnUntraced(function* (key: string, images: DiffImages) {
+    const hash = crypto.createHash('sha256').update(key);
+    for (const file of [images.before, images.after]) hash.update('\0').update(file ? yield* fs.readFile(path.join(dir, file)) : '');
+    return hash.digest('hex').slice(0, 16);
+  });
+
+  // What the page (packages/cli/viewer) reads.
+  const data: ReportData = {
+    meta: {
+      label: process.env.STORYDIFF_LABEL || '',
+      prLabel: repo && pr ? `${repo} #${pr}` : '',
+      prUrl: repo && pr ? `${server}/${repo}/pull/${pr}` : '',
+      sha: (process.env.HEAD_SHA ?? '').slice(0, 7),
+      generated: `${DateTime.formatIso(yield* DateTime.now)
+        .slice(0, 16)
+        .replace('T', ' ')} UTC`,
+      scale: report.device?.scale ?? 2, // capture.ts screenshots at 2x; a device at its screen's scale
+      // A React Native run: where it was captured, and why its stories have no accessibility results.
+      ...(report.platform && { platform: report.platform }),
+      ...(report.device && { device: { name: report.device.name, os: report.device.os } }),
+      ...(report.platform === 'react-native' &&
+        !report.a11yTotals && { a11yNote: report.a11yNote || 'Accessibility was not checked for these React Native stories.' }),
+      ...(reviewToken && { review: { api: '/api', token: reviewToken } }),
+      // Where the built Storybooks are served (storydiff --review): the compare view can show them live.
+      ...(liveHead && { live: { head: liveHead, base: liveBase || null } }),
+    },
+    totals: report.totals,
+    a11yTotals: report.a11yTotals,
+    items: yield* Effect.forEach(
+      report.items,
+      Effect.fnUntraced(function* (i) {
+        return {
+          key: i.key,
+          id: i.id,
+          // The recorded look, when there is one: a review made in the page then names the look the approval check knows.
+          look: i.images && i.status !== 'unchanged' ? (i.look ?? (yield* look(i.key, i.images))) : undefined,
+          title: i.title,
+          name: i.name,
+          theme: i.theme,
+          status: i.status,
+          diffPixels: i.diffPixels,
+          ratio: i.ratio,
+          sizeChanged: i.sizeChanged,
+          images: i.images && {
+            before: yield* shot(i.images, 'before'),
+            after: yield* shot(i.images, 'after'),
+            diff: yield* shot(i.images, 'diff'),
+          },
+          a11y: i.a11y,
+          snapshots: i.snapshots && { before: yield* snapshot(i.snapshots.before), after: yield* snapshot(i.snapshots.after) },
+        } satisfies ReportDataItem;
+      }),
+      { concurrency: 8 }, // each has a file open, and a system limits those
+    ),
+    ...(report.errors?.length && { errors: report.errors }),
+    styles,
+  };
+
+  const title = `Storydiff report${pr ? ` #${pr}` : ''}`;
+  const html = yield* Effect.mapError(
+    attempt(() => reportPage({ title, json: JSON.stringify(data) })),
+    (failure) => {
+      // The page holds every image, and a string cannot pass V8's limit (about 512 MB).
+      if (!(failure.cause instanceof RangeError && failure.message === 'Invalid string length')) return failure;
+      const message = `The report is too large for one HTML file (${data.items.length} stories); report.json and its images keep the results.`;
+      return new Failure({ message, cause: failure.cause });
+    },
+  );
+
+  yield* fs.writeFileString(outPath, html);
+  if (replaced.length) {
+    yield* fs.writeFileString(reportPath, JSON.stringify(report, null, 2));
+    for (const file of replaced) yield* fs.remove(path.join(dir, file));
   }
-  // Only for a local run: the images of a pull request are uploaded to its comment, and GitHub does
-  // not list WebP among the files that a comment takes.
-  if (type === 'webp' && !pr) {
-    images[side] = file.replace(/png$/, 'webp');
-    fs.writeFileSync(path.join(dir, images[side]), bytes);
-    replaced.push(file);
+  if (reviewToken) {
+    // What there is to approve: every changed, added or removed capture, by look, and the story (id) it belongs to.
+    const toReview = data.items
+      .filter((i) => i.status !== 'unchanged' && i.look)
+      .map((i) => ({ look: i.look, key: i.key, id: i.id, title: i.title, name: i.name, theme: i.theme }));
+    yield* fs.writeFileString(path.join(path.dirname(outPath), 'review.json'), JSON.stringify({ items: toReview }));
   }
-  saved.png += png.length;
-  saved.embedded += bytes.length;
-  // Width and height sit at fixed offsets in the PNG header (IHDR).
-  return { src: `data:image/${type};base64,${bytes.toString('base64')}`, w: png.readUInt32BE(16), h: png.readUInt32BE(20) };
-}
+  const withImages = data.items.filter((i) => i.images).length;
+  const smaller = saved.png ? Math.round((1 - saved.embedded / saved.png) * 100) : 0;
+  console.log(
+    `wrote ${path.basename(outPath)} (${(Buffer.byteLength(html) / 1024 / 1024).toFixed(1)} MB, ${withImages} stories with images` +
+      `${smaller > 0 ? `, images ${smaller}% smaller as lossless WebP` : ''})`,
+  );
+});
 
-// Every story of a Storybook shares its stylesheets, so each distinct CSS block is stored once,
-// under a short hash, and a snapshot lists the hashes it uses.
-const styles: Record<string, string> = {};
-
-function snapshot(file?: string): SnapshotRef | undefined {
-  if (!file || !fs.existsSync(path.join(dir, file))) return undefined;
-  try {
-    const { css, ...rest } = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')) as Snapshot;
-    const refs = css.map((block) => {
-      const id = crypto.createHash('sha256').update(block).digest('hex').slice(0, 12);
-      styles[id] = block;
-      return id;
-    });
-    return { ...rest, css: refs };
-  } catch {
-    return undefined; // an unreadable snapshot is only a missing extra
-  }
-}
-
-/** Names what a story looks like, so that a "viewed" mark made in the page ends when it changes. */
-function look(key: string, images?: { before?: string; after?: string }): string {
-  const hash = crypto.createHash('sha256').update(key);
-  for (const file of [images?.before, images?.after]) hash.update('\0').update(file ? fs.readFileSync(path.join(dir, file)) : '');
-  return hash.digest('hex').slice(0, 16);
-}
-
-// What the page (packages/cli/viewer) reads.
-const data: ReportData = {
-  meta: {
-    label: process.env.STORYDIFF_LABEL || '',
-    prLabel: repo && pr ? `${repo} #${pr}` : '',
-    prUrl: repo && pr ? `${server}/${repo}/pull/${pr}` : '',
-    sha: (process.env.HEAD_SHA ?? '').slice(0, 7),
-    generated: `${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`,
-    scale: report.device?.scale ?? 2, // capture.ts screenshots at 2x; a device at its screen's scale
-    // A React Native run: where it was captured, and why its stories have no accessibility results.
-    ...(report.platform && { platform: report.platform }),
-    ...(report.device && { device: { name: report.device.name, os: report.device.os } }),
-    ...(report.platform === 'react-native' &&
-      !report.a11yTotals && { a11yNote: report.a11yNote || 'Accessibility was not checked for these React Native stories.' }),
-    ...(reviewToken && { review: { api: '/api', token: reviewToken } }),
-    // Where the built Storybooks are served (storydiff --review): the compare view can show them live.
-    ...(liveHead && { live: { head: liveHead, base: liveBase || null } }),
-  },
-  totals: report.totals,
-  a11yTotals: report.a11yTotals,
-  items: await Promise.all(
-    report.items.map(async (i): Promise<ReportDataItem> => ({
-      key: i.key,
-      id: i.id,
-      // The recorded look, when there is one: a review made in the page then names the look the approval check knows.
-      look: i.images && i.status !== 'unchanged' ? (i.look ?? look(i.key, i.images)) : undefined,
-      title: i.title,
-      name: i.name,
-      theme: i.theme,
-      status: i.status,
-      diffPixels: i.diffPixels,
-      ratio: i.ratio,
-      sizeChanged: i.sizeChanged,
-      images: i.images && {
-        before: await shot(i.images, 'before'),
-        after: await shot(i.images, 'after'),
-        diff: await shot(i.images, 'diff'),
-      },
-      a11y: i.a11y,
-      snapshots: i.snapshots && { before: snapshot(i.snapshots.before), after: snapshot(i.snapshots.after) },
-    })),
-  ),
-  ...(report.errors?.length && { errors: report.errors }),
-  styles,
-};
-
-let html: string;
-try {
-  html = reportPage({ title: `Storydiff report${pr ? ` #${pr}` : ''}`, json: JSON.stringify(data) });
-} catch (e) {
-  // The page holds every image, and a string cannot pass V8's limit (about 512 MB).
-  if (!(e instanceof RangeError && e.message === 'Invalid string length')) throw e;
-  console.error(`The report is too large for one HTML file (${data.items.length} stories); report.json and its images keep the results.`);
-  process.exit(1);
-}
-
-fs.writeFileSync(outPath, html);
-if (replaced.length) {
-  fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
-  for (const file of replaced) fs.rmSync(path.join(dir, file));
-}
-if (reviewToken) {
-  // What there is to approve: every changed, added or removed capture, by look, and the story (id) it belongs to.
-  const toReview = data.items
-    .filter((i) => i.status !== 'unchanged' && i.look)
-    .map((i) => ({ look: i.look, key: i.key, id: i.id, title: i.title, name: i.name, theme: i.theme }));
-  fs.writeFileSync(path.join(path.dirname(outPath), 'review.json'), JSON.stringify({ items: toReview }));
-}
-const withImages = data.items.filter((i) => i.images).length;
-const smaller = saved.png ? Math.round((1 - saved.embedded / saved.png) * 100) : 0;
-console.log(
-  `wrote ${path.basename(outPath)} (${(Buffer.byteLength(html) / 1024 / 1024).toFixed(1)} MB, ${withImages} stories with images` +
-    `${smaller > 0 ? `, images ${smaller}% smaller as lossless WebP` : ''})`,
-);
+runMain(writeReport);

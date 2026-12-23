@@ -34,12 +34,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { messageOf } from './errors.ts';
-import { API, github, type GhComment } from './github.ts';
+import * as Cause from 'effect/Cause';
+import * as Clock from 'effect/Clock';
+import * as Effect from 'effect/Effect';
+import { FileSystem } from 'effect/FileSystem';
+
+import { github, type GhComment } from './github.ts';
 import { latestBuildLine, readLatestBuild, type LatestBuild } from './latest-build.ts';
 import { hasLook, reviewPullRequest, unreviewed, type PullDecision } from './pull-review.ts';
 import { isRecord, parseReport, type CheckedError, type CheckedItem, type CheckedReport } from './report-check.ts';
 import { formatVerdicts, forReport, reviewersOf, whyBlocked, type ReviewData } from './review-data.ts';
+import { attempt, Failure, runMain, wordsOf } from './runtime.ts';
+import { API } from './status.ts';
 
 const MARKER = '<!-- storydiff-bot -->';
 // Reports over GitHub's comment limit continue in extra comments, each tagged with its part number.
@@ -364,19 +370,18 @@ function addLooks(report: CheckedReport, dir: string): number {
   return added;
 }
 
-async function main(): Promise<void> {
+const main = Effect.gen(function* () {
+  const files = yield* FileSystem;
   const reportPath = process.env.REPORT || '.storydiff/out/report.json';
+  const readReport = Effect.flatMap(files.readFileString(reportPath), (json) => attempt(() => parseReport(json)));
   if (process.argv.includes('--record-looks')) {
-    let report: CheckedReport;
-    try {
-      report = parseReport(fs.readFileSync(reportPath, 'utf8'));
-    } catch (err) {
-      // The next step runs evaluate.ts on this same file: it stops there, and can set the status.
-      console.log(`left ${reportPath} as it is: ${String(err)}`);
-      return;
-    }
-    const added = addLooks(report, path.dirname(reportPath));
-    fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
+    // The next step runs evaluate.ts on this same file: it stops there, and can set the status.
+    const report = yield* readReport.pipe(
+      Effect.catch((error) => Effect.sync(() => console.log(`left ${reportPath} as it is: ${error.message}`))),
+    );
+    if (!report) return;
+    const added = yield* attempt(() => addLooks(report, path.dirname(reportPath)));
+    yield* files.writeFileString(reportPath, JSON.stringify(report, null, 2));
     console.log(`recorded the look of ${added} changed stor${added === 1 ? 'y' : 'ies'} in ${reportPath}`);
     return;
   }
@@ -386,10 +391,7 @@ async function main(): Promise<void> {
   const pr = process.env.PR_NUMBER;
   const server = process.env.GITHUB_SERVER_URL || 'https://github.com';
   const headSha = process.env.HEAD_SHA || process.env.COMMIT_SHA || '';
-  if (!token || !repo || !pr) {
-    console.error('Missing GITHUB_TOKEN / GITHUB_REPOSITORY / PR_NUMBER');
-    process.exit(1);
-  }
+  if (!token || !repo || !pr) return yield* new Failure({ message: 'Missing GITHUB_TOKEN / GITHUB_REPOSITORY / PR_NUMBER' });
 
   // Someone whose word does not count can add to the comment, but the status is not theirs: their run is at the
   // same time as others, and an older answer must not replace a newer one.
@@ -397,7 +399,7 @@ async function main(): Promise<void> {
 
   // Update the report's own comments in place, create missing parts, and delete the rest: parts no
   // longer needed, and the other copies of a part, which two overlapping first runs leave.
-  async function upsert(parts: string[], own: GhComment[], login: string): Promise<string | undefined> {
+  const upsert = Effect.fnUntraced(function* (parts: string[], own: GhComment[], login: string) {
     let firstUrl: string | undefined;
     const kept = new Set<number>();
     for (const [i, body] of parts.entries()) {
@@ -410,7 +412,7 @@ async function main(): Promise<void> {
         if (n === 1) firstUrl = existing.html_url;
         continue;
       }
-      const c = existing ? await gh.editComment(existing.id, body) : await gh.createComment(body);
+      const c = yield* existing ? gh.editComment(existing.id, body) : gh.createComment(body);
       console.log(`${existing ? 'updated' : 'created'} comment ${c.id} (part ${n}/${parts.length})`);
       if (c.user?.login && !sameLogin(c.user.login, login)) {
         console.log(`::warning::The comment was written as ${c.user.login}, not ${login}: the next run will not find it.`);
@@ -419,25 +421,25 @@ async function main(): Promise<void> {
     }
     for (const c of own) {
       if (kept.has(c.id)) continue;
-      await gh.deleteComment(c.id); // another run may have deleted it already
+      yield* gh.deleteComment(c.id); // another run may have deleted it already
       const n = reportPart(c.body);
       console.log(`deleted ${n > parts.length ? 'stale' : 'duplicate'} comment ${c.id} (part ${n})`);
     }
     return firstUrl;
-  }
+  });
 
   // DRY_RUN avoids the network: nothing is reviewed then.
   const isDryRun = Boolean(process.env.DRY_RUN);
 
   /** The report's own comments, and what the others decide. */
-  async function review(report: CheckedReport) {
-    const comments = await gh.fetchComments();
-    const me = await gh.whoAmI();
+  const review = Effect.fnUntraced(function* (report: CheckedReport) {
+    const comments = yield* gh.fetchComments;
+    const me = yield* gh.whoAmI;
     const own = reportComments(comments, me);
-    const { baseRef, isPrivate } = await gh.pullRequest();
+    const { baseRef, isPrivate } = yield* gh.pullRequest;
     const others = comments.filter((c) => !own.includes(c));
-    return { me, own, isPrivate, decision: await reviewPullRequest(gh, report.items, others, baseRef) };
-  }
+    return { me, own, isPrivate, decision: yield* reviewPullRequest(gh, report.items, others, baseRef) };
+  });
 
   const runsUrl = `${server}/${repo}/actions/runs/`;
   /** The newest HTML report of this commit. After a review it is one that only the comment knows. */
@@ -448,57 +450,60 @@ async function main(): Promise<void> {
       .toSorted((a, b) => b.at - a.at)[0];
 
   /** Read the report and the reviews, write the comment and set the status. */
-  async function evaluate(): Promise<void> {
-    const report = parseReport(fs.readFileSync(reportPath, 'utf8'));
+  const evaluate = Effect.gen(function* () {
+    const report = yield* readReport;
     if (process.env.HTML_REPORT_URL) report.htmlReportUrl = process.env.HTML_REPORT_URL;
-    addLooks(report, path.dirname(reportPath)); // a report from before --record-looks, with its screenshots
+    yield* attempt(() => addLooks(report, path.dirname(reportPath))); // a report from before --record-looks, with its screenshots
     const unknown = report.items.filter((i) => i.status === 'changed' && !hasLook(i)).length;
     if (unknown) {
       console.log(
         `::warning::${unknown} changed ${unknown === 1 ? 'story has' : 'stories have'} no look in the report (made by an older version?) and cannot be approved: run the workflow again for this commit.`,
       );
     }
-    const { me, own, decision } = isDryRun ? { me: '', own: [], decision: unreviewed(report.items) } : await review(report);
+    const { me, own, decision } = isDryRun ? { me: '', own: [], decision: unreviewed(report.items) } : yield* review(report);
     const latestBuild = newestBuild(report, own);
     if (latestBuild) report.htmlReportUrl = latestBuild.url;
-    const { bodies, state, description } = renderComment(report, {
-      decision,
-      headSha,
-      maxOpen: parseInt(process.env.MAX_OPEN || '8', 10),
-      isFork: Boolean(process.env.STORYDIFF_FORK),
-      latestBuild,
-      runsUrl,
-      imgUrl: (f) => {
-        const url = isRecord(report.imageUrls) ? report.imageUrls[f] : undefined;
-        if (typeof url === 'string' && url) return url;
-        if (!isDryRun) throw new Error(`Missing attachment URL: ${f}`);
-        return f;
-      },
-    });
+    const { bodies, state, description } = yield* attempt(() =>
+      renderComment(report, {
+        decision,
+        headSha,
+        maxOpen: parseInt(process.env.MAX_OPEN || '8', 10),
+        isFork: Boolean(process.env.STORYDIFF_FORK),
+        latestBuild,
+        runsUrl,
+        imgUrl: (f) => {
+          const url = isRecord(report.imageUrls) ? report.imageUrls[f] : undefined;
+          if (typeof url === 'string' && url) return url;
+          if (!isDryRun) throw new Error(`Missing attachment URL: ${f}`);
+          return f;
+        },
+      }),
+    );
 
     if (isDryRun) {
       console.log(bodies.join('\n\n===== next comment =====\n\n'));
       console.log(`\n---\nstatus=${state} · ${description}`);
-      process.exit(0);
+      return;
     }
 
-    const htmlUrl = await upsert(bodies, own, me);
-    await gh.setStatus(state, description, htmlUrl || `${server}/${repo}/pull/${pr}`);
-  }
+    const htmlUrl = yield* upsert(bodies, own, me);
+    yield* gh.setStatus(state, description, htmlUrl || `${server}/${repo}/pull/${pr}`);
+  });
 
   /** The comment must be there before the HTML report is, which links to it. */
-  const start = async (): Promise<void> => {
-    const report = parseReport(fs.readFileSync(reportPath, 'utf8'));
-    const { own, decision: decided, isPrivate } = await review(report);
+  const start = Effect.gen(function* () {
+    const report = yield* readReport;
+    const { own, decision: decided, isPrivate } = yield* review(report);
     const decision = forReport(decided);
     const said = createHash('sha256').update(JSON.stringify(decision)).digest('hex').slice(0, 16);
     if (report.htmlReportUrl && newestBuild(report, own)?.review === said) {
       console.log('the newest report has these reviews already');
       return;
     }
-    const first = own[0] ?? (await gh.createComment(`${MARKER}\n${HEADING}\n\nThe report comes here when the run is done.\n`));
+    const first = own[0] ?? (yield* gh.createComment(`${MARKER}\n${HEADING}\n\nThe report comes here when the run is done.\n`));
     console.log(`the report goes into comment ${first.id}`);
-    const build = { run: Number(process.env.GITHUB_RUN_ID), attempt: Number(process.env.GITHUB_RUN_ATTEMPT), at: Date.now() };
+    const at = yield* Clock.currentTimeMillis;
+    const build = { run: Number(process.env.GITHUB_RUN_ID), attempt: Number(process.env.GITHUB_RUN_ATTEMPT), at };
     const data: ReviewData = {
       build,
       api: API,
@@ -510,23 +515,23 @@ async function main(): Promise<void> {
       commentId: first.id,
       decision,
     };
-    fs.writeFileSync(path.join(path.dirname(reportPath), 'review-data.json'), JSON.stringify(data));
-    fs.writeFileSync(reportPath, JSON.stringify({ ...report, build: { ...build, commit: headSha, review: said } }, null, 2));
-  };
+    yield* files.writeFileString(path.join(path.dirname(reportPath), 'review-data.json'), JSON.stringify(data));
+    yield* files.writeFileString(reportPath, JSON.stringify({ ...report, build: { ...build, commit: headSha, review: said } }, null, 2));
+  });
 
   // The run goes on after a failure of this step, and the last step sets the status.
-  if (process.argv.includes('--start')) return start();
-  try {
-    await evaluate();
-  } catch (err) {
-    // Whatever went wrong, a status from an earlier run must not stay: it may be a green one.
-    const [reason = ''] = messageOf(err).split('\n');
-    const runId = process.env.GITHUB_RUN_ID;
-    if (!isDryRun) {
-      await gh.setStatus('error', reason, runId && `${server}/${repo}/actions/runs/${runId}`).catch((e) => console.error(e));
-    }
-    throw err;
-  }
-}
+  if (process.argv.includes('--start')) return yield* start;
+  yield* evaluate.pipe(
+    Effect.tapCause((cause) => {
+      // Whatever went wrong, a status from an earlier run must not stay: it may be a green one.
+      const [reason = ''] = wordsOf(Cause.squash(cause)).split('\n');
+      const runId = process.env.GITHUB_RUN_ID;
+      if (isDryRun) return Effect.void;
+      return gh
+        .setStatus('error', reason, runId && `${server}/${repo}/actions/runs/${runId}`)
+        .pipe(Effect.catch((error) => Effect.sync(() => console.error(error.message))));
+    }),
+  );
+});
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) runMain(main);

@@ -1,4 +1,4 @@
-/* oxlint-disable typescript/no-unsafe-assignment, typescript/no-unsafe-type-assertion */
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The code the React Native flow shares with the React Native GitHub Action: the capture script
 // (actions/react-native/scripts/capture) and the simulator helpers (packages/native-core/scripts/simulators).
 // They are not copied here. From a checkout they are used where they are; the npm package's build
@@ -7,6 +7,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+
+import * as Effect from 'effect/Effect';
+import type { Scope } from 'effect/Scope';
+
+import { messageOf } from '../errors.ts';
+import { Failure } from '../runtime.ts';
 
 export type SimDevice = {
   udid: string;
@@ -33,8 +39,8 @@ export type SimulatorsModule = {
 /** What packages/native-core/scripts/android exports for a device that has booted. */
 type AndroidModule = {
   readyDevices: (adbDevicesOutput: string) => string[];
-  pinScreen: (shell: (command: string) => string, log: (message: string) => void) => void;
-  saveScreen: (shell: (command: string) => string) => () => void;
+  pinScreen: <E, R>(shell: (command: string) => Effect.Effect<string, E, R>, log: (message: string) => void) => Effect.Effect<void, E, R>;
+  keepScreen: <E, R>(shell: (command: string) => Effect.Effect<string, E, R>) => Effect.Effect<void, E, R | Scope>;
 };
 
 /** The repository root from a checkout (src/native), dist/native in the npm package. */
@@ -50,11 +56,10 @@ export function sharedFile(module: string): string {
   return file;
 }
 
-export async function loadSimulators(): Promise<SimulatorsModule> {
-  return (await import(pathToFileURL(sharedFile('packages/native-core/scripts/simulators')).href)) as SimulatorsModule;
-}
-
-export async function loadAndroid(): Promise<AndroidModule> {
-  const module: AndroidModule = await import(pathToFileURL(sharedFile('packages/native-core/scripts/android')).href);
-  return module;
-}
+const load = <Module>(module: string) =>
+  Effect.tryPromise({
+    try: async () => (await import(pathToFileURL(sharedFile(module)).href)) as Module,
+    catch: (cause) => new Failure({ message: messageOf(cause), cause }),
+  });
+export const loadSimulators = load<SimulatorsModule>('packages/native-core/scripts/simulators');
+export const loadAndroid = load<AndroidModule>('packages/native-core/scripts/android');

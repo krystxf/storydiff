@@ -10,7 +10,7 @@ It is the SwiftUI member of the storydiff family. The [web action](../../README.
 
 - An iOS 17+ app in an Xcode project or workspace (Xcode 16 or later), with a unit test target hosted by the app.
 - A macOS runner with Xcode and an iOS simulator runtime for `capture`. `report` runs on any runner.
-- Node 24 in the workflow (22.18 or newer works). The action's scripts are TypeScript, run through Node's type stripping.
+- Node 24 in the workflow (22.19 or newer works). The action's scripts are TypeScript, run through Node's type stripping.
 
 ## Quickstart
 
@@ -224,7 +224,7 @@ skip it by adding its name to `ignore-story-names`.
 
 ## How screenshots are taken
 
-**Where the scripts live:** this folder's [`scripts/`](scripts) holds what is iOS-specific: `device.ts`, `capture.ts` and `capture-pr.sh`, plus a `package.json` that marks them as ES modules for Node's type stripping. The diff, the PR comment and status, the image uploads and the head/base checkout (`diff.ts`, `evaluate.ts`, `publish-attachments.ts`, `status.ts`, `capture-head-and-base.sh`) are shared with the other native actions in [`packages/native-core`](../../packages/native-core). The action runs a copy of both from `$RUNNER_TEMP` and installs only native-core's two runtime packages (pixelmatch and pngjs).
+**Where the scripts live:** this folder's [`scripts/`](scripts) holds what is iOS-specific: `device.ts`, `capture.ts` and `capture-pr.sh`, plus a `package.json` that marks them as ES modules for Node's type stripping. The diff, the PR comment and status, the image uploads and the head/base checkout (`diff.ts`, `evaluate.ts`, `publish-attachments.ts`, `status.ts`, `capture-head-and-base.sh`) are shared with the other native actions in [`packages/native-core`](../../packages/native-core). The action runs a copy of both from `$RUNNER_TEMP` and installs only what they need from npm (effect, pixelmatch and pngjs).
 
 1. `device.ts` picks the simulator: the `device` input, else the first iPhone on the newest iOS runtime the selected Xcode supports. It boots it, waits for `simctl bootstatus`, and pins the status bar to 9:41 with full battery and signal.
 2. `capture.ts` checks whether the commit has stories, meaning some `*.swift` file under `working-directory` contains `import Storydiff`. If none does, it records no stories and builds nothing.
@@ -257,7 +257,7 @@ Its [`storydiff-ios.yml`](https://github.com/krystxf/storydiff-demo/blob/main/.g
 - **Signing:** simulator builds normally need no signing. If your project insists, add `CODE_SIGNING_ALLOWED=NO` to `xcodebuild-args`. Packages with Swift macros or build plugins need `-skipMacroValidation` or `-skipPackagePluginValidation` on CI.
 - **Parallel testing** is turned off, so the test runs on the prepared simulator instead of on clones of it.
 - **Failures:** a build error, a failing test, a missing `manifest.json` or a story that fails to render fails the capture job. Then the `storydiff-ios-logs-<pr>-<sha>-ios` artifact holds `xcodebuild.log` and the zipped result bundle, for head and base. Open `result.xcresult` in Xcode for test failures and attachments.
-- **Running a capture locally:** in a clone of this repository, run `pnpm install --filter @storydiff/native-core`, then, from `actions/ios` and with [storydiff-demo](https://github.com/krystxf/storydiff-demo) cloned next to the repository:
+- **Running a capture locally:** in a clone of this repository, run `pnpm install --filter @storydiff/native-core --filter storydiff-monorepo`, then, from `actions/ios` and with [storydiff-demo](https://github.com/krystxf/storydiff-demo) cloned next to the repository:
 
   ```sh
   udid=$(node scripts/device.ts --device "iPhone 17")   # boots it

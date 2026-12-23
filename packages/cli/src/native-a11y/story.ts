@@ -1,14 +1,18 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The accessibility checks of a capture pass, story by story: what the React Native capture script
 // (actions/react-native/scripts/capture.ts) calls after each screenshot. It asks the app for the
 // story's element tree (collect.ts), checks it against the screenshot (check.ts), and keeps track
 // of why there are no results when the checks cannot run, so the CLI and the report can say so
 // instead of showing "no issues".
 
-import { checkNativeA11y, type NativeA11yResults } from './check.ts';
-import { connectProbe, ProbeTimeout, type ProbeClient } from './collect.ts';
+import * as Duration from 'effect/Duration';
+import * as Effect from 'effect/Effect';
+import * as Result from 'effect/Result';
+import * as Scope from 'effect/Scope';
+
+import { attempt, Failure } from '../runtime.ts';
+import { checkNativeA11y } from './check.ts';
+import { connectProbe, type ProbeClient } from './collect.ts';
 import type { Image } from './measure.ts';
-import type { NativeTree } from './types.ts';
 
 /** What capture writes next to the manifest as a11y.json. */
 type A11yStatus = {
@@ -32,14 +36,7 @@ type StoryCheck = {
   screenshot: Image;
 };
 
-export type NativeA11yRun = {
-  /** Results for the story on screen, or undefined when it could not be checked. */
-  check(story: StoryCheck): Promise<NativeA11yResults | undefined>;
-  status(): A11yStatus;
-  close(): void;
-};
-
-export type RunOptions = {
+type RunOptions = {
   /** The Storybook channel server, http://127.0.0.1:<port>. */
   channel: string;
   platform: 'ios' | 'android';
@@ -48,11 +45,6 @@ export type RunOptions = {
   scale?: number;
   /** Screenshot pixels above the app's coordinates: Android's status bar, which its measureInWindow leaves out. */
   top?: number;
-  log?: (line: string) => void;
-  /** How long to wait for the app's answer, in ms. */
-  timeoutMs?: number;
-  /** Connects to the app (tests pass a fake). */
-  connect?: (wsUrl: string) => Promise<ProbeClient>;
 };
 
 /** Stories in a row the app may leave unanswered before the checks stop for the pass. */
@@ -63,11 +55,10 @@ const median = (xs: number[]): number => {
   return Math.round(s[Math.floor(s.length / 2)] ?? 0);
 };
 
-export function nativeA11yRun(opts: RunOptions): NativeA11yRun {
-  const log = opts.log ?? ((line: string) => console.warn(line));
-  const timeoutMs = opts.timeoutMs ?? 4000;
+/** The checks of one pass. They connect to the app at the first story, until the scope closes. */
+export const nativeA11yRun = Effect.fnUntraced(function* (opts: RunOptions) {
+  const connect = yield* Effect.cached(Scope.provide(connectProbe(opts.channel.replace(/^http/, 'ws')), yield* Effect.scope));
   let reason: string | undefined = opts.enabled ? undefined : A11Y_OFF_REASON;
-  let client: Promise<ProbeClient> | null = null;
   let hasAnswered = false;
   let unanswered = 0;
   let stories = 0;
@@ -76,74 +67,51 @@ export function nativeA11yRun(opts: RunOptions): NativeA11yRun {
 
   const stop = (why: string): undefined => {
     reason = why;
-    log(`  ! accessibility not checked: ${why}`);
-    return undefined;
+    console.warn(`  ! accessibility not checked: ${why}`);
+  };
+  const skip = (storyId: string, why: string): undefined => {
+    console.warn(`  ! ${storyId}: accessibility not checked: ${why}`);
   };
 
   /** The story's tree; one retry when the app answered for the story before (a re-render in between). */
-  const treeOf = async (probe: ProbeClient, storyId: string): Promise<NativeTree | null> => {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const tree = await probe.tree(timeoutMs);
-      if (tree.storyId === storyId) return tree;
-      await new Promise((resolve) => setTimeout(resolve, 300));
-    }
-    return null;
-  };
-
-  return {
-    async check({ storyId, screenshot }) {
-      if (reason) return undefined;
-      let probe: ProbeClient;
-      try {
-        client ??= (opts.connect ?? connectProbe)(opts.channel.replace(/^http/, 'ws'));
-        probe = await client;
-      } catch (e) {
-        return stop((e as Error).message);
-      }
-      const started = performance.now();
-      let tree: NativeTree | null;
-      try {
-        tree = await treeOf(probe, storyId);
-      } catch (e) {
-        if (!(e instanceof ProbeTimeout)) {
-          log(`  ! ${storyId}: accessibility not checked: ${(e as Error).message}`);
-          return undefined;
-        }
-        if (!hasAnswered && ++unanswered >= UNANSWERED_LIMIT) return stop(PROBE_MISSING_REASON);
-        log(`  ! ${storyId}: accessibility not checked: ${e.message}`);
-        return undefined;
-      }
+  const treeOf = Effect.fnUntraced(function* (probe: ProbeClient, storyId: string) {
+    for (let i = 0; i < 2; i++) {
+      const tree = yield* probe.tree();
       hasAnswered = true;
-      unanswered = 0;
-      if (!tree) {
-        log(`  ! ${storyId}: accessibility not checked: the app answered for another story`);
-        return undefined;
-      }
-      probeMs.push(performance.now() - started);
-      const scale = opts.scale ?? (tree.window?.width ? Math.round((screenshot.width / tree.window.width) * 100) / 100 : undefined);
-      if (!scale) {
-        log(`  ! ${storyId}: accessibility not checked: the screenshot's scale is unknown`);
-        return undefined;
-      }
-      const checkStart = performance.now();
-      const results = checkNativeA11y(tree, screenshot, {
-        scale,
-        origin: { x: 0, y: (opts.top ?? 0) / scale },
-        platformTarget: opts.platform,
-      });
-      checkMs.push(performance.now() - checkStart);
-      stories++;
-      return results;
-    },
-    status() {
-      if (stories) return { checked: true, stories, ms: { probe: median(probeMs), check: median(checkMs) } };
-      return { checked: false, reason: reason ?? 'No story could be checked.', stories: 0 };
-    },
-    close() {
-      void client?.then(
-        (c) => c.close(),
-        () => {},
-      );
-    },
+      if (tree.storyId === storyId) return tree;
+      yield* Effect.sleep('300 millis');
+    }
+    return yield* new Failure({ message: 'the app answered for another story' });
+  });
+
+  /** Results for the story on screen, or undefined when it could not be checked. */
+  const check = Effect.fnUntraced(function* ({ storyId, screenshot }: StoryCheck) {
+    if (reason) return undefined;
+    const probe = yield* Effect.result(connect);
+    if (Result.isFailure(probe)) return stop(probe.failure.message);
+    const answer = yield* Effect.result(Effect.timed(treeOf(probe.success, storyId)));
+    if (Result.isFailure(answer)) {
+      const { _tag, message } = answer.failure;
+      if (_tag === 'ProbeTimeout' && !hasAnswered && ++unanswered >= UNANSWERED_LIMIT) return stop(PROBE_MISSING_REASON);
+      return skip(storyId, message);
+    }
+    const [asking, tree] = answer.success;
+    probeMs.push(Duration.toMillis(asking));
+    const scale = opts.scale ?? (tree.window?.width ? Math.round((screenshot.width / tree.window.width) * 100) / 100 : undefined);
+    if (!scale) return skip(storyId, "the screenshot's scale is unknown");
+    const [checking, results] = yield* Effect.timed(
+      attempt(() =>
+        checkNativeA11y(tree, screenshot, { scale, origin: { x: 0, y: (opts.top ?? 0) / scale }, platformTarget: opts.platform }),
+      ),
+    );
+    checkMs.push(Duration.toMillis(checking));
+    stories++;
+    return results;
+  });
+
+  const status = (): A11yStatus => {
+    if (stories) return { checked: true, stories, ms: { probe: median(probeMs), check: median(checkMs) } };
+    return { checked: false, reason: reason ?? 'No story could be checked.', stories: 0 };
   };
-}
+  return { check, status };
+});

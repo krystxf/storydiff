@@ -18,19 +18,19 @@ import { describe, it } from 'node:test';
 
 import { loadSimulators } from '../../src/native/shared.ts';
 import { listDevices, resolveDevice, simulatorProblem } from '../../src/native/simulator.ts';
-import { script, tempDir } from '../helpers.ts';
+import { runEffect, script, tempDir } from '../helpers.ts';
 
 const appDir = process.env.STORYDIFF_RN_APP ? path.resolve(process.env.STORYDIFF_RN_APP) : '';
 const wanted = process.env.STORYDIFF_RN_DEVICE || undefined;
 
 async function whyNot(): Promise<string | null> {
-  const problem = simulatorProblem();
+  const problem = await runEffect(simulatorProblem());
   if (problem) return problem;
   if (!appDir) return 'STORYDIFF_RN_APP is not set (the folder of an Expo app with .rnstorybook)';
   if (!fs.existsSync(path.join(appDir, '.rnstorybook'))) return `${appDir} has no .rnstorybook folder`;
   if (spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd: appDir }).status !== 0) return `${appDir} is not in a git repository`;
   try {
-    resolveDevice(listDevices(), await loadSimulators(), wanted);
+    resolveDevice(await runEffect(listDevices()), await runEffect(loadSimulators), wanted);
   } catch (e) {
     return (e as Error).message.split('\n')[0] ?? '';
   }
@@ -55,8 +55,8 @@ type Run = {
   a11y?: { stories: number; violations: number; new: number; issues: { rule: string; isNew: boolean; targets: string[] }[] };
 };
 
-const booted = (): string[] =>
-  Object.values(listDevices().devices)
+const booted = async (): Promise<string[]> =>
+  Object.values((await runEffect(listDevices())).devices)
     .flat()
     .filter((d) => d.state === 'Booted')
     .map((d) => d.udid)
@@ -68,8 +68,8 @@ describe('storydiff on an iOS simulator', { skip: skip ?? false }, () => {
     script('cli.ts', ['HEAD', '--json', '--no-open', '--out', out, ...(wanted ? ['--device', wanted] : []), ...args], appDir);
   let before: string[] = [];
 
-  it('captures every story for the working tree and for the base', () => {
-    before = booted();
+  it('captures every story for the working tree and for the base', async () => {
+    before = await booted();
     const r = cli('--no-cache');
     assert.equal(r.status, 0, r.stderr);
     const json = JSON.parse(r.stdout) as Run;
@@ -113,7 +113,7 @@ describe('storydiff on an iOS simulator', { skip: skip ?? false }, () => {
     assert.deepEqual(json.accessibility, { checked: false, reason: 'Accessibility checks were turned off (--no-a11y).' });
   });
 
-  it('leaves the simulators as they were', () => {
-    assert.deepEqual(booted(), before);
+  it('leaves the simulators as they were', async () => {
+    assert.deepEqual(await booted(), before);
   });
 });
