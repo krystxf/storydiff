@@ -68,6 +68,12 @@ describe('runtime.ts', { concurrency: true }, () => {
     assert.match(said, /Error: disk full/);
   });
 
+  it('prints all of what a pipe does not take at once, also after a signal', async () => {
+    const long = `Effect.onInterrupt(Effect.never, () => say('x'.repeat(200_000)))`; // a pipe holds 64 KB
+    const { said } = await runProgram(`runMain(Effect.andThen(say('ready'), ${long}));`, 'SIGTERM');
+    assert.equal(said.length, 'ready\n'.length + 200_001);
+  });
+
   const run = <A, E>(effect: Effect.Effect<A, E, Effect.Services<ReturnType<typeof output>>>): Promise<A> =>
     Effect.runPromise(Effect.provide(effect, nodeServices));
 

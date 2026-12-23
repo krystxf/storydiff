@@ -77,8 +77,10 @@ export function runMain(
       // A cleanup that throws would be silent, as everything else is once the program was interrupted.
       const defects = Exit.isFailure(exit) ? exit.cause.reasons.filter(Cause.isDieReason) : [];
       for (const { defect } of defects) console.error(defect);
-      if (stoppedBy) process.exit(process.exitCode ?? SIGNAL_EXIT[stoppedBy]);
-      if (Exit.isFailure(exit)) process.exit(1);
+      // process.exit() drops what a pipe has not taken yet, and a pipe takes 64 KB at a time.
+      const end = (code: number | string): unknown => process.stdout.write('', () => process.stderr.write('', () => process.exit(code)));
+      if (stoppedBy) end(process.exitCode ?? SIGNAL_EXIT[stoppedBy]);
+      else if (Exit.isFailure(exit)) end(1);
     });
   });
   program.pipe(
