@@ -484,7 +484,12 @@ const NETWORK_TIMEOUT = 30_000; // after that, until nothing was loading for hal
 const LATE_TIMEOUT = 10_000; // after that, for the fonts, and for the files of the snapshot: most are there by now
 const POLLING_AFTER = 5_000; // into that wait: from when on requests that only repeat do not count
 const POLLS = 3; // a request that was answered this often is a poll
+const EXTRA_TIMEOUT = 60_000; // the snapshot, and the accessibility check: a page that hangs there keeps its screenshot
 const STORY_TIMEOUT = 300_000; // all of it: more than its parts can take together, for a page that stops answering in between
+
+/** Fails, as `what` it waited for, when the effect takes longer. */
+const within = (duration: number, what: string) =>
+  Effect.timeoutOrElse({ duration, orElse: () => Effect.fail(new Failure({ message: `Waited ${duration / 1000} seconds for ${what}` })) });
 
 /** One of Playwright's calls. Its messages have colors for a terminal. */
 const browserCall = <A>(call: () => Promise<A>) =>
@@ -714,10 +719,10 @@ const captureStories = Effect.gen(function* () {
       const snapshotFile = file.replace(/\.png$/, '.snapshot.json');
       yield* fs.writeFileString(path.join(outDir, snapshotFile), json);
       entry.snapshot = snapshotFile;
-    });
+    }).pipe(within(EXTRA_TIMEOUT, 'it'));
     yield* Effect.catch(saveSnapshot, (e) => Effect.sync(() => say('!', task, `no snapshot: ${wordsOf(e)}`)));
     if (isA11yOn) {
-      const results = yield* Effect.result(browserCall(() => checkA11y(page)));
+      const results = yield* Effect.result(browserCall(() => checkA11y(page)).pipe(within(EXTRA_TIMEOUT, 'it')));
       if (Result.isSuccess(results)) entry.a11y = results.success;
       else say('!', task, `accessibility not checked: ${results.failure.message}`);
     }
@@ -729,10 +734,7 @@ const captureStories = Effect.gen(function* () {
     (task) =>
       captureStory(task).pipe(
         Effect.raceFirst(Deferred.await(gone)),
-        Effect.timeoutOrElse({
-          duration: STORY_TIMEOUT,
-          orElse: () => Effect.fail(new Failure({ message: `Waited ${STORY_TIMEOUT / 1000} seconds for the story` })),
-        }),
+        within(STORY_TIMEOUT, 'the story'),
         Effect.catch((e) => {
           const { id, title, name } = task.story;
           const error = wordsOf(e);
