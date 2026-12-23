@@ -19,7 +19,8 @@ import { FileSystem } from 'effect/FileSystem';
 import * as Result from 'effect/Result';
 import type { Page } from 'playwright';
 
-import { browserCall, openBrowser, openPage } from './capture/browser.ts';
+import { browserCall, openBrowser, openPage, runInPage } from './capture/browser.ts';
+import * as areaCode from './capture/in-page/story-area.ts';
 import { storyArea, type StoryArea } from './capture/in-page/story-area.ts';
 import { snapshotStory } from './capture/in-page/story-snapshot.ts';
 import { LATE_TIMEOUT, NETWORK_TIMEOUT, settle, storyFailure } from './capture/settle.ts';
@@ -127,7 +128,7 @@ const captureStories = Effect.gen(function* () {
     const failure = isErrorScreenFailure && (yield* browserCall(() => page.evaluate(storyFailure)));
     if (failure) return yield* new Failure({ message: failure });
 
-    const outside = yield* browserCall(() => page.evaluate(storyArea));
+    const outside = yield* runInPage(page, areaCode, storyArea, undefined);
     const file = `${safeId(story.id)}__${theme}.png`;
     yield* fs.writeFile(path.join(outDir, file), yield* browserCall(() => screenshot(page, outside)));
     const entry: ManifestEntry = { id: story.id, title: story.title, name: story.name, theme, file, storyFile: files.get(story.id) };

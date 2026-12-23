@@ -3,7 +3,7 @@
 import { stripVTControlCharacters } from 'node:util';
 
 import * as Effect from 'effect/Effect';
-import { chromium, type Browser } from 'playwright';
+import { chromium, type Browser, type Page } from 'playwright';
 
 import { messageOf } from '../errors.ts';
 import { Failure, stopSignal } from '../runtime.ts';
@@ -11,6 +11,18 @@ import { Failure, stopSignal } from '../runtime.ts';
 /** One of Playwright's calls. Its messages have colors for a terminal. */
 export const browserCall = <A>(call: () => Promise<A>) =>
   Effect.tryPromise({ try: call, catch: (cause) => new Failure({ message: stripVTControlCharacters(messageOf(cause)), cause }) });
+
+/** What a file of in-page/ exports: functions, and numbers. Each is the same again when a page reads its source. */
+type PageCode = Record<string, number | ((...args: never[]) => unknown)>;
+
+/**
+ * Runs `run` in the page, together with everything that its file exports (`code`): Playwright sends the source of one
+ * function alone, which could not use the others.
+ */
+export const runInPage = <A, R>(page: Page, code: PageCode, run: (arg: A) => R, arg: A) => {
+  const source = Object.entries(code).map(([name, value]) => `const ${name} = ${String(value)};`);
+  return browserCall(() => page.evaluate<Awaited<R>>(`(() => {\n${source.join('\n')}\nreturn ${run.name}(${JSON.stringify(arg)});\n})()`));
+};
 
 /** Less than the CLI waits for this process before it kills it. */
 const CLOSE_TIMEOUT = '4 seconds';
