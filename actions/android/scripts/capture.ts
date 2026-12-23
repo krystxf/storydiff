@@ -230,6 +230,9 @@ const capture = Effect.gen(function* () {
       message: `${testPackage} has no instrumentation after installing it. Set testInstrumentationRunner in the module's defaultConfig.`,
     });
 
+  // Images of the other commit's run must not pass for this one's, should the test end before it writes any.
+  yield* Effect.ignore(adb('shell', 'run-as', targetPackage, 'rm', '-rf', DEVICE_DIR));
+
   const instrumentArgs = [
     'am',
     'instrument',

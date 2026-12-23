@@ -22,7 +22,9 @@
 // level of an old Android). The file adb records every adb command.
 //
 // An iOS or an Android app has one story, whose screenshot is the file shot.png in the app's folder; its
-// build fails when there is none. The file builds has a line for every build: "<folder> <arguments>".
+// build fails when there is none. The Android app crashes before it takes the screenshot when that file is
+// empty. The file builds has a line for every build: "<folder> <arguments>". The folder app-files is what
+// the Android app wrote on the device, which stays there until something removes it.
 //
 // Like React Native Storybook's channel server, this one answers every selected story with "ok"
 // once the app is open, whatever the screen shows.
@@ -192,10 +194,16 @@ function appOnDevice([command, ...rest]: string[]): void {
   const asked = rest.join(' ');
   if (command === 'install') fs.copyFileSync(rest.at(-1) ?? '', file('app.apk'));
   if (asked === 'pm list instrumentation') say('instrumentation:com.app.test/androidx.Runner (target=com.app)');
-  if (asked.startsWith("'am' 'instrument'")) say('OK (1 test)');
-  if (asked.endsWith(' ls files/storydiff')) say(`${APP_SHOT}\nmanifest.json`);
-  if (asked.endsWith('/manifest.json')) say(appManifest('android'));
-  if (asked.endsWith(`/${APP_SHOT}`)) process.stdout.write(fs.readFileSync(file('app.apk')));
+  if (asked.startsWith("'am' 'instrument'")) {
+    if (!read('app.apk')) return say('INSTRUMENTATION_ABORTED: System has crashed.');
+    fs.mkdirSync(file('app-files'), { recursive: true });
+    fs.copyFileSync(file('app.apk'), file(`app-files/${APP_SHOT}`));
+    fs.writeFileSync(file('app-files/manifest.json'), appManifest('android'));
+    say('OK (1 test)');
+  }
+  if (asked.endsWith(' rm -rf files/storydiff')) fs.rmSync(file('app-files'), { recursive: true, force: true });
+  if (asked.endsWith(' ls files/storydiff') && fs.existsSync(file('app-files'))) say(fs.readdirSync(file('app-files')).join('\n'));
+  if (asked.includes(' cat files/storydiff/')) process.stdout.write(fs.readFileSync(file(`app-files/${path.basename(asked)}`)));
 }
 
 function emulator(args: string[]): void {

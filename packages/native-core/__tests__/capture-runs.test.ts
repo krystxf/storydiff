@@ -225,12 +225,13 @@ esac
     assert.deepEqual(fs.readdirSync(app.out).sort(), [ENTRY.file, 'gradle.log', 'instrument.log', 'logcat.txt', 'manifest.json']);
     for (const file of [ENTRY.file, 'logcat.txt']) assert.deepEqual(fs.readFileSync(path.join(app.out, file)), PNG_BYTES, file);
     const apk = path.join(app.dir, 'app/build/outputs/apk');
-    assert.deepEqual(fs.readFileSync(path.join(app.bin, 'adb.log'), 'utf8').split('\n').slice(0, 6), [
+    assert.deepEqual(fs.readFileSync(path.join(app.bin, 'adb.log'), 'utf8').split('\n').slice(0, 7), [
       'uninstall com.app.test',
       'uninstall com.app',
       `install -r -t -d ${apk}/debug/app-debug.apk`,
       `install -r -t -d ${apk}/androidTest/debug/app-debug-androidTest.apk`,
       'shell pm list instrumentation',
+      'shell run-as com.app rm -rf files/storydiff',
       'logcat -c',
     ]);
   });

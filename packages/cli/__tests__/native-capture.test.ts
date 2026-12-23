@@ -1040,6 +1040,19 @@ describe('storydiff on an Android app', { concurrency: true, skip: process.platf
     assertPutBack(dev, [SERIAL]);
   });
 
+  it('does not take the screenshots of one side for those of the other, whose app crashed', async () => {
+    const dev = await androidProject({ running: true });
+    becomeApp(dev, ANDROID_APP);
+    const shot = path.join(dev.app, 'shot.png');
+    const works = fs.readFileSync(shot);
+    fs.writeFileSync(shot, '');
+    gitIn(dev.app)('commit', '-q', '-am', 'crashes');
+    fs.writeFileSync(shot, works);
+    const r = await storydiff(dev, []);
+    assert.equal(r.status, 1, log(r));
+    assert.match(r.stderr, /wrote no manifest\.json[\s\S]*Capturing \w+ on the device failed/);
+  });
+
   it('names the virtual devices for one that is not there', async () => {
     const dev = await androidProject();
     becomeApp(dev, ANDROID_APP);
