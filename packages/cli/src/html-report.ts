@@ -60,7 +60,8 @@ async function shot(file?: string): Promise<Shot | undefined> {
   let type = 'png';
   if (sharp) {
     try {
-      const webp = await sharp(png).webp({ lossless: true, effort: 4 }).toBuffer();
+      // The profile is kept: without that, sharp converts the colors to sRGB, and they are no longer the same.
+      const webp = await sharp(png).keepIccProfile().webp({ lossless: true, effort: 4 }).toBuffer();
       if (webp.length < png.length) [bytes, type] = [webp, 'webp'];
     } catch {
       // keep the PNG
