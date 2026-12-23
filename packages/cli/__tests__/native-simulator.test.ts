@@ -3,10 +3,20 @@
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { describe, it } from 'node:test';
+import { before, describe, it, mock, type TestContext } from 'node:test';
 
-import { devicePreparer, type Device } from '../src/native/simulator.ts';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Fiber from 'effect/Fiber';
+import * as Scope from 'effect/Scope';
+import * as TestClock from 'effect/testing/TestClock';
+
+import { fakeCommands } from '../../native-core/__tests__/fake-commands.ts';
+import { takeLock, type LockHeld } from '../src/lock.ts';
+import { prepareDevice, type Device } from '../src/native/simulator.ts';
+import type { Failure } from '../src/runtime.ts';
 import { tempDir } from './helpers.ts';
 
 const sims = { STATUS_BAR_OVERRIDE: ['--time', '9:41'] };
@@ -21,115 +31,155 @@ const device = (state: 'Booted' | 'Shutdown'): Device => ({
   booted: state === 'Booted',
 });
 
-/** A fake simctl: records each call; `fail` throws for the subcommands it names, as execFileSync does. */
+/** A fake simctl: records each call; the subcommands that `fail` names fail, and print what it has for them. */
 function fakeSimctl(fail: Record<string, string> = {}) {
   const calls: string[] = [];
-  const simctl = (...args: string[]): string => {
+  const commands = fakeCommands((command, simctl, ...args) => {
+    assert.deepEqual([command, simctl], ['xcrun', 'simctl']);
     calls.push(args.join(' '));
-    const [command = ''] = args;
-    if (fail[command] !== undefined) throw Object.assign(new Error(`simctl ${command} failed`), { stderr: fail[command] });
-    return '';
-  };
-  return { calls, simctl };
+    const stderr = fail[args[0] ?? ''];
+    return stderr === undefined ? {} : { stderr, code: 1 };
+  });
+  return { calls, commands };
 }
 
+type FakeSimctl = ReturnType<typeof fakeSimctl>;
+
+/** Prepare the device, run `use` while it is ready, and put it back. */
+const prepared = (of: Device, { commands }: FakeSimctl, use = (): void => {}, log: (message: string) => void = () => {}) =>
+  prepareDevice(of, sims, log).pipe(Effect.andThen(Effect.sync(use)), Effect.scoped, Effect.provide(commands), Effect.runPromise);
+
 describe('the simulator, prepared and put back', () => {
-  it('boots a shut-down simulator, pins the status bar, and shuts it down again once', () => {
-    const { calls, simctl } = fakeSimctl();
+  before(() => void mock.method(os, 'tmpdir', () => lockDir));
+
+  it('boots a shut-down simulator, pins the status bar, and shuts it down again once', async () => {
+    const simctl = fakeSimctl();
     const logged: string[] = [];
-    const prepared = devicePreparer({ simctl, lockDir })(device('Shutdown'), sims, (m) => logged.push(m));
-    assert.deepEqual(calls, [`boot ${UDID}`, `bootstatus ${UDID} -b`, `status_bar ${UDID} override --time 9:41`]);
-    assert.deepEqual(logged, ['Booting iPhone 17 (iOS 26.5)']);
-    prepared.restore();
-    prepared.restore();
-    assert.deepEqual(calls.slice(3), [`status_bar ${UDID} clear`, `shutdown ${UDID}`]);
+    const isReady = (): void => {
+      assert.deepEqual(simctl.calls, [`boot ${UDID}`, `bootstatus ${UDID} -b`, `status_bar ${UDID} override --time 9:41`]);
+      assert.deepEqual(logged, ['Booting iPhone 17 (iOS 26.5)']);
+    };
+    await prepared(device('Shutdown'), simctl, isReady, (m) => logged.push(m));
+    assert.deepEqual(simctl.calls.slice(3), [`status_bar ${UDID} clear`, `shutdown ${UDID}`]);
   });
 
-  it('leaves a simulator that was running as it was, but for the status bar', () => {
-    const { calls, simctl } = fakeSimctl();
-    const prepared = devicePreparer({ simctl, lockDir })(device('Booted'), sims, () => {});
-    prepared.restore();
-    assert.deepEqual(calls, [`bootstatus ${UDID} -b`, `status_bar ${UDID} override --time 9:41`, `status_bar ${UDID} clear`]);
+  it('leaves a simulator that was running as it was, but for the status bar', async () => {
+    const simctl = fakeSimctl();
+    await prepared(device('Booted'), simctl);
+    assert.deepEqual(simctl.calls, [`bootstatus ${UDID} -b`, `status_bar ${UDID} override --time 9:41`, `status_bar ${UDID} clear`]);
   });
 
-  it('puts back what it can when the simulator is gone already', () => {
+  it('puts back what it can when the simulator is gone already', async () => {
     const fail: Record<string, string> = {};
-    const { calls, simctl } = fakeSimctl(fail);
-    const prepared = devicePreparer({ simctl, lockDir })(device('Shutdown'), sims, () => {});
-    Object.assign(fail, { status_bar: 'Invalid device', shutdown: 'Unable to shutdown device in current state: Shutdown' });
-    assert.doesNotThrow(() => prepared.restore());
-    assert.deepEqual(calls.slice(3), [`status_bar ${UDID} clear`, `shutdown ${UDID}`]);
+    const simctl = fakeSimctl(fail);
+    const goes = (): void =>
+      void Object.assign(fail, { status_bar: 'Invalid device', shutdown: 'Unable to shutdown device in current state: Shutdown' });
+    await prepared(device('Shutdown'), simctl, goes);
+    assert.deepEqual(simctl.calls.slice(3), [`status_bar ${UDID} clear`, `shutdown ${UDID}`]);
   });
 
-  it('shuts down a simulator it booted when preparing it fails, and only then', () => {
+  it('shuts down a simulator it booted when preparing it fails, and only then', async () => {
     for (const step of ['bootstatus', 'status_bar']) {
-      const { calls, simctl } = fakeSimctl({ [step]: 'interrupted' });
-      assert.throws(() => devicePreparer({ simctl, lockDir })(device('Shutdown'), sims, () => {}), new RegExp(`simctl ${step} failed`));
-      assert.equal(calls.at(-1), `shutdown ${UDID}`, step);
+      const simctl = fakeSimctl({ [step]: 'interrupted' });
+      await assert.rejects(prepared(device('Shutdown'), simctl), new RegExp(`simctl ${step} .*\ninterrupted`));
+      assert.equal(simctl.calls.at(-1), `shutdown ${UDID}`, step);
     }
     // A boot cut short (Ctrl+C) may still be under way: stopped too.
     const cut = fakeSimctl({ boot: '' });
-    assert.throws(() => devicePreparer({ simctl: cut.simctl, lockDir })(device('Shutdown'), sims, () => {}));
+    await assert.rejects(prepared(device('Shutdown'), cut));
     assert.deepEqual(cut.calls, [`boot ${UDID}`, `shutdown ${UDID}`]);
     // One that was running is left running.
     const running = fakeSimctl({ bootstatus: 'interrupted' });
-    assert.throws(() => devicePreparer({ simctl: running.simctl, lockDir })(device('Booted'), sims, () => {}));
+    await assert.rejects(prepared(device('Booted'), running));
     assert.ok(!running.calls.some((c) => c.startsWith('shutdown')));
   });
 
-  it('leaves running a simulator someone else booted in the meantime', () => {
-    const { calls, simctl } = fakeSimctl({ boot: 'Unable to boot device in current state: Booted' });
-    devicePreparer({ simctl, lockDir })(device('Shutdown'), sims, () => {}).restore();
-    assert.ok(!calls.some((c) => c.startsWith('shutdown')), calls.join('\n'));
+  it('leaves running a simulator someone else booted in the meantime', async () => {
+    const simctl = fakeSimctl({ boot: 'Unable to boot device in current state: Booted' });
+    await prepared(device('Shutdown'), simctl);
+    assert.ok(!simctl.calls.some((c) => c.startsWith('shutdown')), simctl.calls.join('\n'));
   });
+});
 
-  it('is used by one storydiff run at a time, and a lock left by a run that is gone is taken over', () => {
-    const dir = fs.mkdtempSync(path.join(lockDir, 'one-'));
-    const running = new Set([111, 222]);
-    const run = (pid: number) => devicePreparer({ simctl: fakeSimctl().simctl, lockDir: dir, pid, isRunning: (p) => running.has(p) });
-    const first = run(111)(device('Booted'), sims, () => {});
-    assert.throws(
-      () => run(222)(device('Booted'), sims, () => {}),
-      /^Error: The simulator iPhone 17 \(iOS 26\.5\) is in use by another storydiff run \(pid 111, since .+\); pass --device to use another one\.$/,
+describe('the lock of a simulator', () => {
+  // The pids are of no process, so nothing else is known of them.
+  const [FIRST, SECOND, THIRD] = [999_999_111, 999_999_222, 999_999_333];
+  const lockOf = (pid: number): string => `storydiff-simulator-${UDID}.${pid}.lock`;
+
+  /** A temporary folder of the test's own. `own.pid` is this run's, and `isRunning` says which others there are. */
+  function runs(t: TestContext, isRunning: (pid: number) => boolean) {
+    const dir = tempDir('storydiff-locks-');
+    t.mock.method(os, 'tmpdir', () => dir);
+    const own = { pid: 0 };
+    const { pid: real } = process;
+    Object.defineProperty(process, 'pid', { configurable: true, enumerable: true, get: () => own.pid });
+    t.after(() => Object.defineProperty(process, 'pid', { configurable: true, enumerable: true, value: real }));
+    t.mock.method(process, 'kill', (pid: number) => {
+      if (!isRunning(pid)) throw Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' });
+      return true;
+    });
+    /** Prepare the simulator as the run with that pid, however often it has to try. */
+    const prepareAs = Effect.fnUntraced(function* (pid: number, simctl: FakeSimctl = fakeSimctl()) {
+      own.pid = pid;
+      const preparing = yield* prepareDevice(device('Booted'), sims, () => {}).pipe(Effect.provide(simctl.commands), Effect.forkChild);
+      yield* TestClock.adjust('1 second');
+      return yield* Fiber.join(preparing);
+    });
+    return { dir, own, prepareAs };
+  }
+  const run = <A, E>(program: Effect.Effect<A, E, Scope.Scope>): Promise<A> =>
+    program.pipe(Effect.scoped, Effect.provide(TestClock.layer()), Effect.runPromise);
+
+  it('is had by one storydiff run at a time, and one left by a run that is gone is taken over', async (t) => {
+    const running = new Set([FIRST, SECOND]);
+    const { dir, prepareAs } = runs(t, (pid) => running.has(pid));
+    await run(
+      Effect.gen(function* () {
+        const first = yield* Scope.make();
+        yield* Scope.provide(prepareAs(FIRST), first);
+        const refused = yield* Effect.flip(prepareAs(SECOND));
+        assert.match(
+          refused.message,
+          /^The simulator iPhone 17 \(iOS 26\.5\) is in use by another storydiff run \(pid 999999111, since .+\); pass --device to use another one\.$/,
+        );
+        assert.deepEqual(fs.readdirSync(dir), [lockOf(FIRST)], 'the one refused leaves nothing');
+        yield* Scope.close(first, Exit.void);
+        assert.deepEqual(fs.readdirSync(dir), [], 'putting it back lets go');
+        // A run that was killed, at any moment, leaves its file: the next run takes over at once.
+        yield* prepareAs(FIRST);
+        running.delete(FIRST);
+        yield* prepareAs(SECOND);
+        assert.deepEqual(fs.readdirSync(dir), [lockOf(SECOND)]);
+      }),
     );
-    assert.deepEqual(fs.readdirSync(dir), [`storydiff-simulator-${UDID}.111.lock`], 'the one refused leaves nothing');
-    first.restore();
-    assert.deepEqual(fs.readdirSync(dir), [], 'restore lets go');
-    // A run that was killed, at any moment, leaves its file: the next run takes over at once.
-    run(111)(device('Booted'), sims, () => {});
-    running.delete(111);
-    const next = run(222)(device('Booted'), sims, () => {});
-    assert.deepEqual(fs.readdirSync(dir), [`storydiff-simulator-${UDID}.222.lock`]);
-    next.restore();
   });
 
-  it('goes to one of two runs that find the same stale lock', () => {
-    const dir = fs.mkdtempSync(path.join(lockDir, 'race-'));
-    fs.writeFileSync(path.join(dir, `storydiff-simulator-${UDID}.111.lock`), '{}'); // its run is gone
-    const held: number[] = [];
+  it('goes to one of two runs that find the same stale one', async (t) => {
+    let rival: LockHeld | Failure | undefined;
     let didRace = false;
-    const take = (pid: number): void => {
-      const isRunning = (p: number): boolean => {
-        // While 222 looks at the stale lock, 333 finds it too and tries to take the simulator.
-        if (p === 111 && !didRace) {
-          didRace = true;
-          assert.throws(() => take(333), /in use by another storydiff run \(pid 222/);
-        }
-        return p !== 111;
-      };
-      devicePreparer({ simctl: fakeSimctl().simctl, lockDir: dir, pid, isRunning })(device('Booted'), sims, () => {});
-      held.push(pid);
-    };
-    take(222);
-    assert.ok(didRace);
-    assert.deepEqual(held, [222]);
-    assert.deepEqual(fs.readdirSync(dir), [`storydiff-simulator-${UDID}.222.lock`]);
+    const { dir, own, prepareAs } = runs(t, (pid) => {
+      // While the second run looks at the stale lock, the third finds it too and tries to take the simulator.
+      if (pid === FIRST && !didRace) {
+        didRace = true; // first, as the third run looks at the stale lock too
+        own.pid = THIRD;
+        rival = Effect.runSync(takeLock(path.join(dir, `storydiff-simulator-${UDID}`)).pipe(Effect.scoped, Effect.flip));
+        own.pid = SECOND;
+      }
+      return pid !== FIRST;
+    });
+    fs.writeFileSync(path.join(dir, lockOf(FIRST)), '{}'); // its run is gone
+    await run(
+      Effect.gen(function* () {
+        yield* prepareAs(SECOND);
+        assert.ok(rival?._tag === 'LockHeld' && rival.pid === SECOND, String(rival));
+        assert.deepEqual(fs.readdirSync(dir), [lockOf(SECOND)]);
+      }),
+    );
   });
 
-  it('lets go of the simulator when preparing it fails', () => {
-    const dir = fs.mkdtempSync(path.join(lockDir, 'fail-'));
-    const { simctl } = fakeSimctl({ bootstatus: 'interrupted' });
-    assert.throws(() => devicePreparer({ simctl, lockDir: dir })(device('Shutdown'), sims, () => {}));
+  it('is let go of when preparing the simulator fails', async (t) => {
+    const { dir, prepareAs } = runs(t, () => false);
+    await assert.rejects(run(prepareAs(FIRST, fakeSimctl({ bootstatus: 'interrupted' }))), /simctl bootstatus/);
     assert.deepEqual(fs.readdirSync(dir), []);
   });
 });

@@ -10,7 +10,7 @@ It is the Compose member of the storydiff family. The [web action](../../README.
 
 - An Android app with Jetpack Compose, built with Gradle (a `gradlew` in the repository), minSdk 24 or higher.
 - A Linux runner with KVM for `capture`; GitHub's `ubuntu-latest` has it, the Android SDK and a JDK. `report` runs on any runner.
-- Node 24 in the workflow (22.18 or newer works). The action's scripts are TypeScript, run through Node's type stripping.
+- Node 24 in the workflow (22.19 or newer works). The action's scripts are TypeScript, run through Node's type stripping.
 
 ## Quickstart
 
@@ -263,7 +263,7 @@ skip it by adding its name to `ignore-story-names`.
 
 ## How screenshots are taken
 
-**Where the scripts live:** this folder's [`scripts/`](scripts) holds what is Android-specific: `device.ts`, `capture.ts` and `capture-pr.sh`, plus a `package.json` that marks them as ES modules for Node's type stripping. The diff, the PR comment and status, the image uploads and the head/base checkout (`diff.ts`, `evaluate.ts`, `publish-attachments.ts`, `status.ts`, `capture-head-and-base.sh`) are shared with the other native actions in [`packages/native-core`](../../packages/native-core). The action runs a copy of both from `$RUNNER_TEMP` and installs only native-core's two runtime packages (pixelmatch and pngjs).
+**Where the scripts live:** this folder's [`scripts/`](scripts) holds what is Android-specific: `device.ts`, `capture.ts` and `capture-pr.sh`, plus a `package.json` that marks them as ES modules for Node's type stripping. The diff, the PR comment and status, the image uploads and the head/base checkout (`diff.ts`, `evaluate.ts`, `publish-attachments.ts`, `status.ts`, `capture-head-and-base.sh`) are shared with the other native actions in [`packages/native-core`](../../packages/native-core). The action runs a copy of both from `$RUNNER_TEMP` and installs only what they need from npm (effect, pixelmatch and pngjs).
 
 1. `device.ts` waits for the emulator to boot and turns off animations.
 2. `capture.ts` checks whether the commit has stories, meaning some `*.kt` file under `working-directory` imports from `dev.storydiff`. If none does, it records no stories and builds nothing.
@@ -293,7 +293,7 @@ To try an unreleased change to the libraries in an app, build it against a check
 - **Dialogs, popups and menus:** a story that shows a Compose `Dialog`, `Popup`, `DropdownMenu` or bottom sheet is captured with the whole window behind it, at least one screen tall. The system's dimming behind a dialog is not in the screenshot, and over a story taller than the screen the dialog shows once per screen. Dialogs need API level 28 or higher. A window that Compose did not open, such as the platform's own `AlertDialog`, is not captured.
 - **Variant:** `run-as` only works for debuggable builds; the default `debug` variant is.
 - **Failures:** a build error, a failing test, a missing `manifest.json` or a story that fails to render fails the capture job. Then the `storydiff-android-logs-<pr>-<sha>-android` artifact holds `gradle.log`, `instrument.log` and `logcat.txt`, for head and base.
-- **Running a capture locally:** with an emulator running (and `ANDROID_SERIAL` set if several devices are connected), run `pnpm install --filter @storydiff/native-core` in a clone of this repository, then, from `actions/android`:
+- **Running a capture locally:** with an emulator running (and `ANDROID_SERIAL` set if several devices are connected), run `pnpm install --filter @storydiff/native-core --filter storydiff-monorepo` in a clone of this repository, then, from `actions/android`:
 
   ```sh
   node scripts/capture.ts --out /tmp/storydiff --app-dir path/to/app --module app --test com.example.StorydiffTest

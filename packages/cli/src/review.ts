@@ -11,10 +11,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
-import type { CaptureError, ReviewState } from './report-data.ts';
-import { isRunning } from './signals.ts';
+import * as Deferred from 'effect/Deferred';
+import * as Effect from 'effect/Effect';
 
-export type Approval = {
+import { isRunning } from './processes.ts';
+import type { CaptureError, ReviewState } from './report-data.ts';
+import { attempt, Failure } from './runtime.ts';
+
+type Approval = {
   key: string;
   at: string;
 };
@@ -94,9 +98,7 @@ function readStored(file: string): Stored {
   return { approved, lastRejected };
 }
 
-export function readApprovals(file: string): Record<string, Approval> {
-  return readStored(file).approved;
-}
+export const readApprovals = (file: string) => attempt(() => readStored(file).approved);
 
 /** Atomic: write a temp file next to it, then rename over it. Only this user can read it (0600). */
 function writeApprovals(file: string, approved: Record<string, Approval>, lastRejected: Rejection[] = []): void {
@@ -164,19 +166,20 @@ function moveOldApprovals(old: string, file: string): void {
 /**
  * One file per checkout, in a folder of the user's own: <state folder>/<12 hex of sha256(repo path)>/approvals.json.
  * Getting it makes the folders private (0700; not a STORYDIFF_STATE_DIR that was there before) and moves the
- * approvals of the old temp folder in, so removing the file forgets the approvals in both places. Throws when a
+ * approvals of the old temp folder in, so removing the file forgets the approvals in both places. Fails when a
  * folder belongs to another user.
  */
-export function approvalsPath(repoRoot: string): string {
-  const id = crypto.createHash('sha256').update(path.resolve(repoRoot)).digest('hex').slice(0, 12);
-  const root = stateFolder(process.platform, process.env, os.homedir());
-  // One named with STORYDIFF_STATE_DIR may hold other things, for other people. The repository's folder in it is private.
-  privateFolder(root, { keepMode: Boolean(process.env.STORYDIFF_STATE_DIR) });
-  privateFolder(path.join(root, id));
-  const file = path.join(root, id, 'approvals.json');
-  moveOldApprovals(oldApprovalsPath(id), file);
-  return file;
-}
+export const approvalsPath = (repoRoot: string) =>
+  attempt(() => {
+    const id = crypto.createHash('sha256').update(path.resolve(repoRoot)).digest('hex').slice(0, 12);
+    const root = stateFolder(process.platform, process.env, os.homedir());
+    // One named with STORYDIFF_STATE_DIR may hold other things, for other people. The repository's folder in it is private.
+    privateFolder(root, { keepMode: Boolean(process.env.STORYDIFF_STATE_DIR) });
+    privateFolder(path.join(root, id));
+    const file = path.join(root, id, 'approvals.json');
+    moveOldApprovals(oldApprovalsPath(id), file);
+    return file;
+  });
 
 /** One capture to review: a story in one theme, by what it looks like (`look`). */
 export type ReviewItem = {
@@ -195,13 +198,14 @@ type Ended = 'approved' | 'submitted';
  * review still running on the repository stay, unless they are of a capture this run asks about
  * (`keys`): this run's decision is the newer one.
  */
-export function resetRejections(file: string, keys: string[] = [], run = ''): void {
-  if (!fs.existsSync(file)) return;
-  const stored = readStored(file);
-  const asked = new Set(keys);
-  const running = stored.lastRejected.filter((r) => r.run && r.run !== run && r.pid && isRunning(r.pid) && !asked.has(r.key));
-  writeApprovals(file, stored.approved, running);
-}
+export const resetRejections = (file: string, keys: string[] = [], run = '') =>
+  attempt(() => {
+    if (!fs.existsSync(file)) return;
+    const stored = readStored(file);
+    const asked = new Set(keys);
+    const running = stored.lastRejected.filter((r) => r.run && r.run !== run && r.pid && isRunning(r.pid) && !asked.has(r.key));
+    writeApprovals(file, stored.approved, running);
+  });
 
 /** A story to decide: every capture of it that changed (one per theme). It is decided as a whole. */
 export type StoryReview = {
@@ -346,11 +350,10 @@ type ReviewOptions = {
 };
 export type ReviewServer = {
   url: string;
-  /** Resolves when everything is approved or the reviewer rejected. */
-  ended: Promise<Ended>;
+  /** Waits until everything is approved or the reviewer submits. */
+  ended: Effect.Effect<Ended>;
   /** Where the review stands right now. */
   result(): ReviewResult;
-  close(): Promise<void>;
 };
 
 const MAX_BODY = 16 * 1024;
@@ -388,42 +391,47 @@ const API_HEADERS = {
 };
 
 /** Why the review server cannot listen on `port`, in words for whoever passed --port. */
-function listenError(e: NodeJS.ErrnoException, port: number): Error {
-  if (e.code === 'EADDRINUSE') return new Error(`port ${port} is in use: pass another --port, or leave it out to take a free one.`);
-  if (e.code === 'EACCES') return new Error(`port ${port} cannot be used without more permissions: pass another --port.`);
-  return e;
+function listenError(cause: NodeJS.ErrnoException, port: number): Failure {
+  if (cause.code === 'EADDRINUSE')
+    return new Failure({ message: `port ${port} is in use: pass another --port, or leave it out to take a free one.`, cause });
+  if (cause.code === 'EACCES')
+    return new Failure({ message: `port ${port} cannot be used without more permissions: pass another --port.`, cause });
+  return new Failure({ message: cause.message, cause });
 }
+const listen = (server: http.Server, port: number) =>
+  Effect.callback<void, Failure>((resume) => {
+    server.once('error', (e) => resume(Effect.fail(listenError(e, port))));
+    server.listen(port, '127.0.0.1', () => resume(Effect.void));
+  });
 
 /**
- * Whether the review server will be able to listen on `port` of 127.0.0.1: rejects, saying why, when
+ * Whether the review server will be able to listen on `port` of 127.0.0.1: fails, saying why, when
  * it is taken. For an explicit --port, checked before the build and the screenshots, which take minutes.
  */
-export function checkPort(port: number): Promise<void> {
+export const checkPort = Effect.fnUntraced(function* (port: number) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
-    return Promise.reject(new Error(`--port ${port} is not a port: pass a whole number from 1 to 65535.`));
+    return yield* new Failure({ message: `--port ${port} is not a port: pass a whole number from 1 to 65535.` });
   }
-  return new Promise((resolve, reject) => {
-    const probe = http.createServer();
-    probe.once('error', (e) => reject(listenError(e, port)));
-    probe.listen(port, '127.0.0.1', () => probe.close(() => resolve()));
-  });
-}
+  const probe = http.createServer();
+  yield* listen(probe, port);
+  yield* Effect.callback<void>((resume) => void probe.close(() => resume(Effect.void)));
+});
 
-export async function startReview(opts: ReviewOptions): Promise<ReviewServer> {
+/** The review server, until the scope closes. */
+export const startReview = Effect.fnUntraced(function* (opts: ReviewOptions) {
   // Decisions are stored per capture (by look), so that a later change in one theme asks about its story again.
   const known = new Map(opts.items.map((i) => [i.look, i]));
   const total = known.size;
-  let saved = readApprovals(opts.file);
+  let saved = yield* readApprovals(opts.file);
   let rejected: Record<string, { reason: string; at: string }> = {};
   const run = crypto.randomBytes(6).toString('hex');
-  resetRejections(
+  yield* resetRejections(
     opts.file,
     opts.items.map((i) => i.key),
     run,
   );
   let endedWith: Ended | null = null;
-  let finish!: (e: Ended) => void;
-  const ended = new Promise<Ended>((resolve) => (finish = resolve));
+  const ended = yield* Deferred.make<Ended>();
   const clients = new Set<http.ServerResponse>();
   let port = 0;
 
@@ -457,7 +465,7 @@ export async function startReview(opts: ReviewOptions): Promise<ReviewServer> {
     if (endedWith) return;
     endedWith = how;
     broadcast();
-    finish(how);
+    Deferred.doneUnsafe(ended, Effect.succeed(how));
   }
   const result = (): ReviewResult => ({
     approved: opts.items.filter((i) => i.look in saved),
@@ -644,24 +652,16 @@ export async function startReview(opts: ReviewOptions): Promise<ReviewServer> {
   };
   const server = http.createServer((req, res) => void handleRequest(req, res));
 
-  return new Promise((resolve, reject) => {
-    server.once('error', (e) => reject(listenError(e, opts.port ?? 0)));
-    server.listen(opts.port ?? 0, '127.0.0.1', () => {
-      port = (server.address() as AddressInfo).port;
-      resolve({
-        url: `http://127.0.0.1:${port}/`,
-        ended,
-        result,
-        close: () =>
-          new Promise<void>((done) => {
-            // Let the last event reach the open tabs, then drop them.
-            setTimeout(() => {
-              for (const c of clients) c.end();
-              server.close(() => done());
-              server.closeAllConnections();
-            }, 150);
-          }),
+  yield* Effect.acquireRelease(listen(server, opts.port ?? 0), () =>
+    Effect.gen(function* () {
+      yield* Effect.sleep(150); // let the last event reach the open tabs, then drop them
+      for (const c of clients) c.end();
+      yield* Effect.callback<void>((resume) => {
+        server.close(() => resume(Effect.void));
+        server.closeAllConnections();
       });
-    });
-  });
-}
+    }),
+  );
+  port = (server.address() as AddressInfo).port;
+  return { url: `http://127.0.0.1:${port}/`, ended: Deferred.await(ended), result } satisfies ReviewServer;
+});

@@ -10,7 +10,9 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { after, describe, it } from 'node:test';
+import { describe, it } from 'node:test';
+
+import * as Effect from 'effect/Effect';
 
 import type { CaptureError } from '../src/report-data.ts';
 import {
@@ -26,9 +28,10 @@ import {
   type ReviewItem,
   type ReviewServer,
 } from '../src/review.ts';
-import { listeningOn, tempDir } from './helpers.ts';
+import { listeningOn, tempDir, untilDone } from './helpers.ts';
 
 const tmp = tempDir('storydiff-review-api-');
+const start = untilDone();
 const TOKEN = 'a'.repeat(48);
 const items = [
   { look: 'look-1', key: 'button--primary__light', id: 'button--primary', title: 'UI/Button', name: 'Primary', theme: 'light' },
@@ -41,16 +44,13 @@ const BUTTON = ['look-1', 'look-2'];
 
 let count = 0;
 /** A review server on `items`, its decisions in a file of its own (or the one given). */
-const servers: ReviewServer[] = [];
 async function serve(
   file = path.join(tmp, `store-${++count}`, 'approvals.json'),
   only: ReviewItem[] = items,
 ): Promise<ReviewServer & { file: string }> {
-  const server = await startReview({ html: '<!doctype html><title>review</title>', items: only, token: TOKEN, file });
-  servers.push(server);
+  const server = await start(startReview({ html: '<!doctype html><title>review</title>', items: only, token: TOKEN, file }));
   return { ...server, file };
 }
-after(() => Promise.all(servers.map((s) => s.close())));
 
 /** A request to the API as the page sends it: JSON, with the token. */
 const post = (server: ReviewServer, route: string, body: unknown): Promise<Response> =>
@@ -157,7 +157,7 @@ describe('review server', () => {
     // A story with one capture, by itself or with another whole story.
     assert.equal((await post(server, 'api/decide', { look: 'look-3', decision: 'rejected' })).status, 200);
     assert.equal((await post(server, 'api/decide', { looks: ['look-3', ...BUTTON], decision: 'approved' })).status, 200);
-    assert.equal(await server.ended, 'approved');
+    assert.equal(await Effect.runPromise(server.ended), 'approved');
   });
 
   it('changes nothing when a decision cannot be saved, says why, and ends once it can be', async () => {
@@ -207,8 +207,8 @@ describe('review server', () => {
 
     // The folder can be written again: approving everything ends the review.
     assert.equal((await post(server, 'api/approve-all', {})).status, 200);
-    assert.equal(await server.ended, 'approved');
-    assert.equal(Object.keys(readApprovals(server.file)).length, 3);
+    assert.equal(await Effect.runPromise(server.ended), 'approved');
+    assert.equal(Object.keys(Effect.runSync(readApprovals(server.file))).length, 3);
     await reader.cancel();
   });
 });
@@ -319,17 +319,17 @@ describe('approvals file', () => {
       }),
     );
     let approved: object = {};
-    const said = await warnings(() => (approved = readApprovals(file)));
+    const said = await warnings(() => (approved = Effect.runSync(readApprovals(file))));
     assert.deepEqual(approved, { 'look-1': good });
     assert.deepEqual(said, [`storydiff: ignored 5 malformed entries in ${file}.`]);
-    assert.deepEqual(await warnings(() => readApprovals(file)), [], 'once');
+    assert.deepEqual(await warnings(() => Effect.runSync(readApprovals(file))), [], 'once');
 
     const server = await serve(file);
     const state = await fetch(new URL('api/state', server.url));
     assert.equal(state.status, 200);
     assert.deepEqual(((await state.json()) as { approved: string[] }).approved, ['look-1']);
     assert.equal((await post(server, 'api/decide', { looks: BUTTON, decision: 'approved' })).status, 200);
-    assert.deepEqual(Object.keys(readApprovals(file)).sort(), ['look-1', 'look-2']);
+    assert.deepEqual(Object.keys(Effect.runSync(readApprovals(file))).sort(), ['look-1', 'look-2']);
   });
 
   it('refuses a file it cannot read, and leaves it as it is', async () => {
@@ -337,18 +337,18 @@ describe('approvals file', () => {
     for (const content of [newer, '{"version":1,"approved":', '[]', 'null', '{"version":1,"approved":[1]}']) {
       const file = write(content);
       const refused = (e: Error): boolean => e.message.startsWith(`${file} is not an approvals file this version of storydiff can read.`);
-      assert.throws(() => readApprovals(file), refused);
-      assert.throws(() => resetRejections(file), refused);
+      assert.throws(() => Effect.runSync(readApprovals(file)), refused);
+      assert.throws(() => Effect.runSync(resetRejections(file)), refused);
       await assert.rejects(serve(file), refused);
       assert.equal(fs.readFileSync(file, 'utf8'), content);
     }
     const folder = path.join(tmp, `file-${++count}`);
     fs.mkdirSync(folder); // reading it fails for every user, also for root
     assert.throws(
-      () => readApprovals(folder),
+      () => Effect.runSync(readApprovals(folder)),
       (e: Error) => e.message.startsWith(`${folder} cannot be read (EISDIR`),
     );
-    assert.deepEqual(readApprovals(path.join(tmp, 'missing', 'approvals.json')), {}, 'a missing file is fine');
+    assert.deepEqual(Effect.runSync(readApprovals(path.join(tmp, 'missing', 'approvals.json'))), {}, 'a missing file is fine');
   });
 
   it('saves no decision over a file that it cannot read any more', async () => {
@@ -478,11 +478,11 @@ describe('where approvals are kept', () => {
   const mode = (file: string): number => fs.statSync(file).mode & 0o777;
 
   it('makes its folders private and writes the file for the user alone', async () => {
-    const file = isolated(({ repo }) => approvalsPath(repo));
+    const file = isolated(({ repo }) => Effect.runSync(approvalsPath(repo)));
     assert.equal(mode(path.dirname(file)), 0o700);
     assert.equal(mode(path.dirname(path.dirname(file))), 0o700);
     fs.chmodSync(path.dirname(file), 0o755);
-    isolated(({ repo }) => approvalsPath(repo));
+    isolated(({ repo }) => Effect.runSync(approvalsPath(repo)));
     assert.notEqual(file, '');
     const server = await serve(file);
     assert.equal((await post(server, 'api/decide', { looks: BUTTON, decision: 'approved' })).status, 200);
@@ -493,11 +493,11 @@ describe('where approvals are kept', () => {
     isolated(({ state, repo }) => {
       fs.mkdirSync(state, { recursive: true });
       fs.chmodSync(state, 0o755); // others use it too
-      const file = approvalsPath(repo);
+      const file = Effect.runSync(approvalsPath(repo));
       assert.equal(mode(state), 0o755);
       assert.equal(mode(path.dirname(file)), 0o700, 'its own folder in it is private');
       fs.chmodSync(path.dirname(file), 0o755);
-      approvalsPath(repo);
+      Effect.runSync(approvalsPath(repo));
       assert.equal(mode(path.dirname(file)), 0o700, 'and made private again');
     });
   });
@@ -508,22 +508,22 @@ describe('where approvals are kept', () => {
       fs.mkdirSync(path.dirname(old), { recursive: true });
       const approved = { 'look-1': { key: 'button--primary__light', at: '2026-12-01T10:00:00.000Z' } };
       fs.writeFileSync(old, JSON.stringify({ version: 1, approved, lastRejected: [] }));
-      const file = approvalsPath(repo);
+      const file = Effect.runSync(approvalsPath(repo));
       assert.equal(file, path.join(state, id, 'approvals.json'));
-      assert.deepEqual(readApprovals(file), approved);
+      assert.deepEqual(Effect.runSync(readApprovals(file)), approved);
       assert.equal(mode(file), 0o600);
       assert.equal(fs.existsSync(old), false, 'the old file is removed');
       assert.equal(fs.existsSync(path.dirname(old)), false, 'and its folder, empty');
 
       // What --clear-approvals does: remove the file. Nothing comes back from the old place.
-      fs.rmSync(approvalsPath(repo));
-      assert.deepEqual(readApprovals(approvalsPath(repo)), {});
+      fs.rmSync(Effect.runSync(approvalsPath(repo)));
+      assert.deepEqual(Effect.runSync(Effect.flatMap(approvalsPath(repo), readApprovals)), {});
 
       // An old file next to a new one is old: removed, not read.
       fs.mkdirSync(path.dirname(old), { recursive: true });
       fs.writeFileSync(old, JSON.stringify({ version: 1, approved, lastRejected: [] }));
       fs.writeFileSync(file, JSON.stringify({ version: 1, approved: {}, lastRejected: [] }));
-      assert.deepEqual(readApprovals(approvalsPath(repo)), {});
+      assert.deepEqual(Effect.runSync(Effect.flatMap(approvalsPath(repo), readApprovals)), {});
       assert.equal(fs.existsSync(old), false);
 
       // A link in the old place is not followed, read or removed.
@@ -532,7 +532,7 @@ describe('where approvals are kept', () => {
       fs.writeFileSync(elsewhere, JSON.stringify({ version: 1, approved, lastRejected: [] }));
       fs.mkdirSync(path.dirname(old), { recursive: true });
       fs.symlinkSync(elsewhere, old);
-      assert.deepEqual(readApprovals(approvalsPath(repo)), {});
+      assert.deepEqual(Effect.runSync(Effect.flatMap(approvalsPath(repo), readApprovals)), {});
       assert.equal(fs.lstatSync(old).isSymbolicLink(), true);
     });
   });
@@ -544,7 +544,7 @@ describe('where approvals are kept', () => {
       fs.mkdirSync(path.dirname(old), { recursive: true });
       fs.writeFileSync(old, content);
       assert.throws(
-        () => approvalsPath(repo),
+        () => Effect.runSync(approvalsPath(repo)),
         (e: Error) => e.message.startsWith(`${old} is not an approvals file`),
       );
       assert.equal(fs.readFileSync(old, 'utf8'), content);
@@ -556,12 +556,12 @@ describe('where approvals are kept', () => {
     if (typeof process.getuid !== 'function') return; // Windows
     const uid = process.getuid();
     isolated(({ state, repo }) => {
-      approvalsPath(repo); // the folders, made as this user
+      Effect.runSync(approvalsPath(repo)); // the folders, made as this user
       const real = process.getuid;
       process.getuid = () => uid + 1; // seen as another user: the folders are not theirs
       try {
         assert.throws(
-          () => approvalsPath(repo),
+          () => Effect.runSync(approvalsPath(repo)),
           (e: Error) => e.message === `${state} belongs to another user (uid ${uid}): approvals are kept only in a folder of your own.`,
         );
       } finally {
@@ -577,20 +577,19 @@ describe('an explicit --port', () => {
     await new Promise<void>((resolve) => taken.listen(0, '127.0.0.1', resolve));
     const port = (taken.address() as { port: number }).port;
     try {
-      await assert.rejects(checkPort(port), {
+      await assert.rejects(Effect.runPromise(checkPort(port)), {
         message: `port ${port} is in use: pass another --port, or leave it out to take a free one.`,
       });
-      await assert.rejects(startReview({ html: '', items, token: TOKEN, file: path.join(tmp, 'port', 'approvals.json'), port }), {
+      await assert.rejects(start(startReview({ html: '', items, token: TOKEN, file: path.join(tmp, 'port', 'approvals.json'), port })), {
         message: `port ${port} is in use: pass another --port, or leave it out to take a free one.`,
       });
     } finally {
       await new Promise((resolve) => taken.close(resolve));
     }
-    await checkPort(port);
-    const server = await startReview({ html: '', items, token: TOKEN, file: path.join(tmp, 'port', 'approvals.json'), port });
+    await Effect.runPromise(checkPort(port));
+    const server = await start(startReview({ html: '', items, token: TOKEN, file: path.join(tmp, 'port', 'approvals.json'), port }));
     assert.equal(server.url, `http://127.0.0.1:${port}/`, 'the check let the port go');
-    await server.close();
-    await assert.rejects(checkPort(70000), /is not a port/);
-    await assert.rejects(checkPort(1.5), /is not a port/);
+    await assert.rejects(Effect.runPromise(checkPort(70000)), /is not a port/);
+    await assert.rejects(Effect.runPromise(checkPort(1.5)), /is not a port/);
   });
 });

@@ -4,8 +4,10 @@
 
 import path from 'node:path';
 
-import { chromium } from 'playwright';
+import * as Effect from 'effect/Effect';
+import { chromium, type Browser } from 'playwright';
 
+import { Failure, runMain } from '../../../packages/cli/src/runtime.ts';
 import { shapes } from '../src/lib/shapes.ts';
 
 const out = path.join(import.meta.dirname, '..', 'public', 'og.png');
@@ -29,9 +31,18 @@ ${blob(shapes.burst, 'oklch(74% 0.16 40)', 250, 850, 70, 12)}
 ${blob(shapes.clover, 'oklch(80% 0.17 155)', 190, 760, 330, 20)}
 ${blob(shapes.flower, 'oklch(62% 0.02 275)', 170, 985, 380, 0)}`;
 
-const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 });
-await page.setContent(html);
-await page.screenshot({ path: out });
-await browser.close();
-console.log(`wrote ${out}`);
+const draw = async (browser: Browser): Promise<void> => {
+  const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 });
+  await page.setContent(html);
+  await page.screenshot({ path: out });
+  console.log(`wrote ${out}`);
+};
+
+const failed = (cause: unknown): Failure => new Failure({ message: `Could not draw ${out}: ${String(cause)}`, cause });
+runMain(
+  Effect.acquireUseRelease(
+    Effect.tryPromise({ try: () => chromium.launch(), catch: failed }),
+    (browser) => Effect.tryPromise({ try: () => draw(browser), catch: failed }),
+    (browser) => Effect.promise(() => browser.close()),
+  ),
+);
