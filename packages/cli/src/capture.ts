@@ -688,7 +688,7 @@ async function worker(): Promise<void> {
   let page = await ctx.newPage();
   // Chromium lays text out a little differently in a page that had a screenshot beyond the window: the
   // story that comes next, which is another one on each run, would differ by a few pixels. It gets a new
-  // page, and so does the one after a story that failed.
+  // page, and so does the one after a story, a snapshot or an accessibility check that failed.
   let isPageUsed = false;
   for (;;) {
     const t = tasks[cursor++];
@@ -741,6 +741,7 @@ async function worker(): Promise<void> {
         }
       } catch (e) {
         if (isStopping) return;
+        isPageUsed = true;
         say(`  ! ${story.id} [${theme}]: no snapshot: ${(e as Error).message}`);
       }
       if (isA11yOn) {
@@ -748,6 +749,7 @@ async function worker(): Promise<void> {
           entry.a11y = await checkA11y(page);
         } catch (e) {
           if (isStopping) return;
+          isPageUsed = true;
           say(`  ! ${story.id} [${theme}]: accessibility not checked: ${(e as Error).message}`);
         }
       }
