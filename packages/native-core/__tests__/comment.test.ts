@@ -330,6 +330,14 @@ test('evaluate.ts: DRY_RUN prints the comment and the status, APPROVALS approves
     assert.match(blocked.stdout, new RegExp(`status=failure · ${notTaken}, ${4 * platforms.length} visual change\\(s\\) need approval`));
     assert.match(blocked.stdout, /<img src="ios__|<img src="android__/); // dry runs show file names
 
+    // The file a story comes from changes nothing here.
+    const file = path.join(dir, `.${id}`, 'out', 'report.json');
+    const report: Report = JSON.parse(fs.readFileSync(file, 'utf8'));
+    for (const other of [undefined, null, 'src/A.stories.tsx']) {
+      fs.writeFileSync(file, JSON.stringify({ ...report, items: report.items.map((i) => ({ ...i, file: other })) }));
+      assert.equal(runScript('evaluate.ts', [], env, dir).stdout, blocked.stdout);
+    }
+
     // Approving the changes is not enough while a story could not be captured.
     const approvals = { ...env, APPROVALS: 'UI/Button,ui/card › default' };
     assert.match(runScript('evaluate.ts', [], approvals, dir).stdout, new RegExp(`status=failure · ${notTaken}\\n`));

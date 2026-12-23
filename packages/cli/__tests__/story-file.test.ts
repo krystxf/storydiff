@@ -81,8 +81,8 @@ describe('storyFiles', () => {
     assert.deepEqual(find(t, ['./src/A.stories.tsx', './src/B.stories.tsx']).files[0], 'apps/web/src/A.stories.tsx');
     // apps/evil and apps/pay have it: which one is meant, nobody can say.
     assert.deepEqual(find(t, ['./pay/P.stories.tsx']).files, [undefined]);
-    // apps/web and apps/admin each have one: neither file is sure, not even the one only apps/web has.
-    assert.deepEqual(find(t, ['./src/A.stories.tsx', './pay/P.stories.tsx']).files, [undefined, undefined]);
+    // apps/web has the one and packages/ui the other: each file is there once, and still either can be a look-alike.
+    assert.deepEqual(find(t, ['./src/B.stories.tsx', './C.stories.tsx']).files, [undefined, undefined]);
   });
 
   it('knows only the files of the commit, not what a build wrote or added', (t) => {
