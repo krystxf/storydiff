@@ -93,3 +93,5 @@ export const makeReport = Effect.fnUntraced(function* (
   const report = yield* readJson<Report>(reportJson);
   return { outDir, reportJson, reportHtml: path.join(outDir, 'storydiff-report.html'), report, isWritten, token, live };
 });
+
+export type MadeReport = Effect.Success<ReturnType<typeof makeReport>>;

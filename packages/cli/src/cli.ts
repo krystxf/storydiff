@@ -18,7 +18,7 @@ import { clearCache, megabytes, sayLeft } from './base-cache.ts';
 import { findBase, missingAtBase } from './base-commit.ts';
 import { changedLockfiles, dependencyWarning } from './dependencies.ts';
 import { git, mainCheckout } from './git.ts';
-import { a11yIssues, readJson, type Report } from './lib.ts';
+import { readJson, type Report } from './lib.ts';
 import { makeReport } from './make-report.ts';
 import { because, fail, warn } from './messages.ts';
 import { captureNativeSides } from './native/sides.ts';
@@ -32,7 +32,6 @@ import {
   formatResult,
   groupStories,
   plural,
-  printable,
   summary,
   type ReviewItem,
   type ReviewResult,
@@ -40,6 +39,7 @@ import {
 import { checkPort, startReview, type ReviewServer } from './review/server.ts';
 import { focusTerminal } from './review/terminal.ts';
 import { makeRunFolders } from './run-folders.ts';
+import { NOTHING, jsonResult, outcome, printTotals, storiesNotCaptured, type ReviewOutcome } from './run-result.ts';
 import { attempt, Failure, runMain, wordsOf } from './runtime.ts';
 import { readOption, readSettings, type Settings } from './settings.ts';
 import { captureWebSides } from './web/sides.ts';
@@ -113,25 +113,6 @@ emulator (the Android SDK):
   --ws-port <n>           Port of the Storybook channel server. Default: a free one.
 `;
 
-type ReviewOutcome = {
-  // `errors`: nothing is rejected or left open, but a story could not be captured, so the review did not pass.
-  result: 'approved' | 'rejected' | 'incomplete' | 'errors' | 'not-run';
-  // Per capture (story and theme), as in 0.3.0.
-  approved: string[];
-  rejected: { key: string; title: string; name: string; theme: string; reason: string }[];
-  notReviewed: string[];
-  // Per story, which is what the reviewer decides: Storybook ids, and a rejection with its themes.
-  stories: {
-    approved: string[];
-    rejected: { id: string; title: string; name: string; themes: string[]; reason: string }[];
-    notReviewed: string[];
-    /** Nobody could decide these (they are not in the total). Why is in the top-level `errors`. */
-    notCaptured: string[];
-  };
-  storyCounts: { total: number; approved: number; rejected: number; notReviewed: number; notCaptured: number };
-};
-const NOTHING: ReviewResult = { approved: [], rejected: [], undecided: [], stories: { approved: [], rejected: [], undecided: [] } };
-
 const scripts = import.meta.dirname;
 
 /** Whether a signal ends a review, which then says itself how far it came. */
@@ -166,7 +147,7 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
   const prefix = (yield* git(['rev-parse', '--show-prefix'])) ?? ''; // cwd relative to the repo root
   const place = { repoRoot, prefix };
   const base = yield* findBase(settings.ref);
-  const { baseLabel, baseSha, shortBase } = base;
+  const { baseSha, shortBase } = base;
 
   // Now, not after the builds and the screenshots, which take minutes.
   if (args.review && typeof args.port === 'string') yield* checkPort(Number(args.port));
@@ -195,83 +176,14 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
 
   const made = yield* makeReport(settings, sides, captured);
   const { outDir, reportJson, reportHtml, report: reportData, isWritten: isReportWritten, token: reviewToken, live } = made;
-  const { totals } = reportData;
-  /** Stories that could not be captured on a side: neither changed nor unchanged, and never passed over. */
-  const errors = reportData.errors ?? [];
-  const notCaptured = [...new Set(errors.map((e) => e.id))];
-
-  /** The JSON's review part for a review result. */
-  function outcome(result: ReviewOutcome['result'], r: ReviewResult): ReviewOutcome {
-    const s = r.stories;
-    return {
-      result,
-      approved: r.approved.map((i) => i.key),
-      rejected: r.rejected.map(({ item, reason }) => ({ key: item.key, title: item.title, name: item.name, theme: item.theme, reason })),
-      notReviewed: r.undecided.map((i) => i.key),
-      stories: {
-        approved: s.approved.map((x) => x.id),
-        rejected: s.rejected.map((x) => ({ id: x.id, title: x.title, name: x.name, themes: x.themes, reason: x.reason })),
-        notReviewed: s.undecided.map((x) => x.id),
-        notCaptured,
-      },
-      storyCounts: {
-        total: s.approved.length + s.rejected.length + s.undecided.length,
-        approved: s.approved.length,
-        rejected: s.rejected.length,
-        notReviewed: s.undecided.length,
-        notCaptured: notCaptured.length,
-      },
-    };
-  }
+  const { totals, errors = [] } = reportData;
+  const notCaptured = storiesNotCaptured(reportData);
   /** The exit code, and with --json the result as the last line of stdout. */
-  function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING)): void {
+  function finish(code: number, review: ReviewOutcome = outcome('not-run', NOTHING, reportData)): void {
     process.exitCode = code;
-    if (!args.json) return;
-    const abs = (f?: string): string | undefined => (f ? path.join(outDir, f) : undefined);
-    const changes = reportData.items
-      .filter((i) => i.status !== 'unchanged')
-      .map((i) => ({
-        key: i.key,
-        title: i.title,
-        name: i.name,
-        theme: i.theme,
-        status: i.status,
-        diffPixels: i.diffPixels,
-        ratio: i.ratio,
-        images: { before: abs(i.images?.before), after: abs(i.images?.after), diff: abs(i.images?.diff) },
-      }));
-    const a11y = reportData.a11yTotals && { ...reportData.a11yTotals, issues: a11yIssues(reportData.items) };
-    const json = {
-      version: 1,
-      platform,
-      ...(captured.device && { device: captured.device }),
-      base: `${baseLabel}@${baseSha}`,
-      report: isReportWritten ? reportHtml : undefined,
-      reportJson,
-      totals,
-      changes,
-      errors: errors.map(({ key, title, name, theme, side, error }) => ({ key, title, name, theme, side, error })),
-      ...(a11y ? { a11y } : {}),
-      // Never "0 issues" for a run that checked nothing.
-      ...(platform !== 'web' && !a11y
-        ? { accessibility: { checked: false, reason: captured.a11yNote ?? 'No story could be checked.' } }
-        : {}),
-      warnings,
-      review,
-    };
-    process.stdout.write(`${JSON.stringify(json)}\n`);
+    if (args.json) process.stdout.write(`${JSON.stringify(jsonResult(made, base, warnings, review))}\n`);
   }
-  console.log(
-    `\n${totals.changed} changed · ${totals.added} added · ${totals.removed} removed · ${totals.unchanged} unchanged` +
-      (errors.length ? ` · ${errors.length} not captured` : ''),
-  );
-  if (errors.length) {
-    const where = { base: `on ${shortBase}`, head: 'in your working tree', both: 'on either side' };
-    console.warn(`\n! Not compared: ${errors.length} screenshot${errors.length === 1 ? '' : 's'} could not be taken`);
-    for (const e of errors) {
-      console.warn(printable(`  ✗ ${e.title} › ${e.name} [${e.theme}], ${where[e.side]}: ${e.error.split('\n')[0]}`));
-    }
-  }
+  printTotals(reportData, shortBase);
 
   // The comparison is done and kept: only the page is missing.
   if (!isReportWritten) {
@@ -320,7 +232,8 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
     return 1;
   };
   const passed = errors.length ? 'errors' : 'approved';
-  if (!items.length) return finish(printEnd(errors.length ? 'No story changed' : 'Nothing to review', NOTHING), outcome(passed, NOTHING));
+  if (!items.length)
+    return finish(printEnd(errors.length ? 'No story changed' : 'Nothing to review', NOTHING), outcome(passed, NOTHING, reportData));
   console.log(`Approvals are saved in ${approvalsFile}`);
   const savedNow = Effect.map(savedApprovals, (saved): ReviewResult => {
     const approved = items.filter((i) => i.look in saved);
@@ -339,7 +252,7 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
   if (before.undecided.length === 0) {
     yield* resetRejections(approvalsFile);
     const code = printEnd(`All ${storiesText} were already approved`, errors.length ? before : NOTHING);
-    return finish(code, outcome(passed, before));
+    return finish(code, outcome(passed, before, reportData));
   }
 
   /** The server, once it runs: a signal can come before. */
@@ -366,7 +279,7 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
     const result = yield* resultNow;
     if (how === 'approved') {
       if (!errors.length) console.log();
-      return { code: printEnd(`All ${storiesText} approved`, result), outcome: outcome(passed, result) };
+      return { code: printEnd(`All ${storiesText} approved`, result), outcome: outcome(passed, result, reportData) };
     }
     const isSubmitted = how === 'submitted';
     const why = how === 'stopped' ? 'Review not finished' : `Review not finished after ${args.timeout} minutes`;
@@ -379,7 +292,7 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
     // On stderr, as the exit code is 1: a failed hook or tool shows that.
     console.error(`\nstorydiff: ${text.filter(Boolean).join('\n\n')}`);
     // Signals and timeouts leave the review incomplete; a submission is rejected when anything was rejected.
-    return { code: 1, outcome: outcome(isSubmitted && result.rejected.length ? 'rejected' : 'incomplete', result) };
+    return { code: 1, outcome: outcome(isSubmitted && result.rejected.length ? 'rejected' : 'incomplete', result, reportData) };
   });
   // From before the server starts, and so before the URL is printed: whoever reads it (a person, a hook, a
   // test) may stop the review at once.
