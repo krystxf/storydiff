@@ -987,6 +987,8 @@ describe('evaluate.ts against the API', () => {
     it('keeps the approvals when GitHub fails while a longer report is written', async () => {
       const items = (n: number) => Array.from({ length: n }, (_, i) => item({ id: `s${i}`, title: `UI/C${i}`, name: 'S', key: `k${i}` }));
       await evaluate(reportOf(items(300)));
+      const order = gh.bodiesBy().map((body) => Number(/ part=(\d+) -->/.exec(body)?.[1] ?? 1));
+      assert.deepEqual(order, [1, 2, 3], 'the first time, the parts are posted in the order they are read in');
       gh.comment('maintainer', 'approve changes UI/C0\napprove changes UI/C1');
       await evaluate(reportOf(items(300)));
       assert.equal(state(), '298 visual change(s) need approval');
