@@ -783,6 +783,8 @@ describe('the Android side of the choice and of Expo Go', { skip: process.platfo
     assert.match(dev.read('adb'), /uninstall host\.exp\.exponent\n.*install -g /);
     installExpo(dev, 60);
     await assert.rejects(ensure(), /There is no Expo Go for Expo SDK 60/);
+    t.mock.method(globalThis, 'fetch', () => Promise.reject(new DOMException('No answer', 'TimeoutError')));
+    await assert.rejects(ensure(), /could not be downloaded \(No answer\)/, 'the address is waited for for 30 s, not 10 minutes');
   });
 
   it('does not use an Expo Go whose developer menu would cover the stories', async (t) => {

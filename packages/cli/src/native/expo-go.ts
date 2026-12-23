@@ -80,7 +80,7 @@ async function expoGoUrl(sdk: number, platform: 'ios' | 'android'): Promise<stri
     const { data } = (await res.json()) as { data: { sdkVersions: Record<string, { iosClientUrl?: string; androidClientUrl?: string }> } };
     url = data.sdkVersions[`${sdk}.0.0`]?.[`${platform}ClientUrl`];
   } catch (e) {
-    throw offline(sdk, platform, e);
+    throw offline(sdk, platform, e instanceof Error ? e.message : e);
   }
   if (!url)
     throw new Error(
