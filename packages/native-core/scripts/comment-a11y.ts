@@ -6,6 +6,18 @@ import type { A11yRule } from './lib.ts';
 import { code, num, plain, url } from './markdown.ts';
 import { isRecord, type CheckedItem } from './report-check.ts';
 
+/**
+ * How many accessibility issues there are (react-native, when the app has storydiff's probe): informational, as for
+ * the web. The web's comment points at its HTML report; this one lists the issues itself.
+ */
+export function a11yLine(totals: unknown): string {
+  const t = isRecord(totals) ? totals : undefined;
+  const [violations, stories] = [num(t?.violations), num(t?.stories)];
+  return t
+    ? `♿ **${violations}** accessibility issue${violations === 1 ? '' : 's'} in **${stories}** screenshot${stories === 1 ? '' : 's'} (${num(t.new)} new)${violations ? ' — listed below' : ''}\n\n`
+    : '';
+}
+
 const NODES_SHOWN = 5;
 /**
  * Where the rules of packages/cli/src/native-a11y have their help: a report can name any address, and only these are linked.
