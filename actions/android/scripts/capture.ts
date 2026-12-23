@@ -7,6 +7,7 @@
 //      STORYDIFF_IGNORE_STORY_NAMES  comma-separated story-name substrings the test skips
 //                                    (default "All Variants")
 //      STORYDIFF_GRADLE_ARGS         extra Gradle arguments, split like a shell would
+//      STORYDIFF_KEEP_APP            true: install over the app that is there, which keeps its data
 //
 // From --app-dir (the folder with gradlew) it runs:
 //   ./gradlew :<module>:assemble<Variant> :<module>:assemble<Variant>AndroidTest [extra args]
@@ -206,9 +207,11 @@ const capture = Effect.gen(function* () {
   say(
     `Installing ${[...appApks, ...testApks].map((f) => path.basename(f)).join(' and ')} on ${process.env.ANDROID_SERIAL || 'the device'}…`,
   );
-  for (const pkg of [testPackage, appPackage]) {
-    // A clean slate: no data or files from the other commit's run. Fails when it is not installed.
-    if (pkg) yield* Effect.ignore(adb('uninstall', pkg));
+  if (process.env.STORYDIFF_KEEP_APP !== 'true') {
+    for (const pkg of [testPackage, appPackage]) {
+      // A clean slate: no data or files from the other commit's run. Fails when it is not installed.
+      if (pkg) yield* Effect.ignore(adb('uninstall', pkg));
+    }
   }
   for (const apk of [...appApks, ...testApks]) {
     yield* Effect.mapError(

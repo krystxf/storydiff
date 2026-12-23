@@ -50,8 +50,8 @@ describe('the iOS capture', () => {
     write(path.join(app.bin, 'shot.png'), PNG_BYTES);
     return app;
   }
-  const capture = (app: App) =>
-    run('ios', app, ['--device-id', 'UDID', '--scheme', 'App'], { PATH: app.bin, STORYDIFF_DERIVED_DATA: '/derived', KEPT: 'kept' });
+  const capture = (app: App, scheme = ['--scheme', 'App']) =>
+    run('ios', app, ['--device-id', 'UDID', ...scheme], { PATH: app.bin, STORYDIFF_DERIVED_DATA: '/derived', KEPT: 'kept' });
   const COMMAND = [
     'Stories found (e.g. App/Stories.swift). Running, in .:',
     `  TEST_RUNNER_STORYDIFF_OUTPUT_DIR='<out>' TEST_RUNNER_STORYDIFF_THEMES=light TEST_RUNNER_STORYDIFF_IGNORE_STORY_NAMES='All Variants' \\`,
@@ -89,6 +89,10 @@ echo '${manifest('ios')}' > "$TEST_RUNNER_STORYDIFF_OUTPUT_DIR/manifest.json"`);
     const log = fs.readFileSync(path.join(app.out, 'xcodebuild.log'), 'utf8');
     assert.ok(log.includes('CompileC x\nTesting started\r\n\u001B[1mstorydiff\u001B[0m 1/1\n'), log);
     assert.ok(log.includes(`kept YES light ${app.dir}\n`), log);
+  });
+
+  it('tests the scheme with the name of the project when it is given none', () => {
+    assert.match(capture(iosApp('exit 1'), []).stdout.join('\n'), /xcodebuild test -project App\.xcodeproj -scheme App /);
   });
 
   it('names what failed, with the end of the log', () => {
@@ -194,8 +198,8 @@ esac
     write(path.join(app.bin, 'shot.png'), PNG_BYTES);
     return app;
   }
-  const capture = (app: App) =>
-    run('android', app, ['--test', 'com.app.StoryTest'], { PATH: '/usr/bin:/bin', ANDROID_HOME: path.join(app.bin, 'sdk') });
+  const capture = (app: App, env: NodeJS.ProcessEnv = {}) =>
+    run('android', app, ['--test', 'com.app.StoryTest'], { PATH: '/usr/bin:/bin', ANDROID_HOME: path.join(app.bin, 'sdk'), ...env });
 
   it('builds, installs and runs the test, and copies its screenshots byte for byte', () => {
     const app = androidApp();
@@ -229,6 +233,12 @@ esac
       'shell pm list instrumentation',
       'logcat -c',
     ]);
+  });
+
+  it('installs over the app that is there with STORYDIFF_KEEP_APP', () => {
+    const app = androidApp();
+    assert.equal(capture(app, { STORYDIFF_KEEP_APP: 'true' }).code, 0);
+    assert.match(fs.readFileSync(path.join(app.bin, 'adb.log'), 'utf8'), /^install -r .*app-debug\.apk\ninstall -r /);
   });
 
   it('stops when Gradle fails, and says what went wrong', () => {

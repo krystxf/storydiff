@@ -1,6 +1,6 @@
 // Run the Storydiff XCTest for the checked-out commit and check the screenshots it wrote.
 //
-//   node capture.ts --device-id <udid> --out <dir> --scheme <scheme>
+//   node capture.ts --device-id <udid> --out <dir> [--scheme <scheme>]
 //                    [--app-dir .] [--project App.xcodeproj | --workspace App.xcworkspace]
 //                    [--test AppTests/StorydiffTests] [--themes light,dark]
 //
@@ -47,7 +47,7 @@ import { attempt, Failure, runMain } from '../../../packages/native-core/scripts
 const MAX_ERROR_LINES = 25;
 
 const USAGE =
-  'Usage: capture.ts --device-id <udid> --out <dir> --scheme <scheme> [--app-dir .] [--project <p> | --workspace <w>] [--test <Target/Class>] [--themes light,dark]';
+  'Usage: capture.ts --device-id <udid> --out <dir> [--scheme <scheme>] [--app-dir .] [--project <p> | --workspace <w>] [--test <Target/Class>] [--themes light,dark]';
 
 /** `import Storydiff`, also with attributes (@testable, @preconcurrency) or an access level. */
 const IMPORT_RE =
@@ -62,7 +62,7 @@ const containerArgs = Effect.fnUntraced(function* (appDir: string, project: stri
   if (given) {
     if (!(yield* fs.exists(path.join(appDir, given))))
       return yield* new Failure({ message: `${given} doesn't exist in ${appDir} at this commit.` });
-    return [workspace ? '-workspace' : '-project', given];
+    return [workspace ? '-workspace' : '-project', given] as const;
   }
   const entries = yield* fs.readDirectory(appDir);
   for (const [ext, flag, input] of [
@@ -72,7 +72,7 @@ const containerArgs = Effect.fnUntraced(function* (appDir: string, project: stri
     const found = entries.filter((e) => e.endsWith(ext));
     if (found.length > 1)
       return yield* new Failure({ message: `Found several ${ext} in ${appDir} (${found.join(', ')}): set the ${input} input.` });
-    if (found[0]) return [flag, found[0]];
+    if (found[0]) return [flag, found[0]] as const;
   }
   return yield* new Failure({
     message: `No .xcworkspace or .xcodeproj in ${appDir}: set working-directory, or the project or workspace input.`,
@@ -96,7 +96,6 @@ const capture = Effect.gen(function* () {
   const str = (key: string): string => stringArg(args, key);
   const deviceId = str('device-id');
   const outArg = str('out');
-  const scheme = str('scheme');
   const appDir = path.resolve(str('app-dir') || '.');
   const project = str('project');
   const workspace = str('workspace');
@@ -107,7 +106,7 @@ const capture = Effect.gen(function* () {
   );
   const platform = 'ios';
 
-  if (!deviceId || !outArg || !scheme) return yield* new Failure({ message: USAGE });
+  if (!deviceId || !outArg) return yield* new Failure({ message: USAGE });
   const themes = yield* attempt(() => parseThemes(str('themes')));
   if (project && workspace) return yield* new Failure({ message: 'Set either the project or the workspace, not both.' });
   const extraArgs = yield* Effect.try({
@@ -136,9 +135,12 @@ const capture = Effect.gen(function* () {
 
   // ---- Which project or workspace? ----
 
+  const [flag, container] = yield* containerArgs(appDir, project, workspace);
+  const scheme = str('scheme') || path.parse(container).name; // what Xcode calls the scheme of a new project
   const xcodebuildArgs = [
     'test',
-    ...(yield* containerArgs(appDir, project, workspace)),
+    flag,
+    container,
     '-scheme',
     scheme,
     '-destination',
