@@ -3,66 +3,67 @@
 // viewer is left out; what it cannot understand makes the whole unreadable.
 
 import type { ReviewData as WrittenReviewData } from '@storydiff/review-data';
-import * as z from 'zod';
+import * as Result from 'effect/Result';
+import * as Schema from 'effect/Schema';
 
 /** An address the page links to or loads: never `javascript:`. */
-const webAddress = z.url({ protocol: /^https?$/ });
+const webAddress = Schema.String.check(Schema.isPattern(/^https?:\/\//));
 
-const commentSchema = z.object({
-  login: z.string(),
-  editedAt: z.number(),
+const commentSchema = Schema.Struct({
+  login: Schema.String,
+  editedAt: Schema.Finite,
   url: webAddress,
   avatar: webAddress,
   profile: webAddress,
 });
 
-const feedbackSchema = z.object({
+const feedbackSchema = Schema.Struct({
   comment: commentSchema,
-  entry: z.object({
-    story: z.string(),
-    look: z.string(),
-    verdict: z.enum(['approved', 'rejected', 'comment']),
-    message: z.string().optional(),
+  entry: Schema.Struct({
+    story: Schema.String,
+    look: Schema.String,
+    verdict: Schema.Literals(['approved', 'rejected', 'comment']),
+    message: Schema.optionalKey(Schema.String),
   }),
-  standing: z.enum(['owner', 'writer', 'not-owner', 'no-write-access', 'bot', 'story-blocked']),
-  isCounting: z.boolean(),
-  isCurrent: z.boolean(),
-  isDeciding: z.boolean(),
+  standing: Schema.Literals(['owner', 'writer', 'not-owner', 'no-write-access', 'bot', 'story-blocked']),
+  isCounting: Schema.Boolean,
+  isCurrent: Schema.Boolean,
+  isDeciding: Schema.Boolean,
 });
 
-const storySchema = z.object({
-  key: z.string(),
-  state: z.enum(['approved', 'rejected', 'pending', 'blocked']),
-  rule: z.enum(['owners', 'no-owners', 'unresolved-owners', 'owners-cannot-write', 'unreadable-owners', 'unusable-path']),
-  owners: z.object({ users: z.array(z.string()), teams: z.array(z.string()), emails: z.array(z.string()) }),
-  awaited: z.array(z.string()),
-  feedback: z.array(feedbackSchema),
+const storySchema = Schema.Struct({
+  key: Schema.String,
+  state: Schema.Literals(['approved', 'rejected', 'pending', 'blocked']),
+  rule: Schema.Literals(['owners', 'no-owners', 'unresolved-owners', 'owners-cannot-write', 'unreadable-owners', 'unusable-path']),
+  owners: Schema.Struct({ users: Schema.Array(Schema.String), teams: Schema.Array(Schema.String), emails: Schema.Array(Schema.String) }),
+  awaited: Schema.Array(Schema.String),
+  feedback: Schema.Array(feedbackSchema),
 });
 
-const reviewDataSchema = z.object({
-  build: z.object({ run: z.number(), attempt: z.number(), at: z.number() }),
+const reviewDataSchema = Schema.Struct({
+  build: Schema.Struct({ run: Schema.Finite, attempt: Schema.Finite, at: Schema.Finite }),
   api: webAddress,
   server: webAddress,
-  repository: z.string(),
-  isPrivate: z.boolean(),
-  pullRequest: z.number(),
-  commit: z.string(),
-  commentId: z.number(),
-  decision: z.object({
-    status: z.enum(['success', 'failure', 'pending']),
-    hasAllComments: z.boolean(),
-    stories: z.array(storySchema),
-    unreadable: z.array(z.object({ comment: commentSchema, reason: z.string() })),
-    unreadableLines: z.array(z.object({ line: z.number(), text: z.string() })),
+  repository: Schema.String,
+  isPrivate: Schema.Boolean,
+  pullRequest: Schema.Finite,
+  commit: Schema.String,
+  commentId: Schema.Finite,
+  decision: Schema.Struct({
+    status: Schema.Literals(['success', 'failure', 'pending']),
+    hasAllComments: Schema.Boolean,
+    stories: Schema.Array(storySchema),
+    unreadable: Schema.Array(Schema.Struct({ comment: commentSchema, reason: Schema.String })),
+    unreadableLines: Schema.Array(Schema.Struct({ line: Schema.Finite, text: Schema.String })),
   }),
 });
 
-type ParsedReviewData = z.infer<typeof reviewDataSchema>;
-/** T with every optional field required, at any depth. */
-type Full<T> = T extends object ? { [K in keyof T]-?: Full<T[K]> } : T;
+type ParsedReviewData = typeof reviewDataSchema.Type;
+/** T with every optional field required and every readonly one not, at any depth. */
+type Full<T> = T extends object ? { -readonly [K in keyof T]-?: Full<T[K]> } : T;
 /** Compiles only while the schema takes everything the action's type allows. `never`, which readReviewData()
  *  cannot return, when the schema lacks a field of that type, an optional one too. */
-type Readable<Written extends ParsedReviewData> = Full<ParsedReviewData> extends Full<Written> ? Written : never;
+type Readable<Written extends ParsedReviewData> = Full<ParsedReviewData> extends Full<Written> ? ParsedReviewData : never;
 type ReviewData = Readable<WrittenReviewData>;
 
 export type ReviewDataResult =
@@ -72,17 +73,13 @@ export type ReviewDataResult =
   /** The report has none: it was not made for a pull request, or nothing has written it yet. */
   | { kind: 'none' };
 
-const parseJson = (text: string): unknown => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-};
+const parse = Schema.decodeUnknownResult(Schema.fromJsonString(reviewDataSchema), { errors: 'all' });
 
 /** Read the text of the page's review-data element. */
 export const readReviewData = (text: string): ReviewDataResult => {
   if (!text.trim()) return { kind: 'none' };
-  const { data, error } = reviewDataSchema.safeParse(parseJson(text));
-  return data ? { kind: 'data', data } : { kind: 'unreadable', reason: z.prettifyError(error) };
+  return Result.match(parse(text), {
+    onSuccess: (data): ReviewDataResult => ({ kind: 'data', data }),
+    onFailure: ({ message }) => ({ kind: 'unreadable', reason: message }),
+  });
 };

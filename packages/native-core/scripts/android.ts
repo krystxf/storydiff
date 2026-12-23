@@ -1,9 +1,14 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Android device helpers shared by actions/android and actions/react-native (capture on an emulator).
-// Dependency-free.
 
-import fs from 'node:fs';
 import path from 'node:path';
+
+import * as Effect from 'effect/Effect';
+import { FileSystem } from 'effect/FileSystem';
+import * as Schedule from 'effect/Schedule';
+import type { Scope } from 'effect/Scope';
+
+import { parseJson } from './lib.ts';
+import { Failure } from './runtime.ts';
 
 /** The Android SDK folder (ANDROID_HOME, else ANDROID_SDK_ROOT), or '' when neither is set. */
 export function androidSdk(env: NodeJS.ProcessEnv = process.env): string {
@@ -11,11 +16,11 @@ export function androidSdk(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 /** The SDK's adb when there is one, else adb from PATH. */
-export function adbExecutable(env: NodeJS.ProcessEnv = process.env): string {
+export const adbExecutable = Effect.fnUntraced(function* (env: NodeJS.ProcessEnv = process.env) {
   const sdk = androidSdk(env);
   const adb = sdk ? path.join(sdk, 'platform-tools', 'adb') : '';
-  return adb && fs.existsSync(adb) ? adb : 'adb';
-}
+  return adb && (yield* (yield* FileSystem).exists(adb)) ? adb : 'adb';
+});
 
 /** The serials of the devices `adb devices` lists as ready (state "device", not offline or unauthorized). */
 export function readyDevices(adbDevicesOutput: string): string[] {
@@ -30,82 +35,92 @@ export function readyDevices(adbDevicesOutput: string): string[] {
 export const ANIMATION_SCALES = ['window_animation_scale', 'transition_animation_scale', 'animator_duration_scale'] as const;
 
 /** Runs a command line in the device's shell: what it printed, trimmed. */
-type DeviceShell = (command: string) => string;
+type DeviceShell<E, R> = (command: string) => Effect.Effect<string, E, R>;
 
-const demo = (shell: DeviceShell, command: string): string => shell(`am broadcast -a com.android.systemui.demo -e command ${command}`);
+/** Wait until Android has booted, for at most `seconds`: "adb wait-for-device" has no limit, and waits only until the device answers. */
+export const waitForBoot = <E, R>(shell: DeviceShell<E, R>, serial: string, seconds: number) =>
+  shell('getprop sys.boot_completed').pipe(
+    Effect.repeat({ until: (booted) => booted === '1', schedule: Schedule.spaced('1 second') }),
+    Effect.timeoutOrElse({
+      duration: `${seconds} seconds`,
+      orElse: () => new Failure({ message: `${serial} didn't finish booting within ${seconds} s.` }),
+    }),
+  );
+
+const demo = <E, R>(shell: DeviceShell<E, R>, command: string): Effect.Effect<string, E, R> =>
+  shell(`am broadcast -a com.android.systemui.demo -e command ${command}`);
 
 /**
  * Make a booted device's screen the same for every screenshot: awake, no animations, no error
  * dialogs, and a status bar with a fixed clock (9:41), full battery and signal, and no notifications.
  */
-export function pinScreen(shell: DeviceShell, log: (message: string) => void): void {
-  shell('svc power stayon true');
-  shell('input keyevent KEYCODE_WAKEUP');
-  shell('wm dismiss-keyguard');
-  for (const key of ANIMATION_SCALES) {
-    shell(`settings put global ${key} 0`);
-  }
+export const pinScreen = Effect.fnUntraced(function* <E, R>(shell: DeviceShell<E, R>, log: (message: string) => void) {
+  yield* shell('svc power stayon true');
+  yield* shell('input keyevent KEYCODE_WAKEUP');
+  yield* shell('wm dismiss-keyguard');
+  for (const key of ANIMATION_SCALES) yield* shell(`settings put global ${key} 0`);
 
   // No crash or "isn't responding" dialogs. On a slow CI emulator the launcher can stop
   // responding while Metro bundles, and its dialog then dims every later screenshot. With
   // dialogs hidden, Android kills the stuck app instead. A dialog that is already open closes
   // when its app is stopped.
-  shell('settings put global hide_error_dialogs 1');
-  const windows = shell('dumpsys window windows');
+  yield* shell('settings put global hide_error_dialogs 1');
+  const windows = yield* shell('dumpsys window windows');
   for (const [, proc] of windows.matchAll(/Application (?:Not Responding|Error): ([\w.]+)/g)) {
     log(`Closing the error dialog of ${proc}`);
-    shell(`am force-stop ${proc}`);
+    yield* shell(`am force-stop ${proc}`);
   }
 
   // System UI demo mode: fixed clock and icons, no notifications.
-  shell('settings put global sysui_demo_allowed 1');
-  demo(shell, 'enter');
-  demo(shell, 'clock -e hhmm 0941');
-  demo(shell, 'battery -e level 100 -e plugged false');
-  demo(shell, 'network -e wifi show -e level 4');
-  demo(shell, 'network -e mobile show -e datatype none -e level 4');
-  demo(shell, 'notifications -e visible false');
-}
+  yield* shell('settings put global sysui_demo_allowed 1');
+  yield* demo(shell, 'enter');
+  yield* demo(shell, 'clock -e hhmm 0941');
+  yield* demo(shell, 'battery -e level 100 -e plugged false');
+  yield* demo(shell, 'network -e wifi show -e level 4');
+  yield* demo(shell, 'network -e mobile show -e datatype none -e level 4');
+  yield* demo(shell, 'notifications -e visible false');
+});
 
-/** Keep what pinScreen changes: returns what puts it back, the appearance too. */
-export function saveScreen(shell: DeviceShell): () => void {
-  const settings = [...ANIMATION_SCALES, 'hide_error_dialogs', 'sysui_demo_allowed', 'stay_on_while_plugged_in'].map((key) => ({
-    key,
-    value: shell(`settings get global ${key}`),
-  }));
-  const night = /Night mode: (\w+)/.exec(shell('cmd uimode night'))?.[1];
-  /** On its own: one that fails (a second Ctrl+C stops adb too) must not keep the others from being put back. */
-  const tryShell: DeviceShell = (command) => {
-    try {
-      return shell(command);
-    } catch {
-      return '';
-    }
-  };
-  return () => {
-    demo(tryShell, 'exit');
-    for (const { key, value } of settings)
-      tryShell(value === 'null' ? `settings delete global ${key}` : `settings put global ${key} ${value}`);
-    if (night) tryShell(`cmd uimode night ${night}`);
-  };
-}
+/** Keep what pinScreen changes, and put it back when the scope closes, the appearance too. */
+export const keepScreen = <E, R>(shell: DeviceShell<E, R>): Effect.Effect<void, E, R | Scope> => {
+  const keys = [...ANIMATION_SCALES, 'hide_error_dialogs', 'sysui_demo_allowed', 'stay_on_while_plugged_in'];
+  const read = Effect.all({
+    settings: Effect.forEach(keys, (key) => Effect.map(shell(`settings get global ${key}`), (value) => ({ key, value }))),
+    night: Effect.map(shell('cmd uimode night'), (said) => /Night mode: (\w+)/.exec(said)?.[1]),
+  });
+  // Each on its own: one that fails (a second Ctrl+C stops adb too), or hangs, must not keep the others from being put back.
+  const tryShell = (command: string) => Effect.orElseSucceed(Effect.timeout(shell(command), '10 seconds'), () => '');
+  return Effect.asVoid(
+    Effect.acquireRelease(read, ({ settings, night }) =>
+      Effect.gen(function* () {
+        yield* demo(tryShell, 'exit');
+        for (const { key, value } of settings)
+          yield* tryShell(value === 'null' ? `settings delete global ${key}` : `settings put global ${key} ${value}`);
+        if (night) yield* tryShell(`cmd uimode night ${night}`);
+      }),
+    ),
+  );
+};
 
 /**
  * The APKs Gradle built for a variant ("freeDebug", "freeDebugAndroidTest"), found through the
  * output-metadata.json it writes next to them: with two flavor dimensions the folder's name cannot
  * be told from the variant's (freeProdDebug is in freeProd/debug).
  */
-export function variantApks(apkRoot: string, variantName: string): string[] {
-  if (!fs.existsSync(apkRoot)) return [];
-  return fs
-    .readdirSync(apkRoot, { recursive: true, encoding: 'utf8' })
-    .filter((file) => path.basename(file) === 'output-metadata.json')
-    .flatMap((file) => {
-      const metadata = JSON.parse(fs.readFileSync(path.join(apkRoot, file), 'utf8')) as {
-        variantName?: string;
-        elements?: { outputFile: string }[];
-      };
+export const variantApks = Effect.fnUntraced(function* (apkRoot: string, variantName: string) {
+  const fs = yield* FileSystem;
+  if (!(yield* fs.exists(apkRoot))) return [];
+  const found = (yield* fs.readDirectory(apkRoot, { recursive: true })).filter((file) => path.basename(file) === 'output-metadata.json');
+  const apks = yield* Effect.forEach(found, (name) =>
+    Effect.gen(function* () {
+      const file = path.join(apkRoot, name);
+      const metadata = yield* parseJson<{ variantName?: string; elements?: { outputFile: string }[] }>(
+        yield* fs.readFileString(file),
+        file,
+      );
       if (metadata.variantName !== variantName) return [];
-      return (metadata.elements ?? []).map((e) => path.join(apkRoot, path.dirname(file), e.outputFile));
-    });
-}
+      return (metadata.elements ?? []).map((e) => path.join(path.dirname(file), e.outputFile));
+    }),
+  );
+  return apks.flat();
+});

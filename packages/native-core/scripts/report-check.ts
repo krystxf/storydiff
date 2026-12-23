@@ -4,8 +4,7 @@
 // reads one has to check it first.
 //
 // packages/cli/src and packages/native-core/scripts have the same file, because each action runs
-// with one of the packages only. A test fails when they differ. It runs on the approval path,
-// before any npm install: nothing from npm, and only types from lib.ts.
+// with one of the packages only. A test fails when they differ. It imports only types.
 
 import type { CaptureError, DiffStatus } from './lib.ts';
 

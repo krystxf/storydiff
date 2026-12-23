@@ -186,7 +186,7 @@ describe('review-slot.ts', () => {
   });
 
   it('refuses data that is not JSON, and a call without its files', () => {
-    refused(built, '{"a":', /SyntaxError/);
+    refused(built, '{"a":', /JSON/);
     const result = script('review-slot.ts', [], tmp);
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /usage: review-slot\.ts/);
