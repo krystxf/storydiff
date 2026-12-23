@@ -168,8 +168,8 @@ describe('a story that throws, without --story-errors', () => {
     const messages = [
       'No theme provider',
       'Cannot load {origin}/theme.js',
-      'Bad theme\n  at colors.primary',
-      'Bad theme\n  at colors.accent',
+      'Bad theme\nOne problem:\n  at colors.primary',
+      'Bad theme\nOne problem:\n  at colors.accent',
     ];
     buildStorybook(
       dir,
