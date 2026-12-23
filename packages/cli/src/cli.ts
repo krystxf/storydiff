@@ -9,7 +9,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-import os from 'node:os';
 import path from 'node:path';
 
 import * as Effect from 'effect/Effect';
@@ -47,21 +46,11 @@ import {
 } from './review/result.ts';
 import { checkPort, startReview, type ReviewServer } from './review/server.ts';
 import { focusTerminal } from './review/terminal.ts';
+import { makeRunFolders } from './run-folders.ts';
 import { attempt, Failure, runMain, wordsOf } from './runtime.ts';
 import { readOption, readSettings, type Settings } from './settings.ts';
 import { checkOutSubmodules, emptySubmodules, isEmptySubmodule, missingSubmoduleWarning } from './submodules.ts';
-import {
-  WORK_FOLDER,
-  checkFolder,
-  copyFolder,
-  makeRunFolder,
-  makeWorkFolder,
-  refuseLink,
-  removeOldReviews,
-  replaceFolder,
-  resetFolder,
-  reviewFolder,
-} from './work-folder.ts';
+import { WORK_FOLDER, copyFolder, makeWorkFolder, refuseLink, removeOldReviews, replaceFolder, resetFolder } from './work-folder.ts';
 
 const HELP = `storydiff — local visual diff of your Storybook against a base commit
 
@@ -266,27 +255,8 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
   if (missing && platform === 'web') warn(warnings, `${missing}, so there is nothing to compare with: every story shows as added.`);
   else if (missing) return yield* fail(`${missing}, so there is nothing to compare with.`);
 
-  const lastHead = path.join(work, 'head');
-  /** Where a simulator's screenshots of the base are taken: Metro's log stays there when that fails, as in head/. */
-  const nativeBase = path.join(work, 'base');
-  // A review waits for a person: its report stays its own, whatever is run meanwhile.
-  const outDir = args.review ? reviewFolder(work) : path.join(work, 'out');
-  yield* Effect.mapError(disk.access(os.tmpdir(), { writable: true }), () =>
-    fail(`The temp folder ${os.tmpdir()} does not exist, or cannot be written to. Set TMPDIR to one that can.`),
-  );
-  // Now, not after the builds: they are checked again just before anything in them is removed.
-  for (const dir of [lastHead, outDir, ...(platform === 'web' ? [] : [nativeBase])]) yield* checkFolder(dir);
-  yield* checkCache(cacheFolder);
-  if (path.relative(cacheFolder, work).split(path.sep)[0] !== '..' && !path.isAbsolute(path.relative(cacheFolder, work)))
-    return yield* fail(
-      `--out ${work} is in the cache of base screenshots (${cacheFolder}), whose oldest folders are removed. Pass another folder.`,
-    );
-  // What this run makes goes to a folder of its own, and takes the place of the last run's when it is
-  // complete. (A device has one run at a time, whose errors name files in head/: that stays in place.)
-  const runDir = yield* makeRunFolder(work);
-  const headBuild = path.join(runDir, 'storybook');
-  const headDir = platform === 'web' ? path.join(runDir, 'head') : lastHead;
-  const baseDir = path.join(runDir, 'base');
+  const folders = yield* makeRunFolders(settings, cacheFolder);
+  const { lastHead, nativeBase, outDir, runDir, headBuild, headDir, baseDir } = folders;
   if (settings.note) console.log(`\n${settings.note}`);
   const baseInstall = settings.baseInstall || null;
   const outdated =
