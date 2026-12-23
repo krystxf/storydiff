@@ -42,21 +42,24 @@ export class FakeGitHub {
   graphql = true;
   /**
    * What GET /repos/{repo}/collaborators/{login}/permission answers, by login: a permission
-   * (admin, write, read, none), or an HTTP status for an error. A missing login is a 404.
+   * (admin, write, read, none), an HTTP status for an error, or a whole answer. A missing login is a 404.
    */
-  permissions: Record<string, string | number> = {};
+  permissions: Record<string, string | number | Answer> = {};
   /** What reading the comments answers instead of them: an HTTP status, or 0 for the comments. */
   commentsError = 0;
   /** What setting a commit status answers instead of doing it: an HTTP status, or 0 to set it. */
   statusError = 0;
   /** What deleting a comment answers instead of doing it: an HTTP status, or 0 to delete. */
   deleteError = 0;
+  /** How many more comments can be created: past them, creating one answers 502. */
+  createsLeft = Infinity;
   /** GitHub's clock, in milliseconds: every comment written moves it on by a second. */
   now = Date.parse('2026-06-01T12:00:00Z');
   private nextId = 1;
   private server = http.createServer((req, res) => {
     let raw = '';
-    req.on('data', (chunk: Buffer) => (raw += chunk.toString()));
+    req.setEncoding('utf8'); // a character can be split between two chunks
+    req.on('data', (chunk: string) => (raw += chunk));
     req.on('end', () => {
       const url = new URL(req.url ?? '/', this.url);
       const body: unknown = raw ? JSON.parse(raw) : undefined;
@@ -114,6 +117,7 @@ export class FakeGitHub {
     }
     if ((m = route.match(/^GET \/repos\/[^/]+\/[^/]+\/collaborators\/([^/]+)\/permission$/))) {
       const permission = this.permissions[decodeURIComponent(m[1])] ?? 404;
+      if (typeof permission === 'object') return permission;
       return typeof permission === 'number'
         ? { status: permission, body: { message: `HTTP ${permission}` } }
         : { status: 200, body: { permission, role_name: permission, user: { login: m[1] } } };
@@ -125,6 +129,7 @@ export class FakeGitHub {
       return { status: 200, body: this.comments.slice((page - 1) * perPage, page * perPage) };
     }
     if (/^POST \/repos\/[^/]+\/[^/]+\/issues\/\d+\/comments$/.test(route)) {
+      if (this.createsLeft-- <= 0) return { status: 502, body: { message: 'Bad Gateway' } };
       return { status: 201, body: this.comment(this.me, (body as { body: string }).body) };
     }
     if ((m = route.match(/^(PATCH|DELETE) \/repos\/[^/]+\/[^/]+\/issues\/comments\/(\d+)$/))) {

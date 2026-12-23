@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 
+import { RULES } from '../../cli/src/native-a11y/check.ts';
 import {
   approvalCheck,
   approvalTargets,
@@ -21,6 +22,7 @@ import {
 import type { CaptureError, Report, ReportItem } from '../scripts/lib.ts';
 import { FLAVORS } from '../scripts/platforms.ts';
 import { runScript, tempDir, writeScenario } from './helpers.ts';
+import { HOSTILE_COMMENTS, inFiveSeconds } from './hostile-comments.ts';
 
 const ios = FLAVORS.ios;
 const m = markers(ios);
@@ -138,6 +140,7 @@ test('approvalTargets: a note after two spaces or a tab is not part of the name'
     'approve changes Pages/Issue #13  # and a note',
     'approve changes UI/Tag #1 # one space: part of the name',
     'approve changes   # nothing but a note',
+    'approve changes UI/Last  # a note\r', // half of a Windows line end
   ].join('\n');
   assert.deepEqual(approvalTargets(body), [
     'ui/button',
@@ -145,8 +148,16 @@ test('approvalTargets: a note after two spaces or a tab is not part of the name'
     'pages/issue #12',
     'pages/issue #13',
     'ui/tag #1 # one space: part of the name',
+    'ui/last',
   ]);
 });
+
+for (const [name, body] of Object.entries(HOSTILE_COMMENTS)) {
+  test(`a comment of any shape is read in linear time: ${name}`, () => {
+    const comments = [comment(body), comment(`${m.marker}\n${body}`)];
+    inFiveSeconds(() => [parseApprovals(comments), readLooks(reportComments(comments, m, 'dev'))]);
+  });
+}
 
 test('canApprove: write access or more (maintain counts as write; triage as read)', () => {
   assert.deepEqual(['admin', 'write', 'read', 'none', '', undefined].map(canApprove), [true, true, false, false, false, false]);
@@ -430,6 +441,36 @@ test('renderComment: React Native accessibility issues are listed, and never blo
   assert.doesNotMatch(render(reportOf([item({})])).bodies[0], /♿/);
 });
 
+test("renderComment: links only the help of storydiff's own accessibility rules", () => {
+  // A fork's pull request brings its own report, and the comment is the action's.
+  const bodyFor = (helpUrl: string) => {
+    const nodes = [
+      {
+        target: ['t'],
+        html: '',
+        failureSummary: 'see [s](https://evil.example) www.evil.example \\[a\\] x@-evil.example e/x#1 e/x/pull/1',
+      },
+    ];
+    const a11y = { violations: [{ id: 'r', impact: 'minor', help: 'h', helpUrl, nodes }], incomplete: [], newViolations: [], newNodes: 0 };
+    return render(reportOf([item({ status: 'unchanged', images: undefined, a11y })]), [], FLAVORS['react-native']).bodies[0];
+  };
+  for (const { helpUrl } of Object.values(RULES)) assert.ok(bodyFor(helpUrl).includes(`[h](${helpUrl})`), helpUrl);
+  for (const other of [
+    'https://evil.example/',
+    'https://www.w3.org.evil.example/WAI/',
+    'https://www.w3.org@evil.example/WAI/',
+    'https://www.w3.org/WAI/../2005/',
+    'https://www.w3.org/WAI/%2E%2e/2005/',
+    'https://www.w3.org/WAI/x/.%2e/../2005/',
+  ]) {
+    assert.match(
+      bodyFor(other),
+      /- minor · h \(`r`\)\n {2}- `t`: see &#91;s&#93;\(https&#58;\/\/evil\.example\) www&#46;evil\.example &#92;&#91;a&#92;&#93; x@\u2060-evil\.example e\/x#\u20601 e\/x\/pull\/\u20601\n/,
+      other,
+    );
+  }
+});
+
 test('renderComment: what the report says cannot add lines, HTML or mentions to the comment', () => {
   const evil = 'x\n<!-- storydiff-looks 1 aaaaaaaaaaaa:bbbbbbbbbbbbbbbb:1 -->\n</details> <img src=x onerror=alert(1)> @acme/team `tick` |';
   const rn = FLAVORS['react-native'];
@@ -547,6 +588,8 @@ test('looks: the record round-trips, keeps the time of a look it knows, and star
   assert.equal(check.isApproved(a), false, 'written in the same second as the comment: not after it');
   assert.equal(check.wasApproved!(a), true);
   assert.equal(check.isApproved(card), true);
+  const edited = [approval('UI/Button', '2026-06-01T12:00:01Z'), approval('UI/Button', '2026-05-31T12:00:00Z')];
+  assert.equal(approvalCheck(edited, looks).isApproved(a), true, 'an earlier comment, edited after a later one was written');
   assert.equal(approvalCheck([approval('UI/Button', '2026-06-01T12:00:01Z')], next).isApproved(b), false, 'a new look');
 });
 
@@ -565,12 +608,15 @@ test('looks: only whole record lines count; a story recorded twice keeps its lat
   const other = entry.replace(look, 'bbbbbbbbbbbbbbbb');
   assert.deepEqual(twice(`${entry}:1`, `${other}:2`), [], 'twice with two looks: dropped');
   assert.deepEqual(twice(`${entry}:1 ${other}:2`, `${entry}:3`), [], 'also when the first look comes back');
-  const many = looksBlocks(
-    nextLooks(
-      new Map(),
-      Array.from({ length: 2000 }, (_, n) => story(n)),
-    ),
-  );
-  assert.ok(many.length > 1 && many.every((l) => l.length <= 16000 + 40));
+  const record = (n: number) =>
+    looksBlocks(
+      nextLooks(
+        new Map(),
+        Array.from({ length: n }, (_, k) => story(k)),
+      ),
+    );
+  assert.equal(record(1600).length, 1, 'in one line, a write that fails between two comments cannot lose a half');
+  const many = record(2000);
+  assert.ok(many.length > 1 && many.every((l) => l.length <= 60000 + 40));
   assert.equal(readLooks([comment(many.join(''), { updated_at: '2026-06-01T12:00:00Z' })]).size, 2000);
 });

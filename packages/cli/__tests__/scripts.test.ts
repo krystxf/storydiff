@@ -71,7 +71,7 @@ describe('the GitHub Actions', () => {
     for (const file of files) {
       const uses = [...fs.readFileSync(path.join(repo, file), 'utf8').matchAll(/^\s*(?:- )?uses: (.+)$/gm)].map((m) => m[1]);
       assert.ok(uses.length > 0, file);
-      for (const action of uses) assert.match(action, /^[\w-]+\/[\w./-]+@[0-9a-f]{40} # v\d+$/, file);
+      for (const action of uses) assert.match(action, /^[\w-]+\/[\w./-]+@[0-9a-f]{40} # v\d+(\.\d+)*$/, file);
     }
   });
 
@@ -391,6 +391,30 @@ describe('capture → diff → reports', () => {
     assert.deepEqual([blankReport.minPixels, blankReport.threshold], [20, 0.1]);
   });
 
+  it('tells near colors apart at the default threshold as pixelmatch 8 does', () => {
+    const dir = path.join(work, 'near-colors');
+    const pairs = [
+      ['#ffffff', '#e5e5e5', 'unchanged'],
+      ['#ef4444', '#dc2626', 'unchanged'],
+      ['#1d4ed8', '#1e40af', 'changed'],
+    ];
+    for (const [n, side] of ['base', 'head'].entries()) {
+      fs.mkdirSync(path.join(dir, side), { recursive: true });
+      const manifest = pairs.map((pair) => {
+        const image = new PNG({ width: 20, height: 20 });
+        image.data.fill(Buffer.from(`${pair[n].slice(1)}ff`, 'hex'));
+        const id = pair[0].slice(1);
+        fs.writeFileSync(path.join(dir, side, `${id}.png`), PNG.sync.write(image));
+        return { id, title: 'Box', name: id, theme: 'light', file: `${id}.png` };
+      });
+      fs.writeFileSync(path.join(dir, side, 'manifest.json'), JSON.stringify(manifest));
+    }
+    ok(script('diff.ts', ['--base', 'base', '--head', 'head', '--out', 'out'], dir));
+    const { items } = readJson<Report>(path.join(dir, 'out', 'report.json'));
+    for (const [before, after, status] of pairs)
+      assert.equal(items.find((i) => i.id === before.slice(1))?.status, status, `${before} to ${after}`);
+  });
+
   it('stops for a MIN_DIFF_PIXELS or PIXELMATCH_THRESHOLD that is not a number in range', () => {
     const diff = (env: NodeJS.ProcessEnv): Result =>
       script(
@@ -552,6 +576,7 @@ describe('capture → diff → reports', () => {
         const [type, base64] = item.images![which]!.src.match(/^data:image\/(\w+);base64,(.*)$/)!.slice(1);
         const embedded = Buffer.from(base64, 'base64');
         assert.equal(type, 'webp', which);
+        assert.match(source.images![which]!, /\.png$/); // what is uploaded to the pull request
         assert.ok(embedded.length < png.length, `${which}: ${embedded.length} < ${png.length}`);
         const pixels = (image: Buffer): Promise<Buffer> => sharp(image).ensureAlpha().raw().toBuffer();
         assert.ok((await pixels(embedded)).equals(await pixels(png)), `${which} has the same pixels`);
@@ -630,6 +655,21 @@ describe('capture → diff → reports', () => {
       const { meta } = dataOf(fs.readFileSync(local, 'utf8'));
       assert.equal(meta.approvals, false);
       assert.equal(meta.label, 'working tree vs main');
+    });
+
+    it('embeds the same images when it runs again on the WebP files of a local run', () => {
+      const images = ['once.html', 'twice.html'].map((name) => {
+        const local = path.join(work, name);
+        ok(script('html-report.ts', ['--report', path.join(out, 'report.json'), '--out', local], work, { PR_NUMBER: '' }));
+        return dataOf(fs.readFileSync(local, 'utf8')).items.map((i) => i.images);
+      });
+      const saved = JSON.parse(fs.readFileSync(path.join(out, 'report.json'), 'utf8')) as Report;
+      assert.match(saved.items.find((i) => i.key === 'card--default__light')!.images!.after!, /\.webp$/);
+      assert.deepEqual(images[1], images[0]);
+      assert.deepEqual(
+        images[0],
+        data.items.map((i) => i.images), // as on the pull request
+      );
     });
   });
 
