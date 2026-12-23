@@ -171,8 +171,9 @@ export const androidDriver = Effect.fnUntraced(function* ({ deviceId: serial, ws
       const quoted = `'${url.replaceAll("'", '').replace(`:${metroPort}`, `:${appPort}`)}'`;
       yield* adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', quoted, 'host.exp.exponent');
     }),
-    screenshot: outputBytes(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p']),
-    // The crash buffer holds Java crashes since boot (the emulator is fresh for each job).
+    // A device with several displays (a foldable) warns about them, which adb would mix into the PNG.
+    screenshot: outputBytes(adbPath, ['-s', serial, 'exec-out', 'screencap -p 2>/dev/null']),
+    // The crash buffer holds the crashes of all apps since boot, with the id of the process in each line.
     saveCrashLogs: Effect.fnUntraced(function* (dir) {
       const crashes = yield* adb('logcat', '-d', '-b', 'crash');
       if (!crashes.trim()) return [];
