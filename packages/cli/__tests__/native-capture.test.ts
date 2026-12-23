@@ -990,12 +990,22 @@ describe('storydiff on a fake Android phone', { concurrency: true, skip: process
     assertPutBack(dev, [PHONE, SERIAL]);
   });
 
-  it('takes the base again when its Expo Go was updated', async () => {
+  it('takes the base again when its Expo Go was updated, or its language or wallpaper changed', async () => {
     const dev = await androidProject({ phone: true });
-    assert.equal((await storydiff(dev, ['--device', PHONE])).status, 0);
-    assert.match((await storydiff(dev, ['--device', PHONE])).stdout, /Reusing the cached/);
-    fs.writeFileSync(path.join(dev.state, 'expo-go'), '58.0.12');
-    assert.doesNotMatch((await storydiff(dev, ['--device', PHONE])).stdout, /Reusing the cached/);
+    const isReused = async (): Promise<boolean> => {
+      const r = await storydiff(dev, ['--device', PHONE]);
+      assert.equal(r.status, 0, log(r));
+      return /Reusing the cached/.test(r.stdout);
+    };
+    assert.deepEqual([await isReused(), await isReused()], [false, true]);
+    for (const [name, text] of [
+      ['expo-go', '58.0.12'],
+      ['settings.json', JSON.stringify({ ...SETTINGS, system_locales: 'cs-CZ' })],
+      ['accent', '#ff6076ac'],
+    ] as const) {
+      fs.writeFileSync(path.join(dev.state, name), text);
+      assert.equal(await isReused(), false, name);
+    }
   });
 
   it('is put back when the run is stopped, with the ports it was given', async () => {

@@ -20,8 +20,9 @@
 // the virtual devices), settings.json (the emulator's global settings), expo-go (the version that is
 // installed), running/<serial> (the name of a virtual device that runs already, or the model of a
 // phone that is connected), unusable (lines of `adb devices` for devices it cannot use), crashes (the
-// crash log of the device), and api (the API level of an old Android). The file adb records every
-// adb command, and manifests what Expo Go got from the URL it was opened with.
+// crash log of the device), accent (the color of its wallpaper), and api (the API level of an old
+// Android). The file adb records every adb command, and manifests what Expo Go got from the URL it
+// was opened with.
 //
 // An iOS or an Android app has one story, whose screenshot is the file shot.png in the app's folder; its
 // build fails when there is none. The Android app crashes before it takes the screenshot when that file is
@@ -145,6 +146,10 @@ function shell(command: string): void {
     return void fetch(`http:${url}`).then(async (res) => fs.appendFileSync(file('manifests'), `${await res.text()}\n`));
   }
   if (/^(pm clear|am force-stop) /.test(command)) return fs.rmSync(file('launches'), { force: true });
+  if (command.includes('for key in ')) {
+    const keys = [...command.matchAll(/for key in ([^;]+);/g)].flatMap(([, list = '']) => list.split(' '));
+    return say([read('accent'), ...keys.map((name) => settings[name] ?? 'null')].join('\n'));
+  }
   if (command === 'wm density') return say(`Physical density: 420${read('density') && `\nOverride density: ${read('density')}`}`);
   if (command === 'getprop ro.build.version.release') return say(read('api') ? '11' : '16');
   if (command === 'dumpsys battery') return say(`  AC powered: false\n  USB powered: ${!scenario.hasNoPower}`);
