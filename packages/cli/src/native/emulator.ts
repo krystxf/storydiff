@@ -50,7 +50,7 @@ export function findSdk(): AndroidSdk {
   for (const [name, file] of [
     ['Platform-Tools', sdk.adb],
     ['Emulator', sdk.emulator],
-  ]) {
+  ] as const) {
     if (!fs.existsSync(file))
       throw new Error(
         `The Android SDK in ${home} has no ${path.basename(file)}. Install "Android ${name}" with Android Studio's SDK Manager.`,
@@ -77,7 +77,7 @@ export async function listEmulators({ adb, emulator }: AndroidSdk): Promise<Emul
   for (const serial of readyDevices((await run(adb, ['devices'])).stdout)) {
     if (!serial.startsWith('emulator-')) continue; // a phone: storydiff would change its settings
     const answer = await run(adb, ['-s', serial, 'emu', 'avd', 'name']).catch(() => null); // null: it stopped just now
-    const name = answer?.stdout.split('\n')[0].trim();
+    const name = answer?.stdout.split('\n')[0]?.trim();
     if (name) running.set(name, serial);
   }
   return { names: [...new Set([...installed, ...running.keys()])], running };

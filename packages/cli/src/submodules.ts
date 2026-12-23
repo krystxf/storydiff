@@ -12,7 +12,7 @@ function submodulesAt(tree: string, sha: string): { name: string; at: string; co
     .split('\0')
     .filter(Boolean)
     .map((entry) => {
-      const [key, at] = entry.split('\n');
+      const [key = '', at = ''] = entry.split('\n');
       return { name: key.slice('submodule.'.length, -'.path'.length), at };
     });
   // Only a path that is a submodule there: `160000 commit <sha>\t<path>`.

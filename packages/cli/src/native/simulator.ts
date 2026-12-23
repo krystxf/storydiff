@@ -86,7 +86,8 @@ export function resolveDevice(list: SimctlDevices, sims: SimulatorsModule, wante
   const named = (n: string): Simulator | undefined => {
     const exact = iphones.filter((d) => d.name === n && onOs(d));
     const found = exact.length ? exact : iphones.filter((d) => d.name.toLowerCase() === n.toLowerCase() && onOs(d));
-    return found.find((d) => d.runtime === found[0].runtime && d.state === 'Booted') ?? found[0];
+    const [first] = found;
+    return found.find((d) => d.runtime === first?.runtime && d.state === 'Booted') ?? first;
   };
 
   if (name) {
