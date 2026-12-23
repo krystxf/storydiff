@@ -9,7 +9,7 @@ import { FileSystem } from 'effect/FileSystem';
 import * as ChildProcess from 'effect/process/ChildProcess';
 import type { ChildProcessHandle } from 'effect/process/ChildProcessSpawner';
 
-import { attempt, STOP_TIMEOUT, stopSignal } from './runtime.ts';
+import { attempt, STOP_TIMEOUT, stopSignal, wordsOf } from './runtime.ts';
 
 /** Whether a command succeeded. What stops storydiff goes on to its process group, all of which is waited for, and then killed. */
 const succeeds = (child: ChildProcessHandle) =>
@@ -51,7 +51,7 @@ export const runGit = Effect.fnUntraced(
     return { ok: didSucceed, said: yield* said.text };
   },
   Effect.scoped,
-  Effect.catch(({ message }) => Effect.succeed({ ok: false, said: message })),
+  Effect.catch((e) => Effect.succeed({ ok: false, said: wordsOf(e) })),
 );
 
 /**
