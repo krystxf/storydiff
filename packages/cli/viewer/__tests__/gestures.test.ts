@@ -165,6 +165,16 @@ describe('stage gestures', () => {
     assert.equal(stage.classes.has('touching'), false);
   });
 
+  it('does not zoom while a third finger is down', () => {
+    viewport.showActualSize();
+    send('pointerdown', { id: 1, x: 170, y: 300 });
+    send('pointerdown', { id: 2, x: 220, y: 300 });
+    send('pointerdown', { id: 3, x: 500, y: 300 });
+    send('pointermove', { id: 1, x: 100, y: 300 });
+    assert.equal(viewport.getZoom(), 1);
+    for (const id of [1, 2, 3]) send('pointerup', { id, x: 170, y: 300 });
+  });
+
   it('counts a double tap right after a pinch has ended', () => {
     send('pointerdown', { id: 1, x: 170, y: 300 });
     send('pointerdown', { id: 2, x: 220, y: 300 });

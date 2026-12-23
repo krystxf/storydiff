@@ -459,14 +459,12 @@ export async function startReview(opts: ReviewOptions): Promise<ReviewServer> {
     broadcast();
     finish(how);
   }
-  const rejections = (): { item: ReviewItem; reason: string }[] =>
-    opts.items.flatMap((item) => {
-      const rejection = rejected[item.look];
-      return rejection ? [{ item, reason: rejection.reason }] : [];
-    });
   const result = (): ReviewResult => ({
     approved: opts.items.filter((i) => i.look in saved),
-    rejected: rejections(),
+    rejected: opts.items.flatMap((item) => {
+      const rejection = rejected[item.look];
+      return rejection ? [{ item, reason: rejection.reason }] : [];
+    }),
     undecided: opts.items.filter((i) => !(i.look in saved) && !(i.look in rejected)),
     stories: decideStories(
       opts.items,
