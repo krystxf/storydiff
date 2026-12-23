@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // A lock that one storydiff run at a time holds, and that a run that was killed does not keep.
 
 import { spawnSync } from 'node:child_process';

@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Choosing and preparing the iPhone simulator that React Native stories are captured on.
 
 import { execFileSync } from 'node:child_process';

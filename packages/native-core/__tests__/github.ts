@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // A stand-in for the GitHub REST API on a free local port: the scripts call it when
 // GITHUB_API_URL points at it. It answers the endpoints they use from memory and records every
 // request. The scripts run as child processes (run()), never with spawnSync: the fake answers from

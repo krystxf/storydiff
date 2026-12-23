@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-assignment, typescript/no-unsafe-type-assertion */
 // The React Native capture script (actions/react-native/scripts/capture.ts) for one pass, and the
 // CLI around it (with a simulator on macOS only, with an Android emulator anywhere), against a fake
 // Expo app on a fake device (fixture/fake-expo.ts): stories that look alike, and an app

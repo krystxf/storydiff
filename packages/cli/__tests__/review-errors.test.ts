@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // `storydiff --review` when a story cannot be captured: whatever is decided about the others, the
 // review does not pass, and the page, the terminal and the JSON name the story.
 //

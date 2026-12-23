@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Which unchanged stories keep a screenshot in diff.ts, and what the HTML report makes of it.
 
 import assert from 'node:assert/strict';

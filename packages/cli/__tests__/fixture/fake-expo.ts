@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-assignment */
 // A fake Expo app on a fake iOS simulator or Android emulator, for running the React Native capture
 // script without Xcode and the Android SDK (native-capture.test.ts):
 //

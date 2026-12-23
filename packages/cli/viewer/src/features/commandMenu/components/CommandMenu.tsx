@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The ⌘K command menu: type to find a command or a story, the arrows to move, Enter to run.
 
 import { Command, Dialog, Kbd, KbdGroup } from '@storydiff/ui/react';

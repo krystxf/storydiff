@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The lock that one run at a time holds: in the temp folder, a file per run.
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';

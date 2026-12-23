@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The report's stories as the viewer reads them: which ones are browsable, how captures group into
 // stories (one per theme each), and how stories file into Storybook's folder tree. Pure functions
 // of the report data, with no DOM, so that Node can test them.

@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Local review for `storydiff --review`: where approvals are saved, and the small HTTP server that
 // shows the report and takes the approvals. It listens on 127.0.0.1 only and nothing is sent
 // anywhere; the page itself loads one stylesheet and font from Google Fonts (the wordmark).

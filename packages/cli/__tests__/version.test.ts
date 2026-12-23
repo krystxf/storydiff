@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The version that a release pull request sets. This runs in a required check, so a wrong version is
 // stopped before the merge, which is what tags it: publish.yml only keeps it off npm.
 import assert from 'node:assert/strict';

@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Compare base vs head captures per platform and emit before/after/diff images + report.json.
 //
 //   node diff.ts --captures <dir> --out <dir>

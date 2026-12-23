@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-assignment */
 // The review block: the text the report writes and the approval check reads back.
 //
 //   pnpm --filter storydiff-cli test

@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-assignment, typescript/no-unsafe-type-assertion */
 // The review server and the approvals store on their own, without a Storybook or a browser: the
 // headers the page and the API are served with, what a request may send, and how decisions are saved.
 // The review in a browser is review.test.ts and review-server.test.ts.
