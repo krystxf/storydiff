@@ -444,16 +444,18 @@ const shortBase = baseSha.slice(0, 7);
 // Now, not after the builds and the screenshots, which take minutes.
 if (args.review && typeof args.port === 'string') await checkPort(Number(args.port)).catch((e: unknown) => fail((e as Error).message));
 
-/** Where the approvals are kept, for --review. Also checked now: one that cannot be read stops the review. */
+/** Where the approvals are kept, for --review. */
 let approvalsFile = '';
-if (args.review) {
+/** The saved approvals, for --review. A file that cannot be read stops the review. */
+function savedApprovals(): ReturnType<typeof readApprovals> {
   try {
-    approvalsFile = approvalsPath(repoRoot);
-    readApprovals(approvalsFile);
+    approvalsFile ||= approvalsPath(repoRoot);
+    return readApprovals(approvalsFile);
   } catch (e) {
     fail(`Cannot keep approvals: ${(e as Error).message}`);
   }
 }
+if (args.review) savedApprovals(); // now too, not only after the builds
 
 /** Why there is nothing at the base to build (this folder, or its Storybook, is new since then), or null. */
 function missingAtBase(): string | null {
@@ -953,7 +955,7 @@ if (args.review) {
   const hasManyThemes = themes.split(',').filter((t) => t.trim()).length > 1;
   console.log(`Approvals are saved in ${approvalsFile}`);
   const savedNow = (): ReviewResult => {
-    const saved = readApprovals(approvalsFile);
+    const saved = savedApprovals();
     const approved = items.filter((i) => i.look in saved);
     return {
       approved,

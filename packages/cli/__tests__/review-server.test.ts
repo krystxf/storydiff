@@ -450,6 +450,24 @@ describe('storydiff --review', () => {
     assert.equal(fs.existsSync(approvalsFile()), false);
   });
 
+  it('exits 1, without a stack, for an approvals file that turns unreadable during the build, and leaves it as it is', () => {
+    const content = '{"version":2,"approved":{}}';
+    const build = path.join(app, 'build.ts');
+    const source = fs.readFileSync(build, 'utf8');
+    fs.appendFileSync(build, `\nfs.writeFileSync(${JSON.stringify(approvalsFile())}, ${JSON.stringify(content)});\n`);
+    try {
+      const r = sync('--review');
+      assert.equal(r.status, 1);
+      assert.match(r.stdout, /Comparing/, 'it could still be read before the build');
+      assert.match(r.stderr, /storydiff: Cannot keep approvals: .* is not an approvals file this version of storydiff can read\./);
+      assert.doesNotMatch(r.stderr, /\n +at /);
+      assert.equal(fs.readFileSync(approvalsFile(), 'utf8'), content);
+    } finally {
+      fs.writeFileSync(build, source);
+      ok(sync('--clear-approvals'));
+    }
+  });
+
   it('exits 1 for a --port that is not one, before building anything', () => {
     for (const port of ['70000', '80.5']) {
       const r = sync('--review', '--port', port);
