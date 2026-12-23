@@ -8,12 +8,13 @@ import * as Effect from 'effect/Effect';
 import { provideBase } from '../base-cache.ts';
 import { checkOutBase } from '../base-checkout.ts';
 import { buildEnvironment, installedDependencies } from '../dependencies.ts';
+import { lockOut } from '../folder-lock.ts';
 import { readManifest } from '../lib.ts';
 import { fail, step } from '../messages.ts';
 import type { Sides } from '../run-folders.ts';
 import type { Settings } from '../settings.ts';
 import { emptySubmodules } from '../submodules.ts';
-import { replaceFolder } from '../work-folder.ts';
+import { copyFolder, replaceFolder } from '../work-folder.ts';
 import type { ReadyDevice } from './device.ts';
 import { captureNative, completeCapture, nativeA11yNote, nativeCaptureFailure } from './run.ts';
 import { nativeCacheName } from './simulator.ts';
@@ -72,7 +73,7 @@ const takeBase = Effect.fnUntraced(function* (
 export const captureNativeSides = Effect.fnUntraced(function* (settings: Settings, sides: Sides, warnings: string[]) {
   const { args, env, native, themes } = settings;
   const { place, base, folders } = sides;
-  const { headDir } = folders;
+  const { headDir, lastHead } = folders;
   const appDir = process.cwd();
   const dependencies = settings.baseInstall ? null : yield* installedDependencies(place);
   if (!fs.existsSync(path.join(appDir, native.configPath)))
@@ -84,11 +85,13 @@ export const captureNativeSides = Effect.fnUntraced(function* (settings: Setting
   // Loaded here: Effect's HTTP client, which gets Expo Go, would slow down the start of every other run.
   const { chooseDevice, prepareDevice } = yield* Effect.promise(() => import('./device.ts'));
   const { expoSdk } = yield* Effect.promise(() => import('./expo-go.ts'));
-  const chosen = yield* chooseDevice(native);
-  if (chosen.warning) console.warn(`\n! ${chosen.warning}`);
-  const sdk = yield* expoSdk(appDir);
 
   const captureBoth = Effect.fnUntraced(function* () {
+    // Also on another device: the screenshots are taken in the same folders, and Metro writes to the app's.
+    yield* lockOut(appDir, 'is taking screenshots of this app');
+    const chosen = yield* chooseDevice(native);
+    if (chosen.warning) console.warn(`\n! ${chosen.warning}`);
+    const sdk = yield* expoSdk(appDir);
     step(`Preparing ${chosen.device.name}${chosen.device.platform === 'ios' ? ` (${chosen.device.os})` : ''}`);
     const picked = yield* prepareDevice(chosen.device, appDir, (m) => console.log(m));
     const deviceSettings = {
@@ -108,9 +111,10 @@ export const captureNativeSides = Effect.fnUntraced(function* (settings: Setting
 
     // ---- head: the working tree as it is, uncommitted changes included ----
     step(`Taking screenshots of your working tree on ${picked.name} (Metro bundles the stories first: about a minute)`);
-    const head = (yield* captureSide(settings, picked, { appDir, out: headDir, what: 'your working tree' })).entries;
+    const head = (yield* captureSide(settings, picked, { appDir, out: lastHead, what: 'your working tree' })).entries;
     if (!head.length)
       return yield* fail(`Storybook listed no stories. Check the stories globs in ${native.configPath}/main.ts and --ignore-story-names.`);
+    yield* copyFolder(lastHead, headDir);
 
     // ---- base ----
     const name = nativeCacheName(base.shortBase, themes, { ...picked, settings: deviceSettings });
