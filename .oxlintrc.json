@@ -3,9 +3,14 @@
 // lacks (eslint.config.mjs).
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // Effect's own rules, such as an effect that is made and never run. `effect-tsgo oxlint` knows them, plain oxlint does not.
+  "extends": ["./node_modules/@effect/tsgo/oxlint-presets/recommended.json"],
   "plugins": ["typescript", "unicorn", "oxc", "import", "react", "jsx-a11y"],
   "options": { "typeAware": true, "denyWarnings": true, "reportUnusedDisableDirectives": "error", "respectEslintDisableDirectives": false }, // ESLint's own are not unused
   "rules": {
+    // The process and file modules are marked unstable: they can change in a minor version, so effect is pinned to a version.
+    "effecttsgo/unstable-api-usage": "off",
+    "no-new": "error", // `new Failure(…)` on its own fails nothing: it is `return yield* new Failure(…)`
     "eqeqeq": ["error", "always", { "null": "ignore" }],
     "import/no-cycle": "error",
     "typescript/no-misused-promises": "error",
