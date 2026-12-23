@@ -212,6 +212,14 @@ async function capturePass(scenario: Scenario, themes = 'light', env: NodeJS.Pro
   };
 }
 
+/** Whether nothing listens on the channel server's port any more. */
+const isMetroGone = (dev: FakeDevice): Promise<boolean> =>
+  new Promise((resolve) => {
+    const socket = net.connect(Number(dev.env.STORYDIFF_WS_PORT), '127.0.0.1');
+    socket.once('connect', () => (socket.destroy(), resolve(false)));
+    socket.once('error', () => resolve(true));
+  });
+
 const log = (r: Result): string => `${r.stdout}\n${r.stderr}`;
 /** Every story captured once per theme, each showing its own screen. */
 function capturedAll(r: Pass, themes: string[], stories = STORIES): void {
@@ -393,12 +401,27 @@ describe('capturing React Native stories', { concurrency: true }, () => {
     });
     assert.equal(r.status, 130, log(r));
     assert.equal(fs.readFileSync(path.join(dev.state, 'appearance'), 'utf8'), 'dark', 'the appearance is put back');
-    const metroGone = await new Promise((resolve) => {
-      const socket = net.connect(Number(dev.env.STORYDIFF_WS_PORT), '127.0.0.1');
-      socket.once('connect', () => (socket.destroy(), resolve(false)));
-      socket.once('error', () => resolve(true));
+    assert.ok(await isMetroGone(dev), 'Metro and its channel server are stopped');
+  });
+
+  it('cleans up after a capture that failed, and saves what helps to find out why', async () => {
+    const dev = await fakeDevice({ crash: 'always' });
+    fs.writeFileSync(path.join(dev.state, 'appearance'), 'dark');
+    // A bundler that a polite signal does not stop, next to the app.
+    const pidFile = path.join(dev.dir, 'bundler.pid');
+    const bundler = `sh -c 'trap "" TERM; echo $$ > "${pidFile}"; echo bundling; while :; do sleep 1; done' &`;
+    const r = await runNode({
+      args: captureArgs(dev, 'light'),
+      cwd: dev.dir,
+      env: { ...dev.env, STORYDIFF_START_COMMAND: `${bundler} ${dev.env.STORYDIFF_START_COMMAND}` },
     });
-    assert.ok(metroGone, 'Metro and its channel server are stopped');
+    assert.equal(r.status, 1, log(r));
+    assert.equal(fs.readFileSync(path.join(dev.state, 'appearance'), 'utf8'), 'dark', 'the appearance is put back');
+    assert.ok(await isMetroGone(dev));
+    assert.equal(isRunning(Number(fs.readFileSync(pidFile, 'utf8'))), false, 'the bundler is still running');
+    assert.ok(fs.readFileSync(path.join(dev.out, 'failure.png')).equals(fs.readFileSync(path.join(dev.frames, 'crash.png'))));
+    const logFile = path.join(dev.out, 'metro.log');
+    assert.ok(r.stderr.endsWith(`No Expo Go crash logs.\n--- last lines of ${logFile} ---\nbundling\n\n`), r.stderr);
   });
 
   it('runs in a process group of its own for the CLI, so that a Ctrl+C in the terminal reaches only storydiff', async () => {
