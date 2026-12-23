@@ -34,11 +34,12 @@ export const Discussion = () => {
             {why}
           </p>
         ))}
-        {remarks.map((remark) => {
+        {remarks.map((remark, n) => {
           const { comment, entry, keys } = remark;
           const uncounted = formatUncounted(remark);
           return (
-            <article key={`${comment.url} ${keys.join(' ')}`} className="flex gap-3" data-verdict={entry.verdict}>
+            // NOTE: by index: a comment can say the same about a story twice, so nothing in it is unique.
+            <article key={n} className="flex gap-3" data-verdict={entry.verdict}>
               <Avatar size="small" login={comment.login} src={getAvatar(data, comment.avatar)} alt="" />
               <div className="flex min-w-0 flex-col gap-1">
                 <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-on-surface-variant">

@@ -167,6 +167,17 @@ describe('a review in the report of a pull request', () => {
     assert.equal((await posted()).length, 3, 'an empty comment is taken back');
   });
 
+  it('shows each entry of a comment that names a story again and again, and only there', async () => {
+    const again = ['One', 'Two', 'Three'].map((message) => entry('button--primary__dark', 'rejected', message));
+    const data = reviewOf([{ login: 'guest', entries: [...again, entry('card--default__dark', 'comment', 'Card')] }]);
+    await page.goto(`${reportWith('repeated', data)}#button--primary__dark`);
+    const remarks = page.locator('#discussion article');
+    assert.deepEqual(await remarks.locator('p + p').allInnerTexts(), ['One', 'Two', 'Three']);
+    await page.locator('[data-story="card--default"]').click();
+    await page.locator('.row[aria-current="true"][data-story="card--default"]').waitFor();
+    assert.deepEqual(await remarks.locator('p + p').allInnerTexts(), ['Card']);
+  });
+
   it('has no buttons on a story that needs no decision', async () => {
     await page.goto(`${reportWith('added', REVIEW)}#tooltip--new__light`);
     assert.equal(await page.locator('#viewed').isVisible(), false);
