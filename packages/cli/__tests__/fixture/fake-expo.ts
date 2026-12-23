@@ -38,6 +38,8 @@ export type FakeScenario = {
   crashAt?: string;
   /** Once this story was selected, the channel server never again answers for any story but the first. */
   goneAt?: string;
+  /** The story index is one of Storybook 6, which has no entries. */
+  hasOldIndex?: boolean;
   /** What starting an Android emulator comes to: it boots (the default), it never gets there, or it stops with an error. */
   boot?: 'ok' | 'never' | 'fails';
   /** The emulator's status bar never starts: what waits for it writes its process id to the file pinning-pid. */
@@ -184,6 +186,7 @@ function app(): void {
         res.end(JSON.stringify(body));
       };
       if (req.method === 'GET' && req.url === '/index.json') {
+        if (scenario.hasOldIndex) return reply(200, { v: 3, stories: {} });
         return reply(200, { entries: Object.fromEntries(scenario.stories.map((s) => [s.id, { ...s, type: 'story' }])) });
       }
       const id = req.url?.match(/^\/select-story-sync\/([^/]+)$/)?.[1];

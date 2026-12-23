@@ -167,6 +167,7 @@ describe('the Android capture', () => {
       write(path.join(app.dir, 'app/build/outputs/apk', folder, 'output-metadata.json'), metadata);
     }
     const sdk = path.join(app.bin, 'sdk');
+    write(path.join(sdk, 'build-tools/.DS_Store'), '');
     write(path.join(sdk, 'build-tools/9.0.0/aapt2'), '#!/bin/sh\nexit 1\n', 0o755);
     write(
       path.join(sdk, 'build-tools/36.0.0/aapt2'),

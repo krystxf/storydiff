@@ -38,8 +38,7 @@ const prepareDevice = Effect.gen(function* () {
   const shell = (command: string) => adb('-s', serial, 'shell', command);
 
   log(`Waiting for ${serial} to boot…`);
-  yield* adb('-s', serial, 'wait-for-device');
-  yield* waitForBoot(shell, serial, timeout);
+  yield* waitForBoot((command) => adb('-s', serial, 'wait-for-device', 'shell', command), serial, timeout);
   for (const setting of ANIMATION_SCALES) yield* shell(`settings put global ${setting} 0`);
   const [model, release, api] = yield* Effect.forEach(['product.model', 'build.version.release', 'build.version.sdk'], (name) =>
     shell(`getprop ro.${name}`),

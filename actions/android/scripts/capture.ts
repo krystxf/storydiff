@@ -59,9 +59,9 @@ const packageName = Effect.fnUntraced(function* (apk: string) {
   const sdk = androidSdk();
   const buildTools = sdk ? path.join(sdk, 'build-tools') : '';
   const all = buildTools ? yield* Effect.orElseSucceed(fs.readDirectory(buildTools), () => []) : [];
-  const newest = (yield* Effect.filter(all, (v) => fs.exists(path.join(buildTools, v, 'aapt2'))))
-    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
-    .at(-1);
+  // exists() fails for a path through a file, such as macOS's .DS_Store.
+  const hasAapt2 = (v: string) => Effect.orElseSucceed(fs.exists(path.join(buildTools, v, 'aapt2')), () => false);
+  const newest = (yield* Effect.filter(all, hasAapt2)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).at(-1);
   if (!newest)
     return yield* new Failure({
       message: `No aapt2 in ${buildTools || '$ANDROID_HOME/build-tools'}: set ANDROID_HOME to an Android SDK with build-tools.`,
