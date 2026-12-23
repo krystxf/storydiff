@@ -36,10 +36,9 @@ import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
 
-import { messageOf } from './errors.ts';
 import { github, type GhComment } from './github.ts';
 import { isRecord, parseReport, type CheckedError, type CheckedItem, type CheckedReport } from './report-check.ts';
-import { attempt, Failure, runMain } from './runtime.ts';
+import { attempt, Failure, runMain, wordsOf } from './runtime.ts';
 
 const MARKER = '<!-- storydiff-bot -->';
 // Reports over GitHub's comment limit continue in extra comments, each tagged with its part number.
@@ -696,7 +695,7 @@ const main = Effect.gen(function* () {
   yield* decide.pipe(
     Effect.tapCause((cause) => {
       // Whatever went wrong, a status from an earlier run must not stay: it may be a green one.
-      const [reason] = messageOf(Cause.squash(cause)).split('\n');
+      const [reason] = wordsOf(Cause.squash(cause)).split('\n');
       const runId = process.env.GITHUB_RUN_ID;
       if (isDryRun) return Effect.void;
       return gh

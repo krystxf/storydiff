@@ -41,8 +41,7 @@ export const attempt = <A>(run: () => A): Effect.Effect<A, Failure> =>
  * What an error says. For a file that is what Node says: the message of Effect's own error leaves out
  * the reason ("Unknown: FileSystem.writeFile" for a full disk).
  */
-export const wordsOf = (error: { readonly message: string }): string =>
-  isPlatformError(error) && error.cause instanceof Error ? error.cause.message : error.message;
+export const wordsOf = (error: unknown): string => messageOf(isPlatformError(error) && error.cause instanceof Error ? error.cause : error);
 
 /** The signals that stop a run, with the exit code that says so. */
 export const SIGNAL_EXIT = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129, SIGQUIT: 131 } as const;

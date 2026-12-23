@@ -50,7 +50,7 @@ import {
 import { messageOf } from './errors.ts';
 import { currentFlavor } from './platforms.ts';
 import { isRecord, parseReport } from './report-check.ts';
-import { attempt, Failure, runMain } from './runtime.ts';
+import { attempt, Failure, runMain, wordsOf } from './runtime.ts';
 import { API, send } from './status.ts';
 
 /** Comments are read 100 to a page, up to this many pages. */
@@ -297,7 +297,7 @@ const main = Effect.gen(function* () {
   yield* decide.pipe(
     Effect.tapCause((cause) => {
       // Whatever went wrong, a status from an earlier run must not stay: it may be a green one.
-      const [reason] = messageOf(Cause.squash(cause)).split('\n');
+      const [reason] = wordsOf(Cause.squash(cause)).split('\n');
       const runId = process.env.GITHUB_RUN_ID;
       if (isDryRun) return Effect.void;
       return setStatus('error', reason, runId && `${server}/${repo}/actions/runs/${runId}`).pipe(
