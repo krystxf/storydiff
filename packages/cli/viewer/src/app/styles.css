@@ -592,21 +592,6 @@
     font-weight: 600;
     color: var(--primary);
   }
-  .reject-dialog textarea {
-    min-height: 120px;
-    padding: 12px 14px;
-    border: 1px solid var(--outline-variant);
-    border-radius: 12px;
-    background: var(--surface);
-    color: inherit;
-    font: inherit;
-    resize: vertical;
-    outline: none;
-  }
-  .reject-dialog textarea:focus-visible {
-    border-color: var(--primary);
-    box-shadow: 0 0 0 1px var(--primary);
-  }
   .reject-buttons {
     display: flex;
     align-items: center;
@@ -741,12 +726,13 @@
   .detail-head {
     grid-row: 2;
     display: flex;
+    flex-wrap: wrap; /* a review's buttons go under a title they leave no room for */
     align-items: center;
     gap: 12px;
     padding: 20px 24px 12px;
   }
   .detail-title {
-    flex: 1;
+    flex: 1 1 200px;
     min-width: 0;
   }
   .detail-title h2 {
@@ -796,6 +782,7 @@
   }
   .pager {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
   }
@@ -1376,9 +1363,6 @@
     }
     .position {
       display: none;
-    }
-    .detail-head {
-      flex-wrap: wrap;
     }
     .detail-title {
       flex: 1 1 calc(100% - 64px);

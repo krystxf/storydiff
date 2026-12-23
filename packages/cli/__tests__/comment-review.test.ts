@@ -105,6 +105,42 @@ describe('a review in the report of a pull request', () => {
     assert.equal(await text('#progress-text'), '3 of 3 decided: 2 approved, 1 rejected');
   });
 
+  it('takes a comment with an approval, or alone, and edits it', async () => {
+    const save = async (key: string, message: string): Promise<void> => {
+      await page.keyboard.press(key);
+      await page.locator('#reject-reason').fill(message);
+      await page.keyboard.press('Control+Enter');
+    };
+    await page.goto(reportWith('messages', REVIEW));
+    await save('c', 'Nice blue');
+    assert.equal(await text('#progress-text'), '0 of 3 decided: 0 approved, 0 rejected', 'a comment decides nothing');
+    assert.match(await text('.row[aria-current="true"]'), /Commented/);
+    await page.keyboard.press('v');
+    await page.locator('.row[aria-current="true"][data-story="card--default"]').waitFor();
+    await save('c', 'Is this meant?');
+    await page.keyboard.press('j');
+    // The reason of a rejection takes the place of a comment, and is what C edits then.
+    await save('c', 'Hm');
+    await save('r', 'No');
+    await page.locator('.row[aria-current="true"][data-story="card--default"]').waitFor(); // on to what is undecided
+    await page.keyboard.press('j');
+    await save('c', 'Not this');
+    await page.locator('.row[aria-current="true"][data-story="card--default"]').waitFor();
+    assert.equal(await text('#progress-text'), '2 of 3 decided: 1 approved, 1 rejected');
+    await page.locator('#submit-review').click();
+    assert.deepEqual(await posted(), [
+      entry('button--primary__dark', 'approved', 'Nice blue'),
+      entry('button--primary__light', 'approved', 'Nice blue'),
+      entry('card--default__dark', 'comment', 'Is this meant?'),
+      entry('card--default__light', 'comment', 'Is this meant?'),
+      entry('switch--on__dark', 'rejected', 'Not this'),
+    ]);
+    await page.keyboard.press('Escape');
+    await save('c', ' ');
+    await page.locator('#submit-review').click();
+    assert.equal((await posted()).length, 3, 'an empty comment is taken back');
+  });
+
   it('has no buttons on a story that needs no decision', async () => {
     await page.goto(`${reportWith('added', REVIEW)}#tooltip--new__light`);
     assert.equal(await page.locator('#viewed').isVisible(), false);
