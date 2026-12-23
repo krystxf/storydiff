@@ -720,6 +720,7 @@ const main = Effect.gen(function* () {
 
   /** The comment must be there before the HTML report is, which links to it. */
   const start = Effect.gen(function* () {
+    if (isDryRun) return;
     const report = yield* readReport;
     const [first] = reportComments(yield* gh.fetchComments, yield* gh.whoAmI);
     if (first) console.log(`the report goes into comment ${first.id}`);

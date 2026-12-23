@@ -745,6 +745,12 @@ describe('evaluate.ts against the API', () => {
     assert.equal(readLatestBuild(gh.bodiesBy()[0] ?? '', GITHUB), null, 'only an artifact of this repository');
   });
 
+  it('--start posts nothing in a dry run', async () => {
+    gh.sent = [];
+    await evaluate(reportOf([item({})]), { DRY_RUN: '1' }, { ok: true, args: ['--start'] });
+    assert.deepEqual(gh.sent, []);
+  });
+
   it('leaves a report comment that has not changed as it is', async () => {
     const report = reportOf([item({})]);
     await evaluate(report); // writes the comment, with the new look's time still to come
