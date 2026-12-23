@@ -181,6 +181,8 @@ export function nativeCacheName(
 // ---- the simulator itself (macOS only) ----
 
 const simctl = (...args: string[]) => output('xcrun', ['simctl', ...args]);
+/** Put something back: also after a second Ctrl+C in a terminal, which goes to its whole process group, and not for ever. */
+const putBack = (...args: string[]) => Effect.ignore(Effect.timeout(output('xcrun', ['simctl', ...args], { detached: true }), '1 minute'));
 
 /** Why simulators cannot be used on this machine, with what to do about it; null when they can. */
 export const simulatorProblem = Effect.fnUntraced(function* (platform: NodeJS.Platform = process.platform) {
@@ -255,7 +257,7 @@ export const prepareDevice = Effect.fnUntraced(function* (
     log(`Booting ${device.name} (${device.os})`);
     /** Booted meanwhile by someone else. A boot that fails otherwise, or is cut short, may still be under way: ours to stop. */
     let isTheirs = false;
-    yield* Effect.addFinalizer(() => (isTheirs ? Effect.void : Effect.ignore(simctl('shutdown', device.udid))));
+    yield* Effect.addFinalizer(() => (isTheirs ? Effect.void : putBack('shutdown', device.udid)));
     yield* Effect.catchIf(
       simctl('boot', device.udid),
       (e) => /current state: Booted/.test(e.stderr),
@@ -263,6 +265,6 @@ export const prepareDevice = Effect.fnUntraced(function* (
     );
   }
   yield* simctl('bootstatus', device.udid, '-b');
-  yield* Effect.addFinalizer(() => Effect.ignore(simctl('status_bar', device.udid, 'clear')));
+  yield* Effect.addFinalizer(() => putBack('status_bar', device.udid, 'clear'));
   yield* simctl('status_bar', device.udid, 'override', ...sims.STATUS_BAR_OVERRIDE);
 });

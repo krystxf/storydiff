@@ -185,6 +185,22 @@ test('android: a command that is stopped keeps no other setting from being put b
   assert.deepEqual([ran.length, ran.at(-1)], [8, 'cmd uimode night no']);
 });
 
+test('android: a device that hangs while its settings are put back is not waited for', async () => {
+  let isHanging = false;
+  const shell = () => Effect.suspend(() => (isHanging ? Effect.never : Effect.succeed('1')));
+  const closing = Effect.scoped(
+    Effect.andThen(
+      keepScreen(shell),
+      Effect.sync(() => (isHanging = true)),
+    ),
+  );
+  await Effect.gen(function* () {
+    const closed = yield* Effect.forkChild(closing);
+    yield* TestClock.adjust('2 minutes');
+    assert.ok(closed.pollUnsafe());
+  }).pipe(Effect.provide(TestClock.layer()), Effect.runPromise);
+});
+
 test('android: the APKs of a variant, with any number of flavor dimensions', async () => {
   const root = tempDir();
   const build = (dir: string, variantName: string, apk: string): string => {

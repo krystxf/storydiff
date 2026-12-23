@@ -552,6 +552,7 @@ function storydiff(dev: FakeDevice, args: string[], env: NodeJS.ProcessEnv = {},
     args: [cli, 'HEAD', '--no-open', '--themes', 'light', '--start-command', dev.env.STORYDIFF_START_COMMAND, ...args],
     cwd: dev.app,
     env: { ...dev.env, STORYDIFF_A11Y: undefined, TMPDIR: temp, ...env },
+    detached: true, // in a terminal it has a process group of its own too
     onSpawn,
   });
 }
@@ -770,14 +771,16 @@ function assertPutBack(dev: AndroidProject, serials: string[]): void {
 }
 
 /** Send `signal` to the CLI once `isTime`; when it never is, the run ends and the test says so. */
-const signalWhen = (isTime: () => boolean, signal: NodeJS.Signals) => (child: ChildProcess) => {
-  const poll = setInterval(() => {
-    if (!isTime()) return;
-    clearInterval(poll);
-    child.kill(signal);
-  }, 50);
-  child.once('exit', () => clearInterval(poll));
-};
+const signalWhen =
+  (isTime: () => boolean, signal: NodeJS.Signals) =>
+  (child: ChildProcess, to: { kill(signal: NodeJS.Signals): void } = child) => {
+    const poll = setInterval(() => {
+      if (!isTime()) return;
+      clearInterval(poll);
+      to.kill(signal);
+    }, 10);
+    child.once('exit', () => clearInterval(poll));
+  };
 
 /** Whether a process ends: one that was stopped is still there for a moment, until the system has collected it. */
 async function ends(pid: number): Promise<boolean> {
@@ -835,6 +838,19 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
     const s = await storydiff(capturing, ['--device', AVD], {}, signalWhen(isCapturing, 'SIGTERM'));
     assert.equal(s.status, 143, log(s));
     assertPutBack(capturing, []);
+  });
+
+  it('puts everything back when a second Ctrl+C reaches the commands that do it', async () => {
+    const dev = await androidProject();
+    const isCapturing = (): boolean => dev.read('selections') !== '';
+    const isPuttingBack = (): boolean => dev.read('adb').includes('command exit');
+    const r = await storydiff(dev, ['--device', AVD], {}, (child) => {
+      const group = { kill: (signal: NodeJS.Signals) => process.kill(-child.pid!, signal) };
+      signalWhen(isCapturing, 'SIGINT')(child, group);
+      signalWhen(isPuttingBack, 'SIGINT')(child, group);
+    });
+    assert.equal(r.status, 130, log(r));
+    assertPutBack(dev, []);
   });
 
   it('stops waiting for the status bar of an emulator that goes on running', async () => {

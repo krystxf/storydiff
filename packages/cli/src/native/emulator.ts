@@ -124,12 +124,14 @@ export const prepareEmulator = Effect.fnUntraced(function* (name: string, log: (
     orElse: () => new Failure({ message: `The emulator ${name} did not boot within ${BOOT_MINUTES} minutes.` }),
   });
 
-  const shell = (command: string) => Effect.map(output(sdk.adb, ['-s', serial, 'shell', command]), (said) => said.trim());
+  // In a process group of its own: a second Ctrl+C in a terminal must not stop what puts the device back.
+  const shell = (command: string) =>
+    Effect.map(output(sdk.adb, ['-s', serial, 'shell', command], { detached: true }), (said) => said.trim());
   const version = yield* shell('getprop ro.build.version.release');
   if (Number(yield* shell('getprop ro.build.version.sdk')) < OLDEST_API)
     return yield* new Failure({ message: `${name} has Android ${version}. storydiff needs a virtual device with Android 12 or newer.` });
   // Android writes its settings to disk a moment after they change: stopped before that, it would keep storydiff's.
-  if (!running) yield* Effect.addFinalizer(() => Effect.ignore(shell('sleep 2')));
+  if (!running) yield* Effect.addFinalizer(() => Effect.ignore(Effect.timeout(shell('sleep 2'), '10 seconds')));
   yield* keepScreen(shell);
 
   const density = yield* shell('wm density');
@@ -188,10 +190,9 @@ const start = Effect.fnUntraced(function* (name: string, sdk: AndroidSdk) {
   // Before the scope sends it a signal: asked to, it stops as a device does.
   yield* Effect.addFinalizer(() =>
     serial
-      ? output(sdk.adb, ['-s', serial, 'emu', 'kill']).pipe(
-          Effect.andThen(output(sdk.adb, ['-s', serial, 'wait-for-disconnect'])),
+      ? output(sdk.adb, ['-s', serial, 'emu', 'kill'], { detached: true }).pipe(
+          Effect.andThen(output(sdk.adb, ['-s', serial, 'wait-for-disconnect'], { detached: true })),
           Effect.andThen(child.exitCode),
-          Effect.interruptible,
           Effect.timeout(DISCONNECT_TIMEOUT),
           Effect.ignore,
         )
