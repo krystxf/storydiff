@@ -138,8 +138,8 @@ describe('the Screenshot & diff step of action.yml', { concurrency: true }, () =
     ws.git('commit', '-q', '-a', '-m', 'newer base');
     ws.git('merge', '-q', '-m', 'merge', 'main');
     const merge = ws.line('rev-parse', 'HEAD');
-    const baseOf = async (GITHUB_SHA: string) => {
-      const r = await ws.run(BUILD, undefined, undefined, { BASE_SHA, GITHUB_SHA });
+    const baseOf = async (GITHUB_SHA: string, ofEvent = BASE_SHA) => {
+      const r = await ws.run(BUILD, undefined, undefined, { BASE_SHA: ofEvent, GITHUB_SHA });
       assert.equal(r.status, 0, r.output);
       return ws.calls().at(-2);
     };
@@ -148,6 +148,9 @@ describe('the Screenshot & diff step of action.yml', { concurrency: true }, () =
     assert.equal(await baseOf(''), 'capture .storydiff/base on base: base');
     ws.git('checkout', '-q', 'main');
     assert.equal(await baseOf(merge), 'capture .storydiff/base on base: base');
+    // Without a second parent, as in a shallow clone, it stays too.
+    ws.git('checkout', '-q', '--detach', `${merge}^1`);
+    assert.match((await baseOf(ws.line('rev-parse', 'HEAD'), merge)) ?? '', /^capture \.storydiff\/base on merge: /);
   });
 
   it('captures light and dark when the themes input is empty', async () => {

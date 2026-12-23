@@ -42,6 +42,7 @@ ORIG="$(git rev-parse HEAD)"
 if [ "$ORIG" = "${GITHUB_SHA:-}" ] && git rev-parse -q --verify "$ORIG^2" > /dev/null; then
   BASE_SHA="$(git rev-parse "$ORIG^1")"
 fi
+echo "Capturing the base commit ${BASE_SHA:0:7}…"
 top="$(git rev-parse --show-toplevel)"
 repo=(git --literal-pathspecs -C "$top")
 
