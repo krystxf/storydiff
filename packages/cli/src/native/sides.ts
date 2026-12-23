@@ -8,7 +8,7 @@ import * as Effect from 'effect/Effect';
 import { provideBase } from '../base-cache.ts';
 import { checkOutBase } from '../base-checkout.ts';
 import { buildEnvironment, installedDependencies } from '../dependencies.ts';
-import { readJson, type ManifestEntry } from '../lib.ts';
+import { readManifest } from '../lib.ts';
 import { fail, step } from '../messages.ts';
 import type { Sides } from '../run-folders.ts';
 import type { Settings } from '../settings.ts';
@@ -42,7 +42,7 @@ const captureSide = Effect.fnUntraced(function* (
     );
   if (!didSucceed)
     console.warn('Some stories could not be captured (see above): they are not compared, and are listed again below the totals.');
-  const entries = yield* readJson<ManifestEntry[]>(path.join(out, 'manifest.json'));
+  const entries = yield* readManifest(out);
   return { entries, complete: completeCapture({ exitedOk: didSucceed, manifest: entries }) };
 });
 

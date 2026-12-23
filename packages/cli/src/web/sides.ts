@@ -8,13 +8,14 @@ import { FileSystem } from 'effect/FileSystem';
 import { provideBase } from '../base-cache.ts';
 import { checkOutBase } from '../base-checkout.ts';
 import { lockOut } from '../folder-lock.ts';
+import { readManifest } from '../lib.ts';
 import { step, warn } from '../messages.ts';
 import type { Sides } from '../run-folders.ts';
 import type { Settings } from '../settings.ts';
 import { copyFolder, resetFolder } from '../work-folder.ts';
 import { buildStorybook, requireStories } from './build.ts';
 import { webCacheEntry } from './cache-entry.ts';
-import { captureStories, ensureBrowser, readManifest } from './screenshots.ts';
+import { captureStories, ensureBrowser } from './screenshots.ts';
 
 /** Build the working tree into `headBuild`. */
 const buildHead = Effect.fnUntraced(function* (settings: Settings, headBuild: string) {

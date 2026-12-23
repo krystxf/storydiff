@@ -182,6 +182,9 @@ export type Report = {
 /** What a JSON file holds. */
 export const readJson = <T>(file: string) => attempt(() => JSON.parse(fs.readFileSync(file, 'utf8')) as T);
 
+/** What the capture into `dir` says of each story. */
+export const readManifest = (dir: string) => readJson<ManifestEntry[]>(path.join(dir, 'manifest.json'));
+
 type StorybookIndexEntry = {
   type: string;
   id: string;
