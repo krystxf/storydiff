@@ -47,7 +47,8 @@ const MAX_OFF_BLEND_SHARE = 0.08;
 
 function px(img: Image, x: number, y: number): Rgb {
   const i = (y * img.width + x) * 4;
-  return { r: img.data[i] ?? 0, g: img.data[i + 1] ?? 0, b: img.data[i + 2] ?? 0 };
+  // Outside the image there is no color, not black: nothing is measured there.
+  return { r: img.data[i] ?? NaN, g: img.data[i + 1] ?? NaN, b: img.data[i + 2] ?? NaN };
 }
 
 const key = (c: Rgb) => (c.r << 16) | (c.g << 8) | c.b;
