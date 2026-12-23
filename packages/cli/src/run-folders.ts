@@ -35,5 +35,7 @@ export const makeRunFolders = Effect.fnUntraced(function* ({ args, platform, wor
   const headBuild = path.join(runDir, 'storybook');
   const headDir = platform === 'web' ? path.join(runDir, 'head') : lastHead;
   const baseDir = path.join(runDir, 'base');
-  return { lastHead, nativeBase, outDir, runDir, headBuild, headDir, baseDir };
+  return { cacheFolder, lastHead, nativeBase, outDir, runDir, headBuild, headDir, baseDir };
 });
+
+export type RunFolders = Effect.Success<ReturnType<typeof makeRunFolders>>;

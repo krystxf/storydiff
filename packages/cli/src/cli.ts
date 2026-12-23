@@ -17,13 +17,13 @@ import { FileSystem } from 'effect/FileSystem';
 import * as Option from 'effect/Option';
 import { chromium } from 'playwright';
 
-import { cacheDamage, checkCache, clearCache, isEntry, trimCache } from './base-cache.ts';
+import { clearCache, megabytes, provideBase, sayLeft } from './base-cache.ts';
 import { checkOutBase } from './base-checkout.ts';
 import { findBase, missingAtBase } from './base-commit.ts';
 import { buildEnvironment, changedLockfiles, dependencyWarning, installedDependencies } from './dependencies.ts';
 import { setAsideEarlierBuild } from './earlier-build.ts';
 import { messageOf } from './errors.ts';
-import { MAX_WAIT_MINUTES, lockFolder } from './folder-lock.ts';
+import { lockOut } from './folder-lock.ts';
 import { git, mainCheckout } from './git.ts';
 import { a11yIssues, listStories, readJson, safe, type ManifestEntry, type Report } from './lib.ts';
 import { because, fail, step, warn } from './messages.ts';
@@ -51,7 +51,7 @@ import { makeRunFolders } from './run-folders.ts';
 import { attempt, Failure, runMain, wordsOf } from './runtime.ts';
 import { readOption, readSettings, type Settings } from './settings.ts';
 import { emptySubmodules } from './submodules.ts';
-import { WORK_FOLDER, copyFolder, makeWorkFolder, refuseLink, removeOldReviews, replaceFolder, resetFolder } from './work-folder.ts';
+import { WORK_FOLDER, copyFolder, removeOldReviews, replaceFolder, resetFolder } from './work-folder.ts';
 
 const HELP = `storydiff — local visual diff of your Storybook against a base commit
 
@@ -142,8 +142,6 @@ const NOTHING: ReviewResult = { approved: [], rejected: [], undecided: [], stori
 
 const scripts = import.meta.dirname;
 
-const megabytes = (bytes: number): string => `${(bytes / 1e6).toFixed(1)} MB`;
-
 /** Whether a signal ends a review, which then says itself how far it came. */
 let isReviewing = false;
 
@@ -229,14 +227,10 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
   }
   /** One for the repository, whichever of its worktrees this is and whatever --out says. */
   const cacheFolder = path.join(yield* mainCheckout(repoRoot), WORK_FOLDER, 'cache');
-  /** Say what is in the cache and not storydiff's: it does not count, and is never removed. */
-  function sayLeft(left: string[]): void {
-    if (left.length) console.log(`Left in ${cacheFolder}, as this version of storydiff did not make them: ${left.toSorted().join(', ')}`);
-  }
   if (args['clear-cache']) {
     const { freed, left } = yield* clearCache(cacheFolder).pipe(because('Cannot clear the cache'));
     console.log(`Cleared the cache of base screenshots: ${megabytes(freed)} freed (${cacheFolder})`);
-    sayLeft(left);
+    sayLeft(cacheFolder, left);
     return;
   }
   const prefix = (yield* git(['rev-parse', '--show-prefix'])) ?? ''; // cwd relative to the repo root
@@ -298,79 +292,6 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
     return { name: `${shortBase}-${safe(themes)}-${key}`, inputs };
   });
 
-  /** Wait for other runs that write to `folder`, saying so, and keep them out until the scope closes. */
-  const lockOut = (folder: string, doing: string) =>
-    lockFolder(folder, {
-      doing,
-      onWait: ({ pid, file }) =>
-        console.log(
-          `Another storydiff run (pid ${pid}) ${doing}: waiting for that, ${MAX_WAIT_MINUTES} minutes at most (lock file: ${file}).`,
-        ),
-    });
-
-  /**
-   * Take the base screenshots that the cache has; false when it has none that can be used. A copy:
-   * another run can replace or remove them at any time.
-   */
-  const takeCached = Effect.fnUntraced(function* (entry: string) {
-    const needsBuild = platform === 'web' && Boolean(args.review); // the base build, which --review serves too
-    const isCopied = yield* Effect.gen(function* () {
-      yield* checkCache(cacheFolder); // again: the builds ran since
-      if (!(yield* isEntry(entry)) || (needsBuild && !fs.existsSync(path.join(entry, 'storybook')))) return false;
-      const cachedBuild = path.join(yield* disk.realPath(entry), 'storybook');
-      yield* resetFolder(baseDir);
-      yield* copyFolder(entry, baseDir, (file) => needsBuild || file !== cachedBuild);
-      return true;
-    }).pipe(Effect.orElseSucceed(() => false)); // replaced or removed while it was copied
-    if (!isCopied) return false;
-    const damage = yield* cacheDamage(baseDir);
-    if (damage) console.warn(`\n! The cached screenshots of ${shortBase} are damaged (${damage}): taking them again.`);
-    return !damage;
-  });
-
-  /** Keep the base screenshots for the next runs: complete, or not at all. */
-  const keepCached = Effect.fnUntraced(
-    function* (entry: string) {
-      const kept = path.join(runDir, 'cache');
-      yield* copyFolder(baseDir, kept);
-      yield* checkCache(cacheFolder);
-      yield* refuseLink(entry);
-      yield* makeWorkFolder(path.dirname(cacheFolder));
-      yield* replaceFolder(kept, entry);
-    },
-    Effect.catch((e) =>
-      Effect.sync(() => console.warn(`\n! The screenshots of ${shortBase} are not kept for the next run: ${wordsOf(e)}`)),
-    ),
-  );
-
-  /**
-   * Fill `baseDir` from the cache, or else with `take`, which says whether its screenshots can be kept.
-   * Of the runs that need the same ones, in any worktree, one takes them and the others wait for it.
-   */
-  const provideBase = Effect.fnUntraced(function* <E, R>(name: string, take: Effect.Effect<boolean, E, R>) {
-    const entry = path.join(cacheFolder, name);
-    const fill = Effect.fnUntraced(function* () {
-      if (!args['no-cache'])
-        yield* Effect.catch(lockOut(entry, `is taking the screenshots of ${shortBase}`), (e) =>
-          Effect.sync(() => console.warn(`\n! ${e.message}\nGoing on without waiting.`)),
-        );
-      if (!args['no-cache'] && (yield* takeCached(entry)))
-        step(`Reusing the cached screenshots of ${shortBase} (--no-cache takes them again)`);
-      else if (yield* take) yield* keepCached(entry);
-    }, Effect.scoped);
-    yield* fill();
-    yield* trimCache(cacheFolder, { used: entry, maxBytes: settings.cacheLimit }).pipe(
-      Effect.match({
-        onSuccess: ({ freed, left }) => {
-          if (freed)
-            console.log(`Removed the least recently used base screenshots from the cache: ${megabytes(freed)} freed (--cache-limit)`);
-          sayLeft(left);
-        },
-        onFailure: (e) => console.warn(`\n! The cache cannot be kept to its size: ${e.message}`),
-      }),
-    );
-  });
-
   if (platform === 'web') {
     const cached = yield* webCacheEntry(); // before the build, which can change what it is made of
 
@@ -416,7 +337,7 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
       yield* resetFolder(baseDir);
       yield* disk.writeFileString(path.join(baseDir, 'manifest.json'), '[]\n');
     } else {
-      yield* provideBase(cached.name, takeBase());
+      yield* provideBase(settings, folders, { name: cached.name, shortBase }, takeBase());
       if (!(yield* readManifest(baseDir)).length) warn(warnings, `${shortBase} has no stories: all of yours show as added.`);
     }
   } else {
@@ -501,7 +422,8 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
         if (!side.complete) console.warn(`! Not all of ${shortBase} was captured: its screenshots are used for this run only, not cached.`);
         return side.complete && isWhole;
       }, Effect.scoped);
-      yield* provideBase(nativeCacheName(shortBase, themes, { ...picked, settings: deviceSettings }), takeBase());
+      const name = nativeCacheName(shortBase, themes, { ...picked, settings: deviceSettings });
+      yield* provideBase(settings, folders, { name, shortBase }, takeBase());
     }, Effect.scoped);
     yield* captureBoth();
     // Never "no issues" for a run that checked nothing: the report and --json say why instead.
