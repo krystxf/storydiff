@@ -157,7 +157,7 @@ function emulator(args: string[]): void {
   }
   fs.writeFileSync(file('emulator-pid'), String(process.pid));
   fs.writeFileSync(file('emulator-args'), args.join(' '));
-  if (scenario.hasSharedHelper) fs.writeFileSync(file('helper-pid'), String(spawn('sleep', ['60'], { stdio: 'inherit' }).pid));
+  if (scenario.hasSharedHelper) fs.writeFileSync(file('helper-pid'), String(spawn('sleep', ['600'], { stdio: 'inherit' }).pid));
   fs.mkdirSync(file('running'), { recursive: true });
   const valueOf = (option: string): string => args[args.indexOf(option) + 1] ?? '';
   fs.writeFileSync(file('running/emulator-5558'), valueOf('-avd'));
