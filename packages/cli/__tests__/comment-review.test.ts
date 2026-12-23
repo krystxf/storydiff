@@ -13,8 +13,9 @@ import { chromium, type Browser, type Page } from 'playwright';
 
 import { hasLook } from '../src/evaluate.ts';
 import { parseReport } from '../src/report-check.ts';
-import { read, type ReviewEntry } from '../src/review-block.ts';
-import type { ReviewData } from '../src/review-data.ts';
+import { read, write, type ReviewEntry } from '../src/review-block.ts';
+import { forReport, type ReviewData } from '../src/review-data.ts';
+import { decide } from '../src/review-decision.ts';
 import { PR_ENV, captureAndDiff, ok, script, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-comment-review-');
@@ -59,6 +60,31 @@ describe('a review in the report of a pull request', () => {
     look: looks.get(story) ?? assert.fail(`no look of ${story}`),
     verdict,
     ...(message !== undefined && { message }),
+  });
+
+  /** The review data after these comments, on a pull request where octocat and ann own every story. */
+  const reviewOf = (comments: { login: string; entries: ReviewEntry[]; editor?: string }[]): ReviewData => ({
+    ...REVIEW,
+    decision: forReport(
+      decide({
+        stories: [...looks].filter(([key]) => !/new|gone/.test(key)).map(([key, look]) => ({ key, look, file: 'src/a.stories.tsx' })),
+        codeowners: '* @octocat @ann',
+        canWrite: new Map([
+          ['octocat', true],
+          ['ann', true],
+          ['guest', false],
+        ]),
+        comments: comments.map(({ login, entries, editor }, n) => ({
+          login,
+          ...(editor && { editor }),
+          body: write({ commit: COMMIT, stories: entries }),
+          editedAt: Date.UTC(2026, 0, 1, 12, n),
+          url: `https://github.test/acme/app/pull/7#issuecomment-${n}`,
+          avatar: `https://avatars.githubusercontent.com/${login}`,
+          profile: `https://github.test/${login}`,
+        })),
+      }),
+    ),
   });
 
   before(async () => {
@@ -141,6 +167,17 @@ describe('a review in the report of a pull request', () => {
     assert.equal((await posted()).length, 3, 'an empty comment is taken back');
   });
 
+  it('shows each entry of a comment that names a story again and again, and only there', async () => {
+    const again = ['One', 'Two', 'Three'].map((message) => entry('button--primary__dark', 'rejected', message));
+    const data = reviewOf([{ login: 'guest', entries: [...again, entry('card--default__dark', 'comment', 'Card')] }]);
+    await page.goto(`${reportWith('repeated', data)}#button--primary__dark`);
+    const remarks = page.locator('#discussion article');
+    assert.deepEqual(await remarks.locator('p + p').allInnerTexts(), ['One', 'Two', 'Three']);
+    await page.locator('[data-story="card--default"]').click();
+    await page.locator('.row[aria-current="true"][data-story="card--default"]').waitFor();
+    assert.deepEqual(await remarks.locator('p + p').allInnerTexts(), ['Card']);
+  });
+
   it('has no buttons on a story that needs no decision', async () => {
     await page.goto(`${reportWith('added', REVIEW)}#tooltip--new__light`);
     assert.equal(await page.locator('#viewed').isVisible(), false);
@@ -165,6 +202,62 @@ describe('a review in the report of a pull request', () => {
     await page.getByRole('button', { name: 'Copied' }).waitFor();
     await page.goto('about:blank');
     assert.equal(dialogs.length, 1, 'copied: nothing is lost');
+  });
+
+  it('shows who said what, and asks only about what is not approved yet', async () => {
+    const data = reviewOf([
+      {
+        login: 'octocat',
+        entries: [entry('button--primary__dark', 'approved', 'Fine'), entry('button--primary__light', 'approved', 'Fine')],
+      },
+      { login: 'guest', entries: [entry('button--primary__dark', 'rejected', '<img src=x>\nNo')] },
+      { login: 'ann', entries: [entry('card--default__dark', 'rejected', 'Too tall')] },
+      { login: 'ann', entries: [{ ...entry('card--default__light', 'approved'), look: 'f'.repeat(16) }] },
+      { login: 'octocat', editor: 'ann', entries: [entry('switch--on__dark', 'approved')] },
+    ]);
+    const asked: string[] = [];
+    await page.route(/^https?:/, (route) => {
+      asked.push(new URL(route.request().url()).host);
+      return route.abort();
+    });
+    await page.goto(reportWith('discussion', data));
+    // octocat's edited comment puts their approval in doubt, so Primary waits for them again.
+    assert.equal(await text('#progress-text'), '0 of 3 decided: 0 approved, 0 rejected');
+    const remarks = page.locator('#discussion article');
+    assert.equal(await remarks.count(), 2, 'the same entry for two themes is there once');
+    assert.match(await remarks.nth(0).innerText(), /octocat\s+Approved\s+No longer counts[^]*Fine/);
+    assert.match(await remarks.nth(1).innerText(), /guest\s+Rejected\s+Does not count: not an owner[^]*dark only[^]*<img src=x>\nNo/);
+    assert.match(await text('#discussion'), /It waits for a new review by octocat/);
+    assert.match(
+      await text('#reviewers'),
+      /guest\s+does not count[^]*ann\s+1 rejected[^]*A review by octocat does not count: the comment was last edited/,
+    );
+    await page.locator('[data-story="card--default"]').click();
+    assert.match(await text('#discussion'), /Too tall[^]*About an earlier look/);
+    assert.equal(await page.locator('[data-story="card--default"] [data-posted]').getAttribute('data-posted'), 'rejected');
+    assert.deepEqual(
+      [...new Set(asked)].filter((host) => !host.startsWith('fonts.')),
+      ['avatars.githubusercontent.com'],
+    );
+  });
+
+  it('starts on what is not approved on the pull request, and still lets that be decided', async () => {
+    const approved = ['button--primary__dark', 'button--primary__light'].map((story) => entry(story, 'approved'));
+    await page.goto(reportWith('approved', reviewOf([{ login: 'octocat', entries: approved }])));
+    await page.locator('.row[aria-current="true"][data-story="card--default"]').waitFor();
+    assert.equal(await text('#progress-text'), '0 of 2 decided: 0 approved, 0 rejected (1 more approved on the pull request)');
+    await page.locator('#approve-all').click();
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: /^Approve/ })
+      .click();
+    assert.match(await text('#progress-text'), /^2 of 2 decided: 2 approved/);
+    await page.locator('[data-story="button--primary"]').click();
+    await page.keyboard.press('r');
+    await page.keyboard.press('Control+Enter');
+    assert.equal(await text('#progress-text'), '3 of 3 decided: 2 approved, 1 rejected');
+    await page.locator('#submit-review').click();
+    assert.equal((await posted()).filter(({ verdict }) => verdict === 'rejected').length, 2);
   });
 
   it('numbers the comments of a long review, and their buttons', async () => {

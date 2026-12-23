@@ -9,6 +9,7 @@ import { Hint } from '../components/Hint.tsx';
 import { A11yPanel } from '../features/a11y/components/A11yPanel.tsx';
 import { CaptureNotice } from '../features/captureErrors/components/CaptureNotice.tsx';
 import { CommandMenu } from '../features/commandMenu/components/CommandMenu.tsx';
+import { UnreadableReview } from '../features/discussion/components/UnreadableReview.tsx';
 import { startCommentReview } from '../features/review/api/commentReview.ts';
 import { startReview } from '../features/review/api/reviewClient.ts';
 import { ApproveAllDialog } from '../features/review/components/ApproveAllDialog.tsx';
@@ -92,6 +93,7 @@ export const App = () => {
           <div className="notices">
             <SaveFailure />
             <CaptureNotice />
+            <UnreadableReview />
           </div>
           <StoryHeader />
           <Toolbar />

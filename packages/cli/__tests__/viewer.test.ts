@@ -1854,7 +1854,7 @@ describe('HTML report viewer', () => {
       }
     });
 
-    it('is a review with review data in it, and without what it cannot read, which the console says', async () => {
+    it('is a review with review data in it, and without what it cannot read, which the page and the console say', async () => {
       const comment = { login: 'ann', editedAt: 1, url: 'https://x.test/1', avatar: 'https://x.test/a.png', profile: 'https://x.test/ann' };
       const reviewData: ReviewData = {
         build: { run: 1, attempt: 1, at: 1 },
@@ -1897,7 +1897,8 @@ describe('HTML report viewer', () => {
       assert.match(good.shown, /Submit review/);
       assert.deepEqual(good.warnings, []);
       const bad = await open('review-bad', { ...reviewData, build: 1 });
-      assert.equal(bad.shown, plain.shown);
+      assert.match(bad.shown, /This report cannot show the review of its pull request[^]*Primary/);
+      assert.doesNotMatch(bad.shown, /Submit review/);
       assert.equal(bad.warnings.length, 1);
       assert.match(bad.warnings[0] ?? '', /cannot read this report's review data:.*at \["build"\]/s);
     });
