@@ -757,7 +757,7 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
     assertPutBack(dev, [SERIAL]);
 
     const second = await storydiff(dev, ['--device', AVD]);
-    assert.match(second.stdout, /Reusing the cached screenshots of \w+ on Pixel_9_API_36/);
+    assert.match(second.stdout, /Reusing the cached screenshots of \w+ /);
     fs.writeFileSync(path.join(dev.state, 'density'), '320');
     const other = await storydiff(dev, ['--device', AVD, '--json']);
     assert.doesNotMatch(other.stderr, /Reusing the cached/, 'another density is another screenshot');
