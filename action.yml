@@ -116,6 +116,19 @@ runs:
         cd packages/cli
         NODE_ENV=production node_modules/.bin/vite build viewer
 
+    # The HTML report is to link to the comment, and the comment names the newest build of the report.
+    # A failure here only leaves the comment without that name.
+    - name: Start the report comment
+      if: github.event_name == 'pull_request'
+      continue-on-error: true
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        STORYDIFF_DEFAULT_TOKEN: ${{ inputs.github-token == github.token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        NODE_OPTIONS: --disable-warning=ExperimentalWarning
+      run: node "${{ github.action_path }}/packages/cli/src/evaluate.ts" --start
+
     # A standalone report that opens in the browser. Optional: a failure here never blocks the check.
     - name: Build HTML report
       id: html

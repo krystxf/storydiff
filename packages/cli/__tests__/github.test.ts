@@ -26,9 +26,11 @@ import {
   reportComments,
 } from '../src/evaluate.ts';
 import type { GhComment } from '../src/github.ts';
+import { readLatestBuild } from '../src/latest-build.ts';
 import type { CaptureError, Report, ReportItem } from '../src/lib.ts';
 import { FakeGitHub, run } from './github.ts';
 
+const GITHUB = { server: 'https://github.com', repository: 'o/r' };
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'storydiff-github-'));
 let gh: FakeGitHub;
 before(async () => (gh = await new FakeGitHub().start()));
@@ -491,7 +493,11 @@ describe('evaluate.ts: the pure half', () => {
 
 describe('evaluate.ts against the API', () => {
   const reportFile = path.join(tmp, 'report.json');
-  const evaluate = async (report: Report | string, env: Record<string, string> = {}, opts = { ok: true }) => {
+  const evaluate = async (
+    report: Report | string,
+    env: Record<string, string> = {},
+    opts: { ok: boolean; args?: string[] } = { ok: true },
+  ) => {
     fs.writeFileSync(reportFile, typeof report === 'string' ? report : JSON.stringify(report));
     const res = await run(
       'evaluate.ts',
@@ -504,7 +510,7 @@ describe('evaluate.ts against the API', () => {
         REPORT: reportFile,
         ...env,
       },
-      { cwd: tmp },
+      { cwd: tmp, args: opts.args },
     );
     if (opts.ok) assert.equal(res.code, 0, res.stderr);
     return res;
@@ -717,6 +723,33 @@ describe('evaluate.ts against the API', () => {
     assert.ok(gh.bodiesBy()[0]?.includes(`<a href="${htmlReportUrl}">Open the HTML report</a>`));
     await evaluate({ ...reportOf([item({})]), htmlReportUrl });
     assert.equal(gh.bodiesBy()[0]?.includes('Open the HTML report'), false, 'the run is on github.com');
+  });
+
+  it('--start makes the comment that the run then fills, with the newest build for the reports that are open', async () => {
+    const report = { ...reportOf([item({})]), htmlReportUrl: 'https://github.com/o/r/actions/runs/12/artifacts/34' };
+    const start = async () => {
+      await evaluate(report, { GITHUB_RUN_ID: '12', GITHUB_RUN_ATTEMPT: '2' }, { ok: true, args: ['--start'] });
+      return fs.readFileSync(reportFile, 'utf8');
+    };
+    const started = await start();
+    await start();
+    assert.equal(gh.comments.length, 1, 'made once');
+    assert.match(gh.bodiesBy()[0] ?? '', /comes here when a run succeeds\./, 'true after a failed run too');
+    assert.deepEqual(gh.statuses, []);
+    assert.equal(readLatestBuild(gh.bodiesBy()[0] ?? '', GITHUB), null);
+    await evaluate(started);
+    assert.equal(gh.comments.length, 1);
+    const { at, ...latest } = readLatestBuild(gh.bodiesBy()[0] ?? '', GITHUB) ?? assert.fail('no line');
+    assert.deepEqual(latest, { run: 12, attempt: 2, url: report.htmlReportUrl });
+    assert.ok(Math.abs(Date.now() - at) < 60_000);
+    await evaluate(started.replace('https://github.com/o/r/actions', 'https://evil.test/o/r/actions'));
+    assert.equal(readLatestBuild(gh.bodiesBy()[0] ?? '', GITHUB), null, 'only an artifact of this repository');
+  });
+
+  it('--start posts nothing in a dry run', async () => {
+    gh.sent = [];
+    await evaluate(reportOf([item({})]), { DRY_RUN: '1' }, { ok: true, args: ['--start'] });
+    assert.deepEqual(gh.sent, []);
   });
 
   it('leaves a report comment that has not changed as it is', async () => {
