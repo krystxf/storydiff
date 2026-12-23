@@ -165,7 +165,12 @@ describe('a story that throws, without --story-errors', () => {
   it('has the same picture in each run, with its whole message', () => {
     const dir = path.join(tmp, 'throws');
     const box = { title: 'Box', width: 100, height: 20, color: '#ff0000' };
-    const messages = ['No theme provider', 'Cannot load {origin}/theme.js', 'No button\nThere is a link', 'No button\nThere is an image'];
+    const messages = [
+      'No theme provider',
+      'Cannot load {origin}/theme.js',
+      'Bad theme\n  at colors.primary',
+      'Bad theme\n  at colors.accent',
+    ];
     buildStorybook(
       dir,
       messages.map((throws, n) => ({ ...box, id: `box--${n}`, name: `Box ${n}`, throws })),
