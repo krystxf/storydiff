@@ -183,7 +183,7 @@ test('android: a command that is stopped keeps no other setting from being put b
       ),
     ),
   );
-  assert.deepEqual([ran.length, ran.at(-1)], [8, 'cmd uimode night no']);
+  assert.deepEqual([ran.length, ran.at(-1)], [9, 'cmd uimode night no']);
 });
 
 test('android: a device that hangs while its settings are put back is not waited for', async () => {

@@ -71,6 +71,9 @@ export const pinScreen = Effect.fnUntraced(function* <E, R>(shell: DeviceShell<E
     yield* shell(`am force-stop ${proc}`);
   }
 
+  // No banner over a story.
+  yield* shell('settings put global heads_up_notifications_enabled 0');
+
   // System UI demo mode: fixed clock and icons, no notifications.
   yield* shell('settings put global sysui_demo_allowed 1');
   yield* demo(shell, 'enter');
@@ -83,7 +86,13 @@ export const pinScreen = Effect.fnUntraced(function* <E, R>(shell: DeviceShell<E
 
 /** Keep what pinScreen changes, and put it back when the scope closes, the appearance too. */
 export const keepScreen = <E, R>(shell: DeviceShell<E, R>): Effect.Effect<void, E, R | Scope> => {
-  const keys = [...ANIMATION_SCALES, 'hide_error_dialogs', 'sysui_demo_allowed', 'stay_on_while_plugged_in'];
+  const keys = [
+    ...ANIMATION_SCALES,
+    'hide_error_dialogs',
+    'heads_up_notifications_enabled',
+    'sysui_demo_allowed',
+    'stay_on_while_plugged_in',
+  ];
   const read = Effect.all({
     settings: Effect.forEach(keys, (key) => Effect.map(shell(`settings get global ${key}`), (value) => ({ key, value }))),
     night: Effect.map(shell('cmd uimode night'), (said) => /Night mode: (\w+)/.exec(said)?.[1]),
