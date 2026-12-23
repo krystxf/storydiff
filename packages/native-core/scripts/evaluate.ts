@@ -32,6 +32,7 @@ import {
   nextLooks,
   readLooks,
   startsLooks,
+  withoutNewLooks,
   markers,
   norm,
   parseApprovals,
@@ -149,12 +150,14 @@ async function byWriters(approvals: Approval[]): Promise<Approval[]> {
 
 // Update the report's own comments in place, create missing parts, and delete the rest: parts no
 // longer needed, and the other copies of a part, which two overlapping first runs leave.
+// A long report writes the parts with the record of looks first, so that a failure in between
+// never leaves it without the record: then the others, then the record's new looks, last.
 async function upsert(parts: string[], own: GhComment[], login: string): Promise<string | undefined> {
   let firstUrl: string | undefined;
   const kept = new Set<number>();
-  for (let n = 1; n <= parts.length; n++) {
-    const body = parts[n - 1];
-    const oldest = own.find((c) => reportPart(c.body, m) === n); // the same one for every run
+  const written = new Map<number, GhComment>();
+  async function write(n: number, body: string): Promise<void> {
+    const oldest = written.get(n) ?? own.find((c) => reportPart(c.body, m) === n); // the same one for every run
     // An edit that changes nothing may not move the comment's time: then post it again, and delete this one.
     const existing = oldest?.body === body && startsLooks(body) ? undefined : oldest;
     if (existing) kept.add(existing.id);
@@ -162,7 +165,8 @@ async function upsert(parts: string[], own: GhComment[], login: string): Promise
       // Unchanged: leave it, so that GitHub keeps its time and no edit event starts another run.
       console.log(`comment ${existing.id} (part ${n}/${parts.length}) is up to date`);
       if (n === 1) firstUrl = existing.html_url;
-      continue;
+      written.set(n, existing);
+      return;
     }
     const c = existing
       ? await gh<GhComment>('PATCH', `${api}/repos/${repo}/issues/comments/${existing.id}`, { body })
@@ -172,7 +176,12 @@ async function upsert(parts: string[], own: GhComment[], login: string): Promise
       console.log(`::warning::The comment was written as ${c.user.login}, not ${login}: the next run will not find it.`);
     }
     if (n === 1) firstUrl = c.html_url;
+    written.set(n, c);
   }
+  const record = parts.length > 1 ? parts.flatMap((body, i) => (/^<!-- storydiff-looks 1 /m.test(body) ? [i + 1] : [])) : [];
+  for (const n of record) await write(n, withoutNewLooks(parts[n - 1]));
+  for (let n = 1; n <= parts.length; n++) if (!record.includes(n)) await write(n, parts[n - 1]);
+  for (const n of record) if (withoutNewLooks(parts[n - 1]) !== parts[n - 1]) await write(n, parts[n - 1]);
   for (const c of own) {
     if (kept.has(c.id)) continue;
     try {

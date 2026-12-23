@@ -200,6 +200,14 @@ export const startsLooks = (body: string): boolean =>
   [...body.matchAll(LOOKS_LINE)].some(([, entries]) => entries.split(' ').some((entry) => entry.endsWith(':-')));
 
 /**
+ * A part with the record as it is written before the other parts: each look without a time yet is
+ * one that no story has, of the same length. A write that fails after it then keeps the times on
+ * record, and gives no new look a time while its story may not be shown yet.
+ */
+export const withoutNewLooks = (body: string): string =>
+  body.replace(LOOKS_LINE, (line) => line.replace(/:[0-9a-f]{16}:-(?= )/g, `:${'0'.repeat(16)}:-`));
+
+/**
  * The record for this report: each changed story with its look, which keeps the time it was
  * first shown when it is the look on record, and has none yet when it is new.
  */

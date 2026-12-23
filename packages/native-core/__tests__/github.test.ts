@@ -147,6 +147,7 @@ describe('evaluate.ts against the API', () => {
     gh.graphql = true;
     gh.permissions = { maintainer: 'write' };
     gh.deleteError = 0;
+    gh.createsLeft = Infinity;
     gh.commentsError = 0;
     gh.statusError = 0;
   });
@@ -644,6 +645,27 @@ describe('evaluate.ts against the API', () => {
         res.stdout,
         /::warning::1 changed story has no look in the report \(made by an older version\?\) and cannot be approved/,
       );
+    });
+
+    it('keeps the approvals when GitHub fails while a longer report is written', async () => {
+      const items = (n: number) =>
+        Array.from({ length: n }, (_, i) => item({ id: `s${i}`, title: `UI/C${i}`, name: 'S', key: `ios__s${i}__light` }));
+      await evaluate(reportOf(items(300)));
+      gh.comment('maintainer', 'approve changes UI/C0\napprove changes UI/C1');
+      await evaluate(reportOf(items(300)));
+      assert.equal(state(), '298 visual change(s) need approval');
+      const parts = gh.bodiesBy().length;
+      gh.createsLeft = 1; // the report grows, and the second comment it creates gets a 502
+      await evaluate(reportOf(items(900)), {}, { ok: false });
+      assert.equal(gh.statuses.at(-1)!.state, 'error');
+      assert.ok(gh.bodiesBy().length > parts);
+      // A new story may not be shown yet: an approval written now is older than its look.
+      gh.comment('maintainer', 'approve changes UI/C899');
+      gh.createsLeft = Infinity;
+      await evaluate(reportOf(items(900)));
+      assert.equal(state(), '898 visual change(s) need approval');
+      await evaluate(reportOf(items(900)));
+      assert.equal(state(), '898 visual change(s) need approval');
     });
 
     it('keeps the record of thousands of stories across comments', async () => {
