@@ -1,13 +1,15 @@
 // The commands that take long. Each leads a process group of its own, so that a signal to storydiff
 // also stops what the command started, and nothing goes on in a folder that is being removed.
 
+import fs from 'node:fs';
+import path from 'node:path';
+
 import * as Effect from 'effect/Effect';
-import * as Fiber from 'effect/Fiber';
+import { FileSystem } from 'effect/FileSystem';
 import * as ChildProcess from 'effect/process/ChildProcess';
 import type { ChildProcessHandle } from 'effect/process/ChildProcessSpawner';
-import * as Stream from 'effect/Stream';
 
-import { STOP_TIMEOUT, stopSignal } from './runtime.ts';
+import { attempt, STOP_TIMEOUT, stopSignal } from './runtime.ts';
 
 /** Whether a command succeeded. What stops storydiff goes on to its process group, all of which is waited for, and then killed. */
 const succeeds = (child: ChildProcessHandle) =>
@@ -20,29 +22,25 @@ const succeeds = (child: ChildProcessHandle) =>
     }),
   );
 
-/** Git's last words can come this long after its end. */
-const LAST_WORDS = '250 millis';
-
 /**
  * Run a git command that can take long (a checkout with its hooks, a clone, a fetch): whether it
- * worked, and what it said. What a hook leaves running is not waited for, though it holds git's
- * output open, and is not stopped.
+ * worked, and what it said. What a hook leaves running is not stopped, and not waited for: it holds
+ * git's output open, and node does not end before a pipe does. So that is a file.
  */
 export const runGit = Effect.fnUntraced(
   function* (args: string[], cwd: string) {
-    const child = yield* ChildProcess.make('git', args, { cwd, stdin: 'ignore', stdout: 'ignore' });
-    yield* Effect.asVoid(child.unref); // or its whole group would be stopped with it
-    let said = '';
-    const listening = yield* Effect.forkScoped(
-      Stream.runForEach(Stream.decodeText(child.stderr), (text) =>
-        Effect.sync(() => {
-          said += text;
-        }),
-      ),
+    const disk = yield* FileSystem;
+    const file = yield* Effect.acquireRelease(disk.makeTempFile({ prefix: 'storydiff-git-' }), (made) =>
+      Effect.ignore(disk.remove(path.dirname(made), { recursive: true })),
     );
+    const stderr = yield* Effect.acquireRelease(
+      attempt(() => fs.openSync(file, 'w')),
+      (fd) => Effect.sync(() => fs.closeSync(fd)),
+    );
+    const child = yield* ChildProcess.make('git', args, { cwd, stdin: 'ignore', stdout: 'ignore', stderr });
+    yield* Effect.asVoid(child.unref); // or its whole group would be stopped with it
     const didSucceed = yield* succeeds(child);
-    yield* Effect.timeoutOption(Fiber.await(listening), LAST_WORDS);
-    return { ok: didSucceed, said: said.trim() };
+    return { ok: didSucceed, said: (yield* disk.readFileString(file)).trim() };
   },
   Effect.scoped,
   Effect.catch(({ message }) => Effect.succeed({ ok: false, said: message })),
