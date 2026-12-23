@@ -16,7 +16,6 @@ import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import { FileSystem } from 'effect/FileSystem';
 import * as Option from 'effect/Option';
-import { isPlatformError } from 'effect/PlatformError';
 import { chromium } from 'playwright';
 
 import { cacheDamage, checkCache, clearCache, isEntry, trimCache } from './base-cache.ts';
@@ -63,7 +62,7 @@ import {
   type ReviewServer,
 } from './review.ts';
 import { focusTerminal } from './review/terminal.ts';
-import { attempt, Failure, runMain } from './runtime.ts';
+import { attempt, Failure, runMain, wordsOf } from './runtime.ts';
 import { checkOutSubmodules, emptySubmodules, isEmptySubmodule, missingSubmoduleWarning } from './submodules.ts';
 import {
   WORK_FOLDER,
@@ -149,7 +148,7 @@ emulator (the Android SDK):
 const fail = (message: string): Failure => new Failure({ message });
 /** Say before what went wrong what could not be done. */
 const because = (what: string) =>
-  Effect.mapError((cause: { message: string }) => new Failure({ message: `${what}: ${cause.message}`, cause }));
+  Effect.mapError((cause: { message: string }) => new Failure({ message: `${what}: ${wordsOf(cause)}`, cause }));
 const attemptPromise = <A>(use: () => Promise<A>): Effect.Effect<A, Failure> =>
   Effect.tryPromise({ try: use, catch: (cause) => new Failure({ message: messageOf(cause), cause }) });
 
@@ -549,7 +548,9 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
       yield* makeWorkFolder(path.dirname(cacheFolder));
       yield* replaceFolder(kept, entry);
     },
-    Effect.catch((e) => Effect.sync(() => console.warn(`\n! The screenshots of ${shortBase} are not kept for the next run: ${e.message}`))),
+    Effect.catch((e) =>
+      Effect.sync(() => console.warn(`\n! The screenshots of ${shortBase} are not kept for the next run: ${wordsOf(e)}`)),
+    ),
   );
 
   /**
@@ -991,11 +992,7 @@ const program = Effect.gen(function* () {
   // the temporary base worktree must not touch that index, so git finds the repository from cwd again.
   for (const name of ['GIT_INDEX_FILE', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_PREFIX']) delete process.env[name];
   const settings = yield* readSettings(options);
-  yield* Effect.mapError(compare(settings), (cause) => {
-    // Node's own words for a file, which name the error code and the path.
-    const said = messageOf(isPlatformError(cause) ? (cause.cause ?? cause) : cause);
-    return new Failure({ message: `\nstorydiff: ${said}`, cause });
-  });
+  yield* Effect.mapError(compare(settings), (cause) => new Failure({ message: `\nstorydiff: ${wordsOf(cause)}`, cause }));
 });
 runMain(program, (signal) => {
   if (!isReviewing) console.error(`\nstorydiff: stopped (${signal})`);
