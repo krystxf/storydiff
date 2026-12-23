@@ -21,6 +21,7 @@ import * as Effect from 'effect/Effect';
 
 import { adbExecutable, pinScreen, readyDevices } from '../../../packages/native-core/scripts/android.ts';
 import { scriptArgs, isPlatform } from '../../../packages/native-core/scripts/lib.ts';
+import { nodeServices } from '../../../packages/native-core/scripts/runtime.ts';
 import { iosSimulators, STATUS_BAR_OVERRIDE, type SimDevice } from '../../../packages/native-core/scripts/simulators.ts';
 
 const USAGE = 'Usage: device.ts --platform ios|android [--device <name|serial>] [--app-dir .]';
@@ -79,7 +80,7 @@ function bootSimulator(): string {
 }
 
 async function prepareEmulator(): Promise<string> {
-  const adbPath = adbExecutable();
+  const adbPath = await Effect.runPromise(Effect.provide(adbExecutable(), nodeServices));
   const adb = (...a: string[]): string => execFileSync(adbPath, a, { encoding: 'utf8' }).trim();
   const serials = readyDevices(adb('devices'));
   const serial = wanted || serials[0];

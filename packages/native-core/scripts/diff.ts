@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Compare base vs head captures per platform and emit before/after/diff images + report.json.
 //
 //   node diff.ts --captures <dir> --out <dir>
@@ -22,6 +21,7 @@ import { PNG } from 'pngjs';
 import { elementTargets } from './a11y.ts';
 import { messageOf } from './errors.ts';
 import {
+  parseJson,
   readPng,
   pad,
   storyKey,
@@ -45,11 +45,7 @@ const USAGE = 'Usage: diff.ts --captures <dir> --out <dir>';
 const setting = (name: string): string => (process.env[name] ?? '').trim();
 
 const readManifest = Effect.fnUntraced(function* (file: string) {
-  const text = yield* (yield* FileSystem).readFileString(file);
-  return yield* Effect.try({
-    try: () => JSON.parse(text) as ManifestEntry[],
-    catch: (cause) => new Failure({ message: `${file} is not valid JSON (${messageOf(cause)})`, cause }),
-  });
+  return yield* parseJson<ManifestEntry[]>(yield* (yield* FileSystem).readFileString(file), file);
 });
 
 /**

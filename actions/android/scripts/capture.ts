@@ -41,6 +41,7 @@ import {
   stringArg,
 } from '../../../packages/native-core/scripts/capture-common.ts';
 import { ensureDir, scriptArgs, splitArgs } from '../../../packages/native-core/scripts/lib.ts';
+import { nodeServices } from '../../../packages/native-core/scripts/runtime.ts';
 
 /** Print a "still running" line when the console has been quiet this long. */
 const HEARTBEAT_MS = 120_000;
@@ -127,7 +128,7 @@ if (!fs.existsSync(gradlew))
 const { say, quietFor } = progress();
 
 const sdk = androidSdk();
-const adbPath = adbExecutable();
+const adbPath = await Effect.runPromise(Effect.provide(adbExecutable(), nodeServices));
 const adb = (...a: string[]): string => execFileSync(adbPath, a, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 const adbBuffer = (...a: string[]): Buffer => execFileSync(adbPath, a, { maxBuffer: 256 * 1024 * 1024 });
 
@@ -226,8 +227,8 @@ if (gradleCode !== 0) failWithLog(`Gradle failed (exit code ${gradleCode}).`, gr
 // ---- Find the APKs ----
 
 const apkRoot = path.join(appDir, ...module.split(':'), 'build', 'outputs', 'apk');
-const appApks = variantApks(apkRoot, variant);
-const testApks = variantApks(apkRoot, `${variant}AndroidTest`);
+const appApks = await Effect.runPromise(Effect.provide(variantApks(apkRoot, variant), nodeServices));
+const testApks = await Effect.runPromise(Effect.provide(variantApks(apkRoot, `${variant}AndroidTest`), nodeServices));
 if (testApks.length !== 1) {
   fail(
     `Expected one test APK of ${variant} in ${apkRoot}, found ${testApks.length ? testApks.map((f) => path.basename(f)).join(', ') : 'none'}. Check the module and variant inputs.`,

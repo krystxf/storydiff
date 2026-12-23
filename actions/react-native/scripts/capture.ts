@@ -78,6 +78,7 @@ import {
 } from '../../../packages/native-core/scripts/same-screen.ts';
 
 const run = promisify(execFile);
+const adbPath = await Effect.runPromise(Effect.provide(adbExecutable(), nodeServices));
 /** Reopen the app when no story rendered this long after the start command opened it. */
 const RELAUNCH_AFTER_MS = 180_000;
 const MAX_RELAUNCHES = 3;
@@ -221,7 +222,6 @@ function iosDriver(udid: string): Driver {
 }
 
 function androidDriver(serial: string): Driver {
-  const adbPath = adbExecutable();
   const adb = (...a: string[]) => run(adbPath, ['-s', serial, ...a], { encoding: 'utf8' });
   return {
     // The app reaches the channel server through the emulator's loopback.
@@ -449,7 +449,7 @@ type StoryOnScreen = {
 /** The height of Android's status bar in screenshot pixels: "@17105767 -> 136.0px". 0 when the device does not say. */
 async function statusBarHeight(serial: string): Promise<number> {
   const lookup = ['cmd', 'overlay', 'lookup', 'android', 'android:dimen/status_bar_height'];
-  const said = await run(adbExecutable(), ['-s', serial, 'shell', ...lookup], { encoding: 'utf8' }).catch(() => null);
+  const said = await run(adbPath, ['-s', serial, 'shell', ...lookup], { encoding: 'utf8' }).catch(() => null);
   return Number(/([\d.]+)px/.exec(said?.stdout ?? '')?.[1] ?? 0);
 }
 

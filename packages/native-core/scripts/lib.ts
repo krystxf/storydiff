@@ -164,6 +164,14 @@ export function ensureDir(dir: string): void {
   fs.mkdirSync(dir, { recursive: true });
 }
 
+/** What a JSON text holds; `what` names it when it is not one. */
+export const parseJson = <T>(text: string, what: string) =>
+  Effect.try({
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    try: () => JSON.parse(text) as T,
+    catch: (cause) => new Failure({ message: `${what} is not valid JSON (${messageOf(cause)})`, cause }),
+  });
+
 export const readPng = Effect.fnUntraced(function* (file: string) {
   const bytes = yield* (yield* FileSystem).readFile(file);
   return yield* Effect.try({

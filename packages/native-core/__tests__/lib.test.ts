@@ -5,14 +5,19 @@ import { test } from 'node:test';
 
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
+import * as Fiber from 'effect/Fiber';
 import * as Scope from 'effect/Scope';
+import * as TestClock from 'effect/testing/TestClock';
 import { PNG } from 'pngjs';
 
-import { ANIMATION_SCALES, adbExecutable, keepScreen, pinScreen, readyDevices, variantApks } from '../scripts/android.ts';
+import { ANIMATION_SCALES, adbExecutable, keepScreen, pinScreen, readyDevices, variantApks, waitForBoot } from '../scripts/android.ts';
 import { ignoredStoryNames, listStories, pad, safe, safeId, splitArgs, storyKey } from '../scripts/lib.ts';
 import { currentFlavor, FLAVORS, isPlatform } from '../scripts/platforms.ts';
+import { nodeServices, type NodeServices } from '../scripts/runtime.ts';
 import { iosSimulators, runtimeName, version } from '../scripts/simulators.ts';
 import { tempDir } from './helpers.ts';
+
+const run = <A, E>(effect: Effect.Effect<A, E, NodeServices>): Promise<A> => Effect.runPromise(Effect.provide(effect, nodeServices));
 
 test('splitArgs: splits like a POSIX shell without expanding', () => {
   assert.deepEqual(splitArgs(''), []);
@@ -103,15 +108,31 @@ test('simulators: iOS runtimes newest first, unavailable devices dropped', () =>
   assert.equal(runtimeName('com.apple.CoreSimulator.SimRuntime.iOS-18-2'), 'iOS 18.2');
 });
 
-test('android: ready devices from adb devices, adb from the SDK or PATH', () => {
+test('android: ready devices from adb devices, adb from the SDK or PATH', async () => {
   const out =
     'List of devices attached\nemulator-5554\tdevice\nemulator-5556\toffline\nR58M\tunauthorized\n10.0.0.2:5555   device product:x\n\n';
   assert.deepEqual(readyDevices(out), ['emulator-5554', '10.0.0.2:5555']);
   assert.deepEqual(readyDevices('List of devices attached\n'), []);
-  assert.equal(adbExecutable({ ANDROID_HOME: '/nonexistent' }), 'adb');
-  assert.equal(adbExecutable({}), 'adb');
+  assert.equal(await run(adbExecutable({ ANDROID_HOME: '/nonexistent' })), 'adb');
+  assert.equal(await run(adbExecutable({})), 'adb');
   assert.equal(ANIMATION_SCALES.length, 3);
 });
+
+for (const [what, answer] of [
+  ['never boots', Effect.succeed('')],
+  ['stops answering', Effect.never],
+] as const) {
+  test(`android: a device that ${what} is waited for as long as the time limit`, async () => {
+    const error = await Effect.gen(function* () {
+      const waiting = yield* Effect.forkChild(Effect.flip(waitForBoot(() => answer, 'emulator-5554', 300)));
+      yield* TestClock.adjust('299 seconds');
+      assert.equal(waiting.pollUnsafe(), undefined);
+      yield* TestClock.adjust('1 second');
+      return yield* Fiber.join(waiting);
+    }).pipe(Effect.provide(TestClock.layer()), Effect.runPromise);
+    assert.equal(error.message, "emulator-5554 didn't finish booting within 300 s.");
+  });
+}
 
 test('android: what pins the screen is put back', () => {
   const before = {
@@ -134,10 +155,10 @@ test('android: what pins the screen is put back', () => {
     if (program === 'am' && args.includes('exit')) isDemo = false;
     return command === 'cmd uimode night' ? `Night mode: ${night}` : '';
   };
-  const run = (command: string) => Effect.sync(() => shell(command));
+  const inShell = (command: string) => Effect.sync(() => shell(command));
   const screen = Scope.makeUnsafe();
-  Effect.runSync(Scope.provide(screen)(keepScreen(run)));
-  Effect.runSync(pinScreen(run, () => {}));
+  Effect.runSync(Scope.provide(screen)(keepScreen(inShell)));
+  Effect.runSync(pinScreen(inShell, () => {}));
   shell('cmd uimode night no');
   assert.ok(isDemo);
   assert.deepEqual(
@@ -167,7 +188,7 @@ test('android: a command that is stopped keeps no other setting from being put b
   assert.deepEqual([ran.length, ran.at(-1)], [8, 'cmd uimode night no']);
 });
 
-test('android: the APKs of a variant, with any number of flavor dimensions', () => {
+test('android: the APKs of a variant, with any number of flavor dimensions', async () => {
   const root = tempDir();
   const build = (dir: string, variantName: string, apk: string): string => {
     fs.mkdirSync(path.join(root, dir), { recursive: true });
@@ -178,9 +199,9 @@ test('android: the APKs of a variant, with any number of flavor dimensions', () 
   const debug = build('debug', 'debug', 'app-debug.apk');
   const app = build('freeProd/debug', 'freeProdDebug', 'app-free-prod-debug.apk');
   const tests = build('androidTest/freeProd/debug', 'freeProdDebugAndroidTest', 'app-free-prod-debug-androidTest.apk');
-  assert.deepEqual(variantApks(root, 'debug'), [debug]);
-  assert.deepEqual(variantApks(root, 'freeProdDebug'), [app]);
-  assert.deepEqual(variantApks(root, 'freeProdDebugAndroidTest'), [tests]);
-  assert.deepEqual(variantApks(root, 'release'), []);
-  assert.deepEqual(variantApks(path.join(root, 'missing'), 'debug'), []);
+  assert.deepEqual(await run(variantApks(root, 'debug')), [debug]);
+  assert.deepEqual(await run(variantApks(root, 'freeProdDebug')), [app]);
+  assert.deepEqual(await run(variantApks(root, 'freeProdDebugAndroidTest')), [tests]);
+  assert.deepEqual(await run(variantApks(root, 'release')), []);
+  assert.deepEqual(await run(variantApks(path.join(root, 'missing'), 'debug')), []);
 });
