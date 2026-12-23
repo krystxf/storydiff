@@ -98,14 +98,20 @@ export const keepScreen = <E, R>(shell: DeviceShell<E, R>): Effect.Effect<void, 
     night: Effect.map(shell('cmd uimode night'), (said) => /Night mode: (\w+)/.exec(said)?.[1]),
   });
   // Each on its own: one that fails (a second Ctrl+C stops adb too), or hangs, must not keep the others from being put back.
-  const tryShell = (command: string) => Effect.orElseSucceed(Effect.timeout(shell(command), '10 seconds'), () => '');
   return Effect.asVoid(
     Effect.acquireRelease(read, ({ settings, night }) =>
       Effect.gen(function* () {
+        const failed: string[] = [];
+        const tryShell = (command: string) =>
+          Effect.catch(Effect.timeout(shell(command), '10 seconds'), () => Effect.sync(() => (failed.push(command), '')));
         yield* demo(tryShell, 'exit');
         for (const { key, value } of settings)
           yield* tryShell(value === 'null' ? `settings delete global ${key}` : `settings put global ${key} ${value}`);
         if (night) yield* tryShell(`cmd uimode night ${night}`);
+        if (failed.length)
+          console.error(
+            `! Not all settings of the device could be put back. When it is connected again, run:\n${failed.map((command) => `  adb shell ${command}`).join('\n')}`,
+          );
       }),
     ),
   );

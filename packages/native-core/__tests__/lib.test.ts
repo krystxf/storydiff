@@ -167,7 +167,8 @@ test('android: what pins the screen is put back', () => {
   assert.deepEqual([Object.fromEntries(settings), night, isDemo], [before, 'yes', false]);
 });
 
-test('android: a command that is stopped keeps no other setting from being put back', () => {
+test('android: a command that is stopped keeps no other setting from being put back, and is named', (t) => {
+  const said = t.mock.method(console, 'error', () => {});
   let ran: string[] = [];
   const shell = (command: string) =>
     Effect.suspend(() => {
@@ -184,6 +185,7 @@ test('android: a command that is stopped keeps no other setting from being put b
     ),
   );
   assert.deepEqual([ran.length, ran.at(-1)], [9, 'cmd uimode night no']);
+  assert.match(String(said.mock.calls[0]?.arguments), /could be put back.*\n {2}adb shell am broadcast .* -e command exit$/);
 });
 
 test('android: a device that hangs while its settings are put back is not waited for', async () => {
