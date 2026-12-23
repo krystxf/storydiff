@@ -133,7 +133,7 @@ describe('the worktrees of the repository', () => {
 
   it('are without one of a run that had the same pid, as in a new container', () => {
     // The shell adds it with its own pid, which storydiff then has.
-    const add = 'git worktree add --quiet --detach "$TMPDIR/storydiff-base-$$-aB3dE6" && exec "$@"';
+    const add = 'git worktree add --quiet --detach "$TMPDIR/storydiff-base-pid$$-aB3dE6" && exec "$@"';
     const args = [
       path.join(root, 'src', 'cli.ts'),
       'HEAD',
@@ -148,19 +148,20 @@ describe('the worktrees of the repository', () => {
     assert.deepEqual(worktrees(), ['worktrees']);
   });
 
-  it('keep the base checkout of a run that may still go on', () => {
+  it('keep the base checkout of a run that goes on, and those of the user, whatever their names', () => {
     const add = (name: string, isThere: boolean, folder = temp): string => {
       git('worktree', 'add', '--quiet', '--detach', path.join(folder, name));
       if (!isThere) fs.rmSync(path.join(folder, name), { recursive: true });
       return name;
     };
-    const running = add(`storydiff-base-${process.pid}-aB3dE6`, true);
-    // An older version has no pid in the name.
-    const older = add('storydiff-base-aB3dE6', true);
-    add('storydiff-base-commit', false);
-    // Not in the temp folder: worktrees of the user's. No process has the number of the second one.
-    const own = [add('storydiff-base-branch', false, tmp), add('storydiff-base-99999999-before', true, tmp)];
+    // No process has the number 99999999.
+    const kept = [
+      add(`storydiff-base-pid${process.pid}-aB3dE6`, true),
+      add('storydiff-base-99999999-before', true),
+      add('storydiff-base-commit', false),
+      add('storydiff-base-pid99999999-before', true, tmp), // not in the temp folder
+    ];
     ok(cli('node build.ts'));
-    assert.deepEqual(worktrees(), [running, older, ...own, 'worktrees'].toSorted());
+    assert.deepEqual(worktrees(), [...kept, 'worktrees'].toSorted());
   });
 });
