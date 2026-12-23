@@ -18,7 +18,7 @@ import * as Effect from 'effect/Effect';
 import { chromium } from 'playwright';
 
 import { cacheDamage } from '../src/base-cache.ts';
-import { readJson, type Report } from '../src/lib.ts';
+import type { Report } from '../src/lib.ts';
 import {
   BASE,
   HEAD,
@@ -27,6 +27,7 @@ import {
   gitIn,
   isRunning,
   ok,
+  readJson,
   root,
   run,
   script,
@@ -161,13 +162,15 @@ describe('storydiff CLI', () => {
     // The page is written with the review's token in it, then review.json is cut short.
     const fullDisk = `--disable-warning=ExperimentalWarning --import=data:text/javascript,${encodeURIComponent(`
       import fs from 'node:fs';
-      const write = fs.writeFileSync;
+      import { syncBuiltinESMExports } from 'node:module';
+      const write = fs.writeFile;
       if (process.argv[1].endsWith('html-report.ts'))
-        fs.writeFileSync = (file, text) => {
-          if (!file.endsWith('review.json')) return write(file, text);
-          write(file, text.slice(0, 20));
-          throw new Error('ENOSPC: no space left on device, write');
-        };`)}`;
+        fs.writeFile = (file, data, options, done) => {
+          if (!file.endsWith('review.json')) return write(file, data, options, done);
+          const full = Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
+          write(file, data.slice(0, 20), options, () => done(full));
+        };
+      syncBuiltinESMExports();`)}`;
     const r = script('cli.ts', ['--review', '--build-command', 'node build.ts', '--no-open'], app, { NODE_OPTIONS: fullDisk });
     assert.equal(r.status, 1, r.stderr);
     const reviews = path.join(app, '.storydiff', 'reviews');

@@ -289,7 +289,9 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
   /** Fail when the build in `staticPath` has no story to compare: a wrong stories glob must not pass as "nothing changed". */
   const requireStories = Effect.fnUntraced(function* (staticPath: string) {
     const count = (ignored: string) =>
-      attempt(() => listStories(staticPath, ignored).length).pipe(because(`${path.join(staticPath, 'index.json')} cannot be read`));
+      Effect.map(listStories(staticPath, ignored), (stories) => stories.length).pipe(
+        because(`${path.join(staticPath, 'index.json')} cannot be read`),
+      );
     const ignored = env.STORYDIFF_IGNORE_STORY_NAMES;
     if (yield* count(ignored)) return;
     const all = yield* count('');
@@ -297,7 +299,7 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
     return yield* fail('No stories found: the Storybook of your working tree is empty. Check the `stories` globs in .storybook/main.');
   });
 
-  const readManifest = (dir: string) => attempt(() => readJson<ManifestEntry[]>(path.join(dir, 'manifest.json')));
+  const readManifest = (dir: string) => readJson<ManifestEntry[]>(path.join(dir, 'manifest.json'));
   /** Take the screenshots of a build of `checkout` into `out`; `side` names it in the warnings. */
   const capture = Effect.fnUntraced(function* (staticPath: string, out: string, side: string, checkout: string) {
     yield* resetFolder(out);
@@ -457,7 +459,7 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
       if (!(yield* run(baseInstall, [], { cwd: treeCwd, shell: true }))) return yield* fail('Installing base dependencies failed.');
     } else {
       // Your installed dependencies, with workspace packages taken from the base checkout.
-      const linked = yield* attempt(() => linkDependencies(repoRoot, tree));
+      const linked = yield* linkDependencies(repoRoot, tree);
       if (linked.workspace.length) console.log(`Workspace packages from ${shortBase}: ${linked.workspace.join(', ')}`);
       for (const { dir, entry } of linked.unbuilt) {
         console.warn(
@@ -487,11 +489,7 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
    */
   const webCacheEntry = Effect.fnUntraced(function* () {
     const requireHere = createRequire(import.meta.url);
-    const version = (file: string) =>
-      Effect.map(
-        attempt(() => readJson<{ version: string }>(file)),
-        (pkg) => pkg.version,
-      );
+    const version = (file: string) => Effect.map(readJson<{ version: string }>(file), (pkg) => pkg.version);
     const inputs = {
       base: baseSha,
       folder: prefix,
@@ -777,7 +775,7 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
   yield* replaceFolder(madeDir, outDir);
   if (args.review) yield* removeOldReviews(work);
 
-  const reportData = yield* attempt(() => readJson<Report>(reportJson));
+  const reportData = yield* readJson<Report>(reportJson);
   const { totals } = reportData;
   /** Stories that could not be captured on a side: neither changed nor unchanged, and never passed over. */
   const errors = reportData.errors ?? [];
@@ -879,7 +877,7 @@ const compare = Effect.fnUntraced(function* (settings: Effect.Success<ReturnType
     .replace(`,"live":${JSON.stringify(live)}`, '');
   yield* disk.writeFileString(reportHtml, plain.replaceAll(reviewToken, ''));
   console.log(`The report is in ${reportHtml}`);
-  const { items } = yield* attempt(() => readJson<{ items: ReviewItem[] }>(path.join(outDir, 'review.json')));
+  const { items } = yield* readJson<{ items: ReviewItem[] }>(path.join(outDir, 'review.json'));
   // The reviewer decides stories (each in all its themes); approvals are kept per capture, by its pixels.
   const stories = groupStories(items).length;
   const storiesText = plural(stories, 'story', 'stories');
@@ -986,8 +984,7 @@ const program = Effect.gen(function* () {
   const options = yield* readOption(() => parseOptions(process.argv.slice(2)));
   const { args } = options;
   if (args.help) return console.log(HELP);
-  if (args.version)
-    return console.log((yield* attempt(() => readJson<{ version: string }>(path.join(scripts, '..', 'package.json')))).version);
+  if (args.version) return console.log((yield* readJson<{ version: string }>(path.join(scripts, '..', 'package.json'))).version);
   // With --json stdout holds only the result: progress and messages move to stderr.
   if (args.json) console.log = console.error;
   // A git hook runs with GIT_INDEX_FILE (and sometimes GIT_DIR) pointing at the commit being made:

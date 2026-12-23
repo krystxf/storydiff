@@ -6,7 +6,10 @@ import path from 'node:path';
 import { pipeline } from 'node:stream';
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
 
+import * as Effect from 'effect/Effect';
 import { PNG } from 'pngjs';
+
+import { attempt, Failure } from './runtime.ts';
 
 export type Story = {
   id: string;
@@ -175,13 +178,8 @@ export type Report = {
   threshold: number;
 };
 
-export function readJson<T = unknown>(file: string): T {
-  return JSON.parse(fs.readFileSync(file, 'utf8')) as T;
-}
-
-export function ensureDir(dir: string): void {
-  fs.mkdirSync(dir, { recursive: true });
-}
+/** What a JSON file holds. */
+export const readJson = <T>(file: string) => attempt(() => JSON.parse(fs.readFileSync(file, 'utf8')) as T);
 
 type StorybookIndexEntry = {
   type: string;
@@ -197,25 +195,19 @@ type StorybookIndexEntry = {
 const IGNORE_STORY_NAMES = process.env.STORYDIFF_IGNORE_STORY_NAMES ?? 'All Variants';
 
 /** Read Storybook's built index.json and return the playable (non-docs) stories, without those whose name is in `ignored`. */
-export function listStories(staticDir: string, ignored = IGNORE_STORY_NAMES): (Story & Pick<StorybookIndexEntry, 'importPath'>)[] {
+export const listStories = Effect.fnUntraced(function* (staticDir: string, ignored: string = IGNORE_STORY_NAMES) {
   const names = ignored
     .split(',')
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
-  const idx = readJson<{ entries: Record<string, StorybookIndexEntry> }>(path.join(staticDir, 'index.json'));
-  return Object.values(idx.entries)
-    .filter((e) => e.type === 'story')
-    .filter((e) => !names.some((p) => e.name.toLowerCase().includes(p)))
-    .map((e) => ({ id: e.id, title: e.title, name: e.name, importPath: e.importPath }));
-}
-
-export function readPng(file: string): PNG {
-  return PNG.sync.read(fs.readFileSync(file));
-}
-
-export function writePng(png: PNG, file: string): void {
-  fs.writeFileSync(file, PNG.sync.write(png));
-}
+  const idx = yield* readJson<{ entries: Record<string, StorybookIndexEntry> }>(path.join(staticDir, 'index.json'));
+  return yield* attempt(() =>
+    Object.values(idx.entries)
+      .filter((e) => e.type === 'story')
+      .filter((e) => !names.some((p) => e.name.toLowerCase().includes(p)))
+      .map((e) => ({ id: e.id, title: e.title, name: e.name, importPath: e.importPath })),
+  );
+});
 
 /** Copy `src` into a fresh w×h canvas (top-left aligned), filling the rest with `fill` rgba. */
 export function pad(src: PNG, w: number, h: number, fill: [number, number, number, number] = [255, 255, 255, 0]): PNG {
@@ -331,7 +323,9 @@ export type LinkedDependencies = {
  * packages are made: thousands of entries take well under a second. Works for npm, yarn
  * (node_modules) and pnpm workspaces, whose node_modules/.pnpm store is linked as it is.
  */
-export function linkDependencies(repo: string, tree: string): LinkedDependencies {
+export const linkDependencies = (repo: string, tree: string) => attempt(() => linkInstalled(repo, tree));
+
+function linkInstalled(repo: string, tree: string): LinkedDependencies {
   const repoReal = fs.realpathSync(repo);
   const result: LinkedDependencies = { workspace: [], missing: [], unbuilt: [] };
   /** The repository path of a workspace package, for the real path of an installed entry; null for anything else. */
@@ -399,7 +393,7 @@ export function linkDependencies(repo: string, tree: string): LinkedDependencies
 
 function readPackageField(file: string, field: string): string | null {
   try {
-    const value = readJson<Record<string, unknown>>(file)[field];
+    const value = (JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>)[field];
     return typeof value === 'string' ? value : null;
   } catch {
     return null;
@@ -432,14 +426,11 @@ export const storyKey = (id: string, theme: string): string => `${safeId(id)}__$
  * The options a script was started with. An option it does not know, or one without its value, stops
  * it with `usage`. An empty value (an unset input of the action) stays ''.
  */
-export function scriptArgs<T extends ParseArgsOptionsConfig>(options: T, usage: string) {
-  try {
-    return parseArgs({ options }).values;
-  } catch (e) {
-    console.error(`${(e as Error).message}\n${usage}`);
-    process.exit(1);
-  }
-}
+export const scriptArgs = <T extends ParseArgsOptionsConfig>(options: T, usage: string) =>
+  Effect.mapError(
+    attempt(() => parseArgs({ options }).values),
+    ({ message, cause }) => new Failure({ message: `${message}\n${usage}`, cause }),
+  );
 
 const MIME: Record<string, string> = {
   '.html': 'text/html',

@@ -10,10 +10,23 @@ import { before, describe, it, type TestContext } from 'node:test';
 
 import { PNG } from 'pngjs';
 
-import { readJson, type ManifestEntry, type Report } from '../src/lib.ts';
+import type { ManifestEntry, Report } from '../src/lib.ts';
 import { parseReport } from '../src/report-check.ts';
 import { storyFiles } from '../src/story-file.ts';
-import { BASE, HEAD, PR_ENV, buildStorybook, fixtureRepo, gitIn, ok, runEffect, script, tempDir, type FixtureStory } from './helpers.ts';
+import {
+  BASE,
+  HEAD,
+  PR_ENV,
+  buildStorybook,
+  fixtureRepo,
+  gitIn,
+  ok,
+  readJson,
+  runEffect,
+  script,
+  tempDir,
+  type FixtureStory,
+} from './helpers.ts';
 
 const tmp = tempDir('storydiff-story-file-');
 const repo = path.join(tmp, 'repo');

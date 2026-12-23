@@ -25,7 +25,7 @@ const isWhole = (file: string) =>
 
 /** What is wrong with the screenshots in `dir` (a full disk or a cleaner took some), or null when they are all there. */
 export const cacheDamage = Effect.fnUntraced(function* (dir: string) {
-  const manifest = yield* Effect.option(attempt(() => readJson<ManifestEntry[]>(path.join(dir, 'manifest.json'))));
+  const manifest = yield* Effect.option(readJson<ManifestEntry[]>(path.join(dir, 'manifest.json')));
   if (Option.isNone(manifest)) return 'manifest.json cannot be read';
   if (!Array.isArray(manifest.value)) return 'manifest.json is not a list';
   for (const { file, snapshot } of manifest.value) {

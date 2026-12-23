@@ -10,8 +10,10 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
 
-import { linkDependencies, readJson, type Report } from '../src/lib.ts';
-import { gitIn, ok, root, script, tempDir } from './helpers.ts';
+import * as Effect from 'effect/Effect';
+
+import { linkDependencies, type Report } from '../src/lib.ts';
+import { gitIn, ok, readJson, root, script, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-workspace-');
 
@@ -58,7 +60,7 @@ describe('linkDependencies', () => {
     });
     write(tree, sources('base'));
 
-    const linked = linkDependencies(repo, tree);
+    const linked = Effect.runSync(linkDependencies(repo, tree));
     assert.deepEqual(linked.workspace.sort(), ['packages/built', 'packages/ui']);
     assert.deepEqual(linked.missing, ['packages/new']);
     assert.deepEqual(linked.unbuilt, [{ dir: 'packages/built', entry: 'dist/index.js' }]);
@@ -98,7 +100,7 @@ describe('linkDependencies', () => {
     });
     write(tree, sources('base'));
 
-    const linked = linkDependencies(repo, tree);
+    const linked = Effect.runSync(linkDependencies(repo, tree));
     assert.deepEqual(linked.workspace, ['packages/ui']);
     assert.deepEqual(load(path.join(tree, 'apps', 'web'), '@acme/ui'), { color: 'base' });
     assert.deepEqual(load(path.join(tree, 'apps', 'web'), 'left-pad'), { color: 'installed' });

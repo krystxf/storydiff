@@ -15,8 +15,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 
 import { safeId as nativeSafeId, storyKey as nativeStoryKey } from '../../native-core/scripts/story-key.ts';
-import { readJson, readPng, safeId, storyKey, type ManifestEntry, type Report } from '../src/lib.ts';
-import { buildStorybook, descendants, ok, root, script, tempDir, type FixtureStory } from './helpers.ts';
+import { safeId, storyKey, type ManifestEntry, type Report } from '../src/lib.ts';
+import { buildStorybook, descendants, ok, readJson, readPng, root, script, tempDir, type FixtureStory } from './helpers.ts';
 
 const tmp = tempDir('storydiff-capture-');
 const manifestOf = (dir: string): ManifestEntry[] => readJson<ManifestEntry[]>(path.join(dir, 'manifest.json'));

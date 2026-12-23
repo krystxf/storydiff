@@ -19,19 +19,8 @@ import vm from 'node:vm';
 import { PNG } from 'pngjs';
 import sharp from 'sharp';
 
-import {
-  pad,
-  readJson,
-  readPng,
-  safe,
-  serveStatic,
-  themesProblem,
-  type ManifestEntry,
-  type Snapshot,
-  type Report,
-  type ReportItem,
-} from '../src/lib.ts';
-import { BASE, PAGE_WIDTH, PR_ENV, SCALE, captureAndDiff, ok, script, tempDir, type Result } from './helpers.ts';
+import { pad, safe, serveStatic, themesProblem, type ManifestEntry, type Snapshot, type Report, type ReportItem } from '../src/lib.ts';
+import { BASE, PAGE_WIDTH, PR_ENV, SCALE, captureAndDiff, ok, readJson, readPng, script, tempDir, type Result } from './helpers.ts';
 
 const tmp = tempDir('storydiff-scripts-');
 

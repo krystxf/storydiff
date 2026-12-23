@@ -22,7 +22,6 @@ import { chromium, errors, type Browser, type BrowserContext, type Page, type Re
 
 import {
   listStories,
-  ensureDir,
   serveStatic,
   safeId,
   scriptArgs,
@@ -33,7 +32,7 @@ import {
   type A11yResults,
 } from './lib.ts';
 import { startProgress } from './progress.ts';
-import { nodeServices } from './runtime.ts';
+import { nodeServices, type NodeServices } from './runtime.ts';
 import { SIGNAL_EXIT, onStopSignals } from './signals.ts';
 import { storyFiles } from './story-file.ts';
 
@@ -610,17 +609,24 @@ async function checkA11y(page: Page): Promise<A11yResults> {
 }
 
 const USAGE = 'Usage: capture.ts --static <dir> --out <dir> [--themes light,dark]';
-const args = scriptArgs(
-  {
-    static: { type: 'string' },
-    out: { type: 'string' },
-    themes: { type: 'string', default: 'light' },
-    'no-a11y': { type: 'boolean' },
-    'story-errors': { type: 'boolean' },
-    concurrency: { type: 'string', default: '4' },
-    checkout: { type: 'string', default: '.' },
-  },
-  USAGE,
+const run = <A, E extends { message: string }>(effect: Effect.Effect<A, E, NodeServices>): Promise<A> =>
+  Effect.runPromise(Effect.provide(effect, nodeServices)).catch((e: E) => {
+    console.error(e.message);
+    process.exit(1);
+  });
+const args = await run(
+  scriptArgs(
+    {
+      static: { type: 'string' },
+      out: { type: 'string' },
+      themes: { type: 'string', default: 'light' },
+      'no-a11y': { type: 'boolean' },
+      'story-errors': { type: 'boolean' },
+      concurrency: { type: 'string', default: '4' },
+      checkout: { type: 'string', default: '.' },
+    },
+    USAGE,
+  ),
 );
 const { static: staticDir, out: outDir } = args;
 const themes = args.themes
@@ -641,9 +647,9 @@ if (themeProblem) {
   process.exit(1);
 }
 
-ensureDir(outDir);
-const stories = listStories(staticDir);
-const files = await Effect.runPromise(Effect.provide(storyFiles(listStories(staticDir, ''), args.checkout), nodeServices));
+fs.mkdirSync(outDir, { recursive: true });
+const stories = await run(listStories(staticDir));
+const files = await run(storyFiles(await run(listStories(staticDir, '')), args.checkout));
 const server = await serveStatic(staticDir);
 const { port } = server.address() as AddressInfo;
 let isStopping = false;

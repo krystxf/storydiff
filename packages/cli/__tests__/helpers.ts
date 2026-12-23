@@ -20,6 +20,7 @@ import { after, mock } from 'node:test';
 import * as Effect from 'effect/Effect';
 import type { Scope } from 'effect/Scope';
 import { chromium, type Browser, type Page } from 'playwright';
+import { PNG } from 'pngjs';
 
 import { nodeServices, type NodeServices } from '../src/runtime.ts';
 
@@ -41,6 +42,9 @@ export async function listeningOn(start: () => Promise<unknown>): Promise<string
     listen.mock.restore();
   }
 }
+
+export const readJson = <T>(file: string): T => JSON.parse(fs.readFileSync(file, 'utf8')) as T;
+export const readPng = (file: string): PNG => PNG.sync.read(fs.readFileSync(file));
 
 /** A new temporary directory for one test file, removed when the file is done. */
 export function tempDir(prefix: string): string {

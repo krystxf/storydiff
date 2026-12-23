@@ -10,6 +10,7 @@ import { FileSystem } from 'effect/FileSystem';
 
 import { git } from './git.ts';
 import { findNodeModules } from './lib.ts';
+import { attempt } from './runtime.ts';
 
 /** The lockfiles of the package managers, and the command that installs exactly what they say. */
 const LOCKFILES: Record<string, string> = {
@@ -72,7 +73,10 @@ export const installedDependencies = Effect.fnUntraced(function* ({ repoRoot, pr
   const disk = yield* FileSystem;
   const hash = crypto.createHash('sha256');
   const above = foldersUp(prefix);
-  const modules = new Set([...above.map((folder) => path.join(folder, 'node_modules')), ...findNodeModules(repoRoot)]);
+  const modules = new Set([
+    ...above.map((folder) => path.join(folder, 'node_modules')),
+    ...(yield* attempt(() => findNodeModules(repoRoot))),
+  ]);
   const files = [
     ...above.flatMap((folder) => Object.keys(LOCKFILES).map((name) => path.join(folder, name))),
     ...[...modules].flatMap((folder) => INSTALLED.map((name) => path.join(folder, name))),
