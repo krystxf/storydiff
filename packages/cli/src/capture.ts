@@ -203,4 +203,7 @@ const captureStories = Effect.gen(function* () {
   if (ok < tasks.length) process.exitCode = 1;
 });
 
+// Nothing tells this process that the CLI was killed with kill -9, only that it has another parent then.
+const parent = process.ppid;
+setInterval(() => process.ppid === parent || process.kill(process.pid, 'SIGTERM'), 500).unref();
 runMain(captureStories);
