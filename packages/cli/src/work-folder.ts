@@ -134,15 +134,15 @@ export const resetFolder = (dir: string) =>
     }).pipe(Effect.mapError(cannotWrite(dir))),
   );
 
-/** One try of replaceFolder(): it fails when another run moves `to` in the middle of it. */
+/** One try of replaceFolder(): where the earlier result is now. It fails when another run moves `to` in the middle of it. */
 const swapIn = Effect.fnUntraced(function* (from: string, to: string) {
-  const old = `${from}.old-${crypto.randomBytes(4).toString('hex')}`; // nobody's: it is removed below
+  const old = `${from}.old-${crypto.randomBytes(4).toString('hex')}`;
   yield* checkFolder(to);
   yield* attempt(() => {
     if (fs.existsSync(to)) fs.renameSync(to, old);
     fs.renameSync(from, to);
   }).pipe(Effect.tapError(() => remove(old)));
-  yield* remove(old);
+  return old;
 });
 /** What that fails with. The errors of checkFolder itself have no code. */
 const isRace = (e: Failure): boolean => ['ENOENT', 'ENOTEMPTY', 'EEXIST', 'EPERM'].includes(codeOf(e) ?? '');
@@ -154,6 +154,7 @@ const isRace = (e: Failure): boolean => ['ENOENT', 'ENOTEMPTY', 'EEXIST', 'EPERM
 export const replaceFolder = (from: string, to: string): Effect.Effect<void, Failure> =>
   attempt(() => fs.mkdirSync(path.dirname(to), { recursive: true })).pipe(
     Effect.andThen(Effect.retry(swapIn(from, to), { times: 99, while: isRace })),
+    Effect.flatMap(remove), // not in a try: when it failed there, the next one would remove the new result
     Effect.catchIf(
       (e) => codeOf(e) === 'EXDEV',
       Effect.fnUntraced(function* () {
@@ -196,7 +197,8 @@ export const makeRunFolder = Effect.fnUntraced(function* (work: string) {
   yield* Effect.mapError(makeWorkFolder(work), cannotWrite(work));
   const dir = path.join(work, `run-${process.pid}-${crypto.randomBytes(4).toString('hex')}`);
   yield* Effect.acquireRelease(resetFolder(dir), () => Effect.ignore(remove(dir)));
-  for (const name of yield* leftFolders(work, RUN_FOLDER)) yield* removeFolder(path.join(work, name));
+  // Another run that starts now can be removing them too.
+  for (const name of yield* leftFolders(work, RUN_FOLDER)) yield* Effect.ignore(removeFolder(path.join(work, name)));
   return dir;
 });
 
@@ -213,7 +215,7 @@ export const reviewFolder = (work: string): string =>
 export const removeOldReviews = Effect.fnUntraced(function* (work: string) {
   const reviews = path.join(work, 'reviews');
   const ended = yield* leftFolders(reviews, REVIEW_FOLDER);
-  for (const name of ended.toSorted().slice(0, -KEPT_REVIEWS)) yield* removeFolder(path.join(reviews, name));
+  for (const name of ended.toSorted().slice(0, -KEPT_REVIEWS)) yield* Effect.ignore(removeFolder(path.join(reviews, name)));
 });
 
 /**

@@ -107,6 +107,24 @@ describe('the folder of one run', () => {
     assert.deepEqual(fs.readdirSync(run).toSorted(), ['.storydiff-folder', 'out']);
   });
 
+  it('keeps that place when the last result cannot be removed', (t) => {
+    const work = path.join(tmp, 'stuck');
+    const out = path.join(work, 'out');
+    const run = makeRunFolder(work);
+    const make = (text: string): string => {
+      Effect.runSync(resetFolder(path.join(run, 'out')));
+      fs.writeFileSync(path.join(run, 'out', 'report.json'), text);
+      return path.join(run, 'out');
+    };
+    Effect.runSync(replaceFolder(make('first'), out));
+    const second = make('second');
+    t.mock.method(fs, 'rmSync', (file: string) => {
+      throw Object.assign(new Error(`EPERM: operation not permitted, rm '${file}'`), { code: 'EPERM' });
+    });
+    assert.throws(() => Effect.runSync(replaceFolder(second, out)), /EPERM: operation not permitted, rm '.*\.old-/);
+    assert.equal(fs.readFileSync(path.join(out, 'report.json'), 'utf8'), 'second');
+  });
+
   it('leaves a folder of the user beside it alone, whatever its name', () => {
     const work = path.join(tmp, 'work of a simulator');
     const mine = folder('work of a simulator/base.old-1', ['photo.jpg']);
@@ -182,6 +200,16 @@ describe('the folder of one run', () => {
     fs.mkdirSync(notOurs);
     makeRunFolder(work);
     assert.deepEqual([killed, running, notOurs].map(fs.existsSync), [false, true, true]);
+  });
+
+  it('is made also when that one cannot be removed: another run that starts now is at it', (t) => {
+    const work = path.join(tmp, 'killed and raced');
+    const killed = path.join(work, 'run-999999999-00000000');
+    Effect.runSync(resetFolder(killed));
+    const { readdirSync } = fs;
+    // As the other run has it halfway: without the marker, and with files.
+    t.mock.method(fs, 'readdirSync', (dir: string) => (dir === killed ? ['report.html'] : readdirSync(dir)));
+    assert.ok(fs.existsSync(makeRunFolder(work)));
   });
 });
 
