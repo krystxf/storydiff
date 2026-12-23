@@ -19,7 +19,7 @@ build_and_capture() {
   rm -f -- "$STATIC_DIR/index.json"
   eval "$BUILD_COMMAND"
   if [ ! -f "$STATIC_DIR/index.json" ]; then
-    echo "::error title=Storydiff found no new Storybook::The build of the $1 wrote no index.json to static-dir ($STATIC_DIR). build-command must write there for both the head and the base. It is: ${BUILD_COMMAND//$'\n'/%0A}"
+    echo "::error title=Storydiff found no new Storybook::The build of the $1 wrote no index.json to static-dir ($STATIC_DIR). build-command must write there for both the head and the base (with Turborepo or Nx, name that folder in the task's outputs). It is: ${BUILD_COMMAND//$'\n'/%0A}"
     exit 1
   fi
   node "$SCRIPTS/capture.ts" --static "$STATIC_DIR" --out ".storydiff/$1" --themes "$THEMES"
