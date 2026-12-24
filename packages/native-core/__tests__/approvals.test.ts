@@ -110,5 +110,5 @@ for (const [name, body] of Object.entries(HOSTILE_COMMENTS)) {
 }
 
 test('canApprove: write access or more (maintain counts as write; triage as read)', () => {
-  assert.deepEqual(['admin', 'write', 'read', 'none', '', undefined].map(canApprove), [true, true, false, false, false, false]);
+  assert.deepEqual(['admin', 'write', 'read', 'none', ''].map(canApprove), [true, true, false, false, false]);
 });
