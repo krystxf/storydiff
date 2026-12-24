@@ -103,7 +103,7 @@ export const captureNativeSides = Effect.fnUntraced(function* (settings: Setting
       baseInstall: settings.baseInstall,
       emptySubmodules: yield* emptySubmodules(place.repoRoot),
       dependencies,
-      environment: buildEnvironment(),
+      environment: yield* buildEnvironment(place),
       expoSdk: sdk,
       screen: picked.screen,
       folder: place.prefix,

@@ -174,7 +174,7 @@ export async function project(scenario: Partial<FakeScenario> = {}): Promise<Fak
     JSON.stringify({ devices: { 'com.apple.CoreSimulator.SimRuntime.iOS-26-5': [device] } }),
   );
   installExpo(dev, 58);
-  fs.writeFileSync(path.join(dev.app, '.gitignore'), 'node_modules\n.storydiff\n');
+  fs.writeFileSync(path.join(dev.app, '.gitignore'), 'node_modules\n.storydiff\n.env\n');
   fs.writeFileSync(path.join(dev.app, '.rnstorybook', 'main.ts'), '');
   const git = gitIn(dev.app);
   git('init', '-q', '-b', 'main');
