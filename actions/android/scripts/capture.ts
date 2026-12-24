@@ -7,7 +7,8 @@
 //      STORYDIFF_IGNORE_STORY_NAMES  comma-separated story-name substrings the test skips
 //                                    (default "All Variants")
 //      STORYDIFF_GRADLE_ARGS         extra Gradle arguments, split like a shell would
-//      STORYDIFF_KEEP_APP            true: install over the app that is there, which keeps its data
+//      STORYDIFF_KEEP_APP            true: install over the app that is there, which keeps its data.
+//                                    With any value, only the app's part of the device log is saved
 //
 // From --app-dir (the folder with gradlew) it runs:
 //   ./gradlew :<module>:assemble<Variant> :<module>:assemble<Variant>AndroidTest [extra args]
@@ -35,6 +36,7 @@ import {
   lastLines,
   parseThemes,
   progress,
+  stopWithParent,
   stringArg,
 } from '../../../packages/native-core/scripts/capture-common.ts';
 import { messageOf } from '../../../packages/native-core/scripts/errors.ts';
@@ -171,4 +173,5 @@ const capture = Effect.gen(function* () {
   if (problems.length) return yield* failWithLog([...problems, 'Capture failed.'], instrumentLog);
 });
 
+stopWithParent();
 runMain(capture);

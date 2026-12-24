@@ -15,6 +15,8 @@
 //      STORYDIFF_APP_URL        open the app on this URL once Metro listens ("{port}" is Metro's port),
 //                         for a start command that does not open it (the storydiff CLI: Expo CLI
 //                         would pick the simulator itself)
+//      STORYDIFF_KEEP_APP       true: leave the data of Expo Go on the Android device alone (with
+//                         STORYDIFF_APP_URL; see manifestServer in driver.ts)
 //      STORYDIFF_IGNORE_STORY_NAMES
 //      STORYDIFF_SAME_SCREEN_CHECK  false: never stop a capture whose stories all look the same
 //                         (see "The app stopped rendering" below)
@@ -48,7 +50,7 @@ import { layerWebSocketConstructorGlobal } from 'effect/socket/Socket';
 
 import { freePort } from '../../../packages/cli/src/free-port.ts';
 import { nativeA11yRun } from '../../../packages/cli/src/native-a11y/story.ts';
-import { lastLines, parseThemes } from '../../../packages/native-core/scripts/capture-common.ts';
+import { lastLines, parseThemes, stopWithParent } from '../../../packages/native-core/scripts/capture-common.ts';
 import { isPlatform, parseJson, scriptArgs, type Platform, type StorybookIndex } from '../../../packages/native-core/scripts/lib.ts';
 import { attempt, Failure, runMain } from '../../../packages/native-core/scripts/runtime.ts';
 import { STUCK_SCREEN_FILE } from '../../../packages/native-core/scripts/same-screen.ts';
@@ -177,4 +179,5 @@ const capture = Effect.gen(function* () {
   if (ok < total) process.exitCode = 1;
 });
 
+stopWithParent();
 runMain(capture);

@@ -40,7 +40,11 @@ export type SimulatorsModule = {
 type AndroidModule = {
   readyDevices: (adbDevicesOutput: string) => string[];
   pinScreen: <E, R>(shell: (command: string) => Effect.Effect<string, E, R>, log: (message: string) => void) => Effect.Effect<void, E, R>;
-  keepScreen: <E, R>(shell: (command: string) => Effect.Effect<string, E, R>) => Effect.Effect<void, E, R | Scope>;
+  keepScreen: <E, R>(
+    shell: (command: string) => Effect.Effect<string, E, R>,
+    adb: string,
+    serial: string,
+  ) => Effect.Effect<string, E, R | Scope>;
 };
 
 /** The repository root from a checkout (src/native), dist/native in the npm package. */

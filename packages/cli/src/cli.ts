@@ -89,11 +89,12 @@ Usage: storydiff [branch] [options]      (run where you build Storybook; for Rea
   --clear-approvals       Forget this checkout's saved approvals and exit.
   --version               Print the version and exit.
 
-Stories on a device are captured on an iPhone simulator (macOS with Xcode) or an Android emulator (the
-Android SDK): React Native ones in Expo Go, on either; those of an iOS or Android app by a test of the app
-(an Android app on macOS or Linux only):
-  --device <name|id>      An iPhone simulator (name or UDID), or an Android virtual device (the name
-                          that "emulator -list-avds" prints, or the adb serial of a running one).
+Stories on a device are captured on an iPhone simulator (macOS with Xcode), or on an Android emulator or
+phone (the Android SDK): React Native ones in Expo Go, on any; those of an iOS or Android app by a test of
+the app (an Android app on macOS or Linux only):
+  --device <name|id>      An iPhone simulator (name or UDID), an Android virtual device (the name that
+                          "emulator -list-avds" prints, or the adb serial of a running one), or an
+                          Android phone (the serial that "adb devices" prints).
                           Default: iPhone 18 Pro Max; when it is not installed, the newest Pro Max,
                           else the newest iPhone (a warning says which). On Linux and Windows, and
                           for an Android app: the Android emulator that runs, else the first virtual

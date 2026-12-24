@@ -236,10 +236,14 @@ esac
     ]);
   });
 
-  it('installs over the app that is there with STORYDIFF_KEEP_APP', () => {
-    const app = androidApp();
+  it('with STORYDIFF_KEEP_APP installs over the app that is there, and saves its part of the log only', () => {
+    const answers = `'shell date +%s') echo 1700000000 ;; *' id -u') echo 10214 ;; 'logcat -d -T 1700000000.0 --uid=10214') echo ours ;;`;
+    const app = androidApp('', `case "$*" in ${answers} esac`);
     assert.equal(capture(app, { STORYDIFF_KEEP_APP: 'true' }).code, 0);
-    assert.match(fs.readFileSync(path.join(app.bin, 'adb.log'), 'utf8'), /^install -r .*app-debug\.apk\ninstall -r /);
+    const commands = fs.readFileSync(path.join(app.bin, 'adb.log'), 'utf8');
+    assert.match(commands, /^install -r .*app-debug\.apk\ninstall -r /);
+    assert.doesNotMatch(commands, /logcat -c/);
+    assert.equal(fs.readFileSync(path.join(app.out, 'logcat.txt'), 'utf8'), 'ours\n');
   });
 
   it('stops when Gradle fails, and says what went wrong', () => {

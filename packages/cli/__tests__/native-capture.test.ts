@@ -332,7 +332,7 @@ describe('capturing React Native stories', { concurrency: true }, () => {
       captureNative({
         appDir: dev.app,
         out: dev.out,
-        device: { platform: 'ios', udid: 'FAKE-UDID', scale: 3 },
+        device: { platform: 'ios', udid: 'FAKE-UDID', scale: 3, isPhone: false },
         themes: 'light',
         options: nativeOptions({ 'start-command': dev.env.STORYDIFF_START_COMMAND, 'ws-port': dev.env.STORYDIFF_WS_PORT }),
         env: { ...process.env, ...dev.env },

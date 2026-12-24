@@ -37,6 +37,15 @@ export function parseThemes(arg: string | undefined): [string, ...string[]] {
 /** A trimmed string option from scriptArgs(), or '' when missing. */
 export const stringArg = (args: Record<string, string | undefined>, key: string): string => args[key]?.trim() ?? '';
 
+/**
+ * Stop this capture when the process that started it is gone: nothing tells it that the storydiff CLI was
+ * killed with kill -9, only that it has another parent then. It would go on using the device.
+ */
+export function stopWithParent(): void {
+  const parent = process.ppid;
+  setInterval(() => process.ppid === parent || process.kill(process.pid, 'SIGTERM'), 500).unref();
+}
+
 /** Delete `names` and every *.png in `dir`, so nothing stale from an earlier run is validated or uploaded. */
 export const clearOutputs = Effect.fnUntraced(function* (dir: string, names: string[]) {
   const fs = yield* FileSystem;
