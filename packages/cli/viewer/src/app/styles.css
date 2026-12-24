@@ -49,22 +49,6 @@
   }
 }
 
-@keyframes morph {
-  0%,
-  100% {
-    clip-path: var(--shape-cookie);
-  }
-  25% {
-    clip-path: var(--shape-clover);
-  }
-  50% {
-    clip-path: var(--shape-flower);
-  }
-  75% {
-    clip-path: var(--shape-burst);
-  }
-}
-
 @layer components {
   /* A line of the tree is not a button any more (treeitem), but still reads and acts as one. */
   .row,
