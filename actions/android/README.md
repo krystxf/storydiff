@@ -294,6 +294,7 @@ To try an unreleased change to the libraries in an app, build it against a check
 - **Dialogs, popups and menus:** a story that shows a Compose `Dialog`, `Popup`, `DropdownMenu` or bottom sheet is captured with the whole window behind it, at least one screen tall. The system's dimming behind a dialog is not in the screenshot, and over a story taller than the screen the dialog shows once per screen. Dialogs need API level 28 or higher. A window that Compose did not open, such as the platform's own `AlertDialog`, is not captured.
 - **Variant:** `run-as` only works for debuggable builds; the default `debug` variant is.
 - **Failures:** a build error, a failing test, a missing `manifest.json` or a story that fails to render fails the capture job. Then the `storydiff-android-logs-<pr>-<sha>-android` artifact holds `gradle.log`, `instrument.log` and `logcat.txt`, for head and base.
+- **On your machine:** `npx storydiff-cli` in the folder with `gradlew` compares your working tree with its base on an emulator. See [iOS and Android apps](../../README.md#ios-and-android-apps).
 - **Running a capture locally:** with an emulator running (and `ANDROID_SERIAL` set if several devices are connected), run `pnpm install --filter @storydiff/native-core --filter storydiff-monorepo` in a clone of this repository, then, from `actions/android`:
 
   ```sh

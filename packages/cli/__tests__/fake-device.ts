@@ -1,7 +1,7 @@
 // A fake Expo app on a fake device (fixture/fake-expo.ts), for the tests of the React Native capture
 // and of the CLI around it: stories that look alike, and an app that stops rendering stories while the
-// channel server still answers for each. No Xcode and no Android SDK needed: shims named xcrun, adb
-// and emulator play the devices.
+// channel server still answers for each. It can be an iOS or an Android app instead. No Xcode and no
+// Android SDK needed: shims named xcrun, adb, emulator and so on play them.
 
 import { spawn, type ChildProcess } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -15,10 +15,12 @@ import type { FakeScenario } from './fixture/fake-expo.ts';
 import { gitIn, root, tempDir, type Result } from './helpers.ts';
 
 const tmp = tempDir('storydiff-native-capture-');
-export const fakeExpo = path.join(import.meta.dirname, 'fixture', 'fake-expo.ts');
+const fakeExpo = path.join(import.meta.dirname, 'fixture', 'fake-expo.ts');
 const bin = path.join(tmp, 'bin');
 fs.mkdirSync(bin);
-fs.writeFileSync(path.join(bin, 'xcrun'), `#!/bin/sh\nexec "${process.execPath}" "${fakeExpo}" xcrun "$@"\n`, { mode: 0o755 });
+/** A program that fake-expo.ts plays. */
+export const fake = (name: string): string => `#!/bin/sh\nexec "${process.execPath}" "${fakeExpo}" ${name} "$@"\n`;
+for (const name of ['xcrun', 'xcodebuild']) fs.writeFileSync(path.join(bin, name), fake(name), { mode: 0o755 });
 
 export type Story = FakeScenario['stories'][number];
 export const story = (title: string, name: string): Story => ({
@@ -193,11 +195,39 @@ export function storydiff(
   const temp = path.join(dev.dir, 'tmp'); // of its own: the base checkout goes there, and the simulator's lock
   fs.mkdirSync(temp, { recursive: true });
   const cli = path.join(root, 'src', 'cli.ts');
+  const start = fs.existsSync(path.join(dev.app, '.rnstorybook')) ? ['--start-command', dev.env.STORYDIFF_START_COMMAND] : [];
   return runNode({
-    args: [cli, 'HEAD', '--no-open', '--themes', 'light', '--start-command', dev.env.STORYDIFF_START_COMMAND, ...args],
+    args: [cli, 'HEAD', '--no-open', '--themes', 'light', ...start, ...args],
     cwd: dev.app,
     env: { ...dev.env, STORYDIFF_A11Y: undefined, TMPDIR: temp, ...env },
     detached: true, // in a terminal it has a process group of its own too
     onSpawn,
   });
 }
+
+/** Make the project an iOS or an Android app with `files`, whose story is not as in the last commit. */
+export function becomeApp(dev: FakeDevice, files: Record<string, string>): void {
+  fs.rmSync(path.join(dev.app, '.rnstorybook'), { recursive: true });
+  for (const [name, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dev.app, name)), { recursive: true });
+    fs.writeFileSync(path.join(dev.app, name), text, { mode: 0o755 });
+  }
+  const shot = path.join(dev.app, 'shot.png');
+  fs.writeFileSync(shot, png([250, 0, 0]));
+  gitIn(dev.app)('add', '-A');
+  gitIn(dev.app)('commit', '-q', '-m', 'an app');
+  fs.writeFileSync(shot, png([0, 0, 250]));
+}
+/** The builds of an app: their folder and arguments. */
+export const buildsOf = (dev: FakeDevice): [folder: string, args: string][] =>
+  fs
+    .readFileSync(path.join(dev.state, 'builds'), 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => [line.slice(0, line.indexOf(' ')), line.slice(line.indexOf(' ') + 1)]);
+export type AppResult = {
+  platform: string;
+  device: { name: string };
+  totals: unknown;
+  accessibility: { checked: boolean; reason: string };
+};

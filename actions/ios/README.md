@@ -258,6 +258,7 @@ Its [`storydiff-ios.yml`](https://github.com/krystxf/storydiff-demo/blob/main/.g
 - **Signing:** simulator builds normally need no signing. If your project insists, add `CODE_SIGNING_ALLOWED=NO` to `xcodebuild-args`. Packages with Swift macros or build plugins need `-skipMacroValidation` or `-skipPackagePluginValidation` on CI.
 - **Parallel testing** is turned off, so the test runs on the prepared simulator instead of on clones of it.
 - **Failures:** a build error, a failing test, a missing `manifest.json` or a story that fails to render fails the capture job. Then the `storydiff-ios-logs-<pr>-<sha>-ios` artifact holds `xcodebuild.log` and the zipped result bundle, for head and base. Open `result.xcresult` in Xcode for test failures and attachments.
+- **On your machine:** `npx storydiff-cli` in the folder of the Xcode project compares your working tree with its base on a simulator. See [iOS and Android apps](../../README.md#ios-and-android-apps).
 - **Running a capture locally:** in a clone of this repository, run `pnpm install --filter @storydiff/native-core --filter storydiff-monorepo`, then, from `actions/ios` and with [storydiff-demo](https://github.com/krystxf/storydiff-demo) cloned next to the repository:
 
   ```sh
