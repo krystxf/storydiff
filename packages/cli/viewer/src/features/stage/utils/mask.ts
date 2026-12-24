@@ -60,13 +60,19 @@ const loadImage = (src: string): Promise<HTMLImageElement | null> =>
   });
 const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
+const getContext = (canvas: HTMLCanvasElement, settings?: CanvasRenderingContext2DSettings): CanvasRenderingContext2D => {
+  const context = canvas.getContext('2d', settings);
+  if (!context) throw new Error('The browser cannot draw on a canvas');
+  return context;
+};
+
 const makeMask = async ({ src, w, h }: { src: string; w: number; h: number }): Promise<Mask | null> => {
   const img = await loadImage(src);
   if (!img) return null;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  const ctx = getContext(canvas, { willReadFrequently: true });
   ctx.drawImage(img, 0, 0);
   const pixels = ctx.getImageData(0, 0, w, h);
   const bw = Math.ceil(w / BLOCK);
@@ -87,7 +93,9 @@ const masks = new Map<string, Promise<Mask | null>>();
 /** The diff image reduced to the changed pixels: the highlight color where a pixel changed (fainter where it is
  *  anti-aliased) and transparent elsewhere, and a coarse map of where. */
 export const getMask = (item: Item): Promise<Mask | null> => {
-  const found = masks.get(item.key) ?? makeMask(item.images!.diff!);
+  const diff = item.images?.diff;
+  if (!diff) return Promise.resolve(null);
+  const found = masks.get(item.key) ?? makeMask(diff);
   masks.delete(item.key);
   masks.set(item.key, found);
   [...masks.keys()].slice(0, -KEPT_MASKS).forEach((key) => masks.delete(key));
@@ -96,7 +104,7 @@ export const getMask = (item: Item): Promise<Mask | null> => {
 
 /** Paint the highlight (or, `alt`, the same mask in the flash color) on a canvas at image scale. */
 export const paintHighlight = (el: HTMLCanvasElement, { mask, color }: { mask: Mask; color: 'highlight' | 'flash' }): void => {
-  const ctx = el.getContext('2d')!;
+  const ctx = getContext(el);
   ctx.drawImage(mask.canvas, 0, 0);
   if (color === 'flash') {
     // NOTE: the same mask in the other color, pixel for pixel: keep the alpha, swap the color.
@@ -130,7 +138,7 @@ export const paintFocus = (
   }
   el.width = gw;
   el.height = gh;
-  const ctx = el.getContext('2d')!;
+  const ctx = getContext(el);
   ctx.clearRect(0, 0, gw, gh);
   // NOTE: nothing changed, nothing to focus on.
   if (!changed.includes(1)) return false;

@@ -47,7 +47,7 @@ describe('HTML report viewer', () => {
     it('follows a review again when its events stop, and ends it only when the CLI does not answer', async () => {
       // A stand-in for the server of `storydiff --review`: the page, its state, and its events.
       const html = fs.readFileSync(
-        variant('review', (data) => (data.meta.review = { api: '/api', token: 'token' })),
+        variant('review', (data) => Object.assign(data.meta, { review: { api: '/api', token: 'token' } })),
         'utf8',
       );
       const state = { revision: 0, approved: [], rejected: {}, changedSince: [], total: 5, remaining: 5, ended: null };
@@ -154,7 +154,7 @@ describe('HTML report viewer', () => {
       const failure = { id: 'gauge--live', title: 'UI/Gauge', name: 'Live <i>', side: 'head' as const, error: reason };
       const failures = ['dark', 'light'].map((theme) => ({ ...failure, key: `gauge--live__${theme}`, theme }));
       const tab = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-      await tab.goto(`file://${variant('failures', (data) => (data.errors = failures))}`);
+      await tab.goto(`file://${variant('failures', (data) => Object.assign(data, { errors: failures }))}`);
       const banner = tab.locator('#capture-notice');
       assert.match(await banner.innerText(), /^1 story could not be captured, so it was not compared\./);
       const list = tab.locator('#not-captured');

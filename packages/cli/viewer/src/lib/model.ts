@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The report's stories as the viewer reads them: which ones are browsable, how captures group into
 // stories (one per theme each), and how stories file into Storybook's folder tree. Pure functions
 // of the report data, with no DOM, so that Node can test them.
@@ -14,6 +13,7 @@ export const STATUS_LABEL = { changed: 'Changed', added: 'Added', removed: 'Remo
   DiffStatus,
   string
 >;
+export const isStatus = (value: string): value is DiffStatus => STATUSES.some((status) => status === value);
 const getStatusRank = (status: DiffStatus): number => STATUSES.indexOf(status);
 
 /** The folders of a title: "UI/Forms/Input" is the Input component in the Forms folder inside UI. */
@@ -50,11 +50,13 @@ export const createTree = (list: readonly Item[]): TreeRoot => {
   const root: TreeRoot = { kids: new Map() };
   list.forEach((item) => {
     const parts = getFolders(item.title);
-    const node = parts.reduce<TreeRoot | TreeNode>((parent, name, n) => {
-      if (!parent.kids.has(name)) parent.kids.set(name, { name, path: parts.slice(0, n + 1).join('/'), kids: new Map(), items: [] });
-      return parent.kids.get(name)!;
-    }, root);
-    (node as TreeNode).items.push(item);
+    let { kids } = root;
+    parts.forEach((name, n) => {
+      const kid = kids.get(name) ?? { name, path: parts.slice(0, n + 1).join('/'), kids: new Map<string, TreeNode>(), items: [] };
+      kids.set(name, kid);
+      ({ kids } = kid);
+      if (n === parts.length - 1) kid.items.push(item);
+    });
   });
   return root;
 };
@@ -116,6 +118,7 @@ const VISUAL = ['changed', 'added', 'removed'] as const satisfies readonly DiffS
 export const createModel = (data: ReportData, reviewed: readonly DiffStatus[] = VISUAL): Model => {
   const { items } = data;
   const storyStatus = getStoryStatuses(items);
+  const countOf = (status: DiffStatus): number => [...storyStatus.values()].filter((s) => s === status).length;
   const visual = items.filter((item) => item.status !== 'unchanged').sort((a, b) => getStatusRank(a.status) - getStatusRank(b.status));
   const unchanged = items.filter((item) => item.status === 'unchanged');
   const browsable = flattenTree(createTree([...visual, ...unchanged.filter(isBrowsable)]));
@@ -136,10 +139,7 @@ export const createModel = (data: ReportData, reviewed: readonly DiffStatus[] = 
     byKey: new Map(browsable.map((item) => [item.key, item])),
     variants: groupVariants(browsable),
     storyStatus,
-    count: Object.fromEntries(STATUSES.map((status) => [status, [...storyStatus.values()].filter((s) => s === status).length])) as Record<
-      DiffStatus,
-      number
-    >,
+    count: { changed: countOf('changed'), added: countOf('added'), removed: countOf('removed'), unchanged: countOf('unchanged') },
     storyCount: storyStatus.size,
     failedCount: new Set(data.errors?.map((error) => error.id)).size,
   };

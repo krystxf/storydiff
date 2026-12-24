@@ -1,8 +1,7 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Under the stage: the overlay's opacity, and the button to hold for the old version.
 
 import { Button } from '@storydiff/ui/react';
-import type { ChangeEvent, CSSProperties, KeyboardEvent } from 'react';
+import type { ChangeEvent, KeyboardEvent } from 'react';
 
 import { Tip } from '../../../components/Tip.tsx';
 import { useViewer } from '../../../hooks/useViewer.ts';
@@ -46,7 +45,7 @@ export const StageFoot = () => {
           step="1"
           value={foot.opacity}
           aria-label="How much of the new version shows"
-          style={{ '--value': String(foot.opacity) } as CSSProperties}
+          style={{ '--value': String(foot.opacity) }}
           onChange={handleOpacity}
         />
         <span>After</span>

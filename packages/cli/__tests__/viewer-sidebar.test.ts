@@ -122,8 +122,8 @@ describe('HTML report viewer', () => {
         await heading('UI/Card').click();
         // Another Storybook's report, opened from disk too (one storage for both), with no pull request.
         const other = variant('other-storybook', (data) => {
-          data.meta.prUrl = '';
-          data.items.forEach((item) => (item.title = item.title.replace(/^UI\//, 'Kit/')));
+          Object.assign(data.meta, { prUrl: '' });
+          data.items.forEach((item) => Object.assign(item, { title: item.title.replace(/^UI\//, 'Kit/') }));
         });
         await page.goto(`file://${other}`);
         assert.equal(await heading('Kit/Card').getAttribute('aria-expanded'), 'true');

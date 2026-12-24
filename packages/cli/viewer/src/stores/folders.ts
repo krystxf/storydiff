@@ -2,7 +2,7 @@
 
 import { getFolders, type Model } from '../lib/model.ts';
 import { getStored, getStoredSet, updateStoredSet } from '../lib/storage.ts';
-import { getModel, viewerStore, type ViewerState } from './viewer.ts';
+import { getModel, viewerStore, type ListState } from './viewer.ts';
 
 const { get, setState: set } = viewerStore;
 
@@ -49,7 +49,7 @@ export const setCollapsedPaths = (paths: readonly string[], isCollapsedNow: bool
   set({ collapsed: list });
 };
 
-export const isCollapsed = (state: ViewerState, path: string): boolean => !state.query && state.collapsed.has(path);
+export const isCollapsed = (state: ListState, path: string): boolean => !state.query && state.collapsed.has(path);
 // NOTE: a search shows every section open: a section toggled then would change nothing to see, and be kept.
 export const toggleGroup = (path: string): void => {
   if (!get().query) setCollapsedPaths([path], !get().collapsed.has(path));

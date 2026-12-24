@@ -1,11 +1,11 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { CSSProperties } from 'react';
 
 import { shapes, type ShapeName } from '../shapes.ts';
 import { Shape } from './Shape.tsx';
 
-const NAMES = Object.keys(shapes) as ShapeName[];
+const isName = (name: string): name is ShapeName => Object.hasOwn(shapes, name);
+const NAMES = Object.keys(shapes).filter(isName);
 
 const meta = {
   title: 'UI/Shape',
@@ -58,10 +58,10 @@ export const Morph: Story = {
 };
 
 const TONES: readonly { name: string; style: CSSProperties }[] = [
-  { name: 'changed', style: { '--shape': 'var(--shape-burst)', '--tone': 'var(--changed)' } as CSSProperties },
-  { name: 'added', style: { '--shape': 'var(--shape-clover)', '--tone': 'var(--added)' } as CSSProperties },
-  { name: 'removed', style: { '--shape': 'var(--shape-square)', '--tone': 'var(--removed)' } as CSSProperties },
-  { name: 'unchanged', style: { '--shape': 'var(--shape-circle)', '--tone': 'var(--unchanged)' } as CSSProperties },
+  { name: 'changed', style: { '--shape': 'var(--shape-burst)', '--tone': 'var(--changed)' } },
+  { name: 'added', style: { '--shape': 'var(--shape-clover)', '--tone': 'var(--added)' } },
+  { name: 'removed', style: { '--shape': 'var(--shape-square)', '--tone': 'var(--removed)' } },
+  { name: 'unchanged', style: { '--shape': 'var(--shape-circle)', '--tone': 'var(--unchanged)' } },
 ];
 
 /** Without a name it takes the shape, size and tone its context sets, as the report's results do. */
@@ -69,7 +69,7 @@ export const FromContext: Story = {
   render: () => (
     <ul className="grid gap-2">
       {TONES.map(({ name, style }) => (
-        <li key={name} className="flex items-center gap-2.5" style={{ ...style, '--size': '16px' } as CSSProperties}>
+        <li key={name} className="flex items-center gap-2.5" style={{ ...style, '--size': '16px' }}>
           <Shape />
           {name}
         </li>

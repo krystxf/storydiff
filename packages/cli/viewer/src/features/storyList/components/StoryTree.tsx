@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The stories as a tree, as in Storybook's sidebar: folders, components, and one line per story (its
 // themes are a switch in the toolbar). It is a WAI-ARIA tree, with the focus and the keys of
 // hooks/useTreeFocus.ts.
@@ -31,14 +30,12 @@ const selectTree = (state: ViewerState) => ({
 
 export const StoryTree = () => {
   const tree = useViewer(selectTree);
-
-  const state = tree as unknown as ViewerState;
-  const rows = useMemo(() => getShown(state), [tree.filter, tree.query, tree.key, tree.theme]); // oxlint-disable-line react/exhaustive-deps
-  const lines = useMemo(() => getTreeLines(rows, (path) => isCollapsed(state, path)), [rows, tree.collapsed, tree.query]); // oxlint-disable-line react/exhaustive-deps
+  const rows = useMemo(() => getShown(tree), [tree.filter, tree.query, tree.key, tree.theme]); // oxlint-disable-line react/exhaustive-deps
+  const lines = useMemo(() => getTreeLines(rows, (path) => isCollapsed(tree, path)), [rows, tree.collapsed, tree.query]); // oxlint-disable-line react/exhaustive-deps
   const positions = useMemo(() => getSiblingPositions(lines), [lines]);
   const open = tree.key ? getModel().byKey.get(tree.key) : undefined;
   const currentStory = open ? getStoryId(open) : null;
-  const textOnly = getTextOnlyShown(state);
+  const textOnly = getTextOnlyShown(tree);
   const isTextOnlyOpen = tree.filter === 'unchanged' || !rows.length;
   const { listRef, tabbableId, handleKeyDown, handleFocus } = useTreeFocus(lines, {
     currentStory,
@@ -73,10 +70,10 @@ export const StoryTree = () => {
                 item={line.item}
                 depth={line.depth}
                 isCurrent={currentStory === getStoryId(line.item)}
-                isViewed={isStoryViewed(state, line.item)}
-                isRejected={isStoryRejected(state, line.item)}
+                isViewed={isStoryViewed(tree, line.item)}
+                isRejected={isStoryRejected(tree, line.item)}
                 posted={getPostedState(line.item)}
-                sub={formatRowSub(state, line.item)}
+                sub={formatRowSub(tree, line.item)}
               />
             );
           })}

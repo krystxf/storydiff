@@ -102,6 +102,9 @@ export type ViewerState = {
   revealFolder: { path: readonly string[]; count: number } | null;
 };
 
+/** What decides the story list and its rows. */
+export type ListState = Pick<ViewerState, 'filter' | 'query' | 'key' | 'theme' | 'collapsed' | 'viewed' | 'review'>;
+
 export const createInitialState = (): ViewerState => ({
   filter: 'all',
   search: '',

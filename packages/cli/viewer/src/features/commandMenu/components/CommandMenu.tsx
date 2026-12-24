@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The ⌘K command menu: type to find a command or a story, the arrows to move, Enter to run.
 
 import { Command, Dialog, Kbd, KbdGroup } from '@storydiff/ui/react';
@@ -13,7 +12,7 @@ import { filterCommands, groupCommands, type Command as MenuCommand } from '../u
 
 const getToneStyle = (command: MenuCommand): CSSProperties | undefined => {
   const tone = command.tone ?? (command.status ? `var(--${command.status})` : undefined);
-  return tone ? ({ '--item-tone': tone } as CSSProperties) : undefined;
+  return tone ? { '--item-tone': tone } : undefined;
 };
 
 /** The state the menu's commands are made from; it does not change while the menu is open. */
