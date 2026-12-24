@@ -19,8 +19,23 @@ import { reviewSession } from './review-session.ts';
 
 const tmp = tempDir('storydiff-review-server-');
 
+const post = (url: string, route: string, headers: Record<string, string>, body: unknown = {}): Promise<{ status: number; body: string }> =>
+  new Promise((resolve, reject) => {
+    const u = new URL(route, url);
+    const req = http.request(
+      { host: '127.0.0.1', port: u.port, path: u.pathname, method: 'POST', headers: { 'content-type': 'application/json', ...headers } },
+      (res) => {
+        let data = '';
+        res.on('data', (c: Buffer) => (data += c));
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, body: data }));
+      },
+    );
+    req.on('error', reject);
+    req.end(JSON.stringify(body));
+  });
+
 describe('storydiff --review', () => {
-  const { app, sync, start, post, text, openKey, progress, openAt, approvalsFile, setUp, tearDown } = reviewSession(tmp);
+  const { app, sync, start, text, openKey, progress, openAt, approvalsFile, setUp, tearDown } = reviewSession(tmp);
   let page: Page;
 
   before(async () => {

@@ -1,10 +1,10 @@
-// What the end-to-end tests of `storydiff --review` share: a repository with something to review, the
-// CLI running in it, and a browser to decide in. Not a test file itself.
+// What the end-to-end tests of `storydiff --review` share: a repository with something to review and the
+// CLI running in it (reviewCli), and the same with a browser to decide in (reviewSession). Not a test
+// file itself.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import http from 'node:http';
 import path from 'node:path';
 
 import { chromium, type Browser, type Page } from 'playwright';
@@ -13,10 +13,10 @@ import { fixtureRepo, gitIn, HEAD, root, type Result } from './helpers.ts';
 
 /**
  * `storydiff HEAD --review` on the fixture: the working tree (HEAD stories) against the last
- * commit (BASE), like a pre-commit hook, with a browser to decide in. The CLI's state folder and
- * os.tmpdir() are the test's own, so the real approvals are never touched.
+ * commit (BASE), like a pre-commit hook. The CLI's state folder and os.tmpdir() are the test's own,
+ * so the real approvals are never touched.
  */
-export function reviewSession(tmp: string) {
+export function reviewCli(tmp: string) {
   const repo = path.join(tmp, 'review-repo');
   const app = path.join(repo, 'apps', 'web');
   const isolated = path.join(tmp, 'review-tmp'); // the CLI's os.tmpdir(), where approvals were kept before
@@ -63,29 +63,28 @@ export function reviewSession(tmp: string) {
     const outDir = path.dirname((stdout + stderr).match(/^The report is in (.*)$/m)?.[1] ?? assert.fail('no report'));
     return { child, url, exited, outDir, out: () => stdout, err: () => stderr, running: () => code === undefined };
   }
-  const post = (
-    url: string,
-    route: string,
-    headers: Record<string, string>,
-    body: unknown = {},
-  ): Promise<{ status: number; body: string }> =>
-    new Promise((resolve, reject) => {
-      const u = new URL(route, url);
-      const req = http.request(
-        { host: '127.0.0.1', port: u.port, path: u.pathname, method: 'POST', headers: { 'content-type': 'application/json', ...headers } },
-        (res) => {
-          let data = '';
-          res.on('data', (c: Buffer) => (data += c));
-          res.on('end', () => resolve({ status: res.statusCode ?? 0, body: data }));
-        },
-      );
-      req.on('error', reject);
-      req.end(JSON.stringify(body));
-    });
   const approvalsFile = (): string => {
     const top = git('rev-parse', '--show-toplevel').stdout.trim();
     return path.join(state, crypto.createHash('sha256').update(top).digest('hex').slice(0, 12), 'approvals.json');
   };
+
+  /** The repository. */
+  function setUp(): void {
+    fixtureRepo(repo, app);
+    fs.mkdirSync(isolated, { recursive: true });
+    // Like a pre-commit hook: the working tree against the last commit.
+    fs.writeFileSync(path.join(app, 'stories.json'), JSON.stringify(HEAD, null, 2));
+  }
+  function tearDown(): void {
+    for (const child of children) child.kill('SIGKILL');
+  }
+
+  return { app, git, sync, start, approvalsFile, setUp, tearDown };
+}
+
+/** reviewCli with a browser to decide in, and what the tests do on the review page and read from it. */
+export function reviewSession(tmp: string) {
+  const cli = reviewCli(tmp);
   let browser: Browser;
   let page: Page;
   const text = async (selector: string): Promise<string> => (await page.locator(selector).innerText()).trim();
@@ -117,18 +116,15 @@ export function reviewSession(tmp: string) {
 
   /** The repository, and a browser with one page. */
   async function setUp(): Promise<{ browser: Browser; page: Page }> {
-    fixtureRepo(repo, app);
-    fs.mkdirSync(isolated, { recursive: true });
-    // Like a pre-commit hook: the working tree against the last commit.
-    fs.writeFileSync(path.join(app, 'stories.json'), JSON.stringify(HEAD, null, 2));
+    cli.setUp();
     browser = await chromium.launch();
     page = await browser.newPage();
     return { browser, page };
   }
   async function tearDown(): Promise<void> {
-    for (const child of children) child.kill('SIGKILL');
+    cli.tearDown();
     await browser?.close();
   }
 
-  return { app, git, sync, start, post, approvalsFile, text, openKey, movedFrom, asPrinted, progress, openAt, setUp, tearDown };
+  return { ...cli, text, openKey, movedFrom, asPrinted, progress, openAt, setUp, tearDown };
 }
