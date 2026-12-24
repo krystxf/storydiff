@@ -1,13 +1,14 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Review mode: the decisions live in the CLI that opened the report (`storydiff --review`, see
 // packages/cli/src/review/server.ts). The page asks for the state once, follows it over server-sent events
 // (another tab deciding, the review ending), and posts each decision with the session's token. When
 // the events stop, the review has ended only if the CLI does not answer either.
 
-import type { ReviewState } from '@storydiff/report-data';
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
+import * as Option from 'effect/Option';
+import * as Schema from 'effect/Schema';
 
+import { reviewStateSchema, type ReviewState } from '../../../../../src/report-data.ts';
 import { applyReview, setReviewBackend, type ReviewBackend } from '../../../stores/review.ts';
 import { getModel, viewerStore } from '../../../stores/viewer.ts';
 
@@ -19,10 +20,7 @@ const applyState = (state: ReviewState): void => {
   if (state.revision < revision) return;
   revision = state.revision;
   const ended = state.ended ?? viewerStore.get().review?.ended ?? null;
-  applyReview(
-    { rejected: { ...state.rejected }, changedSince: new Set(state.changedSince ?? []), ended, error: '' },
-    new Set(state.approved),
-  );
+  applyReview({ rejected: { ...state.rejected }, changedSince: new Set(state.changedSince), ended, error: '' }, new Set(state.approved));
 };
 
 const hasEnded = (): boolean => !!viewerStore.get().review?.ended;
@@ -32,20 +30,25 @@ class Unreachable extends Data.TaggedError('Unreachable') {}
 /** The server answered with an error, or with something that is no state. */
 class Refused extends Data.TaggedError('Refused')<{ readonly reason: string | undefined; readonly status: number }> {}
 
+const decodeState = Schema.decodeUnknownOption(reviewStateSchema);
+const decodeRefusal = Schema.decodeUnknownOption(Schema.Struct({ error: Schema.String }));
+
 /** Ask the server for something, and apply the state it answers with. */
 const ask = (url: string, init: RequestInit): Effect.Effect<void, Unreachable | Refused> =>
   Effect.tryPromise({
     try: async (signal) => {
       // oxlint-disable-next-line effecttsgo/global-fetch-in-effect -- Effect's HTTP client would add 45 kB to every report
       const response = await fetch(url, { ...init, signal });
-      const reply = (await response.json().catch(() => null)) as (ReviewState & { error?: string }) | null;
+      const reply: unknown = await response.json().catch(() => null);
       return { response, reply };
     },
     catch: () => new Unreachable(),
   }).pipe(
-    Effect.flatMap(({ response: { ok, status }, reply }) =>
-      ok && Array.isArray(reply?.approved) ? Effect.sync(() => applyState(reply)) : new Refused({ reason: reply?.error, status }),
-    ),
+    Effect.flatMap(({ response: { ok, status }, reply }) => {
+      const state = decodeState(reply);
+      if (ok && Option.isSome(state)) return Effect.sync(() => applyState(state.value));
+      return new Refused({ reason: Option.getOrUndefined(decodeRefusal(reply))?.error, status });
+    }),
   );
 
 /** Ask the CLI's server to change something. Resolves to null, or to why it failed: the old state stays then. */
@@ -102,7 +105,7 @@ const listen = (api: string, onOpen: () => void): Effect.Effect<void> =>
     const source = new EventSource(`${api}/events`);
     source.addEventListener('open', onOpen);
     source.addEventListener('state', (event: MessageEvent<string>) => {
-      applyState(JSON.parse(event.data) as ReviewState);
+      applyState(Schema.decodeSync(Schema.fromJsonString(reviewStateSchema))(event.data));
       if (!hasEnded()) return;
       source.close();
       resume(Effect.void);

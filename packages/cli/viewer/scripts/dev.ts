@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The viewer's dev loop: Vite's dev server, with hot reload, on the data of a real report.
 //
 //   pnpm report:dev                                  the website's sample report
@@ -21,10 +20,11 @@ import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
 import * as FetchHttpClient from 'effect/http/FetchHttpClient';
 import * as HttpClient from 'effect/http/HttpClient';
+import * as Schema from 'effect/Schema';
 import { createServer, type ProxyOptions } from 'vite';
 
 import { messageOf } from '../../src/errors.ts';
-import type { ReportData } from '../../src/report-data.ts';
+import { reportDataSchema } from '../../src/report-data.ts';
 import type { ReviewItem } from '../../src/review/result.ts';
 import { startReview } from '../../src/review/server.ts';
 import { attempt, Failure, runMain } from '../../src/runtime.ts';
@@ -58,7 +58,7 @@ const getReportJson = (html: string, from: string): string => {
 /** The CLI's review server on the report's own stories, its decisions in a temporary file. */
 const startMockReview = Effect.fnUntraced(function* (json: string) {
   const { makeTempDirectory } = yield* FileSystem;
-  const data = yield* attempt(() => JSON.parse(json.replace(/\\u003c/g, '<')) as ReportData);
+  const data = yield* attempt(() => Schema.decodeSync(Schema.fromJsonString(reportDataSchema))(json));
   const token = 'dev';
   const items: ReviewItem[] = data.items
     .filter((item) => item.status !== 'unchanged' && item.look)

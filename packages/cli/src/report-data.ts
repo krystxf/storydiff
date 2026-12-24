@@ -1,87 +1,103 @@
 // What an HTML report carries for its viewer (packages/cli/viewer): the JSON in its
 // <script type="application/json" id="report-data">, written by html-report.ts, and the state the
 // review server (review/server.ts) sends the page. One definition for the writer and the reader, so they
-// cannot drift. Types only: nothing here exists at run time.
+// cannot drift. The browser runs it: it imports no module of Node.
 
-import type { A11yTotals, CaptureDevice, CaptureError, DiffStatus, Report, ReportItem, Snapshot } from './report.ts';
+import * as Schema from 'effect/Schema';
+
+import {
+  a11yTotalsSchema,
+  captureErrorSchema,
+  diffStatusSchema,
+  platformSchema,
+  reportItemSchema,
+  snapshotSchema,
+  type Snapshot,
+} from './report.ts';
 
 export type { A11yNode, A11yRule, CaptureError, DiffStatus } from './report.ts';
 
 /** An embedded screenshot: a data URI and its size in image pixels (2x the CSS size). */
-export type Shot = {
-  src: string;
-  w: number;
-  h: number;
-};
+const shotSchema = Schema.Struct({ src: Schema.String, w: Schema.Finite, h: Schema.Finite });
+export type Shot = typeof shotSchema.Type;
 
 /** A rendered snapshot as the report embeds it: its stylesheets are keys of ReportData.styles. */
 export type SnapshotRef = Snapshot;
 
+const { a11y, ...result } = reportItemSchema.fields;
 /** One capture: a story in one theme. */
-export type ReportDataItem = {
-  key: string;
+const reportDataItemSchema = Schema.Struct({
+  key: result.key,
   /** The Storybook id of the story (reports from before 0.4 have none). */
-  id?: string;
+  id: Schema.optionalKey(Schema.String),
   /** What the capture looks like, so that a mark or an approval ends when it changes. Absent for unchanged stories. */
-  look?: string;
-  title: string;
-  name: string;
-  theme: string;
-  status: DiffStatus;
-  diffPixels?: number;
-  ratio?: number;
-  sizeChanged?: boolean;
-  images?: { before?: Shot; after?: Shot; diff?: Shot };
-  snapshots?: { before?: SnapshotRef; after?: SnapshotRef };
+  look: result.look,
+  title: result.title,
+  name: result.name,
+  theme: result.theme,
+  status: result.status,
+  diffPixels: result.diffPixels,
+  ratio: result.ratio,
+  sizeChanged: result.sizeChanged,
+  images: Schema.optionalKey(
+    Schema.Struct({
+      before: Schema.optionalKey(shotSchema),
+      after: Schema.optionalKey(shotSchema),
+      diff: Schema.optionalKey(shotSchema),
+    }),
+  ),
+  snapshots: Schema.optionalKey(Schema.Struct({ before: Schema.optionalKey(snapshotSchema), after: Schema.optionalKey(snapshotSchema) })),
   /** null in a report whose story was not checked. */
-  a11y?: ReportItem['a11y'] | null;
-};
+  a11y: Schema.optionalKey(Schema.NullOr(a11y.schema)),
+});
+export type ReportDataItem = typeof reportDataItemSchema.Type;
 
-export type ReportMeta = {
-  label: string;
-  prLabel: string;
-  prUrl: string;
-  sha: string;
-  generated: string;
+const reportMetaSchema = Schema.Struct({
+  label: Schema.String,
+  prLabel: Schema.String,
+  prUrl: Schema.String,
+  sha: Schema.String,
+  generated: Schema.String,
   /** Screenshot pixels per CSS pixel: 2 for a web Storybook, the screen's scale for a device. */
-  scale: number;
+  scale: Schema.Finite,
   /** What was captured (absent in the report of an action). */
-  platform?: Report['platform'];
+  platform: Schema.optionalKey(platformSchema),
   /** The device that the stories were captured on (absent for the web). */
-  device?: Pick<CaptureDevice, 'name' | 'os'>;
+  device: Schema.optionalKey(Schema.Struct({ name: Schema.String, os: Schema.String })),
   /** Why the stories have no accessibility results, when none were run. */
-  a11yNote?: string;
+  a11yNote: Schema.optionalKey(Schema.String),
   /** Set by `storydiff --review`: decisions go to the CLI's local server. */
-  review?: { api: string; token: string };
+  review: Schema.optionalKey(Schema.Struct({ api: Schema.String, token: Schema.String })),
   /** Where `storydiff --review` serves the built Storybooks (base is null when it has none). */
-  live?: { head: string; base: string | null };
-};
+  live: Schema.optionalKey(Schema.Struct({ head: Schema.String, base: Schema.NullOr(Schema.String) })),
+});
+export type ReportMeta = typeof reportMetaSchema.Type;
 
-export type ReportData = {
-  meta: ReportMeta;
-  totals: Record<DiffStatus, number>;
-  a11yTotals?: A11yTotals;
-  items: ReportDataItem[];
+export const reportDataSchema = Schema.Struct({
+  meta: reportMetaSchema,
+  totals: Schema.Record(diffStatusSchema, Schema.Finite),
+  a11yTotals: Schema.optionalKey(a11yTotalsSchema),
+  items: Schema.Array(reportDataItemSchema),
   /** The captures that failed, and so are in neither items nor totals (absent when there are none). */
-  errors?: readonly CaptureError[];
+  errors: Schema.optionalKey(Schema.Array(captureErrorSchema)),
   /** Every distinct stylesheet of the snapshots, once, by a short hash. */
-  styles: Record<string, string>;
-};
-
-/** How a review ended: everything approved, or the reviewer submitted. */
-type ReviewEnded = 'approved' | 'submitted';
+  styles: Schema.Record(Schema.String, Schema.String),
+});
+export type ReportData = typeof reportDataSchema.Type;
 
 /** The review server's state, as GET /api/state, every POST and the SSE `state` event send it. */
-export type ReviewState = {
+export const reviewStateSchema = Schema.Struct({
   /** Goes up with every change. Answers and events can arrive out of order: a state with a lower one is older. */
-  revision: number;
+  revision: Schema.Finite,
   /** Looks approved now. */
-  approved: string[];
+  approved: Schema.Array(Schema.String),
   /** The reason of each rejected look (a rejected story's reason is on each of its themes). */
-  rejected: Record<string, string>;
+  rejected: Schema.Record(Schema.String, Schema.String),
   /** Looks approved before at other pixels: their story changed since it was approved. */
-  changedSince: string[];
-  total: number;
-  remaining: number;
-  ended: ReviewEnded | null;
-};
+  changedSince: Schema.Array(Schema.String),
+  total: Schema.Finite,
+  remaining: Schema.Finite,
+  /** How the review ended: everything approved, or the reviewer submitted. */
+  ended: Schema.NullOr(Schema.Literals(['approved', 'submitted'])),
+});
+export type ReviewState = typeof reviewStateSchema.Type;
