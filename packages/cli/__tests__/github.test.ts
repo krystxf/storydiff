@@ -10,7 +10,7 @@ import path from 'node:path';
 import { after, before, beforeEach, describe, it } from 'node:test';
 
 import { BROKEN_REPORTS } from '../../native-core/__tests__/reports.ts';
-import { FORK_NOTE, renderComment } from '../src/evaluate.ts';
+import { FORK_NOTE, renderComment } from '../src/comment.ts';
 import type { GhComment } from '../src/github.ts';
 import { readLatestBuild } from '../src/latest-build.ts';
 import type { CaptureError, Report, ReportItem } from '../src/lib.ts';

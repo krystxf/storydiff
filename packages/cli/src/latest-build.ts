@@ -24,6 +24,10 @@ const parseJson = (text: string): unknown => {
   }
 };
 
+/** The address of an artifact of this repository, as actions/upload-artifact gives it, or undefined for any other. */
+export const artifactUrl = (href: unknown, runsUrl: string): string | undefined =>
+  typeof href === 'string' && href.startsWith(runsUrl) && /^\d+\/artifacts\/\d+$/.test(href.slice(runsUrl.length)) ? href : undefined;
+
 /** The line for the comment. Nothing in it can end the HTML comment early. */
 export const latestBuildLine = (build: LatestBuild): string =>
   `<!-- storydiff-report ${JSON.stringify(build).replaceAll('<', '\\u003c').replaceAll('>', '\\u003e')} -->`;
