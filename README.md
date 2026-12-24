@@ -352,7 +352,11 @@ What differs from web:
   Without the probe, or with `--no-a11y`, the CLI says why nothing was checked instead of
   reporting zero issues, and the JSON has `"accessibility": { "checked": false, "reason" }` in
   place of `a11y`.
-- **A screenshot is the whole screen**, 1320 × 2868 pixels on a Pro Max.
+- **A screenshot is as wide as the screen and as high as what the story draws**, when the app includes
+  that decorator, also with `--no-a11y`: the status bar, the home indicator and the empty space above
+  and below the story are cut off, but for 32 points. So a change of only that empty space beyond them
+  does not show. A story that draws nothing keeps the whole height between the bars. Without the
+  decorator a screenshot is the whole screen, 1320 × 2868 pixels on a Pro Max.
 
 Measured on a MacBook Pro (M4 Pro) with a 16-story app in two themes (32 screenshots per side): 2 min
 10 s for a first run that boots the simulator and captures both sides, 1 min 45 s with the
