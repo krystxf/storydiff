@@ -136,7 +136,6 @@ const writeReport = Effect.gen(function* () {
       generated: `${DateTime.formatIso(yield* DateTime.now)
         .slice(0, 16)
         .replace('T', ' ')} UTC`,
-      approvals: Boolean(pr), // approving by comment only exists on a pull request
       scale: report.device?.scale ?? 2, // capture.ts screenshots at 2x; a device at its screen's scale
       // A React Native run: where it was captured, and why its stories have no accessibility results.
       ...(report.platform && { platform: report.platform }),
@@ -155,7 +154,8 @@ const writeReport = Effect.gen(function* () {
         return {
           key: i.key,
           id: i.id,
-          look: i.images && i.status !== 'unchanged' ? yield* look(i.key, i.images) : undefined,
+          // The recorded look, when there is one: a review made in the page then names the look the approval check knows.
+          look: i.images && i.status !== 'unchanged' ? (i.look ?? (yield* look(i.key, i.images))) : undefined,
           title: i.title,
           name: i.name,
           theme: i.theme,
