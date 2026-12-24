@@ -71,7 +71,7 @@ src/
                   shortcut registry
   stores/         the page's state, in zustand (viewer.ts), and the files that read and change it by job: opening a
                   report, moving between stories, the folders, the view switches, the menus, the review; the a11y
-                  focus; the stage's view (viewport.ts)
+                  focus; the color of the page (seed.ts); the stage's view (viewport.ts)
 ```
 
 Every keyboard shortcut is defined once, in `src/lib/shortcuts.ts`: the key handler, the tooltips'

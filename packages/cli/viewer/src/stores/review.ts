@@ -1,4 +1,5 @@
-// The review: who keeps the decisions, how one is sent there, and what the page does with the answer.
+// The review: who keeps the decisions, how one is sent there, and what the page does with the answer. Also the
+// reasons that are typed and not sent yet.
 
 import { getStoryId, type Item } from '../lib/model.ts';
 import { goToNextUndecided, openFirstWhenStarting } from './navigation.ts';
