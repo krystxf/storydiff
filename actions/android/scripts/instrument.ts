@@ -123,7 +123,9 @@ export const runTest = Effect.fnUntraced(function* ({
   ];
   // adb shell joins its arguments and the device's shell splits them again: quote each one.
   const deviceCommand = instrumentArgs.map((a) => `'${a.replaceAll("'", `'\\''`)}'`).join(' ');
-  yield* Effect.ignore(adb(adbPath, ['logcat', '-c'])); // some devices don't allow clearing the log
+  // The CLI sets it, true or false, and its device can be somebody's own: of its log only the app's part is saved, and nothing is cleared.
+  const since = process.env.STORYDIFF_KEEP_APP ? (yield* adb(adbPath, ['shell', 'date', '+%s'])).trim() : '';
+  if (!since) yield* Effect.ignore(adb(adbPath, ['logcat', '-c'])); // some devices don't allow clearing the log
   say(`Running: adb shell ${instrumentArgs.map(quote).join(' ')}`);
   say(`  full output: ${logFile}`);
   const { onLine, isOk } = testSummary(say);
@@ -135,7 +137,11 @@ export const runTest = Effect.fnUntraced(function* ({
   ).pipe(Effect.onInterrupt(() => Effect.ignore(adb(adbPath, ['shell', 'am', 'force-stop', targetPackage])))); // or the test goes on in the device
   // The device's log is a nice-to-have.
   yield* Effect.ignore(
-    Effect.flatMap(outputBytes(adbPath, ['logcat', '-d'], { stderr: 'inherit' }), (log) => fs.writeFile(logcatFile, log)),
+    Effect.gen(function* () {
+      const uid = since && (yield* adb(adbPath, ['shell', 'run-as', targetPackage, 'id', '-u'])).trim();
+      const ofApp = since ? ['-T', `${since}.0`, `--uid=${uid}`] : [];
+      yield* fs.writeFile(logcatFile, yield* outputBytes(adbPath, ['logcat', '-d', ...ofApp], { stderr: 'inherit' }));
+    }),
   );
   return { exitCode, isOk: isOk() };
 });

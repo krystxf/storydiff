@@ -1,8 +1,11 @@
 // The simulator or the emulator that capture.ts takes its screenshots on.
 
+import crypto from 'node:crypto';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 
+import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
 import * as Option from 'effect/Option';
@@ -104,11 +107,49 @@ export const iosDriver = Effect.fnUntraced(function* ({ deviceId: udid, outDir, 
   return driver;
 });
 
+const isManifest = (value: unknown): value is { launchAsset: object; extra: object } =>
+  value instanceof Object && 'launchAsset' in value && 'extra' in value;
+
+/**
+ * A server on a free port that gives Metro's manifest with a bundle key and a scope of its own. Expo CLI
+ * gives every bundle the same key, and Expo Go downloads none whose key it has: with the data of an
+ * earlier pass it would run that pass's bundle. The scope is where the app's storage is: the other pass
+ * and the owner's own project have another. Metro is not asked for a signature, which this would break.
+ */
+const manifestServer = Effect.fnUntraced(function* (metroPort: number) {
+  const server = http.createServer((req, res) => {
+    const accept = 'application/expo+json';
+    fetch(`http://127.0.0.1:${metroPort}${req.url}`, { headers: { accept, 'expo-platform': 'android' } })
+      .then(async (answer) => {
+        const manifest: unknown = await answer.json();
+        if (!isManifest(manifest)) return res.destroy();
+        const id = `storydiff-${crypto.randomUUID()}`;
+        res.writeHead(answer.status, { 'content-type': accept, 'expo-protocol-version': '0' });
+        const launchAsset = { ...manifest.launchAsset, key: id };
+        return res.end(JSON.stringify({ ...manifest, launchAsset, extra: { ...manifest.extra, scopeKey: `@anonymous/${id}` } }));
+      })
+      .catch(() => res.destroy()); // Expo Go says so, and the capture opens it again
+  });
+  return yield* Effect.acquireRelease(
+    Effect.callback<number>((resume) => {
+      server.listen(0, '127.0.0.1', () => {
+        const address = server.address();
+        resume(Effect.succeed(typeof address === 'object' && address ? address.port : 0));
+      });
+    }),
+    () => Effect.sync(() => server.close()),
+  );
+});
+
 export const androidDriver = Effect.fnUntraced(function* ({ deviceId: serial, wsPort, metroPort, opensApp }: DriverOptions) {
   const fs = yield* FileSystem;
   const adbPath = yield* adbExecutable();
   const adb = (...a: string[]) => output(adbPath, ['-s', serial, ...a]);
   const forward = (port: number) => adb('reverse', `tcp:${port}`, `tcp:${port}`);
+  // A phone (the storydiff CLI): what Expo Go has on it is its owner's.
+  const isDataKept = process.env.STORYDIFF_KEEP_APP === 'true';
+  const appPort = isDataKept ? yield* manifestServer(metroPort) : metroPort;
+  const appPorts = new Set([metroPort, appPort]);
   const driver: Driver = {
     // The app reaches the channel server through the emulator's loopback.
     prepare: forward(wsPort),
@@ -116,6 +157,7 @@ export const androidDriver = Effect.fnUntraced(function* ({ deviceId: serial, ws
     // so a base pass would silently re-run the head bundle. Clearing its data forces a download;
     // it also revokes runtime permissions, so grant notifications again to keep dialogs away.
     resetApp: Effect.gen(function* () {
+      if (isDataKept) return yield* Effect.ignore(adb('shell', 'am', 'force-stop', 'host.exp.exponent'));
       yield* Effect.ignore(adb('shell', 'pm', 'clear', 'host.exp.exponent'));
       yield* Effect.ignore(adb('shell', 'pm', 'grant', 'host.exp.exponent', 'android.permission.POST_NOTIFICATIONS'));
     }),
@@ -123,19 +165,25 @@ export const androidDriver = Effect.fnUntraced(function* ({ deviceId: serial, ws
       yield* Effect.ignore(adb('shell', 'am', 'force-stop', 'host.exp.exponent'));
       if (!opensApp) return;
       // The storydiff CLI: the emulator can be one that goes on running.
-      for (const port of [wsPort, metroPort]) yield* Effect.ignore(adb('reverse', '--remove', `tcp:${port}`));
+      for (const port of [wsPort, ...appPorts]) yield* Effect.ignore(adb('reverse', '--remove', `tcp:${port}`));
     }),
     openUrl: Effect.fnUntraced(function* (url) {
-      if (opensApp) yield* forward(metroPort); // Expo CLI does it when it opens the app
+      if (opensApp) for (const port of appPorts) yield* forward(port); // Expo CLI does it when it opens the app
       // adb shell joins its arguments into one device shell command line: quote the URL's "&"s.
-      const quoted = `'${url.replaceAll("'", '')}'`;
+      const quoted = `'${url.replaceAll("'", '').replace(`:${metroPort}`, `:${appPort}`)}'`;
       yield* adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', quoted, 'host.exp.exponent');
     }),
-    screenshot: outputBytes(adbPath, ['-s', serial, 'exec-out', 'screencap', '-p']),
-    // The crash buffer holds Java crashes since boot (the emulator is fresh for each job).
-    saveCrashLogs: Effect.fnUntraced(function* (dir) {
-      const crashes = yield* adb('logcat', '-d', '-b', 'crash');
-      if (!crashes.trim()) return [];
+    // A device with several displays (a foldable) warns about them, which adb would mix into the PNG.
+    screenshot: outputBytes(adbPath, ['-s', serial, 'exec-out', 'screencap -p 2>/dev/null']),
+    // The crash buffer holds the crashes of all apps, with the id of the process in each line.
+    saveCrashLogs: Effect.fnUntraced(function* (dir, since) {
+      // The log has the device's time, and its clock can be wrong.
+      const start = Number(yield* adb('shell', 'date', '+%s')) - ((yield* Clock.currentTimeMillis) - since) / 1000;
+      const lines = (yield* adb('logcat', '-d', '-b', 'crash', '-T', start.toFixed(3))).split('\n');
+      const processOf = (line: string) => line.split(/\s+/)[2];
+      const ours = new Set(lines.filter((line) => line.includes('host.exp.exponent')).map(processOf));
+      const crashes = lines.filter((line) => ours.has(processOf(line))).join('\n');
+      if (!crashes) return [];
       const to = path.join(dir, 'crash-logcat.txt');
       yield* fs.writeFileString(to, crashes);
       return [to];
