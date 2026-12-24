@@ -1,6 +1,6 @@
 /* oxlint-disable typescript/no-unsafe-type-assertion */
-// The CLI on the stories of a React Native app, on a fake Android emulator (fake-device.ts), and what
-// it does there before a capture: choosing the device and installing Expo Go.
+// The CLI on the stories of a React Native app and of an Android app, on a fake Android emulator
+// (fake-device.ts), and what it does there before a capture: choosing the device and installing Expo Go.
 
 import assert from 'node:assert/strict';
 import type { ChildProcess } from 'node:child_process';
@@ -11,9 +11,9 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { chooseDevice } from '../src/native/device.ts';
 import { ensureExpoGoOnAndroid } from '../src/native/expo-go.ts';
-import { fakeExpo, installExpo, log, png, project, stories, storydiff } from './fake-device.ts';
+import { becomeApp, buildsOf, fake, installExpo, log, png, project, stories, storydiff, type AppResult } from './fake-device.ts';
 import type { FakeScenario } from './fixture/fake-expo.ts';
-import { isRunning, runEffect, type Result } from './helpers.ts';
+import { gitIn, isRunning, runEffect, type Result } from './helpers.ts';
 
 const AVD = 'Pixel_9_API_36';
 const SERIAL = 'emulator-5556';
@@ -27,9 +27,10 @@ async function androidProject({ running = false, ...scenario }: Partial<FakeScen
   for (const [folder, name] of [
     ['platform-tools', 'adb'],
     ['emulator', 'emulator'],
+    ['build-tools/36.0.0', 'aapt2'],
   ] as const) {
     fs.mkdirSync(path.join(sdk, folder), { recursive: true });
-    fs.writeFileSync(path.join(sdk, folder, name), `#!/bin/sh\nexec "${process.execPath}" "${fakeExpo}" ${name} "$@"\n`, { mode: 0o755 });
+    fs.writeFileSync(path.join(sdk, folder, name), fake(name), { mode: 0o755 });
   }
   fs.writeFileSync(path.join(dev.state, 'avds'), `${AVD}\nTablet\n`);
   fs.writeFileSync(path.join(dev.state, 'settings.json'), JSON.stringify(SETTINGS));
@@ -273,6 +274,66 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
     fs.rmSync(path.join(dev.sdk, 'emulator'), { recursive: true });
     const half = await storydiff(dev, ['--device', AVD]);
     assert.match(half.stderr, /has no emulator\. Install "Android Emulator"/);
+  });
+});
+
+describe('storydiff on an Android app', { concurrency: true, skip: process.platform === 'win32' }, () => {
+  const ANDROID_APP = { gradlew: fake('gradlew'), 'app/src/Stories.kt': 'import dev.storydiff.Story\n', '.gitignore': 'build\n' };
+
+  it('tests the app of each side on an emulator, over the app that is there', async () => {
+    const dev = await androidProject({ running: true });
+    becomeApp(dev, ANDROID_APP);
+    const r = await storydiff(dev, ['--json']);
+    assert.equal(r.status, 0, log(r));
+    const json = JSON.parse(r.stdout) as AppResult;
+    assert.deepEqual([json.platform, json.device.name], ['android', AVD]);
+    assert.deepEqual(json.totals, { changed: 1, added: 0, removed: 0, unchanged: 0 });
+    assert.match(r.stderr, /Using the Android emulator Pixel_9_API_36/);
+    assert.deepEqual(
+      buildsOf(dev).map(([, args]) => args),
+      Array.from({ length: 2 }, () => ':app:assembleDebug :app:assembleDebugAndroidTest --console=plain'),
+    );
+    assert.equal((await storydiff(dev, ['--no-cache'], { STORYDIFF_KEEP_APP: '1' })).status, 0);
+    assert.doesNotMatch(dev.read('adb'), /uninstall|expo/, 'the data of the app stays');
+    assertPutBack(dev, [SERIAL]);
+
+    const clean = await storydiff(dev, ['--no-cache'], { STORYDIFF_KEEP_APP: 'false' });
+    assert.equal(clean.status, 0, log(clean));
+    assert.equal(dev.read('adb').match(/^uninstall com\.app$/gm)?.length, 2, 'before each side, when asked for');
+  });
+
+  it('does not take the screenshots of one side for those of the other, whose app crashed', async () => {
+    const dev = await androidProject({ running: true });
+    becomeApp(dev, ANDROID_APP);
+    const shot = path.join(dev.app, 'shot.png');
+    const works = fs.readFileSync(shot);
+    fs.writeFileSync(shot, '');
+    gitIn(dev.app)('commit', '-q', '-am', 'crashes');
+    fs.writeFileSync(shot, works);
+    const r = await storydiff(dev, []);
+    assert.equal(r.status, 1, log(r));
+    assert.match(r.stderr, /wrote no manifest\.json[\s\S]*Capturing \w+ on the device failed/);
+  });
+
+  it('stops the app when it is stopped during the test, which would go on in the device', async () => {
+    const dev = await androidProject({ running: true, hasEndlessTest: true });
+    becomeApp(dev, ANDROID_APP);
+    const isTesting = (): boolean => dev.read('adb').includes("'am' 'instrument'");
+    const r = await storydiff(dev, [], {}, signalWhen(isTesting, 'SIGINT'));
+    assert.equal(r.status, 130, log(r));
+    assert.match(dev.read('adb'), /^shell am force-stop com\.app$/m);
+    assertPutBack(dev, [SERIAL]);
+  });
+
+  it('names the virtual devices for one that is not there', async () => {
+    const dev = await androidProject();
+    becomeApp(dev, ANDROID_APP);
+    const r = await storydiff(dev, ['--device', 'iPhone 18 Pro Max']);
+    assert.equal(r.status, 1, log(r));
+    assert.match(
+      r.stderr,
+      /No Android virtual device is named "iPhone 18 Pro Max"\.\nThe Android virtual devices here .*\n {2}Pixel_9_API_36\n/,
+    );
   });
 });
 

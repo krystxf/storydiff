@@ -24,9 +24,9 @@ const getImpactRank = (rule: Rule): number => {
 };
 const sortByImpact = (rules: readonly Rule[]): Rule[] => [...rules].sort((a, b) => getImpactRank(a) - getImpactRank(b));
 
-/** Who checked: axe on the web, storydiff's own checks for React Native stories. */
+/** Who checked: axe on the web, storydiff's own checks for stories on a device. */
 const getChecker = () =>
-  getModel().meta.platform === 'react-native'
+  getModel().meta.device
     ? { found: 'No issues found', none: 'No accessibility issues found', undecided: 'The checks could not decide these automatically.' }
     : {
         found: 'axe found no issues',

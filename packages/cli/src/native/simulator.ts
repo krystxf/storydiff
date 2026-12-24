@@ -1,5 +1,5 @@
 /* oxlint-disable typescript/no-unsafe-type-assertion */
-// Choosing and preparing the iPhone simulator that React Native stories are captured on.
+// Choosing and preparing the iPhone simulator that stories are captured on.
 
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -12,6 +12,7 @@ import * as Schedule from 'effect/Schedule';
 
 import { takeLock } from '../lock.ts';
 import { attempt, Failure, output } from '../runtime.ts';
+import type { AppSettings } from './app.ts';
 import type { SimDevice, Simulator, SimulatorsModule } from './shared.ts';
 
 export const DEFAULT_DEVICE = 'iPhone 18 Pro Max';
@@ -128,21 +129,24 @@ export function resolveDevice(list: SimctlDevices, sims: SimulatorsModule, wante
   };
 }
 
-/** The settings other than commit, themes and device that change what a capture of the base holds. */
-export type CaptureSettings = {
+type ReactNativeSettings = {
   /** Accessibility checks on (a base captured with --no-a11y has no results to compare with). */
   a11y: boolean;
   configPath: string;
   startCommand: string;
-  ignoreStoryNames: string;
   /** The screenshot mask (`simctl io screenshot --mask`). */
   mask: string;
+  /** The Expo SDK in the app's node_modules: the base runs in its Expo Go, and with those node_modules without --base-install. */
+  expoSdk: number;
+};
+
+/** The settings other than commit, themes and device that change what a capture of the base holds. */
+export type CaptureSettings = (ReactNativeSettings | AppSettings) & {
+  ignoreStoryNames: string;
   /** --base-install: the base ran with dependencies of its own. */
   baseInstall: string;
   /** The submodules that are empty in the working tree: they are for the base too. */
   emptySubmodules: string[];
-  /** The Expo SDK in the app's node_modules: the base runs in its Expo Go, and with those node_modules without --base-install. */
-  expoSdk: number;
   /** Android: what else decides the pixels (ReadyEmulator). An iPhone's name and iOS version say it all. */
   screen: string;
   /** What is installed in the working tree, without --base-install: worktrees can have other versions. */
