@@ -332,6 +332,14 @@ describe('native-a11y: a capture pass', () => {
       });
     }
 
+    it('stays as it is on the screen when its list gets more rows while it is photographed', async () => {
+      let asked = 0;
+      const app: App = { content: () => (++asked > 7 ? 900 : 700) };
+      const { screens, result } = await capture(app);
+      assert.deepEqual(colorsOf(Result.getOrThrow(result).screenshot), screenOf(app));
+      assert.ok(screens > 1);
+    });
+
     it('fails when the app stops answering halfway', async () => {
       const { result } = await capture({ content: () => 700, lost: [5] });
       assert.match(Result.isFailure(result) ? result.failure.message : '', /did not answer/);

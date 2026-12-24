@@ -170,8 +170,8 @@ export const nativeA11yRun = Effect.fnUntraced(function* (opts: RunOptions) {
     const { area } = first;
     let tree = first;
     /** How much more there is than the scroll view shows. */
-    const missing = (): number => (tree.scroll ? tree.scroll.content - tree.scroll.height : 0);
-    if (!area || missing() < 1) return;
+    const missing = ({ scroll }: NativeTree): number => (scroll ? scroll.content - scroll.height : 0);
+    if (!area || missing(first) < 1) return;
     const layOut = (height: number, shift: number) => treeOf(probe, storyId, { height, shift });
     const top = opts.top ?? 0;
     const bars = Math.round(BARS * scale);
@@ -184,7 +184,7 @@ export const nativeA11yRun = Effect.fnUntraced(function* (opts: RunOptions) {
       let { height } = area;
       // A list renders more rows once it is higher, a few at a time: it is done when it asks for no more twice.
       for (let round = 0, done = 0; done < 2; round++) {
-        const more = missing();
+        const more = missing(tree);
         if (more < 1) done++;
         else [done, height] = [0, height + more];
         if (round === MAX_ROUNDS || height * scale > MAX_HEIGHT) return;
@@ -202,7 +202,9 @@ export const nativeA11yRun = Effect.fnUntraced(function* (opts: RunOptions) {
         yield* layOut(height, shiftFor(row));
         const { data: screen } = yield* nextScreen;
         isPhotographed = true;
-        if (!isLaidOutAlike(tree, yield* treeOf(probe, storyId))) return;
+        const now = yield* treeOf(probe, storyId);
+        // Rows that a list gets this late would not be in the picture.
+        if (!isLaidOutAlike(tree, now) || missing(now) >= 1) return;
         data.set(screen.subarray(bars * width * 4, (bars + Math.min(part, rows - row)) * width * 4), row * width * 4);
       }
       return { image: { width, height: rows, data }, tree, top: top - bars };
