@@ -82,6 +82,15 @@ describe('the GitHub Actions', () => {
     assert.match(capture.stderr, /^Usage: /m); // it runs, and only its options are missing
   });
 
+  /** What GitHub says of the run that made the report of the pull request. */
+  const OUR_RUN = {
+    event: 'pull_request',
+    head_sha: 'abc',
+    path: '.github/workflows/storydiff.yml',
+    repository: { id: 1 },
+    head_repository: { id: 1 },
+  };
+
   /**
    * Runs the "Re-evaluate approvals" step of an action with stand-ins for gh, unzip, node and bash, then what
    * the web action does after it, and returns the scripts they called with node and bash.
@@ -93,6 +102,7 @@ describe('the GitHub Actions', () => {
       PERMISSION: string;
       ARTIFACT?: string;
       HAS_STATUS?: string;
+      RUN?: string;
       FAILS?: 'list' | 'run' | 'zip' | 'unzip' | 'install' | 'evaluate';
       HTML?: string;
       IS_NEW?: string;
@@ -110,7 +120,7 @@ describe('the GitHub Actions', () => {
         */runs/6/artifacts\\?*) echo "$HTML" ;;
         */artifacts\\?*) echo "$ARTIFACT"; [ "$FAILS" != list ] ;;
         */commits/abc/status*) echo "$HAS_STATUS" ;;
-        */runs/6) echo true; [ "$FAILS" != run ] ;;
+        */runs/6) jq -r "$4" <<< "$RUN" && [ "$FAILS" != run ] ;;
         */77/zip) echo html ;;
         */zip) echo zip; [ "$FAILS" != zip ] ;;
         *) echo "unexpected: $2" >&2; exit 1 ;;
@@ -144,6 +154,7 @@ describe('the GitHub Actions', () => {
           SENDER: 'someone',
           ARTIFACT: '5 6',
           FAILS: '',
+          RUN: JSON.stringify(OUR_RUN),
           ...env,
           ...more,
         },
@@ -240,6 +251,17 @@ describe('the GitHub Actions', () => {
     for (const file of ['ios', 'android', 'react-native'].map((name) => `actions/${name}/action.yml`)) {
       const calls = reEvaluate(file, { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', FAILS: 'evaluate' });
       assert.equal(calls.at(-1), 'node evaluate.ts for abc ', file);
+    }
+  });
+
+  it('ignore a report that another run has uploaded under the same name', () => {
+    const wrong = [{ event: 'push' }, { head_sha: 'def' }, { path: 'x.yml' }, { repository: { id: 2 } }, { head_repository: { id: 2 } }];
+    for (const file of ['action.yml', ...['ios', 'android', 'react-native'].map((name) => `actions/${name}/action.yml`)]) {
+      for (const part of wrong) {
+        const RUN = JSON.stringify({ ...OUR_RUN, ...part });
+        const calls = reEvaluate(file, { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', HAS_STATUS: 'true', RUN });
+        assert.deepEqual(calls, [], `${file}: ${JSON.stringify(part)}`);
+      }
     }
   });
 
