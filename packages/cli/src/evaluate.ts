@@ -41,6 +41,7 @@ import { FileSystem } from 'effect/FileSystem';
 
 import { github, type GhComment } from './github.ts';
 import { latestBuildLine, readLatestBuild, type LatestBuild } from './latest-build.ts';
+import { literal, num, plain, url } from './markdown.ts';
 import { hasLook, reviewPullRequest, unreviewed, type PullDecision } from './pull-review.ts';
 import { isRecord, parseReport, type CheckedError, type CheckedItem, type CheckedReport } from './report-check.ts';
 import { formatVerdicts, forReport, reviewersOf, whyBlocked, type ReviewData } from './review-data.ts';
@@ -110,35 +111,6 @@ export function paginate(
   ];
 }
 
-// What the report says goes into Markdown that GitHub renders, and the report can come from a run
-// of the pull request's own code: every string from it is escaped, kept on one line (so nothing
-// from it starts a line of the comment), and every number is checked.
-
-/** Markdown-safe text: no HTML, no links or images, no code spans or table cells broken, no line breaks, no @mentions. */
-const plain = (text: unknown): string =>
-  String(text)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/[`|]/g, "'")
-    // A word joiner: @org/team, a@b.c, a/b#1 and a/b/issues/1 are shown, but no one is notified and GitHub links nothing.
-    .replace(/@|(?<=#|GH-|\/(?:issues|pull|discussions)\/)(?=\d)/gi, '$&\u2060')
-    // The characters that make a link, only shown: [x](y), https://x, www.x. And \, which would break the escape after it.
-    .replace(/[[\]\\]|:(?=\/\/)|(?<=www)\./gi, (c) => `&#${c.charCodeAt(0)};`)
-    .replace(/\s+/g, ' ')
-    .trim();
-/** A code span that shows `text` exactly as written (on one line), backticks included. */
-const literal = (text: string): string => {
-  const line = text.replace(/\s+/g, ' ').trim();
-  const ticks = '`'.repeat(Math.max(0, ...(line.match(/`+/g) ?? []).map((run) => run.length)) + 1);
-  const pad = line.startsWith('`') || line.endsWith('`') ? ' ' : '';
-  return `${ticks}${pad}${line}${pad}${ticks}`;
-};
-/** A URL in an HTML attribute, a Markdown link or a table cell: nothing in it ends any of them early. */
-const url = (href: unknown): string =>
-  String(href)
-    .replace(/[\s"'<>()[\]\\`|]/g, (c) => encodeURIComponent(c).replace(/'/g, '%27').replace(/\(/g, '%28').replace(/\)/g, '%29'))
-    .replace(/&/g, '&amp;');
 /** The address of an artifact of this repository, as actions/upload-artifact gives it, or undefined for any other. */
 const artifactUrl = (href: unknown, runsUrl: string): string | undefined =>
   typeof href === 'string' && href.startsWith(runsUrl) && /^\d+\/artifacts\/\d+$/.test(href.slice(runsUrl.length)) ? href : undefined;
@@ -152,8 +124,6 @@ function buildOf({ build, htmlReportUrl }: CheckedReport, runsUrl: string): Late
   if (typeof commit !== 'string' || typeof review !== 'string' || !/^[0-9a-f]{16}$/.test(review)) return undefined;
   return { run, attempt, at, commit, review, url };
 }
-/** A count from the report, or 0. */
-const num = (n: unknown): number => (Number.isFinite(Number(n)) ? Number(n) : 0);
 
 /** What the comment says when the pull request comes from a fork (STORYDIFF_FORK). */
 export const FORK_NOTE =
