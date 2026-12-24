@@ -7,6 +7,7 @@ import { FileSystem } from 'effect/FileSystem';
 import * as Schedule from 'effect/Schedule';
 import type { Scope } from 'effect/Scope';
 
+import { shellQuote } from './capture-common.ts';
 import { parseJson } from './lib.ts';
 import { Failure } from './runtime.ts';
 
@@ -87,7 +88,7 @@ export const pinScreen = Effect.fnUntraced(function* <E, R>(shell: DeviceShell<E
  * Keep what pinScreen changes on the device `serial`, and put it back when the scope closes, the
  * appearance too. Gives the command that does it by hand, for when nothing closes the scope (kill -9).
  */
-export const keepScreen = <E, R>(shell: DeviceShell<E, R>, serial: string): Effect.Effect<string, E, R | Scope> => {
+export const keepScreen = <E, R>(shell: DeviceShell<E, R>, adb: string, serial: string): Effect.Effect<string, E, R | Scope> => {
   const keys = [
     ...ANIMATION_SCALES,
     'hide_error_dialogs',
@@ -95,7 +96,7 @@ export const keepScreen = <E, R>(shell: DeviceShell<E, R>, serial: string): Effe
     'sysui_demo_allowed',
     'stay_on_while_plugged_in',
   ];
-  const byHand = (commands: string[]): string => `adb -s ${serial} shell "${commands.join('; ')}"`;
+  const byHand = (commands: string[]): string => `${shellQuote(adb)} -s ${serial} shell "${commands.join('; ')}"`;
   const read = Effect.gen(function* () {
     const putBack = [demo('exit')];
     for (const key of keys) {

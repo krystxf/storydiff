@@ -147,10 +147,10 @@ export const prepareEmulator = Effect.fnUntraced(function* (name: string, phone:
     return yield* new Failure({
       message: `${name} has no power, so its screen would turn off during the run. Connect it to a charger and run storydiff again.`,
     });
-  const putBack = yield* keepScreen(shell, serial);
+  const putBack = yield* keepScreen(shell, sdk.adb, serial);
   if (phone)
     log(
-      `Changing the screen settings of ${name} until the end of the run. Keep it connected, and do not use it.\nIf storydiff is killed before it puts them back, run:\n  ${putBack}`,
+      `Changing the screen settings of ${name} until the end of the run. Keep it connected, and do not use it.\nIf storydiff is killed before it puts them back, wait a few seconds and run:\n  ${putBack}`,
     );
 
   const isUnlocked = Effect.flatMap(shell('dumpsys trust'), (said) =>
