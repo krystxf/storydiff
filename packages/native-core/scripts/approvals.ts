@@ -39,6 +39,9 @@ export const norm = (s: string): string =>
  */
 const ANY_REPORT_MARKER = /<!-- (?:storydiff(?:-[a-z]+)?|visual-regression)-bot(?: part=\d+)? -->/;
 
+/** What can start HTML, as in the web action's review-block.ts. */
+const HTML = /<[a-z/!?]/i;
+
 /** The column after this start of a line: a tab goes to the next multiple of four. */
 const columnAfter = (start: string): number => Array.from(start).reduce((at, char) => at + (char === '\t' ? 4 - (at % 4) : 1), 0);
 
@@ -46,9 +49,9 @@ const columnAfter = (start: string): number => Array.from(start).reduce((at, cha
  * The approval targets in one comment, normalized with norm(): each line that starts with
  * `approve changes` (or `approve change`), indented by at most three spaces, without a trailing
  * `  # note`. Lines that GitHub does not show as text are skipped: inside a ``` or ~~~ fence, or
- * inside an HTML comment.
+ * inside an HTML comment. Where that takes a Markdown parser to tell, the rest of the comment is skipped.
  *
- * shortcut: code in backticks over several lines, and HTML other than comments, are read as text;
+ * shortcut: titles of links, the alt text of images, math and footnotes are read as text;
  * use a Markdown parser when that matters.
  *
  * Anyone can write a comment, of 65,536 characters: every pattern here reads a line once, whatever
@@ -73,7 +76,9 @@ export function approvalTargets(body: string): string[] {
     }
     if (isInComment) {
       // The line that closes a comment is not an approval, even after the -->.
-      if (raw.includes('-->')) isInComment = false;
+      const end = raw.indexOf('-->');
+      if (end >= 0 && HTML.test(raw.slice(end))) return targets;
+      if (end >= 0) isInComment = false;
       continue;
     }
     let line = raw;
@@ -88,19 +93,25 @@ export function approvalTargets(body: string): string[] {
       fenceColumn = !isAfterItem && /^ {0,3}$/.test(before) ? 0 : columnAfter(before);
       continue;
     }
-    // Only as far as the last -->: each <!-- after it would be searched to the end of the line.
-    const end = line.lastIndexOf('-->') + 3;
-    line = line.slice(0, end).replace(/<!--[\s\S]*?-->/g, '') + line.slice(end);
-    if (line.includes('<!--')) {
+    // Only at the start of a line is it surely a comment: elsewhere it can be code, or end with a list item.
+    if (raw.startsWith('<!--') && !raw.includes('-->')) {
       isInComment = true;
-      line = line.slice(0, line.indexOf('<!--'));
+      continue;
     }
+    // Only as far as the last -->: each <!-- after it would be searched to the end of the line.
+    // One with a backtick stays: its start or its end can be code.
+    const end = line.lastIndexOf('-->') + 3;
+    line = line.slice(0, end).replace(/<!--(?!-?>)[\s\S]*?-->/g, (found) => (found.includes('`') ? found : '')) + line.slice(end);
     // One space only: the workflows in the READMEs look for `approve change` in the comment.
     const [, name] = /^ {0,3}approve changes?(\s.*)$/i.exec(line.trimEnd()) ?? [];
     // A note after the name, as the README shows: `approve changes UI/Button    # every variant`.
     // It takes two spaces or a tab before the #, so a title such as "Pages/Issue #12" stays whole.
     const target = name && norm(name.replace(/(?<![ \t])(?:[ \t]{2,}|\t)#.*$/, ''));
     if (target) targets.push(target);
+    // HTML, or code in backticks that this line does not close, can hide what follows, or show it as code.
+    // Where it ends takes a Markdown parser: nothing after it counts. A fence in a quote ends with the quote.
+    const text = line.replace(/(?<![`\\])(`+)(?!`).*?(?<!`)\1(?!`)/g, '');
+    if (HTML.test(text) || (text.includes('`') && !/^ {0,3}> ?`{3,}[^`]*$/.test(line))) return targets;
   }
   return targets;
 }
