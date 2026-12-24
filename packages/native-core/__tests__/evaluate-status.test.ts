@@ -102,6 +102,15 @@ describe('evaluate.ts against the API', () => {
     );
   });
 
+  it('decides as usual beside a comment without a body, whose author deleted the account', async () => {
+    gh.comment('ghost', '', { user: null, body: null });
+    await evaluate(reportOf([item({})]));
+    assert.equal(gh.statuses.at(-1)?.description, '1 visual change(s) need approval');
+    gh.comment('maintainer', 'approve changes UI/Button');
+    await evaluate(reportOf([item({})]));
+    assert.equal(gh.statuses.at(-1)?.state, 'success');
+  });
+
   describe('a failure after the report is read does not leave a green status', () => {
     const approve = async () => {
       await evaluate(reportOf([item({})]));
@@ -117,6 +126,12 @@ describe('evaluate.ts against the API', () => {
       assert.equal(gh.statuses.at(-1)!.state, 'error');
       assert.match(gh.statuses.at(-1)!.description, reason);
     };
+
+    it('GitHub answers with a comment that does not say when it was written', async () => {
+      await approve();
+      gh.comment('dev', 'hello', { updated_at: undefined });
+      await endsAsError(reportOf([item({})]), /GET .*\/comments\S*: the answer cannot be read: /);
+    });
 
     it('an approval is withdrawn, and GitHub does not answer with the comments', async () => {
       const approval = await approve();

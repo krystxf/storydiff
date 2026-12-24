@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Show progress in the flavor's commit status (`storydiff-ios`, `storydiff-android` or
 // `storydiff-rn`) while the job runs. evaluate.ts replaces it with the final success/failure status.
 //
@@ -14,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { messageOf } from './errors.ts';
 import { currentFlavor } from './platforms.ts';
 import { STUCK_SCREEN_FILE } from './same-screen.ts';
 
@@ -62,7 +62,7 @@ export async function setProgress(state: 'pending' | 'error', description: strin
     if (!res.ok) console.warn(`Cannot set progress status: ${res.status} ${await res.text()}`);
     else console.log(`status=${state} · ${description}`);
   } catch (err) {
-    console.warn(`Cannot set progress status: ${(err as Error).message}`);
+    console.warn(`Cannot set progress status: ${messageOf(err)}`);
   }
 }
 

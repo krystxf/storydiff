@@ -49,6 +49,7 @@ describe('evaluate.ts against the API', () => {
       'a rate limit that is a 403': { status: 403, body: { message: 'You have exceeded a secondary rate limit.' } },
       'a 403 without a known reason': 403,
       'an answer without a permission': { status: 200, body: {} },
+      'a permission that is not a string': { status: 200, body: { permission: ['admin'] } },
     })) {
       it(`${name} is an error, not a missing approval`, async () => {
         await approve();
@@ -56,7 +57,7 @@ describe('evaluate.ts against the API', () => {
         const res = await evaluate(report, {}, { ok: false });
         assert.equal(res.code, 1);
         assert.equal(gh.statuses.at(-1)!.state, 'error');
-        assert.match(gh.statuses.at(-1)!.description, /^GET .*\/maintainer\/permission -> |^GitHub's answer has no permission$/);
+        assert.match(gh.statuses.at(-1)!.description, /^GET .*\/maintainer\/permission(?: -> |: the answer cannot be read: )/);
         gh.permissions = { maintainer: 'write' };
         await evaluate(report);
         assert.equal(gh.statuses.at(-1)!.state, 'success', 'the next run decides again');
