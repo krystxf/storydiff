@@ -1,6 +1,6 @@
 /* oxlint-disable typescript/no-unsafe-type-assertion */
-// The CLI on the stories of a React Native app, on a fake Android emulator (fake-device.ts), and what
-// it does there before a capture: choosing the device and installing Expo Go.
+// The CLI on the stories of a React Native app and of an Android app, on a fake Android emulator
+// or phone (fake-device.ts), and what it does there before a capture: choosing the device and installing Expo Go.
 
 import assert from 'node:assert/strict';
 import type { ChildProcess } from 'node:child_process';
@@ -11,33 +11,40 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { chooseDevice } from '../src/native/device.ts';
 import { ensureExpoGoOnAndroid } from '../src/native/expo-go.ts';
-import { fakeExpo, installExpo, log, png, project, stories, storydiff } from './fake-device.ts';
+import { becomeApp, buildsOf, fake, installExpo, log, png, project, stories, storydiff, type AppResult } from './fake-device.ts';
 import type { FakeScenario } from './fixture/fake-expo.ts';
-import { isRunning, runEffect, type Result } from './helpers.ts';
+import { descendants, gitIn, isRunning, runEffect, type Result } from './helpers.ts';
 
 const AVD = 'Pixel_9_API_36';
 const SERIAL = 'emulator-5556';
 /** The emulator's settings before a run: one that storydiff changes and one it adds are in here, one is not. */
 const SETTINGS = { window_animation_scale: '1.0', transition_animation_scale: '0.5', animator_duration_scale: '1', other: 'kept' };
 
-/** A project, with an Android SDK of its own that has two virtual devices. `running`: the first one runs already. */
-async function androidProject({ running = false, ...scenario }: Partial<FakeScenario> & { running?: boolean } = {}) {
+const PHONE = 'R58M123';
+const MODEL = 'SM-S931B';
+
+/** A project, with an Android SDK of its own that has two virtual devices. `running`: the first one runs already. `phone`: one is connected. */
+async function androidProject({
+  running = false,
+  phone = false,
+  ...scenario
+}: Partial<FakeScenario> & { running?: boolean; phone?: boolean } = {}) {
   const dev = await project(scenario);
   const sdk = path.join(dev.dir, 'sdk');
   for (const [folder, name] of [
     ['platform-tools', 'adb'],
     ['emulator', 'emulator'],
+    ['build-tools/36.0.0', 'aapt2'],
   ] as const) {
     fs.mkdirSync(path.join(sdk, folder), { recursive: true });
-    fs.writeFileSync(path.join(sdk, folder, name), `#!/bin/sh\nexec "${process.execPath}" "${fakeExpo}" ${name} "$@"\n`, { mode: 0o755 });
+    fs.writeFileSync(path.join(sdk, folder, name), fake(name), { mode: 0o755 });
   }
   fs.writeFileSync(path.join(dev.state, 'avds'), `${AVD}\nTablet\n`);
   fs.writeFileSync(path.join(dev.state, 'settings.json'), JSON.stringify(SETTINGS));
   fs.writeFileSync(path.join(dev.state, 'expo-go'), '58.0.7');
-  if (running) {
-    fs.mkdirSync(path.join(dev.state, 'running'));
-    fs.writeFileSync(path.join(dev.state, 'running', SERIAL), AVD);
-  }
+  if (running || phone) fs.mkdirSync(path.join(dev.state, 'running'));
+  if (running) fs.writeFileSync(path.join(dev.state, 'running', SERIAL), AVD);
+  if (phone) fs.writeFileSync(path.join(dev.state, 'running', PHONE), MODEL);
   const read = (name: string): string => {
     const file = path.join(dev.state, name);
     return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
@@ -47,7 +54,7 @@ async function androidProject({ running = false, ...scenario }: Partial<FakeScen
     env: { ...dev.env, ANDROID_HOME: sdk, ANDROID_SDK_ROOT: undefined },
     sdk,
     read,
-    /** The serials of the emulators that run. */
+    /** The serials of the devices that are connected. */
     serials: (): string[] => (fs.existsSync(path.join(dev.state, 'running')) ? fs.readdirSync(path.join(dev.state, 'running')) : []),
     locks: (): string[] => fs.readdirSync(path.join(dev.dir, 'tmp')).filter((f) => f.endsWith('.lock')),
   };
@@ -59,6 +66,7 @@ function assertPutBack(dev: AndroidProject, serials: string[]): void {
   assert.deepEqual(dev.serials(), serials);
   assert.deepEqual(JSON.parse(dev.read('settings.json')), SETTINGS);
   assert.match(dev.read('adb'), /command exit/, 'the status bar runs again');
+  assert.equal(dev.read('demo-mode'), '');
   assert.deepEqual(dev.locks(), []);
 }
 
@@ -216,6 +224,18 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
     assertPutBack(dev, [SERIAL]);
   });
 
+  it('keeps the crash log of Expo Go when the capture fails, and of no other app', async () => {
+    const dev = await androidProject({ running: true });
+    const line = (pid: number, text: string): string => `12-23 22:42:05.088  ${pid}  ${pid} E AndroidRuntime: ${text}\n`;
+    const ours = line(41, 'FATAL EXCEPTION: main') + line(41, 'Process: host.exp.exponent, PID: 41');
+    fs.writeFileSync(path.join(dev.state, 'crashes'), line(7, 'Process: com.bank.app, PID: 7') + ours);
+    const r = await storydiff(dev, ['--device', AVD, '--start-command', 'exit 1']);
+    assert.equal(r.status, 1, log(r));
+    const [saved] = fs.globSync('.storydiff/**/crash-logcat.txt', { cwd: dev.app });
+    assert.equal(`${fs.readFileSync(path.join(dev.app, saved ?? ''), 'utf8')}\n`, ours);
+    assert.match(dev.read('adb'), /logcat -d -b crash -T 169999\d{4}\.\d{3}\n/, 'no crash of an earlier day, by the clock of the device');
+  });
+
   it('does not compare or keep screenshots that lost the pinned status bar', async () => {
     const dev = await androidProject({ losesStatusBar: true });
     const r = await storydiff(dev, ['--device', AVD]);
@@ -230,7 +250,7 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
     fs.writeFileSync(path.join(dev.state, 'api'), '30');
     const r = await storydiff(dev, ['--device', AVD]);
     assert.equal(r.status, 1, log(r));
-    assert.match(r.stderr, /Pixel_9_API_36 has Android 11\. storydiff needs a virtual device with Android 12 or newer/);
+    assert.match(r.stderr, /Pixel_9_API_36 has Android 11\. storydiff needs Android 12 or newer/);
     assert.deepEqual([JSON.parse(dev.read('settings.json')), dev.locks()], [SETTINGS, []]);
   });
 
@@ -265,7 +285,7 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
     assert.match(r.stderr, process.platform === 'darwin' ? /The iPhones here:\n {2}iPhone 18 Pro Max/ : /needs macOS with Xcode/);
 
     const os = await storydiff(dev, ['--device', AVD, '--os', '26']);
-    assert.match(os.stderr, /--os chooses an iOS version, and Pixel_9_API_36 is an Android virtual device/);
+    assert.match(os.stderr, /--os chooses an iOS version, and Pixel_9_API_36 is an Android device/);
 
     const none = await storydiff(dev, ['--device', AVD], { ANDROID_HOME: path.join(dev.dir, 'nothing') });
     assert.equal(none.status, 1, log(none));
@@ -273,6 +293,181 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
     fs.rmSync(path.join(dev.sdk, 'emulator'), { recursive: true });
     const half = await storydiff(dev, ['--device', AVD]);
     assert.match(half.stderr, /has no emulator\. Install "Android Emulator"/);
+  });
+});
+
+describe('storydiff on a fake Android phone', { concurrency: true, skip: process.platform === 'win32' }, () => {
+  it('captures both sides, and keeps the data of Expo Go and the settings', async () => {
+    const dev = await androidProject({ running: true, phone: true });
+    const r = await storydiff(dev, ['--device', PHONE, '--json']);
+    assert.equal(r.status, 0, log(r));
+    const json = JSON.parse(r.stdout) as { device: unknown; totals: unknown };
+    assert.deepEqual(json.device, { name: MODEL, os: 'Android 16', udid: PHONE, scale: 2.625 });
+    assert.deepEqual(json.totals, { changed: 0, added: 0, removed: 0, unchanged: stories.length });
+    assert.match(r.stderr, /Changing the screen settings of SM-S931B until the end of the run\. Keep it connected, and do not use it\./);
+    assert.match(
+      r.stderr,
+      /If storydiff is killed .*\n {2}\S+\/platform-tools\/adb -s R\w+ shell "am broadcast .*; cmd uimode night \w+"\n/,
+    );
+    assert.doesNotMatch(dev.read('adb'), /pm clear|pm grant|uninstall|emu kill/);
+    assert.match(dev.read('adb'), /am force-stop host\.exp\.exponent/);
+    const manifests = dev
+      .read('manifests')
+      .trim()
+      .split('\n')
+      .map((text) => JSON.parse(text) as Record<string, Record<string, string>>);
+    for (const names of [manifests.map((m) => m.launchAsset?.key), manifests.map((m) => m.extra?.scopeKey)]) {
+      assert.deepEqual(
+        [names.length, new Set([...names, 'bundle', '@anonymous/app']).size],
+        [2, 4],
+        'a bundle and a storage for each side',
+      );
+    }
+    assertPutBack(dev, [PHONE, SERIAL]);
+  });
+
+  it('takes the base again when its Expo Go was updated, or its language or wallpaper changed', async () => {
+    const dev = await androidProject({ phone: true });
+    const isReused = async (): Promise<boolean> => {
+      const r = await storydiff(dev, ['--device', PHONE]);
+      assert.equal(r.status, 0, log(r));
+      return /Reusing the cached/.test(r.stdout);
+    };
+    assert.deepEqual([await isReused(), await isReused()], [false, true]);
+    for (const [name, text] of [
+      ['expo-go', '58.0.12'],
+      ['settings.json', JSON.stringify({ ...SETTINGS, system_locales: 'cs-CZ' })],
+      ['accent', '#ff6076ac'],
+    ] as const) {
+      fs.writeFileSync(path.join(dev.state, name), text);
+      assert.equal(await isReused(), false, name);
+    }
+  });
+
+  it('is put back when the run is stopped, with the ports it was given', async () => {
+    const dev = await androidProject({ phone: true });
+    const r = await storydiff(
+      dev,
+      ['--device', PHONE],
+      {},
+      signalWhen(() => dev.read('selections') !== '', 'SIGINT'),
+    );
+    assert.equal(r.status, 130, log(r));
+    const ports = [...dev.read('adb').matchAll(/ reverse tcp:(\d+) /g)].map((m) => m[1]);
+    assert.equal(ports.length, 3, 'the channel, Metro and the manifest');
+    for (const port of ports) assert.ok(dev.read('adb').includes(`reverse --remove tcp:${port}\n`), port);
+    assertPutBack(dev, [PHONE]);
+  });
+
+  it('is refused when it has not allowed USB debugging, or has no power', async () => {
+    const dev = await androidProject();
+    fs.writeFileSync(path.join(dev.state, 'unusable'), `${PHONE}\tunauthorized\n`);
+    const r = await storydiff(dev, ['--device', PHONE]);
+    assert.equal(r.status, 1, log(r));
+    assert.match(r.stderr, /^storydiff: R58M123 is connected, but adb cannot use it \(unauthorized\)\. Unlock it, allow USB debugging/m);
+
+    const s = await storydiff(await androidProject({ phone: true, hasNoPower: true }), ['--device', PHONE]);
+    assert.equal(s.status, 1, log(s));
+    assert.match(s.stderr, /SM-S931B has no power, so its screen would turn off/);
+  });
+
+  it('is refused when its lock screen would be in the screenshots, or when it has another Expo Go', async () => {
+    const locked = await androidProject({ phone: true, isLocked: true });
+    const r = await storydiff(locked, ['--device', PHONE]);
+    assert.equal(r.status, 1, log(r));
+    assert.match(r.stderr, /SM-S931B is locked, and its lock screen covers the stories\. Unlock it/);
+    assertPutBack(locked, [PHONE]);
+
+    const old = await androidProject({ phone: true });
+    fs.writeFileSync(path.join(old.state, 'expo-go'), '57.0.1');
+    const s = await storydiff(old, ['--device', PHONE]);
+    assert.equal(s.status, 1, log(s));
+    assert.match(s.stderr, /The phone has Expo Go 57\.0\.1, .* storydiff does not replace it, because that deletes its data/);
+    assert.equal(old.read('expo-go'), '57.0.1');
+    assertPutBack(old, [PHONE]);
+  });
+});
+
+describe('storydiff on an Android app', { concurrency: true, skip: process.platform === 'win32' }, () => {
+  const ANDROID_APP = { gradlew: fake('gradlew'), 'app/src/Stories.kt': 'import dev.storydiff.Story\n', '.gitignore': 'build\n' };
+
+  it('tests the app of each side on an emulator, over the app that is there', async () => {
+    const dev = await androidProject({ running: true });
+    becomeApp(dev, ANDROID_APP);
+    const r = await storydiff(dev, ['--json']);
+    assert.equal(r.status, 0, log(r));
+    const json = JSON.parse(r.stdout) as AppResult;
+    assert.deepEqual([json.platform, json.device.name], ['android', AVD]);
+    assert.deepEqual(json.totals, { changed: 1, added: 0, removed: 0, unchanged: 0 });
+    assert.match(r.stderr, /Using the Android emulator Pixel_9_API_36/);
+    assert.deepEqual(
+      buildsOf(dev).map(([, args]) => args),
+      Array.from({ length: 2 }, () => ':app:assembleDebug :app:assembleDebugAndroidTest --console=plain'),
+    );
+    assert.equal((await storydiff(dev, ['--no-cache'], { STORYDIFF_KEEP_APP: '1' })).status, 0);
+    assert.doesNotMatch(dev.read('adb'), /uninstall|expo/, 'the data of the app stays');
+    assertPutBack(dev, [SERIAL]);
+
+    const clean = await storydiff(dev, ['--no-cache'], { STORYDIFF_KEEP_APP: 'false' });
+    assert.equal(clean.status, 0, log(clean));
+    assert.equal(dev.read('adb').match(/^uninstall com\.app$/gm)?.length, 2, 'before each side, when asked for');
+    assert.doesNotMatch(dev.read('adb'), /logcat -c/, 'the log of the other apps');
+  });
+
+  it('does not take the screenshots of one side for those of the other, whose app crashed', async () => {
+    const dev = await androidProject({ running: true });
+    becomeApp(dev, ANDROID_APP);
+    const shot = path.join(dev.app, 'shot.png');
+    const works = fs.readFileSync(shot);
+    fs.writeFileSync(shot, '');
+    gitIn(dev.app)('commit', '-q', '-am', 'crashes');
+    fs.writeFileSync(shot, works);
+    const r = await storydiff(dev, []);
+    assert.equal(r.status, 1, log(r));
+    assert.match(r.stderr, /wrote no manifest\.json[\s\S]*Capturing \w+ on the device failed/);
+  });
+
+  it('stops the app when it is stopped during the test, which would go on in the device', async () => {
+    const dev = await androidProject({ running: true, hasEndlessTest: true });
+    becomeApp(dev, ANDROID_APP);
+    const isTesting = (): boolean => dev.read('adb').includes("'am' 'instrument'");
+    const r = await storydiff(dev, [], {}, signalWhen(isTesting, 'SIGINT'));
+    assert.equal(r.status, 130, log(r));
+    assert.match(dev.read('adb'), /^shell am force-stop com\.app$/m);
+    assertPutBack(dev, [SERIAL]);
+  });
+
+  it('ends the capture of a run that was killed, which would go on using the device, of React Native stories too', async (t) => {
+    const app = await androidProject({ phone: true, hasEndlessTest: true });
+    becomeApp(app, ANDROID_APP);
+    for (const [dev, begun, ...args] of [
+      [app, "'am' 'instrument'"],
+      [await androidProject({ phone: true }), 'am force-stop', '--start-command', 'sleep 60'], // Metro is never ready
+    ] as const) {
+      const started = await new Promise<number[]>((resolve) => {
+        const kill = (child: ChildProcess) => (signal: NodeJS.Signals) => {
+          resolve(descendants(child.pid!));
+          child.kill(signal);
+        };
+        void storydiff(dev, ['--device', PHONE, ...args], {}, (child) =>
+          signalWhen(() => dev.read('adb').includes(begun), 'SIGKILL')(child, { kill: kill(child) }),
+        ).then(() => resolve([]));
+      });
+      t.after(() => started.filter(isRunning).forEach((pid) => process.kill(pid, 'SIGKILL')));
+      assert.ok(started.length > 0, 'it was not killed during the capture');
+      for (const pid of started) assert.ok(await ends(pid), begun);
+    }
+  });
+
+  it('names the virtual devices for one that is not there', async () => {
+    const dev = await androidProject();
+    becomeApp(dev, ANDROID_APP);
+    const r = await storydiff(dev, ['--device', 'iPhone 18 Pro Max']);
+    assert.equal(r.status, 1, log(r));
+    assert.match(
+      r.stderr,
+      /No Android virtual device is named "iPhone 18 Pro Max"\.\nThe Android virtual devices here .*\n {2}Pixel_9_API_36\n/,
+    );
   });
 });
 
@@ -295,7 +490,7 @@ describe('the Android side of the choice and of Expo Go', { skip: process.platfo
   it('takes an Android emulator by default only where there are no iPhones: the one that runs, else the first', async () => {
     const dev = await androidProject();
     const first = await inside(dev, () => runEffect(chooseDevice({}, 'linux')));
-    assert.deepEqual(first.device, { platform: 'android', name: AVD });
+    assert.deepEqual(first.device, { platform: 'android', name: AVD, phone: undefined });
     assert.match(first.warning ?? '', /Using the Android emulator Pixel_9_API_36\. Choose one with --device/);
     fs.mkdirSync(path.join(dev.state, 'running'));
     fs.writeFileSync(path.join(dev.state, 'running', SERIAL), 'Tablet');
@@ -309,14 +504,17 @@ describe('the Android side of the choice and of Expo Go', { skip: process.platfo
     );
   });
 
-  it('never takes a phone', async () => {
-    const dev = await androidProject();
-    fs.mkdirSync(path.join(dev.state, 'running'));
-    fs.writeFileSync(path.join(dev.state, 'running', 'R58M123'), 'Galaxy');
+  it('takes a phone only when it is named, by its serial', async () => {
+    const dev = await androidProject({ phone: true });
+    fs.writeFileSync(path.join(dev.state, 'avds'), '');
     await assert.rejects(
-      inside(dev, () => runEffect(chooseDevice({ device: 'R58M123' }, 'linux'))),
-      (e: Error) => !e.message.includes('Galaxy'),
+      inside(dev, () => runEffect(chooseDevice({}, 'linux'))),
+      /No Android virtual device exists.*\nThe Android phones here \(--device takes the serial\):\n {2}R58M123 \(SM-S931B\)$/,
     );
+    await assert.rejects(inside(dev, () => runEffect(chooseDevice({ device: MODEL }, 'linux'))));
+    fs.rmSync(path.join(dev.sdk, 'emulator'), { recursive: true });
+    const { device } = await inside(dev, () => runEffect(chooseDevice({ device: PHONE }, 'linux')));
+    assert.deepEqual(device, { platform: 'android', name: MODEL, phone: PHONE });
   });
 
   it('installs the Expo Go of the Expo SDK over another one, and only then', async (t) => {
@@ -329,10 +527,16 @@ describe('the Android side of the choice and of Expo Go', { skip: process.platfo
         from.href === url ? new Response('59.0.2') : Response.json({ data: { sdkVersions: { '59.0.0': { androidClientUrl: url } } } }),
       );
     });
-    const ensure = (): Promise<void> =>
+    const ensure = (): Promise<string | undefined> =>
       inside(dev, () =>
         runEffect(
-          ensureExpoGoOnAndroid({ adb: path.join(dev.sdk, 'platform-tools', 'adb'), serial: SERIAL, appDir: dev.app, log: () => {} }),
+          ensureExpoGoOnAndroid({
+            adb: path.join(dev.sdk, 'platform-tools', 'adb'),
+            serial: SERIAL,
+            isPhone: false,
+            appDir: dev.app,
+            log: () => {},
+          }),
         ),
       );
     await ensure();
@@ -355,16 +559,22 @@ describe('the Android side of the choice and of Expo Go', { skip: process.platfo
         from.href === url ? new Response('58.0.10') : Response.json({ data: { sdkVersions: { '58.0.0': { androidClientUrl: url } } } }),
       ),
     );
-    const ensure = (): Promise<void> =>
+    const ensure = (): Promise<string | undefined> =>
       inside(dev, () =>
         runEffect(
-          ensureExpoGoOnAndroid({ adb: path.join(dev.sdk, 'platform-tools', 'adb'), serial: SERIAL, appDir: dev.app, log: () => {} }),
+          ensureExpoGoOnAndroid({
+            adb: path.join(dev.sdk, 'platform-tools', 'adb'),
+            serial: SERIAL,
+            isPhone: false,
+            appDir: dev.app,
+            log: () => {},
+          }),
         ),
       );
     fs.writeFileSync(path.join(dev.state, 'expo-go'), '58.0.2');
     await ensure();
     assert.equal(dev.read('expo-go'), '58.0.10');
     installExpo(dev, 57);
-    await assert.rejects(ensure(), /Expo SDK 57, .* developer menu over every story\. An Android emulator needs Expo SDK 58 or newer/);
+    await assert.rejects(ensure(), /Expo SDK 57, .* developer menu over every story\. An Android device needs Expo SDK 58 or newer/);
   });
 });

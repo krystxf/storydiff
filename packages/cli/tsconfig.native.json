@@ -1,7 +1,7 @@
 {
-  // Emits dist/native: the React Native capture script and the simulator helpers that the CLI
-  // shares with the React Native GitHub Action (see src/native/shared.ts), compiled where they
-  // are and laid out as in the repository.
+  // Emits dist/native: the capture scripts and the simulator helpers that the CLI shares with the
+  // native GitHub Actions (see src/native/shared.ts), compiled where they are and laid out as in
+  // the repository.
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "noEmit": false,
@@ -9,5 +9,5 @@
     "outDir": "dist/native",
     "rewriteRelativeImportExtensions": true
   },
-  "include": ["../../actions/react-native/scripts/capture.ts", "../../packages/native-core/scripts/simulators.ts"]
+  "include": ["../../actions/*/scripts/capture.ts", "../../packages/native-core/scripts/simulators.ts"]
 }

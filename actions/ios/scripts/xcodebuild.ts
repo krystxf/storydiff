@@ -18,7 +18,7 @@ export const containerArgs = Effect.fnUntraced(function* (appDir: string, projec
   if (given) {
     if (!(yield* fs.exists(path.join(appDir, given))))
       return yield* new Failure({ message: `${given} doesn't exist in ${appDir} at this commit.` });
-    return [workspace ? '-workspace' : '-project', given];
+    return [workspace ? '-workspace' : '-project', given] as const;
   }
   const entries = yield* fs.readDirectory(appDir);
   for (const [ext, flag, input] of [
@@ -27,11 +27,13 @@ export const containerArgs = Effect.fnUntraced(function* (appDir: string, projec
   ] as const) {
     const found = entries.filter((e) => e.endsWith(ext));
     if (found.length > 1)
-      return yield* new Failure({ message: `Found several ${ext} in ${appDir} (${found.join(', ')}): set the ${input} input.` });
-    if (found[0]) return [flag, found[0]];
+      return yield* new Failure({
+        message: `Found several ${ext} in ${appDir} (${found.join(', ')}): set the ${input} input (--project in the CLI).`,
+      });
+    if (found[0]) return [flag, found[0]] as const;
   }
   return yield* new Failure({
-    message: `No .xcworkspace or .xcodeproj in ${appDir}: set working-directory, or the project or workspace input.`,
+    message: `No .xcworkspace or .xcodeproj in ${appDir}: set working-directory, or the project or workspace input (--project in the CLI).`,
   });
 });
 

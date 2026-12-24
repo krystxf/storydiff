@@ -8,7 +8,7 @@ shared: &shared
   - 'scripts/**' # runs the tests
 
 # The npm package and what it is built from: the web action runs its scripts, it compiles the
-# React Native capture script, and it ships the report viewer built from packages/cli/viewer.
+# native capture scripts, and it ships the report viewer built from packages/cli/viewer.
 cli:
   - *shared
   - 'packages/cli/**'
@@ -16,7 +16,7 @@ cli:
   - 'packages/ui/**'
   - 'packages/native-core/**'
   - 'packages/typescript-config/**' # their tsconfig.json files extend it
-  - 'actions/react-native/scripts/**'
+  - 'actions/*/scripts/**'
   - 'action.yml'
   # Its tests also read the native actions, the sample workflows in these READMEs and the version.
   - 'actions/*/{action.yml,README.md}'

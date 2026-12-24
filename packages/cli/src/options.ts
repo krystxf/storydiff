@@ -36,6 +36,11 @@ const VALUED = new Set([
   'config-path',
   'start-command',
   'ws-port',
+  'scheme',
+  'project',
+  'module',
+  'variant',
+  'test',
 ]);
 /** Those for which an empty value says something: nothing to skip, or the default. */
 const CAN_BE_EMPTY = new Set(['ignore-story-names', 'min-diff-pixels', 'threshold', 'base-install']);

@@ -15,7 +15,7 @@ const DEVICE_DIR = 'files/storydiff';
 /** Run adb, with its own errors on the console. Gives what it printed. */
 const adb = (adbPath: string, args: string[]) => output(adbPath, args, { stderr: 'inherit' });
 
-/** Install the APKs of `packages`, after what is left of them on the device is gone. */
+/** Install the APKs of `packages`: without STORYDIFF_KEEP_APP after what is left of them on the device is gone. */
 export const installApks = Effect.fnUntraced(function* (
   adbPath: string,
   apks: string[],
@@ -23,9 +23,11 @@ export const installApks = Effect.fnUntraced(function* (
   say: Progress['say'],
 ) {
   say(`Installing ${apks.map((f) => path.basename(f)).join(' and ')} on ${process.env.ANDROID_SERIAL || 'the device'}…`);
-  for (const pkg of packages) {
-    // A clean slate: no data or files from the other commit's run. Fails when it is not installed.
-    if (pkg) yield* Effect.ignore(adb(adbPath, ['uninstall', pkg]));
+  if (process.env.STORYDIFF_KEEP_APP !== 'true') {
+    for (const pkg of packages) {
+      // A clean slate: no data or files from the other commit's run. Fails when it is not installed.
+      if (pkg) yield* Effect.ignore(adb(adbPath, ['uninstall', pkg]));
+    }
   }
   for (const apk of apks) {
     yield* Effect.mapError(
@@ -78,6 +80,8 @@ type TestRun = {
   appDir: string;
   /** The package and the class that run the tests. */
   runner: string;
+  /** The package in whose process they run. */
+  targetPackage: string;
   /** The class of the test, or '' for all. */
   test: string;
   themes: string[];
@@ -92,6 +96,7 @@ export const runTest = Effect.fnUntraced(function* ({
   adbPath,
   appDir,
   runner,
+  targetPackage,
   test,
   themes,
   ignoreStoryNames,
@@ -101,6 +106,8 @@ export const runTest = Effect.fnUntraced(function* ({
 }: TestRun) {
   const fs = yield* FileSystem;
   const { say } = summary;
+  // Images of the other commit's run must not pass for this one's, should the test end before it writes any.
+  yield* Effect.ignore(adb(adbPath, ['shell', 'run-as', targetPackage, 'rm', '-rf', DEVICE_DIR]));
   const instrumentArgs = [
     'am',
     'instrument',
@@ -116,7 +123,9 @@ export const runTest = Effect.fnUntraced(function* ({
   ];
   // adb shell joins its arguments and the device's shell splits them again: quote each one.
   const deviceCommand = instrumentArgs.map((a) => `'${a.replaceAll("'", `'\\''`)}'`).join(' ');
-  yield* Effect.ignore(adb(adbPath, ['logcat', '-c'])); // some devices don't allow clearing the log
+  // The CLI sets it, true or false, and its device can be somebody's own: of its log only the app's part is saved, and nothing is cleared.
+  const since = process.env.STORYDIFF_KEEP_APP ? (yield* adb(adbPath, ['shell', 'date', '+%s'])).trim() : '';
+  if (!since) yield* Effect.ignore(adb(adbPath, ['logcat', '-c'])); // some devices don't allow clearing the log
   say(`Running: adb shell ${instrumentArgs.map(quote).join(' ')}`);
   say(`  full output: ${logFile}`);
   const { onLine, isOk } = testSummary(say);
@@ -125,10 +134,14 @@ export const runTest = Effect.fnUntraced(function* ({
     ['shell', deviceCommand],
     { cwd: appDir },
     { logFile, summary, onLine, what: () => 'running the test' },
-  );
+  ).pipe(Effect.onInterrupt(() => Effect.ignore(adb(adbPath, ['shell', 'am', 'force-stop', targetPackage])))); // or the test goes on in the device
   // The device's log is a nice-to-have.
   yield* Effect.ignore(
-    Effect.flatMap(outputBytes(adbPath, ['logcat', '-d'], { stderr: 'inherit' }), (log) => fs.writeFile(logcatFile, log)),
+    Effect.gen(function* () {
+      const uid = since && (yield* adb(adbPath, ['shell', 'run-as', targetPackage, 'id', '-u'])).trim();
+      const ofApp = since ? ['-T', `${since}.0`, `--uid=${uid}`] : [];
+      yield* fs.writeFile(logcatFile, yield* outputBytes(adbPath, ['logcat', '-d', ...ofApp], { stderr: 'inherit' }));
+    }),
   );
   return { exitCode, isOk: isOk() };
 });
