@@ -7,17 +7,9 @@ import { getShortcutHint } from '../../../lib/shortcuts.ts';
 import { openStory, setFilter, setTheme, stepStory, goToNextUnviewed } from '../../../stores/navigation.ts';
 import { askApproveAll, askComment, askReject, askSubmit } from '../../../stores/reviewDialogs.ts';
 import { SEEDS, setSeed } from '../../../stores/seed.ts';
+import { getCurrent, getMessage, getStoryState, hasUndecided, isDiffShown, isViewed } from '../../../stores/selectors.ts';
 import { clearViewed, markViewed, withdrawApproval } from '../../../stores/viewed.ts';
-import {
-  getCurrent,
-  getMessage,
-  getModel,
-  getStoryState,
-  hasUndecided,
-  isDiffShown,
-  isViewed,
-  type ViewerState,
-} from '../../../stores/viewer.ts';
+import { getModel, type ViewerState } from '../../../stores/viewer.ts';
 import { viewport } from '../../../stores/viewport.ts';
 import { MODES, setA11yOpen, setDiff, setFlash, setFocusDiff, setLive, setMode, toggleSidebar } from '../../../stores/viewSwitches.ts';
 import type { Command } from './commandSearch.ts';

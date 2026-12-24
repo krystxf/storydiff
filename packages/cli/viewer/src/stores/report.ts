@@ -7,7 +7,8 @@ import { getPlainHash, keepLooks, readDraft } from '../lib/reviewDraft.ts';
 import { getStored, getStoredKey, getStoredSet } from '../lib/storage.ts';
 import { getCollapsedKey, keepCollapsedFor, readCollapsed } from './folders.ts';
 import { openCapture, openFirstUndecided, resetFilters, setStarting } from './navigation.ts';
-import { createInitialState, getModel, getShown, hasUndecided, setReport, viewerStore, type CompareMode } from './viewer.ts';
+import { getShown, hasUndecided } from './selectors.ts';
+import { createInitialState, getModel, setReport, viewerStore, type CompareMode } from './viewer.ts';
 import { isCompareMode, setMode } from './viewSwitches.ts';
 
 const { get, setState: set } = viewerStore;

@@ -7,7 +7,8 @@ import type { ReviewData } from '@storydiff/review-data';
 
 import { readReviewData } from '../src/lib/reviewData.ts';
 import { initViewer } from '../src/stores/report.ts';
-import { getCurrent, viewerStore } from '../src/stores/viewer.ts';
+import { getCurrent } from '../src/stores/selectors.ts';
+import { viewerStore } from '../src/stores/viewer.ts';
 
 const comment = {
   login: 'ann',

@@ -1,6 +1,7 @@
 // The command menu, the other menus and the shortcuts sheet: which is open, and what has the keyboard.
 
-import { isReviewOver, viewerStore, type ViewerState } from './viewer.ts';
+import { isReviewOver } from './selectors.ts';
+import { viewerStore, type ViewerState } from './viewer.ts';
 
 const { get, setState: set } = viewerStore;
 

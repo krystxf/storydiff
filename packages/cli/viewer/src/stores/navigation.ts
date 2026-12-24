@@ -6,18 +6,8 @@ import { setStored } from '../lib/storage.ts';
 import { clearA11yFocus } from './a11yFocus.ts';
 import { getFolderPaths, setCollapsedPaths } from './folders.ts';
 import { showHint } from './hint.ts';
-import {
-  countUndecided,
-  getCurrent,
-  getModel,
-  getShown,
-  isDecided,
-  isPassing,
-  isUndecided,
-  viewerStore,
-  type Filter,
-  type Mode,
-} from './viewer.ts';
+import { countUndecided, getCurrent, getShown, isDecided, isPassing, isUndecided } from './selectors.ts';
+import { getModel, viewerStore, type Filter, type Mode } from './viewer.ts';
 import { viewport } from './viewport.ts';
 
 const { get, setState: set } = viewerStore;

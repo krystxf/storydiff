@@ -2,7 +2,8 @@ import { ToggleGroup } from '@storydiff/ui/react';
 
 import { Tip } from '../../../components/Tip.tsx';
 import { useViewer } from '../../../hooks/useViewer.ts';
-import { getCurrent, type CompareMode, type ViewerState } from '../../../stores/viewer.ts';
+import { getCurrent } from '../../../stores/selectors.ts';
+import type { CompareMode, ViewerState } from '../../../stores/viewer.ts';
 import { MODES, setMode } from '../../../stores/viewSwitches.ts';
 
 const selectModes = (state: ViewerState) => ({ mode: state.mode, isChanged: getCurrent(state)?.status === 'changed' });

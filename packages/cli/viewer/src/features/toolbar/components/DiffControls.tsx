@@ -4,7 +4,8 @@ import type { ReactNode } from 'react';
 import { Tip } from '../../../components/Tip.tsx';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import type { ShortcutId } from '../../../lib/shortcuts.ts';
-import { getCurrent, hasDiff, isDiffShown, type ViewerState } from '../../../stores/viewer.ts';
+import { getCurrent, hasDiff, isDiffShown } from '../../../stores/selectors.ts';
+import type { ViewerState } from '../../../stores/viewer.ts';
 import { setDiff, setFlash, setFocusDiff } from '../../../stores/viewSwitches.ts';
 
 const LIVE_NOTE =

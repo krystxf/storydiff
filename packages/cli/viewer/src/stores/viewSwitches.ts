@@ -3,7 +3,8 @@
 import type { ShortcutId } from '../lib/shortcuts.ts';
 import { setStored } from '../lib/storage.ts';
 import { clearA11yFocus } from './a11yFocus.ts';
-import { getCurrent, getModel, isDiffShown, viewerStore, type CompareMode, type Mode, type ViewerState } from './viewer.ts';
+import { getCurrent, isDiffShown } from './selectors.ts';
+import { getModel, viewerStore, type CompareMode, type Mode, type ViewerState } from './viewer.ts';
 import { viewport } from './viewport.ts';
 
 const { get, setState: set } = viewerStore;

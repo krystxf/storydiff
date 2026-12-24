@@ -2,7 +2,8 @@
 
 import { getStoryId, type Item } from '../lib/model.ts';
 import { goToNextUndecided, openFirstWhenStarting } from './navigation.ts';
-import { getCurrent, getStoryState, viewerStore, type ReviewView, type StoryState } from './viewer.ts';
+import { getCurrent, getStoryState, type StoryState } from './selectors.ts';
+import { viewerStore, type ReviewView } from './viewer.ts';
 
 const { get, setState: set } = viewerStore;
 

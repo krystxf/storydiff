@@ -29,7 +29,8 @@ import { Sidebar } from '../features/storyList/components/Sidebar.tsx';
 import { Toolbar } from '../features/toolbar/components/Toolbar.tsx';
 import { useViewer } from '../hooks/useViewer.ts';
 import { followLink, syncFromStorage } from '../stores/report.ts';
-import { getCurrent, viewerStore, type ViewerState } from '../stores/viewer.ts';
+import { getCurrent } from '../stores/selectors.ts';
+import { viewerStore, type ViewerState } from '../stores/viewer.ts';
 import { setListOpen } from '../stores/viewSwitches.ts';
 import { useShortcuts } from './useShortcuts.ts';
 

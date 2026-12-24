@@ -3,7 +3,8 @@
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { formatStoryCount } from '../../../lib/format.ts';
 import { closeSubmitAsk, submitReview } from '../../../stores/reviewDialogs.ts';
-import { getProgress, type ViewerState } from '../../../stores/viewer.ts';
+import { getProgress } from '../../../stores/selectors.ts';
+import type { ViewerState } from '../../../stores/viewer.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 
 const selectSubmit = (state: ViewerState) => {
