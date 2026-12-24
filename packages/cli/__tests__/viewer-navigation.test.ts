@@ -1,5 +1,5 @@
-// The HTML report in a browser: the viewer (packages/cli/viewer) on the report of the fixture
-// Storybook, on a desktop and on a phone. The report's data is checked in scripts.test.ts.
+// How to get around the HTML report in a browser: the tally, the search, the keyboard, the links, the
+// command menu, and the marks of what was viewed.
 //
 //   pnpm --filter storydiff-cli test
 //   (needs Chromium: cd packages/cli && pnpm exec playwright install chromium)
