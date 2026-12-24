@@ -22,7 +22,7 @@ export type Approval = { login: string; target: string; at: number };
  * write access or more. GitHub reports maintain as write, triage as read, and a custom role as
  * the base role it extends.
  */
-export const canApprove = (permission: string | undefined): boolean => permission === 'admin' || permission === 'write';
+export const canApprove = (permission: string): boolean => permission === 'admin' || permission === 'write';
 
 // Normalize an approval target / story key so "UI/Button › Default", "ui/button > default" all match.
 export const norm = (s: string): string =>
