@@ -55,7 +55,7 @@ describe('native-a11y: a capture pass', () => {
   /** What a check gives, once the app had the time to answer. */
   const waitFor = Effect.fnUntraced(function* <A, E, R>(check: Effect.Effect<A, E, R>) {
     const checking = yield* Effect.forkChild(check);
-    yield* TestClock.adjust('5 seconds');
+    yield* TestClock.adjust('30 seconds');
     return yield* Fiber.join(checking);
   });
   const options = { channel: 'http://127.0.0.1:1', platform: 'ios' as const, enabled: true };
@@ -111,7 +111,11 @@ describe('native-a11y: a capture pass', () => {
       Effect.gen(function* () {
         const run = yield* nativeA11yRun({ ...options, scale: SCALE });
         assert.ok((yield* run.check({ storyId: 'a', screenshot })).results);
-        assert.match((yield* waitFor(Effect.flip(run.check({ storyId: 'b', screenshot })))).message, /did not answer/);
+        assert.match(
+          (yield* waitFor(Effect.flip(run.check({ storyId: 'b', screenshot })))).message,
+          /did not answer in 20 s/,
+          'more time than before it answered',
+        );
         assert.match((yield* waitFor(Effect.flip(run.check({ storyId: 'c', screenshot })))).message, /another story/);
         assert.ok((yield* run.check({ storyId: 'd', screenshot })).results);
         assert.equal(run.status().stories, 2);
