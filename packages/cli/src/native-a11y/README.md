@@ -22,7 +22,7 @@ research is kept below the first sections, because it is why the checks are buil
    Native action), `story.ts` asks right after each screenshot has settled (`collect.ts` is the
    WebSocket client), and `check.ts` checks the tree against the screenshot. The results go on the
    story's manifest entry as `a11y`, in the shape axe's results have for web stories
-   (`A11yResults` in `../lib.ts`), with each node's `rect` in screenshot pixels. `a11y.json` next to
+   (`A11yResults` in `../report.ts`), with each node's `rect` in screenshot pixels. `a11y.json` next to
    the manifest says whether anything was checked, and if not, why.
 3. **The CLI's diff and report**, and **native-core's diff and PR comment** for the action, take the
    results as they take axe's: new versus existing issues by rule and target, the report's panel,
@@ -85,7 +85,7 @@ about 60 ms per screenshot all told (decoding the PNG included).
 ## The question, and the constraint
 
 storydiff runs axe-core for web stories and stores, per story, `A11yResults`
-(`src/lib.ts`): rules with `id`, `impact`, `help`, `helpUrl` and nodes `{ target, html,
+(`src/report.ts`): rules with `id`, `impact`, `help`, `helpUrl` and nodes `{ target, html,
 failureSummary }`. Native stories have no DOM. The owner said contrast still applies. The lead's
 rule is "only checks grounded in real element information, no pixel-guessing noise". The pixels
 are used only to measure colors _inside frames the app reported_. They never decide what an
