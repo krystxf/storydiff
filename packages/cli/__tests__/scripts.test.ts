@@ -19,7 +19,8 @@ import * as Effect from 'effect/Effect';
 import { PNG } from 'pngjs';
 import sharp from 'sharp';
 
-import { pad, safe, serveStatic, themesProblem, type ManifestEntry, type Snapshot, type Report, type ReportItem } from '../src/lib.ts';
+import { serveStatic } from '../src/capture/static-server.ts';
+import { pad, safe, themesProblem, type ManifestEntry, type Snapshot, type Report, type ReportItem } from '../src/lib.ts';
 import {
   BASE,
   PAGE_WIDTH,

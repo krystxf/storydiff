@@ -16,7 +16,7 @@ import { PNG } from 'pngjs';
 
 import { safeId as nativeSafeId, storyKey as nativeStoryKey } from '../../native-core/scripts/story-key.ts';
 import { safeId, storyKey, type ManifestEntry, type Report } from '../src/lib.ts';
-import { buildStorybook, descendants, ok, readJson, readPng, root, script, tempDir, type FixtureStory } from './helpers.ts';
+import { buildStorybook, descendants, isRunning, ok, readJson, readPng, root, script, tempDir, type FixtureStory } from './helpers.ts';
 
 const tmp = tempDir('storydiff-capture-');
 const manifestOf = (dir: string): ManifestEntry[] => readJson<ManifestEntry[]>(path.join(dir, 'manifest.json'));
@@ -158,6 +158,30 @@ describe('a story that cannot be captured', () => {
       assert.match(error?.error ?? '', /Content Security Policy/);
     }
     assert.equal(diff(fine, fine, 'none').errors, undefined);
+  });
+});
+
+describe('a story that throws, without --story-errors', () => {
+  it('has the same picture in each run, with its whole message', () => {
+    const dir = path.join(tmp, 'throws');
+    const box = { title: 'Box', width: 100, height: 20, color: '#ff0000' };
+    const messages = [
+      'No theme provider',
+      'Cannot load {origin}/theme.js',
+      'Bad theme\nOne problem:\n  at colors.primary',
+      'Bad theme\nOne problem:\n  at colors.accent',
+    ];
+    buildStorybook(
+      dir,
+      messages.map((throws, n) => ({ ...box, id: `box--${n}`, name: `Box ${n}`, throws })),
+    );
+    const pictures = ['one', 'two'].map((run) => {
+      const shots = path.join(dir, run);
+      ok(script('capture.ts', ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--no-a11y'], dir));
+      return manifestOf(shots).map(({ file }) => fs.readFileSync(path.join(shots, file!), 'base64'));
+    });
+    messages.forEach((message, n) => assert.ok(pictures[0]![n] === pictures[1]![n], message));
+    assert.equal(new Set(pictures[0]).size, messages.length);
   });
 });
 
@@ -576,24 +600,42 @@ describe('a story that draws outside the box of its root', () => {
 });
 
 describe('a capture that is stopped', () => {
-  it('ends without an error for each story that is left', async () => {
-    const dir = path.join(tmp, 'stopped');
+  const dir = path.join(tmp, 'stopped');
+  const hasPicture = (shots: string): boolean => fs.existsSync(shots) && fs.readdirSync(shots).some((f) => f.endsWith('.png'));
+  before(() => {
     const box = { title: 'Box', width: 100, height: 20, color: '#0000ff' };
     buildStorybook(
       dir,
       Array.from({ length: 60 }, (_, n) => ({ ...box, id: `box--${n}`, name: `Box ${n}` })),
     );
+  });
+
+  it('ends without an error for each story that is left', async () => {
     const shots = path.join(dir, 'shots');
     const args = [path.join(root, 'src', 'capture.ts'), '--static', path.join(dir, 'storybook-static'), '--out', shots];
     const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', ...args]);
     let output = '';
     for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk: Buffer) => (output += chunk.toString()));
     const exited = new Promise<number | null>((resolve) => child.on('close', resolve));
-    while (child.exitCode === null && !(fs.existsSync(shots) && fs.readdirSync(shots).some((f) => f.endsWith('.png')))) await sleep(20);
+    while (child.exitCode === null && !hasPicture(shots)) await sleep(20);
     child.kill('SIGINT');
     assert.equal(await exited, 130, output);
     assert.equal(output, '');
     assert.ok(!fs.existsSync(path.join(shots, 'manifest.json')));
+  });
+
+  it('ends, with its browser, when the process that started it was killed', async () => {
+    const shots = path.join(dir, 'shots-alone');
+    const args = [path.join(root, 'src', 'capture.ts'), '--static', path.join(dir, 'storybook-static'), '--out', shots];
+    // As the CLI starts it: in a process group of its own.
+    const start = `require('node:child_process').spawn(process.execPath, ${JSON.stringify(args)}, { detached: true, stdio: 'ignore' })`;
+    const parent = spawn(process.execPath, ['-e', start]);
+    while (parent.exitCode === null && !hasPicture(shots)) await sleep(20);
+    const started = descendants(parent.pid!);
+    assert.ok(started.length > 1, 'no capture with a browser');
+    parent.kill('SIGKILL');
+    while (started.some(isRunning)) await sleep(20);
+    assert.ok(!fs.existsSync(path.join(shots, 'manifest.json')), 'it went on until the last story');
   });
 
   it('removes the profile of a browser that is only starting', async () => {

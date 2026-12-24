@@ -88,7 +88,6 @@ const comment = (body: string, extra: Partial<GhComment> = {}): GhComment => ({
   id: 1,
   body,
   html_url: '',
-  updated_at: '2026-06-01T12:00:00Z',
   user: user('dev'),
   ...extra,
 });
@@ -543,8 +542,8 @@ describe('evaluate.ts against the API', () => {
 
     it('GitHub answers with something that is not a comment', async () => {
       await approve();
-      gh.comment('dev', 'hello', { updated_at: undefined });
-      await endsAsError(reportOf([item({})]), /GitHub's answer has a comment with a wrong id, body, address or time/);
+      gh.comment('dev', 'hello', { html_url: undefined });
+      await endsAsError(reportOf([item({})]), /GitHub's answer has a comment with a wrong id, body or address/);
     });
 
     it("GitHub answers with half of a comment's author", async () => {
@@ -811,14 +810,56 @@ describe('evaluate.ts against the API', () => {
     gh.permissions = { maintainer: 'write', mallory: 'write' };
     for (let i = 0; i < 100; i++) gh.comment('chatter', 'hello');
     const comment = review('maintainer', entry(item({})));
-    comment.editor = { login: 'mallory', type: 'User' };
+    gh.edit(comment, comment.body, { login: 'mallory', type: 'User' });
     await evaluate(report);
     assert.equal(last()[0], 'pending');
     assert.match(gh.bodiesBy()[0] ?? '', /A review by maintainer<\/a> does not count: the comment was last edited by someone other/);
     assert.match(gh.bodiesBy()[0] ?? '', /It waits for a new review by maintainer/);
-    comment.editor = { login: 'Maintainer', type: 'User' };
+    gh.edit(comment, comment.body, { login: 'Maintainer', type: 'User' });
     await evaluate(report);
     assert.equal(last()[0], 'success');
+  });
+
+  describe('a review is as old as its text', () => {
+    const report = reportOf([item({})]);
+    const statusNow = async () => {
+      await evaluate(report);
+      return last()[0];
+    };
+    beforeEach(() => (gh.permissions = { maintainer: 'write', other: 'write' }));
+
+    it('hiding or showing an old approval does not put it above the rejection after it', async () => {
+      const approval = review('maintainer', entry(item({})));
+      review('maintainer', entry(item({}), 'rejected'));
+      gh.hide(approval);
+      assert.equal(await statusNow(), 'failure');
+      // The same for one that its author edited before the rejection.
+      const edited = review('maintainer', entry(item({}), 'rejected'));
+      gh.edit(edited, approval.body);
+      assert.equal(await statusNow(), 'success', 'an edit by its author is new');
+      review('maintainer', entry(item({}), 'rejected'));
+      gh.hide(edited);
+      assert.equal(await statusNow(), 'failure');
+    });
+
+    it('a hidden rejection counts as before', async () => {
+      const rejection = review('maintainer', entry(item({}), 'rejected'));
+      review('other', entry(item({})));
+      assert.equal(await statusNow(), 'failure');
+      gh.hide(rejection);
+      assert.equal(await statusNow(), 'failure');
+      review('maintainer', entry(item({})));
+      gh.hide(rejection);
+      assert.equal(await statusNow(), 'success', 'the later approval of the same person stays the later one');
+    });
+
+    it('an edit made after the comments were read does not make their old text new', async () => {
+      const approval = review('maintainer', entry(item({})));
+      review('maintainer', entry(item({}), 'rejected'));
+      gh.hide(approval);
+      gh.afterComments = () => gh.edit(approval, 'Never mind.');
+      assert.equal(await statusNow(), 'failure');
+    });
   });
 
   it('leaves the status alone for a review of someone who may not set it', async () => {

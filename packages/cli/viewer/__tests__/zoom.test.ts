@@ -4,8 +4,10 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import {
+  ACTUAL_SIZE,
   clampAxis,
   formatZoom,
+  getBaseView,
   getFitZoom,
   getNextStop,
   getPad,
@@ -14,6 +16,7 @@ import {
   getThumb,
   isFitOffered,
   zoomAround,
+  zoomViewTo,
 } from '../src/lib/zoom.ts';
 
 const PANE = { w: 1000, h: 600 };
@@ -56,6 +59,15 @@ describe('zoom', () => {
   it('zooms around a point, which stays where it is', () => {
     const at = zoomAround({ at: { x: 100, y: 50 }, from: 1, to: 2, around: { x: 300, y: 250 } });
     assert.deepEqual(at, { x: -100, y: -150 });
+  });
+
+  it('goes back to Fit when the pane changes, if it was zoomed out to the Fit stop', () => {
+    const { zoom, isAtFit } = zoomViewTo(ACTUAL_SIZE, WIDE, { next: 0.1 });
+    assert.deepEqual({ zoom, isAtFit }, { zoom: 0.5, isAtFit: true }); // no further out than Fit
+    assert.equal(zoomViewTo(ACTUAL_SIZE, WIDE, { next: 0.8 }).isAtFit, false);
+    assert.equal(getBaseView(WIDE, true).zoom, 0.5);
+    assert.equal(getBaseView(WIDE, false).zoom, 1);
+    assert.equal(getBaseView(SMALL, true).zoom, 1, 'the story fits at 100%');
   });
 
   it('sizes and places the scrollbar thumb for where the story is', () => {

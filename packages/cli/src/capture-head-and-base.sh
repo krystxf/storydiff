@@ -5,7 +5,7 @@
 # The checkout of the base can swap the files of the action itself, so this has to run from a copy
 # outside the workspace; action.yml makes it.
 #
-# Env: BUILD_COMMAND, STATIC_DIR, BASE_SHA (all required), THEMES, and what capture.ts
+# Env: BUILD_COMMAND, STATIC_DIR, BASE_SHA (all required), THEMES, GITHUB_SHA, and what capture.ts
 # and diff.ts read.
 set -euo pipefail
 exec 3>&1 # the step's own output, for the trap below
@@ -37,6 +37,12 @@ build_and_capture head
 # node_modules so the consumer's build-command resolves normally (no bin gymnastics).
 
 ORIG="$(git rev-parse HEAD)"
+# GitHub can name an older base than the one it merged the pull request into (GITHUB_SHA is that merge).
+# What others changed in between is in the head, so it has to be in the base too.
+if [ "$ORIG" = "${GITHUB_SHA:-}" ] && git rev-parse -q --verify "$ORIG^2" > /dev/null; then
+  BASE_SHA="$(git rev-parse "$ORIG^1")"
+fi
+echo "Capturing the base commit ${BASE_SHA:0:7}…"
 top="$(git rev-parse --show-toplevel)"
 repo=(git --literal-pathspecs -C "$top")
 

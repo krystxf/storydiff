@@ -87,12 +87,15 @@ export function approvalTargets(body: string): string[] {
 }
 
 /**
- * Every approval line in the comments of people: not in a bot's comment, nor in any Storydiff
- * report. Whether its author may approve is for the caller to check (canApprove).
+ * Every approval line in the comments of people: not in a bot's comment, nor in a hidden
+ * one, nor in any Storydiff report. Whether its author may approve is for the caller to check (canApprove).
  */
 export function parseApprovals(comments: GhComment[]): Approval[] {
   return comments.flatMap((c) => {
     if (!c.user?.login || c.user.type === 'Bot' || /\[bot\]$/i.test(c.user.login)) return []; // never trust bots
+    // Hiding a comment moves its updated_at: an old approval would look new.
+    // shortcut: showing it again may do the same, and that still counts. GraphQL's lastEditedAt would tell it from an edit.
+    if (c.minimized) return [];
     if (!c.body || ANY_REPORT_MARKER.test(c.body)) return []; // a report's own instructions
     const [login, at] = [c.user.login, Date.parse(c.updated_at)];
     return approvalTargets(c.body).map((target) => ({ login, target, at }));

@@ -12,6 +12,7 @@ import path from 'node:path';
 import * as Effect from 'effect/Effect';
 
 import { clearCache, megabytes, sayLeft } from './base-cache.ts';
+import { removeLeftTrees } from './base-checkout.ts';
 import { findBase, missingAtBase } from './base-commit.ts';
 import { changedLockfiles, dependencyWarning } from './dependencies.ts';
 import { git, mainCheckout } from './git.ts';
@@ -149,6 +150,7 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
   else if (missing) return yield* fail(`${missing}, so there is nothing to compare with.`);
 
   const folders = yield* makeRunFolders(settings, cacheFolder);
+  yield* removeLeftTrees;
   if (settings.note) console.log(`\n${settings.note}`);
   const isApp = platform === 'ios' || platform === 'android'; // built without the packages of node_modules
   if (!settings.baseInstall && !missing && !isApp) {

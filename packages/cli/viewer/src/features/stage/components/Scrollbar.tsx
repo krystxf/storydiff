@@ -1,10 +1,11 @@
 // A pane's scrollbar, drawn while the story is zoomed in beyond the pane on an axis. The story moves by
 // its transform; the thumb stands for where it is within the range the clamp allows. The viewport
-// sizes and places the thumb (stores/viewport.ts); dragging it or pressing the track moves the story.
+// sizes and places the thumb (lib/stageDom.ts); dragging it or pressing the track moves the story.
 
 import { useRef, type PointerEvent } from 'react';
 
-import { viewport, type Axis } from '../../../stores/viewport.ts';
+import type { Axis } from '../../../lib/zoom.ts';
+import { viewport } from '../../../stores/viewport.ts';
 
 type Props = { axis: Axis };
 type ThumbDrag = { from: number; at: number; range: number };

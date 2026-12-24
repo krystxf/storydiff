@@ -4,9 +4,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, it } from 'node:test';
+import { before, describe, it } from 'node:test';
 
-import { BASE, fixtureRepo, gitIn, ok, script, tempDir, type Result } from './helpers.ts';
+import { BASE, fixtureRepo, gitIn, ok, root, run, script, tempDir, type Result } from './helpers.ts';
 
 const tmp = tempDir('storydiff-checkout-');
 
@@ -85,5 +85,83 @@ describe('a git hook in the checkout of the base', () => {
     const r = ok(script('cli.ts', ['HEAD', '--build-command', 'node build.ts', '--no-open', '--no-a11y', '--themes', 'light'], repo));
     assert.match(r.stderr, /^the hook ran$/m);
     assert.doesNotMatch(r.stderr, /Preparing worktree/);
+  });
+});
+
+describe('the worktrees of the repository', () => {
+  const repo = path.join(tmp, 'worktrees');
+  const temp = path.join(tmp, 'worktrees-tmp'); // the CLI's os.tmpdir(), where the base checkout goes
+  const git = gitIn(repo);
+  const worktrees = (): string[] =>
+    [...git('worktree', 'list', '--porcelain').stdout.matchAll(/^worktree (.*)$/gm)].map(([, at = '']) => path.basename(at)).toSorted();
+  const cli = (build: string): Result =>
+    script('cli.ts', ['HEAD', '--build-command', build, '--no-open', '--no-a11y', '--themes', 'light'], repo, { TMPDIR: temp });
+  /** Kills storydiff, whose shell this runs in, at the build of the base. */
+  const KILLED = 'case "$PWD" in *storydiff-base-*) kill -9 $PPID;; *) node build.ts;; esac';
+
+  before(() => {
+    fixtureRepo(repo, repo);
+    fs.mkdirSync(temp);
+  });
+
+  it('stay when their folder is not there right now, with what is staged in them', () => {
+    const [disk, away] = [path.join(tmp, 'on-a-disk'), path.join(tmp, 'unplugged')];
+    git('worktree', 'add', '--quiet', '--detach', disk);
+    fs.writeFileSync(path.join(disk, 'staged.txt'), '');
+    gitIn(disk)('add', 'staged.txt');
+    fs.renameSync(disk, away);
+    ok(cli('node build.ts'));
+    fs.renameSync(away, disk);
+    assert.equal(gitIn(disk)('status', '--short').stdout, 'A  staged.txt\n');
+    git('worktree', 'remove', '--force', disk);
+  });
+
+  it('are without the base checkout of a run that was killed after the next run, whether its folder is there or not', () => {
+    for (const isEmptied of [false, true]) {
+      assert.equal(cli(KILLED).status, null);
+      assert.equal(worktrees().length, 2);
+      if (isEmptied) fs.rmSync(temp, { recursive: true });
+      fs.mkdirSync(temp, { recursive: true });
+      assert.match(ok(cli('node build.ts')).stdout, /Reusing the cached screenshots/, 'nor does it need a base');
+      assert.deepEqual(worktrees(), ['worktrees']);
+      assert.deepEqual(
+        fs.readdirSync(temp).filter((d) => d.startsWith('storydiff-base-')),
+        [],
+      );
+    }
+  });
+
+  it('are without one of a run that had the same pid, as in a new container', () => {
+    // The shell adds it with its own pid, which storydiff then has.
+    const add = 'git worktree add --quiet --detach "$TMPDIR/storydiff-base-pid$$-aB3dE6" && exec "$@"';
+    const args = [
+      path.join(root, 'src', 'cli.ts'),
+      'HEAD',
+      '--build-command',
+      'node build.ts',
+      '--no-open',
+      '--no-a11y',
+      '--themes',
+      'light',
+    ];
+    ok(run('sh', ['-c', add, 'sh', process.execPath, ...args], repo, { TMPDIR: temp }));
+    assert.deepEqual(worktrees(), ['worktrees']);
+  });
+
+  it('keep the base checkout of a run that goes on, and those of the user, whatever their names', () => {
+    const add = (name: string, isThere: boolean, folder = temp): string => {
+      git('worktree', 'add', '--quiet', '--detach', path.join(folder, name));
+      if (!isThere) fs.rmSync(path.join(folder, name), { recursive: true });
+      return name;
+    };
+    // No process has the number 99999999.
+    const kept = [
+      add(`storydiff-base-pid${process.pid}-aB3dE6`, true),
+      add('storydiff-base-99999999-before', true),
+      add('storydiff-base-commit', false),
+      add('storydiff-base-pid99999999-before', true, tmp), // not in the temp folder
+    ];
+    ok(cli('node build.ts'));
+    assert.deepEqual(worktrees(), [...kept, 'worktrees'].toSorted());
   });
 });
