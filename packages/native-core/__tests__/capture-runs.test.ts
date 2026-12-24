@@ -50,8 +50,8 @@ describe('the iOS capture', () => {
     write(path.join(app.bin, 'shot.png'), PNG_BYTES);
     return app;
   }
-  const capture = (app: App) =>
-    run('ios', app, ['--device-id', 'UDID', '--scheme', 'App'], { PATH: app.bin, STORYDIFF_DERIVED_DATA: '/derived', KEPT: 'kept' });
+  const capture = (app: App, scheme = ['--scheme', 'App']) =>
+    run('ios', app, ['--device-id', 'UDID', ...scheme], { PATH: app.bin, STORYDIFF_DERIVED_DATA: '/derived', KEPT: 'kept' });
   const COMMAND = [
     'Stories found (e.g. App/Stories.swift). Running, in .:',
     `  TEST_RUNNER_STORYDIFF_OUTPUT_DIR='<out>' TEST_RUNNER_STORYDIFF_THEMES=light TEST_RUNNER_STORYDIFF_IGNORE_STORY_NAMES='All Variants' \\`,
@@ -89,6 +89,10 @@ echo '${manifest('ios')}' > "$TEST_RUNNER_STORYDIFF_OUTPUT_DIR/manifest.json"`);
     const log = fs.readFileSync(path.join(app.out, 'xcodebuild.log'), 'utf8');
     assert.ok(log.includes('CompileC x\nTesting started\r\n\u001B[1mstorydiff\u001B[0m 1/1\n'), log);
     assert.ok(log.includes(`kept YES light ${app.dir}\n`), log);
+  });
+
+  it('tests the scheme with the name of the project when it is given none', () => {
+    assert.match(capture(iosApp('exit 1'), []).stdout.join('\n'), /xcodebuild test -project App\.xcodeproj -scheme App /);
   });
 
   it('names what failed, with the end of the log', () => {
@@ -194,8 +198,8 @@ esac
     write(path.join(app.bin, 'shot.png'), PNG_BYTES);
     return app;
   }
-  const capture = (app: App) =>
-    run('android', app, ['--test', 'com.app.StoryTest'], { PATH: '/usr/bin:/bin', ANDROID_HOME: path.join(app.bin, 'sdk') });
+  const capture = (app: App, env: NodeJS.ProcessEnv = {}) =>
+    run('android', app, ['--test', 'com.app.StoryTest'], { PATH: '/usr/bin:/bin', ANDROID_HOME: path.join(app.bin, 'sdk'), ...env });
 
   it('builds, installs and runs the test, and copies its screenshots byte for byte', () => {
     const app = androidApp();
@@ -221,14 +225,25 @@ esac
     assert.deepEqual(fs.readdirSync(app.out).sort(), [ENTRY.file, 'gradle.log', 'instrument.log', 'logcat.txt', 'manifest.json']);
     for (const file of [ENTRY.file, 'logcat.txt']) assert.deepEqual(fs.readFileSync(path.join(app.out, file)), PNG_BYTES, file);
     const apk = path.join(app.dir, 'app/build/outputs/apk');
-    assert.deepEqual(fs.readFileSync(path.join(app.bin, 'adb.log'), 'utf8').split('\n').slice(0, 6), [
+    assert.deepEqual(fs.readFileSync(path.join(app.bin, 'adb.log'), 'utf8').split('\n').slice(0, 7), [
       'uninstall com.app.test',
       'uninstall com.app',
       `install -r -t -d ${apk}/debug/app-debug.apk`,
       `install -r -t -d ${apk}/androidTest/debug/app-debug-androidTest.apk`,
       'shell pm list instrumentation',
+      'shell run-as com.app rm -rf files/storydiff',
       'logcat -c',
     ]);
+  });
+
+  it('with STORYDIFF_KEEP_APP installs over the app that is there, and saves its part of the log only', () => {
+    const answers = `'shell date +%s') echo 1700000000 ;; *' id -u') echo 10214 ;; 'logcat -d -T 1700000000.0 --uid=10214') echo ours ;;`;
+    const app = androidApp('', `case "$*" in ${answers} esac`);
+    assert.equal(capture(app, { STORYDIFF_KEEP_APP: 'true' }).code, 0);
+    const commands = fs.readFileSync(path.join(app.bin, 'adb.log'), 'utf8');
+    assert.match(commands, /^install -r .*app-debug\.apk\ninstall -r /);
+    assert.doesNotMatch(commands, /logcat -c/);
+    assert.equal(fs.readFileSync(path.join(app.out, 'logcat.txt'), 'utf8'), 'ours\n');
   });
 
   it('stops when Gradle fails, and says what went wrong', () => {
