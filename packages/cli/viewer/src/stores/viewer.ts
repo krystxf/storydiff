@@ -30,12 +30,11 @@ import {
   type DiffStatus,
   type Item,
   type Model,
-  type ReportData,
 } from '../lib/model.ts';
 import type { ReviewDataResult } from '../lib/reviewData.ts';
-import { getPlainHash, keepLooks, readDraft, type ReviewDraft } from '../lib/reviewDraft.ts';
+import type { ReviewDraft } from '../lib/reviewDraft.ts';
 import type { ShortcutId } from '../lib/shortcuts.ts';
-import { getStored, getStoredKey, getStoredSet, setStored, updateStoredSet } from '../lib/storage.ts';
+import { getStored, getStoredSet, setStored, updateStoredSet } from '../lib/storage.ts';
 import { clearA11yFocus } from './a11yFocus.ts';
 import { viewport } from './viewport.ts';
 
@@ -50,9 +49,8 @@ export const MODES = [
   { id: 'swipe', label: 'Swipe', tip: 'Swipe between before and after', shortcut: 'modeSwipe' },
   { id: 'overlay', label: 'Overlay', tip: 'Overlay after on before', shortcut: 'modeOverlay' },
 ] as const satisfies readonly { id: CompareMode; label: string; tip: string; shortcut: ShortcutId }[];
-/** Modes of older reports' links. */
-const OLD_MODES: Readonly<Record<string, CompareMode>> = { side: '2up', diff: '2up' };
-const isCompareMode = (value: string): value is CompareMode => MODES.some((m) => m.id === value);
+
+export const isCompareMode = (value: string): value is CompareMode => MODES.some((m) => m.id === value);
 const isFilter = (value: string): value is Filter => value === 'all' || value === 'a11y' || (STATUSES as readonly string[]).includes(value);
 
 /** A decision that could not be saved: what did not happen, why, and how to try it again. */
@@ -136,7 +134,7 @@ export type ViewerState = {
   revealFolder: { path: readonly string[]; count: number } | null;
 };
 
-const createInitialState = (): ViewerState => ({
+export const createInitialState = (): ViewerState => ({
   filter: 'all',
   search: '',
   query: '',
@@ -189,6 +187,11 @@ let model: Model = createModel({
 export const getModel = (): Model => model;
 /** What the reviews on the pull request decided about each capture, by key. */
 let posted: ReadonlyMap<string, 'approved' | 'rejected' | 'pending' | 'blocked'> = new Map();
+/** The page opens another report. */
+export const setReport = (nextModel: Model, nextPosted: typeof posted): void => {
+  model = nextModel;
+  posted = nextPosted;
+};
 
 const getFolderPaths = (path: readonly string[]): string[] => path.map((_, n) => path.slice(0, n + 1).join('/'));
 
@@ -208,89 +211,22 @@ const getReportName = (report: Model): string => {
 };
 /** The collapsed folders are kept per Storybook (every report opened from disk shares the page's storage). */
 let collapsedKey = 'collapsed';
+export const getCollapsedKey = (): string => collapsedKey;
+export const keepCollapsedFor = (report: Model): void => {
+  collapsedKey = `collapsed:${getReportName(report)}`;
+};
 const KEPT_COLLAPSED = 500;
-const readCollapsed = (): Set<string> => {
+export const readCollapsed = (): Set<string> => {
   if (getStored(collapsedKey) !== null) return getStoredSet(collapsedKey);
   // NOTE: reports before this kept one list for all: this one takes its own folders from it.
   const own = new Set(model.browsable.flatMap((item) => getFolderPaths(getFolders(item.title))));
   return new Set([...getStoredSet('collapsed')].filter((path) => own.has(path)));
 };
 
-/** The link's story and mode, as written in it, without the decisions it may carry (lib/reviewDraft.ts). A link cut short (#story%) is read as it is. */
-const decodeHash = (hash: string): string => {
-  const text = getPlainHash(hash).replace(/^#/, '');
-  try {
-    return decodeURIComponent(text);
-  } catch {
-    return text;
-  }
-};
-
 /** A review opened with no link: what was decided in an earlier run is not known yet, only with the first state. */
 let isStarting = false;
-
-/** Read the report and the reader's saved settings, and open the story in the link (or the first). */
-export const initViewer = (data: ReportData, reviewData: ReviewDataResult, hash: string): void => {
-  // NOTE: added and removed stories never hold up a pull request, so only the changed ones are decided there.
-  const isComment = !data.meta.review && reviewData.kind === 'data' && data.items.some((item) => item.status === 'changed' && item.look);
-  model = createModel(data, isComment ? ['changed'] : undefined);
-  posted = new Map(reviewData.kind === 'data' ? reviewData.data.decision.stories.map(({ key, state }) => [key, state]) : []);
-  collapsedKey = `collapsed:${getReportName(model)}`;
-  const isReview = isComment || !!model.meta.review;
-  const carried = isComment ? readDraft(hash) : null;
-  const draft = carried && keepLooks(carried, new Set(model.reviewStories.flatMap((item) => getStoryLooks(model, item))));
-  set({
-    ...createInitialState(),
-    carried: draft,
-    reviewData,
-    theme: getStored('theme') || model.themes[0] || '',
-    isA11yOpen: getStored('a11y') === '1',
-    isDiffOn: getStored('diff') !== '0',
-    isLiveOn: !!model.meta.live && getStored('live') !== '0',
-    collapsed: readCollapsed(),
-    viewed: isReview ? new Set(draft?.approved) : getStoredSet('viewed'),
-    review: isReview
-      ? {
-          kind: isComment ? 'comment' : 'cli',
-          rejected: draft?.rejected ?? {},
-          messages: draft?.messages ?? {},
-          changedSince: new Set(),
-          ended: null,
-          error: '',
-          failure: null,
-          isWaiting: false,
-        }
-      : null,
-  });
-  const link = readLink(hash);
-  // NOTE: with no link, the first story, in the theme the reader last looked at when it has one.
-  const first = model.browsable[0];
-  const start = link.item ?? (first && getVariants(model, first).find((v) => v.theme === get().theme)) ?? first;
-  if (start?.status === 'changed' && link.mode) set({ compareMode: link.mode });
-  // NOTE: the old Differences view.
-  if (link.isOldDiff) set({ isDiffOn: true });
-  openCapture(start?.key ?? null);
-  isStarting = !!model.meta.review && !link.item;
-  if (isComment && !link.item && hasUndecided(get())) openFirstUndecided();
-};
-
-/** What a link asks for: its story, and the compare mode when it says one. */
-const readLink = (hash: string): { item: Item | null; mode: CompareMode | null; isOldDiff: boolean } => {
-  const [key = '', asked = ''] = decodeHash(hash).split(':');
-  const mode = OLD_MODES[asked] ?? asked;
-  return { item: model.byKey.get(key) ?? null, mode: isCompareMode(mode) ? mode : null, isOldDiff: asked === 'diff' };
-};
-
-/** A link pasted into the open report (the hash changed): open its story, in its mode, unless it is open already.
- *  A story the filters hide shows them all again. */
-export const followLink = (hash: string): void => {
-  const { item, mode } = readLink(hash);
-  if (!item) return;
-  if (item.key !== get().key) {
-    if (!getShown().some((shown) => shown.key === item.key)) resetFilters();
-    openCapture(item.key);
-  }
-  if (item.status === 'changed') setMode(mode ?? '2up');
+export const setStarting = (isOn: boolean): void => {
+  isStarting = isOn;
 };
 
 // ---- what is on screen -----------------------------------------------------------------------
@@ -487,7 +423,7 @@ const revealCapture = (key: string | null): void => {
 };
 
 /** Open a capture from elsewhere (J and K, the command menu, a link): its section opens and its row scrolls into view. */
-const openCapture = (key: string | null): void => {
+export const openCapture = (key: string | null): void => {
   showCapture(key);
   revealCapture(key);
 };
@@ -585,13 +521,6 @@ export const revealFolder = (path: readonly string[]): void => {
 const updateViewed = (update: (viewed: Set<string>) => void): void => {
   const { list, isSaved } = updateStoredSet('viewed', { fallback: get().viewed, keep: 3000, update });
   set({ viewed: list, canKeepViewed: isSaved });
-};
-
-/** Another tab changed what this one shows from storage: the viewed marks (in a file) or the collapsed sections. */
-export const syncFromStorage = (event: StorageEvent): void => {
-  const key = getStoredKey(event);
-  if (key === 'viewed' && !get().review) set({ viewed: getStoredSet('viewed') });
-  if (key === collapsedKey) set({ collapsed: getStoredSet(collapsedKey) });
 };
 
 /** What a reviewer decided about a story; null takes the decision back. */
@@ -759,7 +688,7 @@ const goToNextUndecided = (): void => {
   openUndecided(rotateAfter(shown, item ? shown.findIndex((i) => getStoryId(i) === getStoryId(item)) : -1));
 };
 /** The review starts on the first story that needs a decision: the ones before it were approved in an earlier run. */
-const openFirstUndecided = (): void => {
+export const openFirstUndecided = (): void => {
   const state = get();
   const item = getCurrent(state);
   if (!item || !isUndecided(state, item)) openUndecided(getShown());

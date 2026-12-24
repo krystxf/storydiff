@@ -5,17 +5,8 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 
 import type { Item, ReportData } from '../src/lib/model.ts';
-import {
-  applyReview,
-  followLink,
-  goToNextUnviewed,
-  initViewer,
-  markViewed,
-  setFilter,
-  setMode,
-  stepStory,
-  viewerStore,
-} from '../src/stores/viewer.ts';
+import { followLink, initViewer } from '../src/stores/report.ts';
+import { applyReview, goToNextUnviewed, markViewed, setFilter, setMode, stepStory, viewerStore } from '../src/stores/viewer.ts';
 
 const capture = (name: string, theme: string, status: Item['status']): Item => ({
   key: `ui-${name.toLowerCase()}__${theme}`,
