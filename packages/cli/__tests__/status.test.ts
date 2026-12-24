@@ -1,20 +1,12 @@
 // status.ts against a fake API (github.ts), and the token that it and evaluate.ts send.
 
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { after, before, describe, it } from 'node:test';
+import { describe, it } from 'node:test';
 
-import { FakeGitHub, run } from './github.ts';
+import { pullRequest } from './evaluate.ts';
+import { run } from './github.ts';
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'storydiff-github-'));
-let gh: FakeGitHub;
-before(async () => (gh = await new FakeGitHub().start()));
-after(async () => {
-  await gh.close();
-  fs.rmSync(tmp, { recursive: true, force: true });
-});
+const { tmp, gh } = pullRequest();
 
 describe('status.ts', () => {
   it('calls the API that GITHUB_API_URL names (GitHub Enterprise Server)', async () => {
