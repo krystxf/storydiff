@@ -11,7 +11,8 @@ import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
 
 import type { Page } from 'playwright';
 
-import { ok, reviewSession, tempDir } from './helpers.ts';
+import { ok, tempDir } from './helpers.ts';
+import { reviewSession } from './review-session.ts';
 
 const tmp = tempDir('storydiff-review-page-');
 

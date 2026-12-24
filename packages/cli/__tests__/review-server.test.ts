@@ -14,7 +14,8 @@ import { after, before, describe, it } from 'node:test';
 
 import type { Page } from 'playwright';
 
-import { PAGE_WIDTH, SCALE, ok, reviewSession, tempDir } from './helpers.ts';
+import { PAGE_WIDTH, SCALE, ok, tempDir } from './helpers.ts';
+import { reviewSession } from './review-session.ts';
 
 const tmp = tempDir('storydiff-review-server-');
 

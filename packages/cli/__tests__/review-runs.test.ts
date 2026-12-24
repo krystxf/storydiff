@@ -12,7 +12,8 @@ import * as Effect from 'effect/Effect';
 import type { Page } from 'playwright';
 
 import { resetFolder } from '../src/work-folder.ts';
-import { HEAD, ok, reviewSession, root, run, tempDir, type FixtureStory } from './helpers.ts';
+import { HEAD, ok, root, run, tempDir, type FixtureStory } from './helpers.ts';
+import { reviewSession } from './review-session.ts';
 
 type Json = { report: string; reportJson: string; changes: { key: string; images: Record<string, string | undefined> }[] };
 
