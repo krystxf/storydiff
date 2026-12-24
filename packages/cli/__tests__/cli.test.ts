@@ -264,7 +264,9 @@ describe('storydiff CLI', () => {
   });
 
   it("gives git's own reason when git does not take the folder for a repository", () => {
-    const r = script('cli.ts', ['--clear-cache'], app, { GIT_TEST_ASSUME_DIFFERENT_OWNER: '1' });
+    // An empty value takes back a `safe.directory = *`, which GitHub's machines have in their git config.
+    const trustNothing = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: '' };
+    const r = script('cli.ts', ['--clear-cache'], app, { GIT_TEST_ASSUME_DIFFERENT_OWNER: '1', ...trustNothing });
     assert.equal(r.status, 1);
     assert.match(r.stderr, /Run storydiff inside a git repository: [^]*dubious ownership[^]*safe\.directory/);
   });
