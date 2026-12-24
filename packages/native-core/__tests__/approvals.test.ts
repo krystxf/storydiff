@@ -89,6 +89,10 @@ test('approvalTargets: only lines GitHub shows as text', () => {
     '`approve changes UI/InOneBacktick`',
     '`<Button>` is code, and a < b is not HTML',
     'approve changes UI/AfterCodeWithHtml',
+    'See <https://example.com/a?b=c>',
+    'approve changes UI/AfterLink',
+    'email from <dev@example.com> wrote:',
+    'approve changes UI/AfterEmail',
     '``approve changes UI/InTwoBackticks``',
     '> ```',
     'approve changes UI/AfterQuotedFence', // the fence ends with the quote
@@ -106,6 +110,8 @@ test('approvalTargets: only lines GitHub shows as text', () => {
     'ui/b',
     'ui/aftercodeinline',
     'ui/aftercodewithhtml',
+    'ui/afterlink',
+    'ui/afteremail',
     'ui/afterquotedfence',
     'ui/c',
   ]);

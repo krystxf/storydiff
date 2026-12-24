@@ -115,11 +115,13 @@ export function approvalTargets(body: string): string[] {
     // HTML, or code in backticks that this line does not close, can hide what follows, or show it as code.
     // Where it ends takes a Markdown parser: nothing after it counts. A fence in a quote ends with the quote.
     // A backtick in an address opens no code. The first run that is not closed takes the rest of the line: each run after it would be searched to the end.
+    // Links and emails in angle brackets are no HTML.
+    const plain = line.replace(/(?<!\\)<(?:[a-z][a-z\d+.-]{1,31}:[^\s<>`]*|[\w.+-]{1,64}@[a-z\d.-]{1,255})>/gi, ' ');
     // A line that starts with a comment is HTML, where backticks mean nothing.
     const text =
       line !== raw
-        ? line
-        : line.replace(/(?<![`\\])(`+)(?!`).*?(?<!`)\1(?!`)|`.*|\]\([^)]*|(?::\/\/|www\.)[^ \t]*/gi, (found, code) => (code ? '' : found));
+        ? plain
+        : plain.replace(/(?<![`\\])(`+)(?!`).*?(?<!`)\1(?!`)|`.*|\]\([^)]*|(?::\/\/|www\.)[^ \t]*/gi, (found, code) => (code ? '' : found));
     if (HTML.test(text) || (text.includes('`') && !/^ {0,3}> ?`{3,}[^`]*$/.test(line))) return targets;
   }
   return targets;
