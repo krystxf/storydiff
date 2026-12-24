@@ -250,27 +250,12 @@ function emulator(args: string[]): void {
   hang();
 }
 
-/**
- * Listen on a port that was free a moment ago. The passes run side by side, and a connection of another
- * one can have the port as its own for an instant: tried again then.
- */
-function listen(server: http.Server, port: number): void {
-  const giveUpAt = Date.now() + 5000;
-  const listenNow = (): void => void server.listen(port, '127.0.0.1');
-  server.on('error', (e: NodeJS.ErrnoException) => {
-    if (e.code !== 'EADDRINUSE' || Date.now() > giveUpAt) throw e;
-    setTimeout(listenNow, 50);
-  });
-  listenNow();
-}
-
 function app(): void {
-  listen(
-    http.createServer((_req, res) => res.end('{"launchAsset":{"key":"bundle"},"extra":{"scopeKey":"@anonymous/app"}}')),
-    Number(process.env.RCT_METRO_PORT),
-  );
-  listen(
-    http.createServer((req, res) => {
+  http
+    .createServer((_req, res) => res.end('{"launchAsset":{"key":"bundle"},"extra":{"scopeKey":"@anonymous/app"}}'))
+    .listen(Number(process.env.RCT_METRO_PORT), '127.0.0.1');
+  http
+    .createServer((req, res) => {
       const reply = (status: number, body: unknown): void => {
         res.writeHead(status, { 'content-type': 'application/json' });
         res.end(JSON.stringify(body));
@@ -295,9 +280,8 @@ function app(): void {
         return reply(200, { success: true, storyId });
       }
       reply(404, { error: 'Not found' });
-    }),
-    Number(process.env.STORYBOOK_WS_PORT),
-  );
+    })
+    .listen(Number(process.env.STORYBOOK_WS_PORT), '127.0.0.1');
 }
 
 const [role, ...args] = process.argv.slice(2);
