@@ -41,6 +41,9 @@ export const send = async (token: string, method: string, url: string, body?: un
       'user-agent': currentFlavor().id,
     },
     body: body ? JSON.stringify(body) : undefined,
+  }).catch((cause: Error) => {
+    // fetch() says only "fetch failed": the reason is the cause of its error.
+    throw new Error(`${method} ${url}: ${String(cause.cause instanceof Error ? cause.cause : cause)}`, { cause });
   });
 
 export async function setProgress(state: 'pending' | 'error', description: string): Promise<void> {
