@@ -14,33 +14,12 @@ import { after, before, describe, it } from 'node:test';
 
 import { chromium, type Browser, type Page } from 'playwright';
 
-import type { ReportData } from '../src/report-data.ts';
 import type { ReviewData } from '../src/review-data.ts';
-import { PAGE_WIDTH, PR_ENV, SCALE, captureAndDiff, ok, script, tempDir } from './helpers.ts';
-
-const tmp = tempDir('storydiff-viewer-');
+import { PAGE_WIDTH, SCALE, ok, script } from './helpers.ts';
+import { file, makeReport, out, reportPage, variant, work } from './viewer-report.ts';
 
 describe('HTML report viewer', () => {
-  const work = path.join(tmp, 'pipeline');
-  const out = path.join(work, 'out');
-  const file = path.join(out, 'storydiff-report.html');
-
-  before(() => {
-    captureAndDiff(work, out);
-    ok(script('html-report.ts', ['--report', path.join(out, 'report.json')], work, PR_ENV));
-  });
-
-  /** A copy of the report, next to it, with its data changed by `edit`. */
-  const variant = (name: string, edit: (data: ReportData) => void): string => {
-    const html = fs.readFileSync(file, 'utf8');
-    const start = html.indexOf('>', html.indexOf('id="report-data"')) + 1;
-    const end = html.indexOf('</script>', start);
-    const data: unknown = JSON.parse(html.slice(start, end));
-    edit(data as ReportData);
-    const copy = path.join(out, `${name}.html`);
-    fs.writeFileSync(copy, html.slice(0, start) + JSON.stringify(data).replace(/</g, '\\u003c') + html.slice(end));
-    return copy;
-  };
+  before(makeReport);
 
   describe('on a phone', () => {
     let browser: Browser;
@@ -191,22 +170,13 @@ describe('HTML report viewer', () => {
   });
 
   describe('in the browser', () => {
+    const { errors, text, pressed, checked, setUp, tearDown } = reportPage();
     let browser: Browser;
     let page: Page;
-    const errors: string[] = [];
-    const text = (selector: string): Promise<string> => page.locator(selector).innerText();
-    const pressed = (selector: string): Promise<string | null> => page.locator(selector).getAttribute('aria-pressed');
-    // The tally and the compare modes are radio groups: one choice at a time.
-    const checked = (selector: string): Promise<string | null> => page.locator(selector).getAttribute('aria-checked');
-
     before(async () => {
-      browser = await chromium.launch();
-      page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-      page.on('pageerror', (e) => errors.push(String(e)));
-      page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-      await page.goto(`file://${file}`);
+      ({ browser, page } = await setUp());
     });
-    after(() => browser.close());
+    after(tearDown);
 
     it('opens on the first changed story, in 2 up', async () => {
       assert.equal(await text('#story-title'), 'UI / Button › Primary');
