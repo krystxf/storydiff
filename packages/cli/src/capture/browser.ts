@@ -42,8 +42,22 @@ const VIEWPORT = { width: 1280, height: 900 };
 /** What time it is in every story when its page opens, so that one that shows the date is the same in each capture. */
 const START_TIME = '2024-01-01T12:00:00Z';
 
-/** Runs in the story page, before its scripts: Math.random() gives the same numbers in every capture. */
-function seedRandom(): void {
+/**
+ * Runs in the story page, before its scripts: the date is `start`, and the clock runs on from there; Math.random() gives
+ * the same numbers in every capture. Not with Playwright's clock: it replaces the timers and performance too, and its
+ * Date cannot be extended.
+ */
+function pinDateAndRandom(start: string): void {
+  const now = Date.now;
+  const offset = Date.parse(start) - now();
+  Date.now = () => now() + offset;
+  globalThis.Date = new Proxy(Date, {
+    construct: (real, args: [] | [number], made: DateConstructor) =>
+      Reflect.construct<[number], Date>(real, args.length === 0 ? [real.now()] : args, made),
+    apply: (real) => new real(real.now()).toString(),
+  });
+  Date.prototype.constructor = Date; // the Proxy: some libraries tell a date by it
+
   let seed = 20240101;
   Math.random = () => {
     seed = (seed * 16807) % 2147483647;
@@ -63,8 +77,6 @@ export const openPage = Effect.fnUntraced(function* (browser: Browser) {
     (opened) => (stopSignal() ? Effect.void : browserCall(() => opened.close()).pipe(Effect.timeout(CLOSE_TIMEOUT), Effect.ignore)),
     { interruptible: true }, // or the story's time limit could not end it
   );
-  // The clock runs on from there. Not setFixedTime(): with it a story that waits on Date.now() (a debounce) never ends.
-  yield* browserCall(() => context.clock.install({ time: START_TIME }));
-  yield* browserCall(() => context.addInitScript(seedRandom));
+  yield* browserCall(() => context.addInitScript(pinDateAndRandom, START_TIME));
   return yield* browserCall(() => context.newPage());
 });
