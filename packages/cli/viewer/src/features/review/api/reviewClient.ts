@@ -1,6 +1,6 @@
 /* oxlint-disable typescript/no-unsafe-type-assertion */
 // Review mode: the decisions live in the CLI that opened the report (`storydiff --review`, see
-// packages/cli/src/review.ts). The page asks for the state once, follows it over server-sent events
+// packages/cli/src/review/server.ts). The page asks for the state once, follows it over server-sent events
 // (another tab deciding, the review ending), and posts each decision with the session's token. When
 // the events stop, the review has ended only if the CLI does not answer either.
 
@@ -8,7 +8,7 @@ import type { ReviewState } from '@storydiff/report-data';
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 
-import { applyReview, getModel, setReviewSender, viewerStore } from '../../../stores/viewer.ts';
+import { applyReview, getModel, setReviewBackend, viewerStore, type ReviewBackend } from '../../../stores/viewer.ts';
 
 /** The revision of the state on the page; -1 before there is one. */
 let revision = -1;
@@ -48,7 +48,7 @@ const ask = (url: string, init: RequestInit): Effect.Effect<void, Unreachable | 
   );
 
 /** Ask the CLI's server to change something. Resolves to null, or to why it failed: the old state stays then. */
-const sendDecision = (endpoint: string, body: object = {}): Promise<string | null> => {
+const post = (endpoint: string, body: object = {}): Promise<string | null> => {
   const { review } = getModel().meta;
   if (!review || hasEnded()) return Promise.resolve(null);
   return ask(`${review.api}${endpoint}`, {
@@ -66,6 +66,18 @@ const sendDecision = (endpoint: string, body: object = {}): Promise<string | nul
     }),
     Effect.runPromise,
   );
+};
+
+/** The CLI's server keeps the decisions. */
+const cliBackend: ReviewBackend = {
+  decide: (looks, decision) =>
+    post('/decide', {
+      looks,
+      decision: decision?.verdict ?? null,
+      ...(decision?.verdict === 'rejected' && { reason: decision.reason }),
+    }),
+  approveAll: () => post('/approve-all'),
+  submit: () => post('/submit'),
 };
 
 /** Ask for the state. A failure is said in the progress line, unless the state came another way meanwhile. */
@@ -130,7 +142,7 @@ export const startReview = (): (() => void) => {
   const { review } = getModel().meta;
   if (!review) return () => {};
   revision = -1;
-  setReviewSender(sendDecision);
+  setReviewBackend(cliBackend);
   const connection = Effect.runFork(followReview(review.api));
   return () => connection.interruptUnsafe();
 };

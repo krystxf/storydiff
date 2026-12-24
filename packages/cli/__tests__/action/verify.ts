@@ -12,7 +12,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
+import { readLatestBuild } from '../../src/latest-build.ts';
 import type { Report } from '../../src/lib.ts';
+import type { ReviewData } from '../../src/review-data.ts';
 import { type Artifact, newestArtifact } from './newest-artifact.ts';
 
 const { GITHUB_TOKEN: token, GITHUB_REPOSITORY: repo, PR_NUMBER: pr, HEAD_SHA: sha, GITHUB_RUN_ID: runId } = process.env;
@@ -82,6 +84,14 @@ await check('the HTML report was uploaded as an unzipped artifact', async () => 
   assert.equal(report.htmlReportUrl, `https://github.com/${repo}/actions/runs/${runId}/artifacts/${html.id}`);
 });
 
+await check('the HTML report can be reviewed in: it knows the pull request, its comment and what is decided', () => {
+  const html = fs.readFileSync('.storydiff/out/storydiff-report.html', 'utf8');
+  const slot = /<script type="application\/json" id="review-data">([^<]+)<\/script>/.exec(html)?.[1];
+  assert.ok(slot, 'the page has no review data');
+  const { commentId, decision } = JSON.parse(slot) as ReviewData;
+  assert.deepEqual([commentId, decision.status], [reportComments[0]?.id, 'pending']);
+});
+
 await check('the report for approval checks was saved', async () => {
   const { artifacts } = await gh<{ artifacts: { name: string }[] }>('GET', `actions/runs/${runId}/artifacts`);
   assert.ok(artifacts.some((a) => a.name === `storydiff-report-${pr}-${sha}`));
@@ -92,8 +102,9 @@ await check('one sticky comment asks for approval and links the HTML report', ()
   const body = reportComments[0]?.body ?? '';
   assert.match(body, /🔴 \*\*2\*\* changed · 4 unchanged/);
   assert.match(body, /\*\*2 visual changes need approval\*\*/);
-  assert.ok(body.includes('```\napprove changes UI/Button\n```'));
-  assert.ok(body.includes(`<a href="${report.htmlReportUrl}">Open the HTML report</a>`));
+  assert.ok(body.includes(`<a href="${report.htmlReportUrl}">Open the report</a>, decide there`));
+  const [server, repository] = ['https://github.com', repo];
+  assert.equal(readLatestBuild(body, { server, repository })?.url, report.htmlReportUrl);
   for (const url of Object.values(report.imageUrls ?? {})) assert.ok(body.includes(url), `${url} is not in the comment`);
 });
 
@@ -104,14 +115,14 @@ await check('the temporary upload comments were removed', () => {
   );
 });
 
-await check('the storydiff status blocks the commit', async () => {
+await check('the storydiff status keeps the commit waiting for a review', async () => {
   const statuses = await gh<{ context: string; state: string; description: string; target_url: string }[]>(
     'GET',
     `commits/${sha}/statuses?per_page=100`,
   );
   const latest = statuses.find((s) => s.context === 'storydiff'); // newest first
   assert.ok(latest, 'no storydiff status');
-  assert.equal(latest.state, 'failure');
+  assert.equal(latest.state, 'pending');
   assert.equal(latest.description, '2 visual change(s) need approval');
   assert.match(latest.target_url, /#issuecomment-\d+$/);
 });

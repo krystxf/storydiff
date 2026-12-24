@@ -13,7 +13,7 @@ import { takeLock, type Holder } from './lock.ts';
 import { attempt, Failure } from './runtime.ts';
 
 /** How long a run waits for the work of others: longer than some slow builds together. */
-export const MAX_WAIT_MINUTES = 30;
+const MAX_WAIT_MINUTES = 30;
 /**
  * A run is said to have the lock once every look at it for this long, two at least, found the same
  * lock file: one that only tries too writes its file anew each time.
@@ -60,3 +60,13 @@ export const lockFolder = Effect.fnUntraced(function* (folder: string, { doing, 
     yield* Effect.sleep(yield* Random.nextBetween(50, 150));
   }
 });
+
+/** Wait for other runs that write to `folder`, saying so, and keep them out until the scope closes. */
+export const lockOut = (folder: string, doing: string) =>
+  lockFolder(folder, {
+    doing,
+    onWait: ({ pid, file }) =>
+      console.log(
+        `Another storydiff run (pid ${pid}) ${doing}: waiting for that, ${MAX_WAIT_MINUTES} minutes at most (lock file: ${file}).`,
+      ),
+  });
