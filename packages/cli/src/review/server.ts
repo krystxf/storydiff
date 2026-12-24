@@ -154,8 +154,8 @@ export const startReview = Effect.fnUntraced(function* (opts: ReviewOptions) {
         return;
       }
       if (isPost && url.pathname.startsWith('/api/')) {
-        if (hasEnded()) return send(res, 409, { error: 'The review has ended' });
         const body = await readBody(req);
+        if (hasEnded()) return send(res, 409, { error: 'The review has ended' });
         if (url.pathname === '/api/decide') {
           const { which, taken } = readDecision(body, opts.items);
           return saveOr500(res, () => decide(which, taken));
