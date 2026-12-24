@@ -4,9 +4,9 @@
 import { capitalize, formatNumber, formatStoryName } from '../../../lib/format.ts';
 import { STATUSES, STATUS_LABEL, countStoriesOf, getToReview, getVariants } from '../../../lib/model.ts';
 import { getShortcutHint } from '../../../lib/shortcuts.ts';
+import { SEEDS, setSeed } from '../../../stores/seed.ts';
 import {
   MODES,
-  SEEDS,
   askApproveAll,
   askComment,
   askReject,
@@ -27,7 +27,6 @@ import {
   setFocusDiff,
   setLive,
   setMode,
-  setSeed,
   setTheme,
   stepStory,
   toggleSidebar,
