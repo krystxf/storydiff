@@ -13,10 +13,10 @@ import { before, describe, it } from 'node:test';
 import * as Schema from 'effect/Schema';
 
 import { chooseDevice } from '../src/native/device.ts';
-import { loadSimulators, simctlDevicesSchema, type SimctlDevices, type SimulatorsModule } from '../src/native/shared.ts';
+import { isAndroid, load, loadSimulators, simctlDevicesSchema, type SimctlDevices, type SimulatorsModule } from '../src/native/shared.ts';
 import { DEFAULT_DEVICE, nativeCacheName, resolveDevice, simulatorProblem, type CaptureSettings } from '../src/native/simulator.ts';
 import { androidProject, AVD, inside, MODEL, PHONE, SERIAL } from './fake-device.ts';
-import { runEffect } from './helpers.ts';
+import { runEffect, tempDir } from './helpers.ts';
 
 const recorded = Schema.decodeSync(Schema.fromJsonString(simctlDevicesSchema))(
   fs.readFileSync(path.join(import.meta.dirname, 'fixture', 'simctl-devices.json'), 'utf8'),
@@ -43,6 +43,15 @@ function withDevices(
   ];
   return { devices: { ...recorded.devices, [runtime]: inRuntime } };
 }
+
+describe('a shared module', () => {
+  it('is refused when one of its functions is not a function', async () => {
+    const dir = tempDir('storydiff-shared-');
+    fs.writeFileSync(path.join(dir, 'android.ts'), 'export const readyDevices = 1, pinScreen = () => {}, keepScreen = () => {};');
+    const name = path.relative(path.resolve(import.meta.dirname, '../../..'), path.join(dir, 'android'));
+    await assert.rejects(runEffect(load(name, isAndroid)), /storydiff is incomplete: .* is of another version\. Reinstall storydiff-cli\./);
+  });
+});
 
 describe('the simulator', () => {
   let sims: SimulatorsModule;

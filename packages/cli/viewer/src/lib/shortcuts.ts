@@ -71,7 +71,7 @@ export const SHORTCUTS = {
 } as const satisfies Record<string, Shortcut>;
 
 export type ShortcutId = keyof typeof SHORTCUTS;
-const isShortcutId = (id: string): id is ShortcutId => id in SHORTCUTS;
+const isShortcutId = (id: string): id is ShortcutId => Object.hasOwn(SHORTCUTS, id);
 const SHORTCUT_IDS = Object.keys(SHORTCUTS).filter(isShortcutId);
 const getShortcut = (id: ShortcutId): Shortcut => SHORTCUTS[id];
 

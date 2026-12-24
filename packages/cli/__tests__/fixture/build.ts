@@ -4,7 +4,7 @@
 //
 // Each story is a solid box, so screenshots are identical on every OS and the expected
 // pixel counts in the tests are exact:
-//   { id, title, name, importPath?, width, height, color, darkColor?, page?, darkPage?, dot?, overflow?, a11y?, broken?, portal?, portalClips?, liveRegion?, throws?, noPreview?, polls?, events?, loads?, image?, freezes?, saves?, drifts?, text?, child?, around?, after?, grows? }
+//   { id, title, name, importPath?, width, height, color, darkColor?, page?, darkPage?, dot?, overflow?, a11y?, broken?, portal?, portalClips?, liveRegion?, throws?, noPreview?, polls?, events?, loads?, image?, freezes?, saves?, drifts?, text?, child?, around?, after?, grows?, adopts? }
 // `page` (and `darkPage`) is the background of the page itself, behind the box; the report adopts it for the canvas.
 // `dot` adds a dot×dot px mark in the corner (a change too small to report).
 // `a11y` adds an invisible element with a known accessibility violation (it does not move a pixel):
@@ -31,6 +31,7 @@
 // `events` (an address) listens to a stream of events, which never ends.
 // `grows` adds a custom element that writes its own content when it is made, and gets one more child after that:
 // a copy of it is made anew, without that child.
+// `adopts` adds a canvas with a drawing and a text field with a value that the document of an iframe made.
 // `text` is written in the box, in the system's font: the one thing here that no two systems draw the same.
 //
 // Like a real build, the page also loads files of its own, each by an absolute URL (/...) and by a relative
@@ -183,6 +184,16 @@ if (story.grows) {
   customElements.define('x-grows', class extends HTMLElement { constructor() { super(); this.innerHTML = '<i></i>'; } });
   box.innerHTML = '<x-grows></x-grows>';
   box.firstChild.append(document.createElement('b'));
+}
+if (story.adopts) {
+  const frame = document.createElement('iframe');
+  document.body.append(frame);
+  const canvas = frame.contentDocument.createElement('canvas');
+  canvas.getContext('2d').fillRect(0, 0, 10, 10);
+  const input = frame.contentDocument.createElement('input');
+  input.value = 'typed';
+  box.append(canvas, input);
+  frame.remove();
 }
 const freeze = () => { for (;;); };
 if (story.freezes) setTimeout(freeze, story.freezes);
