@@ -15,6 +15,7 @@ import {
   expandGroup,
   formatRowSub,
   getModel,
+  getPostedState,
   getShown,
   getTextOnlyShown,
   isCollapsed,
@@ -172,6 +173,7 @@ export const StoryTree = () => {
                 isCurrent={currentStory === getStoryId(line.item)}
                 isViewed={isStoryViewed(state, line.item)}
                 isRejected={isStoryRejected(state, line.item)}
+                posted={getPostedState(line.item)}
                 sub={formatRowSub(state, line.item)}
               />
             );

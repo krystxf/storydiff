@@ -22,8 +22,8 @@ type ChangedStory = {
   /**
    * The story's file from the repository's root, in its normal form: `apps/web/src/Button.stories.tsx`.
    * The caller brings it to that form (Storybook's importPath starts with `./`, and at the folder
-   * Storybook runs in). Nobody can approve a story whose path has another form: a guess could name
-   * the wrong owners.
+   * Storybook runs in). With a CODEOWNERS, nobody can approve a story whose path has another form: a
+   * guess could name the wrong owners.
    */
   file: string;
 };
@@ -64,7 +64,8 @@ type ReviewInput<C extends ReviewComment> = {
  *   Nobody takes their place: that is for CODEOWNERS on the base branch to say;
  * - `unreadable-owners`: nobody, because no line names a user for its file but one that cannot be read
  *   may have been meant to;
- * - `unusable-path`: nobody, because the path of its file is not in the form ChangedStory asks for.
+ * - `unusable-path`: nobody, because there is a CODEOWNERS and the path of its file is not in the form
+ *   ChangedStory asks for.
  */
 type Rule = 'owners' | 'no-owners' | 'unresolved-owners' | 'owners-cannot-write' | 'unreadable-owners' | 'unusable-path';
 
@@ -121,8 +122,15 @@ const isEditedByOther = ({ login, editor }: ReviewComment): boolean => editor !=
 
 const isBot = (login: string): boolean => /\[bot\]$/i.test(login);
 
-/** Who owns the story's file, and the rule that follows from it. */
-function ownershipOf(file: string, { ownersOf }: Codeowners, canWrite: (login: string) => boolean): { rule: Rule; owners: Owners } {
+/** Who owns the story's file, and the rule that follows from it. Without CODEOWNERS (undefined) nobody owns
+ *  any file, so none has to be known. */
+function ownershipOf(
+  file: string,
+  codeowners: Codeowners | undefined,
+  canWrite: (login: string) => boolean,
+): { rule: Rule; owners: Owners } {
+  if (!codeowners) return { rule: 'no-owners', owners: { users: [], teams: [], emails: [] } };
+  const { ownersOf } = codeowners;
   if (!isRepositoryPath(file)) return { rule: 'unusable-path', owners: { users: [], teams: [], emails: [] } };
   const { owners, unreadable } = ownersOf(file);
   if (owners.users.length) return { rule: owners.users.map(canWrite).includes(true) ? 'owners' : 'owners-cannot-write', owners };
@@ -175,7 +183,7 @@ export function decide<C extends ReviewComment>({ stories, comments, codeowners,
   }
 
   const decided = stories.map(({ key, look, file }): StoryDecision<C> => {
-    const { rule, owners } = ownershipOf(file, parsed, canWrite);
+    const { rule, owners } = ownershipOf(file, codeowners === undefined ? undefined : parsed, canWrite);
     const ownerKeys = new Set(owners.users.map(loginKey));
     const standingOf = (login: string): Standing => {
       if (isBot(login)) return 'bot';

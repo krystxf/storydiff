@@ -5,11 +5,13 @@ import { formatNumber, formatReviewEnd } from '../../../lib/format.ts';
 import {
   askApproveAll,
   askSubmit,
+  canSubmit,
   clearViewed,
   getModel,
   getProgress,
   hasUndecided,
   isReviewOver,
+  type Progress as Counts,
   type ViewerState,
 } from '../../../stores/viewer.ts';
 
@@ -18,15 +20,25 @@ const FILE_NOTE_UNSAVED =
   'This browser does not let the page save your marks, so they last until you close it. They do not approve anything.';
 const REVIEW_NOTE =
   'Decisions are saved on this computer. A decision is for the whole story, in every theme. When every story is approved the command that opened this report continues. Otherwise press Submit review to send your decisions.';
+const COMMENT_NOTE =
+  'Your decisions stay on this page until you post them. A decision is for the whole story, in every theme. Submit review gives you a comment to post on the pull request.';
 const WAITING_NOTE = 'Saving… The command that opened this report has not answered yet.';
 
 const formatNote = (state: ViewerState): string => {
   const { review } = state;
   if (!review) return state.canKeepViewed ? FILE_NOTE : FILE_NOTE_UNSAVED;
+  if (review.kind === 'comment') return COMMENT_NOTE;
   if (review.error) return review.error;
   if (!review.ended) return review.isWaiting ? WAITING_NOTE : REVIEW_NOTE;
   const { done, rejected, total } = getProgress(state);
   return formatReviewEnd(review.ended, { approved: done, rejected, total, failed: getModel().failedCount });
+};
+
+const formatProgress = ({ done, rejected, total, approvedBefore }: Counts, isReview: boolean): string => {
+  if (!isReview) return `${formatNumber(done)} of ${formatNumber(total)} viewed`;
+  if (!total && approvedBefore) return 'Every story is approved on the pull request';
+  const text = `${formatNumber(done + rejected)} of ${formatNumber(total)} decided: ${formatNumber(done)} approved, ${formatNumber(rejected)} rejected`;
+  return approvedBefore ? `${text} (${formatNumber(approvedBefore)} more approved on the pull request)` : text;
 };
 
 const selectProgress = (state: ViewerState) => ({
@@ -36,6 +48,7 @@ const selectProgress = (state: ViewerState) => ({
   hasError: !!state.review?.error,
   hasUndecided: hasUndecided(state),
   isOver: isReviewOver(state),
+  canSubmit: canSubmit(state),
 });
 
 const formatWidth = (count: number, total: number): string => `${total ? (count / total) * 100 : 0}%`;
@@ -48,11 +61,7 @@ export const Progress = () => {
   return (
     <div className="progress" id="progress" hidden={!visual.length}>
       <div className="progress-line">
-        <span id="progress-text">
-          {isReview
-            ? `${formatNumber(done + rejected)} of ${formatNumber(total)} decided: ${formatNumber(done)} approved, ${formatNumber(rejected)} rejected`
-            : `${formatNumber(done)} of ${formatNumber(total)} viewed`}
-        </span>
+        <span id="progress-text">{formatProgress(progress, isReview)}</span>
         <button type="button" className="link-button" id="clear-viewed" hidden={!done || isReview} onClick={clearViewed}>
           Clear
         </button>
@@ -68,7 +77,7 @@ export const Progress = () => {
         <Button id="approve-all" disabled={!progress.hasUndecided || progress.isOver} onClick={askApproveAll}>
           Approve all
         </Button>
-        <Button variant="primary" className="submit-button" id="submit-review" disabled={progress.isOver} onClick={askSubmit}>
+        <Button variant="primary" className="submit-button" id="submit-review" disabled={!progress.canSubmit} onClick={askSubmit}>
           Submit review
         </Button>
       </div>
