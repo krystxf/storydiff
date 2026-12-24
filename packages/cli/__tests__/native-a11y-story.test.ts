@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { before, describe, it, mock } from 'node:test';
 
+import type * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
 import * as Result from 'effect/Result';
@@ -57,9 +58,9 @@ describe('native-a11y: a capture pass', () => {
     );
   };
   /** What a check gives, once the app had the time to answer. */
-  const waitFor = Effect.fnUntraced(function* <A, E, R>(check: Effect.Effect<A, E, R>) {
+  const waitFor = Effect.fnUntraced(function* <A, E, R>(check: Effect.Effect<A, E, R>, time: Duration.Input = '5 seconds') {
     const checking = yield* Effect.forkChild(check);
-    yield* TestClock.adjust('30 seconds');
+    yield* TestClock.adjust(time);
     return yield* Fiber.join(checking);
   });
   const nextScreen = Effect.sync((): Image => assert.fail('no other screenshot is needed'));
@@ -118,7 +119,7 @@ describe('native-a11y: a capture pass', () => {
         const run = yield* nativeA11yRun({ ...options, scale: SCALE });
         assert.ok((yield* run.check({ storyId: 'a', screenshot, nextScreen })).results);
         assert.match(
-          (yield* waitFor(Effect.flip(run.check({ storyId: 'b', screenshot, nextScreen })))).message,
+          (yield* waitFor(Effect.flip(run.check({ storyId: 'b', screenshot, nextScreen })), '20 seconds')).message,
           /did not answer in 20 s/,
           'more time than before it answered',
         );
