@@ -30,6 +30,7 @@ import {
   type A11yTotals,
   type CaptureError,
   type ManifestEntry,
+  type Platform,
   type ReportItem,
   type Report,
   type DiffStatus,
@@ -46,6 +47,11 @@ const setting = (name: string): string => (process.env[name] ?? '').trim();
 const readManifest = Effect.fnUntraced(function* (file: string) {
   return yield* parseJson<ManifestEntry[]>(yield* (yield* FileSystem).readFileString(file), file);
 });
+
+/** The captures of the base and of the head, and where the report goes. */
+type Dirs = { base: string; head: string; out: string };
+/** How much has to differ. */
+type Limits = Pick<Report, 'minPixels' | 'threshold'>;
 
 /**
  * A capture's screenshot, checked again here: the captures come from another job's artifact. The
@@ -98,10 +104,116 @@ function a11yOf(b?: ManifestEntry, h?: ManifestEntry): { a11y?: ReportItem['a11y
   return { a11y: { violations: own.violations, incomplete: own.incomplete, newViolations, newNodes } };
 }
 
-const compareCaptures = Effect.gen(function* () {
-  const { captures: capturesDir, out: outDir } = yield* scriptArgs({ captures: { type: 'string' }, out: { type: 'string' } }, USAGE);
-  if (!capturesDir || !outDir) return yield* new Failure({ message: USAGE });
+/** Accessibility, over the screenshots that exist in the head (a removed story has none to fix). */
+function a11yTotalsOf(items: ReportItem[]): A11yTotals | undefined {
+  let a11yTotals: A11yTotals | undefined;
+  for (const it of items) {
+    if (!it.a11y || it.status === 'removed') continue;
+    a11yTotals ??= { stories: 0, violations: 0, new: 0 };
+    const nodes = it.a11y.violations.reduce((n, r) => n + elementTargets(r).length, 0);
+    if (nodes) a11yTotals.stories++;
+    a11yTotals.violations += nodes;
+    a11yTotals.new += it.a11y.newNodes;
+  }
+  return a11yTotals;
+}
 
+/** The pixels that differ between two screenshots, padded to the larger size, and the diff image. */
+function comparePixels(bp: PNG, hp: PNG, threshold: number) {
+  const w = Math.max(bp.width, hp.width);
+  const ht = Math.max(bp.height, hp.height);
+  const bb = bp.width === w && bp.height === ht ? bp : pad(bp, w, ht);
+  const hh = hp.width === w && hp.height === ht ? hp : pad(hp, w, ht);
+  const diff = new PNG({ width: w, height: ht });
+  const diffPixels = pixelmatch(bb.data, hh.data, diff.data, w, ht, {
+    threshold,
+    includeAA: false,
+    alpha: 0.4,
+  });
+  return { diff, diffPixels, ratio: diffPixels / (w * ht), didSizeChange: bp.width !== hp.width || bp.height !== hp.height };
+}
+
+/** What the report calls a story on a platform. */
+const namesOf = (platform: Platform, meta: ManifestEntry) => ({
+  id: meta.id,
+  title: meta.title,
+  name: meta.name,
+  platform,
+  theme: meta.theme,
+  // The key names the files and the approvals' record: filename-safe, and still one per story.
+  key: storyKey(platform, meta.id, meta.theme),
+});
+
+/**
+ * What the report says of a story whose capture failed on either side, or undefined. A failed capture says nothing
+ * about the story: it is an error of its own, never "added" or "removed", which do not block.
+ */
+function captureError(platform: Platform, b?: ManifestEntry, h?: ManifestEntry): CaptureError | undefined {
+  const failed = { base: b && !b.file, head: h && !h.file };
+  if (!failed.base && !failed.head) return undefined;
+  const oneSide = failed.base ? 'base' : 'head';
+  const side = failed.base && failed.head ? 'both' : oneSide;
+  return { ...namesOf(platform, (h ?? b)!), side, error: (failed.head ? h : b)?.error || 'not captured' };
+}
+
+/** What the report says of a story that was captured, with the images it shows copied to `dirs.out`. */
+const compareStory = Effect.fnUntraced(function* (
+  dirs: Dirs,
+  { minPixels, threshold }: Limits,
+  stub: ReturnType<typeof namesOf> & Pick<ReportItem, 'file'>,
+  b?: ManifestEntry,
+  h?: ManifestEntry,
+) {
+  const { base: baseDir, head: headDir, out: outDir } = dirs;
+  const fs = yield* FileSystem;
+  const slug = stub.key;
+
+  if (b && !h) {
+    const before = `${slug}.before.png`;
+    yield* fs.copyFile((yield* screenshot(baseDir, b)).file, path.join(outDir, before));
+    return { ...stub, status: 'removed', images: { before }, ...a11yOf(b, undefined) } satisfies ReportItem;
+  }
+  if (!b && h) {
+    const after = `${slug}.after.png`;
+    yield* fs.copyFile((yield* screenshot(headDir, h)).file, path.join(outDir, after));
+    return { ...stub, status: 'added', images: { after }, ...a11yOf(undefined, h) } satisfies ReportItem;
+  }
+
+  const base = yield* screenshot(baseDir, b!);
+  const head = yield* screenshot(headDir, h!);
+  const { diff, diffPixels, ratio, didSizeChange } = comparePixels(base.png, head.png, threshold);
+
+  // With a minimum of 0, any differing pixel counts; identical captures never do.
+  if ((diffPixels > 0 && diffPixels >= minPixels) || didSizeChange) {
+    const before = `${slug}.before.png`;
+    const after = `${slug}.after.png`;
+    const dfile = `${slug}.diff.png`;
+    yield* fs.copyFile(base.file, path.join(outDir, before));
+    yield* fs.copyFile(head.file, path.join(outDir, after));
+    yield* fs.writeFile(path.join(outDir, dfile), PNG.sync.write(diff));
+    // What the change looks like, for approvals: the story and its head screenshot, byte for byte.
+    const look = createHash('sha256')
+      .update(stub.key)
+      .update('\0')
+      .update(yield* fs.readFile(head.file))
+      .digest('hex')
+      .slice(0, 16);
+    return {
+      ...stub,
+      status: 'changed',
+      diffPixels,
+      ratio,
+      sizeChanged: didSizeChange,
+      images: { before, after, diff: dfile },
+      look,
+      ...a11yOf(b, h),
+    } satisfies ReportItem;
+  }
+  return { ...stub, status: 'unchanged', diffPixels, ratio, ...a11yOf(b, h) } satisfies ReportItem;
+});
+
+/** MIN_DIFF_PIXELS and PIXELMATCH_THRESHOLD, or their defaults. */
+const readLimits = Effect.gen(function* () {
   const minRaw = setting('MIN_DIFF_PIXELS');
   const minPixels = minRaw === '' ? 20 : /^\d+$/.test(minRaw) ? Number(minRaw) : NaN;
   if (!Number.isSafeInteger(minPixels))
@@ -110,6 +222,13 @@ const compareCaptures = Effect.gen(function* () {
   const threshold = thresholdRaw === '' ? 0.03 : Number(thresholdRaw);
   if (!Number.isFinite(threshold) || threshold < 0 || threshold > 1)
     return yield* new Failure({ message: `pixelmatch-threshold must be a number from 0 to 1 (got ${JSON.stringify(thresholdRaw)})` });
+  return { minPixels, threshold };
+});
+
+const compareCaptures = Effect.gen(function* () {
+  const { captures: capturesDir, out: outDir } = yield* scriptArgs({ captures: { type: 'string' }, out: { type: 'string' } }, USAGE);
+  if (!capturesDir || !outDir) return yield* new Failure({ message: USAGE });
+  const limits = yield* readLimits;
 
   const fs = yield* FileSystem;
   yield* fs.makeDirectory(outDir, { recursive: true });
@@ -120,10 +239,9 @@ const compareCaptures = Effect.gen(function* () {
   const items: ReportItem[] = [];
   const errors: CaptureError[] = [];
   for (const platform of platforms) {
-    const baseDir = path.join(capturesDir, platform, 'base');
-    const headDir = path.join(capturesDir, platform, 'head');
-    const baseM = yield* readManifest(path.join(baseDir, 'manifest.json'));
-    const headM = yield* readManifest(path.join(headDir, 'manifest.json'));
+    const dirs = { base: path.join(capturesDir, platform, 'base'), head: path.join(capturesDir, platform, 'head'), out: outDir };
+    const baseM = yield* readManifest(path.join(dirs.base, 'manifest.json'));
+    const headM = yield* readManifest(path.join(dirs.head, 'manifest.json'));
     const key = (m: ManifestEntry): string => `${platform}__${m.id}__${m.theme}`;
     const baseMap = new Map(baseM.map((m) => [key(m), m]));
     const headMap = new Map(headM.map((m) => [key(m), m]));
@@ -132,104 +250,27 @@ const compareCaptures = Effect.gen(function* () {
     for (const k of keys) {
       const b = baseMap.get(k);
       const h = headMap.get(k);
-      const meta = (h ?? b)!;
-      // The key names the files and the approvals' record: filename-safe, and still one per story.
-      const slug = storyKey(platform, meta.id, meta.theme);
-      const names = { id: meta.id, title: meta.title, name: meta.name, platform, theme: meta.theme, key: slug };
+      const error = captureError(platform, b, h);
+      if (error) {
+        errors.push(error);
+        continue;
+      }
       // The base's file when the base has the story, as in packages/cli/src/diff.ts. Only the React Native
       // capture looks a file up; the iOS and Android manifests are written by the app's own test.
       const file = flavor.name === 'react-native' && { file: (b ?? h)?.storyFile ?? null };
-      const stub = { ...names, ...file };
-
-      // A capture that failed on either side says nothing about the story: it is an error of its own,
-      // never "added" or "removed", which do not block.
-      const failed = { base: b && !b.file, head: h && !h.file };
-      if (failed.base || failed.head) {
-        const oneSide = failed.base ? 'base' : 'head';
-        const side = failed.base && failed.head ? 'both' : oneSide;
-        errors.push({ ...names, side, error: (failed.head ? h : b)?.error || 'not captured' });
-        continue;
-      }
-
-      if (b && !h) {
-        const before = `${slug}.before.png`;
-        yield* fs.copyFile((yield* screenshot(baseDir, b)).file, path.join(outDir, before));
-        items.push({ ...stub, status: 'removed', images: { before }, ...a11yOf(b, undefined) });
-        continue;
-      }
-      if (!b && h) {
-        const after = `${slug}.after.png`;
-        yield* fs.copyFile((yield* screenshot(headDir, h)).file, path.join(outDir, after));
-        items.push({ ...stub, status: 'added', images: { after }, ...a11yOf(undefined, h) });
-        continue;
-      }
-
-      const base = yield* screenshot(baseDir, b!);
-      const head = yield* screenshot(headDir, h!);
-      const [bp, hp] = [base.png, head.png];
-      const w = Math.max(bp.width, hp.width);
-      const ht = Math.max(bp.height, hp.height);
-      const bb = bp.width === w && bp.height === ht ? bp : pad(bp, w, ht);
-      const hh = hp.width === w && hp.height === ht ? hp : pad(hp, w, ht);
-      const diff = new PNG({ width: w, height: ht });
-      const diffPixels = pixelmatch(bb.data, hh.data, diff.data, w, ht, {
-        threshold,
-        includeAA: false,
-        alpha: 0.4,
-      });
-      const ratio = diffPixels / (w * ht);
-      const didSizeChange = bp.width !== hp.width || bp.height !== hp.height;
-
-      // With a minimum of 0, any differing pixel counts; identical captures never do.
-      if ((diffPixels > 0 && diffPixels >= minPixels) || didSizeChange) {
-        const before = `${slug}.before.png`;
-        const after = `${slug}.after.png`;
-        const dfile = `${slug}.diff.png`;
-        yield* fs.copyFile(base.file, path.join(outDir, before));
-        yield* fs.copyFile(head.file, path.join(outDir, after));
-        yield* fs.writeFile(path.join(outDir, dfile), PNG.sync.write(diff));
-        // What the change looks like, for approvals: the story and its head screenshot, byte for byte.
-        const look = createHash('sha256')
-          .update(stub.key)
-          .update('\0')
-          .update(yield* fs.readFile(head.file))
-          .digest('hex')
-          .slice(0, 16);
-        items.push({
-          ...stub,
-          status: 'changed',
-          diffPixels,
-          ratio,
-          sizeChanged: didSizeChange,
-          images: { before, after, diff: dfile },
-          look,
-          ...a11yOf(b, h),
-        });
-      } else {
-        items.push({ ...stub, status: 'unchanged', diffPixels, ratio, ...a11yOf(b, h) });
-      }
+      items.push(yield* compareStory(dirs, limits, { ...namesOf(platform, (h ?? b)!), ...file }, b, h));
     }
   }
 
   const totals: Record<DiffStatus, number> = { changed: 0, added: 0, removed: 0, unchanged: 0 };
   for (const it of items) totals[it.status]++;
-  // Accessibility, over the screenshots that exist in the head (a removed story has none to fix).
-  let a11yTotals: A11yTotals | undefined;
-  for (const it of items) {
-    if (!it.a11y || it.status === 'removed') continue;
-    a11yTotals ??= { stories: 0, violations: 0, new: 0 };
-    const nodes = it.a11y.violations.reduce((n, r) => n + elementTargets(r).length, 0);
-    if (nodes) a11yTotals.stories++;
-    a11yTotals.violations += nodes;
-    a11yTotals.new += it.a11y.newNodes;
-  }
+  const a11yTotals = a11yTotalsOf(items);
   const report: Report = {
     totals,
     ...(a11yTotals && { a11yTotals }),
     items,
     ...(errors.length && { errors }),
-    minPixels,
-    threshold,
+    ...limits,
   };
   yield* fs.writeFileString(path.join(outDir, 'report.json'), JSON.stringify(report, null, 2));
   for (const platform of platforms) {

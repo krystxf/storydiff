@@ -19,7 +19,8 @@ import * as Effect from 'effect/Effect';
 import { PNG } from 'pngjs';
 import sharp from 'sharp';
 
-import { pad, safe, serveStatic, themesProblem, type ManifestEntry, type Snapshot, type Report, type ReportItem } from '../src/lib.ts';
+import { serveStatic } from '../src/capture/static-server.ts';
+import { pad, safe, themesProblem, type ManifestEntry, type Snapshot, type Report, type ReportItem } from '../src/lib.ts';
 import {
   BASE,
   PAGE_WIDTH,
@@ -79,6 +80,8 @@ describe('the GitHub Actions', () => {
       event: { issue: { number: 7 }, comment: { body, user: { type }, author_association: association }, ...more },
     });
     for (const file of ['README.md', ...['ios', 'android', 'react-native'].map((name) => `actions/${name}/README.md`)]) {
+      // The web action reads reviews, the native ones the lines that approve.
+      const approval = file === 'README.md' ? '<details></details>\n\nstorydiff-review: 1' : 'approve changes UI/Button';
       const [, name, expression] = /^ *group: >-\s+([\w-]+)-\$\{\{(.+?)\}\}/ms.exec(fs.readFileSync(path.join(repo, file), 'utf8')) ?? [];
       assert.ok(expression, `${file} has a concurrency group`);
       // GitHub's expressions are close enough to JavaScript, but for a missing property, which is null there.
@@ -89,18 +92,14 @@ describe('the GitHub Actions', () => {
       const shared = `${name}-7`;
       assert.equal(groupOf({ event_name: 'pull_request', event: { pull_request: { number: 7 } } }), shared, file);
       for (const association of ['OWNER', 'MEMBER', 'COLLABORATOR'])
-        assert.equal(groupOf(comment('approve changes UI/Button', {}, association)), shared, `${file}: ${association}`);
-      // Nobody else can approve: their run does nothing, so it must not replace one that would.
+        assert.equal(groupOf(comment(approval, {}, association)), shared, `${file}: ${association}`);
+      // Nobody else's word counts, so their run must not replace one whose does.
       for (const association of ['CONTRIBUTOR', 'FIRST_TIMER', 'FIRST_TIME_CONTRIBUTOR', 'MANNEQUIN', 'NONE'])
-        assert.equal(groupOf(comment('approve changes UI/Button', {}, association)), `${name}-own`, `${file}: ${association}`);
-      assert.equal(groupOf(comment('never mind', { changes: { body: { from: 'approve change UI/Button' } } })), shared, file);
+        assert.equal(groupOf(comment(approval, {}, association)), `${name}-own`, `${file}: ${association}`);
+      assert.equal(groupOf(comment('never mind', { changes: { body: { from: approval } } })), shared, file);
       assert.equal(groupOf(comment('thanks')), `${name}-own`, file);
       assert.equal(groupOf(comment('![](upload.png)', { action: 'deleted' })), `${name}-own`, file);
-      assert.equal(
-        groupOf(comment('To approve: approve changes UI/Button', {}, 'MEMBER', 'Bot')),
-        `${name}-own`,
-        `${file}: the report itself`,
-      );
+      assert.equal(groupOf(comment(`To approve: ${approval}`, {}, 'MEMBER', 'Bot')), `${name}-own`, `${file}: the report itself`);
     }
   });
 
@@ -133,12 +132,22 @@ describe('the GitHub Actions', () => {
   });
 
   /**
-   * Runs the "Re-evaluate approvals" step of an action with stand-ins for gh, unzip, node and bash,
-   * and returns the scripts it called with node and bash.
+   * Runs the "Re-evaluate approvals" step of an action with stand-ins for gh, unzip, node and bash, then what
+   * the web action does after it, and returns the scripts they called with node and bash.
    */
   const reEvaluate = (
     file: string,
-    env: { AUTHOR_ASSOCIATION: string; PERMISSION: string; ARTIFACT?: string; HAS_STATUS?: string; INSTALL_EXIT?: string },
+    env: {
+      AUTHOR_ASSOCIATION: string;
+      PERMISSION: string;
+      ARTIFACT?: string;
+      HAS_STATUS?: string;
+      INSTALL_EXIT?: string;
+      ZIP_EXIT?: string;
+      RUN_EXIT?: string;
+      HTML?: string;
+      IS_NEW?: string;
+    },
   ): string[] => {
     const dir = fs.mkdtempSync(path.join(tmp, 're-evaluate-'));
     const bin = path.join(dir, 'bin');
@@ -149,36 +158,64 @@ describe('the GitHub Actions', () => {
       `case "$2" in
         */permission) echo "$PERMISSION" ;;
         */pulls/7) printf 'abc\\t1\\t1\\n' ;;
+        */runs/6/artifacts\\?*) echo "$HTML" ;;
         */artifacts\\?*) echo "$ARTIFACT" ;;
         */commits/abc/status*) echo "$HAS_STATUS" ;;
-        */runs/6) echo true ;;
-        */zip) echo zip ;;
+        */runs/6) echo true; exit $RUN_EXIT ;;
+        */77/zip) echo html ;;
+        */zip) echo zip; exit $ZIP_EXIT ;;
         *) echo "unexpected: $2" >&2; exit 1 ;;
       esac`,
     );
     stub('unzip', "echo '{}'");
-    stub('node', 'script="$1"; shift; echo "node ${script##*/}${STATUS_TOKEN:+ with a token}${HEAD_SHA:+ for $HEAD_SHA} $*"');
+    stub(
+      'node',
+      `script="$1"; shift; echo "node \${script##*/}\${STATUS_TOKEN:+ with a token}\${HEAD_SHA:+ for $HEAD_SHA} $*\${STORYDIFF_KEEP_STATUS:+(status kept)}\${HTML_REPORT_URL:+(new report)}"
+      if [ "$1" = --start ]; then echo changed > report.json; if [ -n "$IS_NEW" ]; then echo '{}' > review-data.json; fi; fi`,
+    );
     stub('bash', 'echo "bash ${1##*/}${GH_TOKEN:+ with a token}${GITHUB_TOKEN:+ with a token}"; exit $INSTALL_EXIT');
-    const step = stepScript(file, 'Re-evaluate approvals');
-    // As GitHub starts bash, but for -c.
-    const res = spawnSync('/bin/bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', step.replaceAll(/\$\{\{.+?\}\}/g, '/action')], {
-      cwd: dir,
-      encoding: 'utf8',
-      env: {
-        PATH: `${bin}:${process.env.PATH}`,
-        GITHUB_REPOSITORY: 'o/r',
-        GITHUB_WORKFLOW_REF: 'o/r/.github/workflows/storydiff.yml@refs/heads/main',
-        GH_TOKEN: 'token',
-        GITHUB_TOKEN: 'token',
-        PR_NUMBER: '7',
-        SENDER: 'someone',
-        ARTIFACT: '5 6',
-        INSTALL_EXIT: '0',
-        ...env,
-      },
-    });
-    assert.equal(res.status, Number(env.INSTALL_EXIT ?? 0), `${file}: ${res.stderr}`);
-    return res.stdout.split('\n').filter((line) => /^(node|bash) /.test(line));
+    const outputs = path.join(dir, 'outputs');
+    fs.writeFileSync(outputs, '');
+    const runStep = (name: string, more: Record<string, string> = {}): string[] => {
+      const step = stepScript(file, name).replaceAll(/\$\{\{.+?\}\}/g, '/action');
+      // As GitHub starts bash, but for -c.
+      const res = spawnSync('/bin/bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', step], {
+        cwd: dir,
+        encoding: 'utf8',
+        env: {
+          PATH: `${bin}:${process.env.PATH}`,
+          GITHUB_REPOSITORY: 'o/r',
+          GITHUB_WORKFLOW_REF: 'o/r/.github/workflows/storydiff.yml@refs/heads/main',
+          GH_TOKEN: 'token',
+          GITHUB_TOKEN: 'token',
+          GITHUB_OUTPUT: outputs,
+          PR_NUMBER: '7',
+          SENDER: 'someone',
+          ARTIFACT: '5 6',
+          INSTALL_EXIT: '0',
+          ZIP_EXIT: '0',
+          RUN_EXIT: '0',
+          ...env,
+          ...more,
+        },
+      });
+      assert.equal(res.status, Number(env.INSTALL_EXIT ?? env.ZIP_EXIT ?? env.RUN_EXIT ?? 0), `${file}: ${res.stderr}`);
+      return res.stdout.split('\n').filter((line) => /^(node|bash) /.test(line));
+    };
+    const calls = runStep('Re-evaluate approvals');
+    const output = (name: string): string => new RegExp(`^${name}=(.*)$`, 'm').exec(fs.readFileSync(outputs, 'utf8'))?.[1] ?? '';
+    if (!output('head-sha')) return calls;
+    const HTML_REPORT_URL = output('rebuilt') && 'https://github.com/o/r/actions/runs/8/artifacts/9';
+    calls.push(
+      ...runStep('Update comment & status', {
+        HEAD_SHA: output('head-sha'),
+        STORYDIFF_KEEP_STATUS: output('keep-status'),
+        HTML_REPORT_URL,
+      }),
+    );
+    const saved = fs.readFileSync(path.join(dir, '.storydiff/out/report.json'), 'utf8').trim();
+    assert.equal(saved, HTML_REPORT_URL ? 'changed' : '{}', 'the build it names is the one that is there');
+    return calls;
   };
 
   it('re-evaluate for everyone whose comment can cancel a waiting run, and for who may approve', () => {
@@ -191,8 +228,30 @@ describe('the GitHub Actions', () => {
       for (const AUTHOR_ASSOCIATION of ['OWNER', 'MEMBER', 'COLLABORATOR'])
         assert.deepEqual(reEvaluate(file, { AUTHOR_ASSOCIATION, PERMISSION: 'read' }), evaluated, `${file}: ${AUTHOR_ASSOCIATION}`);
       assert.deepEqual(reEvaluate(file, { AUTHOR_ASSOCIATION: 'NONE', PERMISSION: 'write' }), evaluated, file);
-      assert.deepEqual(reEvaluate(file, { AUTHOR_ASSOCIATION: 'NONE', PERMISSION: 'read' }), [], file);
+      // The web action's comment shows their review, but their run is outside the group: it sets no status.
+      const shown = file === 'action.yml' ? ['bash install.sh', 'node evaluate.ts for abc (status kept)'] : [];
+      assert.deepEqual(reEvaluate(file, { AUTHOR_ASSOCIATION: 'NONE', PERMISSION: 'read' }), shown, file);
     }
+  });
+
+  it('put a new review into the HTML report of the web action, and only a new one', () => {
+    const comment = { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write' };
+    const ready = ['node status.ts with a token for abc pending Checking the approvals…', 'bash install.sh'];
+    const start = 'node evaluate.ts for abc --start';
+    const evaluate = 'node evaluate.ts for abc ';
+    assert.deepEqual(reEvaluate('action.yml', { ...comment, HTML: '77', IS_NEW: '1' }), [
+      ...ready,
+      start,
+      'node review-slot.ts for abc --report storydiff-report.html --data review-data.json',
+      `${evaluate}(new report)`,
+    ]);
+    assert.deepEqual(reEvaluate('action.yml', { ...comment, HTML: '77' }), [...ready, start, evaluate]);
+    assert.deepEqual(reEvaluate('action.yml', { ...comment, HTML: '' }), [...ready, evaluate], 'the HTML report has expired');
+    // Anyone can write a review, and each copy is a whole report.
+    assert.deepEqual(reEvaluate('action.yml', { AUTHOR_ASSOCIATION: 'NONE', PERMISSION: 'read', HTML: '77', IS_NEW: '1' }), [
+      'bash install.sh',
+      'node evaluate.ts for abc (status kept)',
+    ]);
   });
 
   it('set an error status when the packages for the approval check cannot be installed', () => {
@@ -202,6 +261,19 @@ describe('the GitHub Actions', () => {
       assert.match(status ?? '', /^node status\.ts with a token for abc error Cannot check the approvals/, file);
       assert.deepEqual(others, [], file);
     }
+  });
+
+  it('leave no green status when the report of the web action cannot be downloaded', () => {
+    assert.deepEqual(reEvaluate('action.yml', { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', ZIP_EXIT: '1' }), [
+      'node status.ts with a token for abc pending Checking the approvals…',
+      'node status.ts with a token for abc error Cannot check the approvals: downloading the report failed. Re-run the job.',
+    ]);
+  });
+
+  it('leave no green status when GitHub does not say which run made the report of the web action', () => {
+    assert.deepEqual(reEvaluate('action.yml', { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', RUN_EXIT: '1' }), [
+      'node status.ts with a token for abc error Cannot check the approvals: GitHub did not answer. Re-run the job.',
+    ]);
   });
 
   it('give a commit whose waiting run a comment replaced an error status, and keep any other status', () => {
@@ -661,6 +733,19 @@ describe('capture → diff → reports', () => {
       assert.ok(data.items.filter((i) => !i.images).every((i) => i.look === undefined));
     });
 
+    it('has the look that the approval check recorded', () => {
+      const dir = path.join(work, 'recorded');
+      fs.cpSync(out, dir, { recursive: true });
+      const recorded = path.join(dir, 'report.json');
+      ok(script('evaluate.ts', ['--record-looks'], work, { REPORT: recorded }));
+      ok(script('html-report.ts', ['--report', recorded], work, PR_ENV));
+      const looksOf = (items: { key: string; status: string; look?: string }[]) =>
+        items.filter((i) => i.status === 'changed').map((i) => [i.key, i.look]);
+      const { items } = JSON.parse(fs.readFileSync(recorded, 'utf8')) as Report;
+      assert.equal(looksOf(items).filter(([, look]) => look).length, 5);
+      assert.deepEqual(looksOf(dataOf(fs.readFileSync(path.join(dir, 'storydiff-report.html'), 'utf8')).items), looksOf(items));
+    });
+
     it('embeds the accessibility results as they are', () => {
       assert.deepEqual(data.a11yTotals, { stories: 6, violations: 6, new: 4 });
       const card = data.items.find((i) => i.key === 'card--default__dark')!;
@@ -684,7 +769,7 @@ describe('capture → diff → reports', () => {
       assert.ok(!html.includes('New <b>&'));
     });
 
-    it('knows the pull request, and that it can be approved there', () => {
+    it('knows the pull request', () => {
       assert.deepEqual(
         { ...data.meta, generated: undefined, scale: undefined },
         {
@@ -692,14 +777,13 @@ describe('capture → diff → reports', () => {
           prLabel: 'acme/app #7',
           prUrl: 'https://github.com/acme/app/pull/7',
           sha: 'abcdef1',
-          approvals: true,
           generated: undefined,
           scale: undefined,
         },
       );
     });
 
-    it('offers no approval outside a pull request', () => {
+    it('has the label of a local run', () => {
       const local = path.join(work, 'local.html');
       ok(
         script('html-report.ts', ['--report', path.join(out, 'report.json'), '--out', local], work, {
@@ -710,7 +794,6 @@ describe('capture → diff → reports', () => {
         }),
       );
       const { meta } = dataOf(fs.readFileSync(local, 'utf8'));
-      assert.equal(meta.approvals, false);
       assert.equal(meta.label, 'working tree vs main');
     });
 
@@ -742,67 +825,41 @@ describe('capture → diff → reports', () => {
   });
 
   describe('PR comment and status (dry run)', () => {
-    const evaluate = (approvals?: string): string =>
+    const evaluate = (from = path.join(out, 'report.json')): string =>
       ok(
         script('evaluate.ts', [], work, {
-          REPORT: path.join(out, 'report.json'),
+          REPORT: from,
           DRY_RUN: '1',
           GITHUB_TOKEN: 'x',
           GITHUB_REPOSITORY: 'acme/app',
           PR_NUMBER: '7',
           HEAD_SHA: 'abcdef1234567890',
-          ...(approvals ? { APPROVALS: approvals } : {}),
         }),
       ).stdout;
 
-    it('blocks until the changes are approved', () => {
+    it('waits until the changes are approved', () => {
       const body = evaluate();
       assert.match(body, /🔴 \*\*5\*\* changed · 🟢 \*\*2\*\* added · ⚪ \*\*2\*\* removed · 5 unchanged · `abcdef1`/);
       assert.match(body, /\*\*5 visual changes need approval\*\*/);
-      assert.ok(body.includes('```\napprove changes UI/Button\napprove changes UI/Card\napprove changes UI/Switch\n```'));
-      assert.match(body, /status=failure · 5 visual change\(s\) need approval/);
+      assert.match(body, /status=pending · 5 visual change\(s\) need approval/);
     });
 
     it('adds one line about accessibility, and does not let it change the status', () => {
       const body = evaluate();
       assert.ok(body.includes('♿ **6** accessibility issues in **6** stories (4 new) — see the HTML report'), body);
-      assert.match(body, /status=failure · 5 visual change\(s\) need approval/);
-      assert.ok(body.indexOf('♿') < body.indexOf('approve changes UI/Button\n'), 'the line sits under the summary');
-      assert.ok(!evaluate('ui/button,UI/Card > Default,UI/Switch › On').includes('failure'));
+      assert.ok(body.indexOf('♿') < body.indexOf('### 🔴'), 'the line sits under the summary');
       const quiet = path.join(work, 'no-a11y.json');
       fs.writeFileSync(quiet, JSON.stringify({ ...report, a11yTotals: undefined }));
-      const plain = ok(
-        script('evaluate.ts', [], work, { REPORT: quiet, DRY_RUN: '1', GITHUB_TOKEN: 'x', GITHUB_REPOSITORY: 'acme/app', PR_NUMBER: '7' }),
-      ).stdout;
+      const plain = evaluate(quiet);
       assert.ok(!plain.includes('♿'));
-    });
-
-    it('counts a component approval for all its stories and themes', () => {
-      const body = evaluate('UI/Button');
-      assert.match(body, /\*\*3 visual changes need approval\*\*/);
-      assert.match(body, /### ✅ Changed — approved/);
-      assert.match(body, /status=failure · 3 visual change\(s\) need approval/);
-    });
-
-    it('passes once everything is approved, however the approval is written', () => {
-      const body = evaluate('ui/button,UI/Card > Default,UI/Switch › On');
-      assert.match(body, /✅ All 5 visual changes approved\./);
-      assert.match(body, /status=success · All 5 visual change\(s\) approved/);
+      assert.match(plain, /status=pending · 5 visual change\(s\) need approval/);
     });
 
     it('never blocks on added or removed stories alone', () => {
       const only = path.join(work, 'added-removed.json');
       const items = report.items.filter((i) => i.status !== 'changed');
       fs.writeFileSync(only, JSON.stringify({ ...report, items, totals: { ...report.totals, changed: 0 } }));
-      const body = ok(
-        script('evaluate.ts', [], work, {
-          REPORT: only,
-          DRY_RUN: '1',
-          GITHUB_TOKEN: 'x',
-          GITHUB_REPOSITORY: 'acme/app',
-          PR_NUMBER: '7',
-        }),
-      ).stdout;
+      const body = evaluate(only);
       assert.match(body, /status=success · No changes needing approval/);
     });
   });
