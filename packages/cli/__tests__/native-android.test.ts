@@ -11,9 +11,9 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { chooseDevice } from '../src/native/device.ts';
 import { ensureExpoGoOnAndroid } from '../src/native/expo-go.ts';
-import { fakeExpo, installExpo, log, project, storydiff } from './fake-device.ts';
+import { fakeExpo, installExpo, log, png, project, stories, storydiff } from './fake-device.ts';
 import type { FakeScenario } from './fixture/fake-expo.ts';
-import { isRunning, runEffect } from './helpers.ts';
+import { isRunning, runEffect, type Result } from './helpers.ts';
 
 const AVD = 'Pixel_9_API_36';
 const SERIAL = 'emulator-5556';
@@ -81,6 +81,15 @@ async function ends(pid: number): Promise<boolean> {
   return !isRunning(pid);
 }
 
+const WAITS = /Another storydiff run \(pid \d+\) is taking screenshots of this app: waiting for that/;
+/** A project, and a second device to run it on, whose screen shows something else. */
+async function twoDevices() {
+  const [dev, other] = [await androidProject(), await androidProject()];
+  for (const { id } of stories) fs.writeFileSync(path.join(other.frames, `${id}__light.png`), png([0, 90, 0]));
+  const runOnOther = (): Promise<Result> => storydiff({ ...other, dir: dev.dir, app: dev.app }, ['--device', 'Tablet']);
+  return { dev, other, runOnOther };
+}
+
 describe('storydiff on a fake Android emulator', { concurrency: true, skip: process.platform === 'win32' }, () => {
   it('boots the virtual device without a window, captures both sides, and stops it', async (t) => {
     const dev = await androidProject({ hasSharedHelper: true });
@@ -119,6 +128,55 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
     const other = await storydiff(dev, ['--device', AVD, '--json']);
     assert.doesNotMatch(other.stderr, /Reusing the cached/, 'another density is another screenshot');
     assert.equal((JSON.parse(other.stdout) as { device: { scale: number } }).device.scale, 2);
+  });
+
+  it('waits for a run on another device in the same folder, and compares only its own screenshots', async () => {
+    const { dev, other, runOnOther } = await twoDevices();
+    const runs = await Promise.all([storydiff(dev, ['--device', AVD]), runOnOther()]);
+    for (const r of runs) {
+      assert.equal(r.status, 0, log(r));
+      assert.match(r.stdout, /0 changed · 0 added · 0 removed · 2 unchanged/);
+    }
+    assert.equal(runs.filter((r) => WAITS.test(r.stdout)).length, 1, runs.map(log).join('\n'));
+    for (const device of [dev, other]) assert.deepEqual(device.serials(), []);
+  });
+
+  it('looks after the wait, not before it, at what the cached screenshots depend on', { timeout: 300_000 }, async () => {
+    const dev = await androidProject();
+    const installed = path.join(dev.app, 'node_modules', '.package-lock.json');
+    fs.writeFileSync(installed, 'one');
+    let hasEnded = false;
+    const first = storydiff(dev, ['--device', AVD]).finally(() => (hasEnded = true));
+    while (!hasEnded && dev.read('selections') === '') await sleep(20);
+    const second = await storydiff(dev, ['--device', AVD], {}, (child) => {
+      child.stdout?.on('data', (d: Buffer) => WAITS.test(String(d)) && fs.writeFileSync(installed, 'two'));
+    });
+    assert.equal((await first).status, 0, log(await first));
+    assert.match(second.stdout, WAITS);
+    assert.doesNotMatch(second.stdout, /Reusing the cached/, 'the packages are others by now');
+  });
+
+  // With a limit: it would wait for half an hour.
+  it('does not wait for a run in the same folder whose review waits for a person', { timeout: 300_000 }, async (t) => {
+    const { dev, runOnOther } = await twoDevices();
+    const frame = path.join(dev.frames, `${stories[0]?.id}__light.png`);
+    // The base looks different: its install changes what the device shows.
+    const install = `cp "${path.join(dev.frames, 'crash.png')}" "${frame}"`;
+    const reviewing = await new Promise<ChildProcess>((resolve, reject) => {
+      const env = { STORYDIFF_STATE_DIR: path.join(dev.dir, 'approvals') };
+      void storydiff(dev, ['--device', AVD, '--review', '--base-install', install], env, (child) => {
+        let printed = '';
+        child.stdout?.on('data', (d: Buffer) => {
+          printed += d;
+          if (/http:\/\/127\.0\.0\.1:/.test(printed)) resolve(child);
+        });
+      }).then((r) => reject(new Error(`the review has ended\n${log(r)}`)));
+    });
+    t.after(() => reviewing.kill());
+    const r = await runOnOther();
+    assert.equal(r.status, 0, log(r));
+    assert.doesNotMatch(r.stdout, WAITS);
+    assert.equal(reviewing.exitCode, null, 'the review still waits');
   });
 
   it('puts everything back when it is stopped during the boot, and during the capture', async () => {

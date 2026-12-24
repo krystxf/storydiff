@@ -85,7 +85,7 @@ export const makeReport = Effect.fnUntraced(function* (
     // What it left can be cut short (a full disk), and with --review the page holds the run's token.
     for (const file of ['storydiff-report.html', 'review.json']) yield* disk.remove(path.join(madeDir, file), { force: true });
   }
-  if (headDir !== lastHead) yield* replaceFolder(headDir, lastHead);
+  if (platform === 'web') yield* replaceFolder(headDir, lastHead); // a device's were taken there, where another run can be by now
   yield* replaceFolder(madeDir, outDir);
   if (args.review) yield* removeOldReviews(settings.work);
 

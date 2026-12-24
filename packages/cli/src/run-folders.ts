@@ -17,7 +17,7 @@ import { checkFolder, makeRunFolder, reviewFolder } from './work-folder.ts';
 export const makeRunFolders = Effect.fnUntraced(function* ({ args, platform, work }: Settings, cacheFolder: string) {
   const disk = yield* FileSystem;
   const lastHead = path.join(work, 'head');
-  /** Where a simulator's screenshots of the base are taken: Metro's log stays there when that fails, as in head/. */
+  /** Where a device's screenshots of the base are taken: Metro's log stays there when that fails, as in head/. */
   const nativeBase = path.join(work, 'base');
   // A review waits for a person: its report stays its own, whatever is run meanwhile.
   const outDir = args.review ? reviewFolder(work) : path.join(work, 'out');
@@ -32,10 +32,10 @@ export const makeRunFolders = Effect.fnUntraced(function* ({ args, platform, wor
       `--out ${work} is in the cache of base screenshots (${cacheFolder}), whose oldest folders are removed. Pass another folder.`,
     );
   // What this run makes goes to a folder of its own, and takes the place of the last run's when it is
-  // complete. (A device has one run at a time, whose errors name files in head/: that stays in place.)
+  // complete. (On a device it is taken in head/ and base/, whose files the errors name, by one run at a time.)
   const runDir = yield* makeRunFolder(work);
   const headBuild = path.join(runDir, 'storybook');
-  const headDir = platform === 'web' ? path.join(runDir, 'head') : lastHead;
+  const headDir = path.join(runDir, 'head');
   const baseDir = path.join(runDir, 'base');
   return { cacheFolder, lastHead, nativeBase, outDir, runDir, headBuild, headDir, baseDir };
 });
