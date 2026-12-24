@@ -27,6 +27,7 @@ describe('review-slot.ts', () => {
     fs.writeFileSync(path.join(tmp, 'snapshot.json'), JSON.stringify(snapshot));
     const item = {
       key: 'a__light',
+      id: 'a',
       title: HOSTILE,
       name: HOSTILE,
       theme: 'light',

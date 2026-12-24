@@ -4,6 +4,7 @@
 // request. The scripts run as child processes (run()), never with spawnSync: the fake answers from
 // this process's event loop.
 
+import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -16,10 +17,11 @@ type Answer = { status: number; body?: unknown };
 export type FakeUser = { login: string; type: 'User' | 'Bot' };
 export type FakeComment = {
   id: number;
-  body: string;
+  body: string | null;
   html_url: string;
   author_association: string;
-  user: FakeUser;
+  /** null: the author deleted the account. */
+  user: FakeUser | null;
   created_at: string;
   updated_at: string;
   minimized?: { reason: string } | null;
@@ -105,9 +107,16 @@ export class FakeGitHub {
     Object.assign(comment, { minimized: { reason: 'outdated' }, updated_at: iso((this.now += 1000)) });
   }
 
+  /** The commit status set last. */
+  get lastStatus(): FakeGitHub['statuses'][number] {
+    const last = this.statuses.at(-1);
+    assert.ok(last, 'no status was set');
+    return last;
+  }
+
   /** The bodies of the comments `login` wrote. */
   bodiesBy(login = this.me.login): string[] {
-    return this.comments.filter((c) => c.user.login === login).map((c) => c.body);
+    return this.comments.filter((c) => c.user?.login === login).map((c) => c.body ?? '');
   }
 
   private answer(method: string, url: URL, body: unknown): Answer {
@@ -140,7 +149,8 @@ export class FakeGitHub {
       return { status: 201, body: this.comment(this.me, (body as { body: string }).body) };
     }
     if ((m = route.match(/^(PATCH|DELETE) \/repos\/[^/]+\/[^/]+\/issues\/comments\/(\d+)$/))) {
-      const c = this.comments.find((x) => x.id === Number(m![2]));
+      const id = Number(m[2]);
+      const c = this.comments.find((x) => x.id === id);
       if (!c) return { status: 404, body: { message: 'Not Found' } };
       if (m[1] === 'DELETE') {
         if (this.deleteError) return { status: this.deleteError, body: { message: `HTTP ${this.deleteError}` } };

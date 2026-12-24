@@ -27,12 +27,12 @@ function set(next: Decisions, { look, key }: ReviewItem, decision: Decision): vo
 }
 
 /** Captures not approved now that were approved at other pixels before: they changed since. */
-const changedSince = (items: ReviewItem[], saved: Decisions['saved']): string[] => {
+const changedSince = (items: readonly ReviewItem[], saved: Decisions['saved']): string[] => {
   const keys = new Set(Object.values(saved).map((a) => a.key));
   return items.filter((i) => !(i.look in saved) && keys.has(i.key)).map((i) => i.look);
 };
 
-const resultOf = (items: ReviewItem[], { saved, rejected }: Decisions): ReviewResult => ({
+const resultOf = (items: readonly ReviewItem[], { saved, rejected }: Decisions): ReviewResult => ({
   approved: items.filter((i) => i.look in saved),
   rejected: items.flatMap((item) => {
     const rejection = rejected[item.look];
@@ -52,7 +52,7 @@ const resultOf = (items: ReviewItem[], { saved, rejected }: Decisions): ReviewRe
  * keeps the decisions it saved meanwhile. `run` names this review in its rejections.
  */
 function writeDecisions(
-  { file, items, run }: { file: string; items: ReviewItem[]; run: string },
+  { file, items, run }: { file: string; items: readonly ReviewItem[]; run: string },
   next: Decisions,
   touched: string[],
 ): void {
@@ -75,7 +75,11 @@ function writeDecisions(
 }
 
 /** Start to decide `items` with what the approvals file has. `onChange` gets the state after every change. */
-export const startSession = Effect.fnUntraced(function* (items: ReviewItem[], file: string, onChange: (state: ReviewState) => void) {
+export const startSession = Effect.fnUntraced(function* (
+  items: readonly ReviewItem[],
+  file: string,
+  onChange: (state: ReviewState) => void,
+) {
   // Decisions are stored per capture (by look), so that a later change in one theme asks about its story again.
   const known = new Map(items.map((i) => [i.look, i]));
   const total = known.size;

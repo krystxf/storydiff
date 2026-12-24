@@ -21,7 +21,7 @@ import * as Exit from 'effect/Exit';
 import * as Scope from 'effect/Scope';
 import { PNG } from 'pngjs';
 
-import type { ManifestEntry, Report } from '../src/lib.ts';
+import type { ManifestEntry, Report } from '../src/report.ts';
 import { nodeServices, type NodeServices } from '../src/runtime.ts';
 
 /** packages/cli */
@@ -91,6 +91,7 @@ export type FixtureStory = {
   around?: string;
   after?: string;
   grows?: boolean;
+  adopts?: boolean;
 };
 
 // The components on the base branch…

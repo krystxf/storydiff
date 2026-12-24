@@ -1,17 +1,21 @@
 // The comments that hold the report: how they are marked, found again and kept within GitHub's limit.
 
+import * as Schema from 'effect/Schema';
+
 import type { Flavor } from './platforms.ts';
 
-export type GhComment = {
-  id: number;
-  body: string;
-  html_url: string;
+/** A comment as GitHub's API gives it. One that lacks what decides about an approval is refused. */
+export const ghCommentSchema = Schema.Struct({
+  id: Schema.Finite,
+  body: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  html_url: Schema.String,
   /** When the comment was last written (created or edited), or hidden, by GitHub's clock. */
-  updated_at: string;
-  /** Why the comment is hidden, when it is. */
-  minimized?: { reason: string } | null;
-  user?: { type?: string; login?: string };
-};
+  updated_at: Schema.String,
+  /** Why the comment is hidden, when it is: whatever is there hides it. */
+  minimized: Schema.optionalKey(Schema.Unknown),
+  user: Schema.optionalKey(Schema.NullOr(Schema.Struct({ type: Schema.String, login: Schema.String }))),
+});
+export type GhComment = typeof ghCommentSchema.Type;
 
 /** The markers that tag the report's comments: part 1 is MARKER, later parts carry their number. */
 export type Markers = {
@@ -31,7 +35,7 @@ export function markers(flavor: Flavor): Markers {
 }
 
 /** Which part of the report a comment is (1 = the main comment), or 0 if it is not one. */
-export const reportPart = (body: string | undefined, m: Markers): number =>
+export const reportPart = (body: string | null | undefined, m: Markers): number =>
   body?.startsWith(m.marker) ? 1 : Number(body?.match(m.partRe)?.[1] ?? 0);
 
 /** Logins are case-insensitive. */

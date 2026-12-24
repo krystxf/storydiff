@@ -159,12 +159,11 @@ export const pseudoBox = (el: Element, style: CSSStyleDeclaration): Box | null =
   if (!['absolute', 'fixed'].includes(style.position)) return el.getBoundingClientRect();
   let holder: Element | null = el;
   while (holder && !isHolder(getComputedStyle(holder), style.position)) holder = parentOf(holder);
-  const outer = holder?.getBoundingClientRect();
-  const isFixedToPage = !holder && style.position === 'fixed';
-  const from = {
-    x: outer ? outer.left + holder!.clientLeft - holder!.scrollLeft : isFixedToPage ? 0 : -scrollX,
-    y: outer ? outer.top + holder!.clientTop - holder!.scrollTop : isFixedToPage ? 0 : -scrollY,
-  };
+  let from = style.position === 'fixed' ? { x: 0, y: 0 } : { x: -scrollX, y: -scrollY };
+  if (holder) {
+    const outer = holder.getBoundingClientRect();
+    from = { x: outer.left + holder.clientLeft - holder.scrollLeft, y: outer.top + holder.clientTop - holder.scrollTop };
+  }
   const sum = (...names: string[]): number => names.reduce((n, name) => n + (parseFloat(style.getPropertyValue(name)) || 0), 0);
   const isWhole = style.boxSizing === 'border-box';
   const width = sum('width') + (isWhole ? 0 : sum('padding-left', 'padding-right', 'border-left-width', 'border-right-width'));
@@ -202,17 +201,14 @@ export const pseudoParts = (el: Element, root: Element | null): Box[] =>
  * is none of that: the root alone is captured).
  */
 export function storyArea(): StoryArea {
-  let box: Box | null = null;
+  /** Around all that was added: from the first box on, it has a size. */
+  const box: Box = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
   const add = (r: Box): void => {
     if (r.right - r.left < 1 || r.bottom - r.top < 1) return;
-    box = box
-      ? {
-          left: Math.min(box.left, r.left),
-          top: Math.min(box.top, r.top),
-          right: Math.max(box.right, r.right),
-          bottom: Math.max(box.bottom, r.bottom),
-        }
-      : { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    box.left = Math.min(box.left, r.left);
+    box.top = Math.min(box.top, r.top);
+    box.right = Math.max(box.right, r.right);
+    box.bottom = Math.max(box.bottom, r.bottom);
   };
   const root = document.getElementById('storybook-root');
   const rootBox = (root ?? document.body).getBoundingClientRect();
@@ -255,10 +251,9 @@ export function storyArea(): StoryArea {
   if (!portals.length && !isOutside) return { portals, area: null };
   if (root) add(rootBox);
   const page = document.documentElement;
-  const b = box!;
-  const x = Math.max(0, Math.floor(b.left + scrollX));
-  const y = Math.max(0, Math.floor(b.top + scrollY));
-  const right = Math.min(Math.ceil(b.right + scrollX), Math.max(page.scrollWidth, page.clientWidth), x + MAX_WIDTH);
-  const bottom = Math.min(Math.ceil(b.bottom + scrollY), Math.max(page.scrollHeight, page.clientHeight));
+  const x = Math.max(0, Math.floor(box.left + scrollX));
+  const y = Math.max(0, Math.floor(box.top + scrollY));
+  const right = Math.min(Math.ceil(box.right + scrollX), Math.max(page.scrollWidth, page.clientWidth), x + MAX_WIDTH);
+  const bottom = Math.min(Math.ceil(box.bottom + scrollY), Math.max(page.scrollHeight, page.clientHeight));
   return { portals, area: { x, y, width: right - x, height: bottom - y } };
 }

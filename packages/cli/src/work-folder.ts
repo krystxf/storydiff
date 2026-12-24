@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The folders storydiff writes to and replaces on the next run: <out>/head, <out>/out and those in
 // <out>/cache. --out can name any folder of the user's, the project's own included, where `out/`
 // is what Next.js exports to. So nothing is removed by its name alone: a folder is emptied only when
@@ -13,6 +12,7 @@ import path from 'node:path';
 import * as Effect from 'effect/Effect';
 
 import { isRunning } from './processes.ts';
+import { isRecord } from './report-check.ts';
 import { attempt, Failure } from './runtime.ts';
 
 /** Storydiff's own folder: in the project for the output of a run, and in the repository for the cache. */
@@ -41,7 +41,7 @@ const OTHER_FILES = new Set([
 function listIn(file: string, pick: (json: unknown) => unknown): unknown[] {
   try {
     const list = pick(JSON.parse(fs.readFileSync(file, 'utf8')));
-    return Array.isArray(list) ? (list as unknown[]) : [];
+    return Array.isArray(list) ? list : [];
   } catch {
     return [];
   }
@@ -60,7 +60,7 @@ function isOldOutput(dir: string, names: string[]): boolean {
   if (!areNamedLikeOutput(names)) return false;
   const stories = [
     ...listIn(path.join(dir, 'manifest.json'), (json) => json),
-    ...listIn(path.join(dir, 'report.json'), (json) => (json as { items?: unknown } | null)?.items),
+    ...listIn(path.join(dir, 'report.json'), (json) => (isRecord(json) ? json.items : undefined)),
   ];
   return stories.some((story) => typeof story === 'object' && story !== null && 'id' in story && 'theme' in story);
 }
@@ -102,7 +102,7 @@ const cannotWrite = (dir: string) => (e: Failure) =>
   new Failure({ message: `storydiff cannot write to ${dir}: ${e.message}. Pass another --out folder.`, cause: e });
 
 /** The error code of node:fs, when that is what failed. */
-const codeOf = (e: Failure): string | undefined => (e.cause as NodeJS.ErrnoException | undefined)?.code;
+export const codeOf = ({ cause }: Failure): unknown => (cause instanceof Error && 'code' in cause ? cause.code : undefined);
 
 /** Write a file unless something has that name: a link that leads nowhere counts too, and is not followed. */
 const writeNew = (file: string, text: string) =>
@@ -145,7 +145,7 @@ const swapIn = Effect.fnUntraced(function* (from: string, to: string) {
   return old;
 });
 /** What that fails with. The errors of checkFolder itself have no code. */
-const isRace = (e: Failure): boolean => ['ENOENT', 'ENOTEMPTY', 'EEXIST', 'EPERM'].includes(codeOf(e) ?? '');
+const isRace = (e: Failure): boolean => ['ENOENT', 'ENOTEMPTY', 'EEXIST', 'EPERM'].some((code) => code === codeOf(e));
 
 /**
  * Move `from` to where the result of an earlier run is, in one step for whoever reads there. Another

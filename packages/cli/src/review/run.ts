@@ -15,7 +15,7 @@ import { NOTHING, type ReviewOutcome } from '../run-result.ts';
 import type { Settings } from '../settings.ts';
 import { approvalsPath, readApprovals, resetRejections, type Approval } from './approvals.ts';
 import { endDecided, endReview, type EndedBy } from './end.ts';
-import { decideStories, groupStories, plural, type ReviewItem, type ReviewResult } from './result.ts';
+import { decideStories, groupStories, plural, reviewListSchema, type ReviewItem, type ReviewResult } from './result.ts';
 import { checkPort, startReview, type ReviewServer } from './server.ts';
 import { focusTerminal } from './terminal.ts';
 
@@ -55,7 +55,7 @@ const takeReviewPage = Effect.fnUntraced(function* ({ reportHtml, token, live }:
 });
 
 /** Where a review stands when nobody has decided anything in it yet. */
-const resultOfSaved = (items: ReviewItem[], saved: Record<string, Approval>): ReviewResult => ({
+const resultOfSaved = (items: readonly ReviewItem[], saved: Record<string, Approval>): ReviewResult => ({
   approved: items.filter((i) => i.look in saved),
   rejected: [],
   undecided: items.filter((i) => !(i.look in saved)),
@@ -76,7 +76,7 @@ export const runReview = Effect.fnUntraced(function* (
   const { outDir, report, reportHtml, token } = made;
   const reviewPage = yield* takeReviewPage(made);
   console.log(`The report is in ${reportHtml}`);
-  const { items } = yield* readJson<{ items: ReviewItem[] }>(path.join(outDir, 'review.json'));
+  const { items } = yield* readJson(path.join(outDir, 'review.json'), reviewListSchema);
   // The reviewer decides stories (each in all its themes); approvals are kept per capture, by its pixels.
   const storiesText = plural(groupStories(items).length, 'story', 'stories');
   const reviewed = { report, storiesText, hasManyThemes: themes.split(',').filter((t) => t.trim()).length > 1 };

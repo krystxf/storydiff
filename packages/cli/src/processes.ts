@@ -109,7 +109,6 @@ export function isRunning(pid: number): boolean {
     process.kill(pid, 0);
     return true;
   } catch (e) {
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    return (e as NodeJS.ErrnoException).code === 'EPERM'; // it is, as another user's
+    return e instanceof Error && 'code' in e && e.code === 'EPERM'; // it is, as another user's
   }
 }

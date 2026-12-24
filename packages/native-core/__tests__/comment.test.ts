@@ -50,6 +50,11 @@ test('renderComment: added and removed never block; empty and unchanged reports'
   }
 });
 
+test('renderComment: a story without an image it needs is an error', () => {
+  assert.throws(() => render(reportOf([item({ images: { before: 'b.png', after: 'a.png' } })])), /primary__light" has no image "diff"$/);
+  assert.throws(() => render(reportOf([item({ status: 'added', images: undefined })])), /primary__light" has no image "after"$/);
+});
+
 test('renderComment: a failed capture blocks, whatever is approved', () => {
   const error = (over: Partial<CaptureError> = {}): CaptureError => ({
     key: 'ios__ui-chart--default__light',

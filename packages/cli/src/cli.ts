@@ -16,12 +16,13 @@ import { removeLeftTrees } from './base-checkout.ts';
 import { findBase, missingAtBase } from './base-commit.ts';
 import { changedLockfiles, dependencyWarning } from './dependencies.ts';
 import { git, mainCheckout } from './git.ts';
-import { readJson, type Report } from './lib.ts';
+import { readVersion } from './lib.ts';
 import { makeReport } from './make-report.ts';
 import { because, fail, warn } from './messages.ts';
 import { captureNativeSides } from './native/sides.ts';
 import { parseOptions } from './options.ts';
 import { openInBrowser } from './processes.ts';
+import type { Report } from './report.ts';
 import { approvalsPath } from './review/approvals.ts';
 import { isReviewing, prepareReview, runReview } from './review/run.ts';
 import { makeRunFolders } from './run-folders.ts';
@@ -197,7 +198,7 @@ const program = Effect.gen(function* () {
   const options = yield* readOption(() => parseOptions(process.argv.slice(2)));
   const { args } = options;
   if (args.help) return console.log(HELP);
-  if (args.version) return console.log((yield* readJson<{ version: string }>(path.join(import.meta.dirname, '../package.json'))).version);
+  if (args.version) return console.log(yield* readVersion(path.join(import.meta.dirname, '../package.json')));
   // With --json stdout holds only the result: progress and messages move to stderr.
   if (args.json) console.log = console.error;
   // A git hook runs with GIT_INDEX_FILE (and sometimes GIT_DIR) pointing at the commit being made:

@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // What the review's servers refuse: the one of the page and its API, and those of the live stories,
 // where Hono has no middleware for it.
 
@@ -7,6 +6,8 @@ import type http from 'node:http';
 
 import type { HttpBindings } from '@hono/node-server';
 import type { MiddlewareHandler } from 'hono';
+
+import { isRecord } from '../report-check.ts';
 
 /** Whether a Host header, or an origin without its scheme, is this computer's at `port`. */
 export const hostOk = (host: string | undefined, port: number | undefined): boolean =>
@@ -66,7 +67,7 @@ export function readBody(req: http.IncomingMessage): Promise<Record<string, unkn
       } catch {
         return reject(new RequestError(400, 'Send valid JSON'));
       }
-      if (typeof body === 'object' && body !== null && !Array.isArray(body)) resolve(body as Record<string, unknown>);
+      if (isRecord(body)) resolve(body);
       else reject(new RequestError(400, 'Send a JSON object'));
     });
     req.on('error', reject);

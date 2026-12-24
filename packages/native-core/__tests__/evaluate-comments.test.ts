@@ -20,14 +20,15 @@ describe('evaluate.ts against the API', () => {
     await evaluate(report);
     assert.equal(gh.bodiesBy().length, 1, 'the same comment, updated');
     assert.match(gh.bodiesBy()[0] ?? '', /✅ All 1 visual change approved\./);
-    assert.equal(gh.statuses.at(-1)!.state, 'success');
+    assert.equal(gh.lastStatus.state, 'success');
   });
 
   it('leaves a report comment that has not changed as it is', async () => {
     const report = reportOf([item({})]);
     await evaluate(report); // writes the comment, with the new look's time still to come
     await evaluate(report); // writes the time down
-    const own = gh.comments.find((c) => c.user.login === gh.me.login)!;
+    const own = gh.comments.find((c) => c.user?.login === gh.me.login);
+    assert.ok(own);
     const written = own.updated_at;
     gh.sent = [];
     await evaluate(report);
@@ -55,7 +56,7 @@ describe('evaluate.ts against the API', () => {
     const spoof = gh.comment('mallory', '<!-- storydiff-ios-bot -->\n## 🍎 Storydiff · SwiftUI\n\n✅ All approved');
     const part = gh.comment('mallory', '<!-- storydiff-ios-bot part=99 -->\nmine');
     await evaluate(report);
-    assert.equal(spoof.body.endsWith('✅ All approved'), true, 'not rewritten');
+    assert.equal(spoof.body?.endsWith('✅ All approved'), true, 'not rewritten');
     assert.ok(gh.comments.includes(part), 'not deleted');
     assert.equal(gh.bodiesBy().length, 1, 'a report comment of its own');
     assert.ok(!gh.sent.some((r) => r.method !== 'GET' && r.path.endsWith(`/comments/${spoof.id}`)));
@@ -106,7 +107,7 @@ describe('evaluate.ts against the API', () => {
     gh.comment('maintainer', 'approve changes UI/Button');
     await evaluate(report);
     assert.equal(gh.bodiesBy().length, 1, 'found on page 2, updated');
-    assert.equal(gh.statuses.at(-1)!.state, 'success', 'the approval on page 4 counts');
+    assert.equal(gh.lastStatus.state, 'success', 'the approval on page 4 counts');
   });
 
   it('reads 10,000 comments, and stops rather than read only some of more', async () => {
@@ -119,10 +120,10 @@ describe('evaluate.ts against the API', () => {
     const res = await evaluate(reportOf([]), {}, { ok: false }); // its own report is the 10,001st
     assert.notEqual(res.code, 0);
     assert.equal(
-      gh.statuses.at(-1)!.description,
+      gh.lastStatus.description,
       '#1 has more than 10000 comments: too many to read them all. Delete some, or open a new pull request.',
     );
-    assert.equal(gh.statuses.at(-1)!.state, 'error');
+    assert.equal(gh.lastStatus.state, 'error');
   });
 
   it('warns in the comment when the pull request comes from a fork', async () => {

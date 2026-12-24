@@ -5,9 +5,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import type { ManifestEntry, Report } from '../scripts/lib.ts';
+import * as Schema from 'effect/Schema';
+
+import { manifestEntrySchema, type ManifestEntry, type Report } from '../scripts/lib.ts';
 import { FLAVORS, type FlavorName } from '../scripts/platforms.ts';
 import { png, runScript, tempDir, writeCapture, writeScenario, type Rgba } from './helpers.ts';
+
+const parseManifest = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(manifestEntrySchema)));
+/** Write the manifest again, with what `edit` makes of each entry. */
+const editManifest = (file: string, edit: (m: ManifestEntry) => ManifestEntry): void =>
+  fs.writeFileSync(file, JSON.stringify(parseManifest(fs.readFileSync(file, 'utf8')).map(edit)));
 
 for (const name of Object.keys(FLAVORS) as FlavorName[]) {
   const flavor = FLAVORS[name];
@@ -40,8 +47,9 @@ for (const name of Object.keys(FLAVORS) as FlavorName[]) {
     assert.equal(report.threshold, 0.03);
 
     for (const platform of flavor.platforms) {
-      const item = (id: string, theme = 'light') => report.items.find((i) => i.platform === platform && i.id === id && i.theme === theme)!;
+      const item = (id: string, theme = 'light') => report.items.find((i) => i.platform === platform && i.id === id && i.theme === theme);
       const primary = item('button--primary');
+      assert.ok(primary);
       assert.equal(primary.status, 'changed');
       assert.equal(primary.diffPixels, 100);
       assert.equal(primary.sizeChanged, false);
@@ -55,20 +63,21 @@ for (const name of Object.keys(FLAVORS) as FlavorName[]) {
       // What the change looks like, for approvals: the story key and the head screenshot's bytes.
       const head = fs.readFileSync(path.join(dir, 'out', primary.images.after));
       assert.equal(primary.look, createHash('sha256').update(primary.key).update('\0').update(head).digest('hex').slice(0, 16));
-      assert.notEqual(item('button--primary', 'dark').look, primary.look, 'another theme, another look');
-      assert.equal(item('chip--tiny').look, undefined, 'only changed stories have one');
+      assert.notEqual(item('button--primary', 'dark')?.look, primary.look, 'another theme, another look');
+      assert.equal(item('chip--tiny')?.look, undefined, 'only changed stories have one');
 
       const card = item('card--default', 'dark');
+      assert.ok(card);
       assert.equal(card.status, 'changed');
       assert.equal(card.sizeChanged, true);
       // The base is padded with transparent pixels to the head's 40×36: the new 40×6 strip differs.
       assert.equal(card.diffPixels, 240);
 
-      assert.equal(item('chip--tiny').status, 'unchanged');
-      assert.equal(item('chip--tiny').diffPixels, 4);
-      assert.equal(item('badge--new').status, 'added');
-      assert.deepEqual(item('badge--new').images, { after: `${platform}__badge--new__light.after.png` });
-      assert.equal(item('badge--old').status, 'removed');
+      assert.equal(item('chip--tiny')?.status, 'unchanged');
+      assert.equal(item('chip--tiny')?.diffPixels, 4);
+      assert.equal(item('badge--new')?.status, 'added');
+      assert.deepEqual(item('badge--new')?.images, { after: `${platform}__badge--new__light.after.png` });
+      assert.equal(item('badge--old')?.status, 'removed');
       assert.equal(item('broken--story'), undefined);
     }
     assert.match(res.stdout, new RegExp(`${flavor.platforms[0]} diff totals: `));
@@ -97,7 +106,7 @@ test('diff.ts: stories whose ids differ only in non-ASCII letters keep their own
     ['ボタン--primary', green],
     ['カード--primary', blue],
   ] as const) {
-    const after = report.items.find((i) => i.id === id)!.images!.after!;
+    const after = report.items.find((i) => i.id === id)?.images?.after ?? '';
     assert.deepEqual(fs.readFileSync(path.join(dir, 'out', after)), png(20, 20, color), `${id} shows its own screenshot`);
   }
 });
@@ -162,7 +171,7 @@ test('diff.ts: a failed capture is an error on whichever side, and a report with
   const report = run('out');
   assert.deepEqual(report.totals, { changed: 0, added: 0, removed: 0, unchanged: 1 });
   assert.deepEqual(
-    report.errors!.map((e) => [e.id, e.side, e.error]),
+    report.errors?.map((e) => [e.id, e.side, e.error]),
     [
       ['base', 'base', 'crashed'],
       ['both', 'both', 'not captured'],
@@ -201,7 +210,7 @@ test('diff.ts: MIN_DIFF_PIXELS decides what counts as changed', () => {
   const res = runScript('diff.ts', ['--captures', 'captures', '--out', 'out'], { STORYDIFF_FLAVOR: 'ios', MIN_DIFF_PIXELS: '4' }, dir);
   assert.equal(res.code, 0, res.stderr);
   const report = JSON.parse(fs.readFileSync(path.join(dir, 'out', 'report.json'), 'utf8')) as Report;
-  assert.equal(report.items.find((i) => i.id === 'chip--tiny')!.status, 'changed');
+  assert.equal(report.items.find((i) => i.id === 'chip--tiny')?.status, 'changed');
 });
 
 test('diff.ts: empty settings mean the defaults; 0 counts any differing pixel, never none', () => {
@@ -219,8 +228,8 @@ test('diff.ts: empty settings mean the defaults; 0 counts any differing pixel, n
   assert.deepEqual(defaults.totals, { changed: 4, added: 2, removed: 2, unchanged: 4 });
 
   const zero = run({ MIN_DIFF_PIXELS: '0', PIXELMATCH_THRESHOLD: '0' });
-  assert.equal(zero.items.find((i) => i.id === 'chip--tiny')!.status, 'changed');
-  assert.equal(zero.items.find((i) => i.id === 'button--ghost')!.status, 'unchanged', 'identical captures');
+  assert.equal(zero.items.find((i) => i.id === 'chip--tiny')?.status, 'changed');
+  assert.equal(zero.items.find((i) => i.id === 'button--ghost')?.status, 'unchanged', 'identical captures');
   assert.equal(run({ PIXELMATCH_THRESHOLD: '1' }).threshold, 1);
 });
 
@@ -246,19 +255,13 @@ test('diff.ts: an invalid setting stops the run with a clear message', () => {
 });
 
 test('diff.ts: a manifest may only name a PNG in its own folder', () => {
-  const tamper = (side: string, id: string, change: (dir: string, m: ManifestEntry) => void) => {
+  const tamper = (side: string, id: string, change: (dir: string, m: ManifestEntry) => Partial<ManifestEntry>) => {
     const dir = tempDir();
     const captures = path.join(dir, 'captures');
     writeScenario(captures, ['ios']);
     fs.writeFileSync(path.join(dir, 'secret.png'), 'not for the report');
     const sideDir = path.join(captures, 'ios', side);
-    const file = path.join(sideDir, 'manifest.json');
-    const manifest: ManifestEntry[] = JSON.parse(fs.readFileSync(file, 'utf8'));
-    change(
-      sideDir,
-      manifest.find((m) => m.id === id && m.theme === 'light')!,
-    );
-    fs.writeFileSync(file, JSON.stringify(manifest));
+    editManifest(path.join(sideDir, 'manifest.json'), (m) => (m.id === id && m.theme === 'light' ? { ...m, ...change(sideDir, m) } : m));
     const res = runScript('diff.ts', ['--captures', 'captures', '--out', 'out'], { STORYDIFF_FLAVOR: 'ios' }, dir);
     assert.equal(res.code, 1, `${side} ${id}: ${res.stdout}`);
     assert.ok(!fs.existsSync(path.join(dir, 'out', 'report.json')));
@@ -266,25 +269,29 @@ test('diff.ts: a manifest may only name a PNG in its own folder', () => {
   };
   // Removed, added and changed stories alike.
   assert.match(
-    tamper('base', 'badge--old', (_, m) => (m.file = '../../../secret.png')),
+    tamper('base', 'badge--old', () => ({ file: '../../../secret.png' })),
     /names a file outside its folder: "..\/..\/..\/secret.png"/,
   );
   assert.match(
-    tamper('head', 'badge--new', (_, m) => (m.file = '/etc/hosts')),
+    tamper('head', 'badge--new', () => ({ file: '/etc/hosts' })),
     /names a file outside its folder: "\/etc\/hosts"/,
   );
   assert.match(
-    tamper('head', 'button--primary', (_, m) => (m.file = '..')),
+    tamper('head', 'button--primary', () => ({ file: '..' })),
     /names a file outside its folder/,
   );
   assert.match(
-    tamper('head', 'badge--new', (dir, m) => fs.writeFileSync(path.join(dir, m.file!), 'GIF89a')),
+    tamper('head', 'badge--new', (dir, { file }) => {
+      fs.writeFileSync(path.join(dir, String(file)), 'GIF89a');
+      return {};
+    }),
     /"badge--new__light.png" is not a valid PNG/,
   );
   assert.match(
-    tamper('base', 'badge--old', (dir, m) => {
-      fs.rmSync(path.join(dir, m.file!));
-      fs.symlinkSync(path.join(dir, '..', '..', '..', 'secret.png'), path.join(dir, m.file!));
+    tamper('base', 'badge--old', (dir, { file }) => {
+      fs.rmSync(path.join(dir, String(file)));
+      fs.symlinkSync(path.join(dir, '..', '..', '..', 'secret.png'), path.join(dir, String(file)));
+      return {};
     }),
     /points at a missing file or a link: "badge--old__light.png"/,
   );
@@ -297,6 +304,17 @@ test('diff.ts: a manifest that is cut off is named', () => {
   const res = runScript('diff.ts', ['--captures', 'captures', '--out', 'out'], { STORYDIFF_FLAVOR: 'ios' }, dir);
   assert.equal(res.code, 1);
   assert.match(res.stderr, /^captures\/ios\/head\/manifest\.json is not valid JSON \(/);
+});
+
+test('diff.ts: a manifest with an entry it cannot read is named, with the field', () => {
+  const dir = tempDir();
+  writeScenario(path.join(dir, 'captures'), ['ios']);
+  const entry = { id: 'a', title: 'A', name: 'A', platform: 'ios', theme: 'light', file: 7 };
+  fs.writeFileSync(path.join(dir, 'captures/ios/head/manifest.json'), JSON.stringify([entry]));
+  const res = runScript('diff.ts', ['--captures', 'captures', '--out', 'out'], { STORYDIFF_FLAVOR: 'ios' }, dir);
+  assert.equal(res.code, 1);
+  assert.match(res.stderr, /^captures\/ios\/head\/manifest\.json cannot be read: /);
+  assert.match(res.stderr, /\[0\]\["file"\]/);
 });
 
 test("diff.ts: only the flavor's platforms are compared", () => {
@@ -329,10 +347,9 @@ test('diff.ts (react-native): accessibility results, and which issues are new', 
   });
   // Primary had the close button's issue in the base; the head adds the caption's.
   const withA11y = (side: string, results: Record<string, ReturnType<typeof rule>[]>) => {
-    const file = path.join(captures, 'ios', side, 'manifest.json');
-    const manifest = JSON.parse(fs.readFileSync(file, 'utf8')) as ManifestEntry[];
-    for (const m of manifest) if (m.file) m.a11y = { violations: results[`${m.id}__${m.theme}`] ?? [], incomplete: [] };
-    fs.writeFileSync(file, JSON.stringify(manifest));
+    editManifest(path.join(captures, 'ios', side, 'manifest.json'), (m) =>
+      m.file ? { ...m, a11y: { violations: results[`${m.id}__${m.theme}`] ?? [], incomplete: [] } } : m,
+    );
   };
   withA11y('base', { 'button--primary__light': [rule('native-touchable-name', ['close'])] });
   withA11y('head', {
@@ -341,23 +358,19 @@ test('diff.ts (react-native): accessibility results, and which issues are new', 
     'button--ghost__light': [rule('native-target-size', ['y'])],
   });
   // Ghost fails on the base: an error, so its issues are neither counted nor new.
-  const baseFile = path.join(dir, 'captures/ios/base/manifest.json');
-  const baseManifest = JSON.parse(fs.readFileSync(baseFile, 'utf8')) as ManifestEntry[];
-  Object.assign(
-    baseManifest.find((m) => m.id === 'button--ghost' && m.theme === 'light')!,
-    { file: null, a11y: undefined },
+  editManifest(path.join(captures, 'ios/base/manifest.json'), (m) =>
+    m.id === 'button--ghost' && m.theme === 'light' ? { ...m, file: null, a11y: undefined } : m,
   );
-  fs.writeFileSync(baseFile, JSON.stringify(baseManifest));
   const res = runScript('diff.ts', ['--captures', 'captures', '--out', 'out'], { STORYDIFF_FLAVOR: 'react-native' }, dir);
   assert.equal(res.code, 0, res.stderr);
   const report = JSON.parse(fs.readFileSync(path.join(dir, 'out', 'report.json'), 'utf8')) as Report;
-  const item = (id: string, theme = 'light') => report.items.find((i) => i.id === id && i.theme === theme)!;
-  assert.deepEqual(item('button--primary').a11y!.newViolations, ['native-text-contrast']);
-  assert.equal(item('button--primary').a11y!.newNodes, 1);
-  assert.deepEqual(item('badge--new').a11y!.newViolations, ['native-target-size'], 'a new story: all new');
-  assert.equal(item('badge--old').a11y!.violations.length, 0, "removed: the base's results");
+  const item = (id: string, theme = 'light') => report.items.find((i) => i.id === id && i.theme === theme);
+  assert.deepEqual(item('button--primary')?.a11y?.newViolations, ['native-text-contrast']);
+  assert.equal(item('button--primary')?.a11y?.newNodes, 1);
+  assert.deepEqual(item('badge--new')?.a11y?.newViolations, ['native-target-size'], 'a new story: all new');
+  assert.equal(item('badge--old')?.a11y?.violations.length, 0, "removed: the base's results");
   assert.equal(item('button--ghost'), undefined);
-  assert.ok(report.errors!.some((e) => e.id === 'button--ghost' && e.side === 'base'));
+  assert.ok(report.errors?.some((e) => e.id === 'button--ghost' && e.side === 'base'));
   assert.deepEqual(report.a11yTotals, { stories: 2, violations: 3, new: 2 });
   // Without results in the manifests, the report has none either.
   const plain = tempDir();
@@ -374,18 +387,16 @@ test('diff.ts (react-native): every element counts, not only the 20 a rule lists
   const dir = tempDir();
   writeScenario(path.join(dir, 'captures'), ['ios']);
   for (const [side, all] of Object.entries({ base: targets, head: fixedThird })) {
-    const file = path.join(dir, 'captures/ios', side, 'manifest.json');
-    const manifest: ManifestEntry[] = JSON.parse(fs.readFileSync(file, 'utf8'));
     const nodes = all.slice(0, 20).map((t) => ({ target: [t], html: '', failureSummary: '' }));
     const rule = { id: 'native-touchable-name', impact: 'critical', help: 'h', helpUrl: 'u', nodes, allTargets: all };
-    const button = manifest.find((m) => m.id === 'button--primary' && m.theme === 'light')!;
-    button.a11y = { violations: [rule], incomplete: [] };
-    fs.writeFileSync(file, JSON.stringify(manifest));
+    editManifest(path.join(dir, 'captures/ios', side, 'manifest.json'), (m) =>
+      m.id === 'button--primary' && m.theme === 'light' ? { ...m, a11y: { violations: [rule], incomplete: [] } } : m,
+    );
   }
   const res = runScript('diff.ts', ['--captures', 'captures', '--out', 'out'], { STORYDIFF_FLAVOR: 'react-native' }, dir);
   assert.equal(res.code, 0, res.stderr);
   const report: Report = JSON.parse(fs.readFileSync(path.join(dir, 'out', 'report.json'), 'utf8'));
-  const { a11y } = report.items.find((i) => i.a11y)!;
-  assert.deepEqual(a11y!.newViolations, [], 'the 21st is listed now, but the base had it');
+  const a11y = report.items.find((i) => i.a11y)?.a11y;
+  assert.deepEqual(a11y?.newViolations, [], 'the 21st is listed now, but the base had it');
   assert.deepEqual(report.a11yTotals, { stories: 1, violations: 24, new: 0 });
 });

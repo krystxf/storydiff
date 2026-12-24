@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Expo Go on the device: the app that runs the project's Storybook bundle. Expo CLI installs it
 // when it opens a project itself; storydiff opens the project on a device of its choosing, so it
 // installs Expo Go there, from Expo CLI's download cache when that has the right version.
@@ -15,9 +14,11 @@ import * as HttpClient from 'effect/http/HttpClient';
 import type { HttpClientError } from 'effect/http/HttpClientError';
 import type { HttpClientResponse } from 'effect/http/HttpClientResponse';
 import type { PlatformError } from 'effect/PlatformError';
+import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 
 import { messageOf } from '../errors.ts';
+import { readVersion } from '../lib.ts';
 import { attempt, Failure, output } from '../runtime.ts';
 import { simctl } from './simulator.ts';
 
@@ -33,8 +34,7 @@ export const expoSdk = Effect.fnUntraced(function* (appDir: string) {
         message: `The expo package is not installed in ${app}. Install the project's dependencies first (storydiff runs the stories in Expo Go).`,
       }),
   });
-  const expo = yield* (yield* FileSystem).readFileString(file);
-  return yield* attempt(() => Number((JSON.parse(expo) as { version: string }).version.split('.')[0]));
+  return Number((yield* readVersion(file)).split('.')[0]);
 });
 
 /** The version of the Expo Go on the simulator, or null when there is none. */
@@ -98,11 +98,25 @@ const offline =
       cause: why,
     });
 
+/** The answer of api.expo.dev: old SDKs have no Expo Go to download. */
+const versionsSchema = Schema.Struct({
+  data: Schema.Struct({
+    sdkVersions: Schema.Record(
+      Schema.String,
+      Schema.Struct({
+        iosClientUrl: Schema.optionalKey(Schema.NullOr(Schema.String)),
+        androidClientUrl: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      }),
+    ),
+  }),
+});
+
 /** Where Expo has the newest Expo Go for the SDK. */
 const expoGoUrl = Effect.fnUntraced(function* (sdk: number, platform: 'ios' | 'android') {
-  type Versions = { data: { sdkVersions: Record<string, { iosClientUrl?: string; androidClientUrl?: string }> } };
   const url = yield* get('api.expo.dev', 'https://api.expo.dev/v2/versions/latest', '30 seconds', (res) => res.json).pipe(
-    Effect.flatMap((versions) => attempt(() => (versions as Versions).data.sdkVersions[`${sdk}.0.0`]?.[`${platform}ClientUrl`])),
+    Effect.flatMap((versions) =>
+      attempt(() => Schema.decodeUnknownSync(versionsSchema)(versions).data.sdkVersions[`${sdk}.0.0`]?.[`${platform}ClientUrl`]),
+    ),
     Effect.catchTag('Failure', offline(sdk, platform)),
   );
   if (!url)

@@ -13,7 +13,7 @@ import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 
-import type { Report } from '../src/lib.ts';
+import type { Report } from '../src/report.ts';
 import { buildStorybook, descendants, manifestOf, ok, reportOf, root, script, tempDir, type FixtureStory } from './helpers.ts';
 
 const tmp = tempDir('storydiff-capture-failures-');

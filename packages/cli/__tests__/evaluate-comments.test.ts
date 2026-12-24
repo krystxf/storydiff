@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { FORK_NOTE } from '../src/comment.ts';
-import type { Report } from '../src/lib.ts';
+import type { Report } from '../src/report.ts';
 import { entry, item, pullRequest, reportOf } from './evaluate.ts';
 
 describe('evaluate.ts against the API', () => {
