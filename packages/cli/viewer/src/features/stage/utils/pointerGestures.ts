@@ -3,8 +3,9 @@
 // jumps. A double tap zooms, as a double click does.
 // NOTE: a gesture is a little state machine over pointer events.
 
+import type { Point } from '../../../lib/zoom.ts';
 import { viewport } from '../../../stores/viewport.ts';
-import { getPaneAt, getPaneBoxes, getRelative, isOnDivider, isOnScrollbar, type Point } from './hitTest.ts';
+import { getPaneAt, getPaneBoxes, getRelative, isOnDivider, isOnScrollbar } from './hitTest.ts';
 
 /** A pointer that is down: where it is, where and when it went down, and how far it has gone from there. */
 type Pointer = Point & { start: Point; time: number; moved: number };

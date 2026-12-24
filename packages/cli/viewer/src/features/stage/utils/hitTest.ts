@@ -1,6 +1,6 @@
 // What is under a point of the stage: the pane, the swipe's divider, a scrollbar.
 
-export type Point = { x: number; y: number };
+import type { Point } from '../../../lib/zoom.ts';
 
 export const getPaneBoxes = (stage: HTMLElement): DOMRect[] =>
   [...stage.querySelectorAll(':scope > .pane')].map((el) => el.getBoundingClientRect());

@@ -10,8 +10,9 @@
 // NOTE: imperative DOM listeners. The pointers (pan, divider, pinch, taps) are pointerGestures.ts.
 
 import { consumeKey } from '../../../lib/keyEvents.ts';
+import type { Point } from '../../../lib/zoom.ts';
 import { viewport } from '../../../stores/viewport.ts';
-import { getPaneAt, getPaneBoxes, getRelative, type Point } from './hitTest.ts';
+import { getPaneAt, getPaneBoxes, getRelative } from './hitTest.ts';
 import { createPointerGestures } from './pointerGestures.ts';
 
 /** Safari's GestureEvent, which the DOM's types do not have. */
