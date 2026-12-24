@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unsafe-argument, typescript/no-unsafe-type-assertion */
 // The story as static HTML and CSS, for the report's "Rendered" view.
 //
 // All of this runs inside the story's page. runInPage() sends everything that this file exports there, and nothing
@@ -23,9 +22,9 @@ export const fileLoader = (timeout: number): { toDataUrl: ToDataUrl; late: strin
           (blob) =>
             new Promise<string>((resolve, reject) => {
               const reader = new FileReader();
-              // readAsDataURL: the result is a string.
-              reader.onload = () => resolve(reader.result as string);
-              reader.onerror = () => reject(reader.error ?? new Error(`could not read ${url}`));
+              const fail = (): void => reject(reader.error ?? new Error(`could not read ${url}`));
+              reader.onload = () => (typeof reader.result === 'string' ? resolve(reader.result) : fail());
+              reader.onerror = fail;
               reader.readAsDataURL(blob);
             }),
         )
@@ -58,7 +57,7 @@ export const inlineUrls = async (css: string, base: string, toDataUrl: ToDataUrl
       }
     }),
   );
-  return css.replace(re, (all, _quote, raw) => (resolved.has(raw) ? `url("${resolved.get(raw)}")` : all));
+  return css.replace(re, (all: string, _quote: string, raw: string) => (resolved.has(raw) ? `url("${resolved.get(raw)}")` : all));
 };
 
 export const familyName = (f: string): string =>
@@ -112,15 +111,14 @@ export const showDrawing = (c: HTMLCanvasElement, to: Element): void => {
 };
 
 /** Writes what a form field holds into its copy: HTML only has what is an attribute, or text. */
-export const keepValue = (from: Element, to: Element, tag: string): void => {
-  if (tag === 'input') {
-    const input = from as HTMLInputElement;
-    if (input.type === 'checkbox' || input.type === 'radio') to.toggleAttribute('checked', input.checked);
-    else if (input.type !== 'file') to.setAttribute('value', input.value);
-  } else if (tag === 'textarea') {
-    to.textContent = (from as HTMLTextAreaElement).value;
-  } else if (tag === 'option') {
-    to.toggleAttribute('selected', (from as HTMLOptionElement).selected);
+export const keepValue = (from: Element, to: Element): void => {
+  if (from instanceof HTMLInputElement) {
+    if (from.type === 'checkbox' || from.type === 'radio') to.toggleAttribute('checked', from.checked);
+    else if (from.type !== 'file') to.setAttribute('value', from.value);
+  } else if (from instanceof HTMLTextAreaElement) {
+    to.textContent = from.value;
+  } else if (from instanceof HTMLOptionElement) {
+    to.toggleAttribute('selected', from.selected);
   }
 };
 
@@ -142,23 +140,24 @@ export const makeStatic = async (live: Element[], copy: Element[], toDataUrl: To
     const tag = from.tagName.toLowerCase();
     if (['script', 'noscript', 'style', 'link', 'iframe', 'object', 'embed'].includes(tag)) return void drop.push(to);
     for (const attr of Array.from(to.attributes)) if (/^on/i.test(attr.name)) to.removeAttribute(attr.name);
-    if (tag === 'canvas') {
-      showDrawing(from as HTMLCanvasElement, to);
-    } else if (tag === 'img') {
-      const src = (from as HTMLImageElement).currentSrc || from.getAttribute('src') || '';
+    if (from instanceof HTMLCanvasElement) {
+      showDrawing(from, to);
+    } else if (from instanceof HTMLImageElement) {
+      const src = from.currentSrc || from.getAttribute('src') || '';
       to.removeAttribute('srcset');
       to.removeAttribute('sizes');
       to.removeAttribute('loading');
       if (src) inlineAttr(to, 'src', src);
     } else if (tag === 'source') {
       // The <img> next to it already shows the source that applied.
+      const src = from.getAttribute('src');
       if (to.parentElement?.tagName.toLowerCase() === 'picture') drop.push(to);
-      else if (from.getAttribute('src')) inlineAttr(to, 'src', from.getAttribute('src')!);
+      else if (src) inlineAttr(to, 'src', src);
     } else if (tag === 'video') {
       const poster = from.getAttribute('poster');
       if (poster) inlineAttr(to, 'poster', poster);
     } else {
-      keepValue(from, to, tag);
+      keepValue(from, to);
     }
     const style = to.getAttribute('style');
     if (style && /url\(/i.test(style)) {
@@ -199,7 +198,7 @@ export async function snapshotStory({
   );
 
   const sources = root ? [source, ...extras] : [source];
-  const clones = sources.map((el) => el.cloneNode(true) as Element);
+  const clones = sources.map((el) => el.cloneNode(true)).filter((el) => el instanceof Element);
   const live = sources.flatMap((el) => [el, ...Array.from(el.querySelectorAll('*'))]);
   const copy = clones.flatMap((el) => [el, ...Array.from(el.querySelectorAll('*'))]);
   await makeStatic(live, copy, toDataUrl);
