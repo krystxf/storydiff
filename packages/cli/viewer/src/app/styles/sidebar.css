@@ -1,0 +1,372 @@
+/* The sidebar: the wordmark, the tally that filters, the search, the tree of stories, and the progress of
+   the review with its buttons. */
+@layer components {
+  .sidebar {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .brand {
+    padding: 8px 12px 16px;
+  }
+  .brand h1 {
+    font-size: 28px;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+  }
+  .meta {
+    margin-top: 4px;
+    color: var(--on-surface-variant);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+  .meta a {
+    color: var(--primary);
+    text-underline-offset: 2px;
+  }
+  .meta span + span::before {
+    content: "";
+    display: inline-block;
+    width: 10px;
+  }
+
+  /* The tally is the summary and the filter. Each block is as wide as its share of the stories;
+   the chosen one turns into a pill and its shape turns. */
+  .tally {
+    display: flex;
+    gap: 4px;
+  }
+  .tally button {
+    flex: var(--share) 1 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 76px;
+    padding: 12px 6px 10px 12px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--tone-container);
+    color: var(--on-surface);
+    text-align: left;
+    overflow: hidden;
+  }
+  .tally button:first-child {
+    border-start-start-radius: 24px;
+    border-end-start-radius: 24px;
+  }
+  .tally button:last-child {
+    border-start-end-radius: 24px;
+    border-end-end-radius: 24px;
+  }
+  .tally .shape {
+    --size: 16px;
+  }
+  .tally .count {
+    margin-top: 6px;
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.02em;
+  }
+  .tally .name {
+    font-size: 12px;
+    color: var(--on-surface-variant);
+    white-space: nowrap;
+  }
+  /* Selecting works like the compare modes: the block keeps its place and size, and morphs into a pill. */
+  .tally button[aria-checked="true"] {
+    border-radius: 32px;
+  }
+  .tally button[aria-checked="true"] .shape {
+    rotate: 90deg;
+    scale: 1.25;
+  }
+  .tally.filtered button[aria-checked="false"] {
+    background: var(--surface-high);
+  }
+  .tally.filtered button[aria-checked="false"] .shape {
+    background: var(--outline);
+  }
+  .tally button:active {
+    border-radius: 8px;
+    flex-grow: calc(var(--share) * 1.3 + 0.2);
+  }
+
+  .search {
+    position: relative;
+    padding: 12px 0;
+  }
+  .search input {
+    width: 100%;
+    height: 52px;
+    padding: 0 64px 0 22px;
+    border: 0;
+    border-radius: 26px;
+    background: var(--surface-highest);
+    font-size: 15px;
+  }
+  .search input::placeholder {
+    color: var(--on-surface-variant);
+  }
+  .search input:focus-visible {
+    outline-offset: 0;
+  }
+  .kbd-button {
+    position: absolute;
+    right: 12px;
+    top: 25px;
+    padding: 3px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+  }
+  .kbd-button kbd {
+    background: var(--surface);
+  }
+
+  .list {
+    scrollbar-gutter: stable;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    margin: 0 -6px;
+    padding: 0 6px 8px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--outline-variant) transparent;
+  }
+  .group-title {
+    padding: 14px 16px 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--on-surface-variant);
+    overflow-wrap: anywhere;
+  }
+  .group-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 36px;
+    margin-top: 0;
+    padding: 6px 10px 6px calc(8px + var(--depth, 0) * 18px);
+    border: 0;
+    border-radius: 16px;
+    background: none;
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .group-toggle:hover {
+    background: var(--surface-high);
+    color: var(--on-surface);
+  }
+  .group-toggle .chevron {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    margin: 0 4px 2px 4px;
+    border-right: 1.8px solid currentColor;
+    border-bottom: 1.8px solid currentColor;
+    rotate: 45deg;
+  }
+  .group-toggle[aria-expanded="false"] .chevron {
+    rotate: -45deg;
+    margin-bottom: 0;
+  }
+  .group-toggle .group-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .group-toggle.tree-folder {
+    color: var(--on-surface);
+    font-size: 13.5px;
+  }
+  .tree-icon {
+    display: inline-grid;
+    flex: none;
+  }
+  .tree-icon svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.4;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+  .tree-component .tree-icon {
+    color: var(--primary);
+  }
+  .tree-folder .tree-icon {
+    color: var(--on-surface-variant);
+  }
+  .tree-folder .tree-icon svg {
+    fill: color-mix(in oklch, currentColor 22%, transparent);
+  }
+  .group-toggle .group-count {
+    flex: none;
+    min-width: 22px;
+    padding: 1px 7px;
+    border-radius: 10px;
+    background: var(--surface-high);
+    font-size: 11.5px;
+    text-align: center;
+  }
+  .row {
+    display: grid;
+    /* A line of the tree, as in Storybook's sidebar: the result's shape, the name, a small preview. */
+    grid-template-columns: 16px minmax(0, 1fr);
+    gap: 10px;
+    align-items: center;
+    width: 100%;
+    min-height: 36px;
+    margin-bottom: 1px;
+    padding: 4px 8px 4px calc(14px + var(--depth, 0) * 18px);
+    border: 0;
+    border-radius: 20px;
+    background: none;
+    text-align: left;
+  }
+  .row:hover {
+    background: var(--surface-high);
+  }
+  .row[aria-current="true"] {
+    background: var(--secondary-container);
+    color: var(--on-secondary-container);
+    border-radius: 20px;
+  }
+  .row:active {
+    border-radius: 10px;
+  }
+  .row .thumb {
+    width: 56px;
+    height: 56px;
+    zoom: 0.5; /* the preview is laid out at 56px and shown at 28px */
+    border-radius: 14px;
+    object-fit: cover;
+    object-position: left top;
+    background: var(--surface-highest);
+  }
+  .row[aria-current="true"] .thumb {
+    border-radius: 28px;
+  }
+  .row .title-line {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+  }
+  .row .title-line .a11y-badge {
+    align-self: center;
+  }
+  .row .name {
+    flex: 0 1 auto;
+    min-width: 0;
+    font-size: 14px;
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .row[aria-current="true"] .name {
+    font-weight: 700;
+  }
+  .row .sub {
+    flex: 1 1 0;
+    min-width: 0;
+    font-size: 12px;
+    color: var(--on-surface-variant);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .row .shape {
+    --size: 14px;
+  }
+  .row .thumb {
+    position: relative;
+    z-index: 6;
+  }
+  .row[data-viewed] .thumb,
+  .row[data-viewed] .name {
+    opacity: 0.5;
+  }
+  .row[data-viewed] .shape {
+    background: var(--outline);
+  }
+  .row[data-rejected] .shape {
+    background: var(--danger);
+  }
+  .row[data-rejected] .name {
+    color: var(--danger);
+  }
+
+  /* ---- viewed marks ---- */
+  .progress {
+    padding: 0 12px 10px;
+    font-size: 13px;
+    color: var(--on-surface-variant);
+  }
+  .progress-line {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    color: var(--on-surface);
+    font-weight: 600;
+  }
+  .progress-bar {
+    height: 6px;
+    margin: 8px 0;
+    border-radius: 3px;
+    background: var(--surface-highest);
+    overflow: hidden;
+  }
+  .progress-bar {
+    display: flex;
+  }
+  #progress-fill-rejected {
+    background: var(--danger);
+    width: 0;
+  }
+  .progress-bar span {
+    display: block;
+    height: 100%;
+    border-radius: 3px;
+    background: var(--primary);
+  }
+  .progress-note {
+    font-size: 12px;
+    line-height: 1.4;
+  }
+  .link-button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--primary);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .link-button:hover {
+    text-decoration: underline;
+  }
+  .progress-note.error {
+    overflow-wrap: anywhere;
+    color: var(--danger);
+  }
+  .review-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .review-actions .text-button {
+    height: 32px;
+    padding: 0 14px;
+    font-size: 13px;
+  }
+}

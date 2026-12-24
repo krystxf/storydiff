@@ -1,0 +1,87 @@
+/* The foot under the stage, with the slider of Overlay. */
+@layer components {
+  .detail-foot {
+    grid-row: 5;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 16px;
+    min-height: 76px;
+    padding: 16px 24px 20px;
+  }
+  .blend {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    color: var(--on-surface-variant);
+    font-size: 13.5px;
+    font-weight: 500;
+  }
+  .blend output {
+    min-width: 4ch;
+    color: var(--on-surface);
+    font-weight: 600;
+  }
+  /* Material's slider: a thick track with a gap around a thin handle that narrows when held. */
+  .blend input {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 220px;
+    height: 44px;
+    margin: 0;
+    background: none;
+    cursor: pointer;
+    --at: calc(var(--value, 50) * 1%);
+  }
+  .blend input::-webkit-slider-runnable-track {
+    height: 16px;
+    border-radius: 8px;
+    background: linear-gradient(
+      to right,
+      var(--primary) calc(var(--at) - 6px),
+      transparent calc(var(--at) - 6px),
+      transparent calc(var(--at) + 6px),
+      var(--secondary-container) calc(var(--at) + 6px)
+    );
+  }
+  .blend input::-moz-range-track {
+    height: 16px;
+    border-radius: 8px;
+    background: linear-gradient(
+      to right,
+      var(--primary) calc(var(--at) - 6px),
+      transparent calc(var(--at) - 6px),
+      transparent calc(var(--at) + 6px),
+      var(--secondary-container) calc(var(--at) + 6px)
+    );
+  }
+  .blend input::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 4px;
+    height: 44px;
+    margin-top: -14px;
+    border-radius: 2px;
+    background: var(--primary);
+  }
+  .blend input::-moz-range-thumb {
+    width: 4px;
+    height: 44px;
+    border: 0;
+    border-radius: 2px;
+    background: var(--primary);
+  }
+  .blend input:active::-webkit-slider-thumb {
+    width: 2px;
+  }
+  .blend input:active::-moz-range-thumb {
+    width: 2px;
+  }
+
+  /* NOTE: a rule of storyHeader.css, here to keep its place in the cascade. */
+  .viewed-button kbd {
+    padding: 2px 5px;
+    background: color-mix(in oklch, currentColor 12%, transparent);
+    color: inherit;
+    opacity: 0.6;
+  }
+}

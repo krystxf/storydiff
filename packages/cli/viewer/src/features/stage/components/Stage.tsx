@@ -1,6 +1,6 @@
 // Where the stories are compared: one pane (1 up, Swipe, Overlay, a single story) or two (2 up), each
 // with the story's layers on a canvas. The view (zoom, position, the swipe's split) is the viewport's
-// (stores/viewport.ts); the classes it and this component set on the stage drive app/styles.css.
+// (stores/viewport.ts); the classes it and this component set on the stage drive app/styles/stage.css.
 
 import { useEffect, useLayoutEffect, useRef } from 'react';
 

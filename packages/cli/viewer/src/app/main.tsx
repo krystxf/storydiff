@@ -17,7 +17,7 @@ const readData = (): ReportData => JSON.parse(document.getElementById('report-da
 
 // NOTE: Material's shapes as polygons with the same number of points, so that CSS can morph between them.
 Object.entries(shapes).forEach(([name, value]) => document.documentElement.style.setProperty(`--shape-${name}`, value));
-// NOTE: in another page's frame, the report lets a scroll go on to that page (app/styles.css).
+// NOTE: in another page's frame, the report lets a scroll go on to that page (app/styles/base.css).
 if (window.top !== window.self) document.documentElement.classList.add('embedded');
 const hue = getStored('hue');
 if (hue) applySeed(hue);

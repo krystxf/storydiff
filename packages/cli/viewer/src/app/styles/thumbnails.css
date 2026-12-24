@@ -1,0 +1,40 @@
+/* Stories without a screenshot (unchanged): a placeholder where the thumbnail would be. */
+@layer components {
+  /* A story that fits is shown whole and centred; a long one from its left, a tall one from its top. */
+  .row img.thumb-whole {
+    object-fit: scale-down;
+    object-position: center;
+    padding: 4px;
+  }
+  .row img.thumb-tall {
+    object-position: center top;
+  }
+  .row .thumb-frame {
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+  }
+  .row .thumb-frame .shape {
+    --size: 26px;
+    opacity: 0.45;
+  } /* until the preview loads */
+  .row .thumb-frame iframe {
+    position: absolute;
+    top: 0;
+    left: 0;
+    border: 0;
+    transform-origin: 0 0;
+    pointer-events: none;
+    background: transparent;
+  }
+  /* NOTE: rules of toolbar.css, here to keep their place in the cascade. */
+  .diff-controls .icon-button[aria-disabled="true"] {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .diff-controls .icon-button[aria-disabled="true"]:hover,
+  .diff-controls .icon-button[aria-disabled="true"]:active {
+    border-radius: 14px;
+    background: var(--surface-high);
+  } /* off, but it still shows its tooltip */
+}

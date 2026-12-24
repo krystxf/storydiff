@@ -1,0 +1,39 @@
+/* The color and the shape of each result, and the shapes of the stage's divider and empty stage. */
+@layer components {
+  [data-status="changed"] {
+    --tone: var(--changed);
+    --tone-container: var(--changed-container);
+    --shape: var(--shape-burst);
+  }
+  [data-status="added"] {
+    --tone: var(--added);
+    --tone-container: var(--added-container);
+    --shape: var(--shape-clover);
+  }
+  [data-status="removed"] {
+    --tone: var(--removed);
+    --tone-container: var(--removed-container);
+    --shape: var(--shape-square);
+  }
+  [data-status="unchanged"] {
+    --tone: var(--unchanged);
+    --tone-container: var(--unchanged-container);
+    --shape: var(--shape-circle);
+  }
+  .divider .shape {
+    --shape: var(--shape-cookie);
+  }
+  .divider.dragging .shape {
+    --shape: var(--shape-circle);
+  }
+  .stage-empty .shape {
+    --shape: var(--shape-cookie);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .stage-empty .shape {
+      animation:
+        turn 24s linear infinite,
+        morph 12s var(--fade) infinite;
+    }
+  }
+}
