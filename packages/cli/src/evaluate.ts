@@ -40,7 +40,7 @@ import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
 
 import { renderComment } from './comment.ts';
-import { github, type GhComment } from './github.ts';
+import { github, type GhComment, type GitHub } from './github.ts';
 import { artifactUrl, readLatestBuild, type LatestBuild } from './latest-build.ts';
 import { hasLook, reviewPullRequest, unreviewed } from './pull-review.ts';
 import { isRecord, parseReport, type CheckedReport } from './report-check.ts';
@@ -49,20 +49,15 @@ import { forReport, type ReviewData } from './review-data.ts';
 import { attempt, Failure, runMain, wordsOf } from './runtime.ts';
 import { API } from './status.ts';
 
+const reportPath = process.env.REPORT || '.storydiff/out/report.json';
+const server = process.env.GITHUB_SERVER_URL || 'https://github.com';
+const headSha = process.env.HEAD_SHA || process.env.COMMIT_SHA || '';
+// DRY_RUN avoids the network: nothing is reviewed then.
+const isDryRun = Boolean(process.env.DRY_RUN);
+
 /** What a story looks like: its key and its head screenshot, byte for byte. */
 export const lookOf = (key: string, screenshot: Buffer): string =>
   createHash('sha256').update(key).update('\0').update(screenshot).digest('hex').slice(0, 16);
-
-/** The build of the report's own HTML report; undefined when it has none, or an older version made it. */
-function buildOf({ build, htmlReportUrl }: CheckedReport, runsUrl: string): LatestBuild | undefined {
-  const url = artifactUrl(htmlReportUrl, runsUrl);
-  if (!url || !isRecord(build)) return undefined;
-  const { run, attempt, at, commit, review } = build;
-  if (typeof run !== 'number' || typeof attempt !== 'number' || typeof at !== 'number') return undefined;
-  // NOTE: a fork's own run can write anything here, and it goes into the comment.
-  if (typeof commit !== 'string' || typeof review !== 'string' || !/^[0-9a-f]{16}$/.test(review)) return undefined;
-  return { run, attempt, at, commit, review, url };
-}
 
 /**
  * Add its look to each changed story whose head screenshot is next to the report: the approval
@@ -81,128 +76,144 @@ function addLooks(report: CheckedReport, dir: string): number {
   return added;
 }
 
-const main = Effect.gen(function* () {
-  const files = yield* FileSystem;
-  const reportPath = process.env.REPORT || '.storydiff/out/report.json';
-  const readReport = Effect.flatMap(files.readFileString(reportPath), (json) => attempt(() => parseReport(json)));
-  if (process.argv.includes('--record-looks')) {
-    // The next step runs evaluate.ts on this same file: it stops there, and can set the status.
-    const report = yield* readReport.pipe(
-      Effect.catch((error) => Effect.sync(() => console.log(`left ${reportPath} as it is: ${error.message}`))),
+const readReport = Effect.gen(function* () {
+  const json = yield* (yield* FileSystem).readFileString(reportPath);
+  return yield* attempt(() => parseReport(json));
+});
+
+/** Add the looks to the report file (--record-looks). */
+const recordLooks = Effect.gen(function* () {
+  // The next step runs evaluate.ts on this same file: it stops there, and can set the status.
+  const report = yield* readReport.pipe(
+    Effect.catch((error) => Effect.sync(() => console.log(`left ${reportPath} as it is: ${error.message}`))),
+  );
+  if (!report) return;
+  const added = yield* attempt(() => addLooks(report, path.dirname(reportPath)));
+  yield* (yield* FileSystem).writeFileString(reportPath, JSON.stringify(report, null, 2));
+  console.log(`recorded the look of ${added} changed stor${added === 1 ? 'y' : 'ies'} in ${reportPath}`);
+});
+
+/** The pull request: GitHub's API for it, and the address of the repository's workflow runs, up to a run's number. */
+type Pull = { gh: GitHub; repo: string; pr: string; runsUrl: string };
+
+/** The report's own comments, and what the others decide. */
+const review = Effect.fnUntraced(function* (gh: GitHub, report: CheckedReport) {
+  const comments = yield* gh.fetchComments;
+  const me = yield* gh.whoAmI;
+  const own = reportComments(comments, me);
+  const { baseRef, isPrivate } = yield* gh.pullRequest;
+  const others = comments.filter((c) => !own.includes(c));
+  return { me, own, isPrivate, decision: yield* reviewPullRequest(gh, report.items, others, baseRef) };
+});
+
+/** The build of the report's own HTML report; undefined when it has none, or an older version made it. */
+function buildOf({ build, htmlReportUrl }: CheckedReport, runsUrl: string): LatestBuild | undefined {
+  const url = artifactUrl(htmlReportUrl, runsUrl);
+  if (!url || !isRecord(build)) return undefined;
+  const { run, attempt, at, commit, review } = build;
+  if (typeof run !== 'number' || typeof attempt !== 'number' || typeof at !== 'number') return undefined;
+  // NOTE: a fork's own run can write anything here, and it goes into the comment.
+  if (typeof commit !== 'string' || typeof review !== 'string' || !/^[0-9a-f]{16}$/.test(review)) return undefined;
+  return { run, attempt, at, commit, review, url };
+}
+
+/** The newest HTML report of this commit. After a review it is one that only the comment knows. */
+const newestBuild = ({ repo, runsUrl }: Pull, report: CheckedReport, own: GhComment[]): LatestBuild | undefined =>
+  [buildOf(report, runsUrl), ...own.map(({ body }) => readLatestBuild(body, { server, repository: repo }))]
+    .filter((build) => build != null)
+    .filter(({ commit }) => commit === headSha)
+    .toSorted((a, b) => b.at - a.at)[0];
+
+/** Read the report and the reviews, write the comment and set the status. */
+const evaluate = Effect.fnUntraced(function* (pull: Pull) {
+  const { gh, repo, pr, runsUrl } = pull;
+  const report = yield* readReport;
+  if (process.env.HTML_REPORT_URL) report.htmlReportUrl = process.env.HTML_REPORT_URL;
+  yield* attempt(() => addLooks(report, path.dirname(reportPath))); // a report from before --record-looks, with its screenshots
+  const unknown = report.items.filter((i) => i.status === 'changed' && !hasLook(i)).length;
+  if (unknown) {
+    console.log(
+      `::warning::${unknown} changed ${unknown === 1 ? 'story has' : 'stories have'} no look in the report (made by an older version?) and cannot be approved: run the workflow again for this commit.`,
     );
-    if (!report) return;
-    const added = yield* attempt(() => addLooks(report, path.dirname(reportPath)));
-    yield* files.writeFileString(reportPath, JSON.stringify(report, null, 2));
-    console.log(`recorded the look of ${added} changed stor${added === 1 ? 'y' : 'ies'} in ${reportPath}`);
+  }
+  const { me, own, decision } = isDryRun ? { me: '', own: [], decision: unreviewed(report.items) } : yield* review(gh, report);
+  const latestBuild = newestBuild(pull, report, own);
+  if (latestBuild) report.htmlReportUrl = latestBuild.url;
+  const { bodies, state, description } = yield* attempt(() =>
+    renderComment(report, {
+      decision,
+      headSha,
+      maxOpen: parseInt(process.env.MAX_OPEN || '8', 10),
+      isFork: Boolean(process.env.STORYDIFF_FORK),
+      latestBuild,
+      runsUrl,
+      imgUrl: (f) => {
+        const url = isRecord(report.imageUrls) ? report.imageUrls[f] : undefined;
+        if (typeof url === 'string' && url) return url;
+        if (!isDryRun) throw new Error(`Missing attachment URL: ${f}`);
+        return f;
+      },
+    }),
+  );
+
+  if (isDryRun) {
+    console.log(bodies.join('\n\n===== next comment =====\n\n'));
+    console.log(`\n---\nstatus=${state} · ${description}`);
     return;
   }
+
+  const htmlUrl = yield* upsert(gh, bodies, own, me);
+  yield* gh.setStatus(state, description, htmlUrl || `${server}/${repo}/pull/${pr}`);
+});
+
+/** The comment must be there before the HTML report is, which links to it. */
+const start = Effect.fnUntraced(function* (pull: Pull) {
+  if (isDryRun) return;
+  const { gh, repo, pr } = pull;
+  const report = yield* readReport;
+  const { own, decision: decided, isPrivate } = yield* review(gh, report);
+  const decision = forReport(decided);
+  const said = createHash('sha256').update(JSON.stringify(decision)).digest('hex').slice(0, 16);
+  if (report.htmlReportUrl && newestBuild(pull, report, own)?.review === said) {
+    console.log('the newest report has these reviews already');
+    return;
+  }
+  const first = own[0] ?? (yield* gh.createComment(`${MARKER}\n${HEADING}\n\nThe report comes here when a run succeeds.\n`));
+  console.log(`the report goes into comment ${first.id}`);
+  const at = yield* Clock.currentTimeMillis;
+  const build = { run: Number(process.env.GITHUB_RUN_ID), attempt: Number(process.env.GITHUB_RUN_ATTEMPT), at };
+  const data: ReviewData = {
+    build,
+    api: API,
+    server,
+    repository: repo,
+    isPrivate,
+    pullRequest: Number(pr),
+    commit: headSha,
+    commentId: first.id,
+    decision,
+  };
+  const files = yield* FileSystem;
+  yield* files.writeFileString(path.join(path.dirname(reportPath), 'review-data.json'), JSON.stringify(data));
+  yield* files.writeFileString(reportPath, JSON.stringify({ ...report, build: { ...build, commit: headSha, review: said } }, null, 2));
+});
+
+const main = Effect.gen(function* () {
+  if (process.argv.includes('--record-looks')) return yield* recordLooks;
 
   const token = process.env.GITHUB_TOKEN;
   const repo = process.env.GITHUB_REPOSITORY;
   const pr = process.env.PR_NUMBER;
-  const server = process.env.GITHUB_SERVER_URL || 'https://github.com';
-  const headSha = process.env.HEAD_SHA || process.env.COMMIT_SHA || '';
   if (!token || !repo || !pr) return yield* new Failure({ message: 'Missing GITHUB_TOKEN / GITHUB_REPOSITORY / PR_NUMBER' });
 
   // Someone whose word does not count can add to the comment, but the status is not theirs: their run is at the
   // same time as others, and an older answer must not replace a newer one.
   const gh = github({ token, repo, pr, headSha: process.env.STORYDIFF_KEEP_STATUS ? '' : headSha });
-
-  // DRY_RUN avoids the network: nothing is reviewed then.
-  const isDryRun = Boolean(process.env.DRY_RUN);
-
-  /** The report's own comments, and what the others decide. */
-  const review = Effect.fnUntraced(function* (report: CheckedReport) {
-    const comments = yield* gh.fetchComments;
-    const me = yield* gh.whoAmI;
-    const own = reportComments(comments, me);
-    const { baseRef, isPrivate } = yield* gh.pullRequest;
-    const others = comments.filter((c) => !own.includes(c));
-    return { me, own, isPrivate, decision: yield* reviewPullRequest(gh, report.items, others, baseRef) };
-  });
-
-  const runsUrl = `${server}/${repo}/actions/runs/`;
-  /** The newest HTML report of this commit. After a review it is one that only the comment knows. */
-  const newestBuild = (report: CheckedReport, own: GhComment[]): LatestBuild | undefined =>
-    [buildOf(report, runsUrl), ...own.map(({ body }) => readLatestBuild(body, { server, repository: repo }))]
-      .filter((build) => build != null)
-      .filter(({ commit }) => commit === headSha)
-      .toSorted((a, b) => b.at - a.at)[0];
-
-  /** Read the report and the reviews, write the comment and set the status. */
-  const evaluate = Effect.gen(function* () {
-    const report = yield* readReport;
-    if (process.env.HTML_REPORT_URL) report.htmlReportUrl = process.env.HTML_REPORT_URL;
-    yield* attempt(() => addLooks(report, path.dirname(reportPath))); // a report from before --record-looks, with its screenshots
-    const unknown = report.items.filter((i) => i.status === 'changed' && !hasLook(i)).length;
-    if (unknown) {
-      console.log(
-        `::warning::${unknown} changed ${unknown === 1 ? 'story has' : 'stories have'} no look in the report (made by an older version?) and cannot be approved: run the workflow again for this commit.`,
-      );
-    }
-    const { me, own, decision } = isDryRun ? { me: '', own: [], decision: unreviewed(report.items) } : yield* review(report);
-    const latestBuild = newestBuild(report, own);
-    if (latestBuild) report.htmlReportUrl = latestBuild.url;
-    const { bodies, state, description } = yield* attempt(() =>
-      renderComment(report, {
-        decision,
-        headSha,
-        maxOpen: parseInt(process.env.MAX_OPEN || '8', 10),
-        isFork: Boolean(process.env.STORYDIFF_FORK),
-        latestBuild,
-        runsUrl,
-        imgUrl: (f) => {
-          const url = isRecord(report.imageUrls) ? report.imageUrls[f] : undefined;
-          if (typeof url === 'string' && url) return url;
-          if (!isDryRun) throw new Error(`Missing attachment URL: ${f}`);
-          return f;
-        },
-      }),
-    );
-
-    if (isDryRun) {
-      console.log(bodies.join('\n\n===== next comment =====\n\n'));
-      console.log(`\n---\nstatus=${state} · ${description}`);
-      return;
-    }
-
-    const htmlUrl = yield* upsert(gh, bodies, own, me);
-    yield* gh.setStatus(state, description, htmlUrl || `${server}/${repo}/pull/${pr}`);
-  });
-
-  /** The comment must be there before the HTML report is, which links to it. */
-  const start = Effect.gen(function* () {
-    if (isDryRun) return;
-    const report = yield* readReport;
-    const { own, decision: decided, isPrivate } = yield* review(report);
-    const decision = forReport(decided);
-    const said = createHash('sha256').update(JSON.stringify(decision)).digest('hex').slice(0, 16);
-    if (report.htmlReportUrl && newestBuild(report, own)?.review === said) {
-      console.log('the newest report has these reviews already');
-      return;
-    }
-    const first = own[0] ?? (yield* gh.createComment(`${MARKER}\n${HEADING}\n\nThe report comes here when a run succeeds.\n`));
-    console.log(`the report goes into comment ${first.id}`);
-    const at = yield* Clock.currentTimeMillis;
-    const build = { run: Number(process.env.GITHUB_RUN_ID), attempt: Number(process.env.GITHUB_RUN_ATTEMPT), at };
-    const data: ReviewData = {
-      build,
-      api: API,
-      server,
-      repository: repo,
-      isPrivate,
-      pullRequest: Number(pr),
-      commit: headSha,
-      commentId: first.id,
-      decision,
-    };
-    yield* files.writeFileString(path.join(path.dirname(reportPath), 'review-data.json'), JSON.stringify(data));
-    yield* files.writeFileString(reportPath, JSON.stringify({ ...report, build: { ...build, commit: headSha, review: said } }, null, 2));
-  });
+  const pull: Pull = { gh, repo, pr, runsUrl: `${server}/${repo}/actions/runs/` };
 
   // The run goes on after a failure of this step, and the last step sets the status.
-  if (process.argv.includes('--start')) return yield* start;
-  yield* evaluate.pipe(
+  if (process.argv.includes('--start')) return yield* start(pull);
+  yield* evaluate(pull).pipe(
     Effect.tapCause((cause) => {
       // Whatever went wrong, a status from an earlier run must not stay: it may be a green one.
       const [reason = ''] = wordsOf(Cause.squash(cause)).split('\n');
