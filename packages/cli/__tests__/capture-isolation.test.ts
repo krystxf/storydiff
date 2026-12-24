@@ -1,4 +1,4 @@
-// That a story does not change the pictures of the ones that capture.ts takes after it.
+// That a picture depends on the story alone: not on the ones that capture.ts takes before it, the date or chance.
 //
 //   pnpm --filter storydiff-cli test
 //   (needs Chromium: cd packages/cli && pnpm exec playwright install chromium)
@@ -22,6 +22,23 @@ describe('a story that saves something in the browser', () => {
     const shots = path.join(dir, 'shots');
     ok(script('capture.ts', ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--no-a11y', '--concurrency', '1'], dir));
     for (const { id, file } of manifestOf(shots)) assert.deepEqual(corner(path.join(shots, file ?? '')), [255, 0, 0], id);
+  });
+});
+
+describe('a story that shows the date and something random', () => {
+  it('is the same in every capture', () => {
+    const dir = path.join(tmp, 'drifts');
+    const box = { title: 'Box', width: 100, height: 20, color: '#ff0000', drifts: true };
+    buildStorybook(dir, [
+      { ...box, id: 'drifts--one', name: 'One' },
+      { ...box, id: 'drifts--two', name: 'Two' },
+    ]);
+    const shots = path.join(dir, 'shots');
+    ok(script('capture.ts', ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--no-a11y'], dir));
+    const [one, two] = ['one', 'two'].map((name) => path.join(shots, `drifts--${name}__light.png`));
+    assert.ok(one && two);
+    assert.deepEqual(corner(one), [255, 0, 0]);
+    assert.ok(readPng(one).data.equals(readPng(two).data));
   });
 });
 

@@ -263,6 +263,10 @@ not captured with the reason, in the terminal and in the report, and is neither 
 storydiff waits up to 30 seconds for what a story loads; one that still loads then is captured as it
 is, with a warning that names it. A story that only polls is not waited for that long.
 
+In a web screenshot, here and in the action, it is always 1 January 2024, 12:00 UTC, when a story opens, and
+`Math.random()` gives the same numbers each time, so a story that shows either does not change by
+itself. The clock runs on from there: a story that shows seconds can still differ.
+
 storydiff keeps the output of a run in the `--out` folder, `.storydiff` in the folder you run it in, so
 each worktree has a report of its own: `head/` and `out/` (the report), and `base/` when a capture
 of the base on a device failed. Every run replaces them. `DerivedData/` has the build of an iOS app, which stays. `reviews/` has the reports of `--review`. A

@@ -39,6 +39,17 @@ export const openBrowser = Effect.gen(function* () {
 });
 
 const VIEWPORT = { width: 1280, height: 900 };
+/** What time it is in every story when its page opens, so that one that shows the date is the same in each capture. */
+const START_TIME = '2024-01-01T12:00:00Z';
+
+/** Runs in the story page, before its scripts: Math.random() gives the same numbers in every capture. */
+function seedRandom(): void {
+  let seed = 20240101;
+  Math.random = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+}
 
 /**
  * A page in a browser profile of its own, until the scope closes: a story must not see what an earlier one saved
@@ -52,5 +63,8 @@ export const openPage = Effect.fnUntraced(function* (browser: Browser) {
     (opened) => (stopSignal() ? Effect.void : browserCall(() => opened.close()).pipe(Effect.timeout(CLOSE_TIMEOUT), Effect.ignore)),
     { interruptible: true }, // or the story's time limit could not end it
   );
+  // The clock runs on from there. Not setFixedTime(): with it a story that waits on Date.now() (a debounce) never ends.
+  yield* browserCall(() => context.clock.install({ time: START_TIME }));
+  yield* browserCall(() => context.addInitScript(seedRandom));
   return yield* browserCall(() => context.newPage());
 });
