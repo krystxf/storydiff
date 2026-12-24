@@ -1,9 +1,11 @@
+import crypto from 'node:crypto';
 import net from 'node:net';
 
 import * as Effect from 'effect/Effect';
 
-// Two runs at the same time start at different ones: a random port was now and then the same for both.
-let next = process.pid;
+// Runs that start together have different pids, so they look at different ports: random ones were now and
+// then the same. In two containers the pids can be the same, hence the random part.
+let next = process.pid + 500 * crypto.randomInt(24);
 /**
  * A free port, for a server that starts a while after this. Below the ports that systems give to
  * outgoing connections, which would take it in between.
