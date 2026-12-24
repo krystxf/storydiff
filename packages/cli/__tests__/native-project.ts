@@ -1,4 +1,4 @@
-// A project that is only a few files, for the tests of what the CLI reads from one before it runs anything.
+// A folder with the given files: a project to look at, or what a capture left behind.
 
 import fs from 'node:fs';
 import path from 'node:path';
