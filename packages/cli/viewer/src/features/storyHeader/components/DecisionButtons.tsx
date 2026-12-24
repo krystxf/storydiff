@@ -1,12 +1,14 @@
-import { Button, CheckIcon, CrossIcon, Kbd } from '@storydiff/ui/react';
+import { Button, CheckIcon, CommentIcon, CrossIcon, IconButton, Kbd } from '@storydiff/ui/react';
 
 import { Tip } from '../../../components/Tip.tsx';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { formatThemeList } from '../../../lib/format.ts';
 import { getToReview } from '../../../lib/model.ts';
 import {
+  askComment,
   askReject,
   getCurrent,
+  getMessage,
   getModel,
   getStoryState,
   isViewed,
@@ -28,6 +30,8 @@ const selectDecision = (state: ViewerState) => {
     isHidden: !item || (isReview ? themes.length === 0 : item.status === 'unchanged'),
     isOn: isReview ? storyState === 'approved' : !!item && isViewed(state, item),
     isRejected: storyState === 'rejected',
+    canComment: state.review?.kind === 'comment',
+    hasComment: !!item && storyState !== 'rejected' && !!getMessage(state, item),
     // NOTE: a decision covers every theme the story changed in; the buttons say so when there are several.
     themesNote: themes.length > 1 ? `For the ${formatThemeList(themes)} themes` : undefined,
   };
@@ -47,6 +51,7 @@ const handleWithdraw = (): void => {
   document.getElementById('viewed')?.focus();
 };
 const handleReject = (): void => askReject();
+const handleComment = (): void => askComment();
 
 /** Viewed (a file: a note in this browser) or Approve and Reject (a review: decisions for the CLI). */
 export const DecisionButtons = () => {
@@ -96,6 +101,19 @@ export const DecisionButtons = () => {
           <Kbd aria-hidden="true">R</Kbd>
         </Button>
       </Tip>
+      {decision.canComment && !decision.isHidden ? (
+        <Tip tip={decision.hasComment ? 'Edit your comment' : 'Comment on this story'} shortcut="comment" note={decision.themesNote}>
+          <IconButton
+            className="data-on:bg-secondary-container"
+            id="comment-story"
+            aria-label={decision.hasComment ? 'Edit your comment' : 'Comment on this story'}
+            data-on={decision.hasComment || undefined}
+            onClick={handleComment}
+          >
+            <CommentIcon />
+          </IconButton>
+        </Tip>
+      ) : null}
     </>
   );
 };

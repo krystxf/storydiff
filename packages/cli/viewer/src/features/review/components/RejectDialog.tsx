@@ -1,7 +1,8 @@
 // The reject dialog: a reason (optional), then the story is rejected in all its themes and the next one
-// opens. A rejected story opens it again, to edit the reason or withdraw the rejection.
+// opens. A rejected story opens it again, to edit the reason or withdraw the rejection. In a report of a
+// pull request it also takes a comment, which goes with an approval or stands alone.
 
-import { Button, Dialog, Kbd } from '@storydiff/ui/react';
+import { Button, Dialog, Kbd, Textarea } from '@storydiff/ui/react';
 import { useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react';
 
 import { useViewer } from '../../../hooks/useViewer.ts';
@@ -11,11 +12,13 @@ import { getToReview, type Item } from '../../../lib/model.ts';
 import { getTreeFallback } from '../../../lib/treeFocus.ts';
 import {
   closeReject,
+  getMessage,
   getModel,
   getRejectDraft,
   getRejecting,
-  isRejected,
+  getStoryState,
   keepRejectDraft,
+  submitComment,
   submitReject,
   withdrawReject,
   type ViewerState,
@@ -28,27 +31,27 @@ const formatStoryLine = (item: Item): string => {
   return `${formatTitle(item.title)} › ${item.name}${themeNote}`;
 };
 
-/** The reason the story was rejected with, when it was. */
-const getReason = (state: ViewerState, item: Item | null): string | null => {
-  const rejected = item ? getToReview(getModel(), item).find((v) => isRejected(state, v)) : undefined;
-  return rejected?.look ? (state.review?.rejected[rejected.look] ?? '') : null;
-};
-
 const selectRejecting = (state: ViewerState) => {
   const item = getRejecting(state);
-  return { item, reason: getReason(state, item) };
+  return {
+    item,
+    message: item ? getMessage(state, item) : null,
+    isRejected: getStoryState(state, item) === 'rejected',
+    isComment: state.isCommenting,
+  };
 };
 
 const handleOpenChange = (isOpen: boolean): void => {
   if (!isOpen) closeReject();
 };
 
-type FormProps = { item: Item; reason: string | null };
+type FormProps = { item: Item; message: string | null; isRejected: boolean; isComment: boolean };
 
 /** The dialog's form. It is made anew each time the dialog opens, with what was typed in it before, or
- *  else the reason the story has. */
-const RejectForm = ({ item, reason }: FormProps) => {
-  const [text, setText] = useState(getRejectDraft(item) ?? reason ?? '');
+ *  else the message the story has. */
+const RejectForm = ({ item, message, isRejected, isComment }: FormProps) => {
+  const [text, setText] = useState(getRejectDraft(item) ?? message ?? '');
+  const submit = isComment ? submitComment : submitReject;
 
   const handleChange = (event: ChangeEvent<HTMLTextAreaElement>): void => {
     setText(event.target.value);
@@ -57,26 +60,26 @@ const RejectForm = ({ item, reason }: FormProps) => {
 
   const handleSubmit = (event: FormEvent): void => {
     event.preventDefault();
-    submitReject(text);
+    submit(text);
   };
   const handleReasonKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
     if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return;
     event.preventDefault();
-    submitReject(text);
+    submit(text);
   };
 
   return (
     <form id="reject-form" onSubmit={handleSubmit}>
       <Dialog.Title asChild>
-        <h3 id="reject-title">{`Reject ${item.name}`}</h3>
+        <h3 id="reject-title">{`${isComment ? 'Comment on' : 'Reject'} ${item.name}`}</h3>
       </Dialog.Title>
       <Dialog.Description asChild>
         <p className="reject-story" id="reject-story-name">
           {formatStoryLine(item)}
         </p>
       </Dialog.Description>
-      <label htmlFor="reject-reason">What is wrong? (optional)</label>
-      <textarea
+      <label htmlFor="reject-reason">{isComment ? 'Your comment' : 'What is wrong? (optional)'}</label>
+      <Textarea
         id="reject-reason"
         name="storydiff-reject-reason"
         rows={5}
@@ -87,7 +90,7 @@ const RejectForm = ({ item, reason }: FormProps) => {
         onKeyDown={handleReasonKeyDown}
       />
       <div className="reject-buttons">
-        <Button id="reject-withdraw" hidden={reason == null} onClick={withdrawReject}>
+        <Button id="reject-withdraw" hidden={!isRejected} onClick={withdrawReject}>
           Withdraw rejection
         </Button>
         <span className="reject-spacer" />
@@ -97,7 +100,7 @@ const RejectForm = ({ item, reason }: FormProps) => {
           </Button>
         </Dialog.Close>
         <Button type="submit" variant="primary" className="reject-submit" id="reject-submit">
-          Reject <Kbd>{IS_MAC ? '⌘↵' : 'Ctrl↵'}</Kbd>
+          {isComment ? 'Save' : 'Reject'} <Kbd>{IS_MAC ? '⌘↵' : 'Ctrl↵'}</Kbd>
         </Button>
       </div>
     </form>
@@ -105,7 +108,7 @@ const RejectForm = ({ item, reason }: FormProps) => {
 };
 
 export const RejectDialog = () => {
-  const { item, reason } = useViewer(selectRejecting);
+  const { item, ...form } = useViewer(selectRejecting);
 
   // NOTE: the reason takes the focus; closing goes back to what opened the dialog (packages/ui/react/Dialog.tsx).
   const handleOpen = (event: Event): void => {
@@ -123,7 +126,7 @@ export const RejectDialog = () => {
         onOpenAutoFocus={handleOpen}
         getFallbackFocus={getTreeFallback}
       >
-        {item ? <RejectForm key={item.key} item={item} reason={reason} /> : null}
+        {item ? <RejectForm key={item.key} item={item} {...form} /> : null}
       </Dialog.Content>
     </Dialog>
   );
