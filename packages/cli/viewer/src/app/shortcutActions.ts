@@ -3,13 +3,12 @@
 
 import { NARROW_QUERY } from '../hooks/useMediaQuery.ts';
 import type { ShortcutId } from '../lib/shortcuts.ts';
+import { askComment, askReject } from '../stores/reviewDialogs.ts';
+import { markViewed } from '../stores/viewed.ts';
 import {
   MODES,
-  askComment,
-  askReject,
   getModel,
   goToNextUnviewed,
-  markViewed,
   setA11yOpen,
   setDiff,
   setFlash,

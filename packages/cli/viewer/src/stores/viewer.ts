@@ -515,136 +515,12 @@ export const revealFolder = (path: readonly string[]): void => {
   set({ isListOpen: true, revealFolder: { path, count: (get().revealFolder?.count ?? 0) + 1 } });
 };
 
-// ---- marks and decisions --------------------------------------------------------------------------
-
-/** Change the viewed marks; newest last, so that old reports' marks drop off the front. */
-const updateViewed = (update: (viewed: Set<string>) => void): void => {
-  const { list, isSaved } = updateStoredSet('viewed', { fallback: get().viewed, keep: 3000, update });
-  set({ viewed: list, canKeepViewed: isSaved });
-};
-
-/** What a reviewer decided about a story; null takes the decision back. */
-export type Decision = { verdict: 'approved' } | { verdict: 'rejected'; reason: string } | null;
-/** Who keeps the decisions. Each call applies the state that follows from it (applyReview()), and resolves to why
- *  it failed, or to null. */
-export type ReviewBackend = {
-  /** Decide a story, by the looks of its captures. */
-  decide: (looks: readonly string[], decision: Decision) => Promise<string | null>;
-  /** Approve every story that is undecided. */
-  approveAll: () => Promise<string | null>;
-  submit: () => Promise<string | null>;
-};
-let backend: ReviewBackend | null = null;
-export const setReviewBackend = (next: ReviewBackend): void => {
-  backend = next;
-};
-export const applyReview = (patch: Partial<ReviewView>, viewed?: ReadonlySet<string>): void => {
-  const review = get().review;
-  if (review) set({ review: { ...review, ...patch }, ...(viewed ? { viewed } : {}) });
-  if (!viewed) return;
-  if (isStarting) {
-    isStarting = false;
-    openFirstUndecided();
-  }
-  moveOnWhenSaved();
-};
-
-/** Take back the decisions that came with the link, but none the reader changed since. */
-export const dropCarried = (): void => {
-  const { carried, review, viewed } = get();
-  if (!carried || !review) return;
-  const approved = new Set(carried.approved);
-  const without = (now: ReviewView['messages'], came: ReviewView['messages']): Record<string, string> =>
-    Object.fromEntries(Object.entries(now).filter(([look, text]) => came[look] !== text));
-  set({
-    carried: null,
-    viewed: new Set([...viewed].filter((look) => !approved.has(look))),
-    review: { ...review, rejected: without(review.rejected, carried.rejected), messages: without(review.messages, carried.messages) },
-  });
-};
-
-/** The story just decided on this page. The next one opens once the CLI's state has the decision, not before: when
- *  it cannot be saved, the page stays on the story. */
-let deciding: { item: Item; wanted: StoryState } | null = null;
-const moveOnWhenSaved = (): void => {
-  if (!deciding || getStoryState(get(), deciding.item) !== deciding.wanted) return;
-  const { item } = deciding;
-  deciding = null;
-  rejectDrafts.delete(getStoryId(item));
-  if (isOpenStory(item)) goToNextUndecided();
-};
-
-type ReviewRequest = {
-  send: (backend: ReviewBackend) => Promise<string | null>;
-  /** What has not happened when it fails, for the reviewer. */
-  what: string;
-  /** The page moves on from `item` once it is `wanted`. */
-  moveOn?: { item: Item; wanted: StoryState };
-};
-/** The CLI is on this computer and answers in a few milliseconds: only a wait longer than this is shown. */
-const WAIT_MS = 400;
-let unanswered = 0;
-const requestReview = async (request: ReviewRequest): Promise<void> => {
-  deciding = request.moveOn ?? null;
-  unanswered += 1;
-  const timer = setTimeout(() => applyReview({ isWaiting: true }), WAIT_MS);
-  const error = backend ? await request.send(backend) : null;
-  clearTimeout(timer);
-  unanswered -= 1;
-  if (!unanswered) applyReview({ isWaiting: false });
-  // NOTE: the last failure stays on the page until something is saved, or fails in its place.
-  if (error === null) return applyReview({ failure: null });
-  deciding = null;
-  applyReview({ failure: { what: request.what, error, retry: () => void requestReview(request) } });
-};
-
 const HINT_MS = 5000;
 let hintTimer: ReturnType<typeof setTimeout> | undefined;
-const showHint = (hint: string): void => {
+export const showHint = (hint: string): void => {
   clearTimeout(hintTimer);
   set({ hint });
   hintTimer = setTimeout(() => set({ hint: '' }), HINT_MS);
-};
-
-const isOpenStory = (item: Item): boolean => {
-  const open = getCurrent();
-  return !!open && getStoryId(item) === getStoryId(open);
-};
-
-/** Approve a story in all its themes (in a review) or mark a capture as viewed (in a file), or take that back. */
-const setViewed = (item: Item | null, isOn: boolean): void => {
-  if (!item) return;
-  if (get().review) {
-    const looks = getStoryLooks(model, item);
-    if (!looks.length) return;
-    void requestReview({
-      send: ({ decide }) => decide(looks, isOn ? { verdict: 'approved' } : null),
-      what: isOn ? `${formatStoryName(item)} was not approved` : `The approval of ${formatStoryName(item)} was not withdrawn`,
-      ...(isOn && { moveOn: { item, wanted: 'approved' } }),
-    });
-    return;
-  }
-  const { look } = item;
-  if (!look) return;
-  updateViewed((viewed) => {
-    viewed.delete(look);
-    if (isOn) viewed.add(look);
-  });
-};
-/** V: approve the open story (in a review); mark the capture on screen, or take the mark off (in a file).
- *  NOTE: an approval is a decision: pressed once too often, or on a story approved in an earlier run, V leaves it. */
-export const markViewed = (): void => {
-  const state = get();
-  const item = getCurrent();
-  if (!state.review) setViewed(item, !(item && isViewed(state, item)));
-  else if (getStoryState(state, item) !== 'approved') setViewed(item, true);
-  else showHint('This story is approved already. Press N for the next undecided story, or Withdraw to take the approval back.');
-};
-export const withdrawApproval = (): void => {
-  if (getStoryState(get(), getCurrent()) === 'approved') setViewed(getCurrent(), false);
-};
-export const clearViewed = (): void => {
-  updateViewed((viewed) => model.visual.forEach((item) => item.look && viewed.delete(item.look)));
 };
 
 const sortByTheme = (items: readonly Item[]): Item[] =>
@@ -682,7 +558,7 @@ const showNothingOpen = ({ isCurrentOpen, hidden }: { isCurrentOpen: boolean; hi
 
 /** Review mode: the next story in the list's order that still needs a decision, after the open one. It opens in a
  *  theme that needs the decision, the current theme when that is one. */
-const goToNextUndecided = (): void => {
+export const goToNextUndecided = (): void => {
   const item = getCurrent();
   const shown = getShown();
   openUndecided(rotateAfter(shown, item ? shown.findIndex((i) => getStoryId(i) === getStoryId(item)) : -1));
@@ -702,113 +578,12 @@ const openUndecided = (order: readonly Item[]): void => {
   const pick = open.find((v) => v.theme === state.theme) ?? sortByTheme(open)[0] ?? next;
   openCapture(pick.key);
 };
-
-/** Open the reject dialog: a reason (optional), then the story is rejected in all its themes and the next one opens. */
-export const askReject = (item: Item | null = getCurrent()): void => {
-  const state = get();
-  if (!state.review || state.review.ended || !item || !getStoryLooks(model, item).length) return;
-  set({ rejectingKey: item.key, isCommenting: false, isPaletteOpen: false });
-};
-/** Open the dialog for a comment on the story, which decides nothing. A rejected story has its reason instead. */
-export const askComment = (item: Item | null = getCurrent()): void => {
-  const state = get();
-  askReject(item);
-  set({ isCommenting: state.review?.kind === 'comment' && getStoryState(state, item) !== 'rejected' });
-};
-export const getRejecting = (state: ViewerState): Item | null =>
-  state.rejectingKey ? (model.byKey.get(state.rejectingKey) ?? null) : null;
-/** Reasons typed and not sent, by story: closing the dialog (Esc, by habit) keeps them until the story is decided. */
-const rejectDrafts = new Map<string, string>();
-export const getRejectDraft = (item: Item): string | undefined => rejectDrafts.get(getStoryId(item));
-/** A reason is typed and not sent, in a dialog that may be closed. */
-export const hasRejectDraft = (): boolean => [...rejectDrafts.values()].some((reason) => reason.trim());
-export const keepRejectDraft = (item: Item, reason: string): void => void rejectDrafts.set(getStoryId(item), reason);
-export const closeReject = (): void => set({ rejectingKey: null });
-export const submitReject = (reason: string): void => {
-  const item = getRejecting(get());
-  closeReject();
-  if (!item) return;
-  // NOTE: the reason is kept on each of the story's captures.
-  void requestReview({
-    send: ({ decide }) => decide(getStoryLooks(model, item), { verdict: 'rejected', reason: reason.trim() }),
-    what: `${formatStoryName(item)} was not rejected`,
-    moveOn: { item, wanted: 'rejected' },
-  });
-};
-/** Say something about a story without a verdict of its own; an empty text takes it back. */
-export const submitComment = (text: string): void => {
-  const state = get();
-  const item = getRejecting(state);
-  closeReject();
-  if (!item || !state.review) return;
-  rejectDrafts.delete(getStoryId(item));
-  const messages = { ...state.review.messages };
-  for (const look of getStoryLooks(model, item)) {
-    if (text.trim()) messages[look] = text.trim();
-    else delete messages[look];
+/** The first state of a review is here: only now is it known where the review starts. */
+export const openFirstWhenStarting = (): void => {
+  if (isStarting) {
+    isStarting = false;
+    openFirstUndecided();
   }
-  applyReview({ messages });
-};
-export const withdrawReject = (): void => {
-  const item = getRejecting(get());
-  closeReject();
-  if (!item) return;
-  rejectDrafts.delete(getStoryId(item));
-  void requestReview({
-    send: ({ decide }) => decide(getStoryLooks(model, item), null),
-    what: `The rejection of ${formatStoryName(item)} was not withdrawn`,
-  });
-};
-/** Whether there is something to submit: the CLI takes a review without decisions, a comment needs one. */
-export const canSubmit = (state: ViewerState): boolean => {
-  const { done, rejected } = getProgress(state);
-  return (
-    !!state.review &&
-    !state.review.ended &&
-    (state.review.kind === 'cli' || done + rejected + Object.keys(state.review.messages).length > 0)
-  );
-};
-/** Send the decisions. With stories still undecided the reviewer is asked first, when there is no going back. */
-export const askSubmit = (): void => {
-  const state = get();
-  if (state.review?.kind === 'comment') {
-    set({ isPaletteOpen: false });
-    if (canSubmit(state)) submitReview();
-    else showHint('Approve, reject or comment on a story first: there is nothing to submit yet.');
-    return;
-  }
-  if (!canSubmit(state)) return;
-  if (hasUndecided(state)) set({ isSubmitAskOpen: true, isPaletteOpen: false });
-  else submitReview();
-};
-export const closeSubmitAsk = (): void => set({ isSubmitAskOpen: false });
-export const submitReview = (): void => {
-  closeSubmitAsk();
-  void requestReview({ send: ({ submit }) => submit(), what: 'The review was not submitted' });
-};
-/** Approve what is undecided, the stories that the filter or the search hides too: the reviewer is asked first. */
-export const askApproveAll = (): void => {
-  const state = get();
-  if (state.review && !state.review.ended && hasUndecided(state)) set({ isApproveAllAskOpen: true, isPaletteOpen: false });
-};
-export const setCommentOpen = (isOpen: boolean): void => set({ isCommentOpen: isOpen });
-/** Says whether the comment is copied: the browser can refuse it. */
-export const copyComment = async (comment: string): Promise<boolean> => {
-  const isCopied = await copyText(comment);
-  if (isCopied) set({ copied: new Set([...get().copied, comment]) });
-  return isCopied;
-};
-export const closeApproveAllAsk = (): void => set({ isApproveAllAskOpen: false });
-export const approveAll = (): void => {
-  closeApproveAllAsk();
-  void requestReview({
-    send: async (to) => {
-      const error = await to.approveAll();
-      if (error === null) rejectDrafts.clear();
-      return error;
-    },
-    what: 'The stories were not approved',
-  });
 };
 
 // ---- compare and view -------------------------------------------------------------------------------
@@ -870,20 +645,3 @@ export const isOverlayOpen = (state: ViewerState = get()): boolean =>
   state.isCommentOpen ||
   state.isShortcutsOpen ||
   state.isThemeMenuOpen;
-
-const copyText = async (text: string): Promise<boolean> => {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    // NOTE: a page opened from disk may have no clipboard API. The event needs no focus, which a dialog keeps.
-    const handleCopy = (event: ClipboardEvent): void => {
-      event.clipboardData?.setData('text/plain', text);
-      event.preventDefault();
-    };
-    document.addEventListener('copy', handleCopy);
-    const isCopied = document.execCommand('copy');
-    document.removeEventListener('copy', handleCopy);
-    return isCopied;
-  }
-};

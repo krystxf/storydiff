@@ -4,18 +4,9 @@ import { Tip } from '../../../components/Tip.tsx';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { formatThemeList } from '../../../lib/format.ts';
 import { getToReview } from '../../../lib/model.ts';
-import {
-  askComment,
-  askReject,
-  getCurrent,
-  getMessage,
-  getModel,
-  getStoryState,
-  isViewed,
-  markViewed,
-  withdrawApproval,
-  type ViewerState,
-} from '../../../stores/viewer.ts';
+import { askComment, askReject } from '../../../stores/reviewDialogs.ts';
+import { markViewed, withdrawApproval } from '../../../stores/viewed.ts';
+import { getCurrent, getMessage, getModel, getStoryState, isViewed, type ViewerState } from '../../../stores/viewer.ts';
 
 const selectDecision = (state: ViewerState) => {
   const item = getCurrent(state);

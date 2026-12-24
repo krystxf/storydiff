@@ -1,7 +1,8 @@
 import { useViewer } from '../../../hooks/useViewer.ts';
 // Approve all: it approves more than the list may show, so it says how many stories that is first.
 import { formatStoryCount } from '../../../lib/format.ts';
-import { approveAll, closeApproveAllAsk, countUndecided, type ViewerState } from '../../../stores/viewer.ts';
+import { approveAll, closeApproveAllAsk } from '../../../stores/reviewDialogs.ts';
+import { countUndecided, type ViewerState } from '../../../stores/viewer.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 
 const selectApproveAll = (state: ViewerState) =>

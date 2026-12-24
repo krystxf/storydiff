@@ -8,7 +8,8 @@ import * as Schema from 'effect/Schema';
 import { readLatestBuild } from '../../../../../src/latest-build.ts';
 import { isTyping } from '../../../lib/keyEvents.ts';
 import { formatDraft, readDraft } from '../../../lib/reviewDraft.ts';
-import { hasRejectDraft, isOverlayOpen, viewerStore } from '../../../stores/viewer.ts';
+import { hasRejectDraft } from '../../../stores/review.ts';
+import { isOverlayOpen, viewerStore } from '../../../stores/viewer.ts';
 import { getReviewComments, stopGuard } from './commentReview.ts';
 
 const readComment = Schema.decodeUnknownEffect(Schema.Struct({ body: Schema.String }));

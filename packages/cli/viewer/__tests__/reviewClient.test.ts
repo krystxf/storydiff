@@ -10,7 +10,8 @@ import * as TestClock from 'effect/testing/TestClock';
 
 import { followReview, startReview } from '../src/features/review/api/reviewClient.ts';
 import { initViewer } from '../src/stores/report.ts';
-import { approveAll, viewerStore } from '../src/stores/viewer.ts';
+import { approveAll } from '../src/stores/reviewDialogs.ts';
+import { viewerStore } from '../src/stores/viewer.ts';
 
 const { fetch, EventSource } = globalThis;
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 5));
