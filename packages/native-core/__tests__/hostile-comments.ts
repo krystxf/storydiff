@@ -21,7 +21,7 @@ export const HOSTILE_COMMENTS: Record<string, string> = {
   'a long fence': fill('`'),
   'a long fence, with lines that almost close it': `\`\`\`\n${fill('`')}${fill(' ')}x`,
   'many short lines in a long fence': `${fill('`')}\n${fill('`\n')}`,
-  'longer and longer runs of backticks, none closed': Array.from({ length: 990 }, (_, i) => '`'.repeat(i + 1)).join(' '),
+  'longer and longer runs of backticks, none closed': Array.from({ length: 3000 }, (_, i) => '`'.repeat(i + 1)).join(' '),
   'report markers that never end': fill('<!-- storydiff-'),
   'a report marker with a long name': `<!-- storydiff-${fill('a')}`,
   'a report marker with a long number': `<!-- storydiff-bot part=${fill('1')}`,
