@@ -3,8 +3,9 @@
 import { formatStoryName } from '../lib/format.ts';
 import { getStoryLooks, type Item } from '../lib/model.ts';
 import { updateStoredSet } from '../lib/storage.ts';
+import { showHint } from './hint.ts';
 import { requestReview } from './review.ts';
-import { getCurrent, getModel, getStoryState, isViewed, showHint, viewerStore } from './viewer.ts';
+import { getCurrent, getModel, getStoryState, isViewed, viewerStore } from './viewer.ts';
 
 const { get, setState: set } = viewerStore;
 

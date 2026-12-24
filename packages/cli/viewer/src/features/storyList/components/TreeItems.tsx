@@ -8,7 +8,9 @@ import { memo, type CSSProperties } from 'react';
 import { Tip } from '../../../components/Tip.tsx';
 import { formatIssuesText, formatNumber } from '../../../lib/format.ts';
 import { getIssueCount, getNewIssueCount, getStoryId, getWorst, type Item } from '../../../lib/model.ts';
-import { getModel, selectFromList, toggleGroup } from '../../../stores/viewer.ts';
+import { toggleGroup } from '../../../stores/folders.ts';
+import { selectFromList } from '../../../stores/navigation.ts';
+import { getModel } from '../../../stores/viewer.ts';
 
 /** Where a line sits in the tree, for assistive technology, and whether it has the Tab stop. */
 type LinePlace = { lineId: string; isTabbable: boolean; level: number; position: number; size: number };

@@ -3,10 +3,11 @@
 
 import { NARROW_QUERY } from '../hooks/useMediaQuery.ts';
 import type { ShortcutId } from '../lib/shortcuts.ts';
+import { goToNextUnviewed, showNextTheme, stepStory } from '../stores/navigation.ts';
 import { setShortcutsOpen, togglePalette } from '../stores/overlays.ts';
 import { askComment, askReject } from '../stores/reviewDialogs.ts';
 import { markViewed } from '../stores/viewed.ts';
-import { getModel, goToNextUnviewed, showNextTheme, stepStory, viewerStore } from '../stores/viewer.ts';
+import { getModel, viewerStore } from '../stores/viewer.ts';
 import { viewport } from '../stores/viewport.ts';
 import {
   MODES,

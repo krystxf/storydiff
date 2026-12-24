@@ -5,22 +5,9 @@ import { createModel, getStoryLooks, getVariants, type Item, type ReportData } f
 import type { ReviewDataResult } from '../lib/reviewData.ts';
 import { getPlainHash, keepLooks, readDraft } from '../lib/reviewDraft.ts';
 import { getStored, getStoredKey, getStoredSet } from '../lib/storage.ts';
-import {
-  createInitialState,
-  getCollapsedKey,
-  getModel,
-  getShown,
-  hasUndecided,
-  keepCollapsedFor,
-  openCapture,
-  openFirstUndecided,
-  readCollapsed,
-  resetFilters,
-  setReport,
-  setStarting,
-  viewerStore,
-  type CompareMode,
-} from './viewer.ts';
+import { getCollapsedKey, keepCollapsedFor, readCollapsed } from './folders.ts';
+import { openCapture, openFirstUndecided, resetFilters, setStarting } from './navigation.ts';
+import { createInitialState, getModel, getShown, hasUndecided, setReport, viewerStore, type CompareMode } from './viewer.ts';
 import { isCompareMode, setMode } from './viewSwitches.ts';
 
 const { get, setState: set } = viewerStore;

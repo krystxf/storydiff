@@ -6,8 +6,9 @@ import { useViewer } from '../../../hooks/useViewer.ts';
 import { capitalize } from '../../../lib/format.ts';
 import { keepForPage } from '../../../lib/keyEvents.ts';
 import { getVariants } from '../../../lib/model.ts';
+import { setTheme } from '../../../stores/navigation.ts';
 import { setThemeMenuOpen } from '../../../stores/overlays.ts';
-import { getCurrent, getModel, setTheme, type ViewerState } from '../../../stores/viewer.ts';
+import { getCurrent, getModel, type ViewerState } from '../../../stores/viewer.ts';
 
 const selectThemes = (state: ViewerState) => ({ item: getCurrent(state), isOpen: state.isThemeMenuOpen });
 

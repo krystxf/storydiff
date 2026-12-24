@@ -2,8 +2,9 @@
 
 import { formatStoryName } from '../lib/format.ts';
 import { getStoryId, getStoryLooks, type Item } from '../lib/model.ts';
+import { showHint } from './hint.ts';
 import { applyReview, rejectDrafts, requestReview } from './review.ts';
-import { getCurrent, getModel, getProgress, getStoryState, hasUndecided, showHint, viewerStore, type ViewerState } from './viewer.ts';
+import { getCurrent, getModel, getProgress, getStoryState, hasUndecided, viewerStore, type ViewerState } from './viewer.ts';
 
 const { get, setState: set } = viewerStore;
 

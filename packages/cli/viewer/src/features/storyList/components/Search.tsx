@@ -4,8 +4,8 @@ import type { ChangeEvent } from 'react';
 import { Tip } from '../../../components/Tip.tsx';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { IS_MAC } from '../../../lib/keyEvents.ts';
+import { setSearch } from '../../../stores/navigation.ts';
 import { setPaletteOpen } from '../../../stores/overlays.ts';
-import { setSearch } from '../../../stores/viewer.ts';
 
 // NOTE: the button's name says the keys it shows, so that voice control can find it by them.
 const PALETTE_KEY = IS_MAC ? '⌘K' : 'Ctrl K';

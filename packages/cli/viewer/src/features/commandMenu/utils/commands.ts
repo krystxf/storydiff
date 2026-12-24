@@ -4,6 +4,7 @@
 import { capitalize, formatNumber, formatStoryName } from '../../../lib/format.ts';
 import { STATUSES, STATUS_LABEL, countStoriesOf, getToReview, getVariants } from '../../../lib/model.ts';
 import { getShortcutHint } from '../../../lib/shortcuts.ts';
+import { openStory, setFilter, setTheme, stepStory, goToNextUnviewed } from '../../../stores/navigation.ts';
 import { askApproveAll, askComment, askReject, askSubmit } from '../../../stores/reviewDialogs.ts';
 import { SEEDS, setSeed } from '../../../stores/seed.ts';
 import { clearViewed, markViewed, withdrawApproval } from '../../../stores/viewed.ts';
@@ -15,11 +16,6 @@ import {
   hasUndecided,
   isDiffShown,
   isViewed,
-  openStory,
-  setFilter,
-  setTheme,
-  stepStory,
-  goToNextUnviewed,
   type ViewerState,
 } from '../../../stores/viewer.ts';
 import { viewport } from '../../../stores/viewport.ts';

@@ -3,7 +3,8 @@ import { Fragment } from 'react';
 import { Tip } from '../../../components/Tip.tsx';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { getFolders } from '../../../lib/model.ts';
-import { getCurrent, getModel, revealFolder } from '../../../stores/viewer.ts';
+import { revealFolder } from '../../../stores/navigation.ts';
+import { getCurrent, getModel } from '../../../stores/viewer.ts';
 
 /** The story's title. Each folder of it is a crumb: it scrolls the list to the first story inside it. */
 export const StoryTitle = () => {

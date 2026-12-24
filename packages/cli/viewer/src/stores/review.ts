@@ -1,15 +1,8 @@
 // The review: who keeps the decisions, how one is sent there, and what the page does with the answer.
 
 import { getStoryId, type Item } from '../lib/model.ts';
-import {
-  getCurrent,
-  getStoryState,
-  goToNextUndecided,
-  openFirstWhenStarting,
-  viewerStore,
-  type ReviewView,
-  type StoryState,
-} from './viewer.ts';
+import { goToNextUndecided, openFirstWhenStarting } from './navigation.ts';
+import { getCurrent, getStoryState, viewerStore, type ReviewView, type StoryState } from './viewer.ts';
 
 const { get, setState: set } = viewerStore;
 
