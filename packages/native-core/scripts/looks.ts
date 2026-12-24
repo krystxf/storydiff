@@ -90,14 +90,16 @@ export function nextLooks(prev: Looks, items: CheckedItem[]): Looks {
 /** The record as blocks for the comment: hidden lines of at most LOOKS_CHUNK characters. */
 export function looksBlocks(looks: Looks, chunk = LOOKS_CHUNK): string[] {
   const lines: string[][] = [];
-  let size = Infinity;
+  let line: string[] | undefined;
+  let size = 0;
   for (const [story, { look, since }] of looks) {
     const entry = `${story}:${look}:${since === undefined ? '-' : Math.floor(since / 1000).toString(36)}`;
-    if (size + entry.length + 1 > chunk) {
-      lines.push([]);
+    if (!line || size + entry.length + 1 > chunk) {
+      line = [];
+      lines.push(line);
       size = 0;
     }
-    lines.at(-1)!.push(entry);
+    line.push(entry);
     size += entry.length + 1;
   }
   return lines.map((entries) => `<!-- storydiff-looks 1 ${entries.join(' ')} -->\n`);

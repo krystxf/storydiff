@@ -12,11 +12,13 @@ import type { PlatformError } from 'effect/PlatformError';
 import * as ChildProcess from 'effect/process/ChildProcess';
 import * as Result from 'effect/Result';
 import * as Schedule from 'effect/Schedule';
+import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 
 import { messageOf } from './errors.ts';
-import type { ManifestEntry } from './lib.ts';
+import { manifestEntrySchema, type ManifestEntry } from './lib.ts';
 import { PLATFORM_LABEL, type Platform } from './platforms.ts';
+import { isRecord } from './report-check.ts';
 import { STOP_TIMEOUT } from './runtime.ts';
 
 export const THEMES: ReadonlySet<string> = new Set(['light', 'dark']);
@@ -166,11 +168,12 @@ export type ManifestCheck = {
   noStoriesWarning: string;
 };
 
-function manifestOf(text: string): ManifestEntry[] {
+const decodeEntry = Schema.decodeUnknownResult(manifestEntrySchema);
+
+function manifestOf(text: string): unknown[] {
   const manifest: unknown = JSON.parse(text);
   if (!Array.isArray(manifest)) throw new TypeError('not a JSON array');
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  return manifest as ManifestEntry[];
+  return manifest;
 }
 
 /**
@@ -182,7 +185,7 @@ function manifestOf(text: string): ManifestEntry[] {
 export const checkManifest = Effect.fnUntraced(function* (c: ManifestCheck, problems: string[] = []) {
   const fs = yield* FileSystem;
   const manifestPath = path.join(c.outDir, 'manifest.json');
-  let manifest: ManifestEntry[] = [];
+  let manifest: unknown[] = [];
   let isManifestRead = false;
   if (!(yield* fs.exists(manifestPath))) {
     problems.push(`The test wrote no manifest.json${c.missingHint}`);
@@ -199,13 +202,20 @@ export const checkManifest = Effect.fnUntraced(function* (c: ManifestCheck, prob
 
   const seen = new Map<string, ManifestEntry>();
   const failed: ManifestEntry[] = [];
-  for (const [i, m] of manifest.entries()) {
+  for (const [i, found] of manifest.entries()) {
     const where = `manifest.json[${i}]`;
-    const strings = (['id', 'title', 'name', 'theme'] as const).filter((k) => typeof m?.[k] !== 'string' || !m[k]);
+    const fields = isRecord(found) ? found : {};
+    const strings = ['id', 'title', 'name', 'theme'].filter((k) => typeof fields[k] !== 'string' || !fields[k]);
     if (strings.length) {
-      problems.push(`${where} has no ${strings.join(', ')}: ${JSON.stringify(m)}`);
+      problems.push(`${where} has no ${strings.join(', ')}: ${JSON.stringify(found)}`);
       continue;
     }
+    const entry = decodeEntry(found);
+    if (Result.isFailure(entry)) {
+      problems.push(`${where} cannot be read: ${entry.failure.message}`);
+      continue;
+    }
+    const m = entry.success;
     if (m.platform !== c.platform)
       problems.push(`${where} (${m.id}) has platform ${JSON.stringify(m.platform)}, expected "${c.platform}".`);
     const key = `${m.id}__${m.theme}`;
@@ -217,9 +227,9 @@ export const checkManifest = Effect.fnUntraced(function* (c: ManifestCheck, prob
       );
     }
     seen.set(key, m);
-    if (m.file === null || m.file === undefined) {
+    if (m.file === null) {
       failed.push(m);
-    } else if (typeof m.file !== 'string' || path.basename(m.file) !== m.file || !(yield* fs.exists(path.join(c.outDir, m.file)))) {
+    } else if (path.basename(m.file) !== m.file || !(yield* fs.exists(path.join(c.outDir, m.file)))) {
       problems.push(`${where} (${m.id}, ${m.theme}) points at a missing file: ${JSON.stringify(m.file)}`);
     }
   }
