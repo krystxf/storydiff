@@ -226,8 +226,10 @@ describe('native-a11y: a capture pass', () => {
       scale?: number;
       /** The app's coordinates leave the status bar out. */
       isAndroid?: boolean;
-      /** The story keeps clear of the status bar once it is under it. */
+      /** The story keeps clear of the status bar itself, as far as it is under it. */
       hasInset?: boolean;
+      /** The story starts at the top of the screen, not below the status bar. */
+      hasNoSafeArea?: boolean;
       /** The requests that the app does not answer. */
       lost?: number[];
     };
@@ -237,16 +239,17 @@ describe('native-a11y: a capture pass', () => {
      */
     const phone = ({ content, scale = SCALE, ...app }: App) => {
       const top = app.isAndroid ? 60 : 0;
+      const start = app.hasNoSafeArea ? 0 : 60;
       const laidOut = { height: 0, shift: 0 };
-      const viewHeight = () => Math.max(780 / scale, laidOut.height);
+      const viewHeight = () => Math.max((840 - start) / scale, laidOut.height);
       const listHeight = () => app.listHeight ?? viewHeight() - 8;
-      const inset = () => (app.hasInset ? Math.min(20, Math.max(0, -laidOut.shift)) : 0);
+      const inset = () => (app.hasInset ? Math.min(20, Math.max(0, (60 - start) / scale - laidOut.shift)) : 0);
       let scrolled = content(listHeight());
       const show = (): Image => {
         const img: Image = { width: 60, height: 900, data: new Uint8Array(60 * 900 * 4).fill(255) };
         const end = Math.round((8 + Math.min(listHeight(), scrolled)) * scale);
         for (let y = 0; y < 900; y++) {
-          const row = y - 60 - Math.round((laidOut.shift + inset()) * scale);
+          const row = y - start - Math.round((laidOut.shift + inset()) * scale);
           const color: Rgb | undefined = y < 60 || y >= 840 ? [0, 0, 0] : row >= 0 && row < end ? colorOf(row) : undefined;
           if (color) for (let x = 0; x < 60; x++) set(img, x, y, color);
         }
@@ -254,7 +257,7 @@ describe('native-a11y: a capture pass', () => {
       };
       const answer = (n: number, request: Partial<Stretch>) => {
         Object.assign(laidOut, request);
-        const y = (60 - top) / scale + laidOut.shift;
+        const y = (start - top) / scale + laidOut.shift;
         const reply = {
           ...tree([{ ...unnamed, frame: { ...unnamed.frame, y: y + inset() + 10 } }]),
           storyId: 's',
@@ -264,11 +267,11 @@ describe('native-a11y: a capture pass', () => {
         scrolled = content(listHeight());
         return !app.lost?.includes(n) && reply;
       };
-      return { laidOut, show, answer, scale, top };
+      return { laidOut, show, answer, scale, top, start };
     };
     /** Check the story: how, and how many more screenshots that took. */
     const capture = async (app: App) => {
-      const { laidOut, show, answer, ...measures } = phone(app);
+      const { laidOut, show, answer, scale, top } = phone(app);
       let screens = 0;
       let result: Result.Result<{ screenshot: Image; results?: NativeA11yResults }, { message: string }> | undefined;
       const screenshot = show();
@@ -276,7 +279,7 @@ describe('native-a11y: a capture pass', () => {
       await withApp(
         answer,
         Effect.gen(function* () {
-          const run = yield* nativeA11yRun({ ...options, ...measures });
+          const run = yield* nativeA11yRun({ ...options, scale, top });
           const checking = yield* Effect.forkChild(Effect.result(run.check({ storyId: 's', screenshot, nextScreen: next })));
           yield* TestClock.adjust('1 minute');
           result = yield* Fiber.join(checking);
@@ -307,7 +310,10 @@ describe('native-a11y: a capture pass', () => {
       assert.deepEqual(colorsOf(Result.getOrThrow(result).screenshot), rowsOf(708 * SCALE));
     });
 
-    const screenOf = (app: App) => colorsOf(phone(app).show()).slice(60, 840);
+    const screenOf = (app: App) => {
+      const { show, start } = phone(app);
+      return colorsOf(show()).slice(start, 840);
+    };
     const asOnScreen: Record<string, App> = {
       'does not scroll': { content: () => 252 },
       'scrolls in a view of a fixed height': { content: () => 700, listHeight: 252 },
@@ -315,12 +321,13 @@ describe('native-a11y: a capture pass', () => {
       'grows with its view': { content: (height) => height * 1.2 },
       'is always a little higher than its view': { content: (height) => height + 2 },
       'keeps clear of the status bar itself': { content: () => 700, hasInset: true },
+      'keeps clear of the status bar itself, and starts under it': { content: () => 700, hasInset: true, hasNoSafeArea: true },
     };
     for (const [what, app] of Object.entries(asOnScreen)) {
       it(`stays as it is on the screen when it ${what}`, async () => {
         const { screens, result } = await capture(app);
         assert.deepEqual(colorsOf(Result.getOrThrow(result).screenshot), screenOf(app));
-        assert.equal(screens, 0);
+        assert.equal(screens, app.hasInset ? 3 : 0, 'two parts, and the screen as it was');
       });
     }
 

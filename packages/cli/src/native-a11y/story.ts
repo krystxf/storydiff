@@ -97,7 +97,7 @@ function drawnRows({ width, data }: Image, { top, bottom }: Rows, scale: number)
  * clear of the status bar itself moves its content once the story is under it.
  */
 const isLaidOutAlike = (a: NativeTree, b: NativeTree): boolean => {
-  const places = ({ area, scroll, elements }: NativeTree) => [scroll?.content ?? 0, ...elements.map((e) => e.frame.y - (area?.y ?? 0))];
+  const places = ({ area, elements }: NativeTree) => elements.map((e) => e.frame.y - (area?.y ?? 0));
   const others = places(b);
   return places(a).every((place, i) => Math.abs(place - (others[i] ?? Infinity)) < 1);
 };
@@ -173,6 +173,12 @@ export const nativeA11yRun = Effect.fnUntraced(function* (opts: RunOptions) {
     const missing = (): number => (tree.scroll ? tree.scroll.content - tree.scroll.height : 0);
     if (!area || missing() < 1) return;
     const layOut = (height: number, shift: number) => treeOf(probe, storyId, { height, shift });
+    const top = opts.top ?? 0;
+    const bars = Math.round(BARS * scale);
+    const part = screenshot.height - 2 * bars;
+    /** Moves the part that starts at this row right below the bars. */
+    const shiftFor = (row: number): number => (bars - row - top) / scale - area.y;
+    let isPhotographed = false;
 
     const photograph = Effect.gen(function* () {
       let { height } = area;
@@ -181,35 +187,31 @@ export const nativeA11yRun = Effect.fnUntraced(function* (opts: RunOptions) {
         const more = missing();
         if (more < 1) done++;
         else [done, height] = [0, height + more];
+        if (round === MAX_ROUNDS || height * scale > MAX_HEIGHT) return;
         const before = tree.scroll?.height ?? 0;
-        tree = yield* layOut(height, 0);
+        tree = yield* layOut(height, shiftFor(0));
         const isFixed = more >= 1 && (tree.scroll?.height ?? 0) <= before;
-        if (isFixed || round === MAX_ROUNDS || height * scale > MAX_HEIGHT) return;
+        if (isFixed) return;
         yield* Effect.sleep('300 millis');
       }
 
       const { width } = screenshot;
-      const bars = Math.round(BARS * scale);
-      const part = screenshot.height - 2 * bars;
       const rows = Math.round(height * scale);
-      const shiftFor = (row: number): number => (bars - row - (opts.top ?? 0)) / scale - area.y;
-      yield* layOut(height, shiftFor(rows - part));
-      yield* Effect.sleep('300 millis');
-      if (!isLaidOutAlike(tree, yield* treeOf(probe, storyId))) return;
-
       const data = new Uint8Array(rows * width * 4);
       for (let row = 0; row < rows; row += part) {
         yield* layOut(height, shiftFor(row));
         const { data: screen } = yield* nextScreen;
+        isPhotographed = true;
+        if (!isLaidOutAlike(tree, yield* treeOf(probe, storyId))) return;
         data.set(screen.subarray(bars * width * 4, (bars + Math.min(part, rows - row)) * width * 4), row * width * 4);
       }
-      return { image: { width, height: rows, data }, tree, top: -area.y * scale };
+      return { image: { width, height: rows, data }, tree, top: top - bars };
     });
 
     const restore = layOut(0, 0);
     const long = yield* Effect.tapError(photograph, () => Effect.ignore(restore));
     yield* restore;
-    if (long) yield* nextScreen;
+    if (isPhotographed) yield* nextScreen;
     return long;
   });
 
