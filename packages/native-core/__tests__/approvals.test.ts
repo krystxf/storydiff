@@ -57,6 +57,7 @@ test('approvalTargets: only lines GitHub shows as text', () => {
     'approve changes UI/B <!-- a note -->',
     '<!--',
     'approve changes UI/InComment',
+    'approve changes UI/StillInComment',
     '-->',
     'text <!-- approve changes UI/InlineComment --> more',
     '<!-- hidden',
