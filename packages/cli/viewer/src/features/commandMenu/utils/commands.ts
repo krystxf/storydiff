@@ -8,7 +8,6 @@ import { askApproveAll, askComment, askReject, askSubmit } from '../../../stores
 import { SEEDS, setSeed } from '../../../stores/seed.ts';
 import { clearViewed, markViewed, withdrawApproval } from '../../../stores/viewed.ts';
 import {
-  MODES,
   getCurrent,
   getMessage,
   getModel,
@@ -17,20 +16,14 @@ import {
   isDiffShown,
   isViewed,
   openStory,
-  setA11yOpen,
-  setDiff,
   setFilter,
-  setFlash,
-  setFocusDiff,
-  setLive,
-  setMode,
   setTheme,
   stepStory,
-  toggleSidebar,
   goToNextUnviewed,
   type ViewerState,
 } from '../../../stores/viewer.ts';
 import { viewport } from '../../../stores/viewport.ts';
+import { MODES, setA11yOpen, setDiff, setFlash, setFocusDiff, setLive, setMode, toggleSidebar } from '../../../stores/viewSwitches.ts';
 import type { Command } from './commandSearch.ts';
 
 const getFilterCommands = (): Command[] => {

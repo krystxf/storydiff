@@ -33,7 +33,6 @@ import {
 } from '../lib/model.ts';
 import type { ReviewDataResult } from '../lib/reviewData.ts';
 import type { ReviewDraft } from '../lib/reviewDraft.ts';
-import type { ShortcutId } from '../lib/shortcuts.ts';
 import { getStored, getStoredSet, setStored, updateStoredSet } from '../lib/storage.ts';
 import { clearA11yFocus } from './a11yFocus.ts';
 import { viewport } from './viewport.ts';
@@ -43,14 +42,6 @@ export type CompareMode = '2up' | '1up' | 'swipe' | 'overlay';
 export type Mode = CompareMode | 'single';
 type ReviewEnd = 'approved' | 'submitted' | 'stopped';
 
-export const MODES = [
-  { id: '2up', label: '2 up', tip: 'Before and after side by side', shortcut: 'mode2up' },
-  { id: '1up', label: '1 up', tip: 'Only the new version', shortcut: 'mode1up' },
-  { id: 'swipe', label: 'Swipe', tip: 'Swipe between before and after', shortcut: 'modeSwipe' },
-  { id: 'overlay', label: 'Overlay', tip: 'Overlay after on before', shortcut: 'modeOverlay' },
-] as const satisfies readonly { id: CompareMode; label: string; tip: string; shortcut: ShortcutId }[];
-
-export const isCompareMode = (value: string): value is CompareMode => MODES.some((m) => m.id === value);
 const isFilter = (value: string): value is Filter => value === 'all' || value === 'a11y' || (STATUSES as readonly string[]).includes(value);
 
 /** A decision that could not be saved: what did not happen, why, and how to try it again. */
@@ -467,13 +458,6 @@ export const openStory = (key: string): void => {
   openCapture(key);
 };
 
-export const setMode = (mode: CompareMode): void => {
-  // NOTE: the mode already shown keeps its view (the panes stay; going back to the base view waits for none).
-  if (getCurrent()?.status !== 'changed' || mode === get().mode) return;
-  viewport.resetToBase();
-  set({ mode, compareMode: mode, ...(MODES_WITH_BEFORE.includes(mode) ? {} : { isShowingBefore: false }) });
-};
-
 /** Show the open story in another theme. */
 export const setTheme = (theme: string): void => {
   const item = getCurrent();
@@ -585,63 +569,3 @@ export const openFirstWhenStarting = (): void => {
     openFirstUndecided();
   }
 };
-
-// ---- compare and view -------------------------------------------------------------------------------
-
-export const setDiff = (isOn: boolean): void => {
-  if (!isDiffShown(get(), getCurrent())) return;
-  setStored('diff', isOn ? '1' : '0');
-  // NOTE: no highlight, nothing to blink.
-  set({ isDiffOn: isOn, ...(isOn ? {} : { isFlashOn: false }) });
-};
-export const setFocusDiff = (isOn: boolean): void => {
-  if (isDiffShown(get(), getCurrent())) set({ isFocusDiffOn: isOn });
-};
-export const setFlash = (isOn: boolean): void => {
-  if (!isDiffShown(get(), getCurrent())) return;
-  if (isOn && !get().isDiffOn) setDiff(true);
-  set({ isFlashOn: isOn });
-};
-export const setA11yOpen = (isOn: boolean): void => {
-  setStored('a11y', isOn ? '1' : '0');
-  clearA11yFocus();
-  set({ isA11yOpen: isOn });
-};
-export const setLive = (isOn: boolean): void => {
-  if (!model.meta.live) return;
-  setStored('live', isOn ? '1' : '0');
-  set({ isLiveOn: isOn });
-};
-export const toggleSidebar = (): void => set({ isSidebarHidden: !get().isSidebarHidden });
-export const setListOpen = (isOpen: boolean): void => set({ isListOpen: isOpen });
-/** Bring the story list on screen: back in its column, or as the drawer on a phone. */
-export const showList = (): void => set({ isSidebarHidden: false, isListOpen: true });
-/** The modes that show the old version while B is held (2 up shows it beside the new one already). */
-const MODES_WITH_BEFORE: readonly Mode[] = ['1up', 'swipe', 'overlay'];
-export const hasBeforeToShow = (state: ViewerState): boolean => !!getCurrent(state) && MODES_WITH_BEFORE.includes(state.mode);
-/** B held, or the button under the stage: the old version in place of the new one. */
-export const showBefore = (): void => {
-  if (hasBeforeToShow(get())) set({ isShowingBefore: true });
-};
-export const hideBefore = (): void => set({ isShowingBefore: false });
-export const setOpacity = (opacity: number): void => set({ opacity });
-
-// ---- dialogs and menus ------------------------------------------------------------------------------
-
-export const togglePalette = (): void => {
-  const state = get();
-  if (!isReviewOver(state)) set({ isPaletteOpen: !state.isPaletteOpen });
-};
-export const setPaletteOpen = (isOpen: boolean): void => set({ isPaletteOpen: isOpen });
-export const setShortcutsOpen = (isOpen: boolean): void => set({ isShortcutsOpen: isOpen, ...(isOpen ? { isPaletteOpen: false } : {}) });
-export const setThemeMenuOpen = (isOpen: boolean): void => set({ isThemeMenuOpen: isOpen });
-export const setKeyboardInStory = (isInStory: boolean): void => set({ isKeyboardInStory: isInStory });
-/** A dialog or menu has the keyboard: the page's own shortcuts wait. */
-export const isOverlayOpen = (state: ViewerState = get()): boolean =>
-  state.isPaletteOpen ||
-  !!state.rejectingKey ||
-  state.isSubmitAskOpen ||
-  state.isApproveAllAskOpen ||
-  state.isCommentOpen ||
-  state.isShortcutsOpen ||
-  state.isThemeMenuOpen;

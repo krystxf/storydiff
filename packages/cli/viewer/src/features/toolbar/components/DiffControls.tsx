@@ -4,7 +4,8 @@ import type { ReactNode } from 'react';
 import { Tip } from '../../../components/Tip.tsx';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import type { ShortcutId } from '../../../lib/shortcuts.ts';
-import { getCurrent, hasDiff, isDiffShown, setDiff, setFlash, setFocusDiff, type ViewerState } from '../../../stores/viewer.ts';
+import { getCurrent, hasDiff, isDiffShown, type ViewerState } from '../../../stores/viewer.ts';
+import { setDiff, setFlash, setFocusDiff } from '../../../stores/viewSwitches.ts';
 
 const LIVE_NOTE =
   'A live story can sit or render a little differently from its screenshot, so the highlight would not line up. Press L for the snapshots.';

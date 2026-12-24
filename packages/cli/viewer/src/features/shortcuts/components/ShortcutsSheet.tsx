@@ -7,7 +7,8 @@ import { useViewer } from '../../../hooks/useViewer.ts';
 import { IS_MAC } from '../../../lib/keyEvents.ts';
 import { SHORTCUTS, getShortcutKeys, getShortcutSheet } from '../../../lib/shortcuts.ts';
 import { getTreeFallback } from '../../../lib/treeFocus.ts';
-import { getModel, setShortcutsOpen } from '../../../stores/viewer.ts';
+import { setShortcutsOpen } from '../../../stores/overlays.ts';
+import { getModel } from '../../../stores/viewer.ts';
 
 export const ShortcutsSheet = () => {
   const isOpen = useViewer((state) => state.isShortcutsOpen);

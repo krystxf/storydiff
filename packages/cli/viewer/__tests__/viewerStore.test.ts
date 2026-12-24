@@ -8,7 +8,8 @@ import type { Item, ReportData } from '../src/lib/model.ts';
 import { followLink, initViewer } from '../src/stores/report.ts';
 import { applyReview } from '../src/stores/review.ts';
 import { markViewed } from '../src/stores/viewed.ts';
-import { goToNextUnviewed, setFilter, setMode, stepStory, viewerStore } from '../src/stores/viewer.ts';
+import { goToNextUnviewed, setFilter, stepStory, viewerStore } from '../src/stores/viewer.ts';
+import { setMode } from '../src/stores/viewSwitches.ts';
 
 const capture = (name: string, theme: string, status: Item['status']): Item => ({
   key: `ui-${name.toLowerCase()}__${theme}`,

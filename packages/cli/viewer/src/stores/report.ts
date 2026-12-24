@@ -11,18 +11,17 @@ import {
   getModel,
   getShown,
   hasUndecided,
-  isCompareMode,
   keepCollapsedFor,
   openCapture,
   openFirstUndecided,
   readCollapsed,
   resetFilters,
-  setMode,
   setReport,
   setStarting,
   viewerStore,
   type CompareMode,
 } from './viewer.ts';
+import { isCompareMode, setMode } from './viewSwitches.ts';
 
 const { get, setState: set } = viewerStore;
 

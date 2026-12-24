@@ -3,12 +3,13 @@
 
 import { NARROW_QUERY } from '../hooks/useMediaQuery.ts';
 import type { ShortcutId } from '../lib/shortcuts.ts';
+import { setShortcutsOpen, togglePalette } from '../stores/overlays.ts';
 import { askComment, askReject } from '../stores/reviewDialogs.ts';
 import { markViewed } from '../stores/viewed.ts';
+import { getModel, goToNextUnviewed, showNextTheme, stepStory, viewerStore } from '../stores/viewer.ts';
+import { viewport } from '../stores/viewport.ts';
 import {
   MODES,
-  getModel,
-  goToNextUnviewed,
   setA11yOpen,
   setDiff,
   setFlash,
@@ -16,15 +17,9 @@ import {
   setListOpen,
   setLive,
   setMode,
-  setShortcutsOpen,
   showBefore,
-  showNextTheme,
-  stepStory,
-  togglePalette,
   toggleSidebar,
-  viewerStore,
-} from '../stores/viewer.ts';
-import { viewport } from '../stores/viewport.ts';
+} from '../stores/viewSwitches.ts';
 
 type GlobalShortcutId = Exclude<ShortcutId, 'escape' | 'tree' | 'pan' | 'space'>;
 

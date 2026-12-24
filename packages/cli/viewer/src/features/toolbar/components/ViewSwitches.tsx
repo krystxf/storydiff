@@ -2,7 +2,8 @@ import { A11yIcon, CornersIcon, PlayIcon, Toggle } from '@storydiff/ui/react';
 
 import { Tip } from '../../../components/Tip.tsx';
 import { useViewer } from '../../../hooks/useViewer.ts';
-import { canGoLive, getCurrent, getModel, isLive, setA11yOpen, setLive, toggleSidebar, type ViewerState } from '../../../stores/viewer.ts';
+import { canGoLive, getCurrent, getModel, isLive, type ViewerState } from '../../../stores/viewer.ts';
+import { setA11yOpen, setLive, toggleSidebar } from '../../../stores/viewSwitches.ts';
 
 const selectSwitches = (state: ViewerState) => {
   const item = getCurrent(state);
