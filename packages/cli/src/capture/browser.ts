@@ -39,8 +39,11 @@ export const openBrowser = Effect.gen(function* () {
 });
 
 const VIEWPORT = { width: 1280, height: 900 };
-/** What time it is in every story when its page opens, so that one that shows the date is the same in each capture. */
-const START_TIME = '2024-01-01T12:00:00Z';
+/**
+ * What time it is in every story when its page opens, so that one that shows the date is the same in each capture. In the
+ * future: the browser goes by the real date, and drops a cookie at once whose `expires` has passed.
+ */
+const START_TIME = '2030-01-01T12:00:00Z';
 
 /**
  * Runs in the story page, before its scripts: the date is `start`, and the clock runs on from there; Math.random() gives

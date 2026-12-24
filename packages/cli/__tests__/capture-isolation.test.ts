@@ -42,13 +42,14 @@ describe('a story that shows the date and something random', () => {
   });
 });
 
-describe('a story that extends Date, or uses what else the browser has for time', () => {
+describe('a story that extends Date, or uses what else the browser has for time, or sets a cookie that expires', () => {
   it('finds it as in any page', () => {
     const dir = path.join(tmp, 'time');
     const box = { title: 'Box', width: 100, height: 20, color: '#ff0000' };
     buildStorybook(dir, [
       { ...box, id: 'time--extends', name: 'Extends', extendsDate: true },
       { ...box, id: 'time--timers', name: 'Timers', timers: true },
+      { ...box, id: 'time--cookie', name: 'Cookie', setsCookie: true },
     ]);
     const shots = path.join(dir, 'shots');
     ok(script('capture.ts', ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--no-a11y'], dir));

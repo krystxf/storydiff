@@ -263,7 +263,7 @@ not captured with the reason, in the terminal and in the report, and is neither 
 storydiff waits up to 30 seconds for what a story loads; one that still loads then is captured as it
 is, with a warning that names it. A story that only polls is not waited for that long.
 
-In a web screenshot, here and in the action, `Date` starts at 1 January 2024, 12:00 UTC, when a story opens, and
+In a web screenshot, here and in the action, `Date` starts at 1 January 2030, 12:00 UTC, when a story opens, and
 `Math.random()` gives the same numbers each time, so a story that shows either does not change by
 itself. The clock runs on from there: a story that shows seconds can still differ. Not changed, so with the
 real date: `Intl.DateTimeFormat().format()` without a date, and `Temporal.Now`.
