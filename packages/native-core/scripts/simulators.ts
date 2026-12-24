@@ -30,11 +30,7 @@ export const compareVersions = (va: number[], vb: number[]): number => {
 };
 
 /** "com.apple.CoreSimulator.SimRuntime.iOS-18-2" -> "iOS 18.2". */
-export const runtimeName = (runtime: string): string =>
-  runtime
-    .split('.')
-    .pop()!
-    .replace(/^iOS-(\d+)-/, 'iOS $1.');
+export const runtimeName = (runtime: string): string => runtime.slice(runtime.lastIndexOf('.') + 1).replace(/^iOS-(\d+)-/, 'iOS $1.');
 
 /**
  * The available iOS simulators from `xcrun simctl list devices available -j`'s `devices`,
