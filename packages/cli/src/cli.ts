@@ -27,7 +27,7 @@ import { approvalsPath } from './review/approvals.ts';
 import { isReviewing, prepareReview, runReview } from './review/run.ts';
 import { makeRunFolders } from './run-folders.ts';
 import { NOTHING, jsonResult, outcome, printTotals, type ReviewOutcome } from './run-result.ts';
-import { attempt, Failure, runMain, wordsOf } from './runtime.ts';
+import { attempt, Failure, output, runMain, wordsOf } from './runtime.ts';
 import { readOption, readSettings, type Settings } from './settings.ts';
 import { captureWebSides } from './web/sides.ts';
 import { WORK_FOLDER } from './work-folder.ts';
@@ -135,8 +135,8 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
   const warnings: string[] = [];
 
   // ---- resolve what to compare ----
-  const repoRoot = yield* git(['rev-parse', '--show-toplevel']);
-  if (repoRoot === null) return yield* fail('Run storydiff inside a git repository.');
+  const root = yield* output('git', ['rev-parse', '--show-toplevel']).pipe(because('Run storydiff inside a git repository'));
+  const repoRoot = root.replace(/\r?\n$/, ''); // a path can begin or end with a space
   if (args['clear-approvals']) return yield* clearApprovals(repoRoot);
   /** One for the repository, whichever of its worktrees this is and whatever --out says. */
   const cacheFolder = path.join(yield* mainCheckout(repoRoot), WORK_FOLDER, 'cache');
