@@ -114,6 +114,8 @@ test('checkManifest: every kind of problem', async () => {
       { id: 'b', title: 'B', name: 'B', platform: 'ios', theme: 'light', file: 'ok.png' },
       { id: 'c', title: 'C', name: 'C', platform: 'android', theme: 'light', file: '../ok.png' },
       { id: 'd', title: 'D', name: 'D', platform: 'android', theme: 'light', file: null, error: 'boom' },
+      { id: 'f', title: 'F', name: 'F', platform: 'android', theme: 'light', file: 7 },
+      null,
       { id: '', title: 'E', name: 'E', platform: 'android', file: 'ok.png' },
     ]),
   );
@@ -122,10 +124,12 @@ test('checkManifest: every kind of problem', async () => {
     'manifest.json[1]: "A › A" and "Aボタン › A" have the same story id, a (light). An id keeps only the letters a-z and the digits of the title and the name: rename one of them so that these differ.',
     'manifest.json[2] (b) has platform "ios", expected "android".',
     'manifest.json[3] (c, light) points at a missing file: "../ok.png"',
-    'manifest.json[5] has no id, theme: {"id":"","title":"E","name":"E","platform":"android","file":"ok.png"}',
+    'manifest.json[5] cannot be read: Expected string | null\n  at ["file"]',
+    'manifest.json[6] has no id, title, name, theme: null',
+    'manifest.json[7] has no id, theme: {"id":"","title":"E","name":"E","platform":"android","file":"ok.png"}',
     '1 story failed to render.',
   ]);
-  assert.match(r.out, /Captured 5\/6 Android screenshots/);
+  assert.match(r.out, /Captured 7\/8 Android screenshots/);
   assert.match(r.out, / {2}✗ D › D \[light\]: boom/);
 });
 
