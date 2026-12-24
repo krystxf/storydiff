@@ -39,11 +39,17 @@ export const norm = (s: string): string =>
  */
 const ANY_REPORT_MARKER = /<!-- (?:storydiff(?:-[a-z]+)?|visual-regression)-bot(?: part=\d+)? -->/;
 
+/** The column after this start of a line: a tab goes to the next multiple of four. */
+const columnAfter = (start: string): number => Array.from(start).reduce((at, char) => at + (char === '\t' ? 4 - (at % 4) : 1), 0);
+
 /**
  * The approval targets in one comment, normalized with norm(): each line that starts with
  * `approve changes` (or `approve change`), indented by at most three spaces, without a trailing
  * `  # note`. Lines that GitHub does not show as text are skipped: inside a ``` or ~~~ fence, or
  * inside an HTML comment.
+ *
+ * shortcut: code in backticks over several lines, and HTML other than comments, are read as text;
+ * use a Markdown parser when that matters.
  *
  * Anyone can write a comment, of 65,536 characters: every pattern here reads a line once, whatever
  * is in it (hostile-comments.ts has the tests).
@@ -51,11 +57,18 @@ const ANY_REPORT_MARKER = /<!-- (?:storydiff(?:-[a-z]+)?|visual-regression)-bot(
 export function approvalTargets(body: string): string[] {
   const targets: string[] = [];
   let fence = ''; // the open fence's backticks or tildes
+  let fenceColumn = 0; // where it starts, or 0 when it is surely a fence outside of a list
+  let isAfterItem = false;
   let isInComment = false;
-  for (const raw of body.split(/\r?\n/)) {
+  for (const raw of body.split(/\r\n|\r|\n/)) {
     if (fence) {
+      const column = columnAfter(/^[ \t]*/.exec(raw)?.[0] ?? '');
       // A fence closes with at least as many of the same character, and nothing else.
-      if (new RegExp(`^ {0,3}${fence[0] === '`' ? '`' : '~'}{${fence.length},}[ \\t]*$`).test(raw)) fence = '';
+      const isClosing = new RegExp(`^[ \\t]*${fence[0] === '`' ? '`' : '~'}{${fence.length},}[ \\t]*$`).test(raw);
+      // Only a Markdown parser can tell where a list item ends, and its fence with it: when a fence has
+      // perhaps ended, or is perhaps still open, nothing after it counts.
+      if (fenceColumn && /[^ \t]/.test(raw) && (column < fenceColumn || (isClosing && column > fenceColumn))) return targets;
+      if (isClosing && column <= Math.max(3, fenceColumn)) fence = '';
       continue;
     }
     if (isInComment) {
@@ -64,9 +77,12 @@ export function approvalTargets(body: string): string[] {
       continue;
     }
     let line = raw;
-    const [, opening] = /^ {0,3}(`{3,}|~{3,})/.exec(line) ?? [];
-    if (opening) {
+    isAfterItem ||= /^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/.test(line);
+    // With a backtick after them, backticks are code in a line of text.
+    const [, before = '', opening, info = ''] = /^([-*+\d.) \t]*)(`{3,}|~{3,})(.*)$/s.exec(line) ?? [];
+    if (opening && !(opening.startsWith('`') && info.includes('`'))) {
       fence = opening;
+      fenceColumn = !isAfterItem && /^ {0,3}$/.test(before) ? 0 : columnAfter(before);
       continue;
     }
     // Only as far as the last -->: each <!-- after it would be searched to the end of the line.

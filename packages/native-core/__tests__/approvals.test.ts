@@ -61,12 +61,57 @@ test('approvalTargets: only lines GitHub shows as text', () => {
     'text <!-- approve changes UI/InlineComment --> more',
     '<!-- hidden',
     'approve changes UI/InCommentToo --> approve changes UI/NotAtStart',
+    '  ```',
+    'approve changes UI/InIndentedFence',
+    '  ```',
+    '- ```',
+    '  approve changes UI/InBulletFence',
+    '  ```',
+    '1. ```md',
+    '',
+    '   approve changes UI/InNumberedFence',
+    '   ```',
+    '-\t- ~~~',
+    '\t  approve changes UI/InNestedFence',
+    '\t  ~~~',
+    '1. see:',
+    '    ```', // up to three spaces more than the text of its item
+    '    log',
+    '    ```',
+    '```npm test``` is code in a line, not a fence',
+    'approve changes UI/AfterCodeInLine',
+    '- ```npm test``` in a list too. To approve, comment:',
+    '```',
+    'approve changes UI/InFenceAfterCodeInLine',
+    '    ```', // not the closing fence: four spaces
+    'approve changes UI/StillInFence',
+    '```',
+    '`approve changes UI/InOneBacktick`',
+    '``approve changes UI/InTwoBackticks``',
+    '> ```',
+    'approve changes UI/AfterQuotedFence', // the fence ends with the quote
+    '``` a\u2028b',
+    'approve changes UI/InFenceWithSeparator',
+    '```',
     'approve  changes UI/TwoSpaces', // no workflow run starts for these two
     'approve\tchanges UI/Tab',
     'approve changes UI/C',
     'approve changes   ',
   ].join('\n');
-  assert.deepEqual(approvalTargets(body), ['ui/a', 'ui/indented3', 'ui/b', 'ui/c']);
+  assert.deepEqual(approvalTargets(body), ['ui/a', 'ui/indented3', 'ui/b', 'ui/aftercodeinline', 'ui/afterquotedfence', 'ui/c']);
+  assert.deepEqual(approvalTargets(body.replaceAll('\n', '\r\n')), approvalTargets(body));
+  assert.deepEqual(approvalTargets(body.replaceAll('\n', '\r')), approvalTargets(body));
+  // The rest of a comment counts for nothing when only a Markdown parser can tell where the fence ends.
+  for (const unclear of [
+    '```\napprove changes UI/InUnclosedFence',
+    'text\n    ```\napprove changes UI/InCodeOverLines\n    ```',
+    '- ```\n  log\n```\napprove changes UI/InSecondFence\n```',
+    '- see:\n\n  ```\n  log\n```\napprove changes UI/InSecondFence\n```',
+    '1. see:\n\n    ```\n   approve changes UI/InDeeperFence\n    ```',
+    '- see:\n\n  ```\n     ```\napprove changes UI/InFenceStillOpen\n  ```',
+  ]) {
+    assert.deepEqual(approvalTargets(`approve changes UI/A\n${unclear}`), ['ui/a'], unclear);
+  }
 });
 
 test("parseApprovals: no action's report is an approval, whoever wrote it", () => {
