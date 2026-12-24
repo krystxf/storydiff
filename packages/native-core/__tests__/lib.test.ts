@@ -155,16 +155,20 @@ test('android: what pins the screen is put back', () => {
   };
   const inShell = (command: string) => Effect.sync(() => shell(command));
   const screen = Scope.makeUnsafe();
-  Effect.runSync(Scope.provide(screen)(keepScreen(inShell, 'R58M123')));
-  Effect.runSync(pinScreen(inShell, () => {}));
-  shell('cmd uimode night no');
-  assert.ok(isDemo);
-  assert.deepEqual(
-    ANIMATION_SCALES.map((key) => settings.get(key)),
-    ['0', '0', '0'],
-  );
-  Effect.runSync(Scope.close(screen, Exit.void));
-  assert.deepEqual([Object.fromEntries(settings), night, isDemo], [before, 'yes', false]);
+  const byHand = Effect.runSync(Scope.provide(screen)(keepScreen(inShell, 'R58M123')));
+  const [, commands = ''] = /^adb -s R58M123 shell "([^"]*)"$/.exec(byHand) ?? [];
+  // What is printed for a run that is killed does the same.
+  for (const putBack of [() => commands.split('; ').forEach(shell), () => Effect.runSync(Scope.close(screen, Exit.void))]) {
+    Effect.runSync(pinScreen(inShell, () => {}));
+    shell('cmd uimode night no');
+    assert.ok(isDemo);
+    assert.deepEqual(
+      ANIMATION_SCALES.map((key) => settings.get(key)),
+      ['0', '0', '0'],
+    );
+    putBack();
+    assert.deepEqual([Object.fromEntries(settings), night, isDemo], [before, 'yes', false]);
+  }
 });
 
 test('android: a command that is stopped is run again, and one that fails keeps no other setting from being put back and is named', async (t) => {
@@ -187,7 +191,10 @@ test('android: a command that is stopped is run again, and one that fails keeps 
     ),
   );
   assert.deepEqual([ran.length, ran.at(-1)], [11, 'cmd uimode night no']);
-  assert.match(String(said.mock.calls[0]?.arguments), /could be put back.*\n {2}adb -s R58M123 shell am broadcast .* -e command exit$/);
+  assert.match(
+    String(said.mock.calls[0]?.arguments),
+    /could be put back.*\n {2}adb -s R58M123 shell "am broadcast [^;]* -e command exit"$/,
+  );
 });
 
 test('android: a device that hangs while its settings are put back is not waited for', async () => {

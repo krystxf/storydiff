@@ -381,7 +381,8 @@ React Native stories and for those of an [Android app](#ios-and-android-apps).
   would be in a screenshot of React Native stories.
 - **Its settings** are changed for the run and put back as for an emulator: the status bar, animations, the
   appearance, notifications that pop up, and the screen that stays on. If it is disconnected before that,
-  storydiff prints the commands that put them back.
+  storydiff prints the command that puts them back. It prints the same command at the start, for a run that
+  is killed.
 - **Expo Go keeps its data.** The one for the app's Expo SDK is installed when the phone has none. storydiff
   does not replace another version, as that would delete the data: it says so and stops. The app of each
   side gets an empty storage of its own, so your own project's is not touched.

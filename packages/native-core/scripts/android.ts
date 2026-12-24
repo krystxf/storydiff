@@ -47,8 +47,7 @@ export const waitForBoot = <E, R>(shell: DeviceShell<E, R>, serial: string, seco
     }),
   );
 
-const demo = <E, R>(shell: DeviceShell<E, R>, command: string): Effect.Effect<string, E, R> =>
-  shell(`am broadcast -a com.android.systemui.demo -e command ${command}`);
+const demo = (command: string): string => `am broadcast -a com.android.systemui.demo -e command ${command}`;
 
 /**
  * Make a booted device's screen the same for every screenshot: awake, no animations, no error
@@ -76,16 +75,19 @@ export const pinScreen = Effect.fnUntraced(function* <E, R>(shell: DeviceShell<E
 
   // System UI demo mode: fixed clock and icons, no notifications.
   yield* shell('settings put global sysui_demo_allowed 1');
-  yield* demo(shell, 'enter');
-  yield* demo(shell, 'clock -e hhmm 0941');
-  yield* demo(shell, 'battery -e level 100 -e plugged false');
-  yield* demo(shell, 'network -e wifi show -e level 4');
-  yield* demo(shell, 'network -e mobile show -e datatype none -e level 4');
-  yield* demo(shell, 'notifications -e visible false');
+  yield* shell(demo('enter'));
+  yield* shell(demo('clock -e hhmm 0941'));
+  yield* shell(demo('battery -e level 100 -e plugged false'));
+  yield* shell(demo('network -e wifi show -e level 4'));
+  yield* shell(demo('network -e mobile show -e datatype none -e level 4'));
+  yield* shell(demo('notifications -e visible false'));
 });
 
-/** Keep what pinScreen changes on the device `serial`, and put it back when the scope closes, the appearance too. */
-export const keepScreen = <E, R>(shell: DeviceShell<E, R>, serial: string): Effect.Effect<void, E, R | Scope> => {
+/**
+ * Keep what pinScreen changes on the device `serial`, and put it back when the scope closes, the
+ * appearance too. Gives the command that does it by hand, for when nothing closes the scope (kill -9).
+ */
+export const keepScreen = <E, R>(shell: DeviceShell<E, R>, serial: string): Effect.Effect<string, E, R | Scope> => {
   const keys = [
     ...ANIMATION_SCALES,
     'hide_error_dialogs',
@@ -93,30 +95,27 @@ export const keepScreen = <E, R>(shell: DeviceShell<E, R>, serial: string): Effe
     'sysui_demo_allowed',
     'stay_on_while_plugged_in',
   ];
-  const read = Effect.all({
-    settings: Effect.forEach(keys, (key) => Effect.map(shell(`settings get global ${key}`), (value) => ({ key, value }))),
-    night: Effect.map(shell('cmd uimode night'), (said) => /Night mode: (\w+)/.exec(said)?.[1]),
+  const byHand = (commands: string[]): string => `adb -s ${serial} shell "${commands.join('; ')}"`;
+  const read = Effect.gen(function* () {
+    const putBack = [demo('exit')];
+    for (const key of keys) {
+      const value = yield* shell(`settings get global ${key}`);
+      putBack.push(value === 'null' ? `settings delete global ${key}` : `settings put global ${key} ${value}`);
+    }
+    const night = /Night mode: (\w+)/.exec(yield* shell('cmd uimode night'))?.[1];
+    return night ? [...putBack, `cmd uimode night ${night}`] : putBack;
   });
   // Each on its own: one that hangs or fails must not keep the others from being put back. Twice, as a second Ctrl+C stops adb while it starts, also in a process group of its own.
-  return Effect.asVoid(
-    Effect.acquireRelease(read, ({ settings, night }) =>
-      Effect.gen(function* () {
-        const failed: string[] = [];
-        const tryShell = (command: string) =>
-          Effect.catch(Effect.timeout(Effect.retry(shell(command), { times: 1 }), '10 seconds'), () =>
-            Effect.sync(() => (failed.push(command), '')),
-          );
-        yield* demo(tryShell, 'exit');
-        for (const { key, value } of settings)
-          yield* tryShell(value === 'null' ? `settings delete global ${key}` : `settings put global ${key} ${value}`);
-        if (night) yield* tryShell(`cmd uimode night ${night}`);
-        if (failed.length)
-          console.error(
-            `! Not all settings of the device could be put back. When it is connected again, run:\n${failed.map((command) => `  adb -s ${serial} shell ${command}`).join('\n')}`,
-          );
-      }),
-    ),
-  );
+  const putBack = Effect.fnUntraced(function* (commands: string[]) {
+    const failed: string[] = [];
+    for (const command of commands)
+      yield* Effect.catch(Effect.timeout(Effect.retry(shell(command), { times: 1 }), '10 seconds'), () =>
+        Effect.sync(() => failed.push(command)),
+      );
+    if (failed.length)
+      console.error(`! Not all settings of the device could be put back. When it is connected again, run:\n  ${byHand(failed)}`);
+  });
+  return Effect.map(Effect.acquireRelease(read, putBack), byHand);
 };
 
 /**

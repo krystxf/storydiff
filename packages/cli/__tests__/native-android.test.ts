@@ -305,6 +305,7 @@ describe('storydiff on a fake Android phone', { concurrency: true, skip: process
     assert.deepEqual(json.device, { name: MODEL, os: 'Android 16', udid: PHONE, scale: 2.625 });
     assert.deepEqual(json.totals, { changed: 0, added: 0, removed: 0, unchanged: stories.length });
     assert.match(r.stderr, /Changing the screen settings of SM-S931B until the end of the run\. Keep it connected, and do not use it\./);
+    assert.match(r.stderr, /If storydiff is killed .*\n {2}adb -s R\w+ shell "am broadcast .*; cmd uimode night \w+"\n/);
     assert.doesNotMatch(dev.read('adb'), /pm clear|pm grant|uninstall|emu kill/);
     assert.match(dev.read('adb'), /am force-stop host\.exp\.exponent/);
     const manifests = dev
