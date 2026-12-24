@@ -54,6 +54,9 @@ export const runGit = Effect.fnUntraced(
   Effect.catch((e) => Effect.succeed({ ok: false, said: wordsOf(e) })),
 );
 
+/** What the commands of one run of the CLI have in common: their environment, and where they print. Their errors go to stderr. */
+type ForCommands = { env: NodeJS.ProcessEnv; stdout: 'inherit' | number };
+
 /**
  * Run a command; false if it failed, and then nothing that it started is left. It runs in a session of
  * its own, so also in a process group of its own: what it starts (`a && b` runs in a shell) can be
@@ -61,8 +64,15 @@ export const runGit = Effect.fnUntraced(
  * keyboard input, and a question on /dev/tty fails too.
  */
 export const runChild = Effect.fnUntraced(
-  function* (command: string, args: string[], options: ChildProcess.CommandOptions) {
-    const child = yield* ChildProcess.make(command, args, { stdin: 'ignore', forceKillAfter: STOP_TIMEOUT, ...options });
+  function* ({ env, stdout }: ForCommands, command: string, args: string[], options: ChildProcess.CommandOptions = {}) {
+    const child = yield* ChildProcess.make(command, args, {
+      env,
+      stdin: 'ignore',
+      stdout,
+      stderr: 'inherit',
+      forceKillAfter: STOP_TIMEOUT,
+      ...options,
+    });
     const didSucceed = yield* succeeds(child);
     if (didSucceed) yield* Effect.asVoid(child.unref); // what it leaves running stays, such as the daemon of a build tool
     return didSucceed;
@@ -70,6 +80,12 @@ export const runChild = Effect.fnUntraced(
   Effect.scoped,
   Effect.orElseSucceed(() => false),
 );
+
+const ext = path.extname(import.meta.filename); // .ts from a checkout, .js from the npm package
+
+/** Run one of the storydiff scripts; false if it failed. */
+export const runScript = (settings: ForCommands, name: string, args: string[], extraEnv: NodeJS.ProcessEnv = {}) =>
+  runChild(settings, process.execPath, [path.join(import.meta.dirname, name + ext), ...args], { env: { ...settings.env, ...extraEnv } });
 
 /** Open a file or a page in the browser. Every failure is ignored. */
 export const openInBrowser = Effect.fnUntraced(

@@ -1,6 +1,6 @@
 /* oxlint-disable typescript/no-unsafe-type-assertion */
 // The lines of the story tree. They are treeitems, not buttons: a WAI-ARIA tree needs its items to be
-// treeitems, with the keyboard handled by the tree (StoryTree.tsx).
+// treeitems, with the keyboard handled by the tree (hooks/useTreeFocus.ts).
 
 import { CheckIcon, ComponentIcon, CrossIcon, FolderIcon, Shape, WarningIcon, cn } from '@storydiff/ui/react';
 import { memo, type CSSProperties } from 'react';

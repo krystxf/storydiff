@@ -12,7 +12,8 @@ import { before, describe, it } from 'node:test';
 
 import * as Effect from 'effect/Effect';
 
-import { linkDependencies, type Report } from '../src/lib.ts';
+import { linkDependencies } from '../src/dependencies.ts';
+import type { Report } from '../src/lib.ts';
 import { gitIn, ok, readJson, root, script, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-workspace-');

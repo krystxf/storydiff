@@ -6,16 +6,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import * as Effect from 'effect/Effect';
+import { FileSystem } from 'effect/FileSystem';
 import * as Option from 'effect/Option';
 
-import { readJson, type ManifestEntry } from './lib.ts';
-import { attempt, type Failure } from './runtime.ts';
-import { MARKER, refuseLink } from './work-folder.ts';
-
-/** The last chunk of every PNG: a file that was cut short does not end with it. */
-const PNG_END = Buffer.from('0000000049454e44ae426082', 'hex');
-
-export const isWholePng = (bytes: Buffer): boolean => bytes.subarray(-PNG_END.length).equals(PNG_END);
+import { lockOut } from './folder-lock.ts';
+import { isWholePng, readManifest } from './lib.ts';
+import { step } from './messages.ts';
+import type { RunFolders } from './run-folders.ts';
+import { attempt, wordsOf, type Failure } from './runtime.ts';
+import type { Settings } from './settings.ts';
+import { MARKER, copyFolder, makeWorkFolder, refuseLink, replaceFolder, resetFolder } from './work-folder.ts';
 
 const isWhole = (file: string) =>
   Effect.orElseSucceed(
@@ -25,7 +25,7 @@ const isWhole = (file: string) =>
 
 /** What is wrong with the screenshots in `dir` (a full disk or a cleaner took some), or null when they are all there. */
 export const cacheDamage = Effect.fnUntraced(function* (dir: string) {
-  const manifest = yield* Effect.option(readJson<ManifestEntry[]>(path.join(dir, 'manifest.json')));
+  const manifest = yield* Effect.option(readManifest(dir));
   if (Option.isNone(manifest)) return 'manifest.json cannot be read';
   if (!Array.isArray(manifest.value)) return 'manifest.json is not a list';
   for (const { file, snapshot } of manifest.value) {
@@ -51,7 +51,7 @@ export const checkCache = Effect.fnUntraced(function* (cache: string) {
 });
 
 /** Whether `dir` is a folder that storydiff made: by its marker, never by its name, and no link to one. */
-export const isEntry = (dir: string) =>
+const isEntry = (dir: string) =>
   attempt(() =>
     Boolean(fs.lstatSync(dir, { throwIfNoEntry: false })?.isDirectory() && fs.lstatSync(path.join(dir, MARKER), { throwIfNoEntry: false })),
   );
@@ -134,4 +134,85 @@ export const clearCache = Effect.fnUntraced(function* (cache: string) {
   const { entries, left } = yield* entriesOf(cache);
   for (const { dir } of entries) yield* removeEntry(dir);
   return { freed: entries.reduce((sum, { bytes }) => sum + bytes, 0), left };
+});
+
+export const megabytes = (bytes: number): string => `${(bytes / 1e6).toFixed(1)} MB`;
+
+/** Say what is in the cache and not storydiff's: it does not count, and is never removed. */
+export function sayLeft(cacheFolder: string, left: string[]): void {
+  if (left.length) console.log(`Left in ${cacheFolder}, as this version of storydiff did not make them: ${left.toSorted().join(', ')}`);
+}
+
+/**
+ * Take the base screenshots that the cache has; false when it has none that can be used. A copy:
+ * another run can replace or remove them at any time.
+ */
+const takeCached = Effect.fnUntraced(function* (
+  { args, platform }: Settings,
+  { cacheFolder, baseDir }: RunFolders,
+  entry: string,
+  shortBase: string,
+) {
+  const disk = yield* FileSystem;
+  const needsBuild = platform === 'web' && Boolean(args.review); // the base build, which --review serves too
+  const isCopied = yield* Effect.gen(function* () {
+    yield* checkCache(cacheFolder); // again: the builds ran since
+    if (!(yield* isEntry(entry)) || (needsBuild && !fs.existsSync(path.join(entry, 'storybook')))) return false;
+    const cachedBuild = path.join(yield* disk.realPath(entry), 'storybook');
+    yield* resetFolder(baseDir);
+    yield* copyFolder(entry, baseDir, (file) => needsBuild || file !== cachedBuild);
+    return true;
+  }).pipe(Effect.orElseSucceed(() => false)); // replaced or removed while it was copied
+  if (!isCopied) return false;
+  const damage = yield* cacheDamage(baseDir);
+  if (damage) console.warn(`\n! The cached screenshots of ${shortBase} are damaged (${damage}): taking them again.`);
+  return !damage;
+});
+
+/** Keep the base screenshots for the next runs: complete, or not at all. */
+const keepCached = Effect.fnUntraced(function* ({ cacheFolder, baseDir, runDir }: RunFolders, entry: string) {
+  const kept = path.join(runDir, 'cache');
+  yield* copyFolder(baseDir, kept);
+  yield* checkCache(cacheFolder);
+  yield* refuseLink(entry);
+  yield* makeWorkFolder(path.dirname(cacheFolder));
+  yield* replaceFolder(kept, entry);
+});
+
+/**
+ * Fill `baseDir` from the cache, or else with `take`, which says whether its screenshots can be kept.
+ * Of the runs that need the same ones, in any worktree, one takes them and the others wait for it.
+ */
+export const provideBase = Effect.fnUntraced(function* <E, R>(
+  settings: Settings,
+  folders: RunFolders,
+  { name, shortBase }: { name: string; shortBase: string },
+  take: Effect.Effect<boolean, E, R>,
+) {
+  const { args, cacheLimit } = settings;
+  const { cacheFolder } = folders;
+  const entry = path.join(cacheFolder, name);
+  const fill = Effect.fnUntraced(function* () {
+    if (!args['no-cache'])
+      yield* Effect.catch(lockOut(entry, `is taking the screenshots of ${shortBase}`), (e) =>
+        Effect.sync(() => console.warn(`\n! ${e.message}\nGoing on without waiting.`)),
+      );
+    if (!args['no-cache'] && (yield* takeCached(settings, folders, entry, shortBase)))
+      step(`Reusing the cached screenshots of ${shortBase} (--no-cache takes them again)`);
+    else if (yield* take)
+      yield* Effect.catch(keepCached(folders, entry), (e) =>
+        Effect.sync(() => console.warn(`\n! The screenshots of ${shortBase} are not kept for the next run: ${wordsOf(e)}`)),
+      );
+  }, Effect.scoped);
+  yield* fill();
+  yield* trimCache(cacheFolder, { used: entry, maxBytes: cacheLimit }).pipe(
+    Effect.match({
+      onSuccess: ({ freed, left }) => {
+        if (freed)
+          console.log(`Removed the least recently used base screenshots from the cache: ${megabytes(freed)} freed (--cache-limit)`);
+        sayLeft(cacheFolder, left);
+      },
+      onFailure: (e) => console.warn(`\n! The cache cannot be kept to its size: ${e.message}`),
+    }),
+  );
 });

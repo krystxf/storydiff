@@ -1,5 +1,5 @@
 // Comments made to be slow to read, for the tests of both copies of the approval parser: this
-// package's comment.ts and the web action's evaluate.ts.
+// package's approvals.ts and the web action's evaluate.ts.
 
 import vm from 'node:vm';
 

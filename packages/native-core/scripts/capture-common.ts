@@ -73,7 +73,7 @@ export const findStoryImport = Effect.fnUntraced(function* (
 /** Quote an argument for a copy-pasteable shell command line. */
 export const shellQuote = (a: string): string => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replaceAll("'", `'\\''`)}'`);
 
-type Progress = { say: (msg: string) => void; quietFor: () => number };
+export type Progress = { say: (msg: string) => void; quietFor: () => number };
 
 /** Console progress: `say` prefixes the time since start; `quietFor` is how long nothing was said. */
 export const progress: Effect.Effect<Progress> = Clock.clockWith((clock) =>
