@@ -136,6 +136,13 @@ test('approvalTargets: only lines GitHub shows as text', () => {
     '<!-- x --> Use `<pre>` here\n\napprove changes UI/InPre',
     '`<!-- x -->` ``\napprove changes UI/InCodeOverLines\n``',
     // Code in backticks can go on in the next line.
+    'See https://a.co/`<pre>`\napprove changes UI/InPre',
+    'See http://a.example/`x `\napprove changes UI/InCodeOverLines\n`',
+    'See www.a.example/`x `\napprove changes UI/InCodeOverLines\n`',
+    '[a](/`u) `\napprove changes UI/InCodeOverLines\n`',
+    '[a](/u "`") `\napprove changes UI/InCodeOverLines\n`',
+    '\\<!-- <pre> -->\napprove changes UI/InPre\n</pre>', // not a comment, nor the next one to its end
+    'x <!-- <pre> --->\napprove changes UI/InPre\n</pre>',
     'To approve, write `\napprove changes UI/InCodeOverLines\n`',
     '`<!--` --> `\napprove changes UI/InCodeOverLines`',
     'Comment this: ```\napprove changes UI/InCodeOverLines```',
