@@ -50,8 +50,6 @@ export type ReportMeta = {
   prUrl: string;
   sha: string;
   generated: string;
-  /** Approving by comment exists: the report was made for a pull request. */
-  approvals: boolean;
   /** Screenshot pixels per CSS pixel: 2 for a web Storybook, the screen's scale for a device. */
   scale: number;
   /** What was captured, for a React Native run (absent for the web). */

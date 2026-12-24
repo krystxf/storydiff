@@ -61,7 +61,9 @@ src/
     toolbar/      compare modes, theme select, diff layers, zoom, view switches
     stage/        the panes, the layers and frames, zoom and scroll, the foot under the stage
     a11y/         the accessibility panel and the outlines in the frames
-    review/       the review client (api/), the reject and submit dialogs, the end screen
+    review/       who keeps the decisions (api/: the CLI's server, or the page of a pull request's
+                  report), the reject, submit and comment dialogs, the end screen
+    discussion/   what was said on the pull request: under the story, and the reviewers in the sidebar
     commandMenu/  the ⌘K menu and its commands
     shortcuts/    the sheet ? opens
   hooks/          useViewer (the store, by selector), useMediaQuery
