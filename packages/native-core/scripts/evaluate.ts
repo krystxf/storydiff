@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Render the sticky PR comment AND set the flavor's commit status (`storydiff-ios`,
 // `storydiff-android` or `storydiff-rn`).
 //
@@ -27,6 +26,7 @@ import * as Cause from 'effect/Cause';
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
+import * as Schema from 'effect/Schema';
 
 import { approvalCheck, canApprove, norm, parseApprovals, type Approval } from './approvals.ts';
 import { renderComment, type RenderOptions } from './comment.ts';
@@ -34,7 +34,7 @@ import { messageOf } from './errors.ts';
 import { hasLook, looksBlocks, nextLooks, readLooks, startsLooks, withoutNewLooks } from './looks.ts';
 import { currentFlavor } from './platforms.ts';
 import { isRecord, parseReport } from './report-check.ts';
-import { markers, reportComments, reportPart, type GhComment } from './report-comments.ts';
+import { ghCommentSchema, markers, reportComments, reportPart, type GhComment } from './report-comments.ts';
 import { attempt, Failure, runMain, wordsOf } from './runtime.ts';
 import { API, send } from './status.ts';
 
@@ -53,15 +53,32 @@ class GitHubError extends Data.TaggedError('GitHubError')<{
   readonly cause?: unknown;
 }> {}
 
-const gh = <T = unknown>(method: string, url: string, body?: unknown): Effect.Effect<T, GitHubError> =>
-  Effect.tryPromise({
-    try: async () => {
+/** Send a request to GitHub. Its answer has to fit the schema. */
+const gh = Effect.fnUntraced(function* <S extends Schema.ConstraintDecoder<unknown>>(
+  answer: S,
+  method: string,
+  url: string,
+  body?: unknown,
+) {
+  const json = yield* Effect.tryPromise({
+    try: async (): Promise<unknown> => {
       const res = await send(token ?? '', method, url, body);
       if (!res.ok) throw new GitHubError({ message: `${method} ${url} -> ${res.status} ${await res.text()}`, status: res.status });
-      return (res.status === 204 ? undefined : await res.json()) as T;
+      return res.status === 204 ? undefined : res.json();
     },
     catch: (cause) => (cause instanceof GitHubError ? cause : new GitHubError({ message: messageOf(cause), cause })),
   });
+  return yield* Effect.mapError(
+    Schema.decodeUnknownEffect(answer)(json),
+    (cause) => new GitHubError({ message: `${method} ${url}: the answer cannot be read: ${cause.message}`, cause }),
+  );
+});
+
+const userSchema = Schema.Struct({ login: Schema.NonEmptyString });
+const viewerSchema = Schema.Struct({
+  data: Schema.Struct({ viewer: Schema.Struct({ login: Schema.NonEmptyString, __typename: Schema.String }) }),
+});
+const permissionSchema = Schema.Struct({ permission: Schema.optionalKey(Schema.String) });
 
 /**
  * Who the token belongs to: the only author whose report comments this run updates or deletes.
@@ -71,18 +88,12 @@ const gh = <T = unknown>(method: string, url: string, body?: unknown): Effect.Ef
  */
 const whoAmI = Effect.gen(function* () {
   if (process.env.STORYDIFF_DEFAULT_TOKEN === 'true') return 'github-actions[bot]';
-  const loginOfUser = Effect.gen(function* () {
-    const user = yield* gh<{ login?: string } | undefined>('GET', `${API}/user`);
-    return user?.login || (yield* new GitHubError({ message: 'GET /user: no login' }));
-  });
+  const loginOfUser = Effect.map(gh(userSchema, 'GET', `${API}/user`), ({ login }) => login);
   const loginOfViewer = Effect.gen(function* () {
     const graphql = process.env.GITHUB_GRAPHQL_URL || `${API}/graphql`;
-    const answer = yield* gh<{ data?: { viewer?: { login: string; __typename: string } } } | undefined>('POST', graphql, {
-      query: '{ viewer { login __typename } }',
-    });
-    const viewer = answer?.data?.viewer;
-    if (viewer?.login) return viewer.__typename === 'Bot' && !viewer.login.endsWith('[bot]') ? `${viewer.login}[bot]` : viewer.login;
-    return yield* new GitHubError({ message: 'GraphQL viewer: no login' });
+    const { data } = yield* gh(viewerSchema, 'POST', graphql, { query: '{ viewer { login __typename } }' });
+    const { login, __typename: type } = data.viewer;
+    return type === 'Bot' && !login.endsWith('[bot]') ? `${login}[bot]` : login;
   });
   return yield* loginOfUser.pipe(
     Effect.catch((asUser) =>
@@ -104,7 +115,7 @@ const whoAmI = Effect.gen(function* () {
 const fetchComments = Effect.gen(function* () {
   const all: GhComment[] = [];
   for (let page = 1; ; page++) {
-    const batch = yield* gh<GhComment[]>('GET', `${API}/repos/${repo}/issues/${pr}/comments?per_page=100&page=${page}`);
+    const batch = yield* gh(Schema.Array(ghCommentSchema), 'GET', `${API}/repos/${repo}/issues/${pr}/comments?per_page=100&page=${page}`);
     if (page > MAX_PAGES && batch.length) {
       return yield* new GitHubError({
         message: `#${pr} has more than ${MAX_PAGES * 100} comments: too many to read them all. Delete some, or open a new pull request.`,
@@ -130,7 +141,7 @@ const byWriters = Effect.fnUntraced(function* (approvals: Approval[]) {
   const logins = [...new Set(approvals.map((a) => a.login))];
   const writers = new Set<string>();
   for (const login of logins) {
-    yield* gh<{ permission?: string }>('GET', `${API}/repos/${repo}/collaborators/${encodeURIComponent(login)}/permission`).pipe(
+    yield* gh(permissionSchema, 'GET', `${API}/repos/${repo}/collaborators/${encodeURIComponent(login)}/permission`).pipe(
       Effect.flatMap(({ permission }) => {
         if (permission === undefined) return new GitHubError({ message: "GitHub's answer has no permission" });
         if (canApprove(permission)) writers.add(login);
@@ -175,8 +186,8 @@ const upsert = Effect.fnUntraced(function* (parts: string[], own: GhComment[], l
       return;
     }
     const c = yield* existing
-      ? gh<GhComment>('PATCH', `${API}/repos/${repo}/issues/comments/${existing.id}`, { body })
-      : gh<GhComment>('POST', `${API}/repos/${repo}/issues/${pr}/comments`, { body });
+      ? gh(ghCommentSchema, 'PATCH', `${API}/repos/${repo}/issues/comments/${existing.id}`, { body })
+      : gh(ghCommentSchema, 'POST', `${API}/repos/${repo}/issues/${pr}/comments`, { body });
     console.log(`${existing ? 'updated' : 'created'} comment ${c.id} (part ${n}/${parts.length})`);
     if (c.user?.login && c.user.login.toLowerCase() !== login.toLowerCase()) {
       console.log(`::warning::The comment was written as ${c.user.login}, not ${login}: the next run will not find it.`);
@@ -192,7 +203,7 @@ const upsert = Effect.fnUntraced(function* (parts: string[], own: GhComment[], l
   for (const { n, body } of record) if (withoutNewLooks(body) !== body) yield* write(n, body);
   for (const c of own) {
     if (kept.has(c.id)) continue;
-    yield* gh('DELETE', `${API}/repos/${repo}/issues/comments/${c.id}`).pipe(
+    yield* gh(Schema.Unknown, 'DELETE', `${API}/repos/${repo}/issues/comments/${c.id}`).pipe(
       Effect.catchIf(
         ({ status }) => status === 404, // another run deleted it
         () => Effect.void,
@@ -211,7 +222,7 @@ const setStatus = Effect.fnUntraced(function* (state: 'success' | 'failure' | 'e
   }
   // GitHub refuses a status with a 4-byte character, such as an emoji, or with more than 140 characters.
   const text = description.replace(/[\u{10000}-\u{10FFFF}]/gu, '?').slice(0, 140);
-  yield* gh('POST', `${API}/repos/${repo}/statuses/${headSha}`, {
+  yield* gh(Schema.Unknown, 'POST', `${API}/repos/${repo}/statuses/${headSha}`, {
     state,
     context: flavor.id,
     description: text,

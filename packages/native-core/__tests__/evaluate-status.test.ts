@@ -118,6 +118,12 @@ describe('evaluate.ts against the API', () => {
       assert.match(gh.statuses.at(-1)!.description, reason);
     };
 
+    it('GitHub answers with a comment that does not say when it was written', async () => {
+      await approve();
+      gh.comment('dev', 'hello', { updated_at: undefined });
+      await endsAsError(reportOf([item({})]), /GET .*\/comments\S*: the answer cannot be read: /);
+    });
+
     it('an approval is withdrawn, and GitHub does not answer with the comments', async () => {
       const approval = await approve();
       gh.comments = gh.comments.filter((c) => c !== approval);

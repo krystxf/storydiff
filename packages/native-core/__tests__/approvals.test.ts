@@ -21,6 +21,8 @@ test('parseApprovals: the lines of people, not of bots, reports or hidden commen
     comment('approve changes UI/Ghost', { user: undefined }),
     comment('approve changes UI/Hidden', { minimized: { reason: 'outdated' } }),
     comment('approve changes UI/Shown', { minimized: null }),
+    comment('approve changes UI/Ghost', { user: null }), // its author deleted the account
+    comment('', { body: null }),
     comment(`${m.marker}\napprove changes UI/Self`),
     comment(`${m.partMarker(2)}\napprove changes UI/SelfPart`),
     comment('To approve:\n```\napprove changes UI/Fenced\n```\napprove changes UI/AfterFence'),
