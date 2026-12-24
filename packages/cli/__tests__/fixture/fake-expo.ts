@@ -151,6 +151,7 @@ function shell(command: string): void {
     const accent = command.includes('android:color/system_accent1_500') ? read('accent') : '';
     return say([accent, ...keys.map((name) => settings[name] ?? 'null')].join('\n'));
   }
+  if (command === 'date +%s') return say('1700000000');
   if (command === 'wm density') return say(`Physical density: 420${read('density') && `\nOverride density: ${read('density')}`}`);
   if (command === 'getprop ro.build.version.release') return say(read('api') ? '11' : '16');
   if (command === 'dumpsys battery') return say(`  AC powered: false\n  USB powered: ${!scenario.hasNoPower}`);

@@ -233,7 +233,7 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
     assert.equal(r.status, 1, log(r));
     const [saved] = fs.globSync('.storydiff/**/crash-logcat.txt', { cwd: dev.app });
     assert.equal(`${fs.readFileSync(path.join(dev.app, saved ?? ''), 'utf8')}\n`, ours);
-    assert.match(dev.read('adb'), /logcat -d -b crash -T \d{10}\.\d{3}\n/, 'no crash of an earlier day');
+    assert.match(dev.read('adb'), /logcat -d -b crash -T 169999\d{4}\.\d{3}\n/, 'no crash of an earlier day, by the clock of the device');
   });
 
   it('does not compare or keep screenshots that lost the pinned status bar', async () => {
