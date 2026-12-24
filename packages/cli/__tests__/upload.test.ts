@@ -1,15 +1,17 @@
-// The upload script reads each upload comment back for the hosted image URLs, with a stand-in for
-// the GitHub CLI whose first reads fail.
+// The upload script, with a stand-in for the GitHub CLI: it reads each upload comment back for the
+// hosted image URLs, also when the first reads fail, and deletes these comments with --cleanup.
 //
 //   pnpm --filter storydiff-cli test
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, it } from 'node:test';
+import { before, describe, it } from 'node:test';
 import { pathToFileURL } from 'node:url';
 
-import { script, tempDir } from './helpers.ts';
+import { ok, script, tempDir, type Result } from './helpers.ts';
+
+const tmp = tempDir('storydiff-upload-cleanup-');
 
 const URL_AFTER = 'https://github.com/user-attachments/assets/after';
 const COMMENT = JSON.stringify({ body: `![storydiff-0](${URL_AFTER})` });
@@ -111,5 +113,45 @@ describe('reading an upload comment back', () => {
       assert.equal(r.reads.length, 1);
       assert.deepEqual(r.pauses, []);
     }
+  });
+});
+
+describe('upload cleanup', () => {
+  // A stand-in for the GitHub CLI that records how it was called.
+  const bin = path.join(tmp, 'bin');
+  const calls = path.join(tmp, 'gh-calls.log');
+  const cleanup = (cwd: string): Result =>
+    script('publish-attachments.ts', ['--cleanup'], cwd, {
+      PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+      GH_CALLS: calls,
+      GITHUB_REPOSITORY: 'acme/app',
+      PR_NUMBER: '7',
+    });
+
+  before(() => {
+    fs.mkdirSync(bin, { recursive: true });
+    fs.writeFileSync(
+      path.join(bin, 'gh'),
+      '#!/bin/sh\nif [ "$1 $2 $3" = "pr comment --help" ]; then echo "--attach"; exit 0; fi\necho "$*" >> "$GH_CALLS"\n',
+      { mode: 0o755 },
+    );
+  });
+
+  it('does nothing when the run failed before a report existed', () => {
+    const cwd = path.join(tmp, 'no-report');
+    fs.mkdirSync(cwd);
+    ok(cleanup(cwd));
+    assert.ok(!fs.existsSync(calls));
+  });
+
+  it('deletes the temporary upload comments', () => {
+    const cwd = path.join(tmp, 'uploaded');
+    fs.mkdirSync(path.join(cwd, '.storydiff', 'out'), { recursive: true });
+    fs.writeFileSync(path.join(cwd, '.storydiff', 'out', 'upload-comments.json'), '["101","102"]');
+    ok(cleanup(cwd));
+    assert.deepEqual(fs.readFileSync(calls, 'utf8').trim().split('\n'), [
+      'api --method DELETE repos/acme/app/issues/comments/101',
+      'api --method DELETE repos/acme/app/issues/comments/102',
+    ]);
   });
 });

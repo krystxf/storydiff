@@ -1,0 +1,50 @@
+// That a story does not change the pictures of the ones that capture.ts takes after it.
+//
+//   pnpm --filter storydiff-cli test
+//   (needs Chromium: cd packages/cli && pnpm exec playwright install chromium)
+
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { describe, it } from 'node:test';
+
+import { buildStorybook, corner, manifestOf, ok, readPng, script, tempDir } from './helpers.ts';
+
+const tmp = tempDir('storydiff-capture-isolation-');
+
+describe('a story that saves something in the browser', () => {
+  it('does not change the ones after it', () => {
+    const dir = path.join(tmp, 'saves');
+    const box = { title: 'Box', width: 100, height: 20, color: '#ff0000', saves: true };
+    buildStorybook(dir, [
+      { ...box, id: 'saves--one', name: 'One' },
+      { ...box, id: 'saves--two', name: 'Two' },
+    ]);
+    const shots = path.join(dir, 'shots');
+    ok(script('capture.ts', ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--no-a11y', '--concurrency', '1'], dir));
+    for (const { id, file } of manifestOf(shots)) assert.deepEqual(corner(path.join(shots, file ?? '')), [255, 0, 0], id);
+  });
+});
+
+describe('a story taller than the window', () => {
+  it('does not change how the next one is drawn', () => {
+    const dir = path.join(tmp, 'tall');
+    const box = { title: 'Text', width: 400, height: 20, color: '#ffffff', text: 'The quick brown fox jumps over the lazy dog' };
+    buildStorybook(dir, [
+      { ...box, id: 'text--before', name: 'Before' },
+      { ...box, id: 'page--tall', name: 'Tall', height: 2000 },
+      { ...box, id: 'text--after', name: 'After' },
+      // Its root has no height: the whole page is captured.
+      { ...box, id: 'page--absolute', name: 'Absolute', height: 0, text: '', child: 'position:absolute;top:0;width:9px;height:2500px' },
+      { ...box, id: 'text--last', name: 'Last' },
+    ]);
+    const shots = path.join(dir, 'shots');
+    const args = ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--themes', 'light', '--no-a11y', '--concurrency', '1'];
+    ok(script('capture.ts', args, dir));
+    const [first, ...others] = ['before', 'after', 'last'].map((name) => readPng(path.join(shots, `text--${name}__light.png`)));
+    assert.ok(readPng(path.join(shots, 'page--absolute__light.png')).height >= 2 * 2500);
+    assert.deepEqual(
+      others.map((other) => first?.data.equals(other.data)),
+      [true, true],
+    );
+  });
+});
