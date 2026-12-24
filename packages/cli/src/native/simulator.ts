@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Choosing and preparing the iPhone simulator that stories are captured on.
 
 import { createHash } from 'node:crypto';
@@ -9,18 +8,15 @@ import path from 'node:path';
 import * as Effect from 'effect/Effect';
 import * as Random from 'effect/Random';
 import * as Schedule from 'effect/Schedule';
+import * as Schema from 'effect/Schema';
 
+import { decodeJson } from '../lib.ts';
 import { takeLock } from '../lock.ts';
-import { attempt, Failure, output } from '../runtime.ts';
+import { Failure, output } from '../runtime.ts';
 import type { AppSettings } from './app.ts';
-import type { SimDevice, Simulator, SimulatorsModule } from './shared.ts';
+import { simctlDevicesSchema, type SimctlDevices, type Simulator, type SimulatorsModule } from './shared.ts';
 
 export const DEFAULT_DEVICE = 'iPhone 18 Pro Max';
-
-/** `xcrun simctl list devices available --json`. */
-export type SimctlDevices = {
-  devices: Record<string, SimDevice[]>;
-};
 
 export type Device = {
   name: string;
@@ -113,10 +109,10 @@ export function resolveDevice(list: SimctlDevices, sims: SimulatorsModule, wante
   const preferred = named(DEFAULT_DEVICE);
   if (preferred) return { device: describe(preferred) };
   const candidates = iphones.filter(onOs);
-  if (!candidates.length) throw new Error(`No iPhone simulator runs iOS ${osVersion}. The iPhones here:\n${available()}`);
   // The array is sorted by runtime already and the sort is stable: the newest model wins, then the newest runtime.
   const newest = (ds: Simulator[]): Simulator | undefined => [...ds].sort((a, b) => model(b) - model(a))[0];
-  const picked = newest(candidates.filter(isProMax)) ?? newest(candidates)!;
+  const picked = newest(candidates.filter(isProMax)) ?? newest(candidates);
+  if (!picked) throw new Error(`No iPhone simulator runs iOS ${osVersion}. The iPhones here:\n${available()}`);
   const device = describe(picked);
   const defaultElsewhere = iphones.filter((d) => d.name === DEFAULT_DEVICE).map((d) => sims.runtimeName(d.runtime));
   return {
@@ -201,7 +197,11 @@ export const simulatorProblem = Effect.fnUntraced(function* (platform: NodeJS.Pl
 
 export const listDevices = Effect.fnUntraced(function* () {
   const list = yield* simctl('list', 'devices', 'available', '--json');
-  return yield* attempt(() => JSON.parse(list) as SimctlDevices);
+  return yield* decodeJson('xcrun simctl list devices', list, simctlDevicesSchema);
+});
+
+const deviceTypesSchema = Schema.Struct({
+  devicetypes: Schema.Array(Schema.Struct({ identifier: Schema.String, bundlePath: Schema.String })),
 });
 
 /** Pixels per point of the device's screen (3 on current iPhones), from its device type. */
@@ -209,13 +209,12 @@ export const deviceScale = Effect.fnUntraced(
   function* (udid: string) {
     const list = yield* simctl('list', 'devices', '--json');
     const types = yield* simctl('list', 'devicetypes', '--json');
-    const bundle = yield* attempt(() => {
-      const type = Object.values((JSON.parse(list) as SimctlDevices).devices)
-        .flat()
-        .find((d) => d.udid === udid)?.deviceTypeIdentifier;
-      const { devicetypes } = JSON.parse(types) as { devicetypes: { identifier: string; bundlePath: string }[] };
-      return devicetypes.find((t) => t.identifier === type)?.bundlePath;
-    });
+    const { devices } = yield* decodeJson('xcrun simctl list devices', list, simctlDevicesSchema);
+    const { devicetypes } = yield* decodeJson('xcrun simctl list devicetypes', types, deviceTypesSchema);
+    const type = Object.values(devices)
+      .flat()
+      .find((d) => d.udid === udid)?.deviceTypeIdentifier;
+    const bundle = devicetypes.find((t) => t.identifier === type)?.bundlePath;
     const scale = Number(
       yield* output('plutil', [
         '-extract',
