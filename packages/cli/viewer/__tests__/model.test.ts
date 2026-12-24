@@ -28,7 +28,7 @@ const capture = (name: string, theme: string, status: Item['status'], extra: Par
 });
 const SNAPSHOT = { after: { html: '', css: [], w: 10, h: 10 } } as unknown as Item['snapshots'];
 const DATA: ReportData = {
-  meta: { label: '', prLabel: '', prUrl: '', sha: '', generated: '', approvals: false, scale: 2 },
+  meta: { label: '', prLabel: '', prUrl: '', sha: '', generated: '', scale: 2 },
   totals: { changed: 2, added: 1, removed: 0, unchanged: 3 },
   styles: {},
   items: [
