@@ -41,6 +41,6 @@ export function readLatestBuild(body: string, { server, repository }: { server: 
   if (typeof run !== 'number' || typeof attempt !== 'number' || typeof at !== 'number') return null;
   if (typeof commit !== 'string' || typeof review !== 'string' || typeof url !== 'string') return null;
   const home = `${server}/${repository}/actions/runs/`;
-  if (!url.startsWith(home) || !/^\d+\/artifacts\/\d+$/.test(url.slice(home.length))) return null;
+  if (!artifactUrl(url, home)) return null;
   return { run, attempt, at, commit, review, url };
 }
