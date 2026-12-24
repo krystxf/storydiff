@@ -225,6 +225,9 @@ approve changes Components/HintRow › Default
   approve changes Components/HintRow    # checked with design
   ```
 
+- **Where to write it:** at the start of the comment, on its own line. After HTML (a pasted screenshot
+  too) or code that is not clearly closed, the rest of the comment is not read.
+
 - **The report must come from the same workflow file:** an approval comment is checked against the
   report that a `pull_request` run of that file made for the pull request's latest commit. Keep both
   triggers in one file. When there is no such report, run the workflow again.
