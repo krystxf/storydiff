@@ -338,7 +338,7 @@ What differs from web:
 - **Only screenshots.** There is no rendered story and no live story in the report, so the compare
   view shows the images (2 up, 1 up, swipe, overlay, the diff highlight and zoom all work). The
   report's first line names the device and iOS version, and images are sized by the device's
-  scale (3 on current iPhones). Every screenshot has the screen's round corners and Dynamic Island.
+  scale (3 on current iPhones).
 - **Unchanged stories keep one screenshot**, so that you can look at them too. With a snapshot a
   web story needs none. It makes the report larger: with 32 unchanged screenshots of an iPhone 18
   Pro Max (copies of 6 screens of a small Expo app) it was 1.49 MB instead of 0.50 MB, about 31 KB
@@ -356,7 +356,8 @@ What differs from web:
   that decorator, also with `--no-a11y`: the status bar, the home indicator and the empty space above
   and below the story are cut off, but for 32 points. So a change of only that empty space beyond them
   does not show. A story that draws nothing keeps the whole height between the bars. Without the
-  decorator a screenshot is the whole screen, 1320 × 2868 pixels on a Pro Max.
+  decorator a screenshot is the whole screen, 1320 × 2868 pixels on a Pro Max, with its round corners
+  and the Dynamic Island.
 
 Measured on a MacBook Pro (M4 Pro) with a 16-story app in two themes (32 screenshots per side): 2 min
 10 s for a first run that boots the simulator and captures both sides, 1 min 45 s with the
