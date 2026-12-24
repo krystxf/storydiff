@@ -27,7 +27,7 @@ describe('evaluate.ts against the API', () => {
     const report = reportOf([item({})]);
     await evaluate(report); // writes the comment, with the new look's time still to come
     await evaluate(report); // writes the time down
-    const own = gh.comments.find((c) => c.user.login === gh.me.login)!;
+    const own = gh.comments.find((c) => c.user?.login === gh.me.login)!;
     const written = own.updated_at;
     gh.sent = [];
     await evaluate(report);
@@ -55,7 +55,7 @@ describe('evaluate.ts against the API', () => {
     const spoof = gh.comment('mallory', '<!-- storydiff-ios-bot -->\n## 🍎 Storydiff · SwiftUI\n\n✅ All approved');
     const part = gh.comment('mallory', '<!-- storydiff-ios-bot part=99 -->\nmine');
     await evaluate(report);
-    assert.equal(spoof.body.endsWith('✅ All approved'), true, 'not rewritten');
+    assert.equal(spoof.body?.endsWith('✅ All approved'), true, 'not rewritten');
     assert.ok(gh.comments.includes(part), 'not deleted');
     assert.equal(gh.bodiesBy().length, 1, 'a report comment of its own');
     assert.ok(!gh.sent.some((r) => r.method !== 'GET' && r.path.endsWith(`/comments/${spoof.id}`)));
