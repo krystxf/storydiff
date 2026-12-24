@@ -58,6 +58,22 @@ npx storydiff-cli --platform react-native   # in a project that has a web Storyb
 - **Time:** about 2 minutes for a first run of 16 stories in two themes, 1 min 15 s once the
   base is cached.
 
+## iOS and Android apps
+
+In the folder of an Xcode project or of `gradlew`, the same command compares the stories of a SwiftUI or
+a Jetpack Compose app, on an iPhone simulator or an Android emulator:
+
+```sh
+npx storydiff-cli --test AppTests/StorydiffTests        # iOS: --project, --scheme
+npx storydiff-cli --test com.example.StorydiffTest      # Android: --module, --variant
+```
+
+The stories are written with storydiff's library, and a test in the app takes their screenshots
+([iOS](https://github.com/krystxf/storydiff/tree/main/actions/ios#quickstart),
+[Android](https://github.com/krystxf/storydiff/tree/main/actions/android#quickstart)). The base is built from
+what is committed: `--base-install "pod install"` makes what else it needs.
+[More](https://github.com/krystxf/storydiff#ios-and-android-apps).
+
 The full documentation (every option, the review mode, the JSON output, using it as a git hook):
 [the CLI section of the Storydiff README](https://github.com/krystxf/storydiff#local-preview), also
 at <https://krystxf.github.io/storydiff/docs/cli/>.

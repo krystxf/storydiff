@@ -7,6 +7,7 @@
 //      STORYDIFF_IGNORE_STORY_NAMES  comma-separated story-name substrings the test skips
 //                                    (default "All Variants")
 //      STORYDIFF_GRADLE_ARGS         extra Gradle arguments, split like a shell would
+//      STORYDIFF_KEEP_APP            true: install over the app that is there, which keeps its data
 //
 // From --app-dir (the folder with gradlew) it runs:
 //   ./gradlew :<module>:assemble<Variant> :<module>:assemble<Variant>AndroidTest [extra args]
@@ -85,7 +86,7 @@ const readArgs = Effect.gen(function* () {
     return yield* new Failure({ message: `variant "${variant}" isn't a build variant name like debug or freeDebug.` });
   const extraArgs = yield* Effect.try({
     try: () => splitArgs(process.env.STORYDIFF_GRADLE_ARGS ?? ''),
-    catch: (cause) => new Failure({ message: `Cannot read gradle-args: ${messageOf(cause)}`, cause }),
+    catch: (cause) => new Failure({ message: `Cannot read gradle-args (STORYDIFF_GRADLE_ARGS): ${messageOf(cause)}`, cause }),
   });
   return { outDir: path.resolve(outArg), appDir, module, variant, test, ignoreStoryNames, themes, extraArgs };
 });
@@ -113,7 +114,7 @@ const capture = Effect.gen(function* () {
   const gradlew = path.join(appDir, process.platform === 'win32' ? 'gradlew.bat' : 'gradlew');
   if (!(yield* fs.exists(gradlew)))
     return yield* new Failure({
-      message: `No Gradle wrapper (gradlew) in ${appDir} at this commit: set working-directory to the folder that has it.`,
+      message: `No Gradle wrapper (gradlew) in ${appDir} at this commit: set working-directory to the folder that has it (with the CLI: run it there).`,
     });
 
   const summary = yield* progress;
@@ -137,6 +138,7 @@ const capture = Effect.gen(function* () {
     adbPath,
     appDir,
     runner,
+    targetPackage,
     test,
     themes,
     ignoreStoryNames,

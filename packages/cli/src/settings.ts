@@ -6,7 +6,7 @@ import * as Effect from 'effect/Effect';
 
 import { minDiffPixelsOf, themesProblem, thresholdOf } from './lib.ts';
 import { fail } from './messages.ts';
-import { choosePlatform } from './native/platform.ts';
+import { choosePlatform, type Platform } from './native/platform.ts';
 import { nativeOptions } from './native/run.ts';
 import type { Options } from './options.ts';
 import { attempt, type Failure } from './runtime.ts';
@@ -23,6 +23,24 @@ export const readOption = <A>(read: () => A): Effect.Effect<A, Failure> => Effec
  */
 const DEFAULT_THRESHOLD = 0.03;
 
+/** The options that not every kind of stories has. */
+const ONLY_FOR = Object.entries<Platform[]>({
+  'build-command': ['web'],
+  'static-dir': ['web'],
+  device: ['react-native', 'ios', 'android'],
+  os: ['react-native', 'ios'],
+  'config-path': ['react-native'],
+  'start-command': ['react-native'],
+  'ws-port': ['react-native'],
+  scheme: ['ios'],
+  project: ['ios'],
+  module: ['android'],
+  variant: ['android'],
+  test: ['ios', 'android'],
+});
+
+const eitherOf = new Intl.ListFormat('en-GB', { type: 'disjunction' });
+
 /** What the options and the environment ask for. Fails on one that cannot be used. */
 export const readSettings = Effect.fnUntraced(function* ({ args, ref }: Options) {
   const opt = (name: string, fallback: string): string => (typeof args[name] === 'string' ? args[name] : fallback);
@@ -37,18 +55,15 @@ export const readSettings = Effect.fnUntraced(function* ({ args, ref }: Options)
   };
 
   const native = yield* readOption(() => nativeOptions(args));
-  const { platform, reactNative, note } = yield* choosePlatform(
+  const { platform, note } = yield* choosePlatform(
     typeof args.platform === 'string' ? args.platform : args.platform === undefined ? undefined : '',
     process.cwd(),
     native.configPath,
+    args['build-command'] !== undefined || args['static-dir'] !== undefined,
   ).pipe(Effect.mapError((e) => badOption(e.message)));
-  if (platform === 'web') {
-    const used = ['device', 'os', 'config-path', 'start-command', 'ws-port'].filter((name) => args[name] !== undefined);
-    if (used.length)
-      return yield* fail(
-        `storydiff: --${used.join(', --')} only appl${used.length === 1 ? 'ies' : 'y'} to React Native stories` +
-          `${reactNative ? ': add --platform react-native' : ', and no React Native Storybook was found here (.rnstorybook or @storybook/react-native)'}.`,
-      );
+  for (const [name, platforms] of ONLY_FOR) {
+    if (args[name] !== undefined && !platforms.includes(platform))
+      return yield* badOption(`--${name} is for --platform ${eitherOf.format(platforms)}, and this run is --platform ${platform}.`);
   }
   const themes = opt('themes', 'light,dark');
   const problem = themesProblem(themes);

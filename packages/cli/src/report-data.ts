@@ -52,9 +52,9 @@ export type ReportMeta = {
   generated: string;
   /** Screenshot pixels per CSS pixel: 2 for a web Storybook, the screen's scale for a device. */
   scale: number;
-  /** What was captured, for a React Native run (absent for the web). */
+  /** What was captured (absent in the report of an action). */
   platform?: Report['platform'];
-  /** The device a React Native run captured on. */
+  /** The device that the stories were captured on (absent for the web). */
   device?: Pick<CaptureDevice, 'name' | 'os'>;
   /** Why the stories have no accessibility results, when none were run. */
   a11yNote?: string;

@@ -6,6 +6,7 @@
 //                                the Storybook channel server (STORYBOOK_WS_PORT)
 //   node fake-expo.ts xcrun …    `xcrun simctl …`: a shim named xcrun, first on PATH, runs this
 //   node fake-expo.ts adb|emulator …   the Android SDK's programs: shims in a fake SDK folder run this
+//   node fake-expo.ts xcodebuild|gradlew|aapt2 …   what builds an iOS or an Android app (below)
 //
 // All keep their state in the folder FAKE_EXPO_STATE. The test writes scenario.json there, and
 // the screens: frames/<story id>__<appearance>.png, frames/crash.png (Expo Go's error page) and
@@ -19,6 +20,11 @@
 // the virtual devices), settings.json (the emulator's global settings), expo-go (the version that is
 // installed), running/<serial> (the name of a virtual device that runs already), and api (the API
 // level of an old Android). The file adb records every adb command.
+//
+// An iOS or an Android app has one story, whose screenshot is the file shot.png in the app's folder; its
+// build fails when there is none. The Android app crashes before it takes the screenshot when that file is
+// empty. The file builds has a line for every build: "<folder> <arguments>". The folder app-files is what
+// the Android app wrote on the device, which stays there until something removes it.
 //
 // Like React Native Storybook's channel server, this one answers every selected story with "ok"
 // once the app is open, whatever the screen shows.
@@ -47,6 +53,10 @@ export type FakeScenario = {
   hasSharedHelper?: boolean;
   /** The emulator's status bar never starts: what waits for it writes its process id to the file pinning-pid. */
   hasNoStatusBar?: boolean;
+  /** The test of the Android app never ends. */
+  hasEndlessTest?: boolean;
+  /** A test of the iOS app that takes no screenshots fails. */
+  hasFailingTest?: boolean;
   /** Android restarts the emulator's status bar when the app opens. */
   losesStatusBar?: boolean;
 };
@@ -136,6 +146,7 @@ function adb(args: string[]): void {
   fs.appendFileSync(file('adb'), `${args.join(' ')}\n`);
   const serials = fs.existsSync(file('running')) ? fs.readdirSync(file('running')) : [];
   if (args[0] === 'devices') return say(['List of devices attached', ...serials.map((s) => `${s}\tdevice`)].join('\n'));
+  if (args[0] !== '-s') return appOnDevice(args); // the capture of an Android app, which has ANDROID_SERIAL
   const [, serial, command, ...rest] = args; // -s <serial>
   if (command === 'shell') return shell(rest.join(' '));
   if (command === 'wait-for-device') return shell(rest.slice(1).join(' '));
@@ -147,6 +158,58 @@ function adb(args: string[]): void {
   if (command === 'uninstall') fs.rmSync(file('expo-go'));
   if (command === 'install') fs.writeFileSync(file('expo-go'), fs.readFileSync(rest.at(-1) ?? ''));
   if (command === 'exec-out') process.stdout.write(fs.readFileSync(path.join(state, 'frames', `${screen()}.png`)));
+}
+
+const APP_SHOT = 'button--primary__light.png';
+const appManifest = (platform: string): string =>
+  JSON.stringify([{ id: 'button--primary', title: 'Button', name: 'Primary', theme: 'light', platform, file: APP_SHOT }]);
+/** Record a build of the app in this folder: its screenshot. */
+function buildApp(args: string[]): Buffer {
+  fs.appendFileSync(file('builds'), `${process.cwd()} ${args.join(' ')}\n`);
+  return fs.readFileSync('shot.png');
+}
+
+function xcodebuild(args: string[]): void {
+  if (args[0] === '-version') return say('Xcode 27.3');
+  const shot = buildApp(args);
+  const out = process.env.TEST_RUNNER_STORYDIFF_OUTPUT_DIR ?? '';
+  fs.writeFileSync(path.join(out, APP_SHOT), shot);
+  fs.writeFileSync(path.join(out, 'manifest.json'), appManifest('ios'));
+  if (scenario.hasFailingTest) process.exitCode = 65;
+}
+
+/** The app's APK is its screenshot. */
+function gradlew(args: string[]): void {
+  const shot = buildApp(args);
+  for (const [folder, variantName] of [
+    ['debug', 'debug'],
+    ['androidTest/debug', 'debugAndroidTest'],
+  ] as const) {
+    const apks = path.join('app/build/outputs/apk', folder);
+    fs.mkdirSync(apks, { recursive: true });
+    fs.writeFileSync(path.join(apks, `${variantName}.apk`), shot);
+    fs.writeFileSync(
+      path.join(apks, 'output-metadata.json'),
+      JSON.stringify({ variantName, elements: [{ outputFile: `${variantName}.apk` }] }),
+    );
+  }
+}
+
+function appOnDevice([command, ...rest]: string[]): void {
+  const asked = rest.join(' ');
+  if (command === 'install') fs.copyFileSync(rest.at(-1) ?? '', file('app.apk'));
+  if (asked === 'pm list instrumentation') say('instrumentation:com.app.test/androidx.Runner (target=com.app)');
+  if (asked.startsWith("'am' 'instrument'")) {
+    if (scenario.hasEndlessTest) return hang();
+    if (!read('app.apk')) return say('INSTRUMENTATION_ABORTED: System has crashed.');
+    fs.mkdirSync(file('app-files'), { recursive: true });
+    fs.copyFileSync(file('app.apk'), file(`app-files/${APP_SHOT}`));
+    fs.writeFileSync(file('app-files/manifest.json'), appManifest('android'));
+    say('OK (1 test)');
+  }
+  if (asked.endsWith(' rm -rf files/storydiff')) fs.rmSync(file('app-files'), { recursive: true, force: true });
+  if (asked.endsWith(' ls files/storydiff') && fs.existsSync(file('app-files'))) say(fs.readdirSync(file('app-files')).join('\n'));
+  if (asked.includes(' cat files/storydiff/')) process.stdout.write(fs.readFileSync(file(`app-files/${path.basename(asked)}`)));
 }
 
 function emulator(args: string[]): void {
@@ -220,4 +283,7 @@ if (role === 'app') app();
 else if (role === 'xcrun' && args[0] === 'simctl') simctl(args.slice(1));
 else if (role === 'adb') adb(args);
 else if (role === 'emulator') emulator(args);
-else throw new Error(`Usage: fake-expo.ts app | xcrun simctl … | adb … | emulator …`);
+else if (role === 'xcodebuild') xcodebuild(args);
+else if (role === 'gradlew') gradlew(args);
+else if (role === 'aapt2') say(args.at(-1)?.includes('AndroidTest') ? 'com.app.test' : 'com.app');
+else throw new Error(`Usage: fake-expo.ts app | xcrun simctl … | adb … | emulator … | xcodebuild … | gradlew … | aapt2 …`);

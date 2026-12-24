@@ -56,13 +56,15 @@ export function completeCapture(capture: { exitedOk: boolean; manifest: readonly
 export type NativeOptions = {
   device?: string;
   os?: string;
+  /** Which app of an iOS or Android project has the stories, and which of its tests takes the screenshots. */
+  app: { scheme?: string; project?: string; module?: string; variant?: string; test?: string };
   configPath: string;
   startCommand: string;
   /** 0: a free port. */
   wsPort: number;
 };
 
-/** The React Native options from the parsed command line. Throws for a value that cannot be used. */
+/** The options for stories on a device, from the parsed command line. Throws for a value that cannot be used. */
 export function nativeOptions(args: Record<string, string | boolean>): NativeOptions {
   const text = (name: string): string | undefined => {
     const value = args[name];
@@ -73,12 +75,17 @@ export function nativeOptions(args: Record<string, string | boolean>): NativeOpt
   const port = text('ws-port');
   if (port !== undefined && (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535))
     throw new Error('--ws-port needs a port number.');
+  // One outside the app would be the working tree's for the base too.
+  const isOutside = (file: string): boolean => path.isAbsolute(file) || file.split(/[\\/]/).includes('..');
   const configPath = text('config-path') ?? '.rnstorybook';
-  if (path.isAbsolute(configPath) || configPath.split(/[\\/]/).includes('..'))
-    throw new Error('--config-path must be a folder inside the app.');
+  if (isOutside(configPath)) throw new Error('--config-path must be a folder inside the app.');
+  const project = text('project')?.replace(/[\\/]+$/, '');
+  if (project !== undefined && (isOutside(project) || !/\.xc(odeproj|workspace)$/.test(project)))
+    throw new Error('--project must be an .xcodeproj or .xcworkspace inside this folder.');
   return {
     device: text('device'),
     os: text('os'),
+    app: { scheme: text('scheme'), project, module: text('module'), variant: text('variant'), test: text('test') },
     // One spelling per folder: it is part of the name of the cached base.
     configPath: path.normalize(configPath).replace(/[\\/]+$/, ''),
     startCommand: text('start-command') ?? DEFAULT_START_COMMAND,
