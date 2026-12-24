@@ -49,11 +49,12 @@ export const reviewPullRequest = Effect.fnUntraced(function* (gh: GitHub, items:
   const codeowners = yield* gh.codeowners(baseRef);
   // After the comments: one that is not in here was deleted in between.
   const editors = yield* gh.fetchEditors;
-  const written = comments.flatMap(({ user, html_url, body, updated_at }): PullComment[] => {
-    if (!user || !editors.has(html_url)) return [];
-    const editor = editors.get(html_url);
+  const written = comments.flatMap(({ user, html_url }): PullComment[] => {
+    const edit = editors.get(html_url);
+    if (!user || !edit) return [];
+    const { editor, body, writtenAt } = edit; // from one answer: an edit in between must not give an old text a new time
     const { login, avatar_url: avatar, html_url: profile } = user;
-    return [{ login, ...(editor && { editor }), body, editedAt: Date.parse(updated_at), url: html_url, avatar, profile }];
+    return [{ login, ...(editor && { editor }), body, editedAt: Date.parse(writtenAt), url: html_url, avatar, profile }];
   });
   const canWrite = new Map<string, boolean>();
   for (const login of loginsToCheck({ stories, comments: written, codeowners })) {
