@@ -118,6 +118,22 @@ describe('review server', () => {
     assert.equal(await Effect.runPromise(server.ended), 'approved');
   });
 
+  it('refuses a decision whose body comes after the review has ended', async () => {
+    const server = await serve();
+    const body = JSON.stringify({ looks: BUTTON, decision: 'rejected' });
+    const req = http.request(new URL('api/decide', server.url), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-storydiff-token': TOKEN },
+    });
+    const status = new Promise((resolve, reject) => req.on('response', (res) => resolve(res.resume().statusCode)).on('error', reject));
+    await new Promise((resolve) => req.write(body.slice(0, 10), resolve));
+    assert.equal((await post(server, 'api/submit', {})).status, 200);
+    req.end(body.slice(10));
+    assert.equal(await status, 409);
+    assert.deepEqual(server.result().rejected, []);
+    assert.equal(fs.existsSync(server.file), false);
+  });
+
   it('changes nothing when a decision cannot be saved, says why, and ends once it can be', async () => {
     const server = await serve();
     const dir = path.dirname(server.file);
