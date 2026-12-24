@@ -14,7 +14,7 @@ import { after, before, describe, it } from 'node:test';
 
 import { PNG } from 'pngjs';
 
-import type { ManifestEntry } from '../src/lib.ts';
+import type { ManifestEntry } from '../src/report.ts';
 import { buildStorybook, corner, manifestOf, root, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-capture-loading-');

@@ -9,9 +9,10 @@ import { FileSystem } from 'effect/FileSystem';
 
 import { messageOf } from './errors.ts';
 import { git } from './git.ts';
-import { readJson, type Report } from './lib.ts';
+import { readJson } from './lib.ts';
 import { fail, step } from './messages.ts';
 import { runScript } from './processes.ts';
+import { reportSchema, type Report } from './report.ts';
 import type { Sides } from './run-folders.ts';
 import type { Settings } from './settings.ts';
 import { removeOldReviews, replaceFolder, resetFolder } from './work-folder.ts';
@@ -90,7 +91,7 @@ export const makeReport = Effect.fnUntraced(function* (
   if (args.review) yield* removeOldReviews(settings.work);
 
   const reportJson = path.join(outDir, 'report.json');
-  const report = yield* readJson<Report>(reportJson);
+  const report = yield* readJson(reportJson, reportSchema);
   return { outDir, reportJson, reportHtml: path.join(outDir, 'storydiff-report.html'), report, isWritten, token, live };
 });
 

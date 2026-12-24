@@ -26,8 +26,9 @@ import * as snapshotCode from './capture/in-page/story-snapshot.ts';
 import { snapshotStory } from './capture/in-page/story-snapshot.ts';
 import { LATE_TIMEOUT, NETWORK_TIMEOUT, settle } from './capture/settle.ts';
 import { serveStatic } from './capture/static-server.ts';
-import { listStories, safeId, scriptArgs, themesProblem, type ManifestEntry, type A11yRule, type A11yResults } from './lib.ts';
+import { listStories, safeId, scriptArgs, themesProblem } from './lib.ts';
 import { startProgress } from './progress.ts';
+import type { A11yResults, A11yRule, ManifestEntry } from './report.ts';
 import { Failure, runMain, wordsOf } from './runtime.ts';
 import { storyFiles } from './story-file.ts';
 
@@ -155,29 +156,47 @@ const captureStories = Effect.gen(function* () {
     const outside = yield* runInPage(page, areaCode, storyArea, undefined);
     const file = `${safeId(story.id)}__${theme}.png`;
     yield* fs.writeFile(path.join(outDir, file), yield* browserCall(() => screenshot(page, outside)));
-    const entry: ManifestEntry = { id: story.id, title: story.title, name: story.name, theme, file, storyFile: files.get(story.id) };
-    if (loading) {
-      entry.unsettled = `captured while it was still loading, after ${NETWORK_TIMEOUT / 1000} seconds: ${loading.replace(origin, '')}`;
-      say('!', task, entry.unsettled);
-    }
+    const unsettled =
+      loading && `captured while it was still loading, after ${NETWORK_TIMEOUT / 1000} seconds: ${loading.replace(origin, '')}`;
+    if (unsettled) say('!', task, unsettled);
     // The screenshot is what is checked; a snapshot or an accessibility check that fails is only a missing extra.
     const saveSnapshot = Effect.gen(function* () {
       const { snapshot, late } = yield* runInPage(page, snapshotCode, snapshotStory, { ...outside, timeout: LATE_TIMEOUT });
       if (late.length) say('!', task, `snapshot without what did not load in ${LATE_TIMEOUT / 1000} seconds: ${late.join(', ')}`);
       const json = JSON.stringify(snapshot);
       const size = Buffer.byteLength(json);
-      if (size > MAX_SNAPSHOT_BYTES) return say('!', task, `snapshot is ${(size / 1024 / 1024).toFixed(1)} MB (over 3 MB), skipped`);
+      if (size > MAX_SNAPSHOT_BYTES) {
+        say('!', task, `snapshot is ${(size / 1024 / 1024).toFixed(1)} MB (over 3 MB), skipped`);
+        return undefined;
+      }
       const snapshotFile = file.replace(/\.png$/, '.snapshot.json');
       yield* fs.writeFileString(path.join(outDir, snapshotFile), json);
-      entry.snapshot = snapshotFile;
+      return snapshotFile;
     }).pipe(within(EXTRA_TIMEOUT, 'it'));
-    yield* Effect.catch(saveSnapshot, (e) => Effect.sync(() => say('!', task, `no snapshot: ${wordsOf(e)}`)));
+    const savedSnapshot = yield* Effect.catch(saveSnapshot, (e) =>
+      Effect.sync(() => {
+        say('!', task, `no snapshot: ${wordsOf(e)}`);
+        return undefined;
+      }),
+    );
+    let a11y: A11yResults | undefined;
     if (isA11yOn) {
       const results = yield* Effect.result(browserCall(() => checkA11y(page)).pipe(within(EXTRA_TIMEOUT, 'it')));
-      if (Result.isSuccess(results)) entry.a11y = results.success;
+      if (Result.isSuccess(results)) a11y = results.success;
       else say('!', task, `accessibility not checked: ${results.failure.message}`);
     }
-    return entry;
+    const { id, title, name } = story;
+    return {
+      id,
+      title,
+      name,
+      theme,
+      file,
+      storyFile: files.get(id),
+      ...(unsettled && { unsettled }),
+      ...(savedSnapshot && { snapshot: savedSnapshot }),
+      ...(a11y && { a11y }),
+    } satisfies ManifestEntry;
   }, Effect.scoped);
 
   const manifest = yield* Effect.forEach(

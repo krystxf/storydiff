@@ -9,8 +9,8 @@ import { before, describe, it } from 'node:test';
 import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
 
-import type { ManifestEntry, Report, ReportItem } from '../src/lib.ts';
 import type { ReportData } from '../src/report-data.ts';
+import type { ManifestEntry, Report, ReportItem } from '../src/report.ts';
 import { ok, script, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-unchanged-');
@@ -35,7 +35,10 @@ function captures(side: string, extra: { name: string; shade: number }[] = []): 
     fs.writeFileSync(path.join(dir, `${name}.png`), PNG.sync.write(png));
     return { id: `ui--${name}`, title: 'UI', name, theme: 'light', file: `${name}.png`, ...extra };
   };
-  fs.writeFileSync(path.join(dir, 'web.snapshot.json'), JSON.stringify({ html: '<p>web</p>', css: [], w: 8, h: 8 }));
+  fs.writeFileSync(
+    path.join(dir, 'web.snapshot.json'),
+    JSON.stringify({ html: '<p>web</p>', css: [], htmlAttrs: {}, bodyAttrs: {}, w: 8, h: 8 }),
+  );
   const manifest = [
     entry('plain'),
     entry('web', { snapshot: 'web.snapshot.json' }),

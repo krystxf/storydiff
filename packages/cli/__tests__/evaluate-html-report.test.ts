@@ -10,7 +10,7 @@ import { describe, it } from 'node:test';
 
 import { BROKEN_REPORTS } from '../../native-core/__tests__/reports.ts';
 import { readLatestBuild } from '../src/latest-build.ts';
-import type { Report } from '../src/lib.ts';
+import type { Report } from '../src/report.ts';
 import type { ReviewData } from '../src/review-data.ts';
 import { entry, item, pullRequest, reportOf, type Item } from './evaluate.ts';
 import { run } from './github.ts';

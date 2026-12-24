@@ -1,6 +1,6 @@
 // How a review ended: what it says in the terminal, its exit code, and its part of the JSON.
 
-import type { Report } from '../lib.ts';
+import type { Report } from '../report.ts';
 import { outcome, storiesNotCaptured, type ReviewOutcome } from '../run-result.ts';
 import { closingLine, formatErrors, formatResult, plural, summary, type ReviewResult } from './result.ts';
 import type { Ended } from './session.ts';
