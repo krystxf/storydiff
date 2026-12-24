@@ -143,10 +143,11 @@ approve changes Components/HintRow › Default
   triggers in one file. When there is no such report, run the workflow again.
 - **When the check itself fails:** run the workflow again for this commit.
   - The `storydiff-rn` status becomes `error` with the reason, also when it was green before, if the
-    report cannot be read (for example because another version of the action made it) or GitHub's API
-    fails while the comments are read or written, or while the access of an approver is read.
+    saved report cannot be found, fetched, unpacked or read (for example because another version of the
+    action made it) or GitHub's API fails while the comments are read or written, or while the access of
+    an approver is read.
   - The status stays as it was, also a green one, if an approval comment's run cannot read the pull
-    request or fetch and unpack the saved report, if the saved report has expired (that run passes),
+    request, if the saved report has expired (that run passes),
     if the run cannot read the access of a commenter whom GitHub does not report as an owner, member
     or collaborator (that run passes too), or if GitHub does not accept the new status.
 - **What the workflow's `concurrency` group cannot prevent:** GitHub keeps one waiting run per group,

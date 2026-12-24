@@ -15,11 +15,13 @@ import path from 'node:path';
 
 import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
+import * as Schema from 'effect/Schema';
 import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
 
 import { elementTargets } from './a11y.ts';
 import {
+  manifestEntrySchema,
   parseJson,
   readPng,
   pad,
@@ -45,11 +47,16 @@ const USAGE = 'Usage: diff.ts --captures <dir> --out <dir>';
 const setting = (name: string): string => (process.env[name] ?? '').trim();
 
 const readManifest = Effect.fnUntraced(function* (file: string) {
-  return yield* parseJson<ManifestEntry[]>(yield* (yield* FileSystem).readFileString(file), file);
+  return yield* parseJson(Schema.Array(manifestEntrySchema), yield* (yield* FileSystem).readFileString(file), file);
 });
 
 /** The captures of the base and of the head, and where the report goes. */
 type Dirs = { base: string; head: string; out: string };
+/** The captures of one story: a story is in the base, in the head or in both. */
+type Pair =
+  | { base: ManifestEntry; head?: undefined }
+  | { base?: undefined; head: ManifestEntry }
+  | { base: ManifestEntry; head: ManifestEntry };
 /** How much has to differ. */
 type Limits = Pick<Report, 'minPixels' | 'threshold'>;
 
@@ -85,8 +92,8 @@ const elementKeys = (rule: A11yRule): string[] => elementTargets(rule).map((targ
  * The head's accessibility results (the base's for a removed story), and which violating elements
  * are new: as packages/cli/src/diff.ts does for the web.
  */
-function a11yOf(b?: ManifestEntry, h?: ManifestEntry): { a11y?: ReportItem['a11y'] } {
-  const own = (h ?? b)?.a11y;
+function a11yOf({ base: b, head: h }: Pair): { a11y?: ReportItem['a11y'] } {
+  const own = (h ?? b).a11y;
   if (!own) return {};
   const newViolations: string[] = [];
   let newNodes = 0;
@@ -148,12 +155,12 @@ const namesOf = (platform: Platform, meta: ManifestEntry) => ({
  * What the report says of a story whose capture failed on either side, or undefined. A failed capture says nothing
  * about the story: it is an error of its own, never "added" or "removed", which do not block.
  */
-function captureError(platform: Platform, b?: ManifestEntry, h?: ManifestEntry): CaptureError | undefined {
+function captureError(platform: Platform, { base: b, head: h }: Pair): CaptureError | undefined {
   const failed = { base: b && !b.file, head: h && !h.file };
   if (!failed.base && !failed.head) return undefined;
   const oneSide = failed.base ? 'base' : 'head';
   const side = failed.base && failed.head ? 'both' : oneSide;
-  return { ...namesOf(platform, (h ?? b)!), side, error: (failed.head ? h : b)?.error || 'not captured' };
+  return { ...namesOf(platform, h ?? b), side, error: (failed.head ? h : b)?.error || 'not captured' };
 }
 
 /** What the report says of a story that was captured, with the images it shows copied to `dirs.out`. */
@@ -161,26 +168,25 @@ const compareStory = Effect.fnUntraced(function* (
   dirs: Dirs,
   { minPixels, threshold }: Limits,
   stub: ReturnType<typeof namesOf> & Pick<ReportItem, 'file'>,
-  b?: ManifestEntry,
-  h?: ManifestEntry,
+  pair: Pair,
 ) {
   const { base: baseDir, head: headDir, out: outDir } = dirs;
   const fs = yield* FileSystem;
   const slug = stub.key;
 
-  if (b && !h) {
+  if (!pair.head) {
     const before = `${slug}.before.png`;
-    yield* fs.copyFile((yield* screenshot(baseDir, b)).file, path.join(outDir, before));
-    return { ...stub, status: 'removed', images: { before }, ...a11yOf(b, undefined) } satisfies ReportItem;
+    yield* fs.copyFile((yield* screenshot(baseDir, pair.base)).file, path.join(outDir, before));
+    return { ...stub, status: 'removed', images: { before }, ...a11yOf(pair) } satisfies ReportItem;
   }
-  if (!b && h) {
+  if (!pair.base) {
     const after = `${slug}.after.png`;
-    yield* fs.copyFile((yield* screenshot(headDir, h)).file, path.join(outDir, after));
-    return { ...stub, status: 'added', images: { after }, ...a11yOf(undefined, h) } satisfies ReportItem;
+    yield* fs.copyFile((yield* screenshot(headDir, pair.head)).file, path.join(outDir, after));
+    return { ...stub, status: 'added', images: { after }, ...a11yOf(pair) } satisfies ReportItem;
   }
 
-  const base = yield* screenshot(baseDir, b!);
-  const head = yield* screenshot(headDir, h!);
+  const base = yield* screenshot(baseDir, pair.base);
+  const head = yield* screenshot(headDir, pair.head);
   const { diff, diffPixels, ratio, didSizeChange } = comparePixels(base.png, head.png, threshold);
 
   // With a minimum of 0, any differing pixel counts; identical captures never do.
@@ -206,10 +212,10 @@ const compareStory = Effect.fnUntraced(function* (
       sizeChanged: didSizeChange,
       images: { before, after, diff: dfile },
       look,
-      ...a11yOf(b, h),
+      ...a11yOf(pair),
     } satisfies ReportItem;
   }
-  return { ...stub, status: 'unchanged', diffPixels, ratio, ...a11yOf(b, h) } satisfies ReportItem;
+  return { ...stub, status: 'unchanged', diffPixels, ratio, ...a11yOf(pair) } satisfies ReportItem;
 });
 
 /** MIN_DIFF_PIXELS and PIXELMATCH_THRESHOLD, or their defaults. */
@@ -243,22 +249,23 @@ const compareCaptures = Effect.gen(function* () {
     const baseM = yield* readManifest(path.join(dirs.base, 'manifest.json'));
     const headM = yield* readManifest(path.join(dirs.head, 'manifest.json'));
     const key = (m: ManifestEntry): string => `${platform}__${m.id}__${m.theme}`;
-    const baseMap = new Map(baseM.map((m) => [key(m), m]));
-    const headMap = new Map(headM.map((m) => [key(m), m]));
-    const keys = [...new Set([...baseMap.keys(), ...headMap.keys()])].sort();
+    const pairs = new Map<string, Pair>(baseM.map((m) => [key(m), { base: m }]));
+    for (const head of headM) {
+      const base = pairs.get(key(head))?.base;
+      pairs.set(key(head), base ? { base, head } : { head });
+    }
 
-    for (const k of keys) {
-      const b = baseMap.get(k);
-      const h = headMap.get(k);
-      const error = captureError(platform, b, h);
+    for (const [, pair] of [...pairs].sort(([a], [b]) => (a < b ? -1 : 1))) {
+      const { base: b, head: h } = pair;
+      const error = captureError(platform, pair);
       if (error) {
         errors.push(error);
         continue;
       }
       // The base's file when the base has the story, as in packages/cli/src/diff.ts. Only the React Native
       // capture looks a file up; the iOS and Android manifests are written by the app's own test.
-      const file = flavor.name === 'react-native' && { file: (b ?? h)?.storyFile ?? null };
-      items.push(yield* compareStory(dirs, limits, { ...namesOf(platform, (h ?? b)!), ...file }, b, h));
+      const file = flavor.name === 'react-native' && { file: (b ?? h).storyFile ?? null };
+      items.push(yield* compareStory(dirs, limits, { ...namesOf(platform, h ?? b), ...file }, pair));
     }
   }
 

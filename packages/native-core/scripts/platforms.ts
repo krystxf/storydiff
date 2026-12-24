@@ -1,14 +1,13 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Dependency-free, so status.ts can use it before the packages are installed.
 //
 // A *platform* is the device family a screenshot comes from (ios, android). A *flavor* is one of
 // the three native actions: it decides which platforms a report holds and how the action names
 // itself on GitHub (commit status, comment marker, work folder). The action sets STORYDIFF_FLAVOR
 // for every script it runs.
-export type Platform = 'ios' | 'android';
-const PLATFORMS: readonly Platform[] = ['ios', 'android'];
+export const PLATFORMS = ['ios', 'android'] as const;
+export type Platform = (typeof PLATFORMS)[number];
 export const PLATFORM_LABEL: Record<Platform, string> = { ios: 'iOS', android: 'Android' };
-export const isPlatform = (p: unknown): p is Platform => PLATFORMS.includes(p as Platform);
+export const isPlatform = (p: unknown): p is Platform => PLATFORMS.some((platform) => platform === p);
 
 export type FlavorName = 'ios' | 'android' | 'react-native';
 

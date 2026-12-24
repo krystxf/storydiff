@@ -5,6 +5,7 @@ import path from 'node:path';
 import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
 import * as Schedule from 'effect/Schedule';
+import * as Schema from 'effect/Schema';
 import type { Scope } from 'effect/Scope';
 
 import { parseJson } from './lib.ts';
@@ -120,6 +121,12 @@ export const keepScreen = <E, R>(shell: DeviceShell<E, R>, adb: string, serial: 
   return Effect.map(Effect.acquireRelease(read, putBack), byHand);
 };
 
+/** What Gradle writes next to the APKs it built. */
+const outputMetadataSchema = Schema.Struct({
+  variantName: Schema.optionalKey(Schema.String),
+  elements: Schema.optionalKey(Schema.Array(Schema.Struct({ outputFile: Schema.String }))),
+});
+
 /**
  * The APKs Gradle built for a variant ("freeDebug", "freeDebugAndroidTest"), found through the
  * output-metadata.json it writes next to them: with two flavor dimensions the folder's name cannot
@@ -132,10 +139,7 @@ export const variantApks = Effect.fnUntraced(function* (apkRoot: string, variant
   const apks = yield* Effect.forEach(found, (name) =>
     Effect.gen(function* () {
       const file = path.join(apkRoot, name);
-      const metadata = yield* parseJson<{ variantName?: string; elements?: { outputFile: string }[] }>(
-        yield* fs.readFileString(file),
-        file,
-      );
+      const metadata = yield* parseJson(outputMetadataSchema, yield* fs.readFileString(file), file);
       if (metadata.variantName !== variantName) return [];
       return (metadata.elements ?? []).map((e) => path.join(path.dirname(file), e.outputFile));
     }),

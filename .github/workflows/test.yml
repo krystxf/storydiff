@@ -31,12 +31,16 @@ jobs:
         with:
           filters: .github/filters.yml
 
-  e2e:
+  e2e-shards:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.cli == 'true') }}
     # Runs the web scripts and the CLI against a fixture Storybook in real Chromium and
     # compares the results with known values (packages/cli/__tests__/*.test.ts).
-    name: e2e (web)
+    name: e2e (web, ${{ matrix.shard }}/3)
+    strategy:
+      fail-fast: false # show the failures of every shard
+      matrix:
+        shard: [1, 2, 3]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -55,7 +59,17 @@ jobs:
         working-directory: packages/cli # where playwright is installed
         run: bash src/install-chromium.sh
       - name: Test
-        run: pnpm test
+        run: pnpm test --test-shard=${{ matrix.shard }}/3
+
+  e2e:
+    needs: [changes, e2e-shards]
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.cli == 'true') }}
+    # The check that main requires, by this exact name: it passes only when every shard passed.
+    name: e2e (web)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: '[ "${{ needs.e2e-shards.result }}" = success ]'
 
   e2e-macos:
     needs: changes
