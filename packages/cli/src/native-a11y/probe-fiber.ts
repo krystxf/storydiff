@@ -78,6 +78,13 @@ export function currentFiberOf(instance: unknown): Fiber | null {
   return fiber;
 }
 
+/** The native view that a component is in. */
+export function hostAbove(fiber: Fiber | null): Fiber | null {
+  let up = asFiber(fiber?.return);
+  while (up && up.tag !== HOST_COMPONENT) up = asFiber(up.return);
+  return up;
+}
+
 /** The app's outermost native view, which fills the window: its size gives the screenshot's scale. */
 export function rootHostOf(fiber: Fiber | null): Fiber | null {
   if (!fiber) return null;

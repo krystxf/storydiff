@@ -96,6 +96,8 @@ export type NativeTree = {
   storyId: string;
   /** The size of the app's root view, in points: the screenshot's width over it is its scale. */
   window?: { width: number; height: number };
+  /** The view that Storybook draws the story in: the window without the status bar and the home indicator. */
+  area?: NativeFrame;
   elements: NativeElement[];
 };
 

@@ -1,8 +1,8 @@
 // The accessibility checks of a capture pass, story by story: what the React Native capture script
 // (actions/react-native/scripts/stories.ts) calls after each screenshot. It asks the app for the
-// story's element tree (collect.ts), checks it against the screenshot (check.ts), and keeps track
-// of why there are no results when the checks cannot run, so the CLI and the report can say so
-// instead of showing "no issues".
+// story's element tree (collect.ts), cuts the screenshot to the story, checks the tree against it
+// (check.ts), and keeps track of why there are no results when the checks cannot run, so the CLI and
+// the report can say so instead of showing "no issues".
 
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
@@ -50,6 +50,32 @@ type RunOptions = {
 /** Stories in a row the app may leave unanswered before the checks stop for the pass. */
 const UNANSWERED_LIMIT = 2;
 
+/** Points at each side of the screen that do not count as drawn: the screen's round corners reach into them. */
+const CORNER = 8;
+/**
+ * Points kept above and below what the story draws. A story that starts closer to the top than this
+ * is not cut there: what it draws first can then change without moving all the rest in the diff.
+ */
+const MARGIN = 32;
+
+type Rows = { top: number; bottom: number };
+
+/**
+ * The rows between `top` and `bottom` that something is drawn in, from the first to the last: all of
+ * them when nothing is. What the last one looks like is the background.
+ */
+function drawnRows({ width, data }: Image, { top, bottom }: Rows, scale: number): Rows {
+  const [side, margin] = [Math.round(CORNER * scale), Math.round(MARGIN * scale)];
+  const row = (y: number) => data.subarray((y * width + side) * 4, ((y + 1) * width - side) * 4);
+  const background = row(bottom - 1);
+  const isEmpty = (y: number): boolean => Buffer.compare(row(y), background) === 0;
+  let [first, end] = [top, bottom];
+  while (first < end && isEmpty(first)) first++;
+  if (first === end) return { top, bottom };
+  while (isEmpty(end - 1)) end--;
+  return { top: Math.max(top, first - margin), bottom: Math.min(bottom, end + margin) };
+}
+
 const median = (xs: number[]): number => {
   const s = [...xs].sort((a, b) => a - b);
   return Math.round(s[Math.floor(s.length / 2)] ?? 0);
@@ -58,19 +84,20 @@ const median = (xs: number[]): number => {
 /** The checks of one pass. They connect to the app at the first story, until the scope closes. */
 export const nativeA11yRun = Effect.fnUntraced(function* (opts: RunOptions) {
   const connect = yield* Effect.cached(Scope.provide(connectProbe(opts.channel.replace(/^http/, 'ws')), yield* Effect.scope));
-  let reason: string | undefined = opts.enabled ? undefined : A11Y_OFF_REASON;
+  /** Why the app is not asked any more. */
+  let reason: string | undefined;
   let hasAnswered = false;
   let unanswered = 0;
   let stories = 0;
   const probeMs: number[] = [];
   const checkMs: number[] = [];
 
-  const stop = (why: string): undefined => {
+  const stop = (why: string): void => {
     reason = why;
-    console.warn(`  ! accessibility not checked: ${why}`);
+    console.warn(`  ! the screenshots are of the whole screen, and accessibility is not checked: ${why}`);
   };
-  const skip = (storyId: string, why: string): undefined => {
-    console.warn(`  ! ${storyId}: accessibility not checked: ${why}`);
+  const skip = (storyId: string, why: string): void => {
+    console.warn(`  ! ${storyId}: the screenshot is of the whole screen, and accessibility is not checked: ${why}`);
   };
 
   /** The story's tree; one retry when the app answered for the story before (a re-render in between). */
@@ -84,9 +111,9 @@ export const nativeA11yRun = Effect.fnUntraced(function* (opts: RunOptions) {
     return yield* new Failure({ message: 'the app answered for another story' });
   });
 
-  /** Results for the story on screen, or undefined when it could not be checked. */
-  const check = Effect.fnUntraced(function* ({ storyId, screenshot }: StoryCheck) {
-    if (reason) return undefined;
+  /** The tree of the story on screen, and the pixels per point; undefined when the app does not say. */
+  const ask = Effect.fnUntraced(function* ({ storyId, screenshot }: StoryCheck) {
+    if (reason) return;
     const probe = yield* Effect.result(connect);
     if (Result.isFailure(probe)) return stop(probe.failure.message);
     const answer = yield* Effect.result(Effect.timed(treeOf(probe.success, storyId)));
@@ -99,19 +126,38 @@ export const nativeA11yRun = Effect.fnUntraced(function* (opts: RunOptions) {
     probeMs.push(Duration.toMillis(asking));
     const scale = opts.scale ?? (tree.window?.width ? Math.round((screenshot.width / tree.window.width) * 100) / 100 : undefined);
     if (!scale) return skip(storyId, "the screenshot's scale is unknown");
+    return { tree, scale };
+  });
+
+  /** The screenshot cut to the story on screen, with its results; as it is, without results, when the app does not answer. */
+  const check = Effect.fnUntraced(function* (story: StoryCheck) {
+    let { screenshot } = story;
+    const answer = yield* ask(story);
+    if (!answer) return { screenshot };
+    const { tree, scale } = answer;
+    let top = opts.top ?? 0;
+    if (tree.area) {
+      const { width, height, data } = screenshot;
+      const at = (y: number): number => Math.min(height, Math.max(0, Math.round(y * scale + top)));
+      const area = { top: at(tree.area.y), bottom: at(tree.area.y + tree.area.height) };
+      if (area.bottom > area.top) {
+        const rows = drawnRows(screenshot, area, scale);
+        screenshot = { width, height: rows.bottom - rows.top, data: data.subarray(rows.top * width * 4, rows.bottom * width * 4) };
+        top -= rows.top;
+      }
+    }
+    if (!opts.enabled) return { screenshot };
     const [checking, results] = yield* Effect.timed(
-      attempt(() =>
-        checkNativeA11y(tree, screenshot, { scale, origin: { x: 0, y: (opts.top ?? 0) / scale }, platformTarget: opts.platform }),
-      ),
+      attempt(() => checkNativeA11y(tree, screenshot, { scale, origin: { x: 0, y: top / scale }, platformTarget: opts.platform })),
     );
     checkMs.push(Duration.toMillis(checking));
     stories++;
-    return results;
+    return { screenshot, results };
   });
 
   const status = (): A11yStatus => {
     if (stories) return { checked: true, stories, ms: { probe: median(probeMs), check: median(checkMs) } };
-    return { checked: false, reason: reason ?? 'No story could be checked.', stories: 0 };
+    return { checked: false, reason: opts.enabled ? (reason ?? 'No story could be checked.') : A11Y_OFF_REASON, stories: 0 };
   };
   return { check, status };
 });
