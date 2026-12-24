@@ -1,7 +1,8 @@
 /* oxlint-disable typescript/no-unsafe-type-assertion */
-// Which simulator is picked from `xcrun simctl list devices available --json`
-// (fixture/simctl-devices.json is a recording from Xcode 27.3 with the iOS 26.5 and 27.2 runtimes), and
-// the name of the cache folder for its base screenshots. Runs on Linux.
+// Which device a run is on: the simulator that is picked from `xcrun simctl list devices available --json`
+// (fixture/simctl-devices.json is a recording from Xcode 27.3 with the iOS 26.5 and 27.2 runtimes) and
+// the name of the cache folder for its base screenshots, or the emulator or phone of a fake Android SDK
+// (fake-device.ts). Runs on Linux.
 //
 //   pnpm --filter storydiff-cli test
 
@@ -10,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
 
+import { chooseDevice } from '../src/native/device.ts';
 import { loadSimulators, type SimulatorsModule } from '../src/native/shared.ts';
 import {
   DEFAULT_DEVICE,
@@ -19,6 +21,7 @@ import {
   type CaptureSettings,
   type SimctlDevices,
 } from '../src/native/simulator.ts';
+import { androidProject, AVD, inside, MODEL, PHONE, SERIAL } from './fake-device.ts';
 import { runEffect } from './helpers.ts';
 
 const recorded = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'fixture', 'simctl-devices.json'), 'utf8')) as SimctlDevices;
@@ -213,5 +216,38 @@ describe('the simulator', () => {
     // The same settings in another order are the same cache; the hash also covers storydiff's version.
     const { a11y, ...rest } = settings;
     assert.equal(nativeCacheName('001d632', 'light,dark', { ...device, settings: { ...rest, a11y } }), name);
+  });
+});
+
+// These change this process's environment: one after another.
+describe('the Android side of the choice and of Expo Go', { skip: process.platform === 'win32' }, () => {
+  it('takes an Android emulator by default only where there are no iPhones: the one that runs, else the first', async () => {
+    const dev = await androidProject();
+    const first = await inside(dev, () => runEffect(chooseDevice({}, 'linux')));
+    assert.deepEqual(first.device, { platform: 'android', name: AVD, phone: undefined });
+    assert.match(first.warning ?? '', /Using the Android emulator Pixel_9_API_36\. Choose one with --device/);
+    fs.mkdirSync(path.join(dev.state, 'running'));
+    fs.writeFileSync(path.join(dev.state, 'running', SERIAL), 'Tablet');
+    assert.equal((await inside(dev, () => runEffect(chooseDevice({}, 'win32')))).device.name, 'Tablet');
+    if (process.platform === 'darwin') assert.equal((await inside(dev, () => runEffect(chooseDevice({})))).device.platform, 'ios');
+    fs.rmSync(path.join(dev.state, 'running'), { recursive: true });
+    fs.writeFileSync(path.join(dev.state, 'avds'), '');
+    await assert.rejects(
+      inside(dev, () => runEffect(chooseDevice({}, 'linux'))),
+      /No Android virtual device exists/,
+    );
+  });
+
+  it('takes a phone only when it is named, by its serial', async () => {
+    const dev = await androidProject({ phone: true });
+    fs.writeFileSync(path.join(dev.state, 'avds'), '');
+    await assert.rejects(
+      inside(dev, () => runEffect(chooseDevice({}, 'linux'))),
+      /No Android virtual device exists.*\nThe Android phones here \(--device takes the serial\):\n {2}R58M123 \(SM-S931B\)$/,
+    );
+    await assert.rejects(inside(dev, () => runEffect(chooseDevice({ device: MODEL }, 'linux'))));
+    fs.rmSync(path.join(dev.sdk, 'emulator'), { recursive: true });
+    const { device } = await inside(dev, () => runEffect(chooseDevice({ device: PHONE }, 'linux')));
+    assert.deepEqual(device, { platform: 'android', name: MODEL, phone: PHONE });
   });
 });

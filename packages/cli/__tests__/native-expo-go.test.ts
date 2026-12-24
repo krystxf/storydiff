@@ -1,5 +1,5 @@
 // Expo Go on the device (src/native/expo-go.ts): the version for the Expo SDK of the app, from the
-// download caches or downloaded. Without a simulator and without the network.
+// download caches or downloaded. With fake commands, a fake Android SDK (fake-device.ts) and no network.
 //
 //   pnpm --filter storydiff-cli test
 
@@ -13,7 +13,8 @@ import * as Effect from 'effect/Effect';
 import * as FetchHttpClient from 'effect/http/FetchHttpClient';
 
 import { fakeCommands, type Answer } from '../../native-core/__tests__/fake-commands.ts';
-import { cachedExpoGo, ensureExpoGo, expoSdk } from '../src/native/expo-go.ts';
+import { cachedExpoGo, ensureExpoGo, ensureExpoGoOnAndroid, expoSdk } from '../src/native/expo-go.ts';
+import { androidProject, inside, installExpo, SERIAL } from './fake-device.ts';
 import { runEffect, tempDir } from './helpers.ts';
 import { pkg, project } from './native-project.ts';
 
@@ -93,5 +94,69 @@ describe('Expo Go on a simulator that has none', () => {
       install(t, broken, () => new Response('', { status: 503 })),
       /Expo Go for SDK 58 is not on this device and could not be downloaded \(the download answered 503\)\. Connect to the internet/,
     );
+  });
+});
+
+// These change this process's environment: one after another.
+describe('the Android side of the choice and of Expo Go', { skip: process.platform === 'win32' }, () => {
+  it('installs the Expo Go of the Expo SDK over another one, and only then', async (t) => {
+    const dev = await androidProject({ running: true });
+    const asked: string[] = [];
+    const url = 'https://example.com/Expo-Go-59.0.2.apk';
+    t.mock.method(globalThis, 'fetch', (from: URL) => {
+      asked.push(from.href);
+      return Promise.resolve(
+        from.href === url ? new Response('59.0.2') : Response.json({ data: { sdkVersions: { '59.0.0': { androidClientUrl: url } } } }),
+      );
+    });
+    const ensure = (): Promise<string | undefined> =>
+      inside(dev, () =>
+        runEffect(
+          ensureExpoGoOnAndroid({
+            adb: path.join(dev.sdk, 'platform-tools', 'adb'),
+            serial: SERIAL,
+            isPhone: false,
+            appDir: dev.app,
+            log: () => {},
+          }),
+        ),
+      );
+    await ensure();
+    assert.deepEqual([asked, dev.read('expo-go')], [[], '58.0.7'], 'nothing is downloaded for the same SDK');
+    installExpo(dev, 59);
+    await ensure();
+    assert.deepEqual([asked.at(-1), dev.read('expo-go')], [url, '59.0.2']);
+    assert.match(dev.read('adb'), /uninstall host\.exp\.exponent\n.*install -g /);
+    installExpo(dev, 60);
+    await assert.rejects(ensure(), /There is no Expo Go for Expo SDK 60/);
+    t.mock.method(globalThis, 'fetch', () => Promise.reject(new DOMException('No answer', 'TimeoutError')));
+    await assert.rejects(ensure(), /could not be downloaded \(No answer\)/, 'the address is waited for for 30 s, not 10 minutes');
+  });
+
+  it('does not use an Expo Go whose developer menu would cover the stories', async (t) => {
+    const dev = await androidProject({ running: true });
+    const url = 'https://example.com/Expo-Go-58.0.10.apk';
+    t.mock.method(globalThis, 'fetch', (from: URL) =>
+      Promise.resolve(
+        from.href === url ? new Response('58.0.10') : Response.json({ data: { sdkVersions: { '58.0.0': { androidClientUrl: url } } } }),
+      ),
+    );
+    const ensure = (): Promise<string | undefined> =>
+      inside(dev, () =>
+        runEffect(
+          ensureExpoGoOnAndroid({
+            adb: path.join(dev.sdk, 'platform-tools', 'adb'),
+            serial: SERIAL,
+            isPhone: false,
+            appDir: dev.app,
+            log: () => {},
+          }),
+        ),
+      );
+    fs.writeFileSync(path.join(dev.state, 'expo-go'), '58.0.2');
+    await ensure();
+    assert.equal(dev.read('expo-go'), '58.0.10');
+    installExpo(dev, 57);
+    await assert.rejects(ensure(), /Expo SDK 57, .* developer menu over every story\. An Android device needs Expo SDK 58 or newer/);
   });
 });

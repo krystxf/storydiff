@@ -1,7 +1,7 @@
 /* oxlint-disable typescript/no-unsafe-assignment */
 // The React Native capture script (actions/react-native/scripts/capture.ts) for one pass, against a
 // fake Expo app on a fake simulator (fake-device.ts). The CLI around it is in native-ios.test.ts and
-// native-android.test.ts.
+// the native-android-*.test.ts files.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
