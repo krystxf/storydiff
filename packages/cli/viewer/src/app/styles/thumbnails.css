@@ -1,4 +1,5 @@
-/* Stories without a screenshot (unchanged): a placeholder where the thumbnail would be. */
+/* The previews that the rows of the list had. The list has none now, so only the rules under the
+   NOTE are used. */
 @layer components {
   /* A story that fits is shown whole and centred; a long one from its left, a tall one from its top. */
   .row img.thumb-whole {
