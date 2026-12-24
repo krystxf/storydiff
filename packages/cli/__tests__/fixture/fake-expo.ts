@@ -148,7 +148,8 @@ function shell(command: string): void {
   if (/^(pm clear|am force-stop) /.test(command)) return fs.rmSync(file('launches'), { force: true });
   if (command.includes('for key in ')) {
     const keys = [...command.matchAll(/for key in ([^;]+);/g)].flatMap(([, list = '']) => list.split(' '));
-    return say([read('accent'), ...keys.map((name) => settings[name] ?? 'null')].join('\n'));
+    const accent = command.includes('android:color/system_accent1_500') ? read('accent') : '';
+    return say([accent, ...keys.map((name) => settings[name] ?? 'null')].join('\n'));
   }
   if (command === 'wm density') return say(`Physical density: 420${read('density') && `\nOverride density: ${read('density')}`}`);
   if (command === 'getprop ro.build.version.release') return say(read('api') ? '11' : '16');
