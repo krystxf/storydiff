@@ -45,8 +45,9 @@ export class Collector {
   incomplete = new Map<RuleId, NativeA11yNode[]>();
   add(kind: 'violations' | 'incomplete', id: RuleId, node: NativeA11yNode) {
     const map = this[kind];
-    if (!map.has(id)) map.set(id, []);
-    map.get(id)!.push(node);
+    const nodes = map.get(id);
+    if (nodes) nodes.push(node);
+    else map.set(id, [node]);
   }
   results(): NativeA11yResults {
     const rules = (map: Map<RuleId, NativeA11yNode[]>): NativeA11yRule[] =>

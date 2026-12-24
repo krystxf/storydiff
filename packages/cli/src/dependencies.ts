@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // What the base is built with. Without --base-install it is built with the working tree's
 // node_modules, so an upgraded dependency is on both sides and what it changes does not show.
 
@@ -8,6 +7,7 @@ import path from 'node:path';
 
 import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
+import * as Schema from 'effect/Schema';
 
 import { git } from './git.ts';
 import { attempt } from './runtime.ts';
@@ -217,24 +217,24 @@ function linkInstalled(repo: string, tree: string): LinkedDependencies {
         // dangling: linked as it is below
       }
       const pkg = real && workspacePackage(real);
-      if (pkg) {
+      if (real && pkg) {
         const inTree = path.join(tree, pkg);
         if (fs.existsSync(inTree)) {
           link(inTree, at);
-          if (!fs.statSync(real!).isDirectory()) return; // a bin of the package (npm links them)
+          if (!fs.statSync(real).isDirectory()) return; // a bin of the package (npm links them)
           if (!result.workspace.includes(pkg)) result.workspace.push(pkg);
           for (const field of ['main', 'module']) {
-            const entryFile = readPackageField(path.join(real!, 'package.json'), field);
+            const entryFile = readPackageField(path.join(real, 'package.json'), field);
             if (
               entryFile &&
-              fs.existsSync(path.join(real!, entryFile)) &&
+              fs.existsSync(path.join(real, entryFile)) &&
               !fs.existsSync(path.join(inTree, entryFile)) &&
               !result.unbuilt.some((u) => u.dir === pkg)
             ) {
               result.unbuilt.push({ dir: pkg, entry: entryFile });
             }
           }
-        } else if (fs.statSync(real!).isDirectory() && !result.missing.includes(pkg)) result.missing.push(pkg);
+        } else if (fs.statSync(real).isDirectory() && !result.missing.includes(pkg)) result.missing.push(pkg);
         return;
       }
     } else if (path.basename(from) === '.bin' && entry.isFile()) {
@@ -263,9 +263,10 @@ function linkInstalled(repo: string, tree: string): LinkedDependencies {
   return result;
 }
 
+const packageSchema = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown));
 function readPackageField(file: string, field: string): string | null {
   try {
-    const value = (JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>)[field];
+    const value = Schema.decodeSync(packageSchema)(fs.readFileSync(file, 'utf8'))[field];
     return typeof value === 'string' ? value : null;
   } catch {
     return null;

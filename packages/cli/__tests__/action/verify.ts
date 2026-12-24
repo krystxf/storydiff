@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 import { readLatestBuild } from '../../src/latest-build.ts';
-import type { Report } from '../../src/lib.ts';
+import type { Report } from '../../src/report.ts';
 import type { ReviewData } from '../../src/review-data.ts';
 import { type Artifact, newestArtifact } from './newest-artifact.ts';
 

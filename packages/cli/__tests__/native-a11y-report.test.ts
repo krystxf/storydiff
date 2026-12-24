@@ -15,9 +15,10 @@ import { after, before, describe, it } from 'node:test';
 import { chromium, type Browser, type Page } from 'playwright';
 import { PNG } from 'pngjs';
 
-import { a11yIssues, type ManifestEntry, type Report } from '../src/lib.ts';
+import { a11yIssues } from '../src/lib.ts';
 import { RULES } from '../src/native-a11y/rules.ts';
 import type { NativeA11yNode, NativeA11yResults } from '../src/native-a11y/types.ts';
+import type { ManifestEntry, Report } from '../src/report.ts';
 import { ok, script, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-native-a11y-');

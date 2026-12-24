@@ -10,8 +10,8 @@ import { before, describe, it, type TestContext } from 'node:test';
 
 import { PNG } from 'pngjs';
 
-import type { ManifestEntry, Report } from '../src/lib.ts';
 import { parseReport } from '../src/report-check.ts';
+import type { ManifestEntry, Report } from '../src/report.ts';
 import { storyFiles } from '../src/story-file.ts';
 import {
   BASE,

@@ -238,13 +238,14 @@ runs:
         # The comments of these people share a concurrency group with the commits (see the workflow in
         # the README), so this run may have replaced a waiting one: it always sets the status. Anyone else
         # can review too, and the comment shows it. Their run is at the same time as others, so it sets the
-        # status only when they have write access: without it their word never counts.
+        # status only when they have write access, or when GitHub does not say: without it their word never
+        # counts, and evaluate.ts asks again.
         case "$AUTHOR_ASSOCIATION" in
           OWNER | MEMBER | COLLABORATOR) ;;
           *)
-            permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$SENDER/permission" --jq .permission 2>/dev/null) || permission="no known"
+            permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$SENDER/permission" --jq .permission 2>/dev/null) || permission=unknown
             case "$permission" in
-              admin | write) ;;
+              admin | write | unknown) ;;
               *)
                 echo "$SENDER has $permission access to $GITHUB_REPOSITORY; only people with write access can approve. The status stays."
                 STORYDIFF_KEEP_STATUS=1
@@ -259,16 +260,17 @@ runs:
         WORKFLOW_PATH="${GITHUB_WORKFLOW_REF#"$GITHUB_REPOSITORY/"}"
         WORKFLOW_PATH="${WORKFLOW_PATH%%@*}"
         export HEAD_SHA HEAD_REPO_ID BASE_REPO_ID WORKFLOW_PATH
-        # Any workflow run can upload an artifact with the report's name, a fork's included. Take
-        # the newest one that a pull_request run of this same workflow file made for the PR's head
-        # commit, in the PR's own head repository.
-        candidates=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=storydiff-report-${PR_NUMBER}-${HEAD_SHA}&per_page=100" \
-          --jq '[.artifacts[] | select(.expired == false and .workflow_run.head_sha == $ENV.HEAD_SHA)] | sort_by(.created_at) | reverse | .[] | "\(.id) \(.workflow_run.id)"')
         # The review may have taken an approval back: a green status must not stay when this job is
         # stopped, or cannot get at the report or install effect.
         set_status() {
           [ -n "${STORYDIFF_KEEP_STATUS:-}" ] || STATUS_TOKEN="$GITHUB_TOKEN" node "${{ github.action_path }}/packages/cli/src/status.ts" "$@"
         }
+        trap 'set_status error "Cannot check the approvals. Re-run the job."' ERR
+        # Any workflow run can upload an artifact with the report's name, a fork's included. Take
+        # the newest one that a pull_request run of this same workflow file made for the PR's head
+        # commit, in the PR's own head repository.
+        candidates=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=storydiff-report-${PR_NUMBER}-${HEAD_SHA}&per_page=100" \
+          --jq '[.artifacts[] | select(.expired == false and .workflow_run.head_sha == $ENV.HEAD_SHA)] | sort_by(.created_at) | reverse | .[] | "\(.id) \(.workflow_run.id)"')
         ARTIFACT_ID=""
         RUN_ID=""
         while read -r artifact run; do

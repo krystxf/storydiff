@@ -180,10 +180,9 @@ describe('HTML report viewer', () => {
       const tall = variant('viewport-tall', (data) =>
         data.items.forEach((item) =>
           Object.values(item.snapshots ?? {}).forEach((snapshot) => {
-            snapshot.html = snapshot.html.replace(
-              'id="storybook-root"',
-              'id="storybook-root" style="min-height:100vh;padding-bottom:10px"',
-            );
+            Object.assign(snapshot, {
+              html: snapshot.html.replace('id="storybook-root"', 'id="storybook-root" style="min-height:100vh;padding-bottom:10px"'),
+            });
           }),
         ),
       );
@@ -267,7 +266,7 @@ describe('HTML report viewer', () => {
         data.items.forEach((item) =>
           Object.values(item.snapshots ?? {}).forEach((snapshot) => {
             const link = '<a href="https://example.com/pricing" style="position:absolute;z-index:9;inset:0">Pricing</a>';
-            snapshot.html = snapshot.html.replace('id="storybook-root">', `id="storybook-root">${link}`);
+            Object.assign(snapshot, { html: snapshot.html.replace('id="storybook-root">', `id="storybook-root">${link}`) });
           }),
         ),
       );

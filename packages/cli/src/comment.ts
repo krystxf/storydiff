@@ -168,9 +168,13 @@ const section = (heading: string, list: string[]): string[] => (list.length ? [`
 function storyBlocks(stories: Stories, opts: RenderOptions): string[] {
   const { errors, okChanged, rejected, needs, added, removed, decided } = stories;
   const maxOpen = opts.maxOpen ?? 8;
-  const img = (f: string, w = 260): string => `<img src="${url(opts.imgUrl(f))}" width="${w}" alt="">`;
+  /** parseReport() has made sure that a story has the images of its status. */
+  const img = (f: string | undefined, w = 260): string => {
+    if (f === undefined) throw new Error('report.json: an image that the comment shows is missing');
+    return `<img src="${url(opts.imgUrl(f))}" width="${w}" alt="">`;
+  };
   const tableRow = (i: CheckedItem): string =>
-    `| Before | After | Diff |\n| :--: | :--: | :--: |\n| ${img(i.images!.before!)} | ${img(i.images!.after!)} | ${img(i.images!.diff!)} |\n\n`;
+    `| Before | After | Diff |\n| :--: | :--: | :--: |\n| ${img(i.images?.before)} | ${img(i.images?.after)} | ${img(i.images?.diff)} |\n\n`;
   const where = { head: 'on this PR', base: 'on the base', both: 'on this PR and its base' };
   const details = (i: CheckedItem, idx: number): string => {
     const story = decided.get(i.key);
@@ -200,13 +204,11 @@ function storyBlocks(stories: Stories, opts: RenderOptions): string[] {
     ),
     ...section(
       `### 🟢 Added <sub>(won't block)</sub>`,
-      added.map((i) => `<details>\n<summary><b>${titleOf(i)}</b> — new story</summary>\n\n${img(i.images!.after!, 320)}\n\n</details>\n\n`),
+      added.map((i) => `<details>\n<summary><b>${titleOf(i)}</b> — new story</summary>\n\n${img(i.images?.after, 320)}\n\n</details>\n\n`),
     ),
     ...section(
       `### ⚪ Removed <sub>(won't block)</sub>`,
-      removed.map(
-        (i) => `<details>\n<summary><b>${titleOf(i)}</b> — removed</summary>\n\n${img(i.images!.before!, 320)}\n\n</details>\n\n`,
-      ),
+      removed.map((i) => `<details>\n<summary><b>${titleOf(i)}</b> — removed</summary>\n\n${img(i.images?.before, 320)}\n\n</details>\n\n`),
     ),
   ];
 }

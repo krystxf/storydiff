@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, beforeEach } from 'node:test';
 
-import type { Report, ReportItem } from '../src/lib.ts';
+import type { Report, ReportItem } from '../src/report.ts';
 import { write, type ReviewEntry } from '../src/review-block.ts';
 import { FakeGitHub, run, type FakeUser } from './github.ts';
 
@@ -25,13 +25,13 @@ export const item = (over: Partial<Item>): Item => ({
   look: LOOK_A,
   ...over,
 });
-export const reportOf = (items: ReportItem[]): Report => {
+export const reportOf = (items: ReportItem[]) => {
   const totals = { changed: 0, added: 0, removed: 0, unchanged: 0 };
   for (const i of items) totals[i.status]++;
   const imageUrls = Object.fromEntries(
     items.flatMap((i) => Object.values(i.images ?? {})).map((f) => [f, `https://github.example/user-attachments/${f}`]),
   );
-  return { totals, items, minPixels: 20, threshold: 0.1, imageUrls };
+  return { totals, items, minPixels: 20, threshold: 0.1, imageUrls } satisfies Report;
 };
 export const COMMIT = 'c'.repeat(40);
 export const entry = (i: Item, verdict: ReviewEntry['verdict'] = 'approved', message?: string): ReviewEntry => ({

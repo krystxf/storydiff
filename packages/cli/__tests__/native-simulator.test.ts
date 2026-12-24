@@ -15,7 +15,7 @@ import * as TestClock from 'effect/testing/TestClock';
 
 import { fakeCommands } from '../../native-core/__tests__/fake-commands.ts';
 import { takeLock, type LockHeld } from '../src/lock.ts';
-import { prepareDevice, type Device } from '../src/native/simulator.ts';
+import { deviceScale, listDevices, prepareDevice, type Device } from '../src/native/simulator.ts';
 import type { Failure } from '../src/runtime.ts';
 import { tempDir } from './helpers.ts';
 
@@ -48,6 +48,33 @@ type FakeSimctl = ReturnType<typeof fakeSimctl>;
 /** Prepare the device, run `use` while it is ready, and put it back. */
 const prepared = (of: Device, { commands }: FakeSimctl, use = (): void => {}, log: (message: string) => void = () => {}) =>
   prepareDevice(of, sims, log).pipe(Effect.andThen(Effect.sync(use)), Effect.scoped, Effect.provide(commands), Effect.runPromise);
+
+describe('the list of simulators', () => {
+  const list = (stdout: string) => listDevices().pipe(Effect.provide(fakeCommands(() => ({ stdout }))), Effect.runPromise);
+
+  it('is what simctl prints, or an error that says what is wrong with it', async () => {
+    const devices = { 'iOS-26-5': [{ udid: UDID, name: 'iPhone 17', state: 'Booted', isAvailable: true }] };
+    assert.deepEqual(await list(JSON.stringify({ devices })), { devices });
+    const wrong = { devices: { 'iOS-26-5': [{ udid: UDID, state: 'Booted' }] } };
+    await assert.rejects(
+      list(JSON.stringify(wrong)),
+      /xcrun simctl list devices: Missing key\n {2}at \["devices"\]\["iOS-26-5"\]\[0\]\["name"\]/,
+    );
+  });
+
+  it('gives the scale of a screen, and 3 when simctl prints something else', async () => {
+    const type = 'iPhone-17';
+    const devices = { 'iOS-26-5': [{ udid: UDID, name: 'iPhone 17', state: 'Booted', deviceTypeIdentifier: type }] };
+    const scale = (devicetypes: unknown) => {
+      const commands = fakeCommands((command, _simctl, _list, what) =>
+        command === 'plutil' ? { stdout: '2' } : { stdout: JSON.stringify(what === 'devices' ? { devices } : { devicetypes }) },
+      );
+      return deviceScale(UDID).pipe(Effect.provide(commands), Effect.runPromise);
+    };
+    assert.equal(await scale([{ identifier: type, bundlePath: '/iPhone 17.simdevicetype' }]), 2);
+    assert.equal(await scale([{ identifier: type }]), 3);
+  });
+});
 
 describe('the simulator, prepared and put back', () => {
   before(() => void mock.method(os, 'tmpdir', () => lockDir));

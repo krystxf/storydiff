@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 
-import type { Report } from '../src/lib.ts';
+import type { Report } from '../src/report.ts';
 import { buildStorybook, ok, readJson, readPng, reportOf, script, tempDir, type FixtureStory } from './helpers.ts';
 
 const tmp = tempDir('storydiff-capture-area-');
@@ -173,5 +173,27 @@ describe('a story that draws outside the box of its root', () => {
       const first = (png.width * at[1] * 2 + at[0] * 2) * 4;
       assert.deepEqual([...png.data.subarray(first, first + 3)], [255, 0, 0], name);
     }
+  });
+});
+
+describe('a story with elements that the document of an iframe made', () => {
+  it('has their drawing and their value in the snapshot', () => {
+    const dir = path.join(tmp, 'adopts');
+    const story: FixtureStory = {
+      id: 'box--adopts',
+      title: 'UI/Box',
+      name: 'Adopts',
+      width: 400,
+      height: 200,
+      color: '#ff0000',
+      adopts: true,
+    };
+    buildStorybook(dir, [story]);
+    const out = path.join(dir, 'shots');
+    const args = ['--static', path.join(dir, 'storybook-static'), '--out', out, '--themes', 'light', '--no-a11y'];
+    ok(script('capture.ts', args, dir));
+    const { html } = readJson<{ html: string }>(path.join(out, 'box--adopts__light.snapshot.json'));
+    assert.match(html, /<img src="data:image\/png/);
+    assert.match(html, /<input [^>]*value="typed"/);
   });
 });
