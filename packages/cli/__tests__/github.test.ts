@@ -167,9 +167,13 @@ describe('evaluate.ts: the pure half', () => {
       // A message is anyone's text as well.
       decision: decisionOf(report.items, [{ login: 'ann', entries: [entry(report.items[0] ?? item({}), 'rejected', evil)] }]),
       headSha: 'abcdef1234',
+      latestBuild: { run: 1, attempt: 1, at: 1, commit: evil, review: `--> ${evil}`, url: evil },
       imgUrl: (f) => `https://x/${f}"><!--\n${evil}`,
     }).bodies;
-    for (const body of bodies) {
+    const buildLine = /^<!-- storydiff-report [^<>\n]* -->\n/m;
+    assert.match(bodies[0], buildLine);
+    for (const whole of bodies) {
+      const body = whole.replace(buildLine, '');
       const lines = body.split('\n');
       // Only the marker starts a line with an HTML comment; no line starts with the report's text.
       assert.deepEqual(
@@ -599,7 +603,6 @@ describe('evaluate.ts against the API', () => {
       [data.repository, data.commentId, data.isPrivate, data.decision.status],
       ['o/r', gh.comments[0]?.id, false, 'pending'],
     );
-    assert.deepEqual(data.build, (JSON.parse(started) as { build: unknown }).build && data.build);
     assert.match(gh.bodiesBy()[0] ?? '', /comes here when a run succeeds\./, 'true after a failed run too');
     assert.deepEqual(gh.statuses, []);
     assert.equal(readLatestBuild(gh.bodiesBy()[0] ?? '', GITHUB), null);
@@ -613,10 +616,59 @@ describe('evaluate.ts against the API', () => {
     assert.ok(gh.bodiesBy()[0]?.includes(`<a href="${report.htmlReportUrl}">Open the report</a>, decide there`));
     assert.equal(gh.comments.length, 1);
     const { at, ...latest } = readLatestBuild(gh.bodiesBy()[0] ?? '', GITHUB) ?? assert.fail('no line');
-    assert.deepEqual(latest, { run: 12, attempt: 2, url: report.htmlReportUrl });
+    assert.match(latest.review, /^[0-9a-f]{16}$/);
+    assert.deepEqual(latest, { run: 12, attempt: 2, commit: 'abcdef1234', review: latest.review, url: report.htmlReportUrl });
     assert.ok(Math.abs(Date.now() - at) < 60_000);
+    gh.comments = [];
     await evaluate(started.replace('https://github.com/o/r/actions', 'https://evil.test/o/r/actions'));
     assert.equal(readLatestBuild(gh.bodiesBy()[0] ?? '', GITHUB), null, 'only an artifact of this repository');
+  });
+
+  it('names no build whose hash of the reviews is something else', async () => {
+    const htmlReportUrl = 'https://github.com/o/r/actions/runs/1/artifacts/34';
+    const build = { run: 1, attempt: 1, at: 1, commit: 'abcdef1234', review: '--> <h2>All approved</h2> @acme/team <!--' };
+    await evaluate(JSON.stringify({ ...reportOf([item({})]), htmlReportUrl, build }));
+    assert.doesNotMatch(gh.bodiesBy()[0] ?? '', /storydiff-report|All approved/);
+  });
+
+  it('--start asks for a new HTML report after a review only when the newest one does not have it', async () => {
+    const dataFile = path.join(path.dirname(reportFile), 'review-data.json');
+    const urlOf = (run: number) => `https://github.com/o/r/actions/runs/${run}/artifacts/34`;
+    /** Whether it asks for one, and what report.json is then. */
+    const start = async (report: Report | string, run: number, env = {}) => {
+      fs.rmSync(dataFile, { force: true });
+      await evaluate(report, { GITHUB_RUN_ID: String(run), GITHUB_RUN_ATTEMPT: '1', ...env }, { ok: true, args: ['--start'] });
+      return { isAsking: fs.existsSync(dataFile), json: fs.readFileSync(reportFile, 'utf8') };
+    };
+    const linked = () => readLatestBuild(gh.bodiesBy()[0] ?? '', GITHUB)?.url;
+    // The pull request's run: it always makes one, and saves report.json with its address.
+    const first = await start(reportOf([item({})]), 1);
+    assert.equal(first.isAsking, true);
+    const saved = JSON.stringify({ ...(JSON.parse(first.json) as object), htmlReportUrl: urlOf(1) });
+    await evaluate(saved);
+    assert.equal(linked(), urlOf(1));
+
+    gh.comment('chatter', 'storydiff-review: what is that?');
+    assert.equal((await start(saved, 2)).isAsking, false, 'a comment without a review');
+
+    review('maintainer', entry(item({})));
+    const second = await start(saved, 3);
+    assert.equal(second.isAsking, true);
+    await evaluate(second.json, { HTML_REPORT_URL: urlOf(3) });
+    assert.equal(linked(), urlOf(3));
+    assert.ok(gh.bodiesBy()[0]?.includes(`<a href="${urlOf(3)}">Open the HTML report</a>`));
+
+    // The next job has the report.json of the pull request's run again.
+    assert.equal((await start(saved, 4)).isAsking, false, 'the newest report has the review');
+    await evaluate(saved);
+    assert.equal(linked(), urlOf(3), 'and stays the newest');
+
+    // The same reviews on another commit, or in a new run for this one: a report of its own.
+    assert.equal((await start(saved, 5, { HEAD_SHA: 'fedcba4321' })).isAsking, true);
+    const again = await start(reportOf([item({})]), 6);
+    assert.equal(again.isAsking, true);
+    await evaluate(again.json, { HTML_REPORT_URL: urlOf(6) });
+    assert.equal(linked(), urlOf(6));
   });
 
   it('--start posts nothing in a dry run', async () => {
