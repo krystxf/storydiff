@@ -1,5 +1,6 @@
 // The stories of a React Native capture pass (actions/react-native/scripts/stories.ts) on a fake
-// device, for what the app of fake-device.ts does not do: say where the story on screen is.
+// device, with a fake of the checks, which ask the app where the story on screen is. A whole pass
+// with an app that says nothing is in packages/cli/__tests__/native-capture.test.ts.
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -15,13 +16,12 @@ import * as TestClock from 'effect/testing/TestClock';
 import { PNG } from 'pngjs';
 
 import { captureStories } from '../../../actions/react-native/scripts/stories.ts';
-import { png, story } from './fake-device.ts';
-import { runEffect, tempDir } from './helpers.ts';
+import { png, run, tempDir } from './helpers.ts';
 
 it('saves the screenshot as it was cut to the story', async () => {
-  const outDir = tempDir('storydiff-native-stories-');
+  const outDir = tempDir();
   const capture = captureStories(
-    { entries: { 'avatar--small': { ...story('Avatar', 'Small'), type: 'story' } } },
+    { entries: { 'avatar--small': { id: 'avatar--small', title: 'Avatar', name: 'Small', type: 'story' } } },
     {
       platform: 'ios',
       outDir,
@@ -32,7 +32,7 @@ it('saves the screenshot as it was cut to the story', async () => {
         resetApp: Effect.void,
         stopApp: Effect.void,
         openUrl: () => Effect.void,
-        screenshot: Effect.succeed(png([10, 20, 30])),
+        screenshot: Effect.succeed(png(4, 8, [10, 20, 30, 255])),
         saveCrashLogs: () => Effect.succeed([]),
         getAppearance: Effect.succeed('light'),
         setAppearance: () => Effect.void,
@@ -56,7 +56,7 @@ it('saves the screenshot as it was cut to the story', async () => {
       Effect.promise(() => setImmediate()),
     ),
   );
-  const { manifest } = await runEffect(
+  const { manifest } = await run(
     Effect.raceFirst(capture, clock).pipe(
       Effect.provide(TestClock.layer()),
       Effect.provideService(FetchHttpClient.Fetch, async () => new Response('ok')),
