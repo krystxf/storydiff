@@ -49,15 +49,15 @@ export type Shot = {
 export function writeCapture(dir: string, platform: Platform, shots: Shot[]): void {
   fs.mkdirSync(dir, { recursive: true });
   const manifest: ManifestEntry[] = shots.map((s) => {
-    const file = s.png ? `${s.id}__${s.theme}.png` : null;
-    if (s.png) fs.writeFileSync(path.join(dir, file!), s.png);
+    const file = `${s.id}__${s.theme}.png`;
+    if (s.png) fs.writeFileSync(path.join(dir, file), s.png);
     return {
       id: s.id,
       title: s.title,
       name: s.name,
       platform,
       theme: s.theme,
-      file,
+      file: s.png ? file : null,
       ...(s.error && { error: s.error }),
       storyFile: s.storyFile,
     };

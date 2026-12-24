@@ -46,5 +46,5 @@ test('paginate: a block too long for any comment is left out with a note', () =>
   const parts = paginate({ head: 'H\n', blocks: ['a', 'x'.repeat(500), 'b'], footer: 'F' }, { m, heading: ios.heading, limit: 100 });
   assert.ok(parts.every((p) => p.length < 300));
   assert.match(parts.join(''), /A story's section is too long for a GitHub comment \(500 characters\) and is left out/);
-  assert.match(parts.at(-1)!, /bF$/);
+  assert.match(parts.at(-1) ?? '', /bF$/);
 });
