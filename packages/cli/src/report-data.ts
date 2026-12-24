@@ -3,9 +3,9 @@
 // review server (review/server.ts) sends the page. One definition for the writer and the reader, so they
 // cannot drift. Types only: nothing here exists at run time.
 
-import type { A11yResults, A11yTotals, CaptureDevice, CaptureError, DiffStatus, Report, Snapshot } from './lib.ts';
+import type { A11yTotals, CaptureDevice, CaptureError, DiffStatus, Report, ReportItem, Snapshot } from './report.ts';
 
-export type { A11yNode, A11yRule, CaptureError, DiffStatus } from './lib.ts';
+export type { A11yNode, A11yRule, CaptureError, DiffStatus } from './report.ts';
 
 /** An embedded screenshot: a data URI and its size in image pixels (2x the CSS size). */
 export type Shot = {
@@ -15,14 +15,7 @@ export type Shot = {
 };
 
 /** A rendered snapshot as the report embeds it: its stylesheets are keys of ReportData.styles. */
-export type SnapshotRef = Omit<Snapshot, 'css'> & { css: string[] };
-
-type ReportItemA11y = {
-  /** Ids of the violated rules with an element (rule + selector) that the base did not have. */
-  newViolations: string[];
-  /** How many violating elements the base did not have. */
-  newNodes: number;
-} & A11yResults;
+export type SnapshotRef = Snapshot;
 
 /** One capture: a story in one theme. */
 export type ReportDataItem = {
@@ -41,7 +34,7 @@ export type ReportDataItem = {
   images?: { before?: Shot; after?: Shot; diff?: Shot };
   snapshots?: { before?: SnapshotRef; after?: SnapshotRef };
   /** null in a report whose story was not checked. */
-  a11y?: ReportItemA11y | null;
+  a11y?: ReportItem['a11y'] | null;
 };
 
 export type ReportMeta = {
@@ -70,7 +63,7 @@ export type ReportData = {
   a11yTotals?: A11yTotals;
   items: ReportDataItem[];
   /** The captures that failed, and so are in neither items nor totals (absent when there are none). */
-  errors?: CaptureError[];
+  errors?: readonly CaptureError[];
   /** Every distinct stylesheet of the snapshots, once, by a short hash. */
   styles: Record<string, string>;
 };

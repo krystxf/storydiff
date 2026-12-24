@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Opens a story, and waits until it has loaded and rendered and stands still.
 
 import * as Effect from 'effect/Effect';
@@ -17,10 +16,11 @@ const POLLS = 3; // a request that was answered this often is a poll
 
 /** Runs inside the story page: whether Storybook says the story finished rendering (its play function included). */
 function storyRendered(): boolean {
-  const preview = (window as { __STORYBOOK_PREVIEW__?: { currentRender?: { phase?: string } } }).__STORYBOOK_PREVIEW__;
+  const get = (from: unknown, name: string): unknown => (typeof from === 'object' && from !== null ? Reflect.get(from, name) : undefined);
+  const preview = get(window, '__STORYBOOK_PREVIEW__');
   if (!preview) return document.readyState === 'complete'; // not a Storybook build that has it: the other waits are all there is
-  const phase = preview.currentRender?.phase;
-  return !!phase && ['completed', 'afterEach', 'finished', 'errored', 'aborted'].includes(phase);
+  const phase = get(get(preview, 'currentRender'), 'phase');
+  return typeof phase === 'string' && ['completed', 'afterEach', 'finished', 'errored', 'aborted'].includes(phase);
 }
 
 /** Follows what a page loads from now on. */

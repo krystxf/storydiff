@@ -1,121 +1,25 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
 
 import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
 import { PNG } from 'pngjs';
 
-import type { Platform } from './native/platform.ts';
+import { manifestSchema, type A11yNode, type A11yRule, type ReportItem } from './report.ts';
 import { attempt, Failure } from './runtime.ts';
 
-type Story = {
-  id: string;
-  title: string;
-  name: string;
-};
-
-export type ManifestEntry = {
-  theme: string;
-  /** The screenshot. */
-  file: string | null;
-  /** The file that defines the story (storyFiles()), when one is known. */
-  storyFile?: string;
-  /** The static snapshot of the rendered story (<basename>.snapshot.json), when one was saved. */
-  snapshot?: string;
-  /** What axe-core found in the story (absent when it was not checked or axe failed). */
-  a11y?: A11yResults;
-  error?: string;
-  /** Set when the story was captured before it had loaded: what it waited for. */
-  unsettled?: string;
-} & Story;
-
-export type A11yNode = {
-  /** axe's selector path: one entry per frame, an array for an element inside a shadow root. A React
-   *  Native story's: one entry, the element's path from the story root with its text or name. */
-  target: (string | string[])[];
-  html: string;
-  failureSummary: string;
-  /** Where the element is on the screenshot, in its pixels: React Native results only (there is no
-   *  DOM snapshot to find the element in, so the report outlines this rectangle). */
-  rect?: { x: number; y: number; width: number; height: number };
-};
-
-export type A11yRule = {
-  id: string;
-  impact: string | null;
-  help: string;
-  helpUrl: string;
-  nodes: A11yNode[];
-  /** A React Native rule with more elements than `nodes` lists (20): the target of every one (`target[0]`). */
-  allTargets?: string[];
-};
+export type { CaptureError, DiffStatus } from './report.ts'; // for report-check.ts, which is the same file in native-core
 
 /** The target of every element that a rule found: `nodes` holds the first 20 only, and allTargets all of them when there are more. */
 export const elementTargets = (rule: A11yRule): A11yNode['target'][] => rule.allTargets?.map((t) => [t]) ?? rule.nodes.map((n) => n.target);
 
-export type A11yResults = {
-  violations: A11yRule[];
-  /** "Needs review": axe could not decide. */
-  incomplete: A11yRule[];
-};
-
-/** What capture.ts saves for the report's "Rendered" view. */
-export type Snapshot = {
-  html: string;
-  /** One CSS text block per stylesheet, in document order, with fonts and images inlined. */
-  css: string[];
-  htmlAttrs: Record<string, string>;
-  bodyAttrs: Record<string, string>;
-  /** CSS pixels (the PNG is 2x). */
-  w: number;
-  h: number;
-};
-
-export type DiffSnapshots = {
-  before?: string;
-  after?: string;
-};
-
-export type DiffImages = {
-  before?: string;
-  after?: string;
-  diff?: string;
-};
-
-export type DiffStatus = 'changed' | 'added' | 'removed' | 'unchanged';
-
-export type ReportItem = {
-  theme: string;
-  key: string;
-  status: DiffStatus;
-  /**
-   * The file that defines the story, from the repository's root: `apps/web/src/Button.stories.tsx`. The
-   * base's, for a story that the base has: the head's index cannot change it. The workflow of the pull
-   * request and the code it runs can, as they can change all of this report. null when it is not known; reports of older versions have none.
-   */
-  file?: string | null;
-  /** What a changed story looks like (evaluate.ts --record-looks, which only the action runs). */
-  look?: string;
-  diffPixels?: number;
-  ratio?: number;
-  sizeChanged?: boolean;
-  images?: DiffImages;
-  snapshots?: DiffSnapshots;
-  /** From the head capture (the base one for a removed story). */
-  a11y?: A11yResults & {
-    /** Ids of the violated rules with an element (rule + selector) that the base did not have. */
-    newViolations: string[];
-    /** How many violating elements the base did not have (a rule can be old with a new element). */
-    newNodes: number;
-  };
-} & Story;
-
 /** The accessibility issues of a report as `--json` lists them: one per rule of a story and theme, with every element. */
 export const a11yIssues = (items: readonly ReportItem[]) =>
-  items.flatMap((i) =>
-    (i.a11y?.violations ?? []).map((r) => ({
+  items.flatMap(({ a11y, ...i }) => {
+    if (!a11y) return [];
+    return a11y.violations.map((r) => ({
       key: i.key,
       title: i.title,
       name: i.name,
@@ -124,75 +28,45 @@ export const a11yIssues = (items: readonly ReportItem[]) =>
       impact: r.impact,
       help: r.help,
       helpUrl: r.helpUrl,
-      isNew: i.a11y!.newViolations.includes(r.id),
-      targets: elementTargets(r).map((target) => target.map((t) => (Array.isArray(t) ? t.join(' ') : t)).join(' >> ')),
-    })),
+      isNew: a11y.newViolations.includes(r.id),
+      targets: elementTargets(r).map((target) => target.map((t) => (typeof t === 'string' ? t : t.join(' '))).join(' >> ')),
+    }));
+  });
+
+/** What the text of a JSON file or of a command's answer holds. Fails, with the name of its `source`, when that does not fit the schema. */
+export const decodeJson = <S extends Schema.ConstraintDecoder<unknown>>(source: string, text: string, schema: S) =>
+  Effect.mapError(
+    attempt(() => Schema.decodeSync(Schema.fromJsonString(schema))(text)),
+    ({ message, cause }) => new Failure({ message: `${source}: ${message}`, cause }),
   );
 
-export type A11yTotals = {
-  /** Stories (a story and theme each) with at least one violation. */
-  stories: number;
-  /** Violating elements in all. */
-  violations: number;
-  /** Violating elements that the base did not have. */
-  new: number;
-};
-
-/** The device a React Native run captured on. */
-export type CaptureDevice = {
-  name: string;
-  /** "iOS 26.5", "Android 16" */
-  os: string;
-  /** A simulator's UDID, an Android emulator's adb serial. */
-  udid: string;
-  /** Screenshot pixels per point. */
-  scale: number;
-};
-
-/** A story (in one theme) whose capture failed on one side or both: it cannot be compared. */
-export type CaptureError = {
-  key: string;
-  id: string;
-  title: string;
-  name: string;
-  theme: string;
-  side: 'base' | 'head' | 'both';
-  /** Why (the head's reason when both failed). */
-  error: string;
-};
-
-export type Report = {
-  /** What was captured: a web Storybook in Chromium (also when absent), or on a device React Native stories or those of an app. */
-  platform?: Platform;
-  device?: CaptureDevice;
-  imageUrls?: Record<string, string>;
-  /** Workflow artifact URL of the standalone HTML report, when it was uploaded. */
-  htmlReportUrl?: string;
-  totals: Record<DiffStatus, number>;
-  a11yTotals?: A11yTotals;
-  /** Why the stories have no accessibility results (a run on a device that could not check them). */
-  a11yNote?: string;
-  items: ReportItem[];
-  /** Stories that could not be captured, kept out of items and totals (absent when there are none). */
-  errors?: CaptureError[];
-  minPixels: number;
-  threshold: number;
-};
-
 /** What a JSON file holds. */
-export const readJson = <T>(file: string) => attempt(() => JSON.parse(fs.readFileSync(file, 'utf8')) as T);
+export const readJson = <S extends Schema.ConstraintDecoder<unknown>>(file: string, schema: S) =>
+  Effect.flatMap(
+    attempt(() => fs.readFileSync(file, 'utf8')),
+    (text) => decodeJson(file, text, schema),
+  );
 
 /** What the capture into `dir` says of each story. */
-export const readManifest = (dir: string) => readJson<ManifestEntry[]>(path.join(dir, 'manifest.json'));
+export const readManifest = (dir: string) => readJson(path.join(dir, 'manifest.json'), manifestSchema);
 
-type StorybookIndexEntry = {
-  type: string;
-  id: string;
-  title: string;
-  name: string;
-  /** The story's file, from the folder Storybook ran in. */
-  importPath?: unknown;
-};
+/** The version of a package, from its package.json. */
+export const readVersion = (file: string) =>
+  Effect.map(readJson(file, Schema.Struct({ version: Schema.String })), ({ version }) => version);
+
+const storybookIndexSchema = Schema.Struct({
+  entries: Schema.Record(
+    Schema.String,
+    Schema.Struct({
+      type: Schema.String,
+      id: Schema.String,
+      title: Schema.String,
+      name: Schema.String,
+      /** The story's file, from the folder Storybook ran in. */
+      importPath: Schema.optionalKey(Schema.Unknown),
+    }),
+  ),
+});
 
 // Story names to skip (case-insensitive substring match). Composite stories like
 // "All Variants" duplicate coverage already in the individual variant stories.
@@ -204,13 +78,11 @@ export const listStories = Effect.fnUntraced(function* (staticDir: string, ignor
     .split(',')
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
-  const idx = yield* readJson<{ entries: Record<string, StorybookIndexEntry> }>(path.join(staticDir, 'index.json'));
-  return yield* attempt(() =>
-    Object.values(idx.entries)
-      .filter((e) => e.type === 'story')
-      .filter((e) => !names.some((p) => e.name.toLowerCase().includes(p)))
-      .map((e) => ({ id: e.id, title: e.title, name: e.name, importPath: e.importPath })),
-  );
+  const { entries } = yield* readJson(path.join(staticDir, 'index.json'), storybookIndexSchema);
+  return Object.values(entries)
+    .filter((e) => e.type === 'story')
+    .filter((e) => !names.some((p) => e.name.toLowerCase().includes(p)))
+    .map((e) => ({ id: e.id, title: e.title, name: e.name, importPath: e.importPath }));
 });
 
 /** The last chunk of every PNG: a file that was cut short does not end with it. */

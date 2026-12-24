@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { isRunning } from '../processes.ts';
+import { isRecord } from '../report-check.ts';
 import { attempt } from '../runtime.ts';
 
 export type Approval = {
@@ -32,7 +33,6 @@ type ApprovalsFile = {
 };
 
 type Stored = { approved: Record<string, Approval>; lastRejected: Rejection[] };
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const isApproval = (value: unknown): value is Approval => isRecord(value) && typeof value.key === 'string' && typeof value.at === 'string';
 const isRejection = (value: unknown): value is Rejection =>
   isRecord(value) && ['key', 'title', 'name', 'theme', 'reason', 'at'].every((field) => typeof value[field] === 'string');

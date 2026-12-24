@@ -1,13 +1,13 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Local review for `storydiff --review`: the small HTTP server that shows the report and takes the
 // approvals. It listens on 127.0.0.1 only and nothing is sent anywhere; the page itself loads one
 // stylesheet and font from Google Fonts (the wordmark).
 
 import http from 'node:http';
-import type { AddressInfo } from 'node:net';
 
 import * as Effect from 'effect/Effect';
 
+import { messageOf } from '../errors.ts';
+import { portOf } from '../free-port.ts';
 import type { ReviewState } from '../report-data.ts';
 import { Failure } from '../runtime.ts';
 import { checkPost, hostOk, readBody, RequestError } from './guards.ts';
@@ -16,7 +16,7 @@ import { startSession, type Decision, type Ended } from './session.ts';
 
 type ReviewOptions = {
   html: string;
-  items: ReviewItem[];
+  items: readonly ReviewItem[];
   token: string;
   file: string;
   port?: number;
@@ -88,7 +88,7 @@ const send = (res: http.ServerResponse, status: number, body: unknown): void => 
 const stateEvent = (state: ReviewState): string => `event: state\ndata: ${JSON.stringify(state)}\n\n`;
 
 /** The decision that a request asks for, and the looks it is on: whole stories of the review. Throws for anything else. */
-function readDecision(body: Record<string, unknown>, items: ReviewItem[]): { which: string[]; taken: Decision } {
+function readDecision(body: Record<string, unknown>, items: readonly ReviewItem[]): { which: string[]; taken: Decision } {
   const known = new Set(items.map((i) => i.look));
   // A story is decided in all its themes at once: `looks` names its captures (`look`, when it has one).
   const { look, looks, decision, reason } = body;
@@ -122,7 +122,7 @@ export const startReview = Effect.fnUntraced(function* (opts: ReviewOptions) {
     try {
       save();
     } catch (e) {
-      return send(res, 500, { error: `The decision could not be saved: ${(e as Error).message}` });
+      return send(res, 500, { error: `The decision could not be saved: ${messageOf(e)}` });
     }
     send(res, 200, state());
   };
@@ -187,6 +187,6 @@ export const startReview = Effect.fnUntraced(function* (opts: ReviewOptions) {
       });
     }),
   );
-  port = (server.address() as AddressInfo).port;
+  port = portOf(server);
   return { url: `http://127.0.0.1:${port}/`, ended, result } satisfies ReviewServer;
 });
