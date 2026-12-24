@@ -43,13 +43,12 @@
 }
 
 @layer components {
+  /* NOTE: a rule of shell.css and one of sidebar.css, here to keep their place in the cascade. */
   /* The root the app renders into (the end of a review replaces the page with one card). */
   #root > .app {
     height: 100%;
   }
-}
 
-@layer components {
   /* A line of the tree is not a button any more (treeitem), but still reads and acts as one. */
   .row,
   .group-toggle {
