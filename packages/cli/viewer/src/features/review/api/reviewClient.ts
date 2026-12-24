@@ -8,7 +8,8 @@ import type { ReviewState } from '@storydiff/report-data';
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 
-import { applyReview, getModel, setReviewBackend, viewerStore, type ReviewBackend } from '../../../stores/viewer.ts';
+import { applyReview, setReviewBackend, type ReviewBackend } from '../../../stores/review.ts';
+import { getModel, viewerStore } from '../../../stores/viewer.ts';
 
 /** The revision of the state on the page; -1 before there is one. */
 let revision = -1;

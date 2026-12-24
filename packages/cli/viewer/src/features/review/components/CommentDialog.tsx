@@ -7,7 +7,9 @@ import { useRef, useState } from 'react';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { formatStoryCount } from '../../../lib/format.ts';
 import { getTreeFallback } from '../../../lib/treeFocus.ts';
-import { copyComment, countUndecided, setCommentOpen, viewerStore } from '../../../stores/viewer.ts';
+import { copyComment, setCommentOpen } from '../../../stores/reviewDialogs.ts';
+import { countUndecided } from '../../../stores/selectors.ts';
+import { viewerStore } from '../../../stores/viewer.ts';
 import { getReviewComments } from '../api/commentReview.ts';
 
 const formatText = (count: number, open: number): string => {

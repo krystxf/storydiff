@@ -6,7 +6,8 @@ import { Avatar, Badge } from '@storydiff/ui/react';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { capitalize, formatNumber, formatThemeList } from '../../../lib/format.ts';
 import { getToReview } from '../../../lib/model.ts';
-import { getCurrent, getModel, viewerStore } from '../../../stores/viewer.ts';
+import { getCurrent } from '../../../stores/selectors.ts';
+import { getModel, viewerStore } from '../../../stores/viewer.ts';
 import { formatUncounted, getAvatar, getBlocks, getRemarks } from '../utils/discussion.ts';
 
 const formatTime = (time: number): string => new Date(time).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });

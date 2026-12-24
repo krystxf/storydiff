@@ -6,7 +6,9 @@ import type { ChangeEvent, CSSProperties, KeyboardEvent } from 'react';
 
 import { Tip } from '../../../components/Tip.tsx';
 import { useViewer } from '../../../hooks/useViewer.ts';
-import { getCurrent, hasBeforeToShow, hideBefore, setOpacity, showBefore, type ViewerState } from '../../../stores/viewer.ts';
+import { getCurrent } from '../../../stores/selectors.ts';
+import type { ViewerState } from '../../../stores/viewer.ts';
+import { hasBeforeToShow, hideBefore, setOpacity, showBefore } from '../../../stores/viewSwitches.ts';
 
 const selectFoot = (state: ViewerState) => {
   const item = getCurrent(state);

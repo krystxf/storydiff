@@ -1,7 +1,8 @@
 import { Button, WarningIcon } from '@storydiff/ui/react';
 
 import { formatStoryCount } from '../../../lib/format.ts';
-import { getModel, showList } from '../../../stores/viewer.ts';
+import { getModel } from '../../../stores/viewer.ts';
+import { showList } from '../../../stores/viewSwitches.ts';
 
 const focusSection = (): void => {
   const section = document.getElementById('not-captured');

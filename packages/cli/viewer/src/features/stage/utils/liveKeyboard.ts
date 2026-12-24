@@ -5,7 +5,7 @@
 // unless a text field, a menu or the like is in use. A story that takes the focus by itself as it
 // loads loses it at once. While a story does have the keyboard, the stage says so
 // (components/KeyboardNotice.tsx), which also covers a story whose page does not run the script.
-import { setKeyboardInStory } from '../../../stores/viewer.ts';
+import { setKeyboardInStory } from '../../../stores/overlays.ts';
 
 const getFocusedStory = (): HTMLIFrameElement | null => {
   const active = document.activeElement;
