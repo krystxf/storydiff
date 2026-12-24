@@ -12,7 +12,7 @@ import * as TestClock from 'effect/testing/TestClock';
 
 import { RESULT_EVENT } from '../src/native-a11y/probe.ts';
 import { A11Y_OFF_REASON, nativeA11yRun, PROBE_MISSING_REASON } from '../src/native-a11y/story.ts';
-import type { NativeElement, NativeTree } from '../src/native-a11y/types.ts';
+import type { NativeElement } from '../src/native-a11y/types.ts';
 import { canvas, SCALE, tree } from './native-a11y-helpers.ts';
 
 describe('native-a11y: a capture pass', () => {
@@ -27,7 +27,7 @@ describe('native-a11y: a capture pass', () => {
     frame: { x: 10, y: 10, width: 50, height: 50 },
   };
   /** A fake app: answers each request with the tree `answer` gives, or not at all. */
-  const withApp = <E>(answer: (n: number) => NativeTree | undefined, pass: Effect.Effect<void, E, WebSocketConstructor | Scope>) => {
+  const withApp = <E>(answer: (n: number) => unknown, pass: Effect.Effect<void, E, WebSocketConstructor | Scope>) => {
     let n = 0;
     const socket = Object.assign(new EventTarget(), {
       readyState: 0,
@@ -68,6 +68,16 @@ describe('native-a11y: a capture pass', () => {
         const r = yield* run.check({ storyId: 's', screenshot });
         assert.deepEqual(r!.violations[0]?.nodes[0]?.rect, { x: 30, y: 30, width: 150, height: 150 });
         assert.deepEqual({ ...run.status(), ms: undefined }, { checked: true, stories: 1, ms: undefined });
+      }),
+    ));
+
+  it('checks the elements that fit when another one of the story does not', () =>
+    withApp(
+      () => ({ ...tree([]), storyId: 's', window: { width: 100, height: 100 }, elements: [{ kind: 'text' }, unnamed] }),
+      Effect.gen(function* () {
+        const run = yield* nativeA11yRun(options);
+        const r = yield* run.check({ storyId: 's', screenshot });
+        assert.equal(r?.violations[0]?.nodes.length, 1);
       }),
     ));
 

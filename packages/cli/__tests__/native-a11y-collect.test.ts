@@ -102,7 +102,7 @@ describe('native-a11y: asking the app over the channel', () => {
     await assert.rejects(empty, /empty answer/);
   });
 
-  it('takes a tree with every kind of element, and says what is wrong with one that does not fit', async () => {
+  it('takes a tree with every kind of element', async () => {
     const { channel, client } = await connect();
     const base = { id: 'e0', hostType: 'RCTView', path: 'Story > RCTView', frame: { x: 0, y: 0, width: 10, height: 10 } };
     const elements: NativeTree['elements'] = [
@@ -114,13 +114,31 @@ describe('native-a11y: asking the app over the channel', () => {
     const asked = client.tree(1000);
     channel.answer(channel.idOf(0), { tree: { ...treeFor('all'), window: { width: 400, height: 800 }, elements } });
     assert.deepEqual((await asked).elements, elements);
+  });
 
+  it('leaves out an element that does not fit, says so, and keeps the others', async (t) => {
+    const warn = t.mock.method(console, 'warn', () => {});
+    const { channel, client } = await connect();
+    const good = {
+      id: 'e1',
+      hostType: 'RCTText',
+      path: 'Story > RCTText',
+      kind: 'text',
+      text: 'Save',
+      frame: { x: 0, y: 0, width: 9, height: 9 },
+    };
+    const asked = client.tree(1000);
+    const tree = { ...treeFor('mixed'), elements: [{ kind: 'text' }, good] };
+    channel.deliver({ type: RESULT_EVENT, args: [{ requestId: channel.idOf(0), tree }] });
+    assert.deepEqual((await asked).elements, [good]);
+    assert.match(String(warn.mock.calls[0]?.arguments[0]), /mixed: 1 of 2 elements not checked/);
+  });
+
+  it('says what is wrong with an answer that is no tree', async () => {
+    const { channel, client } = await connect();
     const wrong = client.tree(1000);
-    channel.deliver({
-      type: RESULT_EVENT,
-      args: [{ requestId: channel.idOf(1), tree: { ...treeFor('old'), elements: [{ kind: 'text' }] } }],
-    });
-    await assert.rejects(wrong, /the answer of the app: Missing key\n {2}at \["elements"\]\[0\]\["id"\]/);
+    channel.deliver({ type: RESULT_EVENT, args: [{ requestId: channel.idOf(0), tree: { ...treeFor('old'), elements: 'none' } }] });
+    await assert.rejects(wrong, /the answer of the app: Expected array.*\n {2}at \["elements"\]/);
   });
 
   it('times out with ProbeTimeout, and drops an answer that comes too late', async () => {
