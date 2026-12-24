@@ -1,5 +1,6 @@
 // The stories of a React Native capture pass (actions/react-native/scripts/stories.ts) on a fake
-// device, for what the app of fake-device.ts does not do: say where the story on screen is.
+// device, with a fake of the checks, which ask the app where the story on screen is. A whole pass
+// with an app that says nothing is in packages/cli/__tests__/native-capture.test.ts.
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -15,15 +16,14 @@ import * as TestClock from 'effect/testing/TestClock';
 import { PNG } from 'pngjs';
 
 import { captureStories } from '../../../actions/react-native/scripts/stories.ts';
-import { png, story } from './fake-device.ts';
-import { runEffect, tempDir } from './helpers.ts';
+import { png, run, tempDir } from './helpers.ts';
 
 type A11y = Parameters<typeof captureStories>[1]['a11y'];
 
 /** Capture these stories. The device shows `screens`, one for each screenshot, and the last one from then on. */
 async function capture(names: string[], screens: Buffer[], check: A11y['check']) {
-  const outDir = tempDir('storydiff-native-stories-');
-  const stories = names.map((name) => ({ ...story('Avatar', name), type: 'story' }));
+  const outDir = tempDir();
+  const stories = names.map((name) => ({ id: `avatar--${name.toLowerCase()}`, title: 'Avatar', name, type: 'story' }));
   const pass = captureStories(
     { entries: Object.fromEntries(stories.map((s) => [s.id, s])) },
     {
@@ -57,7 +57,7 @@ async function capture(names: string[], screens: Buffer[], check: A11y['check'])
       Effect.promise(() => setImmediate()),
     ),
   );
-  const { manifest } = await runEffect(
+  const { manifest } = await run(
     Effect.raceFirst(pass, clock).pipe(
       Effect.provide(TestClock.layer()),
       Effect.provideService(FetchHttpClient.Fetch, async () => new Response('ok')),
@@ -68,14 +68,14 @@ async function capture(names: string[], screens: Buffer[], check: A11y['check'])
 }
 
 it('saves the screenshot as it was cut to the story', async () => {
-  const [shot] = await capture(['Small'], [png([10, 20, 30])], ({ screenshot: { width, data } }) =>
+  const [shot] = await capture(['Small'], [png(4, 8, [10, 20, 30, 255])], ({ screenshot: { width, data } }) =>
     Effect.succeed({ screenshot: { width, height: 1, data: data.subarray(0, width * 4) } }),
   );
   assert.deepEqual([shot!.width, shot!.height, ...shot!.data.subarray(0, 4)], [4, 1, 10, 20, 30, 255]);
 });
 
 it('waits for the next story to replace what a long screenshot left on the screen', async () => {
-  const [small, left, large] = [png([1, 1, 1]), png([2, 2, 2]), png([3, 3, 3])];
+  const [small, left, large] = [png(4, 8, [1, 1, 1, 255]), png(4, 8, [2, 2, 2, 255]), png(4, 8, [3, 3, 3, 255])];
   // Each screen until it settled, the one of before for a while, and the first story again: at the end the pass asks for it.
   const screens = [small, small, left, left, left, left, large, large, small];
   const shots = await capture(['Small', 'Large'], screens, ({ storyId, screenshot, nextScreen }) =>
