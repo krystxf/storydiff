@@ -703,7 +703,7 @@ report. A comment that says nothing about a review changes nothing.
     fails while the list of saved reports, the run that made the report, the comments, `CODEOWNERS` or the access of a reviewer are read, or the comment is written.
   - The status stays as it was, also a green one, if a review's run cannot read the pull
     request, if the saved report has expired (that run passes),
-    if the reviewer has no write access, or the run cannot read it, and GitHub does not report them as an
+    if the reviewer has no write access and GitHub does not report them as an
     owner, member or collaborator (the comment shows their review all the same), or if GitHub does not accept the new status.
 - **What the workflow's `concurrency` group cannot prevent:** GitHub keeps one waiting run per group,
   and a new one replaces it. None of these cases approves a change by itself:
@@ -713,8 +713,8 @@ report. A comment that says nothing about a review changes nothing.
   - When GitHub does not report someone with write access as an owner, member or collaborator, their
     comment runs outside the group, at the same time as other runs. The one that ends last sets the
     status, so it can be out of date, also green after a review was withdrawn, until the next run.
-  - The run of a reviewer without write access is outside the group too. It leaves the status alone, but
-    it can put an older comment back, which then says less than the status until the next run.
+  - The run of a reviewer without write access is outside the group too. It leaves the status alone,
+    unless GitHub does not say what access they have. It can put an older comment back, which then says less than the status until the next run.
   - A fork's pull request runs its own workflow file, which can name any group and so cancel or
     replace the runs of another pull request. Check that the latest commit has a finished run.
 - **Pull requests from forks:** a fork's run uses the fork's own code and workflow, so its
