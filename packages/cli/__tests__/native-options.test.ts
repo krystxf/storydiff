@@ -85,7 +85,7 @@ describe('the platform of a project', () => {
 describe('the React Native options', () => {
   it('have defaults', () => {
     assert.deepEqual(nativeOptions({}), {
-      device: undefined,
+      devices: [],
       os: undefined,
       app: { scheme: undefined, project: undefined, module: undefined, variant: undefined, test: undefined },
       configPath: '.rnstorybook',
@@ -105,13 +105,19 @@ describe('the React Native options', () => {
 
   it('are read from the command line', () => {
     const { app, ...options } = nativeOptions({
-      device: ' iPhone 17 ',
+      device: ' iPhone 17, Pixel_9_API_36,',
       os: '26.5',
       'config-path': 'sb',
       'start-command': 'pnpm metro',
       'ws-port': '7007',
     });
-    assert.deepEqual(options, { device: 'iPhone 17', os: '26.5', configPath: 'sb', startCommand: 'pnpm metro', wsPort: 7007 });
+    assert.deepEqual(options, {
+      devices: ['iPhone 17', 'Pixel_9_API_36'],
+      os: '26.5',
+      configPath: 'sb',
+      startCommand: 'pnpm metro',
+      wsPort: 7007,
+    });
     assert.ok(Object.values(app).every((value) => value === undefined));
     const given = {
       scheme: 'App Dev',

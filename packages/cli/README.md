@@ -34,6 +34,7 @@ npx storydiff-cli                       # on the iPhone 18 Pro Max simulator
 npx storydiff-cli --device "iPhone 17"  # or another one, by name or UDID (--os 26.5 for its iOS version)
 npx storydiff-cli --device Pixel_9_API_36   # on an Android virtual device, by its name
 npx storydiff-cli --device R58M123      # on an Android phone, by the serial that "adb devices" prints
+npx storydiff-cli --device "iPhone 17,Pixel_9_API_36"   # on several devices, in one report with a switch between them
 npx storydiff-cli --platform react-native   # in a project that has a web Storybook too
 ```
 

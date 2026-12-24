@@ -287,6 +287,7 @@ cd ~/code/my-app/apps/native     # the Expo app: the folder with .rnstorybook
 npx storydiff-cli                # on the iPhone 18 Pro Max simulator
 npx storydiff-cli --device "iPhone 17"
 npx storydiff-cli --device Pixel_9_API_36   # on an Android virtual device
+npx storydiff-cli --device "iPhone 17,iPhone 16,Pixel_9_API_36"   # on several, in one report
 npx storydiff-cli --review --json
 ```
 
@@ -296,14 +297,14 @@ Android SDK with its Emulator and a virtual device), an app that runs in
 Expo Go with Metro wrapped in `withStorybook`, and the app's dependencies installed (the same
 requirements as the [React Native action](actions/react-native/README.md), whose capture script it runs).
 
-| Option                  | Default                                        | Description                                                                                                                                                                                                                                   |
-| ----------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--platform <name>`     | detected                                       | `web` or `react-native`. A `.rnstorybook` folder or the `@storybook/react-native` package means React Native. A project that also has a web Storybook (`.storybook`) runs web, and says so: pass `--platform react-native`.                   |
-| `--device <name\|id>`   | `iPhone 18 Pro Max`                            | An iPhone simulator, by its exact name or UDID, an Android virtual device, by its name (as `emulator -list-avds` prints it) or by the adb serial of a running one, or an Android phone, by its adb serial. See [Which device](#which-device). |
-| `--os <version>`        | the newest                                     | The iOS version, when the iPhone exists with several (`26.5`, or `26`). Not for Android: a virtual device has one version.                                                                                                                    |
-| `--config-path <dir>`   | `.rnstorybook`                                 | The Storybook config folder, relative to the app.                                                                                                                                                                                             |
-| `--start-command <cmd>` | `npx expo start --localhost --no-dev --minify` | Starts Metro. It must not open the app (no `--ios`): storydiff opens it on the device it chose.                                                                                                                                               |
-| `--ws-port <n>`         | a free port                                    | Port of the Storybook channel server. Metro always gets a free port.                                                                                                                                                                          |
+| Option                  | Default                                        | Description                                                                                                                                                                                                                                                                     |
+| ----------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--platform <name>`     | detected                                       | `web` or `react-native`. A `.rnstorybook` folder or the `@storybook/react-native` package means React Native. A project that also has a web Storybook (`.storybook`) runs web, and says so: pass `--platform react-native`.                                                     |
+| `--device <name\|id>`   | `iPhone 18 Pro Max`                            | An iPhone simulator, by its exact name or UDID, an Android virtual device, by its name (as `emulator -list-avds` prints it) or by the adb serial of a running one, or an Android phone, by its adb serial. Several with commas between them. See [Which device](#which-device). |
+| `--os <version>`        | the newest                                     | The iOS version, when the iPhone exists with several (`26.5`, or `26`). Not for Android: a virtual device has one version.                                                                                                                                                      |
+| `--config-path <dir>`   | `.rnstorybook`                                 | The Storybook config folder, relative to the app.                                                                                                                                                                                                                               |
+| `--start-command <cmd>` | `npx expo start --localhost --no-dev --minify` | Starts Metro. It must not open the app (no `--ios`): storydiff opens it on the device it chose.                                                                                                                                                                                 |
+| `--ws-port <n>`         | a free port                                    | Port of the Storybook channel server. Metro always gets a free port.                                                                                                                                                                                                            |
 
 #### Which device
 
@@ -315,6 +316,10 @@ used; the serial (`emulator-5554`) then names the Android one.
   iPhone simulators, it is the Android emulator that runs, else the first virtual device.
 - **A device you name must exist.** The error lists the iPhones and the Android virtual devices you
   have. storydiff never creates, wipes or deletes one.
+- **Several devices** (`--device "iPhone 17,Pixel_9_API_36"`) are captured one after the other, so each adds
+  its time; the base is checked out once, and its screenshots are cached for each device. The report has
+  one row per story, with a device switch next to the theme switch (or press <kbd>P</kbd>), and one
+  decision covers the story on all of them.
 - **An Android phone** is used only when you name it, by the serial that `adb devices` prints:
   `--device R58M123`. See [On an Android phone](#on-an-android-phone). An iPhone cannot be used.
 - **The Android SDK** is the one in `ANDROID_HOME` or `ANDROID_SDK_ROOT`, else the one where Android

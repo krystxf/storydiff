@@ -119,15 +119,14 @@ export const captureNativeSides = Effect.fnUntraced(function* (settings: Setting
   if (themes.split(',').some((t) => !['light', 'dark'].includes(t.trim())))
     return yield* fail(`Stories on a device are captured in its light and dark appearance: --themes ${themes} cannot be used.`);
   // Loaded here: Effect's HTTP client, which gets Expo Go, would slow down the start of every other run.
-  const { chooseDevice, prepareDevice } = yield* Effect.promise(() => import('./device.ts'));
+  const { chooseDevices, prepareDevice } = yield* Effect.promise(() => import('./device.ts'));
   const { expoSdk } = yield* Effect.promise(() => import('./expo-go.ts'));
 
   const captureAll = Effect.fnUntraced(function* () {
     // Also on other devices: the screenshots are taken in the same folders, and Metro writes to the app's.
     yield* lockOut(appDir, 'is taking screenshots of this app');
     const dependencies = settings.baseInstall ? null : yield* installedDependencies(place);
-    const chosen = yield* chooseDevice({ ...native, platform });
-    if (chosen.warning) console.warn(`\n! ${chosen.warning}`);
+    const chosen = yield* chooseDevices(native.devices, { os: native.os, platform });
     const ownSettings = {
       ...(isApp
         ? yield* appSettings(settings)
@@ -176,7 +175,7 @@ export const captureNativeSides = Effect.fnUntraced(function* (settings: Setting
       return { name: picked.name, os, udid, scale };
     }, Effect.scoped);
     // One after the other: Metro and the builds write to the app's folder.
-    return yield* Effect.forEach([chosen.device], captureDevice);
+    return yield* Effect.forEach(chosen, captureDevice);
   }, Effect.scoped);
   const devices = yield* captureAll();
   const names = devices.map(({ name }) => name);

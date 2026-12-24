@@ -59,7 +59,8 @@ export function completeCapture(capture: { exitedOk: boolean; manifest: readonly
 }
 
 export type NativeOptions = {
-  device?: string;
+  /** The devices to capture on; none: the default one. */
+  devices: string[];
   os?: string;
   /** Which app of an iOS or Android project has the stories, and which of its tests takes the screenshots. */
   app: { scheme?: string; project?: string; module?: string; variant?: string; test?: string };
@@ -88,7 +89,7 @@ export function nativeOptions(args: Record<string, string | boolean>): NativeOpt
   if (project !== undefined && (isOutside(project) || !/\.xc(odeproj|workspace)$/.test(project)))
     throw new Error('--project must be an .xcodeproj or .xcworkspace inside this folder.');
   return {
-    device: text('device'),
+    devices: (text('device') ?? '').split(',').flatMap((name) => name.trim() || []),
     os: text('os'),
     app: { scheme: text('scheme'), project, module: text('module'), variant: text('variant'), test: text('test') },
     // One spelling per folder: it is part of the name of the cached base.

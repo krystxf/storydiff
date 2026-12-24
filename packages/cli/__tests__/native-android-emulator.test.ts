@@ -61,6 +61,31 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
     assert.equal((JSON.parse(other.stdout) as { devices: { scale: number }[] }).devices[0]?.scale, 2);
   });
 
+  it('captures the stories on several devices, one after the other, from one checkout of the base', async () => {
+    const dev = await androidProject();
+    const run = () => storydiff(dev, ['--device', `Tablet, ${AVD}`, '--json']);
+    const first = await run();
+    assert.equal(first.status, 0, log(first));
+    assert.equal(first.stderr.match(/▸ Checking out /g)?.length, 1);
+    assertPutBack(dev, []);
+
+    fs.copyFileSync(path.join(dev.frames, 'crash.png'), path.join(dev.frames, `${stories[0]?.id}__light.png`));
+    const second = await run();
+    assert.equal(second.stderr.match(/Reusing the cached screenshots/g)?.length, 2, log(second));
+    type Json = { devices: { name: string }[]; totals: unknown; changes: { key: string; device: string; images: { after: string } }[] };
+    const { devices, totals, changes } = JSON.parse(second.stdout) as Json;
+    assert.deepEqual(
+      devices.map(({ name }) => name),
+      ['Tablet', AVD],
+    );
+    assert.deepEqual(totals, { changed: 2, added: 0, removed: 0, unchanged: 2 });
+    assert.deepEqual(
+      changes.map(({ key, device }) => [key, device]),
+      [AVD, 'Tablet'].map((name) => [`${stories[0]?.id}__${name}__light`, name]),
+    );
+    assert.ok(changes.every(({ images }) => fs.existsSync(images.after)));
+  });
+
   it('waits for a run on another device in the same folder, and compares only its own screenshots', async () => {
     const { dev, other, runOnOther } = await twoDevices();
     const runs = await Promise.all([storydiff(dev, ['--device', AVD]), runOnOther()]);

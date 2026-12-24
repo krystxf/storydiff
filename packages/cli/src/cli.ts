@@ -95,7 +95,8 @@ phone (the Android SDK): React Native ones in Expo Go, on any; those of an iOS o
 the app (an Android app on macOS or Linux only):
   --device <name|id>      An iPhone simulator (name or UDID), an Android virtual device (the name that
                           "emulator -list-avds" prints, or the adb serial of a running one), or an
-                          Android phone (the serial that "adb devices" prints).
+                          Android phone (the serial that "adb devices" prints). Several with commas
+                          between them are captured one after the other, into one report.
                           Default: iPhone 18 Pro Max; when it is not installed, the newest Pro Max,
                           else the newest iPhone (a warning says which). On Linux and Windows, and
                           for an Android app: the Android emulator that runs, else the first virtual
