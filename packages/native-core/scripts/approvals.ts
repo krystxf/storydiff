@@ -110,7 +110,8 @@ export function approvalTargets(body: string): string[] {
     if (target) targets.push(target);
     // HTML, or code in backticks that this line does not close, can hide what follows, or show it as code.
     // Where it ends takes a Markdown parser: nothing after it counts. A fence in a quote ends with the quote.
-    const text = line.replace(/(?<![`\\])(`+)(?!`).*?(?<!`)\1(?!`)/g, '');
+    // The first run that is not closed takes the rest of the line: each run after it would be searched to the end.
+    const text = line.replace(/(?<![`\\])(`+)(?!`).*?(?<!`)\1(?!`)|`.*/g, (found, code) => (code ? '' : found));
     if (HTML.test(text) || (text.includes('`') && !/^ {0,3}> ?`{3,}[^`]*$/.test(line))) return targets;
   }
   return targets;
