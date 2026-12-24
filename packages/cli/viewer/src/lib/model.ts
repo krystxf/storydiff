@@ -83,6 +83,8 @@ export type Model = {
   withIssues: readonly Item[];
   /** The captures that failed: not compared, and in none of the lists and counts here. */
   errors: readonly CaptureError[];
+  /** The results a review decides about. */
+  reviewed: readonly DiffStatus[];
   /** One capture per story that needs a decision, in the order of the list. */
   reviewStories: readonly Item[];
   byKey: ReadonlyMap<string, Item>;
@@ -109,7 +111,9 @@ const getStoryStatuses = (items: readonly Item[]): Map<string, DiffStatus> =>
     return known && getStatusRank(known) <= getStatusRank(item.status) ? map : map.set(getStoryId(item), item.status);
   }, new Map<string, DiffStatus>());
 
-export const createModel = (data: ReportData): Model => {
+const VISUAL = ['changed', 'added', 'removed'] as const satisfies readonly DiffStatus[];
+
+export const createModel = (data: ReportData, reviewed: readonly DiffStatus[] = VISUAL): Model => {
   const { items } = data;
   const storyStatus = getStoryStatuses(items);
   const visual = items.filter((item) => item.status !== 'unchanged').sort((a, b) => getStatusRank(a.status) - getStatusRank(b.status));
@@ -127,7 +131,8 @@ export const createModel = (data: ReportData): Model => {
     themes: [...new Set(browsable.map((item) => item.theme))],
     withIssues: browsable.filter((item) => getIssueCount(item) > 0),
     errors: data.errors ?? [],
-    reviewStories: [...new Map(visual.map((item) => [getStoryId(item), item])).values()],
+    reviewed,
+    reviewStories: [...new Map(visual.filter((item) => reviewed.includes(item.status)).map((item) => [getStoryId(item), item])).values()],
     byKey: new Map(browsable.map((item) => [item.key, item])),
     variants: groupVariants(browsable),
     storyStatus,
@@ -147,8 +152,10 @@ export const getVariants = (model: Model, item: Item): readonly Item[] => model.
 /** The capture with the most to look at: changed before added, removed, unchanged. */
 export const getWorst = (model: Model, item: Item): Item =>
   getVariants(model, item).reduce((worst, v) => (getStatusRank(v.status) < getStatusRank(worst.status) ? v : worst));
+/** The themes of a story that something happened in. */
+export const getVisualVariants = (model: Model, item: Item): Item[] => getVariants(model, item).filter((v) => v.status !== 'unchanged');
 /** A story's captures that need a look: the themes it changed in. */
-export const getToReview = (model: Model, item: Item): Item[] => getVariants(model, item).filter((v) => v.status !== 'unchanged');
+export const getToReview = (model: Model, item: Item): Item[] => getVariants(model, item).filter((v) => model.reviewed.includes(v.status));
 /** The captures a decision about this story covers: every theme it changed in. */
 export const getStoryLooks = (model: Model, item: Item): string[] =>
   getToReview(model, item)

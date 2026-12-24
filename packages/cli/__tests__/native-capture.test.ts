@@ -53,8 +53,9 @@ function png(rgb: [number, number, number]): Buffer {
   return PNG.sync.write(image);
 }
 
-// From a random one on, for two runs of this file at once.
-let lastPort = 20_000 + crypto.randomInt(10_000);
+// From a random one on, for two runs of this file at once. Below the ports that the captures pick for
+// Metro (free-port.ts), as nothing listens on these yet when they do. Above 10080, which fetch() refuses.
+let lastPort = 10_100 + crypto.randomInt(9_000);
 /**
  * A free port, below those that systems give to connections and to servers that ask for any: the
  * capture finds out whether it is free, long before the fake app listens on it.
