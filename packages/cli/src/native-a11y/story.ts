@@ -1,7 +1,7 @@
 // The accessibility checks of a capture pass, story by story: what the React Native capture script
 // (actions/react-native/scripts/stories.ts) calls after each screenshot. It asks the app for the
-// story's element tree (collect.ts), cuts the screenshot to the story, checks the tree against it
-// (check.ts), and keeps track of why there are no results when the checks cannot run, so the CLI and
+// story's element tree (collect.ts), checks the tree against the screenshot (check.ts), cuts that to
+// the story, and keeps track of why there are no results when the checks cannot run, so the CLI and
 // the report can say so instead of showing "no issues".
 
 import * as Duration from 'effect/Duration';
@@ -54,6 +54,9 @@ type RunOptions = {
 
 /** Stories in a row the app may leave unanswered before the checks stop for the pass. */
 const UNANSWERED_LIMIT = 2;
+
+/** Milliseconds to wait for an app that has answered before: it is only slow, and the story fails without its answer. */
+const PATIENCE = 20_000;
 
 /** Points at each side of the screen that do not count as drawn: the screen's round corners reach into them. */
 const CORNER = 8;
@@ -126,7 +129,7 @@ export const nativeA11yRun = Effect.fnUntraced(function* (opts: RunOptions) {
   /** The story's tree; one retry when the app answered for the story before (a re-render in between). */
   const treeOf = Effect.fnUntraced(function* (probe: ProbeClient, storyId: string, stretch?: Stretch) {
     for (let i = 0; i < 2; i++) {
-      const tree = yield* probe.tree(stretch);
+      const tree = yield* probe.tree(stretch, hasAnswered ? PATIENCE : undefined);
       hasAnswered = true;
       if (tree.storyId === storyId) return tree;
       yield* Effect.sleep('300 millis');
