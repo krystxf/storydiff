@@ -2,7 +2,9 @@ import { ChevronLeftIcon, ChevronRightIcon, IconButton } from '@storydiff/ui/rea
 
 import { Tip } from '../../../components/Tip.tsx';
 import { useViewer } from '../../../hooks/useViewer.ts';
-import { getShown, stepStory, type ViewerState } from '../../../stores/viewer.ts';
+import { stepStory } from '../../../stores/navigation.ts';
+import { getShown } from '../../../stores/selectors.ts';
+import type { ViewerState } from '../../../stores/viewer.ts';
 import { DecisionButtons } from './DecisionButtons.tsx';
 
 const selectPosition = (state: ViewerState) => {

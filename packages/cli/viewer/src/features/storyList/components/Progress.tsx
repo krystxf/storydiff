@@ -2,18 +2,10 @@ import { Button } from '@storydiff/ui/react';
 
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { formatNumber, formatReviewEnd } from '../../../lib/format.ts';
-import {
-  askApproveAll,
-  askSubmit,
-  canSubmit,
-  clearViewed,
-  getModel,
-  getProgress,
-  hasUndecided,
-  isReviewOver,
-  type Progress as Counts,
-  type ViewerState,
-} from '../../../stores/viewer.ts';
+import { askApproveAll, askSubmit, canSubmit } from '../../../stores/reviewDialogs.ts';
+import { getProgress, hasUndecided, isReviewOver, type Progress as Counts } from '../../../stores/selectors.ts';
+import { clearViewed } from '../../../stores/viewed.ts';
+import { getModel, type ViewerState } from '../../../stores/viewer.ts';
 
 const FILE_NOTE = 'Your marks are saved in this browser only. Nobody else sees them, and they do not approve anything.';
 const FILE_NOTE_UNSAVED =

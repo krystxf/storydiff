@@ -4,39 +4,14 @@
 import { capitalize, formatNumber, formatStoryName } from '../../../lib/format.ts';
 import { STATUSES, STATUS_LABEL, countStoriesOf, getToReview, getVariants } from '../../../lib/model.ts';
 import { getShortcutHint } from '../../../lib/shortcuts.ts';
-import {
-  MODES,
-  SEEDS,
-  askApproveAll,
-  askComment,
-  askReject,
-  askSubmit,
-  clearViewed,
-  getCurrent,
-  getMessage,
-  getModel,
-  getStoryState,
-  hasUndecided,
-  isDiffShown,
-  isViewed,
-  openStory,
-  setA11yOpen,
-  setDiff,
-  setFilter,
-  setFlash,
-  setFocusDiff,
-  setLive,
-  setMode,
-  setSeed,
-  setTheme,
-  stepStory,
-  toggleSidebar,
-  goToNextUnviewed,
-  markViewed,
-  withdrawApproval,
-  type ViewerState,
-} from '../../../stores/viewer.ts';
+import { openStory, setFilter, setTheme, stepStory, goToNextUnviewed } from '../../../stores/navigation.ts';
+import { askApproveAll, askComment, askReject, askSubmit } from '../../../stores/reviewDialogs.ts';
+import { SEEDS, setSeed } from '../../../stores/seed.ts';
+import { getCurrent, getMessage, getStoryState, hasUndecided, isDiffShown, isViewed } from '../../../stores/selectors.ts';
+import { clearViewed, markViewed, withdrawApproval } from '../../../stores/viewed.ts';
+import { getModel, type ViewerState } from '../../../stores/viewer.ts';
 import { viewport } from '../../../stores/viewport.ts';
+import { MODES, setA11yOpen, setDiff, setFlash, setFocusDiff, setLive, setMode, toggleSidebar } from '../../../stores/viewSwitches.ts';
 import type { Command } from './commandSearch.ts';
 
 const getFilterCommands = (): Command[] => {

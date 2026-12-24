@@ -7,7 +7,9 @@ import { createRoot } from 'react-dom/client';
 
 import { readReviewData } from '../lib/reviewData.ts';
 import { getStored } from '../lib/storage.ts';
-import { applySeed, initViewer, viewerStore } from '../stores/viewer.ts';
+import { initViewer } from '../stores/report.ts';
+import { applySeed } from '../stores/seed.ts';
+import { viewerStore } from '../stores/viewer.ts';
 import { App } from './App.tsx';
 import { ErrorBoundary } from './ErrorBoundary.tsx';
 

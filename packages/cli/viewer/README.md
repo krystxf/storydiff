@@ -70,7 +70,9 @@ src/
   hooks/          useViewer (the store, by selector), useMediaQuery
   lib/            the model of the report's data, formatting, storage, zoom maths, the stage's elements, the
                   shortcut registry
-  stores/         the page's state (viewer.ts) and the a11y focus, in zustand; the stage's view (viewport.ts)
+  stores/         the page's state, in zustand (viewer.ts), and the files that read and change it by job: opening a
+                  report, moving between stories, the folders, the view switches, the menus, the review; the a11y
+                  focus; the color of the page (seed.ts); the stage's view (viewport.ts)
 ```
 
 Every keyboard shortcut is defined once, in `src/lib/shortcuts.ts`: the key handler, the tooltips'

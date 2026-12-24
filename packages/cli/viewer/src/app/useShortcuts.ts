@@ -7,17 +7,11 @@ import { useEffect } from 'react';
 
 import { isKeyConsumed, isKeyUsed, isTyping } from '../lib/keyEvents.ts';
 import { matchShortcut, type ShortcutId } from '../lib/shortcuts.ts';
-import {
-  getModel,
-  hideBefore,
-  isOverlayOpen,
-  isReviewOver,
-  setListOpen,
-  toggleSidebar,
-  viewerStore,
-  type ViewerState,
-} from '../stores/viewer.ts';
+import { isOverlayOpen } from '../stores/overlays.ts';
+import { isReviewOver } from '../stores/selectors.ts';
+import { getModel, viewerStore, type ViewerState } from '../stores/viewer.ts';
 import { viewport } from '../stores/viewport.ts';
+import { hideBefore, setListOpen, toggleSidebar } from '../stores/viewSwitches.ts';
 import { SHORTCUT_ACTIONS, isGlobalShortcut } from './shortcutActions.ts';
 
 /** Escape: leave a field, else close the drawer, else show the story list again. */

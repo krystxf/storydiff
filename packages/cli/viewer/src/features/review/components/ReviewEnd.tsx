@@ -3,7 +3,8 @@ import { useEffect } from 'react';
 
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { formatReviewEnd } from '../../../lib/format.ts';
-import { getModel, getProgress, type ViewerState } from '../../../stores/viewer.ts';
+import { getProgress } from '../../../stores/selectors.ts';
+import { getModel, type ViewerState } from '../../../stores/viewer.ts';
 
 const selectEnd = (state: ViewerState): string => {
   const { done, rejected, total } = getProgress(state);

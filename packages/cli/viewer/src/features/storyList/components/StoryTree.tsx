@@ -8,18 +8,10 @@ import { useMemo } from 'react';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { formatNumber, formatStoryName } from '../../../lib/format.ts';
 import { getStoryId, type Item } from '../../../lib/model.ts';
-import {
-  formatRowSub,
-  getModel,
-  getPostedState,
-  getShown,
-  getTextOnlyShown,
-  isCollapsed,
-  isStoryRejected,
-  isStoryViewed,
-  resetFilters,
-  type ViewerState,
-} from '../../../stores/viewer.ts';
+import { isCollapsed } from '../../../stores/folders.ts';
+import { resetFilters } from '../../../stores/navigation.ts';
+import { formatRowSub, getPostedState, getShown, getTextOnlyShown, isStoryRejected, isStoryViewed } from '../../../stores/selectors.ts';
+import { getModel, type ViewerState } from '../../../stores/viewer.ts';
 import { useTreeFocus } from '../hooks/useTreeFocus.ts';
 import { getLineId, getSiblingPositions, getTreeLines } from '../utils/treeLines.ts';
 import { NotCaptured } from './NotCaptured.tsx';
