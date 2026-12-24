@@ -1,69 +1,25 @@
 // Reviewing a pull request in its report, in a browser: the action has written the review data into the
-// file, the reviewer decides in it, and ends with the comment to post.
+// file, the reviewer decides in it, and ends with the comment to post. Going to a newer report is
+// comment-review-newer.test.ts.
 //
 //   pnpm --filter storydiff-cli test
 //   (needs Chromium: cd packages/cli && pnpm exec playwright install chromium)
 
 import assert from 'node:assert/strict';
-import { once } from 'node:events';
-import fs from 'node:fs';
-import { createServer } from 'node:http';
-import path from 'node:path';
 import { after, before, beforeEach, describe, it } from 'node:test';
 
-import { chromium, type Browser, type Page } from 'playwright';
+import type { Page } from 'playwright';
 
-import { latestBuildLine } from '../src/latest-build.ts';
-import { hasLook } from '../src/pull-review.ts';
-import { parseReport } from '../src/report-check.ts';
-import { read, write, type ReviewEntry } from '../src/review-block.ts';
+import { write, type ReviewEntry } from '../src/review-block.ts';
 import { forReport, type ReviewData } from '../src/review-data.ts';
 import { decide } from '../src/review-decision.ts';
-import { PR_ENV, captureAndDiff, ok, script, tempDir } from './helpers.ts';
-
-const tmp = tempDir('storydiff-comment-review-');
-const COMMIT = 'c'.repeat(40);
-
-const REVIEW: ReviewData = {
-  build: { run: 1, attempt: 1, at: 1000 },
-  api: 'https://api.github.test',
-  server: 'https://github.test',
-  repository: 'acme/app',
-  isPrivate: false,
-  pullRequest: 7,
-  commit: COMMIT,
-  commentId: 42,
-  decision: { status: 'pending', hasAllComments: true, stories: [], unreadable: [], unreadableLines: [] },
-};
+import { COMMIT, commentReview, REVIEW } from './comment-review.ts';
+import { tempDir } from './helpers.ts';
 
 describe('a review in the report of a pull request', () => {
-  const out = path.join(tmp, 'out');
+  const { reportWith, text, posted, entry, setUp, newPage, tearDown } = commentReview(tempDir('storydiff-comment-review-'));
   let looks: Map<string, string>;
-  let browser: Browser;
   let page: Page;
-
-  /** The report with this review data, as the action fills it. Returns its address. */
-  const reportWith = (name: string, data: ReviewData): string => {
-    const file = path.join(out, `${name}.html`);
-    fs.copyFileSync(path.join(out, 'storydiff-report.html'), file);
-    fs.writeFileSync(`${file}.json`, JSON.stringify(data));
-    ok(script('review-slot.ts', ['--report', file, '--data', `${file}.json`], tmp));
-    return `file://${file}`;
-  };
-  const text = async (selector: string): Promise<string> => (await page.locator(selector).innerText()).trim();
-  /** The entries of the comment in the dialog, as the action reads them. */
-  const posted = async (): Promise<ReviewEntry[]> => {
-    const result = read(await page.locator('#comment-dialog textarea').inputValue());
-    if (result.kind !== 'block') return assert.fail(JSON.stringify(result));
-    assert.equal(result.block.commit, COMMIT);
-    return result.block.stories;
-  };
-  const entry = (story: string, verdict: ReviewEntry['verdict'], message?: string): ReviewEntry => ({
-    story,
-    look: looks.get(story) ?? assert.fail(`no look of ${story}`),
-    verdict,
-    ...(message !== undefined && { message }),
-  });
 
   /** The review data after these comments, on a pull request where octocat and ann own every story. */
   const reviewOf = (comments: { login: string; entries: ReviewEntry[]; editor?: string }[]): ReviewData => ({
@@ -91,23 +47,12 @@ describe('a review in the report of a pull request', () => {
   });
 
   before(async () => {
-    captureAndDiff(tmp, out);
-    const env = { ...PR_ENV, REPORT: path.join(out, 'report.json') };
-    ok(script('evaluate.ts', ['--record-looks'], tmp, env));
-    ok(script('html-report.ts', [], tmp, env));
-    looks = new Map(
-      parseReport(fs.readFileSync(env.REPORT, 'utf8'))
-        .items.filter(hasLook)
-        .map((i) => [i.key, i.look]),
-    );
-    browser = await chromium.launch();
+    looks = await setUp();
   });
   beforeEach(async () => {
-    await page?.close();
-    page = await browser.newPage();
-    page.setDefaultTimeout(10_000);
+    page = await newPage();
   });
-  after(() => browser?.close());
+  after(tearDown);
 
   it('ends in a comment that the action reads, and goes on after it', async () => {
     await page.goto(reportWith('plain', REVIEW));
@@ -261,217 +206,6 @@ describe('a review in the report of a pull request', () => {
     assert.equal(await text('#progress-text'), '3 of 3 decided: 2 approved, 1 rejected');
     await page.locator('#submit-review').click();
     assert.equal((await posted()).filter(({ verdict }) => verdict === 'rejected').length, 2);
-  });
-
-  describe('a newer report', () => {
-    const ARTIFACT = 'https://github.test/acme/app/actions/runs/9/artifacts/5';
-    /** GitHub: the action's comment names a build made `at` this time, and its address serves `report`. */
-    const github = async ({ report, at = 2000, url = ARTIFACT }: { report: string; at?: number; url?: string }): Promise<string[]> => {
-      const asked: string[] = [];
-      await page.route(/^https:\/\/(api\.)?github\.test\//, (route) => {
-        const address = route.request().url();
-        asked.push(address);
-        if (!address.startsWith('https://api.')) return route.fulfill({ contentType: 'text/html', path: report.slice('file://'.length) });
-        const line = latestBuildLine({ run: 9, attempt: 1, at, commit: 'abc', review: 'def', url });
-        return route.fulfill({ json: { body: `<!-- marker -->\n${line}\nText` }, headers: { 'access-control-allow-origin': '*' } });
-      });
-      return asked;
-    };
-    const buildAt = (at: number): ReviewData => ({ ...REVIEW, build: { run: 1, attempt: 1, at } });
-    /** A link that carries decisions. Anyone can write one. */
-    const link = (address: string, draft: { to?: number; approved?: string[]; messages?: Record<string, string> }): string =>
-      `${address}#&review=${encodeURIComponent(JSON.stringify({ to: 1000, approved: [], rejected: {}, messages: {}, ...draft }))}`;
-    const lookOf = (story: string): string => entry(story, 'approved').look;
-    /** The page lost the focus and got it again, `minutes` after it opened. */
-    const comeBack = async (minutes: number): Promise<void> => {
-      await page.clock.runFor(minutes * 60_000);
-      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-    };
-
-    it('opens with the decisions made so far, once nobody is typing', async () => {
-      const older = reportWith('older', buildAt(1000));
-      const asked = await github({ report: reportWith('current', buildAt(2000)), at: 1000 });
-      await page.clock.install();
-      await page.goto(`${older}#button--primary__dark:swipe`);
-      await page.waitForFunction(() => location.hash.includes('swipe'));
-      await page.keyboard.press('v');
-      await page.locator('.row[aria-current="true"][data-story="card--default"]').waitFor();
-      await page.keyboard.press('r');
-      await page.locator('#reject-reason').fill('Too "tall" ž & <b>');
-      await page.unrouteAll();
-      const later = await github({ report: reportWith('current', buildAt(2000)) });
-      await comeBack(2);
-      await page.keyboard.press('Control+Enter');
-      assert.deepEqual([asked.length, later.length], [1, 0], 'not while the dialog is open');
-      await page.waitForFunction(() => location.hash.includes('switch'));
-      await comeBack(0);
-      await page.waitForURL(`${ARTIFACT}*`);
-      await page.locator('.row[aria-current="true"][data-story="switch--on"]').waitFor();
-      assert.equal(await text('#progress-text'), '2 of 3 decided: 1 approved, 1 rejected');
-      assert.match(await text('#carried-notice'), /^Decisions on 2 stories came with the link/);
-      await page.locator('#submit-review').click();
-      assert.equal((await posted())[2]?.message, 'Too "tall" ž & <b>');
-      await page.clock.runFor(1000);
-      assert.doesNotMatch(page.url(), /review=/, 'the address is a plain link again');
-    });
-
-    it('is gone to once, and only for an address of this repository', async () => {
-      // The comment promises a newer build than the one its link opens.
-      const older = reportWith('older', buildAt(1000));
-      const asked = await github({ report: older });
-      await page.goto(older);
-      await page.waitForURL(`${ARTIFACT}*`);
-      await page.waitForLoadState('networkidle');
-      assert.equal(asked.filter((url) => url === ARTIFACT).length, 1);
-      for (const url of ['https://evil.test/acme/app/actions/runs/9/artifacts/5', 'https://github.test/acme/app/actions/runs/9/../../x']) {
-        await page.unrouteAll();
-        const others = await github({ report: older, url });
-        await page.goto(older);
-        await page.waitForLoadState('networkidle');
-        assert.equal(others.length, 1);
-        assert.equal(page.url().split('#')[0], older);
-      }
-    });
-
-    it('shows a comment that came along for one theme only', async () => {
-      await github({ report: '', at: 1000 });
-      await page.goto(link(reportWith('one-theme', buildAt(1000)), { messages: { [lookOf('card--default__light')]: 'Old note' } }));
-      assert.match(await text('.row[data-story="card--default"]'), /Commented/);
-    });
-
-    it('waits for a reason that was typed and not sent', async () => {
-      const older = reportWith('older', buildAt(1000));
-      await github({ report: '', at: 1000 });
-      await page.clock.install();
-      await page.goto(`${older}#button--primary__dark`);
-      await page.keyboard.press('r');
-      await page.locator('#reject-reason').fill('Too tall');
-      await page.keyboard.press('Escape');
-      await page.unrouteAll();
-      const later = await github({ report: reportWith('current', buildAt(2000)) });
-      await comeBack(2);
-      await page.keyboard.press('r');
-      assert.equal(await page.locator('#reject-reason').inputValue(), 'Too tall');
-      assert.deepEqual(later, []);
-      await page.keyboard.press('Control+Enter');
-      await page.waitForFunction(() => location.hash.includes('card'));
-      await comeBack(0);
-      await page.waitForURL(`${ARTIFACT}*`);
-    });
-
-    it('does not wait for a typed reason after Approve all', async () => {
-      await github({ report: '', at: 1000 });
-      await page.clock.install();
-      await page.goto(`${reportWith('older', buildAt(1000))}#button--primary__dark`);
-      await page.keyboard.press('r');
-      await page.locator('#reject-reason').fill('Too tall');
-      await page.keyboard.press('Escape');
-      await page.locator('#approve-all').click();
-      await page
-        .getByRole('dialog')
-        .getByRole('button', { name: /^Approve/ })
-        .click();
-      assert.match(await text('#progress-text'), /^3 of 3 decided/);
-      await page.unrouteAll();
-      await github({ report: reportWith('current', buildAt(2000)) });
-      await comeBack(2);
-      await page.waitForURL(`${ARTIFACT}*`);
-    });
-
-    it('opens without the decisions that were copied to be posted', async () => {
-      await github({ report: '', at: 1000 });
-      await page.clock.install();
-      await page.goto(reportWith('older', buildAt(1000)));
-      await page.keyboard.press('v');
-      await page.locator('#submit-review').click();
-      await page.getByRole('button', { name: 'Copy' }).click();
-      await page.getByRole('button', { name: 'Copied' }).waitFor();
-      await page.keyboard.press('Escape');
-      await page.unrouteAll();
-      await github({ report: reportWith('current', buildAt(2000)) });
-      await comeBack(2);
-      await page.waitForURL(`${ARTIFACT}*`);
-      assert.equal(await text('#progress-text'), '0 of 3 decided: 0 approved, 0 rejected');
-      await page.goBack(); // it can return before that: the newer page writes its own address once more
-      await page.waitForURL(/older\.html/);
-      assert.equal(await text('#progress-text'), '1 of 3 decided: 1 approved, 0 rejected', 'copied, but maybe not posted');
-    });
-
-    it('leaves the decisions safe when the reader goes back, to a page that the browser kept', async () => {
-      // NOTE: only the whole browser keeps pages, not Playwright's headless shell, and only those of a server.
-      let older = '';
-      let answer = (): void => {};
-      const loaded = new Promise<void>((resolve) => (answer = resolve)); // Back goes only to a page that had loaded
-      const server = createServer((request, response) => {
-        if (request.url === '/older') return void response.setHeader('content-type', 'text/html').end(fs.readFileSync(older));
-        if (!request.url?.startsWith('/repos/')) return void response.writeHead(404).end('Expired');
-        const url = `${home}/acme/app/actions/runs/9/artifacts/5`;
-        const body = latestBuildLine({ run: 9, attempt: 1, at: 2000, commit: 'abc', review: 'def', url });
-        void loaded.then(() => response.end(JSON.stringify({ body })));
-      });
-      server.listen(0, '127.0.0.1');
-      await once(server, 'listening');
-      const address = server.address();
-      const home = `http://127.0.0.1:${typeof address === 'object' ? address?.port : ''}`;
-      older = reportWith('older', { ...buildAt(1000), api: home, server: home }).slice('file://'.length);
-      const kept = await chromium.launch({ channel: 'chromium', ignoreDefaultArgs: ['--disable-back-forward-cache'] });
-      try {
-        page = await kept.newPage();
-        page.setDefaultTimeout(10_000);
-        await page.addInitScript(() => window.addEventListener('pageshow', (event) => console.log(`kept: ${event.persisted}`)));
-        await page.goto(link(`${home}/older`, { approved: ['dark', 'light'].map((theme) => lookOf(`button--primary__${theme}`)) }));
-        answer();
-        await page.waitForURL(`${home}/acme/**`);
-        let isKept = false;
-        const reloaded = page.waitForEvent('console', {
-          predicate: (message) => {
-            isKept ||= message.text() === 'kept: true';
-            return isKept && message.text() === 'kept: false';
-          },
-        });
-        await page.evaluate(() => history.back());
-        await reloaded;
-        assert.equal(await text('#progress-text'), '1 of 3 decided: 1 approved, 0 rejected');
-        await page.keyboard.press('v'); // the browser asks only after the reader did something
-        const asked = page.waitForEvent('dialog');
-        const leaving = page.goto('about:blank');
-        const dialog = await asked;
-        assert.equal(dialog.type(), 'beforeunload');
-        await dialog.accept();
-        await leaving;
-      } finally {
-        await kept.close();
-        server.close();
-      }
-    });
-
-    it('says which decisions came with the link, and drops them', async () => {
-      await github({ report: '', at: 1000 });
-      const approved = ['dark', 'light'].map((theme) => lookOf(`button--primary__${theme}`));
-      await page.goto(link(reportWith('older', buildAt(1000)), { approved }));
-      await page.locator('.row[aria-current="true"][data-story="card--default"]').waitFor();
-      assert.match(await text('#carried-notice'), /^Decisions on 1 story came with the link you opened\./);
-      await page.keyboard.press('v');
-      assert.equal(await text('#progress-text'), '2 of 3 decided: 2 approved, 0 rejected');
-      await page.locator('#drop-carried').click();
-      assert.equal(await text('#progress-text'), '1 of 3 decided: 1 approved, 0 rejected', "the reader's own stays");
-      assert.equal(await page.locator('#carried-notice').count(), 0);
-      assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('role')), 'treeitem');
-    });
-
-    it('is gone to whatever the link says was the newest', async () => {
-      await github({ report: reportWith('current', buildAt(2000)) });
-      await page.goto(link(reportWith('older', buildAt(1000)), { to: 8e15 }));
-      await page.waitForURL(`${ARTIFACT}*`);
-    });
-
-    it('is not asked for in a private repository, which has the link', async () => {
-      const asked = await github({ report: '' });
-      await page.goto(reportWith('private', { ...buildAt(1000), isPrivate: true }));
-      assert.equal(await page.locator('#latest-report').getAttribute('href'), 'https://github.test/acme/app/pull/7#issuecomment-42');
-      await page.waitForLoadState('networkidle');
-      assert.deepEqual(asked, []);
-    });
   });
 
   it('numbers the comments of a long review, and their buttons', async () => {
