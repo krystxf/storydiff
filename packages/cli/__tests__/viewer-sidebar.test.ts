@@ -1,6 +1,6 @@
 /* oxlint-disable typescript/no-unsafe-type-assertion */
 // The sidebar of the HTML report in a browser, with its tree and its tally, and the header of a story:
-// its title, its facts and its theme.
+// its title, its facts and its theme. Also the background, the labels and the drag cursor of its panes.
 //
 //   pnpm --filter storydiff-cli test
 //   (needs Chromium: cd packages/cli && pnpm exec playwright install chromium)

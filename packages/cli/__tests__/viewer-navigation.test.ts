@@ -114,7 +114,6 @@ describe('HTML report viewer', () => {
       await page.waitForTimeout(300);
       assert.equal(await text('#story-title'), 'UI / Switch › On');
       assert.match(page.url(), /#switch--on__dark$/);
-      await page.goto(`file://${file}#button--primary__dark:overlay`); // as the test above left it
     });
 
     it('runs commands from the command menu', async () => {
