@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { RULES } from '../../cli/src/native-a11y/check.ts';
+import { RULES } from '../../cli/src/native-a11y/rules.ts';
 import { FLAVORS } from '../scripts/platforms.ts';
 import { item, render, reportOf } from './comments.ts';
 

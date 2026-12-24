@@ -105,7 +105,7 @@
       // Security: what decides if a pull request is approved runs with a token that can write. Effect is
       // the only code from npm there, so none from lib.ts (it imports pngjs) either.
       "files": [
-        "packages/cli/src/{evaluate,github,publish-attachments,review-slot}.ts",
+        "packages/cli/src/{evaluate,github,publish-attachments,pull-review,review-slot}.ts",
         "packages/native-core/scripts/{evaluate,publish-attachments,comment,comment-a11y,approvals,looks,report-comments,markdown,a11y}.ts",
         "packages/{cli/src,native-core/scripts}/runtime.ts"
       ],

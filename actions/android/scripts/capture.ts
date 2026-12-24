@@ -26,7 +26,7 @@ import path from 'node:path';
 import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
 
-import { adbExecutable, androidSdk, variantApks } from '../../../packages/native-core/scripts/android.ts';
+import { adbExecutable } from '../../../packages/native-core/scripts/android.ts';
 import {
   checkManifest,
   clearOutputs,
@@ -34,40 +34,19 @@ import {
   lastLines,
   parseThemes,
   progress,
-  runLogged,
-  shellQuote as quote,
   stringArg,
 } from '../../../packages/native-core/scripts/capture-common.ts';
 import { messageOf } from '../../../packages/native-core/scripts/errors.ts';
 import { scriptArgs, splitArgs } from '../../../packages/native-core/scripts/lib.ts';
-import { attempt, Failure, output, outputBytes, runMain } from '../../../packages/native-core/scripts/runtime.ts';
-
-/** At most this many distinct error lines are echoed to the console (all are in the log). */
-const MAX_ERROR_LINES = 25;
-/** Where StoryCapture writes, relative to the app's data folder. */
-const DEVICE_DIR = 'files/storydiff';
+import { attempt, Failure, runMain } from '../../../packages/native-core/scripts/runtime.ts';
+import { buildApks, findApks } from './apks.ts';
+import { copyScreenshots, installApks, runTest, testRunner } from './instrument.ts';
 
 const USAGE = 'Usage: capture.ts --out <dir> [--app-dir .] [--module app] [--variant debug] [--test <class>] [--themes light,dark]';
 
 const IMPORT_RE = /^[ \t]*import[ \t]+dev\.storydiff\b/m;
 /** Build output, caches and dependencies, never the app's own sources. */
 const SKIP_DIRS = new Set(['build', 'node_modules', 'Pods']);
-
-/** The package name of an APK, from aapt2 in the newest build-tools. */
-const packageName = Effect.fnUntraced(function* (apk: string) {
-  const fs = yield* FileSystem;
-  const sdk = androidSdk();
-  const buildTools = sdk ? path.join(sdk, 'build-tools') : '';
-  const all = buildTools ? yield* Effect.orElseSucceed(fs.readDirectory(buildTools), () => []) : [];
-  // exists() fails for a path through a file, such as macOS's .DS_Store.
-  const hasAapt2 = (v: string) => Effect.orElseSucceed(fs.exists(path.join(buildTools, v, 'aapt2')), () => false);
-  const newest = (yield* Effect.filter(all, hasAapt2)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).at(-1);
-  if (!newest)
-    return yield* new Failure({
-      message: `No aapt2 in ${buildTools || '$ANDROID_HOME/build-tools'}: set ANDROID_HOME to an Android SDK with build-tools.`,
-    });
-  return (yield* output(path.join(buildTools, newest, 'aapt2'), ['dump', 'packagename', apk], { stderr: 'inherit' })).trim();
-});
 
 /** Fail with what went wrong and the end of the log that says why. */
 const failWithLog = Effect.fnUntraced(function* (problems: string[], logFile: string) {
@@ -77,7 +56,8 @@ const failWithLog = Effect.fnUntraced(function* (problems: string[], logFile: st
   });
 });
 
-const capture = Effect.gen(function* () {
+/** The arguments and the environment, checked. */
+const readArgs = Effect.gen(function* () {
   const args = yield* scriptArgs(
     {
       out: { type: 'string' },
@@ -96,7 +76,6 @@ const capture = Effect.gen(function* () {
   const variant = str('variant') || 'debug';
   const test = str('test');
   const ignoreStoryNames = process.env.STORYDIFF_IGNORE_STORY_NAMES ?? 'All Variants';
-  const platform = 'android';
 
   if (!outArg) return yield* new Failure({ message: USAGE });
   const themes = yield* attempt(() => parseThemes(str('themes')));
@@ -108,9 +87,12 @@ const capture = Effect.gen(function* () {
     try: () => splitArgs(process.env.STORYDIFF_GRADLE_ARGS ?? ''),
     catch: (cause) => new Failure({ message: `Cannot read gradle-args: ${messageOf(cause)}`, cause }),
   });
+  return { outDir: path.resolve(outArg), appDir, module, variant, test, ignoreStoryNames, themes, extraArgs };
+});
 
+const capture = Effect.gen(function* () {
+  const { outDir, appDir, module, variant, test, ignoreStoryNames, themes, extraArgs } = yield* readArgs;
   const fs = yield* FileSystem;
-  const outDir = path.resolve(outArg);
   yield* fs.makeDirectory(outDir, { recursive: true });
   const manifestPath = path.join(outDir, 'manifest.json');
   const gradleLog = path.join(outDir, 'gradle.log');
@@ -134,178 +116,49 @@ const capture = Effect.gen(function* () {
       message: `No Gradle wrapper (gradlew) in ${appDir} at this commit: set working-directory to the folder that has it.`,
     });
 
-  // ---- Helpers ----
-
   const summary = yield* progress;
-  const { say } = summary;
-
   const adbPath = yield* adbExecutable();
-  const adb = (...a: string[]) => output(adbPath, a, { stderr: 'inherit' });
 
   // ---- Build the app and test APKs ----
 
-  const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
-  const tasks = [`:${module}:assemble${cap(variant)}`, `:${module}:assemble${cap(variant)}AndroidTest`];
-  const gradleArgs = [...tasks, '--console=plain', ...extraArgs];
   console.log(`Stories found (e.g. ${path.relative(appDir, storyFile)}). Running, in ${path.relative(process.cwd(), appDir) || '.'}:`);
-  console.log(`  ./gradlew ${gradleArgs.map(quote).join(' ')}`);
-  console.log(`  full output: ${gradleLog}`);
-
-  const gradleErrors = new Set<string>();
-  let isInWhatWentWrong = false;
-  const onGradleLine = (line: string): void => {
-    if (isInWhatWentWrong) {
-      if (line.startsWith('* ') || !line) {
-        isInWhatWentWrong = false;
-      } else {
-        return say(`  ${line}`);
-      }
-    }
-    if (line === '* What went wrong:') {
-      isInWhatWentWrong = true;
-      return say(line);
-    }
-    if (/^e: |^error: |FAILED$/.test(line)) {
-      if (!gradleErrors.has(line) && gradleErrors.size < MAX_ERROR_LINES) say(`✗ ${line}`);
-      gradleErrors.add(line);
-      return;
-    }
-    if (/^BUILD (SUCCESSFUL|FAILED)/.test(line)) return say(line);
-    if (/^> Task :.*:compile.*Kotlin/.test(line) && !line.includes('NO-SOURCE')) say(line.replace(/ (UP-TO-DATE|FROM-CACHE)$/, ' ($1)'));
-  };
-  const gradleCode = yield* runLogged(
-    gradlew,
-    gradleArgs,
-    { cwd: appDir },
-    { logFile: gradleLog, summary, onLine: onGradleLine, what: () => 'building' },
-  );
+  const gradleCode = yield* buildApks({ gradlew, appDir, module, variant, extraArgs, logFile: gradleLog, summary });
   if (gradleCode !== 0) return yield* failWithLog([`Gradle failed (exit code ${gradleCode}).`], gradleLog);
 
   // ---- Find the APKs ----
 
-  const apkRoot = path.join(appDir, ...module.split(':'), 'build', 'outputs', 'apk');
-  const appApks = yield* variantApks(apkRoot, variant);
-  const testApks = yield* variantApks(apkRoot, `${variant}AndroidTest`);
-  const [testApk] = testApks;
-  if (!testApk || testApks.length > 1) {
-    return yield* new Failure({
-      message: `Expected one test APK of ${variant} in ${apkRoot}, found ${testApks.length ? testApks.map((f) => path.basename(f)).join(', ') : 'none'}. Check the module and variant inputs.`,
-    });
-  }
-  // A library module's test APK instruments itself: there's no app APK.
-  if (appApks.length > 1)
-    return yield* new Failure({
-      message: `Found several APKs of ${variant} in ${apkRoot} (${appApks.map((f) => path.basename(f)).join(', ')}); ABI or density splits aren't supported.`,
-    });
+  const { apks, appPackage, testPackage } = yield* findApks(appDir, module, variant);
 
-  const testPackage = yield* packageName(testApk);
-  const appPackage = appApks[0] ? yield* packageName(appApks[0]) : null;
+  // ---- Install and run the test, and copy what it wrote ----
 
-  // ---- Install and run the test ----
-
-  say(
-    `Installing ${[...appApks, ...testApks].map((f) => path.basename(f)).join(' and ')} on ${process.env.ANDROID_SERIAL || 'the device'}…`,
-  );
-  for (const pkg of [testPackage, appPackage]) {
-    // A clean slate: no data or files from the other commit's run. Fails when it is not installed.
-    if (pkg) yield* Effect.ignore(adb('uninstall', pkg));
-  }
-  for (const apk of [...appApks, ...testApks]) {
-    yield* Effect.mapError(
-      output(adbPath, ['install', '-r', '-t', '-d', apk]),
-      (cause) => new Failure({ message: `adb install ${path.basename(apk)} failed: ${(cause.stderr || cause.message).trim()}`, cause }),
-    );
-  }
-
-  const [, , runner, targetPackage] =
-    (yield* adb('shell', 'pm', 'list', 'instrumentation'))
-      .split('\n')
-      .map((l) => l.trim().match(/^instrumentation:([^/\s]+)\/(\S+) \(target=([^)]+)\)$/))
-      .find((m) => m?.[1] === testPackage) ?? [];
-  if (!runner || !targetPackage)
-    return yield* new Failure({
-      message: `${testPackage} has no instrumentation after installing it. Set testInstrumentationRunner in the module's defaultConfig.`,
-    });
-
-  const instrumentArgs = [
-    'am',
-    'instrument',
-    '-w',
-    ...(test ? ['-e', 'class', test] : []),
-    '-e',
-    'storydiffThemes',
-    themes.join(','),
-    '-e',
-    'storydiffIgnoreStoryNames',
-    ignoreStoryNames,
-    `${testPackage}/${runner}`,
-  ];
-  // adb shell joins its arguments and the device's shell splits them again: quote each one.
-  const deviceCommand = instrumentArgs.map((a) => `'${a.replaceAll("'", `'\\''`)}'`).join(' ');
-  yield* Effect.ignore(adb('logcat', '-c')); // some devices don't allow clearing the log
-  say(`Running: adb shell ${instrumentArgs.map(quote).join(' ')}`);
-  say(`  full output: ${instrumentLog}`);
-  let isInstrumentOk = false;
-  let isInFailure = false;
-  const onTestLine = (line: string): void => {
-    if (/^OK \(\d+ tests?\)/.test(line)) {
-      isInstrumentOk = true;
-      return say(line);
-    }
-    if (/^(FAILURES!!!|Tests run: |INSTRUMENTATION_(RESULT|FAILED|ABORTED)|Process crashed)/.test(line)) return say(line);
-    if (/^\d+\) /.test(line) || line.startsWith('Error in ')) {
-      isInFailure = true;
-      return say(line);
-    }
-    if (isInFailure) {
-      if (/^\s+at /.test(line) || !line) return;
-      if (/^\S.*(Error|Exception)|^ {2}\S/.test(line)) return say(`  ${line}`);
-      isInFailure = false;
-    }
-    if (line.startsWith('Storydiff: ')) say(line);
-  };
-  const instrumentCode = yield* runLogged(
+  yield* installApks(adbPath, apks, [testPackage, appPackage], summary.say);
+  const { runner, targetPackage } = yield* testRunner(adbPath, testPackage);
+  const { exitCode, isOk } = yield* runTest({
     adbPath,
-    ['shell', deviceCommand],
-    { cwd: appDir },
-    { logFile: instrumentLog, summary, onLine: onTestLine, what: () => 'running the test' },
-  );
-  // The device's log is a nice-to-have.
-  yield* Effect.ignore(
-    Effect.flatMap(outputBytes(adbPath, ['logcat', '-d'], { stderr: 'inherit' }), (log) => fs.writeFile(logcatFile, log)),
-  );
-
-  // ---- Copy what the test wrote ----
-
-  const files = yield* output(adbPath, ['shell', 'run-as', targetPackage, 'ls', DEVICE_DIR]).pipe(
-    Effect.map((said) => said.split('\n').map((l) => l.trim())),
-    Effect.catch(({ stdout, stderr }) => {
-      const reason = (stdout || stderr).trim();
-      console.error(
-        `Couldn't list ${DEVICE_DIR} of ${targetPackage}${reason ? ` (${reason})` : ''}. run-as needs a debuggable variant, like debug.`,
-      );
-      return Effect.succeed([]);
-    }),
-  );
-  for (const f of files) {
-    if (f !== 'manifest.json' && !/^[\w.-]+\.png$/.test(f)) continue;
-    const bytes = yield* outputBytes(adbPath, ['exec-out', 'run-as', targetPackage, 'cat', `${DEVICE_DIR}/${f}`], { stderr: 'inherit' });
-    yield* fs.writeFile(path.join(outDir, f), bytes);
-  }
+    appDir,
+    runner,
+    test,
+    themes,
+    ignoreStoryNames,
+    logFile: instrumentLog,
+    logcatFile,
+    summary,
+  });
+  yield* copyScreenshots(adbPath, targetPackage, outDir);
 
   // ---- Check what the test wrote ----
 
   const problems: string[] = [];
-  if (instrumentCode !== 0 || !isInstrumentOk) {
+  if (exitCode !== 0 || !isOk) {
     problems.push(
-      `The instrumented test failed${instrumentCode !== 0 ? ` (adb exit code ${instrumentCode})` : ''}. See ${instrumentLog} and ${logcatFile}.`,
+      `The instrumented test failed${exitCode !== 0 ? ` (adb exit code ${exitCode})` : ''}. See ${instrumentLog} and ${logcatFile}.`,
     );
   }
 
   yield* checkManifest(
     {
       outDir,
-      platform,
+      platform: 'android',
       themes,
       missingHint: `. Check that ${test || `the ${module} module's instrumented tests`} include a test that calls StoryCapture.run().`,
       noStoriesWarning: `The test found no stories, although ${path.relative(appDir, storyFile)} imports dev.storydiff. Add the collections to the StoryCatalog.`,

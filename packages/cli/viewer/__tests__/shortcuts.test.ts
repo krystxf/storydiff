@@ -12,8 +12,8 @@ const press = (key: string, mods: { metaKey?: boolean; ctrlKey?: boolean; altKey
   altKey: false,
   ...mods,
 });
-const ALL = { isReview: true, isLive: true };
-const NONE = { isReview: false, isLive: false };
+const ALL = { isReview: true, canComment: true, isLive: true };
+const NONE = { isReview: false, canComment: false, isLive: false };
 const IDS = Object.keys(SHORTCUTS).filter((id): id is ShortcutId => Object.hasOwn(SHORTCUTS, id));
 
 describe('the shortcut registry', () => {

@@ -103,7 +103,7 @@ describe('readReviewData()', () => {
 
 describe('the viewer', () => {
   const report: Parameters<typeof initViewer>[0] = {
-    meta: { label: '', prLabel: '', prUrl: '', sha: '', generated: '', approvals: true, scale: 2 },
+    meta: { label: '', prLabel: '', prUrl: '', sha: '', generated: '', scale: 2 },
     totals: { changed: 1, added: 0, removed: 0, unchanged: 0 },
     items: [{ key: 'button__light', title: 'Button', name: 'Primary', theme: 'light', status: 'changed' }],
     styles: {},
