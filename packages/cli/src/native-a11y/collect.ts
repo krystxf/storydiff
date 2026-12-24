@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unsafe-assignment */
 // The host half of the probe: ask the app, over the React Native Storybook channel server that
 // capture already runs (STORYBOOK_WS_PORT), for the element tree of the story on screen. The
 // channel server relays every message to every other client, so a plain WebSocket client is
@@ -8,11 +7,76 @@ import crypto from 'node:crypto';
 
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
+import * as Option from 'effect/Option';
+import * as Schema from 'effect/Schema';
 import { WebSocketConstructor } from 'effect/socket/Socket';
 
 import { attempt, Failure } from '../runtime.ts';
 import { REQUEST_EVENT, RESULT_EVENT } from './probe.ts';
 import type { NativeTree } from './types.ts';
+
+const optional = {
+  string: Schema.optionalKey(Schema.String),
+  number: Schema.optionalKey(Schema.Finite),
+  boolean: Schema.optionalKey(Schema.Boolean),
+  strings: Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String))),
+};
+const elementFields = {
+  id: Schema.String,
+  hostType: Schema.String,
+  path: Schema.String,
+  testID: optional.string,
+  frame: Schema.Struct({ x: Schema.Finite, y: Schema.Finite, width: Schema.Finite, height: Schema.Finite }),
+  hidden: optional.boolean,
+  insideAccessible: optional.boolean,
+  disabled: optional.boolean,
+  opacity: optional.number,
+  nativeID: optional.string,
+};
+const controlFields = {
+  ...elementFields,
+  accessible: optional.boolean,
+  label: optional.string,
+  name: Schema.String,
+  nativeChildren: optional.strings,
+  role: optional.string,
+  hint: optional.string,
+  state: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
+  hitSlop: Schema.optionalKey(
+    Schema.Struct({ top: optional.number, left: optional.number, bottom: optional.number, right: optional.number }),
+  ),
+};
+/** NativeTree, whose type the app's bundle uses: types.ts imports nothing, so the schema is here. */
+const treeSchema: Schema.ConstraintDecoder<NativeTree> = Schema.Struct({
+  source: Schema.Literal('rn-fiber-probe'),
+  platform: Schema.String,
+  storyId: Schema.String,
+  window: Schema.optionalKey(Schema.Struct({ width: Schema.Finite, height: Schema.Finite })),
+  elements: Schema.mutable(
+    Schema.Array(
+      Schema.Union([
+        Schema.Struct({
+          ...elementFields,
+          kind: Schema.Literal('text'),
+          text: Schema.String,
+          color: optional.string,
+          fontSize: optional.number,
+          fontWeight: optional.string,
+          backgroundColor: optional.string,
+          mixedColors: optional.boolean,
+        }),
+        Schema.Struct({ ...controlFields, kind: Schema.Literal('touchable') }),
+        Schema.Struct({ ...controlFields, kind: Schema.Literal('input'), placeholder: optional.string, labelledBy: optional.strings }),
+        Schema.Struct({ ...controlFields, kind: Schema.Literal('image') }),
+      ]),
+    ),
+  ),
+});
+const replySchema = Schema.Struct({ requestId: Schema.String, tree: Schema.optionalKey(Schema.Unknown), error: optional.string });
+/** The message with the answer, as the channel sends it: the event and its arguments. */
+const resultSchema = Schema.fromJsonString(
+  Schema.Struct({ type: Schema.Literal(RESULT_EVENT), args: Schema.TupleWithRest(Schema.Tuple([replySchema]), [Schema.Unknown]) }),
+);
 
 /** The app did not answer: storydiffA11y is not among its decorators, or it is busy. */
 export class ProbeTimeout extends Data.TaggedError('ProbeTimeout')<{ readonly message: string }> {}
@@ -34,24 +98,26 @@ export const connectProbe = Effect.fnUntraced(function* (wsUrl: string) {
     ws.addEventListener('open', () => resume(Effect.void), { once: true });
     ws.addEventListener('error', () => resume(Effect.fail(new Failure({ message }))), { once: true });
   });
-  const waiting = new Map<string, (msg: { tree?: NativeTree; error?: string }) => void>();
+  const waiting = new Map<string, (reply: typeof replySchema.Type) => void>();
   ws.addEventListener('message', (ev) => {
-    let msg: { type?: string; args?: unknown[] };
-    try {
-      msg = JSON.parse(String(ev.data));
-    } catch {
-      return;
-    }
-    if (msg.type !== RESULT_EVENT) return;
-    const reply = (msg.args?.[0] ?? {}) as { requestId?: string; tree?: NativeTree; error?: string };
-    if (reply.requestId) waiting.get(reply.requestId)?.(reply);
+    const result = Schema.decodeOption(resultSchema)(String(ev.data)); // none: the channel has other messages too
+    if (Option.isNone(result)) return;
+    const [reply] = result.value.args;
+    waiting.get(reply.requestId)?.(reply);
   });
   const tree: ProbeClient['tree'] = (timeoutMs = 4000) =>
     Effect.suspend(() => {
       const requestId = crypto.randomUUID();
       return Effect.callback<NativeTree, Failure>((resume) => {
         waiting.set(requestId, (reply) =>
-          resume(reply.tree ? Effect.succeed(reply.tree) : Effect.fail(new Failure({ message: reply.error ?? 'empty answer' }))),
+          resume(
+            reply.tree
+              ? Effect.mapError(
+                  attempt(() => Schema.decodeUnknownSync(treeSchema)(reply.tree)),
+                  ({ message, cause }) => new Failure({ message: `the answer of the app: ${message}`, cause }),
+                )
+              : Effect.fail(new Failure({ message: reply.error ?? 'empty answer' })),
+          ),
         );
         ws.send(JSON.stringify({ type: REQUEST_EVENT, args: [{ requestId }] }));
       }).pipe(

@@ -102,6 +102,27 @@ describe('native-a11y: asking the app over the channel', () => {
     await assert.rejects(empty, /empty answer/);
   });
 
+  it('takes a tree with every kind of element, and says what is wrong with one that does not fit', async () => {
+    const { channel, client } = await connect();
+    const base = { id: 'e0', hostType: 'RCTView', path: 'Story > RCTView', frame: { x: 0, y: 0, width: 10, height: 10 } };
+    const elements: NativeTree['elements'] = [
+      { ...base, kind: 'text', text: 'Save', color: '#000', fontSize: 14, mixedColors: true },
+      { ...base, kind: 'touchable', name: 'Save', state: { disabled: true }, hitSlop: { top: 4 }, nativeChildren: ['SymbolView'] },
+      { ...base, kind: 'input', name: '', placeholder: 'Name', labelledBy: ['label'] },
+      { ...base, kind: 'image', name: '', opacity: 0.5 },
+    ];
+    const asked = client.tree(1000);
+    channel.answer(channel.idOf(0), { tree: { ...treeFor('all'), window: { width: 400, height: 800 }, elements } });
+    assert.deepEqual((await asked).elements, elements);
+
+    const wrong = client.tree(1000);
+    channel.deliver({
+      type: RESULT_EVENT,
+      args: [{ requestId: channel.idOf(1), tree: { ...treeFor('old'), elements: [{ kind: 'text' }] } }],
+    });
+    await assert.rejects(wrong, /the answer of the app: Missing key\n {2}at \["elements"\]\[0\]\["id"\]/);
+  });
+
   it('times out with ProbeTimeout, and drops an answer that comes too late', async () => {
     const { channel, client } = await connect();
     const late = client.tree(20);
