@@ -54,8 +54,8 @@ const columnAfter = (start: string): number => Array.from(start).reduce((at, cha
  * shortcut: titles of links, the alt text of images, math and footnotes are read as text;
  * use a Markdown parser when that matters.
  *
- * Anyone can write a comment, of 65,536 characters: every pattern here reads a line once, whatever
- * is in it (hostile-comments.ts has the tests).
+ * Anyone can write a comment, of 65,536 characters: no pattern here may take time that grows faster
+ * than the line, whatever is in it (hostile-comments.ts has the tests).
  */
 export function approvalTargets(body: string): string[] {
   const targets: string[] = [];
@@ -63,6 +63,8 @@ export function approvalTargets(body: string): string[] {
   let fenceColumn = 0; // where it starts, or 0 when it is surely a fence outside of a list
   let isAfterItem = false;
   let isInComment = false;
+  // From the fourth column on it can also be text, where HTML and backticks mean something.
+  const isUnclear = (text: string): boolean => fenceColumn > 3 && (HTML.test(text) || text.includes('`'));
   for (const raw of body.replace(/^\ufeff/, '').split(/\r\n|\r|\n/)) {
     if (fence) {
       const column = columnAfter(/^[ \t]*/.exec(raw)?.[0] ?? '');
@@ -71,6 +73,7 @@ export function approvalTargets(body: string): string[] {
       // Only a Markdown parser can tell where a list item ends, and its fence with it: when a fence has
       // perhaps ended, or is perhaps still open, nothing after it counts.
       if (fenceColumn && /[^ \t]/.test(raw) && (column < fenceColumn || (isClosing && column > fenceColumn))) return targets;
+      if (isUnclear(raw) && raw.trim() !== fence) return targets;
       if (isClosing && column <= Math.max(3, fenceColumn)) fence = '';
       continue;
     }
@@ -91,6 +94,7 @@ export function approvalTargets(body: string): string[] {
       if (markers.pop() || !markers.every((marker) => /^(?:[-*+]|1[.)])?$/.test(marker))) return targets;
       fence = opening;
       fenceColumn = !isAfterItem && /^ {0,3}$/.test(before) ? 0 : columnAfter(before);
+      if (isUnclear(info)) return targets;
       continue;
     }
     // Only at the start of a line is it surely a comment: elsewhere it can be code, or end with a list item.
@@ -99,9 +103,9 @@ export function approvalTargets(body: string): string[] {
       continue;
     }
     // Only as far as the last -->: each <!-- after it would be searched to the end of the line.
-    // One with a backtick stays: its start or its end can be code.
+    // One with a backtick or a < stays: it can be code, or no comment.
     const end = line.lastIndexOf('-->') + 3;
-    line = line.slice(0, end).replace(/<!--(?!-?>)[\s\S]*?-->/g, (found) => (found.includes('`') ? found : '')) + line.slice(end);
+    line = line.slice(0, end).replace(/<!--(?!-?>)[\s\S]*?-->/g, (found) => (/[`<]/.test(found.slice(1)) ? found : '')) + line.slice(end);
     // One space only: the workflows in the READMEs look for `approve change` in the comment.
     const [, name] = /^ {0,3}approve changes?(\s.*)$/i.exec(line.trimEnd()) ?? [];
     // A note after the name, as the README shows: `approve changes UI/Button    # every variant`.
@@ -110,7 +114,15 @@ export function approvalTargets(body: string): string[] {
     if (target) targets.push(target);
     // HTML, or code in backticks that this line does not close, can hide what follows, or show it as code.
     // Where it ends takes a Markdown parser: nothing after it counts. A fence in a quote ends with the quote.
-    const text = line.replace(/(?<![`\\])(`+)(?!`).*?(?<!`)\1(?!`)/g, '');
+    // Links and emails in angle brackets are no HTML.
+    const plain = line.replace(/(?<!\\)<(?:[a-z][a-z\d+.-]{1,31}:[^\s<>`]*|[\w.+-]{1,64}@[a-z\d.-]{1,255})>/gi, ' ');
+    // A line that starts with a comment is HTML, where backticks mean nothing.
+    // Elsewhere, code that ends in the line is no HTML. A backtick in an address opens none, and the first run that
+    // is not closed takes the rest of the line: each run after it would be searched to the end.
+    const text =
+      line !== raw
+        ? plain
+        : plain.replace(/(?<![`\\])(`+)(?!`).*?(?<!`)\1(?!`)|`.*|\]\([^)]*|(?::\/\/|www\.)[^ \t]*/gi, (found, code) => (code ? '' : found));
     if (HTML.test(text) || (text.includes('`') && !/^ {0,3}> ?`{3,}[^`]*$/.test(line))) return targets;
   }
   return targets;

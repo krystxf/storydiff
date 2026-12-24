@@ -186,8 +186,8 @@ approve changes Components/HintRow › Default
   approve changes Components/HintRow    # checked with design
   ```
 
-- **Where to write it:** at the start of the comment, on its own line. After HTML (a pasted screenshot
-  too) or code that is not clearly closed, the rest of the comment is not read.
+- **Where to write it:** on its own line, at the start of the comment. An approval below HTML, a pasted
+  screenshot, a `<` directly before a letter, or a code block in a list may be ignored.
 
 - **The report must come from the same workflow file:** an approval comment is checked against the
   report that a `pull_request` run of that file made for the pull request's latest commit. Keep both

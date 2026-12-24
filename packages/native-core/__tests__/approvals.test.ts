@@ -90,6 +90,10 @@ test('approvalTargets: only lines GitHub shows as text', () => {
     '`approve changes UI/InOneBacktick`',
     '`<Button>` is code, and a < b is not HTML',
     'approve changes UI/AfterCodeWithHtml',
+    'See <https://example.com/a?b=c>',
+    'approve changes UI/AfterLink',
+    'email from <dev@example.com> wrote:',
+    'approve changes UI/AfterEmail',
     '``approve changes UI/InTwoBackticks``',
     '> ```',
     'approve changes UI/AfterQuotedFence', // the fence ends with the quote
@@ -107,6 +111,8 @@ test('approvalTargets: only lines GitHub shows as text', () => {
     'ui/b',
     'ui/aftercodeinline',
     'ui/aftercodewithhtml',
+    'ui/afterlink',
+    'ui/afteremail',
     'ui/afterquotedfence',
     'ui/c',
   ]);
@@ -116,6 +122,12 @@ test('approvalTargets: only lines GitHub shows as text', () => {
   for (const unclear of [
     '```\napprove changes UI/InUnclosedFence',
     'text\n    ```\napprove changes UI/InCodeOverLines\n    ```',
+    // Four spaces below a line of text start no fence.
+    'Steps:\n    ~~~\n    <pre>x\n    ~~~\n\napprove changes UI/InPre',
+    'Steps:\n    ~~~ <pre>\n    ~~~\n\napprove changes UI/InPre',
+    'Steps:\n    ~~~\n    `\n    ~~~\napprove changes UI/InCodeOverLines`',
+    'Steps:\n     - ~~~\n       <pre>x\n       ~~~\n\napprove changes UI/InPre',
+    'Steps:\n    ```\n    x\n    ````\napprove changes UI/InCodeOverLines\n    ```',
     // Not a comment, so the fence below it is one.
     'The marker starts with `<!--`. Then:\n\n```html\n<!-- example -->\napprove changes UI/InFence\n```',
     'text <!--\n\n```\n-->\napprove changes UI/InFence\n```',
@@ -133,7 +145,17 @@ test('approvalTargets: only lines GitHub shows as text', () => {
     '<!DOCTYPE\napprove changes UI/InDeclaration\n>',
     '<![CDATA[\napprove changes UI/InData\n]]>',
     '<img alt="\napprove changes UI/InAttribute\n" src="x">',
+    // A line that starts with a comment is HTML, and backticks mean nothing in it.
+    '<!-- x --> Use `<pre>` here\n\napprove changes UI/InPre',
+    '`<!-- x -->` ``\napprove changes UI/InCodeOverLines\n``',
     // Code in backticks can go on in the next line.
+    'See https://a.co/`<pre>`\napprove changes UI/InPre',
+    'See http://a.example/`x `\napprove changes UI/InCodeOverLines\n`',
+    'See www.a.example/`x `\napprove changes UI/InCodeOverLines\n`',
+    '[a](/`u) `\napprove changes UI/InCodeOverLines\n`',
+    '[a](/u "`") `\napprove changes UI/InCodeOverLines\n`',
+    '\\<!-- <pre> -->\napprove changes UI/InPre\n</pre>', // not a comment, nor the next one to its end
+    'x <!-- <pre> --->\napprove changes UI/InPre\n</pre>',
     'To approve, write `\napprove changes UI/InCodeOverLines\n`',
     '`<!--` --> `\napprove changes UI/InCodeOverLines`',
     'Comment this: ```\napprove changes UI/InCodeOverLines```',
