@@ -34,7 +34,7 @@ function install(installed: string, answer: (url: string) => Promise<Response>, 
   const adb = (...args: string[]) =>
     Effect.sync(() => {
       if (args[0] !== 'install') return `versionName=${installed}`;
-      apk.file = args.at(-1)!;
+      apk.file = args.at(-1) ?? '';
       apk.content = fs.readFileSync(apk.file, 'utf8');
       return 'Success';
     });

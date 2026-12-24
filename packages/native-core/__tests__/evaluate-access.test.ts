@@ -21,7 +21,7 @@ describe('evaluate.ts against the API', () => {
     gh.comment('bystander', 'approve changes UI/Gone\napprove changes UI/Button › Other'); // no changed story
     gh.sent = [];
     const res = await evaluate(report);
-    assert.equal(gh.statuses.at(-1)!.description, '2 visual change(s) need approval');
+    assert.equal(gh.lastStatus.description, '2 visual change(s) need approval');
     const asked = gh.sent.filter((r) => r.path.endsWith('/permission')).map((r) => r.path.split('/').at(-2));
     assert.deepEqual(asked.sort(), ['admin', 'reader', 'stranger']);
     assert.match(res.stdout, /Ignoring the approvals of reader: read access to o\/r; approving needs write access\./);
@@ -30,7 +30,7 @@ describe('evaluate.ts against the API', () => {
     // Access given (maintain shows as write) or taken away counts from the next evaluation.
     gh.permissions = { reader: 'write', admin: 'read' };
     await evaluate(report);
-    assert.equal(gh.statuses.at(-1)!.description, 'All 3 visual change(s) approved');
+    assert.equal(gh.lastStatus.description, 'All 3 visual change(s) approved');
   });
 
   describe('GitHub does not say who has access', () => {
@@ -40,7 +40,7 @@ describe('evaluate.ts against the API', () => {
       await evaluate(report);
       gh.comment('maintainer', 'approve changes UI/Button');
       await evaluate(report);
-      assert.equal(gh.statuses.at(-1)!.state, 'success');
+      assert.equal(gh.lastStatus.state, 'success');
     };
 
     for (const [name, answer] of Object.entries({
@@ -56,14 +56,14 @@ describe('evaluate.ts against the API', () => {
         gh.permissions = { maintainer: answer };
         const res = await evaluate(report, {}, { ok: false });
         assert.equal(res.code, 1);
-        assert.equal(gh.statuses.at(-1)!.state, 'error');
+        assert.equal(gh.lastStatus.state, 'error');
         assert.match(
-          gh.statuses.at(-1)!.description,
+          gh.lastStatus.description,
           /^GET .*\/maintainer\/permission(?: -> |: the answer cannot be read: )|^GitHub's answer has no permission$/,
         );
         gh.permissions = { maintainer: 'write' };
         await evaluate(report);
-        assert.equal(gh.statuses.at(-1)!.state, 'success', 'the next run decides again');
+        assert.equal(gh.lastStatus.state, 'success', 'the next run decides again');
       });
     }
 
@@ -72,7 +72,7 @@ describe('evaluate.ts against the API', () => {
         await approve();
         gh.permissions = { maintainer: { status: 403, body: { message } } };
         const res = await evaluate(report);
-        assert.equal(gh.statuses.at(-1)!.description, '1 visual change(s) need approval');
+        assert.equal(gh.lastStatus.description, '1 visual change(s) need approval');
         assert.match(res.stdout, /Ignoring the approvals of maintainer: cannot check their access to o\/r \(GET .* -> 403/);
       });
     }

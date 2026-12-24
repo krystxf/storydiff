@@ -11,9 +11,10 @@ describe('evaluate.ts against the API', () => {
     /** The comments of two runs that both saw no report comment. */
     const postTwice = async (first: Report, second = first) => {
       await evaluate(second);
-      const later = gh.comments.pop()!;
+      const later = gh.comments.pop();
       await evaluate(first);
-      const earlier = gh.comments.at(-1)!;
+      const earlier = gh.comments.at(-1);
+      assert.ok(later && earlier);
       return [earlier, gh.comment(gh.me, later.body)] as const;
     };
 
@@ -22,11 +23,11 @@ describe('evaluate.ts against the API', () => {
       const [first, second] = await postTwice(report);
       gh.comment('maintainer', 'approve changes UI/Button');
       await evaluate(report);
-      assert.equal(gh.statuses.at(-1)!.state, 'success');
+      assert.equal(gh.lastStatus.state, 'success');
       assert.ok(gh.comments.includes(first), 'the first one is updated');
       assert.ok(!gh.comments.includes(second), 'the other is gone');
       await evaluate(report);
-      assert.equal(gh.statuses.at(-1)!.state, 'success', 'and it stays approved');
+      assert.equal(gh.lastStatus.state, 'success', 'and it stays approved');
     });
 
     it('an approval between the two copies does not count: the look was shown again after it', async () => {
@@ -37,7 +38,7 @@ describe('evaluate.ts against the API', () => {
       assert.ok(Date.parse(first.updated_at) < Date.parse(approval.updated_at));
       await evaluate(report);
       await evaluate(report);
-      assert.equal(gh.statuses.at(-1)!.state, 'failure');
+      assert.equal(gh.lastStatus.state, 'failure');
     });
 
     it('copies that show different looks start the look over, then a new approval counts', async () => {
@@ -45,11 +46,11 @@ describe('evaluate.ts against the API', () => {
       await postTwice(old, head);
       gh.comment('maintainer', 'approve changes UI/Button');
       await evaluate(head);
-      assert.equal(gh.statuses.at(-1)!.state, 'failure', 'which look it was for is not known');
+      assert.equal(gh.lastStatus.state, 'failure', 'which look it was for is not known');
       assert.equal(gh.bodiesBy().length, 1);
       gh.comment('maintainer', 'approve changes UI/Button');
       await evaluate(head);
-      assert.equal(gh.statuses.at(-1)!.state, 'success');
+      assert.equal(gh.lastStatus.state, 'success');
     });
 
     it('also when the first copy shows the look of the head already', async () => {
@@ -60,11 +61,11 @@ describe('evaluate.ts against the API', () => {
       const approval = gh.comment('maintainer', 'approve changes UI/Button');
       approval.updated_at = second.updated_at; // written with the other look on screen
       await evaluate(head);
-      assert.equal(gh.statuses.at(-1)!.state, 'failure');
+      assert.equal(gh.lastStatus.state, 'failure');
       assert.equal(gh.bodiesBy().length, 1);
       gh.comment('maintainer', 'approve changes UI/Button');
       await evaluate(head);
-      assert.equal(gh.statuses.at(-1)!.state, 'success');
+      assert.equal(gh.lastStatus.state, 'success');
     });
 
     it('deletes the copies of every part of a long report', async () => {
@@ -75,7 +76,7 @@ describe('evaluate.ts against the API', () => {
       for (const body of parts) gh.comment(gh.me, body);
       gh.comment('maintainer', 'approve changes UI/Button');
       await evaluate(long);
-      assert.equal(gh.statuses.at(-1)!.state, 'success');
+      assert.equal(gh.lastStatus.state, 'success');
       const markers = gh.bodiesBy().map((b) => b.split('\n')[0]);
       assert.equal(new Set(markers).size, markers.length, 'one comment per part');
     });
@@ -94,7 +95,7 @@ describe('evaluate.ts against the API', () => {
       );
       gh.deleteError = 404;
       await evaluate(report);
-      assert.equal(gh.statuses.at(-1)!.state, 'success');
+      assert.equal(gh.lastStatus.state, 'success');
     });
 
     it("leaves other people's comments with the marker alone", async () => {

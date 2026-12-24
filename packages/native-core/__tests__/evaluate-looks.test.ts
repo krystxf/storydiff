@@ -8,7 +8,7 @@ import { evaluate, gh, item, LOOK_A, LOOK_B, reportOf } from './evaluate-api.ts'
 describe('evaluate.ts against the API', () => {
   describe('an approval covers the look it was written for', () => {
     const button = (look: string) => reportOf([item({ look }), item({ id: 'card', title: 'UI/Card', name: 'Default', key: 'k2' })]);
-    const state = () => gh.statuses.at(-1)!.description;
+    const state = () => gh.lastStatus.description;
 
     it('approve, then a new look needs a new approval; the same look stays approved', async () => {
       await evaluate(button(LOOK_A));
@@ -123,7 +123,7 @@ describe('evaluate.ts against the API', () => {
       const parts = gh.bodiesBy().length;
       gh.createsLeft = 1; // the report grows, and the second comment it creates gets a 502
       await evaluate(reportOf(items(900)), {}, { ok: false });
-      assert.equal(gh.statuses.at(-1)!.state, 'error');
+      assert.equal(gh.lastStatus.state, 'error');
       assert.ok(gh.bodiesBy().length > parts);
       gh.createsLeft = 1; // and again: the part that is there already is not posted twice
       await evaluate(reportOf(items(900)), {}, { ok: false });

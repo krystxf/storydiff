@@ -15,7 +15,7 @@ describe('evaluate.ts against the API', () => {
     const primary = item({});
     const secondary = item({ name: 'Secondary', key: 'ios__ui-button--secondary__light', look: LOOK_B });
     const { id, title, name, platform, theme, key } = primary;
-    const last = () => [gh.statuses.at(-1)!.state, gh.statuses.at(-1)!.description];
+    const last = () => [gh.lastStatus.state, gh.lastStatus.description];
     await evaluate(reportOf([primary]));
 
     // Primary fails: whoever approves the component now sees only Secondary.
@@ -40,12 +40,12 @@ describe('evaluate.ts against the API', () => {
     await evaluate(reportOf([item({ look: LOOK_B })]));
     gh.comment('maintainer', 'approve changes UI/Button');
     await evaluate(reportOf([item({ look: LOOK_B })]));
-    assert.equal(gh.statuses.at(-1)!.state, 'success');
+    assert.equal(gh.lastStatus.state, 'success');
     // Primary has a look that nobody approved, under the key of the look that is approved.
     const res = await evaluate(twins(LOOK_A), {}, { ok: false });
     assert.equal(res.code, 1);
-    assert.equal(gh.statuses.at(-1)!.state, 'error');
-    assert.match(gh.statuses.at(-1)!.description, /^report\.json: items\[1\]\.key is /);
+    assert.equal(gh.lastStatus.state, 'error');
+    assert.match(gh.lastStatus.description, /^report\.json: items\[1\]\.key is /);
   });
 
   it('says whether it has set the status: the last step of the action then leaves it as it is', async () => {
@@ -66,10 +66,7 @@ describe('evaluate.ts against the API', () => {
     it(`the last step of the ${action} action runs only when the check has set no status`, () => {
       const file = path.join(import.meta.dirname, '../../../actions', action, 'action.yml');
       const steps = fs.readFileSync(file, 'utf8').split(/^    - name: /m);
-      assert.match(
-        steps.find((s) => s.includes('id: evaluate'))!,
-        /run: node .*\/evaluate\.ts"/,
-      );
+      assert.match(steps.find((s) => s.includes('id: evaluate')) ?? '', /run: node .*\/evaluate\.ts"/);
       const last = steps.filter((s) => s.includes('Storydiff did not finish'));
       assert.equal(last.length, 1);
       assert.match(last[0] ?? '', /if: .* && steps\.evaluate\.outputs\.status-set != 'true'\n/);
@@ -85,7 +82,7 @@ describe('evaluate.ts against the API', () => {
       ['x'.repeat(200), `"${'x'.repeat(39)}`],
     ]) {
       await evaluate(report.replace('"status":"changed"', `"status":"${status}"`), {}, { ok: false });
-      const last = gh.statuses.at(-1)!;
+      const last = gh.lastStatus;
       assert.equal(last.state, 'error');
       assert.equal(last.description, `report.json: items[0].status is ${shown}, expected one of changed, added, removed, unchanged`);
     }
@@ -107,15 +104,15 @@ describe('evaluate.ts against the API', () => {
       await evaluate(reportOf([item({})]));
       const approval = gh.comment('maintainer', 'approve changes UI/Button');
       await evaluate(reportOf([item({})]));
-      assert.equal(gh.statuses.at(-1)!.state, 'success');
+      assert.equal(gh.lastStatus.state, 'success');
       return approval;
     };
     const endsAsError = async (report: Report | string, reason: RegExp) => {
       const res = await evaluate(report, {}, { ok: false });
       assert.equal(res.code, 1);
       assert.match(res.stderr, reason);
-      assert.equal(gh.statuses.at(-1)!.state, 'error');
-      assert.match(gh.statuses.at(-1)!.description, reason);
+      assert.equal(gh.lastStatus.state, 'error');
+      assert.match(gh.lastStatus.description, reason);
     };
 
     it('GitHub answers with a comment that does not say when it was written', async () => {
@@ -131,7 +128,7 @@ describe('evaluate.ts against the API', () => {
       await endsAsError(reportOf([item({})]), /GET .*\/comments\S* -> 502/);
       gh.commentsError = 0;
       await evaluate(reportOf([item({})]));
-      assert.equal(gh.statuses.at(-1)!.state, 'failure', 'the next run decides again');
+      assert.equal(gh.lastStatus.state, 'failure', 'the next run decides again');
     });
 
     it('an image has no address', async () => {
