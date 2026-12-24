@@ -33,6 +33,34 @@ const post = (url: string, route: string, headers: Record<string, string>, body:
     req.end(JSON.stringify(body));
   });
 
+type Json = {
+  version: number;
+  base: string;
+  report: string;
+  reportJson: string;
+  totals: Record<string, number>;
+  changes: { key: string; title: string; name: string; theme: string; status: string; images: Record<string, string | undefined> }[];
+  a11y?: {
+    stories: number;
+    violations: number;
+    new: number;
+    issues: { key: string; rule: string; isNew: boolean; targets: string[]; helpUrl: string }[];
+  };
+  review: {
+    result: string;
+    approved: string[];
+    rejected: { key: string; title: string; name: string; theme: string; reason: string }[];
+    notReviewed: string[];
+    stories: {
+      approved: string[];
+      rejected: { id: string; title: string; name: string; themes: string[]; reason: string }[];
+      notReviewed: string[];
+      notCaptured: string[];
+    };
+    storyCounts: { total: number; approved: number; rejected: number; notReviewed: number; notCaptured: number };
+  };
+};
+
 describe('storydiff --review', () => {
   const { app, sync, start, text, progress, openAt, approvalsFile, setUp, tearDown } = reviewSession(tmp);
   let page: Page;
@@ -42,34 +70,7 @@ describe('storydiff --review', () => {
   });
   after(tearDown);
 
-  it('prints one JSON object on stdout with --json, for a plain run and a review with a rejection', async () => {
-    type Json = {
-      version: number;
-      base: string;
-      report: string;
-      reportJson: string;
-      totals: Record<string, number>;
-      changes: { key: string; title: string; name: string; theme: string; status: string; images: Record<string, string | undefined> }[];
-      a11y?: {
-        stories: number;
-        violations: number;
-        new: number;
-        issues: { key: string; rule: string; isNew: boolean; targets: string[]; helpUrl: string }[];
-      };
-      review: {
-        result: string;
-        approved: string[];
-        rejected: { key: string; title: string; name: string; theme: string; reason: string }[];
-        notReviewed: string[];
-        stories: {
-          approved: string[];
-          rejected: { id: string; title: string; name: string; themes: string[]; reason: string }[];
-          notReviewed: string[];
-          notCaptured: string[];
-        };
-        storyCounts: { total: number; approved: number; rejected: number; notReviewed: number; notCaptured: number };
-      };
-    };
+  it('prints one JSON object on stdout with --json, for a plain run', () => {
     const plain = ok(sync('--json'));
     const j = JSON.parse(plain.stdout) as Json; // stdout is the JSON and nothing else
     assert.equal(plain.stdout.trim().split('\n').length, 1);
@@ -99,7 +100,9 @@ describe('storydiff --review', () => {
       storyCounts: { total: 0, approved: 0, rejected: 0, notReviewed: 0, notCaptured: 0 },
     });
     assert.equal(JSON.parse(ok(sync('--json', '--no-a11y')).stdout).a11y, undefined);
+  });
 
+  it('prints one JSON object on stdout with --json, for a review with a rejection', async () => {
     ok(sync('--clear-approvals'));
     const cli = await start('--review', '--json');
     await openAt(cli.url, 'button--primary__dark');
