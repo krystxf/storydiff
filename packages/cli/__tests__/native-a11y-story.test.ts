@@ -105,14 +105,16 @@ describe('native-a11y: a capture pass', () => {
     assert.equal(asked.length, 2, 'no third wait');
   });
 
-  it('skips a story the app answered for with another one, and goes on', () =>
+  it('fails a story that the app does not answer for in time once it answered: the whole screen would show as a change', () =>
     withApp(
-      (n) => ({ ...tree([unnamed]), storyId: n < 2 ? 'old' : 'b' }),
+      (n) => n !== 1 && { ...tree([unnamed]), storyId: ['a', '', 'old', 'old'][n] ?? 'd' },
       Effect.gen(function* () {
         const run = yield* nativeA11yRun({ ...options, scale: SCALE });
-        assert.deepEqual(yield* waitFor(run.check({ storyId: 'a', screenshot })), { screenshot });
-        assert.ok((yield* run.check({ storyId: 'b', screenshot })).results);
-        assert.equal(run.status().stories, 1);
+        assert.ok((yield* run.check({ storyId: 'a', screenshot })).results);
+        assert.match((yield* waitFor(Effect.flip(run.check({ storyId: 'b', screenshot })))).message, /did not answer/);
+        assert.match((yield* waitFor(Effect.flip(run.check({ storyId: 'c', screenshot })))).message, /another story/);
+        assert.ok((yield* run.check({ storyId: 'd', screenshot })).results);
+        assert.equal(run.status().stories, 2);
       }),
     ));
 

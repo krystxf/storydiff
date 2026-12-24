@@ -9,9 +9,9 @@ import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
 import * as Scope from 'effect/Scope';
 
-import { attempt, Failure } from '../runtime.ts';
+import { attempt } from '../runtime.ts';
 import { checkNativeA11y } from './check.ts';
-import { connectProbe, type ProbeClient } from './collect.ts';
+import { connectProbe, ProbeTimeout, type ProbeClient } from './collect.ts';
 import type { Image } from './measure.ts';
 
 /** What capture writes next to the manifest as a11y.json. */
@@ -108,7 +108,7 @@ export const nativeA11yRun = Effect.fnUntraced(function* (opts: RunOptions) {
       if (tree.storyId === storyId) return tree;
       yield* Effect.sleep('300 millis');
     }
-    return yield* new Failure({ message: 'the app answered for another story' });
+    return yield* new ProbeTimeout({ message: 'the app answered for another story' });
   });
 
   /** The tree of the story on screen, and the pixels per point; undefined when the app does not say. */
@@ -118,9 +118,12 @@ export const nativeA11yRun = Effect.fnUntraced(function* (opts: RunOptions) {
     if (Result.isFailure(probe)) return stop(probe.failure.message);
     const answer = yield* Effect.result(Effect.timed(treeOf(probe.success, storyId)));
     if (Result.isFailure(answer)) {
-      const { _tag, message } = answer.failure;
-      if (_tag === 'ProbeTimeout' && !hasAnswered && ++unanswered >= UNANSWERED_LIMIT) return stop(PROBE_MISSING_REASON);
-      return skip(storyId, message);
+      const { failure } = answer;
+      const isLate = failure._tag === 'ProbeTimeout';
+      // The other side of the comparison has this story cut, so the whole screen would show as a change.
+      if (isLate && hasAnswered) return yield* failure;
+      if (isLate && ++unanswered >= UNANSWERED_LIMIT) return stop(PROBE_MISSING_REASON);
+      return skip(storyId, failure.message);
     }
     const [asking, tree] = answer.success;
     probeMs.push(Duration.toMillis(asking));
@@ -129,7 +132,10 @@ export const nativeA11yRun = Effect.fnUntraced(function* (opts: RunOptions) {
     return { tree, scale };
   });
 
-  /** The screenshot cut to the story on screen, with its results; as it is, without results, when the app does not answer. */
+  /**
+   * The screenshot cut to the story on screen, with its results; as it is, without results, when the
+   * app has not answered for any story yet. It fails when the app did, and does not for this one.
+   */
   const check = Effect.fnUntraced(function* (story: StoryCheck) {
     let { screenshot } = story;
     const answer = yield* ask(story);
