@@ -138,8 +138,13 @@ function storyBlocks(stories: Stories, flavor: Flavor, opts: RenderOptions): str
   const { errors, needs, okChanged, added, removed } = stories;
   const maxOpen = opts.maxOpen ?? 8;
   const img = (f: string, w = flavor.rowImageWidth): string => `<img src="${url(opts.imgUrl(f))}" width="${w}" alt="">`;
+  const imgOf = (i: CheckedItem, which: 'before' | 'after' | 'diff', w?: number): string => {
+    const file = i.images?.[which];
+    if (file === undefined) throw new Error(`report.json: ${JSON.stringify(i.key).slice(0, 80)} has no image "${which}"`); // parseReport() refuses it
+    return img(file, w);
+  };
   const tableRow = (i: CheckedItem): string =>
-    `| Before | After | Diff |\n| :--: | :--: | :--: |\n| ${img(i.images!.before!)} | ${img(i.images!.after!)} | ${img(i.images!.diff!)} |\n\n`;
+    `| Before | After | Diff |\n| :--: | :--: | :--: |\n| ${imgOf(i, 'before')} | ${imgOf(i, 'after')} | ${imgOf(i, 'diff')} |\n\n`;
   const where = { head: 'on this PR', base: 'on the base', both: 'on this PR and its base' };
   return [
     ...section(
@@ -171,14 +176,14 @@ function storyBlocks(stories: Stories, flavor: Flavor, opts: RenderOptions): str
       `### 🟢 Added <sub>(won't block)</sub>`,
       added.map(
         (i) =>
-          `<details>\n<summary><b>${titleOf(i)}</b> — new story</summary>\n\n${img(i.images!.after!, flavor.singleImageWidth)}\n\n</details>\n\n`,
+          `<details>\n<summary><b>${titleOf(i)}</b> — new story</summary>\n\n${imgOf(i, 'after', flavor.singleImageWidth)}\n\n</details>\n\n`,
       ),
     ),
     ...section(
       `### ⚪ Removed <sub>(won't block)</sub>`,
       removed.map(
         (i) =>
-          `<details>\n<summary><b>${titleOf(i)}</b> — removed</summary>\n\n${img(i.images!.before!, flavor.singleImageWidth)}\n\n</details>\n\n`,
+          `<details>\n<summary><b>${titleOf(i)}</b> — removed</summary>\n\n${imgOf(i, 'before', flavor.singleImageWidth)}\n\n</details>\n\n`,
       ),
     ),
   ];
