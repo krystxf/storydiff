@@ -15,7 +15,7 @@ describe('evaluate.ts against the API', () => {
       await evaluate(first);
       const earlier = gh.comments.at(-1);
       assert.ok(later && earlier);
-      return [earlier, gh.comment(gh.me, later.body)] as const;
+      return [earlier, gh.comment(gh.me, later.body ?? '')] as const;
     };
 
     it('an approval after both counts, and the later copy of each part is deleted', async () => {

@@ -77,7 +77,7 @@ describe('evaluate.ts against the API', () => {
       gh.comment('maintainer', 'approve changes UI/Button\napprove changes UI/Card');
       await evaluate(button(LOOK_A));
       assert.equal(state(), 'All 2 visual change(s) approved');
-      gh.comments = gh.comments.filter((c) => c.user.login !== gh.me.login); // someone deletes the report comment
+      gh.comments = gh.comments.filter((c) => c.user?.login !== gh.me.login); // someone deletes the report comment
       await evaluate(button(LOOK_A));
       assert.equal(state(), '2 visual change(s) need approval');
     });

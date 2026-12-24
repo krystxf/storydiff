@@ -57,10 +57,7 @@ describe('evaluate.ts against the API', () => {
         const res = await evaluate(report, {}, { ok: false });
         assert.equal(res.code, 1);
         assert.equal(gh.lastStatus.state, 'error');
-        assert.match(
-          gh.lastStatus.description,
-          /^GET .*\/maintainer\/permission(?: -> |: the answer cannot be read: )|^GitHub's answer has no permission$/,
-        );
+        assert.match(gh.lastStatus.description, /^GET .*\/maintainer\/permission(?: -> |: the answer cannot be read: )/);
         gh.permissions = { maintainer: 'write' };
         await evaluate(report);
         assert.equal(gh.lastStatus.state, 'success', 'the next run decides again');

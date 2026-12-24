@@ -78,7 +78,7 @@ const userSchema = Schema.Struct({ login: Schema.NonEmptyString });
 const viewerSchema = Schema.Struct({
   data: Schema.Struct({ viewer: Schema.Struct({ login: Schema.NonEmptyString, __typename: Schema.String }) }),
 });
-const permissionSchema = Schema.Struct({ permission: Schema.optionalKey(Schema.String) });
+const permissionSchema = Schema.Struct({ permission: Schema.String });
 
 /**
  * Who the token belongs to: the only author whose report comments this run updates or deletes.
@@ -143,7 +143,6 @@ const byWriters = Effect.fnUntraced(function* (approvals: Approval[]) {
   for (const login of logins) {
     yield* gh(permissionSchema, 'GET', `${API}/repos/${repo}/collaborators/${encodeURIComponent(login)}/permission`).pipe(
       Effect.flatMap(({ permission }) => {
-        if (permission === undefined) return new GitHubError({ message: "GitHub's answer has no permission" });
         if (canApprove(permission)) writers.add(login);
         else console.log(`Ignoring the approvals of ${login}: ${permission} access to ${repo}; approving needs write access.`);
         return Effect.void;

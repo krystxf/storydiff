@@ -99,6 +99,15 @@ describe('evaluate.ts against the API', () => {
     );
   });
 
+  it('decides as usual beside a comment without a body, whose author deleted the account', async () => {
+    gh.comment('ghost', '', { user: null, body: null });
+    await evaluate(reportOf([item({})]));
+    assert.equal(gh.lastStatus.description, '1 visual change(s) need approval');
+    gh.comment('maintainer', 'approve changes UI/Button');
+    await evaluate(reportOf([item({})]));
+    assert.equal(gh.lastStatus.state, 'success');
+  });
+
   describe('a failure after the report is read does not leave a green status', () => {
     const approve = async () => {
       await evaluate(reportOf([item({})]));

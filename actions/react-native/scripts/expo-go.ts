@@ -21,7 +21,10 @@ const expoVersionsSchema = Schema.Struct({
   data: Schema.Struct({
     sdkVersions: Schema.Record(
       Schema.String,
-      Schema.Struct({ androidClientUrl: Schema.optionalKey(Schema.String), androidClientVersion: Schema.optionalKey(Schema.String) }),
+      Schema.Struct({
+        androidClientUrl: Schema.optionalKey(Schema.NullOr(Schema.String)),
+        androidClientVersion: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      }),
     ),
   }),
 });

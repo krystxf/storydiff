@@ -17,10 +17,11 @@ type Answer = { status: number; body?: unknown };
 export type FakeUser = { login: string; type: 'User' | 'Bot' };
 export type FakeComment = {
   id: number;
-  body: string;
+  body: string | null;
   html_url: string;
   author_association: string;
-  user: FakeUser;
+  /** null: the author deleted the account. */
+  user: FakeUser | null;
   created_at: string;
   updated_at: string;
   minimized?: { reason: string } | null;
@@ -115,7 +116,7 @@ export class FakeGitHub {
 
   /** The bodies of the comments `login` wrote. */
   bodiesBy(login = this.me.login): string[] {
-    return this.comments.filter((c) => c.user.login === login).map((c) => c.body);
+    return this.comments.filter((c) => c.user?.login === login).map((c) => c.body ?? '');
   }
 
   private answer(method: string, url: URL, body: unknown): Answer {

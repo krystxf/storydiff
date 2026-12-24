@@ -22,12 +22,12 @@ const VERSIONS = {
 
 /**
  * Install it for the app in `app` of a repository on SDK 54, on a device that has version `installed`.
- * `answer` is the web.
+ * `answer` is the web, `expo` the package.json of the expo package.
  */
-function install(installed: string, answer: (url: string) => Promise<Response>, app = '.') {
+function install(installed: string, answer: (url: string) => Promise<Response>, app = '.', expo = '{"version":"54.0.13"}') {
   const repo = tempDir();
   fs.mkdirSync(path.join(repo, 'node_modules/expo'), { recursive: true });
-  fs.writeFileSync(path.join(repo, 'node_modules/expo/package.json'), '{"version":"54.0.13"}');
+  fs.writeFileSync(path.join(repo, 'node_modules/expo/package.json'), expo);
   const said: string[] = [];
   /** The APK that adb got, and what was in it at that time. */
   const apk = { file: '', content: '' };
@@ -60,6 +60,14 @@ test('expo go: finds the SDK of an app whose workspace has expo in the root', as
   assert.deepEqual(said, ['Installing Expo Go 54.0.6 for SDK 54.0.0…']);
 });
 
+test('expo go: an old SDK without a build does not stop the others', async () => {
+  const old = { '34.0.0': { androidClientUrl: null, androidClientVersion: null } };
+  const versions = { data: { sdkVersions: { ...old, ...VERSIONS.data.sdkVersions } } };
+  const { program, said } = install('53.0.1', (url) => (url === APK ? web(url) : Promise.resolve(Response.json(versions))));
+  await Effect.runPromise(program);
+  assert.deepEqual(said, ['Installing Expo Go 54.0.6 for SDK 54.0.0…']);
+});
+
 test('expo go: downloads nothing when the device has it', async () => {
   const { program, said, apk } = install('54.0.6', web);
   await Effect.runPromise(program);
@@ -78,6 +86,11 @@ test('expo go: says what could not be downloaded', async () => {
   );
   assert.equal(await failure(() => Promise.resolve(Response.json({ data: { sdkVersions: {} } }))), 'No Expo Go build for SDK 54.0.0');
   assert.match(await failure(() => Promise.resolve(Response.json({ errors: [] }))), /^The list of Expo versions cannot be read: /);
+});
+
+test('expo go: says that the expo package has no version', async () => {
+  const { program } = install('53.0.1', web, '.', '{"name":"expo"}');
+  assert.match((await Effect.runPromise(Effect.flip(program))).message, /expo\/package\.json cannot be read: /);
 });
 
 test('expo go: gives up on a download that is stuck', async () => {
