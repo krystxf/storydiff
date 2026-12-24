@@ -1,6 +1,7 @@
 /* The rest of the sidebar's list: the shape of the selected row, the unchanged stories, the ones that
    were not captured, and a list with nothing in it. */
 @layer components {
+  /* NOTE: a rule of sidebar.css, here to keep its place in the cascade. */
   .row[aria-current="true"] .shape {
     rotate: 90deg;
     scale: 1.3;
