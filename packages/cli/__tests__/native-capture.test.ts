@@ -11,7 +11,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { captureNative, nativeCaptureFailure } from '../src/native/run.ts';
+import { captureNative, nativeCaptureFailure, nativeOptions } from '../src/native/run.ts';
 import { fakeDevice, log, runNode, story, STORIES, type FakeDevice, type Scenario } from './fake-device.ts';
 import { isRunning, runEffect, type Result } from './helpers.ts';
 
@@ -332,9 +332,9 @@ describe('capturing React Native stories', { concurrency: true }, () => {
       captureNative({
         appDir: dev.app,
         out: dev.out,
-        device: { platform: 'ios', udid: 'FAKE-UDID', scale: 3 },
+        device: { platform: 'ios', udid: 'FAKE-UDID', scale: 3, isPhone: false },
         themes: 'light',
-        options: { configPath: '.rnstorybook', startCommand: dev.env.STORYDIFF_START_COMMAND, wsPort: Number(dev.env.STORYDIFF_WS_PORT) },
+        options: nativeOptions({ 'start-command': dev.env.STORYDIFF_START_COMMAND, 'ws-port': dev.env.STORYDIFF_WS_PORT }),
         env: { ...process.env, ...dev.env },
         stdout: output,
         a11y: false,

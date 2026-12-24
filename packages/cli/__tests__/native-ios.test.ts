@@ -1,5 +1,6 @@
 /* oxlint-disable typescript/no-unsafe-type-assertion */
-// The CLI on the stories of a React Native app, on a fake simulator (fake-device.ts). On macOS only.
+// The CLI on the stories of a React Native app and of an iOS app, on a fake simulator (fake-device.ts).
+// On macOS only.
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -7,7 +8,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 
 import type { Report } from '../src/lib.ts';
-import { installExpo, log, project, stories, storydiff } from './fake-device.ts';
+import { becomeApp, buildsOf, installExpo, log, project, stories, storydiff, type AppResult } from './fake-device.ts';
 import { gitIn, isRunning, type Result } from './helpers.ts';
 
 // A Mac without Xcode is enough: xcrun is the shim, and plutil comes with macOS.
@@ -176,5 +177,68 @@ setInterval(() => {}, 1000);`,
       errors.map((e) => e.key),
       [`${gone}__light`],
     );
+  });
+});
+
+describe('storydiff on an iOS app', { concurrency: true, skip: process.platform !== 'darwin' }, () => {
+  const IOS_APP = { 'App.xcodeproj/project.pbxproj': '', 'App/Stories.swift': 'import Storydiff\n' };
+
+  it('tests the app of each side, in build folders of their own, and keeps the base', async () => {
+    const dev = await project();
+    becomeApp(dev, IOS_APP);
+    const r = await storydiff(dev, ['--json', '--test', 'AppTests/Stories']);
+    assert.equal(r.status, 0, log(r));
+    const json = JSON.parse(r.stdout) as AppResult;
+    assert.deepEqual([json.platform, json.device.name], ['ios', 'iPhone 18 Pro Max']);
+    assert.deepEqual(json.totals, { changed: 1, added: 0, removed: 0, unchanged: 0 });
+    assert.deepEqual(json.accessibility, { checked: false, reason: 'Accessibility is checked only for web and React Native stories.' });
+    const [head, base] = buildsOf(dev);
+    assert.equal(head?.[0], fs.realpathSync(dev.app));
+    assert.match(base?.[0] ?? '', /storydiff-base-/);
+    const products = [head, base].map((build) => {
+      assert.match(build?.[1] ?? '', /^test -project App\.xcodeproj -scheme App .*id=29B0C565\S+ -only-testing:AppTests\/Stories /);
+      return /-derivedDataPath (\S+)/.exec(build?.[1] ?? '')?.[1];
+    });
+    assert.equal(products[0], path.join(fs.realpathSync(dev.app), '.storydiff', 'DerivedData'));
+    assert.match(products[1] ?? '', /\.storydiff\/run-[^/]+\/DerivedData$/);
+    assert.ok(!fs.existsSync(path.join(dev.state, 'launches')), 'Expo Go is not used');
+
+    assert.match((await storydiff(dev, ['--test', 'AppTests/Stories'])).stdout, /Reusing the cached screenshots/);
+    const other = await storydiff(dev, ['--test', 'AppTests/Stories', '--scheme', 'App Dev']);
+    assert.doesNotMatch(other.stdout, /Reusing the cached/);
+    assert.match(buildsOf(dev).at(-1)?.[1] ?? '', /-scheme App Dev /);
+  });
+
+  it('says where the logs are when a build fails, and what the base can be missing', async () => {
+    const dev = await project();
+    becomeApp(dev, IOS_APP);
+    gitIn(dev.app)('rm', '-q', '--cached', 'shot.png');
+    gitIn(dev.app)('commit', '-q', '-m', 'a file that only this machine has');
+    const r = await storydiff(dev, []);
+    assert.equal(r.status, 1, log(r));
+    assert.match(r.stderr, /! \w+ has only the files that are committed\. .*pass --base-install/);
+    const logs = /Capturing \w+ on the device failed \(see above\)\. The logs are in (.*)/.exec(r.stderr)?.[1];
+    assert.match(fs.readFileSync(path.join(logs ?? '', 'xcodebuild.log'), 'utf8'), /no such file or directory.*shot\.png/);
+    const installed = await storydiff(dev, ['--base-install', `cp "${dev.app}/shot.png" .`]);
+    assert.equal(installed.status, 0, log(installed));
+    assert.match(installed.stdout, /0 changed · 0 added · 0 removed · 1 unchanged/);
+  });
+
+  it('says that no story is missing when only another test failed', async () => {
+    const dev = await project({ hasFailingTest: true });
+    becomeApp(dev, IOS_APP);
+    const r = await storydiff(dev, []);
+    assert.equal(r.status, 0, log(r));
+    assert.match(r.stderr, /All stories were captured, but the test run failed .* with --test\./);
+    assert.match(r.stderr, /The capture of \w+ failed in part: its screenshots are used for this run only, not cached/);
+    assert.doesNotMatch(r.stderr, /could not be captured/);
+  });
+
+  it('says what an app without stories needs', async () => {
+    const dev = await project();
+    becomeApp(dev, { ...IOS_APP, 'App/Stories.swift': 'import SwiftUI\n' });
+    const r = await storydiff(dev, []);
+    assert.equal(r.status, 1, log(r));
+    assert.match(r.stderr, /There are no stories to compare .*tree\/main\/actions\/ios/);
   });
 });
