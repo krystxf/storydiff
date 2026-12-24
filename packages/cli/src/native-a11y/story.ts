@@ -9,9 +9,9 @@ import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
 import * as Scope from 'effect/Scope';
 
-import { attempt, Failure } from '../runtime.ts';
+import { attempt } from '../runtime.ts';
 import { checkNativeA11y } from './check.ts';
-import { connectProbe, type ProbeClient } from './collect.ts';
+import { connectProbe, ProbeTimeout, type ProbeClient } from './collect.ts';
 import type { Image } from './measure.ts';
 import type { NativeTree, Stretch } from './types.ts';
 
@@ -58,8 +58,8 @@ const UNANSWERED_LIMIT = 2;
 /** Points at each side of the screen that do not count as drawn: the screen's round corners reach into them. */
 const CORNER = 8;
 /**
- * Points kept above and below what the story draws. A story that starts closer to the top than this
- * is not cut there: what it draws first can then change without moving all the rest in the diff.
+ * Points kept above and below what the story draws, or up to twice as many: the cut moves in steps of
+ * this, so that a story that starts a little higher does not move all the rest in the diff.
  */
 const MARGIN = 32;
 
@@ -85,7 +85,8 @@ function drawnRows({ width, data }: Image, { top, bottom }: Rows, scale: number)
   while (first < end && isEmpty(first)) first++;
   if (first === end) return { top, bottom };
   while (isEmpty(end - 1)) end--;
-  return { top: Math.max(top, first - margin), bottom: Math.min(bottom, end + margin) };
+  const cut = (empty: number): number => Math.max(0, Math.floor(empty / margin) - 1) * margin;
+  return { top: top + cut(first - top), bottom: bottom - cut(bottom - end) };
 }
 
 const median = (xs: number[]): number => {
@@ -120,7 +121,7 @@ export const nativeA11yRun = Effect.fnUntraced(function* (opts: RunOptions) {
       if (tree.storyId === storyId) return tree;
       yield* Effect.sleep('300 millis');
     }
-    return yield* new Failure({ message: 'the app answered for another story' });
+    return yield* new ProbeTimeout({ message: 'the app answered for another story' });
   });
 
   /** The tree of the story on screen, and the pixels per point; undefined when the app does not say. */
@@ -130,13 +131,16 @@ export const nativeA11yRun = Effect.fnUntraced(function* (opts: RunOptions) {
     if (Result.isFailure(probe)) return stop(probe.failure.message);
     const answer = yield* Effect.result(Effect.timed(treeOf(probe.success, storyId)));
     if (Result.isFailure(answer)) {
-      const { _tag, message } = answer.failure;
-      if (_tag === 'ProbeTimeout' && !hasAnswered && ++unanswered >= UNANSWERED_LIMIT) return stop(PROBE_MISSING_REASON);
-      return skip(storyId, message);
+      const { failure } = answer;
+      const isLate = failure._tag === 'ProbeTimeout';
+      // The other side of the comparison has this story cut, so the whole screen would show as a change.
+      if (isLate && hasAnswered) return yield* failure;
+      if (isLate && ++unanswered >= UNANSWERED_LIMIT) return stop(PROBE_MISSING_REASON);
+      return skip(storyId, failure.message);
     }
     const [asking, tree] = answer.success;
     probeMs.push(Duration.toMillis(asking));
-    const scale = opts.scale ?? (tree.window?.width ? Math.round((screenshot.width / tree.window.width) * 100) / 100 : undefined);
+    const scale = opts.scale ?? (tree.window?.width ? screenshot.width / tree.window.width : undefined);
     if (!scale) return skip(storyId, "the screenshot's scale is unknown");
     return { probe: probe.success, tree, scale };
   });
@@ -186,22 +190,21 @@ export const nativeA11yRun = Effect.fnUntraced(function* (opts: RunOptions) {
     }
     yield* restore;
     yield* nextScreen;
-    return { image: { width, height: rows, data }, tree };
+    return { image: { width, height: rows, data }, tree, top: -area.y * scale };
   });
 
-  /** The screenshot cut to the story on screen, with its results; as it is, without results, when the app does not answer. */
+  /**
+   * The screenshot cut to the story on screen, with its results; as it is, without results, when the
+   * app has not answered for any story yet. It fails when the app did, and does not for this one.
+   */
   const check = Effect.fnUntraced(function* <E, R>(story: StoryCheck<E, R>) {
     let { screenshot } = story;
     const answer = yield* ask(story);
     if (!answer) return { screenshot };
     const { scale } = answer;
-    const long = yield* longScreenshot(story, answer);
-    const { tree } = long ?? answer;
-    let top = opts.top ?? 0;
-    if (long && tree.area) {
-      screenshot = long.image;
-      top = -tree.area.y * scale;
-    }
+    const { image, tree, top } = (yield* longScreenshot(story, answer)) ?? { image: screenshot, tree: answer.tree, top: opts.top ?? 0 };
+    screenshot = image;
+    let cutAbove = 0;
     if (tree.area) {
       const { width, height, data } = screenshot;
       const at = (y: number): number => Math.min(height, Math.max(0, Math.round(y * scale + top)));
@@ -209,13 +212,15 @@ export const nativeA11yRun = Effect.fnUntraced(function* (opts: RunOptions) {
       if (area.bottom > area.top) {
         const rows = drawnRows(screenshot, area, scale);
         screenshot = { width, height: rows.bottom - rows.top, data: data.subarray(rows.top * width * 4, rows.bottom * width * 4) };
-        top -= rows.top;
+        cutAbove = rows.top;
       }
     }
     if (!opts.enabled) return { screenshot };
+    // On all of the image: a text in the color of the background can be in the part that is cut off.
     const [checking, results] = yield* Effect.timed(
-      attempt(() => checkNativeA11y(tree, screenshot, { scale, origin: { x: 0, y: top / scale }, platformTarget: opts.platform })),
+      attempt(() => checkNativeA11y(tree, image, { scale, origin: { x: 0, y: top / scale }, platformTarget: opts.platform })),
     );
+    for (const { nodes } of [...results.violations, ...results.incomplete]) for (const { rect } of nodes) rect.y -= cutAbove;
     checkMs.push(Duration.toMillis(checking));
     stories++;
     return { screenshot, results };

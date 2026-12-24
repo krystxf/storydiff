@@ -241,7 +241,8 @@ The PR comment then gets a line with the number of issues and how many are new, 
 screenshot (the ones with new issues first). As in the web action, accessibility is informational:
 it never changes the `storydiff-rn` status. Issues are new when the base did not have the same rule
 on the same element (its path from the story root, with its text or name); a base commit without
-the decorator has no results, so nothing is marked new. Without the decorator nothing is checked,
+the decorator has no results, so nothing is marked new. Its screenshots are of the whole screen, so
+the pull request that adds the decorator shows every story as changed, once. Without the decorator nothing is checked,
 the comment has no accessibility line, and the capture log says why.
 
 ## Notes
