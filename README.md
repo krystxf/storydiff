@@ -358,6 +358,10 @@ What differs from web:
   does not show. A story that draws nothing keeps the whole height between the bars. Without the
   decorator a screenshot is the whole screen, 1320 × 2868 pixels on a Pro Max, with its round corners
   and the Dynamic Island.
+- **A story that scrolls is one long screenshot of all it scrolls**, with the same decorator: the app
+  lays the story out that high, so that its header, tab bar and sticky titles are in the picture
+  once. It takes about a second more for each screen of it. A list is cut at 20,000 pixels. A scroll
+  view of a fixed height or in a `Modal` stays as it is on the screen.
 
 Measured on a MacBook Pro (M4 Pro) with a 16-story app in two themes (32 screenshots per side): 2 min
 10 s for a first run that boots the simulator and captures both sides, 1 min 45 s with the

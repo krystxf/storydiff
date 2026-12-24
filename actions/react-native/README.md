@@ -188,7 +188,7 @@ skip it by adding its name to `ignore-story-names`.
    - `STORYBOOK_ENABLED=true`: Metro swaps the app entry for `.rnstorybook/index.ts`
    - `STORYBOOK_DISABLE_UI=true`: the story renders without the on-device sidebar
    - `STORYBOOK_WS_HOST/PORT`: the address of the channel server the app connects to
-3. Stories come from the channel server's `GET /index.json`. Each one is opened with `POST /select-story-sync/<id>`. The screen is captured once it has moved off the previous story and two frames match. Then the app is asked over the same channel where the story is and what is in it, which needs [the decorator](#accessibility): the rows above and below what the story draws are cut off, and, unless `a11y` is `false`, its elements are checked. Without the decorator a screenshot is the whole screen. This repeats for each appearance (`light`, `dark`).
+3. Stories come from the channel server's `GET /index.json`. Each one is opened with `POST /select-story-sync/<id>`. The screen is captured once it has moved off the previous story and two frames match. Then the app is asked over the same channel where the story is and what is in it, which needs [the decorator](#accessibility): a story that scrolls is laid out as high as its content and captured in parts, which are joined, the rows above and below what the story draws are cut off, and, unless `a11y` is `false`, its elements are checked. Without the decorator a screenshot is the whole screen. This repeats for each appearance (`light`, `dark`).
 4. `capture-pr.sh` does this for the PR head, then (through native-core's `capture-head-and-base.sh`) runs `git checkout --force` to the base commit and does it again on the same device.
 
 ## Inputs
