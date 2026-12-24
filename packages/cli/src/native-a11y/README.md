@@ -20,8 +20,8 @@ research is kept below the first sections, because it is why the checks are buil
 
 2. **In capture** (`actions/react-native/scripts/capture.ts`, used by the CLI and by the React
    Native action), `story.ts` asks right after each screenshot has settled (`collect.ts` is the
-   WebSocket client), cuts the screenshot to the rows the story draws in, and `check.ts` checks the
-   tree against it. The results go on the
+   WebSocket client), `check.ts` checks the tree against the screenshot, and that is then cut to the
+   rows the story draws in. The results go on the
    story's manifest entry as `a11y`, in the shape axe's results have for web stories
    (`A11yResults` in `../report.ts`), with each node's `rect` in screenshot pixels. `a11y.json` next to
    the manifest says whether anything was checked, and if not, why.
