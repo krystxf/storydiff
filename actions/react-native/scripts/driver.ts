@@ -11,12 +11,13 @@ import * as Option from 'effect/Option';
 import type { PlatformError } from 'effect/PlatformError';
 
 import { adbExecutable } from '../../../packages/native-core/scripts/android.ts';
+import { THEMES } from '../../../packages/native-core/scripts/capture-common.ts';
 import { output, outputBytes, type CommandFailed, type NodeServices } from '../../../packages/native-core/scripts/runtime.ts';
 
 type OnDevice<A> = Effect.Effect<A, CommandFailed | PlatformError, NodeServices>;
 
 /** The few device operations capture needs, per platform. */
-type Driver = {
+export type Driver = {
   /** Before Metro starts. */
   prepare: OnDevice<unknown>;
   /** Stop the app and drop anything that would let it skip loading this pass's bundle. */
@@ -193,4 +194,26 @@ export const androidDriver = Effect.fnUntraced(function* ({ deviceId: serial, ws
     ),
   };
   return driver;
+});
+
+/** Get the device ready for a pass whose first theme is `theme`; the scope puts it back as it was. */
+export const setUpDevice = Effect.fnUntraced(function* (device: Driver, theme: string) {
+  // What is set up here is undone in the opposite order: Metro stops, then the app, and the
+  // appearance is put back last. A second Ctrl+C reaches the command that does it, and a device can
+  // stop answering: so it gets another try and a time limit.
+  yield* Effect.acquireRelease(
+    Effect.orElseSucceed(device.getAppearance, () => ''),
+    (appearance) =>
+      THEMES.has(appearance)
+        ? Effect.ignore(device.setAppearance(appearance).pipe(Effect.retry({ times: 1 }), Effect.timeout('10 seconds')))
+        : Effect.void,
+    { interruptible: true },
+  );
+  yield* Effect.addFinalizer(() => Effect.timeoutOption(device.stopApp, '10 seconds'));
+  yield* device.prepare;
+  yield* device.resetApp;
+  // The app takes some styling from the appearance it launches in (iOS and Android paint the
+  // system-bar areas in it), so always launch in the first theme: every pass, and every reopen
+  // of the app, then starts from the same state.
+  yield* device.setAppearance(theme);
 });
