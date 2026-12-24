@@ -348,6 +348,8 @@ runs:
         WORKFLOW_PATH="${GITHUB_WORKFLOW_REF#"$GITHUB_REPOSITORY/"}"
         WORKFLOW_PATH="${WORKFLOW_PATH%%@*}"
         export HEAD_SHA HEAD_REPO_ID BASE_REPO_ID WORKFLOW_PATH
+        # The comment may have taken an approval back: a green status must not stay when a command fails.
+        trap 'STATUS_TOKEN="$GITHUB_TOKEN" node "${{ steps.action.outputs.core }}/status.ts" error "Cannot check the approvals. Re-run the job."' ERR
         # Any workflow run can upload an artifact with the report's name, a fork's included. Take
         # the newest one that a pull_request run of this same workflow file made for the PR's head
         # commit, in the PR's own head repository.
@@ -358,7 +360,7 @@ runs:
           [ -n "$artifact" ] || continue
           verified=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.event == "pull_request" and .head_sha == $ENV.HEAD_SHA
             and .path == $ENV.WORKFLOW_PATH and (.repository.id | tostring) == $ENV.BASE_REPO_ID
-            and (.head_repository.id | tostring) == $ENV.HEAD_REPO_ID') || verified=false
+            and (.head_repository.id | tostring) == $ENV.HEAD_REPO_ID')
           if [ "$verified" = true ]; then
             ARTIFACT_ID="$artifact"
             break
@@ -391,4 +393,6 @@ runs:
           STATUS_TOKEN="$GITHUB_TOKEN" node "${{ steps.action.outputs.core }}/status.ts" error "Cannot check the approvals: installing effect failed. Re-run the job."
           exit 1
         fi
+        # It sets its own error status, with the reason.
+        trap - ERR
         HEAD_SHA="$HEAD_SHA" node "${{ steps.action.outputs.core }}/evaluate.ts"
