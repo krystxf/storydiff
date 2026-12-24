@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The cache of base screenshots: a folder for each base commit and set of options, <commit>-<themes>-….
 
 import crypto from 'node:crypto';
@@ -15,7 +14,7 @@ import { step } from './messages.ts';
 import type { RunFolders } from './run-folders.ts';
 import { attempt, wordsOf, type Failure } from './runtime.ts';
 import type { Settings } from './settings.ts';
-import { MARKER, copyFolder, makeWorkFolder, refuseLink, replaceFolder, resetFolder } from './work-folder.ts';
+import { MARKER, codeOf, copyFolder, makeWorkFolder, refuseLink, replaceFolder, resetFolder } from './work-folder.ts';
 
 const isWhole = (file: string) =>
   Effect.orElseSucceed(
@@ -69,7 +68,7 @@ function sizeOf(dir: string): number {
 type Entry = { dir: string; bytes: number; used: number };
 
 /** Another run removed what this one looked at. */
-const isGone = (e: Failure): boolean => (e.cause as NodeJS.ErrnoException | undefined)?.code === 'ENOENT';
+const isGone = (e: Failure): boolean => codeOf(e) === 'ENOENT';
 
 /** The folders in the cache with the size of their files and when they were last used, and the names of the links and folders that are not storydiff's. */
 const entriesOf = Effect.fnUntraced(function* (cache: string) {
