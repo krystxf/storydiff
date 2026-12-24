@@ -18,7 +18,7 @@ import { PNG } from 'pngjs';
 
 import {
   isWholePng,
-  readJson,
+  readManifest,
   pad,
   storyKey,
   elementTargets,
@@ -238,10 +238,8 @@ const compareCaptures = Effect.gen(function* () {
   yield* fs.makeDirectory(outDir, { recursive: true });
   const shouldKeepUnchanged = args['unchanged-screenshots'] === true;
 
-  const baseAll = yield* readJson<ManifestEntry[]>(path.join(baseDir, 'manifest.json'));
-  const headAll = yield* readJson<ManifestEntry[]>(path.join(headDir, 'manifest.json'));
-  const base = capturesOf(baseAll);
-  const head = capturesOf(headAll);
+  const base = capturesOf(yield* readManifest(baseDir));
+  const head = capturesOf(yield* readManifest(headDir));
   const keys = [...new Set([...base.captured.keys(), ...head.captured.keys(), ...base.failed.keys(), ...head.failed.keys()])].sort();
   const dirs = { base: baseDir, head: headDir, out: outDir };
   const items: ReportItem[] = [];
