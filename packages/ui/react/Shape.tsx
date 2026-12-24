@@ -3,6 +3,13 @@ import type { ComponentProps } from 'react';
 
 import type { ShapeName } from '../shapes.ts';
 
+declare module 'react' {
+  /** The custom properties that a style sets, such as the --shape that Shape reads. */
+  interface CSSProperties {
+    [name: `--${string}`]: string;
+  }
+}
+
 /** The clip-* utility of each shape (../tailwind.css names them). */
 const CLIP_CLASSES = {
   circle: 'clip-circle',
