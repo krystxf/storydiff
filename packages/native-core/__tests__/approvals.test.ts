@@ -116,6 +116,7 @@ test('approvalTargets: only lines GitHub shows as text', () => {
   ]) {
     assert.deepEqual(approvalTargets(`approve changes UI/A\n${unclear}`), ['ui/a'], unclear);
   }
+  assert.deepEqual(approvalTargets('\ufeff```\napprove changes UI/InFenceAfterByteOrderMark\n```'), []);
 });
 
 test("parseApprovals: no action's report is an approval, whoever wrote it", () => {

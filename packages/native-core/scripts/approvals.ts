@@ -60,7 +60,7 @@ export function approvalTargets(body: string): string[] {
   let fenceColumn = 0; // where it starts, or 0 when it is surely a fence outside of a list
   let isAfterItem = false;
   let isInComment = false;
-  for (const raw of body.split(/\r\n|\r|\n/)) {
+  for (const raw of body.replace(/^\ufeff/, '').split(/\r\n|\r|\n/)) {
     if (fence) {
       const column = columnAfter(/^[ \t]*/.exec(raw)?.[0] ?? '');
       // A fence closes with at least as many of the same character, and nothing else.
