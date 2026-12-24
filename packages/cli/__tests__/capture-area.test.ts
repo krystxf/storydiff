@@ -175,3 +175,25 @@ describe('a story that draws outside the box of its root', () => {
     }
   });
 });
+
+describe('a story with elements that the document of an iframe made', () => {
+  it('has their drawing and their value in the snapshot', () => {
+    const dir = path.join(tmp, 'adopts');
+    const story: FixtureStory = {
+      id: 'box--adopts',
+      title: 'UI/Box',
+      name: 'Adopts',
+      width: 400,
+      height: 200,
+      color: '#ff0000',
+      adopts: true,
+    };
+    buildStorybook(dir, [story]);
+    const out = path.join(dir, 'shots');
+    const args = ['--static', path.join(dir, 'storybook-static'), '--out', out, '--themes', 'light', '--no-a11y'];
+    ok(script('capture.ts', args, dir));
+    const { html } = readJson<{ html: string }>(path.join(out, 'box--adopts__light.snapshot.json'));
+    assert.match(html, /<img src="data:image\/png/);
+    assert.match(html, /<input [^>]*value="typed"/);
+  });
+});

@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // A lock that one storydiff run at a time holds, and that a run that was killed does not keep.
 
 import { spawnSync } from 'node:child_process';
@@ -8,6 +7,7 @@ import path from 'node:path';
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 
+import { messageOf } from './errors.ts';
 import { isRunning } from './processes.ts';
 import { attempt } from './runtime.ts';
 
@@ -63,7 +63,7 @@ function claim(name: string, file: string): Holder | undefined {
     fs.writeFileSync(file, JSON.stringify({ started: new Date().toISOString(), identity: (ownIdentity ??= identityOf(process.pid)) }));
   } catch (e) {
     removeLock(file);
-    throw new Error(`The lock file ${file} cannot be written: ${(e as Error).message}`, { cause: e });
+    throw new Error(`The lock file ${file} cannot be written: ${messageOf(e)}`, { cause: e });
   }
   const others = fs.readdirSync(folder).flatMap((entry) => {
     const other = entry.startsWith(prefix) ? Number(/^(\d+)\.lock$/.exec(entry.slice(prefix.length))?.[1]) : NaN;
