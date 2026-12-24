@@ -235,6 +235,7 @@ describe('storydiff on an Android app', { concurrency: true, skip: process.platf
       buildsOf(dev).map(([, args]) => args),
       Array.from({ length: 2 }, () => ':app:assembleDebug :app:assembleDebugAndroidTest --console=plain'),
     );
+    assert.equal((await storydiff(dev, ['--no-cache'], { STORYDIFF_KEEP_APP: '1' })).status, 0);
     assert.doesNotMatch(dev.read('adb'), /uninstall|expo/, 'the data of the app stays');
     assertPutBack(dev, [SERIAL]);
 
