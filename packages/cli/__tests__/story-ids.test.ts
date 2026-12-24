@@ -1,6 +1,7 @@
 // capture.ts and diff.ts on stories with an id that cannot be a file name, such as one that is not ASCII.
 //
-//   npm test        (needs Chromium: npx playwright install chromium)
+//   pnpm --filter storydiff-cli test
+//   (needs Chromium: cd packages/cli && pnpm exec playwright install chromium)
 
 import assert from 'node:assert/strict';
 import path from 'node:path';

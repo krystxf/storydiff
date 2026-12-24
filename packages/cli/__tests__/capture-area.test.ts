@@ -1,6 +1,7 @@
 // How much of the page capture.ts takes for a story: its root, and what it draws outside of that.
 //
-//   npm test        (needs Chromium: npx playwright install chromium)
+//   pnpm --filter storydiff-cli test
+//   (needs Chromium: cd packages/cli && pnpm exec playwright install chromium)
 
 import assert from 'node:assert/strict';
 import path from 'node:path';

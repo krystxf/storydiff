@@ -2,7 +2,7 @@
 // The scripts the GitHub Action runs, on a fixture Storybook with known components: capture
 // (Chromium screenshots, snapshots, accessibility), diff, the data in the HTML report, and the PR
 // comment and status (dry run). The tests share one captured result and compare it with exact
-// expected values. The report in a browser is viewer.test.ts.
+// expected values. The report in a browser is viewer-*.test.ts.
 //
 //   pnpm --filter storydiff-cli test
 //   (needs Chromium: cd packages/cli && pnpm exec playwright install chromium)

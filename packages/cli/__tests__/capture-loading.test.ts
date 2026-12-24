@@ -1,7 +1,8 @@
 /* oxlint-disable typescript/no-unsafe-type-assertion */
 // How long capture.ts waits for a story that is still loading, and for which requests it does not.
 //
-//   npm test        (needs Chromium: npx playwright install chromium)
+//   pnpm --filter storydiff-cli test
+//   (needs Chromium: cd packages/cli && pnpm exec playwright install chromium)
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';

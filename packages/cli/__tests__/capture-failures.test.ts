@@ -2,7 +2,8 @@
 // capture.ts on stories that go wrong: ones that are broken or throw, ones that freeze or crash their page
 // or the browser, and one whose snapshot would be wrong. What can still be captured is.
 //
-//   npm test        (needs Chromium: npx playwright install chromium)
+//   pnpm --filter storydiff-cli test
+//   (needs Chromium: cd packages/cli && pnpm exec playwright install chromium)
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
