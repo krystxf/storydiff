@@ -9,6 +9,13 @@ const listen = (port: number): Effect.Effect<net.Server, NodeJS.ErrnoException> 
     server.listen(port, '127.0.0.1', () => resume(Effect.succeed(server)));
   });
 
+/** The port that a server listens on. */
+export const portOf = (server: net.Server): number => {
+  const address = server.address();
+  if (address === null || typeof address === 'string') throw new Error('The server listens on no port');
+  return address.port;
+};
+
 const PORTS = 6000;
 let next = crypto.randomInt(PORTS);
 /**

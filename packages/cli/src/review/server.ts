@@ -1,13 +1,13 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Local review for `storydiff --review`: the small HTTP server that shows the report and takes the
 // approvals. It listens on 127.0.0.1 only and nothing is sent anywhere; the page itself loads one
 // stylesheet and font from Google Fonts (the wordmark).
 
 import http from 'node:http';
-import type { AddressInfo } from 'node:net';
 
 import * as Effect from 'effect/Effect';
 
+import { messageOf } from '../errors.ts';
+import { portOf } from '../free-port.ts';
 import type { ReviewState } from '../report-data.ts';
 import { Failure } from '../runtime.ts';
 import { checkPost, hostOk, readBody, RequestError } from './guards.ts';
@@ -122,7 +122,7 @@ export const startReview = Effect.fnUntraced(function* (opts: ReviewOptions) {
     try {
       save();
     } catch (e) {
-      return send(res, 500, { error: `The decision could not be saved: ${(e as Error).message}` });
+      return send(res, 500, { error: `The decision could not be saved: ${messageOf(e)}` });
     }
     send(res, 200, state());
   };
@@ -187,6 +187,6 @@ export const startReview = Effect.fnUntraced(function* (opts: ReviewOptions) {
       });
     }),
   );
-  port = (server.address() as AddressInfo).port;
+  port = portOf(server);
   return { url: `http://127.0.0.1:${port}/`, ended, result } satisfies ReviewServer;
 });
