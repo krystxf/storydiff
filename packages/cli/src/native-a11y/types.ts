@@ -17,6 +17,9 @@ type Insets = {
   right?: number;
 };
 
+/** How to lay out a story that is higher than the screen, in points: how high its view is, and how far it is moved down (up when negative). */
+export type Stretch = { height: number; shift: number };
+
 export type ElementBase = {
   /** Unique within the tree. */
   id: string;
@@ -98,6 +101,8 @@ export type NativeTree = {
   window?: { width: number; height: number };
   /** The view that Storybook draws the story in: the window without the status bar and the home indicator. */
   area?: NativeFrame;
+  /** The story's main vertical scroll view, the tallest one: its own height, and that of what it scrolls. */
+  scroll?: { height: number; content: number };
   elements: NativeElement[];
 };
 

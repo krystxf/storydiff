@@ -13,7 +13,7 @@ import * as TestClock from 'effect/testing/TestClock';
 import type { Image } from '../src/native-a11y/measure.ts';
 import { RESULT_EVENT } from '../src/native-a11y/probe.ts';
 import { A11Y_OFF_REASON, nativeA11yRun, PROBE_MISSING_REASON } from '../src/native-a11y/story.ts';
-import type { NativeA11yResults, NativeElement } from '../src/native-a11y/types.ts';
+import type { NativeA11yResults, NativeElement, Stretch } from '../src/native-a11y/types.ts';
 import { canvas, SCALE, set, tree, type Rgb } from './native-a11y-helpers.ts';
 
 describe('native-a11y: a capture pass', () => {
@@ -28,15 +28,18 @@ describe('native-a11y: a capture pass', () => {
     frame: { x: 10, y: 10, width: 50, height: 50 },
   };
   /** A fake app: answers each request with the tree `answer` gives, or not at all. */
-  const withApp = <E>(answer: (n: number) => unknown, pass: Effect.Effect<void, E, WebSocketConstructor | Scope>) => {
+  const withApp = <E>(
+    answer: (n: number, request: Partial<Stretch>) => unknown,
+    pass: Effect.Effect<void, E, WebSocketConstructor | Scope>,
+  ) => {
     let n = 0;
     const socket = Object.assign(new EventTarget(), {
       readyState: 0,
       close() {},
       send(data: unknown) {
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-        const { requestId } = (JSON.parse(String(data)) as { args: [{ requestId: string }] }).args[0];
-        const tree = answer(n++);
+        const { requestId, ...request } = (JSON.parse(String(data)) as { args: [{ requestId: string } & Partial<Stretch>] }).args[0];
+        const tree = answer(n++, request);
         const message = JSON.stringify({ type: RESULT_EVENT, args: [{ requestId, tree }] });
         if (tree) socket.dispatchEvent(new MessageEvent('message', { data: message }));
       },
@@ -58,6 +61,7 @@ describe('native-a11y: a capture pass', () => {
     yield* TestClock.adjust('5 seconds');
     return yield* Fiber.join(checking);
   });
+  const nextScreen = Effect.sync((): Image => assert.fail('no other screenshot is needed'));
   const options = { channel: 'http://127.0.0.1:1', platform: 'ios' as const, enabled: true };
   before(() => mock.method(console, 'warn', () => {}));
 
@@ -66,7 +70,7 @@ describe('native-a11y: a capture pass', () => {
       () => ({ ...tree([unnamed]), storyId: 's', window: { width: 100, height: 100 } }),
       Effect.gen(function* () {
         const run = yield* nativeA11yRun(options);
-        const r = yield* run.check({ storyId: 's', screenshot });
+        const r = yield* run.check({ storyId: 's', screenshot, nextScreen });
         assert.deepEqual(r.results?.violations[0]?.nodes[0]?.rect, { x: 30, y: 30, width: 150, height: 150 });
         assert.deepEqual({ ...run.status(), ms: undefined }, { checked: true, stories: 1, ms: undefined });
       }),
@@ -77,7 +81,7 @@ describe('native-a11y: a capture pass', () => {
       () => ({ ...tree([]), storyId: 's', window: { width: 100, height: 100 }, elements: [{ kind: 'text' }, unnamed] }),
       Effect.gen(function* () {
         const run = yield* nativeA11yRun(options);
-        const r = yield* run.check({ storyId: 's', screenshot });
+        const r = yield* run.check({ storyId: 's', screenshot, nextScreen });
         assert.equal(r.results?.violations[0]?.nodes.length, 1);
       }),
     ));
@@ -87,7 +91,7 @@ describe('native-a11y: a capture pass', () => {
       () => ({ ...tree([unnamed]), storyId: 's' }),
       Effect.gen(function* () {
         const run = yield* nativeA11yRun({ ...options, scale: 2, top: 40 });
-        const r = yield* run.check({ storyId: 's', screenshot });
+        const r = yield* run.check({ storyId: 's', screenshot, nextScreen });
         assert.deepEqual(r.results?.violations[0]?.nodes[0]?.rect, { x: 20, y: 60, width: 100, height: 100 });
       }),
     ));
@@ -98,7 +102,8 @@ describe('native-a11y: a capture pass', () => {
       (n) => void asked.push(n),
       Effect.gen(function* () {
         const run = yield* nativeA11yRun(options);
-        for (const storyId of ['a', 'b', 'c']) assert.deepEqual(yield* waitFor(run.check({ storyId, screenshot })), { screenshot });
+        for (const storyId of ['a', 'b', 'c'])
+          assert.deepEqual(yield* waitFor(run.check({ storyId, screenshot, nextScreen })), { screenshot });
         assert.deepEqual(run.status(), { checked: false, reason: PROBE_MISSING_REASON, stories: 0 });
       }),
     );
@@ -110,8 +115,8 @@ describe('native-a11y: a capture pass', () => {
       (n) => ({ ...tree([unnamed]), storyId: n < 2 ? 'old' : 'b' }),
       Effect.gen(function* () {
         const run = yield* nativeA11yRun({ ...options, scale: SCALE });
-        assert.deepEqual(yield* waitFor(run.check({ storyId: 'a', screenshot })), { screenshot });
-        assert.ok((yield* run.check({ storyId: 'b', screenshot })).results);
+        assert.deepEqual(yield* waitFor(run.check({ storyId: 'a', screenshot, nextScreen })), { screenshot });
+        assert.ok((yield* run.check({ storyId: 'b', screenshot, nextScreen })).results);
         assert.equal(run.status().stories, 1);
       }),
     ));
@@ -135,7 +140,7 @@ describe('native-a11y: a capture pass', () => {
       () => ({ ...tree([]), storyId: 's', area, ...answer }),
       Effect.gen(function* () {
         const run = yield* nativeA11yRun({ ...options, ...wanted });
-        result = yield* run.check({ storyId: 's', screenshot });
+        result = yield* run.check({ storyId: 's', screenshot, nextScreen });
       }),
     );
     return result!;
@@ -176,10 +181,95 @@ describe('native-a11y: a capture pass', () => {
       () => ({ ...tree([unnamed]), storyId: 'a', area }),
       Effect.gen(function* () {
         const run = yield* nativeA11yRun({ ...options, scale: SCALE, enabled: false });
-        const r = yield* run.check({ storyId: 'a', screenshot: fill(screen(), [20, 80, 30, 100], RED) });
+        const r = yield* run.check({ storyId: 'a', screenshot: fill(screen(), [20, 80, 30, 100], RED), nextScreen });
         assert.equal(r.screenshot.height, 84 * SCALE);
         assert.equal(r.results, undefined);
         assert.deepEqual(run.status(), { checked: false, reason: A11Y_OFF_REASON, stories: 0 });
       }),
     ));
+
+  describe('a story that scrolls', () => {
+    const WHITE: Rgb = [255, 255, 255];
+    /** Of a story as high as `rows` points: each row has its own color, so that one that is missing or there twice shows. */
+    const colorOf = (y: number): Rgb => [y % 200, Math.floor(y / 200) * 40, 90];
+    /**
+     * A screen of 20×300 pt with a bar of 20 pt at the top and at the bottom. The story is a header of
+     * 10 pt and a list below, `content` high in a view of the height that it gets.
+     */
+    const phone = (content: (listHeight: number) => number, isFixed = false) => {
+      const state = { height: 0, shift: 0 };
+      const viewHeight = () => Math.max(260, state.height);
+      const listHeight = () => (isFixed ? 100 : viewHeight() - 10);
+      const show = (): Image => {
+        const img = canvas(20, 300, WHITE);
+        for (let y = 0; y < 300; y++) {
+          const row = y - 20 - state.shift;
+          if (row >= 0 && row < 10 + Math.min(listHeight(), content(listHeight()))) fill(img, [0, y, 20, y + 1], colorOf(row));
+          if (y < 20 || y >= 280) fill(img, [0, y, 20, y + 1], [0, 0, 0]);
+        }
+        return img;
+      };
+      const answer = (_: number, request: Partial<Stretch>) => {
+        Object.assign(state, request);
+        const list = { height: listHeight(), content: content(listHeight()) };
+        return { ...tree([unnamed]), storyId: 's', area: { x: 0, y: 20 + state.shift, width: 20, height: viewHeight() }, scroll: list };
+      };
+      return { state, show, answer };
+    };
+    const capture = async ({ show, answer }: ReturnType<typeof phone>) => {
+      let screens = 0;
+      let result: { screenshot: Image; results?: NativeA11yResults } | undefined;
+      const next = Effect.sync(() => (screens++, show()));
+      await withApp(
+        answer,
+        Effect.gen(function* () {
+          const run = yield* nativeA11yRun({ ...options, scale: SCALE });
+          const checking = yield* Effect.forkChild(run.check({ storyId: 's', screenshot: show(), nextScreen: next }));
+          yield* TestClock.adjust('1 minute');
+          result = yield* Fiber.join(checking);
+        }),
+      );
+      const { width, height, data } = result!.screenshot;
+      const colors = Array.from({ length: height / SCALE }, (_, y) => [...data.subarray(y * SCALE * width * 4, y * SCALE * width * 4 + 3)]);
+      return { colors, screens, results: result!.results };
+    };
+    const storyRows = (height: number) => Array.from({ length: height }, (_, y) => colorOf(y));
+
+    it('is one image of all its content, and the app is left as it was', async () => {
+      const app = phone(() => 700);
+      const { colors, screens, results } = await capture(app);
+      assert.deepEqual(colors, storyRows(710));
+      assert.equal(screens, 8, 'seven parts of 108 points, and the screen as it was');
+      assert.deepEqual(app.state, { height: 0, shift: 0 });
+      assert.deepEqual(results?.violations[0]?.nodes[0]?.rect, { x: 30, y: -30, width: 150, height: 150 });
+    });
+
+    it('waits for a list that renders more rows once it is higher', async () => {
+      const { colors } = await capture(phone((height) => Math.min(700, height + 100)));
+      assert.deepEqual(colors, storyRows(710));
+    });
+
+    it('ends at the limit when the list has no end', async () => {
+      const { colors } = await capture(phone((height) => height + 1000));
+      assert.equal(colors.length, Math.floor(20_000 / SCALE));
+    });
+
+    it('is as it is on the screen when it scrolls in a box of a fixed height, or not at all', async () => {
+      for (const app of [phone(() => 700, true), phone(() => 100)]) {
+        const { colors, screens } = await capture(app);
+        assert.deepEqual(colors.slice(0, 110), storyRows(110));
+        assert.equal(colors.length, 110 + 32);
+        assert.equal(screens, 0);
+        assert.deepEqual(app.state, { height: 0, shift: 0 });
+      }
+    });
+
+    it('is as it is on the screen when it is always a little higher than the screen', async () => {
+      const app = phone((height) => height + 20);
+      const { colors, screens } = await capture(app);
+      assert.deepEqual(colors, storyRows(260));
+      assert.equal(screens, 0);
+      assert.deepEqual(app.state, { height: 0, shift: 0 });
+    });
+  });
 });

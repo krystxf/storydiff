@@ -16,8 +16,8 @@
 //   - The names of host components (probe-props.ts).
 
 import { elementsOf } from './probe-elements.ts';
-import { currentFiberOf, hostAbove, measure, read, rootHostOf } from './probe-fiber.ts';
-import type { NativeElement, NativeTree } from './types.ts';
+import { currentFiberOf, hostAbove, measure, measureScroll, numberOf, read, rootHostOf, setStyle } from './probe-fiber.ts';
+import type { NativeElement, NativeTree, Stretch } from './types.ts';
 
 export const REQUEST_EVENT = 'storydiff/a11y-request';
 export const RESULT_EVENT = 'storydiff/a11y-result';
@@ -35,15 +35,19 @@ export type ChannelLike = {
   emit(event: string, answer: unknown): void;
 };
 
-/** Walk the story's tree and measure the elements the checks need. */
-export async function collect(instance: unknown, storyId: string, platform: string): Promise<NativeTree> {
+/** Walk the story's tree and measure the elements the checks need, after laying the story out as `stretch` says. */
+export async function collect(instance: unknown, storyId: string, platform: string, stretch?: Stretch): Promise<NativeTree> {
   const probe = currentFiberOf(instance);
+  const view = hostAbove(probe);
+  // Its flex: 1 makes it as high as the screen, and a minHeight wins over that.
+  if (view && stretch) setStyle(view, { minHeight: stretch.height, transform: [{ translateY: stretch.shift }] });
   const pending = elementsOf(probe?.child);
-  const around = [rootHostOf(probe), hostAbove(probe)];
+  const around = [rootHostOf(probe), view];
   const [window, area, ...frames] = await Promise.all([
     ...around.map((host) => host && measure(host)),
     ...pending.map((p) => measure(p.fiber)),
   ]);
+  const scroll = probe && (await measureScroll(probe));
   const elements: NativeElement[] = [];
   pending.forEach((p, i) => {
     const frame = frames[i];
@@ -55,6 +59,7 @@ export async function collect(instance: unknown, storyId: string, platform: stri
     storyId,
     ...(window && { window: { width: window.width, height: window.height } }),
     ...(area && { area }),
+    ...(scroll && { scroll }),
     elements,
   };
 }
@@ -82,7 +87,9 @@ export function storydiffA11y<Rendered>(opts: { React: ReactLike<Rendered>; getC
       const reply = { requestId: read(req, 'requestId'), storyId: mounted?.storyId };
       try {
         if (!mounted) throw new Error('no story is mounted');
-        const tree = await collect(mounted.instance, mounted.storyId, opts.platform ?? '');
+        const [height, shift] = [numberOf(read(req, 'height')), numberOf(read(req, 'shift'))];
+        const stretch = height !== undefined && shift !== undefined ? { height, shift } : undefined;
+        const tree = await collect(mounted.instance, mounted.storyId, opts.platform ?? '', stretch);
         // Through JSON first: the channel's serializer would send undefined as "_undefined_".
         const plain: unknown = JSON.parse(JSON.stringify(tree));
         channel.emit(RESULT_EVENT, { ...reply, tree: plain });

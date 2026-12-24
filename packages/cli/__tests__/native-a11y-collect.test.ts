@@ -58,7 +58,7 @@ async function connect(opening: 'open' | 'error' = 'open') {
     Effect.runPromise,
   );
   const client = {
-    tree: (timeoutMs: number) => Effect.runPromise(probe.tree(timeoutMs)),
+    tree: (timeoutMs: number) => Effect.runPromise(probe.tree(undefined, timeoutMs)),
     close: () => Effect.runPromise(Scope.close(scope, Exit.void)),
   };
   return { channel, urls, client };

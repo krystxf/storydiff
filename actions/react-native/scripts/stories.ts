@@ -11,6 +11,7 @@ import type { nativeA11yRun } from '../../../packages/cli/src/native-a11y/story.
 import { storyFiles } from '../../../packages/cli/src/story-file.ts';
 import type { parseThemes } from '../../../packages/native-core/scripts/capture-common.ts';
 import {
+  decodePng,
   encodePng,
   listStories,
   readPng,
@@ -138,8 +139,13 @@ const captureTheme = Effect.fnUntraced(function* (pass: StoryPass, state: PassSt
     const frame = frameKey(png);
     themeFrames.set(story.id, frame);
     const screen = yield* readPng(path.join(outDir, file));
+    let shown: Uint8Array = png;
+    const nextScreen = Effect.gen(function* () {
+      shown = yield* storyScreenshot(device, shown);
+      return yield* decodePng(shown);
+    });
     // Results in the shape the web capture saves (see A11yResults in packages/cli/src/lib.ts).
-    const { screenshot, results } = yield* a11y.check({ storyId: story.id, screenshot: screen });
+    const { screenshot, results } = yield* a11y.check({ storyId: story.id, screenshot: screen, nextScreen });
     if (screenshot !== screen) yield* fs.writeFile(path.join(outDir, file), encodePng(screenshot));
     return { frame, results };
   });

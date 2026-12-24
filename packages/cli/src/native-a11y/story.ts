@@ -13,6 +13,7 @@ import { attempt, Failure } from '../runtime.ts';
 import { checkNativeA11y } from './check.ts';
 import { connectProbe, type ProbeClient } from './collect.ts';
 import type { Image } from './measure.ts';
+import type { NativeTree, Stretch } from './types.ts';
 
 /** What capture writes next to the manifest as a11y.json. */
 type A11yStatus = {
@@ -30,10 +31,14 @@ export const PROBE_MISSING_REASON =
   "The app did not answer storydiff's accessibility probe. Add storydiffA11y from storydiff-cli/react-native " +
   'to the decorators in .rnstorybook/preview (see the README).';
 
-type StoryCheck = {
+type StoryOnScreen = {
   storyId: string;
   /** The screenshot, decoded. */
   screenshot: Image;
+};
+type StoryCheck<E, R> = StoryOnScreen & {
+  /** The next screenshot, once the screen has changed and settled again. */
+  nextScreen: Effect.Effect<Image, E, R>;
 };
 
 type RunOptions = {
@@ -57,6 +62,13 @@ const CORNER = 8;
  * is not cut there: what it draws first can then change without moving all the rest in the diff.
  */
 const MARGIN = 32;
+
+/** Pixels: a list without an end must not make a picture without one. The captures of iOS and Android apps have the same limit. */
+const MAX_HEIGHT = 20_000;
+/** Points at the top and at the bottom of the screen that a part of a long story is not taken from: the system's bars and the round corners are there. */
+const BARS = 96;
+/** Times a story is made higher before it counts as one that never ends: content of 110 % of its scroll view grows with it. */
+const MAX_ROUNDS = 20;
 
 type Rows = { top: number; bottom: number };
 
@@ -101,9 +113,9 @@ export const nativeA11yRun = Effect.fnUntraced(function* (opts: RunOptions) {
   };
 
   /** The story's tree; one retry when the app answered for the story before (a re-render in between). */
-  const treeOf = Effect.fnUntraced(function* (probe: ProbeClient, storyId: string) {
+  const treeOf = Effect.fnUntraced(function* (probe: ProbeClient, storyId: string, stretch?: Stretch) {
     for (let i = 0; i < 2; i++) {
-      const tree = yield* probe.tree();
+      const tree = yield* probe.tree(stretch);
       hasAnswered = true;
       if (tree.storyId === storyId) return tree;
       yield* Effect.sleep('300 millis');
@@ -112,7 +124,7 @@ export const nativeA11yRun = Effect.fnUntraced(function* (opts: RunOptions) {
   });
 
   /** The tree of the story on screen, and the pixels per point; undefined when the app does not say. */
-  const ask = Effect.fnUntraced(function* ({ storyId, screenshot }: StoryCheck) {
+  const ask = Effect.fnUntraced(function* ({ storyId, screenshot }: StoryOnScreen) {
     if (reason) return;
     const probe = yield* Effect.result(connect);
     if (Result.isFailure(probe)) return stop(probe.failure.message);
@@ -126,16 +138,70 @@ export const nativeA11yRun = Effect.fnUntraced(function* (opts: RunOptions) {
     probeMs.push(Duration.toMillis(asking));
     const scale = opts.scale ?? (tree.window?.width ? Math.round((screenshot.width / tree.window.width) * 100) / 100 : undefined);
     if (!scale) return skip(storyId, "the screenshot's scale is unknown");
-    return { tree, scale };
+    return { probe: probe.success, tree, scale };
+  });
+
+  /**
+   * A story that scrolls, as one image: laid out as high as all its content, and moved up a part at a
+   * time. So a header, a tab bar or a sticky title is in it once, which it is not when a list is
+   * scrolled. Undefined when the story does not scroll, does so in a box of a fixed height, or grows
+   * without an end.
+   */
+  const longScreenshot = Effect.fnUntraced(function* <E, R>(
+    { storyId, screenshot, nextScreen }: StoryCheck<E, R>,
+    { probe, tree: first, scale }: { probe: ProbeClient; tree: NativeTree; scale: number },
+  ) {
+    const { area, scroll } = first;
+    if (!area || !scroll) return;
+    const limit = MAX_HEIGHT / scale;
+    const layOut = (height: number, shift: number) => treeOf(probe, storyId, { height, shift });
+    const restore = layOut(0, 0);
+    let [tree, { height }] = [first, area];
+    const missing = (): number => (height < limit && tree.scroll ? tree.scroll.content - tree.scroll.height : 0);
+    if (missing() < 1) return;
+
+    // A list renders more rows once it is higher, a few at a time: it is done when it asks for no more twice.
+    for (let round = 0, done = 0; done < 2; round++) {
+      const more = missing();
+      if (more < 1) done++;
+      else [done, height] = [0, Math.min(limit, height + more)];
+      const before = tree.scroll?.height ?? 0;
+      tree = yield* layOut(height, 0);
+      if (round === MAX_ROUNDS || (more >= 1 && (tree.scroll?.height ?? 0) <= before)) {
+        yield* restore;
+        return;
+      }
+      yield* Effect.sleep('300 millis');
+    }
+
+    const { width } = screenshot;
+    const bars = Math.round(BARS * scale);
+    const part = screenshot.height - 2 * bars;
+    const rows = Math.round(height * scale);
+    const data = new Uint8Array(rows * width * 4);
+    for (let row = 0; row < rows; row += part) {
+      yield* layOut(height, (bars - row - (opts.top ?? 0)) / scale - area.y);
+      const { data: screen } = yield* nextScreen;
+      data.set(screen.subarray(bars * width * 4, (bars + Math.min(part, rows - row)) * width * 4), row * width * 4);
+    }
+    yield* restore;
+    yield* nextScreen;
+    return { image: { width, height: rows, data }, tree };
   });
 
   /** The screenshot cut to the story on screen, with its results; as it is, without results, when the app does not answer. */
-  const check = Effect.fnUntraced(function* (story: StoryCheck) {
+  const check = Effect.fnUntraced(function* <E, R>(story: StoryCheck<E, R>) {
     let { screenshot } = story;
     const answer = yield* ask(story);
     if (!answer) return { screenshot };
-    const { tree, scale } = answer;
+    const { scale } = answer;
+    const long = yield* longScreenshot(story, answer);
+    const { tree } = long ?? answer;
     let top = opts.top ?? 0;
+    if (long && tree.area) {
+      screenshot = long.image;
+      top = -tree.area.y * scale;
+    }
     if (tree.area) {
       const { width, height, data } = screenshot;
       const at = (y: number): number => Math.min(height, Math.max(0, Math.round(y * scale + top)));
