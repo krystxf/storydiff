@@ -1,7 +1,7 @@
 // Opening stories and moving between them: from the list, through the filters and the search, in another theme,
 // and to the next one that is not viewed or decided yet.
 
-import { STATUSES, countStoriesOf, getFolders, getStoryId, getToReview, getVariants, type Item } from '../lib/model.ts';
+import { countStoriesOf, getFolders, getStoryId, getToReview, getVariants, isStatus, type Item } from '../lib/model.ts';
 import { setStored } from '../lib/storage.ts';
 import { clearA11yFocus } from './a11yFocus.ts';
 import { getFolderPaths, setCollapsedPaths } from './folders.ts';
@@ -12,7 +12,7 @@ import { viewport } from './viewport.ts';
 
 const { get, setState: set } = viewerStore;
 
-const isFilter = (value: string): value is Filter => value === 'all' || value === 'a11y' || (STATUSES as readonly string[]).includes(value);
+const isFilter = (value: string): value is Filter => value === 'all' || value === 'a11y' || isStatus(value);
 
 /** A review opened with no link: what was decided in an earlier run is not known yet, only with the first state. */
 let isStarting = false;

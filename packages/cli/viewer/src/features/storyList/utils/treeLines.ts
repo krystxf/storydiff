@@ -51,7 +51,7 @@ export const getTreeLines = (rows: readonly Item[], isCollapsed: (path: string) 
 
 const TREE_KEYS = ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End'] as const;
 export type TreeKey = (typeof TREE_KEYS)[number];
-export const isTreeKey = (key: string): key is TreeKey => (TREE_KEYS as readonly string[]).includes(key);
+export const isTreeKey = (key: string): key is TreeKey => TREE_KEYS.some((treeKey) => treeKey === key);
 export type TreeMove = { focus: number } | { expand: string } | { collapse: string } | null;
 
 /** What a key does on line `at`: move the focus to another line, or open or close a section. */

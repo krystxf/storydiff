@@ -9,6 +9,7 @@ import * as Effect from 'effect/Effect';
 import type * as Schema from 'effect/Schema';
 
 import { listStories, readJson, readVersion } from '../src/lib.ts';
+import { reportDataSchema, reviewStateSchema } from '../src/report-data.ts';
 import { captureInfoSchema, manifestSchema, reportSchema, snapshotSchema } from '../src/report.ts';
 import { reviewListSchema } from '../src/review/result.ts';
 import { item, reportOf } from './evaluate.ts';
@@ -27,6 +28,19 @@ const rule = { id: 'button-name', impact: null, help: 'Buttons need a name', hel
 const device = { name: 'iPhone 18 Pro Max', os: 'iOS 26.5', udid: 'A-1', scale: 3 };
 const report = reportOf([item({})]);
 const snapshot = { html: '<p>', css: ['p {}'], htmlAttrs: { lang: 'en' }, bodyAttrs: {}, w: 1280, h: 20.5 };
+
+const shot = { src: 'data:image/png;base64,AA==', w: 2, h: 2 };
+const meta = { label: '', prLabel: '', prUrl: '', sha: '', generated: '', scale: 2, live: { head: 'http://127.0.0.1:1', base: null } };
+const captured = {
+  ...story,
+  key: 'k',
+  status: 'changed',
+  images: { before: shot, after: shot },
+  snapshots: { after: snapshot },
+  a11y: null,
+};
+const page = { meta, totals: report.totals, items: [captured], styles: { ab12: 'p {}' } };
+const state = { revision: 1, approved: ['a'], rejected: { b: 'no' }, changedSince: [], total: 2, remaining: 0, ended: 'submitted' };
 
 describe('the files of a run', () => {
   const files: { name: string; schema: Schema.ConstraintDecoder<unknown>; good: unknown; bad: unknown; at: string }[] = [
@@ -62,6 +76,14 @@ describe('the files of a run', () => {
       bad: { items: [{ ...story, key: 'k' }] },
       at: '["items"][0]["look"]',
     },
+    {
+      name: 'the data in the HTML report',
+      schema: reportDataSchema,
+      good: page,
+      bad: { ...page, items: [{ ...captured, images: { after: 'a.png' } }] },
+      at: '["items"][0]["images"]["after"]',
+    },
+    { name: 'the state of a review', schema: reviewStateSchema, good: state, bad: { ...state, ended: 'stopped' }, at: '["ended"]' },
   ];
   for (const { name, schema, good, bad, at } of files) {
     it(`reads ${name}, and says where it does not fit`, async () => {

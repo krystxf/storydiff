@@ -8,6 +8,7 @@ import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
 import * as TestClock from 'effect/testing/TestClock';
 
+import type { ReviewState } from '../../src/report-data.ts';
 import { followReview, startReview } from '../src/features/review/api/reviewClient.ts';
 import { initViewer } from '../src/stores/report.ts';
 import { approveAll } from '../src/stores/reviewDialogs.ts';
@@ -16,7 +17,15 @@ import { viewerStore } from '../src/stores/viewer.ts';
 const { fetch, EventSource } = globalThis;
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 5));
 /** A state of the server: each story approved is a change. */
-const state = (approved: string[]): object => ({ revision: approved.length, approved, rejected: {}, changedSince: [], ended: null });
+const state = (approved: string[]): ReviewState => ({
+  revision: approved.length,
+  approved,
+  rejected: {},
+  changedSince: [],
+  total: 1,
+  remaining: 1,
+  ended: null,
+});
 
 const openReview = (): void =>
   initViewer(

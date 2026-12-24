@@ -19,7 +19,7 @@ import { A11yRule } from './A11yRule.tsx';
 
 const IMPACTS = ['critical', 'serious', 'moderate', 'minor'] as const;
 const getImpactRank = (rule: Rule): number => {
-  const rank = (IMPACTS as readonly (string | null)[]).indexOf(rule.impact);
+  const rank = IMPACTS.findIndex((impact) => impact === rule.impact);
   return rank < 0 ? IMPACTS.length : rank;
 };
 const sortByImpact = (rules: readonly Rule[]): Rule[] => [...rules].sort((a, b) => getImpactRank(a) - getImpactRank(b));

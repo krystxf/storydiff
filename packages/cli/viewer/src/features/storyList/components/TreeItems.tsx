@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The lines of the story tree. They are treeitems, not buttons: a WAI-ARIA tree needs its items to be
 // treeitems, with the keyboard handled by the tree (hooks/useTreeFocus.ts).
 
@@ -15,7 +14,7 @@ import { getModel } from '../../../stores/viewer.ts';
 /** Where a line sits in the tree, for assistive technology, and whether it has the Tab stop. */
 type LinePlace = { lineId: string; isTabbable: boolean; level: number; position: number; size: number };
 
-const getDepthStyle = (depth: number): CSSProperties => ({ '--depth': String(depth) }) as CSSProperties;
+const getDepthStyle = (depth: number): CSSProperties => ({ '--depth': String(depth) });
 
 type BadgeProps = { item: Item };
 

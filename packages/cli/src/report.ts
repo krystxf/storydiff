@@ -72,7 +72,7 @@ export const snapshotSchema = Schema.Struct({
 });
 export type Snapshot = typeof snapshotSchema.Type;
 
-const diffStatusSchema = Schema.Literals(['changed', 'added', 'removed', 'unchanged']);
+export const diffStatusSchema = Schema.Literals(['changed', 'added', 'removed', 'unchanged']);
 export type DiffStatus = typeof diffStatusSchema.Type;
 
 /** File names, next to report.json. */
@@ -83,7 +83,7 @@ const diffImagesSchema = Schema.Struct({
 });
 export type DiffImages = typeof diffImagesSchema.Type;
 
-const reportItemSchema = Schema.Struct({
+export const reportItemSchema = Schema.Struct({
   ...story,
   key: Schema.String,
   status: diffStatusSchema,
@@ -113,7 +113,7 @@ const reportItemSchema = Schema.Struct({
 });
 export type ReportItem = typeof reportItemSchema.Type;
 
-const a11yTotalsSchema = Schema.Struct({
+export const a11yTotalsSchema = Schema.Struct({
   /** Stories (a story and theme each) with at least one violation. */
   stories: Schema.Finite,
   /** Violating elements in all. */
@@ -133,10 +133,9 @@ const captureDeviceSchema = Schema.Struct({
   /** Screenshot pixels per point. */
   scale: Schema.Finite,
 });
-export type CaptureDevice = typeof captureDeviceSchema.Type;
 
 /** A story (in one theme) whose capture failed on one side or both: it cannot be compared. */
-const captureErrorSchema = Schema.Struct({
+export const captureErrorSchema = Schema.Struct({
   ...story,
   key: Schema.String,
   side: Schema.Literals(['base', 'head', 'both']),

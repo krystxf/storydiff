@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unsafe-call */
 // A rendered snapshot's frame is a document of its own: same origin, no script, but its events stay
 // in it. A click there gives it the keyboard, so the page listens in it and passes on what is the
 // page's: the keys (to the stage, as if it had the focus); Ctrl or ⌘ with the wheel (a trackpad's
@@ -9,10 +8,11 @@
 
 import { viewport } from '../../../stores/viewport.ts';
 
-/** Whether an element of the story matches a selector. (Its elements are of another window, so instanceof
- *  Element does not apply.) */
-const isMatching = (target: EventTarget | null, selector: string): boolean =>
-  !!target && 'closest' in target && typeof target.closest === 'function' && !!target.closest(selector);
+/** The story's elements are of another window, so instanceof Element does not apply. */
+const isElement = (target: EventTarget | null): target is Element =>
+  !!target && 'closest' in target && typeof target.closest === 'function';
+/** Whether an element of the story matches a selector. */
+const isMatching = (target: EventTarget | null, selector: string): boolean => isElement(target) && !!target.closest(selector);
 
 /** A text field inside the story: what is typed there stays there. */
 const isTypingIn = (target: EventTarget | null): boolean =>

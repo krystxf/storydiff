@@ -1,10 +1,10 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
-import type { ReportData } from '@storydiff/report-data';
 import { shapes } from '@storydiff/ui/shapes.ts';
+import * as Schema from 'effect/Schema';
 import { StrictMode } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 
+import { reportDataSchema, type ReportData } from '../../../src/report-data.ts';
 import { readReviewData } from '../lib/reviewData.ts';
 import { getStored } from '../lib/storage.ts';
 import { initViewer } from '../stores/report.ts';
@@ -15,7 +15,8 @@ import { ErrorBoundary } from './ErrorBoundary.tsx';
 
 import './styles.css';
 
-const readData = (): ReportData => JSON.parse(document.getElementById('report-data')?.textContent ?? 'null') as ReportData;
+const readData = (): ReportData =>
+  Schema.decodeSync(Schema.fromJsonString(reportDataSchema))(document.getElementById('report-data')?.textContent ?? 'null');
 
 // NOTE: Material's shapes as polygons with the same number of points, so that CSS can morph between them.
 Object.entries(shapes).forEach(([name, value]) => document.documentElement.style.setProperty(`--shape-${name}`, value));
