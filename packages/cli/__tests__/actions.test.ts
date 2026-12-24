@@ -93,7 +93,7 @@ describe('the GitHub Actions', () => {
       PERMISSION: string;
       ARTIFACT?: string;
       HAS_STATUS?: string;
-      FAILS?: 'list' | 'run' | 'zip' | 'unzip' | 'install' | 'evaluate';
+      FAILS?: 'list' | 'status' | 'run' | 'zip' | 'unzip' | 'install' | 'evaluate';
       HTML?: string;
       IS_NEW?: string;
     },
@@ -109,7 +109,7 @@ describe('the GitHub Actions', () => {
         */pulls/7) printf 'abc\\t1\\t1\\n' ;;
         */runs/6/artifacts\\?*) echo "$HTML" ;;
         */artifacts\\?*) echo "$ARTIFACT"; [ "$FAILS" != list ] ;;
-        */commits/abc/status*) echo "$HAS_STATUS" ;;
+        */commits/abc/status*) echo "$HAS_STATUS"; [ "$FAILS" != status ] ;;
         */runs/6) echo true; [ "$FAILS" != run ] ;;
         */77/zip) echo html ;;
         */zip) echo zip; [ "$FAILS" != zip ] ;;
@@ -250,6 +250,8 @@ describe('the GitHub Actions', () => {
       assert.match(call ?? '', /^node status\.ts with a token for abc error No report for this commit/, file);
       assert.deepEqual(others, [], file);
       assert.deepEqual(reEvaluate(file, { ...comment, HAS_STATUS: 'true' }), [], file);
+      const unknown = ['node status.ts with a token for abc error Cannot check the approvals. Re-run the job.'];
+      assert.deepEqual(reEvaluate(file, { ...comment, FAILS: 'status' }), unknown, `${file}: GitHub does not say whether it has one`);
     }
   });
 });
