@@ -263,6 +263,12 @@ describe('storydiff CLI', () => {
     assert.equal(json.review.result, 'not-run');
   });
 
+  it("gives git's own reason when git does not take the folder for a repository", () => {
+    const r = script('cli.ts', ['--clear-cache'], app, { GIT_TEST_ASSUME_DIFFERENT_OWNER: '1' });
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /Run storydiff inside a git repository: [^]*dubious ownership[^]*safe\.directory/);
+  });
+
   it('rejects an unknown branch', () => {
     const r = cli('no-such-branch');
     assert.equal(r.status, 1);
