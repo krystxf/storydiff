@@ -191,7 +191,14 @@ describe('a browser that dies while a page opens', () => {
             if (++pages === 2)
               for (const row of execFileSync('ps', ['-Ao', 'pid=,ppid=,comm='], { encoding: 'utf8' }).split('\\n')) {
                 const [pid, parent, ...name] = row.trim().split(/\\s+/);
-                if (Number(parent) === process.pid && name.at(-1) !== 'ps') process.kill(Number(pid), 'SIGKILL');
+                if (Number(parent) !== process.pid || name.at(-1) === 'ps') continue;
+                try {
+                  process.kill(Number(pid), 'SIGKILL');
+                } catch (e) {
+                  // Under load ps also lists a child that is ending. Thrown from here, the error would leave the page above
+                  // without anyone to handle its rejection, which ends the capture in the middle of its manifest.
+                  if (e.code !== 'ESRCH') throw e;
+                }
               }
             return page;
           };
