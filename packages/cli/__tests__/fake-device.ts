@@ -3,16 +3,18 @@
 // channel server still answers for each. It can be an iOS or an Android app instead. No Xcode and no
 // Android SDK needed: shims named xcrun, adb, emulator and so on play them.
 
+import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 import { PNG } from 'pngjs';
 
 import type { FakeScenario } from './fixture/fake-expo.ts';
-import { gitIn, root, tempDir, type Result } from './helpers.ts';
+import { gitIn, isRunning, root, tempDir, type Result } from './helpers.ts';
 
 const tmp = tempDir('storydiff-native-capture-');
 const fakeExpo = path.join(import.meta.dirname, 'fixture', 'fake-expo.ts');
@@ -231,3 +233,91 @@ export type AppResult = {
   totals: unknown;
   accessibility: { checked: boolean; reason: string };
 };
+
+export const AVD = 'Pixel_9_API_36';
+export const SERIAL = 'emulator-5556';
+/** The emulator's settings before a run: one that storydiff changes and one it adds are in here, one is not. */
+export const SETTINGS = { window_animation_scale: '1.0', transition_animation_scale: '0.5', animator_duration_scale: '1', other: 'kept' };
+
+export const PHONE = 'R58M123';
+export const MODEL = 'SM-S931B';
+
+/** A project, with an Android SDK of its own that has two virtual devices. `running`: the first one runs already. `phone`: one is connected. */
+export async function androidProject({
+  running = false,
+  phone = false,
+  ...scenario
+}: Partial<FakeScenario> & { running?: boolean; phone?: boolean } = {}) {
+  const dev = await project(scenario);
+  const sdk = path.join(dev.dir, 'sdk');
+  for (const [folder, name] of [
+    ['platform-tools', 'adb'],
+    ['emulator', 'emulator'],
+    ['build-tools/36.0.0', 'aapt2'],
+  ] as const) {
+    fs.mkdirSync(path.join(sdk, folder), { recursive: true });
+    fs.writeFileSync(path.join(sdk, folder, name), fake(name), { mode: 0o755 });
+  }
+  fs.writeFileSync(path.join(dev.state, 'avds'), `${AVD}\nTablet\n`);
+  fs.writeFileSync(path.join(dev.state, 'settings.json'), JSON.stringify(SETTINGS));
+  fs.writeFileSync(path.join(dev.state, 'expo-go'), '58.0.7');
+  if (running || phone) fs.mkdirSync(path.join(dev.state, 'running'));
+  if (running) fs.writeFileSync(path.join(dev.state, 'running', SERIAL), AVD);
+  if (phone) fs.writeFileSync(path.join(dev.state, 'running', PHONE), MODEL);
+  const read = (name: string): string => {
+    const file = path.join(dev.state, name);
+    return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+  };
+  return {
+    ...dev,
+    env: { ...dev.env, ANDROID_HOME: sdk, ANDROID_SDK_ROOT: undefined },
+    sdk,
+    read,
+    /** The serials of the devices that are connected. */
+    serials: (): string[] => (fs.existsSync(path.join(dev.state, 'running')) ? fs.readdirSync(path.join(dev.state, 'running')) : []),
+    locks: (): string[] => fs.readdirSync(path.join(dev.dir, 'tmp')).filter((f) => f.endsWith('.lock')),
+  };
+}
+type AndroidProject = Awaited<ReturnType<typeof androidProject>>;
+
+/** Everything is as before the run, whether or not the emulator ran then. */
+export function assertPutBack(dev: AndroidProject, serials: string[]): void {
+  assert.deepEqual(dev.serials(), serials);
+  assert.deepEqual(JSON.parse(dev.read('settings.json')), SETTINGS);
+  assert.match(dev.read('adb'), /command exit/, 'the status bar runs again');
+  assert.equal(dev.read('demo-mode'), '');
+  assert.deepEqual(dev.locks(), []);
+}
+
+/** Send `signal` to the CLI once `isTime`; when it never is, the run ends and the test says so. */
+export const signalWhen =
+  (isTime: () => boolean, signal: NodeJS.Signals) =>
+  (child: ChildProcess, to: { kill(signal: NodeJS.Signals): void } = child) => {
+    const poll = setInterval(() => {
+      if (!isTime()) return;
+      clearInterval(poll);
+      to.kill(signal);
+    }, 10);
+    child.once('exit', () => clearInterval(poll));
+  };
+
+/** Whether a process ends: one that was stopped is still there for a moment, until the system has collected it. */
+export async function ends(pid: number): Promise<boolean> {
+  const giveUpAt = Date.now() + 5000;
+  while (isRunning(pid) && Date.now() < giveUpAt) await sleep(20);
+  return !isRunning(pid);
+}
+
+/** Run `use` with the environment of the project's fake SDK. */
+export async function inside<T>(dev: AndroidProject, use: () => Promise<T>): Promise<T> {
+  const before = { ...process.env };
+  Object.assign(process.env, { ANDROID_HOME: dev.sdk, FAKE_EXPO_STATE: dev.state, PATH: dev.env.PATH });
+  try {
+    return await use();
+  } finally {
+    for (const name of ['ANDROID_HOME', 'FAKE_EXPO_STATE', 'PATH']) {
+      if (before[name] === undefined) delete process.env[name];
+      else process.env[name] = before[name];
+    }
+  }
+}
