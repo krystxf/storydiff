@@ -310,6 +310,7 @@ describe('native-a11y: a capture pass', () => {
       'is higher than 20,000 pixels': { content: () => 6700 },
       'grows with its view': { content: (height) => height * 1.2 },
       'is always a little higher than its view': { content: (height) => height + 2 },
+      'keeps clear of the status bar itself': { content: () => 700, hasInset: true },
     };
     for (const [what, app] of Object.entries(asOnScreen)) {
       it(`stays as it is on the screen when it ${what}`, async () => {

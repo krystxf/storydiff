@@ -89,6 +89,16 @@ function drawnRows({ width, data }: Image, { top, bottom }: Rows, scale: number)
   return { top: top + cut(first - top), bottom: bottom - cut(bottom - end) };
 }
 
+/**
+ * Whether two trees of a story differ in no more than where it is on the screen. An app that keeps
+ * clear of the status bar itself moves its content once the story is under it.
+ */
+const isLaidOutAlike = (a: NativeTree, b: NativeTree): boolean => {
+  const places = ({ area, scroll, elements }: NativeTree) => [scroll?.content ?? 0, ...elements.map((e) => e.frame.y - (area?.y ?? 0))];
+  const others = places(b);
+  return places(a).every((place, i) => Math.abs(place - (others[i] ?? Infinity)) < 1);
+};
+
 const median = (xs: number[]): number => {
   const s = [...xs].sort((a, b) => a - b);
   return Math.round(s[Math.floor(s.length / 2)] ?? 0);
@@ -180,6 +190,9 @@ export const nativeA11yRun = Effect.fnUntraced(function* (opts: RunOptions) {
       const part = screenshot.height - 2 * bars;
       const rows = Math.round(height * scale);
       const shiftFor = (row: number): number => (bars - row - (opts.top ?? 0)) / scale - area.y;
+      yield* layOut(height, shiftFor(rows - part));
+      yield* Effect.sleep('300 millis');
+      if (!isLaidOutAlike(tree, yield* treeOf(probe, storyId))) return;
 
       const data = new Uint8Array(rows * width * 4);
       for (let row = 0; row < rows; row += part) {
