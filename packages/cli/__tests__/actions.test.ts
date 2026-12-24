@@ -1,0 +1,239 @@
+// The action.yml files and the sample workflows in the READMEs: what they call, which runs cancel each
+// other, and the shell steps, run with stand-ins for their commands. The "Screenshot & diff" step is in
+// action-checkout.test.ts.
+
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, it } from 'node:test';
+import vm from 'node:vm';
+
+import { tempDir } from './helpers.ts';
+
+const tmp = tempDir('storydiff-actions-');
+
+describe('the GitHub Actions', () => {
+  it('call the actions of others by commit, which nobody can move, not by tag', () => {
+    const repo = path.resolve(import.meta.dirname, '../../..');
+    const files = ['action.yml', ...['ios', 'android', 'react-native'].map((name) => `actions/${name}/action.yml`)];
+    for (const file of files) {
+      const uses = [...fs.readFileSync(path.join(repo, file), 'utf8').matchAll(/^\s*(?:- )?uses: (.+)$/gm)].map((m) => m[1] ?? '');
+      assert.ok(uses.length > 0, file);
+      for (const action of uses) assert.match(action, /^[\w-]+\/[\w./-]+@[0-9a-f]{40} # v\d+(\.\d+)*$/, file);
+    }
+  });
+
+  it('have sample workflows where only a run with something to do can cancel a waiting one', () => {
+    const repo = path.resolve(import.meta.dirname, '../../..');
+    const comment = (body: string, more: object = {}, association = 'MEMBER', type = 'User'): object => ({
+      event_name: 'issue_comment',
+      event: { issue: { number: 7 }, comment: { body, user: { type }, author_association: association }, ...more },
+    });
+    for (const file of ['README.md', ...['ios', 'android', 'react-native'].map((name) => `actions/${name}/README.md`)]) {
+      // The web action reads reviews, the native ones the lines that approve.
+      const approval = file === 'README.md' ? '<details></details>\n\nstorydiff-review: 1' : 'approve changes UI/Button';
+      const [, name, expression] = /^ *group: >-\s+([\w-]+)-\$\{\{(.+?)\}\}/ms.exec(fs.readFileSync(path.join(repo, file), 'utf8')) ?? [];
+      assert.ok(expression, `${file} has a concurrency group`);
+      // GitHub's expressions are close enough to JavaScript, but for a missing property, which is null there.
+      const script = expression.trim().replaceAll('.', '?.');
+      const contains = (all: string | string[] | undefined, part: string): boolean => (all ?? '').includes(part);
+      const groupOf = (github: object): string =>
+        `${name}-${vm.runInNewContext(script, { github: { ...github, run_id: 'own' }, contains, fromJSON: JSON.parse })}`;
+      const shared = `${name}-7`;
+      assert.equal(groupOf({ event_name: 'pull_request', event: { pull_request: { number: 7 } } }), shared, file);
+      for (const association of ['OWNER', 'MEMBER', 'COLLABORATOR'])
+        assert.equal(groupOf(comment(approval, {}, association)), shared, `${file}: ${association}`);
+      // Nobody else's word counts, so their run must not replace one whose does.
+      for (const association of ['CONTRIBUTOR', 'FIRST_TIMER', 'FIRST_TIME_CONTRIBUTOR', 'MANNEQUIN', 'NONE'])
+        assert.equal(groupOf(comment(approval, {}, association)), `${name}-own`, `${file}: ${association}`);
+      assert.equal(groupOf(comment('never mind', { changes: { body: { from: approval } } })), shared, file);
+      assert.equal(groupOf(comment('thanks')), `${name}-own`, file);
+      assert.equal(groupOf(comment('![](upload.png)', { action: 'deleted' })), `${name}-own`, file);
+      assert.equal(groupOf(comment(`To approve: ${approval}`, {}, 'MEMBER', 'Bot')), `${name}-own`, `${file}: the report itself`);
+    }
+  });
+
+  /** The `run: |` block of a step of an action. */
+  const stepScript = (file: string, name: string): string => {
+    const source = fs.readFileSync(path.resolve(import.meta.dirname, '../../..', file), 'utf8');
+    const script = new RegExp(`- name: ${name}\\n.*?\\n {6}run: \\|\\n((?: {8}[^\\n]*\\n|\\n)+)`, 's').exec(source)?.[1];
+    assert.ok(script, `${file} has the step ${name}`);
+    return script;
+  };
+
+  it('copy all that the React Native capture imports out of the workspace', () => {
+    const runner = fs.mkdtempSync(path.join(tmp, 'copy-'));
+    const repo = path.resolve(import.meta.dirname, '../../..');
+    const env = { GITHUB_ACTION_PATH: path.join(repo, 'actions/react-native'), RUNNER_TEMP: runner, PLATFORM: 'ios' };
+    const files = { GITHUB_OUTPUT: path.join(runner, 'output'), GITHUB_ENV: path.join(runner, 'env') };
+    const script = stepScript('actions/react-native/action.yml', 'Copy action scripts');
+    const copy = spawnSync('bash', ['-eo', 'pipefail', '-c', script], {
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH, ...env, ...files },
+    });
+    assert.equal(copy.status, 0, copy.stderr);
+    const dir = path.join(runner, 'storydiff-react-native');
+    // What the next step installs there: the dependencies of native-core, and effect at the root.
+    fs.mkdirSync(path.join(dir, 'node_modules'));
+    for (const installed of ['packages/native-core/node_modules', 'node_modules/effect'])
+      fs.symlinkSync(path.join(repo, installed), path.join(dir, installed));
+    const capture = spawnSync(process.execPath, [path.join(dir, 'actions/react-native/scripts/capture.ts')], { encoding: 'utf8' });
+    assert.match(capture.stderr, /^Usage: /m); // it runs, and only its options are missing
+  });
+
+  /**
+   * Runs the "Re-evaluate approvals" step of an action with stand-ins for gh, unzip, node and bash, then what
+   * the web action does after it, and returns the scripts they called with node and bash.
+   */
+  const reEvaluate = (
+    file: string,
+    env: {
+      AUTHOR_ASSOCIATION: string;
+      PERMISSION: string;
+      ARTIFACT?: string;
+      HAS_STATUS?: string;
+      INSTALL_EXIT?: string;
+      ZIP_EXIT?: string;
+      RUN_EXIT?: string;
+      HTML?: string;
+      IS_NEW?: string;
+    },
+  ): string[] => {
+    const dir = fs.mkdtempSync(path.join(tmp, 're-evaluate-'));
+    const bin = path.join(dir, 'bin');
+    fs.mkdirSync(bin);
+    const stub = (name: string, body: string): void => fs.writeFileSync(path.join(bin, name), `#!/bin/bash\n${body}\n`, { mode: 0o755 });
+    stub(
+      'gh',
+      `case "$2" in
+        */permission) echo "$PERMISSION" ;;
+        */pulls/7) printf 'abc\\t1\\t1\\n' ;;
+        */runs/6/artifacts\\?*) echo "$HTML" ;;
+        */artifacts\\?*) echo "$ARTIFACT" ;;
+        */commits/abc/status*) echo "$HAS_STATUS" ;;
+        */runs/6) echo true; exit $RUN_EXIT ;;
+        */77/zip) echo html ;;
+        */zip) echo zip; exit $ZIP_EXIT ;;
+        *) echo "unexpected: $2" >&2; exit 1 ;;
+      esac`,
+    );
+    stub('unzip', "echo '{}'");
+    stub(
+      'node',
+      `script="$1"; shift; echo "node \${script##*/}\${STATUS_TOKEN:+ with a token}\${HEAD_SHA:+ for $HEAD_SHA} $*\${STORYDIFF_KEEP_STATUS:+(status kept)}\${HTML_REPORT_URL:+(new report)}"
+      if [ "$1" = --start ]; then echo changed > report.json; if [ -n "$IS_NEW" ]; then echo '{}' > review-data.json; fi; fi`,
+    );
+    stub('bash', 'echo "bash ${1##*/}${GH_TOKEN:+ with a token}${GITHUB_TOKEN:+ with a token}"; exit $INSTALL_EXIT');
+    const outputs = path.join(dir, 'outputs');
+    fs.writeFileSync(outputs, '');
+    const runStep = (name: string, more: Record<string, string> = {}): string[] => {
+      const step = stepScript(file, name).replaceAll(/\$\{\{.+?\}\}/g, '/action');
+      // As GitHub starts bash, but for -c.
+      const res = spawnSync('/bin/bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', step], {
+        cwd: dir,
+        encoding: 'utf8',
+        env: {
+          PATH: `${bin}:${process.env.PATH}`,
+          GITHUB_REPOSITORY: 'o/r',
+          GITHUB_WORKFLOW_REF: 'o/r/.github/workflows/storydiff.yml@refs/heads/main',
+          GH_TOKEN: 'token',
+          GITHUB_TOKEN: 'token',
+          GITHUB_OUTPUT: outputs,
+          PR_NUMBER: '7',
+          SENDER: 'someone',
+          ARTIFACT: '5 6',
+          INSTALL_EXIT: '0',
+          ZIP_EXIT: '0',
+          RUN_EXIT: '0',
+          ...env,
+          ...more,
+        },
+      });
+      assert.equal(res.status, Number(env.INSTALL_EXIT ?? env.ZIP_EXIT ?? env.RUN_EXIT ?? 0), `${file}: ${res.stderr}`);
+      return res.stdout.split('\n').filter((line) => /^(node|bash) /.test(line));
+    };
+    const calls = runStep('Re-evaluate approvals');
+    const output = (name: string): string => new RegExp(`^${name}=(.*)$`, 'm').exec(fs.readFileSync(outputs, 'utf8'))?.[1] ?? '';
+    if (!output('head-sha')) return calls;
+    const HTML_REPORT_URL = output('rebuilt') && 'https://github.com/o/r/actions/runs/8/artifacts/9';
+    calls.push(
+      ...runStep('Update comment & status', {
+        HEAD_SHA: output('head-sha'),
+        STORYDIFF_KEEP_STATUS: output('keep-status'),
+        HTML_REPORT_URL,
+      }),
+    );
+    const saved = fs.readFileSync(path.join(dir, '.storydiff/out/report.json'), 'utf8').trim();
+    assert.equal(saved, HTML_REPORT_URL ? 'changed' : '{}', 'the build it names is the one that is there');
+    return calls;
+  };
+
+  it('re-evaluate for everyone whose comment can cancel a waiting run, and for who may approve', () => {
+    for (const file of ['action.yml', ...['ios', 'android', 'react-native'].map((name) => `actions/${name}/action.yml`)]) {
+      const evaluated = [
+        'node status.ts with a token for abc pending Checking the approvals…',
+        'bash install.sh',
+        'node evaluate.ts for abc ',
+      ];
+      for (const AUTHOR_ASSOCIATION of ['OWNER', 'MEMBER', 'COLLABORATOR'])
+        assert.deepEqual(reEvaluate(file, { AUTHOR_ASSOCIATION, PERMISSION: 'read' }), evaluated, `${file}: ${AUTHOR_ASSOCIATION}`);
+      assert.deepEqual(reEvaluate(file, { AUTHOR_ASSOCIATION: 'NONE', PERMISSION: 'write' }), evaluated, file);
+      // The web action's comment shows their review, but their run is outside the group: it sets no status.
+      const shown = file === 'action.yml' ? ['bash install.sh', 'node evaluate.ts for abc (status kept)'] : [];
+      assert.deepEqual(reEvaluate(file, { AUTHOR_ASSOCIATION: 'NONE', PERMISSION: 'read' }), shown, file);
+    }
+  });
+
+  it('put a new review into the HTML report of the web action, and only a new one', () => {
+    const comment = { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write' };
+    const ready = ['node status.ts with a token for abc pending Checking the approvals…', 'bash install.sh'];
+    const start = 'node evaluate.ts for abc --start';
+    const evaluate = 'node evaluate.ts for abc ';
+    assert.deepEqual(reEvaluate('action.yml', { ...comment, HTML: '77', IS_NEW: '1' }), [
+      ...ready,
+      start,
+      'node review-slot.ts for abc --report storydiff-report.html --data review-data.json',
+      `${evaluate}(new report)`,
+    ]);
+    assert.deepEqual(reEvaluate('action.yml', { ...comment, HTML: '77' }), [...ready, start, evaluate]);
+    assert.deepEqual(reEvaluate('action.yml', { ...comment, HTML: '' }), [...ready, evaluate], 'the HTML report has expired');
+    // Anyone can write a review, and each copy is a whole report.
+    assert.deepEqual(reEvaluate('action.yml', { AUTHOR_ASSOCIATION: 'NONE', PERMISSION: 'read', HTML: '77', IS_NEW: '1' }), [
+      'bash install.sh',
+      'node evaluate.ts for abc (status kept)',
+    ]);
+  });
+
+  it('set an error status when the packages for the approval check cannot be installed', () => {
+    for (const file of ['action.yml', ...['ios', 'android', 'react-native'].map((name) => `actions/${name}/action.yml`)]) {
+      const [, install, status, ...others] = reEvaluate(file, { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', INSTALL_EXIT: '1' });
+      assert.equal(install, 'bash install.sh', file);
+      assert.match(status ?? '', /^node status\.ts with a token for abc error Cannot check the approvals/, file);
+      assert.deepEqual(others, [], file);
+    }
+  });
+
+  it('leave no green status when the report of the web action cannot be downloaded', () => {
+    assert.deepEqual(reEvaluate('action.yml', { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', ZIP_EXIT: '1' }), [
+      'node status.ts with a token for abc pending Checking the approvals…',
+      'node status.ts with a token for abc error Cannot check the approvals: downloading the report failed. Re-run the job.',
+    ]);
+  });
+
+  it('leave no green status when GitHub does not say which run made the report of the web action', () => {
+    assert.deepEqual(reEvaluate('action.yml', { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', RUN_EXIT: '1' }), [
+      'node status.ts with a token for abc error Cannot check the approvals: GitHub did not answer. Re-run the job.',
+    ]);
+  });
+
+  it('give a commit whose waiting run a comment replaced an error status, and keep any other status', () => {
+    for (const file of ['action.yml', ...['ios', 'android', 'react-native'].map((name) => `actions/${name}/action.yml`)]) {
+      const comment = { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', ARTIFACT: '' };
+      const [call, ...others] = reEvaluate(file, { ...comment, HAS_STATUS: 'false' });
+      assert.match(call ?? '', /^node status\.ts with a token for abc error No report for this commit/, file);
+      assert.deepEqual(others, [], file);
+      assert.deepEqual(reEvaluate(file, { ...comment, HAS_STATUS: 'true' }), [], file);
+    }
+  });
+});

@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 
 import { useViewer } from '../../../hooks/useViewer.ts';
-import { getCurrent } from '../../../stores/viewer.ts';
+import { getCurrent } from '../../../stores/selectors.ts';
 import { viewport } from '../../../stores/viewport.ts';
 import { paintOutlines } from '../utils/outlines.ts';
 import { useA11yFocus } from './useA11yFocus.ts';

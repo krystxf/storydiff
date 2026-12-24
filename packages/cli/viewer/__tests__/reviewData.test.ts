@@ -6,7 +6,9 @@ import { describe, it } from 'node:test';
 import type { ReviewData } from '@storydiff/review-data';
 
 import { readReviewData } from '../src/lib/reviewData.ts';
-import { getCurrent, initViewer, viewerStore } from '../src/stores/viewer.ts';
+import { initViewer } from '../src/stores/report.ts';
+import { getCurrent } from '../src/stores/selectors.ts';
+import { viewerStore } from '../src/stores/viewer.ts';
 
 const comment = {
   login: 'ann',

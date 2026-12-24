@@ -3,19 +3,10 @@
 
 import type { ReviewEntry } from '../../../../../src/review-block.ts';
 import { getStoryLooks } from '../../../lib/model.ts';
-import {
-  applyReview,
-  getModel,
-  isRejected,
-  isUndecided,
-  isViewed,
-  setCommentOpen,
-  setReviewBackend,
-  viewerStore,
-  type Decision,
-  type ReviewBackend,
-  type ViewerState,
-} from '../../../stores/viewer.ts';
+import { applyReview, setReviewBackend, type Decision, type ReviewBackend } from '../../../stores/review.ts';
+import { setCommentOpen } from '../../../stores/reviewDialogs.ts';
+import { isRejected, isUndecided, isViewed } from '../../../stores/selectors.ts';
+import { getModel, viewerStore, type ViewerState } from '../../../stores/viewer.ts';
 import { formatComments, getReportLink } from '../utils/reviewComment.ts';
 
 const decideLooks = (looks: readonly string[], decision: Decision): void => {

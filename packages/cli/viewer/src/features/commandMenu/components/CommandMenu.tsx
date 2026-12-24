@@ -6,7 +6,8 @@ import { useMemo, useState, type CSSProperties } from 'react';
 
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { getTreeFallback } from '../../../lib/treeFocus.ts';
-import { isOverlayOpen, setPaletteOpen, viewerStore, type ViewerState } from '../../../stores/viewer.ts';
+import { isOverlayOpen, setPaletteOpen } from '../../../stores/overlays.ts';
+import { viewerStore, type ViewerState } from '../../../stores/viewer.ts';
 import { getCommands } from '../utils/commands.ts';
 import { filterCommands, groupCommands, type Command as MenuCommand } from '../utils/commandSearch.ts';
 

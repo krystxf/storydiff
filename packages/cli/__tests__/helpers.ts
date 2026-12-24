@@ -21,6 +21,7 @@ import * as Exit from 'effect/Exit';
 import * as Scope from 'effect/Scope';
 import { PNG } from 'pngjs';
 
+import type { ManifestEntry, Report } from '../src/lib.ts';
 import { nodeServices, type NodeServices } from '../src/runtime.ts';
 
 /** packages/cli */
@@ -44,6 +45,12 @@ export async function listeningOn(start: () => Promise<unknown>): Promise<string
 
 export const readJson = <T>(file: string): T => JSON.parse(fs.readFileSync(file, 'utf8')) as T;
 export const readPng = (file: string): PNG => PNG.sync.read(fs.readFileSync(file));
+/** What capture.ts wrote into `dir`. */
+export const manifestOf = (dir: string): ManifestEntry[] => readJson<ManifestEntry[]>(path.join(dir, 'manifest.json'));
+/** What diff.ts wrote into `dir`. */
+export const reportOf = (dir: string): Report => readJson<Report>(path.join(dir, 'report.json'));
+/** The color of the pixel at the top left. */
+export const corner = (file: string): number[] => [...readPng(file).data.subarray(0, 3)];
 
 /** A new temporary directory for one test file, removed when the file is done. */
 export function tempDir(prefix: string): string {

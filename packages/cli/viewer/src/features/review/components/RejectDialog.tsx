@@ -10,19 +10,10 @@ import { capitalize, formatThemeList, formatTitle } from '../../../lib/format.ts
 import { IS_MAC } from '../../../lib/keyEvents.ts';
 import { getToReview, type Item } from '../../../lib/model.ts';
 import { getTreeFallback } from '../../../lib/treeFocus.ts';
-import {
-  closeReject,
-  getMessage,
-  getModel,
-  getRejectDraft,
-  getRejecting,
-  getStoryState,
-  keepRejectDraft,
-  submitComment,
-  submitReject,
-  withdrawReject,
-  type ViewerState,
-} from '../../../stores/viewer.ts';
+import { getRejectDraft, keepRejectDraft } from '../../../stores/review.ts';
+import { closeReject, getRejecting, submitComment, submitReject, withdrawReject } from '../../../stores/reviewDialogs.ts';
+import { getMessage, getStoryState } from '../../../stores/selectors.ts';
+import { getModel, type ViewerState } from '../../../stores/viewer.ts';
 
 const formatStoryLine = (item: Item): string => {
   const model = getModel();
