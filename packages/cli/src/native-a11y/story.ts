@@ -53,8 +53,8 @@ const UNANSWERED_LIMIT = 2;
 /** Points at each side of the screen that do not count as drawn: the screen's round corners reach into them. */
 const CORNER = 8;
 /**
- * Points kept above and below what the story draws. A story that starts closer to the top than this
- * is not cut there: what it draws first can then change without moving all the rest in the diff.
+ * Points kept above and below what the story draws, or up to twice as many: the cut moves in steps of
+ * this, so that a story that starts a little higher does not move all the rest in the diff.
  */
 const MARGIN = 32;
 
@@ -73,7 +73,8 @@ function drawnRows({ width, data }: Image, { top, bottom }: Rows, scale: number)
   while (first < end && isEmpty(first)) first++;
   if (first === end) return { top, bottom };
   while (isEmpty(end - 1)) end--;
-  return { top: Math.max(top, first - margin), bottom: Math.min(bottom, end + margin) };
+  const cut = (empty: number): number => Math.max(0, Math.floor(empty / margin) - 1) * margin;
+  return { top: top + cut(first - top), bottom: bottom - cut(bottom - end) };
 }
 
 const median = (xs: number[]): number => {

@@ -147,10 +147,17 @@ describe('native-a11y: a capture pass', () => {
   it('cuts the screenshot to what the story draws and a margin, and finds its elements there', async () => {
     const button = { ...unnamed, frame: { x: 20, y: 85, width: 50, height: 10 } };
     const r = await checkScreen(fill(screen(), [20, 80, 30, 100], RED), { elements: [button] });
-    assert.deepEqual([r.screenshot.width, r.screenshot.height], [100 * SCALE, (32 + 20 + 32) * SCALE]);
-    const at = (32 * SCALE * r.screenshot.width + 20 * SCALE) * 4;
+    assert.deepEqual([r.screenshot.width, r.screenshot.height], [100 * SCALE, (38 + 20 + 58) * SCALE]);
+    const at = (38 * SCALE * r.screenshot.width + 20 * SCALE) * 4;
     assert.deepEqual([...r.screenshot.data.subarray(at, at + 3)], RED, 'the story is right below the margin');
-    assert.deepEqual(r.results?.violations[0]?.nodes[0]?.rect, { x: 60, y: 37 * SCALE, width: 150, height: 30 });
+    assert.deepEqual(r.results?.violations[0]?.nodes[0]?.rect, { x: 60, y: 43 * SCALE, width: 150, height: 30 });
+  });
+
+  it('cuts at the same row when the story starts a little higher, so that the rest does not move in the diff', async () => {
+    for (const top of [80, 79, 75]) {
+      const r = await checkScreen(fill(screen(), [20, top, 30, 100], RED), {});
+      assert.equal(r.screenshot.height, 116 * SCALE);
+    }
   });
 
   it('still finds a text that cannot be seen in the part that is cut off', async () => {
@@ -181,7 +188,7 @@ describe('native-a11y: a capture pass', () => {
     const answer = { window: { width: points(300), height: points(570) }, area: { x: 0, y: 0, width: points(300), height: points(558) } };
     const r = await checkScreen(dark, answer, { top: 30 });
     const cut = Math.round(32 * 2.625);
-    assert.equal(r.screenshot.height, 20 * SCALE + 2 * cut);
+    assert.equal(r.screenshot.height, 558 - cut - 2 * cut);
     assert.equal(r.screenshot.data.length, r.screenshot.width * r.screenshot.height * 4);
   });
 
@@ -191,7 +198,7 @@ describe('native-a11y: a capture pass', () => {
       Effect.gen(function* () {
         const run = yield* nativeA11yRun({ ...options, scale: SCALE, enabled: false });
         const r = yield* run.check({ storyId: 'a', screenshot: fill(screen(), [20, 80, 30, 100], RED) });
-        assert.equal(r.screenshot.height, 84 * SCALE);
+        assert.equal(r.screenshot.height, 116 * SCALE);
         assert.equal(r.results, undefined);
         assert.deepEqual(run.status(), { checked: false, reason: A11Y_OFF_REASON, stories: 0 });
       }),
