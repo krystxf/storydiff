@@ -28,7 +28,7 @@
 // `freezes` (ms) runs an endless loop that long after the box is there; with 0 before the page has loaded.
 // `saves` keeps something in each storage of the browser, and turns the box green when there was something before.
 // `drifts` gives the box a random width, and turns it green when the year is not the one that captures are taken in.
-// `plays` has Storybook say that the story's play function is running, which never ends.
+// `plays` (ms) has Storybook say for that long that the story's play function is running.
 // `extendsDate` turns the box green when a class that extends Date, or the constructor of a date, is not as in any page.
 // `timers` turns it green when the browser's timers and performance entries are not its own, or the clock stands still.
 // `setsCookie` turns it green when a cookie that expires in a week is not kept.
@@ -191,7 +191,11 @@ if (story.setsCookie) {
   document.cookie = 'consent=yes; expires=' + new Date(Date.now() + 7 * 24 * 3600 * 1000).toUTCString();
   if (!document.cookie.includes('consent=yes')) box.style.background = '#00ff00';
 }
-if (story.plays) window.__STORYBOOK_PREVIEW__ = { currentRender: { phase: 'playing' } };
+if (story.plays) {
+  const currentRender = { phase: 'playing' };
+  window.__STORYBOOK_PREVIEW__ = { currentRender };
+  setTimeout(() => (currentRender.phase = 'finished'), story.plays);
+}
 if (story.noPreview) document.body.classList.add('sb-show-nopreview');
 if (story.throws) {
   document.body.classList.add('sb-show-errordisplay');

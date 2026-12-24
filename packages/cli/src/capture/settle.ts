@@ -84,7 +84,7 @@ export const settle = Effect.fnUntraced(function* (page: Page, url: string) {
   );
   // Storybook's own signal, where the build has it; a story that never gives it is captured as it is.
   const rendered = Effect.isSuccess(browserCall(() => page.waitForFunction(storyRendered, undefined, { timeout: RENDER_TIMEOUT })));
-  const isRendered = yield* rendered;
+  yield* rendered;
   let loading = yield* loaded(page, requests);
   // What comes next has no limit of its own, and a page in an endless loop never answers it.
   yield* waitFor("the story's page to answer", RENDER_TIMEOUT, () =>
@@ -97,8 +97,8 @@ export const settle = Effect.fnUntraced(function* (page: Page, url: string) {
         '*,*::before,*::after{animation:none!important;transition:none!important;animation-duration:0s!important;caret-color:transparent!important}',
     }),
   );
-  // Again: what loaded in between can have rendered the story anew.
-  if (!(isRendered && (yield* rendered))) loading ??= 'the story itself, or its play function';
+  // Again: it can have rendered since, and what loaded in between can have rendered it anew.
+  if (!(yield* rendered)) loading ??= 'the story itself, or its play function';
   // Never ready while an image is loading, and the screenshot waits for them too: give up on what does not come.
   const timeout = loading ? LATE_TIMEOUT : NETWORK_TIMEOUT;
   const fonts = browserCall(() => page.waitForFunction(() => document.fonts.ready.then(() => true), undefined, { timeout }));

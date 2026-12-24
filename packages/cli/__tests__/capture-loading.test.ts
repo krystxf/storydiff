@@ -59,9 +59,11 @@ describe('a story that takes long to load', () => {
       },
       { ...box, id: 'live--polling', name: 'Live', polls: true },
       { ...box, id: 'live--events', name: 'Events', events: at('events') },
-      { ...box, id: 'slow--play', name: 'Play', plays: true },
+      { ...box, id: 'slow--play', name: 'Play', plays: 90_000 },
+      // Its play function ends after the first wait for it, and before what it loads.
+      { ...box, id: 'slow--long-play', name: 'Long Play', plays: 16_000, loads: [at(17_000)] },
     ]);
-    const args = ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--no-a11y', '--concurrency', '10'];
+    const args = ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--no-a11y', '--concurrency', '11'];
     // Not with spawnSync: the server runs here.
     const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(root, 'src', 'capture.ts'), ...args], {
       timeout: 120_000,
@@ -75,7 +77,7 @@ describe('a story that takes long to load', () => {
   });
 
   it('is captured when it has loaded, also when it polls at the same time', () => {
-    for (const id of ['slow--fetch', 'slow--chain', 'slow--polling', 'slow--image']) {
+    for (const id of ['slow--fetch', 'slow--chain', 'slow--polling', 'slow--image', 'slow--long-play']) {
       assert.deepEqual(color(id), GREEN, id);
       assert.equal(entry(id).unsettled, undefined, id);
     }
