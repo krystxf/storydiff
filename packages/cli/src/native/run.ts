@@ -98,7 +98,7 @@ export type CaptureRun = {
   appDir: string;
   out: string;
   /** Its UDID or adb serial, and the screenshot pixels per point. */
-  device: { platform: 'ios' | 'android'; udid: string; scale: number };
+  device: { platform: 'ios' | 'android'; udid: string; scale: number; isPhone: boolean };
   themes: string;
   options: NativeOptions;
   env: NodeJS.ProcessEnv;
@@ -161,6 +161,7 @@ export const captureNative = Effect.fnUntraced(function* (run: CaptureRun) {
       env: {
         ...run.env,
         ...(sdk && { ANDROID_HOME: sdk.home }), // where the script finds adb
+        ...(device.isPhone && { STORYDIFF_KEEP_APP: 'true' }),
         STORYDIFF_START_COMMAND: options.startCommand,
         STORYDIFF_APP_URL: APP_URL[device.platform],
         STORYDIFF_WS_PORT: String(wsPort),
