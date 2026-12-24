@@ -260,8 +260,14 @@ portalled to the body, a positioned child, content wider than the page (up to 64
 outlines that reach out of it are cut off, and a `clip-path` other than `inset()` and `polygon()` counts
 as its whole box. A story that throws, or that does not load, is listed as
 not captured with the reason, in the terminal and in the report, and is neither changed nor unchanged.
-storydiff waits up to 30 seconds for what a story loads; one that still loads then is captured as it
-is, with a warning that names it. A story that only polls is not waited for that long.
+storydiff waits up to 15 seconds for a story to render, its play function included, then up to 30 seconds
+for what it loads, and up to 15 more when it has not rendered by then. One that is still not ready is
+captured as it is, with a warning that says why. A story that only polls is not waited for that long.
+
+In a web screenshot, here and in the action, `Date` starts at 1 January 2030, 12:00 UTC, when a story opens, and
+`Math.random()` gives the same numbers each time, so a story that shows either does not change by
+itself. The clock runs on from there: a story that shows seconds can still differ. Not changed, so with the
+real date: `Intl.DateTimeFormat().format()` without a date, and `Temporal.Now`.
 
 storydiff keeps the output of a run in the `--out` folder, `.storydiff` in the folder you run it in, so
 each worktree has a report of its own: `head/` and `out/` (the report), and `base/` when a capture
@@ -625,7 +631,7 @@ When the HTML report cannot be written, the exit code is 1, the JSON has no `rep
 `a11y` is left out with `--no-a11y`. For React Native stories it is there when the app answered
 storydiff's probe (its rules are `native-*`, see
 [Accessibility of React Native stories](#accessibility-of-react-native-stories)); when nothing was
-checked, as for iOS and Android apps, `"accessibility": { "checked": false, "reason" }` says why, also with `--no-a11y`. `review.result` is `not-run` without `--review`, `approved` when
+checked, as for iOS and Android apps, `"accessibility": { "checked": false, "reason" }` says why, also with `--no-a11y`. `review.result` is `not-run` without `--review` or when the HTML report could not be written, `approved` when
 everything is approved, `rejected` when a submitted review has rejections, `incomplete` when it
 ended by a signal or timeout, or was submitted with stories not reviewed and none rejected, and
 `errors` when nothing was left to decide but a story could not be captured (`errors` at the top level
@@ -715,7 +721,7 @@ report. A comment that says nothing about a review changes nothing.
     fails while the list of saved reports, the run that made the report, the comments, `CODEOWNERS` or the access of a reviewer are read, or the comment is written.
   - The status stays as it was, also a green one, if a review's run cannot read the pull
     request, if the saved report has expired (that run passes),
-    if the reviewer has no write access, or the run cannot read it, and GitHub does not report them as an
+    if the reviewer has no write access and GitHub does not report them as an
     owner, member or collaborator (the comment shows their review all the same), or if GitHub does not accept the new status.
 - **What the workflow's `concurrency` group cannot prevent:** GitHub keeps one waiting run per group,
   and a new one replaces it. None of these cases approves a change by itself:
@@ -725,8 +731,8 @@ report. A comment that says nothing about a review changes nothing.
   - When GitHub does not report someone with write access as an owner, member or collaborator, their
     comment runs outside the group, at the same time as other runs. The one that ends last sets the
     status, so it can be out of date, also green after a review was withdrawn, until the next run.
-  - The run of a reviewer without write access is outside the group too. It leaves the status alone, but
-    it can put an older comment back, which then says less than the status until the next run.
+  - The run of a reviewer without write access is outside the group too. It leaves the status alone,
+    unless GitHub does not say what access they have. It can put an older comment back, which then says less than the status until the next run.
   - A fork's pull request runs its own workflow file, which can name any group and so cancel or
     replace the runs of another pull request. Check that the latest commit has a finished run.
 - **Pull requests from forks:** a fork's run uses the fork's own code and workflow, so its
