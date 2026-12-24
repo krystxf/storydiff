@@ -7,7 +7,6 @@ import { FileSystem } from 'effect/FileSystem';
 import * as Schedule from 'effect/Schedule';
 import type { Scope } from 'effect/Scope';
 
-import { shellQuote } from './capture-common.ts';
 import { parseJson } from './lib.ts';
 import { Failure } from './runtime.ts';
 
@@ -96,7 +95,9 @@ export const keepScreen = <E, R>(shell: DeviceShell<E, R>, adb: string, serial: 
     'sysui_demo_allowed',
     'stay_on_while_plugged_in',
   ];
-  const byHand = (commands: string[]): string => `${shellQuote(adb)} -s ${serial} shell "${commands.join('; ')}"`;
+  // Quoted only when it must be, and in a way that cmd knows too.
+  const program = adb.includes(' ') ? `"${adb}"` : adb;
+  const byHand = (commands: string[]): string => `${program} -s ${serial} shell "${commands.join('; ')}"`;
   const read = Effect.gen(function* () {
     const putBack = [demo('exit')];
     for (const key of keys) {

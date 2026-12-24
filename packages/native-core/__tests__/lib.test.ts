@@ -156,7 +156,7 @@ test('android: what pins the screen is put back', () => {
   const inShell = (command: string) => Effect.sync(() => shell(command));
   const screen = Scope.makeUnsafe();
   const byHand = Effect.runSync(Scope.provide(screen)(keepScreen(inShell, '/My SDK/adb', 'R58M123')));
-  const [, commands = ''] = /^'\/My SDK\/adb' -s R58M123 shell "([^"]*)"$/.exec(byHand) ?? [];
+  const [, commands = ''] = /^"\/My SDK\/adb" -s R58M123 shell "([^"]*)"$/.exec(byHand) ?? [];
   // What is printed for a run that is killed does the same.
   for (const putBack of [() => commands.split('; ').forEach(shell), () => Effect.runSync(Scope.close(screen, Exit.void))]) {
     Effect.runSync(pinScreen(inShell, () => {}));
@@ -185,7 +185,7 @@ test('android: a command that is stopped is run again, and one that fails keeps 
   await Effect.runPromise(
     Effect.scoped(
       Effect.andThen(
-        keepScreen(shell, '/sdk/adb', 'R58M123'),
+        keepScreen(shell, String.raw`C:\sdk\adb.exe`, 'R58M123'),
         Effect.sync(() => (ran = [])),
       ),
     ),
@@ -193,7 +193,7 @@ test('android: a command that is stopped is run again, and one that fails keeps 
   assert.deepEqual([ran.length, ran.at(-1)], [11, 'cmd uimode night no']);
   assert.match(
     String(said.mock.calls[0]?.arguments),
-    /could be put back.*\n {2}\/sdk\/adb -s R58M123 shell "am broadcast [^;]* -e command exit"$/,
+    /could be put back.*\n {2}C:\\sdk\\adb\.exe -s R58M123 shell "am broadcast [^;]* -e command exit"$/,
   );
 });
 
