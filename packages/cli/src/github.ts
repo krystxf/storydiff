@@ -18,8 +18,8 @@ export type GhComment = {
   html_url: string;
   /** When the comment was last written (created or edited), by GitHub's clock. */
   updated_at: string;
-  /** Missing when the account is gone. */
-  user?: { type: string; login: string };
+  /** Missing when the account is gone. The addresses are of the picture and the profile. */
+  user?: { type: string; login: string; avatar_url: string; html_url: string };
 };
 
 /** A request that GitHub refused or did not answer, or an answer of another shape than its API has. */
@@ -44,13 +44,34 @@ function checkComment(value: unknown): GhComment {
 /** Who wrote a comment: null in GitHub's answer when the account is gone. */
 function checkUser(user: unknown): GhComment['user'] {
   if (user === null || user === undefined) return undefined;
-  if (isRecord(user) && typeof user.login === 'string' && typeof user.type === 'string') return { login: user.login, type: user.type };
-  throw new Error("GitHub's answer has a comment whose author has no login or type");
+  if (isRecord(user)) {
+    const { login, type, avatar_url, html_url } = user;
+    if (typeof login === 'string' && typeof type === 'string' && typeof avatar_url === 'string' && typeof html_url === 'string') {
+      return { login, type, avatar_url, html_url };
+    }
+  }
+  throw new Error("GitHub's answer has a comment whose author has no login, type, picture or profile");
 }
+
+/** An account in a GraphQL answer, named as the REST API does: a bot with `[bot]`. */
+function actorLogin(actor: unknown): string | undefined {
+  if (!isRecord(actor) || typeof actor.login !== 'string' || !actor.login) return undefined;
+  return actor.__typename === 'Bot' && !actor.login.endsWith('[bot]') ? `${actor.login}[bot]` : actor.login;
+}
+
+const EDITORS = `query ($owner: String!, $name: String!, $pr: Int!, $after: String) {
+  repository(owner: $owner, name: $name) { pullRequest(number: $pr) { comments(first: 100, after: $after) {
+    nodes { url lastEditedAt editor { login __typename } }
+    pageInfo { hasNextPage endCursor }
+  } } }
+}`;
+/** GitHub takes a CODEOWNERS file from the first of these. */
+const CODEOWNERS_FILES = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
 
 /** What the calls are about: the pull request, and the commit its status attaches to (none: no status is set). */
 type Target = { token: string; repo: string; pr: string; headSha: string };
 
+export type GitHub = ReturnType<typeof github>;
 /** GitHub's API, for one pull request. */
 export function github({ token, repo, pr, headSha }: Target) {
   /** The answer to a request. An error status fails, but for a 404 with `isMissingOk`: then the answer is undefined. */
@@ -71,18 +92,22 @@ export function github({ token, repo, pr, headSha }: Target) {
     return yield* reading((): unknown => JSON.parse(text));
   });
 
+  /** The `data` of a GraphQL answer. */
+  const graphql = Effect.fnUntraced(function* (query: string, variables?: Record<string, unknown>) {
+    const answer = yield* gh('POST', process.env.GITHUB_GRAPHQL_URL || `${API}/graphql`, { body: { query, variables } });
+    if (isRecord(answer) && isRecord(answer.data) && !answer.errors) return answer.data;
+    return yield* new GitHubError({ message: `GraphQL: ${JSON.stringify(isRecord(answer) ? answer.errors : answer)}` });
+  });
+
   const loginOfUser = Effect.gen(function* () {
     const user = yield* gh('GET', `${API}/user`);
     if (isRecord(user) && typeof user.login === 'string') return user.login;
     return yield* new GitHubError({ message: 'GET /user: no login' });
   });
   const loginOfViewer = Effect.gen(function* () {
-    const graphql = process.env.GITHUB_GRAPHQL_URL || `${API}/graphql`;
-    const answer = yield* gh('POST', graphql, { body: { query: '{ viewer { login __typename } }' } });
-    const viewer = isRecord(answer) && isRecord(answer.data) ? answer.data.viewer : undefined;
-    if (isRecord(viewer) && typeof viewer.login === 'string' && viewer.login) {
-      return viewer.__typename === 'Bot' && !viewer.login.endsWith('[bot]') ? `${viewer.login}[bot]` : viewer.login;
-    }
+    const { viewer } = yield* graphql('{ viewer { login __typename } }');
+    const login = actorLogin(viewer);
+    if (login) return login;
     return yield* new GitHubError({ message: 'GraphQL viewer: no login' });
   });
   /**
@@ -107,7 +132,7 @@ export function github({ token, repo, pr, headSha }: Target) {
         );
 
   /**
-   * Every comment of the pull request, page by page: the report's own comments and the approvals
+   * Every comment of the pull request, page by page: the report's own comments and the reviews
    * can be anywhere. Past MAX_PAGES pages (10,000 comments) it stops rather than miss some.
    */
   const fetchComments = Effect.gen(function* () {
@@ -123,6 +148,64 @@ export function github({ token, repo, pr, headSha }: Target) {
       all.push(...(yield* reading(() => batch.map(checkComment))));
       if (batch.length < 100) return all;
     }
+  });
+
+  /**
+   * Who last edited each comment of the pull request, by the comment's address; undefined when nobody did.
+   * Only GraphQL knows. An editor whose account is gone is `ghost`, as GitHub shows them.
+   */
+  const fetchEditors = Effect.gen(function* () {
+    const editors = new Map<string, string | undefined>();
+    const [owner, name] = repo.split('/');
+    let after: string | undefined;
+    do {
+      const { repository } = yield* graphql(EDITORS, { owner, name, pr: Number(pr), after });
+      const pull = isRecord(repository) ? repository.pullRequest : undefined;
+      const comments = isRecord(pull) ? pull.comments : undefined;
+      if (!isRecord(comments) || !Array.isArray(comments.nodes) || !isRecord(comments.pageInfo)) {
+        return yield* new GitHubError({ message: "GitHub's answer does not say who edited the comments" });
+      }
+      for (const node of comments.nodes) {
+        if (!isRecord(node) || typeof node.url !== 'string') {
+          return yield* new GitHubError({ message: "GitHub's answer has a comment without an address" });
+        }
+        editors.set(node.url, actorLogin(node.editor) ?? (node.lastEditedAt ? 'ghost' : undefined));
+      }
+      const { hasNextPage, endCursor } = comments.pageInfo;
+      after = hasNextPage && typeof endCursor === 'string' ? endCursor : undefined;
+    } while (after);
+    return editors;
+  });
+
+  /** The branch the pull request goes into, and whether the repository is private. */
+  const pullRequest = Effect.gen(function* () {
+    const answer = yield* gh('GET', `${API}/repos/${repo}/pulls/${pr}`);
+    const base = isRecord(answer) ? answer.base : undefined;
+    if (isRecord(base) && typeof base.ref === 'string' && isRecord(base.repo) && typeof base.repo.private === 'boolean') {
+      return { baseRef: base.ref, isPrivate: base.repo.private };
+    }
+    return yield* new GitHubError({ message: "GitHub's answer has no base branch of the pull request" });
+  });
+
+  /** The text of the branch's CODEOWNERS; undefined when it has none. */
+  const codeowners = Effect.fnUntraced(function* (ref: string) {
+    const contents = (path: string) =>
+      gh('GET', `${API}/repos/${repo}/contents/${path}?ref=${encodeURIComponent(ref)}`, { isMissingOk: true });
+    for (const file of CODEOWNERS_FILES) {
+      const answer = yield* contents(file);
+      if (answer === undefined) continue;
+      if (isRecord(answer) && answer.encoding === 'base64' && typeof answer.content === 'string') {
+        return Buffer.from(answer.content, 'base64').toString('utf8');
+      }
+      return yield* new GitHubError({ message: `Cannot read ${file} of ${ref}` });
+    }
+    // A token that may not read files gets the same 404: then the owners are not known, not missing.
+    if (!Array.isArray(yield* contents(''))) {
+      return yield* new GitHubError({
+        message: 'Cannot look for CODEOWNERS: github-token needs `contents: read` in the permissions of the job.',
+      });
+    }
+    return undefined;
   });
 
   const asComment = Effect.flatMap((answer: unknown) => reading(() => checkComment(answer)));
@@ -141,9 +224,13 @@ export function github({ token, repo, pr, headSha }: Target) {
     return yield* new GitHubError({ message: "GitHub's answer has no permission" });
   });
 
-  const setStatus = Effect.fnUntraced(function* (state: 'success' | 'failure' | 'error', description: string, target_url?: string) {
+  const setStatus = Effect.fnUntraced(function* (
+    state: 'success' | 'failure' | 'pending' | 'error',
+    description: string,
+    target_url?: string,
+  ) {
     if (!headSha) {
-      console.log('no HEAD_SHA; skipping commit status');
+      console.log('the commit status stays as it is');
       return;
     }
     // GitHub refuses a status with a 4-byte character, such as an emoji, or with more than 140 characters.
@@ -157,5 +244,16 @@ export function github({ token, repo, pr, headSha }: Target) {
       yield* (yield* FileSystem).writeFileString(process.env.GITHUB_OUTPUT, 'status-set=true\n', { flag: 'a' });
   });
 
-  return { whoAmI, fetchComments, createComment, editComment, deleteComment, permissionOf, setStatus };
+  return {
+    whoAmI,
+    fetchComments,
+    fetchEditors,
+    pullRequest,
+    codeowners,
+    createComment,
+    editComment,
+    deleteComment,
+    permissionOf,
+    setStatus,
+  };
 }

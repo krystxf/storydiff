@@ -81,8 +81,8 @@ const schema = {
   </SampleReport>
 
   <Section
-    title="One review flow for web, iOS and Android."
-    intro="Each platform has its own action and its own status check. They share the comment, the way you approve and the report, so they can run side by side in one repository."
+    title="One report for web, iOS and Android."
+    intro="Each platform has its own action and its own status check. They share the comment and the report, so they can run side by side in one repository."
   >
     <ul class="mt-8 grid grid-cols-[repeat(auto-fit,minmax(250px,1fr))] gap-2">
       {docs
@@ -111,8 +111,8 @@ const schema = {
         is attached to the run too.
       </StepCard>
       <StepCard number={3} title="Someone approves" badgeShape="eightSided">
-        A maintainer comments <code class="rounded-xs bg-surface-high px-1.5 py-0.5 text-[0.88em]">approve changes UI/Button</code>. The
-        check turns green. Deleting the comment takes the approval back.
+        From v3 (on main now), a reviewer approves or rejects each story in the report and posts the comment it makes. Once every story is
+        approved, the check turns green. Deleting the comment takes the review back.
       </StepCard>
     </ol>
   </Section>

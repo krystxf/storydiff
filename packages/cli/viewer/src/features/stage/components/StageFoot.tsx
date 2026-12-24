@@ -1,54 +1,37 @@
 /* oxlint-disable typescript/no-unsafe-type-assertion */
-// Under the stage: the overlay's opacity, the button to hold for the old version, and (in a report for
-// a pull request) the comment that approves the change.
+// Under the stage: the overlay's opacity, and the button to hold for the old version.
 
 import { Button } from '@storydiff/ui/react';
 import type { ChangeEvent, CSSProperties, KeyboardEvent } from 'react';
 
 import { Tip } from '../../../components/Tip.tsx';
 import { useViewer } from '../../../hooks/useViewer.ts';
-import {
-  copyApproval,
-  formatApproval,
-  getCurrent,
-  getModel,
-  hasBeforeToShow,
-  hideBefore,
-  setOpacity,
-  showBefore,
-  type ViewerState,
-} from '../../../stores/viewer.ts';
+import { getCurrent, hasBeforeToShow, hideBefore, setOpacity, showBefore, type ViewerState } from '../../../stores/viewer.ts';
 
 const selectFoot = (state: ViewerState) => {
   const item = getCurrent(state);
-  const isChanged = item?.status === 'changed';
   return {
-    item,
     opacity: state.opacity,
     hasBlend: !!item && state.mode === 'overlay',
     hasBlink: hasBeforeToShow(state),
-    // NOTE: approving by comment is for CI; a review decides in the page.
-    hasApprove: !!item && isChanged && getModel().meta.approvals && !state.review,
     isShowingBefore: state.isShowingBefore,
-    isCopied: state.isCopied,
   };
 };
 
 /** Nothing to put under the stage: the stage gets the room. */
 export const selectHasFoot = (state: ViewerState): boolean => {
   const foot = selectFoot(state);
-  return foot.hasBlend || foot.hasBlink || foot.hasApprove;
+  return foot.hasBlend || foot.hasBlink;
 };
 
 const handleOpacity = (event: ChangeEvent<HTMLInputElement>): void => setOpacity(Number(event.target.value));
 const handleBlinkKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
   if (event.key === ' ' || event.key === 'Enter') showBefore();
 };
-const handleCopy = (): void => void copyApproval();
 
 export const StageFoot = () => {
   const foot = useViewer(selectFoot);
-  const hasFoot = foot.hasBlend || foot.hasBlink || foot.hasApprove;
+  const hasFoot = foot.hasBlend || foot.hasBlink;
   return (
     <footer className="detail-foot" id="foot" hidden={!hasFoot}>
       <label className="blend" id="blend" hidden={!foot.hasBlend}>
@@ -83,13 +66,6 @@ export const StageFoot = () => {
           Hold to see before
         </Button>
       </Tip>
-      <div className="approve" id="approve" hidden={!foot.hasApprove}>
-        <span>To approve, comment on the pull request:</span>
-        <code id="approve-text">{foot.item ? formatApproval(foot.item) : ''}</code>
-        <Button id="copy" onClick={handleCopy}>
-          {foot.isCopied ? 'Copied' : 'Copy'}
-        </Button>
-      </div>
     </footer>
   );
 };
