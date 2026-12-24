@@ -60,6 +60,14 @@ test('expo go: finds the SDK of an app whose workspace has expo in the root', as
   assert.deepEqual(said, ['Installing Expo Go 54.0.6 for SDK 54.0.0…']);
 });
 
+test('expo go: an old SDK without a build does not stop the others', async () => {
+  const old = { '34.0.0': { androidClientUrl: null, androidClientVersion: null } };
+  const versions = { data: { sdkVersions: { ...old, ...VERSIONS.data.sdkVersions } } };
+  const { program, said } = install('53.0.1', (url) => (url === APK ? web(url) : Promise.resolve(Response.json(versions))));
+  await Effect.runPromise(program);
+  assert.deepEqual(said, ['Installing Expo Go 54.0.6 for SDK 54.0.0…']);
+});
+
 test('expo go: downloads nothing when the device has it', async () => {
   const { program, said, apk } = install('54.0.6', web);
   await Effect.runPromise(program);
