@@ -319,5 +319,10 @@ describe('native-a11y: a capture pass', () => {
         assert.equal(screens, 0);
       });
     }
+
+    it('fails when the app stops answering halfway', async () => {
+      const { result } = await capture({ content: () => 700, lost: [5] });
+      assert.match(Result.isFailure(result) ? result.failure.message : '', /did not answer/);
+    });
   });
 });

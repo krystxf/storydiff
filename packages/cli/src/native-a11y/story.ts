@@ -204,7 +204,7 @@ export const nativeA11yRun = Effect.fnUntraced(function* (opts: RunOptions) {
     });
 
     const restore = layOut(0, 0);
-    const long = yield* photograph;
+    const long = yield* Effect.tapError(photograph, () => Effect.ignore(restore));
     yield* restore;
     if (long) yield* nextScreen;
     return long;
