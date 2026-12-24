@@ -15,7 +15,7 @@ import * as Effect from 'effect/Effect';
 import { adbExecutable, pinScreen, readyDevices, waitForBoot } from '../../../packages/native-core/scripts/android.ts';
 import { isPlatform, parseJson, scriptArgs } from '../../../packages/native-core/scripts/lib.ts';
 import { Failure, output, runMain } from '../../../packages/native-core/scripts/runtime.ts';
-import { iosSimulators, STATUS_BAR_OVERRIDE, type SimDevice } from '../../../packages/native-core/scripts/simulators.ts';
+import { iosSimulators, simulatorListSchema, STATUS_BAR_OVERRIDE } from '../../../packages/native-core/scripts/simulators.ts';
 import { installExpoGo } from './expo-go.ts';
 
 const USAGE = 'Usage: device.ts --platform ios|android [--device <name|serial>] [--app-dir .]';
@@ -25,7 +25,7 @@ const simctl = (...a: string[]) => output('xcrun', ['simctl', ...a], { stderr: '
 
 const bootSimulator = Effect.fnUntraced(function* (wanted: string) {
   const list = yield* simctl('list', 'devices', 'available', '-j');
-  const { devices } = yield* parseJson<{ devices: Record<string, SimDevice[]> }>(list, 'The list of simulators');
+  const { devices } = yield* parseJson(simulatorListSchema, list, 'The list of simulators');
 
   // Newest runtime first. Unlike ios/, any runtime will do: Expo Go needs no build for the SDK.
   const candidates = iosSimulators(devices);

@@ -82,7 +82,8 @@ export const captureStories = Effect.fnUntraced(function* (index: StorybookIndex
 
   // An appearance switch that did not apply looks like a theme-independent app: warn, never fail.
   for (const theme of themes.slice(1)) {
-    if (appearanceUnchanged(framesByTheme.get(themes[0])!, framesByTheme.get(theme)!)) {
+    const [first, other] = [framesByTheme.get(themes[0]), framesByTheme.get(theme)];
+    if (first && other && appearanceUnchanged(first, other)) {
       console.warn(
         `  ! every ${theme} screenshot is identical to its ${themes[0]} one: the appearance switch did not reach the app, ` +
           `or the app ignores the device appearance (e.g. "userInterfaceStyle": "${themes[0]}" in app.json).`,

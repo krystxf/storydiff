@@ -21,6 +21,8 @@ test('parseApprovals: the lines of people, not of bots, reports or hidden commen
     comment('approve changes UI/Ghost', { user: undefined }),
     comment('approve changes UI/Hidden', { minimized: { reason: 'outdated' } }),
     comment('approve changes UI/Shown', { minimized: null }),
+    comment('approve changes UI/Ghost', { user: null }), // its author deleted the account
+    comment('', { body: null }),
     comment(`${m.marker}\napprove changes UI/Self`),
     comment(`${m.partMarker(2)}\napprove changes UI/SelfPart`),
     comment('To approve:\n```\napprove changes UI/Fenced\n```\napprove changes UI/AfterFence'),
@@ -108,5 +110,5 @@ for (const [name, body] of Object.entries(HOSTILE_COMMENTS)) {
 }
 
 test('canApprove: write access or more (maintain counts as write; triage as read)', () => {
-  assert.deepEqual(['admin', 'write', 'read', 'none', '', undefined].map(canApprove), [true, true, false, false, false, false]);
+  assert.deepEqual(['admin', 'write', 'read', 'none', ''].map(canApprove), [true, true, false, false, false]);
 });

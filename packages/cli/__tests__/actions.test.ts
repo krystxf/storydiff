@@ -93,9 +93,7 @@ describe('the GitHub Actions', () => {
       PERMISSION: string;
       ARTIFACT?: string;
       HAS_STATUS?: string;
-      INSTALL_EXIT?: string;
-      ZIP_EXIT?: string;
-      RUN_EXIT?: string;
+      FAILS?: 'list' | 'status' | 'run' | 'zip' | 'unzip' | 'install' | 'evaluate';
       HTML?: string;
       IS_NEW?: string;
     },
@@ -110,27 +108,29 @@ describe('the GitHub Actions', () => {
         */permission) echo "$PERMISSION" ;;
         */pulls/7) printf 'abc\\t1\\t1\\n' ;;
         */runs/6/artifacts\\?*) echo "$HTML" ;;
-        */artifacts\\?*) echo "$ARTIFACT" ;;
-        */commits/abc/status*) echo "$HAS_STATUS" ;;
-        */runs/6) echo true; exit $RUN_EXIT ;;
+        */artifacts\\?*) echo "$ARTIFACT"; [ "$FAILS" != list ] ;;
+        */commits/abc/status*) echo "$HAS_STATUS"; [ "$FAILS" != status ] ;;
+        */runs/6) echo true; [ "$FAILS" != run ] ;;
         */77/zip) echo html ;;
-        */zip) echo zip; exit $ZIP_EXIT ;;
+        */zip) echo zip; [ "$FAILS" != zip ] ;;
         *) echo "unexpected: $2" >&2; exit 1 ;;
       esac`,
     );
-    stub('unzip', "echo '{}'");
+    stub('unzip', `echo '{}'; [ "$FAILS" != unzip ]`);
     stub(
       'node',
       `script="$1"; shift; echo "node \${script##*/}\${STATUS_TOKEN:+ with a token}\${HEAD_SHA:+ for $HEAD_SHA} $*\${STORYDIFF_KEEP_STATUS:+(status kept)}\${HTML_REPORT_URL:+(new report)}"
-      if [ "$1" = --start ]; then echo changed > report.json; if [ -n "$IS_NEW" ]; then echo '{}' > review-data.json; fi; fi`,
+      if [ "$1" = --start ]; then echo changed > report.json; if [ -n "$IS_NEW" ]; then echo '{}' > review-data.json; fi; fi
+      [ "$FAILS" != evaluate ] || [ "\${script##*/}" != evaluate.ts ]`,
     );
-    stub('bash', 'echo "bash ${1##*/}${GH_TOKEN:+ with a token}${GITHUB_TOKEN:+ with a token}"; exit $INSTALL_EXIT');
+    stub('bash', 'echo "bash ${1##*/}${GH_TOKEN:+ with a token}${GITHUB_TOKEN:+ with a token}"; [ "$FAILS" != install ]');
     const outputs = path.join(dir, 'outputs');
     fs.writeFileSync(outputs, '');
     const runStep = (name: string, more: Record<string, string> = {}): string[] => {
       const step = stepScript(file, name).replaceAll(/\$\{\{.+?\}\}/g, '/action');
-      // As GitHub starts bash, but for -c.
-      const res = spawnSync('/bin/bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', step], {
+      // As GitHub starts bash. With -c, bash can become the last command, and then no trap runs.
+      fs.writeFileSync(path.join(dir, 'step.sh'), step);
+      const res = spawnSync('/bin/bash', ['--noprofile', '--norc', '-eo', 'pipefail', 'step.sh'], {
         cwd: dir,
         encoding: 'utf8',
         env: {
@@ -143,14 +143,12 @@ describe('the GitHub Actions', () => {
           PR_NUMBER: '7',
           SENDER: 'someone',
           ARTIFACT: '5 6',
-          INSTALL_EXIT: '0',
-          ZIP_EXIT: '0',
-          RUN_EXIT: '0',
+          FAILS: '',
           ...env,
           ...more,
         },
       });
-      assert.equal(res.status, Number(env.INSTALL_EXIT ?? env.ZIP_EXIT ?? env.RUN_EXIT ?? 0), `${file}: ${res.stderr}`);
+      assert.equal(res.status, env.FAILS ? 1 : 0, `${file}: ${res.stderr}`);
       return res.stdout.split('\n').filter((line) => /^(node|bash) /.test(line));
     };
     const calls = runStep('Re-evaluate approvals');
@@ -207,24 +205,42 @@ describe('the GitHub Actions', () => {
 
   it('set an error status when the packages for the approval check cannot be installed', () => {
     for (const file of ['action.yml', ...['ios', 'android', 'react-native'].map((name) => `actions/${name}/action.yml`)]) {
-      const [, install, status, ...others] = reEvaluate(file, { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', INSTALL_EXIT: '1' });
+      const [, install, status, ...others] = reEvaluate(file, { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', FAILS: 'install' });
       assert.equal(install, 'bash install.sh', file);
       assert.match(status ?? '', /^node status\.ts with a token for abc error Cannot check the approvals/, file);
       assert.deepEqual(others, [], file);
     }
   });
 
-  it('leave no green status when the report of the web action cannot be downloaded', () => {
-    assert.deepEqual(reEvaluate('action.yml', { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', ZIP_EXIT: '1' }), [
-      'node status.ts with a token for abc pending Checking the approvals…',
-      'node status.ts with a token for abc error Cannot check the approvals: downloading the report failed. Re-run the job.',
-    ]);
+  it('leave no green status when GitHub does not answer', () => {
+    // The web action says more about some of them.
+    const web = {
+      list: '',
+      run: ': GitHub did not answer',
+      zip: ': downloading the report failed',
+      unzip: ': downloading the report failed',
+    };
+    for (const file of ['action.yml', ...['ios', 'android', 'react-native'].map((name) => `actions/${name}/action.yml`)]) {
+      for (const FAILS of ['list', 'run', 'zip', 'unzip'] as const) {
+        const reason = file === 'action.yml' ? web[FAILS] : '';
+        // Pending before the download: GitHub can also stop the job there, and then nothing sets an error.
+        const pending = ['zip', 'unzip'].includes(FAILS) ? ['node status.ts with a token for abc pending Checking the approvals…'] : [];
+        assert.deepEqual(
+          reEvaluate(file, { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', FAILS }),
+          [...pending, `node status.ts with a token for abc error Cannot check the approvals${reason}. Re-run the job.`],
+          `${file}: ${FAILS}`,
+        );
+        // The run of someone whose word does not count sets no status, not this one either.
+        if (file === 'action.yml') assert.deepEqual(reEvaluate(file, { AUTHOR_ASSOCIATION: 'NONE', PERMISSION: 'read', FAILS }), [], FAILS);
+      }
+    }
   });
 
-  it('leave no green status when GitHub does not say which run made the report of the web action', () => {
-    assert.deepEqual(reEvaluate('action.yml', { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', RUN_EXIT: '1' }), [
-      'node status.ts with a token for abc error Cannot check the approvals: GitHub did not answer. Re-run the job.',
-    ]);
+  it('keep the status that a failing evaluate.ts of a native action has set', () => {
+    for (const file of ['ios', 'android', 'react-native'].map((name) => `actions/${name}/action.yml`)) {
+      const calls = reEvaluate(file, { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', FAILS: 'evaluate' });
+      assert.equal(calls.at(-1), 'node evaluate.ts for abc ', file);
+    }
   });
 
   it('give a commit whose waiting run a comment replaced an error status, and keep any other status', () => {
@@ -234,6 +250,8 @@ describe('the GitHub Actions', () => {
       assert.match(call ?? '', /^node status\.ts with a token for abc error No report for this commit/, file);
       assert.deepEqual(others, [], file);
       assert.deepEqual(reEvaluate(file, { ...comment, HAS_STATUS: 'true' }), [], file);
+      const unknown = ['node status.ts with a token for abc error Cannot check the approvals. Re-run the job.'];
+      assert.deepEqual(reEvaluate(file, { ...comment, FAILS: 'status' }), unknown, `${file}: GitHub does not say whether it has one`);
     }
   });
 });

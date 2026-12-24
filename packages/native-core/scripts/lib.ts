@@ -2,61 +2,63 @@ import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
 
 import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
+import * as Schema from 'effect/Schema';
 import { PNG } from 'pngjs';
 
 import { messageOf } from './errors.ts';
-import type { Platform } from './platforms.ts';
+import { PLATFORMS, type Platform } from './platforms.ts';
 import { attempt, Failure } from './runtime.ts';
 
 export * from './platforms.ts';
 export * from './story-key.ts';
 
-export type Story = {
-  id: string;
-  title: string;
-  name: string;
-};
+/** An element a rule found, as the web's axe results have it (A11yNode in packages/cli/src/lib.ts). */
+const a11yNodeSchema = Schema.Struct({
+  target: Schema.Array(Schema.Union([Schema.String, Schema.Array(Schema.String)])),
+  html: Schema.String,
+  failureSummary: Schema.String,
+  /** Where it is on the screenshot, in its pixels. */
+  rect: Schema.optionalKey(Schema.Struct({ x: Schema.Finite, y: Schema.Finite, width: Schema.Finite, height: Schema.Finite })),
+});
+
+const a11yRuleSchema = Schema.Struct({
+  id: Schema.String,
+  impact: Schema.NullOr(Schema.String),
+  help: Schema.String,
+  helpUrl: Schema.String,
+  nodes: Schema.Array(a11yNodeSchema),
+  /** A rule with more elements than `nodes` lists (20): the target of every one (`target[0]`). */
+  allTargets: Schema.optionalKey(Schema.Array(Schema.String)),
+});
+export type A11yRule = typeof a11yRuleSchema.Type;
+
+const a11yResultsSchema = Schema.Struct({
+  violations: Schema.Array(a11yRuleSchema),
+  /** Needs review: the checks could not decide. */
+  incomplete: Schema.Array(a11yRuleSchema),
+});
+type A11yResults = typeof a11yResultsSchema.Type;
+
+const storyFields = { id: Schema.String, title: Schema.String, name: Schema.String };
+export type Story = Schema.Struct<typeof storyFields>['Type'];
 
 /**
  * One line of the manifest.json next to the screenshots: written by the XCTest (ios), by
  * StoryCapture's instrumented test (android) or by react-native's capture.ts.
  */
-export type ManifestEntry = {
-  platform: Platform;
-  theme: string;
+export const manifestEntrySchema = Schema.Struct({
+  ...storyFields,
+  platform: Schema.Literals(PLATFORMS),
+  theme: Schema.String,
   /** The screenshot. */
-  file: string | null;
+  file: Schema.NullOr(Schema.String),
   /** react-native: the file that defines the story (storyFiles() in packages/cli/src), when one is known. */
-  storyFile?: string;
-  error?: string;
+  storyFile: Schema.optionalKey(Schema.String),
+  error: Schema.optionalKey(Schema.String),
   /** react-native: the story's accessibility results (packages/cli/src/native-a11y), when checked. */
-  a11y?: A11yResults;
-} & Story;
-
-/** An element a rule found, as the web's axe results have it (A11yNode in packages/cli/src/lib.ts). */
-type A11yNode = {
-  target: (string | string[])[];
-  html: string;
-  failureSummary: string;
-  /** Where it is on the screenshot, in its pixels. */
-  rect?: { x: number; y: number; width: number; height: number };
-};
-
-export type A11yRule = {
-  id: string;
-  impact: string | null;
-  help: string;
-  helpUrl: string;
-  nodes: A11yNode[];
-  /** A rule with more elements than `nodes` lists (20): the target of every one (`target[0]`). */
-  allTargets?: string[];
-};
-
-type A11yResults = {
-  violations: A11yRule[];
-  /** Needs review: the checks could not decide. */
-  incomplete: A11yRule[];
-};
+  a11y: Schema.optionalKey(a11yResultsSchema),
+});
+export type ManifestEntry = typeof manifestEntrySchema.Type;
 
 export type A11yTotals = {
   /** Screenshots (a story on a platform, in a theme) with at least one violation. */
@@ -121,18 +123,16 @@ export type Report = {
   threshold: number;
 };
 
-type StorybookIndexEntry = {
-  type: string;
-  id: string;
-  title: string;
-  name: string;
+const storybookIndexEntrySchema = Schema.Struct({
+  ...storyFields,
+  type: Schema.String,
   /** The story's file, from the folder Metro ran in. */
-  importPath?: unknown;
-};
+  importPath: Schema.optionalKey(Schema.Unknown),
+});
+type StorybookIndexEntry = typeof storybookIndexEntrySchema.Type;
 
-export type StorybookIndex = {
-  entries: Record<string, StorybookIndexEntry>;
-};
+export const storybookIndexSchema = Schema.Struct({ entries: Schema.Record(Schema.String, storybookIndexEntrySchema) });
+export type StorybookIndex = typeof storybookIndexSchema.Type;
 
 /**
  * Story names to skip (case-insensitive substring match), from STORYDIFF_IGNORE_STORY_NAMES.
@@ -159,13 +159,17 @@ export function listStories(
     .map((e) => ({ id: e.id, title: e.title, name: e.name, importPath: e.importPath }));
 }
 
-/** What a JSON text holds; `what` names it when it is not one. */
-export const parseJson = <T>(text: string, what: string) =>
-  Effect.try({
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    try: () => JSON.parse(text) as T,
+/** What a JSON text holds, when it fits the schema; `what` names it when it does not. */
+export const parseJson = Effect.fnUntraced(function* <S extends Schema.ConstraintDecoder<unknown>>(schema: S, text: string, what: string) {
+  const json = yield* Effect.try({
+    try: (): unknown => JSON.parse(text),
     catch: (cause) => new Failure({ message: `${what} is not valid JSON (${messageOf(cause)})`, cause }),
   });
+  return yield* Effect.mapError(
+    Schema.decodeUnknownEffect(schema)(json),
+    (cause) => new Failure({ message: `${what} cannot be read: ${cause.message}`, cause }),
+  );
+});
 
 export const decodePng = (bytes: Uint8Array) => attempt(() => PNG.sync.read(Buffer.from(bytes)));
 
