@@ -1,0 +1,99 @@
+/* The end of a review, and what its dialogs need besides the shared one. */
+@layer components {
+  /* The end of a review: the page gives way to one card, as an empty stage looks. */
+  .review-end {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    padding: 16px;
+  }
+  .review-end-card {
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+    width: min(560px, 100%);
+    padding: 40px 32px 36px;
+    border-radius: 28px;
+    background: var(--surface);
+    text-align: center;
+    color: var(--on-surface-variant);
+  }
+  .review-end .shape {
+    --size: 96px;
+    --shape: var(--shape-cookie);
+    --tone: var(--primary-container);
+    margin-bottom: 10px;
+  }
+  .review-end h1 {
+    font-size: 22px;
+    color: var(--on-surface);
+  }
+  .review-end .review-end-result {
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -0.015em;
+    color: var(--on-surface);
+  }
+  .review-end-errors {
+    width: 100%;
+    max-height: 40vh;
+    margin: 4px 0;
+    padding: 12px 16px;
+    overflow-y: auto;
+    border-radius: 16px;
+    background: var(--danger-container);
+    color: var(--on-danger-container);
+    list-style: none;
+    overflow-wrap: anywhere;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .review-end .shape {
+      animation: turn 24s linear infinite;
+    }
+  }
+  .submit-text {
+    margin: 0 0 8px;
+    color: var(--on-surface-variant);
+    line-height: 1.45;
+  }
+  .reject-dialog form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 24px 28px 22px;
+  }
+  .reject-dialog h3 {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 500;
+  }
+  .reject-story {
+    margin: -6px 0 6px;
+    color: var(--on-surface-variant);
+    font-size: 13px;
+  }
+  .reject-dialog label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--primary);
+  }
+  .reject-buttons {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 6px;
+  }
+  .reject-spacer {
+    flex: 1;
+  }
+  .reject-buttons kbd {
+    margin-left: 6px;
+    padding: 2px 5px;
+    border-radius: 6px;
+    background: color-mix(in oklch, currentColor 12%, transparent);
+    color: inherit;
+    font-size: 11px;
+    opacity: 0.8;
+  } /* 0.8: 4.5:1 at least */
+}

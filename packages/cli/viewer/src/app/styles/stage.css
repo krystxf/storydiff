@@ -1,0 +1,313 @@
+/* The stage: where the screenshots are compared. */
+@layer components {
+  .stage {
+    grid-row: 4;
+    position: relative;
+    z-index: 6; /* above the grain: the screenshots stay exact */
+    display: grid;
+    gap: 4px;
+    margin: 0 16px;
+    border-radius: 24px;
+    overflow: hidden;
+    /* A finger that drags up or down scrolls the page around a story that cannot move; pinches and taps are the stage's. */
+    touch-action: pan-y;
+    user-select: none;
+  }
+  /* Over the stage's lower edge: there only while a live story has the keyboard. */
+  .keyboard-notice {
+    grid-row: 4;
+    z-index: 7;
+    align-self: end;
+    justify-self: center;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    max-width: calc(100% - 64px);
+    margin: 0 0 16px;
+    padding: 10px 12px 10px 18px;
+    border: 0;
+    border-radius: 20px;
+    background: var(--on-surface);
+    color: var(--surface);
+    font-size: 13.5px;
+    font-weight: 600;
+    text-align: left;
+    box-shadow: 0 2px 10px oklch(0% 0 0 / 25%);
+  }
+  .keyboard-notice kbd {
+    background: color-mix(in oklch, var(--surface) 20%, transparent);
+    color: inherit;
+  }
+  .stage.pannable {
+    cursor: grab;
+    touch-action: none;
+  } /* only a zoomed-in story moves, and only up to its edges */
+  .detail.no-foot .stage {
+    margin-bottom: 16px;
+  }
+  .stage.pannable.dragging {
+    cursor: grabbing;
+  } /* never on a story that cannot move */
+  .stage.side {
+    grid-template-columns: 1fr 1fr;
+  }
+  .stage.side .pane:first-child {
+    border-radius: 24px 8px 8px 24px;
+  }
+  .stage.side .pane:last-child {
+    border-radius: 8px 24px 24px 8px;
+  }
+  /* Wide screenshots get more room one above the other. */
+  .stage.side.stacked {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr 1fr;
+  }
+  .stage.side.stacked .pane:first-child {
+    border-radius: 24px 24px 8px 8px;
+  }
+  .stage.side.stacked .pane:last-child {
+    border-radius: 8px 8px 24px 24px;
+  }
+  /* The pane is the story's page: it takes the story's own background (set when its frame loads). */
+  .pane {
+    position: relative;
+    overflow: hidden;
+    min-width: 0;
+    min-height: 0;
+    border-radius: 24px;
+    background: var(--story-bg, var(--surface-container));
+  }
+  .canvas {
+    position: absolute;
+    left: 0;
+    top: 0;
+    transform-origin: 0 0;
+    /* A hairline around the screenshot that stays one pixel wide at any zoom. */
+  }
+  .canvas canvas {
+    position: absolute;
+    left: 0;
+    top: 0;
+    display: block;
+    max-width: none;
+    pointer-events: none;
+  }
+  /* The changed pixels, in one vivid color, over the new version. Flash makes them blink. */
+  .layer-diff,
+  .layer-alt {
+    opacity: 0.85;
+  }
+  .stage.crisp .layer-diff,
+  .stage.crisp .layer-alt {
+    image-rendering: pixelated;
+  }
+  .layer-focus {
+    width: 100%;
+    height: 100%;
+  } /* a small canvas stretched over the whole story: the browser smooths its edges */
+  /* Flash: two copies of the highlight, green and purple, that take turns (in steps, never both). */
+  .layer-alt {
+    opacity: 0;
+  }
+  .stage.flashing .layer-diff {
+    animation: flash-a 0.4s step-end infinite;
+  }
+  .stage.flashing .layer-alt {
+    animation: flash-b 0.4s step-end infinite;
+  }
+  @keyframes flash-a {
+    0% {
+      opacity: 0.85;
+    }
+    50% {
+      opacity: 0;
+    }
+    100% {
+      opacity: 0.85;
+    }
+  }
+  @keyframes flash-b {
+    0% {
+      opacity: 0;
+    }
+    50% {
+      opacity: 0.85;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+  /* The user asked for it, so with reduced motion it alternates slowly instead of not at all. */
+  @media (prefers-reduced-motion: reduce) {
+    .stage.flashing .layer-diff,
+    .stage.flashing .layer-alt {
+      animation-duration: 2s;
+    }
+  }
+  .stage.one .layer-before {
+    visibility: hidden;
+  }
+  .stage.one.showing-before .layer-before {
+    visibility: visible;
+  }
+  .canvas img {
+    position: absolute;
+    left: 0;
+    top: 0;
+    display: block;
+    max-width: none;
+    -webkit-user-drag: none;
+  }
+  .stage.crisp .canvas img {
+    image-rendering: pixelated;
+  }
+  /* A rendered story: a sandboxed frame the size of the story. It takes pointer events (hover works), except while Space is held. */
+  /* Nothing behind the frame: the pane already has the story's background, and a fill here showed as a
+   hairline at the frame's edges whenever the story sat on a half pixel. */
+  .canvas iframe {
+    position: absolute;
+    left: 0;
+    top: 0;
+    display: block;
+    max-width: none;
+    border: 0;
+    background: transparent;
+    color-scheme: normal;
+  }
+  .stage.panning .canvas iframe,
+  .stage.touching .canvas iframe,
+  .stage.touch-input .canvas iframe {
+    pointer-events: none;
+  }
+  /* A hidden copy of a snapshot, read for what a live frame cannot tell (stage/snapshot.ts, readSnapshot). */
+  .snapshot-probe {
+    position: fixed;
+    left: -100000px;
+    top: 0;
+    border: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  /* A frame would swallow touches, and there is no hover on a touch screen: the stage takes them. */
+  @media (pointer: coarse) {
+    .canvas iframe {
+      pointer-events: none;
+    }
+  }
+  .scrollbar {
+    position: absolute;
+    z-index: 2;
+    border-radius: 4px;
+    touch-action: none;
+  }
+  .scrollbar.x {
+    left: 14px;
+    right: 14px;
+    bottom: 5px;
+    height: 8px;
+  }
+  .scrollbar.y {
+    top: 14px;
+    bottom: 14px;
+    right: 5px;
+    width: 8px;
+  }
+  .scrollbar .thumb {
+    display: block;
+    border-radius: 4px;
+    background: color-mix(in oklch, var(--on-surface-variant) 55%, transparent);
+    cursor: default;
+  }
+  .scrollbar.x .thumb {
+    height: 100%;
+  }
+  .scrollbar.y .thumb {
+    width: 100%;
+  }
+  .scrollbar:hover .thumb {
+    background: color-mix(in oklch, var(--on-surface-variant) 75%, transparent);
+  }
+  .scrollbar .thumb.dragging {
+    background: var(--on-surface-variant);
+  }
+  .scrollbar:hover {
+    background: color-mix(in oklch, var(--on-surface-variant) 14%, transparent);
+  }
+  /* A touch screen pans with a finger: the bars only show where the story is. */
+  @media (pointer: coarse) {
+    .scrollbar {
+      pointer-events: none;
+    }
+    .scrollbar.x {
+      height: 4px;
+      bottom: 4px;
+    }
+    .scrollbar.y {
+      width: 4px;
+      right: 4px;
+    }
+  }
+  .stage.showing-before .layer-after,
+  .stage.showing-before .layer-diff,
+  .stage.showing-before .layer-alt,
+  .stage.showing-before .layer-focus,
+  .stage.showing-before .a11y-boxes {
+    visibility: hidden;
+  }
+  .divider {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 3;
+    width: 44px;
+    margin-left: -22px;
+    cursor: ew-resize;
+    touch-action: none;
+  }
+  .divider::before {
+    content: "";
+    position: absolute;
+    left: 20px;
+    top: 0;
+    bottom: 0;
+    width: 4px;
+    border-radius: 2px;
+    background: var(--primary);
+  }
+  .divider .shape {
+    position: absolute;
+    left: 4px;
+    top: 50%;
+    --size: 36px;
+    margin-top: -18px;
+    --tone: var(--primary);
+  }
+  .divider.dragging .shape {
+    scale: 1.25;
+    rotate: 45deg;
+  }
+  .stage-empty {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 8px;
+    padding: 32px;
+    border-radius: 24px;
+    background: var(--surface-low);
+    text-align: center;
+    cursor: default;
+  }
+  .stage-empty .shape {
+    --size: 112px;
+    margin-bottom: 12px;
+    --tone: var(--primary-container);
+  }
+  .stage-empty strong {
+    font-size: 24px;
+    letter-spacing: -0.015em;
+  }
+  .stage-empty span {
+    color: var(--on-surface-variant);
+    max-width: 44ch;
+  }
+}

@@ -28,7 +28,10 @@ import { StoryHeader } from '../features/storyHeader/components/StoryHeader.tsx'
 import { Sidebar } from '../features/storyList/components/Sidebar.tsx';
 import { Toolbar } from '../features/toolbar/components/Toolbar.tsx';
 import { useViewer } from '../hooks/useViewer.ts';
-import { followLink, getCurrent, setListOpen, syncFromStorage, viewerStore, type ViewerState } from '../stores/viewer.ts';
+import { followLink, syncFromStorage } from '../stores/report.ts';
+import { getCurrent } from '../stores/selectors.ts';
+import { viewerStore, type ViewerState } from '../stores/viewer.ts';
+import { setListOpen } from '../stores/viewSwitches.ts';
 import { useShortcuts } from './useShortcuts.ts';
 
 /** The open story in the link: its key, and the compare mode when it is not the default. */

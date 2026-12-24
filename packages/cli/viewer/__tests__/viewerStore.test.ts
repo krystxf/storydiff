@@ -1,21 +1,16 @@
 /* oxlint-disable typescript/no-unsafe-type-assertion */
-// The page's state and its actions (src/stores/viewer.ts), with no page: Node has no DOM and no
+// The page's state and its actions (src/stores), with no page: Node has no DOM and no
 // localStorage, which the store does without.
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 
 import type { Item, ReportData } from '../src/lib/model.ts';
-import {
-  applyReview,
-  followLink,
-  goToNextUnviewed,
-  initViewer,
-  markViewed,
-  setFilter,
-  setMode,
-  stepStory,
-  viewerStore,
-} from '../src/stores/viewer.ts';
+import { goToNextUnviewed, setFilter, stepStory } from '../src/stores/navigation.ts';
+import { followLink, initViewer } from '../src/stores/report.ts';
+import { applyReview } from '../src/stores/review.ts';
+import { markViewed } from '../src/stores/viewed.ts';
+import { viewerStore } from '../src/stores/viewer.ts';
+import { setMode } from '../src/stores/viewSwitches.ts';
 
 const capture = (name: string, theme: string, status: Item['status']): Item => ({
   key: `ui-${name.toLowerCase()}__${theme}`,

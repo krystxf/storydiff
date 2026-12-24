@@ -1,7 +1,7 @@
 import { IconButton, MenuIcon } from '@storydiff/ui/react';
 
 import { useViewer } from '../../../hooks/useViewer.ts';
-import { setListOpen } from '../../../stores/viewer.ts';
+import { setListOpen } from '../../../stores/viewSwitches.ts';
 import { Discussion } from '../../discussion/components/Discussion.tsx';
 import { Pager } from './Pager.tsx';
 import { StoryFacts } from './StoryFacts.tsx';

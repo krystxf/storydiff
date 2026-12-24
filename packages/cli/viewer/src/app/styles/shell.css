@@ -1,0 +1,19 @@
+/* The shell: two panes on a tonal background. */
+@layer components {
+  .app {
+    display: grid;
+    grid-template-columns: 360px minmax(0, 1fr);
+    gap: 16px;
+    height: 100%;
+    padding: 16px;
+  }
+  .app.focused {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .app.focused .sidebar {
+    display: none;
+  }
+  .icon-button.only-narrow {
+    display: none;
+  }
+}

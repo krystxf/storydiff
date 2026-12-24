@@ -3,7 +3,8 @@ import { Button, WarningIcon } from '@storydiff/ui/react';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { formatStoryCount } from '../../../lib/format.ts';
 import { getStoryLooks } from '../../../lib/model.ts';
-import { dropCarried, getModel } from '../../../stores/viewer.ts';
+import { dropCarried } from '../../../stores/review.ts';
+import { getModel } from '../../../stores/viewer.ts';
 
 const handleDrop = (): void => {
   dropCarried();

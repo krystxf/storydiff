@@ -53,7 +53,8 @@ Vite's dev server with hot reload, on the data of a real report (the sample is m
 
 ```
 src/
-  app/            the page: App, the keyboard shortcuts' handler, the entry, the stylesheet
+  app/            the page: App, the keyboard shortcuts' handler, the entry, the stylesheet (styles.css loads
+                  a file for each part of the page from styles/, in the order of the cascade)
   components/     shared by the features: the tooltip that names a button's shortcut
   features/
     storyList/    the sidebar: wordmark, tally filters, search, progress, the story tree
@@ -69,7 +70,9 @@ src/
   hooks/          useViewer (the store, by selector), useMediaQuery
   lib/            the model of the report's data, formatting, storage, zoom maths, the stage's elements, the
                   shortcut registry
-  stores/         the page's state (viewer.ts) and the a11y focus, in zustand; the stage's view (viewport.ts)
+  stores/         the page's state, in zustand (viewer.ts), and the files that read and change it by job: opening a
+                  report, moving between stories, the folders, the view switches, the menus, the review; the a11y
+                  focus; the color of the page (seed.ts); the stage's view (viewport.ts)
 ```
 
 Every keyboard shortcut is defined once, in `src/lib/shortcuts.ts`: the key handler, the tooltips'

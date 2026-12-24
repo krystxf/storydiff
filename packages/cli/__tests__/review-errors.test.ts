@@ -11,7 +11,8 @@ import { after, before, describe, it } from 'node:test';
 
 import type { Page } from 'playwright';
 
-import { BASE, gitIn, HEAD, ok, reviewSession, tempDir, type FixtureStory } from './helpers.ts';
+import { BASE, gitIn, HEAD, ok, tempDir, type FixtureStory } from './helpers.ts';
+import { reviewSession } from './review-session.ts';
 
 const tmp = tempDir('storydiff-review-errors-');
 const breakCard = (stories: FixtureStory[]): FixtureStory[] => stories.map((s) => (s.id === 'card--default' ? { ...s, broken: true } : s));

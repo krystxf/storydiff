@@ -1,5 +1,5 @@
 // The server of a built Storybook on its own, without a browser: which files it gives out, to whom, and
-// how. The stories live in the report are review-server.test.ts.
+// how. The stories live in the report are review-live.test.ts.
 //
 //   npm test
 

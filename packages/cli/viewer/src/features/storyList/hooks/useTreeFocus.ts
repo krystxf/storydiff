@@ -6,7 +6,9 @@ import { useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent 
 
 import { consumeKey } from '../../../lib/keyEvents.ts';
 import { getFolders } from '../../../lib/model.ts';
-import { collapseGroup, expandGroup, selectFromList, toggleGroup, type ViewerState } from '../../../stores/viewer.ts';
+import { collapseGroup, expandGroup, toggleGroup } from '../../../stores/folders.ts';
+import { selectFromList } from '../../../stores/navigation.ts';
+import type { ViewerState } from '../../../stores/viewer.ts';
 import { getLineId, getTreeMove, isTreeKey, type TreeLine } from '../utils/treeLines.ts';
 
 const getLineIdOf = (target: EventTarget): string | undefined => (target instanceof HTMLElement ? target.dataset.line : undefined);
