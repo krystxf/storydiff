@@ -135,7 +135,8 @@ export const nativeA11yRun = Effect.fnUntraced(function* (opts: RunOptions) {
     const answer = yield* ask(story);
     if (!answer) return { screenshot };
     const { tree, scale } = answer;
-    let top = opts.top ?? 0;
+    const top = opts.top ?? 0;
+    let cutAbove = 0;
     if (tree.area) {
       const { width, height, data } = screenshot;
       const at = (y: number): number => Math.min(height, Math.max(0, Math.round(y * scale + top)));
@@ -143,13 +144,15 @@ export const nativeA11yRun = Effect.fnUntraced(function* (opts: RunOptions) {
       if (area.bottom > area.top) {
         const rows = drawnRows(screenshot, area, scale);
         screenshot = { width, height: rows.bottom - rows.top, data: data.subarray(rows.top * width * 4, rows.bottom * width * 4) };
-        top -= rows.top;
+        cutAbove = rows.top;
       }
     }
     if (!opts.enabled) return { screenshot };
+    // On the whole screen: a text in the color of the background can be in the part that is cut off.
     const [checking, results] = yield* Effect.timed(
-      attempt(() => checkNativeA11y(tree, screenshot, { scale, origin: { x: 0, y: top / scale }, platformTarget: opts.platform })),
+      attempt(() => checkNativeA11y(tree, story.screenshot, { scale, origin: { x: 0, y: top / scale }, platformTarget: opts.platform })),
     );
+    for (const { nodes } of [...results.violations, ...results.incomplete]) for (const { rect } of nodes) rect.y -= cutAbove;
     checkMs.push(Duration.toMillis(checking));
     stories++;
     return { screenshot, results };

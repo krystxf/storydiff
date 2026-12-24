@@ -14,7 +14,7 @@ import type { Image } from '../src/native-a11y/measure.ts';
 import { RESULT_EVENT } from '../src/native-a11y/probe.ts';
 import { A11Y_OFF_REASON, nativeA11yRun, PROBE_MISSING_REASON } from '../src/native-a11y/story.ts';
 import type { NativeA11yResults, NativeElement } from '../src/native-a11y/types.ts';
-import { canvas, SCALE, set, tree, type Rgb } from './native-a11y-helpers.ts';
+import { canvas, ids, SCALE, set, text, tree, type Rgb } from './native-a11y-helpers.ts';
 
 describe('native-a11y: a capture pass', () => {
   const screenshot = canvas(100, 100, [255, 255, 255]);
@@ -149,6 +149,13 @@ describe('native-a11y: a capture pass', () => {
     const at = (32 * SCALE * r.screenshot.width + 20 * SCALE) * 4;
     assert.deepEqual([...r.screenshot.data.subarray(at, at + 3)], RED, 'the story is right below the margin');
     assert.deepEqual(r.results?.violations[0]?.nodes[0]?.rect, { x: 60, y: 37 * SCALE, width: 150, height: 30 });
+  });
+
+  it('still finds a text that cannot be seen in the part that is cut off', async () => {
+    const hidden = text({ color: '#ffffff', frame: { x: 10, y: 150, width: 60, height: 20 } });
+    const r = await checkScreen(fill(screen(), [20, 20, 30, 40], RED), { elements: [hidden] });
+    assert.deepEqual(ids(r.results!.violations), ['native-text-contrast:1']);
+    assert.ok(r.screenshot.height < 140 * SCALE);
   });
 
   it('does not cut the top of a story that starts close to it, nor anything into the bars of the system', async () => {
