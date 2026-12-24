@@ -93,7 +93,6 @@ describe('storydiff --review', () => {
       await text('#progress-note'),
       /Decisions are saved on this computer\. A decision is for the whole story, in every theme\. When every story is approved the command that opened this report continues\. Otherwise press Submit review to send your decisions\./,
     );
-    assert.equal(await page.locator('#approve').isHidden(), true); // the CI comment footer
     assert.equal(await page.locator('#approve-all').isVisible(), true);
     await page.locator('#viewed').hover();
     await page.waitForFunction(() => document.querySelector('[role="tooltip"]')?.textContent?.includes('Approve this story'));

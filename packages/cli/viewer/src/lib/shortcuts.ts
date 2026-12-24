@@ -3,8 +3,8 @@
 // keys against it, the tooltips show its key chips, the command menu its hints, and the sheet that
 // `?` opens lists it. What a shortcut does is bound by id in app/shortcutActions.ts.
 export type ShortcutGroup = 'General' | 'Stories' | 'Compare' | 'View' | 'Review';
-/** What a report offers: a review (storydiff --review), live stories. */
-export type Offers = { isReview: boolean; isLive: boolean };
+/** What a report offers: a review, one that takes comments (in a report of a pull request), live stories. */
+export type Offers = { isReview: boolean; canComment: boolean; isLive: boolean };
 
 export type Shortcut = {
   /** The KeyboardEvent.key values it answers to (letters in lower case). */
@@ -68,6 +68,7 @@ export const SHORTCUTS = {
   sidebar: { keys: ['f'], display: ['F'], label: 'Hide or show the story list', group: 'View' },
   viewed: { keys: ['v'], display: ['V'], label: 'Mark as viewed (in a review: approve the story)', group: 'Review' },
   reject: { keys: ['r'], display: ['R'], label: 'Reject the story', group: 'Review', only: 'isReview' },
+  comment: { keys: ['c'], display: ['C'], label: 'Comment on the story', group: 'Review', only: 'canComment' },
 } as const satisfies Record<string, Shortcut>;
 
 export type ShortcutId = keyof typeof SHORTCUTS;
