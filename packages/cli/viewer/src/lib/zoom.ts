@@ -4,9 +4,11 @@
 // 400%; nothing is zoomed out further than Fit, or than 100% where the story fits. A story never
 // roams freely: along an axis where it fits it stays centred, and where it is larger it moves only
 // as far as its edge plus a margin.
-export const MAX_ZOOM = 4;
+const MAX_ZOOM = 4;
 export const EPS = 0.002;
 
+export type Axis = 'x' | 'y';
+export type Point = { x: number; y: number };
 export type Size = { w: number; h: number };
 /** A pane and the story's canvas in it, at 100%. */
 export type Fit = { pane: Size; canvas: Size };
@@ -22,7 +24,9 @@ export const getFitZoom = ({ pane, canvas }: Fit): number => {
 };
 /** The Fit stop exists: the story is larger than the pane at 100%. */
 export const isFitOffered = (fit: Fit): boolean => getFitZoom(fit) < 1 - EPS;
-export const getMinZoom = (fit: Fit): number => (isFitOffered(fit) ? getFitZoom(fit) : 1);
+const getMinZoom = (fit: Fit): number => (isFitOffered(fit) ? getFitZoom(fit) : 1);
+/** The zoom, kept between the first stop and the last. */
+export const clampZoom = (fit: Fit, zoom: number): number => Math.min(Math.max(zoom, getMinZoom(fit)), MAX_ZOOM);
 export const getStops = (fit: Fit): number[] => [...(isFitOffered(fit) ? [getFitZoom(fit)] : []), 1, 2, MAX_ZOOM];
 
 /** The next stop up (direction > 0) or down from `zoom`, or null at the end. */
@@ -48,18 +52,16 @@ export const clampAxis = ({
     ? { at: (room - size) / 2, isPannable: false }
     : { at: Math.min(Math.max(at, room - size - pad), pad), isPannable: true };
 
+/** Where the story sits in its pane, asked to be at `at`, and whether it can move from there. */
+export const clampPosition = ({ pane, canvas }: Fit, { at, zoom }: { at: Point; zoom: number }): { at: Point; isPannable: boolean } => {
+  const pad = getPad(pane.w);
+  const x = clampAxis({ at: at.x, size: canvas.w * zoom, room: pane.w, pad });
+  const y = clampAxis({ at: at.y, size: canvas.h * zoom, room: pane.h, pad });
+  return { at: { x: x.at, y: y.at }, isPannable: x.isPannable || y.isPannable };
+};
+
 /** The position that keeps the point `around` of the pane where it is while the zoom goes from `from` to `to`. */
-export const zoomAround = ({
-  at,
-  from,
-  to,
-  around,
-}: {
-  at: { x: number; y: number };
-  from: number;
-  to: number;
-  around: { x: number; y: number };
-}): { x: number; y: number } => ({
+export const zoomAround = ({ at, from, to, around }: { at: Point; from: number; to: number; around: Point }): Point => ({
   x: around.x - ((around.x - at.x) * to) / from,
   y: around.y - ((around.y - at.y) * to) / from,
 });
@@ -91,4 +93,52 @@ export const getThumb = (geometry: ScrollGeometry, { track, at }: { track: numbe
 export const formatZoom = (fit: Fit, zoom: number): string => {
   const isAtFit = isFitOffered(fit) && Math.abs(zoom - getFitZoom(fit)) < 0.005;
   return isAtFit ? 'Fit' : `${Math.round(zoom * 100)}%`;
+};
+
+/** The zoom as the toolbar shows it, and which of its steps there are. */
+export type ZoomView = { label: string; canZoomIn: boolean; canZoomOut: boolean; isFitOffered: boolean };
+export const getZoomView = (fit: Fit, zoom: number): ZoomView => ({
+  label: formatZoom(fit, zoom),
+  canZoomOut: zoom > getMinZoom(fit) + EPS,
+  canZoomIn: zoom < MAX_ZOOM - EPS,
+  isFitOffered: isFitOffered(fit),
+});
+
+/** How the story is shown, and what of it stays when the pane changes its size. */
+export type View = {
+  zoom: number;
+  at: Point;
+  /** Follow the base view when the window changes. */
+  isFollowingBase: boolean;
+  /** The zoom is the Fit stop (or a story opened at it): it goes to Fit when the pane gets too small. */
+  isAtFit: boolean;
+};
+
+/** Show the whole story, scaled down. */
+export const getFitView = (fit: Fit): View => {
+  const { pane, canvas } = fit;
+  const zoom = getFitZoom(fit);
+  const at = { x: (pane.w - canvas.w * zoom) / 2, y: (pane.h - canvas.h * zoom) / 2 };
+  return { zoom, at, isFollowingBase: true, isAtFit: true };
+};
+
+/** Actual size, asked for: it stays at 100% when the pane gets smaller. */
+export const ACTUAL_SIZE: View = {
+  zoom: 1,
+  // NOTE: clamped to centred where it fits, at its margin where it does not.
+  at: { x: Infinity, y: Infinity },
+  isFollowingBase: true,
+  isAtFit: false,
+};
+
+/** The view a story opens in, and the one the window's size changes keep: Fit when the story is larger than
+ *  its pane at 100% (it would show a cropped corner), else 100%. */
+export const getBaseView = (fit: Fit | null, isAtFit: boolean): View =>
+  isAtFit && fit && isFitOffered(fit) ? getFitView(fit) : { ...ACTUAL_SIZE, isAtFit };
+
+/** The view zoomed to `next`, keeping a point of the pane where it is (the middle by default). */
+export const zoomViewTo = (view: View, fit: Fit, { next, around }: { next: number; around?: Point }): View => {
+  const zoom = clampZoom(fit, next);
+  const at = zoomAround({ at: view.at, from: view.zoom, to: zoom, around: around ?? { x: fit.pane.w / 2, y: fit.pane.h / 2 } });
+  return { zoom, at, isFollowingBase: false, isAtFit: isFitOffered(fit) && Math.abs(zoom - getFitZoom(fit)) < EPS };
 };

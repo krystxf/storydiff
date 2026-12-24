@@ -9,7 +9,7 @@ import type { Item } from '../../../lib/model.ts';
 
 const ATTRIBUTE = 'data-storydiff-a11y';
 const STYLE_ID = 'storydiff-a11y-style';
-/** The same width on screen at any zoom: the stage puts its zoom on the frame's root (stores/viewport.ts). */
+/** The same width on screen at any zoom: the stage puts its zoom on the frame's root (lib/stageDom.ts). */
 const px = (n: number): string => `calc(${n}px / var(--storydiff-zoom, 1))`;
 const CSS =
   `[${ATTRIBUTE}="all"]{outline:${px(1)} dashed rgba(229,72,77,.75)!important;outline-offset:${px(2)}!important}` +

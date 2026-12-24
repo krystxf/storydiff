@@ -37,7 +37,7 @@ export const STORIES = [
   story('Card', 'Default'),
 ];
 
-function png(rgb: [number, number, number]): Buffer {
+export function png(rgb: [number, number, number]): Buffer {
   const image = new PNG({ width: 4, height: 8 });
   for (let i = 0; i < image.data.length; i += 4) image.data.set([...rgb, 255], i);
   return PNG.sync.write(image);

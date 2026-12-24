@@ -682,7 +682,7 @@ report. A comment that says nothing about a review changes nothing.
   after a push that leaves their screenshots as they are. A story that changes again needs a new review;
   when it is back at the look that was reviewed, the review counts again.
 - **When people disagree:** the latest review of each person counts, and one rejection is enough to block.
-- **Revoking:** delete the comment, or post a new review.
+- **Revoking:** delete the comment, or post a new review. Hiding a comment changes nothing.
 - **Editing:** when somebody else edits a comment of a reviewer, also one without a review, what the
   reviewer said before it does not count any more: their stories wait for a new review.
 - **The check trusts everyone with write access:** it does not notice when one of them deletes the
@@ -940,7 +940,8 @@ oxlint checks it (`pnpm lint`, and `pnpm lint:fix`), with the rules in
 [`.oxlintrc.json`](.oxlintrc.json): every finding fails the CI. ESLint runs after it, in the same
 commands, for what oxlint has no rule for ([`eslint.config.mjs`](eslint.config.mjs)): the names of
 booleans (`isOpen`, `hasChanges`, `shouldRetry`, which needs type information), of types, of the React
-code's files and of the viewer's folders. The pre-commit hook runs them all on the staged files. The
+code's files and of the viewer's folders, and what the capture code that runs inside a page
+(`packages/cli/src/capture/in-page`) can use there. The pre-commit hook runs them all on the staged files. The
 commits that only formatted are listed in `.git-blame-ignore-revs`; run
 `git config blame.ignoreRevsFile .git-blame-ignore-revs` once so that
 `git blame` skips them (GitHub does by itself).

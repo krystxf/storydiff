@@ -20,11 +20,14 @@ const VERSIONS = {
   data: { sdkVersions: { '54.0.0': { androidClientUrl: APK, androidClientVersion: '54.0.6' } } },
 };
 
-/** Install it for an app on SDK 54, on a device that has version `installed`. `answer` is the web. */
-function install(installed: string, answer: (url: string) => Promise<Response>) {
-  const appDir = tempDir();
-  fs.mkdirSync(path.join(appDir, 'node_modules/expo'), { recursive: true });
-  fs.writeFileSync(path.join(appDir, 'node_modules/expo/package.json'), '{"version":"54.0.13"}');
+/**
+ * Install it for the app in `app` of a repository on SDK 54, on a device that has version `installed`.
+ * `answer` is the web.
+ */
+function install(installed: string, answer: (url: string) => Promise<Response>, app = '.') {
+  const repo = tempDir();
+  fs.mkdirSync(path.join(repo, 'node_modules/expo'), { recursive: true });
+  fs.writeFileSync(path.join(repo, 'node_modules/expo/package.json'), '{"version":"54.0.13"}');
   const said: string[] = [];
   /** The APK that adb got, and what was in it at that time. */
   const apk = { file: '', content: '' };
@@ -35,7 +38,7 @@ function install(installed: string, answer: (url: string) => Promise<Response>) 
       apk.content = fs.readFileSync(apk.file, 'utf8');
       return 'Success';
     });
-  const program = installExpoGo(adb, appDir, (message) => said.push(message)).pipe(
+  const program = installExpoGo(adb, path.join(repo, app), (message) => said.push(message)).pipe(
     Effect.provideService(Fetch, (url) => answer(url instanceof Request ? url.url : String(url))),
     Effect.provide(nodeServices),
   );
@@ -49,6 +52,12 @@ test('expo go: installs the build of the SDK, and leaves no download behind', as
   assert.deepEqual(said, ['Installing Expo Go 54.0.6 for SDK 54.0.0…']);
   assert.equal(apk.content, 'an app');
   assert.ok(!fs.existsSync(path.dirname(apk.file)));
+});
+
+test('expo go: finds the SDK of an app whose workspace has expo in the root', async () => {
+  const { program, said } = install('53.0.1', web, 'apps/native');
+  await Effect.runPromise(program);
+  assert.deepEqual(said, ['Installing Expo Go 54.0.6 for SDK 54.0.0…']);
 });
 
 test('expo go: downloads nothing when the device has it', async () => {

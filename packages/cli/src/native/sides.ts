@@ -9,12 +9,13 @@ import * as Effect from 'effect/Effect';
 import { provideBase } from '../base-cache.ts';
 import { checkOutBase } from '../base-checkout.ts';
 import { buildEnvironment, installedDependencies } from '../dependencies.ts';
+import { lockOut } from '../folder-lock.ts';
 import { readManifest } from '../lib.ts';
 import { fail, step } from '../messages.ts';
 import type { Sides } from '../run-folders.ts';
 import type { Settings } from '../settings.ts';
 import { emptySubmodules } from '../submodules.ts';
-import { replaceFolder } from '../work-folder.ts';
+import { copyFolder, replaceFolder } from '../work-folder.ts';
 import { appSettings, captureApp } from './app.ts';
 import type { ReadyDevice } from './device.ts';
 import { captureNative, completeCapture, nativeA11yNote, nativeCaptureFailure } from './run.ts';
@@ -88,9 +89,8 @@ export const captureNativeSides = Effect.fnUntraced(function* (settings: Setting
   const { args, env, native, platform, themes } = settings;
   const isApp = platform !== 'react-native';
   const { place, base, folders } = sides;
-  const { headDir } = folders;
+  const { headDir, lastHead } = folders;
   const appDir = process.cwd();
-  const dependencies = settings.baseInstall ? null : yield* installedDependencies(place);
   if (!isApp && !fs.existsSync(path.join(appDir, native.configPath)))
     return yield* fail(
       `There is no ${native.configPath} folder in ${appDir}. Run storydiff in the Expo app's folder, or pass --config-path <dir>.`,
@@ -100,19 +100,22 @@ export const captureNativeSides = Effect.fnUntraced(function* (settings: Setting
   // Loaded here: Effect's HTTP client, which gets Expo Go, would slow down the start of every other run.
   const { chooseDevice, prepareDevice } = yield* Effect.promise(() => import('./device.ts'));
   const { expoSdk } = yield* Effect.promise(() => import('./expo-go.ts'));
-  const chosen = yield* chooseDevice({ ...native, platform });
-  if (chosen.warning) console.warn(`\n! ${chosen.warning}`);
-  const ownSettings = isApp
-    ? yield* appSettings(settings)
-    : {
-        a11y: !args['no-a11y'],
-        configPath: native.configPath,
-        startCommand: native.startCommand,
-        mask: process.env.STORYDIFF_SCREENSHOT_MASK || 'black', // the capture script's default
-        expoSdk: yield* expoSdk(appDir),
-      };
 
   const captureBoth = Effect.fnUntraced(function* () {
+    // Also on another device: the screenshots are taken in the same folders, and Metro writes to the app's.
+    yield* lockOut(appDir, 'is taking screenshots of this app');
+    const dependencies = settings.baseInstall ? null : yield* installedDependencies(place);
+    const chosen = yield* chooseDevice({ ...native, platform });
+    if (chosen.warning) console.warn(`\n! ${chosen.warning}`);
+    const ownSettings = isApp
+      ? yield* appSettings(settings)
+      : {
+          a11y: !args['no-a11y'],
+          configPath: native.configPath,
+          startCommand: native.startCommand,
+          mask: process.env.STORYDIFF_SCREENSHOT_MASK || 'black', // the capture script's default
+          expoSdk: yield* expoSdk(appDir),
+        };
     step(`Preparing ${chosen.device.name}${chosen.device.platform === 'ios' ? ` (${chosen.device.os})` : ''}`);
     const picked = yield* prepareDevice(chosen.device, isApp ? null : appDir, (m) => console.log(m));
     const deviceSettings = {
@@ -131,13 +134,14 @@ export const captureNativeSides = Effect.fnUntraced(function* (settings: Setting
     step(`Taking screenshots of your working tree on ${picked.name} (${first})`);
     // Kept, so that the next run builds only what changed.
     const derivedData = path.join(settings.work, 'DerivedData');
-    const head = (yield* captureSide(settings, picked, { appDir, out: headDir, what: 'your working tree', derivedData })).entries;
+    const head = (yield* captureSide(settings, picked, { appDir, out: lastHead, what: 'your working tree', derivedData })).entries;
     if (!head.length)
       return yield* fail(
         isApp
           ? `There are no stories to compare (see above). They are written with storydiff's library, and a test in the app takes their screenshots: https://github.com/krystxf/storydiff/tree/main/actions/${platform}`
           : `Storybook listed no stories. Check the stories globs in ${native.configPath}/main.ts and --ignore-story-names.`,
       );
+    yield* copyFolder(lastHead, headDir);
 
     // ---- base ----
     const name = nativeCacheName(base.shortBase, themes, { ...picked, settings: deviceSettings });

@@ -12,13 +12,15 @@ test('norm: › and > and case and spacing all match', () => {
   assert.equal(norm('  UI/Button   >  Default '), 'ui/button›default');
 });
 
-test('parseApprovals: the lines of people, not of bots or reports', () => {
+test('parseApprovals: the lines of people, not of bots, reports or hidden comments', () => {
   const approvals = parseApprovals([
     comment('approve changes UI/Button\nApprove change UI/Card › Default  \r\n  nothing here'),
     comment('approve changes UI/Other', { user: { type: 'User', login: 'outsider' } }),
     comment('approve changes UI/Bot', { user: { type: 'Bot', login: 'x' } }),
     comment('approve changes UI/Bot2', { user: { type: 'User', login: 'renovate[bot]' } }),
     comment('approve changes UI/Ghost', { user: undefined }),
+    comment('approve changes UI/Hidden', { minimized: { reason: 'outdated' } }),
+    comment('approve changes UI/Shown', { minimized: null }),
     comment(`${m.marker}\napprove changes UI/Self`),
     comment(`${m.partMarker(2)}\napprove changes UI/SelfPart`),
     comment('To approve:\n```\napprove changes UI/Fenced\n```\napprove changes UI/AfterFence'),
@@ -29,6 +31,7 @@ test('parseApprovals: the lines of people, not of bots or reports', () => {
     { login: 'dev', target: 'ui/button', at },
     { login: 'dev', target: 'ui/card›default', at },
     { login: 'outsider', target: 'ui/other', at },
+    { login: 'dev', target: 'ui/shown', at },
     { login: 'dev', target: 'ui/afterfence', at },
   ]);
 });

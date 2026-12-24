@@ -19,7 +19,8 @@
 // `liveRegion` adds a 1×1px screen-reader live region to the body, below the root, with a message in it.
 // `broken` makes the page forbid inline styles (a CSP), so that taking its screenshot fails at once, as a
 // story that never settles would after its timeout.
-// `throws` (a message) shows Storybook's error screen instead of the box: the message, and a stack with the URL.
+// `throws` (a message) shows Storybook's error screen instead of the box: the first line of the message, and below it the
+// other lines, or else the stack, with files that have another name in each build. "{origin}" is the server's address.
 // `noPreview` shows Storybook's screen for a story that it cannot find.
 // `polls` fetches a file every 200 ms, so that the network is never quiet.
 // `loads` (addresses) fetches them one after the other, and turns the box green when it has them all.
@@ -167,8 +168,10 @@ if (story.saves) {
 if (story.noPreview) document.body.classList.add('sb-show-nopreview');
 if (story.throws) {
   document.body.classList.add('sb-show-errordisplay');
-  document.getElementById('error-message').textContent = story.throws;
-  document.getElementById('error-stack').textContent = 'at render (' + location.href + ')';
+  const [first, ...others] = story.throws.replace('{origin}', location.origin).split('\\n');
+  const stack = 'Error: ' + first + '\\n    at render (' + location.origin + '/assets/iframe-' + Math.random() + '.js:1:2)';
+  document.getElementById('error-message').textContent = first;
+  document.getElementById('error-stack').textContent = others.join('\\n') || stack;
   document.querySelector('.sb-errordisplay').hidden = false;
 } else document.getElementById('storybook-root').append(box);
 if (story.grows) {

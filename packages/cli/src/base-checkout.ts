@@ -1,5 +1,6 @@
 // The base commit in a folder of its own, ready to build.
 
+import os from 'node:os';
 import path from 'node:path';
 
 import * as Effect from 'effect/Effect';
@@ -9,21 +10,38 @@ import type { BaseCommit } from './base-commit.ts';
 import { linkDependencies, type Place } from './dependencies.ts';
 import { git } from './git.ts';
 import { fail, step, warn } from './messages.ts';
-import { runChild, runGit } from './processes.ts';
+import { isRunning, runChild, runGit } from './processes.ts';
 import type { Settings } from './settings.ts';
 import { checkOutSubmodules, isEmptySubmodule, missingSubmoduleWarning } from './submodules.ts';
+
+/**
+ * Remove a checkout, and last what git knows of it: until then a later run finds what is left. (Not
+ * with `git worktree prune`: that also forgets worktrees of the user's whose disk is not there now.)
+ */
+const removeTree = Effect.fnUntraced(function* (tree: string) {
+  yield* Effect.ignore((yield* FileSystem).remove(tree, { recursive: true, force: true }));
+  yield* git(['worktree', 'remove', '--force', '--force', tree]); // twice: a checkout that was stopped is locked
+});
+
+/** The checkouts of the runs, in what git lists. "pid" is for a name that nobody gives a worktree of their own. */
+const CHECKOUTS = /^worktree (.*[\\/]storydiff-base-pid(\d+)-[A-Za-z0-9]{6})$/gm;
+
+/**
+ * Remove the checkouts of runs that were killed, also when only git still knows of them. One whose
+ * pid another program has by now stays until that has ended too.
+ */
+export const removeLeftTrees = Effect.gen(function* () {
+  const temp = yield* (yield* FileSystem).realPath(os.tmpdir()); // as git lists it: on a Mac there is a link in it
+  for (const [, tree = '', pid] of ((yield* git(['worktree', 'list', '--porcelain'])) ?? '').matchAll(CHECKOUTS)) {
+    if (path.resolve(path.dirname(tree)) !== temp) continue;
+    if (Number(pid) === process.pid || !isRunning(Number(pid))) yield* removeTree(tree);
+  }
+});
 
 /** An empty folder for a worktree, which git forgets again at the end. */
 const baseTree = Effect.gen(function* () {
   const disk = yield* FileSystem;
-  return yield* Effect.acquireRelease(
-    disk.makeTempDirectory({ prefix: 'storydiff-base-' }),
-    Effect.fnUntraced(function* (tree) {
-      yield* git(['worktree', 'remove', '--force', '--force', tree]); // twice: a checkout that was stopped is locked
-      yield* Effect.ignore(disk.remove(tree, { recursive: true, force: true }));
-      yield* git(['worktree', 'prune']);
-    }),
-  );
+  return yield* Effect.acquireRelease(disk.makeTempDirectory({ prefix: `storydiff-base-pid${process.pid}-` }), removeTree);
 });
 
 /**
