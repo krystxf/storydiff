@@ -18,9 +18,10 @@ let next = crypto.randomInt(PORTS);
  */
 export const freePort: Effect.Effect<number> = Effect.gen(function* () {
   const port = 20_000 + (next++ % PORTS);
+  // First, as a look at a port that another run chose could take it just when its server starts.
+  (yield* listen(port + PORTS)).unref();
   const server = yield* listen(port);
   yield* Effect.promise(() => new Promise((resolve) => server.close(resolve)));
-  (yield* listen(port + PORTS)).unref();
   return port;
 }).pipe(
   // EACCES: a port that Windows keeps for itself.

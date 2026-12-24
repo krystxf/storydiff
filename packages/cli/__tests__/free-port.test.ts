@@ -11,7 +11,7 @@ import { runEffect } from './helpers.ts';
 it('gives another free port each time, and none that is taken', async () => {
   const first = await runEffect(freePort);
   const taken = net.createServer().listen(first + 1, '127.0.0.1');
-  await once(taken, 'listening');
+  await once(taken, 'listening').catch(() => {}); // taken by another program: as good
   const second = await runEffect(freePort);
   taken.close();
   assert.ok(second !== first && second !== first + 1, `${first}, ${second}`);
@@ -29,5 +29,7 @@ it('gives no port that another run got and does not listen on yet', async () => 
     const { freePort } = await import('${import.meta.resolve('../src/free-port.ts')}');
     console.log(await Effect.runPromise(freePort));`,
   ]);
-  assert.ok(Number(stdout) >= 20_000 && Number(stdout) !== first, `${first}, ${stdout}`);
+  // The next one, or a few further when those are taken. The ports start again after 6000.
+  const steps = (Number(stdout) - first + 6000) % 6000;
+  assert.ok(steps > 0 && steps < 100, `${first}, ${stdout}`);
 });
