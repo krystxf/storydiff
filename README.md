@@ -343,7 +343,7 @@ What differs from web:
 
 - **Only screenshots.** There is no rendered story and no live story in the report, so the compare
   view shows the images (2 up, 1 up, swipe, overlay, the diff highlight and zoom all work). The
-  report's first line names the device and iOS version, and images are sized by the device's
+  report's first line names each device and its version, and images are sized by the device's
   scale (3 on current iPhones).
 - **Unchanged stories keep one screenshot**, so that you can look at them too. With a snapshot a
   web story needs none. It makes the report larger: with 32 unchanged screenshots of an iPhone 18
@@ -480,11 +480,12 @@ npx storydiff-cli --review
 
 It compares your working tree with the default branch, which is what the pull request will show,
 serves the report on `127.0.0.1` (a free port, or `--port`), opens it in your browser and waits.
-Decide each changed, added and removed story. A story is captured once per theme, and one decision
-covers all the themes it changed in: the theme menu is there to look at each of them.
+Decide each changed, added and removed story. A story is captured once per theme (and device), and one
+decision covers all that it changed in: the theme and device menus are there to look at each of them.
 
-- **Approve** (key `V`) accepts the story in every theme. "Approve all" approves every story that is
-  still undecided, also those a filter or a search hides: it asks first and says how many.
+- **Approve** (key `V`) accepts the story in every theme, and on every device. "Approve all" approves
+  every story that is still undecided, also those a filter or a search hides: it asks first and says how
+  many.
 - **Reject** (key `R`) opens a dialog for what is wrong, once for the story. The reason is optional.
   Pressing the button again on a rejected story lets you edit the reason or withdraw the rejection,
   and **Withdraw** next to an approved one takes the approval back (pressing `V` again does not).
@@ -584,14 +585,15 @@ Run `npx storydiff-cli --review --json` and wait for it (it blocks until a perso
 {
   "version": 1,
   "platform": "web" | "react-native" | "ios" | "android",
-  "device": { "name": "iPhone 18 Pro Max", "os": "iOS 27.2" | "Android 16", "udid", "scale": 3 },   // not for the web
+  "devices": [ { "name": "iPhone 18 Pro Max", "os": "iOS 27.2" | "Android 16", "udid", "scale": 3 } ],   // not for the web
   "base": "<ref>@<sha>", "report": "<abs path>/storydiff-report.html", "reportJson": "<abs path>/report.json",
   "totals": { "changed": 5, "added": 2, "removed": 2, "unchanged": 5 },
-  "changes": [ { "key", "title", "name", "theme", "status", "diffPixels", "ratio",
+  // "device" in the lists below is the name of one of "devices"; a web story has none.
+  "changes": [ { "key", "title", "name", "theme", "device", "status", "diffPixels", "ratio",
                  "images": { "before", "after", "diff" } } ],   // absolute paths, WebP or PNG; changed, added, removed only
-  "errors": [ { "key", "title", "name", "theme", "side": "base" | "head" | "both", "error" } ],   // could not be captured
+  "errors": [ { "key", "title", "name", "theme", "device", "side": "base" | "head" | "both", "error" } ],   // could not be captured
   "a11y": { "stories": n, "violations": n, "new": n,
-            "issues": [ { "key", "title", "name", "theme", "rule", "impact", "help", "helpUrl", "isNew", "targets": [] } ] },
+            "issues": [ { "key", "title", "name", "theme", "device", "rule", "impact", "help", "helpUrl", "isNew", "targets": [] } ] },
   "warnings": [ "pnpm-lock.yaml is not the same at …" ],   // what makes the result less sure than it looks
   "review": { "result": "approved" | "rejected" | "incomplete" | "errors" | "not-run",
               "stories": { "approved": [story ids],
@@ -599,16 +601,17 @@ Run `npx storydiff-cli --review --json` and wait for it (it blocks until a perso
                            "notReviewed": [story ids],
                            "notCaptured": [story ids] },   // nobody could decide these; not in "total"
               "storyCounts": { "total", "approved", "rejected", "notReviewed", "notCaptured" },
-              // the same per capture (story and theme), as before:
+              // the same per capture (story, device and theme), as before:
               "approved": [keys], "rejected": [ { "key", "title", "name", "theme", "reason" } ], "notReviewed": [keys] }
 }
 ```
 
 The reviewer decides stories, each in all the themes it changed in, so read `review.stories`: a
 story id is the Storybook id (`ui-card--default`), and a capture's key is that id and its theme
-(`ui-card--default__dark`), which is how `changes` are listed. Only an id with other characters than
-`A-Z`, `a-z`, `0-9`, `.`, `_` and `-` (accents, for example), or with more than 200, looks different
-in the key: look up the story's `id` in the `items` of `reportJson`, which have both.
+(`ui-card--default__dark`), with the device between them when it has one
+(`ui-card--default__iPhone-17__dark`), which is how `changes` are listed. Only an id with other
+characters than `A-Z`, `a-z`, `0-9`, `.`, `_` and `-` (accents, for example), or with more than 200,
+looks different in the key: look up the story's `id` in the `items` of `reportJson`, which have both.
 `review.approved`, `review.rejected` and `review.notReviewed` are the same decisions per capture,
 kept for tools written for 0.3.0.
 

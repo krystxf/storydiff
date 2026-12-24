@@ -9,7 +9,14 @@ import * as Schema from 'effect/Schema';
 export const platformSchema = Schema.Literals(['web', 'react-native', 'ios', 'android']);
 export type Platform = typeof platformSchema.Type;
 
-const story = { id: Schema.String, title: Schema.String, name: Schema.String, theme: Schema.String };
+const story = {
+  id: Schema.String,
+  title: Schema.String,
+  name: Schema.String,
+  theme: Schema.String,
+  /** The name of the device it was captured on, one of the report's `devices` (absent for the web). */
+  device: Schema.optionalKey(Schema.String),
+};
 
 const a11yNodeSchema = Schema.Struct({
   /** axe's selector path: one entry per frame, an array for an element inside a shadow root. A React
@@ -123,7 +130,7 @@ export const a11yTotalsSchema = Schema.Struct({
 });
 export type A11yTotals = typeof a11yTotalsSchema.Type;
 
-/** The device a React Native run captured on. */
+/** A device that stories were captured on. Its name is its own in the report. */
 const captureDeviceSchema = Schema.Struct({
   name: Schema.String,
   /** "iOS 26.5", "Android 16" */
@@ -134,7 +141,7 @@ const captureDeviceSchema = Schema.Struct({
   scale: Schema.Finite,
 });
 
-/** A story (in one theme) whose capture failed on one side or both: it cannot be compared. */
+/** A story (in one theme, on one device) whose capture failed on one side or both: it cannot be compared. */
 export const captureErrorSchema = Schema.Struct({
   ...story,
   key: Schema.String,
@@ -148,7 +155,7 @@ export type CaptureError = typeof captureErrorSchema.Type;
 export const captureInfoSchema = Schema.Struct({
   /** Absent for a web Storybook that the action captured. */
   platform: Schema.optionalKey(platformSchema),
-  device: Schema.optionalKey(captureDeviceSchema),
+  devices: Schema.optionalKey(Schema.Array(captureDeviceSchema)),
   /** Why the stories have no accessibility results (a run on a device that could not check them). */
   a11yNote: Schema.optionalKey(Schema.String),
 });

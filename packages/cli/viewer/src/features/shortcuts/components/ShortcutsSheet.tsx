@@ -14,7 +14,7 @@ export const ShortcutsSheet = () => {
   const isOpen = useViewer((state) => state.isShortcutsOpen);
   const isReview = useViewer((state) => !!state.review);
   const canComment = useViewer((state) => state.review?.kind === 'comment');
-  const sheet = getShortcutSheet({ isReview, canComment, isLive: !!getModel().meta.live });
+  const sheet = getShortcutSheet({ isReview, canComment, isLive: !!getModel().meta.live, hasDevices: getModel().devices.length > 1 });
   return (
     <Dialog open={isOpen} onOpenChange={setShortcutsOpen}>
       <Dialog.Content className="shortcuts-sheet" id="shortcuts" aria-describedby={undefined} getFallbackFocus={getTreeFallback}>

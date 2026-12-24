@@ -1,7 +1,18 @@
-// Opening stories and moving between them: from the list, through the filters and the search, in another theme,
-// and to the next one that is not viewed or decided yet.
+// Opening stories and moving between them: from the list, through the filters and the search, in another theme or on
+// another device, and to the next one that is not viewed or decided yet.
 
-import { countStoriesOf, getFolders, getStoryId, getToReview, getVariants, isStatus, type Item } from '../lib/model.ts';
+import {
+  countStoriesOf,
+  getChoices,
+  getFolders,
+  getNearest,
+  getStoryId,
+  getToReview,
+  getVariants,
+  isStatus,
+  type Axis,
+  type Item,
+} from '../lib/model.ts';
 import { setStored } from '../lib/storage.ts';
 import { clearA11yFocus } from './a11yFocus.ts';
 import { getFolderPaths, setCollapsedPaths } from './folders.ts';
@@ -29,9 +40,10 @@ const showCapture = (key: string | null): void => {
   const mode: Mode = item && item.status !== 'changed' ? 'single' : state.compareMode;
   viewport.resetToBase();
   clearA11yFocus();
-  const theme = item && item.theme !== state.theme ? item.theme : state.theme;
+  const { theme, device = state.device } = item ?? state;
   if (theme !== state.theme) setStored('theme', theme);
-  set({ key, mode, theme, isListOpen: false, openCount: state.openCount + 1 });
+  if (device !== state.device) setStored('device', device);
+  set({ key, mode, theme, device, isListOpen: false, openCount: state.openCount + 1 });
 };
 
 /** While a search is on: the story open when it began, and the last one it opened itself (as the open one left
@@ -98,19 +110,19 @@ export const openStory = (key: string): void => {
   openCapture(key);
 };
 
-/** Show the open story in another theme. */
-export const setTheme = (theme: string): void => {
+/** Show the open story in another theme, or on another device. */
+export const switchTo = (axis: Axis, value: string): void => {
   const item = getCurrent();
-  const next = item ? getVariants(getModel(), item).find((v) => v.theme === theme) : undefined;
-  if (next && next.key !== item?.key) showCapture(next.key);
+  const next = item && getChoices(getModel(), item, axis).find((v) => v[axis] === value);
+  if (next && next !== item) showCapture(next.key);
 };
-/** Show the open story in its next theme. */
-export const showNextTheme = (): void => {
+/** Show the open story in its next theme, or on the next device. */
+export const switchToNext = (axis: Axis): void => {
   const item = getCurrent();
   if (!item) return;
-  const all = getVariants(getModel(), item);
+  const all = getChoices(getModel(), item, axis);
   const next = all[(all.indexOf(item) + 1) % all.length];
-  if (next) setTheme(next.theme);
+  if (next && next !== item) showCapture(next.key);
 };
 
 /** Scroll the list to the first story filed under a folder path (the crumbs of the title). */
@@ -127,20 +139,18 @@ export const revealFolder = (path: readonly string[]): void => {
   set({ isListOpen: true, revealFolder: { path, count: (get().revealFolder?.count ?? 0) + 1 } });
 };
 
-const sortByTheme = (items: readonly Item[]): Item[] =>
-  [...items].sort((a, b) => getModel().themes.indexOf(a.theme) - getModel().themes.indexOf(b.theme));
 /** The items after `at`, wrapping around to the ones before it. */
 const rotateAfter = <T>(items: readonly T[], at: number): T[] => [...items.slice(at + 1), ...items.slice(0, Math.max(at, 0))];
 
 /** Go to the next capture not viewed yet (in a file) or story not decided yet (in a review), wrapping around. */
 export const goToNextUnviewed = (): void => (get().review ? goToNextUndecided() : goToNextUnviewedCapture());
 
-/** A file: the next capture not viewed yet, in the list's order and each story's themes in order. */
+/** A file: the next capture not viewed yet, in the list's order and each story's devices and themes in order. */
 const goToNextUnviewedCapture = (): void => {
   const state = get();
   const item = getCurrent();
   const isOpen = (v: Item): boolean => v.status !== 'unchanged' && !isDecided(state, v) && v !== item && isPassing(state, v);
-  const all = getShown().flatMap((story) => sortByTheme(getVariants(getModel(), story)));
+  const all = getShown().flatMap((story) => getVariants(getModel(), story));
   const next = rotateAfter(all, item ? all.indexOf(item) : -1).find(isOpen);
   if (next) return openCapture(next.key);
   showNothingOpen({
@@ -160,8 +170,8 @@ const showNothingOpen = ({ isCurrentOpen, hidden }: { isCurrentOpen: boolean; hi
   else showHint(`${every} is ${done}.${review && !isCurrentOpen ? ' Press Submit review to send your decisions.' : ''}`);
 };
 
-/** Review mode: the next story in the list's order that still needs a decision, after the open one. It opens in a
- *  theme that needs the decision, the current theme when that is one. */
+/** Review mode: the next story in the list's order that still needs a decision, after the open one. It opens on
+ *  a capture that needs the decision, the one in the current theme and on the current device when that is one. */
 export const goToNextUndecided = (): void => {
   const item = getCurrent();
   const shown = getShown();
@@ -179,8 +189,7 @@ const openUndecided = (order: readonly Item[]): void => {
   const current = getCurrent(state);
   if (!next) return showNothingOpen({ isCurrentOpen: !!current && isUndecided(state, current), hidden: countUndecided(state).hidden });
   const open = getToReview(getModel(), next).filter((v) => !isDecided(state, v));
-  const pick = open.find((v) => v.theme === state.theme) ?? sortByTheme(open)[0] ?? next;
-  openCapture(pick.key);
+  openCapture((getNearest(state, open) ?? next).key);
 };
 /** The first state of a review is here: only now is it known where the review starts. */
 export const openFirstWhenStarting = (): void => {

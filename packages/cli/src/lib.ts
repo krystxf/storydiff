@@ -24,6 +24,7 @@ export const a11yIssues = (items: readonly ReportItem[]) =>
       title: i.title,
       name: i.name,
       theme: i.theme,
+      device: i.device,
       rule: r.id,
       impact: r.impact,
       help: r.help,
@@ -168,8 +169,9 @@ export function safeId(id: string): string {
   return short === id ? id : `${short}_${crypto.createHash('sha256').update(id).digest('hex').slice(0, 8)}`;
 }
 
-/** The report key of a story in one theme: `<safeId>__<theme>` (the report groups themes by that suffix). */
-export const storyKey = (id: string, theme: string): string => `${safeId(id)}__${safe(theme)}`;
+/** The report key of a story in one theme: `<safeId>__<theme>`, or `<safeId>__<device>__<theme>` for one captured on a device. */
+export const storyKey = (id: string, theme: string, device?: string): string =>
+  [safeId(id), ...(device ? [safe(device)] : []), safe(theme)].join('__');
 
 /**
  * The options a script was started with. An option it does not know, or one without its value, stops

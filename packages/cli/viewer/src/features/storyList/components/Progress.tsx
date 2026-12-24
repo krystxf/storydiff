@@ -3,15 +3,15 @@ import { Button } from '@storydiff/ui/react';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { formatNumber, formatReviewEnd } from '../../../lib/format.ts';
 import { askApproveAll, askSubmit, canSubmit } from '../../../stores/reviewDialogs.ts';
-import { getProgress, hasUndecided, isReviewOver, type Progress as Counts } from '../../../stores/selectors.ts';
+import { formatEverywhere, getProgress, hasUndecided, isReviewOver, type Progress as Counts } from '../../../stores/selectors.ts';
 import { clearViewed } from '../../../stores/viewed.ts';
 import { getModel, type ViewerState } from '../../../stores/viewer.ts';
 
 const FILE_NOTE = 'Your marks are saved in this browser only. Nobody else sees them, and they do not approve anything.';
 const FILE_NOTE_UNSAVED =
   'This browser does not let the page save your marks, so they last until you close it. They do not approve anything.';
-const REVIEW_NOTE =
-  'Decisions are saved on this computer. A decision is for the whole story, in every theme. When every story is approved the command that opened this report continues. Otherwise press Submit review to send your decisions.';
+const formatReviewNote = (): string =>
+  `Decisions are saved on this computer. A decision is for the whole story, ${formatEverywhere()}. When every story is approved the command that opened this report continues. Otherwise press Submit review to send your decisions.`;
 const COMMENT_NOTE =
   'Your decisions stay on this page until you post them. A decision is for the whole story, in every theme. Submit review gives you a comment to post on the pull request.';
 const WAITING_NOTE = 'Saving… The command that opened this report has not answered yet.';
@@ -21,7 +21,7 @@ const formatNote = (state: ViewerState): string => {
   if (!review) return state.canKeepViewed ? FILE_NOTE : FILE_NOTE_UNSAVED;
   if (review.kind === 'comment') return COMMENT_NOTE;
   if (review.error) return review.error;
-  if (!review.ended) return review.isWaiting ? WAITING_NOTE : REVIEW_NOTE;
+  if (!review.ended) return review.isWaiting ? WAITING_NOTE : formatReviewNote();
   const { done, rejected, total } = getProgress(state);
   return formatReviewEnd(review.ended, { approved: done, rejected, total, failed: getModel().failedCount });
 };

@@ -25,7 +25,7 @@ export type Shot = typeof shotSchema.Type;
 export type SnapshotRef = Snapshot;
 
 const { a11y, ...result } = reportItemSchema.fields;
-/** One capture: a story in one theme. */
+/** One capture: a story in one theme, on one device. */
 const reportDataItemSchema = Schema.Struct({
   key: result.key,
   /** The Storybook id of the story (reports from before 0.4 have none). */
@@ -35,6 +35,7 @@ const reportDataItemSchema = Schema.Struct({
   title: result.title,
   name: result.name,
   theme: result.theme,
+  device: result.device,
   status: result.status,
   diffPixels: result.diffPixels,
   ratio: result.ratio,
@@ -58,12 +59,11 @@ const reportMetaSchema = Schema.Struct({
   prUrl: Schema.String,
   sha: Schema.String,
   generated: Schema.String,
-  /** Screenshot pixels per CSS pixel: 2 for a web Storybook, the screen's scale for a device. */
-  scale: Schema.Finite,
   /** What was captured (absent in the report of an action). */
   platform: Schema.optionalKey(platformSchema),
-  /** The device that the stories were captured on (absent for the web). */
-  device: Schema.optionalKey(Schema.Struct({ name: Schema.String, os: Schema.String })),
+  /** The devices that the stories were captured on, in the order they were asked for (absent for the web). `scale` is
+   *  screenshot pixels per point. */
+  devices: Schema.optionalKey(Schema.Array(Schema.Struct({ name: Schema.String, scale: Schema.Finite }))),
   /** Why the stories have no accessibility results, when none were run. */
   a11yNote: Schema.optionalKey(Schema.String),
   /** Set by `storydiff --review`: decisions go to the CLI's local server. */

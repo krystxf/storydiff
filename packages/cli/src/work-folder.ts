@@ -21,7 +21,7 @@ export const WORK_FOLDER = '.storydiff';
 export const MARKER = '.storydiff-folder';
 const MARKER_TEXT = 'storydiff made this folder, and empties it on its next run.\n';
 
-/** A screenshot, a diff image or a snapshot: `<story id>__<theme>[.before].png` (or .webp). 0.7.0 took any theme name. */
+/** A screenshot, a diff image or a snapshot: `<story id>__[<device>__]<theme>[.before].png` (or .webp). 0.7.0 took any theme name. */
 const STORY_FILE = /__.+\.(png|webp|snapshot\.json)$/;
 const OTHER_FILES = new Set([
   'manifest.json',

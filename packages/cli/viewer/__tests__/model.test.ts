@@ -6,8 +6,11 @@ import { describe, it } from 'node:test';
 
 import {
   createModel,
+  getChoices,
   getFolders,
   getIssueCount,
+  getNearest,
+  getScale,
   getSingleWhich,
   getStoryId,
   getToReview,
@@ -28,7 +31,7 @@ const capture = (name: string, theme: string, status: Item['status'], extra: Par
 });
 const SNAPSHOT = { after: { html: '', css: [], w: 10, h: 10 } } as unknown as Item['snapshots'];
 const DATA: ReportData = {
-  meta: { label: '', prLabel: '', prUrl: '', sha: '', generated: '', scale: 2 },
+  meta: { label: '', prLabel: '', prUrl: '', sha: '', generated: '' },
   totals: { changed: 2, added: 1, removed: 0, unchanged: 3 },
   styles: {},
   items: [
@@ -77,7 +80,6 @@ describe('the model', () => {
     // Stories, by their worst theme: Primary and Ghost changed in one theme each, New added, Old unchanged.
     assert.deepEqual(model.count, { changed: 2, added: 1, removed: 0, unchanged: 1 });
     assert.equal(model.storyCount, 4);
-    assert.equal(model.scale, 2);
   });
 
   it('opens an unchanged story that has only its new screenshot, with nothing to decide (React Native)', () => {
@@ -128,12 +130,34 @@ describe('the model', () => {
     const ghost = model.byKey.get('ui-ghost__dark')!;
     assert.deepEqual(
       getVariants(model, ghost).map((i) => i.theme),
-      ['light', 'dark'],
+      ['dark', 'light'],
     );
     assert.equal(getWorst(model, ghost).key, 'ui-ghost__light');
     assert.deepEqual(
       getToReview(model, ghost).map((i) => i.theme),
       ['light'],
     );
+  });
+
+  it('switches the theme and the device of a story apart from each other', () => {
+    const on = (device: string, theme: string): Item => ({
+      ...capture('Card', theme, 'changed'),
+      id: 'ui-card',
+      key: `${device}__${theme}`,
+      device,
+    });
+    const [pixel, dark, light] = [on('Pixel', 'light'), on('iPhone', 'dark'), on('iPhone', 'light')];
+    const devices = [
+      { name: 'iPhone', scale: 3 },
+      { name: 'Pixel', scale: 2.625 },
+    ];
+    const model = createModel({ ...DATA, meta: { ...DATA.meta, devices }, items: [pixel, dark, light] });
+    assert.deepEqual(getVariants(model, pixel), [light, dark, pixel], 'in the order the devices were named, then by theme');
+    assert.equal(model.storyCount, 1);
+    assert.deepEqual(getChoices(model, dark, 'device'), [dark, pixel], 'Pixel has no dark capture: its light one');
+    assert.deepEqual(getChoices(model, pixel, 'device'), [light, pixel], 'the theme stays');
+    assert.deepEqual(getChoices(model, pixel, 'theme'), [pixel, dark], 'the dark one is on the iPhone');
+    assert.equal(getNearest({ device: 'none', theme: 'dark' }, [pixel, dark, light]), dark);
+    assert.deepEqual([getScale(model, pixel), getScale(model, capture('Web', 'dark', 'changed'))], [2.625, 2]);
   });
 });

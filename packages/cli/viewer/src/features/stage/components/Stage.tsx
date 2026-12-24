@@ -6,7 +6,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 
 import { useViewer } from '../../../hooks/useViewer.ts';
-import { getSingleWhich, hasSnapshots, type Item, type Which } from '../../../lib/model.ts';
+import { getScale, getSingleWhich, hasSnapshots, type Item, type Which } from '../../../lib/model.ts';
 import { getCurrent, isDiffShown, isLive } from '../../../stores/selectors.ts';
 import { getModel, type Mode, type ViewerState } from '../../../stores/viewer.ts';
 import { viewport } from '../../../stores/viewport.ts';
@@ -132,7 +132,7 @@ export const Stage = () => {
     stage.classList.toggle('rendered', isRendered);
     stage.classList.remove('stacked');
     viewport.setStage(stage, { isSide: mode === '2up' });
-    viewport.setCanvas(getCanvasSize(item, { scale: getModel().scale, isRendered }));
+    viewport.setCanvas(getCanvasSize(item, { scale: getScale(getModel(), item), isRendered }));
   }, [panesKey]); // oxlint-disable-line react/exhaustive-deps
 
   // NOTE: a frame that goes takes its focus along, and no event says so.

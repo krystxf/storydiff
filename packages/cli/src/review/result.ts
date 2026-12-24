@@ -114,21 +114,26 @@ export function formatResult(r: ReviewResult, shouldNameThemes?: boolean): strin
   return sections.join('\n\n');
 }
 
-/** The failures, as the page lists them: a story once for each reason, with the themes it failed in for that reason. */
+/** "dark", or "iPhone 17 dark" for a capture on a device. */
+export const captureName = ({ device, theme }: Pick<CaptureError, 'device' | 'theme'>): string => (device ? `${device} ${theme}` : theme);
+
+/** The failures, as the page lists them: a story once for each reason, with the captures that failed for that reason. */
 function groupErrors(errors: readonly CaptureError[]): (Pick<CaptureError, 'title' | 'name' | 'error'> & { themes: string[] })[] {
   const failures = new Map<string, ReturnType<typeof groupErrors>[number]>();
-  for (const { id, title, name, theme, side, error } of errors) {
+  for (const e of errors) {
+    const { id, title, name, side, error } = e;
     const key = [id, side, error].join('\0');
     const known = failures.get(key);
-    if (known) known.themes.push(theme);
-    else failures.set(key, { title, name, error, themes: [theme] });
+    if (known) known.themes.push(captureName(e));
+    else failures.set(key, { title, name, error, themes: [captureName(e)] });
   }
   return [...failures.values()];
 }
 
 /** The section of the printed result that names the stories that could not be captured, with the first line of why. */
 export function formatErrors(errors: readonly CaptureError[], shouldNameThemes: boolean): string {
-  const lines = groupErrors(errors).map((s) => `  ! ${label(s, shouldNameThemes)}\n      ${printable(s.error.split('\n')[0] ?? '')}`);
+  const shouldName = shouldNameThemes || errors.some((e) => e.device);
+  const lines = groupErrors(errors).map((s) => `  ! ${label(s, shouldName)}\n      ${printable(s.error.split('\n')[0] ?? '')}`);
   return lines.length ? `Could not be captured:\n${lines.join('\n')}` : '';
 }
 

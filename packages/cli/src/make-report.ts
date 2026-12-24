@@ -46,7 +46,7 @@ const serveBuilds = Effect.fnUntraced(function* (headBuild: string, baseBuild: s
 export const makeReport = Effect.fnUntraced(function* (
   settings: Settings,
   { base, folders }: Sides,
-  { device, a11yNote }: Pick<Report, 'device' | 'a11yNote'>,
+  { devices, a11yNote }: Pick<Report, 'devices' | 'a11yNote'>,
 ) {
   const { args, platform } = settings;
   const { baseDir, headBuild, headDir, lastHead, outDir, runDir } = folders;
@@ -54,7 +54,7 @@ export const makeReport = Effect.fnUntraced(function* (
   step('Comparing');
   const madeDir = path.join(runDir, 'out');
   yield* resetFolder(madeDir);
-  const captureInfo = { platform, ...(device && { device }), ...(a11yNote && { a11yNote }) };
+  const captureInfo = { platform, ...(devices && { devices }), ...(a11yNote && { a11yNote }) };
   const diffArgs = [
     '--base',
     baseDir,
@@ -76,7 +76,7 @@ export const makeReport = Effect.fnUntraced(function* (
     {
       ...(args.review ? { STORYDIFF_REVIEW_TOKEN: token } : {}),
       ...(live ? { STORYDIFF_LIVE_HEAD: live.head, STORYDIFF_LIVE_BASE: live.base ?? '' } : {}),
-      STORYDIFF_LABEL: `working tree (${branch}) vs ${base.baseLabel} @ ${base.shortBase}${device ? ` · ${device.name}, ${device.os}` : ''}`,
+      STORYDIFF_LABEL: `working tree (${branch}) vs ${base.baseLabel} @ ${base.shortBase}${(devices ?? []).map((d) => ` · ${d.name}, ${d.os}`).join('')}`,
       GITHUB_REPOSITORY: '',
       PR_NUMBER: '',
       HEAD_SHA: '',

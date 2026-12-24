@@ -27,8 +27,8 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
     fs.writeFileSync(path.join(dev.state, 'appearance'), 'dark');
     const r = await storydiff(dev, ['--device', AVD, '--json', '--themes', 'light,dark']);
     assert.equal(r.status, 0, log(r));
-    const json = JSON.parse(r.stdout) as { device: unknown; totals: unknown };
-    assert.deepEqual(json.device, { name: AVD, os: 'Android 16', udid: 'emulator-5558', scale: 2.625 });
+    const json = JSON.parse(r.stdout) as { devices: unknown; totals: unknown };
+    assert.deepEqual(json.devices, [{ name: AVD, os: 'Android 16', udid: 'emulator-5558', scale: 2.625 }]);
     assert.deepEqual(json.totals, { changed: 0, added: 0, removed: 0, unchanged: 4 });
     assert.match(dev.read('emulator-args'), /^-no-window .*-no-snapshot .*-avd Pixel_9_API_36$/);
     assert.match(dev.read('adb'), /settings put global window_animation_scale 0\n/);
@@ -58,7 +58,7 @@ describe('storydiff on a fake Android emulator', { concurrency: true, skip: proc
     fs.writeFileSync(path.join(dev.state, 'density'), '320');
     const other = await storydiff(dev, ['--device', AVD, '--json']);
     assert.doesNotMatch(other.stderr, /Reusing the cached/, 'another density is another screenshot');
-    assert.equal((JSON.parse(other.stdout) as { device: { scale: number } }).device.scale, 2);
+    assert.equal((JSON.parse(other.stdout) as { devices: { scale: number }[] }).devices[0]?.scale, 2);
   });
 
   it('waits for a run on another device in the same folder, and compares only its own screenshots', async () => {

@@ -2,8 +2,8 @@
 // keys against it, the tooltips show its key chips, the command menu its hints, and the sheet that
 // `?` opens lists it. What a shortcut does is bound by id in app/shortcutActions.ts.
 export type ShortcutGroup = 'General' | 'Stories' | 'Compare' | 'View' | 'Review';
-/** What a report offers: a review, one that takes comments (in a report of a pull request), live stories. */
-export type Offers = { isReview: boolean; canComment: boolean; isLive: boolean };
+/** What a report offers: a review, one that takes comments (in a report of a pull request), live stories, several devices. */
+export type Offers = { isReview: boolean; canComment: boolean; isLive: boolean; hasDevices: boolean };
 
 export type Shortcut = {
   /** The KeyboardEvent.key values it answers to (letters in lower case). */
@@ -15,7 +15,7 @@ export type Shortcut = {
   group: ShortcutGroup;
   /** With ⌘ on a Mac, Ctrl elsewhere. */
   hasMod?: boolean;
-  /** Only in a review, or only where stories can run live. */
+  /** Only in a report that offers this. */
   only?: keyof Offers;
   /** Listed in the sheet, but handled where it applies rather than by the page's key handler. */
   isLocal?: boolean;
@@ -36,6 +36,7 @@ export const SHORTCUTS = {
   prev: { keys: ['k', 'ArrowUp'], display: ['K', '↑'], label: 'Previous story', group: 'Stories' },
   nextOpen: { keys: ['n'], display: ['N'], label: 'Next story not viewed (in a review: not decided)', group: 'Stories' },
   theme: { keys: ['t'], display: ['T'], label: 'The story in its next theme', group: 'Stories' },
+  device: { keys: ['p'], display: ['P'], label: 'The story on the next phone', group: 'Stories', only: 'hasDevices' },
   tree: {
     keys: ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'],
     display: ['↑', '↓', '←', '→'],

@@ -2,12 +2,12 @@
 // the review, the seed colors, and the stories. The order is the menu's.
 
 import { capitalize, formatNumber, formatStoryName } from '../../../lib/format.ts';
-import { STATUSES, STATUS_LABEL, countStoriesOf, getToReview, getVariants } from '../../../lib/model.ts';
+import { STATUSES, STATUS_LABEL, countStoriesOf, getChoices, getToReview, type Axis, type Item } from '../../../lib/model.ts';
 import { getShortcutHint } from '../../../lib/shortcuts.ts';
-import { openStory, setFilter, setTheme, stepStory, goToNextUnviewed } from '../../../stores/navigation.ts';
+import { openStory, setFilter, stepStory, switchTo, goToNextUnviewed } from '../../../stores/navigation.ts';
 import { askApproveAll, askComment, askReject, askSubmit } from '../../../stores/reviewDialogs.ts';
 import { SEEDS, setSeed } from '../../../stores/seed.ts';
-import { getCurrent, getMessage, getStoryState, hasUndecided, isDiffShown, isViewed } from '../../../stores/selectors.ts';
+import { formatCapture, getCurrent, getMessage, getStoryState, hasUndecided, isDiffShown, isViewed } from '../../../stores/selectors.ts';
 import { clearViewed, markViewed, withdrawApproval } from '../../../stores/viewed.ts';
 import { getModel, type ViewerState } from '../../../stores/viewer.ts';
 import { viewport } from '../../../stores/viewport.ts';
@@ -99,7 +99,7 @@ const getStoryCommands = (state: ViewerState): Command[] => {
   const hasDecision = isReview ? getToReview(getModel(), item).length > 0 : item.status !== 'unchanged';
   const isOn = isReview ? getStoryState(state, item) === 'approved' : isViewed(state, item);
   const viewedLabel = isReview ? (isOn ? 'Withdraw approval' : 'Approve this story') : isOn ? 'Mark as not viewed' : 'Mark as viewed';
-  const themes = getVariants(getModel(), item).filter((v) => v.key !== item.key);
+  const getOthers = (axis: Axis): Item[] => getChoices(getModel(), item, axis).filter((v) => v !== item);
   return [
     {
       id: 'a11y',
@@ -120,14 +120,23 @@ const getStoryCommands = (state: ViewerState): Command[] => {
     ...(viewport.getSnapshot().isFitOffered
       ? [{ id: 'fit', group: 'View', label: 'Fit to the window', run: viewport.fitView, keywords: 'zoom whole' } as const]
       : []),
-    ...themes.map((v): Command => ({
+    ...getOthers('theme').map((v): Command => ({
       id: `theme:${v.theme}`,
       group: 'View',
       label: `${capitalize(v.theme)} theme`,
-      run: () => setTheme(v.theme),
+      run: () => switchTo('theme', v.theme),
       hint: getShortcutHint('theme'),
       status: v.status,
       keywords: 'theme mode appearance',
+    })),
+    ...getOthers('device').map(({ device = '', status }): Command => ({
+      id: `device:${device}`,
+      group: 'View',
+      label: device,
+      run: () => switchTo('device', device),
+      hint: getShortcutHint('device'),
+      status,
+      keywords: 'device phone simulator emulator',
     })),
     { id: 'zoom-in', group: 'View', label: 'Zoom in', run: () => viewport.stepZoom(1), hint: getShortcutHint('zoomIn') },
     { id: 'zoom-out', group: 'View', label: 'Zoom out', run: () => viewport.stepZoom(-1), hint: getShortcutHint('zoomOut') },
@@ -234,9 +243,9 @@ const getPageCommands = (state: ViewerState): Command[] => {
       group: 'Stories',
       label: formatStoryName(story),
       run: () => openStory(story.key),
-      hint: `${story.theme}, ${STATUS_LABEL[story.status].toLowerCase()}`,
+      hint: `${formatCapture(story)}, ${STATUS_LABEL[story.status].toLowerCase()}`,
       status: story.status,
-      keywords: story.theme,
+      keywords: formatCapture(story),
     })),
   ];
 };
