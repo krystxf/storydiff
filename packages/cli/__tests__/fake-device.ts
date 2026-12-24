@@ -5,16 +5,15 @@
 
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
-import crypto from 'node:crypto';
 import fs from 'node:fs';
-import net from 'node:net';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { PNG } from 'pngjs';
 
+import { freePort } from '../src/free-port.ts';
 import type { FakeScenario } from './fixture/fake-expo.ts';
-import { gitIn, isRunning, root, tempDir, type Result } from './helpers.ts';
+import { gitIn, isRunning, root, runEffect, tempDir, type Result } from './helpers.ts';
 
 const tmp = tempDir('storydiff-native-capture-');
 const fakeExpo = path.join(import.meta.dirname, 'fixture', 'fake-expo.ts');
@@ -43,22 +42,6 @@ export function png(rgb: [number, number, number]): Buffer {
   const image = new PNG({ width: 4, height: 8 });
   for (let i = 0; i < image.data.length; i += 4) image.data.set([...rgb, 255], i);
   return PNG.sync.write(image);
-}
-
-// From a random one on, for two runs of this file at once. Below the ports that the captures pick for
-// Metro (free-port.ts), as nothing listens on these yet when they do. Above 10080, which fetch() refuses.
-let lastPort = 10_100 + crypto.randomInt(9_000);
-/**
- * A free port, below those that systems give to connections and to servers that ask for any: the
- * capture finds out whether it is free, long before the fake app listens on it.
- */
-async function freePort(): Promise<number> {
-  const port = ++lastPort;
-  const isFree = await new Promise<boolean>((resolve) => {
-    const srv = net.createServer().once('error', () => resolve(false));
-    srv.listen(port, '127.0.0.1', () => srv.close(() => resolve(true)));
-  });
-  return isFree ? port : freePort();
 }
 
 /** Run a script with Node without blocking, so that passes run side by side. */
@@ -143,7 +126,7 @@ export async function fakeDevice(scenario: Scenario) {
     FAKE_EXPO_STATE: state,
     STORYDIFF_START_COMMAND: `"${process.execPath}" "${fakeExpo}" app`,
     STORYDIFF_APP_URL: 'exp://127.0.0.1:{port}',
-    STORYDIFF_WS_PORT: String(await freePort()),
+    STORYDIFF_WS_PORT: String(await runEffect(freePort)),
     STORYDIFF_A11Y: 'false',
     STORYDIFF_CHANGE_TIMEOUT_MS: '600',
   };
