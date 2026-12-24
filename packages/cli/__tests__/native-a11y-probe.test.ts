@@ -265,6 +265,11 @@ describe('native-a11y probe: the fiber walk', () => {
       content: 2000,
     });
     assert.equal(await scrollOf(h('RCTView', {})), undefined);
+    assert.equal(
+      await scrollOf(list(600, 2000), h('RCTView', {}, h('ModalHostView', {}))),
+      undefined,
+      'a Modal does not move with the story',
+    );
   });
 
   it('lays the story out higher when it is asked to, in the view that Storybook draws it in', async (t) => {

@@ -99,6 +99,8 @@ export async function measureScroll(fiber: Fiber): Promise<{ height: number; con
   for (let view = views.shift(); view; view = views.shift()) {
     const inside = hostsBelow(view);
     views.push(...inside);
+    // A Modal is a window of its own: it would stay where it is while the story behind it moves.
+    if (String(view.type).endsWith('ModalHostView')) return undefined;
     if (view.type !== 'RCTScrollView' || propsOf(view).horizontal === true) continue;
     // On iOS a RefreshControl is in there too.
     const [own, ...contents] = await Promise.all([view, ...inside].map(measure));
