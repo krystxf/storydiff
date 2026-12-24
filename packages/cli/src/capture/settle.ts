@@ -9,7 +9,7 @@ import { browserCall } from './browser.ts';
 // How long a story may take, in ms.
 const PAGE_TIMEOUT = 30_000; // its HTML and scripts
 const RENDER_TIMEOUT = 15_000; // Storybook's root, and then its word that the story rendered
-export const NETWORK_TIMEOUT = 30_000; // after that, until nothing was loading for half a second
+const NETWORK_TIMEOUT = 30_000; // after that, until nothing was loading for half a second
 export const LATE_TIMEOUT = 10_000; // after that, for the fonts, and for the files of the snapshot: most are there by now
 const POLLING_AFTER = 5_000; // into that wait: from when on requests that only repeat do not count
 const POLLS = 3; // a request that was answered this often is a poll
@@ -98,7 +98,7 @@ export const settle = Effect.fnUntraced(function* (page: Page, url: string) {
     }),
   );
   // Again: what loaded in between can have rendered the story anew.
-  if (isRendered) yield* rendered;
+  if (!(isRendered && (yield* rendered))) loading ??= 'the story itself, or its play function';
   // Never ready while an image is loading, and the screenshot waits for them too: give up on what does not come.
   const timeout = loading ? LATE_TIMEOUT : NETWORK_TIMEOUT;
   const fonts = browserCall(() => page.waitForFunction(() => document.fonts.ready.then(() => true), undefined, { timeout }));

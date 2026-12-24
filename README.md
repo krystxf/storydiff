@@ -260,8 +260,8 @@ portalled to the body, a positioned child, content wider than the page (up to 64
 outlines that reach out of it are cut off, and a `clip-path` other than `inset()` and `polygon()` counts
 as its whole box. A story that throws, or that does not load, is listed as
 not captured with the reason, in the terminal and in the report, and is neither changed nor unchanged.
-storydiff waits up to 30 seconds for what a story loads; one that still loads then is captured as it
-is, with a warning that names it. A story that only polls is not waited for that long.
+storydiff waits up to 15 seconds for a story to render, its play function included, and up to 30 seconds
+for what it loads; one that is not ready then is captured as it is, with a warning that says why. A story that only polls is not waited for that long.
 
 In a web screenshot, here and in the action, it is always 1 January 2024, 12:00 UTC, when a story opens, and
 `Math.random()` gives the same numbers each time, so a story that shows either does not change by

@@ -59,8 +59,9 @@ describe('a story that takes long to load', () => {
       },
       { ...box, id: 'live--polling', name: 'Live', polls: true },
       { ...box, id: 'live--events', name: 'Events', events: at('events') },
+      { ...box, id: 'slow--play', name: 'Play', plays: true },
     ]);
-    const args = ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--no-a11y', '--concurrency', '9'];
+    const args = ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--no-a11y', '--concurrency', '10'];
     // Not with spawnSync: the server runs here.
     const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(root, 'src', 'capture.ts'), ...args], {
       timeout: 120_000,
@@ -80,14 +81,19 @@ describe('a story that takes long to load', () => {
     }
   });
 
-  it('is captured as it is after 30 seconds, with a warning that names it', () => {
+  it('is captured as it is after a while, with a warning that names it', () => {
     assert.deepEqual(color('slow--never'), RED);
     for (const id of ['slow--never', 'slow--image-never']) {
       assert.ok(entry(id).file, id);
-      assert.match(entry(id).unsettled ?? '', /^captured while it was still loading, after 30 seconds: http.*\/never$/, id);
+      assert.match(entry(id).unsettled ?? '', /^captured while it was still loading: http.*\/never$/, id);
       assert.match(output, new RegExp(`! ${id} \\[light\\]: captured while it was still loading`));
       assert.ok(entry(id).snapshot, id);
     }
+  });
+
+  it('is captured as it is when Storybook never says that it rendered, with a warning', () => {
+    assert.ok(entry('slow--play').file);
+    assert.equal(entry('slow--play').unsettled, 'captured while it was still loading: the story itself, or its play function');
   });
 
   it('is not one whose snapshot asks for a file that never comes: the snapshot goes without that one, with a warning', () => {

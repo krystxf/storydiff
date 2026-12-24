@@ -4,7 +4,7 @@
 //
 // Each story is a solid box, so screenshots are identical on every OS and the expected
 // pixel counts in the tests are exact:
-//   { id, title, name, importPath?, width, height, color, darkColor?, page?, darkPage?, dot?, overflow?, a11y?, broken?, portal?, portalClips?, liveRegion?, throws?, noPreview?, polls?, events?, loads?, image?, freezes?, saves?, drifts?, text?, child?, around?, after?, grows? }
+//   { id, title, name, importPath?, width, height, color, darkColor?, page?, darkPage?, dot?, overflow?, a11y?, broken?, portal?, portalClips?, liveRegion?, throws?, noPreview?, polls?, events?, loads?, image?, freezes?, saves?, drifts?, plays?, text?, child?, around?, after?, grows? }
 // `page` (and `darkPage`) is the background of the page itself, behind the box; the report adopts it for the canvas.
 // `dot` adds a dot×dot px mark in the corner (a change too small to report).
 // `a11y` adds an invisible element with a known accessibility violation (it does not move a pixel):
@@ -28,6 +28,7 @@
 // `freezes` (ms) runs an endless loop that long after the box is there; with 0 before the page has loaded.
 // `saves` keeps something in each storage of the browser, and turns the box green when there was something before.
 // `drifts` gives the box a random width, and turns it green when the year is not the one that captures are taken in.
+// `plays` has Storybook say that the story's play function is running, which never ends.
 // `events` (an address) listens to a stream of events, which never ends.
 // `grows` adds a custom element that writes its own content when it is made, and gets one more child after that:
 // a copy of it is made anew, without that child.
@@ -170,6 +171,7 @@ if (story.drifts) {
   box.style.width = 100 + Math.random() * 200 + 'px';
   if (new Date().getFullYear() !== 2024) box.style.background = '#00ff00';
 }
+if (story.plays) window.__STORYBOOK_PREVIEW__ = { currentRender: { phase: 'playing' } };
 if (story.noPreview) document.body.classList.add('sb-show-nopreview');
 if (story.throws) {
   document.body.classList.add('sb-show-errordisplay');
