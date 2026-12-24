@@ -47,9 +47,9 @@ export default preview;
 An app without it does not answer. After two unanswered stories (4 s each) the pass stops asking,
 and the CLI, `--json`, the report and the capture log say that nothing was checked, and why.
 
-Everything in this folder but `probe.ts` runs in Node, has no dependencies and imports nothing
-from outside the folder: the React Native action runs it from a copy of the repository with only
-packages/native-core installed. `probe.ts` runs in the app and imports nothing at all.
+Everything in this folder but the `probe*.ts` files runs in Node, has no dependencies and imports
+nothing from outside the folder: the React Native action runs it from a copy of the repository with
+only packages/native-core installed. The `probe*.ts` files run in the app and import only each other.
 
 ## The rules
 
@@ -146,8 +146,10 @@ Other, {{0.0, 0.0}, {390.0, 844.0}}, identifier: 'spike-a11ystress--touch-cases'
 
 ## The in-app probe
 
-- `probe.ts`: the decorator, which runs in the app. It imports nothing, so React and the channel
-  are passed in.
+- `probe.ts`: the decorator, which runs in the app. It imports nothing from npm, so React and the
+  channel are passed in. `probe-elements.ts` walks the story and says what each element is,
+  `probe-props.ts` reads its props, `probe-text.ts` its text and name, and `probe-fiber.ts` React's
+  fibers and where a view is.
 - `collect.ts`: the Node side, a plain WebSocket client of the channel server.
 - `types.ts`: the tree format.
 
@@ -195,7 +197,7 @@ Sample tree (`ui-collapsible--default`, light):
 - **Declared colors.** They come from styles as written. `PlatformColor` and `DynamicColorIOS`
   cannot be resolved in JS, so their contrast rests on the pixels alone.
 
-## The checks (`check.ts`, `measure.ts`, `color.ts`)
+## The checks (`check.ts`, `contrast.ts`, `targets.ts`, `measure.ts`, `color.ts`)
 
 `checkNativeA11y(tree, screenshot, { scale })` returns `A11yResults`, the type capture stores for
 web stories. Each node adds `rect`, the frame in screenshot pixels:
@@ -390,12 +392,13 @@ measured here). Like XCUITest, it is only worth adding later to confirm names.
 
 ## Tests
 
-- `packages/cli/__tests__/native-a11y.test.ts`: the checks on recorded probe JSON and small synthetic
-  PNGs drawn in the test (pass, fail, large text, unknown font size, a gradient background, a
-  third color, thin strokes, opacity, invisible text, names, tiny targets, `hitSlop`, iOS and
-  Android minimums, distinct targets, the result shape), and a capture pass against a fake app
-  (scale from the root view, no answer, an answer for another story, turned off). Linux, no
-  simulator.
+- `packages/cli/__tests__/native-a11y.test.ts`: the checks on recorded probe JSON (names, tiny
+  targets, `hitSlop`, iOS and Android minimums, distinct targets, the result shape).
+- `packages/cli/__tests__/native-a11y-contrast.test.ts`: the contrast check on small synthetic PNGs
+  drawn in the test (pass, fail, large text, unknown font size, a gradient background, a third
+  color, thin strokes, opacity, invisible text).
+- `packages/cli/__tests__/native-a11y-story.test.ts`: a capture pass against a fake app (scale from
+  the root view, no answer, an answer for another story, turned off). Linux, no simulator.
 - `packages/cli/__tests__/native-a11y-probe.test.ts`: the probe's walk on fake React fibers (text,
   touchables, inputs, names, hidden elements, font sizes), and its trees through the checks.
 - `packages/cli/__tests__/native-a11y-collect.test.ts`: asking the app over a fake channel

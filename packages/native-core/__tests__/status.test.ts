@@ -6,6 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 
 import { captureFailure } from '../scripts/status.ts';
+import { tempDir } from './helpers.ts';
 
 const captures = (): string => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'storydiff-status-'));
@@ -47,4 +48,16 @@ test('captureFailure: an app that did not render the stories is no visual change
   );
   assert.equal(res.status, 0, res.stderr);
   assert.equal(res.stdout, `::error::${failure.error}\n`);
+});
+
+test('status.ts: runs before the packages are installed', () => {
+  // Somewhere without node_modules, laid out like the action: package.json's "type": "module" makes the .ts files ES modules.
+  const dir = tempDir();
+  fs.cpSync(path.join(import.meta.dirname, '..', 'scripts'), path.join(dir, 'scripts'), { recursive: true });
+  fs.copyFileSync(path.join(import.meta.dirname, '..', 'package.json'), path.join(dir, 'package.json'));
+  const res = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(dir, 'scripts/status.ts'), 'pending', 'x'], {
+    env: { PATH: process.env.PATH ?? '', STORYDIFF_FLAVOR: 'ios' },
+    encoding: 'utf8',
+  });
+  assert.equal(res.status, 0, res.stderr);
 });
