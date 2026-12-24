@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { before, describe, it, mock } from 'node:test';
 
+import type * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
 import type { Scope } from 'effect/Scope';
@@ -53,9 +54,9 @@ describe('native-a11y: a capture pass', () => {
     );
   };
   /** What a check gives, once the app had the time to answer. */
-  const waitFor = Effect.fnUntraced(function* <A, E, R>(check: Effect.Effect<A, E, R>) {
+  const waitFor = Effect.fnUntraced(function* <A, E, R>(check: Effect.Effect<A, E, R>, time: Duration.Input = '5 seconds') {
     const checking = yield* Effect.forkChild(check);
-    yield* TestClock.adjust('30 seconds');
+    yield* TestClock.adjust(time);
     return yield* Fiber.join(checking);
   });
   const options = { channel: 'http://127.0.0.1:1', platform: 'ios' as const, enabled: true };
@@ -112,7 +113,7 @@ describe('native-a11y: a capture pass', () => {
         const run = yield* nativeA11yRun({ ...options, scale: SCALE });
         assert.ok((yield* run.check({ storyId: 'a', screenshot })).results);
         assert.match(
-          (yield* waitFor(Effect.flip(run.check({ storyId: 'b', screenshot })))).message,
+          (yield* waitFor(Effect.flip(run.check({ storyId: 'b', screenshot })), '20 seconds')).message,
           /did not answer in 20 s/,
           'more time than before it answered',
         );
