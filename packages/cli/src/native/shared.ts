@@ -65,13 +65,13 @@ export function sharedFile(module: string): string {
   return file;
 }
 
-const has = (module: unknown, names: string[]): boolean =>
-  typeof module === 'object' && module !== null && names.every((name) => name in module);
+const hasFunctions = (module: unknown, names: string[]): module is object =>
+  typeof module === 'object' && module !== null && names.every((name) => typeof Reflect.get(module, name) === 'function');
 const isSimulators = (module: unknown): module is SimulatorsModule =>
-  has(module, ['version', 'compareVersions', 'runtimeName', 'iosSimulators', 'STATUS_BAR_OVERRIDE']);
-const isAndroid = (module: unknown): module is AndroidModule => has(module, ['readyDevices', 'pinScreen', 'keepScreen']);
+  hasFunctions(module, ['version', 'compareVersions', 'runtimeName', 'iosSimulators']) && 'STATUS_BAR_OVERRIDE' in module;
+export const isAndroid = (module: unknown): module is AndroidModule => hasFunctions(module, ['readyDevices', 'pinScreen', 'keepScreen']);
 
-const load = <Module>(name: string, isModule: (module: unknown) => module is Module) =>
+export const load = <Module>(name: string, isModule: (module: unknown) => module is Module) =>
   Effect.tryPromise({
     try: async () => {
       const module: unknown = await import(pathToFileURL(sharedFile(name)).href);

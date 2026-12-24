@@ -117,7 +117,7 @@ export type PixelRect = {
 };
 
 /**
- * One element of a rule, in the shape of axe's nodes (A11yNode in ../lib.ts), plus where it is on
+ * One element of a rule, in the shape of axe's nodes (A11yNode in ../report.ts), plus where it is on
  * the screenshot: a native story has no DOM to outline in, so the report draws `rect` instead.
  */
 export type NativeA11yNode = {
@@ -147,7 +147,7 @@ export type NativeA11yRule = {
   allTargets?: string[];
 };
 
-/** The shape capture saves for a web story (A11yResults in ../lib.ts). */
+/** The shape capture saves for a web story (A11yResults in ../report.ts). */
 export type NativeA11yResults = {
   violations: NativeA11yRule[];
   /** "Needs review": what the checks could not decide. */

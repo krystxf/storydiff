@@ -13,7 +13,7 @@ import { WebSocketConstructor } from 'effect/socket/Socket';
 
 import { attempt, Failure } from '../runtime.ts';
 import { REQUEST_EVENT, RESULT_EVENT } from './probe.ts';
-import type { NativeTree } from './types.ts';
+import type { NativeElement, NativeTree } from './types.ts';
 
 const optional = {
   string: Schema.optionalKey(Schema.String),
@@ -46,32 +46,37 @@ const controlFields = {
     Schema.Struct({ top: optional.number, left: optional.number, bottom: optional.number, right: optional.number }),
   ),
 };
-/** NativeTree, whose type the app's bundle uses: types.ts imports nothing, so the schema is here. */
-const treeSchema: Schema.ConstraintDecoder<NativeTree> = Schema.Struct({
+/** The schemas of types.ts are here: the app's bundle uses it, so it imports nothing. */
+const elementSchema: Schema.ConstraintDecoder<NativeElement> = Schema.Union([
+  Schema.Struct({
+    ...elementFields,
+    kind: Schema.Literal('text'),
+    text: Schema.String,
+    color: optional.string,
+    fontSize: optional.number,
+    fontWeight: optional.string,
+    backgroundColor: optional.string,
+    mixedColors: optional.boolean,
+  }),
+  Schema.Struct({ ...controlFields, kind: Schema.Literal('touchable') }),
+  Schema.Struct({ ...controlFields, kind: Schema.Literal('input'), placeholder: optional.string, labelledBy: optional.strings }),
+  Schema.Struct({ ...controlFields, kind: Schema.Literal('image') }),
+]);
+const treeSchema = Schema.Struct({
   source: Schema.Literal('rn-fiber-probe'),
   platform: Schema.String,
   storyId: Schema.String,
   window: Schema.optionalKey(Schema.Struct({ width: Schema.Finite, height: Schema.Finite })),
-  elements: Schema.mutable(
-    Schema.Array(
-      Schema.Union([
-        Schema.Struct({
-          ...elementFields,
-          kind: Schema.Literal('text'),
-          text: Schema.String,
-          color: optional.string,
-          fontSize: optional.number,
-          fontWeight: optional.string,
-          backgroundColor: optional.string,
-          mixedColors: optional.boolean,
-        }),
-        Schema.Struct({ ...controlFields, kind: Schema.Literal('touchable') }),
-        Schema.Struct({ ...controlFields, kind: Schema.Literal('input'), placeholder: optional.string, labelledBy: optional.strings }),
-        Schema.Struct({ ...controlFields, kind: Schema.Literal('image') }),
-      ]),
-    ),
-  ),
+  elements: Schema.Array(Schema.Unknown),
 });
+/** Each element on its own: one that does not fit is left out, and the others are still checked. */
+const treeOf = (answer: unknown): NativeTree => {
+  const tree = Schema.decodeUnknownSync(treeSchema)(answer);
+  const elements = tree.elements.flatMap((element) => Option.toArray(Schema.decodeUnknownOption(elementSchema)(element)));
+  const left = tree.elements.length - elements.length;
+  if (left) console.warn(`  ! ${tree.storyId}: ${left} of ${tree.elements.length} elements not checked for accessibility: unknown shape`);
+  return { ...tree, elements };
+};
 const replySchema = Schema.Struct({ requestId: Schema.String, tree: Schema.optionalKey(Schema.Unknown), error: optional.string });
 /** The message with the answer, as the channel sends it: the event and its arguments. */
 const resultSchema = Schema.fromJsonString(
@@ -113,7 +118,7 @@ export const connectProbe = Effect.fnUntraced(function* (wsUrl: string) {
           resume(
             reply.tree
               ? Effect.mapError(
-                  attempt(() => Schema.decodeUnknownSync(treeSchema)(reply.tree)),
+                  attempt(() => treeOf(reply.tree)),
                   ({ message, cause }) => new Failure({ message: `the answer of the app: ${message}`, cause }),
                 )
               : Effect.fail(new Failure({ message: reply.error ?? 'empty answer' })),
