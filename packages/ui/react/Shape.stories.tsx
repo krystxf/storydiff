@@ -4,7 +4,7 @@ import type { CSSProperties } from 'react';
 import { shapes, type ShapeName } from '../shapes.ts';
 import { Shape } from './Shape.tsx';
 
-const isName = (name: string): name is ShapeName => name in shapes;
+const isName = (name: string): name is ShapeName => Object.hasOwn(shapes, name);
 const NAMES = Object.keys(shapes).filter(isName);
 
 const meta = {
