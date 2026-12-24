@@ -80,7 +80,7 @@ test("renderComment: links only the help of storydiff's own accessibility rules"
   };
   for (const { helpUrl } of Object.values(RULES)) assert.ok(bodyFor(helpUrl).includes(`[h](${helpUrl})`), helpUrl);
   for (const other of [
-    'https://evil.example/',
+    'https://evil.example/https://www.w3.org/WAI/x',
     'https://www.w3.org.evil.example/WAI/',
     'https://www.w3.org@evil.example/WAI/',
     'https://www.w3.org/WAI/../2005/',

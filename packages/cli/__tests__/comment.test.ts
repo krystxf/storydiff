@@ -85,7 +85,7 @@ describe('evaluate.ts: the pure half', () => {
       'https://evil.example/login',
       'https://github.com/acme/app/actions/runs/12/artifacts/34', // another host than the run's
       'https://ghe.example/acme/other/actions/runs/12/artifacts/34',
-      `${runsUrl}../../../../evil/app`,
+      `${runsUrl}../../../../evil/app/actions/runs/1/artifacts/2`,
       `${own}/../../../../../../evil/app`,
       `${own}?x`,
       `x${own}`,
