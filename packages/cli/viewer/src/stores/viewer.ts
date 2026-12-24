@@ -6,7 +6,9 @@
 // nothing, and remembered by how a story looks, so a mark carries over to the next report until the
 // story changes again. When the CLI opened the report (`storydiff --review`), "viewed" is
 // "approved": the CLI's server keeps the decisions (features/review/api/reviewClient.ts), a story
-// is decided as a whole in all its themes, and `review` holds the state of that conversation.
+// is decided as a whole in all its themes, and `review` holds the state of that conversation. In a
+// report of a pull request the page itself keeps the decisions (features/review/api/commentReview.ts),
+// until the reviewer posts them as a comment.
 
 import { createStore } from 'zustand';
 
@@ -22,6 +24,7 @@ import {
   getStoryStatus,
   getToReview,
   getVariants,
+  getVisualVariants,
   getWorst,
   hasSnapshots,
   type DiffStatus,
@@ -30,6 +33,7 @@ import {
   type ReportData,
 } from '../lib/model.ts';
 import type { ReviewDataResult } from '../lib/reviewData.ts';
+import { getPlainHash, keepLooks, readDraft, type ReviewDraft } from '../lib/reviewDraft.ts';
 import type { ShortcutId } from '../lib/shortcuts.ts';
 import { getStored, getStoredKey, getStoredSet, setStored, updateStoredSet } from '../lib/storage.ts';
 import { clearA11yFocus } from './a11yFocus.ts';
@@ -55,8 +59,12 @@ const isFilter = (value: string): value is Filter => value === 'all' || value ==
 type SaveFailure = { what: string; error: string; retry: () => void };
 
 export type ReviewView = {
+  /** Where the decisions go: to the CLI that opened the report, or into a comment on the pull request. */
+  kind: 'cli' | 'comment';
   /** The reasons of the rejected captures, by look. */
   rejected: Readonly<Record<string, string>>;
+  /** What the reviewer says about captures that are not rejected, by look (in a comment only). */
+  messages: Readonly<Record<string, string>>;
   /** Captures approved before at other pixels: their story changed since it was approved. */
   changedSince: ReadonlySet<string>;
   ended: ReviewEnd | null;
@@ -99,18 +107,25 @@ export type ViewerState = {
   /** The browser lets the page save the marks. */
   canKeepViewed: boolean;
   review: ReviewView | null;
+  /** The decisions that came with the link, until the reader drops them. Anyone can write a link. */
+  carried: ReviewDraft | null;
   /** What was said and decided on the pull request, when the action wrote it into the report. */
   reviewData: ReviewDataResult;
   isPaletteOpen: boolean;
-  /** The key of the story being rejected: the reject dialog is open. */
+  /** The key of the story being rejected or commented on: the dialog for a message is open. */
   rejectingKey: string | null;
+  /** The message in the dialog is a comment, and rejects nothing. */
+  isCommenting: boolean;
   isSubmitAskOpen: boolean;
   isApproveAllAskOpen: boolean;
+  /** The comment to post is on the page. */
+  isCommentOpen: boolean;
+  /** The comments the reviewer has copied. */
+  copied: ReadonlySet<string>;
   isShortcutsOpen: boolean;
   isThemeMenuOpen: boolean;
   /** A live story has the focus: the page's shortcuts do not reach the page. */
   isKeyboardInStory: boolean;
-  isCopied: boolean;
   /** Why the last key or button did nothing; empty most of the time. */
   hint: string;
   /** Bumped when a story opens: the stage plays its settle animation. */
@@ -142,15 +157,18 @@ const createInitialState = (): ViewerState => ({
   viewed: new Set(),
   canKeepViewed: true,
   review: null,
+  carried: null,
   reviewData: { kind: 'none' },
   isPaletteOpen: false,
   rejectingKey: null,
+  isCommenting: false,
   isSubmitAskOpen: false,
   isApproveAllAskOpen: false,
+  isCommentOpen: false,
+  copied: new Set(),
   isShortcutsOpen: false,
   isThemeMenuOpen: false,
   isKeyboardInStory: false,
-  isCopied: false,
   hint: '',
   openCount: 0,
   revealCount: 0,
@@ -163,12 +181,14 @@ const { getState: get, setState: set } = store;
 export const viewerStore = { ...store, get };
 
 let model: Model = createModel({
-  meta: { label: '', prLabel: '', prUrl: '', sha: '', generated: '', approvals: false, scale: 2 },
+  meta: { label: '', prLabel: '', prUrl: '', sha: '', generated: '', scale: 2 },
   totals: { changed: 0, added: 0, removed: 0, unchanged: 0 },
   items: [],
   styles: {},
 });
 export const getModel = (): Model => model;
+/** What the reviews on the pull request decided about each capture, by key. */
+let posted: ReadonlyMap<string, 'approved' | 'rejected' | 'pending' | 'blocked'> = new Map();
 
 const getFolderPaths = (path: readonly string[]): string[] => path.map((_, n) => path.slice(0, n + 1).join('/'));
 
@@ -196,9 +216,9 @@ const readCollapsed = (): Set<string> => {
   return new Set([...getStoredSet('collapsed')].filter((path) => own.has(path)));
 };
 
-/** The link's story and mode, as written in it. A link cut short (#story%) is read as it is. */
+/** The link's story and mode, as written in it, without the decisions it may carry (lib/reviewDraft.ts). A link cut short (#story%) is read as it is. */
 const decodeHash = (hash: string): string => {
-  const text = hash.replace(/^#/, '');
+  const text = getPlainHash(hash).replace(/^#/, '');
   try {
     return decodeURIComponent(text);
   } catch {
@@ -211,19 +231,36 @@ let isStarting = false;
 
 /** Read the report and the reader's saved settings, and open the story in the link (or the first). */
 export const initViewer = (data: ReportData, reviewData: ReviewDataResult, hash: string): void => {
-  model = createModel(data);
+  // NOTE: added and removed stories never hold up a pull request, so only the changed ones are decided there.
+  const isComment = !data.meta.review && reviewData.kind === 'data' && data.items.some((item) => item.status === 'changed' && item.look);
+  model = createModel(data, isComment ? ['changed'] : undefined);
+  posted = new Map(reviewData.kind === 'data' ? reviewData.data.decision.stories.map(({ key, state }) => [key, state]) : []);
   collapsedKey = `collapsed:${getReportName(model)}`;
-  const isReview = !!model.meta.review;
+  const isReview = isComment || !!model.meta.review;
+  const carried = isComment ? readDraft(hash) : null;
+  const draft = carried && keepLooks(carried, new Set(model.reviewStories.flatMap((item) => getStoryLooks(model, item))));
   set({
     ...createInitialState(),
+    carried: draft,
     reviewData,
     theme: getStored('theme') || model.themes[0] || '',
     isA11yOpen: getStored('a11y') === '1',
     isDiffOn: getStored('diff') !== '0',
     isLiveOn: !!model.meta.live && getStored('live') !== '0',
     collapsed: readCollapsed(),
-    viewed: isReview ? new Set() : getStoredSet('viewed'),
-    review: isReview ? { rejected: {}, changedSince: new Set(), ended: null, error: '', failure: null, isWaiting: false } : null,
+    viewed: isReview ? new Set(draft?.approved) : getStoredSet('viewed'),
+    review: isReview
+      ? {
+          kind: isComment ? 'comment' : 'cli',
+          rejected: draft?.rejected ?? {},
+          messages: draft?.messages ?? {},
+          changedSince: new Set(),
+          ended: null,
+          error: '',
+          failure: null,
+          isWaiting: false,
+        }
+      : null,
   });
   const link = readLink(hash);
   // NOTE: with no link, the first story, in the theme the reader last looked at when it has one.
@@ -233,7 +270,8 @@ export const initViewer = (data: ReportData, reviewData: ReviewDataResult, hash:
   // NOTE: the old Differences view.
   if (link.isOldDiff) set({ isDiffOn: true });
   openCapture(start?.key ?? null);
-  isStarting = isReview && !link.item;
+  isStarting = !!model.meta.review && !link.item;
+  if (isComment && !link.item && hasUndecided(get())) openFirstUndecided();
 };
 
 /** What a link asks for: its story, and the compare mode when it says one. */
@@ -297,6 +335,15 @@ export const isStoryViewed = (state: ViewerState, item: Item): boolean => {
 };
 export const isStoryRejected = (state: ViewerState, item: Item): boolean => getToReview(model, item).some((v) => isRejected(state, v));
 
+/** The reviewer's message about a story: the reason it is rejected with, or a comment. Null when there is none. */
+export const getMessage = (state: ViewerState, item: Item): string | null => {
+  const [look = ''] = getToReview(model, item).flatMap((v) => (v.look && isRejected(state, v) ? [v.look] : []));
+  if (look) return state.review?.rejected[look] ?? null;
+  // NOTE: one theme alone can have it, when the others changed since it was written.
+  const messages = getStoryLooks(model, item).map((other) => state.review?.messages[other]);
+  return messages.find(Boolean) ?? null;
+};
+
 export type StoryState = 'rejected' | 'approved' | 'open';
 /** Review mode: what was decided about a story, in all its themes; 'open' also when a theme changed again after
  *  the story was approved. null: nothing of it changed. */
@@ -305,6 +352,16 @@ export const getStoryState = (state: ViewerState, item: Item | null): StoryState
   if (isStoryRejected(state, item)) return 'rejected';
   return isStoryViewed(state, item) ? 'approved' : 'open';
 };
+
+/** What the reviews on the pull request decided about a story, in all its themes; null while it waits for one. */
+export const getPostedState = (item: Item): 'approved' | 'rejected' | null => {
+  const states = getToReview(model, item).map(({ key }) => posted.get(key));
+  if (states.includes('rejected')) return 'rejected';
+  return states.length && states.every((s) => s === 'approved') ? 'approved' : null;
+};
+/** Whether the reviewer is asked about a story: not when they decided it, or when it is approved on the pull request. */
+export const isUndecided = (state: ViewerState, item: Item): boolean =>
+  getStoryState(state, item) === 'open' && getPostedState(item) !== 'approved';
 
 /** Review mode, an undecided story that was (partly) approved before: which themes are asked about again, and why. */
 const formatReopened = (state: ViewerState, item: Item): string => {
@@ -319,42 +376,56 @@ const formatReopened = (state: ViewerState, item: Item): string => {
 /** A row's second line: the themes that need a look (when there are several), then what changed in the shown one. */
 export const formatRowSub = (state: ViewerState, item: Item): string => {
   const worst = getWorst(model, item);
-  const toReview = getToReview(model, item);
   const reopened = state.review && getStoryState(state, item) === 'open' ? formatReopened(state, item) : '';
   if (reopened) return `${reopened} · ${formatFact(worst)}`;
-  const themes = model.themes.length > 1 && toReview.length ? `${toReview.map((v) => v.theme).join(' + ')} · ` : '';
+  const visual = getVisualVariants(model, item);
+  const themes = model.themes.length > 1 && visual.length ? `${visual.map((v) => v.theme).join(' + ')} · ` : '';
   const mark = isStoryViewed(state, item)
     ? state.review
       ? 'Approved · '
       : 'Viewed · '
     : isStoryRejected(state, item)
       ? 'Rejected · '
-      : '';
+      : getMessage(state, item)
+        ? 'Commented · '
+        : '';
   return `${mark}${themes}${formatFact(item.status === 'unchanged' ? worst : item)}`;
 };
 
-export type Progress = { done: number; rejected: number; total: number };
+export type Progress = {
+  done: number;
+  rejected: number;
+  total: number;
+  /** Stories approved on the pull request, which the reviewer is not asked about: not in `total`. */
+  approvedBefore: number;
+};
 /** In a review the stories are counted, each with all its themes; in a file, the captures. */
 export const getProgress = (state: ViewerState): Progress => {
-  if (!state.review) return { done: model.visual.filter((item) => isViewed(state, item)).length, rejected: 0, total: model.visual.length };
-  const states = model.reviewStories.map((item) => getStoryState(state, item));
+  if (!state.review)
+    return {
+      done: model.visual.filter((item) => isViewed(state, item)).length,
+      rejected: 0,
+      total: model.visual.length,
+      approvedBefore: 0,
+    };
+  const asked = model.reviewStories.filter((item) => getStoryState(state, item) !== 'open' || getPostedState(item) !== 'approved');
+  const states = asked.map((item) => getStoryState(state, item));
   return {
     done: states.filter((s) => s === 'approved').length,
     rejected: states.filter((s) => s === 'rejected').length,
     total: states.length,
+    approvedBefore: model.reviewStories.length - asked.length,
   };
 };
 /** Review mode: how many stories are undecided, and how many of those the filter or the search hides. */
 export const countUndecided = (state: ViewerState): { open: number; hidden: number } => {
   const shown = new Set(getShown(state).map(getStoryId));
-  const open = model.reviewStories.filter((item) => getStoryState(state, item) === 'open');
+  const open = model.reviewStories.filter((item) => isUndecided(state, item));
   return { open: open.length, hidden: open.filter((item) => !shown.has(getStoryId(item))).length };
 };
 export const isReviewOver = (state: ViewerState): boolean => !!state.review?.ended;
 export const hasUndecided = (state: ViewerState): boolean =>
-  state.review
-    ? model.reviewStories.some((item) => getStoryState(state, item) === 'open')
-    : model.visual.some((item) => !isDecided(state, item));
+  state.review ? model.reviewStories.some((item) => isUndecided(state, item)) : model.visual.some((item) => !isDecided(state, item));
 
 /** Stories show rendered wherever there is a snapshot; one whose snapshot failed stays on the screenshots. */
 const isRendered = (state: ViewerState, item: Item | null): boolean => !!item && hasSnapshots(item, state.mode);
@@ -523,12 +594,20 @@ export const syncFromStorage = (event: StorageEvent): void => {
   if (key === collapsedKey) set({ collapsed: getStoredSet(collapsedKey) });
 };
 
-/** Sends a request and applies the state it answers with. Resolves to why it failed, or to null. */
-type ReviewSender = (endpoint: string, body?: object) => Promise<string | null>;
-let sendReview: ReviewSender = () => Promise.resolve(null);
-/** The review client (features/review/api/reviewClient.ts) sends the decisions to the CLI's server. */
-export const setReviewSender = (sender: ReviewSender): void => {
-  sendReview = sender;
+/** What a reviewer decided about a story; null takes the decision back. */
+export type Decision = { verdict: 'approved' } | { verdict: 'rejected'; reason: string } | null;
+/** Who keeps the decisions. Each call applies the state that follows from it (applyReview()), and resolves to why
+ *  it failed, or to null. */
+export type ReviewBackend = {
+  /** Decide a story, by the looks of its captures. */
+  decide: (looks: readonly string[], decision: Decision) => Promise<string | null>;
+  /** Approve every story that is undecided. */
+  approveAll: () => Promise<string | null>;
+  submit: () => Promise<string | null>;
+};
+let backend: ReviewBackend | null = null;
+export const setReviewBackend = (next: ReviewBackend): void => {
+  backend = next;
 };
 export const applyReview = (patch: Partial<ReviewView>, viewed?: ReadonlySet<string>): void => {
   const review = get().review;
@@ -539,6 +618,20 @@ export const applyReview = (patch: Partial<ReviewView>, viewed?: ReadonlySet<str
     openFirstUndecided();
   }
   moveOnWhenSaved();
+};
+
+/** Take back the decisions that came with the link, but none the reader changed since. */
+export const dropCarried = (): void => {
+  const { carried, review, viewed } = get();
+  if (!carried || !review) return;
+  const approved = new Set(carried.approved);
+  const without = (now: ReviewView['messages'], came: ReviewView['messages']): Record<string, string> =>
+    Object.fromEntries(Object.entries(now).filter(([look, text]) => came[look] !== text));
+  set({
+    carried: null,
+    viewed: new Set([...viewed].filter((look) => !approved.has(look))),
+    review: { ...review, rejected: without(review.rejected, carried.rejected), messages: without(review.messages, carried.messages) },
+  });
 };
 
 /** The story just decided on this page. The next one opens once the CLI's state has the decision, not before: when
@@ -553,8 +646,7 @@ const moveOnWhenSaved = (): void => {
 };
 
 type ReviewRequest = {
-  endpoint: string;
-  body?: object;
+  send: (backend: ReviewBackend) => Promise<string | null>;
   /** What has not happened when it fails, for the reviewer. */
   what: string;
   /** The page moves on from `item` once it is `wanted`. */
@@ -567,7 +659,7 @@ const requestReview = async (request: ReviewRequest): Promise<void> => {
   deciding = request.moveOn ?? null;
   unanswered += 1;
   const timer = setTimeout(() => applyReview({ isWaiting: true }), WAIT_MS);
-  const error = await sendReview(request.endpoint, request.body);
+  const error = backend ? await request.send(backend) : null;
   clearTimeout(timer);
   unanswered -= 1;
   if (!unanswered) applyReview({ isWaiting: false });
@@ -597,8 +689,7 @@ const setViewed = (item: Item | null, isOn: boolean): void => {
     const looks = getStoryLooks(model, item);
     if (!looks.length) return;
     void requestReview({
-      endpoint: '/decide',
-      body: { looks, decision: isOn ? 'approved' : null },
+      send: ({ decide }) => decide(looks, isOn ? { verdict: 'approved' } : null),
       what: isOn ? `${formatStoryName(item)} was not approved` : `The approval of ${formatStoryName(item)} was not withdrawn`,
       ...(isOn && { moveOn: { item, wanted: 'approved' } }),
     });
@@ -670,12 +761,14 @@ const goToNextUndecided = (): void => {
 /** The review starts on the first story that needs a decision: the ones before it were approved in an earlier run. */
 const openFirstUndecided = (): void => {
   const state = get();
-  if (getStoryState(state, getCurrent()) !== 'open') openUndecided(getShown());
+  const item = getCurrent(state);
+  if (!item || !isUndecided(state, item)) openUndecided(getShown());
 };
 const openUndecided = (order: readonly Item[]): void => {
   const state = get();
-  const next = order.find((i) => getStoryState(state, i) === 'open');
-  if (!next) return showNothingOpen({ isCurrentOpen: getStoryState(state, getCurrent()) === 'open', hidden: countUndecided(state).hidden });
+  const next = order.find((i) => isUndecided(state, i));
+  const current = getCurrent(state);
+  if (!next) return showNothingOpen({ isCurrentOpen: !!current && isUndecided(state, current), hidden: countUndecided(state).hidden });
   const open = getToReview(model, next).filter((v) => !isDecided(state, v));
   const pick = open.find((v) => v.theme === state.theme) ?? sortByTheme(open)[0] ?? next;
   openCapture(pick.key);
@@ -685,13 +778,21 @@ const openUndecided = (order: readonly Item[]): void => {
 export const askReject = (item: Item | null = getCurrent()): void => {
   const state = get();
   if (!state.review || state.review.ended || !item || !getStoryLooks(model, item).length) return;
-  set({ rejectingKey: item.key, isPaletteOpen: false });
+  set({ rejectingKey: item.key, isCommenting: false, isPaletteOpen: false });
+};
+/** Open the dialog for a comment on the story, which decides nothing. A rejected story has its reason instead. */
+export const askComment = (item: Item | null = getCurrent()): void => {
+  const state = get();
+  askReject(item);
+  set({ isCommenting: state.review?.kind === 'comment' && getStoryState(state, item) !== 'rejected' });
 };
 export const getRejecting = (state: ViewerState): Item | null =>
   state.rejectingKey ? (model.byKey.get(state.rejectingKey) ?? null) : null;
 /** Reasons typed and not sent, by story: closing the dialog (Esc, by habit) keeps them until the story is decided. */
 const rejectDrafts = new Map<string, string>();
 export const getRejectDraft = (item: Item): string | undefined => rejectDrafts.get(getStoryId(item));
+/** A reason is typed and not sent, in a dialog that may be closed. */
+export const hasRejectDraft = (): boolean => [...rejectDrafts.values()].some((reason) => reason.trim());
 export const keepRejectDraft = (item: Item, reason: string): void => void rejectDrafts.set(getStoryId(item), reason);
 export const closeReject = (): void => set({ rejectingKey: null });
 export const submitReject = (reason: string): void => {
@@ -700,11 +801,24 @@ export const submitReject = (reason: string): void => {
   if (!item) return;
   // NOTE: the reason is kept on each of the story's captures.
   void requestReview({
-    endpoint: '/decide',
-    body: { looks: getStoryLooks(model, item), decision: 'rejected', reason: reason.trim() },
+    send: ({ decide }) => decide(getStoryLooks(model, item), { verdict: 'rejected', reason: reason.trim() }),
     what: `${formatStoryName(item)} was not rejected`,
     moveOn: { item, wanted: 'rejected' },
   });
+};
+/** Say something about a story without a verdict of its own; an empty text takes it back. */
+export const submitComment = (text: string): void => {
+  const state = get();
+  const item = getRejecting(state);
+  closeReject();
+  if (!item || !state.review) return;
+  rejectDrafts.delete(getStoryId(item));
+  const messages = { ...state.review.messages };
+  for (const look of getStoryLooks(model, item)) {
+    if (text.trim()) messages[look] = text.trim();
+    else delete messages[look];
+  }
+  applyReview({ messages });
 };
 export const withdrawReject = (): void => {
   const item = getRejecting(get());
@@ -712,32 +826,60 @@ export const withdrawReject = (): void => {
   if (!item) return;
   rejectDrafts.delete(getStoryId(item));
   void requestReview({
-    endpoint: '/decide',
-    body: { looks: getStoryLooks(model, item), decision: null },
+    send: ({ decide }) => decide(getStoryLooks(model, item), null),
     what: `The rejection of ${formatStoryName(item)} was not withdrawn`,
   });
 };
-/** Send the decisions. With stories still undecided the reviewer is asked first. */
+/** Whether there is something to submit: the CLI takes a review without decisions, a comment needs one. */
+export const canSubmit = (state: ViewerState): boolean => {
+  const { done, rejected } = getProgress(state);
+  return (
+    !!state.review &&
+    !state.review.ended &&
+    (state.review.kind === 'cli' || done + rejected + Object.keys(state.review.messages).length > 0)
+  );
+};
+/** Send the decisions. With stories still undecided the reviewer is asked first, when there is no going back. */
 export const askSubmit = (): void => {
   const state = get();
-  if (!state.review || state.review.ended) return;
+  if (state.review?.kind === 'comment') {
+    set({ isPaletteOpen: false });
+    if (canSubmit(state)) submitReview();
+    else showHint('Approve, reject or comment on a story first: there is nothing to submit yet.');
+    return;
+  }
+  if (!canSubmit(state)) return;
   if (hasUndecided(state)) set({ isSubmitAskOpen: true, isPaletteOpen: false });
   else submitReview();
 };
 export const closeSubmitAsk = (): void => set({ isSubmitAskOpen: false });
 export const submitReview = (): void => {
   closeSubmitAsk();
-  void requestReview({ endpoint: '/submit', what: 'The review was not submitted' });
+  void requestReview({ send: ({ submit }) => submit(), what: 'The review was not submitted' });
 };
 /** Approve what is undecided, the stories that the filter or the search hides too: the reviewer is asked first. */
 export const askApproveAll = (): void => {
   const state = get();
   if (state.review && !state.review.ended && hasUndecided(state)) set({ isApproveAllAskOpen: true, isPaletteOpen: false });
 };
+export const setCommentOpen = (isOpen: boolean): void => set({ isCommentOpen: isOpen });
+/** Says whether the comment is copied: the browser can refuse it. */
+export const copyComment = async (comment: string): Promise<boolean> => {
+  const isCopied = await copyText(comment);
+  if (isCopied) set({ copied: new Set([...get().copied, comment]) });
+  return isCopied;
+};
 export const closeApproveAllAsk = (): void => set({ isApproveAllAskOpen: false });
 export const approveAll = (): void => {
   closeApproveAllAsk();
-  void requestReview({ endpoint: '/approve-all', what: 'The stories were not approved' });
+  void requestReview({
+    send: async (to) => {
+      const error = await to.approveAll();
+      if (error === null) rejectDrafts.clear();
+      return error;
+    },
+    what: 'The stories were not approved',
+  });
 };
 
 // ---- compare and view -------------------------------------------------------------------------------
@@ -796,6 +938,7 @@ export const isOverlayOpen = (state: ViewerState = get()): boolean =>
   !!state.rejectingKey ||
   state.isSubmitAskOpen ||
   state.isApproveAllAskOpen ||
+  state.isCommentOpen ||
   state.isShortcutsOpen ||
   state.isThemeMenuOpen;
 
@@ -821,31 +964,19 @@ export const setSeed = (hue: number): void => {
   setStored('hue', String(hue));
 };
 
-// ---- the approval comment (a report for a pull request) --------------------------------------------
-
-export const formatApproval = (item: Item): string => `approve changes ${formatStoryName(item)}`;
-
-const copyText = async (text: string): Promise<void> => {
+const copyText = async (text: string): Promise<boolean> => {
   try {
     await navigator.clipboard.writeText(text);
+    return true;
   } catch {
-    // NOTE: a page opened from disk may have no clipboard API.
-    const area = document.createElement('textarea');
-    area.value = text;
-    Object.assign(area.style, { position: 'fixed', opacity: '0' });
-    document.body.append(area);
-    area.select();
-    document.execCommand('copy');
-    area.remove();
+    // NOTE: a page opened from disk may have no clipboard API. The event needs no focus, which a dialog keeps.
+    const handleCopy = (event: ClipboardEvent): void => {
+      event.clipboardData?.setData('text/plain', text);
+      event.preventDefault();
+    };
+    document.addEventListener('copy', handleCopy);
+    const isCopied = document.execCommand('copy');
+    document.removeEventListener('copy', handleCopy);
+    return isCopied;
   }
-};
-
-let copiedTimer = 0;
-export const copyApproval = async (): Promise<void> => {
-  const item = getCurrent();
-  if (!item) return;
-  await copyText(formatApproval(item));
-  clearTimeout(copiedTimer);
-  set({ isCopied: true });
-  copiedTimer = window.setTimeout(() => set({ isCopied: false }), 1600);
 };

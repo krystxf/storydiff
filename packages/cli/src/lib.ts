@@ -1,10 +1,7 @@
 /* oxlint-disable typescript/no-unsafe-type-assertion */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import http from 'node:http';
-import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { pipeline } from 'node:stream';
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
 
 import * as Effect from 'effect/Effect';
@@ -98,6 +95,8 @@ export type ReportItem = {
    * request and the code it runs can, as they can change all of this report. null when it is not known; reports of older versions have none.
    */
   file?: string | null;
+  /** What a changed story looks like (evaluate.ts --record-looks, which only the action runs). */
+  look?: string;
   diffPixels?: number;
   ratio?: number;
   sizeChanged?: boolean;
@@ -182,6 +181,9 @@ export type Report = {
 /** What a JSON file holds. */
 export const readJson = <T>(file: string) => attempt(() => JSON.parse(fs.readFileSync(file, 'utf8')) as T);
 
+/** What the capture into `dir` says of each story. */
+export const readManifest = (dir: string) => readJson<ManifestEntry[]>(path.join(dir, 'manifest.json'));
+
 type StorybookIndexEntry = {
   type: string;
   id: string;
@@ -209,6 +211,11 @@ export const listStories = Effect.fnUntraced(function* (staticDir: string, ignor
       .map((e) => ({ id: e.id, title: e.title, name: e.name, importPath: e.importPath })),
   );
 });
+
+/** The last chunk of every PNG: a file that was cut short does not end with it. */
+const PNG_END = Buffer.from('0000000049454e44ae426082', 'hex');
+
+export const isWholePng = (bytes: Buffer): boolean => bytes.subarray(-PNG_END.length).equals(PNG_END);
 
 /** Copy `src` into a fresh w×h canvas (top-left aligned), filling the rest with `fill` rgba. */
 export function pad(src: PNG, w: number, h: number, fill: [number, number, number, number] = [255, 255, 255, 0]): PNG {
@@ -269,132 +276,6 @@ export function themesProblem(list: string): string | null {
   );
 }
 
-/** Directories named node_modules in the repo, outside other node_modules, relative to `root`. */
-export function findNodeModules(root: string, rel = '', depth = 0): string[] {
-  const found: string[] = [];
-  for (const e of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
-    if (!e.isDirectory() && !e.isSymbolicLink()) continue;
-    const p = path.join(rel, e.name);
-    if (e.name === 'node_modules') found.push(p);
-    else if (e.isDirectory() && !e.name.startsWith('.') && depth < 4) found.push(...findNodeModules(root, p, depth + 1));
-  }
-  return found;
-}
-
-/** A link to a folder or a file; on Windows a junction for a folder, and a copy of a file where a file link is not allowed. */
-function link(target: string, at: string): void {
-  let isDir = false;
-  try {
-    isDir = fs.statSync(target).isDirectory();
-  } catch {
-    // a dangling link stays one
-  }
-  try {
-    fs.symlinkSync(target, at, isDir ? 'junction' : 'file');
-  } catch (e) {
-    if (isDir || process.platform !== 'win32') throw e;
-    fs.copyFileSync(target, at);
-  }
-}
-
-export type LinkedDependencies = {
-  /** Workspace packages (repository paths) that the base checkout's node_modules link to in the checkout. */
-  workspace: string[];
-  /** Workspace packages linked in the working tree that the base commit does not have. */
-  missing: string[];
-  /** Workspace packages whose entry point (main or module) is in the working tree but not in the
-   *  checkout: built files, which the base build will not find. */
-  unbuilt: { dir: string; entry: string }[];
-};
-
-/**
- * Give `tree` (a checkout of another commit of the repository at `repo`) the dependencies
- * installed in `repo`, without installing anything. Linking each node_modules folder as a whole
- * would also link the workspace packages in it (node_modules/@acme/ui -> ../../packages/ui) to the
- * working tree's sources, and the base would be built from them. So each node_modules folder of
- * the repository becomes a folder of links to the entries of the installed one (scopes and .bin
- * one level down), and an entry whose real path is a workspace package (in the repository, outside
- * every node_modules) links to that package in `tree` instead. Only links to the installed
- * packages are made: thousands of entries take well under a second. Works for npm, yarn
- * (node_modules) and pnpm workspaces, whose node_modules/.pnpm store is linked as it is.
- */
-export const linkDependencies = (repo: string, tree: string) => attempt(() => linkInstalled(repo, tree));
-
-function linkInstalled(repo: string, tree: string): LinkedDependencies {
-  const repoReal = fs.realpathSync(repo);
-  const result: LinkedDependencies = { workspace: [], missing: [], unbuilt: [] };
-  /** The repository path of a workspace package, for the real path of an installed entry; null for anything else. */
-  const workspacePackage = (real: string): string | null => {
-    const rel = path.relative(repoReal, real);
-    if (!rel || rel.startsWith('..') || path.isAbsolute(rel) || rel.split(path.sep).includes('node_modules')) return null;
-    return rel;
-  };
-  const linkEntry = (from: string, to: string, entry: fs.Dirent): void => {
-    const source = path.join(from, entry.name);
-    const at = path.join(to, entry.name);
-    if (entry.isSymbolicLink()) {
-      let real: string | null = null;
-      try {
-        real = fs.realpathSync(source);
-      } catch {
-        // dangling: linked as it is below
-      }
-      const pkg = real && workspacePackage(real);
-      if (pkg) {
-        const inTree = path.join(tree, pkg);
-        if (fs.existsSync(inTree)) {
-          link(inTree, at);
-          if (!fs.statSync(real!).isDirectory()) return; // a bin of the package (npm links them)
-          if (!result.workspace.includes(pkg)) result.workspace.push(pkg);
-          for (const field of ['main', 'module']) {
-            const entryFile = readPackageField(path.join(real!, 'package.json'), field);
-            if (
-              entryFile &&
-              fs.existsSync(path.join(real!, entryFile)) &&
-              !fs.existsSync(path.join(inTree, entryFile)) &&
-              !result.unbuilt.some((u) => u.dir === pkg)
-            ) {
-              result.unbuilt.push({ dir: pkg, entry: entryFile });
-            }
-          }
-        } else if (fs.statSync(real!).isDirectory() && !result.missing.includes(pkg)) result.missing.push(pkg);
-        return;
-      }
-    } else if (path.basename(from) === '.bin' && entry.isFile()) {
-      // pnpm's bin scripts find their package relative to where they are: from a copy, a
-      // workspace package's bin runs the checkout's (and any other runs the installed one).
-      fs.copyFileSync(source, at);
-      return;
-    }
-    link(source, at);
-  };
-  for (const nm of findNodeModules(repo)) {
-    const from = path.join(repo, nm);
-    const to = path.join(tree, nm);
-    // A folder the base commit does not have, or a node_modules it has itself.
-    if (!fs.existsSync(path.dirname(to)) || fs.lstatSync(to, { throwIfNoEntry: false })) continue;
-    fs.mkdirSync(to);
-    for (const entry of fs.readdirSync(from, { withFileTypes: true })) {
-      if (entry.isDirectory() && (entry.name.startsWith('@') || entry.name === '.bin')) {
-        fs.mkdirSync(path.join(to, entry.name));
-        for (const inner of fs.readdirSync(path.join(from, entry.name), { withFileTypes: true })) {
-          linkEntry(path.join(from, entry.name), path.join(to, entry.name), inner);
-        }
-      } else linkEntry(from, to, entry);
-    }
-  }
-  return result;
-}
-
-function readPackageField(file: string, field: string): string | null {
-  try {
-    const value = (JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>)[field];
-    return typeof value === 'string' ? value : null;
-  } catch {
-    return null;
-  }
-}
-
 /** Filesystem/URL-safe slug. */
 export function safe(s: string): string {
   return String(s).replace(/[^a-zA-Z0-9._-]/g, '-');
@@ -426,74 +307,3 @@ export const scriptArgs = <T extends ParseArgsOptionsConfig>(options: T, usage: 
     attempt(() => parseArgs({ options }).values),
     ({ message, cause }) => new Failure({ message: `${message}\n${usage}`, cause }),
   );
-
-const MIME: Record<string, string> = {
-  '.html': 'text/html',
-  '.js': 'text/javascript',
-  '.mjs': 'text/javascript',
-  '.css': 'text/css',
-  '.json': 'application/json',
-  '.map': 'application/json',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif',
-  '.svg': 'image/svg+xml',
-  '.ico': 'image/x-icon',
-  '.webp': 'image/webp',
-  '.woff2': 'font/woff2',
-  '.woff': 'font/woff',
-  '.ttf': 'font/ttf',
-  '.otf': 'font/otf',
-  '.txt': 'text/plain',
-};
-
-/**
- * Serve a built Storybook on 127.0.0.1, at the root (its files use absolute URLs too), until the scope
- * closes. Gives the port, a free one.
- */
-export const serveStatic = Effect.fnUntraced(function* (root: string) {
-  // The real path, so that a symlink inside the build cannot lead out of it.
-  const resolvedRoot = yield* attempt(() => fs.realpathSync(path.resolve(root)));
-  // root + separator: a bare prefix would also let in a sibling such as storybook-static-old.
-  const inside = (f: string): boolean =>
-    f === resolvedRoot || f.startsWith(resolvedRoot.endsWith(path.sep) ? resolvedRoot : resolvedRoot + path.sep);
-  const server = http.createServer((req, res) => {
-    try {
-      const [pathname = ''] = (req.url ?? '/').split('?');
-      let p = decodeURIComponent(pathname);
-      if (p === '/' || p === '') p = '/index.html';
-      const file = path.join(resolvedRoot, p);
-      const real = fs.existsSync(file) ? fs.realpathSync(file) : file;
-      if (!inside(file) || !inside(real)) {
-        res.writeHead(403);
-        res.end();
-        return;
-      }
-      if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
-        res.writeHead(404);
-        res.end('not found');
-        return;
-      }
-      fs.accessSync(file, fs.constants.R_OK);
-      res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream' });
-      // Not pipe(), which leaves the file open when the page stops the request, and throws what goes wrong with it.
-      pipeline(fs.createReadStream(file), res, () => {});
-    } catch (e) {
-      res.writeHead(500);
-      res.end(String(e));
-    }
-  });
-  yield* Effect.acquireRelease(
-    Effect.callback<void, Failure>((resume) => {
-      server.once('error', (cause) => resume(Effect.fail(new Failure({ message: cause.message, cause }))));
-      server.listen(0, '127.0.0.1', () => resume(Effect.void));
-    }),
-    () =>
-      Effect.sync(() => {
-        server.close();
-        server.closeAllConnections();
-      }),
-  );
-  return (server.address() as AddressInfo).port;
-});
