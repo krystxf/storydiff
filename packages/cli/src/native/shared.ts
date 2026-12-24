@@ -1,6 +1,6 @@
 /* oxlint-disable typescript/no-unsafe-type-assertion */
-// The code the React Native flow shares with the React Native GitHub Action: the capture script
-// (actions/react-native/scripts/capture) and the simulator helpers (packages/native-core/scripts/simulators).
+// The code the native flow shares with the native GitHub Actions: their capture scripts
+// (actions/*/scripts/capture) and the simulator helpers (packages/native-core/scripts/simulators).
 // They are not copied here. From a checkout they are used where they are; the npm package's build
 // compiles them into dist/native (tsconfig.native.json), laid out as in the repository.
 
@@ -40,7 +40,11 @@ export type SimulatorsModule = {
 type AndroidModule = {
   readyDevices: (adbDevicesOutput: string) => string[];
   pinScreen: <E, R>(shell: (command: string) => Effect.Effect<string, E, R>, log: (message: string) => void) => Effect.Effect<void, E, R>;
-  keepScreen: <E, R>(shell: (command: string) => Effect.Effect<string, E, R>) => Effect.Effect<void, E, R | Scope>;
+  keepScreen: <E, R>(
+    shell: (command: string) => Effect.Effect<string, E, R>,
+    adb: string,
+    serial: string,
+  ) => Effect.Effect<string, E, R | Scope>;
 };
 
 /** The repository root from a checkout (src/native), dist/native in the npm package. */

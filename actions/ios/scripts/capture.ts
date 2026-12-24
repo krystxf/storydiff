@@ -1,6 +1,6 @@
 // Run the Storydiff XCTest for the checked-out commit and check the screenshots it wrote.
 //
-//   node capture.ts --device-id <udid> --out <dir> --scheme <scheme>
+//   node capture.ts --device-id <udid> --out <dir> [--scheme <scheme>]
 //                    [--app-dir .] [--project App.xcodeproj | --workspace App.xcworkspace]
 //                    [--test AppTests/StorydiffTests] [--themes light,dark]
 //
@@ -34,6 +34,7 @@ import {
   findStoryImport,
   lastLines,
   parseThemes,
+  stopWithParent,
   stringArg,
 } from '../../../packages/native-core/scripts/capture-common.ts';
 import { messageOf } from '../../../packages/native-core/scripts/errors.ts';
@@ -42,7 +43,7 @@ import { attempt, Failure, runMain } from '../../../packages/native-core/scripts
 import { containerArgs, runXcodebuild } from './xcodebuild.ts';
 
 const USAGE =
-  'Usage: capture.ts --device-id <udid> --out <dir> --scheme <scheme> [--app-dir .] [--project <p> | --workspace <w>] [--test <Target/Class>] [--themes light,dark]';
+  'Usage: capture.ts --device-id <udid> --out <dir> [--scheme <scheme>] [--app-dir .] [--project <p> | --workspace <w>] [--test <Target/Class>] [--themes light,dark]';
 
 /** `import Storydiff`, also with attributes (@testable, @preconcurrency) or an access level. */
 const IMPORT_RE =
@@ -68,7 +69,6 @@ const readArgs = Effect.gen(function* () {
   const str = (key: string): string => stringArg(args, key);
   const deviceId = str('device-id');
   const outArg = str('out');
-  const scheme = str('scheme');
   const appDir = path.resolve(str('app-dir') || '.');
   const project = str('project');
   const workspace = str('workspace');
@@ -78,17 +78,17 @@ const readArgs = Effect.gen(function* () {
     process.env.STORYDIFF_DERIVED_DATA || path.join(process.env.RUNNER_TEMP || os.tmpdir(), 'storydiff-ios', 'DerivedData'),
   );
 
-  if (!deviceId || !outArg || !scheme) return yield* new Failure({ message: USAGE });
+  if (!deviceId || !outArg) return yield* new Failure({ message: USAGE });
   const themes = yield* attempt(() => parseThemes(str('themes')));
   if (project && workspace) return yield* new Failure({ message: 'Set either the project or the workspace, not both.' });
   const extraArgs = yield* Effect.try({
     try: () => splitArgs(process.env.STORYDIFF_XCODEBUILD_ARGS ?? ''),
-    catch: (cause) => new Failure({ message: `Cannot read xcodebuild-args: ${messageOf(cause)}`, cause }),
+    catch: (cause) => new Failure({ message: `Cannot read xcodebuild-args (STORYDIFF_XCODEBUILD_ARGS): ${messageOf(cause)}`, cause }),
   });
   return {
     deviceId,
     outDir: path.resolve(outArg),
-    scheme,
+    scheme: str('scheme'),
     appDir,
     project,
     workspace,
@@ -101,7 +101,7 @@ const readArgs = Effect.gen(function* () {
 });
 
 const capture = Effect.gen(function* () {
-  const { deviceId, outDir, scheme, appDir, project, workspace, test, ignoreStoryNames, derivedData, themes, extraArgs } = yield* readArgs;
+  const { deviceId, outDir, appDir, project, workspace, test, ignoreStoryNames, derivedData, themes, extraArgs, ...args } = yield* readArgs;
   const fs = yield* FileSystem;
   yield* fs.makeDirectory(outDir, { recursive: true });
   const manifestPath = path.join(outDir, 'manifest.json');
@@ -122,9 +122,12 @@ const capture = Effect.gen(function* () {
 
   // ---- Which project or workspace? ----
 
+  const [flag, container] = yield* containerArgs(appDir, project, workspace);
+  const scheme = args.scheme || path.parse(container).name; // what Xcode calls the scheme of a new project
   const xcodebuildArgs = [
     'test',
-    ...(yield* containerArgs(appDir, project, workspace)),
+    flag,
+    container,
     '-scheme',
     scheme,
     '-destination',
@@ -177,4 +180,5 @@ const capture = Effect.gen(function* () {
   }
 });
 
+stopWithParent();
 runMain(capture);

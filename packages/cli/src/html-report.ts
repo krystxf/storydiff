@@ -128,11 +128,10 @@ const metaOf = Effect.fnUntraced(function* (report: Report, pr: string, reviewTo
       .slice(0, 16)
       .replace('T', ' ')} UTC`,
     scale: report.device?.scale ?? 2, // capture.ts screenshots at 2x; a device at its screen's scale
-    // A React Native run: where it was captured, and why its stories have no accessibility results.
+    // A run on a device: which one, and why its stories have no accessibility results.
     ...(report.platform && { platform: report.platform }),
     ...(report.device && { device: { name: report.device.name, os: report.device.os } }),
-    ...(report.platform === 'react-native' &&
-      !report.a11yTotals && { a11yNote: report.a11yNote || 'Accessibility was not checked for these React Native stories.' }),
+    ...(report.device && !report.a11yTotals && { a11yNote: report.a11yNote || 'Accessibility was not checked for these stories.' }),
     ...(reviewToken && { review: { api: '/api', token: reviewToken } }),
     // Where the built Storybooks are served (storydiff --review): the compare view can show them live.
     ...(liveHead && { live: { head: liveHead, base: liveBase || null } }),
