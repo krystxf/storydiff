@@ -5,9 +5,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import type { ManifestEntry, Report } from '../scripts/lib.ts';
+import * as Schema from 'effect/Schema';
+
+import { manifestEntrySchema, type ManifestEntry, type Report } from '../scripts/lib.ts';
 import { FLAVORS, type FlavorName } from '../scripts/platforms.ts';
 import { png, runScript, tempDir, writeCapture, writeScenario, type Rgba } from './helpers.ts';
+
+const parseManifest = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(manifestEntrySchema)));
+/** Write the manifest again, with what `edit` makes of each entry. */
+const editManifest = (file: string, edit: (m: ManifestEntry) => ManifestEntry): void =>
+  fs.writeFileSync(file, JSON.stringify(parseManifest(fs.readFileSync(file, 'utf8')).map(edit)));
 
 for (const name of Object.keys(FLAVORS) as FlavorName[]) {
   const flavor = FLAVORS[name];
@@ -246,19 +253,13 @@ test('diff.ts: an invalid setting stops the run with a clear message', () => {
 });
 
 test('diff.ts: a manifest may only name a PNG in its own folder', () => {
-  const tamper = (side: string, id: string, change: (dir: string, m: ManifestEntry) => void) => {
+  const tamper = (side: string, id: string, change: (dir: string, m: ManifestEntry) => Partial<ManifestEntry>) => {
     const dir = tempDir();
     const captures = path.join(dir, 'captures');
     writeScenario(captures, ['ios']);
     fs.writeFileSync(path.join(dir, 'secret.png'), 'not for the report');
     const sideDir = path.join(captures, 'ios', side);
-    const file = path.join(sideDir, 'manifest.json');
-    const manifest: ManifestEntry[] = JSON.parse(fs.readFileSync(file, 'utf8'));
-    change(
-      sideDir,
-      manifest.find((m) => m.id === id && m.theme === 'light')!,
-    );
-    fs.writeFileSync(file, JSON.stringify(manifest));
+    editManifest(path.join(sideDir, 'manifest.json'), (m) => (m.id === id && m.theme === 'light' ? { ...m, ...change(sideDir, m) } : m));
     const res = runScript('diff.ts', ['--captures', 'captures', '--out', 'out'], { STORYDIFF_FLAVOR: 'ios' }, dir);
     assert.equal(res.code, 1, `${side} ${id}: ${res.stdout}`);
     assert.ok(!fs.existsSync(path.join(dir, 'out', 'report.json')));
@@ -266,25 +267,29 @@ test('diff.ts: a manifest may only name a PNG in its own folder', () => {
   };
   // Removed, added and changed stories alike.
   assert.match(
-    tamper('base', 'badge--old', (_, m) => (m.file = '../../../secret.png')),
+    tamper('base', 'badge--old', () => ({ file: '../../../secret.png' })),
     /names a file outside its folder: "..\/..\/..\/secret.png"/,
   );
   assert.match(
-    tamper('head', 'badge--new', (_, m) => (m.file = '/etc/hosts')),
+    tamper('head', 'badge--new', () => ({ file: '/etc/hosts' })),
     /names a file outside its folder: "\/etc\/hosts"/,
   );
   assert.match(
-    tamper('head', 'button--primary', (_, m) => (m.file = '..')),
+    tamper('head', 'button--primary', () => ({ file: '..' })),
     /names a file outside its folder/,
   );
   assert.match(
-    tamper('head', 'badge--new', (dir, m) => fs.writeFileSync(path.join(dir, m.file!), 'GIF89a')),
+    tamper('head', 'badge--new', (dir, { file }) => {
+      fs.writeFileSync(path.join(dir, String(file)), 'GIF89a');
+      return {};
+    }),
     /"badge--new__light.png" is not a valid PNG/,
   );
   assert.match(
-    tamper('base', 'badge--old', (dir, m) => {
-      fs.rmSync(path.join(dir, m.file!));
-      fs.symlinkSync(path.join(dir, '..', '..', '..', 'secret.png'), path.join(dir, m.file!));
+    tamper('base', 'badge--old', (dir, { file }) => {
+      fs.rmSync(path.join(dir, String(file)));
+      fs.symlinkSync(path.join(dir, '..', '..', '..', 'secret.png'), path.join(dir, String(file)));
+      return {};
     }),
     /points at a missing file or a link: "badge--old__light.png"/,
   );
@@ -297,6 +302,17 @@ test('diff.ts: a manifest that is cut off is named', () => {
   const res = runScript('diff.ts', ['--captures', 'captures', '--out', 'out'], { STORYDIFF_FLAVOR: 'ios' }, dir);
   assert.equal(res.code, 1);
   assert.match(res.stderr, /^captures\/ios\/head\/manifest\.json is not valid JSON \(/);
+});
+
+test('diff.ts: a manifest with an entry it cannot read is named, with the field', () => {
+  const dir = tempDir();
+  writeScenario(path.join(dir, 'captures'), ['ios']);
+  const entry = { id: 'a', title: 'A', name: 'A', platform: 'ios', theme: 'light', file: 7 };
+  fs.writeFileSync(path.join(dir, 'captures/ios/head/manifest.json'), JSON.stringify([entry]));
+  const res = runScript('diff.ts', ['--captures', 'captures', '--out', 'out'], { STORYDIFF_FLAVOR: 'ios' }, dir);
+  assert.equal(res.code, 1);
+  assert.match(res.stderr, /^captures\/ios\/head\/manifest\.json cannot be read: /);
+  assert.match(res.stderr, /\[0\]\["file"\]/);
 });
 
 test("diff.ts: only the flavor's platforms are compared", () => {
@@ -329,10 +345,9 @@ test('diff.ts (react-native): accessibility results, and which issues are new', 
   });
   // Primary had the close button's issue in the base; the head adds the caption's.
   const withA11y = (side: string, results: Record<string, ReturnType<typeof rule>[]>) => {
-    const file = path.join(captures, 'ios', side, 'manifest.json');
-    const manifest = JSON.parse(fs.readFileSync(file, 'utf8')) as ManifestEntry[];
-    for (const m of manifest) if (m.file) m.a11y = { violations: results[`${m.id}__${m.theme}`] ?? [], incomplete: [] };
-    fs.writeFileSync(file, JSON.stringify(manifest));
+    editManifest(path.join(captures, 'ios', side, 'manifest.json'), (m) =>
+      m.file ? { ...m, a11y: { violations: results[`${m.id}__${m.theme}`] ?? [], incomplete: [] } } : m,
+    );
   };
   withA11y('base', { 'button--primary__light': [rule('native-touchable-name', ['close'])] });
   withA11y('head', {
@@ -341,13 +356,9 @@ test('diff.ts (react-native): accessibility results, and which issues are new', 
     'button--ghost__light': [rule('native-target-size', ['y'])],
   });
   // Ghost fails on the base: an error, so its issues are neither counted nor new.
-  const baseFile = path.join(dir, 'captures/ios/base/manifest.json');
-  const baseManifest = JSON.parse(fs.readFileSync(baseFile, 'utf8')) as ManifestEntry[];
-  Object.assign(
-    baseManifest.find((m) => m.id === 'button--ghost' && m.theme === 'light')!,
-    { file: null, a11y: undefined },
+  editManifest(path.join(captures, 'ios/base/manifest.json'), (m) =>
+    m.id === 'button--ghost' && m.theme === 'light' ? { ...m, file: null, a11y: undefined } : m,
   );
-  fs.writeFileSync(baseFile, JSON.stringify(baseManifest));
   const res = runScript('diff.ts', ['--captures', 'captures', '--out', 'out'], { STORYDIFF_FLAVOR: 'react-native' }, dir);
   assert.equal(res.code, 0, res.stderr);
   const report = JSON.parse(fs.readFileSync(path.join(dir, 'out', 'report.json'), 'utf8')) as Report;
@@ -374,13 +385,11 @@ test('diff.ts (react-native): every element counts, not only the 20 a rule lists
   const dir = tempDir();
   writeScenario(path.join(dir, 'captures'), ['ios']);
   for (const [side, all] of Object.entries({ base: targets, head: fixedThird })) {
-    const file = path.join(dir, 'captures/ios', side, 'manifest.json');
-    const manifest: ManifestEntry[] = JSON.parse(fs.readFileSync(file, 'utf8'));
     const nodes = all.slice(0, 20).map((t) => ({ target: [t], html: '', failureSummary: '' }));
     const rule = { id: 'native-touchable-name', impact: 'critical', help: 'h', helpUrl: 'u', nodes, allTargets: all };
-    const button = manifest.find((m) => m.id === 'button--primary' && m.theme === 'light')!;
-    button.a11y = { violations: [rule], incomplete: [] };
-    fs.writeFileSync(file, JSON.stringify(manifest));
+    editManifest(path.join(dir, 'captures/ios', side, 'manifest.json'), (m) =>
+      m.id === 'button--primary' && m.theme === 'light' ? { ...m, a11y: { violations: [rule], incomplete: [] } } : m,
+    );
   }
   const res = runScript('diff.ts', ['--captures', 'captures', '--out', 'out'], { STORYDIFF_FLAVOR: 'react-native' }, dir);
   assert.equal(res.code, 0, res.stderr);

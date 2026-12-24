@@ -51,7 +51,7 @@ import { layerWebSocketConstructorGlobal } from 'effect/socket/Socket';
 import { freePort } from '../../../packages/cli/src/free-port.ts';
 import { nativeA11yRun } from '../../../packages/cli/src/native-a11y/story.ts';
 import { lastLines, parseThemes, stopWithParent } from '../../../packages/native-core/scripts/capture-common.ts';
-import { isPlatform, parseJson, scriptArgs, type Platform, type StorybookIndex } from '../../../packages/native-core/scripts/lib.ts';
+import { isPlatform, parseJson, scriptArgs, storybookIndexSchema, type Platform } from '../../../packages/native-core/scripts/lib.ts';
 import { attempt, Failure, runMain } from '../../../packages/native-core/scripts/runtime.ts';
 import { STUCK_SCREEN_FILE } from '../../../packages/native-core/scripts/same-screen.ts';
 import { storyIndex } from './channel.ts';
@@ -105,7 +105,7 @@ const capturePass = Effect.fnUntraced(function* (pass: Pass) {
   });
 
   const { manifest, total } = yield* metro.waitFor('the Storybook channel server', storyIndex(metro.server)).pipe(
-    Effect.flatMap((text) => parseJson<StorybookIndex>(text, 'The index of the Storybook channel server')),
+    Effect.flatMap((text) => parseJson(storybookIndexSchema, text, 'The index of the Storybook channel server')),
     Effect.flatMap((index) => captureStories(index, { platform, outDir, themes, appUrl, device, metro, a11y })),
     Effect.catch((cause) =>
       Effect.gen(function* () {

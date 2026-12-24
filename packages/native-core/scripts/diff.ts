@@ -15,11 +15,13 @@ import path from 'node:path';
 
 import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
+import * as Schema from 'effect/Schema';
 import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
 
 import { elementTargets } from './a11y.ts';
 import {
+  manifestEntrySchema,
   parseJson,
   readPng,
   pad,
@@ -45,7 +47,7 @@ const USAGE = 'Usage: diff.ts --captures <dir> --out <dir>';
 const setting = (name: string): string => (process.env[name] ?? '').trim();
 
 const readManifest = Effect.fnUntraced(function* (file: string) {
-  return yield* parseJson<ManifestEntry[]>(yield* (yield* FileSystem).readFileString(file), file);
+  return yield* parseJson(Schema.Array(manifestEntrySchema), yield* (yield* FileSystem).readFileString(file), file);
 });
 
 /** The captures of the base and of the head, and where the report goes. */
