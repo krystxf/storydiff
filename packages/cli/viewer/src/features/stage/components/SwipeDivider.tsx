@@ -13,7 +13,7 @@ const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
   viewport.setSplit(viewport.getSplit() + (event.key === 'ArrowLeft' ? -SPLIT_STEP : SPLIT_STEP));
 };
 
-/** Where before ends and after begins: dragged by the pointer (../utils/gestures.ts) or moved with the arrows.
+/** Where before ends and after begins: dragged by the pointer (../utils/pointerGestures.ts) or moved with the arrows.
  *  The viewport places it and sets its value. */
 export const SwipeDivider = () => (
   <div

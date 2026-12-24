@@ -103,7 +103,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           NODE_OPTIONS: --disable-warning=ExperimentalWarning
         run: node packages/cli/__tests__/action/verify.ts
-      # The action's comment and failing status are test output: take them off the pull request.
+      # The action's comment and pending status are test output: take them off the pull request.
       - name: Clean up
         if: always()
         env:

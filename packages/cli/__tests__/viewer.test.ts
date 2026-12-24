@@ -212,7 +212,6 @@ describe('HTML report viewer', () => {
       assert.equal(await text('#story-title'), 'UI / Button › Primary');
       assert.equal(await text('#position'), '1 of 7'); // stories, not captures: each is in two themes
       assert.equal(await page.locator('#stage .pane').count(), 2);
-      assert.equal(await text('#approve-text'), 'approve changes UI/Button › Primary');
       assert.equal(await text('h1'), 'storydiff');
       assert.match(await text('#story-facts'), /^Changed\s+32,000 px differ \(15\.63%\)$/); // no theme, no sizes
     });
@@ -1854,11 +1853,11 @@ describe('HTML report viewer', () => {
       }
     });
 
-    it('shows the same report with review data in it, and warns in the console when it cannot read them', async () => {
+    it('is a review with review data in it, and without what it cannot read, which the page and the console say', async () => {
       const comment = { login: 'ann', editedAt: 1, url: 'https://x.test/1', avatar: 'https://x.test/a.png', profile: 'https://x.test/ann' };
       const reviewData: ReviewData = {
         build: { run: 1, attempt: 1, at: 1 },
-        api: 'https://api.github.com',
+        api: 'https://api.github.test',
         server: 'https://github.com',
         repository: 'acme/app',
         isPrivate: false,
@@ -1893,9 +1892,12 @@ describe('HTML report viewer', () => {
       const plain = await open('review-none');
       assert.match(plain.shown, /Primary/);
       assert.deepEqual(plain.warnings, []);
-      assert.deepEqual(await open('review-good', reviewData), plain);
+      const good = await open('review-good', reviewData);
+      assert.match(good.shown, /Submit review/);
+      assert.deepEqual(good.warnings, []);
       const bad = await open('review-bad', { ...reviewData, build: 1 });
-      assert.equal(bad.shown, plain.shown);
+      assert.match(bad.shown, /This report cannot show the review of its pull request[^]*Primary/);
+      assert.doesNotMatch(bad.shown, /Submit review/);
       assert.equal(bad.warnings.length, 1);
       assert.match(bad.warnings[0] ?? '', /cannot read this report's review data:.*at \["build"\]/s);
     });
