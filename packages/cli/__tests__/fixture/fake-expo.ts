@@ -1,6 +1,6 @@
 /* oxlint-disable typescript/no-unsafe-assignment */
 // A fake Expo app on a fake iOS simulator or Android emulator, for running the React Native capture
-// script without Xcode and the Android SDK (native-capture.test.ts):
+// script without Xcode and the Android SDK (see ../fake-device.ts):
 //
 //   node fake-expo.ts app        the start command: something on Metro's port (RCT_METRO_PORT) and
 //                                the Storybook channel server (STORYBOOK_WS_PORT)
