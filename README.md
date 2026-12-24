@@ -354,10 +354,11 @@ What differs from web:
   place of `a11y`.
 - **A screenshot is as wide as the screen and as high as what the story draws**, when the app includes
   that decorator, also with `--no-a11y`: the status bar, the home indicator and the empty space above
-  and below the story are cut off, but for 32 points. So a change of only that empty space beyond them
-  does not show. A story that draws nothing keeps the whole height between the bars. Without the
-  decorator a screenshot is the whole screen, 1320 × 2868 pixels on a Pro Max, with its round corners
-  and the Dynamic Island.
+  and below the story are cut off, but for 32 to 64 points. So a change of only that empty space beyond
+  them does not show. A story that draws nothing keeps the whole height between the bars, and one with
+  `noSafeArea` can have the bars in it. Without the decorator a screenshot is the whole screen, 1320 ×
+  2868 pixels on a Pro Max, with its round corners and the Dynamic Island: so the pull request that adds
+  the decorator shows every story as changed, once.
 
 Measured on a MacBook Pro (M4 Pro) with a 16-story app in two themes (32 screenshots per side): 2 min
 10 s for a first run that boots the simulator and captures both sides, 1 min 45 s with the
@@ -371,7 +372,7 @@ bundling and Expo Go starting; a screenshot takes about half a second.
   stopped at the end. One that runs already is used as it is, and keeps running.
 - **For stable screenshots** the status bar goes into Android's demo mode (9:41, full battery and
   signal, no notifications), and animations and error dialogs are turned off. All of it, and the
-  appearance, is put back. The screenshot has the navigation bar in it.
+  appearance, is put back. Without storydiff's decorator the screenshot has the navigation bar in it.
 - **Expo Go** must be the one for Expo SDK 58 or newer: older ones show their developer menu over
   every story. The one for the app's Expo SDK is installed if it is missing (about 220 MB, downloaded once for
   each virtual device), in place of one for another SDK. Its data is cleared before each side, or it
