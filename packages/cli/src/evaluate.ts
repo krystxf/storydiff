@@ -17,13 +17,15 @@
 //   node evaluate.ts --record-looks   add each changed story's look to the report (no token needed)
 //   node evaluate.ts --start          make sure the comment is there, note the build in the report, and write
 //                                     the reviews so far to review-data.json next to it, before the HTML
-//                                     report is made (for review-slot.ts)
+//                                     report is made (for review-slot.ts). Of a report that is uploaded
+//                                     already it writes them only when the newest one does not have them
 //
 // Env: GITHUB_TOKEN, GITHUB_REPOSITORY, PR_NUMBER            (required)
 //      HEAD_SHA (commit the status attaches to; falls back to COMMIT_SHA)
 //      GITHUB_SERVER_URL, GITHUB_API_URL, GITHUB_GRAPHQL_URL, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT,
 //      GITHUB_OUTPUT, REPORT, DRY_RUN=1
 //      STORYDIFF_DEFAULT_TOKEN=true: GITHUB_TOKEN is the workflow's own token (github-actions[bot])
+//      HTML_REPORT_URL: where the HTML report is now, when it was made again after report.json was saved
 //      STORYDIFF_KEEP_STATUS=1: leave the status as it is
 //      STORYDIFF_FORK=1: the pull request comes from a fork (the comment warns about it)
 
@@ -38,7 +40,7 @@ import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
 
 import { github, type GhComment } from './github.ts';
-import { latestBuildLine } from './latest-build.ts';
+import { latestBuildLine, readLatestBuild, type LatestBuild } from './latest-build.ts';
 import { hasLook, reviewPullRequest, unreviewed, type PullDecision } from './pull-review.ts';
 import { isRecord, parseReport, type CheckedError, type CheckedItem, type CheckedReport } from './report-check.ts';
 import { formatVerdicts, forReport, reviewersOf, whyBlocked, type ReviewData } from './review-data.ts';
@@ -140,13 +142,15 @@ const url = (href: unknown): string =>
 /** The address of an artifact of this repository, as actions/upload-artifact gives it, or undefined for any other. */
 const artifactUrl = (href: unknown, runsUrl: string): string | undefined =>
   typeof href === 'string' && href.startsWith(runsUrl) && /^\d+\/artifacts\/\d+$/.test(href.slice(runsUrl.length)) ? href : undefined;
-/** The hidden line for the report's own HTML report; undefined when it has none, or an older version made it. */
-function latestBuildOf({ build, htmlReportUrl }: CheckedReport, runsUrl: string): string | undefined {
+/** The build of the report's own HTML report; undefined when it has none, or an older version made it. */
+function buildOf({ build, htmlReportUrl }: CheckedReport, runsUrl: string): LatestBuild | undefined {
   const url = artifactUrl(htmlReportUrl, runsUrl);
   if (!url || !isRecord(build)) return undefined;
-  const { run, attempt, at } = build;
+  const { run, attempt, at, commit, review } = build;
   if (typeof run !== 'number' || typeof attempt !== 'number' || typeof at !== 'number') return undefined;
-  return latestBuildLine({ run, attempt, at, url });
+  // NOTE: a fork's own run can write anything here, and it goes into the comment.
+  if (typeof commit !== 'string' || typeof review !== 'string' || !/^[0-9a-f]{16}$/.test(review)) return undefined;
+  return { run, attempt, at, commit, review, url };
 }
 /** A count from the report, or 0. */
 const num = (n: unknown): number => (Number.isFinite(Number(n)) ? Number(n) : 0);
@@ -165,7 +169,7 @@ export type RenderOptions = {
   /** Whether the pull request comes from a fork, whose run took the screenshots (FORK_NOTE). */
   isFork?: boolean;
   /** The hidden line that names the newest report (latest-build.ts), for the reports that are open. */
-  latestBuild?: string;
+  latestBuild?: LatestBuild;
   /** The address of this repository's workflow runs, up to a run's number: the HTML report is linked only there. */
   runsUrl?: string;
   /** An image file's hosted URL (throws for a missing one outside dry runs). */
@@ -249,7 +253,8 @@ export function renderComment(report: CheckedReport, opts: RenderOptions): Rende
   const hasDiffs = changed.length + added.length + removed.length > 0;
 
   // The head always stays in the first comment; story blocks fill it and any continuation comments.
-  let head = `${MARKER}\n${opts.latestBuild ? `${opts.latestBuild}\n` : ''}${HEADING}\n\n` + (opts.isFork ? FORK_NOTE : '');
+  let head =
+    `${MARKER}\n${opts.latestBuild ? `${latestBuildLine(opts.latestBuild)}\n` : ''}${HEADING}\n\n` + (opts.isFork ? FORK_NOTE : '');
   const blocks: string[] = [];
   // Attach the section heading to its first block so a heading never ends a comment on its own.
   const section = (heading: string, list: string[]): void => {
@@ -441,9 +446,18 @@ const main = Effect.gen(function* () {
     return { me, own, isPrivate, decision: yield* reviewPullRequest(gh, report.items, others, baseRef) };
   });
 
+  const runsUrl = `${server}/${repo}/actions/runs/`;
+  /** The newest HTML report of this commit. After a review it is one that only the comment knows. */
+  const newestBuild = (report: CheckedReport, own: GhComment[]): LatestBuild | undefined =>
+    [buildOf(report, runsUrl), ...own.map(({ body }) => readLatestBuild(body, { server, repository: repo }))]
+      .filter((build) => build != null)
+      .filter(({ commit }) => commit === headSha)
+      .toSorted((a, b) => b.at - a.at)[0];
+
   /** Read the report and the reviews, write the comment and set the status. */
   const evaluate = Effect.gen(function* () {
     const report = yield* readReport;
+    if (process.env.HTML_REPORT_URL) report.htmlReportUrl = process.env.HTML_REPORT_URL;
     yield* attempt(() => addLooks(report, path.dirname(reportPath))); // a report from before --record-looks, with its screenshots
     const unknown = report.items.filter((i) => i.status === 'changed' && !hasLook(i)).length;
     if (unknown) {
@@ -452,14 +466,15 @@ const main = Effect.gen(function* () {
       );
     }
     const { me, own, decision } = isDryRun ? { me: '', own: [], decision: unreviewed(report.items) } : yield* review(report);
-    const runsUrl = `${server}/${repo}/actions/runs/`;
+    const latestBuild = newestBuild(report, own);
+    if (latestBuild) report.htmlReportUrl = latestBuild.url;
     const { bodies, state, description } = yield* attempt(() =>
       renderComment(report, {
         decision,
         headSha,
         maxOpen: parseInt(process.env.MAX_OPEN || '8', 10),
         isFork: Boolean(process.env.STORYDIFF_FORK),
-        latestBuild: latestBuildOf(report, runsUrl),
+        latestBuild,
         runsUrl,
         imgUrl: (f) => {
           const url = isRecord(report.imageUrls) ? report.imageUrls[f] : undefined;
@@ -484,7 +499,13 @@ const main = Effect.gen(function* () {
   const start = Effect.gen(function* () {
     if (isDryRun) return;
     const report = yield* readReport;
-    const { own, decision, isPrivate } = yield* review(report);
+    const { own, decision: decided, isPrivate } = yield* review(report);
+    const decision = forReport(decided);
+    const said = createHash('sha256').update(JSON.stringify(decision)).digest('hex').slice(0, 16);
+    if (report.htmlReportUrl && newestBuild(report, own)?.review === said) {
+      console.log('the newest report has these reviews already');
+      return;
+    }
     const first = own[0] ?? (yield* gh.createComment(`${MARKER}\n${HEADING}\n\nThe report comes here when a run succeeds.\n`));
     console.log(`the report goes into comment ${first.id}`);
     const at = yield* Clock.currentTimeMillis;
@@ -498,10 +519,10 @@ const main = Effect.gen(function* () {
       pullRequest: Number(pr),
       commit: headSha,
       commentId: first.id,
-      decision: forReport(decision),
+      decision,
     };
     yield* files.writeFileString(path.join(path.dirname(reportPath), 'review-data.json'), JSON.stringify(data));
-    yield* files.writeFileString(reportPath, JSON.stringify({ ...report, build }, null, 2));
+    yield* files.writeFileString(reportPath, JSON.stringify({ ...report, build: { ...build, commit: headSha, review: said } }, null, 2));
   });
 
   // The run goes on after a failure of this step, and the last step sets the status.
