@@ -16,8 +16,6 @@ export type GhComment = {
   id: number;
   body: string;
   html_url: string;
-  /** When the comment was last written (created or edited), by GitHub's clock. */
-  updated_at: string;
   /** Missing when the account is gone. The addresses are of the picture and the profile. */
   user?: { type: string; login: string; avatar_url: string; html_url: string };
 };
@@ -33,12 +31,12 @@ const reading = <A>(read: () => A): Effect.Effect<A, GitHubError> =>
 
 function checkComment(value: unknown): GhComment {
   if (isRecord(value)) {
-    const { id, body = '', html_url, updated_at, user } = value; // GitHub's schema lets the body be missing
-    if (typeof id === 'number' && typeof body === 'string' && typeof html_url === 'string' && typeof updated_at === 'string') {
-      return { id, body, html_url, updated_at, user: checkUser(user) };
+    const { id, body = '', html_url, user } = value; // GitHub's schema lets the body be missing
+    if (typeof id === 'number' && typeof body === 'string' && typeof html_url === 'string') {
+      return { id, body, html_url, user: checkUser(user) };
     }
   }
-  throw new Error("GitHub's answer has a comment with a wrong id, body, address or time");
+  throw new Error("GitHub's answer has a comment with a wrong id, body or address");
 }
 
 /** Who wrote a comment: null in GitHub's answer when the account is gone. */
@@ -61,7 +59,7 @@ function actorLogin(actor: unknown): string | undefined {
 
 const EDITORS = `query ($owner: String!, $name: String!, $pr: Int!, $after: String) {
   repository(owner: $owner, name: $name) { pullRequest(number: $pr) { comments(first: 100, after: $after) {
-    nodes { url lastEditedAt editor { login __typename } }
+    nodes { url body createdAt lastEditedAt editor { login __typename } }
     pageInfo { hasNextPage endCursor }
   } } }
 }`;
@@ -151,11 +149,12 @@ export function github({ token, repo, pr, headSha }: Target) {
   });
 
   /**
-   * Who last edited each comment of the pull request, by the comment's address; undefined when nobody did.
-   * Only GraphQL knows. An editor whose account is gone is `ghost`, as GitHub shows them.
+   * The text of each comment of the pull request, when it was written or last edited, and by whom, by the
+   * comment's address; the editor is undefined when nobody edited it. Only GraphQL knows. An editor whose
+   * account is gone is `ghost`, as GitHub shows them.
    */
   const fetchEditors = Effect.gen(function* () {
-    const editors = new Map<string, string | undefined>();
+    const editors = new Map<string, { editor: string | undefined; body: string; writtenAt: string }>();
     const [owner, name] = repo.split('/');
     let after: string | undefined;
     do {
@@ -166,10 +165,12 @@ export function github({ token, repo, pr, headSha }: Target) {
         return yield* new GitHubError({ message: "GitHub's answer does not say who edited the comments" });
       }
       for (const node of comments.nodes) {
-        if (!isRecord(node) || typeof node.url !== 'string') {
-          return yield* new GitHubError({ message: "GitHub's answer has a comment without an address" });
+        const writtenAt = isRecord(node) ? (node.lastEditedAt ?? node.createdAt) : undefined;
+        if (!isRecord(node) || typeof node.url !== 'string' || typeof node.body !== 'string' || typeof writtenAt !== 'string') {
+          return yield* new GitHubError({ message: "GitHub's answer has a comment without an address, a text or a time" });
         }
-        editors.set(node.url, actorLogin(node.editor) ?? (node.lastEditedAt ? 'ghost' : undefined));
+        const editor = actorLogin(node.editor) ?? (node.lastEditedAt ? 'ghost' : undefined);
+        editors.set(node.url, { editor, body: node.body, writtenAt });
       }
       const { hasNextPage, endCursor } = comments.pageInfo;
       after = hasNextPage && typeof endCursor === 'string' ? endCursor : undefined;
