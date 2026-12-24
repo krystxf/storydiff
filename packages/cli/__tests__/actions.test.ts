@@ -93,7 +93,7 @@ describe('the GitHub Actions', () => {
       PERMISSION: string;
       ARTIFACT?: string;
       HAS_STATUS?: string;
-      FAILS?: 'list' | 'run' | 'zip' | 'unzip' | 'install' | 'evaluate';
+      FAILS?: 'list' | 'status' | 'run' | 'zip' | 'unzip' | 'install' | 'evaluate';
       HTML?: string;
       IS_NEW?: string;
     },
@@ -109,7 +109,7 @@ describe('the GitHub Actions', () => {
         */pulls/7) printf 'abc\\t1\\t1\\n' ;;
         */runs/6/artifacts\\?*) echo "$HTML" ;;
         */artifacts\\?*) echo "$ARTIFACT"; [ "$FAILS" != list ] ;;
-        */commits/abc/status*) echo "$HAS_STATUS" ;;
+        */commits/abc/status*) echo "$HAS_STATUS"; [ "$FAILS" != status ] ;;
         */runs/6) echo true; [ "$FAILS" != run ] ;;
         */77/zip) echo html ;;
         */zip) echo zip; [ "$FAILS" != zip ] ;;
@@ -225,9 +225,11 @@ describe('the GitHub Actions', () => {
     for (const file of ['action.yml', ...['ios', 'android', 'react-native'].map((name) => `actions/${name}/action.yml`)]) {
       for (const FAILS of ['list', 'run', 'zip', 'unzip'] as const) {
         const reason = file === 'action.yml' ? web[FAILS] : '';
-        assert.equal(
-          reEvaluate(file, { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', FAILS }).at(-1),
-          `node status.ts with a token for abc error Cannot check the approvals${reason}. Re-run the job.`,
+        // Pending before the download: GitHub can also stop the job there, and then nothing sets an error.
+        const pending = ['zip', 'unzip'].includes(FAILS) ? ['node status.ts with a token for abc pending Checking the approvals…'] : [];
+        assert.deepEqual(
+          reEvaluate(file, { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', FAILS }),
+          [...pending, `node status.ts with a token for abc error Cannot check the approvals${reason}. Re-run the job.`],
           `${file}: ${FAILS}`,
         );
         // The run of someone whose word does not count sets no status, not this one either.
@@ -250,6 +252,8 @@ describe('the GitHub Actions', () => {
       assert.match(call ?? '', /^node status\.ts with a token for abc error No report for this commit/, file);
       assert.deepEqual(others, [], file);
       assert.deepEqual(reEvaluate(file, { ...comment, HAS_STATUS: 'true' }), [], file);
+      const unknown = ['node status.ts with a token for abc error Cannot check the approvals. Re-run the job.'];
+      assert.deepEqual(reEvaluate(file, { ...comment, FAILS: 'status' }), unknown, `${file}: GitHub does not say whether it has one`);
     }
   });
 });
