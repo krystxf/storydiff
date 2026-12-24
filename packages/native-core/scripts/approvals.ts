@@ -63,6 +63,8 @@ export function approvalTargets(body: string): string[] {
   let fenceColumn = 0; // where it starts, or 0 when it is surely a fence outside of a list
   let isAfterItem = false;
   let isInComment = false;
+  // From the fourth column on it can also be text, where HTML and backticks mean something.
+  const isUnclear = (text: string): boolean => fenceColumn > 3 && (HTML.test(text) || text.includes('`'));
   for (const raw of body.replace(/^\ufeff/, '').split(/\r\n|\r|\n/)) {
     if (fence) {
       const column = columnAfter(/^[ \t]*/.exec(raw)?.[0] ?? '');
@@ -71,6 +73,7 @@ export function approvalTargets(body: string): string[] {
       // Only a Markdown parser can tell where a list item ends, and its fence with it: when a fence has
       // perhaps ended, or is perhaps still open, nothing after it counts.
       if (fenceColumn && /[^ \t]/.test(raw) && (column < fenceColumn || (isClosing && column > fenceColumn))) return targets;
+      if (isUnclear(raw) && raw.trim() !== fence) return targets;
       if (isClosing && column <= Math.max(3, fenceColumn)) fence = '';
       continue;
     }
@@ -91,6 +94,7 @@ export function approvalTargets(body: string): string[] {
       if (markers.pop() || !markers.every((marker) => /^(?:[-*+]|1[.)])?$/.test(marker))) return targets;
       fence = opening;
       fenceColumn = !isAfterItem && /^ {0,3}$/.test(before) ? 0 : columnAfter(before);
+      if (isUnclear(info)) return targets;
       continue;
     }
     // Only at the start of a line is it surely a comment: elsewhere it can be code, or end with a list item.

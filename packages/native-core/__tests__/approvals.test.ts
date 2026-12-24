@@ -115,6 +115,12 @@ test('approvalTargets: only lines GitHub shows as text', () => {
   for (const unclear of [
     '```\napprove changes UI/InUnclosedFence',
     'text\n    ```\napprove changes UI/InCodeOverLines\n    ```',
+    // Four spaces below a line of text start no fence.
+    'Steps:\n    ~~~\n    <pre>x\n    ~~~\n\napprove changes UI/InPre',
+    'Steps:\n    ~~~ <pre>\n    ~~~\n\napprove changes UI/InPre',
+    'Steps:\n    ~~~\n    `\n    ~~~\napprove changes UI/InCodeOverLines`',
+    'Steps:\n     - ~~~\n       <pre>x\n       ~~~\n\napprove changes UI/InPre',
+    'Steps:\n    ```\n    x\n    ````\napprove changes UI/InCodeOverLines\n    ```',
     // Not a comment, so the fence below it is one.
     'The marker starts with `<!--`. Then:\n\n```html\n<!-- example -->\napprove changes UI/InFence\n```',
     'text <!--\n\n```\n-->\napprove changes UI/InFence\n```',
