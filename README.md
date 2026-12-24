@@ -361,10 +361,10 @@ What differs from web:
   the decorator shows every story as changed, once.
 - **A story that scrolls is one long screenshot of all it scrolls**, with the same decorator: the app
   lays the story out that high, so that its header, tab bar and sticky titles are in the picture
-  once. It takes two or three seconds more, and one for each screen of it. A story stays as it is on the screen when
-  it scrolls in a view of a fixed height, has a `Modal` open, would be higher than 20,000 pixels, or
-  keeps clear of the status bar itself (with the insets of its own `SafeAreaProvider`, or
-  `contentInsetAdjustmentBehavior="automatic"`).
+  once. It takes two or three seconds more, and one for each screen of it. A story stays as it is on
+  the screen when it scrolls in a view of a fixed height, has a `Modal` open, would be higher than
+  20,000 pixels, gets more rows while it is photographed, or keeps clear of the status bar itself (with
+  the insets of its own `SafeAreaProvider`, or `contentInsetAdjustmentBehavior="automatic"`).
 
 Measured on a MacBook Pro (M4 Pro) with a 16-story app in two themes (32 screenshots per side): 2 min
 10 s for a first run that boots the simulator and captures both sides, 1 min 45 s with the
