@@ -7,7 +7,7 @@ import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
 
 import type { BaseCommit } from './base-commit.ts';
-import { linkDependencies, type Place } from './dependencies.ts';
+import { copyEnvFiles, linkDependencies, type Place } from './dependencies.ts';
 import { git } from './git.ts';
 import { fail, step, warn } from './messages.ts';
 import { isRunning, runChild, runGit } from './processes.ts';
@@ -50,11 +50,12 @@ const baseTree = Effect.gen(function* () {
  */
 export const checkOutBase = Effect.fnUntraced(function* (
   settings: Settings,
-  { repoRoot, prefix }: Place,
+  place: Place,
   { baseLabel, baseSha, shortBase }: BaseCommit,
   warnings: string[],
 ) {
   const { baseInstall } = settings;
+  const { repoRoot, prefix } = place;
   const tree = yield* baseTree;
   step(`Checking out ${baseLabel} (${shortBase}) into a temporary worktree`);
   const added = yield* runGit(['worktree', 'add', '--quiet', '--detach', '--force', tree, baseSha], process.cwd());
@@ -63,6 +64,7 @@ export const checkOutBase = Effect.fnUntraced(function* (
   const submodules = yield* checkOutSubmodules({ repo: repoRoot, tree, sha: baseSha });
   if (submodules.filled.length) console.log(`Submodules at ${shortBase}: ${submodules.filled.join(', ')}`);
   const treeCwd = path.join(tree, prefix);
+  yield* copyEnvFiles(place, tree);
   if (baseInstall) {
     for (const { at, reason } of submodules.missing)
       console.warn(`! The submodule ${at} could not be checked out for ${shortBase}, unless the --base-install command gets it: ${reason}`);

@@ -116,6 +116,7 @@ setInterval(() => {}, 1000);`,
         58,
         (app) => void gitIn(app)('-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'update', '--init'),
       ],
+      ['a .env file', [], {}, 58, (app) => fs.writeFileSync(path.join(app, '.env'), '')],
       ['another dependency', [], {}, 58, (app) => fs.writeFileSync(path.join(app, 'node_modules', '.package-lock.json'), '{}')],
     ];
     const [same, ...others] = await Promise.all([again([]), ...runs.map(([, ...run]) => again(...run))]);

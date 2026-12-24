@@ -6,8 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
 
-import { buildEnvironment, changedLockfiles, dependencyWarning, installedDependencies } from '../src/dependencies.ts';
-import { fixtureRepo, gitIn, ok, runEffect, script, tempDir, type Result } from './helpers.ts';
+import { buildEnvironment, changedLockfiles, copyEnvFiles, dependencyWarning, installedDependencies } from '../src/dependencies.ts';
+import { BASE, fixtureRepo, gitIn, ok, runEffect, script, tempDir, type Result } from './helpers.ts';
 
 const tmp = tempDir('storydiff-dependencies-');
 
@@ -73,17 +73,93 @@ describe('the lockfiles', () => {
 });
 
 describe('the environment of a build', () => {
-  it('is NODE_ENV and STORYBOOK_*, and nothing else, without their values', () => {
+  const repo = path.join(tmp, 'env');
+  const place = { repoRoot: repo, prefix: 'apps/web/' };
+  const write = (file: string, text: string): void => {
+    fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+    fs.writeFileSync(path.join(repo, file), text);
+  };
+  before(() => {
+    write('.gitignore', '.env\n.env.local\n.env.staging\n.envrc\n');
+    write('apps/web/index.js', '');
+    gitIn(repo)('init', '-q', '-b', 'main');
+  });
+
+  it('is NODE_ENV and STORYBOOK_*, and nothing else, without their values', async () => {
     const env = { NODE_ENV: 'test', STORYBOOK_THEME: 'a', PATH: '/bin' };
-    const hash = buildEnvironment(env);
+    const environment = (of: NodeJS.ProcessEnv): Promise<string> => runEffect(buildEnvironment(place, of));
+    const hash = await environment(env);
     assert.match(hash, /^[0-9a-f]{16}$/);
-    assert.equal(buildEnvironment({ PATH: '/usr/bin', NODE_ENV_FILE: '.env', STORYBOOK_THEME: 'a', NODE_ENV: 'test' }), hash);
+    assert.equal(await environment({ PATH: '/usr/bin', NODE_ENV_FILE: '.env', STORYBOOK_THEME: 'a', NODE_ENV: 'test' }), hash);
     for (const other of [
       { ...env, NODE_ENV: 'production' },
       { ...env, STORYBOOK_THEME: 'b' },
       { ...env, STORYBOOK_X: '' },
     ])
-      assert.notEqual(buildEnvironment(other), hash);
+      assert.notEqual(await environment(other), hash);
+  });
+
+  it('is also the .env files that git ignores, from the current folder up to the root', async () => {
+    const seen = new Set<string>();
+    const isNew = async (): Promise<boolean> => seen.size < seen.add(await runEffect(buildEnvironment(place, {}))).size;
+    assert.ok(await isNew());
+    for (const [file, text] of [
+      ['.env', 'A=1'],
+      ['.env', 'A=2'],
+      ['apps/web/.env.local', 'A=2'],
+    ] as const) {
+      write(file, text);
+      assert.ok(await isNew(), `${file}: ${text}`);
+    }
+    write('packages/ui/.env', ''); // not above the app
+    write('.envrc', ''); // of the shell
+    write('.env.production', ''); // not ignored: a change of the user's
+    write('apps/web/.env/bin/python', ''); // a virtual environment
+    write('.env.staging', 'A=3');
+    fs.chmodSync(path.join(repo, '.env.staging'), 0); // of another user
+    assert.ok(!(await isNew()));
+
+    const tree = path.join(tmp, 'env-tree');
+    fs.mkdirSync(path.join(tree, 'apps', 'web'), { recursive: true });
+    await runEffect(copyEnvFiles(place, tree));
+    assert.deepEqual(fs.readdirSync(tree, { recursive: true }).toSorted(), ['.env', 'apps', 'apps/web', 'apps/web/.env.local']);
+  });
+
+  it('is not given to the base over a file of its own, or through a link in it', async () => {
+    const [tree, outside] = [path.join(tmp, 'linked-tree'), path.join(tmp, 'outside')];
+    for (const dir of [path.join(tree, 'apps'), outside]) fs.mkdirSync(dir, { recursive: true });
+    fs.symlinkSync(outside, path.join(tree, 'apps', 'web'), 'junction');
+    fs.writeFileSync(path.join(tree, '.env'), 'its own');
+    await runEffect(copyEnvFiles(place, tree));
+    assert.equal(fs.readFileSync(path.join(tree, '.env'), 'utf8'), 'its own');
+    assert.deepEqual(fs.readdirSync(outside), []);
+  });
+});
+
+describe('storydiff with a .env file that git ignores', () => {
+  it('builds the base with it, and takes the base again when it changed', () => {
+    const repo = path.join(tmp, 'env-repo');
+    fixtureRepo(repo, repo);
+    fs.appendFileSync(path.join(repo, '.gitignore'), '.env\n');
+    gitIn(repo)('commit', '-q', '-am', 'ignore .env');
+    const env = path.join(repo, '.env');
+    const brand = (brands: unknown[]): void => fs.writeFileSync(env, JSON.stringify(brands));
+    // The stories are what .env says, when it is there.
+    const build = 'cat .env > stories.json 2>/dev/null || git checkout -q stories.json; node build.ts';
+    const cli = (): string =>
+      ok(script('cli.ts', ['HEAD', '--build-command', build, '--no-open', '--no-a11y', '--themes', 'light'], repo)).stdout;
+    const REUSED = /Reusing the cached screenshots/;
+    for (const story of [BASE[3], BASE[4]]) {
+      brand([story]);
+      const taken = cli();
+      assert.match(taken, /0 changed · 0 added · 0 removed · 1 unchanged/);
+      assert.doesNotMatch(taken, REUSED);
+    }
+    assert.match(cli(), REUSED);
+    fs.rmSync(env);
+    const without = cli();
+    assert.match(without, /0 changed · 0 added · 0 removed · 6 unchanged/);
+    assert.doesNotMatch(without, REUSED);
   });
 });
 
