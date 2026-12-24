@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Which stories a folder has: a web Storybook (built to static files, captured in Chromium), a React
 // Native one (run on a simulator or an emulator), or those of an iOS or an Android app (SwiftUI and
 // Jetpack Compose, captured by a test of the app).
@@ -7,6 +6,7 @@ import path from 'node:path';
 
 import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
+import * as Schema from 'effect/Schema';
 
 import { platformSchema, type Platform } from '../report.ts';
 import { attempt, Failure } from '../runtime.ts';
@@ -17,13 +17,16 @@ type Detected = {
   note?: string;
 };
 
+const dependenciesSchema = Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown));
+const packageSchema = Schema.fromJsonString(Schema.Struct({ dependencies: dependenciesSchema, devDependencies: dependenciesSchema }));
+
 const dependencies = Effect.fnUntraced(
   function* (dir: string) {
     const text = yield* (yield* FileSystem).readFileString(path.join(dir, 'package.json'));
-    const pkg = yield* attempt(() => JSON.parse(text) as Record<string, Record<string, string> | undefined>);
+    const pkg = yield* attempt(() => Schema.decodeSync(packageSchema)(text));
     return { ...pkg.dependencies, ...pkg.devDependencies };
   },
-  Effect.orElseSucceed((): Record<string, string> => ({})),
+  Effect.orElseSucceed((): Record<string, unknown> => ({})),
 );
 
 const isDir = (dir: string) =>

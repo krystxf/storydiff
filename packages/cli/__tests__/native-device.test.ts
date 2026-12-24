@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Which device a run is on: the simulator that is picked from `xcrun simctl list devices available --json`
 // (fixture/simctl-devices.json is a recording from Xcode 27.3 with the iOS 26.5 and 27.2 runtimes) and
 // the name of the cache folder for its base screenshots, or the emulator or phone of a fake Android SDK
@@ -11,20 +10,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
 
+import * as Schema from 'effect/Schema';
+
 import { chooseDevice } from '../src/native/device.ts';
-import { loadSimulators, type SimulatorsModule } from '../src/native/shared.ts';
-import {
-  DEFAULT_DEVICE,
-  nativeCacheName,
-  resolveDevice,
-  simulatorProblem,
-  type CaptureSettings,
-  type SimctlDevices,
-} from '../src/native/simulator.ts';
+import { loadSimulators, simctlDevicesSchema, type SimctlDevices, type SimulatorsModule } from '../src/native/shared.ts';
+import { DEFAULT_DEVICE, nativeCacheName, resolveDevice, simulatorProblem, type CaptureSettings } from '../src/native/simulator.ts';
 import { androidProject, AVD, inside, MODEL, PHONE, SERIAL } from './fake-device.ts';
 import { runEffect } from './helpers.ts';
 
-const recorded = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'fixture', 'simctl-devices.json'), 'utf8')) as SimctlDevices;
+const recorded = Schema.decodeSync(Schema.fromJsonString(simctlDevicesSchema))(
+  fs.readFileSync(path.join(import.meta.dirname, 'fixture', 'simctl-devices.json'), 'utf8'),
+);
 const IOS_26 = 'com.apple.CoreSimulator.SimRuntime.iOS-26-5';
 const IOS_27 = 'com.apple.CoreSimulator.SimRuntime.iOS-27-2';
 const PRO_MAX_17 = '29B0C565-4251-4E2B-AC29-7354674E3C12';
@@ -35,9 +31,8 @@ function withDevices(
   devices: { name: string; type?: string; udid?: string; state?: string }[],
   shouldKeep = true,
 ): SimctlDevices {
-  const list = structuredClone(recorded);
-  list.devices[runtime] = [
-    ...(shouldKeep ? (list.devices[runtime] ?? []) : []),
+  const inRuntime = [
+    ...(shouldKeep ? (recorded.devices[runtime] ?? []) : []),
     ...devices.map((d, i) => ({
       udid: d.udid ?? `00000000-0000-4000-8000-00000000000${i}`,
       name: d.name,
@@ -46,7 +41,7 @@ function withDevices(
       deviceTypeIdentifier: `com.apple.CoreSimulator.SimDeviceType.${d.type ?? d.name.replaceAll(' ', '-')}`,
     })),
   ];
-  return list;
+  return { devices: { ...recorded.devices, [runtime]: inRuntime } };
 }
 
 describe('the simulator', () => {
@@ -80,8 +75,7 @@ describe('the simulator', () => {
       [{ name: 'iPhone 16e' }, { name: 'iPhone 17' }, { name: 'iPhone Air' }, { name: 'iPad (A16)', type: 'iPad-A16' }],
       false,
     );
-    delete list.devices[IOS_27];
-    const r = pick(list);
+    const r = pick({ devices: { ...list.devices, [IOS_27]: [] } });
     assert.equal(r.device.name, 'iPhone 17');
     assert.match(r.warning!, /is not installed: using iPhone 17 \(iOS 26\.5\)/);
   });
@@ -135,8 +129,8 @@ describe('the simulator', () => {
     assert.equal(pick(twins(['Shutdown', 'Shutdown']), 'iPhone 17').device.udid, '00000000-0000-4000-8000-0000000000a1');
     // A newer runtime still wins over a booted one on an older runtime.
     const older = withDevices(IOS_26, [{ name: 'iPhone 17', udid: '00000000-0000-4000-8000-0000000000b1', state: 'Booted' }], false);
-    older.devices[IOS_27] = twins(['Shutdown', 'Shutdown']).devices[IOS_27] ?? [];
-    assert.equal(pick(older, 'iPhone 17').device.udid, '00000000-0000-4000-8000-0000000000a1');
+    const both = { devices: { ...older.devices, [IOS_27]: twins(['Shutdown', 'Shutdown']).devices[IOS_27] ?? [] } };
+    assert.equal(pick(both, 'iPhone 17').device.udid, '00000000-0000-4000-8000-0000000000a1');
   });
 
   it('says that the default device is on another runtime, rather than not installed, with --os', () => {

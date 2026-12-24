@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The code the native flow shares with the native GitHub Actions: their capture scripts
 // (actions/*/scripts/capture) and the simulator helpers (packages/native-core/scripts/simulators).
 // They are not copied here. From a checkout they are used where they are; the npm package's build
@@ -9,18 +8,24 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
 import type { Scope } from 'effect/Scope';
 
 import { messageOf } from '../errors.ts';
 import { Failure } from '../runtime.ts';
 
-export type SimDevice = {
-  udid: string;
-  name: string;
-  state: string;
-  isAvailable?: boolean;
-  deviceTypeIdentifier?: string;
-};
+const simDeviceSchema = Schema.Struct({
+  udid: Schema.String,
+  name: Schema.String,
+  state: Schema.String,
+  isAvailable: Schema.optionalKey(Schema.Boolean),
+  deviceTypeIdentifier: Schema.optionalKey(Schema.String),
+});
+type SimDevice = typeof simDeviceSchema.Type;
+
+/** `xcrun simctl list devices available --json`: the devices of each runtime. */
+export const simctlDevicesSchema = Schema.Struct({ devices: Schema.Record(Schema.String, Schema.Array(simDeviceSchema)) });
+export type SimctlDevices = typeof simctlDevicesSchema.Type;
 
 export type Simulator = {
   /** e.g. com.apple.CoreSimulator.SimRuntime.iOS-18-2 */
@@ -32,7 +37,7 @@ export type SimulatorsModule = {
   version(s: string): number[];
   compareVersions(a: number[], b: number[]): number;
   runtimeName(runtime: string): string;
-  iosSimulators(devices: Record<string, SimDevice[]>): Simulator[];
+  iosSimulators(devices: SimctlDevices['devices']): Simulator[];
   STATUS_BAR_OVERRIDE: readonly string[];
 };
 
@@ -60,10 +65,20 @@ export function sharedFile(module: string): string {
   return file;
 }
 
-const load = <Module>(module: string) =>
+const has = (module: unknown, names: string[]): boolean =>
+  typeof module === 'object' && module !== null && names.every((name) => name in module);
+const isSimulators = (module: unknown): module is SimulatorsModule =>
+  has(module, ['version', 'compareVersions', 'runtimeName', 'iosSimulators', 'STATUS_BAR_OVERRIDE']);
+const isAndroid = (module: unknown): module is AndroidModule => has(module, ['readyDevices', 'pinScreen', 'keepScreen']);
+
+const load = <Module>(name: string, isModule: (module: unknown) => module is Module) =>
   Effect.tryPromise({
-    try: async () => (await import(pathToFileURL(sharedFile(module)).href)) as Module,
+    try: async () => {
+      const module: unknown = await import(pathToFileURL(sharedFile(name)).href);
+      if (!isModule(module)) throw new Error(`storydiff is incomplete: ${name} is of another version. Reinstall storydiff-cli.`);
+      return module;
+    },
     catch: (cause) => new Failure({ message: messageOf(cause), cause }),
   });
-export const loadSimulators = load<SimulatorsModule>('packages/native-core/scripts/simulators');
-export const loadAndroid = load<AndroidModule>('packages/native-core/scripts/android');
+export const loadSimulators = load('packages/native-core/scripts/simulators', isSimulators);
+export const loadAndroid = load('packages/native-core/scripts/android', isAndroid);

@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Capturing React Native stories for the CLI: one device and one Expo Go for the whole run, and
 // one pass of the action's capture script (Metro, the Storybook channel server, the screenshots)
 // per side.
@@ -8,6 +7,7 @@ import path from 'node:path';
 import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
 import * as ChildProcess from 'effect/process/ChildProcess';
+import * as Schema from 'effect/Schema';
 
 import { freePort } from '../free-port.ts';
 import { attempt } from '../runtime.ts';
@@ -22,12 +22,17 @@ const APP_URL = {
   ios: 'exp://127.0.0.1:{port}', // the capture script passes launch arguments for it
   android: 'exp://127.0.0.1:{port}?__expo_disable_fab=1&__expo_disable_auto_launch=1&__expo_disable_onboarding=1',
 };
+/** The a11y.json of a capture. */
+const a11yStatusSchema = Schema.fromJsonString(
+  Schema.Struct({ checked: Schema.optionalKey(Schema.Boolean), reason: Schema.optionalKey(Schema.String) }),
+);
+
 /** Why the stories of a React Native run have no accessibility results, from the head capture's a11y.json. */
 export const nativeA11yNote = Effect.fnUntraced(function* (out: string, isTurnedOff: boolean) {
   if (isTurnedOff) return 'Accessibility checks were turned off (--no-a11y).';
   const text = yield* Effect.orElseSucceed((yield* FileSystem).readFileString(path.join(out, 'a11y.json')), () => '');
   return yield* attempt(() => {
-    const status = JSON.parse(text) as { checked?: boolean; reason?: string };
+    const status = Schema.decodeSync(a11yStatusSchema)(text);
     return status.checked ? undefined : status.reason || 'No story could be checked.';
   }).pipe(Effect.orElseSucceed(() => 'The capture did not say whether the accessibility checks ran.'));
 });
