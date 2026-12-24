@@ -309,7 +309,8 @@ runs:
         # The comments of these people share a concurrency group with the commits (see the workflow in
         # the README), so this run may have replaced a waiting one: it always evaluates, which counts
         # only the approvals of people with write access. Anyone else can comment too, and this job
-        # holds a write token: then only someone who may approve gets the status re-evaluated.
+        # holds a write token: then only someone who may approve gets the status re-evaluated, or someone
+        # whose access GitHub does not say: evaluate.ts asks again.
         case "$AUTHOR_ASSOCIATION" in
           OWNER | MEMBER | COLLABORATOR) ;;
           *)
