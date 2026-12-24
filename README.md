@@ -1,12 +1,12 @@
 # storydiff
 
 A reusable GitHub Action for **Chromatic-style visual regression on Storybook** — posted as a
-**single, auto-updating PR comment** with before/after/diff images, gated by comment approval.
+**single, auto-updating PR comment** with before/after/diff images, gated by review.
 No external services; works in **private repos**.
 
 Website, with a sample report to try: **<https://krystxf.github.io/storydiff/>**
 
-This repository holds the whole storydiff family. They share the comment, the approval syntax
+This repository holds the whole storydiff family. They share the comment
 and the diffing, and each reports under its own status, so they can run side by side:
 
 | Action                              | For                                                                | Status              | Docs                                           |
@@ -61,29 +61,29 @@ permissions: {} # none by default: the job lists what it needs
 
 concurrency:
   # One run at a time per pull request. A run that joins the group cancels the one waiting in it, so
-  # only commits and the approval comments of people who belong to the repository join it. Any other
-  # comment gets a group of its own.
+  # only commits and the reviews of people who belong to the repository join it. Any other comment gets
+  # a group of its own.
   group: >-
     storydiff-${{ (github.event_name == 'pull_request' ||
     (github.event.comment.user.type != 'Bot' &&
     contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association) &&
-    (contains(github.event.comment.body, 'approve change') ||
-    contains(github.event.changes.body.from, 'approve change')))) &&
+    (contains(github.event.comment.body, 'storydiff-review:') ||
+    contains(github.event.changes.body.from, 'storydiff-review:')))) &&
     (github.event.pull_request.number || github.event.issue.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   storydiff:
-    # changes.body.from is a comment's text before an edit, so editing an approval out re-checks too.
+    # changes.body.from is a comment's text before an edit, so editing a review out re-checks too.
     if: >
       github.event_name == 'pull_request' ||
       (github.event.issue.pull_request && github.event.comment.user.type != 'Bot' &&
-       (contains(github.event.comment.body, 'approve change') ||
-        contains(github.event.changes.body.from, 'approve change')))
+       (contains(github.event.comment.body, 'storydiff-review:') ||
+        contains(github.event.changes.body.from, 'storydiff-review:')))
     runs-on: ubuntu-latest
     permissions:
-      contents: read       # check out and build both commits
-      actions: read        # retrieve reports for approval checks
+      contents: read       # check out and build both commits, read CODEOWNERS
+      actions: read        # retrieve the report that a review is about
       pull-requests: write # upsert the sticky comment
       statuses: write      # set the blocking commit status
     steps:
@@ -97,12 +97,17 @@ jobs:
           node-version: 24         # >= 24 (or >= 22.19) for native TS type stripping
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+        if: github.event_name == 'pull_request' # a review needs nothing of yours
       - uses: krystxf/storydiff@v2
         with:
           attachment-token: ${{ secrets.STORYDIFF_ATTACHMENT_TOKEN }}
           build-command: pnpm build-storybook
           ignore-story-names: "All Variants" # optional; comma-separated, case-insensitive
 ```
+
+> **On main, coming in v3.** This workflow is for `main`. With `@v2`, write `approve change` in the
+> four places that say `storydiff-review:`, and approve with comments as [the README of
+> v2](https://github.com/krystxf/storydiff/tree/v2#approving--revoking) says.
 
 That's it. On each push the action screenshots every story (light + dark) for the PR and its
 base branch, diffs them, and posts/updates one comment. Visual **changes block** the PR until
@@ -579,55 +584,56 @@ reasons are printed where the agent or you can read them. Skip a hook once with 
 
 ## Approving / revoking
 
-Comment on the PR, one line per item. To approve every story of a component, give its title:
+> **On main, coming in v3.** This section is about the web action on `main`. In `@v2`, and in the
+> native actions, a comment with the line `approve changes UI/Button` approves: see [the README of
+> v2](https://github.com/krystxf/storydiff/tree/v2#approving--revoking) and [iOS](actions/ios),
+> [Android](actions/android) and [React Native](actions/react-native).
 
-```text
-approve changes UI/Button
-```
+1. Open the report from the link in the pull request comment.
+2. Approve or reject each changed story, and say something about any of them if you like.
+3. Press **Submit review**. The report makes a comment of your review: post it on the pull request.
 
-To approve one story, give its title and name, with `›` (or `>`) between them:
+The status `storydiff` is `pending` until every changed story is approved, `failure` while one is
+rejected, and `success` after that. The pull request comment lists who reviewed what, and so does the
+report. A comment that says nothing about a review changes nothing.
 
-```text
-approve changes UI/Button › Default
-```
-
-> **On main, coming in v3.** The rules below are those of `main`. In `@v2`, repository owners,
-> organization members and collaborators can approve whatever their access is, an approval also
-> covers later changes of the story, and a line with a `# note` approves nothing.
-
-- **Who can approve:** people with write access to the repository (write, maintain or admin).
-  Comments of anyone else, and of bots, are ignored.
-- **What an approval covers:** the stories it names, in every theme, as the report shows them when the
-  comment is written. It keeps counting after a push that leaves their screenshots as they are. A
-  story that changes again needs a new approval, also when it changes back to how it looked before.
-- **Revoking:** delete the comment, or edit the line out. A comment counts from its last edit, so
-  editing one approves what the report shows at that time.
-- **Notes:** a `#` after two or more spaces, or a tab, starts a note. After a single space it belongs
-  to the title, as in `Pages/Issue #12`. Lines in a code block or a quote do not count.
-
-  ```text
-  approve changes UI/Button    # checked with design
-  ```
-
-- **The report must come from the same workflow file:** an approval comment is checked against the
-  report that a `pull_request` run of that file made for the pull request's latest commit. Keep both
-  triggers in one file. When there is no such report, run the workflow again.
+- **Who can approve:** the users that `CODEOWNERS` of the base branch names for the story's file. When
+  it names nobody for that file, or only teams or email addresses (the workflow's token cannot tell who
+  is in a team), and in a repository without `CODEOWNERS`: people with write access (write, maintain or
+  admin). A code owner needs write access too. Reviews of anyone else are shown but do not count, and
+  those of bots neither. With a `CODEOWNERS`, a story whose file storydiff did not find cannot be
+  approved: the comment says so.
+- **What a review covers:** the stories as they look in the report it was made in. It keeps counting
+  after a push that leaves their screenshots as they are. A story that changes again needs a new review;
+  when it is back at the look that was reviewed, the review counts again.
+- **When people disagree:** the latest review of each person counts, and one rejection is enough to block.
+- **Revoking:** delete the comment, or post a new review.
+- **Editing:** when somebody else edits a comment of a reviewer, also one without a review, what the
+  reviewer said before it does not count any more: their stories wait for a new review.
+- **The check trusts everyone with write access:** it does not notice when one of them deletes the
+  rejection of somebody else. After you change the base branch of a pull request, push again: its
+  `CODEOWNERS` may name others. Where that is not enough, require GitHub's own review from code owners.
+- **The report must come from the same workflow file:** a review is checked against the report that a
+  `pull_request` run of that file made for the pull request's latest commit. Keep both triggers in one
+  file. When there is no such report, run the workflow again.
 - **When the check itself fails:** run the workflow again for this commit.
   - The `storydiff` status becomes `error` with the reason, also when it was green before, if the
-    report cannot be read (for example because another version of the action made it) or GitHub's API
-    fails while the comments are read or written, or while the access of an approver is read.
-  - The status stays as it was, also a green one, if an approval comment's run cannot read the pull
-    request or fetch and unpack the saved report, if the saved report has expired (that run passes),
-    if the run cannot read the access of a commenter whom GitHub does not report as an owner, member
-    or collaborator (that run passes too), or if GitHub does not accept the new status.
+    report cannot be downloaded or read (for example because another version of the action made it) or GitHub's API
+    fails while the run that made the report, the comments, `CODEOWNERS` or the access of a reviewer are read, or the comment is written.
+  - The status stays as it was, also a green one, if a review's run cannot read the pull
+    request or the list of saved reports, if the saved report has expired (that run passes),
+    if the reviewer has no write access, or the run cannot read it, and GitHub does not report them as an
+    owner, member or collaborator (the comment shows their review all the same), or if GitHub does not accept the new status.
 - **What the workflow's `concurrency` group cannot prevent:** GitHub keeps one waiting run per group,
   and a new one replaces it. None of these cases approves a change by itself:
-  - An approval comment of an owner, member or collaborator, written just after a push while the run
+  - A review of an owner, member or collaborator, written just after a push while the run
     before it is still being cancelled, replaces the run of the new commit. The commit then gets the
     `storydiff` status `error`, not a comparison: re-run the cancelled run, or push again.
   - When GitHub does not report someone with write access as an owner, member or collaborator, their
     comment runs outside the group, at the same time as other runs. The one that ends last sets the
-    status, so it can be out of date, also green after an approval was withdrawn, until the next run.
+    status, so it can be out of date, also green after a review was withdrawn, until the next run.
+  - The run of a reviewer without write access is outside the group too. It leaves the status alone, but
+    it can put an older comment back, which then says less than the status until the next run.
   - A fork's pull request runs its own workflow file, which can name any group and so cancel or
     replace the runs of another pull request. Check that the latest commit has a finished run.
 - **Pull requests from forks:** a fork's run uses the fork's own code and workflow, so its
@@ -635,7 +641,7 @@ approve changes UI/Button › Default
   you approve, and do not rely on the `storydiff` status alone.
 
 Added and removed stories never block. A story that cannot be captured, on the PR or on its base,
-fails the job. That blocks too, and no approval covers it: fix the cause or re-run the job.
+fails the job. That blocks too, and no review covers it: fix the cause or re-run the job.
 A pull request cannot fix a story that always fails on its base: fix it on the base branch first, or
 skip it by adding its name to `ignore-story-names`.
 
@@ -708,7 +714,7 @@ reason) say so rather than showing zero issues.
 | `ignore-story-names`   | `All Variants`        | Comma-separated, case-insensitive story-name substrings to skip.                                                                   |
 | `a11y`                 | `true`                | **On main, coming in v3.** Run accessibility checks on every story (see [Accessibility](#accessibility)). Set `false` to turn off. |
 | `attachment-token`     | required              | User PAT or OAuth token with repository push access for image uploads.                                                             |
-| `github-token`         | `${{ github.token }}` | Token with `pull-requests`/`statuses` write, `actions` read.                                                                       |
+| `github-token`         | `${{ github.token }}` | Token with `pull-requests`/`statuses` write, `actions`/`contents` read.                                                            |
 
 ## Upgrading
 
@@ -751,15 +757,33 @@ changes of v3. Inputs, statuses and artifacts carry over to v3, which adds:
 - a new way to measure color differences, in every action and the CLI: the same screenshots and
   `pixelmatch-threshold` can give another result, so check it again if you set it yourself.
 
-v3 is stricter about approvals (see [Approving / revoking](#approving--revoking)): they need write
+The native actions of v3 are stricter about approvals (see the README of each): they need write
 access and cover only the look they were written for. The comments are written the same way, but
 **approvals on pull requests that are open while you upgrade must be given again**: push to each of
 them (re-running an old run would use the old workflow file), then comment once the new report is
-there.
+there. The web action has a new way to approve: see the next section.
 
 The web action (`krystxf/storydiff`), the Swift package's URL and the JitPack coordinates do not
 change. To get v3 of the Swift package, allow 3.x in its dependency rule (Xcode's "Up to Next
 Major Version" from 2.5.0 stops before 3.0.0); for the Kotlin libraries, use a v3 tag.
+
+### From v2: the web action is approved in its report
+
+> **On main, coming in v3.**
+
+The web action no longer reads `approve changes …` comments. People review in the HTML report and post
+the comment it makes (see [Approving / revoking](#approving--revoking)). To upgrade:
+
+1. In your workflow, replace `approve change` with `storydiff-review:` in the four places of the
+   [Quickstart](#quickstart), or no review starts a run. Keep `contents: read` in the job's `permissions`:
+   the action reads `CODEOWNERS` with it, and fails without it.
+2. When you have a `CODEOWNERS`, check that it names the people who are to approve stories: from now on
+   only they can.
+3. Push to each open pull request. Its old report has no review, and approvals that were given as comments
+   do not carry over.
+
+A change that nobody has reviewed now has the status `pending`, not `failure`. As a required check it
+blocks the merge all the same.
 
 ## Privacy
 
@@ -771,7 +795,9 @@ Chromium.
 The HTML report, like this project's website, loads one font from Google Fonts, for the
 "storydiff" wordmark: opening it sends a request to `fonts.googleapis.com` and
 `fonts.gstatic.com`, which see your IP address and browser but nothing of the report. Offline, or
-with those addresses blocked, the report works the same with a fallback font.
+with those addresses blocked, the report works the same with a fallback font. A report that shows the
+review of its pull request also loads the reviewers' pictures from GitHub, and in a public repository
+it asks GitHub's API, without a key, whether there is a newer report.
 
 ## Requirements & notes
 
@@ -785,7 +811,7 @@ with those addresses blocked, the report works the same with a fallback font.
   that is always so when one of the differing files was committed with CRLF line endings although
   `.gitattributes` marks it as `text`. The run shows a warning that names the files.
 - The `issue_comment` trigger runs from your repo's **default branch**, so this workflow must be
-  on `main` before approvals take effect.
+  on `main` before reviews take effect.
 - To make the gate _hard-block_ merges, add the **`storydiff`** status as a required check
   in branch protection (needs GitHub Pro or a public repo for private repositories).
 - While the job runs, the `storydiff` status is pending and shows progress, such as
@@ -796,8 +822,13 @@ with those addresses blocked, the report works the same with a fallback font.
 - GitHub CLI ≥ 2.99 with `gh pr comment --attach` support is required. The publisher batches uploads
   at 50 images per command and rejects images over 10 MiB.
 - Temporary upload comments are deleted only after the sticky report embeds their hosted image URLs.
-- Approval checks read an Actions report artifact for the exact PR head SHA. Reports follow the
-  repository's artifact retention policy; after expiry, rerun storydiff before approving.
+- **On main, coming in v3:** a review that says something new makes a new HTML report, with the review in
+  it, and the comment then links to that one. Each is a full copy of the report in the repository's
+  artifact storage, and the older ones stay until the retention policy removes them. Set a shorter
+  retention in the repository's Actions settings if your reports are large. A review of someone without
+  write access makes none: it is in the comment at once, and in the next report.
+- A review is checked against an Actions report artifact for the exact PR head SHA. Reports follow the
+  repository's artifact retention policy; after expiry, rerun storydiff before you review.
 - A screenshot covers the story and what it renders outside its root, such as a dialog, popover or
   toast portalled to the body. **On main, coming in v3:** `@v2` leaves out what is outside the root.
 - Fork PR workflows normally lack the secrets and write permissions required to publish reports.
@@ -878,7 +909,7 @@ real scripts on `packages/cli/__tests__/react`, so it needs Chromium too.
 ## Demo
 
 See the [demo PR](https://github.com/krystxf/storydiff-demo/pull/21)
-for before/after/diff comparisons and comment-based approvals.
+for before/after/diff comparisons and approvals.
 
 [storydiff-demo](https://github.com/krystxf/storydiff-demo) runs all four actions: on a
 Next.js app (`apps/web`), an Expo app (`apps/native`), a SwiftUI app (`apps/ios`) and a

@@ -2,7 +2,7 @@
 // The lines of the story tree. They are treeitems, not buttons: a WAI-ARIA tree needs its items to be
 // treeitems, with the keyboard handled by the tree (hooks/useTreeFocus.ts).
 
-import { ComponentIcon, FolderIcon, Shape, WarningIcon } from '@storydiff/ui/react';
+import { CheckIcon, ComponentIcon, CrossIcon, FolderIcon, Shape, WarningIcon, cn } from '@storydiff/ui/react';
 import { memo, type CSSProperties } from 'react';
 
 import { Tip } from '../../../components/Tip.tsx';
@@ -31,18 +31,42 @@ const A11yBadge = ({ item }: BadgeProps) => {
   );
 };
 
+type PostedMarkProps = { state: 'approved' | 'rejected' };
+
+/** What the pull request's reviews say about a story, beside the reader's own decision in the row's text. */
+const PostedMark = ({ state }: PostedMarkProps) => {
+  const label = state === 'approved' ? 'Approved on the pull request' : 'Rejected on the pull request';
+  const Icon = state === 'approved' ? CheckIcon : CrossIcon;
+  return (
+    <Tip tip={label}>
+      <span
+        role="img"
+        aria-label={label}
+        data-posted={state}
+        className={cn(
+          'inline-flex size-5 flex-none items-center justify-center self-center rounded-full [&>svg]:size-3 [&>svg]:line-icon',
+          state === 'approved' ? 'bg-added-container text-on-added-container' : 'bg-danger-container text-on-danger-container',
+        )}
+      >
+        <Icon />
+      </span>
+    </Tip>
+  );
+};
+
 type StoryRowProps = LinePlace & {
   item: Item;
   depth: number;
   isCurrent: boolean;
   isViewed: boolean;
   isRejected: boolean;
+  posted: 'approved' | 'rejected' | null;
   sub: string;
 };
 
 /** A story: its result's shape where Storybook has the bookmark, then the name and what changed. */
 export const StoryRow = memo(
-  ({ lineId, isTabbable, level, position, size, item, depth, isCurrent, isViewed, isRejected, sub }: StoryRowProps) => {
+  ({ lineId, isTabbable, level, position, size, item, depth, isCurrent, isViewed, isRejected, posted, sub }: StoryRowProps) => {
     const worst = getWorst(getModel(), item);
     const handleClick = (): void => selectFromList(item.key);
     return (
@@ -70,6 +94,7 @@ export const StoryRow = memo(
           <span className="name">{item.name}</span>
           <span className="sub">{sub}</span>
           <A11yBadge item={item} />
+          {posted ? <PostedMark state={posted} /> : null}
         </span>
       </div>
     );

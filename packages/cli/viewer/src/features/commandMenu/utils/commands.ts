@@ -8,11 +8,12 @@ import {
   MODES,
   SEEDS,
   askApproveAll,
+  askComment,
   askReject,
   askSubmit,
   clearViewed,
-  copyApproval,
   getCurrent,
+  getMessage,
   getModel,
   getStoryState,
   hasUndecided,
@@ -197,6 +198,15 @@ const getReviewCommands = (state: ViewerState): Command[] => {
         hint: getShortcutHint('reject'),
         keywords: 'decline wrong fail',
       });
+      if (review.kind === 'comment' && getStoryState(state, item) !== 'rejected')
+        commands.push({
+          id: 'comment',
+          group: 'Review',
+          label: getMessage(state, item) ? 'Edit your comment' : 'Comment on this story',
+          run: () => askComment(item),
+          hint: getShortcutHint('comment'),
+          keywords: 'message say note',
+        });
     }
     if (isUndecided)
       commands.push({
@@ -214,7 +224,6 @@ const getReviewCommands = (state: ViewerState): Command[] => {
 };
 
 const getPageCommands = (state: ViewerState): Command[] => {
-  const item = getCurrent(state);
   const { meta } = getModel();
   return [
     ...(meta.live
@@ -237,17 +246,6 @@ const getPageCommands = (state: ViewerState): Command[] => {
       hint: getShortcutHint('sidebar'),
       keywords: 'focus fullscreen big sidebar',
     },
-    ...(item?.status === 'changed' && meta.approvals && !state.review
-      ? [
-          {
-            id: 'copy-approval',
-            group: 'View',
-            label: 'Copy the approval comment',
-            run: () => void copyApproval(),
-            keywords: 'approve',
-          } as const,
-        ]
-      : []),
     ...SEEDS.map((seed): Command => ({
       id: `seed:${seed.hue}`,
       group: 'Color',

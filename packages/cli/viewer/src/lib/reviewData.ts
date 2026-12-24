@@ -47,7 +47,8 @@ const reviewDataSchema = Schema.Struct({
   repository: Schema.String,
   isPrivate: Schema.Boolean,
   pullRequest: Schema.Finite,
-  commit: Schema.String,
+  /** The full sha: a review names it. */
+  commit: Schema.String.check(Schema.isPattern(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)),
   commentId: Schema.Finite,
   decision: Schema.Struct({
     status: Schema.Literals(['success', 'failure', 'pending']),

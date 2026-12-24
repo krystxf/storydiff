@@ -67,7 +67,7 @@ const listenToShortcuts = (): (() => void) => {
 
   const handleKeyDown = (event: KeyboardEvent): void => {
     const state = viewerStore.get();
-    const offers = { isReview: !!state.review, isLive: !!getModel().meta.live };
+    const offers = { isReview: !!state.review, canComment: state.review?.kind === 'comment', isLive: !!getModel().meta.live };
     const id = matchShortcut(event, offers);
     if (id === 'palette') {
       event.preventDefault();

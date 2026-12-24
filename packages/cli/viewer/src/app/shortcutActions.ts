@@ -5,6 +5,7 @@ import { NARROW_QUERY } from '../hooks/useMediaQuery.ts';
 import type { ShortcutId } from '../lib/shortcuts.ts';
 import {
   MODES,
+  askComment,
   askReject,
   getModel,
   goToNextUnviewed,
@@ -60,6 +61,7 @@ export const SHORTCUT_ACTIONS = {
   sidebar: toggleSidebar,
   viewed: markViewed,
   reject: () => askReject(),
+  comment: () => askComment(),
 } as const satisfies Record<GlobalShortcutId, () => void>;
 
 export const isGlobalShortcut = (id: ShortcutId): id is GlobalShortcutId => id in SHORTCUT_ACTIONS;
