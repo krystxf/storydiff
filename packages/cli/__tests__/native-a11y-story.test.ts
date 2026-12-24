@@ -6,6 +6,7 @@ import { before, describe, it, mock } from 'node:test';
 
 import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
+import * as Result from 'effect/Result';
 import type { Scope } from 'effect/Scope';
 import { WebSocketConstructor } from 'effect/socket/Socket';
 import * as TestClock from 'effect/testing/TestClock';
@@ -210,87 +211,112 @@ describe('native-a11y: a capture pass', () => {
     ));
 
   describe('a story that scrolls', () => {
-    const WHITE: Rgb = [255, 255, 255];
-    /** Of a story as high as `rows` points: each row has its own color, so that one that is missing or there twice shows. */
-    const colorOf = (y: number): Rgb => [y % 200, Math.floor(y / 200) * 40, 90];
+    /** Of a story: each row of pixels has a color of its own, so that one that is missing or there twice shows. */
+    const colorOf = (row: number): Rgb => [row % 250, Math.floor(row / 250), 90];
+    const colorsOf = ({ width, height, data }: Image) =>
+      Array.from({ length: height }, (_, y) => [...data.subarray(y * width * 4, y * width * 4 + 3)]);
+    type App = {
+      /** How high what the list scrolls is, in a list of the height that it has. It takes until the next request to be so. */
+      content: (listHeight: number) => number;
+      listHeight?: number;
+      scale?: number;
+      /** The app's coordinates leave the status bar out. */
+      isAndroid?: boolean;
+      /** The story keeps clear of the status bar once it is under it. */
+      hasInset?: boolean;
+      /** The requests that the app does not answer. */
+      lost?: number[];
+    };
     /**
-     * A screen of 20×300 pt with a bar of 20 pt at the top and at the bottom. The story is a header of
-     * 10 pt and a list below, `content` high in a view of the height that it gets.
+     * A screen of 60×900 pixels with a bar of 60 at the top and at the bottom. The story is a header of
+     * 8 points and a list below it.
      */
-    const phone = (content: (listHeight: number) => number, isFixed = false) => {
-      const state = { height: 0, shift: 0 };
-      const viewHeight = () => Math.max(260, state.height);
-      const listHeight = () => (isFixed ? 100 : viewHeight() - 10);
+    const phone = ({ content, scale = SCALE, ...app }: App) => {
+      const top = app.isAndroid ? 60 : 0;
+      const laidOut = { height: 0, shift: 0 };
+      const viewHeight = () => Math.max(780 / scale, laidOut.height);
+      const listHeight = () => app.listHeight ?? viewHeight() - 8;
+      const inset = () => (app.hasInset ? Math.min(20, Math.max(0, -laidOut.shift)) : 0);
+      let scrolled = content(listHeight());
       const show = (): Image => {
-        const img = canvas(20, 300, WHITE);
-        for (let y = 0; y < 300; y++) {
-          const row = y - 20 - state.shift;
-          if (row >= 0 && row < 10 + Math.min(listHeight(), content(listHeight()))) fill(img, [0, y, 20, y + 1], colorOf(row));
-          if (y < 20 || y >= 280) fill(img, [0, y, 20, y + 1], [0, 0, 0]);
+        const img: Image = { width: 60, height: 900, data: new Uint8Array(60 * 900 * 4).fill(255) };
+        const end = Math.round((8 + Math.min(listHeight(), scrolled)) * scale);
+        for (let y = 0; y < 900; y++) {
+          const row = y - 60 - Math.round((laidOut.shift + inset()) * scale);
+          const color: Rgb | undefined = y < 60 || y >= 840 ? [0, 0, 0] : row >= 0 && row < end ? colorOf(row) : undefined;
+          if (color) for (let x = 0; x < 60; x++) set(img, x, y, color);
         }
         return img;
       };
-      const answer = (_: number, request: Partial<Stretch>) => {
-        Object.assign(state, request);
-        const list = { height: listHeight(), content: content(listHeight()) };
-        return { ...tree([unnamed]), storyId: 's', area: { x: 0, y: 20 + state.shift, width: 20, height: viewHeight() }, scroll: list };
+      const answer = (n: number, request: Partial<Stretch>) => {
+        Object.assign(laidOut, request);
+        const y = (60 - top) / scale + laidOut.shift;
+        const reply = {
+          ...tree([{ ...unnamed, frame: { ...unnamed.frame, y: y + inset() + 10 } }]),
+          storyId: 's',
+          area: { x: 0, y, width: 60 / scale, height: viewHeight() },
+          scroll: { height: listHeight(), content: scrolled },
+        };
+        scrolled = content(listHeight());
+        return !app.lost?.includes(n) && reply;
       };
-      return { state, show, answer };
+      return { laidOut, show, answer, scale, top };
     };
-    const capture = async ({ show, answer }: ReturnType<typeof phone>) => {
+    /** Check the story: how, and how many more screenshots that took. */
+    const capture = async (app: App) => {
+      const { laidOut, show, answer, ...measures } = phone(app);
       let screens = 0;
-      let result: { screenshot: Image; results?: NativeA11yResults } | undefined;
+      let result: Result.Result<{ screenshot: Image; results?: NativeA11yResults }, { message: string }> | undefined;
+      const screenshot = show();
       const next = Effect.sync(() => (screens++, show()));
       await withApp(
         answer,
         Effect.gen(function* () {
-          const run = yield* nativeA11yRun({ ...options, scale: SCALE });
-          const checking = yield* Effect.forkChild(run.check({ storyId: 's', screenshot: show(), nextScreen: next }));
+          const run = yield* nativeA11yRun({ ...options, ...measures });
+          const checking = yield* Effect.forkChild(Effect.result(run.check({ storyId: 's', screenshot, nextScreen: next })));
           yield* TestClock.adjust('1 minute');
           result = yield* Fiber.join(checking);
         }),
       );
-      const { width, height, data } = result!.screenshot;
-      const colors = Array.from({ length: height / SCALE }, (_, y) => [...data.subarray(y * SCALE * width * 4, y * SCALE * width * 4 + 3)]);
-      return { colors, screens, results: result!.results };
+      assert.deepEqual(laidOut, { height: 0, shift: 0 }, 'the app is left as it was');
+      return { screens, result: result! };
     };
-    const storyRows = (height: number) => Array.from({ length: height }, (_, y) => colorOf(y));
+    const rowsOf = (height: number) => Array.from({ length: height }, (_, row) => colorOf(row));
 
-    it('is one image of all its content, and the app is left as it was', async () => {
-      const app = phone(() => 700);
-      const { colors, screens, results } = await capture(app);
-      assert.deepEqual(colors, storyRows(710));
+    it('is one image of all its content', async () => {
+      const { screens, result } = await capture({ content: () => 700 });
+      const { screenshot, results } = Result.getOrThrow(result);
+      assert.deepEqual(colorsOf(screenshot), rowsOf(708 * SCALE));
       assert.equal(screens, 8, 'seven parts of 108 points, and the screen as it was');
-      assert.deepEqual(app.state, { height: 0, shift: 0 });
-      assert.deepEqual(results?.violations[0]?.nodes[0]?.rect, { x: 30, y: -30, width: 150, height: 150 });
+      assert.deepEqual(results?.violations[0]?.nodes[0]?.rect, { x: 30, y: 30, width: 150, height: 150 });
+    });
+
+    it('has every row once on Android, whose scale is not a whole number and whose coordinates leave the status bar out', async () => {
+      const { result } = await capture({ content: () => 792, scale: 2.625, isAndroid: true });
+      const { screenshot, results } = Result.getOrThrow(result);
+      assert.deepEqual(colorsOf(screenshot), rowsOf(2100));
+      assert.equal(results?.violations[0]?.nodes[0]?.rect.y, Math.round(10 * 2.625));
     });
 
     it('waits for a list that renders more rows once it is higher', async () => {
-      const { colors } = await capture(phone((height) => Math.min(700, height + 100)));
-      assert.deepEqual(colors, storyRows(710));
+      const { result } = await capture({ content: (height) => Math.min(700, height + 100) });
+      assert.deepEqual(colorsOf(Result.getOrThrow(result).screenshot), rowsOf(708 * SCALE));
     });
 
-    it('ends at the limit when the list has no end', async () => {
-      const { colors } = await capture(phone((height) => height + 1000));
-      assert.equal(colors.length, Math.floor(20_000 / SCALE));
-    });
-
-    it('is as it is on the screen when it scrolls in a box of a fixed height, or not at all', async () => {
-      for (const app of [phone(() => 700, true), phone(() => 100)]) {
-        const { colors, screens } = await capture(app);
-        assert.deepEqual(colors.slice(0, 110), storyRows(110));
-        assert.equal(colors.length, 260 - 96);
+    const screenOf = (app: App) => colorsOf(phone(app).show()).slice(60, 840);
+    const asOnScreen: Record<string, App> = {
+      'does not scroll': { content: () => 252 },
+      'scrolls in a view of a fixed height': { content: () => 700, listHeight: 252 },
+      'is higher than 20,000 pixels': { content: () => 6700 },
+      'grows with its view': { content: (height) => height * 1.2 },
+      'is always a little higher than its view': { content: (height) => height + 2 },
+    };
+    for (const [what, app] of Object.entries(asOnScreen)) {
+      it(`stays as it is on the screen when it ${what}`, async () => {
+        const { screens, result } = await capture(app);
+        assert.deepEqual(colorsOf(Result.getOrThrow(result).screenshot), screenOf(app));
         assert.equal(screens, 0);
-        assert.deepEqual(app.state, { height: 0, shift: 0 });
-      }
-    });
-
-    it('is as it is on the screen when it is always a little higher than the screen', async () => {
-      const app = phone((height) => height + 20);
-      const { colors, screens } = await capture(app);
-      assert.deepEqual(colors, storyRows(260));
-      assert.equal(screens, 0);
-      assert.deepEqual(app.state, { height: 0, shift: 0 });
-    });
+      });
+    }
   });
 });

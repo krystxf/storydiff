@@ -148,49 +148,53 @@ export const nativeA11yRun = Effect.fnUntraced(function* (opts: RunOptions) {
   /**
    * A story that scrolls, as one image: laid out as high as all its content, and moved up a part at a
    * time. So a header, a tab bar or a sticky title is in it once, which it is not when a list is
-   * scrolled. Undefined when the story does not scroll, does so in a box of a fixed height, or grows
-   * without an end.
+   * scrolled. Undefined when there is no such image: the story then stays as it is on the screen.
    */
   const longScreenshot = Effect.fnUntraced(function* <E, R>(
     { storyId, screenshot, nextScreen }: StoryCheck<E, R>,
     { probe, tree: first, scale }: { probe: ProbeClient; tree: NativeTree; scale: number },
   ) {
-    const { area, scroll } = first;
-    if (!area || !scroll) return;
-    const limit = MAX_HEIGHT / scale;
+    const { area } = first;
+    let tree = first;
+    /** How much more there is than the scroll view shows. */
+    const missing = (): number => (tree.scroll ? tree.scroll.content - tree.scroll.height : 0);
+    if (!area || missing() < 1) return;
     const layOut = (height: number, shift: number) => treeOf(probe, storyId, { height, shift });
-    const restore = layOut(0, 0);
-    let [tree, { height }] = [first, area];
-    const missing = (): number => (height < limit && tree.scroll ? tree.scroll.content - tree.scroll.height : 0);
-    if (missing() < 1) return;
 
-    // A list renders more rows once it is higher, a few at a time: it is done when it asks for no more twice.
-    for (let round = 0, done = 0; done < 2; round++) {
-      const more = missing();
-      if (more < 1) done++;
-      else [done, height] = [0, Math.min(limit, height + more)];
-      const before = tree.scroll?.height ?? 0;
-      tree = yield* layOut(height, 0);
-      if (round === MAX_ROUNDS || (more >= 1 && (tree.scroll?.height ?? 0) <= before)) {
-        yield* restore;
-        return;
+    const photograph = Effect.gen(function* () {
+      let { height } = area;
+      // A list renders more rows once it is higher, a few at a time: it is done when it asks for no more twice.
+      for (let round = 0, done = 0; done < 2; round++) {
+        const more = missing();
+        if (more < 1) done++;
+        else [done, height] = [0, height + more];
+        const before = tree.scroll?.height ?? 0;
+        tree = yield* layOut(height, 0);
+        const isFixed = more >= 1 && (tree.scroll?.height ?? 0) <= before;
+        if (isFixed || round === MAX_ROUNDS || height * scale > MAX_HEIGHT) return;
+        yield* Effect.sleep('300 millis');
       }
-      yield* Effect.sleep('300 millis');
-    }
 
-    const { width } = screenshot;
-    const bars = Math.round(BARS * scale);
-    const part = screenshot.height - 2 * bars;
-    const rows = Math.round(height * scale);
-    const data = new Uint8Array(rows * width * 4);
-    for (let row = 0; row < rows; row += part) {
-      yield* layOut(height, (bars - row - (opts.top ?? 0)) / scale - area.y);
-      const { data: screen } = yield* nextScreen;
-      data.set(screen.subarray(bars * width * 4, (bars + Math.min(part, rows - row)) * width * 4), row * width * 4);
-    }
+      const { width } = screenshot;
+      const bars = Math.round(BARS * scale);
+      const part = screenshot.height - 2 * bars;
+      const rows = Math.round(height * scale);
+      const shiftFor = (row: number): number => (bars - row - (opts.top ?? 0)) / scale - area.y;
+
+      const data = new Uint8Array(rows * width * 4);
+      for (let row = 0; row < rows; row += part) {
+        yield* layOut(height, shiftFor(row));
+        const { data: screen } = yield* nextScreen;
+        data.set(screen.subarray(bars * width * 4, (bars + Math.min(part, rows - row)) * width * 4), row * width * 4);
+      }
+      return { image: { width, height: rows, data }, tree, top: -area.y * scale };
+    });
+
+    const restore = layOut(0, 0);
+    const long = yield* photograph;
     yield* restore;
-    yield* nextScreen;
-    return { image: { width, height: rows, data }, tree, top: -area.y * scale };
+    if (long) yield* nextScreen;
+    return long;
   });
 
   /**
