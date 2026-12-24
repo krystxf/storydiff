@@ -50,7 +50,7 @@ import { layerWebSocketConstructorGlobal } from 'effect/socket/Socket';
 
 import { freePort } from '../../../packages/cli/src/free-port.ts';
 import { nativeA11yRun } from '../../../packages/cli/src/native-a11y/story.ts';
-import { lastLines, parseThemes } from '../../../packages/native-core/scripts/capture-common.ts';
+import { lastLines, parseThemes, stopWithParent } from '../../../packages/native-core/scripts/capture-common.ts';
 import { isPlatform, parseJson, scriptArgs, type Platform, type StorybookIndex } from '../../../packages/native-core/scripts/lib.ts';
 import { attempt, Failure, runMain } from '../../../packages/native-core/scripts/runtime.ts';
 import { STUCK_SCREEN_FILE } from '../../../packages/native-core/scripts/same-screen.ts';
@@ -179,4 +179,5 @@ const capture = Effect.gen(function* () {
   if (ok < total) process.exitCode = 1;
 });
 
+stopWithParent();
 runMain(capture);

@@ -34,6 +34,7 @@ import {
   findStoryImport,
   lastLines,
   parseThemes,
+  stopWithParent,
   stringArg,
 } from '../../../packages/native-core/scripts/capture-common.ts';
 import { messageOf } from '../../../packages/native-core/scripts/errors.ts';
@@ -179,4 +180,5 @@ const capture = Effect.gen(function* () {
   }
 });
 
+stopWithParent();
 runMain(capture);

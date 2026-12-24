@@ -13,7 +13,7 @@ import { chooseDevice } from '../src/native/device.ts';
 import { ensureExpoGoOnAndroid } from '../src/native/expo-go.ts';
 import { becomeApp, buildsOf, fake, installExpo, log, png, project, stories, storydiff, type AppResult } from './fake-device.ts';
 import type { FakeScenario } from './fixture/fake-expo.ts';
-import { gitIn, isRunning, runEffect, type Result } from './helpers.ts';
+import { descendants, gitIn, isRunning, runEffect, type Result } from './helpers.ts';
 
 const AVD = 'Pixel_9_API_36';
 const SERIAL = 'emulator-5556';
@@ -432,6 +432,28 @@ describe('storydiff on an Android app', { concurrency: true, skip: process.platf
     assert.equal(r.status, 130, log(r));
     assert.match(dev.read('adb'), /^shell am force-stop com\.app$/m);
     assertPutBack(dev, [SERIAL]);
+  });
+
+  it('ends the capture of a run that was killed, which would go on using the device, of React Native stories too', async (t) => {
+    const app = await androidProject({ phone: true, hasEndlessTest: true });
+    becomeApp(app, ANDROID_APP);
+    for (const [dev, begun, ...args] of [
+      [app, "'am' 'instrument'"],
+      [await androidProject({ phone: true }), 'am force-stop', '--start-command', 'sleep 60'], // Metro is never ready
+    ] as const) {
+      const started = await new Promise<number[]>((resolve) => {
+        const kill = (child: ChildProcess) => (signal: NodeJS.Signals) => {
+          resolve(descendants(child.pid!));
+          child.kill(signal);
+        };
+        void storydiff(dev, ['--device', PHONE, ...args], {}, (child) =>
+          signalWhen(() => dev.read('adb').includes(begun), 'SIGKILL')(child, { kill: kill(child) }),
+        ).then(() => resolve([]));
+      });
+      t.after(() => started.filter(isRunning).forEach((pid) => process.kill(pid, 'SIGKILL')));
+      assert.ok(started.length > 0, 'it was not killed during the capture');
+      for (const pid of started) assert.ok(await ends(pid), begun);
+    }
   });
 
   it('names the virtual devices for one that is not there', async () => {

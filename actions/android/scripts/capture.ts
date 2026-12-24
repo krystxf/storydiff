@@ -36,6 +36,7 @@ import {
   lastLines,
   parseThemes,
   progress,
+  stopWithParent,
   stringArg,
 } from '../../../packages/native-core/scripts/capture-common.ts';
 import { messageOf } from '../../../packages/native-core/scripts/errors.ts';
@@ -172,4 +173,5 @@ const capture = Effect.gen(function* () {
   if (problems.length) return yield* failWithLog([...problems, 'Capture failed.'], instrumentLog);
 });
 
+stopWithParent();
 runMain(capture);
