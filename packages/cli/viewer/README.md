@@ -53,7 +53,8 @@ Vite's dev server with hot reload, on the data of a real report (the sample is m
 
 ```
 src/
-  app/            the page: App, the keyboard shortcuts' handler, the entry, the stylesheet
+  app/            the page: App, the keyboard shortcuts' handler, the entry, the stylesheet (styles.css loads
+                  a file for each part of the page from styles/, in the order of the cascade)
   components/     shared by the features: the tooltip that names a button's shortcut
   features/
     storyList/    the sidebar: wordmark, tally filters, search, progress, the story tree

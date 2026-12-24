@@ -1,0 +1,71 @@
+/* Motion: everything that changes shape does it on the spring. */
+@layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    .group-toggle .chevron {
+      transition: rotate 0.2s var(--fade);
+    }
+    .group-toggle {
+      transition:
+        background-color 0.2s var(--fade),
+        color 0.2s var(--fade);
+    }
+    .tally button,
+    .row,
+    .row .thumb,
+    .zoom-value {
+      transition:
+        border-radius var(--spring-time) var(--spring),
+        flex-grow var(--spring-time) var(--spring),
+        padding var(--spring-time) var(--spring),
+        background-color 0.2s var(--fade),
+        color 0.2s var(--fade),
+        box-shadow 0.2s var(--fade);
+    }
+    .blend input::-webkit-slider-thumb {
+      transition: width 0.2s var(--fade);
+    }
+    .progress-bar span {
+      transition: width var(--spring-time) var(--spring);
+    }
+    .row .thumb,
+    .row .name {
+      transition: opacity 0.2s var(--fade);
+    }
+    .sidebar {
+      transition:
+        transform 0.4s var(--fade),
+        box-shadow 0.4s var(--fade);
+    }
+    /* The one unprompted movement: the shape on an empty stage keeps slowly changing. */
+    .stage.swap .canvas {
+      animation: settle 0.4s var(--spring);
+    }
+  }
+  @keyframes turn {
+    to {
+      rotate: 360deg;
+    }
+  }
+  @keyframes settle {
+    from {
+      opacity: 0.4;
+      scale: 0.985;
+    }
+  }
+}
+
+@keyframes morph {
+  0%,
+  100% {
+    clip-path: var(--shape-cookie);
+  }
+  25% {
+    clip-path: var(--shape-clover);
+  }
+  50% {
+    clip-path: var(--shape-flower);
+  }
+  75% {
+    clip-path: var(--shape-burst);
+  }
+}

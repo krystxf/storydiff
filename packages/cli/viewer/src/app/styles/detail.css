@@ -1,0 +1,70 @@
+/* The detail pane around a story: its rows, the notices at its top, and the hint over the page. */
+@layer components {
+  .detail {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    min-width: 0;
+    min-height: 0;
+    border-radius: 28px;
+    background: var(--surface);
+  }
+  /* What the reader must know before the story: empty (and no taller) most of the time. */
+  .notices {
+    grid-row: 1;
+  }
+  .notice {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 16px 16px 0;
+    padding: 10px 10px 10px 16px;
+    border-radius: 16px;
+    background: var(--danger-container);
+    color: var(--on-danger-container);
+    font-size: 13.5px;
+  }
+  .notice > svg {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .notice p {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .notice .text-button {
+    flex: none;
+    height: 32px;
+    padding: 0 14px;
+    background: color-mix(in oklch, var(--on-danger-container) 14%, transparent);
+    color: inherit;
+  }
+  .notice .text-button:hover {
+    background: color-mix(in oklch, var(--on-danger-container) 24%, transparent);
+  }
+  #hint {
+    position: fixed;
+    inset: auto 16px 28px;
+    z-index: 30;
+    justify-self: center;
+    width: fit-content;
+    max-width: min(560px, calc(100% - 32px));
+    margin: 0 auto;
+    padding: 12px 20px;
+    border-radius: 16px;
+    background: var(--on-surface);
+    color: var(--surface);
+    font-size: 13.5px;
+    pointer-events: none;
+  }
+  #hint:empty {
+    display: none;
+  }
+}
