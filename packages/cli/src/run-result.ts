@@ -3,8 +3,9 @@
 import path from 'node:path';
 
 import type { BaseCommit } from './base-commit.ts';
-import { a11yIssues, type Report } from './lib.ts';
+import { a11yIssues } from './lib.ts';
 import type { MadeReport } from './make-report.ts';
+import type { Report } from './report.ts';
 import { printable, type ReviewResult } from './review/result.ts';
 
 export type ReviewOutcome = {

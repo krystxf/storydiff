@@ -68,9 +68,10 @@ export function checkContrast(e: NativeTextElement, img: Image, o: CheckOptions,
   const declared = declaredColor;
   if (declared) {
     // What the declared color looks like on the measured background, after alpha and opacity.
-    const expected = composite(declared, m.bg, e.opacity ?? 1);
+    const opacity = e.opacity ?? 1;
+    const expected = composite(declared, m.bg, opacity);
     if (distance(expected, m.fg) <= 24) {
-      notes.push(`matches the declared color ${e.color}${(e.opacity ?? 1) < 1 ? ` at opacity ${Math.round(e.opacity! * 100) / 100}` : ''}`);
+      notes.push(`matches the declared color ${e.color}${opacity < 1 ? ` at opacity ${Math.round(opacity * 100) / 100}` : ''}`);
     } else if (
       m.strokeWidth <= THIN_STROKE &&
       offBlend(m.fg, blendPoints(m.bg, expected)) <= 12 &&
@@ -86,7 +87,7 @@ export function checkContrast(e: NativeTextElement, img: Image, o: CheckOptions,
   }
   const ratio = contrastRatio(fg, m.bg);
   const isSizeKnown = e.fontSize !== undefined;
-  const isLarge = isSizeKnown && isLargeText(e.fontSize!, e.fontWeight);
+  const isLarge = e.fontSize !== undefined && isLargeText(e.fontSize, e.fontWeight);
   const need = isLarge ? 3 : 4.5;
   const what = isSizeKnown
     ? `${isLarge ? 'large' : 'normal'} text, ${e.fontSize}pt${e.fontWeight ? ` weight ${e.fontWeight}` : ''}`

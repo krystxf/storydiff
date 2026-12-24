@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 
-import { completeCapture, nativeCaptureFailure } from '../src/native/run.ts';
+import { completeCapture, nativeA11yNote, nativeCaptureFailure } from '../src/native/run.ts';
 import { sharedFile } from '../src/native/shared.ts';
 import { runEffect } from './helpers.ts';
 import { project } from './native-project.ts';
@@ -43,6 +43,15 @@ describe('the cached base screenshots', () => {
       'a story failed: it would show as added in every later run',
     );
     assert.equal(completeCapture({ exitedOk: false, manifest: [captured] }), false, 'the capture process failed');
+  });
+});
+
+describe('the note on accessibility', () => {
+  it('is what the capture says of its checks, or that it did not say', async () => {
+    const noteOf = (name: string, status: string) => runEffect(nativeA11yNote(project(name, { 'a11y.json': status }), false));
+    assert.equal(await noteOf('a11y-checked', '{"checked":true}'), undefined);
+    assert.equal(await noteOf('a11y-reason', '{"checked":false,"reason":"No decorator."}'), 'No decorator.');
+    assert.equal(await noteOf('a11y-wrong', '{"checked":"yes"}'), 'The capture did not say whether the accessibility checks ran.');
   });
 });
 

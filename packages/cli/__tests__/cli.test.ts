@@ -13,7 +13,7 @@ import { before, describe, it } from 'node:test';
 import * as Effect from 'effect/Effect';
 
 import { cacheDamage } from '../src/base-cache.ts';
-import type { Report } from '../src/lib.ts';
+import type { Report } from '../src/report.ts';
 import {
   BASE,
   HEAD,

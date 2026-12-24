@@ -332,7 +332,7 @@ describe('HTML report viewer', () => {
             .forEach((item) => {
               const before = item.snapshots!.before!;
               Object.assign(before.bodyAttrs, { style: 'background:#123456' });
-              before.html += `<div hidden>${'<b>slow</b>'.repeat(100_000)}</div>`;
+              Object.assign(before, { html: `${before.html}<div hidden>${'<b>slow</b>'.repeat(100_000)}</div>` });
             }),
         );
         const backgrounds = async (count: number): Promise<string[]> => {

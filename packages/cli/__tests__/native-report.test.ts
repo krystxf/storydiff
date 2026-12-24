@@ -12,7 +12,7 @@ import { before, describe, it } from 'node:test';
 import { PNG } from 'pngjs';
 import sharp from 'sharp';
 
-import type { Report } from '../src/lib.ts';
+import type { Report } from '../src/report.ts';
 import { PR_ENV, ok, script, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-native-report-');

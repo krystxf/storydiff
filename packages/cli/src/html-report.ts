@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Build a self-contained HTML report (images, styles and script inlined) from report.json: a
 // workflow artifact in CI, a local file for the CLI. The page is the built viewer (packages/cli/viewer).
 //
@@ -14,27 +13,28 @@
 //      CLI's local server, and the looks to approve are listed in review.json next to the report)
 
 import crypto from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
+import * as Schema from 'effect/Schema';
 
 import { messageOf } from './errors.ts';
-import { readJson, scriptArgs, type DiffImages, type Report, type Snapshot } from './lib.ts';
+import { readJson, scriptArgs } from './lib.ts';
 import type { ReportData, ReportDataItem, ReportMeta, Shot, SnapshotRef } from './report-data.ts';
 import { reportPage } from './report-page.ts';
+import { reportSchema, snapshotSchema, type DiffImages, type Report } from './report.ts';
 import { attempt, Failure, runMain } from './runtime.ts';
 
-/** The comment and the approval re-runs read the link from report.json. */
-const recordUrl = Effect.fnUntraced(function* (reportPath: string, report: Report, url: string) {
+/** The comment and the approval re-runs read the link from report.json. All else in it stays, also what is not of this script (`build`). */
+const recordUrl = Effect.fnUntraced(function* (reportPath: string, url: string) {
   const fs = yield* FileSystem;
-  report.htmlReportUrl = url;
-  yield* fs.writeFileString(reportPath, JSON.stringify(report, null, 2));
+  const report = yield* readJson(reportPath, Schema.Record(Schema.String, Schema.Unknown));
+  yield* fs.writeFileString(reportPath, JSON.stringify({ ...report, htmlReportUrl: url }, null, 2));
   const summary = process.env.GITHUB_STEP_SUMMARY;
   if (!summary) return;
-  yield* fs.writeFileString(summary, `📄 [Open the Storydiff HTML report](${report.htmlReportUrl})\n`, { flag: 'a' });
+  yield* fs.writeFileString(summary, `📄 [Open the Storydiff HTML report](${url})\n`, { flag: 'a' });
 });
 
 /** Reads the images next to report.json for the page. For a local run (without `pr`), it writes their WebP files too. */
@@ -49,17 +49,17 @@ const imageReader = Effect.fnUntraced(function* (dir: string, pr: string) {
   );
   if (!sharp) console.warn('sharp is not installed; the report keeps its screenshots as PNG');
   const saved = { png: 0, embedded: 0 };
-  /** The PNGs that a WebP file takes the place of. */
-  const replaced: string[] = [];
+  /** The WebP file that takes the place of a PNG, by the PNG's name. */
+  const replaced = new Map<string, string>();
 
-  const shot = Effect.fnUntraced(function* (images: DiffImages, side: keyof DiffImages) {
-    const file = images[side];
+  const shot = Effect.fnUntraced(function* (file: string | undefined) {
     if (!file) return undefined;
     const png = Buffer.from(yield* fs.readFile(path.join(dir, file)));
     if (file.endsWith('.webp')) {
       // Left by an earlier local run on this folder (see below).
+      if (!sharp) return yield* new Failure({ message: `${file} cannot be read: sharp is not installed` });
       const { width, height } = yield* Effect.tryPromise({
-        try: () => sharp!(png).metadata(),
+        try: () => sharp(png).metadata(),
         catch: (cause) => new Failure({ message: messageOf(cause), cause }),
       });
       return { src: `data:image/webp;base64,${png.toString('base64')}`, w: width, h: height } satisfies Shot;
@@ -75,9 +75,9 @@ const imageReader = Effect.fnUntraced(function* (dir: string, pr: string) {
     // Only for a local run: the images of a pull request are uploaded to its comment, and GitHub does
     // not list WebP among the files that a comment takes.
     if (type === 'webp' && !pr) {
-      images[side] = file.replace(/png$/, 'webp');
-      yield* fs.writeFile(path.join(dir, images[side]), bytes);
-      replaced.push(file);
+      const webpFile = file.replace(/png$/, 'webp');
+      yield* fs.writeFile(path.join(dir, webpFile), bytes);
+      replaced.set(file, webpFile);
     }
     saved.png += png.length;
     saved.embedded += bytes.length;
@@ -98,17 +98,19 @@ function snapshotReader(dir: string) {
   // under a short hash, and a snapshot lists the hashes it uses.
   const styles: Record<string, string> = {};
 
-  const snapshot = (file?: string): Effect.Effect<SnapshotRef | undefined> =>
-    attempt(() => {
+  const snapshot = Effect.fnUntraced(
+    function* (file: string | undefined) {
       if (!file) return undefined;
-      const { css, ...rest } = JSON.parse(readFileSync(path.join(dir, file), 'utf8')) as Snapshot;
+      const { css, ...rest } = yield* readJson(path.join(dir, file), snapshotSchema);
       const refs = css.map((block) => {
         const id = crypto.createHash('sha256').update(block).digest('hex').slice(0, 12);
         styles[id] = block;
         return id;
       });
-      return { ...rest, css: refs };
-    }).pipe(Effect.orElseSucceed(() => undefined)); // one that is missing or unreadable is only a missing extra
+      return { ...rest, css: refs } satisfies SnapshotRef;
+    },
+    Effect.orElseSucceed(() => undefined), // one that is missing or unreadable is only a missing extra
+  );
 
   return { snapshot, styles };
 }
@@ -165,10 +167,10 @@ const writeReport = Effect.gen(function* () {
   );
   const reportPath = args.report || process.env.REPORT || '.storydiff/out/report.json';
   const dir = path.dirname(reportPath);
-  const report = yield* readJson<Report>(reportPath);
-  const fs = yield* FileSystem;
+  if (args['record-url']) return yield* recordUrl(reportPath, args['record-url']);
 
-  if (args['record-url']) return yield* recordUrl(reportPath, report, args['record-url']);
+  const report = yield* readJson(reportPath, reportSchema);
+  const fs = yield* FileSystem;
 
   const outPath = args.out || path.join(dir, 'storydiff-report.html');
   const pr = process.env.PR_NUMBER ?? '';
@@ -204,9 +206,9 @@ const writeReport = Effect.gen(function* () {
           ratio: i.ratio,
           sizeChanged: i.sizeChanged,
           images: i.images && {
-            before: yield* shot(i.images, 'before'),
-            after: yield* shot(i.images, 'after'),
-            diff: yield* shot(i.images, 'diff'),
+            before: yield* shot(i.images.before),
+            after: yield* shot(i.images.after),
+            diff: yield* shot(i.images.diff),
           },
           a11y: i.a11y,
           snapshots: i.snapshots && { before: yield* snapshot(i.snapshots.before), after: yield* snapshot(i.snapshots.after) },
@@ -220,9 +222,14 @@ const writeReport = Effect.gen(function* () {
 
   const html = yield* pageOf(`Storydiff report${pr ? ` #${pr}` : ''}`, data);
   yield* fs.writeFileString(outPath, html);
-  if (replaced.length) {
-    yield* fs.writeFileString(reportPath, JSON.stringify(report, null, 2));
-    for (const file of replaced) yield* fs.remove(path.join(dir, file));
+  if (replaced.size) {
+    const now = (file?: string): string | undefined => file && (replaced.get(file) ?? file);
+    const items = report.items.map(({ images, ...i }) => ({
+      ...i,
+      ...(images && { images: { before: now(images.before), after: now(images.after), diff: now(images.diff) } }),
+    }));
+    yield* fs.writeFileString(reportPath, JSON.stringify({ ...report, items }, null, 2));
+    for (const file of replaced.keys()) yield* fs.remove(path.join(dir, file));
   }
   if (reviewToken) yield* writeReviewList(path.join(path.dirname(outPath), 'review.json'), data.items);
   const withImages = data.items.filter((i) => i.images).length;

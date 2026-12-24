@@ -6,9 +6,10 @@ import * as Effect from 'effect/Effect';
 
 import { minDiffPixelsOf, themesProblem, thresholdOf } from './lib.ts';
 import { fail } from './messages.ts';
-import { choosePlatform, type Platform } from './native/platform.ts';
+import { choosePlatform } from './native/platform.ts';
 import { nativeOptions } from './native/run.ts';
 import type { Options } from './options.ts';
+import type { Platform } from './report.ts';
 import { attempt, type Failure } from './runtime.ts';
 import { WORK_FOLDER } from './work-folder.ts';
 

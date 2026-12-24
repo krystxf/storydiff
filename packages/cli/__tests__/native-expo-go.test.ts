@@ -55,7 +55,7 @@ describe('Expo Go on a simulator that has none', () => {
   const versions = () => Response.json({ data: { sdkVersions: { '58.0.0': { iosClientUrl: url } } } });
 
   /** Install it, with `tar` and `answer` in place of the real unpacking and download: the folder that was installed. */
-  function install(t: TestContext, tar: (into: string) => Answer, answer: () => Response): Promise<string> {
+  function install(t: TestContext, tar: (into: string) => Answer, answer: () => Response, latest = versions): Promise<string> {
     const home = tempDir('storydiff-expo-home-');
     t.mock.method(os, 'homedir', () => home);
     let installed = '';
@@ -64,7 +64,7 @@ describe('Expo Go on a simulator that has none', () => {
       if (args[1] === 'install') installed = args[3] ?? '';
       return { code: args[1] === 'install' ? 0 : 1 };
     });
-    const fetch = (from: unknown) => Promise.resolve(from instanceof URL && from.href === url ? answer() : versions());
+    const fetch = (from: unknown) => Promise.resolve(from instanceof URL && from.href === url ? answer() : latest());
     return ensureExpoGo('UDID', app, () => {}).pipe(
       Effect.provide(commands),
       Effect.provideService(FetchHttpClient.Fetch, fetch),
@@ -93,6 +93,15 @@ describe('Expo Go on a simulator that has none', () => {
     await assert.rejects(
       install(t, broken, () => new Response('', { status: 503 })),
       /Expo Go for SDK 58 is not on this device and could not be downloaded \(the download answered 503\)\. Connect to the internet/,
+    );
+    await assert.rejects(
+      install(
+        t,
+        broken,
+        () => new Response('archive'),
+        () => Response.json({ data: { sdkVersions: { '58.0.0': { iosClientUrl: 58 } } } }),
+      ),
+      /could not be downloaded \(Expected string.*\n {2}at \["data"\]\["sdkVersions"\]\["58\.0\.0"\]\["iosClientUrl"\]\)/,
     );
   });
 });

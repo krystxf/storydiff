@@ -1,14 +1,13 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Serves the built Storybook that a capture opens.
 
 import fs from 'node:fs';
 import http from 'node:http';
-import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { pipeline } from 'node:stream';
 
 import * as Effect from 'effect/Effect';
 
+import { portOf } from '../free-port.ts';
 import { attempt, Failure } from '../runtime.ts';
 
 const MIME: Record<string, string> = {
@@ -79,5 +78,5 @@ export const serveStatic = Effect.fnUntraced(function* (root: string) {
         server.closeAllConnections();
       }),
   );
-  return (server.address() as AddressInfo).port;
+  return portOf(server);
 });

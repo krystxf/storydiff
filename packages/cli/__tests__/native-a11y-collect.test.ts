@@ -12,7 +12,7 @@ import { WebSocketConstructor } from 'effect/socket/Socket';
 
 import { connectProbe, ProbeTimeout } from '../src/native-a11y/collect.ts';
 import { REQUEST_EVENT, RESULT_EVENT } from '../src/native-a11y/probe.ts';
-import type { NativeTree } from '../src/native-a11y/types.ts';
+import type { NativeElement, NativeTree } from '../src/native-a11y/types.ts';
 
 /** A fake channel server connection: records what is sent, and delivers what the "app" answers. */
 class FakeChannel extends EventTarget {
@@ -37,6 +37,9 @@ class FakeChannel extends EventTarget {
     this.deliver({ type: RESULT_EVENT, args: [{ requestId, ...body }] });
   }
 }
+
+/** An element with every field of its type: the schema drops one that it does not have. */
+type Full<Kind extends NativeElement['kind']> = Required<Extract<NativeElement, { kind: Kind }>>;
 
 const treeFor = (storyId: string): NativeTree => ({ source: 'rn-fiber-probe', platform: 'ios', storyId, elements: [] });
 
@@ -100,6 +103,75 @@ describe('native-a11y: asking the app over the channel', () => {
     const empty = client.tree(1000);
     channel.answer(channel.idOf(1), {});
     await assert.rejects(empty, /empty answer/);
+  });
+
+  it('takes every field of every kind of element', async () => {
+    const { channel, client } = await connect();
+    const base = {
+      id: 'e0',
+      hostType: 'RCTView',
+      path: 'Story > RCTView',
+      testID: 'save',
+      frame: { x: 0, y: 0, width: 10, height: 10 },
+      hidden: true,
+      insideAccessible: true,
+      disabled: true,
+      opacity: 0.5,
+      nativeID: 'save',
+    };
+    const control = {
+      ...base,
+      accessible: true,
+      label: 'Save',
+      name: 'Save',
+      nativeChildren: ['SymbolView'],
+      role: 'button',
+      hint: 'Saves',
+      state: { disabled: true },
+      hitSlop: { top: 4, left: 3, bottom: 2, right: 1 },
+    };
+    const text: Full<'text'> = {
+      ...base,
+      kind: 'text',
+      text: 'Save',
+      color: '#000',
+      fontSize: 14,
+      fontWeight: '700',
+      backgroundColor: '#fff',
+      mixedColors: true,
+    };
+    const touchable: Full<'touchable'> = { ...control, kind: 'touchable' };
+    const input: Full<'input'> = { ...control, kind: 'input', placeholder: 'Name', labelledBy: ['label'] };
+    const image: Full<'image'> = { ...control, kind: 'image' };
+    const elements = [text, touchable, input, image];
+    const asked = client.tree(1000);
+    channel.answer(channel.idOf(0), { tree: { ...treeFor('all'), window: { width: 400, height: 800 }, elements } });
+    assert.deepEqual((await asked).elements, elements);
+  });
+
+  it('leaves out an element that does not fit, says so, and keeps the others', async (t) => {
+    const warn = t.mock.method(console, 'warn', () => {});
+    const { channel, client } = await connect();
+    const good = {
+      id: 'e1',
+      hostType: 'RCTText',
+      path: 'Story > RCTText',
+      kind: 'text',
+      text: 'Save',
+      frame: { x: 0, y: 0, width: 9, height: 9 },
+    };
+    const asked = client.tree(1000);
+    const tree = { ...treeFor('mixed'), elements: [{ kind: 'text' }, good] };
+    channel.deliver({ type: RESULT_EVENT, args: [{ requestId: channel.idOf(0), tree }] });
+    assert.deepEqual((await asked).elements, [good]);
+    assert.match(String(warn.mock.calls[0]?.arguments[0]), /mixed: 1 of 2 elements not checked/);
+  });
+
+  it('says what is wrong with an answer that is no tree', async () => {
+    const { channel, client } = await connect();
+    const wrong = client.tree(1000);
+    channel.deliver({ type: RESULT_EVENT, args: [{ requestId: channel.idOf(0), tree: { ...treeFor('old'), elements: 'none' } }] });
+    await assert.rejects(wrong, /the answer of the app: Expected array.*\n {2}at \["elements"\]/);
   });
 
   it('times out with ProbeTimeout, and drops an answer that comes too late', async () => {

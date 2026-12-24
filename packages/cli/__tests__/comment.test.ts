@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { renderComment } from '../src/comment.ts';
-import type { CaptureError, Report, ReportItem } from '../src/lib.ts';
+import type { CheckedReport } from '../src/report-check.ts';
+import type { CaptureError, ReportItem } from '../src/report.ts';
 import { write, type ReviewEntry } from '../src/review-block.ts';
 import { decide } from '../src/review-decision.ts';
 import { COMMIT, entry, item, LOOK_B, reportOf, type Item } from './evaluate.ts';
@@ -28,7 +29,7 @@ const decisionOf = (items: Item[], said: Said[] = [], codeowners?: string) =>
     canWrite: new Map([...said.map(({ login }) => login), 'ann', 'ben', 'cat'].map((login) => [login, true])),
   });
 const imgUrl = (f: string): string => `https://x/${f}`;
-const render = (report: Report, said: Said[] = [], codeowners?: string) =>
+const render = (report: CheckedReport & { items: Item[] }, said: Said[] = [], codeowners?: string) =>
   renderComment(report, { decision: decisionOf(report.items, said, codeowners), headSha: 'abcdef1234', imgUrl });
 
 describe('evaluate.ts: the pure half', () => {
@@ -43,7 +44,7 @@ describe('evaluate.ts: the pure half', () => {
       ]),
       a11yTotals: { stories: `1\n${evil}`, violations: 1, new: 1 },
       htmlReportUrl: `https://example.com/r"><!--\n${evil}`,
-    } as unknown as Report;
+    } as unknown as CheckedReport & { items: Item[] };
     const bodies = renderComment(report, {
       // A message is anyone's text as well.
       decision: decisionOf(report.items, [{ login: 'ann', entries: [entry(report.items[0] ?? item({}), 'rejected', evil)] }]),
