@@ -110,14 +110,18 @@ export const showDrawing = (c: HTMLCanvasElement, to: Element): void => {
   }
 };
 
+/** Not `instanceof`: an element that the document of an iframe made has the classes of that iframe. */
+export const isTag = <T extends keyof HTMLElementTagNameMap>(el: Element, tag: T): el is HTMLElementTagNameMap[T] =>
+  el.localName === tag && el.namespaceURI === 'http://www.w3.org/1999/xhtml';
+
 /** Writes what a form field holds into its copy: HTML only has what is an attribute, or text. */
 export const keepValue = (from: Element, to: Element): void => {
-  if (from instanceof HTMLInputElement) {
+  if (isTag(from, 'input')) {
     if (from.type === 'checkbox' || from.type === 'radio') to.toggleAttribute('checked', from.checked);
     else if (from.type !== 'file') to.setAttribute('value', from.value);
-  } else if (from instanceof HTMLTextAreaElement) {
+  } else if (isTag(from, 'textarea')) {
     to.textContent = from.value;
-  } else if (from instanceof HTMLOptionElement) {
+  } else if (isTag(from, 'option')) {
     to.toggleAttribute('selected', from.selected);
   }
 };
@@ -140,9 +144,9 @@ export const makeStatic = async (live: Element[], copy: Element[], toDataUrl: To
     const tag = from.tagName.toLowerCase();
     if (['script', 'noscript', 'style', 'link', 'iframe', 'object', 'embed'].includes(tag)) return void drop.push(to);
     for (const attr of Array.from(to.attributes)) if (/^on/i.test(attr.name)) to.removeAttribute(attr.name);
-    if (from instanceof HTMLCanvasElement) {
+    if (isTag(from, 'canvas')) {
       showDrawing(from, to);
-    } else if (from instanceof HTMLImageElement) {
+    } else if (isTag(from, 'img')) {
       const src = from.currentSrc || from.getAttribute('src') || '';
       to.removeAttribute('srcset');
       to.removeAttribute('sizes');
