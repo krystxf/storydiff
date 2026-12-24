@@ -59,7 +59,7 @@ not cover, search `node_modules/effect/src`; what you remember of Effect can be 
 This repository differs from that guide, and has traps of its own:
 
 - Plain TypeScript stays plain: functions without side effects, React components, code that runs
-  inside a page (`page.evaluate`) or in the app (`native-a11y/probe.ts`), and `status.ts`, which
+  inside a page (`page.evaluate`) or in the app (`native-a11y/probe*.ts`), and `status.ts`, which
   reports that an install failed.
 - Import submodules (`effect/Effect`), never `effect`: the CLI starts in half the time.
 - A function that returns an effect is an `Effect.fnUntraced`: nothing here reads the traces of
