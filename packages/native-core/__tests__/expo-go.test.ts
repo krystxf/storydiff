@@ -77,6 +77,7 @@ test('expo go: says what could not be downloaded', async () => {
     'Cannot download Expo Go: 404',
   );
   assert.equal(await failure(() => Promise.resolve(Response.json({ data: { sdkVersions: {} } }))), 'No Expo Go build for SDK 54.0.0');
+  assert.match(await failure(() => Promise.resolve(Response.json({ errors: [] }))), /^The list of Expo versions cannot be read: /);
 });
 
 test('expo go: gives up on a download that is stuck', async () => {

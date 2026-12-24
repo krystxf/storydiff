@@ -16,9 +16,9 @@ import {
   iosSimulators,
   runtimeName,
   version,
+  simulatorListSchema,
   STATUS_BAR_OVERRIDE,
   type Simulator as Candidate,
-  type SimDevice,
 } from '../../../packages/native-core/scripts/simulators.ts';
 
 const log = (msg: string): void => console.error(msg);
@@ -31,7 +31,7 @@ const prepareDevice = Effect.gen(function* () {
   const wanted = args.device?.trim() ?? '';
 
   const list = yield* simctl('list', 'devices', 'available', '-j');
-  const { devices } = yield* parseJson<{ devices: Record<string, SimDevice[]> }>(list, 'The list of simulators');
+  const { devices } = yield* parseJson(simulatorListSchema, list, 'The list of simulators');
   const all: Candidate[] = iosSimulators(devices); // newest runtime first
 
   // A runtime newer than the selected Xcode's SDK is listed, but xcodebuild can't test on it.

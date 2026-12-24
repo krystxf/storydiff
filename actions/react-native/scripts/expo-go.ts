@@ -10,9 +10,21 @@ import * as FetchHttpClient from 'effect/http/FetchHttpClient';
 import * as HttpClient from 'effect/http/HttpClient';
 import type { HttpClientError } from 'effect/http/HttpClientError';
 import type { HttpClientResponse } from 'effect/http/HttpClientResponse';
+import * as Schema from 'effect/Schema';
 
 import { parseJson } from '../../../packages/native-core/scripts/lib.ts';
 import { attempt, Failure } from '../../../packages/native-core/scripts/runtime.ts';
+
+const expoPackageSchema = Schema.Struct({ version: Schema.String });
+/** The Expo Go builds by SDK version. The entries of old SDKs name none. */
+const expoVersionsSchema = Schema.Struct({
+  data: Schema.Struct({
+    sdkVersions: Schema.Record(
+      Schema.String,
+      Schema.Struct({ androidClientUrl: Schema.optionalKey(Schema.String), androidClientVersion: Schema.optionalKey(Schema.String) }),
+    ),
+  }),
+});
 
 /** What `body` reads from the answer of a URL, within `limit`; `failure` starts the message when there is none. */
 const download = <A>(
@@ -40,12 +52,10 @@ export const installExpoGo = Effect.fnUntraced(function* <E, R>(
   const fs = yield* FileSystem;
   // npm and yarn install it in the root of a workspace.
   const expoPackage = yield* attempt(() => createRequire(path.resolve(appDir, 'package.json')).resolve('expo/package.json'));
-  const expo = yield* parseJson<{ version: string }>(yield* fs.readFileString(expoPackage), expoPackage);
+  const expo = yield* parseJson(expoPackageSchema, yield* fs.readFileString(expoPackage), expoPackage);
   const sdk = `${expo.version.split('.')[0]}.0.0`;
   const versions = yield* download('https://api.expo.dev/v2/versions/latest', '30 seconds', 'Cannot read Expo versions', (res) => res.text);
-  const { data } = yield* parseJson<{
-    data: { sdkVersions: Record<string, { androidClientUrl?: string; androidClientVersion?: string }> };
-  }>(versions, 'The list of Expo versions');
+  const { data } = yield* parseJson(expoVersionsSchema, versions, 'The list of Expo versions');
   const entry = data.sdkVersions[sdk];
   if (!entry?.androidClientUrl) return yield* new Failure({ message: `No Expo Go build for SDK ${sdk}` });
 
