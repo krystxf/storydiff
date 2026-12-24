@@ -655,6 +655,16 @@ describe('evaluate.ts against the API', () => {
       assert.equal(state(), '2 visual change(s) need approval');
     });
 
+    it('hiding an old approval does not make it new, and a hidden one does not approve', async () => {
+      await evaluate(button(LOOK_A));
+      const approval = gh.comment('maintainer', 'approve changes UI/Button\napprove changes UI/Card');
+      await evaluate(button(LOOK_B));
+      assert.equal(state(), '1 visual change(s) need approval');
+      gh.hide(approval);
+      await evaluate(button(LOOK_B));
+      assert.equal(state(), '2 visual change(s) need approval');
+    });
+
     it('the first report, and a lost record, start every look over', async () => {
       gh.comment('maintainer', 'approve changes UI/Button\napprove changes UI/Card'); // before any report
       await evaluate(button(LOOK_A));

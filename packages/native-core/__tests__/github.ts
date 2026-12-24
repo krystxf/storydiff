@@ -22,6 +22,7 @@ export type FakeComment = {
   user: FakeUser;
   created_at: string;
   updated_at: string;
+  minimized?: { reason: string } | null;
 };
 
 const iso = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
@@ -97,6 +98,11 @@ export class FakeGitHub {
     };
     this.comments.push(c);
     return c;
+  }
+
+  /** Hide a comment: that is no edit, but GitHub moves its `updated_at` (seen on 2026-12-23). */
+  hide(comment: FakeComment): void {
+    Object.assign(comment, { minimized: { reason: 'outdated' }, updated_at: iso((this.now += 1000)) });
   }
 
   /** The bodies of the comments `login` wrote. */

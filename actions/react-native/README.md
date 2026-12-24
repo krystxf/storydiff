@@ -129,7 +129,8 @@ approve changes Components/HintRow › Default
   comment is written. It keeps counting after a push that leaves their screenshots as they are. A
   story that changes again needs a new approval, also when it changes back to how it looked before.
 - **Revoking:** delete the comment, or edit the line out. A comment counts from its last edit, so
-  editing one approves what the report shows at that time.
+  editing one approves what the report shows at that time. A hidden comment does not
+  approve: the next run stops counting it.
 - **Notes:** a `#` after two or more spaces, or a tab, starts a note. After a single space it belongs
   to the title, as in `Pages/Issue #12`. Lines in a code block or a quote do not count.
 
