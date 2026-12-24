@@ -147,9 +147,7 @@ approve changes Components/HintRow › Default
     action made it) or GitHub's API fails while the comments are read or written, or while the access of
     an approver is read.
   - The status stays as it was, also a green one, if an approval comment's run cannot read the pull
-    request, if the saved report has expired (that run passes),
-    if the run cannot read the access of a commenter whom GitHub does not report as an owner, member
-    or collaborator (that run passes too), or if GitHub does not accept the new status.
+    request, if the saved report has expired (that run passes), or if GitHub does not accept the new status.
 - **What the workflow's `concurrency` group cannot prevent:** GitHub keeps one waiting run per group,
   and a new one replaces it. None of these cases approves a change by itself:
   - An approval comment of an owner, member or collaborator, written just after a push while the run
@@ -158,6 +156,7 @@ approve changes Components/HintRow › Default
   - When GitHub does not report someone with write access as an owner, member or collaborator, their
     comment runs outside the group, at the same time as other runs. The one that ends last sets the
     status, so it can be out of date, also green after an approval was withdrawn, until the next run.
+    The same goes for the comment of anyone else when GitHub does not say what access they have.
   - A fork's pull request runs its own workflow file, which can name any group and so cancel or
     replace the runs of another pull request. Check that the latest commit has a finished run.
 - **Pull requests from forks:** a fork's run uses the fork's own code and workflow, so its
