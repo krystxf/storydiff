@@ -7,7 +7,7 @@
 //   approve changes UI/Button › Default  -> a single story (every platform and theme)
 // Multiple approvals = multiple lines. Added/removed stories are informational
 // and never block. Only people with write access to the repository can approve, and an approval
-// covers the look a story had when it was written (see comment.ts): a later change needs a new one.
+// covers the look a story had when it was written (see approvals.ts): a later change needs a new one.
 // A story that could not be captured, on the PR or on its base, blocks too, and no approval covers
 // it. The capture jobs already fail then, so no report is made: this is the second guard.
 // A report that report-check.ts cannot read, or an error of GitHub's API, sets the status to error,
@@ -28,28 +28,13 @@ import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
 
-import {
-  approvalCheck,
-  canApprove,
-  hasLook,
-  looksBlocks,
-  nextLooks,
-  readLooks,
-  startsLooks,
-  withoutNewLooks,
-  markers,
-  norm,
-  parseApprovals,
-  renderComment,
-  reportComments,
-  reportPart,
-  type Approval,
-  type GhComment,
-  type RenderOptions,
-} from './comment.ts';
+import { approvalCheck, canApprove, norm, parseApprovals, type Approval } from './approvals.ts';
+import { renderComment, type RenderOptions } from './comment.ts';
 import { messageOf } from './errors.ts';
+import { hasLook, looksBlocks, nextLooks, readLooks, startsLooks, withoutNewLooks } from './looks.ts';
 import { currentFlavor } from './platforms.ts';
 import { isRecord, parseReport } from './report-check.ts';
+import { markers, reportComments, reportPart, type GhComment } from './report-comments.ts';
 import { attempt, Failure, runMain, wordsOf } from './runtime.ts';
 import { API, send } from './status.ts';
 
