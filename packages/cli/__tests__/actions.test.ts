@@ -223,9 +223,11 @@ describe('the GitHub Actions', () => {
     for (const file of ['action.yml', ...['ios', 'android', 'react-native'].map((name) => `actions/${name}/action.yml`)]) {
       for (const FAILS of ['list', 'run', 'zip', 'unzip'] as const) {
         const reason = file === 'action.yml' ? web[FAILS] : '';
-        assert.equal(
-          reEvaluate(file, { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', FAILS }).at(-1),
-          `node status.ts with a token for abc error Cannot check the approvals${reason}. Re-run the job.`,
+        // Pending before the download: GitHub can also stop the job there, and then nothing sets an error.
+        const pending = ['zip', 'unzip'].includes(FAILS) ? ['node status.ts with a token for abc pending Checking the approvals…'] : [];
+        assert.deepEqual(
+          reEvaluate(file, { AUTHOR_ASSOCIATION: 'MEMBER', PERMISSION: 'write', FAILS }),
+          [...pending, `node status.ts with a token for abc error Cannot check the approvals${reason}. Re-run the job.`],
           `${file}: ${FAILS}`,
         );
         // The run of someone whose word does not count sets no status, not this one either.

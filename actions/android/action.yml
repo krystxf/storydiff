@@ -362,14 +362,14 @@ runs:
           echo "::warning::PR ${PR_NUMBER} comes from a fork: its report was made by a run of the fork's own code and workflow, so it cannot be trusted as a check."
           export STORYDIFF_FORK=1
         fi
+        # Before the download: a green status must not stay when this job is stopped there, either.
+        STATUS_TOKEN="$GITHUB_TOKEN" node "${{ steps.action.outputs.core }}/status.ts" pending "Checking the approvals…"
         rm -rf .storydiff-android/out
         mkdir -p .storydiff-android/out
         gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > .storydiff-android/report.zip
         # report.json only, as data: no other path or link from the zip reaches the disk.
         unzip -p .storydiff-android/report.zip report.json > .storydiff-android/out/report.json
-        # The comment may have taken an approval back: a green status must not stay when this job is
-        # stopped, or cannot install effect for evaluate.ts. What installs it does not get the tokens.
-        STATUS_TOKEN="$GITHUB_TOKEN" node "${{ steps.action.outputs.core }}/status.ts" pending "Checking the approvals…"
+        # What installs effect for evaluate.ts does not get the tokens.
         if ! env -u GH_TOKEN -u GITHUB_TOKEN bash "${{ steps.action.outputs.core }}/install.sh" --prod --ignore-scripts --filter @storydiff/native-core; then
           STATUS_TOKEN="$GITHUB_TOKEN" node "${{ steps.action.outputs.core }}/status.ts" error "Cannot check the approvals: installing effect failed. Re-run the job."
           exit 1
