@@ -126,7 +126,6 @@ export type ViewerState = {
   isThemeMenuOpen: boolean;
   /** A live story has the focus: the page's shortcuts do not reach the page. */
   isKeyboardInStory: boolean;
-  isCopied: boolean;
   /** Why the last key or button did nothing; empty most of the time. */
   hint: string;
   /** Bumped when a story opens: the stage plays its settle animation. */
@@ -170,7 +169,6 @@ const createInitialState = (): ViewerState => ({
   isShortcutsOpen: false,
   isThemeMenuOpen: false,
   isKeyboardInStory: false,
-  isCopied: false,
   hint: '',
   openCount: 0,
   revealCount: 0,
@@ -183,7 +181,7 @@ const { getState: get, setState: set } = store;
 export const viewerStore = { ...store, get };
 
 let model: Model = createModel({
-  meta: { label: '', prLabel: '', prUrl: '', sha: '', generated: '', approvals: false, scale: 2 },
+  meta: { label: '', prLabel: '', prUrl: '', sha: '', generated: '', scale: 2 },
   totals: { changed: 0, added: 0, removed: 0, unchanged: 0 },
   items: [],
   styles: {},
@@ -966,10 +964,6 @@ export const setSeed = (hue: number): void => {
   setStored('hue', String(hue));
 };
 
-// ---- the approval comment (a report for a pull request) --------------------------------------------
-
-export const formatApproval = (item: Item): string => `approve changes ${formatStoryName(item)}`;
-
 const copyText = async (text: string): Promise<boolean> => {
   try {
     await navigator.clipboard.writeText(text);
@@ -985,14 +979,4 @@ const copyText = async (text: string): Promise<boolean> => {
     document.removeEventListener('copy', handleCopy);
     return isCopied;
   }
-};
-
-let copiedTimer = 0;
-export const copyApproval = async (): Promise<void> => {
-  const item = getCurrent();
-  if (!item) return;
-  if (!(await copyText(formatApproval(item)))) return showHint('The browser did not copy it: select the line and copy it by hand.');
-  clearTimeout(copiedTimer);
-  set({ isCopied: true });
-  copiedTimer = window.setTimeout(() => set({ isCopied: false }), 1600);
 };

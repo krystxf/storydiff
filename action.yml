@@ -31,7 +31,7 @@ inputs:
     description: 'User token (PAT or OAuth) with repository push access; Actions GITHUB_TOKEN is unsupported for uploads.'
     required: true
   github-token:
-    description: 'Token with pull-requests:write, statuses:write, actions:read. It also reads whether the author of an approval has write access to the repository.'
+    description: 'Token with pull-requests:write, statuses:write, actions:read, contents:read. It also reads who edited a review, whether a reviewer has write access, and CODEOWNERS.'
     default: ${{ github.token }}
 
 runs:
@@ -84,9 +84,9 @@ runs:
         ln -s "$ACTION_PATH/packages/cli/node_modules" "$SCRIPTS/node_modules"
         exec bash "$SCRIPTS/src/capture-head-and-base.sh"
 
-    # An approval covers the look it was written for; the approval job gets report.json alone, so
-    # the look of each changed story (a hash of its head screenshot) goes into it. Before the HTML
-    # report is built, which takes the same looks.
+    # A review names the look it is about; the job of a review gets report.json alone, so the look of
+    # each changed story (a hash of its head screenshot) goes into it. Before the HTML report is built,
+    # which takes the same looks.
     - name: Record what each change looks like
       if: github.event_name == 'pull_request'
       shell: bash
@@ -116,8 +116,8 @@ runs:
         cd packages/cli
         NODE_ENV=production node_modules/.bin/vite build viewer
 
-    # The HTML report is to link to the comment, and the comment names the newest build of the report.
-    # A failure here only leaves the comment without that name.
+    # The HTML report links to the comment and shows the reviews so far; the comment names the newest build
+    # of the report. A failure here leaves a report that nobody can review in, and the comment says so.
     - name: Start the report comment
       if: github.event_name == 'pull_request'
       continue-on-error: true
@@ -126,6 +126,7 @@ runs:
         GITHUB_TOKEN: ${{ inputs.github-token }}
         STORYDIFF_DEFAULT_TOKEN: ${{ inputs.github-token == github.token }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         NODE_OPTIONS: --disable-warning=ExperimentalWarning
       run: node "${{ github.action_path }}/packages/cli/src/evaluate.ts" --start
 
@@ -139,7 +140,12 @@ runs:
         PR_NUMBER: ${{ github.event.pull_request.number }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         NODE_OPTIONS: --disable-warning=ExperimentalWarning
-      run: node "${{ github.action_path }}/packages/cli/src/html-report.ts"
+      run: |
+        node "${{ github.action_path }}/packages/cli/src/html-report.ts"
+        cd .storydiff/out
+        if [ -f review-data.json ]; then
+          node "${{ github.action_path }}/packages/cli/src/review-slot.ts" --report storydiff-report.html --data review-data.json
+        fi
 
     - name: Upload HTML report
       id: html-artifact
@@ -212,7 +218,7 @@ runs:
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       run: node "${{ github.action_path }}/packages/cli/src/status.ts" error "Storydiff did not finish. Open the run for details."
 
-    # ---- issue_comment: re-evaluate the approval gate (no re-screenshot) ----
+    # ---- issue_comment: read the reviews again (no re-screenshot) ----
     - name: Re-evaluate approvals
       if: github.event_name == 'issue_comment'
       shell: bash
@@ -228,9 +234,9 @@ runs:
       run: |
         set -euo pipefail
         # The comments of these people share a concurrency group with the commits (see the workflow in
-        # the README), so this run may have replaced a waiting one: it always evaluates, which counts
-        # only the approvals of people with write access. Anyone else can comment too, and this job
-        # holds a write token: then only someone who may approve gets the status re-evaluated.
+        # the README), so this run may have replaced a waiting one: it always sets the status. Anyone else
+        # can review too, and the comment shows it. Their run is at the same time as others, so it sets the
+        # status only when they have write access: without it their word never counts.
         case "$AUTHOR_ASSOCIATION" in
           OWNER | MEMBER | COLLABORATOR) ;;
           *)
@@ -238,8 +244,8 @@ runs:
             case "$permission" in
               admin | write) ;;
               *)
-                echo "$SENDER has $permission access to $GITHUB_REPOSITORY; only people with write access can approve. Nothing to re-evaluate."
-                exit 0
+                echo "$SENDER has $permission access to $GITHUB_REPOSITORY; only people with write access can approve. The status stays."
+                export STORYDIFF_KEEP_STATUS=1
                 ;;
             esac
             ;;
@@ -255,12 +261,20 @@ runs:
         # commit, in the PR's own head repository.
         candidates=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=storydiff-report-${PR_NUMBER}-${HEAD_SHA}&per_page=100" \
           --jq '[.artifacts[] | select(.expired == false and .workflow_run.head_sha == $ENV.HEAD_SHA)] | sort_by(.created_at) | reverse | .[] | "\(.id) \(.workflow_run.id)"')
+        # The review may have taken an approval back: a green status must not stay when this job is
+        # stopped, or cannot get at the report or install effect.
+        set_status() {
+          [ -n "${STORYDIFF_KEEP_STATUS:-}" ] || STATUS_TOKEN="$GITHUB_TOKEN" node "${{ github.action_path }}/packages/cli/src/status.ts" "$@"
+        }
         ARTIFACT_ID=""
         while read -r artifact run; do
           [ -n "$artifact" ] || continue
           verified=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.event == "pull_request" and .head_sha == $ENV.HEAD_SHA
             and .path == $ENV.WORKFLOW_PATH and (.repository.id | tostring) == $ENV.BASE_REPO_ID
-            and (.head_repository.id | tostring) == $ENV.HEAD_REPO_ID') || verified=false
+            and (.head_repository.id | tostring) == $ENV.HEAD_REPO_ID') || {
+            set_status error "Cannot check the approvals: GitHub did not answer. Re-run the job."
+            exit 1
+          }
           if [ "$verified" = true ]; then
             ARTIFACT_ID="$artifact"
             break
@@ -268,8 +282,8 @@ runs:
           echo "Ignoring artifact $artifact: run $run is not a pull_request run of $WORKFLOW_PATH for $HEAD_SHA from the pull request's head repository."
         done <<< "$candidates"
         if [ -z "$ARTIFACT_ID" ]; then
-          echo "No retained report for PR ${PR_NUMBER} at ${HEAD_SHA} from this workflow; rerun storydiff to evaluate approvals."
-          # An approval comment replaces the run of a new commit that still waits for the one before it.
+          echo "No retained report for PR ${PR_NUMBER} at ${HEAD_SHA} from this workflow; rerun storydiff to read the reviews."
+          # A review replaces the run of a new commit that still waits for the one before it.
           # That commit then has no status at all: say what to do. A status that is there stays.
           has_status=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/status?per_page=100" --jq 'any(.statuses[]; .context == "storydiff")')
           if [ "$has_status" = false ]; then
@@ -281,16 +295,18 @@ runs:
           echo "::warning::PR ${PR_NUMBER} comes from a fork: its report was made by a run of the fork's own code and workflow, so it cannot be trusted as a check."
           export STORYDIFF_FORK=1
         fi
+        set_status pending "Checking the approvals…"
         rm -rf .storydiff/out
         mkdir -p .storydiff/out
-        gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > .storydiff/report.zip
         # report.json only, as data: no other path or link from the zip reaches the disk.
-        unzip -p .storydiff/report.zip report.json > .storydiff/out/report.json
-        # The comment may have taken an approval back: a green status must not stay when this job is
-        # stopped, or cannot install effect for evaluate.ts. What installs it does not get the tokens.
-        STATUS_TOKEN="$GITHUB_TOKEN" node "${{ github.action_path }}/packages/cli/src/status.ts" pending "Checking the approvals…"
+        if ! gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > .storydiff/report.zip \
+          || ! unzip -p .storydiff/report.zip report.json > .storydiff/out/report.json; then
+          set_status error "Cannot check the approvals: downloading the report failed. Re-run the job."
+          exit 1
+        fi
+        # What installs effect for evaluate.ts does not get the tokens.
         if ! env -u GH_TOKEN -u GITHUB_TOKEN bash "${{ github.action_path }}/packages/native-core/scripts/install.sh" --prod --ignore-scripts --filter storydiff-cli; then
-          STATUS_TOKEN="$GITHUB_TOKEN" node "${{ github.action_path }}/packages/cli/src/status.ts" error "Cannot check the approvals: installing effect failed. Re-run the job."
+          set_status error "Cannot check the approvals: installing effect failed. Re-run the job."
           exit 1
         fi
         HEAD_SHA="$HEAD_SHA" node "${{ github.action_path }}/packages/cli/src/evaluate.ts"

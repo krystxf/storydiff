@@ -13,7 +13,7 @@ import { after, before, beforeEach, describe, it } from 'node:test';
 
 import { chromium, type Browser, type Page } from 'playwright';
 
-import { hasLook } from '../src/evaluate.ts';
+import { hasLook } from '../src/pull-review.ts';
 import { parseReport } from '../src/report-check.ts';
 import { read, write, type ReviewEntry } from '../src/review-block.ts';
 import { forReport, type ReviewData } from '../src/review-data.ts';

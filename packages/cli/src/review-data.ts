@@ -100,6 +100,13 @@ export function reviewersOf(captures: readonly DecidedCapture[], storyOf: (key: 
   });
 }
 
+/** What a reviewer's verdicts come to, in words. */
+export function formatVerdicts({ approved, rejected, isCounting }: Reviewer): string {
+  if (!isCounting) return 'does not count';
+  const parts = [...(rejected ? [`${rejected} rejected`] : []), ...(approved ? [`${approved} approved`] : [])];
+  return parts.join(', ') || 'no verdict on how it looks now';
+}
+
 /** Why a capture cannot be approved now; null when it can. */
 export function whyBlocked({ state, rule, awaited }: Pick<DecidedCapture, 'state' | 'rule' | 'awaited'>): string | null {
   if (state !== 'blocked') return null;

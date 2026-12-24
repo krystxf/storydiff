@@ -212,7 +212,6 @@ describe('HTML report viewer', () => {
       assert.equal(await text('#story-title'), 'UI / Button › Primary');
       assert.equal(await text('#position'), '1 of 7'); // stories, not captures: each is in two themes
       assert.equal(await page.locator('#stage .pane').count(), 2);
-      assert.equal(await text('#approve-text'), 'approve changes UI/Button › Primary');
       assert.equal(await text('h1'), 'storydiff');
       assert.match(await text('#story-facts'), /^Changed\s+32,000 px differ \(15\.63%\)$/); // no theme, no sizes
     });

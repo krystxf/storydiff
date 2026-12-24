@@ -1,16 +1,9 @@
 import { Avatar, CheckIcon, CommentIcon, CrossIcon, MinusIcon } from '@storydiff/ui/react';
 
-import { reviewersOf, type Reviewer } from '../../../../../src/review-data.ts';
-import { formatNumber } from '../../../lib/format.ts';
+import { formatVerdicts, reviewersOf, type Reviewer } from '../../../../../src/review-data.ts';
 import { getStoryId } from '../../../lib/model.ts';
 import { getModel, viewerStore } from '../../../stores/viewer.ts';
 import { getAvatar } from '../utils/discussion.ts';
-
-const formatVerdicts = ({ approved, rejected, isCounting }: Reviewer): string => {
-  if (!isCounting) return 'does not count';
-  const parts = [...(approved ? [`${formatNumber(approved)} approved`] : []), ...(rejected ? [`${formatNumber(rejected)} rejected`] : [])];
-  return parts.join(', ') || 'no verdict on how it looks now';
-};
 
 const VerdictIcon = ({ approved, rejected, isCounting }: Reviewer) => {
   if (rejected) return <CrossIcon className="size-4 shrink-0 line-icon text-destructive" />;
