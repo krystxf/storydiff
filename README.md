@@ -613,7 +613,7 @@ When the HTML report cannot be written, the exit code is 1, the JSON has no `rep
 `a11y` is left out with `--no-a11y`. For React Native stories it is there when the app answered
 storydiff's probe (its rules are `native-*`, see
 [Accessibility of React Native stories](#accessibility-of-react-native-stories)); when nothing was
-checked, as for iOS and Android apps, `"accessibility": { "checked": false, "reason" }` says why, also with `--no-a11y`. `review.result` is `not-run` without `--review`, `approved` when
+checked, as for iOS and Android apps, `"accessibility": { "checked": false, "reason" }` says why, also with `--no-a11y`. `review.result` is `not-run` without `--review` or when the HTML report could not be written, `approved` when
 everything is approved, `rejected` when a submitted review has rejections, `incomplete` when it
 ended by a signal or timeout, or was submitted with stories not reviewed and none rejected, and
 `errors` when nothing was left to decide but a story could not be captured (`errors` at the top level
