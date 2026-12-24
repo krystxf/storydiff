@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Every keyboard shortcut of the viewer, once. The page's key handler (app/useShortcuts.ts) matches
 // keys against it, the tooltips show its key chips, the command menu its hints, and the sheet that
 // `?` opens lists it. What a shortcut does is bound by id in app/shortcutActions.ts.
@@ -72,7 +71,8 @@ export const SHORTCUTS = {
 } as const satisfies Record<string, Shortcut>;
 
 export type ShortcutId = keyof typeof SHORTCUTS;
-const SHORTCUT_IDS = Object.keys(SHORTCUTS) as ShortcutId[];
+const isShortcutId = (id: string): id is ShortcutId => id in SHORTCUTS;
+const SHORTCUT_IDS = Object.keys(SHORTCUTS).filter(isShortcutId);
 const getShortcut = (id: ShortcutId): Shortcut => SHORTCUTS[id];
 
 /** The chips of a shortcut: "⌘ K" on a Mac, "Ctrl K" elsewhere. */
