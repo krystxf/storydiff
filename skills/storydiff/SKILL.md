@@ -45,6 +45,7 @@ Work from these story-level lists: the user decides stories, not themes. The `ch
 - `errors` (exit 1): everything the user could review is approved, but some stories could not be captured. Not done: see the next point. The approvals are kept.
 - The top-level `errors` list is not empty, whatever `review.result` says: those stories (`review.stories.notCaptured`) were not compared, are in neither `totals` nor `changes`, and the user was not asked about them. Name them with their `error`, fix the cause when the working tree broke them (`side` is `head` or `both`; a story that throws, for example) and run again. If only the `base` side failed, the branch did not cause it: tell the user. Do not report them as unchanged.
 - `incomplete`, or any entry in `review.stories.notReviewed`: not done. Tell the user which stories still need their review and run again when they are ready.
+- `not-run` (exit 1): the HTML report could not be written, so the user was not asked. Not done: pass on `warnings`, which say why, and run again once that is fixed.
 
 Approvals are remembered on the machine per exact pixels, so a rerun only asks again about rejected, unreviewed and newly changed stories (a story whose pixels changed in any theme since it was approved is asked about again).
 
