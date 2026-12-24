@@ -12,7 +12,7 @@ import { WebSocketConstructor } from 'effect/socket/Socket';
 
 import { connectProbe, ProbeTimeout } from '../src/native-a11y/collect.ts';
 import { REQUEST_EVENT, RESULT_EVENT } from '../src/native-a11y/probe.ts';
-import type { NativeTree } from '../src/native-a11y/types.ts';
+import type { NativeElement, NativeTree } from '../src/native-a11y/types.ts';
 
 /** A fake channel server connection: records what is sent, and delivers what the "app" answers. */
 class FakeChannel extends EventTarget {
@@ -37,6 +37,9 @@ class FakeChannel extends EventTarget {
     this.deliver({ type: RESULT_EVENT, args: [{ requestId, ...body }] });
   }
 }
+
+/** An element with every field of its type: the schema drops one that it does not have. */
+type Full<Kind extends NativeElement['kind']> = Required<Extract<NativeElement, { kind: Kind }>>;
 
 const treeFor = (storyId: string): NativeTree => ({ source: 'rn-fiber-probe', platform: 'ios', storyId, elements: [] });
 
@@ -102,15 +105,45 @@ describe('native-a11y: asking the app over the channel', () => {
     await assert.rejects(empty, /empty answer/);
   });
 
-  it('takes a tree with every kind of element', async () => {
+  it('takes every field of every kind of element', async () => {
     const { channel, client } = await connect();
-    const base = { id: 'e0', hostType: 'RCTView', path: 'Story > RCTView', frame: { x: 0, y: 0, width: 10, height: 10 } };
-    const elements: NativeTree['elements'] = [
-      { ...base, kind: 'text', text: 'Save', color: '#000', fontSize: 14, mixedColors: true },
-      { ...base, kind: 'touchable', name: 'Save', state: { disabled: true }, hitSlop: { top: 4 }, nativeChildren: ['SymbolView'] },
-      { ...base, kind: 'input', name: '', placeholder: 'Name', labelledBy: ['label'] },
-      { ...base, kind: 'image', name: '', opacity: 0.5 },
-    ];
+    const base = {
+      id: 'e0',
+      hostType: 'RCTView',
+      path: 'Story > RCTView',
+      testID: 'save',
+      frame: { x: 0, y: 0, width: 10, height: 10 },
+      hidden: true,
+      insideAccessible: true,
+      disabled: true,
+      opacity: 0.5,
+      nativeID: 'save',
+    };
+    const control = {
+      ...base,
+      accessible: true,
+      label: 'Save',
+      name: 'Save',
+      nativeChildren: ['SymbolView'],
+      role: 'button',
+      hint: 'Saves',
+      state: { disabled: true },
+      hitSlop: { top: 4, left: 3, bottom: 2, right: 1 },
+    };
+    const text: Full<'text'> = {
+      ...base,
+      kind: 'text',
+      text: 'Save',
+      color: '#000',
+      fontSize: 14,
+      fontWeight: '700',
+      backgroundColor: '#fff',
+      mixedColors: true,
+    };
+    const touchable: Full<'touchable'> = { ...control, kind: 'touchable' };
+    const input: Full<'input'> = { ...control, kind: 'input', placeholder: 'Name', labelledBy: ['label'] };
+    const image: Full<'image'> = { ...control, kind: 'image' };
+    const elements = [text, touchable, input, image];
     const asked = client.tree(1000);
     channel.answer(channel.idOf(0), { tree: { ...treeFor('all'), window: { width: 400, height: 800 }, elements } });
     assert.deepEqual((await asked).elements, elements);
