@@ -81,6 +81,9 @@ export function approvalTargets(body: string): string[] {
     // With a backtick after them, backticks are code in a line of text.
     const [, before = '', opening, info = ''] = /^([-*+\d.) \t]*)(`{3,}|~{3,})(.*)$/s.exec(line) ?? [];
     if (opening && !(opening.startsWith('`') && info.includes('`'))) {
+      // Any other start is text, or can be: only a list that starts with 1 can start below a line of text.
+      const markers = before.split(/[ \t]+/);
+      if (markers.pop() || !markers.every((marker) => /^(?:[-*+]|1[.)])?$/.test(marker))) return targets;
       fence = opening;
       fenceColumn = !isAfterItem && /^ {0,3}$/.test(before) ? 0 : columnAfter(before);
       continue;

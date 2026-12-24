@@ -109,6 +109,10 @@ test('approvalTargets: only lines GitHub shows as text', () => {
     '- see:\n\n  ```\n  log\n```\napprove changes UI/InSecondFence\n```',
     '1. see:\n\n    ```\n   approve changes UI/InDeeperFence\n    ```',
     '- see:\n\n  ```\n     ```\napprove changes UI/InFenceStillOpen\n  ```',
+    // Only a list that starts with 1 can start below a line of text: this 2. is text, and its backticks open nothing.
+    'I ran the tests again.\n2. ```\n   pnpm test\n   ```\napprove changes UI/InSecondFence\n```',
+    '2. ```\n   pnpm test\n   ```\napprove changes UI/InSecondFence',
+    '-```\n ```\napprove changes UI/InSecondFence\n```', // no list item without the space
   ]) {
     assert.deepEqual(approvalTargets(`approve changes UI/A\n${unclear}`), ['ui/a'], unclear);
   }
