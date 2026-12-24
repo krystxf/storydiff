@@ -1,7 +1,7 @@
 // The story list as a WAI-ARIA tree: the visible lines (folders, components and stories) in order,
 // and where the arrow keys go from a line. Pure, so that Node can test it.
 
-import { countStories, createTree, type Item, type TreeRoot } from '../../../lib/model.ts';
+import { countStories, createTree, getStoryId, type Item, type TreeRoot } from '../../../lib/model.ts';
 
 type GroupLine = {
   type: 'group';
@@ -18,6 +18,9 @@ type GroupLine = {
 };
 type StoryLine = { type: 'story'; item: Item; depth: number; parent: number };
 export type TreeLine = GroupLine | StoryLine;
+
+/** A line's id: the path of its section, or its story's id. */
+export const getLineId = (line: TreeLine): string => (line.type === 'group' ? `g:${line.path}` : `s:${getStoryId(line.item)}`);
 
 /** The lines of the tree for these stories (one capture per story), with collapsed sections closed. */
 export const getTreeLines = (rows: readonly Item[], isCollapsed: (path: string) => boolean): TreeLine[] => {
