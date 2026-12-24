@@ -6,6 +6,7 @@ import path from 'node:path';
 
 import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
+import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 
 import { platformSchema, type Platform } from '../report.ts';
@@ -17,14 +18,15 @@ type Detected = {
   note?: string;
 };
 
-const dependenciesSchema = Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown));
-const packageSchema = Schema.fromJsonString(Schema.Struct({ dependencies: dependenciesSchema, devDependencies: dependenciesSchema }));
+const recordSchema = Schema.Record(Schema.String, Schema.Unknown);
+/** The packages of a field of package.json; none when it is something else. */
+const packagesOf = (field: unknown) => Option.getOrElse(Schema.decodeUnknownOption(recordSchema)(field), () => ({}));
 
 const dependencies = Effect.fnUntraced(
   function* (dir: string) {
     const text = yield* (yield* FileSystem).readFileString(path.join(dir, 'package.json'));
-    const pkg = yield* attempt(() => Schema.decodeSync(packageSchema)(text));
-    return { ...pkg.dependencies, ...pkg.devDependencies };
+    const pkg = yield* attempt(() => Schema.decodeSync(Schema.fromJsonString(recordSchema))(text));
+    return { ...packagesOf(pkg.dependencies), ...packagesOf(pkg.devDependencies) };
   },
   Effect.orElseSucceed((): Record<string, unknown> => ({})),
 );

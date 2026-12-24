@@ -30,6 +30,11 @@ describe('the platform of a project', () => {
     );
   });
 
+  it('is React Native by its dependencies when its devDependencies are not a list of packages', async () => {
+    const files = { 'package.json': '{ "dependencies": { "@storybook/react-native": "11" }, "devDependencies": null }' };
+    assert.equal((await runEffect(detectPlatform(project('rn-null', files)))).platform, 'react-native');
+  });
+
   it('is web otherwise, also when nothing says so', async () => {
     assert.equal(
       (
