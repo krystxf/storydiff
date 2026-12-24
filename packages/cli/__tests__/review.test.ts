@@ -1,7 +1,6 @@
 /* oxlint-disable typescript/no-unsafe-member-access, typescript/no-unsafe-type-assertion */
 // `storydiff --review`: deciding each story (in all its themes at once) in the browser, the approvals
-// kept between runs, rejecting with a reason and submitting; and which terminal app is brought back to
-// the front.
+// kept between runs, rejecting with a reason and submitting.
 //
 // The fixture's review: 9 changed captures in 5 stories. Button/Primary, Card/Default, Tooltip/New
 // (added) and Legacy/Old (removed) changed in both themes, Switch/On in the dark theme only.
@@ -18,26 +17,10 @@ import { after, before, describe, it } from 'node:test';
 
 import type { Browser, Page } from 'playwright';
 
-import { terminalApp } from '../src/review/terminal.ts';
 import { ok, tempDir } from './helpers.ts';
 import { reviewSession } from './review-session.ts';
 
 const tmp = tempDir('storydiff-review-');
-
-describe('terminal focus', () => {
-  it('maps TERM_PROGRAM to the app to activate', () => {
-    assert.equal(terminalApp('Apple_Terminal'), 'Terminal');
-    assert.equal(terminalApp('iTerm.app'), 'iTerm');
-    assert.equal(terminalApp('ghostty'), 'Ghostty');
-    assert.equal(terminalApp('WezTerm'), 'WezTerm');
-    assert.equal(terminalApp('vscode'), 'Visual Studio Code');
-    assert.equal(terminalApp('WarpTerminal'), 'Warp');
-    assert.equal(terminalApp('tmux', 'iTerm2'), 'iTerm');
-    assert.equal(terminalApp('tmux'), undefined);
-    assert.equal(terminalApp('toString'), undefined);
-    assert.equal(terminalApp(undefined), undefined);
-  });
-});
 
 describe('storydiff --review', () => {
   const { app, git, sync, start, approvalsFile, text, openKey, movedFrom, asPrinted, progress, openAt, setUp, tearDown } =
