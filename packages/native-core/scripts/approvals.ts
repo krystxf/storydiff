@@ -54,8 +54,8 @@ const columnAfter = (start: string): number => Array.from(start).reduce((at, cha
  * shortcut: titles of links, the alt text of images, math and footnotes are read as text;
  * use a Markdown parser when that matters.
  *
- * Anyone can write a comment, of 65,536 characters: every pattern here reads a line once, whatever
- * is in it (hostile-comments.ts has the tests).
+ * Anyone can write a comment, of 65,536 characters: no pattern here may take time that grows faster
+ * than the line, whatever is in it (hostile-comments.ts has the tests).
  */
 export function approvalTargets(body: string): string[] {
   const targets: string[] = [];
@@ -114,10 +114,11 @@ export function approvalTargets(body: string): string[] {
     if (target) targets.push(target);
     // HTML, or code in backticks that this line does not close, can hide what follows, or show it as code.
     // Where it ends takes a Markdown parser: nothing after it counts. A fence in a quote ends with the quote.
-    // A backtick in an address opens no code. The first run that is not closed takes the rest of the line: each run after it would be searched to the end.
     // Links and emails in angle brackets are no HTML.
     const plain = line.replace(/(?<!\\)<(?:[a-z][a-z\d+.-]{1,31}:[^\s<>`]*|[\w.+-]{1,64}@[a-z\d.-]{1,255})>/gi, ' ');
     // A line that starts with a comment is HTML, where backticks mean nothing.
+    // Elsewhere, code that ends in the line is no HTML. A backtick in an address opens none, and the first run that
+    // is not closed takes the rest of the line: each run after it would be searched to the end.
     const text =
       line !== raw
         ? plain
