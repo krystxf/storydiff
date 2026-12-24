@@ -242,9 +242,9 @@ runs:
         case "$AUTHOR_ASSOCIATION" in
           OWNER | MEMBER | COLLABORATOR) ;;
           *)
-            permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$SENDER/permission" --jq .permission 2>/dev/null) || permission="no known"
+            permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$SENDER/permission" --jq .permission 2>/dev/null) || permission=unknown
             case "$permission" in
-              admin | write) ;;
+              admin | write | unknown) ;;
               *)
                 echo "$SENDER has $permission access to $GITHUB_REPOSITORY; only people with write access can approve. The status stays."
                 STORYDIFF_KEEP_STATUS=1

@@ -105,7 +105,7 @@ describe('the GitHub Actions', () => {
     stub(
       'gh',
       `case "$2" in
-        */permission) echo "$PERMISSION" ;;
+        */permission) echo "$PERMISSION"; [ -n "$PERMISSION" ] ;;
         */pulls/7) printf 'abc\\t1\\t1\\n' ;;
         */runs/6/artifacts\\?*) echo "$HTML" ;;
         */artifacts\\?*) echo "$ARTIFACT"; [ "$FAILS" != list ] ;;
@@ -177,6 +177,8 @@ describe('the GitHub Actions', () => {
       for (const AUTHOR_ASSOCIATION of ['OWNER', 'MEMBER', 'COLLABORATOR'])
         assert.deepEqual(reEvaluate(file, { AUTHOR_ASSOCIATION, PERMISSION: 'read' }), evaluated, `${file}: ${AUTHOR_ASSOCIATION}`);
       assert.deepEqual(reEvaluate(file, { AUTHOR_ASSOCIATION: 'NONE', PERMISSION: 'write' }), evaluated, file);
+      // GitHub does not say what access they have: evaluate.ts asks again, and sets an error when it gets no answer.
+      assert.deepEqual(reEvaluate(file, { AUTHOR_ASSOCIATION: 'CONTRIBUTOR', PERMISSION: '' }), evaluated, `${file}: unknown access`);
       // The web action's comment shows their review, but their run is outside the group: it sets no status.
       const shown = file === 'action.yml' ? ['bash install.sh', 'node evaluate.ts for abc (status kept)'] : [];
       assert.deepEqual(reEvaluate(file, { AUTHOR_ASSOCIATION: 'NONE', PERMISSION: 'read' }), shown, file);

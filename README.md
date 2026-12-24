@@ -703,7 +703,7 @@ report. A comment that says nothing about a review changes nothing.
     fails while the list of saved reports, the run that made the report, the comments, `CODEOWNERS` or the access of a reviewer are read, or the comment is written.
   - The status stays as it was, also a green one, if a review's run cannot read the pull
     request, if the saved report has expired (that run passes),
-    if the reviewer has no write access, or the run cannot read it, and GitHub does not report them as an
+    if the reviewer has no write access and GitHub does not report them as an
     owner, member or collaborator (the comment shows their review all the same), or if GitHub does not accept the new status.
 - **What the workflow's `concurrency` group cannot prevent:** GitHub keeps one waiting run per group,
   and a new one replaces it. None of these cases approves a change by itself:
