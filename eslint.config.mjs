@@ -5,6 +5,7 @@
 // has it, the rule moves to .oxlintrc.json, and ESLint goes if nothing else is left here.
 // check-file: oxlint has no rule for folder names, and its unicorn/filename-case cannot say PascalCase
 // for components and camelCase for the rest without refusing names such as HTMLView.tsx.
+// no-restricted-syntax: oxlint does not have it.
 
 import checkFile from 'eslint-plugin-check-file';
 import { defineConfig, globalIgnores, includeIgnoreFile } from 'eslint/config';
@@ -43,6 +44,20 @@ export default defineConfig(
         },
         // Shorthand destructured names keep the names of outside data (report.json, GitHub's API).
         { selector: ['variable', 'parameter'], modifiers: ['destructured'], types: ['boolean'], format: null },
+      ],
+    },
+  },
+  {
+    // Runs inside the page of a story, where runInPage() sends what the file exports: anything else is missing there.
+    files: ['packages/cli/src/capture/in-page/*.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        { selector: 'ImportDeclaration[importKind!="type"]', message: 'Import only types: this runs inside a page.' },
+        {
+          selector: 'Program > :not(ImportDeclaration, ExportNamedDeclaration, TSTypeAliasDeclaration)',
+          message: 'Export it: only that is sent to the page.',
+        },
       ],
     },
   },

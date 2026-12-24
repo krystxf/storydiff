@@ -1,6 +1,6 @@
 // What an HTML report carries for its viewer (packages/cli/viewer): the JSON in its
 // <script type="application/json" id="report-data">, written by html-report.ts, and the state the
-// review server (review.ts) sends the page. One definition for the writer and the reader, so they
+// review server (review/server.ts) sends the page. One definition for the writer and the reader, so they
 // cannot drift. Types only: nothing here exists at run time.
 
 import type { A11yResults, A11yTotals, CaptureDevice, CaptureError, DiffStatus, Report, Snapshot } from './lib.ts';
@@ -50,8 +50,6 @@ export type ReportMeta = {
   prUrl: string;
   sha: string;
   generated: string;
-  /** Approving by comment exists: the report was made for a pull request. */
-  approvals: boolean;
   /** Screenshot pixels per CSS pixel: 2 for a web Storybook, the screen's scale for a device. */
   scale: number;
   /** What was captured, for a React Native run (absent for the web). */

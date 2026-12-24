@@ -96,11 +96,11 @@ test('sameScreenCheck: after reopening the app, the stories since the last good 
   const before = ['a', 'b', 'E', 'E', 'E'];
   const stuck = sameScreenCheck(before, PASS, new Set());
   assert.deepEqual(stuck, { kind: 'probe', start: 2, count: 3, probes: [1] });
-  // capture.ts reopens the app, forgets those three and captures them again.
+  // The capture reopens the app, forgets those three and captures them again.
   const kept = before.slice(0, stuck.kind === 'probe' ? stuck.start : 0);
   // The recovery worked: the stories render, and nothing is checked.
   assert.deepEqual(fired(checks([...kept, 'c', 'd', 'e'].join(''))), []);
-  // It did not: the same check comes back, and the second time capture.ts gives up.
+  // It did not: the same check comes back, and the second time the capture gives up.
   assert.deepEqual(sameScreenCheck([...kept, 'E', 'E', 'E'], PASS, new Set()), stuck);
 });
 
