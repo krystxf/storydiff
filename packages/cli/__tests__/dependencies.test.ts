@@ -6,7 +6,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { before, describe, it } from 'node:test';
 
-import { buildEnvironment, changedLockfiles, copyEnvFiles, dependencyWarning, installedDependencies } from '../src/dependencies.ts';
+import {
+  buildEnvironment,
+  changedLockfiles,
+  copyEnvFiles,
+  dependencyWarning,
+  installedDependencies,
+  linkDependencies,
+} from '../src/dependencies.ts';
 import { BASE, fixtureRepo, gitIn, ok, runEffect, script, tempDir, type Result } from './helpers.ts';
 
 const tmp = tempDir('storydiff-dependencies-');
@@ -69,6 +76,25 @@ describe('the lockfiles', () => {
     assert.notEqual(second, first);
     write('packages/ui/node_modules/.yarn-state.yml', 'tokens: 2.0.0');
     assert.notEqual(await installed(), second);
+  });
+});
+
+describe('the workspace packages that the base gets', { skip: process.platform === 'win32' }, () => {
+  it('are named when their built entry is missing, if their package.json says which it is', async () => {
+    const [repo, tree] = [path.join(tmp, 'linked'), path.join(tmp, 'linked-base')];
+    const packages = { built: '{"main":"dist/index.js"}', odd: '{"main":["dist/index.js"]}', list: '["main"]', broken: '{' };
+    fs.mkdirSync(path.join(repo, 'node_modules'), { recursive: true });
+    for (const [name, json] of Object.entries(packages)) {
+      const dir = path.join(repo, 'packages', name);
+      fs.mkdirSync(path.join(dir, 'dist'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'dist', 'index.js'), '');
+      fs.writeFileSync(path.join(dir, 'package.json'), json);
+      fs.symlinkSync(dir, path.join(repo, 'node_modules', name));
+      fs.mkdirSync(path.join(tree, 'packages', name), { recursive: true });
+    }
+    const { workspace, unbuilt } = await runEffect(linkDependencies(repo, tree));
+    assert.deepEqual(workspace.toSorted(), ['packages/broken', 'packages/built', 'packages/list', 'packages/odd']);
+    assert.deepEqual(unbuilt, [{ dir: 'packages/built', entry: 'dist/index.js' }]);
   });
 });
 

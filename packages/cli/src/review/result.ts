@@ -2,18 +2,23 @@
 
 import { stripVTControlCharacters } from 'node:util';
 
+import * as Schema from 'effect/Schema';
+
 import type { CaptureError } from '../report-data.ts';
 
 /** One capture to review: a story in one theme, by what it looks like (`look`). */
-export type ReviewItem = {
-  look: string;
-  key: string;
-  title: string;
-  name: string;
-  theme: string;
+const reviewItemSchema = Schema.Struct({
+  look: Schema.String,
+  key: Schema.String,
+  title: Schema.String,
+  name: Schema.String,
+  theme: Schema.String,
   /** The Storybook id of the story (a review.json from before 0.4 has none: it is read from the key). */
-  id?: string;
-};
+  id: Schema.optionalKey(Schema.String),
+});
+export type ReviewItem = typeof reviewItemSchema.Type;
+/** review.json, which html-report.ts writes. */
+export const reviewListSchema = Schema.Struct({ items: Schema.Array(reviewItemSchema) });
 
 /** A story to decide: every capture of it that changed (one per theme). It is decided as a whole. */
 export type StoryReview = {
@@ -45,7 +50,7 @@ export type ReviewResult = {
 const storyId = (i: ReviewItem): string => i.id || (i.key.endsWith(`__${i.theme}`) ? i.key.slice(0, -(i.theme.length + 2)) : i.key);
 
 /** The captures grouped by story, in the order the stories first appear. */
-export function groupStories(items: ReviewItem[]): StoryReview[] {
+export function groupStories(items: readonly ReviewItem[]): StoryReview[] {
   const stories = new Map<string, StoryReview>();
   for (const i of items) {
     const id = storyId(i);
@@ -59,7 +64,7 @@ export function groupStories(items: ReviewItem[]): StoryReview[] {
 
 /** Each story's decision from its captures': rejected when one is rejected, approved when all are approved. */
 export function decideStories(
-  items: ReviewItem[],
+  items: readonly ReviewItem[],
   approved: (i: ReviewItem) => boolean,
   reason: (i: ReviewItem) => string | undefined,
 ): StoryResults {

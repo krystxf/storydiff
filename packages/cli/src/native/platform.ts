@@ -1,4 +1,3 @@
-/* oxlint-disable typescript/no-unsafe-type-assertion */
 // Which stories a folder has: a web Storybook (built to static files, captured in Chromium), a React
 // Native one (run on a simulator or an emulator), or those of an iOS or an Android app (SwiftUI and
 // Jetpack Compose, captured by a test of the app).
@@ -7,11 +6,11 @@ import path from 'node:path';
 
 import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
+import * as Option from 'effect/Option';
+import * as Schema from 'effect/Schema';
 
+import { platformSchema, type Platform } from '../report.ts';
 import { attempt, Failure } from '../runtime.ts';
-
-export type Platform = 'web' | 'react-native' | 'ios' | 'android';
-const PLATFORMS: readonly Platform[] = ['web', 'react-native', 'ios', 'android'];
 
 type Detected = {
   platform: Platform;
@@ -19,13 +18,17 @@ type Detected = {
   note?: string;
 };
 
+const recordSchema = Schema.Record(Schema.String, Schema.Unknown);
+/** The packages of a field of package.json; none when it is something else. */
+const packagesOf = (field: unknown) => Option.getOrElse(Schema.decodeUnknownOption(recordSchema)(field), () => ({}));
+
 const dependencies = Effect.fnUntraced(
   function* (dir: string) {
     const text = yield* (yield* FileSystem).readFileString(path.join(dir, 'package.json'));
-    const pkg = yield* attempt(() => JSON.parse(text) as Record<string, Record<string, string> | undefined>);
-    return { ...pkg.dependencies, ...pkg.devDependencies };
+    const pkg = yield* attempt(() => Schema.decodeSync(Schema.fromJsonString(recordSchema))(text));
+    return { ...packagesOf(pkg.dependencies), ...packagesOf(pkg.devDependencies) };
   },
-  Effect.orElseSucceed((): Record<string, string> => ({})),
+  Effect.orElseSucceed((): Record<string, unknown> => ({})),
 );
 
 const isDir = (dir: string) =>
@@ -78,7 +81,7 @@ export const choosePlatform = Effect.fnUntraced(function* (
 ) {
   if (wanted === undefined) return yield* detectPlatform(dir, configPath, isWebBuild);
   const name = wanted === 'rn' || wanted === 'native' ? 'react-native' : wanted;
-  const platform = PLATFORMS.find((known) => known === name);
+  const platform = platformSchema.literals.find((known) => known === name);
   if (!platform) return yield* new Failure({ message: `--platform must be web, react-native, ios or android, not "${wanted}".` });
   const chosen: Detected = { platform };
   return chosen;

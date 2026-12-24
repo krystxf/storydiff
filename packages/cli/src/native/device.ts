@@ -4,10 +4,10 @@
 import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
 
+import type { Platform } from '../report.ts';
 import { attempt, Failure } from '../runtime.ts';
 import { listEmulators, findSdk, prepareEmulator, type Emulators, type ReadyEmulator } from './emulator.ts';
 import { ensureExpoGo, ensureExpoGoOnAndroid } from './expo-go.ts';
-import type { Platform } from './platform.ts';
 import { loadSimulators } from './shared.ts';
 import { deviceScale, listDevices, prepareDevice as prepareSimulator, resolveDevice, simulatorProblem, type Device } from './simulator.ts';
 

@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 
-import type { Report } from '../src/lib.ts';
+import type { Report } from '../src/report.ts';
 import { becomeApp, buildsOf, installExpo, log, project, stories, storydiff, type AppResult } from './fake-device.ts';
 import { gitIn, isRunning, type Result } from './helpers.ts';
 
