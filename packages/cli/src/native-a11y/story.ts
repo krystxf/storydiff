@@ -124,7 +124,7 @@ export const nativeA11yRun = Effect.fnUntraced(function* (opts: RunOptions) {
     }
     const [asking, tree] = answer.success;
     probeMs.push(Duration.toMillis(asking));
-    const scale = opts.scale ?? (tree.window?.width ? Math.round((screenshot.width / tree.window.width) * 100) / 100 : undefined);
+    const scale = opts.scale ?? (tree.window?.width ? screenshot.width / tree.window.width : undefined);
     if (!scale) return skip(storyId, "the screenshot's scale is unknown");
     return { tree, scale };
   });

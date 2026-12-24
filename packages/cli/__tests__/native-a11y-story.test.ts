@@ -166,8 +166,13 @@ describe('native-a11y: a capture pass', () => {
   });
 
   it('keeps to whole pixels at a scale that is not a whole number', async () => {
-    const r = await checkScreen(fill(canvas(100, 200, [255, 255, 255]), [20, 80, 30, 100], RED), {}, { scale: 2.63, top: 33 });
-    assert.equal(r.screenshot.height, 20 * SCALE + 2 * Math.round(32 * 2.63));
+    // 300×600 pixels: a dark story from row 30 to row 590, and white around it.
+    const dark = fill(fill(canvas(100, 200, [255, 255, 255]), [0, 10, 100, 196], [0, 0, 0]), [20, 80, 30, 100], RED);
+    const points = (pixels: number) => pixels / 2.625;
+    const answer = { window: { width: points(300), height: points(570) }, area: { x: 0, y: 0, width: points(300), height: points(558) } };
+    const r = await checkScreen(dark, answer, { top: 30 });
+    const cut = Math.round(32 * 2.625);
+    assert.equal(r.screenshot.height, 20 * SCALE + 2 * cut);
     assert.equal(r.screenshot.data.length, r.screenshot.width * r.screenshot.height * 4);
   });
 
