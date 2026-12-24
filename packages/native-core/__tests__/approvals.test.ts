@@ -132,6 +132,9 @@ test('approvalTargets: only lines GitHub shows as text', () => {
     '<!DOCTYPE\napprove changes UI/InDeclaration\n>',
     '<![CDATA[\napprove changes UI/InData\n]]>',
     '<img alt="\napprove changes UI/InAttribute\n" src="x">',
+    // A line that starts with a comment is HTML, and backticks mean nothing in it.
+    '<!-- x --> Use `<pre>` here\n\napprove changes UI/InPre',
+    '`<!-- x -->` ``\napprove changes UI/InCodeOverLines\n``',
     // Code in backticks can go on in the next line.
     'To approve, write `\napprove changes UI/InCodeOverLines\n`',
     '`<!--` --> `\napprove changes UI/InCodeOverLines`',
