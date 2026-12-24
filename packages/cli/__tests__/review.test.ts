@@ -5,7 +5,8 @@
 //
 // The fixture's review: 9 changed captures in 5 stories. Button/Primary, Card/Default, Tooltip/New
 // (added) and Legacy/Old (removed) changed in both themes, Switch/On in the dark theme only.
-// The JSON result and the review server are review-server.test.ts, live stories review-live.test.ts.
+// What it prints is review-output.test.ts, live stories review-live.test.ts, the server and the signals
+// review-server.test.ts.
 //
 //   pnpm --filter storydiff-cli test
 //   (needs Chromium: cd packages/cli && pnpm exec playwright install chromium)
