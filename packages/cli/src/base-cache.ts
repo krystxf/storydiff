@@ -27,7 +27,6 @@ const isWhole = (file: string) =>
 export const cacheDamage = Effect.fnUntraced(function* (dir: string) {
   const manifest = yield* Effect.option(readManifest(dir));
   if (Option.isNone(manifest)) return 'manifest.json cannot be read';
-  if (!Array.isArray(manifest.value)) return 'manifest.json is not a list';
   for (const { file, snapshot } of manifest.value) {
     if (file && !(yield* isWhole(path.join(dir, file)))) return `${file} is missing or cut short`;
     if (snapshot && !fs.existsSync(path.join(dir, snapshot))) return `${snapshot} is missing`;

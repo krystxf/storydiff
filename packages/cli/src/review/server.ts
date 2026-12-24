@@ -16,7 +16,7 @@ import { startSession, type Decision, type Ended } from './session.ts';
 
 type ReviewOptions = {
   html: string;
-  items: ReviewItem[];
+  items: readonly ReviewItem[];
   token: string;
   file: string;
   port?: number;
@@ -88,7 +88,7 @@ const send = (res: http.ServerResponse, status: number, body: unknown): void => 
 const stateEvent = (state: ReviewState): string => `event: state\ndata: ${JSON.stringify(state)}\n\n`;
 
 /** The decision that a request asks for, and the looks it is on: whole stories of the review. Throws for anything else. */
-function readDecision(body: Record<string, unknown>, items: ReviewItem[]): { which: string[]; taken: Decision } {
+function readDecision(body: Record<string, unknown>, items: readonly ReviewItem[]): { which: string[]; taken: Decision } {
   const known = new Set(items.map((i) => i.look));
   // A story is decided in all its themes at once: `looks` names its captures (`look`, when it has one).
   const { look, looks, decision, reason } = body;

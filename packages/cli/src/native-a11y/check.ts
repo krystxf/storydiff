@@ -1,6 +1,6 @@
 // Accessibility checks for one React Native story, from the element information the in-app probe
 // reports (probe.ts) and the story's screenshot. Returns the shape capture saves for web stories
-// (A11yResults in ../lib.ts), so the report's panel and its "new" marks work unchanged. Each node
+// (A11yResults in ../report.ts), so the report's panel and its "new" marks work unchanged. Each node
 // also carries `rect`, the element's frame in screenshot pixels: a native story has no DOM snapshot
 // to outline in, so the report draws that rectangle over the screenshot instead.
 //

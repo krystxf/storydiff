@@ -6,7 +6,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 
 import { BROKEN_REPORTS } from '../../native-core/__tests__/reports.ts';
-import type { Report } from '../src/lib.ts';
+import type { Report } from '../src/report.ts';
 import { entry, item, LOOK_B, pullRequest, reportOf } from './evaluate.ts';
 
 describe('evaluate.ts against the API', () => {

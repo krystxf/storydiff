@@ -8,10 +8,8 @@ import path from 'node:path';
 import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
 
+import { platformSchema, type Platform } from '../report.ts';
 import { attempt, Failure } from '../runtime.ts';
-
-export type Platform = 'web' | 'react-native' | 'ios' | 'android';
-const PLATFORMS: readonly Platform[] = ['web', 'react-native', 'ios', 'android'];
 
 type Detected = {
   platform: Platform;
@@ -78,7 +76,7 @@ export const choosePlatform = Effect.fnUntraced(function* (
 ) {
   if (wanted === undefined) return yield* detectPlatform(dir, configPath, isWebBuild);
   const name = wanted === 'rn' || wanted === 'native' ? 'react-native' : wanted;
-  const platform = PLATFORMS.find((known) => known === name);
+  const platform = platformSchema.literals.find((known) => known === name);
   if (!platform) return yield* new Failure({ message: `--platform must be web, react-native, ios or android, not "${wanted}".` });
   const chosen: Detected = { platform };
   return chosen;

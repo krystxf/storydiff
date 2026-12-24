@@ -6,9 +6,9 @@ import { describe, it } from 'node:test';
 
 import { PNG } from 'pngjs';
 
-import type { A11yResults } from '../src/lib.ts';
 import { checkNativeA11y } from '../src/native-a11y/check.ts';
 import type { NativeA11yResults, NativeElement } from '../src/native-a11y/types.ts';
+import type { A11yResults } from '../src/report.ts';
 import { canvas, drawText, ids, SCALE, text, tree } from './native-a11y-helpers.ts';
 
 describe('native-a11y: names and touch targets', () => {

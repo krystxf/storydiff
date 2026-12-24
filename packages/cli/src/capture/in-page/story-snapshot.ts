@@ -4,7 +4,7 @@
 // All of this runs inside the story's page. runInPage() sends everything that this file exports there, and nothing
 // else: so nothing here is imported, and everything is exported (ESLint checks that).
 
-import type { Snapshot } from '../../lib.ts';
+import type { Snapshot } from '../../report.ts';
 import type { StoryArea } from './story-area.ts';
 
 type ToDataUrl = (url: string) => Promise<string | null>;

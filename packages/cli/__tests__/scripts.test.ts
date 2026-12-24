@@ -15,7 +15,7 @@ import { before, describe, it } from 'node:test';
 import { PNG } from 'pngjs';
 import sharp from 'sharp';
 
-import type { ManifestEntry, Snapshot, Report, ReportItem } from '../src/lib.ts';
+import type { ManifestEntry, Snapshot, Report, ReportItem } from '../src/report.ts';
 import {
   BASE,
   PAGE_WIDTH,
@@ -422,7 +422,7 @@ describe('capture → diff → reports', () => {
       const recorded = path.join(dir, 'report.json');
       ok(script('evaluate.ts', ['--record-looks'], work, { REPORT: recorded }));
       ok(script('html-report.ts', ['--report', recorded], work, PR_ENV));
-      const looksOf = (items: { key: string; status: string; look?: string }[]) =>
+      const looksOf = (items: readonly { key: string; status: string; look?: string }[]) =>
         items.filter((i) => i.status === 'changed').map((i) => [i.key, i.look]);
       const { items } = JSON.parse(fs.readFileSync(recorded, 'utf8')) as Report;
       assert.equal(looksOf(items).filter(([, look]) => look).length, 5);
