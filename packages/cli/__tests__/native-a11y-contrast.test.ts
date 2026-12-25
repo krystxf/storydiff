@@ -135,6 +135,18 @@ describe('native-a11y: text contrast from the screenshot', () => {
     assert.deepEqual(r.incomplete, []);
     // Without a declared color the measured (lighter) color is all there is: reported, honestly.
     assert.deepEqual(ids(hairlines(undefined).violations), ['native-text-contrast:1']);
+    // #0066cc, 5.57:1, at 60% in linear light: no blend of the sRGB values is near it.
+    const linear = canvas(240, 64, [255, 255, 255]);
+    drawText(
+      linear,
+      frame,
+      [
+        [170, 184, 226],
+        [255, 255, 255],
+      ],
+      { stroke: 1 },
+    );
+    assert.deepEqual(checkNativeA11y(tree([text({ frame, color: '#0066cc' })]), linear, { scale: SCALE }), r);
   });
 
   it('trusts the measured color of thick strokes drawn lighter than declared (an animated opacity, an overlay)', () => {
