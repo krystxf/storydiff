@@ -78,6 +78,7 @@ describe('a story with an SVG that draws itself in', () => {
     // Red in the end. Blue is the start, or what comes only with a click, or without an end.
     const drawings = {
       attribute: rect('fill="#00f"', toRed),
+      set: rect('fill="#00f"', '<set attributeName="fill" begin="0.2s" to="#f00"/>'),
       style: rect('style="fill:#00f"', toRed),
       transform: rect('fill="#00f"') + rect('fill="#f00" transform="translate(20)"', move),
       // One more turn of what is already moved: the turn alone would leave it elsewhere.
