@@ -43,7 +43,7 @@ import { renderComment } from './comment.ts';
 import { github, type GhComment, type GitHub } from './github.ts';
 import { artifactUrl, readLatestBuild, type LatestBuild } from './latest-build.ts';
 import { hasLook, reviewPullRequest, unreviewed } from './pull-review.ts';
-import { isRecord, parseReport, type CheckedReport } from './report-check.ts';
+import { isRecord, parseReport, quoted, type CheckedReport } from './report-check.ts';
 import { HEADING, MARKER, reportComments, upsert } from './report-comments.ts';
 import { forReport, type ReviewData } from './review-data.ts';
 import { attempt, Failure, runMain, wordsOf } from './runtime.ts';
@@ -150,7 +150,7 @@ const evaluate = Effect.fnUntraced(function* (pull: Pull) {
       imgUrl: (f) => {
         const url = isRecord(report.imageUrls) ? report.imageUrls[f] : undefined;
         if (typeof url === 'string' && url) return url;
-        if (!isDryRun) throw new Error(`Missing attachment URL: ${JSON.stringify(f)}`);
+        if (!isDryRun) throw new Error(`Missing attachment URL: ${quoted(f)}`);
         return f;
       },
     }),
