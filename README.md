@@ -505,7 +505,7 @@ approved` and the list of approvals), or when you press **Submit review**. Submi
 time; if some stories are undecided, a dialog asks first and reports them as not reviewed. Rejecting
 the last story does not end the review, so you can still change a decision or a reason. After a
 submit with anything rejected or not reviewed the exit code is **1** and everything is printed to
-stderr, each story once with the themes it changed in:
+stderr, each story once with the themes and devices it changed in:
 
 ```
 storydiff: review submitted: 6 of 7 stories decided (4 approved, 2 rejected, 1 not reviewed)
