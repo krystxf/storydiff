@@ -106,7 +106,7 @@ describe('evaluate.ts against the API', () => {
       // The same for one that its author edited before the rejection.
       const edited = review('maintainer', entry(item({}), 'rejected'));
       gh.edit(edited, approval.body);
-      assert.equal(await statusNow(), 'success', 'an edit by its author is new');
+      assert.equal(await statusNow(), 'success', 'the approval is as new as its comment');
       review('maintainer', entry(item({}), 'rejected'));
       gh.hide(edited);
       assert.equal(await statusNow(), 'failure');
