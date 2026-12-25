@@ -142,13 +142,13 @@ export const approvalsPath = (repoRoot: string) =>
 /**
  * A review run starts with no rejections on record: the last run's are dropped. Only those of another
  * review still running on the repository stay, unless they are of a capture this run asks about
- * (`keys`): this run's decision is the newer one.
+ * (`items`): this run's decision is the newer one.
  */
-export const resetRejections = (file: string, keys: string[] = [], run = '') =>
+export const resetRejections = (file: string, items: readonly { key: string }[] = [], run = '') =>
   attempt(() => {
     if (!fs.existsSync(file)) return;
     const stored = readStored(file);
-    const asked = new Set(keys);
+    const asked = new Set(items.map((i) => i.key));
     const running = stored.lastRejected.filter((r) => r.run && r.run !== run && r.pid && isRunning(r.pid) && !asked.has(r.key));
     writeApprovals(file, stored.approved, running);
   });
