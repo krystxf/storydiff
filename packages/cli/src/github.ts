@@ -86,7 +86,7 @@ const COMMENTS = `query ($owner: String!, $name: String!, $pr: Int!, $after: Str
 const CODEOWNERS_FILES = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
 
 /** What the calls are about: the pull request, and the commit its status attaches to (none: no status is set). */
-type Target = { token: string; repo: string; pr: string; headSha: string };
+type Target = { token: string; repo: string; pr: string; headSha: string | undefined };
 
 export type GitHub = ReturnType<typeof github>;
 /** GitHub's API, for one pull request. */
@@ -233,7 +233,7 @@ export function github({ token, repo, pr, headSha }: Target) {
     description: string,
     target_url?: string,
   ) {
-    if (!headSha) {
+    if (headSha === undefined) {
       console.log('the commit status stays as it is');
       return;
     }

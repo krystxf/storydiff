@@ -1,7 +1,7 @@
 // The walk of the in-app probe (probe.ts) through the rendered story: which of its host components the
 // checks need, and what each is, all but its frame.
 
-import { asFiber, HOST_COMPONENT, isObject, numberOf, propsOf, read, textOf, type Fiber, type Fields } from './probe-fiber.ts';
+import { asFiber, HOST_COMPONENT, isObject, propsOf, read, textOf, type Fiber, type Fields } from './probe-fiber.ts';
 import {
   colorValue,
   flatten,
@@ -15,7 +15,7 @@ import {
   TEXT_TYPES,
   VIRTUAL_TEXT_TYPES,
 } from './probe-props.ts';
-import { accessibleName, fontSizeOf, hasNestedColor, textBelow } from './probe-text.ts';
+import { accessibleName, hasNestedColor, strictestFont, textBelow } from './probe-text.ts';
 import type { ElementBase, NativeElement } from './types.ts';
 
 const MAX_ELEMENTS = 2000;
@@ -76,8 +76,7 @@ function textElement(f: Fiber, style: Fields, base: Unmeasured<ElementBase>, bac
     kind: 'text',
     text: textBelow(f.child).join(''),
     color: colorValue(style.color),
-    fontSize: fontSizeOf(style, f.child),
-    fontWeight: textOf(style.fontWeight) ?? numberOf(style.fontWeight)?.toString(),
+    ...strictestFont(style, f.child),
     backgroundColor: background, // its own, else the nearest ancestor's
     mixedColors: hasNestedColor(f.child) || undefined,
   };
