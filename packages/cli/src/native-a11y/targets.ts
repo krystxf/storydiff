@@ -8,14 +8,14 @@ import type { CheckOptions, NativeFrame, NativeInputElement, NativeTouchableElem
 /** What is touched: a touchable, or a text input (touching it focuses it). */
 export type Target = NativeTouchableElement | NativeInputElement;
 
-/** The touch area: the frame grown by hitSlop. */
+/** The touch area: the frame grown by hitSlop. Its size is rounded: Android measures in 32-bit floats, where 48 dp can be 47.99997. */
 function touchArea(e: Target): NativeFrame {
   const s = e.hitSlop ?? {};
   return {
     x: e.frame.x - (s.left ?? 0),
     y: e.frame.y - (s.top ?? 0),
-    width: e.frame.width + (s.left ?? 0) + (s.right ?? 0),
-    height: e.frame.height + (s.top ?? 0) + (s.bottom ?? 0),
+    width: round(e.frame.width + (s.left ?? 0) + (s.right ?? 0)),
+    height: round(e.frame.height + (s.top ?? 0) + (s.bottom ?? 0)),
   };
 }
 
@@ -32,7 +32,7 @@ export function checkTargets(targets: Target[], o: CheckOptions, platform: 'ios'
   const unit = platform === 'android' ? 'dp' : 'pt';
   targets.forEach((e, i) => {
     const a = touchArea(e);
-    const size = `${round(a.width)}×${round(a.height)} ${unit}${e.hitSlop ? ' with hitSlop' : ''}`;
+    const size = `${a.width}×${a.height} ${unit}${e.hitSlop ? ' with hitSlop' : ''}`;
     if (isUndersized(a)) {
       // WCAG 2.5.8 spacing exception: a 24-diameter circle on the target's center must not
       // intersect another target, nor the circle of another undersized target.
