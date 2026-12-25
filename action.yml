@@ -329,7 +329,7 @@ runs:
         html=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?name=storydiff-report.html&per_page=100" \
           --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | last | .id // empty') || html=""
         if [ -z "$html" ]; then
-          echo "::notice::This commit has no HTML report, so the reviews are only in the comment."
+          echo "::notice::This commit has no HTML report to put the reviews into."
         elif REPORT=report.json node "${{ github.action_path }}/packages/cli/src/evaluate.ts" --start && [ -f review-data.json ] \
           && gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$html/zip" > storydiff-report.html \
           && node "${{ github.action_path }}/packages/cli/src/review-slot.ts" --report storydiff-report.html --data review-data.json; then
