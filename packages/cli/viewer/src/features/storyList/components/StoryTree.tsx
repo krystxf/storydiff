@@ -7,6 +7,7 @@ import { useMemo } from 'react';
 import { useViewer } from '../../../hooks/useViewer.ts';
 import { formatNumber, formatStoryName } from '../../../lib/format.ts';
 import { getStoryId, type Item } from '../../../lib/model.ts';
+import { focusStoryTree } from '../../../lib/treeFocus.ts';
 import { isCollapsed } from '../../../stores/folders.ts';
 import { resetFilters } from '../../../stores/navigation.ts';
 import {
@@ -36,6 +37,11 @@ const selectTree = (state: ViewerState) => ({
   revealCount: state.revealCount,
   revealFolder: state.revealFolder,
 });
+
+const handleShowAll = (): void => {
+  resetFilters();
+  requestAnimationFrame(focusStoryTree); // once the tree is back on the page
+};
 
 export const StoryTree = () => {
   const tree = useViewer(selectTree);
@@ -99,7 +105,7 @@ export const StoryTree = () => {
       {!lines.length && !textOnly.length && getModel().items.length > 0 ? (
         <p className="list-empty">
           No story matches.{' '}
-          <button type="button" onClick={resetFilters}>
+          <button type="button" onClick={handleShowAll}>
             Show all stories
           </button>
         </p>

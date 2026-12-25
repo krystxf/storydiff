@@ -217,10 +217,10 @@ const compareStory = Effect.fnUntraced(function* (
   }
   // No images, which is the size saved; the snapshot is small (its CSS is shared) and lets the report show the story.
   // Without a snapshot (React Native) only a screenshot can show it: the head's, if asked for, and always for a
-  // story with accessibility issues, to outline them on.
+  // story with accessibility issues, to outline them on, or that threw, whose error screen no snapshot has.
   const snapshots = yield* snapshotsOf(dirs, item.key, undefined, h);
   let images: { images?: { after: string } } = {};
-  if (!snapshots.snapshots && (shouldKeepUnchanged || h.a11y?.violations.length)) {
+  if (!snapshots.snapshots && (shouldKeepUnchanged || h.error || h.a11y?.violations.length)) {
     const after = `${item.key}.after.png`;
     images = { images: { after } };
     yield* fs.copyFile(headFile, path.join(dirs.out, after));

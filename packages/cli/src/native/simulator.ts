@@ -17,6 +17,8 @@ import type { AppSettings } from './app.ts';
 import { simctlDevicesSchema, type SimctlDevices, type Simulator, type SimulatorsModule } from './shared.ts';
 
 export const DEFAULT_DEVICE = 'iPhone 18 Pro Max';
+/** A cold boot takes up to about 10 minutes, on a slow Intel Mac: one that takes longer than this is stuck. */
+const BOOT_MINUTES = 20;
 
 export type Device = {
   name: string;
@@ -24,6 +26,8 @@ export type Device = {
   /** "iOS 26.5" */
   os: string;
   runtime: string;
+  /** The model, e.g. com.apple.CoreSimulator.SimDeviceType.iPhone-17: a simulator can have any name. */
+  deviceTypeIdentifier?: string;
   booted: boolean;
 };
 
@@ -59,6 +63,7 @@ export function resolveDevice(list: SimctlDevices, sims: SimulatorsModule, wante
     udid: d.udid,
     os: sims.runtimeName(d.runtime),
     runtime: d.runtime,
+    deviceTypeIdentifier: d.deviceTypeIdentifier,
     booted: d.state === 'Booted',
   });
   const available = (): string => [...new Set(iphones.map((d) => `  ${d.name} (${sims.runtimeName(d.runtime)})`))].join('\n');
@@ -143,7 +148,7 @@ export type CaptureSettings = (ReactNativeSettings | AppSettings) & {
   baseInstall: string;
   /** The submodules that are empty in the working tree: they are for the base too. */
   emptySubmodules: string[];
-  /** Android: what else decides the pixels (ReadyEmulator). An iPhone's name and iOS version say it all. */
+  /** What else decides the pixels: of an iPhone its model, of an Android device see ReadyEmulator. */
   screen: string;
   /** What is installed in the working tree, without --base-install: worktrees can have other versions. */
   dependencies: string | null;
@@ -166,7 +171,8 @@ function storydiffVersion(): string {
 /**
  * The folder name of the cached base screenshots, `<sha>-<themes>-<platform>-<device>-<os>-<hash8>`: they
  * are only good for the same commit, themes, device and OS, and the hash covers what else changes
- * them: the settings and storydiff's version.
+ * them: the settings, storydiff's version, and the whole name of the device, which the folder's name
+ * has only the plain characters of.
  */
 export function nativeCacheName(
   shortSha: string,
@@ -174,7 +180,9 @@ export function nativeCacheName(
   device: Pick<Device, 'name' | 'os'> & { platform: 'ios' | 'android'; settings: CaptureSettings },
 ): string {
   const slug = (s: string): string => s.replace(/[^a-zA-Z0-9._-]+/g, '-');
-  const settings = Object.entries({ ...device.settings, storydiff: storydiffVersion() }).sort(([a], [b]) => a.localeCompare(b));
+  const settings = Object.entries({ ...device.settings, device: device.name, storydiff: storydiffVersion() }).sort(([a], [b]) =>
+    a.localeCompare(b),
+  );
   const hash = createHash('sha256').update(JSON.stringify(settings)).digest('hex').slice(0, 8);
   return `${shortSha}-${slug(themes)}-${device.platform}-${slug(device.name)}-${slug(device.os)}-${hash}`;
 }
@@ -268,7 +276,10 @@ export const prepareDevice = Effect.fnUntraced(function* (
       () => Effect.sync(() => (isTheirs = true)),
     );
   }
-  yield* simctl('bootstatus', device.udid, '-b');
+  yield* Effect.timeoutOrElse(simctl('bootstatus', device.udid, '-b'), {
+    duration: `${BOOT_MINUTES} minutes`,
+    orElse: () => new Failure({ message: `The simulator ${device.name} (${device.os}) did not boot within ${BOOT_MINUTES} minutes.` }),
+  });
   yield* Effect.addFinalizer(() => putBack('status_bar', device.udid, 'clear'));
   yield* simctl('status_bar', device.udid, 'override', ...sims.STATUS_BAR_OVERRIDE);
 });

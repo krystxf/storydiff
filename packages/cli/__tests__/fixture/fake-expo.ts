@@ -251,6 +251,8 @@ function emulator(args: string[]): void {
 }
 
 function app(): void {
+  // As Metro does, with the port of this run.
+  fs.writeFileSync('.rnstorybook/storybook.requires.ts', `// ${process.env.STORYBOOK_WS_PORT}`);
   http
     .createServer((_req, res) => res.end('{"launchAsset":{"key":"bundle"},"extra":{"scopeKey":"@anonymous/app"}}'))
     .listen(Number(process.env.RCT_METRO_PORT), '127.0.0.1');
