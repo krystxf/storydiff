@@ -200,8 +200,10 @@ describe('a review in the report of a pull request', () => {
     await aboveStory.waitFor();
     await page.locator('#focus').click();
     await underList.waitFor();
-    await page.setViewportSize({ width: 1400, height: 650 });
+    await page.setViewportSize({ width: 1400, height: 600 });
     await aboveStory.waitFor();
+    // The keyboard scrolls the list alone: in a sidebar that overflows, the open story's row could end up out of sight.
+    assert.equal(await page.locator('.sidebar').evaluate((el) => el.scrollHeight - el.clientHeight), 0);
     await page.setViewportSize({ width: 390, height: 844 });
     await aboveStory.waitFor();
   });

@@ -129,12 +129,16 @@
 
   .list {
     scrollbar-gutter: stable;
-    flex: 1 0 144px; /* four stories */
+    flex: 1;
+    min-height: 0;
     overflow-y: auto;
     margin: 0 -6px;
     padding: 0 6px 8px;
     scrollbar-width: thin;
     scrollbar-color: var(--outline-variant) transparent;
+  }
+  .list:has(+ #discussion) {
+    flex: 1 0 144px; /* four stories */
   }
   .group-title {
     padding: 14px 16px 6px;
