@@ -29,10 +29,6 @@ const goTo = (goingTo: LatestBuild): void => {
   const isPosted = getReviewComments(state).comments.every((comment) => copied.has(comment));
   const hash = formatDraft(location.hash, isPosted ? { to: at, approved: [], rejected: {}, messages: {} } : draft);
   viewerStore.setState({ goingTo });
-  // NOTE: Back can bring this page as it was left, with that question off: load it again.
-  window.addEventListener('pageshow', (event) => {
-    if (event.persisted) location.reload();
-  });
   // NOTE: for Back: this report then has the decisions again, the copied ones too, and stays.
   history.replaceState(null, '', formatDraft(location.hash, draft));
   location.assign(`${url}${hash}`);
@@ -80,6 +76,13 @@ export const startLatestReport = (): (() => void) => {
   const handleFocus = (): void => void Effect.runFork(Effect.andThen(look(isAway), lookLater), { signal });
   // NOTE: the window loses the focus to a story too, which is a frame in it: that reader is still here.
   const handleBlur = (): void => void (isAway = !document.hasFocus());
+  // NOTE: Back can bring this page as it was left. It gives no focus.
+  const handlePageShow = ({ persisted }: PageTransitionEvent): void => {
+    if (!persisted) return;
+    if (!viewerStore.get().goingTo) return handleFocus();
+    listening.abort(); // or a look goes to the newer report again
+    location.reload(); // with the decisions, from its address
+  };
   const handleUse = (): void => void (usedAt = performance.now());
   // NOTE: this page takes decisions until the newer one answers: they go along.
   const unsubscribe = viewerStore.subscribe((now, was) => {
@@ -88,7 +91,7 @@ export const startLatestReport = (): (() => void) => {
   handleFocus();
   window.addEventListener('focus', handleFocus, { signal });
   window.addEventListener('blur', handleBlur, { signal });
-  document.addEventListener('visibilitychange', handleFocus, { signal }); // Back to a page that the browser kept gives no focus
+  window.addEventListener('pageshow', handlePageShow, { signal });
   for (const use of USES) window.addEventListener(use, handleUse, { signal, capture: true, passive: true });
   return () => {
     unsubscribe();

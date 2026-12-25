@@ -122,14 +122,12 @@ describe('a review in the report of a pull request', () => {
       // A click in a story and one next to it: the window loses the focus to a frame of the page.
       await page.evaluate(() => ['blur', 'focus'].forEach((type) => window.dispatchEvent(new Event(type))));
       const hide = (isHidden: boolean): Promise<unknown> =>
-        page.evaluate((isIt) => {
-          Object.defineProperty(document, 'hidden', { value: isIt, configurable: true });
-          document.dispatchEvent(new Event('visibilitychange'));
-        }, isHidden);
+        page.evaluate((isIt) => Object.defineProperty(document, 'hidden', { value: isIt, configurable: true }), isHidden);
       await hide(true);
       await page.clock.runFor(300_000);
       assert.deepEqual([asked.length, later.length], [1, 0]);
-      await hide(false); // all that Back to a page that the browser kept gives
+      await hide(false);
+      await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))); // Back: no focus
       await page.waitForURL(`${ARTIFACT}*`);
     });
 
@@ -264,13 +262,18 @@ describe('a review in the report of a pull request', () => {
     it('leaves the decisions safe when the reader goes back, to a page that the browser kept', async () => {
       // NOTE: only the whole browser keeps pages, not Playwright's headless shell, and only those of a server.
       let older = '';
+      let asked = 0;
       let answer = (): void => {};
       const loaded = new Promise<void>((resolve) => (answer = resolve)); // Back goes only to a page that had loaded
       const server = createServer((request, response) => {
-        if (request.url === '/older') return void response.setHeader('content-type', 'text/html').end(fs.readFileSync(older));
+        if (request.url === '/older') {
+          const send = (): void => void response.setHeader('content-type', 'text/html').end(fs.readFileSync(older));
+          return void setTimeout(send, asked ? 500 : 0); // GitHub names the newer report again before it is there
+        }
         if (!request.url?.startsWith('/repos/')) return void response.writeHead(404).end('Expired');
         const url = `${home}/acme/app/actions/runs/9/artifacts/5`;
         const body = latestBuildLine({ run: 9, attempt: 1, at: 2000, commit: 'abc', review: 'def', url });
+        asked += 1;
         void loaded.then(() => response.end(JSON.stringify({ body })));
       });
       server.listen(0, '127.0.0.1');
@@ -281,7 +284,11 @@ describe('a review in the report of a pull request', () => {
       const kept = await chromium.launch({ channel: 'chromium', ignoreDefaultArgs: ['--disable-back-forward-cache'] });
       try {
         page = await newPage(kept);
-        await page.addInitScript(() => window.addEventListener('pageshow', (event) => console.log(`kept: ${event.persisted}`)));
+        await page.addInitScript(() => {
+          const now = performance.now.bind(performance);
+          performance.now = () => now() * 100_000; // more than a minute passes at once
+          window.addEventListener('pageshow', (event) => console.log(`kept: ${event.persisted}`));
+        });
         await page.goto(link(`${home}/older`, { approved: ['dark', 'light'].map((theme) => lookOf(`button--primary__${theme}`)) }));
         answer();
         await page.waitForURL(`${home}/acme/**`);
