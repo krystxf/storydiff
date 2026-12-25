@@ -111,7 +111,7 @@ const capturePass = Effect.fnUntraced(function* (pass: Pass) {
   const a11y = yield* nativeA11yRun({
     channel: metro.server,
     platform,
-    enabled: process.env.STORYDIFF_A11Y !== 'false',
+    enabled: process.env.STORYDIFF_A11Y?.toLowerCase() !== 'false',
     scale: Number(process.env.STORYDIFF_SCREEN_SCALE) || undefined,
     top,
   });
