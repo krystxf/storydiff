@@ -41,6 +41,10 @@ and so on): see [Upgrading](#upgrading).
 
 ## Quickstart
 
+> **On main, coming in v3.** This workflow is for `main`: [the README of
+> v2](https://github.com/krystxf/storydiff/tree/v2#quickstart) has the one for `@v2`, which also needs a
+> token for the screenshots in its comment.
+
 Add one workflow to your repo (e.g. `.github/workflows/storydiff.yml`):
 
 ```yaml
@@ -97,10 +101,6 @@ jobs:
           build-command: pnpm build-storybook
           ignore-story-names: "All Variants" # optional; comma-separated, case-insensitive
 ```
-
-> **On main, coming in v3.** This workflow is for `main`: [the README of
-> v2](https://github.com/krystxf/storydiff/tree/v2#quickstart) has the one for `@v2`, which also needs a
-> token for the screenshots in its comment.
 
 That's it. On each push the action screenshots every story (light + dark) for the PR and its
 base branch, diffs them, and posts/updates one comment. Visual **changes block** the PR until
@@ -857,7 +857,7 @@ their addresses gain `actions/`. Change the `uses:` lines of your workflows:
 
 `@v2` keeps working on the old layout: the `v2` tags stay on the commits where the actions were
 at `ios/`, `android/` and `react-native/`, so existing workflows run as they did, without the
-changes of v3. Inputs, statuses and artifacts carry over to v3, which adds:
+changes of v3. The native actions' inputs, statuses and artifacts carry over to v3, which adds:
 
 - the HTML report artifact of the web action, linked from its comment;
 - accessibility checks, with an `a11y` input, in the web and React Native actions;
@@ -919,6 +919,7 @@ it asks GitHub's API, without a key, whether there is a newer report.
   the other commit has. If git still refuses the checkout, all changes to tracked files are dropped;
   that is always so when one of the differing files was committed with CRLF line endings although
   `.gitattributes` marks it as `text`. The run shows a warning that names the files.
+- The run of a review needs the GitHub CLI (`gh`) on the runner. GitHub's own runners have it.
 - The `issue_comment` trigger runs from your repo's **default branch**, so this workflow must be
   on `main` before reviews take effect.
 - To make the gate _hard-block_ merges, add the **`storydiff`** status as a required check
@@ -936,7 +937,7 @@ it asks GitHub's API, without a key, whether there is a newer report.
   repository's artifact retention policy; after expiry, rerun storydiff before you review.
 - A screenshot covers the story and what it renders outside its root, such as a dialog, popover or
   toast portalled to the body. **On main, coming in v3:** `@v2` leaves out what is outside the root.
-- Fork PR workflows normally lack the secrets and write permissions required to publish reports.
+- Fork PR workflows normally lack the write permissions required to publish reports.
 
 ## Development
 
