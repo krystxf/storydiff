@@ -264,9 +264,9 @@ storydiff waits up to 15 seconds for a story to render, its play function includ
 for what it loads, and up to 15 more when it has not rendered by then. One that is still not ready is
 captured as it is, with a warning that says why. A story that only polls is not waited for that long.
 
-In a web screenshot, here and in the action, `Date` starts at 1 January 2030, 12:00 UTC, when a story opens, and
-`Math.random()` gives the same numbers each time, so a story that shows either does not change by
-itself. The clock runs on from there: a story that shows seconds can still differ. Not changed, so with the
+In a web screenshot, here and in the action, `Date` starts at 1 January 2030, 12:00 UTC, when a story opens, the
+time zone is UTC, and `Math.random()` gives the same numbers each time, so a story that shows any of them
+does not change by itself. The clock runs on from there: a story that shows seconds can still differ. Not changed, so with the
 real date: `Intl.DateTimeFormat().format()` without a date, and `Temporal.Now`.
 
 storydiff keeps the output of a run in the `--out` folder, `.storydiff` in the folder you run it in, so

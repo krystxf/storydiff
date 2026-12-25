@@ -27,7 +27,7 @@
 // `image` (an address) shows that image, 20×20px, in the corner of the box.
 // `freezes` (ms) runs an endless loop that long after the box is there; with 0 before the page has loaded.
 // `saves` keeps something in each storage of the browser, and turns the box green when there was something before.
-// `drifts` gives the box a random width, and turns it green when the year is not the one that captures are taken in.
+// `drifts` gives the box a random width, and turns it green when the year or the time zone is not the one that captures are taken in.
 // `plays` (ms) has Storybook say for that long that the story's play function is running.
 // `extendsDate` turns the box green when a class that extends Date, or the constructor of a date, is not as in any page.
 // `timers` turns it green when the browser's timers and performance entries are not its own, or the clock stands still.
@@ -173,7 +173,7 @@ if (story.saves) {
 }
 if (story.drifts) {
   box.style.width = 100 + Math.random() * 200 + 'px';
-  if (new Date().getFullYear() !== 2030) box.style.background = '#00ff00';
+  if (new Date().getFullYear() !== 2030 || new Date().getTimezoneOffset() !== 0) box.style.background = '#00ff00';
 }
 if (story.extendsDate) {
   class Day extends Date { label() { return 'day ' + this.getDate(); } }
