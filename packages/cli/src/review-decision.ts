@@ -211,7 +211,7 @@ export function decide<C extends ReviewComment>({ stories, comments, codeowners,
       key,
       state: BLOCKING.includes(rule) ? 'blocked' : stateOf(verdicts, awaited.length > 0),
       rule,
-      owners,
+      owners: rule === 'owners' ? { ...owners, users: owners.users.filter(canWrite) } : owners,
       awaited,
       feedback: about.map(({ comment, entry }) => ({
         comment,
