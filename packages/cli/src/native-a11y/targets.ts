@@ -8,7 +8,7 @@ import type { CheckOptions, NativeFrame, NativeInputElement, NativeTouchableElem
 /** What is touched: a touchable, or a text input (touching it focuses it). */
 export type Target = NativeTouchableElement | NativeInputElement;
 
-/** The touch area: the frame grown by hitSlop. Its size is rounded: Android measures in 32-bit floats, where 48 dp can be 47.99997. */
+/** The touch area: the frame grown by hitSlop. Sizes and distances are rounded before they are compared: Android measures in 32-bit floats, where 48 dp can be 47.99997. */
 function touchArea(e: Target): NativeFrame {
   const s = e.hitSlop ?? {};
   return {
@@ -22,7 +22,7 @@ function touchArea(e: Target): NativeFrame {
 function circleHitsRect(cx: number, cy: number, radius: number, r: NativeFrame): boolean {
   const nx = Math.max(r.x, Math.min(cx, r.x + r.width));
   const ny = Math.max(r.y, Math.min(cy, r.y + r.height));
-  return Math.hypot(cx - nx, cy - ny) < radius;
+  return round(Math.hypot(cx - nx, cy - ny)) < radius;
 }
 
 export function checkTargets(targets: Target[], o: CheckOptions, platform: 'ios' | 'android', out: Collector) {
@@ -41,7 +41,7 @@ export function checkTargets(targets: Target[], o: CheckOptions, platform: 'ios'
       const isCrowded = areas.some((b, j) => {
         if (j === i) return false;
         if (circleHitsRect(cx, cy, 12, b)) return true;
-        return isUndersized(b) && Math.hypot(cx - (b.x + b.width / 2), cy - (b.y + b.height / 2)) < 24;
+        return isUndersized(b) && round(Math.hypot(cx - (b.x + b.width / 2), cy - (b.y + b.height / 2))) < 24;
       });
       if (isCrowded) {
         out.add('violations', 'native-target-size', node(e, o, `Touch area ${size}: under 24×24 and too close to another target.`));
