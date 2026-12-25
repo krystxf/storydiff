@@ -200,6 +200,14 @@ test('capture-head-and-base.sh: head, then base, then the checkout is restored',
   assert.notEqual(res.status, 0);
   assert.equal(git('rev-parse', 'HEAD'), head);
 
+  // What an earlier step patched is in the head alone.
+  assert.doesNotMatch(res.stdout, /::warning/);
+  fs.writeFileSync(path.join(repo, 'version.txt'), 'patched');
+  res = capture();
+  assert.match(res.stdout, /^::warning .*: version\.txt $/m);
+  assert.equal(fs.readFileSync(path.join(repo, 'caps/head/seen'), 'utf8'), 'arg:patched\n');
+  assert.equal(fs.readFileSync(path.join(repo, 'caps/base/seen'), 'utf8'), 'arg:base\n');
+
   res = capture({ STORYDIFF_BASE_SHA: '' });
   assert.equal(res.status, 1);
   assert.match(res.stderr, /Usage: /);
