@@ -59,6 +59,17 @@ describe('a review in the report of a pull request', () => {
       await Promise.all([page.waitForEvent('requestfinished', (request) => request.url().startsWith('https://api.')), ask()]);
     };
 
+    /** The newer report does not answer until the function that this returns is called. */
+    const hold = async (): Promise<() => void> => {
+      let answer = (): void => {};
+      const isReady = new Promise<void>((resolve) => (answer = resolve));
+      await page.route(ARTIFACT, async (route) => {
+        await isReady;
+        await route.fallback();
+      });
+      return () => answer();
+    };
+
     it('opens with the decisions made so far, once nobody is typing', async () => {
       const older = reportWith('older', buildAt(1000));
       const asked = await github({ report: reportWith('current', buildAt(2000)), at: 1000 });
@@ -136,19 +147,18 @@ describe('a review in the report of a pull request', () => {
 
     it('takes along what is decided while it loads', async () => {
       await github({ report: reportWith('current', buildAt(2000)) });
-      let answer = (): void => {};
-      const isReady = new Promise<void>((resolve) => (answer = resolve));
-      await page.route(ARTIFACT, async (route) => {
-        await isReady;
-        await route.fallback();
-      });
+      const answer = await hold();
       await Promise.all([page.waitForRequest(ARTIFACT), page.goto(reportWith('older', buildAt(1000)), { waitUntil: 'commit' })]);
       // NOTE: nothing here reads the page: Playwright would wait for the load.
       await page.keyboard.press('v');
       await page.keyboard.press('v');
+      await page.waitForTimeout(300); // the page writes its address late
       answer();
       await page.waitForURL(`${ARTIFACT}*`);
       assert.equal(await text('#progress-text'), '2 of 3 decided: 2 approved, 0 rejected');
+      await page.goBack();
+      await page.waitForURL(/older\.html/);
+      assert.equal(await text('#progress-text'), '2 of 3 decided: 2 approved, 0 rejected', 'Back has them too');
     });
 
     it('is looked for again when it did not load', async () => {

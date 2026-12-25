@@ -11,7 +11,7 @@ import { formatDraft, readDraft } from '../../../lib/reviewDraft.ts';
 import { isOverlayOpen } from '../../../stores/overlays.ts';
 import { hasRejectDraft } from '../../../stores/review.ts';
 import { viewerStore } from '../../../stores/viewer.ts';
-import { getReviewComments, stopGuard } from './commentReview.ts';
+import { getReviewComments } from './commentReview.ts';
 
 const readComment = Schema.decodeUnknownEffect(Schema.Struct({ body: Schema.String }));
 /** GitHub gives the same answer for a minute, and answers 60 questions an hour. */
@@ -20,14 +20,15 @@ const PAUSE_MS = 60_000;
 const WORK_MS = 10_000;
 const USES = ['pointerdown', 'pointermove', 'keydown', 'wheel'];
 
-const goTo = ({ url, at }: { url: string; at: number }): void => {
+const goTo = (goingTo: LatestBuild): void => {
+  const { url, at } = goingTo;
   const state = viewerStore.get();
   const { viewed, review, copied } = state;
   const draft = { to: at, approved: [...viewed], rejected: { ...review?.rejected }, messages: { ...review?.messages } };
   // NOTE: what was copied is posted, as for the question before the page is left.
   const isPosted = getReviewComments(state).comments.every((comment) => copied.has(comment));
   const hash = formatDraft(location.hash, isPosted ? { to: at, approved: [], rejected: {}, messages: {} } : draft);
-  stopGuard();
+  viewerStore.setState({ goingTo });
   // NOTE: Back can bring this page as it was left, with that question off: load it again.
   window.addEventListener('pageshow', (event) => {
     if (event.persisted) location.reload();
@@ -47,8 +48,6 @@ export const startLatestReport = (): (() => void) => {
   let askedAt = -Infinity;
   let usedAt = -Infinity;
   let isAway = true;
-  /** The newer report, once this page is on its way there. */
-  let next: LatestBuild | undefined;
   const listening = new AbortController();
   const { signal } = listening;
 
@@ -72,8 +71,7 @@ export const startLatestReport = (): (() => void) => {
         askedAt = -Infinity;
         return;
       }
-      next = latest;
-      goTo(next);
+      goTo(latest);
     },
     (look) => Effect.ignore(look),
   ); // Offline, over the limit, or no such comment: this report goes on as it is.
@@ -85,7 +83,7 @@ export const startLatestReport = (): (() => void) => {
   const handleUse = (): void => void (usedAt = performance.now());
   // NOTE: this page takes decisions until the newer one answers: they go along.
   const unsubscribe = viewerStore.subscribe((now, was) => {
-    if (next && (now.viewed !== was.viewed || now.review !== was.review)) goTo(next);
+    if (now.goingTo && (now.viewed !== was.viewed || now.review !== was.review)) goTo(now.goingTo);
   });
   handleFocus();
   window.addEventListener('focus', handleFocus, { signal });

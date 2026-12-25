@@ -12,6 +12,7 @@
 
 import { createStore } from 'zustand';
 
+import type { LatestBuild } from '../../../src/latest-build.ts';
 import { createModel, type Axis, type DiffStatus, type Model } from '../lib/model.ts';
 import type { ReviewDataResult } from '../lib/reviewData.ts';
 import type { ReviewDraft } from '../lib/reviewDraft.ts';
@@ -77,6 +78,8 @@ export type ViewerState = {
   review: ReviewView | null;
   /** The decisions that came with the link, until the reader drops them. Anyone can write a link. */
   carried: ReviewDraft | null;
+  /** The newer report, once the page is on its way there. The address then has the decisions, for Back. */
+  goingTo: LatestBuild | null;
   /** What was said and decided on the pull request, when the action wrote it into the report. */
   reviewData: ReviewDataResult;
   isPaletteOpen: boolean;
@@ -131,6 +134,7 @@ export const createInitialState = (): ViewerState => ({
   canKeepViewed: true,
   review: null,
   carried: null,
+  goingTo: null,
   reviewData: { kind: 'none' },
   isPaletteOpen: false,
   rejectingKey: null,

@@ -68,15 +68,13 @@ export const getReviewComments = (state: ViewerState): { comments: string[]; pul
 /** The browser asks before it leaves decisions that are in no copied comment. */
 const handleBeforeUnload = (event: BeforeUnloadEvent): void => {
   const state = viewerStore.get();
-  if (getReviewComments(state).comments.some((comment) => !state.copied.has(comment))) event.preventDefault();
+  // NOTE: the decisions go along to a newer report (latestReport.ts), so there is nothing to ask.
+  if (!state.goingTo && getReviewComments(state).comments.some((comment) => !state.copied.has(comment))) event.preventDefault();
 };
-
-/** The decisions go with the reader (latestReport.ts), so there is nothing to ask. */
-export const stopGuard = (): void => window.removeEventListener('beforeunload', handleBeforeUnload);
 
 /** Keep the decisions on the page. Returns a function that stops. */
 export const startCommentReview = (): (() => void) => {
   setReviewBackend(pageBackend);
   window.addEventListener('beforeunload', handleBeforeUnload);
-  return stopGuard;
+  return () => window.removeEventListener('beforeunload', handleBeforeUnload);
 };
