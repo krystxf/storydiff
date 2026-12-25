@@ -110,7 +110,7 @@ const joinManifests = Effect.fnUntraced(function* (dir: string, devices: readonl
 export const captureNativeSides = Effect.fnUntraced(function* (settings: Settings, sides: Sides, warnings: string[]) {
   const { args, env, native, platform, themes } = settings;
   const isApp = platform !== 'react-native';
-  const { place, base, folders } = sides;
+  const { place, base, folders, isBaseMissing } = sides;
   const appDir = process.cwd();
   if (!isApp && !fs.existsSync(path.join(appDir, native.configPath)))
     return yield* fail(
@@ -170,7 +170,7 @@ export const captureNativeSides = Effect.fnUntraced(function* (settings: Setting
       // ---- base ----
       const name = nativeCacheName(base.shortBase, themes, { ...picked, settings: { ...ownSettings, screen: picked.screen } });
       const take = Effect.flatMap(checkOut, (tree) => takeBase(settings, { ...sides, folders: own }, picked, tree));
-      yield* provideBase(settings, own, { name, shortBase: base.shortBase }, take);
+      if (!isBaseMissing) yield* provideBase(settings, own, { name, shortBase: base.shortBase }, take);
       const { os, udid, scale } = picked;
       return { name: picked.name, os, udid, scale };
     }, Effect.scoped);
@@ -179,7 +179,9 @@ export const captureNativeSides = Effect.fnUntraced(function* (settings: Setting
   }, Effect.scoped);
   const devices = yield* captureAll();
   const names = devices.map(({ name }) => name);
-  for (const dir of [folders.headDir, folders.baseDir]) yield* joinManifests(dir, names);
+  yield* joinManifests(folders.headDir, names);
+  if (isBaseMissing) yield* resetFolder(folders.baseDir);
+  yield* joinManifests(folders.baseDir, isBaseMissing ? [] : names);
 
   // Never "no issues" for a run that checked nothing: the report and --json say why instead.
   if (isApp) return { devices, a11yNote: 'Accessibility is checked only for web and React Native stories.' };

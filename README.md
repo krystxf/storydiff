@@ -252,8 +252,8 @@ on the same machine, so unchanged stories match exactly. At `0.1` a white box th
 counts as unchanged, and so do the corners of a button with a light border. Pass `--threshold 0.1` to
 compare as the action does.
 
-When the base commit has no Storybook in this folder yet, there is nothing to compare with: storydiff
-says so and shows every story as added.
+When the base commit does not have this folder, or has no Storybook in it yet, there is nothing to
+compare with: storydiff says so and shows every story as added.
 
 A screenshot is Storybook's root element together with what the story draws outside it: a dialog
 portalled to the body, a positioned child, content wider than the page (up to 6400 px). Shadows and
