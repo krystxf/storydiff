@@ -34,10 +34,10 @@ export type Simulator = {
 
 /** What packages/native-core/scripts/simulators exports (its types cannot be imported: it is outside this package). */
 export type SimulatorsModule = {
-  version(s: string): number[];
-  compareVersions(a: number[], b: number[]): number;
-  runtimeName(runtime: string): string;
-  iosSimulators(devices: SimctlDevices['devices']): Simulator[];
+  version: (s: string) => number[];
+  compareVersions: (a: number[], b: number[]) => number;
+  runtimeName: (runtime: string) => string;
+  iosSimulators: (devices: SimctlDevices['devices']) => Simulator[];
   STATUS_BAR_OVERRIDE: readonly string[];
 };
 
