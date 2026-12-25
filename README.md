@@ -317,10 +317,10 @@ used; the serial (`emulator-5554`) then names the Android one.
 - **A device you name must exist.** The error lists the iPhones and the Android virtual devices you
   have. storydiff never creates, wipes or deletes one.
 - **Several devices** (`--device "iPhone 17,Pixel_9_API_36"`) are captured one after the other, so each adds
-  its time, and one that cannot be used stops the run when its turn comes; the base is checked out once, and its screenshots are cached for each device. The report has
-  one row per story, with a device switch next to the theme switch (or press <kbd>P</kbd>), and one
-  decision covers the story on all of them. `--os` is not for a list with an Android device: name the
-  iPhone by its UDID there.
+  its time, and one that cannot be used stops the run when its turn comes. The base is checked out once,
+  and its screenshots are cached for each device. The report has one row per story, with a device switch
+  next to the theme switch (or press <kbd>P</kbd>), and one decision covers the story on all of them.
+  `--os` is not for a list with an Android device: name the iPhone by its UDID there.
 - **An Android phone** is used only when you name it, by the serial that `adb devices` prints:
   `--device R58M123`. See [On an Android phone](#on-an-android-phone). An iPhone cannot be used.
 - **The Android SDK** is the one in `ANDROID_HOME` or `ANDROID_SDK_ROOT`, else the one where Android
