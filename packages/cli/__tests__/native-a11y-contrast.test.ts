@@ -31,6 +31,8 @@ describe('native-a11y: colors', () => {
     assert.deepEqual(parseColor('rgba(0, 0, 0, 0.5)'), { r: 0, g: 0, b: 0, a: 0.5 });
     assert.deepEqual(parseColor('#fff8'), { r: 255, g: 255, b: 255, a: 0x88 / 255 });
     assert.deepEqual(parseColor('white'), { r: 255, g: 255, b: 255, a: 1 });
+    assert.deepEqual(parseColor('hsl(0, 0%, 35%)'), { r: 89, g: 89, b: 89, a: 1 });
+    assert.deepEqual(parseColor('hsla(-150 50% 40% / 50%)'), { r: 51, g: 102, b: 153, a: 0.5 });
     assert.equal(parseColor('systemBlue'), null);
     assert.equal(parseColor(undefined), null);
   });
@@ -173,16 +175,25 @@ describe('native-a11y: text contrast from the screenshot', () => {
   it('fails text drawn in the background color (a dark-mode bug), 1:1', () => {
     const frame = { x: 20, y: 20, width: 200, height: 24 };
     const img = canvas(240, 64, [0, 0, 0]);
-    const r = checkNativeA11y(tree([text({ frame, color: '#000000' })]), img, { scale: SCALE });
-    assert.deepEqual(ids(r.violations), ['native-text-contrast:1']);
-    assert.match(
-      r.violations[0]?.nodes[0]?.failureSummary ?? '',
-      /^Contrast 1\.00:1: the text \(declared #000000\) is drawn in the background color/,
-    );
+    for (const backgroundColor of [undefined, '#000000']) {
+      const r = checkNativeA11y(tree([text({ frame, color: '#000000', backgroundColor })]), img, { scale: SCALE });
+      assert.deepEqual(ids(r.violations), ['native-text-contrast:1']);
+      assert.match(
+        r.violations[0]?.nodes[0]?.failureSummary ?? '',
+        /^Contrast 1\.00:1: the text \(declared #000000\) is drawn in the background color/,
+      );
+    }
     // Without a declared color an empty frame proves nothing.
     const unknown = checkNativeA11y(tree([text({ frame, color: undefined })]), img, { scale: SCALE });
     assert.deepEqual(unknown.violations, []);
     assert.match(unknown.incomplete[0]?.nodes[0]?.failureSummary ?? '', /no text pixels/);
+  });
+
+  it('asks to review text under something of its own color, like a white sheet over a blue button', () => {
+    const covered = text({ frame: { x: 20, y: 20, width: 200, height: 24 }, color: '#ffffff', backgroundColor: '#1d4ed8' });
+    const r = checkNativeA11y(tree([covered]), canvas(240, 64, [255, 255, 255]), { scale: SCALE });
+    assert.deepEqual([ids(r.violations), ids(r.incomplete)], [[], ['native-text-contrast:1']]);
+    assert.match(r.incomplete[0]?.nodes[0]?.failureSummary ?? '', /covered/);
   });
 
   it('skips invisible text: opacity 0 or a transparent color', () => {

@@ -84,6 +84,7 @@ export function pullRequest() {
     gh.deleteError = 0;
     gh.createsLeft = Infinity;
     gh.commentsError = 0;
+    gh.afterComments = () => {};
     gh.pageInfo = undefined;
     gh.statusError = 0;
   });

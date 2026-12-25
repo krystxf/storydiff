@@ -59,6 +59,7 @@ const manifestEntrySchema = Schema.Struct({
   snapshot: Schema.optionalKey(Schema.String),
   /** What axe-core found in the story (absent when it was not checked or axe failed). */
   a11y: Schema.optionalKey(a11yResultsSchema),
+  /** Why there is no screenshot, or why it shows Storybook's error screen instead of the story. */
   error: Schema.optionalKey(Schema.String),
   /** Set when the story was captured before it had loaded: what it waited for. */
   unsettled: Schema.optionalKey(Schema.String),
