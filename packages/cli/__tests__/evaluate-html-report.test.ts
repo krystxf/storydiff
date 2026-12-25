@@ -24,9 +24,9 @@ describe('evaluate.ts against the API', () => {
     const ghe = { GITHUB_SERVER_URL: 'https://ghe.example' };
     const htmlReportUrl = 'https://ghe.example/o/r/actions/runs/12/artifacts/34';
     await evaluate({ ...reportOf([item({})]), htmlReportUrl }, ghe);
-    assert.ok(gh.bodiesBy()[0]?.includes(`<a href="${htmlReportUrl}">Open the HTML report</a>`));
+    assert.ok(gh.bodiesBy()[0]?.includes(`<a href="${htmlReportUrl}"><b>Open the report</b></a>`));
     await evaluate({ ...reportOf([item({})]), htmlReportUrl });
-    assert.equal(gh.bodiesBy()[0]?.includes('Open the HTML report'), false, 'the run is on github.com');
+    assert.equal(gh.bodiesBy()[0]?.includes('Open the report'), false, 'the run is on github.com');
   });
 
   it('--start makes the comment that the run then fills, with the newest build for the reports that are open', async () => {
@@ -47,13 +47,9 @@ describe('evaluate.ts against the API', () => {
     assert.deepEqual(gh.statuses, []);
     assert.equal(readLatestBuild(gh.bodiesBy()[0] ?? '', GITHUB), null);
     await evaluate(report);
-    assert.match(
-      gh.bodiesBy()[0] ?? '',
-      /This commit has no report to review in\. Push to the pull request to get one\./,
-      'of an older version',
-    );
+    assert.match(gh.bodiesBy()[0] ?? '', /This commit has no report to review in: push again to get one\./, 'of an older version');
     await evaluate(started);
-    assert.ok(gh.bodiesBy()[0]?.includes(`<a href="${report.htmlReportUrl}">Open the report</a>, decide there`));
+    assert.ok(gh.bodiesBy()[0]?.includes(`Approve or reject in <a href="${report.htmlReportUrl}">the report</a>`));
     assert.equal(gh.comments.length, 1);
     const { at, ...latest } = readLatestBuild(gh.bodiesBy()[0] ?? '', GITHUB) ?? assert.fail('no line');
     assert.match(latest.review, /^[0-9a-f]{16}$/);
@@ -96,7 +92,7 @@ describe('evaluate.ts against the API', () => {
     assert.equal(second.isAsking, true);
     await evaluate(second.json, { HTML_REPORT_URL: urlOf(3) });
     assert.equal(linked(), urlOf(3));
-    assert.ok(gh.bodiesBy()[0]?.includes(`<a href="${urlOf(3)}">Open the HTML report</a>`));
+    assert.ok(gh.bodiesBy()[0]?.includes(`<a href="${urlOf(3)}"><b>Open the report</b></a>`));
 
     // The next job has the report.json of the pull request's run again.
     assert.equal((await start(saved, 4)).isAsking, false, 'the newest report has the review');
@@ -139,6 +135,8 @@ describe('evaluate.ts against the API', () => {
       item({ key: 'k3', look: undefined, images: { before: 'b.png', after: '../k1.after.png', diff: 'd.png' } }),
       item({ key: 'k4', look: undefined, status: 'added', images: { after: 'k1.after.png' } }),
       item({ key: 'k5', look: undefined, images: { before: 'b.png', after: 'link.png', diff: 'd.png' } }),
+      // The error for a name this long would print it, line breaks and all.
+      item({ key: 'k6', look: undefined, images: { before: 'b.png', after: `\n::error::${'x'.repeat(300)}`, diff: 'd.png' } }),
     ]);
     const file = path.join(dir, 'report.json');
     fs.writeFileSync(file, JSON.stringify(report));
@@ -149,7 +147,7 @@ describe('evaluate.ts against the API', () => {
     const expected = (key: string, bytes: string) => createHash('sha256').update(key).update('\0').update(bytes).digest('hex').slice(0, 16);
     assert.deepEqual(
       items.map((i) => i.look),
-      [expected('k1', 'head bytes'), expected('k2', 'other bytes'), undefined, undefined, undefined],
+      [expected('k1', 'head bytes'), expected('k2', 'other bytes'), undefined, undefined, undefined, undefined],
     );
   });
 });

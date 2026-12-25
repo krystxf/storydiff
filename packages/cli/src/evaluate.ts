@@ -43,7 +43,7 @@ import { renderComment } from './comment.ts';
 import { github, type GhComment, type GitHub } from './github.ts';
 import { artifactUrl, readLatestBuild, type LatestBuild } from './latest-build.ts';
 import { hasLook, reviewPullRequest, unreviewed } from './pull-review.ts';
-import { isRecord, parseReport, quoted, type CheckedReport } from './report-check.ts';
+import { isRecord, parseReport, type CheckedReport } from './report-check.ts';
 import { HEADING, MARKER, reportComments, upsert } from './report-comments.ts';
 import { forReport, type ReviewData } from './review-data.ts';
 import { attempt, Failure, runMain, wordsOf } from './runtime.ts';
@@ -139,30 +139,23 @@ const evaluate = Effect.fnUntraced(function* (pull: Pull) {
   const { me, own, decision } = isDryRun ? { me: '', own: [], decision: unreviewed(report.items) } : yield* review(gh, report);
   const latestBuild = newestBuild(pull, report, own);
   if (latestBuild) report.htmlReportUrl = latestBuild.url;
-  const { bodies, state, description } = yield* attempt(() =>
+  const { body, state, description } = yield* attempt(() =>
     renderComment(report, {
       decision,
       headSha,
-      maxOpen: parseInt(process.env.MAX_OPEN || '8', 10),
       isFork: Boolean(process.env.STORYDIFF_FORK),
       latestBuild,
       runsUrl,
-      imgUrl: (f) => {
-        const url = isRecord(report.imageUrls) ? report.imageUrls[f] : undefined;
-        if (typeof url === 'string' && url) return url;
-        if (!isDryRun) throw new Error(`Missing attachment URL: ${quoted(f)}`);
-        return f;
-      },
     }),
   );
 
   if (isDryRun) {
-    console.log(bodies.join('\n\n===== next comment =====\n\n'));
+    console.log(body);
     console.log(`\n---\nstatus=${state} · ${description}`);
     return;
   }
 
-  const htmlUrl = yield* upsert(gh, bodies, own, me);
+  const htmlUrl = yield* upsert(gh, body, own, me);
   yield* gh.setStatus(state, description, htmlUrl || `${server}/${repo}/pull/${pr}`);
 });
 

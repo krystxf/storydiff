@@ -73,7 +73,7 @@ export const checkOutBase = Effect.fnUntraced(function* (
       return yield* fail('Installing base dependencies failed.');
   } else {
     // Your installed dependencies, with workspace packages taken from the base checkout.
-    const linked = yield* linkDependencies(repoRoot, tree);
+    const linked = yield* linkDependencies(place, tree);
     if (linked.workspace.length) console.log(`Workspace packages from ${shortBase}: ${linked.workspace.join(', ')}`);
     for (const { dir, entry } of linked.unbuilt) {
       console.warn(

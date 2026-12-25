@@ -9,6 +9,7 @@ import { FileSystem } from 'effect/FileSystem';
 import * as Option from 'effect/Option';
 import * as Schedule from 'effect/Schedule';
 
+import type { Theme } from '../../../packages/native-core/scripts/capture-common.ts';
 import { messageOf } from '../../../packages/native-core/scripts/errors.ts';
 import type { Story } from '../../../packages/native-core/scripts/lib.ts';
 import { selectStory } from './channel.ts';
@@ -34,7 +35,7 @@ type AppOptions = {
   /** The story that shows whether the app renders. */
   firstStory: Story;
   /** The appearance that the app is always launched in. */
-  launchTheme: string;
+  launchTheme: Theme;
 };
 
 export type App = ReturnType<typeof storybookApp>;
@@ -96,7 +97,7 @@ export const storybookApp = ({ device, metro, appUrl, firstStory, launchTheme }:
   // switch). Then reopen it, wait for a story, and carry on, a few times per pass.
   let recoveries = 0;
   /** Reopen the app, in the appearance `theme`. Gives false when it cannot be reopened any more. */
-  const recover = Effect.fnUntraced(function* (why: string, theme: string) {
+  const recover = Effect.fnUntraced(function* (why: string, theme: Theme) {
     const url = yield* openedUrl;
     if (!url || recoveries >= MAX_RECOVERIES) return false;
     recoveries++;
@@ -120,7 +121,7 @@ export const storybookApp = ({ device, metro, appUrl, firstStory, launchTheme }:
     return true;
   });
 
-  const switchTo = Effect.fnUntraced(function* (theme: string) {
+  const switchTo = Effect.fnUntraced(function* (theme: Theme) {
     yield* device.setAppearance(theme);
     // Some apps restart their activity on a dark-mode switch; wait until stories render again.
     yield* Effect.sleep('1 second');

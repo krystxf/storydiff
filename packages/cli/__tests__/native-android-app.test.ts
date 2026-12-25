@@ -50,6 +50,20 @@ describe('storydiff on an Android app', { concurrency: true, skip: process.platf
     assert.doesNotMatch(dev.read('adb'), /logcat -c/, 'the log of the other apps');
   });
 
+  it('says that the base has no stories, also when it is in the cache', async () => {
+    const dev = await androidProject({ running: true });
+    becomeApp(dev, { ...ANDROID_APP, 'app/src/Stories.kt': '' });
+    fs.writeFileSync(path.join(dev.app, 'app/src/Stories.kt'), ANDROID_APP['app/src/Stories.kt']);
+    for (const isCached of [false, true]) {
+      const r = await storydiff(dev, ['--json']);
+      assert.equal(r.status, 0, log(r));
+      assert.equal(r.stderr.includes('Reusing the cached screenshots'), isCached, log(r));
+      const { totals, warnings } = JSON.parse(r.stdout) as AppResult & { warnings: string[] };
+      assert.deepEqual(totals, { changed: 0, added: 1, removed: 0, unchanged: 0 });
+      assert.match(warnings.join(), /^[0-9a-f]{7} has no stories: all of yours show as added\./);
+    }
+  });
+
   it('does not take the screenshots of one side for those of the other, whose app crashed', async () => {
     const dev = await androidProject({ running: true });
     becomeApp(dev, ANDROID_APP);
