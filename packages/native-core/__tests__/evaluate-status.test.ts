@@ -95,7 +95,7 @@ describe('evaluate.ts against the API', () => {
     await evaluate(report, {}, { ok: false });
     assert.deepEqual(
       gh.statuses.map((s) => s.description),
-      [`Missing attachment URL: ${before}`.slice(0, 140)],
+      [`Missing attachment URL: "${before}`.slice(0, 140)],
     );
   });
 
@@ -142,7 +142,9 @@ describe('evaluate.ts against the API', () => {
 
     it('an image has no address', async () => {
       await approve();
-      await endsAsError({ ...reportOf([item({})]), imageUrls: {} }, /Missing attachment URL: b\.png/);
+      // A fork names its images: a line of the log that starts with :: is a command to GitHub.
+      const images = { before: 'b.png\n::error::x', after: 'a.png', diff: 'd.png' };
+      await endsAsError({ ...reportOf([item({ images })]), imageUrls: {} }, /Missing attachment URL: "b\.png\\n::error::x"/);
     });
 
     it('the accessibility results cannot be read', async () => {

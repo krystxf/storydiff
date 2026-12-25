@@ -150,7 +150,7 @@ const evaluate = Effect.fnUntraced(function* (pull: Pull) {
       imgUrl: (f) => {
         const url = isRecord(report.imageUrls) ? report.imageUrls[f] : undefined;
         if (typeof url === 'string' && url) return url;
-        if (!isDryRun) throw new Error(`Missing attachment URL: ${f}`);
+        if (!isDryRun) throw new Error(`Missing attachment URL: ${JSON.stringify(f)}`);
         return f;
       },
     }),
