@@ -72,6 +72,8 @@ export function a11yBlocks(items: CheckedItem[], titleOf: (i: CheckedItem) => st
     const summary = `${count} issue${count === 1 ? '' : 's'}${a11y.newNodes ? `, ${num(a11y.newNodes)} new` : ''}`;
     return `<details${a11y.newNodes ? ' open' : ''}>\n<summary><b>${titleOf(i)}</b> — ${summary}</summary>\n\n${rules.join('')}\n</details>\n\n`;
   });
-  const hidden = ordered.length - blocks.length;
-  return hidden > 0 ? [...blocks, `…and ${hidden} more screenshot${hidden === 1 ? '' : 's'} with issues\n\n`] : blocks;
+  const hidden = ordered.slice(SCREENSHOTS_SHOWN);
+  if (!hidden.length) return blocks;
+  const withNew = hidden.filter((i) => i.a11y.newNodes).length;
+  return [...blocks, `…and ${hidden.length} more with issues${withNew ? `, ${withNew} of them with new ones` : ''}\n\n`];
 }

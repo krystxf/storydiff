@@ -66,7 +66,9 @@ test('renderComment: React Native accessibility issues are listed, and never blo
   const { bodies } = render(reportOf([...many, items[1]!]), [], rn);
   assert.equal(bodies.length, 1);
   assert.equal((bodies[0].match(/<details/g) ?? []).length, 30);
-  assert.match(bodies[0], /UI\/Link[^]*\n…and 471 more screenshots with issues\n/);
+  assert.match(bodies[0], /UI\/Link[^]*\n…and 471 more with issues\n/);
+  const manyNew = Array.from({ length: 40 }, (_, i) => ({ ...items[1]!, key: `n${i}` }));
+  assert.match(render(reportOf([...many, ...manyNew]), [], rn).bodies[0], /\n…and 510 more with issues, 10 of them with new ones\n/);
   // Without results (iOS, Android, or an app without the probe) there is no line at all.
   assert.doesNotMatch(render(reportOf([item({})])).bodies[0], /♿/);
 });
