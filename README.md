@@ -1,13 +1,13 @@
 # storydiff
 
 A reusable GitHub Action for **Chromatic-style visual regression on Storybook** — posted as a
-**single, auto-updating PR comment** with before/after/diff images, gated by review.
+**single, auto-updating PR comment** that shows what changed, gated by review.
 No external services; works in **private repos**.
 
 Website, with a sample report to try: **<https://krystxf.github.io/storydiff/>**
 
-This repository holds the whole storydiff family. They share the comment
-and the diffing, and each reports under its own status, so they can run side by side:
+This repository holds the whole storydiff family. Each action reports under its own status, so
+they can run side by side:
 
 | Action                              | For                                                                | Status              | Docs                                           |
 | ----------------------------------- | ------------------------------------------------------------------ | ------------------- | ---------------------------------------------- |
@@ -152,7 +152,7 @@ command menu (<kbd>⌘K</kbd> / <kbd>Ctrl K</kbd>) to filter, switch views and j
   diff are still what is checked and approved; the Diff button shows that diff over the new version.
 - **Size.** The screenshots are embedded as lossless WebP, about half the size of the PNGs with
   the same pixels. This uses the optional `sharp` package; without it the report keeps PNG. A local
-  run also saves them as WebP files next to the report; the ones in a pull request's comment are PNG.
+  run also saves them as WebP files next to the report.
 
 ## Local preview
 
@@ -705,8 +705,12 @@ reasons are printed where the agent or you can read them. Skip a hook once with 
 3. Press **Submit review**. The report makes a comment of your review: post it on the pull request.
 
 The status `storydiff` is `pending` until every changed story is approved, `failure` while one is
-rejected, and `success` after that. The pull request comment lists who reviewed what, and so does the
-report. A comment that says nothing about a review changes nothing.
+rejected, and `success` after that. The pull request comment is short: how many stories are rejected (with
+the reasons), wait for a review and are approved, and who reviewed. The screenshots and every message
+are in the report. A comment that says nothing about a review changes nothing.
+
+Each changed story needs **at least one approval and no rejection from a code owner**. Where
+`CODEOWNERS` names no user for the file, everyone with write access counts as one.
 
 - **Who can approve:** the users that `CODEOWNERS` of the base branch names for the story's file. When
   it names nobody for that file, or only teams or email addresses (the workflow's token cannot tell who
@@ -717,10 +721,13 @@ report. A comment that says nothing about a review changes nothing.
 - **What a review covers:** the stories as they look in the report it was made in. It keeps counting
   after a push that leaves their screenshots as they are. A story that changes again needs a new review;
   when it is back at the look that was reviewed, the review counts again.
-- **When people disagree:** the latest review of each person counts, and one rejection is enough to block.
+- **When people disagree:** the latest review of each person counts, and one rejection is enough to block,
+  however many approved.
 - **Revoking:** delete the comment, or post a new review. Hiding a comment changes nothing.
 - **Editing:** when somebody else edits a comment of a reviewer, also one without a review, what the
-  reviewer said before it does not count any more: their stories wait for a new review.
+  reviewer said before it does not count any more: their stories wait for a new review. When reviewers
+  edit an approval of their own, it does not get newer: it stays behind a rejection they posted after it.
+  A rejection does get newer when they edit it.
 - **The check trusts everyone with write access:** it does not notice when one of them deletes the
   rejection of somebody else. After you change the base branch of a pull request, push again: its
   `CODEOWNERS` may name others. Where that is not enough, require GitHub's own review from code owners.
@@ -763,7 +770,7 @@ skip it by adding its name to `ignore-story-names`.
 
 Every story is also checked with [axe-core](https://github.com/dequelabs/axe-core), through `@axe-core/playwright`, with the same defaults as Storybook's a11y addon: the story's body without Storybook's own chrome, the `region` rule off (a component rarely has landmarks), and both violations and "needs review" results.
 
-The HTML report shows the issues: a count on each story's row, an Accessibility panel (press `A`) that lists the rules with their elements, and a highlight of the element in the rendered story when you point at one. Issues that the base branch did not have are marked **New**. The pull request comment gets one line with the totals.
+The HTML report shows the issues: a count on each story's row, an Accessibility panel (press `A`) that lists the rules with their elements, and a highlight of the element in the rendered story when you point at one. Issues that the base branch did not have are marked **New**. The pull request comment says how many are new.
 
 It is informational only: accessibility never changes the check's result. Automated checks catch only some issues. To skip it, set the `a11y` input to `false` (action) or pass `--no-a11y` (CLI).
 

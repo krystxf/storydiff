@@ -65,7 +65,7 @@ const checkLink = (link: string, { dist, site, page }: Source): string | undefin
   else if (/^([a-z][a-z\d+.-]*:|\/\/)/i.test(url)) return undefined; // another site, mailto:, data:
   const [withoutHash = '', rawHash] = url.split('#', 2);
   const [target] = withoutHash.split('?');
-  const pageUrl = `/${path.relative(dist, page).split(path.sep).join('/')}`;
+  const pageUrl = `${site.base}/${path.relative(dist, page).split(path.sep).join('/')}`;
   let file: string | undefined = page;
   if (target) {
     const resolved = new URL(target, `https://site${pageUrl}`).pathname;
