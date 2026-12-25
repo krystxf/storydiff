@@ -320,6 +320,7 @@ describe('capturing React Native stories', { concurrency: true }, () => {
       assert.equal(r.status, 1, log(r));
       assert.ok(r.stderr.startsWith(`${reason}\n`), r.stderr);
       assert.ok(r.stderr.endsWith('metro.log ---\nno such bundle\n\n'), r.stderr);
+      assert.doesNotMatch(r.stderr, /starting it again/, 'the capture opens the app itself here');
       assert.equal(r.manifest, null);
     }
   });
