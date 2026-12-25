@@ -229,8 +229,8 @@ describe('HTML report viewer', () => {
     });
 
     it('keeps a rendered story in place when a link or a form in it is used', async () => {
+      await page.goto('about:blank'); // a reload can open the story of the J above: its address is written late
       await page.goto(`file://${file}#card--default__light`);
-      await page.reload();
       const inner = page.frameLocator('#stage iframe.layer-after');
       await inner.locator('#storybook-root').waitFor();
       const requests: string[] = [];
