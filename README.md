@@ -106,6 +106,9 @@ That's it. On each push the action screenshots every story (light + dark) for th
 base branch, diffs them, and posts/updates one comment. Visual **changes block** the PR until
 approved.
 
+The action supports one Storybook per repository: a second one shares the `storydiff` status and the
+comment, and hides the changes of the first.
+
 > **On main, coming in v3.** The HTML report below and the [accessibility checks](#accessibility)
 > (the `a11y` input) are in the action on `main`, not in `@v2`: there, the comment and the status
 > are the whole result. To try them now, use `krystxf/storydiff@main` (pin a commit SHA rather than
