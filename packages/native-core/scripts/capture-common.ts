@@ -21,16 +21,18 @@ import { PLATFORM_LABEL, type Platform } from './platforms.ts';
 import { isRecord } from './report-check.ts';
 import { STOP_TIMEOUT } from './runtime.ts';
 
-export const THEMES: ReadonlySet<string> = new Set(['light', 'dark']);
+const THEMES = ['light', 'dark'] as const;
+export type Theme = (typeof THEMES)[number];
+export const isTheme = (theme: string): theme is Theme => THEMES.some((t) => t === theme);
 
 /** "light, dark" -> ['light', 'dark'] (default both); throws for anything but light and dark. */
-export function parseThemes(arg: string | undefined): [string, ...string[]] {
+export function parseThemes(arg: string | undefined): [Theme, ...Theme[]] {
   const themes = (arg || 'light,dark')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
-  const [first, ...rest] = themes;
-  if (!first || themes.some((t) => !THEMES.has(t))) {
+  const [first, ...rest] = themes.filter(isTheme);
+  if (!first || !themes.every(isTheme)) {
     throw new Error(`Unsupported themes "${themes.join(',')}": use light, dark or both.`);
   }
   return [first, ...rest];
