@@ -45,7 +45,10 @@ export function checkContrast(e: NativeTextElement, img: Image, o: CheckOptions,
   if (m.status === 'undetermined' && m.code === 'no-text' && m.bg && declaredColor) {
     // Nothing differs from the background, and the declared color says why: it is the background.
     const expected = composite(declaredColor, m.bg, e.opacity ?? 1);
-    if (distance(expected, m.bg) <= 10) {
+    // Not when the text was given another background: something of the text's color covers both.
+    const declaredBg = parseColor(e.backgroundColor);
+    const isCovered = declaredBg?.a === 1 && distance(declaredBg, m.bg) > 10;
+    if (distance(expected, m.bg) <= 10 && !isCovered) {
       const ratio = contrastRatio(expected, m.bg);
       out.add(
         'violations',

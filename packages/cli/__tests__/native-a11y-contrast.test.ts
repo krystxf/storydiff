@@ -185,6 +185,13 @@ describe('native-a11y: text contrast from the screenshot', () => {
     assert.match(unknown.incomplete[0]?.nodes[0]?.failureSummary ?? '', /no text pixels/);
   });
 
+  it('asks to review text under something of its own color, like a white sheet over a blue button', () => {
+    const covered = text({ frame: { x: 20, y: 20, width: 200, height: 24 }, color: '#ffffff', backgroundColor: '#1d4ed8' });
+    const r = checkNativeA11y(tree([covered]), canvas(240, 64, [255, 255, 255]), { scale: SCALE });
+    assert.deepEqual([ids(r.violations), ids(r.incomplete)], [[], ['native-text-contrast:1']]);
+    assert.match(r.incomplete[0]?.nodes[0]?.failureSummary ?? '', /covered/);
+  });
+
   it('skips invisible text: opacity 0 or a transparent color', () => {
     const frame = { x: 20, y: 20, width: 200, height: 24 };
     const img = canvas(240, 64, [255, 255, 255]);
