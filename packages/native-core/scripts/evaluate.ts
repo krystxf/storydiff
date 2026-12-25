@@ -28,7 +28,7 @@ import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
 import * as Schema from 'effect/Schema';
 
-import { approvalCheck, canApprove, norm, parseApprovals, type Approval } from './approvals.ts';
+import { approvalCheck, canApprove, norm, parseApprovals, targetsOf, type Approval } from './approvals.ts';
 import { renderComment, type RenderOptions } from './comment.ts';
 import { messageOf } from './errors.ts';
 import { hasLook, looksBlocks, nextLooks, readLooks, startsLooks, withoutNewLooks } from './looks.ts';
@@ -254,11 +254,11 @@ const decide = Effect.gen(function* () {
   let check: Pick<RenderOptions, 'isApproved' | 'wasApproved'>;
   if (isDryRun && process.env.APPROVALS) {
     const named = new Set(process.env.APPROVALS.split(/[\n,]/).map(norm).filter(Boolean));
-    check = { isApproved: (i) => named.has(norm(i.title)) || named.has(norm(`${i.title} › ${i.name}`)) };
+    check = { isApproved: (i) => targetsOf(i).some((target) => named.has(target)) };
   } else {
     // Only the authors of lines that name a changed story need their access checked.
     const changed = report.items.filter((i) => i.status === 'changed');
-    const targets = new Set(changed.flatMap((i) => [norm(i.title), norm(`${i.title} › ${i.name}`)]));
+    const targets = new Set(changed.flatMap(targetsOf));
     check = approvalCheck(yield* byWriters(parseApprovals(comments).filter((a) => targets.has(a.target))), looks);
   }
 

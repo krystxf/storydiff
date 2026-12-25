@@ -1,6 +1,6 @@
 // Fixtures for the tests of the report comment and of what is read from the comments of a pull request.
 
-import { norm } from '../scripts/approvals.ts';
+import { norm, targetsOf } from '../scripts/approvals.ts';
 import { renderComment } from '../scripts/comment.ts';
 import type { Report, ReportItem } from '../scripts/lib.ts';
 import { FLAVORS } from '../scripts/platforms.ts';
@@ -38,7 +38,7 @@ export const reportOf = (items: ReportItem[]): Report => {
 /** Approved by name, whatever the stories look like. */
 const byName = (approved: string[]) => {
   const named = new Set(approved.map(norm));
-  return (i: ReportItem) => named.has(norm(i.title)) || named.has(norm(`${i.title} › ${i.name}`));
+  return (i: ReportItem) => targetsOf(i).some((target) => named.has(target));
 };
 
 export const render = (report: Report, approved: string[] = [], flavor = ios) =>

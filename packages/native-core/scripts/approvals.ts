@@ -144,9 +144,12 @@ export function parseApprovals(comments: GhComment[]): Approval[] {
   });
 }
 
-/** The approval lines that name a story: its component, or the story itself. */
+/** What an approval line can call a story: its component, or the story itself. */
+export const targetsOf = (i: Pick<CheckedItem, 'title' | 'name'>): string[] => [norm(i.title), norm(`${i.title} › ${i.name}`)];
+
+/** The approval lines that name a story. */
 function naming(byTarget: Map<string, Approval[]>, i: CheckedItem): Approval[] {
-  return [norm(i.title), norm(`${i.title} › ${i.name}`)].flatMap((target) => byTarget.get(target) ?? []);
+  return targetsOf(i).flatMap((target) => byTarget.get(target) ?? []);
 }
 
 /**
