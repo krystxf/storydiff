@@ -68,6 +68,35 @@ describe('a story with an SVG that moves by itself', () => {
   });
 });
 
+describe('a story with an SVG that draws itself in', () => {
+  it('is captured as it is in the end, and so is its snapshot', () => {
+    const dir = path.join(tmp, 'svg-end');
+    const rect = (attrs: string, animation = '') => `<rect width="20" height="20" ${attrs}>${animation}</rect>`;
+    const toRed = '<animate fill="freeze" attributeName="fill" begin="0.3s" dur="0.2s" values="#00f;#f00"/>';
+    const move = '<animateTransform fill="freeze" attributeName="transform" type="translate" dur="0.2s" values="20 0;0 0"/>';
+    // Red in the end. Blue is the start, or what comes only with a click, or without an end.
+    const drawings = {
+      attribute: rect('fill="#00f"', toRed),
+      style: rect('style="fill:#00f"', toRed),
+      transform: rect('fill="#00f"') + rect('fill="#f00" transform="translate(20)"', move),
+      click: rect('fill="#f00"', '<set fill="freeze" attributeName="fill" begin="click" to="#00f"/>'),
+      endless: rect('fill="#f00"', '<animate fill="freeze" attributeName="fill" dur="1s" values="#f00;#00f" repeatCount="indefinite"/>'),
+    };
+    const stories = Object.entries(drawings).map(([id, drawing]) => ({ id, html: `<svg width="20" height="20">${drawing}</svg>` }));
+    const attach = "this.parentElement.attachShadow({ mode: 'open' }).append(this.nextElementSibling)";
+    stories.push({ id: 'shadow', html: `<div><img src="data:," onerror="${attach}">${stories[0]?.html}</div>` });
+    buildStorybook(
+      dir,
+      stories.map(({ id, html }) => ({ id: `svg--${id}`, title: 'SVG', name: id, width: 100, height: 20, color: '#00f', html })),
+    );
+    const shots = path.join(dir, 'shots');
+    ok(script('capture.ts', ['--static', path.join(dir, 'storybook-static'), '--out', shots, '--no-a11y'], dir));
+    for (const { id, file } of manifestOf(shots)) assert.deepEqual(corner(path.join(shots, file ?? '')), [255, 0, 0], id);
+    const { html } = readJson<{ html: string }>(path.join(shots, 'svg--attribute__light.snapshot.json'));
+    assert.match(html, /<rect [^>]*fill="#f00"[^>]*><\/rect>/);
+  });
+});
+
 describe('a story that extends Date, or uses what else the browser has for time, or sets a cookie that expires', () => {
   it('finds it as in any page', () => {
     const dir = path.join(tmp, 'time');

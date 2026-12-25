@@ -23,6 +23,31 @@ function storyRendered(): boolean {
   return typeof phase === 'string' && ['completed', 'afterEach', 'finished', 'errored', 'aborted'].includes(phase);
 }
 
+/**
+ * Runs inside the story page. The browser stops each SVG animation before it starts (BLINK_SETTINGS), and an icon that
+ * draws itself in is empty then: gives its elements what an animation that ends and stays would leave them with.
+ */
+function endSvgAnimations(): void {
+  const roots: ParentNode[] = [document];
+  for (const root of roots) {
+    for (const { shadowRoot } of root.querySelectorAll('*')) if (shadowRoot) roots.push(shadowRoot);
+    const ending = ':is(animate, animateTransform, set)[fill="freeze"]:not([repeatCount="indefinite"])';
+    for (const animation of root.querySelectorAll<SVGAnimationElement>(ending)) {
+      const [name, type, values, to] = ['attributeName', 'type', 'values', 'to'].map((attr) => animation.getAttribute(attr));
+      const last = (values ?? to ?? '').split(';').findLast((value) => value.trim());
+      if (!name || !last) continue;
+      try {
+        animation.getStartTime();
+      } catch {
+        continue; // it waits for a click
+      }
+      const end = animation.localName === 'animateTransform' ? `${type ?? 'translate'}(${last})` : last;
+      animation.targetElement?.setAttribute(name, end);
+      animation.targetElement?.style.setProperty(name, end); // the start can be in the CSS, which goes before an attribute
+    }
+  }
+}
+
 /** Follows what a page loads from now on. */
 function followRequests(page: Page) {
   const open = new Set<Request>();
@@ -106,6 +131,7 @@ export const settle = Effect.fnUntraced(function* (page: Page, url: string) {
     loading ??= requests.pending()?.url() ?? 'its fonts'; // before the stop, which ends the request
     yield* Effect.ignore(browserCall(() => page.evaluate(() => window.stop())));
   }
+  yield* browserCall(() => page.evaluate(endSvgAnimations));
   yield* Effect.sleep(150);
   return loading;
 }, Effect.scoped);
