@@ -5,7 +5,7 @@
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 
-import { readLatestBuild } from '../../../../../src/latest-build.ts';
+import { readLatestBuild, type LatestBuild } from '../../../../../src/latest-build.ts';
 import { isTyping } from '../../../lib/keyEvents.ts';
 import { formatDraft, readDraft } from '../../../lib/reviewDraft.ts';
 import { isOverlayOpen } from '../../../stores/overlays.ts';
@@ -46,6 +46,8 @@ export const startLatestReport = (): (() => void) => {
   const wentTo = readDraft(location.hash)?.to;
   let askedAt = -Infinity;
   let usedAt = -Infinity;
+  /** The newer report, once this page is on its way there. */
+  let next: LatestBuild | undefined;
   let isStopped = false;
 
   const look = Effect.fnUntraced(
@@ -72,7 +74,8 @@ export const startLatestReport = (): (() => void) => {
         askedAt = -Infinity;
         return;
       }
-      goTo(latest);
+      next = latest;
+      goTo(next);
     },
     (look) => Effect.ignore(look),
   ); // Offline, over the limit, or no such comment: this report goes on as it is.
@@ -80,11 +83,16 @@ export const startLatestReport = (): (() => void) => {
   const lookLater = Effect.repeat(Effect.delay(look(false), WORK_MS), { times: 12 });
   const handleFocus = (): void => void Effect.runFork(Effect.andThen(look(true), lookLater));
   const handleUse = (): void => void (usedAt = performance.now());
+  // NOTE: this page takes decisions until the newer one answers: they go along.
+  const unsubscribe = viewerStore.subscribe((now, was) => {
+    if (next && (now.viewed !== was.viewed || now.review !== was.review)) goTo(next);
+  });
   handleFocus();
   window.addEventListener('focus', handleFocus);
   for (const use of USES) window.addEventListener(use, handleUse, { capture: true, passive: true });
   return () => {
     isStopped = true;
+    unsubscribe();
     window.removeEventListener('focus', handleFocus);
     for (const use of USES) window.removeEventListener(use, handleUse, { capture: true });
   };
