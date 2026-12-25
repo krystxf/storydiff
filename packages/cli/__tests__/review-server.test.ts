@@ -12,7 +12,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 
-import { ok, tempDir } from './helpers.ts';
+import { dataOf, ok, tempDir } from './helpers.ts';
 import { reviewCli } from './review-session.ts';
 
 const tmp = tempDir('storydiff-review-server-');
@@ -54,11 +54,7 @@ describe('storydiff --review', () => {
     assert.equal(disk.includes('"live":'), false, 'no address of a server that will be gone');
     assert.doesNotMatch(disk, /http:\/\/127\.0\.0\.1/);
     assert.ok(disk.includes('id="report-data"'), 'still the report');
-    const changed = (
-      JSON.parse(html.match(/<script type="application\/json" id="report-data">(.*?)<\/script>/s)?.[1] ?? '') as {
-        items: { title: string; name: string; look?: string }[];
-      }
-    ).items.filter((i) => i.look);
+    const changed = dataOf(html).items.filter((i) => i.look);
     const [first] = changed;
     const looks = changed.filter((i) => i.title === first?.title && i.name === first.name).map((i) => i.look);
     assert.equal(looks.length, 2, 'the first story to review, in both themes');

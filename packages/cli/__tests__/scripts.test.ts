@@ -22,6 +22,7 @@ import {
   PR_ENV,
   SCALE,
   captureAndDiff,
+  dataOf,
   ok,
   readJson,
   readPng,
@@ -344,26 +345,9 @@ describe('capture → diff → reports', () => {
   });
 
   describe('HTML report', () => {
-    type ReportData = {
-      meta: { prUrl: string; prLabel: string; sha: string; label: string; approvals: boolean };
-      styles: Record<string, string>;
-      items: {
-        key: string;
-        look?: string;
-        title: string;
-        name: string;
-        status: string;
-        images?: Record<string, { src: string; w: number; h: number } | undefined>;
-        snapshots?: Record<string, { css: string[]; html: string; w: number; h: number } | undefined>;
-        a11y?: { violations: { id: string }[]; newViolations: string[] };
-      }[];
-      a11yTotals?: { stories: number; violations: number; new: number };
-    };
     const file = path.join(out, 'storydiff-report.html');
-    const dataOf = (html: string): ReportData =>
-      JSON.parse(html.match(/<script type="application\/json" id="report-data">(.*?)<\/script>/s)?.[1] ?? '') as ReportData;
     let html: string;
-    let data: ReportData;
+    let data: ReturnType<typeof dataOf>;
 
     before(() => {
       ok(script('html-report.ts', ['--report', path.join(out, 'report.json')], work, PR_ENV));

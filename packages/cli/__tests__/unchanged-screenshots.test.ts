@@ -9,9 +9,8 @@ import { before, describe, it } from 'node:test';
 import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
 
-import type { ReportData } from '../src/report-data.ts';
 import type { ManifestEntry, Report, ReportItem } from '../src/report.ts';
-import { ok, script, tempDir } from './helpers.ts';
+import { dataOf, ok, script, tempDir } from './helpers.ts';
 
 const tmp = tempDir('storydiff-unchanged-');
 
@@ -91,7 +90,7 @@ describe('screenshots of unchanged stories', () => {
         STORYDIFF_REVIEW_TOKEN: 'token',
       }),
     );
-    const data = JSON.parse(/id="report-data"[^>]*>([^]*?)<\/script>/.exec(fs.readFileSync(html, 'utf8'))?.[1] ?? '') as ReportData;
+    const data = dataOf(fs.readFileSync(html, 'utf8'));
     const plain = data.items.find((i) => i.name === 'plain')!;
     assert.match(plain.images!.after!.src, /^data:image\/(png|webp);base64,/);
     assert.equal(plain.look, undefined);

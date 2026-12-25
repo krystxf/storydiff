@@ -18,9 +18,11 @@ import { after, mock } from 'node:test';
 
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
+import * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
 import { PNG } from 'pngjs';
 
+import { reportDataSchema } from '../src/report-data.ts';
 import type { ManifestEntry, Report } from '../src/report.ts';
 import { nodeServices, type NodeServices } from '../src/runtime.ts';
 
@@ -45,6 +47,11 @@ export async function listeningOn(start: () => Promise<unknown>): Promise<string
 
 export const readJson = <T>(file: string): T => JSON.parse(fs.readFileSync(file, 'utf8')) as T;
 export const readPng = (file: string): PNG => PNG.sync.read(fs.readFileSync(file));
+/** The data in an HTML report, as the viewer reads it. */
+export const dataOf = (html: string) =>
+  Schema.decodeSync(Schema.fromJsonString(reportDataSchema))(
+    html.match(/<script type="application\/json" id="report-data">(.*?)<\/script>/s)?.[1] ?? '',
+  );
 /** What capture.ts wrote into `dir`. */
 export const manifestOf = (dir: string): ManifestEntry[] => readJson<ManifestEntry[]>(path.join(dir, 'manifest.json'));
 /** What diff.ts wrote into `dir`. */
