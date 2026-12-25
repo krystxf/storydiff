@@ -68,6 +68,8 @@ Usage: storydiff [branch] [options]      (run where you build Storybook; for Rea
                           repository together; the least recently used go first. Default: 1000
   --clear-cache           Remove the base screenshots that are kept, and exit.
   --no-open               Do not open the report in the browser.
+  --no-html               Write report.json and the PNG screenshots only, without the HTML report. Not with
+                          --review.
   --fail-on-changes       Exit with code 1 when a story changed, was added or removed, or could not be
                           captured. Not with --review.
   --review                Review the changes before you open a pull request (or in a git hook):
@@ -177,15 +179,15 @@ const compare = Effect.fnUntraced(function* (settings: Settings) {
   printTotals(report, base.shortBase);
 
   // The comparison is done and kept: only the page is missing.
-  if (!isWritten) {
+  if (!isWritten && !args['no-html']) {
     const isLarger = !args['no-unchanged-screenshots'] && report.items.some((i) => i.status === 'unchanged' && i.images);
     const hint = isLarger ? ' If it is too large, pass --no-unchanged-screenshots.' : '';
     warn(warnings, `Writing the HTML report failed; the results are in ${reportJson}.${hint}`);
     return finish(1);
   }
   if (!args.review) {
-    console.log(`Report: ${reportHtml}`);
-    if (!args['no-open']) yield* openInBrowser(reportHtml);
+    console.log(`Report: ${isWritten ? reportHtml : reportJson}`);
+    if (isWritten && !args['no-open']) yield* openInBrowser(reportHtml);
     // A story that could not be compared may have changed: it fails the check too.
     const { totals, errors = [] } = report;
     const isDifferent = totals.changed + totals.added + totals.removed + errors.length > 0;

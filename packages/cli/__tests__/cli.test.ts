@@ -176,6 +176,19 @@ describe('storydiff CLI', () => {
     );
   });
 
+  it('writes report.json and the PNGs only with --no-html', () => {
+    const { report, reportJson } = JSON.parse(ok(cli('--no-html', '--json')).stdout) as { report?: string; reportJson: string };
+    assert.equal(report, undefined);
+    const files = fs.readdirSync(path.dirname(reportJson));
+    assert.deepEqual(
+      files.filter((f) => /\.(html|webp)$/.test(f)),
+      [],
+    );
+    const images = readJson<Report>(reportJson).items.flatMap((i) => Object.values(i.images ?? {}));
+    assert.deepEqual(images.toSorted(), files.filter((f) => f.endsWith('.png')).toSorted());
+    assert.equal(cli('--no-html', '--fail-on-changes').status, 1);
+  });
+
   it('exits 1 with --fail-on-changes when stories changed', () => {
     const r = cli('--fail-on-changes');
     assert.equal(r.status, 1);
