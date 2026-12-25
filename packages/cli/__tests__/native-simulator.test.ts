@@ -126,11 +126,11 @@ describe('the simulator, prepared and put back', () => {
     const simctl = fakeSimctl({}, 'bootstatus');
     await Effect.gen(function* () {
       const preparing = yield* prepareDevice(device('Shutdown'), sims, () => {}).pipe(Effect.scoped, Effect.flip, Effect.forkChild);
-      yield* TestClock.adjust('9 minutes');
+      yield* TestClock.adjust('19 minutes');
       assert.equal(preparing.pollUnsafe(), undefined, 'it still waits');
       yield* TestClock.adjust('1 minute');
       const { message } = yield* Fiber.join(preparing);
-      assert.equal(message, 'The simulator iPhone 17 (iOS 26.5) did not boot within 10 minutes.');
+      assert.equal(message, 'The simulator iPhone 17 (iOS 26.5) did not boot within 20 minutes.');
     }).pipe(Effect.provide([simctl.commands, TestClock.layer()]), Effect.runPromise);
     assert.deepEqual(simctl.calls, [`boot ${UDID}`, `bootstatus ${UDID} -b`, `shutdown ${UDID}`]);
   });

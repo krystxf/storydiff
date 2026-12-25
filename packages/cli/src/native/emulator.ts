@@ -13,8 +13,10 @@ import * as ChildProcess from 'effect/process/ChildProcess';
 import { outputFile } from '../processes.ts';
 import { type CommandFailed, Failure, type NodeServices, output, STOP_TIMEOUT } from '../runtime.ts';
 import { loadAndroid } from './shared.ts';
-import { BOOT_MINUTES, lockDevice } from './simulator.ts';
+import { lockDevice } from './simulator.ts';
 
+/** A cold boot takes from 20 s to a few minutes on a busy machine: one that takes longer than this is stuck. */
+const BOOT_MINUTES = 10;
 const DISCONNECT_TIMEOUT = '30 seconds';
 /** Runs on the device, so that nothing here has to ask again and again. */
 const WAIT_FOR_BOOT = 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 0.5; done';

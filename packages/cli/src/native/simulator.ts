@@ -17,8 +17,8 @@ import type { AppSettings } from './app.ts';
 import { simctlDevicesSchema, type SimctlDevices, type Simulator, type SimulatorsModule } from './shared.ts';
 
 export const DEFAULT_DEVICE = 'iPhone 18 Pro Max';
-/** A cold boot takes from 20 s to a few minutes on a busy machine: one that takes longer than this is stuck. */
-export const BOOT_MINUTES = 10;
+/** A cold boot takes up to about 10 minutes, on a slow Intel Mac: one that takes longer than this is stuck. */
+const BOOT_MINUTES = 20;
 
 export type Device = {
   name: string;
