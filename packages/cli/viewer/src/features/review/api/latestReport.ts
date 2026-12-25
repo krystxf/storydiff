@@ -49,21 +49,18 @@ export const startLatestReport = (): (() => void) => {
   let isAway = true;
   /** The newer report, once this page is on its way there. */
   let next: LatestBuild | undefined;
-  let isStopped = false;
+  const listening = new AbortController();
+  const { signal } = listening;
 
   const look = Effect.fnUntraced(
     function* (isReturn: boolean) {
       // NOTE: never under the reader's hands. The next look asks again.
       const isBusy = (): boolean =>
-        isStopped ||
-        isTyping(document.activeElement) ||
-        isOverlayOpen() ||
-        hasRejectDraft() ||
-        (!isReturn && performance.now() - usedAt < WORK_MS);
+        isTyping(document.activeElement) || isOverlayOpen() || hasRejectDraft() || (!isReturn && performance.now() - usedAt < WORK_MS);
       // NOTE: a hidden page leaves the question to the moment the reader returns: it can be asked once a minute.
       if (document.hidden || isBusy() || performance.now() - askedAt < PAUSE_MS) return;
       askedAt = performance.now();
-      const answer = yield* Effect.tryPromise(async (signal): Promise<unknown> => {
+      const answer = yield* Effect.tryPromise(async (): Promise<unknown> => {
         // oxlint-disable-next-line effecttsgo/global-fetch-in-effect -- Effect's HTTP client would add 45 kB to every report
         const response = await fetch(`${api}/repos/${repository}/issues/comments/${commentId}`, { signal });
         return response.json();
@@ -82,7 +79,7 @@ export const startLatestReport = (): (() => void) => {
   ); // Offline, over the limit, or no such comment: this report goes on as it is.
   // NOTE: the report with a review that was just posted takes about a minute, and the reader may wait for it here.
   const lookLater = Effect.repeat(Effect.delay(look(false), WORK_MS), { times: 12 });
-  const handleFocus = (): void => void Effect.runFork(Effect.andThen(look(isAway), lookLater));
+  const handleFocus = (): void => void Effect.runFork(Effect.andThen(look(isAway), lookLater), { signal });
   // NOTE: the window loses the focus to a story too, which is a frame in it: that reader is still here.
   const handleBlur = (): void => void (isAway = !document.hasFocus());
   const handleUse = (): void => void (usedAt = performance.now());
@@ -91,16 +88,12 @@ export const startLatestReport = (): (() => void) => {
     if (next && (now.viewed !== was.viewed || now.review !== was.review)) goTo(next);
   });
   handleFocus();
-  window.addEventListener('focus', handleFocus);
-  window.addEventListener('blur', handleBlur);
-  document.addEventListener('visibilitychange', handleFocus); // Back to a page that the browser kept gives no focus
-  for (const use of USES) window.addEventListener(use, handleUse, { capture: true, passive: true });
+  window.addEventListener('focus', handleFocus, { signal });
+  window.addEventListener('blur', handleBlur, { signal });
+  document.addEventListener('visibilitychange', handleFocus, { signal }); // Back to a page that the browser kept gives no focus
+  for (const use of USES) window.addEventListener(use, handleUse, { signal, capture: true, passive: true });
   return () => {
-    isStopped = true;
     unsubscribe();
-    window.removeEventListener('focus', handleFocus);
-    window.removeEventListener('blur', handleBlur);
-    document.removeEventListener('visibilitychange', handleFocus);
-    for (const use of USES) window.removeEventListener(use, handleUse, { capture: true });
+    listening.abort();
   };
 };
