@@ -15,7 +15,7 @@ import * as TestClock from 'effect/testing/TestClock';
 import { storybookApp } from '../../../actions/react-native/scripts/app.ts';
 import type { Driver } from '../../../actions/react-native/scripts/driver.ts';
 import type { Metro } from '../../../actions/react-native/scripts/metro.ts';
-import { fakeCommands } from '../../native-core/__tests__/fake-commands.ts';
+import { fakeCommands } from './fake-commands.ts';
 
 const OPENING = '› Opening exp://127.0.0.1:1 on iPhone\n';
 
