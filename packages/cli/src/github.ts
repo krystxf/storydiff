@@ -17,7 +17,7 @@ export type GhComment = {
   body: string;
   html_url: string;
   /** Missing when the account is gone. The addresses are of the picture and the profile. */
-  user?: { type: string; login: string; avatar_url: string; html_url: string };
+  user?: { login: string; avatar_url: string; html_url: string };
 };
 
 /** A comment as the pull request has it: who last edited it (undefined when nobody did), when it was posted, and when it was written or last edited. */
@@ -46,12 +46,12 @@ function checkComment(value: unknown): GhComment {
 function checkUser(user: unknown): GhComment['user'] {
   if (user === null || user === undefined) return undefined;
   if (isRecord(user)) {
-    const { login, type, avatar_url, html_url } = user;
-    if (typeof login === 'string' && typeof type === 'string' && typeof avatar_url === 'string' && typeof html_url === 'string') {
-      return { login, type, avatar_url, html_url };
+    const { login, avatar_url, html_url } = user;
+    if (typeof login === 'string' && typeof avatar_url === 'string' && typeof html_url === 'string') {
+      return { login, avatar_url, html_url };
     }
   }
-  throw new Error("GitHub's answer has a comment whose author has no login, type, picture or profile");
+  throw new Error("GitHub's answer has a comment whose author has no login, picture or profile");
 }
 
 /** An account in a GraphQL answer, named as the REST API does: a bot with `[bot]`. */
@@ -66,8 +66,8 @@ function checkPostedComment(node: unknown): PostedComment {
   const writtenAt = lastEditedAt ?? postedAt;
   if (typeof postedAt !== 'string' || typeof writtenAt !== 'string') throw new Error("GitHub's answer has a comment without a time");
   const id = /#issuecomment-(\d+)$/.exec(String(url))?.[1];
-  const { __typename: type, avatarUrl: avatar_url, url: html_url } = isRecord(author) ? author : {};
-  const user = author === null ? null : { login: actorLogin(author), type, avatar_url, html_url };
+  const { avatarUrl: avatar_url, url: html_url } = isRecord(author) ? author : {};
+  const user = author === null ? null : { login: actorLogin(author), avatar_url, html_url };
   return {
     ...checkComment({ id: id && Number(id), body, html_url: url, user }),
     editor: actorLogin(editor) ?? (lastEditedAt ? 'ghost' : undefined),

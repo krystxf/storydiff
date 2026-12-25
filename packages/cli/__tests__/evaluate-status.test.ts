@@ -118,8 +118,8 @@ describe('evaluate.ts against the API', () => {
 
     it("GitHub answers with half of a comment's author", async () => {
       await approve();
-      Object.assign(gh.comment('dev', 'hello'), { user: { login: 'dev' } }); // no type
-      await endsAsError(reportOf([item({})]), /GitHub's answer has a comment whose author has no login, type, picture or profile/);
+      Object.assign(gh.comment('dev', 'hello'), { user: { login: '', type: 'User' } });
+      await endsAsError(reportOf([item({})]), /GitHub's answer has a comment whose author has no login, picture or profile/);
     });
 
     for (const pageInfo of [{ hasNextPage: true, endCursor: null }, { hasNextPage: true, endCursor: '' }, { endCursor: 'x' }]) {
