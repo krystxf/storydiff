@@ -48,7 +48,7 @@ const captured = {
   a11y: null,
 };
 const page = { meta, totals: report.totals, items: [captured], styles: { ab12: 'p {}' } };
-const state = { revision: 1, approved: ['a'], rejected: { b: 'no' }, changedSince: [], total: 2, remaining: 0, ended: 'submitted' };
+const state = { revision: 1, approved: ['a'], rejected: { b: 'no' }, changedSince: [], ended: 'submitted' };
 
 describe('the files of a run', () => {
   const files: { name: string; schema: Schema.ConstraintDecoder<unknown>; good: unknown; bad: unknown; at: string }[] = [

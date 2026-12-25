@@ -95,8 +95,6 @@ export const reviewStateSchema = Schema.Struct({
   rejected: Schema.Record(Schema.String, Schema.String),
   /** Looks approved before at other pixels: their story changed since it was approved. */
   changedSince: Schema.Array(Schema.String),
-  total: Schema.Finite,
-  remaining: Schema.Finite,
   /** How the review ended: everything approved, or the reviewer submitted. */
   ended: Schema.NullOr(Schema.Literals(['approved', 'submitted'])),
 });

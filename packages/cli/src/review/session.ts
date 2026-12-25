@@ -97,15 +97,12 @@ export const startSession = Effect.fnUntraced(function* (
   const approvedLooks = (): string[] => [...known.keys()].filter((l) => l in now.saved);
   let revision = 0;
   const state = (): ReviewState => {
-    const approved = approvedLooks();
     const reasons = Object.fromEntries(Object.entries(now.rejected).map(([look, r]) => [look, r.reason]));
     return {
       revision,
-      approved,
+      approved: approvedLooks(),
       rejected: reasons,
       changedSince: changedSince([...known.values()], now.saved),
-      total,
-      remaining: total - approved.length - Object.keys(now.rejected).length,
       ended: endedWith,
     };
   };

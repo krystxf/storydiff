@@ -22,8 +22,6 @@ const state = (approved: string[]): ReviewState => ({
   approved,
   rejected: {},
   changedSince: [],
-  total: 1,
-  remaining: 1,
   ended: null,
 });
 

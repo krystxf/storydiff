@@ -138,11 +138,10 @@ describe('review server', () => {
     const server = await serve();
     const dir = path.dirname(server.file);
     fs.mkdirSync(dir, { recursive: true });
-    const state = async (): Promise<{ approved: string[]; rejected: Record<string, string>; remaining: number }> =>
+    const state = async (): Promise<{ approved: string[]; rejected: Record<string, string> }> =>
       (await (await fetch(new URL('api/state', server.url))).json()) as {
         approved: string[];
         rejected: Record<string, string>;
-        remaining: number;
       };
     // The open tabs follow the events: none may say a decision was taken that was not saved.
     const events: string[] = [];
@@ -170,7 +169,7 @@ describe('review server', () => {
       assert.match(((await refused.json()) as { error: string }).error, /^The decision could not be saved: EACCES/);
       assert.equal((await post(server, 'api/approve-all', {})).status, 500);
       assert.equal((await post(server, 'api/decide', { look: 'look-3', decision: 'rejected', reason: 'No.' })).status, 500);
-      assert.deepEqual(await state(), { ...(await state()), approved: [], rejected: {}, remaining: 3 });
+      assert.deepEqual(await state(), { ...(await state()), approved: [], rejected: {} });
       assert.deepEqual(server.result().approved, []);
       await new Promise((r) => setTimeout(r, 50));
       assert.equal(events.length, before, 'no event for what was not saved');
