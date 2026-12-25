@@ -144,7 +144,7 @@ export const buildEnvironment = Effect.fnUntraced(function* (place: Place, env: 
 });
 
 /** Directories named node_modules in the repo, outside other node_modules, relative to `root`. */
-// shortcut: not those below the fifth level, as every run waits for this search; search the workspace's own packages when one is deeper.
+// shortcut: not those of a folder more than four levels down, as every run waits for this search; read the workspace's package list when that is not enough.
 function findNodeModules(root: string, rel = '', depth = 0): string[] {
   const found: string[] = [];
   for (const e of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
