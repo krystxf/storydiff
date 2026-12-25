@@ -154,7 +154,7 @@ const pageOf = (title: string, data: ReportData) =>
 /** What there is to approve: every changed, added or removed capture, by look, and the story (id) it belongs to. */
 const writeReviewList = Effect.fnUntraced(function* (file: string, items: readonly ReportDataItem[]) {
   const toReview = items
-    .filter((i) => i.status !== 'unchanged' && i.look)
+    .filter((i) => i.status !== 'unchanged')
     .map((i) => ({ look: i.look, key: i.key, id: i.id, title: i.title, name: i.name, theme: i.theme }));
   yield* (yield* FileSystem).writeFileString(file, JSON.stringify({ items: toReview }));
 });
