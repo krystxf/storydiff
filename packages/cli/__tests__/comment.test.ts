@@ -118,6 +118,7 @@ describe('evaluate.ts: the pure half', () => {
     assert.doesNotMatch(r.body, /avatars|CAUTION|TIP/);
     r = render(report, [{ login: 'ann', entries: [entry(light)] }]);
     assert.equal(r.description, '2 stories need approval', 'approved in one theme only');
+    assert.match(r.body, /Primary<\/b> — approved in some themes only\n> - <b>UI\/Card › Default<\/b>\n/);
     const button = { login: 'ann', entries: [entry(light), entry(dark)] };
     r = render(report, [button]);
     assert.deepEqual([r.state, r.description], ['pending', '1 story needs approval']);
@@ -147,6 +148,7 @@ describe('evaluate.ts: the pure half', () => {
     const [light, dark] = [item({}), item({ theme: 'dark', key: 'k2' })];
     const said = [{ login: 'ann', entries: [{ ...entry(light), look: LOOK_B }, entry(dark, 'rejected', 'No')] }];
     assert.match(render(reportOf([light, dark]), said, '* @ann').body, /UI\/Button › Primary<\/b> — <a [^>]*>ann<\/a>: No\n/);
+    assert.equal(render(reportOf([dark, light]), said).description, '1 story rejected', 'in any order');
   });
 
   it('renderComment: names the owners of each story when they are not the same', () => {

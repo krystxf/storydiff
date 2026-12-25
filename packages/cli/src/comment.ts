@@ -81,6 +81,11 @@ function changedStories(items: CheckedItem[], decision: PullDecision): Story[] {
     for (const note of notesOf(said)) story.notes.add(note);
     if (said.state === 'pending' && said.rule === 'owners') story.owners = plain(cut(said.owners.users.join(' or '), 200));
   }
+  // Themes are not named here, so a story that somebody has approved must say why it still waits.
+  for (const i of items) {
+    const story = stories.get(storyOf(i));
+    if (story?.state === 'waiting' && decided.get(i.key)?.state === 'approved') story.notes.add('approved in some themes only');
+  }
   return [...stories.values()];
 }
 
