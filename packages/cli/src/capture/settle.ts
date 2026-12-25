@@ -43,9 +43,10 @@ function endSvgAnimations(): void {
       } catch {
         continue; // it waits for a click
       }
-      const end = animation.localName === 'animateTransform' ? `${type ?? 'translate'}(${last})` : last;
-      animation.targetElement?.setAttribute(name, end);
-      animation.targetElement?.style.setProperty(name, end); // the start can be in the CSS, which goes before an attribute
+      const isTransform = animation.localName === 'animateTransform';
+      animation.targetElement?.setAttribute(name, isTransform ? `${type ?? 'translate'}(${last})` : last);
+      // The start can be in the CSS, which goes before an attribute, but not before an animation, unless of the transform.
+      if (!isTransform) animation.targetElement?.style.setProperty(name, last);
     }
   }
 }

@@ -74,6 +74,7 @@ describe('a story with an SVG that draws itself in', () => {
     const rect = (attrs: string, animation = '') => `<rect width="20" height="20" ${attrs}>${animation}</rect>`;
     const toRed = '<animate fill="freeze" attributeName="fill" begin="0.3s" dur="0.2s" values="#00f;#f00"/>';
     const move = '<animateTransform fill="freeze" attributeName="transform" type="translate" dur="0.2s" values="20 0;0 0"/>';
+    const grow = '<animateTransform fill="freeze" attributeName="transform" type="scale" dur="0.2s" values="0;1"/>';
     const turn = '<animateTransform fill="freeze" additive="sum" attributeName="transform" type="rotate" dur="0.2s" values="0;360"/>';
     // Red in the end. Blue is the start, or what comes only with a click, or without an end.
     const drawings = {
@@ -81,6 +82,8 @@ describe('a story with an SVG that draws itself in', () => {
       set: rect('fill="#00f"', '<set attributeName="fill" begin="0.2s" to="#f00"/>'),
       style: rect('style="fill:#00f"', toRed),
       transform: rect('fill="#00f"') + rect('fill="#f00" transform="translate(20)"', move),
+      // The CSS goes before the attribute that is animated.
+      css: rect('fill="#00f"') + rect('fill="#f00" x="20" style="transform:translate(-20px)"', grow),
       // One more turn of what is already moved: the turn alone would leave it elsewhere.
       sum: rect('fill="#f00" x="20" transform="translate(-20)"', turn),
       click: rect('fill="#f00"', '<set fill="freeze" attributeName="fill" begin="click" to="#00f"/>'),
