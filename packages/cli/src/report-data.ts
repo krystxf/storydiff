@@ -28,8 +28,8 @@ const { a11y, ...result } = reportItemSchema.fields;
 /** One capture: a story in one theme, on one device. */
 const reportDataItemSchema = Schema.Struct({
   key: result.key,
-  /** The Storybook id of the story (reports from before 0.4 have none). */
-  id: Schema.optionalKey(Schema.String),
+  /** The Storybook id of the story. */
+  id: result.id,
   /** What the capture looks like, so that a mark or an approval ends when it changes. Absent for unchanged stories. */
   look: result.look,
   title: result.title,
