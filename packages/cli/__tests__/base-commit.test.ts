@@ -43,6 +43,19 @@ describe('a repository that has no base to compare with', () => {
     assert.match(cli(repo, 'HEAD').stderr, /git worktree add failed\.\n[^]*the hook says no/);
     assert.equal(gitIn(repo)('worktree', 'list').stdout.trim().split('\n').length, 1);
   });
+
+  it('is told so when git cannot read the base, instead of that the base has nothing', () => {
+    // As in a clone without trees that is offline: the tree above the folder is not here, or only the folder's own.
+    for (const missing of ['apps', 'apps/web']) {
+      const repo = path.join(tmp, `unreadable-${path.basename(missing)}`);
+      const app = path.join(repo, 'apps', 'web');
+      fixtureRepo(repo, app);
+      fs.mkdirSync(path.join(app, '.storybook'));
+      const tree = gitIn(repo)('rev-parse', `HEAD:${missing}`).stdout.trim();
+      fs.rmSync(path.join(repo, '.git', 'objects', tree.slice(0, 2), tree.slice(2)));
+      assert.match(cli(app, 'HEAD').stderr, /Git cannot read the files of \w{7}\./, missing);
+    }
+  });
 });
 
 describe('a Storybook that the base does not have', () => {
