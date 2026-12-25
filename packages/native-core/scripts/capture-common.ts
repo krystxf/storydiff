@@ -21,9 +21,8 @@ import { PLATFORM_LABEL, type Platform } from './platforms.ts';
 import { isRecord } from './report-check.ts';
 import { STOP_TIMEOUT } from './runtime.ts';
 
-const THEMES = ['light', 'dark'] as const;
-export type Theme = (typeof THEMES)[number];
-export const isTheme = (theme: string): theme is Theme => THEMES.some((t) => t === theme);
+export type Theme = 'light' | 'dark';
+export const isTheme = (theme: string): theme is Theme => theme === 'light' || theme === 'dark';
 
 /** "light, dark" -> ['light', 'dark'] (default both); throws for anything but light and dark. */
 export function parseThemes(arg: string | undefined): [Theme, ...Theme[]] {
