@@ -173,12 +173,14 @@ describe('native-a11y: text contrast from the screenshot', () => {
   it('fails text drawn in the background color (a dark-mode bug), 1:1', () => {
     const frame = { x: 20, y: 20, width: 200, height: 24 };
     const img = canvas(240, 64, [0, 0, 0]);
-    const r = checkNativeA11y(tree([text({ frame, color: '#000000' })]), img, { scale: SCALE });
-    assert.deepEqual(ids(r.violations), ['native-text-contrast:1']);
-    assert.match(
-      r.violations[0]?.nodes[0]?.failureSummary ?? '',
-      /^Contrast 1\.00:1: the text \(declared #000000\) is drawn in the background color/,
-    );
+    for (const backgroundColor of [undefined, '#000000']) {
+      const r = checkNativeA11y(tree([text({ frame, color: '#000000', backgroundColor })]), img, { scale: SCALE });
+      assert.deepEqual(ids(r.violations), ['native-text-contrast:1']);
+      assert.match(
+        r.violations[0]?.nodes[0]?.failureSummary ?? '',
+        /^Contrast 1\.00:1: the text \(declared #000000\) is drawn in the background color/,
+      );
+    }
     // Without a declared color an empty frame proves nothing.
     const unknown = checkNativeA11y(tree([text({ frame, color: undefined })]), img, { scale: SCALE });
     assert.deepEqual(unknown.violations, []);
