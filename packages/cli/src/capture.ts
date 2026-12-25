@@ -24,7 +24,7 @@ import * as areaCode from './capture/in-page/story-area.ts';
 import { storyArea, type StoryArea } from './capture/in-page/story-area.ts';
 import * as snapshotCode from './capture/in-page/story-snapshot.ts';
 import { snapshotStory } from './capture/in-page/story-snapshot.ts';
-import { LATE_TIMEOUT, NETWORK_TIMEOUT, settle } from './capture/settle.ts';
+import { LATE_TIMEOUT, settle } from './capture/settle.ts';
 import { serveStatic } from './capture/static-server.ts';
 import { listStories, safeId, scriptArgs, themesProblem } from './lib.ts';
 import { startProgress } from './progress.ts';
@@ -156,8 +156,7 @@ const captureStories = Effect.gen(function* () {
     const outside = yield* runInPage(page, areaCode, storyArea, undefined);
     const file = `${safeId(story.id)}__${theme}.png`;
     yield* fs.writeFile(path.join(outDir, file), yield* browserCall(() => screenshot(page, outside)));
-    const unsettled =
-      loading && `captured while it was still loading, after ${NETWORK_TIMEOUT / 1000} seconds: ${loading.replace(origin, '')}`;
+    const unsettled = loading && `captured while it was still loading: ${loading.replace(origin, '')}`;
     if (unsettled) say('!', task, unsettled);
     // The screenshot is what is checked; a snapshot or an accessibility check that fails is only a missing extra.
     const saveSnapshot = Effect.gen(function* () {

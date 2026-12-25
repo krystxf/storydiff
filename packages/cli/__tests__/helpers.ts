@@ -87,6 +87,7 @@ export type FixtureStory = {
   freezes?: number;
   saves?: boolean;
   drifts?: boolean;
+  plays?: number;
   extendsDate?: boolean;
   timers?: boolean;
   setsCookie?: boolean;
