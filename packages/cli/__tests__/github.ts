@@ -66,6 +66,8 @@ export class FakeGitHub {
   permissions: Record<string, string | number | Answer> = {};
   /** What reading the comments answers instead of them: an HTTP status, or 0 for the comments. */
   commentsError = 0;
+  /** What GraphQL's answer with the comments says about the next page, instead of the truth. */
+  pageInfo: object | undefined;
   /** What happens right after the comments were read. */
   afterComments = (): void => {};
   /** What setting a commit status answers instead of doing it: an HTTP status, or 0 to set it. */
@@ -145,7 +147,7 @@ export class FakeGitHub {
       lastEditedAt: edited_at ?? null,
       editor: editor ? name(editor) : null,
     }));
-    const pageInfo = { hasNextPage: this.comments.length > from + 100, endCursor: String(from + 100) };
+    const pageInfo = this.pageInfo ?? { hasNextPage: this.comments.length > from + 100, endCursor: String(from + 100) };
     return { repository: { pullRequest: { comments: { nodes, pageInfo } } } };
   }
 
