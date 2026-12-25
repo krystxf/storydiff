@@ -95,7 +95,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24         # >= 24 (or >= 22.19) for native TS type stripping
-          cache: pnpm
+          # Only where the packages are installed: a review has none to cache, which would fail its run.
+          cache: ${{ github.event_name == 'pull_request' && 'pnpm' || '' }}
       - run: pnpm install --frozen-lockfile
         if: github.event_name == 'pull_request' # a review needs nothing of yours
       - uses: krystxf/storydiff@v2
