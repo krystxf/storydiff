@@ -15,6 +15,7 @@ import { before, describe, it } from 'node:test';
 import { PNG } from 'pngjs';
 import sharp from 'sharp';
 
+import type { ReportData } from '../src/report-data.ts';
 import type { ManifestEntry, Snapshot, Report, ReportItem } from '../src/report.ts';
 import {
   BASE,
@@ -347,7 +348,7 @@ describe('capture → diff → reports', () => {
   describe('HTML report', () => {
     const file = path.join(out, 'storydiff-report.html');
     let html: string;
-    let data: ReturnType<typeof dataOf>;
+    let data: ReportData;
 
     before(() => {
       ok(script('html-report.ts', ['--report', path.join(out, 'report.json')], work, PR_ENV));

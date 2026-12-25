@@ -18,8 +18,9 @@ import { describe, it } from 'node:test';
 
 import { loadSimulators } from '../../src/native/shared.ts';
 import { listDevices, resolveDevice, simulatorProblem } from '../../src/native/simulator.ts';
+import type { Report } from '../../src/report.ts';
 import type { JsonResult } from '../../src/run-result.ts';
-import { runEffect, script, tempDir } from '../helpers.ts';
+import { readJson, runEffect, script, tempDir } from '../helpers.ts';
 
 const appDir = process.env.STORYDIFF_RN_APP ? path.resolve(process.env.STORYDIFF_RN_APP) : '';
 const wanted = process.env.STORYDIFF_RN_DEVICE || undefined;
@@ -79,9 +80,7 @@ describe('storydiff on an iOS simulator', { skip: skip ?? false }, () => {
       assert.ok(json.a11y, 'no accessibility results');
       assert.equal(json.a11y.new, 0, 'base and head are the same commit: nothing is new');
       for (const issue of json.a11y.issues) assert.match(issue.rule, /^native-/);
-      const report = JSON.parse(fs.readFileSync(json.reportJson, 'utf8')) as {
-        items: { a11y?: { violations: { nodes: { rect?: { x: number; y: number; width: number; height: number } }[] }[] } }[];
-      };
+      const report = readJson<Report>(json.reportJson);
       const rects = report.items.flatMap((i) => i.a11y?.violations.flatMap((v) => v.nodes.map((n) => n.rect)) ?? []);
       // Without a violation the check below would pass on nothing: the app must have one to box.
       assert.ok(rects.length > 0, 'no violation to check the boxes of: the app needs at least one accessibility issue');

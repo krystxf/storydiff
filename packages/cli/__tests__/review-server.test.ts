@@ -1,4 +1,4 @@
-/* oxlint-disable typescript/no-unsafe-assignment, typescript/no-unsafe-type-assertion */
+/* oxlint-disable typescript/no-unsafe-type-assertion */
 // The command behind `storydiff --review`, without a browser to decide in: its server refusing requests
 // without its token or from another host, --timeout, --port, SIGTERM and Ctrl+C, and an approvals file
 // that it cannot read. The API on its own is review-api.test.ts.
@@ -12,6 +12,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 
+import type { JsonResult } from '../src/run-result.ts';
 import { dataOf, ok, tempDir } from './helpers.ts';
 import { reviewCli } from './review-session.ts';
 
@@ -191,7 +192,7 @@ describe('storydiff --review', () => {
     assert.equal((cli.err().match(/Review not finished/g) ?? []).length, 1, cli.err());
     assert.equal((cli.err().match(/^Not reviewed:$/gm) ?? []).length, 1);
     assert.equal(cli.out().trim().split('\n').length, 1, 'one JSON result');
-    const json: { review: { result: string } } = JSON.parse(cli.out());
+    const json = JSON.parse(cli.out()) as JsonResult;
     assert.equal(json.review.result, 'incomplete');
   });
 });
