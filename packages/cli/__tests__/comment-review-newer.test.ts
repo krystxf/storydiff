@@ -397,7 +397,7 @@ describe('a review in the report of a pull request', () => {
         document.hasFocus = () => false;
         window.dispatchEvent(new Event('blur'));
       },
-      'in the same tab': () => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })), // Back: no blur
+      'in the same tab': () => void window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })), // Back: no blur
     };
     for (const [where, leave] of Object.entries(LEAVE)) {
       it(`opens without the decisions that were copied and posted ${where}`, async () => {
