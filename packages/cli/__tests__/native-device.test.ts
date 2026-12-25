@@ -63,6 +63,7 @@ describe('the simulator', () => {
   it('is the iPhone 18 Pro Max by default, without a warning', () => {
     const r = pick(withDevices(IOS_27, [{ name: DEFAULT_DEVICE }]));
     assert.deepEqual([r.device.name, r.device.os, r.warning], ['iPhone 18 Pro Max', 'iOS 27.2', undefined]);
+    assert.equal(r.device.type, 'com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro-Max');
   });
 
   it('falls back to the newest Pro Max with a warning that names it', () => {
