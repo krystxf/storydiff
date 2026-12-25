@@ -24,7 +24,11 @@ export const Discussion = () => {
   const blocks = getBlocks(captures);
   if (!remarks.length && !blocks.length) return null;
   return (
-    <details open className="my-2 max-h-[30vh] overflow-y-auto rounded-lg bg-surface-high text-sm open:min-h-24" id="discussion">
+    <details
+      open
+      className="my-2 max-h-[30vh] overflow-y-auto rounded-lg bg-surface-high text-sm open:min-h-24 *:focus-visible:-outline-offset-3"
+      id="discussion"
+    >
       <summary className="cursor-pointer rounded-lg px-3 py-2 font-semibold">
         {remarks.length ? `Comments on this story (${formatNumber(remarks.length)})` : 'Comments on this story'}
       </summary>
