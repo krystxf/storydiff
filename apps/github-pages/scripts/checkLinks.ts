@@ -102,5 +102,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const problems = findBrokenLinks(dist, { origin: 'https://krystxf.github.io', base: '/storydiff' });
   for (const problem of problems) console.error(`broken link: ${problem}`);
   console.log(problems.length ? `${problems.length} broken link(s)` : 'No broken links.');
-  process.exit(problems.length ? 1 : 0);
+  process.exitCode = problems.length ? 1 : 0;
 }

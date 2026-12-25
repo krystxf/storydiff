@@ -58,8 +58,9 @@ const getElementClasses = (tag: string, ancestors: readonly string[]): string | 
 
 const addClassesToChildren = (node: Root | Element, ancestors: readonly string[]) => {
   const parent = ancestors.at(-1);
-  const children = (node.children as RootContent[]).filter((child): child is Element => child.type === 'element');
-  children.forEach((child, index) => {
+  const children: readonly RootContent[] = node.children;
+  const elements = children.filter((child) => child.type === 'element');
+  elements.forEach((child, index) => {
     const tag = child.tagName;
     const isPageBlock = !parent;
     const classes = [
@@ -83,7 +84,7 @@ export const addProseClasses = (tree: Root) => {
 };
 
 const promoteChildHeadings = (node: Root | Element) => {
-  for (const child of node.children as RootContent[]) {
+  for (const child of node.children) {
     if (child.type !== 'element') continue;
     const level = /^h([3-6])$/.exec(child.tagName)?.[1];
     if (level) child.tagName = `h${Number(level) - 1}`;

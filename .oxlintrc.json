@@ -21,6 +21,8 @@
     "typescript/no-explicit-any": "error",
     "typescript/ban-ts-comment": "error", // no @ts-ignore; an @ts-expect-error says why
     "typescript/no-unnecessary-type-assertion": "error",
+    "typescript/consistent-type-assertions": ["error", { "assertionStyle": "never" }], // `as const` stays allowed
+    "typescript/no-non-null-assertion": "error",
     "typescript/only-throw-error": "error",
     "typescript/switch-exhaustiveness-check": "error",
     // No value of unknown shape is used as if it were checked. A file still to clean says so in its first lines
@@ -32,6 +34,10 @@
     "typescript/no-unsafe-return": "error",
     "typescript/no-unsafe-type-assertion": "error",
     "unicorn/prefer-node-protocol": "error",
+    "no-restricted-properties": [
+      "error",
+      { "object": "process", "property": "exit", "message": "It skips every cleanup: set process.exitCode." }
+    ],
     "preserve-caught-error": "error", // a rethrow without `cause` loses the first error
     "react/iframe-missing-sandbox": "error", // an iframe gets only what it is allowed
     "react/no-unstable-nested-components": "error", // one declared inside another loses its state
@@ -58,7 +64,16 @@
         "typescript/no-unsafe-type-assertion": "off"
       }
     },
-    { "files": ["**/__tests__/**"], "rules": { "typescript/require-array-sort-compare": "off" } }, // strings, typed `any`
+    { "files": ["**/runtime.ts", "**/*.mjs"], "rules": { "no-restricted-properties": "off" } }, // runMain() itself, and a script without it
+    {
+      "files": ["**/__tests__/**"],
+      "rules": {
+        "typescript/require-array-sort-compare": "off", // strings, typed `any`
+        "typescript/consistent-type-assertions": "off",
+        "typescript/no-non-null-assertion": "off",
+        "no-restricted-properties": "off"
+      }
+    },
     {
       // The report is a web page. Its hooks are checked here only: elsewhere `use…` is no hook.
       "files": ["packages/cli/viewer/src/**", "packages/ui/**"],
