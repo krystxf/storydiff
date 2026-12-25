@@ -162,7 +162,6 @@ export const captureInfoSchema = Schema.Struct({
 
 export const reportSchema = Schema.Struct({
   ...captureInfoSchema.fields,
-  imageUrls: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   /** Workflow artifact URL of the standalone HTML report, when it was uploaded. */
   htmlReportUrl: Schema.optionalKey(Schema.String),
   totals: Schema.Record(diffStatusSchema, Schema.Finite),
