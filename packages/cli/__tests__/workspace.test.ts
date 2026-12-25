@@ -113,6 +113,18 @@ describe('linkDependencies', () => {
     // Real folders that hold links: the checkout's own, which the build can write to.
     assert.ok(!fs.lstatSync(path.join(tree, 'apps', 'web', 'node_modules')).isSymbolicLink());
   });
+
+  it('links the package at the root of the repository to the base checkout', () => {
+    const repo = path.join(tmp, 'root', 'repo');
+    const tree = path.join(tmp, 'root', 'tree');
+    const library = (value: string) => ({ 'package.json': pkg('my-lib'), 'index.js': color(value), 'example/index.js': '' });
+    write(repo, { ...library('head'), 'example/node_modules/my-lib': ['link', '../..'] }); // "my-lib": "file:.."
+    write(tree, library('base'));
+
+    const linked = Effect.runSync(linkDependencies(repo, tree));
+    assert.deepEqual(linked, { workspace: ['.'], missing: [], unbuilt: [] });
+    assert.deepEqual(load(path.join(tree, 'example'), 'my-lib'), { color: 'base' });
+  });
 });
 
 describe('storydiff in a workspace monorepo', () => {
