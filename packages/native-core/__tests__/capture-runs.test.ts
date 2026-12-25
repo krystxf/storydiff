@@ -340,7 +340,7 @@ esac`;
     const other = device('react-native', 'xcrun', xcrun, ['--platform', 'ios', '--device', 'iPhone 18']);
     assert.equal(other.stdout, 'NEW\n');
     assert.deepEqual(other.stderr.slice(0, 1), ['Booting iPhone 18 (iOS-27-1, NEW)…']);
-    assert.equal(other.calls[1], 'xcrun simctl boot NEW');
+    assert.equal(other.calls[1], 'xcrun simctl bootstatus NEW -b');
   });
 
   it('android: waits for the only device, and refuses to choose between two', () => {

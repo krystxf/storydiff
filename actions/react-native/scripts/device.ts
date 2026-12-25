@@ -41,7 +41,6 @@ const bootSimulator = Effect.fnUntraced(function* (wanted: string) {
   }
   if (device.state !== 'Booted') {
     log(`Booting ${device.name} (${device.runtime.split('.').pop()}, ${device.udid})…`);
-    yield* simctl('boot', device.udid);
   }
   yield* simctl('bootstatus', device.udid, '-b');
 
