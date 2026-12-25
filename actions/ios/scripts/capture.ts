@@ -35,7 +35,6 @@ import {
   lastLines,
   parseThemes,
   stopWithParent,
-  stringArg,
 } from '../../../packages/native-core/scripts/capture-common.ts';
 import { messageOf } from '../../../packages/native-core/scripts/errors.ts';
 import { scriptArgs, splitArgs } from '../../../packages/native-core/scripts/lib.ts';
@@ -49,7 +48,7 @@ const USAGE =
 const IMPORT_RE =
   /^[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|package|internal|fileprivate|private)[ \t]+)?import[ \t]+(?:(?:typealias|struct|class|enum|protocol|let|var|func)[ \t]+)?Storydiff\b/m;
 /** Build output and dependencies, never the app's own sources. */
-const SKIP_DIRS = new Set(['DerivedData', 'node_modules', 'Pods', 'Carthage']);
+const SKIP_DIRS = new Set(['DerivedData', 'SourcePackages', 'node_modules', 'Pods', 'Carthage']);
 
 /** The arguments and the environment, checked. */
 const readArgs = Effect.gen(function* () {
@@ -66,7 +65,7 @@ const readArgs = Effect.gen(function* () {
     },
     USAGE,
   );
-  const str = (key: string): string => stringArg(args, key);
+  const str = (key: keyof typeof args): string => args[key]?.trim() ?? '';
   const deviceId = str('device-id');
   const outArg = str('out');
   const appDir = path.resolve(str('app-dir') || '.');

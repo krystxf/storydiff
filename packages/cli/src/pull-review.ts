@@ -3,7 +3,7 @@
 
 import * as Effect from 'effect/Effect';
 
-import type { GhComment, GitHub } from './github.ts';
+import type { GitHub, PostedComment } from './github.ts';
 import type { CheckedItem } from './report-check.ts';
 import { decide, loginsToCheck, type Decision, type ReviewComment } from './review-decision.ts';
 
@@ -44,15 +44,16 @@ export const unreviewed = (items: CheckedItem[]): PullDecision =>
  * What the comments decide. Any failure ends the run, but one: with a token that may not ask who has
  * access, nobody's word counts.
  */
-export const reviewPullRequest = Effect.fnUntraced(function* (gh: GitHub, items: CheckedItem[], comments: GhComment[], baseRef: string) {
+export const reviewPullRequest = Effect.fnUntraced(function* (
+  gh: GitHub,
+  items: CheckedItem[],
+  comments: PostedComment[],
+  baseRef: string,
+) {
   const stories = storiesOf(items);
   const codeowners = yield* gh.codeowners(baseRef);
-  // After the comments: one that is not in here was deleted in between.
-  const editors = yield* gh.fetchEditors;
-  const written = comments.flatMap(({ user, html_url }): PullComment[] => {
-    const edit = editors.get(html_url);
-    if (!user || !edit) return [];
-    const { editor, body, postedAt, writtenAt } = edit; // from one answer: an edit in between must not give an old text a new time
+  const written = comments.flatMap(({ user, html_url, editor, body, postedAt, writtenAt }): PullComment[] => {
+    if (!user) return [];
     const { login, avatar_url: avatar, html_url: profile } = user;
     const edited = editor && { editor, postedAt: Date.parse(postedAt) };
     return [{ login, ...edited, body, editedAt: Date.parse(writtenAt), url: html_url, avatar, profile }];

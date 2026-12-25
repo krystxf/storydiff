@@ -5,7 +5,7 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from 'cn';
 import type { ComponentProps, ReactNode } from 'react';
 
-import { CheckIcon, ClockIcon, CommentIcon, CrossIcon, MinusIcon } from './Icons.tsx';
+import { CheckIcon, CommentIcon, CrossIcon, MinusIcon } from './Icons.tsx';
 
 // NOTE: one string, not a call to cn: a call would keep this in the report's script when nothing uses the badge.
 const badgeVariants = cva(
@@ -17,7 +17,6 @@ const badgeVariants = cva(
         approved: 'bg-added-container text-on-added-container',
         rejected: 'bg-danger-container text-on-danger-container',
         comment: 'bg-secondary-container text-on-secondary-container',
-        waiting: 'bg-caution-container text-caution',
         uncounted: 'border border-dashed border-input text-on-surface-variant',
       },
     },
@@ -30,7 +29,6 @@ const icons = {
   approved: CheckIcon,
   rejected: CrossIcon,
   comment: CommentIcon,
-  waiting: ClockIcon,
   uncounted: MinusIcon,
 } satisfies Record<Variant, unknown>;
 
