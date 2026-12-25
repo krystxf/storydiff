@@ -81,7 +81,7 @@
     },
     {
       // The report (a web page) and the approval path share these: they import each other and report-check.ts, which imports types only.
-      "files": ["packages/cli/src/{review-block,codeowners,review-decision,review-data}.ts"],
+      "files": ["packages/cli/src/{review-block,codeowners,review-decision,review-data,latest-build}.ts"],
       "rules": {
         "no-restricted-imports": [
           "error",
