@@ -20,8 +20,8 @@ export type GhComment = {
   user?: { type: string; login: string; avatar_url: string; html_url: string };
 };
 
-/** A comment as the pull request has it: who last edited it (undefined when nobody did), and when it was written or last edited. */
-export type PostedComment = GhComment & { editor: string | undefined; writtenAt: string };
+/** A comment as the pull request has it: who last edited it (undefined when nobody did), when it was posted, and when it was written or last edited. */
+export type PostedComment = GhComment & { editor: string | undefined; postedAt: string; writtenAt: string };
 
 /** A request that GitHub refused or did not answer, or an answer of another shape than its API has. */
 export class GitHubError extends Data.TaggedError('GitHubError')<{ readonly message: string; readonly cause?: unknown }> {}
@@ -62,15 +62,16 @@ function actorLogin(actor: unknown): string | undefined {
 
 /** A comment of COMMENTS. An editor whose account is gone is `ghost`, as GitHub shows them. */
 function checkPostedComment(node: unknown): PostedComment {
-  const { url, body, author, editor, createdAt, lastEditedAt } = isRecord(node) ? node : {};
-  const writtenAt = lastEditedAt ?? createdAt;
-  if (typeof writtenAt !== 'string') throw new Error("GitHub's answer has a comment without a time");
+  const { url, body, author, editor, createdAt: postedAt, lastEditedAt } = isRecord(node) ? node : {};
+  const writtenAt = lastEditedAt ?? postedAt;
+  if (typeof postedAt !== 'string' || typeof writtenAt !== 'string') throw new Error("GitHub's answer has a comment without a time");
   const id = /#issuecomment-(\d+)$/.exec(String(url))?.[1];
   const { __typename: type, avatarUrl: avatar_url, url: html_url } = isRecord(author) ? author : {};
   const user = author === null ? null : { login: actorLogin(author), type, avatar_url, html_url };
   return {
     ...checkComment({ id: id && Number(id), body, html_url: url, user }),
     editor: actorLogin(editor) ?? (lastEditedAt ? 'ghost' : undefined),
+    postedAt,
     writtenAt,
   };
 }

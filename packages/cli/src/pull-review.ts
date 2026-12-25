@@ -52,10 +52,11 @@ export const reviewPullRequest = Effect.fnUntraced(function* (
 ) {
   const stories = storiesOf(items);
   const codeowners = yield* gh.codeowners(baseRef);
-  const written = comments.flatMap(({ user, html_url, editor, body, writtenAt }): PullComment[] => {
+  const written = comments.flatMap(({ user, html_url, editor, body, postedAt, writtenAt }): PullComment[] => {
     if (!user) return [];
     const { login, avatar_url: avatar, html_url: profile } = user;
-    return [{ login, ...(editor && { editor }), body, editedAt: Date.parse(writtenAt), url: html_url, avatar, profile }];
+    const edited = editor && { editor, postedAt: Date.parse(postedAt) };
+    return [{ login, ...edited, body, editedAt: Date.parse(writtenAt), url: html_url, avatar, profile }];
   });
   const canWrite = new Map<string, boolean>();
   for (const login of loginsToCheck({ stories, comments: written, codeowners })) {

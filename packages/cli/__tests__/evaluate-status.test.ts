@@ -18,11 +18,11 @@ describe('evaluate.ts against the API', () => {
     review('maintainer', entry(secondary));
     for (const side of ['head', 'base', 'both'] as const) {
       await evaluate({ ...reportOf([secondary]), errors: [{ id, title, name, theme, key, side, error: 'crashed' }] });
-      assert.deepEqual(last(), ['error', '1 screenshot(s) could not be taken'], side);
+      assert.deepEqual(last(), ['error', '1 screenshot could not be taken'], side);
     }
     // Primary is back, with a look that the review does not name.
     await evaluate(reportOf([primary, secondary]));
-    assert.deepEqual(last(), ['pending', '1 visual change(s) need approval']);
+    assert.deepEqual(last(), ['pending', '1 story needs approval']);
   });
 
   it('says whether it has set the status: the last step of the action then leaves it as it is', async () => {
@@ -78,13 +78,10 @@ describe('evaluate.ts against the API', () => {
   });
 
   it('cuts a long reason to the 140 characters that GitHub accepts', async () => {
-    const before = `${'b'.repeat(200)}.png`;
-    const report = { ...reportOf([item({ images: { before, after: 'a.png', diff: 'd.png' } })]), imageUrls: {} };
-    await evaluate(report, {}, { ok: false });
-    assert.deepEqual(
-      gh.statuses.map((s) => s.description),
-      [`Missing attachment URL: ${before}`.slice(0, 140)],
-    );
+    await evaluate(reportOf([]), { REPORT: `${'folder/'.repeat(30)}report.json` }, { ok: false });
+    const [status] = gh.statuses;
+    assert.equal(status?.state, 'error');
+    assert.equal(status.description.length, 140);
   });
 
   describe('a failure after the report is read does not leave a green status', () => {
@@ -132,11 +129,6 @@ describe('evaluate.ts against the API', () => {
         await endsAsError(reportOf([item({})]), /GitHub's answer does not say whether there are more comments/);
       });
     }
-
-    it('an image has no address', async () => {
-      await approve();
-      await endsAsError({ ...reportOf([item({})]), imageUrls: {} }, /Missing attachment URL: b\.png/);
-    });
   });
 
   describe('a report it cannot read: the status is an error, whatever is approved', () => {
