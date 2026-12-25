@@ -134,6 +134,7 @@ describe('lines that cannot be read', () => {
     ['a @me nobody', ['a'], ['b']],
     ['a @first.last', ['a'], ['b']],
     ['a @org/team/sub', ['a'], ['b']],
+    ['a x@org/team', ['a'], ['b']],
     ['a admin@localhost', ['a'], ['b']],
     ['a @me\u00a0', ['a'], ['b']],
     ['# a\rb @me', ['a', 'b'], []],

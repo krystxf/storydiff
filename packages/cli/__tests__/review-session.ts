@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { chromium, type Browser, type Page } from 'playwright';
+import { expect } from 'playwright/test';
 
 import { fixtureRepo, gitIn, HEAD, root, type Result } from './helpers.ts';
 
@@ -99,8 +100,8 @@ export function reviewSession(tmp: string) {
     page.locator(`.row[aria-current="true"]:not([data-story="${key.split('__')[0]}"])`).waitFor();
   /** The story title as the CLI prints it: "UI/Button › Primary", where the page shows "UI / Button › Primary". */
   const asPrinted = (title: string): string => title.replace(/ \/ /g, '/');
-  const progress = (t: string): Promise<unknown> =>
-    page.waitForFunction((want) => document.querySelector('#progress-text')?.textContent === want, t);
+  /** Wait until the page shows this progress. A failure says what it showed instead. */
+  const progress = (t: string): Promise<void> => expect(page.locator('#progress-text')).toHaveText(t, { timeout: 10_000 });
   /** Open the review page on a capture. */
   const openAt = async (url: string, key: string): Promise<void> => {
     // Until the link has followed the open story it can be this very one, which would load the page anew.
