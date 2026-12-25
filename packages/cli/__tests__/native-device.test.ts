@@ -221,6 +221,9 @@ describe('the simulator', () => {
       nativeCacheName('001d633', 'light,dark', device),
       nativeCacheName('001d632', 'light', device),
       nativeCacheName('001d632', 'light,dark', { ...device, name: 'iPhone 17' }),
+      // Alike in the name of the folder.
+      nativeCacheName('001d632', 'light,dark', { ...device, name: 'テスト小' }),
+      nativeCacheName('001d632', 'light,dark', { ...device, name: 'テスト大' }),
       nativeCacheName('001d632', 'light,dark', { ...device, os: 'iOS 27.2' }),
       nativeCacheName('001d632', 'light,dark', { ...device, platform: 'android' }),
       // Each setting on its own.

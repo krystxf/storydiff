@@ -18,6 +18,12 @@ fi
 out="$1"
 shift
 
+# Before the head capture, which can change files itself.
+patched="$(git diff --name-only --ignore-submodules HEAD | tr '\n' ' ')"
+if [ -n "$patched" ]; then
+  echo "::warning title=Storydiff builds the base without local changes::An earlier step changed files that git tracks. The PR is built with the changes, the base and the rest of the job without: $patched"
+fi
+
 echo "Capturing the PR head…"
 "$@" --out "$out/head"
 
