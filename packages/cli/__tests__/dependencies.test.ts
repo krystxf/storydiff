@@ -92,7 +92,7 @@ describe('the workspace packages that the base gets', { skip: process.platform =
       fs.symlinkSync(dir, path.join(repo, 'node_modules', name));
       fs.mkdirSync(path.join(tree, 'packages', name), { recursive: true });
     }
-    const { workspace, unbuilt } = await runEffect(linkDependencies(repo, tree));
+    const { workspace, unbuilt } = await runEffect(linkDependencies({ repoRoot: repo, prefix: '' }, tree));
     assert.deepEqual(workspace.toSorted(), ['packages/broken', 'packages/built', 'packages/list', 'packages/odd']);
     assert.deepEqual(unbuilt, [{ dir: 'packages/built', entry: 'dist/index.js' }]);
   });

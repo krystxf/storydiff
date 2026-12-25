@@ -74,13 +74,10 @@ export const installedDependencies = Effect.fnUntraced(function* ({ repoRoot, pr
   const disk = yield* FileSystem;
   const hash = crypto.createHash('sha256');
   const above = foldersUp(prefix);
-  const modules = new Set([
-    ...above.map((folder) => path.join(folder, 'node_modules')),
-    ...(yield* attempt(() => findNodeModules(repoRoot))),
-  ]);
+  const modules = yield* attempt(() => givenNodeModules({ repoRoot, prefix }));
   const files = [
     ...above.flatMap((folder) => Object.keys(LOCKFILES).map((name) => path.join(folder, name))),
-    ...[...modules].flatMap((folder) => INSTALLED.map((name) => path.join(folder, name))),
+    ...modules.flatMap((folder) => INSTALLED.map((name) => path.join(folder, name))),
   ];
   // Sorted: no two disks list a folder in the same order.
   for (const name of files.toSorted()) {
@@ -147,6 +144,7 @@ export const buildEnvironment = Effect.fnUntraced(function* (place: Place, env: 
 });
 
 /** Directories named node_modules in the repo, outside other node_modules, relative to `root`. */
+// shortcut: not those of a folder more than four levels down, as every run waits for this search; read the workspace's package list when that is not enough.
 function findNodeModules(root: string, rel = '', depth = 0): string[] {
   const found: string[] = [];
   for (const e of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
@@ -156,6 +154,14 @@ function findNodeModules(root: string, rel = '', depth = 0): string[] {
     else if (e.isDirectory() && !e.name.startsWith('.') && depth < 4) found.push(...findNodeModules(root, p, depth + 1));
   }
   return found;
+}
+
+/** The node_modules that the base is given, as repository paths: those of the current folder and above it, however deep, and the others found. */
+function givenNodeModules({ repoRoot, prefix }: Place): string[] {
+  const above = foldersUp(prefix).map((folder) => path.join(folder, 'node_modules'));
+  return [...new Set([...above, ...findNodeModules(repoRoot)])].filter((folder) =>
+    fs.statSync(path.join(repoRoot, folder), { throwIfNoEntry: false })?.isDirectory(),
+  );
 }
 
 /** A link to a folder or a file; on Windows a junction for a folder, and a copy of a file where a file link is not allowed. */
@@ -185,8 +191,8 @@ export type LinkedDependencies = {
 };
 
 /**
- * Give `tree` (a checkout of another commit of the repository at `repo`) the dependencies
- * installed in `repo`, without installing anything. Linking each node_modules folder as a whole
+ * Give `tree` (a checkout of another commit of the repository at `repoRoot`) the dependencies
+ * installed in `repoRoot`, without installing anything. Linking each node_modules folder as a whole
  * would also link the workspace packages in it (node_modules/@acme/ui -> ../../packages/ui) to the
  * working tree's sources, and the base would be built from them. So each node_modules folder of
  * the repository becomes a folder of links to the entries of the installed one (scopes and .bin
@@ -195,16 +201,16 @@ export type LinkedDependencies = {
  * packages are made: thousands of entries take well under a second. Works for npm, yarn
  * (node_modules) and pnpm workspaces, whose node_modules/.pnpm store is linked as it is.
  */
-export const linkDependencies = (repo: string, tree: string) => attempt(() => linkInstalled(repo, tree));
+export const linkDependencies = (place: Place, tree: string) => attempt(() => linkInstalled(place, tree));
 
-function linkInstalled(repo: string, tree: string): LinkedDependencies {
-  const repoReal = fs.realpathSync(repo);
+function linkInstalled(place: Place, tree: string): LinkedDependencies {
+  const repoReal = fs.realpathSync(place.repoRoot);
   const result: LinkedDependencies = { workspace: [], missing: [], unbuilt: [] };
   /** The repository path of a workspace package, for the real path of an installed entry; null for anything else. */
   const workspacePackage = (real: string): string | null => {
     const rel = path.relative(repoReal, real);
-    if (!rel || rel.startsWith('..') || path.isAbsolute(rel) || rel.split(path.sep).includes('node_modules')) return null;
-    return rel;
+    if (rel.startsWith('..') || path.isAbsolute(rel) || rel.split(path.sep).includes('node_modules')) return null;
+    return rel || '.'; // the package at the repository's root
   };
   const linkEntry = (from: string, to: string, entry: fs.Dirent): void => {
     const source = path.join(from, entry.name);
@@ -245,8 +251,8 @@ function linkInstalled(repo: string, tree: string): LinkedDependencies {
     }
     link(source, at);
   };
-  for (const nm of findNodeModules(repo)) {
-    const from = path.join(repo, nm);
+  for (const nm of givenNodeModules(place)) {
+    const from = path.join(place.repoRoot, nm);
     const to = path.join(tree, nm);
     // A folder the base commit does not have, or a node_modules it has itself.
     if (!fs.existsSync(path.dirname(to)) || fs.lstatSync(to, { throwIfNoEntry: false })) continue;

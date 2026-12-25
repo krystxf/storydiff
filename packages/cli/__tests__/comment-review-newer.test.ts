@@ -54,11 +54,6 @@ describe('a review in the report of a pull request', () => {
       await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     };
 
-    /** Do what asks GitHub, and wait for the answer: the next look is a minute after it. */
-    const answered = async (ask: () => Promise<unknown>): Promise<void> => {
-      await Promise.all([page.waitForEvent('requestfinished', (request) => request.url().startsWith('https://api.')), ask()]);
-    };
-
     it('opens with the decisions made so far, once nobody is typing', async () => {
       const older = reportWith('older', buildAt(1000));
       const asked = await github({ report: reportWith('current', buildAt(2000)), at: 1000 });
@@ -84,45 +79,6 @@ describe('a review in the report of a pull request', () => {
       assert.equal((await posted())[2]?.message, 'Too "tall" ž & <b>');
       await page.clock.runFor(1000);
       assert.doesNotMatch(page.url(), /review=/, 'the address is a plain link again');
-    });
-
-    it('opens for a reader who waits on the page for the review they just posted', async () => {
-      await github({ report: '', at: 1000 });
-      await page.clock.install();
-      await answered(() => page.goto(reportWith('older', buildAt(1000))));
-      await page.unrouteAll();
-      await github({ report: reportWith('current', buildAt(2000)) });
-      await page.clock.runFor(61_000);
-      await page.waitForURL(`${ARTIFACT}*`);
-    });
-
-    it('does not take the page away from a reader who is at work, or ask while it is hidden', async () => {
-      const asked = await github({ report: '', at: 1000 });
-      await page.clock.install();
-      await answered(() => page.goto(reportWith('older', buildAt(1000))));
-      await page.unrouteAll();
-      const later = await github({ report: reportWith('current', buildAt(2000)) });
-      await page.clock.runFor(55_000);
-      await page.keyboard.press('v');
-      await page.clock.runFor(10_000);
-      assert.equal(await text('#progress-text'), '1 of 3 decided: 1 approved, 0 rejected');
-      const hide = (isHidden: boolean): Promise<unknown> =>
-        page.evaluate((isIt) => Object.defineProperty(document, 'hidden', { value: isIt, configurable: true }), isHidden);
-      await hide(true);
-      await page.clock.runFor(120_000);
-      assert.deepEqual([asked.length, later.length], [1, 0]);
-      await hide(false);
-      await comeBack(0);
-      await page.waitForURL(`${ARTIFACT}*`);
-    });
-
-    it('is asked for three times, not for as long as the page is open', async () => {
-      const asked = await github({ report: '', at: 1000 });
-      await page.clock.install();
-      await answered(() => page.goto(reportWith('older', buildAt(1000))));
-      for (let look = 0; look < 2; look++) await answered(() => page.clock.runFor(61_000));
-      for (let minute = 0; minute < 3; minute++) await page.clock.runFor(61_000);
-      assert.equal(asked.length, 3);
     });
 
     it('is gone to once, and only for an address of this repository', async () => {

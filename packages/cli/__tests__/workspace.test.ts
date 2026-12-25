@@ -61,7 +61,7 @@ describe('linkDependencies', () => {
     });
     write(tree, sources('base'));
 
-    const linked = Effect.runSync(linkDependencies(repo, tree));
+    const linked = Effect.runSync(linkDependencies({ repoRoot: repo, prefix: '' }, tree));
     assert.deepEqual(linked.workspace.sort(), ['packages/built', 'packages/ui']);
     assert.deepEqual(linked.missing, ['packages/new']);
     assert.deepEqual(linked.unbuilt, [{ dir: 'packages/built', entry: 'dist/index.js' }]);
@@ -101,7 +101,7 @@ describe('linkDependencies', () => {
     });
     write(tree, sources('base'));
 
-    const linked = Effect.runSync(linkDependencies(repo, tree));
+    const linked = Effect.runSync(linkDependencies({ repoRoot: repo, prefix: '' }, tree));
     assert.deepEqual(linked.workspace, ['packages/ui']);
     assert.deepEqual(load(path.join(tree, 'apps', 'web'), '@acme/ui'), { color: 'base' });
     assert.deepEqual(load(path.join(tree, 'apps', 'web'), 'left-pad'), { color: 'installed' });
@@ -112,6 +112,29 @@ describe('linkDependencies', () => {
     assert.ok(!fs.lstatSync(bin).isSymbolicLink());
     // Real folders that hold links: the checkout's own, which the build can write to.
     assert.ok(!fs.lstatSync(path.join(tree, 'apps', 'web', 'node_modules')).isSymbolicLink());
+  });
+
+  it('links the package at the root of the repository to the base checkout', () => {
+    const repo = path.join(tmp, 'root', 'repo');
+    const tree = path.join(tmp, 'root', 'tree');
+    const library = (value: string) => ({ 'package.json': pkg('my-lib'), 'index.js': color(value), 'example/index.js': '' });
+    write(repo, { ...library('head'), 'example/node_modules/my-lib': ['link', '../..'] }); // "my-lib": "file:.."
+    write(tree, library('base'));
+
+    const linked = Effect.runSync(linkDependencies({ repoRoot: repo, prefix: '' }, tree));
+    assert.deepEqual(linked, { workspace: ['.'], missing: [], unbuilt: [] });
+    assert.deepEqual(load(path.join(tree, 'example'), 'my-lib'), { color: 'base' });
+  });
+
+  it('links the node_modules of the current folder, however deep it is', () => {
+    const repo = path.join(tmp, 'deep', 'repo');
+    const tree = path.join(tmp, 'deep', 'tree');
+    const app = 'clients/web/apps/admin/storybook/';
+    write(repo, { [`${app}node_modules/left-pad/index.js`]: color('installed') });
+    write(tree, { [`${app}index.js`]: '' });
+
+    Effect.runSync(linkDependencies({ repoRoot: repo, prefix: app }, tree));
+    assert.deepEqual(load(path.join(tree, app), 'left-pad'), { color: 'installed' });
   });
 });
 
