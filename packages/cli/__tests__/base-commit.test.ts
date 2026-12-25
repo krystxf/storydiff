@@ -45,14 +45,17 @@ describe('a repository that has no base to compare with', () => {
   });
 
   it('is told so when git cannot read the base, instead of that the base has nothing', () => {
-    // As in a clone without trees that is offline: the tree above the folder is not here, or only the folder's own.
-    for (const missing of ['apps', 'apps/web']) {
+    // As in a partial clone that is offline: a tree is not here, or the content of a file.
+    for (const missing of ['apps', 'apps/web', 'apps/web/package.json']) {
       const repo = path.join(tmp, `unreadable-${path.basename(missing)}`);
       const app = path.join(repo, 'apps', 'web');
       fixtureRepo(repo, app);
+      fs.writeFileSync(path.join(app, 'package.json'), '{}');
+      gitIn(repo)('add', '-A');
+      gitIn(repo)('commit', '-q', '-m', 'a package');
       fs.mkdirSync(path.join(app, '.storybook'));
-      const tree = gitIn(repo)('rev-parse', `HEAD:${missing}`).stdout.trim();
-      fs.rmSync(path.join(repo, '.git', 'objects', tree.slice(0, 2), tree.slice(2)));
+      const object = gitIn(repo)('rev-parse', `HEAD:${missing}`).stdout.trim();
+      fs.rmSync(path.join(repo, '.git', 'objects', object.slice(0, 2), object.slice(2)));
       assert.match(cli(app, 'HEAD').stderr, /Git cannot read the files of \w{7}\./, missing);
     }
   });
