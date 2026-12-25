@@ -46,17 +46,19 @@ import path from 'node:path';
 import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import { FileSystem } from 'effect/FileSystem';
+import * as Schedule from 'effect/Schedule';
 import { layerWebSocketConstructorGlobal } from 'effect/socket/Socket';
 
 import { freePort } from '../../../packages/cli/src/free-port.ts';
 import { nativeA11yRun } from '../../../packages/cli/src/native-a11y/story.ts';
 import { lastLines, parseThemes, stopWithParent } from '../../../packages/native-core/scripts/capture-common.ts';
+import { messageOf } from '../../../packages/native-core/scripts/errors.ts';
 import { isPlatform, parseJson, scriptArgs, storybookIndexSchema, type Platform } from '../../../packages/native-core/scripts/lib.ts';
 import { attempt, Failure, runMain } from '../../../packages/native-core/scripts/runtime.ts';
 import { STUCK_SCREEN_FILE } from '../../../packages/native-core/scripts/same-screen.ts';
 import { storyIndex } from './channel.ts';
 import { androidDriver, iosDriver, setUpDevice } from './driver.ts';
-import { portInUse, startMetro } from './metro.ts';
+import { MetroExited, portInUse, startMetro } from './metro.ts';
 import { captureStories } from './stories.ts';
 
 const USAGE =
@@ -74,6 +76,15 @@ type Pass = {
   readyTimeoutMs: number;
   startCommand: string;
 };
+
+/**
+ * Expo CLI quits when a slow simulator does not open the app in time ("Operation timed out"): then start
+ * it again. Not for an app that the capture opens itself, which tries that again without a new start.
+ */
+const restartMetro = Schedule.recurs(2).pipe(
+  Schedule.while(({ input }) => !process.env.STORYDIFF_APP_URL && input instanceof Failure && input.cause instanceof MetroExited),
+  Schedule.tap(({ input }) => Effect.sync(() => console.warn(`${messageOf(input)}\n  ! starting it again`))),
+);
 
 /** Start Metro and the app on the device, capture every story in every theme, and put everything back. */
 const capturePass = Effect.fnUntraced(function* (pass: Pass) {
@@ -167,7 +178,10 @@ const capture = Effect.gen(function* () {
   }
 
   const pass = { platform, deviceId, outDir, appDir, themes, wsPort, readyTimeoutMs, startCommand };
-  const { manifest, total, a11yStatus } = yield* Effect.provide(capturePass(pass), layerWebSocketConstructorGlobal);
+  const { manifest, total, a11yStatus } = yield* capturePass(pass).pipe(
+    Effect.retry(restartMetro),
+    Effect.provide(layerWebSocketConstructorGlobal),
+  );
   yield* fs.writeFileString(manifestPath, JSON.stringify(manifest, null, 2));
   yield* fs.writeFileString(path.join(outDir, 'a11y.json'), JSON.stringify(a11yStatus, null, 2));
   if (a11yStatus.ms) {
