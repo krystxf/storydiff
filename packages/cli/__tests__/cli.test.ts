@@ -21,6 +21,7 @@ import {
   gitIn,
   ok,
   readJson,
+  reportOf,
   root,
   run,
   script,
@@ -174,6 +175,24 @@ describe('storydiff CLI', () => {
       fs.readdirSync(out).filter((f) => /report\.html|review/.test(f)),
       [],
     );
+  });
+
+  it('gives its own result when another run puts its report in place at the same moment', () => {
+    const otherRun = `--disable-warning=ExperimentalWarning --import=data:text/javascript,${encodeURIComponent(`
+      import fs from 'node:fs';
+      const rename = fs.renameSync;
+      fs.renameSync = (from, to) => {
+        rename(from, to);
+        const file = to + '/report.json';
+        if (!to.endsWith('out') || !fs.existsSync(file)) return;
+        const totals = { changed: 0, added: 0, removed: 0, unchanged: 0 };
+        fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), totals }));
+      };`)}`;
+    const args = ['--build-command', 'node build.ts', '--no-open', '--fail-on-changes'];
+    const r = script('cli.ts', args, app, { NODE_OPTIONS: otherRun });
+    assert.equal(r.status, 1, r.stderr);
+    assert.ok(r.stdout.includes(SUMMARY), r.stdout);
+    assert.equal(reportOf(path.join(app, '.storydiff', 'out')).totals.changed, 0); // the other run's
   });
 
   it('exits 1 with --fail-on-changes when stories changed', () => {
