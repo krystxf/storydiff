@@ -69,7 +69,8 @@ export function composite(fg: Rgba, bg: Rgb, opacity = 1): Rgb {
   return { r: fg.r * a + bg.r * (1 - a), g: fg.g * a + bg.g * (1 - a), b: fg.b * a + bg.b * (1 - a) };
 }
 
-function channel(c: number): number {
+/** A color channel, 0..255, in linear light. */
+export function channel(c: number): number {
   const s = c / 255;
   return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
 }
