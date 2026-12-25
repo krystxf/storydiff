@@ -9,16 +9,7 @@ import * as Fiber from 'effect/Fiber';
 import * as Latch from 'effect/Latch';
 import * as TestClock from 'effect/testing/TestClock';
 
-import {
-  checkManifest,
-  clearOutputs,
-  findStoryImport,
-  parseThemes,
-  progress,
-  runLogged,
-  shellQuote,
-  stringArg,
-} from '../scripts/capture-common.ts';
+import { checkManifest, clearOutputs, findStoryImport, parseThemes, progress, runLogged, shellQuote } from '../scripts/capture-common.ts';
 import { fakeCommands } from './fake-commands.ts';
 import { SCRIPTS, png, run, tempDir, writeCapture } from './helpers.ts';
 
@@ -30,10 +21,7 @@ test('parseThemes: light and dark only, default both', () => {
   assert.throws(() => parseThemes(', ,'), /Unsupported themes/);
 });
 
-test('stringArg and shellQuote', () => {
-  assert.equal(stringArg({ a: ' x ', b: '' }, 'a'), 'x');
-  assert.equal(stringArg({ a: ' x ', b: '' }, 'b'), '');
-  assert.equal(stringArg({}, 'c'), '');
+test('shellQuote', () => {
   assert.equal(shellQuote('platform=iOS'), 'platform=iOS');
   assert.equal(shellQuote("it's here"), `'it'\\''s here'`);
 });

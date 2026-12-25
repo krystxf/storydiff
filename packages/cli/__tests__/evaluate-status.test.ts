@@ -104,7 +104,7 @@ describe('evaluate.ts against the API', () => {
       const approval = await approve();
       gh.comments = gh.comments.filter((c) => c !== approval);
       gh.commentsError = 502;
-      await endsAsError(reportOf([item({})]), /GET .*\/comments\S* -> 502/);
+      await endsAsError(reportOf([item({})]), /POST .*\/graphql -> 502/);
       gh.commentsError = 0;
       await evaluate(reportOf([item({})]));
       assert.equal(gh.statuses.at(-1)!.state, 'pending', 'the next run decides again');

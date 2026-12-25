@@ -42,6 +42,7 @@ import { FileSystem } from 'effect/FileSystem';
 import { renderComment } from './comment.ts';
 import { github, type GhComment, type GitHub } from './github.ts';
 import { artifactUrl, readLatestBuild, type LatestBuild } from './latest-build.ts';
+import { num } from './markdown.ts';
 import { hasLook, reviewPullRequest, unreviewed } from './pull-review.ts';
 import { isRecord, parseReport, type CheckedReport } from './report-check.ts';
 import { HEADING, MARKER, reportComments, upsert } from './report-comments.ts';
@@ -76,12 +77,16 @@ function addLooks(report: CheckedReport, dir: string): number {
   return added;
 }
 
+/** Whether there is anything to look at in an HTML report: a story that differs or failed, or a new accessibility issue. */
+const hasChanges = ({ items, errors, a11yTotals }: CheckedReport): boolean =>
+  items.some(({ status }) => status !== 'unchanged') || Boolean(errors?.length) || (isRecord(a11yTotals) && num(a11yTotals.new) > 0);
+
 const readReport = Effect.gen(function* () {
   const json = yield* (yield* FileSystem).readFileString(reportPath);
   return yield* attempt(() => parseReport(json));
 });
 
-/** Add the looks to the report file (--record-looks). */
+/** Add the looks to the report file, and tell the next steps when nothing changed (--record-looks). */
 const recordLooks = Effect.gen(function* () {
   // The next step runs evaluate.ts on this same file: it stops there, and can set the status.
   const report = yield* readReport.pipe(
@@ -89,7 +94,10 @@ const recordLooks = Effect.gen(function* () {
   );
   if (!report) return;
   const added = yield* attempt(() => addLooks(report, path.dirname(reportPath)));
-  yield* (yield* FileSystem).writeFileString(reportPath, JSON.stringify(report, null, 2));
+  const files = yield* FileSystem;
+  yield* files.writeFileString(reportPath, JSON.stringify(report, null, 2));
+  if (process.env.GITHUB_OUTPUT)
+    yield* files.writeFileString(process.env.GITHUB_OUTPUT, `has-changes=${hasChanges(report)}\n`, { flag: 'a' });
   console.log(`recorded the look of ${added} changed stor${added === 1 ? 'y' : 'ies'} in ${reportPath}`);
 });
 
@@ -137,7 +145,7 @@ const evaluate = Effect.fnUntraced(function* (pull: Pull) {
     );
   }
   const { me, own, decision } = isDryRun ? { me: '', own: [], decision: unreviewed(report.items) } : yield* review(gh, report);
-  const latestBuild = newestBuild(pull, report, own);
+  const latestBuild = hasChanges(report) ? newestBuild(pull, report, own) : undefined;
   if (latestBuild) report.htmlReportUrl = latestBuild.url;
   const { body, state, description } = yield* attempt(() =>
     renderComment(report, {
@@ -164,6 +172,10 @@ const start = Effect.fnUntraced(function* (pull: Pull) {
   if (isDryRun) return;
   const { gh, repo, pr } = pull;
   const report = yield* readReport;
+  if (!hasChanges(report)) {
+    console.log('nothing changed, so there is no HTML report');
+    return;
+  }
   const { own, decision: decided, isPrivate } = yield* review(gh, report);
   const decision = forReport(decided);
   const said = createHash('sha256').update(JSON.stringify(decision)).digest('hex').slice(0, 16);

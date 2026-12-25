@@ -37,9 +37,6 @@ export function parseThemes(arg: string | undefined): [Theme, ...Theme[]] {
   return [first, ...rest];
 }
 
-/** A trimmed string option from scriptArgs(), or '' when missing. */
-export const stringArg = (args: Record<string, string | undefined>, key: string): string => args[key]?.trim() ?? '';
-
 /**
  * Stop this capture when the process that started it is gone: nothing tells it that the storydiff CLI was
  * killed with kill -9, only that it has another parent then. It would go on using the device.

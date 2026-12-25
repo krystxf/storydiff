@@ -107,6 +107,43 @@ describe('evaluate.ts against the API', () => {
     assert.equal(linked(), urlOf(6));
   });
 
+  it('has no HTML report when nothing changed, not even that of an earlier run of the commit', async () => {
+    const htmlReportUrl = 'https://github.com/o/r/actions/runs/1/artifacts/2';
+    const build = { run: 1, attempt: 1, at: 1, commit: 'abcdef1234', review: 'a'.repeat(16) };
+    const first = { ...reportOf([item({})]), htmlReportUrl, build };
+    await evaluate(first);
+    assert.ok(readLatestBuild(gh.bodiesBy()[0] ?? '', GITHUB), 'the first run saw a change');
+    const data = path.join(path.dirname(reportFile), 'review-data.json');
+    fs.rmSync(data, { force: true });
+    const unchanged = reportOf([item({ status: 'unchanged' })]);
+    await evaluate(unchanged, {}, { ok: true, args: ['--start'] });
+    assert.equal(fs.existsSync(data), false);
+    await evaluate(unchanged);
+    assert.match(gh.bodiesBy()[0] ?? '', /\n✅ \*\*No visual changes\*\* in 1 screenshot · `abcdef1`\n+$/);
+    assert.equal(readLatestBuild(gh.bodiesBy()[0] ?? '', GITHUB), null);
+  });
+
+  it('--record-looks says whether there is something to report', async () => {
+    const output = path.join(tmp, 'output');
+    const added = { stories: 1, violations: 2, new: 1 };
+    const failed = { key: 'k2', title: 'T', name: 'N', theme: 'light', side: 'head' as const, error: 'broken' };
+    const cases = [
+      [reportOf([item({ status: 'unchanged' })]), false],
+      [reportOf([item({ status: 'changed' })]), true],
+      [reportOf([item({ status: 'added' })]), true],
+      [{ ...reportOf([item({ status: 'unchanged' })]), errors: [failed] }, true],
+      [{ ...reportOf([item({ status: 'unchanged' })]), a11yTotals: added }, true],
+      [{ ...reportOf([item({ status: 'unchanged' })]), a11yTotals: { ...added, new: 0 } }, false],
+    ] as const;
+    for (const [report, isReported] of cases) {
+      fs.writeFileSync(output, '');
+      fs.writeFileSync(reportFile, JSON.stringify(report));
+      const res = await run('evaluate.ts', { REPORT: reportFile, GITHUB_OUTPUT: output }, { cwd: tmp, args: ['--record-looks'] });
+      assert.equal(res.code, 0, res.stderr);
+      assert.equal(fs.readFileSync(output, 'utf8'), `has-changes=${isReported}\n`);
+    }
+  });
+
   it('--start posts nothing in a dry run', async () => {
     gh.sent = [];
     await evaluate(reportOf([item({})]), { DRY_RUN: '1' }, { ok: true, args: ['--start'] });
