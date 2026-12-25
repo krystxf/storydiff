@@ -158,23 +158,53 @@ describe('a review in the report of a pull request', () => {
       await page.waitForURL(`${ARTIFACT}*`);
     });
 
-    it('takes along what is decided while it loads', async () => {
+    it('stays for what is decided while it loads, and goes with it in the next pause', async () => {
       await github({ report: reportWith('current', buildAt(2000)) });
       const answer = await hold();
-      let loads = 0;
-      page.on('request', (request) => (loads += Number(request.url() === ARTIFACT)));
+      await page.clock.install();
       await Promise.all([page.waitForRequest(ARTIFACT), page.goto(reportWith('older', buildAt(1000)), { waitUntil: 'commit' })]);
-      // NOTE: nothing here reads the page: Playwright would wait for the load.
       await page.keyboard.press('v');
-      await page.keyboard.press('v');
-      await page.waitForTimeout(300); // the page writes its address late
       answer();
+      await page.keyboard.press('v');
+      assert.equal(await text('#progress-text'), '2 of 3 decided: 2 approved, 0 rejected');
+      assert.match(page.url(), /older\.html/);
+      await page.clock.runFor(21_000);
       await page.waitForURL(`${ARTIFACT}*`);
       assert.equal(await text('#progress-text'), '2 of 3 decided: 2 approved, 0 rejected');
-      assert.equal(loads, 3, 'once for each decision');
       await page.goBack();
       await page.waitForURL(/older\.html/);
       assert.equal(await text('#progress-text'), '2 of 3 decided: 2 approved, 0 rejected', 'Back has them too');
+    });
+
+    it('opens on the story that the reader moved on to while it loaded', async () => {
+      await github({ report: reportWith('current', buildAt(2000)) });
+      const answer = await hold();
+      await page.clock.install();
+      await Promise.all([page.waitForRequest(ARTIFACT), page.goto(reportWith('older', buildAt(1000)), { waitUntil: 'commit' })]);
+      await page.keyboard.press('j');
+      answer();
+      await page.locator('.row[aria-current="true"][data-story="button--ghost"]').waitFor();
+      await page.clock.runFor(21_000);
+      await page.waitForURL(`${ARTIFACT}*`);
+      await page.locator('.row[aria-current="true"][data-story="button--ghost"]').waitFor();
+    });
+
+    it('stays for a click and the wheel while it loads, not for a move of the mouse', async () => {
+      await github({ report: reportWith('current', buildAt(2000)) });
+      await page.clock.install();
+      let answer = await hold();
+      await Promise.all([page.waitForRequest(ARTIFACT), page.goto(reportWith('older', buildAt(1000)), { waitUntil: 'commit' })]);
+      await page.mouse.move(700, 5);
+      // The last one ends a press that began before the load: its click comes in the load.
+      for (const use of [() => page.mouse.wheel(0, 10), () => page.mouse.down(), () => page.mouse.up()]) {
+        await Promise.all([page.waitForEvent('requestfailed', (request) => request.url() === ARTIFACT), use()]);
+        answer();
+        answer = await hold();
+        await Promise.all([page.waitForRequest(ARTIFACT), page.clock.runFor(21_000)]);
+      }
+      await page.mouse.move(700, 400);
+      answer();
+      await page.waitForURL(`${ARTIFACT}*`);
     });
 
     it('stays for a reason that is typed while it loads, and goes with it later', async () => {

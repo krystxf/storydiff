@@ -66,7 +66,7 @@ export const App = () => {
   useEffect(() => {
     const before = location.hash;
     const timer = setTimeout(() => {
-      if (app.hash && before !== app.hash && location.hash === before && !viewerStore.get().goingTo)
+      if (app.hash && before !== app.hash && location.hash === before && !viewerStore.get().isLeaving)
         history.replaceState(null, '', app.hash);
     }, 150);
     return () => clearTimeout(timer);

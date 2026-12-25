@@ -69,7 +69,7 @@ export const getReviewComments = (state: ViewerState): { comments: string[]; pul
 const handleBeforeUnload = (event: BeforeUnloadEvent): void => {
   const state = viewerStore.get();
   // NOTE: the decisions go along to a newer report (latestReport.ts), so there is nothing to ask.
-  if (!state.goingTo && getReviewComments(state).comments.some((comment) => !state.copied.has(comment))) event.preventDefault();
+  if (!state.isLeaving && getReviewComments(state).comments.some((comment) => !state.copied.has(comment))) event.preventDefault();
 };
 
 /** Keep the decisions on the page. Returns a function that stops. */

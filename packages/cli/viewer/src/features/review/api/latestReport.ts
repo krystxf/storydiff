@@ -18,17 +18,17 @@ const readComment = Schema.decodeUnknownEffect(Schema.Struct({ body: Schema.Stri
 const PAUSE_MS = 60_000;
 /** Someone who did nothing for this long waits, or is away. */
 const WORK_MS = 10_000;
-const USES = ['pointerdown', 'pointermove', 'keydown', 'wheel'];
+/** What a reader does. A press can begin before the newer report loads: then only its click comes in the load. */
+const USES = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'click'];
 
-const goTo = (goingTo: LatestBuild): void => {
-  const { url, at } = goingTo;
+const goTo = ({ url, at }: LatestBuild): void => {
   const state = viewerStore.get();
   const { viewed, review, copied } = state;
   const draft = { to: at, approved: [...viewed], rejected: { ...review?.rejected }, messages: { ...review?.messages } };
   // NOTE: what was copied is posted, as for the question before the page is left.
   const isPosted = getReviewComments(state).comments.every((comment) => copied.has(comment));
   const hash = formatDraft(location.hash, isPosted ? { to: at, approved: [], rejected: {}, messages: {} } : draft);
-  viewerStore.setState({ goingTo });
+  viewerStore.setState({ isLeaving: true });
   // NOTE: for Back: this report then has the decisions again, the copied ones too, and stays.
   history.replaceState(null, '', formatDraft(location.hash, draft));
   location.assign(`${url}${hash}`);
@@ -54,11 +54,11 @@ export const startLatestReport = (): (() => void) => {
     askedAt = -Infinity;
     left += 1;
   };
-  const isInUse = (): boolean => isTyping(document.activeElement) || isOverlayOpen() || hasRejectDraft();
   const look = Effect.fnUntraced(
     function* (isReturn: boolean) {
       // NOTE: never under the reader's hands. The next look asks again.
-      const isBusy = (): boolean => isInUse() || (!isReturn && performance.now() - usedAt < WORK_MS);
+      const isBusy = (): boolean =>
+        isTyping(document.activeElement) || isOverlayOpen() || hasRejectDraft() || (!isReturn && performance.now() - usedAt < WORK_MS);
       // NOTE: a hidden page leaves the question to the moment the reader returns: it can be asked once a minute.
       if (!left || document.hidden || isBusy() || performance.now() - askedAt < PAUSE_MS) return;
       askedAt = performance.now();
@@ -85,33 +85,24 @@ export const startLatestReport = (): (() => void) => {
   // NOTE: Back can bring this page as it was left. It gives no focus.
   const handlePageShow = ({ persisted }: PageTransitionEvent): void => {
     if (!persisted) return;
-    if (!viewerStore.get().goingTo) return handleFocus();
+    if (!viewerStore.get().isLeaving) return handleFocus();
     listening.abort(); // or a look goes to the newer report again
     location.reload(); // with the decisions, from its address
   };
-  const handleUse = (): void => void (usedAt = performance.now());
-  // NOTE: what is typed now would be shortcuts in the newer report. A later look goes there.
-  const stayInUse = (): void => {
-    if (!viewerStore.get().goingTo || !isInUse()) return;
+  const handleUse = ({ type }: Event): void => {
+    usedAt = performance.now();
+    if (type === 'pointermove' || !viewerStore.get().isLeaving) return;
+    // NOTE: what the reader does while the newer report loads would be missing there, and the next key would be a
+    // shortcut there. A later look goes there, with everything.
     window.stop();
-    viewerStore.setState({ goingTo: null });
+    viewerStore.setState({ isLeaving: false });
     askAgain();
   };
-  // NOTE: this page takes approvals until the newer one answers: they go along. All else needs a dialog.
-  const unsubscribe = viewerStore.subscribe((now, was) => {
-    stayInUse();
-    const { goingTo } = viewerStore.get();
-    if (goingTo && now.viewed !== was.viewed) goTo(goingTo);
-  });
   handleFocus();
   Effect.runFork(Effect.forever(Effect.delay(look(false), WORK_MS)), { signal });
   window.addEventListener('focus', handleFocus, { signal });
   window.addEventListener('blur', handleBlur, { signal });
-  window.addEventListener('focusin', stayInUse, { signal });
   window.addEventListener('pageshow', handlePageShow, { signal });
   for (const use of USES) window.addEventListener(use, handleUse, { signal, capture: true, passive: true });
-  return () => {
-    unsubscribe();
-    listening.abort();
-  };
+  return () => listening.abort();
 };
