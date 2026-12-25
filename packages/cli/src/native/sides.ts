@@ -163,7 +163,7 @@ export const captureNativeSides = Effect.fnUntraced(function* (settings: Setting
       yield* copyFolder(own.lastHead, own.headDir);
 
       // ---- base ----
-      const name = nativeCacheName(base.shortBase, themes, { ...picked, settings: { ...ownSettings, screen: picked.screen } });
+      const name = nativeCacheName(base.baseSha, themes, { ...picked, settings: { ...ownSettings, screen: picked.screen } });
       const take = Effect.flatMap(checkOut, (tree) => takeBase(settings, { ...sides, folders: own }, picked, tree));
       yield* provideBase(settings, own, { name, shortBase: base.shortBase }, take);
       const { os, udid, scale } = picked;
