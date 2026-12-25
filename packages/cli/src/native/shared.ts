@@ -35,7 +35,6 @@ export type Simulator = {
 /** What packages/native-core/scripts/simulators exports (its types cannot be imported: it is outside this package). */
 export type SimulatorsModule = {
   version: (s: string) => number[];
-  compareVersions: (a: number[], b: number[]) => number;
   runtimeName: (runtime: string) => string;
   iosSimulators: (devices: SimctlDevices['devices']) => Simulator[];
   STATUS_BAR_OVERRIDE: readonly string[];
@@ -68,7 +67,7 @@ export function sharedFile(module: string): string {
 const hasFunctions = (module: unknown, names: string[]): module is object =>
   typeof module === 'object' && module !== null && names.every((name) => typeof Reflect.get(module, name) === 'function');
 const isSimulators = (module: unknown): module is SimulatorsModule =>
-  hasFunctions(module, ['version', 'compareVersions', 'runtimeName', 'iosSimulators']) && 'STATUS_BAR_OVERRIDE' in module;
+  hasFunctions(module, ['version', 'runtimeName', 'iosSimulators']) && 'STATUS_BAR_OVERRIDE' in module;
 export const isAndroid = (module: unknown): module is AndroidModule => hasFunctions(module, ['readyDevices', 'pinScreen', 'keepScreen']);
 
 export const load = <Module>(name: string, isModule: (module: unknown) => module is Module) =>

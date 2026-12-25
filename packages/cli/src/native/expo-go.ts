@@ -51,19 +51,16 @@ const ownCache = (): string => path.join(os.homedir(), 'Library/Caches/storydiff
 /** The newest Expo Go for the SDK that Expo CLI or storydiff downloaded before, if any. */
 export const cachedExpoGo = Effect.fnUntraced(function* (sdk: number) {
   const fs = yield* FileSystem;
-  const found: { file: string; version: number[] }[] = [];
+  const found: { file: string; version: string }[] = [];
   for (const dir of [path.join(os.homedir(), '.expo/ios-simulator-app-cache'), ownCache()]) {
     for (const name of yield* Effect.orElseSucceed(fs.readDirectory(dir), () => [])) {
-      const version = /^Expo-Go-(\d+(?:\.\d+)*)\.tar\.app$/.exec(name)?.[1]?.split('.').map(Number) ?? [];
-      if (version[0] !== sdk) continue;
+      const version = /^Expo-Go-(\d+(?:\.\d+)*)\.tar\.app$/.exec(name)?.[1] ?? '';
+      if (Number.parseInt(version, 10) !== sdk) continue;
       const isWhole = yield* Effect.orElseSucceed(fs.exists(path.join(dir, name, 'Info.plist')), () => false);
       if (isWhole) found.push({ file: path.join(dir, name), version });
     }
   }
-  found.sort((a, b) => {
-    for (let i = 0; i < 3; i++) if ((b.version[i] ?? 0) !== (a.version[i] ?? 0)) return (b.version[i] ?? 0) - (a.version[i] ?? 0);
-    return 0;
-  });
+  found.sort((a, b) => b.version.localeCompare(a.version, 'en', { numeric: true }));
   return found[0]?.file ?? null;
 });
 
