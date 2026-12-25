@@ -35,17 +35,11 @@ and so on): see [Upgrading](#upgrading).
 > 1. Replace `krystxf/storybook-vrt@…` with `krystxf/storydiff@…`.
 > 2. In branch protection, require the **`storydiff`** status instead of `visual-regression`
 >    (since v2.4.0).
-> 3. Optionally rename your `VRT_ATTACHMENT_TOKEN` secret to `STORYDIFF_ATTACHMENT_TOKEN`. The
->    secret name only appears in your workflow, so this is cosmetic.
 >
 > Inputs and approval comments are unchanged. Existing report comments are rewritten in place.
 > Old references keep working from the archived repo, but new releases ship here.
 
 ## Quickstart
-
-Create a repository Actions secret named `STORYDIFF_ATTACHMENT_TOKEN` containing a user PAT or OAuth
-token with push access to the repository. The built-in Actions `GITHUB_TOKEN` cannot upload
-attachments. Keep this token scoped to repositories that need screenshot publishing.
 
 Add one workflow to your repo (e.g. `.github/workflows/storydiff.yml`):
 
@@ -100,14 +94,13 @@ jobs:
         if: github.event_name == 'pull_request' # a review needs nothing of yours
       - uses: krystxf/storydiff@v2
         with:
-          attachment-token: ${{ secrets.STORYDIFF_ATTACHMENT_TOKEN }}
           build-command: pnpm build-storybook
           ignore-story-names: "All Variants" # optional; comma-separated, case-insensitive
 ```
 
-> **On main, coming in v3.** This workflow is for `main`. With `@v2`, write `approve change` in the
-> four places that say `storydiff-review:`, and approve with comments as [the README of
-> v2](https://github.com/krystxf/storydiff/tree/v2#approving--revoking) says.
+> **On main, coming in v3.** This workflow is for `main`: [the README of
+> v2](https://github.com/krystxf/storydiff/tree/v2#quickstart) has the one for `@v2`, which also needs a
+> token for the screenshots in its comment.
 
 That's it. On each push the action screenshots every story (light + dark) for the PR and its
 base branch, diffs them, and posts/updates one comment. Visual **changes block** the PR until
@@ -826,7 +819,6 @@ reason) say so rather than showing zero issues.
 | `pixelmatch-threshold` | `0.1`                 | Per-pixel color sensitivity (0–1).                                                                                                 |
 | `ignore-story-names`   | `All Variants`        | Comma-separated, case-insensitive story-name substrings to skip.                                                                   |
 | `a11y`                 | `true`                | **On main, coming in v3.** Run accessibility checks on every story (see [Accessibility](#accessibility)). Set `false` to turn off. |
-| `attachment-token`     | required              | User PAT or OAuth token with repository push access for image uploads.                                                             |
 | `github-token`         | `${{ github.token }}` | Token with `pull-requests`/`statuses` write, `actions`/`contents` read.                                                            |
 
 ## Upgrading
@@ -892,7 +884,9 @@ the comment it makes (see [Approving / revoking](#approving--revoking)). To upgr
    the action reads `CODEOWNERS` with it, and fails without it.
 2. When you have a `CODEOWNERS`, check that it names the people who are to approve stories: from now on
    only they can.
-3. Push to each open pull request. Its old report has no review, and approvals that were given as comments
+3. Take `attachment-token` out of the workflow: the comment has no screenshots any more, the report has
+   them. Delete the `STORYDIFF_ATTACHMENT_TOKEN` secret, unless one of the native actions uses it.
+4. Push to each open pull request. Its old report has no review, and approvals that were given as comments
    do not carry over.
 
 A change that nobody has reviewed now has the status `pending`, not `failure`. As a required check it
@@ -901,9 +895,9 @@ blocks the merge all the same.
 ## Privacy
 
 storydiff has no service of its own and sends nothing to one. The action talks only to GitHub:
-it uploads the screenshots as pull request attachments, posts the comment and the status, and
-keeps the reports as workflow artifacts. The CLI uploads nothing; its first run downloads
-Chromium.
+it posts the comment and the status, and keeps the reports, which hold the screenshots, as workflow
+artifacts. The native actions also upload the screenshots as pull request attachments, for their
+comment. The CLI uploads nothing; its first run downloads Chromium.
 
 The HTML report, like this project's website, loads one font from Google Fonts, for the
 "storydiff" wordmark: opening it sends a request to `fonts.googleapis.com` and
@@ -927,14 +921,8 @@ it asks GitHub's API, without a key, whether there is a newer report.
   on `main` before reviews take effect.
 - To make the gate _hard-block_ merges, add the **`storydiff`** status as a required check
   in branch protection (needs GitHub Pro or a public repo for private repositories).
-- While the job runs, the `storydiff` status is pending and shows progress, such as
-  `Uploading images: batch 2/6`. If the job fails or is cancelled, the status becomes `error`.
-- Create a `STORYDIFF_ATTACHMENT_TOKEN` repository secret containing a user PAT with repository push access.
-  GitHub App installation tokens, including Actions `GITHUB_TOKEN`, cannot upload attachments.
-  The separate `github-token` input still defaults to the normal workflow token for comments and statuses.
-- GitHub CLI ≥ 2.99 with `gh pr comment --attach` support is required. The publisher batches uploads
-  at 50 images per command and rejects images over 10 MiB.
-- Temporary upload comments are deleted only after the sticky report embeds their hosted image URLs.
+- While the job runs, the `storydiff` status is pending. If the job fails or is cancelled, the status
+  becomes `error`.
 - **On main, coming in v3:** a run where nothing changed makes no HTML report: the comment only says so.
   New accessibility issues and stories that could not be captured count as changes here.
 - **On main, coming in v3:** a review that says something new makes a new HTML report, with the review in
@@ -1013,11 +1001,8 @@ The tests in [`packages/cli/__tests__/`](packages/cli/__tests__) build a small f
 solid-color components, so the expected screenshots and pixel counts are exact on every OS.
 
 On pull requests, the `Action self-test` workflow also runs the web action itself (`uses: ./`)
-on that React Storybook and checks the comment, the status, the HTML report and the uploads it
-produced. Uploading images as attachments needs a `STORYDIFF_ATTACHMENT_TOKEN` secret in this
-repository; without one, a stand-in for `gh` (`packages/cli/__tests__/action/gh-stub.sh`) posts
-the upload comment without the images, which get placeholder addresses, and the rest of the
-action runs for real. It is skipped on pull requests from forks.
+on that React Storybook and checks the comment, the status and the HTML report it produced. It is
+skipped on pull requests from forks.
 
 The website's home page embeds a sample report. `pnpm site:build` makes it by running the
 real scripts on `packages/cli/__tests__/react`, so it needs Chromium too.

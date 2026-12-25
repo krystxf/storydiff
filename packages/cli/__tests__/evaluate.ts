@@ -28,10 +28,7 @@ export const item = (over: Partial<Item>): Item => ({
 export const reportOf = (items: ReportItem[]) => {
   const totals = { changed: 0, added: 0, removed: 0, unchanged: 0 };
   for (const i of items) totals[i.status]++;
-  const imageUrls = Object.fromEntries(
-    items.flatMap((i) => Object.values(i.images ?? {})).map((f) => [f, `https://github.example/user-attachments/${f}`]),
-  );
-  return { totals, items, minPixels: 20, threshold: 0.1, imageUrls } satisfies Report;
+  return { totals, items, minPixels: 20, threshold: 0.1 } satisfies Report;
 };
 export const COMMIT = 'c'.repeat(40);
 export const entry = (i: Item, verdict: ReviewEntry['verdict'] = 'approved', message?: string): ReviewEntry => ({
