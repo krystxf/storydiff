@@ -117,9 +117,9 @@ describe('following a review', () => {
 describe('events that stop', () => {
   afterEach(() => void Object.assign(globalThis, { fetch, EventSource }));
 
-  it('are followed again, later each time, until the command does not answer either', async () => {
-    let isGone = false;
-    globalThis.fetch = () => (isGone ? Promise.reject(new TypeError('gone')) : Promise.resolve(Response.json(state([]))));
+  it('are followed again, later each time, until the command does not answer for a while either', async () => {
+    let failing = 0; // how many requests fail from now on
+    globalThis.fetch = () => (failing-- > 0 ? Promise.reject(new TypeError('gone')) : Promise.resolve(Response.json(state([]))));
     const sources: EventTarget[] = [];
     globalThis.EventSource = class extends EventTarget {
       constructor() {
@@ -148,8 +148,23 @@ describe('events that stop', () => {
       assert.equal(yield* waited, 0.5, 'after they came again');
       assert.equal(viewerStore.get().review?.ended, null);
 
-      isGone = true;
-      sources.at(-1)!.dispatchEvent(new Event('error'));
+      /** The events stop, and so many requests fail. The page asks for 3 seconds before it gives up. */
+      const fail = Effect.fnUntraced(function* (times: number) {
+        failing = times;
+        sources.at(-1)!.dispatchEvent(new Event('error'));
+        for (let n = 0; n < 3; n++) {
+          yield* Effect.promise(flush);
+          assert.equal(viewerStore.get().review?.ended, null);
+          yield* TestClock.adjust('1 second');
+        }
+        yield* Effect.promise(flush);
+      });
+      const { length } = sources;
+      yield* fail(3);
+      yield* TestClock.adjust('5 seconds');
+      assert.equal(sources.length, length + 1, 'the fourth is answered');
+
+      yield* fail(4);
       yield* Fiber.join(following);
       assert.equal(viewerStore.get().review?.ended, 'stopped');
       assert.equal(viewerStore.get().review?.error, '');
