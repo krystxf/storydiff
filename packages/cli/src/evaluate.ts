@@ -21,7 +21,7 @@
 //                                     already it writes them only when the newest one does not have them
 //
 // Env: GITHUB_TOKEN, GITHUB_REPOSITORY, PR_NUMBER            (required)
-//      HEAD_SHA (commit the status attaches to; falls back to COMMIT_SHA)
+//      HEAD_SHA (commit the status attaches to; required, but for a dry run)
 //      GITHUB_SERVER_URL, GITHUB_API_URL, GITHUB_GRAPHQL_URL, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT,
 //      GITHUB_OUTPUT, REPORT, DRY_RUN=1
 //      STORYDIFF_DEFAULT_TOKEN=true: GITHUB_TOKEN is the workflow's own token (github-actions[bot])
@@ -51,7 +51,7 @@ import { API } from './status.ts';
 
 const reportPath = process.env.REPORT || '.storydiff/out/report.json';
 const server = process.env.GITHUB_SERVER_URL || 'https://github.com';
-const headSha = process.env.HEAD_SHA || process.env.COMMIT_SHA || '';
+const headSha = process.env.HEAD_SHA || '';
 // DRY_RUN avoids the network: nothing is reviewed then.
 const isDryRun = Boolean(process.env.DRY_RUN);
 
@@ -197,11 +197,13 @@ const main = Effect.gen(function* () {
   const token = process.env.GITHUB_TOKEN;
   const repo = process.env.GITHUB_REPOSITORY;
   const pr = process.env.PR_NUMBER;
-  if (!token || !repo || !pr) return yield* new Failure({ message: 'Missing GITHUB_TOKEN / GITHUB_REPOSITORY / PR_NUMBER' });
+  if (!token || !repo || !pr || !(headSha || isDryRun)) {
+    return yield* new Failure({ message: 'Missing GITHUB_TOKEN / GITHUB_REPOSITORY / PR_NUMBER / HEAD_SHA' });
+  }
 
   // Someone whose word does not count can add to the comment, but the status is not theirs: their run is at the
   // same time as others, and an older answer must not replace a newer one.
-  const gh = github({ token, repo, pr, headSha: process.env.STORYDIFF_KEEP_STATUS ? '' : headSha });
+  const gh = github({ token, repo, pr, headSha: process.env.STORYDIFF_KEEP_STATUS ? undefined : headSha });
   const pull: Pull = { gh, repo, pr, runsUrl: `${server}/${repo}/actions/runs/` };
 
   // The run goes on after a failure of this step, and the last step sets the status.

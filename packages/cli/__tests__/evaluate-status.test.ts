@@ -159,4 +159,10 @@ describe('evaluate.ts against the API', () => {
     assert.deepEqual(gh.statuses, []);
     assert.match(gh.bodiesBy()[0] ?? '', />stranger<\/a> ➖ does not count/);
   });
+  it('stops when nobody says which commit the status is for', async () => {
+    const res = await evaluate(reportOf([item({})]), { HEAD_SHA: '' }, { ok: false });
+    assert.equal(res.code, 1);
+    assert.match(res.stderr, /^Missing .* \/ HEAD_SHA$/m);
+    assert.deepEqual(gh.bodiesBy(), [], 'no comment that looks as if all went well');
+  });
 });
