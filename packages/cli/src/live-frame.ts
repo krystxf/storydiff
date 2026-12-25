@@ -1,9 +1,6 @@
 // What the CLI puts into a build's iframe.html as it serves it for the review: a story runs there live,
 // in an iframe on another origin than the report's page.
 
-/** The story's root at the page's top left, as in its snapshot. */
-const STYLE = '<style id="storydiff-live">html,body{margin:0!important;padding:0!important}</style>';
-
 /**
  * Which of the two has the keyboard. A frame of another origin keeps every key while it has the focus, and
  * the report's page can see neither the keys nor what they are typed into: only the story's own page can say
@@ -14,7 +11,7 @@ const STYLE = '<style id="storydiff-live">html,body{margin:0!important;padding:0
  * - `release`: Escape that the story did not use, or the pointer left the story while nothing in it waits
  *   for keys: not in a text field, a list, a menu or a dialog, nor with a button held (a drag).
  */
-const SCRIPT = `<script id="storydiff-live-keyboard">(() => {
+export const LIVE_HEAD = `<script id="storydiff-live-keyboard">(() => {
   if (parent === window) return;
   const tell = (message) => parent.postMessage({ storydiff: message }, '*');
   let isOperated = false;
@@ -40,5 +37,3 @@ const SCRIPT = `<script id="storydiff-live-keyboard">(() => {
     if (!event.buttons && !needsKeys()) tell({ type: 'release' });
   });
 })()</script>`;
-
-export const LIVE_HEAD = STYLE + SCRIPT;

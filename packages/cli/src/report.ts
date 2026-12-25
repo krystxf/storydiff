@@ -76,6 +76,8 @@ export const snapshotSchema = Schema.Struct({
   /** CSS pixels (the PNG is 2x). */
   w: Schema.Finite,
   h: Schema.Finite,
+  /** Where on its page the screenshot starts, and the size of the window the page was in. Snapshots of older versions have none. */
+  page: Schema.optionalKey(Schema.Struct({ x: Schema.Finite, y: Schema.Finite, w: Schema.Finite, h: Schema.Finite })),
 });
 export type Snapshot = typeof snapshotSchema.Type;
 

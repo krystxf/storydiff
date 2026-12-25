@@ -208,16 +208,22 @@ export async function snapshotStory({
   await makeStatic(live, copy, toDataUrl);
   const css = (await sheets).flatMap((text) => (text?.trim() ? text : []));
 
-  const rect = source.getBoundingClientRect();
-  const isFallback = !root;
-  const size = root && area ? { w: area.width, h: area.height } : null;
+  // What the screenshot shows: a root without a size of its own is not captured alone, but as the whole page.
+  const { scrollWidth, scrollHeight } = document.documentElement;
+  const box = root?.getBoundingClientRect();
+  let shown = area ?? { x: 0, y: 0, width: scrollWidth, height: scrollHeight };
+  if (!area && box && box.width > 1 && box.height > 1) {
+    const [x, y] = [Math.floor(box.left + scrollX), Math.floor(box.top + scrollY)];
+    shown = { x, y, width: Math.ceil(box.right + scrollX) - x, height: Math.ceil(box.bottom + scrollY) - y };
+  }
   const snapshot = {
     html: clones.map((el) => (root ? el.outerHTML : el.innerHTML)).join(''),
     css,
     htmlAttrs: attrs(document.documentElement),
     bodyAttrs: attrs(document.body),
-    w: size ? size.w : Math.ceil(isFallback ? document.documentElement.scrollWidth : rect.width),
-    h: size ? size.h : Math.ceil(isFallback ? document.documentElement.scrollHeight : rect.height),
+    w: shown.width,
+    h: shown.height,
+    page: { x: shown.x, y: shown.y, w: innerWidth, h: innerHeight },
   };
   return { snapshot, late };
 }

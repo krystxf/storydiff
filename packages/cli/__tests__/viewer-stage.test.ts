@@ -192,11 +192,11 @@ describe('HTML report viewer', () => {
         return page.locator('#stage iframe').evaluate((el) => (el as HTMLElement).offsetHeight);
       };
       await page.goto(`file://${tall}#badge--tiny__light`);
-      assert.equal(await height(), 30); // 20 px, as captured, and the 10
+      assert.equal(await height(), 910); // the window of the capture, and the 10
       await page.keyboard.press('k');
       await page.keyboard.press('j');
       assert.equal(await text('#story-title'), 'UI / Badge › Tiny');
-      assert.equal(await height(), 30);
+      assert.equal(await height(), 910);
     });
 
     it("keeps the page's keys after a click in a rendered story", async () => {

@@ -97,6 +97,7 @@ export type FixtureStory = {
   after?: string;
   grows?: boolean;
   adopts?: boolean;
+  padded?: boolean;
 };
 
 // The components on the base branch…
