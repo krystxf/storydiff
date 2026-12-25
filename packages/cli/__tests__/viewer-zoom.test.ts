@@ -135,6 +135,24 @@ describe('HTML report viewer', () => {
       await context.close();
     });
 
+    it('keeps the list of a phone open for the arrow keys, until Enter chooses the story', async () => {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      await page.goto(`file://${file}`);
+      await page.locator('#show-list').click();
+      const row = page.locator('.sidebar .row[aria-current="true"]');
+      await row.focus();
+      const first = await row.innerText();
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('ArrowDown');
+      assert.notEqual(await row.innerText(), first);
+      assert.equal(await page.evaluate(() => !!document.activeElement?.closest('.sidebar')), true);
+      assert.equal(await page.locator('#app.list-open').count(), 1);
+      await row.focus();
+      await page.keyboard.press('Enter');
+      assert.equal(await page.locator('#app.list-open').count(), 0);
+      await page.close();
+    });
+
     it('fits a phone on its side: a drawer for the list, one row each for the toolbar, and a tall stage', async () => {
       const context = await browser.newContext({ viewport: { width: 874, height: 402 }, hasTouch: true, isMobile: true });
       const page = await context.newPage();
