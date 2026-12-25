@@ -11,6 +11,7 @@ import * as TestClock from 'effect/testing/TestClock';
 import type { ReviewState } from '../../src/report-data.ts';
 import { followReview, startReview } from '../src/features/review/api/reviewClient.ts';
 import { initViewer } from '../src/stores/report.ts';
+import { applyReview } from '../src/stores/review.ts';
 import { approveAll } from '../src/stores/reviewDialogs.ts';
 import { viewerStore } from '../src/stores/viewer.ts';
 
@@ -115,12 +116,12 @@ describe('following a review', () => {
 });
 
 describe('events that stop', () => {
-  afterEach(() => void Object.assign(globalThis, { fetch, EventSource }));
-
-  it('are followed again, later each time, until the command does not answer for a while either', async () => {
-    let failing = 0; // how many requests fail from now on
+  let failing = 0; // how many requests fail from now on
+  let sources: EventTarget[] = [];
+  beforeEach(() => {
+    failing = 0;
+    sources = [];
     globalThis.fetch = () => (failing-- > 0 ? Promise.reject(new TypeError('gone')) : Promise.resolve(Response.json(state([]))));
-    const sources: EventTarget[] = [];
     globalThis.EventSource = class extends EventTarget {
       constructor() {
         super();
@@ -129,7 +130,10 @@ describe('events that stop', () => {
       close(): void {}
     } as unknown as typeof EventSource;
     openReview();
+  });
+  afterEach(() => void Object.assign(globalThis, { fetch, EventSource }));
 
+  it('are followed again, later each time, until the command does not answer for a while either', async () => {
     await Effect.gen(function* () {
       const following = yield* Effect.forkChild(followReview('/api'));
       /** The events stop. How long the page waits before it follows them again, in seconds. */
@@ -167,6 +171,21 @@ describe('events that stop', () => {
       yield* fail(4);
       yield* Fiber.join(following);
       assert.equal(viewerStore.get().review?.ended, 'stopped');
+      assert.equal(viewerStore.get().review?.error, '');
+    }).pipe(Effect.provide(TestClock.layer()), Effect.runPromise);
+  });
+
+  it('leave a review as it ended while the page was asking again', async () => {
+    await Effect.gen(function* () {
+      const following = yield* Effect.forkChild(followReview('/api'));
+      yield* Effect.promise(flush);
+      failing = 9;
+      sources.at(-1)!.dispatchEvent(new Event('error'));
+      yield* Effect.promise(flush);
+      applyReview({ ended: 'submitted', error: '' }); // the answer to Submit
+      yield* TestClock.adjust('1 second');
+      yield* Fiber.join(following);
+      assert.equal(viewerStore.get().review?.ended, 'submitted');
       assert.equal(viewerStore.get().review?.error, '');
     }).pipe(Effect.provide(TestClock.layer()), Effect.runPromise);
   });

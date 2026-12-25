@@ -88,6 +88,7 @@ const cliBackend: ReviewBackend = {
 /** Ask for the state. A failure is said in the progress line, unless the state came another way meanwhile. */
 const load = (api: string): Effect.Effect<void, Unreachable> =>
   Effect.suspend(() => {
+    if (hasEnded()) return Effect.void; // with the answer to a decision, between two tries: the server is gone
     const revisionBefore = revision;
     const say = (error: string) => Effect.sync(() => applyReview({ error }));
     return ask(`${api}/state`, { cache: 'no-store' }).pipe(
