@@ -49,7 +49,7 @@ const USAGE =
 const IMPORT_RE =
   /^[ \t]*(?:@\w+(?:\([^)\n]*\))?[ \t]+)*(?:(?:public|package|internal|fileprivate|private)[ \t]+)?import[ \t]+(?:(?:typealias|struct|class|enum|protocol|let|var|func)[ \t]+)?Storydiff\b/m;
 /** Build output and dependencies, never the app's own sources. */
-const SKIP_DIRS = new Set(['DerivedData', 'node_modules', 'Pods', 'Carthage']);
+const SKIP_DIRS = new Set(['DerivedData', 'SourcePackages', 'node_modules', 'Pods', 'Carthage']);
 
 /** The arguments and the environment, checked. */
 const readArgs = Effect.gen(function* () {
