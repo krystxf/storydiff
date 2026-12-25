@@ -256,6 +256,10 @@ describe('HTML report viewer', () => {
       await page.locator('#search').fill('no such story');
       await page.getByRole('button', { name: 'Show all stories' }).press('Enter');
       await page.waitForFunction(() => document.activeElement?.closest('[role="tree"]'));
+      await page.keyboard.press('v');
+      await page.locator('#search').fill('no such story');
+      await page.locator('#clear-viewed').click();
+      assert.equal(await page.evaluate(() => document.activeElement?.id), 'search', 'the list has no line to go on in');
     });
 
     it("shows each control's shortcut in a tooltip", async () => {
