@@ -213,9 +213,8 @@ test('capture-head-and-base.sh: head, then base, then the checkout is restored',
 
   // So does a base whose commit of the submodule cannot be fetched.
   git('update-index', '--cacheinfo', `160000,${head},ds`);
-  git('commit', '-qm', 'unknown submodule commit');
-  const unknown = git('rev-parse', 'HEAD');
-  git('checkout', '-q', '--detach', head);
+  const unknown = git('commit-tree', '-m', 'unknown submodule commit', git('write-tree'));
+  git('reset', '-q');
   assert.notEqual(capture({ STORYDIFF_BASE_SHA: unknown }).status, 0);
   assert.equal(git('rev-parse', 'HEAD'), head);
   assert.equal(fs.readFileSync(color, 'utf8'), 'red');
