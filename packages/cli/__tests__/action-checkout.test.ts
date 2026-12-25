@@ -153,6 +153,17 @@ describe('the Screenshot & diff step of action.yml', { concurrency: true }, () =
     assert.match((await baseOf(ws.line('rev-parse', 'HEAD'), merge)) ?? '', /^capture \.storydiff\/base on merge: /);
   });
 
+  it('builds and captures from the same folder when the build command changes it', async () => {
+    const ws = workspace('cd');
+    const r = await ws.run('cd static && cp ../story.txt index.json');
+    assert.equal(r.status, 0, r.output);
+    assert.deepEqual(ws.calls(), [
+      'capture .storydiff/head on head: head',
+      'capture .storydiff/base on base: base',
+      'diff .storydiff/out on head: base',
+    ]);
+  });
+
   it('captures light and dark when the themes input is empty', async () => {
     const ws = workspace('themes');
     const r = await ws.run(BUILD);

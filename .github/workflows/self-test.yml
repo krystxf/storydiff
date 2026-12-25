@@ -92,11 +92,10 @@ jobs:
         with:
           # Any value but a GITHUB_TOKEN passes the action's check; gh-stub.sh does not use it.
           attachment-token: ${{ secrets.STORYDIFF_ATTACHMENT_TOKEN || 'storydiff-self-test-stub' }}
-          # A subshell, so the action's working directory stays put.
           build-command: >-
-            (cd "$RUNNER_TEMP/fixture" &&
+            cd "$RUNNER_TEMP/fixture" &&
             STORYBOOK_VARIANT="$([ "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA" ] && echo head || echo base)"
-            npx storybook build --output-dir "$GITHUB_WORKSPACE/storybook-static")
+            npx storybook build --output-dir "$GITHUB_WORKSPACE/storybook-static"
       - name: Verify what the action did
         id: verify
         env:

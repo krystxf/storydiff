@@ -22,7 +22,7 @@ THEMES="${THEMES:-light,dark}"
 build_and_capture() {
   rm -f -- "$SCRIPTS/kept"
   rm -f -- "$STATIC_DIR/index.json" || { touch "$SCRIPTS/kept"; sleep 1; }
-  eval "$BUILD_COMMAND"
+  (eval "$BUILD_COMMAND") # a subshell, so that a cd in it does not move this script
   if [ ! "$STATIC_DIR/index.json" -nt "$SCRIPTS/kept" ]; then # without "kept", any index.json is newer
     echo "::error title=Storydiff found no new Storybook::The build of the $1 wrote no index.json to static-dir ($STATIC_DIR). build-command must write there for both the head and the base (with Turborepo or Nx, name that folder in the task's outputs). It is: ${BUILD_COMMAND//$'\n'/%0A}"
     exit 1
