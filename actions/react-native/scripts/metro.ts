@@ -6,10 +6,15 @@ import path from 'node:path';
 
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
+import * as FetchHttpClient from 'effect/http/FetchHttpClient';
+import * as HttpClient from 'effect/http/HttpClient';
+import * as HttpClientResponse from 'effect/http/HttpClientResponse';
 import * as Option from 'effect/Option';
 import * as ChildProcess from 'effect/process/ChildProcess';
 import * as Schedule from 'effect/Schedule';
+import * as Schema from 'effect/Schema';
 
+import type { Platform } from '../../../packages/native-core/scripts/lib.ts';
 import { attempt, Failure } from '../../../packages/native-core/scripts/runtime.ts';
 
 export const portInUse = (port: number): Effect.Effect<boolean> =>
@@ -21,6 +26,22 @@ export const portInUse = (port: number): Effect.Effect<boolean> =>
     });
     socket.once('error', () => resume(Effect.succeed(false)));
   });
+
+const manifestSchema = Schema.Struct({ launchAsset: Schema.Struct({ url: Schema.String }) });
+
+/**
+ * Let Metro build the bundle that the app will ask for, as soon as Metro answers; it ends when the bundle
+ * is there. HEAD builds without a download. It fails for a start command that is not Expo CLI's, and
+ * after 5 minutes, where Node's fetch gives up.
+ */
+export const buildBundle = (metroPort: number, platform: Platform) =>
+  HttpClient.get(`http://127.0.0.1:${metroPort}/`, { headers: { accept: 'application/expo+json', 'expo-platform': platform } }).pipe(
+    Effect.retry({ while: (e) => e.reason._tag === 'TransportError', schedule: Schedule.spaced('1 second') }),
+    Effect.flatMap(HttpClientResponse.schemaBodyJson(manifestSchema)),
+    Effect.flatMap(({ launchAsset }) => HttpClient.head(launchAsset.url)),
+    Effect.flatMap(HttpClientResponse.filterStatusOk),
+    Effect.provide(FetchHttpClient.layer),
+  );
 
 /** The start command quit while the capture still needed it. */
 export class MetroExited extends Data.TaggedError('MetroExited')<{ readonly message: string }> {}

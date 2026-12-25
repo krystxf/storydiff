@@ -67,7 +67,7 @@ export const captureStories = Effect.fnUntraced(function* (index: StorybookIndex
   const [firstStory] = stories;
   if (!firstStory) return { manifest, total };
 
-  const app = storybookApp({ device, metro, appUrl, firstStory, launchTheme: themes[0] });
+  const app = storybookApp({ platform, device, metro, appUrl, firstStory, launchTheme: themes[0] });
   yield* app.launch;
 
   const pass = { platform, outDir, device, metro, a11y, stories, files, app };

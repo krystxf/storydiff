@@ -10,14 +10,16 @@ import * as Option from 'effect/Option';
 import * as Schedule from 'effect/Schedule';
 
 import { messageOf } from '../../../packages/native-core/scripts/errors.ts';
-import type { Story } from '../../../packages/native-core/scripts/lib.ts';
+import type { Platform, Story } from '../../../packages/native-core/scripts/lib.ts';
 import { selectStory } from './channel.ts';
 import type { Driver } from './driver.ts';
-import { portInUse, type Metro } from './metro.ts';
+import { buildBundle, type Metro } from './metro.ts';
 
 /** Reopen the app when no story rendered this long after the start command opened it. */
 const RELAUNCH_AFTER_MS = 180_000;
 const MAX_RELAUNCHES = 3;
+/** Expo Go waits this long for the bundle, then shows an error until it is opened again. */
+const BUNDLE_WAIT_MS = 60_000;
 /** Reopens per pass after the app stopped answering mid-capture (e.g. Expo Go crashed). */
 export const MAX_RECOVERIES = 3;
 /** A slow simulator can time out opening the app; then try again this soon. */
@@ -27,6 +29,7 @@ const REOPEN_RETRY_MS = 30_000;
 const lastLine = (e: unknown): string => messageOf(e).trim().split('\n').at(-1)?.trim() ?? '';
 
 type AppOptions = {
+  platform: Platform;
   device: Driver;
   metro: Metro;
   /** The URL that the capture opens the app on, or null: the start command opens it. */
@@ -39,18 +42,19 @@ type AppOptions = {
 
 export type App = ReturnType<typeof storybookApp>;
 
-export const storybookApp = ({ device, metro, appUrl, firstStory, launchTheme }: AppOptions) => {
+export const storybookApp = ({ platform, device, metro, appUrl, firstStory, launchTheme }: AppOptions) => {
   const { metroPort, server, logFile, waitFor } = metro;
   let isAppOpened = !appUrl; // otherwise the start command opens the app
 
   /** Stop the app, drop its cached bundle and open it again on the start command's URL. */
   const reopenApp = (url: string) => Effect.andThen(device.resetApp, device.openUrl(url));
 
+  const startLog = Effect.flatMap(FileSystem, (fs) => Effect.map(fs.readFileString(logFile), stripVTControlCharacters));
+
   /** The URL the start command opened the app with (Expo CLI logs "› Opening <url> on <device>"). */
   const openedUrl = Effect.gen(function* () {
     if (appUrl) return isAppOpened ? appUrl : null;
-    const log = stripVTControlCharacters(yield* (yield* FileSystem).readFileString(logFile));
-    return log.match(/\u203A Opening (\S+) on /)?.[1] ?? null;
+    return (yield* startLog).match(/\u203A Opening (\S+) on /)?.[1] ?? null;
   });
 
   const appReady = (timeoutMs: number) =>
@@ -62,10 +66,19 @@ export const storybookApp = ({ device, metro, appUrl, firstStory, launchTheme }:
   // when no story rendered in time.
   let reopenAt = 0;
   let relaunches = 0;
+  let openedAt = 0;
+  /** When Metro had the bundle, or failed to build it. */
+  let bundledAt = 0;
+  const bundle = Effect.ignore(buildBundle(metroPort, platform)).pipe(
+    Effect.andThen(Clock.currentTimeMillis),
+    Effect.map((now) => {
+      bundledAt = now;
+    }),
+  );
   const openAndSelect = Effect.gen(function* () {
     const rendered = yield* selectStory(server, firstStory.id, 1);
     if (Option.isSome(rendered)) return rendered;
-    if (appUrl && !isAppOpened && (yield* portInUse(metroPort))) {
+    if (appUrl && !isAppOpened && bundledAt) {
       yield* Effect.match(device.openUrl(appUrl), {
         onSuccess: () => {
           isAppOpened = true;
@@ -74,8 +87,12 @@ export const storybookApp = ({ device, metro, appUrl, firstStory, launchTheme }:
       });
     }
     const url = yield* openedUrl;
-    if (url && !reopenAt) reopenAt = (yield* Clock.currentTimeMillis) + RELAUNCH_AFTER_MS;
-    if (url && relaunches < MAX_RELAUNCHES && (yield* Clock.currentTimeMillis) > reopenAt) {
+    const now = yield* Clock.currentTimeMillis;
+    if (url && !reopenAt) reopenAt = now + RELAUNCH_AFTER_MS;
+    // "Opening" is only the start: Expo CLI installs Expo Go then, and says "Waiting on" once the app is open.
+    if (!openedAt && (appUrl ? isAppOpened : /^Waiting on /m.test(yield* startLog))) openedAt = now;
+    const hasGivenUp = openedAt > 0 && bundledAt - openedAt > BUNDLE_WAIT_MS;
+    if (url && relaunches < MAX_RELAUNCHES && (hasGivenUp || now > reopenAt)) {
       relaunches++;
       console.warn(`  ! no story rendered yet; reopening the app (${relaunches}/${MAX_RELAUNCHES})`);
       const retryAfter = yield* Effect.match(reopenApp(url), {
@@ -86,11 +103,12 @@ export const storybookApp = ({ device, metro, appUrl, firstStory, launchTheme }:
           return REOPEN_RETRY_MS;
         },
       });
-      reopenAt = (yield* Clock.currentTimeMillis) + retryAfter;
+      openedAt = yield* Clock.currentTimeMillis;
+      reopenAt = openedAt + retryAfter;
     }
     return Option.none<string>();
   });
-  const launch = waitFor('the app to connect and render a story', openAndSelect);
+  const launch = Effect.scoped(Effect.andThen(Effect.forkScoped(bundle), waitFor('the app to connect and render a story', openAndSelect)));
 
   // Expo Go can crash mid-capture (seen: SIGSEGV in React Native's Scheduler while stories
   // switch). Then reopen it, wait for a story, and carry on, a few times per pass.
