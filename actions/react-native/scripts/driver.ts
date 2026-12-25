@@ -12,7 +12,7 @@ import * as Option from 'effect/Option';
 import type { PlatformError } from 'effect/PlatformError';
 
 import { adbExecutable } from '../../../packages/native-core/scripts/android.ts';
-import { THEMES } from '../../../packages/native-core/scripts/capture-common.ts';
+import { isTheme, type Theme } from '../../../packages/native-core/scripts/capture-common.ts';
 import { output, outputBytes, type CommandFailed, type NodeServices } from '../../../packages/native-core/scripts/runtime.ts';
 
 type OnDevice<A> = Effect.Effect<A, CommandFailed | PlatformError, NodeServices>;
@@ -30,7 +30,7 @@ export type Driver = {
   /** Copy the app's crash logs written since `since` (ms) into `dir`; returns the files. */
   saveCrashLogs(dir: string, since: number): OnDevice<string[]>;
   getAppearance: OnDevice<string>;
-  setAppearance(theme: string): OnDevice<unknown>;
+  setAppearance(theme: Theme): OnDevice<unknown>;
   /** The height of the status bar in screenshot pixels, where the app's coordinates leave it out. */
   statusBarHeight: OnDevice<number>;
 };
@@ -200,14 +200,14 @@ export const androidDriver = Effect.fnUntraced(function* ({ deviceId: serial, ws
 });
 
 /** Get the device ready for a pass whose first theme is `theme`; the scope puts it back as it was. */
-export const setUpDevice = Effect.fnUntraced(function* (device: Driver, theme: string) {
+export const setUpDevice = Effect.fnUntraced(function* (device: Driver, theme: Theme) {
   // What is set up here is undone in the opposite order: Metro stops, then the app, and the
   // appearance is put back last. A second Ctrl+C reaches the command that does it, and a device can
   // stop answering: so it gets another try and a time limit.
   yield* Effect.acquireRelease(
     Effect.orElseSucceed(device.getAppearance, () => ''),
     (appearance) =>
-      THEMES.has(appearance)
+      isTheme(appearance)
         ? Effect.ignore(device.setAppearance(appearance).pipe(Effect.retry({ times: 1 }), Effect.timeout('10 seconds')))
         : Effect.void,
     { interruptible: true },

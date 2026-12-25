@@ -149,12 +149,12 @@ export function github({ token, repo, pr, headSha }: Target) {
   });
 
   /**
-   * The text of each comment of the pull request, when it was written or last edited, and by whom, by the
-   * comment's address; the editor is undefined when nobody edited it. Only GraphQL knows. An editor whose
-   * account is gone is `ghost`, as GitHub shows them.
+   * The text of each comment of the pull request, when it was posted, when it was written or last edited,
+   * and by whom, by the comment's address; the editor is undefined when nobody edited it. Only GraphQL
+   * knows. An editor whose account is gone is `ghost`, as GitHub shows them.
    */
   const fetchEditors = Effect.gen(function* () {
-    const editors = new Map<string, { editor: string | undefined; body: string; writtenAt: string }>();
+    const editors = new Map<string, { editor: string | undefined; body: string; postedAt: string; writtenAt: string }>();
     const [owner, name] = repo.split('/');
     let after: string | undefined;
     do {
@@ -165,12 +165,13 @@ export function github({ token, repo, pr, headSha }: Target) {
         return yield* new GitHubError({ message: "GitHub's answer does not say who edited the comments" });
       }
       for (const node of comments.nodes) {
-        const writtenAt = isRecord(node) ? (node.lastEditedAt ?? node.createdAt) : undefined;
-        if (!isRecord(node) || typeof node.url !== 'string' || typeof node.body !== 'string' || typeof writtenAt !== 'string') {
+        const { url, body, createdAt: postedAt, lastEditedAt, editor: actor } = isRecord(node) ? node : {};
+        const writtenAt = lastEditedAt ?? postedAt;
+        if (typeof url !== 'string' || typeof body !== 'string' || typeof postedAt !== 'string' || typeof writtenAt !== 'string') {
           return yield* new GitHubError({ message: "GitHub's answer has a comment without an address, a text or a time" });
         }
-        const editor = actorLogin(node.editor) ?? (node.lastEditedAt ? 'ghost' : undefined);
-        editors.set(node.url, { editor, body: node.body, writtenAt });
+        const editor = actorLogin(actor) ?? (lastEditedAt ? 'ghost' : undefined);
+        editors.set(url, { editor, body, postedAt, writtenAt });
       }
       const { hasNextPage, endCursor } = comments.pageInfo;
       after = hasNextPage && typeof endCursor === 'string' ? endCursor : undefined;

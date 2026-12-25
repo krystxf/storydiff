@@ -7,7 +7,7 @@ import { beforeEach, describe, it } from 'node:test';
 import type { Item, ReportData } from '../src/lib/model.ts';
 import { goToNextUnviewed, setFilter, setSearch, stepStory, switchToNext } from '../src/stores/navigation.ts';
 import { followLink, initViewer } from '../src/stores/report.ts';
-import { applyReview } from '../src/stores/review.ts';
+import { applyReview, requestReview, setReviewBackend } from '../src/stores/review.ts';
 import { markViewed } from '../src/stores/viewed.ts';
 import { viewerStore } from '../src/stores/viewer.ts';
 import { setListOpen, setMode } from '../src/stores/viewSwitches.ts';
@@ -111,6 +111,26 @@ it('starts a review on the capture that changed again, not on the one that is ap
   initViewer({ ...data, meta: { ...data.meta, review: { api: '/api', token: 'token' } } }, { kind: 'none' }, '');
   applyReview({}, new Set(['A-dark']));
   assert.equal(get().key, 'ui-a__light');
+});
+
+it('moves on after a decision that is saved while an earlier one fails', async () => {
+  const items = [capture('A', 'dark', 'changed'), capture('B', 'dark', 'changed'), capture('C', 'dark', 'changed')] as const;
+  const data = createData([...items]);
+  initViewer({ ...data, meta: { ...data.meta, review: { api: '/api', token: 'token' } } }, { kind: 'none' }, '#ui-a__dark');
+  const answers: ((error: string | null) => void)[] = [];
+  const answer = () => new Promise<string | null>((resolve) => answers.push(resolve));
+  setReviewBackend({ decide: answer, approveAll: answer, submit: answer });
+  const approve = (item: Item) =>
+    requestReview({ send: ({ decide }) => decide([], { verdict: 'approved' }), what: '', moveOn: { item, wanted: 'approved' } });
+  const first = approve(items[0]);
+  stepStory(1);
+  const second = approve(items[1]);
+  answers[0]?.('EACCES');
+  await first;
+  applyReview({}, new Set(['B-dark']));
+  answers[1]?.(null);
+  await second;
+  assert.equal(get().key, 'ui-c__dark');
 });
 
 it('goes back to the chosen theme after a story that changed in another one only', () => {
