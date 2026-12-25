@@ -144,7 +144,7 @@ const captureTheme = Effect.fnUntraced(function* (pass: StoryPass, state: PassSt
       previous = yield* storyScreenshot(device, previous);
       return yield* decodePng(previous);
     });
-    // Results in the shape the web capture saves (see A11yResults in packages/cli/src/lib.ts).
+    // Results in the shape the web capture saves (see A11yResults in packages/cli/src/report.ts).
     const { screenshot, results } = yield* a11y.check({ storyId: story.id, screenshot: screen, nextScreen });
     if (screenshot !== screen) yield* fs.writeFile(path.join(outDir, file), encodePng(screenshot));
     return { frame, results };
