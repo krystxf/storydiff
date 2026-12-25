@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { before, describe, it } from 'node:test';
+import { before, describe, it, type TestContext } from 'node:test';
 
 import { checkOutSubmodules, emptySubmodules } from '../src/submodules.ts';
 import { gitIn, ok, run, runEffect, tempDir } from './helpers.ts';
@@ -23,6 +23,12 @@ const addSubmodule = (to: string, from: string, at: string): void => {
   gitIn(to)('-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', from, at);
   gitIn(to)('commit', '-q', '-m', `add ${at}`);
 };
+/** Git refuses submodules that are folders on this disk, unless told. */
+function allowFolders(t: TestContext): void {
+  const allow = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'protocol.file.allow', GIT_CONFIG_VALUE_0: 'always' };
+  Object.assign(process.env, allow);
+  t.after(() => Object.keys(allow).forEach((name) => delete process.env[name]));
+}
 /** A checkout of the base, as storydiff makes it. */
 function checkOut(name: string): string {
   const tree = path.join(tmp, name);
@@ -34,7 +40,7 @@ function checkOut(name: string): string {
 before(() => {
   commitFile(path.join(tmp, 'icons'), 'icon.txt', 'icon');
   commitFile(path.join(tmp, 'ui'), 'button.txt', 'old');
-  addSubmodule(path.join(tmp, 'ui'), path.join(tmp, 'icons'), 'icons');
+  addSubmodule(path.join(tmp, 'ui'), '../icons', 'icons');
   commitFile(repo, 'app.txt', 'app');
   addSubmodule(repo, path.join(tmp, 'ui'), 'libs/the ui');
   base = gitIn(repo)('rev-parse', 'HEAD').stdout.trim();
@@ -66,10 +72,7 @@ describe('the submodules of the base', () => {
   });
 
   it('are fetched when the branch removed them, and leave the configuration of the repository alone', async (t) => {
-    // Git refuses submodules that are folders on this disk, unless told.
-    const allow = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'protocol.file.allow', GIT_CONFIG_VALUE_0: 'always' };
-    Object.assign(process.env, allow);
-    t.after(() => Object.keys(allow).forEach((name) => delete process.env[name]));
+    allowFolders(t);
     const work = path.join(tmp, 'removed');
     ok(run('git', ['clone', '-q', repo, work], tmp));
     const git = gitIn(work);
@@ -90,6 +93,24 @@ describe('the submodules of the base', () => {
       assert.equal(fs.readFileSync(path.join(work, '.git', 'config'), 'utf8'), config);
       git('reset', '-q');
     }
+  });
+
+  it('are fetched from where a relative address leads on the server, for one inside another that was copied', async (t) => {
+    allowFolders(t);
+    const work = path.join(tmp, 'without-icons');
+    ok(run('git', ['clone', '-q', repo, work], tmp));
+    gitIn(work)('checkout', '-q', '-B', 'main', base);
+    gitIn(work)('submodule', '--quiet', 'update', '--init');
+    const ui = path.join(work, 'libs', 'the ui');
+    gitIn(ui)('rm', '-q', 'icons');
+    gitIn(ui)('commit', '-q', '-m', 'remove the icons');
+    const tree = path.join(tmp, 'without-icons-tree');
+    gitIn(work)('worktree', 'add', '--quiet', '--detach', tree, base);
+    assert.deepEqual(await runEffect(checkOutSubmodules({ repo: work, tree, sha: base })), {
+      filled: ['libs/the ui', 'libs/the ui/icons'],
+      missing: [],
+    });
+    assert.equal(fs.readFileSync(path.join(tree, 'libs/the ui/icons/icon.txt'), 'utf8'), 'icon');
   });
 
   it('stay empty when they are empty in the working tree, and when they cannot be had', async () => {
