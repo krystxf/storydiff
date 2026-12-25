@@ -32,6 +32,15 @@ describe('HTML report viewer', () => {
       assert.equal(await text('#opacity-value'), '20%');
     });
 
+    it('leaves Up and Down to the opacity slider', async () => {
+      const title = await text('#story-title');
+      await page.locator('#opacity').fill('50');
+      await page.locator('#opacity').press('ArrowDown');
+      assert.equal(await text('#opacity-value'), '49%');
+      assert.equal(await text('#story-title'), title);
+      await page.locator('#opacity').blur();
+    });
+
     it('shows the old version while B is held', async () => {
       const visibility = (): Promise<string> => page.locator('#stage .layer-after').evaluate((el) => getComputedStyle(el).visibility);
       await page.keyboard.down('b');
@@ -71,6 +80,10 @@ describe('HTML report viewer', () => {
       await page.locator('#stage .divider').focus();
       await page.keyboard.press('ArrowLeft');
       assert.equal(await clip(), 'inset(0px 0px 0px 614.4px)');
+      await page.keyboard.press('Alt+ArrowLeft'); // the browser's Back
+      assert.equal(await clip(), 'inset(0px 0px 0px 614.4px)');
+      await page.keyboard.press('ArrowUp');
+      assert.equal(await clip(), 'inset(0px 0px 0px 640px)');
     });
 
     it('moves the divider with the pointer', async () => {
@@ -218,8 +231,8 @@ describe('HTML report viewer', () => {
     });
 
     it('keeps a rendered story in place when a link or a form in it is used', async () => {
+      await page.goto('about:blank'); // a reload can open the story of the J above: its address is written late
       await page.goto(`file://${file}#card--default__light`);
-      await page.reload();
       const inner = page.frameLocator('#stage iframe.layer-after');
       await inner.locator('#storybook-root').waitFor();
       const requests: string[] = [];

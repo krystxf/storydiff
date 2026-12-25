@@ -41,28 +41,35 @@ function foldersUp(prefix: string): string[] {
   );
 }
 
-/** The lockfiles that are not the same at `baseSha` as in the working tree, as repository paths. */
+/** A lockfile that is not the same at the base as in the working tree: its repository path, and whether the base has it at all. */
+type ChangedLockfile = { file: string; isAtBase: boolean };
+
+/** The lockfiles that are not the same at `baseSha` as in the working tree. */
 export const changedLockfiles = Effect.fnUntraced(function* ({ repoRoot, prefix, baseSha }: Place & { baseSha: string }) {
   const paths = foldersUp(prefix).flatMap((folder) => Object.keys(LOCKFILES).map((name) => folder + name));
-  const isChanged = Effect.fnUntraced(function* (file: string) {
+  const changed: ChangedLockfile[] = [];
+  for (const file of paths) {
     const isHere = fs.existsSync(path.join(repoRoot, file));
     const atBase = yield* git(['rev-parse', '--verify', '--quiet', `${baseSha}:${file}`], repoRoot);
-    if (!atBase) return isHere && (yield* git(['check-ignore', '--quiet', file], repoRoot)) === null; // an ignored one is on no commit
-    // As git would store it, so that a checkout's line endings are no difference.
-    return !isHere || (yield* git(['hash-object', '--', file], repoRoot)) !== atBase;
-  });
-  return yield* Effect.filter(paths, isChanged);
+    const isChanged = atBase
+      ? // As git would store it, so that a checkout's line endings are no difference.
+        !isHere || (yield* git(['hash-object', '--', file], repoRoot)) !== atBase
+      : isHere && (yield* git(['check-ignore', '--quiet', file], repoRoot)) === null; // an ignored one is on no commit
+    if (isChanged) changed.push({ file, isAtBase: atBase !== null });
+  }
+  return changed;
 });
 
 /** What to say about lockfiles that changed since the base commit; null when none did. */
-export function dependencyWarning(changed: string[], shortBase: string): string | null {
-  const [first] = changed;
-  if (!first) return null;
+export function dependencyWarning(changed: ChangedLockfile[], shortBase: string): string | null {
+  if (!changed.length) return null;
+  const atBase = changed.find(({ isAtBase }) => isAtBase);
+  const command = atBase ? LOCKFILES[path.posix.basename(atBase.file)] : '<command that installs them>';
   const isOne = changed.length === 1;
   return (
-    `${changed.join(', ')} ${isOne ? 'is' : 'are'} not the same at ${shortBase}, but ${shortBase} is built with the dependencies installed ` +
+    `${changed.map(({ file }) => file).join(', ')} ${isOne ? 'is' : 'are'} not the same at ${shortBase}, but ${shortBase} is built with the dependencies installed ` +
     `in your working tree: what an upgraded dependency changes does not show. To build it with its own, pass ` +
-    `--base-install "${LOCKFILES[path.posix.basename(first)]}".`
+    `--base-install "${command}".`
   );
 }
 
