@@ -21,7 +21,7 @@ export const plain = (text: unknown): string =>
     .trim();
 /** A code span that shows `text` exactly as written (on one line), backticks included. */
 export const literal = (text: string): string => {
-  const line = text.replace(/\s+/g, ' ').trim();
+  const line = text.toWellFormed().replace(/\s+/g, ' ').trim();
   const ticks = '`'.repeat(Math.max(0, ...(line.match(/`+/g) ?? []).map((run) => run.length)) + 1);
   const pad = line.startsWith('`') || line.endsWith('`') ? ' ' : '';
   return `${ticks}${pad}${line}${pad}${ticks}`;

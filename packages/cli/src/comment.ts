@@ -96,8 +96,10 @@ const storyLine = ({ name, notes }: Story): string => [`<b>${plain(name)}</b>`, 
 /** Who reviewed; then what does not count although it was meant to. */
 function reviewLines({ stories, unreadable, unreadableLines }: PullDecision, items: CheckedItem[]): string {
   const names = new Map(items.map((i) => [i.key, storyOf(i)]));
-  // Those whose word counts first: any number of others can write a review, and the lists are cut.
-  const reviewers = reviewersOf(stories, (key) => names.get(key) ?? key).toSorted((a, b) => Number(b.isCounting) - Number(a.isCounting));
+  // The list is cut, and any number of people can write a review: first who rejected, then whose word counts.
+  const reviewers = reviewersOf(stories, (key) => names.get(key) ?? key).toSorted(
+    (a, b) => Number(b.rejected > 0) - Number(a.rejected > 0) || Number(b.isCounting) - Number(a.isCounting),
+  );
   const awaited = new Set(stories.flatMap((story) => story.awaited));
   const isAwaited = ({ comment }: PullDecision['unreadable'][number]): number => Number(awaited.has(comment.login));
   const shown = reviewers.slice(0, MAX_REVIEWERS).map((reviewer) => {

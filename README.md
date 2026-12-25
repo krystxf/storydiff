@@ -1,13 +1,13 @@
 # storydiff
 
 A reusable GitHub Action for **Chromatic-style visual regression on Storybook** — posted as a
-**single, auto-updating PR comment** that links an HTML report, gated by review.
+**single, auto-updating PR comment** that shows what changed, gated by review.
 No external services; works in **private repos**.
 
 Website, with a sample report to try: **<https://krystxf.github.io/storydiff/>**
 
-This repository holds the whole storydiff family. They share the comment
-and the diffing, and each reports under its own status, so they can run side by side:
+This repository holds the whole storydiff family. Each action reports under its own status, so
+they can run side by side:
 
 | Action                              | For                                                                | Status              | Docs                                           |
 | ----------------------------------- | ------------------------------------------------------------------ | ------------------- | ---------------------------------------------- |
@@ -149,7 +149,7 @@ command menu (<kbd>⌘K</kbd> / <kbd>Ctrl K</kbd>) to filter, switch views and j
   diff are still what is checked and approved; the Diff button shows that diff over the new version.
 - **Size.** The screenshots are embedded as lossless WebP, about half the size of the PNGs with
   the same pixels. This uses the optional `sharp` package; without it the report keeps PNG. A local
-  run also saves them as WebP files next to the report; the ones in a pull request's comment are PNG.
+  run also saves them as WebP files next to the report.
 
 ## Local preview
 
@@ -765,7 +765,7 @@ skip it by adding its name to `ignore-story-names`.
 
 Every story is also checked with [axe-core](https://github.com/dequelabs/axe-core), through `@axe-core/playwright`, with the same defaults as Storybook's a11y addon: the story's body without Storybook's own chrome, the `region` rule off (a component rarely has landmarks), and both violations and "needs review" results.
 
-The HTML report shows the issues: a count on each story's row, an Accessibility panel (press `A`) that lists the rules with their elements, and a highlight of the element in the rendered story when you point at one. Issues that the base branch did not have are marked **New**. The pull request comment gets one line with the totals.
+The HTML report shows the issues: a count on each story's row, an Accessibility panel (press `A`) that lists the rules with their elements, and a highlight of the element in the rendered story when you point at one. Issues that the base branch did not have are marked **New**. The pull request comment says how many are new.
 
 It is informational only: accessibility never changes the check's result. Automated checks catch only some issues. To skip it, set the `a11y` input to `false` (action) or pass `--no-a11y` (CLI).
 

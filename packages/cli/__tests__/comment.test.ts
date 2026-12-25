@@ -207,6 +207,8 @@ describe('evaluate.ts: the pure half', () => {
     const button = item({});
     const guests = Array.from({ length: 31 }, (_, n) => ({ login: `guest${n}`, entries: [entry(button)] }));
     const { body } = render(reportOf([button]), [...guests, { login: 'ann', entries: [entry(button)] }], '* @ann');
+    const no = { login: 'zed', entries: [entry(button, 'rejected', 'No')] };
+    assert.match(render(reportOf([button]), [...guests, no]).body, /\n<img [^>]*> <a [^>]*>zed<\/a> ❌ 1 rejected · /, 'first of all');
     assert.match(body, /\n<img [^>]*> <a [^>]*>ann<\/a> ✅ 1 approved · <img [^>]*> <a [^>]*>guest0<.* · 22 more\n/);
     const edited = [...guests.slice(0, 5), { login: 'ann', entries: [entry(button)] }].map((said) => ({ ...said, editor: 'cat' }));
     assert.match(render(reportOf([button]), edited, '* @ann').body, /A review by ann<\/a> does not count/);
