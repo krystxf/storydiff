@@ -10,7 +10,14 @@
       "package-name": "storydiff-cli",
       "changelog-path": "packages/cli/CHANGELOG.md",
       "extra-files": [{ "type": "json", "path": "packages/cli/package.json", "jsonpath": "$.version" }],
-      "exclude-paths": ["apps", "actions/ios", "actions/android", ".github"],
+      "exclude-paths": [
+        "apps",
+        "actions/ios/Sources",
+        "actions/ios/Tests",
+        "actions/android/storydiff",
+        "actions/android/storydiff-test",
+        ".github"
+      ],
       "make-latest": false
     }
   }
