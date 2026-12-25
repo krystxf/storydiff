@@ -1,8 +1,9 @@
 // The accessibility section of the report comment. The results are text from the pull request's own run, like all of
 // the report: they are checked here, and escaped.
 
-import { elementTargets } from './a11y.ts';
-import type { A11yRule } from './lib.ts';
+import * as Schema from 'effect/Schema';
+
+import { a11yRuleSchema, elementTargets } from './a11y.ts';
 import { num, plain, url } from './markdown.ts';
 import { isRecord, type CheckedItem } from './report-check.ts';
 
@@ -28,22 +29,13 @@ const NODES_SHOWN = 5;
  */
 const HELP_URL = /^https:\/\/(?:www\.w3\.org\/WAI|developer\.apple\.com\/design)\/(?:[\w/#-]|\.\w)+$/;
 
-type Node = Pick<A11yRule['nodes'][number], 'target' | 'failureSummary'>;
-type Rule = Pick<A11yRule, 'id' | 'impact' | 'help' | 'helpUrl' | 'allTargets'> & { nodes: Node[] };
-type A11y = { violations: Rule[]; newViolations: string[]; newNodes: number };
-
-const isString = (value: unknown): value is string => typeof value === 'string';
-const isListOf = <T>(value: unknown, isOne: (one: unknown) => one is T): value is T[] => Array.isArray(value) && value.every(isOne);
-const isTarget = (value: unknown): value is string | string[] => isString(value) || isListOf(value, isString);
-const isNode = (value: unknown): value is Node => isRecord(value) && isListOf(value.target, isTarget) && isString(value.failureSummary);
-const isRule = (value: unknown): value is Rule =>
-  isRecord(value) &&
-  [value.id, value.help, value.helpUrl].every(isString) &&
-  (value.impact === null || isString(value.impact)) &&
-  isListOf(value.nodes, isNode) &&
-  (value.allTargets === undefined || isListOf(value.allTargets, isString));
-const isA11y = (value: unknown): value is A11y =>
-  isRecord(value) && isListOf(value.violations, isRule) && isListOf(value.newViolations, isString) && typeof value.newNodes === 'number';
+const a11ySchema = Schema.Struct({
+  violations: Schema.Array(a11yRuleSchema),
+  newViolations: Schema.Array(Schema.String),
+  newNodes: Schema.Finite,
+});
+type A11y = typeof a11ySchema.Type;
+const isA11y = Schema.is(a11ySchema);
 
 /** Whether an item has accessibility issues to list. Throws on results that this version cannot read. */
 function hasA11y(i: CheckedItem): i is CheckedItem & { a11y: A11y } {
