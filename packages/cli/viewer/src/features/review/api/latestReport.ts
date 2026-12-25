@@ -93,12 +93,14 @@ export const startLatestReport = (): (() => void) => {
   handleFocus();
   window.addEventListener('focus', handleFocus);
   window.addEventListener('blur', handleBlur);
+  document.addEventListener('visibilitychange', handleFocus); // Back to a page that the browser kept gives no focus
   for (const use of USES) window.addEventListener(use, handleUse, { capture: true, passive: true });
   return () => {
     isStopped = true;
     unsubscribe();
     window.removeEventListener('focus', handleFocus);
     window.removeEventListener('blur', handleBlur);
+    document.removeEventListener('visibilitychange', handleFocus);
     for (const use of USES) window.removeEventListener(use, handleUse, { capture: true });
   };
 };

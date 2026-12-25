@@ -111,12 +111,14 @@ describe('a review in the report of a pull request', () => {
       // A click in a story and one next to it: the window loses the focus to a frame of the page.
       await page.evaluate(() => ['blur', 'focus'].forEach((type) => window.dispatchEvent(new Event(type))));
       const hide = (isHidden: boolean): Promise<unknown> =>
-        page.evaluate((isIt) => Object.defineProperty(document, 'hidden', { value: isIt, configurable: true }), isHidden);
+        page.evaluate((isIt) => {
+          Object.defineProperty(document, 'hidden', { value: isIt, configurable: true });
+          document.dispatchEvent(new Event('visibilitychange'));
+        }, isHidden);
       await hide(true);
-      await page.clock.runFor(120_000);
+      await page.clock.runFor(300_000);
       assert.deepEqual([asked.length, later.length], [1, 0]);
-      await hide(false);
-      await comeBack(0);
+      await hide(false); // all that Back to a page that the browser kept gives
       await page.waitForURL(`${ARTIFACT}*`);
     });
 
